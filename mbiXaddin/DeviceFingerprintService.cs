@@ -1,15 +1,11 @@
 ﻿/* ========================================================================================================
- * FILE: DeviceFingerprintService.cs (Infrastructure.Security)
+ * CLASS: DeviceFingerprintService (Infrastructure.Security)
  * --------------------------------------------------------------------------------------------------------
- * RESPONSIBILITY:
- *   - Generate a stable, privacy-safe device fingerprint for licensing.
- *   - Uses Windows MachineGuid (best stable identifier on Windows) + minimal fallback signals.
- *   - SHA256 hash + short user-friendly token (20 chars).
- *
- * DESIGN NOTES:
- *   - No sensitive raw values are logged (no MachineGuid / username / full device id).
- *   - Thread-safe caching (compute once per process).
- *   - Registry access tries 64-bit then 32-bit view (Excel may run 32-bit).
+ * الفلسفة التصميمية:
+ * 1. Stability: الاعتماد على MachineGuid لضمان عدم تغير الهوية عند تغيير القطع البسيطة.
+ * 2. Privacy-First: لا يتم إرسال أو تخزين أي بيانات خام للجهاز، فقط SHA256 Hash.
+ * 3. Thread-Safe Singleton: توليد الهوية مرة واحدة فقط وحفظها في الذاكرة لأداء أسرع.
+ * 4. Silent Fail-Safe: في حال فشل الوصول للنظام، يتم توليد معرّف طوارئ بدلاً من انهيار الأداة.
  * ======================================================================================================== */
 
 using System;
@@ -20,113 +16,101 @@ using mbiXaddin.Infrastructure.Logging;
 
 namespace mbiXaddin.Infrastructure.Security
 {
-    // ==============================================================================
-    // SECTION 1: INTERFACE (per your rule)
-    // ==============================================================================
     public interface IDeviceFingerprintService
     {
         string GetDeviceID();
     }
 
-    // ==============================================================================
-    // SECTION 2: IMPLEMENTATION
-    // ==============================================================================
     public sealed class DeviceFingerprintService : IDeviceFingerprintService
     {
         private const string SourceName = "Security";
         private const int FingerprintLength = 20;
 
         private readonly ILoggerService _logger;
-
-        private readonly object _sync = new object();
-        private string _cachedId; // computed once per process
+        private readonly object _syncGate = new object();
+        private volatile string _cachedId; // محفظة الهوية في الذاكرة
 
         public DeviceFingerprintService(ILoggerService logger)
         {
-            _logger = logger; // optional
+            _logger = logger;
         }
 
         public string GetDeviceID()
         {
-            // Fast path
-            if (!string.IsNullOrEmpty(_cachedId))
-                return _cachedId;
+            // المسار السريع: إذا كانت الهوية جاهزة في الذاكرة
+            if (_cachedId != null) return _cachedId;
 
-            lock (_sync)
+            lock (_syncGate)
             {
-                if (!string.IsNullOrEmpty(_cachedId))
-                    return _cachedId;
+                if (_cachedId != null) return _cachedId;
 
                 try
                 {
-                    _logger?.LogDebug("Generating device fingerprint...", SourceName);
+                    _logger?.LogDebug("Generating secure device fingerprint...", SourceName);
 
-                    string raw = BuildRawFingerprint();
+                    // تجميع المكونات الخام للبصمة
+                    string rawData = BuildStableRawData();
 
-                    // Hash for privacy + consistency
-                    string hex = Sha256Hex(raw).ToUpperInvariant();
+                    // تحويلها لـ Hash غير قابل للكسر
+                    string fullHash = ComputeSha256(rawData).ToUpperInvariant();
 
-                    _cachedId = (hex.Length >= FingerprintLength)
-                        ? hex.Substring(0, FingerprintLength)
-                        : hex;
+                    // تقليص الطول لسهولة القراءة في الدعم الفني (20 حرفاً)
+                    _cachedId = fullHash.Length >= FingerprintLength
+                                ? fullHash.Substring(0, FingerprintLength)
+                                : fullHash;
 
-                    _logger?.LogInfo($"Device fingerprint generated: {Mask(_cachedId)}", SourceName);
-                    return _cachedId;
+                    _logger?.LogInfo($"Fingerprint ready: {MaskId(_cachedId)}", SourceName);
                 }
                 catch (Exception ex)
                 {
-                    // Safe fallback (never crash startup)
-                    _logger?.LogError("Device fingerprint generation failed.", ex, SourceName);
-                    _cachedId = "ERR_ID_GEN_FAILED";
-                    return _cachedId;
+                    _logger?.LogError("Critical error during fingerprint generation.", ex, SourceName);
+                    _cachedId = "ERR_DEVICE_SYNC_FAIL"; // معرّف طوارئ لمنع توقف الأداة
                 }
+
+                return _cachedId;
             }
         }
 
         // ------------------------------------------------------------------------------------------------
-        // RAW SIGNALS (keep minimal + stable)
+        // PRIVATE ENGINE
         // ------------------------------------------------------------------------------------------------
-        private static string BuildRawFingerprint()
+
+        private string BuildStableRawData()
         {
-            // Prefer MachineGuid (stable per Windows installation)
-            string machineGuid = TryGetMachineGuid();
+            // 1. المعرف الأساسي: MachineGuid (أكثر المعرفات استقراراً في ويندوز)
+            string machineGuid = GetMachineGuid();
 
-            // Keep fallbacks minimal; avoid Environment.UserName (changes often and is sensitive)
-            string machineName = Safe(Environment.MachineName);
-            string os = Safe(Environment.OSVersion?.VersionString);
+            // 2. معرّفات إضافية لضمان التفرد في حال تشابه الـ GUID (حالات نادرة في الـ Virtual Machines)
+            string pcName = Environment.MachineName ?? "UnknownPC";
 
-            // If MachineGuid exists, it's enough + add machine name to reduce collisions on edge cases.
-            // If not, fall back to machine name + OS string.
-            if (!string.IsNullOrWhiteSpace(machineGuid))
-                return $"{machineGuid}|{machineName}";
+            // نستخدم فقط الإصدار الرئيسي للنظام (Major) لضمان عدم تغير البصمة مع التحديثات البسيطة
+            string os = Environment.OSVersion.Platform.ToString();
 
-            return $"{machineName}|{os}";
+            if (!string.IsNullOrEmpty(machineGuid))
+                return $"{machineGuid}|{pcName}";
+
+            // في حال فشل الوصول للـ Registry، نستخدم بدائل أخرى
+            return $"{pcName}|{os}|{Environment.ProcessorCount}";
         }
 
-        private static string TryGetMachineGuid()
+        private string GetMachineGuid()
         {
-            const string regPath = @"SOFTWARE\Microsoft\Cryptography";
-            const string regKey = "MachineGuid";
+            const string path = @"SOFTWARE\Microsoft\Cryptography";
+            const string key = "MachineGuid";
 
-            // Try 64-bit view first, then 32-bit view.
-            string guid = TryReadRegistryString(RegistryView.Registry64, regPath, regKey);
-            if (!string.IsNullOrWhiteSpace(guid)) return guid;
-
-            guid = TryReadRegistryString(RegistryView.Registry32, regPath, regKey);
-            if (!string.IsNullOrWhiteSpace(guid)) return guid;
-
-            return null;
+            // نحاول القراءة من مسار 64-بت أولاً ثم 32-بت لضمان التوافق مع كافة نسخ ويندوز وإكسل
+            return TryReadRegistry(RegistryView.Registry64, path, key)
+                ?? TryReadRegistry(RegistryView.Registry32, path, key);
         }
 
-        private static string TryReadRegistryString(RegistryView view, string subPath, string valueName)
+        private string TryReadRegistry(RegistryView view, string path, string key)
         {
             try
             {
                 using (var baseKey = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view))
-                using (var subKey = baseKey.OpenSubKey(subPath, writable: false))
+                using (var subKey = baseKey.OpenSubKey(path, false))
                 {
-                    var val = subKey?.GetValue(valueName);
-                    return val?.ToString();
+                    return subKey?.GetValue(key)?.ToString();
                 }
             }
             catch
@@ -135,30 +119,21 @@ namespace mbiXaddin.Infrastructure.Security
             }
         }
 
-        // ------------------------------------------------------------------------------------------------
-        // CRYPTO / UTILS
-        // ------------------------------------------------------------------------------------------------
-        private static string Sha256Hex(string input)
+        private static string ComputeSha256(string input)
         {
-            if (input == null) input = string.Empty;
-
             using (var sha = SHA256.Create())
             {
                 byte[] bytes = sha.ComputeHash(Encoding.UTF8.GetBytes(input));
                 var sb = new StringBuilder(bytes.Length * 2);
-                for (int i = 0; i < bytes.Length; i++)
-                    sb.Append(bytes[i].ToString("x2"));
+                foreach (byte b in bytes) sb.Append(b.ToString("x2"));
                 return sb.ToString();
             }
         }
 
-        private static string Safe(string s) => string.IsNullOrWhiteSpace(s) ? "NA" : s.Trim();
-
-        private static string Mask(string id)
+        private static string MaskId(string id)
         {
-            if (string.IsNullOrWhiteSpace(id)) return "n/a";
-            if (id.Length <= 6) return "***";
-            return $"{id.Substring(0, 3)}***{id.Substring(id.Length - 3)}";
+            if (string.IsNullOrEmpty(id) || id.Length < 6) return "***";
+            return $"{id.Substring(0, 4)}...{id.Substring(id.Length - 4)}";
         }
     }
 }

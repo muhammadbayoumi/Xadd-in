@@ -1,29 +1,23 @@
 ﻿/* ========================================================================================================
  * FILE: SecurityContext.cs (Core.Security)
  * --------------------------------------------------------------------------------------------------------
- * RESPONSIBILITY:
- *   - Central security kernel for permissions and access control.
- *   - Snapshot pattern for thread-safety and lock-free reads.
- *   - Bulletproof defaults on invalid / inactive profiles.
- *
- * NOTES:
- *   - No Marketing Telemetry.
- *   - Logging is optional (Initialize(logger)).
- *   - Uses LogDebug instead of LogTrace (to match your ILoggerService contract).
- *   - Interface is included at top of file (per your rule) via a facade adapter.
+ * الفلسفة التصميمية:
+ * 1. Security Kernel: المحرك المركزي لاتخاذ قرارات الوصول (Access Control).
+ * 2. High Performance: استخدام الـ Inlining لضمان سرعة الفحص داخل الحلقات التكرارية الضخمة.
+ * 3. Atomic Snapshots: حماية ضد الـ Thread-Racing عبر تبادل الحالات بشكل ذري.
+ * 4. Region-Aware: فصل الصلاحيات بناءً على المستوى (Tier) والمنطقة الجغرافية (Region).
  * ======================================================================================================== */
 
-using mbiXaddin.Core.Licensing;
-using mbiXaddin.Infrastructure.Logging;
 using System;
 using System.Runtime.CompilerServices;
+using mbiXaddin.Core.Licensing;
+using mbiXaddin.Infrastructure.Logging;
 
 namespace mbiXaddin.Core.Security
 {
     // ==============================================================================
-    // SECTION 1: INTERFACE (per your rule)
+    // SECTION 1: INTERFACE
     // ==============================================================================
-
     public interface ISecurityContext
     {
         void Initialize(ILoggerService logger);
@@ -37,97 +31,73 @@ namespace mbiXaddin.Core.Security
         bool CanSyncSource(LicenseTier requiredTier, string sourceRegion, bool isActive);
     }
 
-    /// <summary>
-    /// Adapter to allow DI/testing without breaking existing static calls.
-    /// </summary>
+    // ==============================================================================
+    // SECTION 2: ADAPTER FOR DI
+    // ==============================================================================
     public sealed class SecurityContextService : ISecurityContext
     {
         public void Initialize(ILoggerService logger) => SecurityContext.Initialize(logger);
         public void SetUserContext(UserProfile profile) => SecurityContext.SetUserContext(profile);
-
         public LicenseTier GetCurrentTier() => SecurityContext.GetCurrentTier();
         public bool IsAdmin() => SecurityContext.IsAdmin();
-
-        public bool CanOpenTable(LicenseTier requiredTier, bool isActive) => SecurityContext.CanOpenTable(requiredTier, isActive);
-        public bool IsColumnAllowed(LicenseTier requiredTier, bool isVisible) => SecurityContext.IsColumnAllowed(requiredTier, isVisible);
-        public bool CanSyncSource(LicenseTier requiredTier, string sourceRegion, bool isActive) => SecurityContext.CanSyncSource(requiredTier, sourceRegion, isActive);
+        public bool CanOpenTable(LicenseTier required, bool active) => SecurityContext.CanOpenTable(required, active);
+        public bool IsColumnAllowed(LicenseTier required, bool visible) => SecurityContext.IsColumnAllowed(required, visible);
+        public bool CanSyncSource(LicenseTier required, string region, bool active) => SecurityContext.CanSyncSource(required, region, active);
     }
 
     // ==============================================================================
-    // SECTION 2: STATIC KERNEL
+    // SECTION 3: STATIC KERNEL (The Engine)
     // ==============================================================================
-
-    /// <summary>
-    /// [SECURITY KERNEL]: Central engine for permissions and access control.
-    /// Uses Snapshot pattern for thread-safety and high-performance lock-free access.
-    /// Designed to be "Bulletproof" against malformed server data.
-    /// </summary>
     public static class SecurityContext
     {
-        private const string SourceName = "Security";
+        private const string SourceName = "SecurityKernel";
 
-        // Internal Immutable Snapshot for consistent thread-safe state
+        // اللقطة الداخلية للحالة (غير قابلة للتعديل)
         private sealed class ContextSnapshot
         {
             public readonly LicenseTier Tier;
             public readonly int Weight;
             public readonly string Region;
-            public readonly bool IsUserGlobal;
+            public readonly bool IsGlobal;
             public readonly bool IsAdmin;
 
             public ContextSnapshot(LicenseTier tier, string region)
             {
-                // Bulletproof tier: if enum numeric is invalid, force Free
-                if (!Enum.IsDefined(typeof(LicenseTier), tier))
-                    tier = LicenseTier.Free;
+                // التأكد من أن المستوى معرف برمجياً، وإلا العودة للمجاني
+                Tier = Enum.IsDefined(typeof(LicenseTier), tier) ? tier : LicenseTier.Free;
+                Weight = (int)Tier;
 
-                Tier = tier;
-                Weight = Math.Max(0, (int)tier);
-
-                // Sanitize once for fast comparisons
-                Region = (region ?? "GLOBAL").Trim().ToUpperInvariant();
-                if (Region.Length == 0) Region = "GLOBAL";
-
-                IsUserGlobal = string.Equals(Region, "GLOBAL", StringComparison.Ordinal);
-                IsAdmin = (tier == LicenseTier.Admin);
+                // تنظيف وتوحيد كود المنطقة
+                Region = string.IsNullOrWhiteSpace(region) ? "GLOBAL" : region.Trim().ToUpperInvariant();
+                IsGlobal = Region == "GLOBAL";
+                IsAdmin = Tier == LicenseTier.Admin;
             }
         }
 
-        // Volatile ensures immediate visibility across CPU cores (reference swap is atomic)
+        // Volatile لضمان الرؤية اللحظية عبر جميع خيوط المعالجة
         private static volatile ContextSnapshot _state = new ContextSnapshot(LicenseTier.Free, "GLOBAL");
-
-        // Optional logger (injected during startup)
         private static ILoggerService _logger;
 
-        public static void Initialize(ILoggerService logger)
-        {
-            _logger = logger; // may be null
-        }
-
-        // ==============================================================================
-        // SECTION 1: STATE MANAGEMENT
-        // ==============================================================================
+        public static void Initialize(ILoggerService logger) => _logger = logger;
 
         /// <summary>
-        /// Updates the security context from a UserProfile.
-        /// Falls back to safe defaults if profile is null or inactive.
+        /// تحديث نواة الحماية بناءً على ملف المستخدم الجديد.
+        /// في حال كان الملف غير نشط، تعود النواة للوضع المجاني فوراً.
         /// </summary>
         public static void SetUserContext(UserProfile profile)
         {
             if (profile == null || !profile.IsActiveAt(DateTime.UtcNow))
             {
                 _state = new ContextSnapshot(LicenseTier.Free, "GLOBAL");
-                _logger?.LogWarning("Security context reset to default (Profile null or inactive).", SourceName);
+                _logger?.LogWarning("Security context reset to SAFE DEFAULT (Inactive/Null profile).", SourceName);
                 return;
             }
 
             _state = new ContextSnapshot(profile.Tier, profile.RegionCode);
-            _logger?.LogInfo($"Security context updated: Tier={_state.Tier}, Region={_state.Region}", SourceName);
+            _logger?.LogInfo($"Security Kernel Updated: {profile.Tier} | Region: {profile.RegionCode}", SourceName);
         }
 
-        // ==============================================================================
-        // SECTION 2: ACCESS CONTROL (High-Performance)
-        // ==============================================================================
+        // --- وظائف فحص الوصول (Access Control) ---
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static LicenseTier GetCurrentTier() => _state.Tier;
@@ -135,28 +105,14 @@ namespace mbiXaddin.Core.Security
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static bool IsAdmin() => _state.IsAdmin;
 
-        /// <summary>
-        /// Fast check if a table is allowed for the current user.
-        /// Uses numeric weight comparison.
-        /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static bool CanOpenTable(LicenseTier requiredTier, bool isActive)
         {
             if (!isActive) return false;
-
-            var local = _state; // snapshot isolation
-            bool allowed = local.Weight >= (int)requiredTier;
-
-            // Log only on failure (and keep it debug-level)
-            if (!allowed)
-                _logger?.LogDebug($"Access denied: Required={requiredTier}, UserTier={local.Tier}", SourceName);
-
-            return allowed;
+            var current = _state; // أخذ مرجع محلي للـ Snapshot
+            return current.Weight >= (int)requiredTier;
         }
 
-        /// <summary>
-        /// Check column permission (called frequently).
-        /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static bool IsColumnAllowed(LicenseTier requiredTier, bool isVisible)
         {
@@ -165,40 +121,35 @@ namespace mbiXaddin.Core.Security
         }
 
         /// <summary>
-        /// Validates if a Data Source is compatible with user's region and license.
+        /// يتحقق مما إذا كان مصدر البيانات متوافقاً مع مستوى رخصة المستخدم ومنطقته الجغرافية.
         /// </summary>
         public static bool CanSyncSource(LicenseTier requiredTier, string sourceRegion, bool isActive)
         {
             if (!isActive) return false;
 
-            var local = _state;
+            var current = _state;
 
-            // 1) License check
-            if (local.Weight < (int)requiredTier) return false;
+            // 1. فحص المستوى (Tier Weight)
+            if (current.Weight < (int)requiredTier) return false;
 
-            // 2) Region check
-            return IsRegionAllowedInternal(local, sourceRegion);
+            // 2. فحص المنطقة (Region Matching)
+            return IsRegionMatchInternal(current, sourceRegion);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static bool IsRegionAllowedInternal(ContextSnapshot state, string sourceRegion)
+        private static bool IsRegionMatchInternal(ContextSnapshot state, string sourceRegion)
         {
-            // Null/empty means "no region restriction"
+            // إذا كان المصدر عالمياً، فهو متاح للجميع
             if (string.IsNullOrWhiteSpace(sourceRegion)) return true;
 
-            string cleanSource = sourceRegion.Trim().ToUpperInvariant();
-            if (cleanSource.Length == 0) return true;
+            string target = sourceRegion.Trim().ToUpperInvariant();
+            if (target == "GLOBAL") return true;
 
-            // Global sources are available to everyone
-            if (string.Equals(cleanSource, "GLOBAL", StringComparison.Ordinal))
-                return true;
+            // الأدمن والمستخدمين العالميين يملكون صلاحية الوصول لكل المناطق
+            if (state.IsAdmin || state.IsGlobal) return true;
 
-            // Admins or Global Users bypass regional restrictions
-            if (state.IsAdmin || state.IsUserGlobal)
-                return true;
-
-            // Ordinal comparison for maximum speed
-            return string.Equals(cleanSource, state.Region, StringComparison.Ordinal);
+            // مقارنة سريعة بين منطقة المستخدم ومنطقة المصدر
+            return string.Equals(state.Region, target, StringComparison.Ordinal);
         }
     }
 }

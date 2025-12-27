@@ -1,32 +1,34 @@
 ﻿/* ========================================================================================================
  * CLASS: StatusBarService (Infrastructure.UI)
  * --------------------------------------------------------------------------------------------------------
- * RESPONSIBILITY:
- *   - Safe wrapper around Excel.Application.StatusBar with scoped contexts.
- *   - Thread-safe UI marshalling (SynchronizationContext).
- *   - DOES NOT show UI for background operations (based on AddinState).
+ * المعايير العالمية المتبعة:
+ * 1. Scoped Feedback: دعم العمليات المتداخلة باستخدام Stack.
+ * 2. UI Throttling: حماية إكسل من التجميد الناتج عن كثرة تحديثات الـ COM.
+ * 3. Thread-Safe Marshalling: ضمان تنفيذ عمليات الواجهة على الخيط الرئيسي حصراً.
+ * 4. Silent Background Policy: عدم إزعاج المستخدم بعمليات الخلفية الصامتة.
  * ======================================================================================================== */
 
+using mbiXaddin.Core;
 using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using mbiXaddin.Core;
+using System.Windows.Forms;
 using Excel = Microsoft.Office.Interop.Excel;
 
 namespace mbiXaddin.Infrastructure.UI
 {
+    // الواجهة البرمجية للخدمة
     public interface IStatusBarService
     {
         bool IsSilent { get; set; }
-
         void SetMessage(string message);
         void SetProgress(int percent, string message = null);
         void Clear();
-
         IStatusScope BeginScope(string contextName);
     }
 
+    // الواجهة البرمجية للنطاق (لضمان التنظيف التلقائي عبر using)
     public interface IStatusScope : IDisposable
     {
         void Update(string message);
@@ -34,22 +36,23 @@ namespace mbiXaddin.Infrastructure.UI
         void Complete(string successMessage = null);
     }
 
-    public sealed class StatusBarService : IStatusBarService
+    public sealed class StatusBarService : IStatusBarService, IDisposable
     {
+        private const string SourceName = "StatusBar";
         private readonly Excel.Application _excelApp;
         private readonly SynchronizationContext _uiContext;
+        private readonly IAddinState _state; // الاعتماد على حالة الأداة
 
         private readonly Stack<string> _contextStack = new Stack<string>();
         private readonly object _lock = new object();
 
         private string _cachedRootContext = string.Empty;
         private string _dashboardPrefix = string.Empty;
-
         private Guid _currentOperationToken;
 
         private DateTime _lastUpdateTimestamp = DateTime.MinValue;
-        private const int MinUpdateIntervalMs = 30;   // ~30 FPS
-        private const int AutoClearDelayMs = 5000;    // default
+        private const int MinUpdateIntervalMs = 30; // 30ms لضمان سلاسة الواجهة
+        private const int AutoClearDelayMs = 5000;  // مسح الرسالة بعد 5 ثوانٍ من النجاح
 
         private volatile bool _isSilent;
 
@@ -58,21 +61,18 @@ namespace mbiXaddin.Infrastructure.UI
             get => _isSilent;
             set
             {
-                bool wasSilent = _isSilent;
                 _isSilent = value;
-
-                // Immediate cleanup if switching TO silent mode
-                if (_isSilent && !wasSilent) Clear();
+                if (_isSilent) Clear();
             }
         }
 
-        public StatusBarService(Excel.Application excelApp)
+        public StatusBarService(Excel.Application excelApp, IAddinState state)
         {
             _excelApp = excelApp ?? throw new ArgumentNullException(nameof(excelApp));
+            _state = state ?? throw new ArgumentNullException(nameof(state));
 
-            // Capture UI context (important for VSTO/Excel)
-            _uiContext = SynchronizationContext.Current
-                         ?? new System.Windows.Forms.WindowsFormsSynchronizationContext();
+            // التقاط سياق الواجهة (Main UI Thread)
+            _uiContext = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
         }
 
         // ------------------------------------------------------------------------------------------------
@@ -91,10 +91,12 @@ namespace mbiXaddin.Infrastructure.UI
 
             percent = Math.Max(0, Math.Min(100, percent));
 
+            // رسم شريط تقدم نصي احترافي
             int bars = percent / 10;
             string barStr = $"[{new string('■', bars)}{new string('□', 10 - bars)}]";
             string text = $"{barStr} {percent}% {message ?? string.Empty}";
 
+            // إجبار التحديث في البداية والنهاية (Force update)
             bool force = (percent == 0 || percent == 100);
             MarshalToUI(() => PerformUpdate(text, force));
         }
@@ -115,6 +117,7 @@ namespace mbiXaddin.Infrastructure.UI
 
         public IStatusScope BeginScope(string contextName)
         {
+            // إذا كانت الأداة تعمل في الخلفية، نعود بنطاق "صامت" لا يفعل شيئاً
             if (ShouldSkip()) return SilentScope.Instance;
 
             MarshalToUI(() =>
@@ -126,7 +129,7 @@ namespace mbiXaddin.Infrastructure.UI
 
                     _contextStack.Push(contextName ?? string.Empty);
                     RebuildDashboardPrefix();
-                    PerformUpdate("Initializing...", force: true);
+                    PerformUpdate("Started...", force: true);
                 }
             });
 
@@ -134,7 +137,7 @@ namespace mbiXaddin.Infrastructure.UI
         }
 
         // ------------------------------------------------------------------------------------------------
-        // INTERNAL
+        // INTERNAL LOGIC
         // ------------------------------------------------------------------------------------------------
 
         internal void EndScope(string closingMessage = null)
@@ -154,7 +157,7 @@ namespace mbiXaddin.Infrastructure.UI
                     {
                         if (!string.IsNullOrEmpty(closingMessage))
                         {
-                            PerformUpdate(closingMessage, force: true);
+                            PerformUpdate($"DONE: {closingMessage}", force: true);
                             ScheduleAutoClear();
                         }
                         else
@@ -164,16 +167,10 @@ namespace mbiXaddin.Infrastructure.UI
                     }
                     else
                     {
-                        PerformUpdate("Resuming...", force: false);
+                        PerformUpdate("Processing...", force: false);
                     }
                 }
             });
-        }
-
-        internal void UpdateFromScope(string message)
-        {
-            if (ShouldSkip()) return;
-            MarshalToUI(() => PerformUpdate(message));
         }
 
         private void RebuildDashboardPrefix()
@@ -185,11 +182,9 @@ namespace mbiXaddin.Infrastructure.UI
             }
 
             string current = _contextStack.Peek();
-
-            if (_contextStack.Count == 1)
-                _dashboardPrefix = $"{_cachedRootContext} : ";
-            else
-                _dashboardPrefix = $"{_cachedRootContext} | {current} : ";
+            _dashboardPrefix = _contextStack.Count == 1
+                ? $"{_cachedRootContext} > "
+                : $"{_cachedRootContext} | {current} > ";
         }
 
         private void ScheduleAutoClear()
@@ -203,6 +198,7 @@ namespace mbiXaddin.Infrastructure.UI
                 {
                     lock (_lock)
                     {
+                        // لا تمسح إذا بدأت عملية جديدة في هذه الأثناء
                         if (token == _currentOperationToken && _contextStack.Count == 0)
                             SafeResetExcel();
                     }
@@ -210,16 +206,12 @@ namespace mbiXaddin.Infrastructure.UI
             }, TaskScheduler.Default);
         }
 
-        // ------------------------------------------------------------------------------------------------
-        // THREADING & EXCEL INTEROP
-        // ------------------------------------------------------------------------------------------------
-
         private void MarshalToUI(Action action)
         {
-            if (_uiContext != null && SynchronizationContext.Current != _uiContext)
-                _uiContext.Post(_ => SafeExecute(action), null);
-            else
+            if (SynchronizationContext.Current == _uiContext)
                 SafeExecute(action);
+            else
+                _uiContext.Post(_ => SafeExecute(action), null);
         }
 
         private static void SafeExecute(Action action)
@@ -234,40 +226,35 @@ namespace mbiXaddin.Infrastructure.UI
                 return;
 
             _lastUpdateTimestamp = now;
-
             string fullText = _dashboardPrefix + (leafMessage ?? string.Empty);
 
-            if (fullText.Length > 250)
-                fullText = fullText.Substring(0, 247) + "...";
+            // إكسل لا يقبل أكثر من 255 حرفاً في الـ StatusBar
+            if (fullText.Length > 250) fullText = fullText.Substring(0, 247) + "...";
 
             try
             {
                 if (!_excelApp.DisplayStatusBar) _excelApp.DisplayStatusBar = true;
                 _excelApp.StatusBar = fullText;
             }
-            catch
-            {
-                // Excel busy / COM transient -> ignore this frame
-            }
+            catch { /* Excel is busy (Edit Mode) - Ignore frame */ }
         }
 
         private void SafeResetExcel()
         {
-            try
-            {
-                _excelApp.StatusBar = false;
-            }
-            catch { }
+            try { _excelApp.StatusBar = false; } catch { }
         }
 
         private bool ShouldSkip()
         {
-            // ✅ القرار الأساسي: لا StatusBar إلا أثناء UserAction
-            return _excelApp == null || _isSilent || !AddinState.IsUserAction;
+            // القرار المركزي: لا يظهر الـ UI إلا إذا كانت الأداة في وضع UserAction
+            // وأيضاً إذا لم تكن الخدمة في وضع الصمت اليدوي
+            return _excelApp == null || _isSilent || _state.Current.Origin != AddinOrigin.UserAction;
         }
 
+        public void Dispose() => Clear();
+
         // ------------------------------------------------------------------------------------------------
-        // Helper classes
+        // NESTED CLASSES
         // ------------------------------------------------------------------------------------------------
 
         private sealed class StatusScope : IStatusScope
@@ -277,8 +264,7 @@ namespace mbiXaddin.Infrastructure.UI
             private string _closingMessage;
 
             public StatusScope(StatusBarService svc) => _svc = svc;
-
-            public void Update(string m) => _svc.UpdateFromScope(m);
+            public void Update(string m) => _svc.SetMessage(m);
             public void ReportProgress(int p, string m = null) => _svc.SetProgress(p, m);
             public void Complete(string m = null) => _closingMessage = m;
 
@@ -294,7 +280,6 @@ namespace mbiXaddin.Infrastructure.UI
         {
             public static readonly SilentScope Instance = new SilentScope();
             private SilentScope() { }
-
             public void Update(string m) { }
             public void ReportProgress(int p, string m = null) { }
             public void Complete(string m = null) { }

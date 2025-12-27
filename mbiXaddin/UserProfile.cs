@@ -1,13 +1,14 @@
 ﻿/* ========================================================================================================
  * FILE: UserProfile.cs (Core.Licensing)
  * --------------------------------------------------------------------------------------------------------
- * NOTE:
- *   - Temporary version WITHOUT validation (no IValidatableEntity / ValidationContext / ValidationResult).
- *   - Interface is placed at the top of the file (per your rule).
+ * الفلسفة التصميمية:
+ * 1. POCO Pattern: كائن بيانات صرف خفيف الوزن لضمان سرعة التحميل والمعالجة.
+ * 2. Immutable-Friendly: دعم عملية النسخ (Cloning) لدعم نظام لقطات الحالة (State Snapshots).
+ * 3. Robust Logic: منطق داخلي للتحقق من صلاحية الرخصة يعتمد على التاريخ فقط (Date-based) لتجنب تعقيدات الثواني.
+ * 4. Human-Readable Serialization: تخزين الحالات بنصوص (Strings) بدلاً من أرقام لجعل ملفات الكاش واللوجر قابلة للقراءة.
  * ======================================================================================================== */
 
 using System;
-using System.Collections.Generic;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Converters;
 
@@ -16,30 +17,25 @@ namespace mbiXaddin.Core.Licensing
     // ==============================================================================
     // SECTION 1: INTERFACE
     // ==============================================================================
-
     public interface IUserProfile
     {
         string HardwareID { get; set; }
         string RegisteredName { get; set; }
-        string Email { get; set; }
-
+        string RegionCode { get; set; }
         LicenseTier Tier { get; set; }
         LicenseStatus Status { get; set; }
         DateTime? ExpiryDate { get; set; }
-
-        string RegionCode { get; set; }
-        UserSettingsConfig Settings { get; set; }
 
         bool IsPremium { get; }
         bool IsAdmin { get; }
 
         bool IsActiveAt(DateTime referenceDate);
+        UserProfile Clone(); // ضروري جداً لانسجام بنية الحالة (AddinState)
     }
 
     // ==============================================================================
-    // SECTION 2: ENUMS
+    // SECTION 2: ENUMS (بقيم ثابتة ومعرفة)
     // ==============================================================================
-
     public enum LicenseTier
     {
         Free = 0,
@@ -57,83 +53,78 @@ namespace mbiXaddin.Core.Licensing
     }
 
     // ==============================================================================
-    // SECTION 3: MAIN ENTITY
+    // SECTION 3: IMPLEMENTATION
     // ==============================================================================
-
-    /// <summary>
-    /// Represents user identity and license state (no validation in this version).
-    /// </summary>
     public sealed class UserProfile : IUserProfile
     {
-        // --- 1) Identity & Hardware ---
+        private string _registeredName = "Guest User";
+        private string _regionCode = "GLOBAL";
 
-        [JsonProperty("HARDWARE_ID")]
+        // --- الهوية والجهاز ---
+        [JsonProperty("hwid")]
         public string HardwareID { get; set; }
 
-        [JsonProperty("REGISTERED_NAME")]
-        public string RegisteredName { get; set; }
+        [JsonProperty("user")]
+        public string RegisteredName
+        {
+            get => _registeredName;
+            set => _registeredName = string.IsNullOrWhiteSpace(value) ? "Guest User" : value.Trim();
+        }
 
-        [JsonProperty("EMAIL")]
-        public string Email { get; set; }
+        [JsonProperty("region")]
+        public string RegionCode
+        {
+            get => _regionCode;
+            set => _regionCode = string.IsNullOrWhiteSpace(value) ? "GLOBAL" : value.Trim().ToUpperInvariant();
+        }
 
-        // --- 2) Licensing ---
-
-        [JsonProperty("LICENSE_TIER")]
+        // --- تفاصيل الرخصة ---
+        [JsonProperty("tier")]
         [JsonConverter(typeof(StringEnumConverter))]
         public LicenseTier Tier { get; set; } = LicenseTier.Free;
 
-        [JsonProperty("LICENSE_STATUS")]
+        [JsonProperty("status")]
         [JsonConverter(typeof(StringEnumConverter))]
         public LicenseStatus Status { get; set; } = LicenseStatus.None;
 
-        [JsonProperty("EXPIRY_DATE")]
+        [JsonProperty("expiry")]
         public DateTime? ExpiryDate { get; set; }
 
-        // --- 3) Context & Settings ---
-
-        [JsonProperty("REGION_CODE")]
-        public string RegionCode { get; set; } = "GLOBAL";
-
-        [JsonProperty("USER_SETTINGS")]
-        public UserSettingsConfig Settings { get; set; } = new UserSettingsConfig();
-
-        // --- Computed ---
-
+        // --- خواص حسابية سريعة (Computed Properties) ---
         [JsonIgnore]
         public bool IsPremium => Tier >= LicenseTier.Premium;
 
         [JsonIgnore]
-        public bool IsAdmin => Tier == LicenseTier.Admin;
+        public bool IsAdmin => Tier >= LicenseTier.Admin;
 
         /// <summary>
-        /// Checks if the license is valid at the given time.
+        /// يتحقق مما إذا كانت الرخصة فعالة في تاريخ معين.
+        /// المعيار العالمي: المقارنة بالتاريخ فقط (Date) دون اعتبار للوقت لضمان استقرار الرخصة طوال يوم الانتهاء.
         /// </summary>
         public bool IsActiveAt(DateTime referenceDate)
         {
             if (Status != LicenseStatus.Active) return false;
             if (!ExpiryDate.HasValue) return true;
 
-            // Expired if reference is on/after expiry moment
-            return referenceDate < ExpiryDate.Value;
+            // الرخصة صالحة حتى نهاية يوم الانتهاء (Inclusive)
+            return referenceDate.Date <= ExpiryDate.Value.Date;
         }
-    }
 
-    // ==============================================================================
-    // SECTION 4: SUB-ENTITY
-    // ==============================================================================
-
-    public sealed class UserSettingsConfig
-    {
-        [JsonProperty("Language")]
-        public string Language { get; set; } = "en";
-
-        [JsonProperty("Theme")]
-        public string Theme { get; set; } = "Light";
-
-        [JsonProperty("LastViewed")]
-        public string LastViewedTable { get; set; }
-
-        [JsonExtensionData]
-        public Dictionary<string, object> ExtraSettings { get; set; } = new Dictionary<string, object>();
+        /// <summary>
+        /// ينشئ نسخة عميقة (Deep Copy) من الملف. 
+        /// يستخدم عند تحديث AddinState لضمان عدم حدوث تضارب في المراجع (Reference Conflict).
+        /// </summary>
+        public UserProfile Clone()
+        {
+            return new UserProfile
+            {
+                HardwareID = this.HardwareID,
+                RegisteredName = this.RegisteredName,
+                RegionCode = this.RegionCode,
+                Tier = this.Tier,
+                Status = this.Status,
+                ExpiryDate = this.ExpiryDate
+            };
+        }
     }
 }

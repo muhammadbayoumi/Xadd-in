@@ -4,18 +4,24 @@ using System.IO;
 namespace mbiXaddin.Core
 {
     /// <summary>
-    /// Central paths for db/logs/icons.
+    /// الإدارة المركزية لمسارات الملفات (قاعدة البيانات، السجلات، الكاش، الأيقونات).
     /// </summary>
     public static class Paths
     {
+        // استخدام ToolNameSafe لضمان مسارات برمجية نظيفة بدون مسافات
+        private static readonly string FolderName = Identity.ToolNameSafe;
+        private static readonly string Company = Identity.CompanyName;
+
         // Roots
+        // Roaming: للبيانات الهامة (تنتقل مع المستخدم في الشبكات الداخلية)
         public static readonly string RoamingRoot =
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                         Identity.CompanyName, Identity.ToolName);
+                         Company, FolderName);
 
+        // Local: للبيانات المؤقتة والضخمة (لا تنتقل مع المستخدم)
         public static readonly string LocalRoot =
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                         Identity.CompanyName, Identity.ToolName);
+                         Company, FolderName);
 
         // Subfolders
         public static readonly string DatabaseDir = Path.Combine(RoamingRoot, "Data");

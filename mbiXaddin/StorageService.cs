@@ -5,16 +5,13 @@
  *   - Centralized file system abstraction (directories + read/write/delete).
  *   - Atomic Writes (prevents corruption).
  *   - Retry Logic (handles transient locks: OneDrive/Dropbox/Antivirus/Notepad).
- *
- * NOTES (per new plan):
- *   - StorageService is responsible for creating required directories (including LogsDir + CacheDir).
- *   - Cache retention/cleanup policy is NOT handled here (belongs to CacheService).
  * ======================================================================================================== */
 
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using mbiXaddin.Core;
 using mbiXaddin.Infrastructure.Logging;
@@ -24,28 +21,23 @@ namespace mbiXaddin.Infrastructure.Storage
     public interface IStorageService
     {
         void Initialize();
-
         Task WriteTextAsync(string path, string content);
-
-        /// <summary>Returns null if the file does not exist.</summary>
         Task<string> ReadTextAsync(string path);
-
-        /// <summary>Returns a full path inside the centralized CacheDir.</summary>
         string GetCacheFilePath(string key, string extension = "json");
-
         bool FileExists(string path);
-
         void DeleteFile(string path);
     }
 
     public sealed class StorageService : IStorageService
     {
         private const string SourceName = "StorageService";
-
         private readonly ILoggerService _logger;
 
-        // Cache dir is defined in Paths (no overlap/decision here)
+        // Cache dir is defined in Paths
         private readonly string _cacheDirectory = Paths.CacheDir;
+
+        // قفل لمنع التداخل بين الخيوط عند إنشاء المجلدات أثناء التشغيل المتوازي
+        private static readonly object _dirLock = new object();
 
         private static readonly HashSet<char> _invalidFileNameChars =
             new HashSet<char>(Path.GetInvalidFileNameChars());
@@ -66,17 +58,19 @@ namespace mbiXaddin.Infrastructure.Storage
 
             try
             {
-                // Create required directories (StorageService owns directory creation)
-                EnsureDirectory(Paths.RoamingRoot);
-                EnsureDirectory(Paths.DatabaseDir);
+                // استخدام Lock لضمان أن عملية إنشاء المجلدات تتم مرة واحدة وبشكل سليم
+                lock (_dirLock)
+                {
+                    // Create required directories
+                    EnsureDirectory(Paths.RoamingRoot);
+                    EnsureDirectory(Paths.DatabaseDir);
+                    EnsureDirectory(Paths.LocalRoot);
+                    EnsureDirectory(Paths.LogsDir);
+                    EnsureDirectory(Paths.IconsDir);
+                    EnsureDirectory(Paths.CacheDir);
+                }
 
-                EnsureDirectory(Paths.LocalRoot);
-                EnsureDirectory(Paths.LogsDir);
-                EnsureDirectory(Paths.IconsDir);
-
-                EnsureDirectory(Paths.CacheDir);
-
-                // Fail-fast if we can't write
+                // Fail-fast if we can't write (تحقق فعلي من صلاحيات الكتابة)
                 VerifyWriteAccess(Paths.LocalRoot);
                 VerifyWriteAccess(Paths.RoamingRoot);
 
@@ -130,8 +124,6 @@ namespace mbiXaddin.Infrastructure.Storage
                     }
 
                     // Atomic-ish swap:
-                    // - If target exists: File.Replace (best on Windows)
-                    // - Else: Move temp to target
                     if (File.Exists(path))
                     {
                         File.Replace(tempPath, path, destinationBackupFileName: null, ignoreMetadataErrors: true);
@@ -145,7 +137,6 @@ namespace mbiXaddin.Infrastructure.Storage
                 }
                 finally
                 {
-                    // Cleanup temp if something failed before replace/move
                     TryDeleteBestEffort(tempPath);
                 }
 
@@ -159,7 +150,7 @@ namespace mbiXaddin.Infrastructure.Storage
 
             return await RetryPolicyAsync(async () =>
             {
-                // FileShare.ReadWrite allows reading even if something has it open
+                // FileShare.ReadWrite يسمح بالقراءة حتى لو كان الملف مفتوحاً لعملية أخرى (مثل OneDrive)
                 using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
                 using (var reader = new StreamReader(fs, Utf8NoBom, detectEncodingFromByteOrderMarks: true))
                 {
@@ -262,7 +253,6 @@ namespace mbiXaddin.Infrastructure.Storage
                 }
                 catch (UnauthorizedAccessException ex)
                 {
-                    // Can be transient (AV/OneDrive locking) in some environments
                     attempt++;
                     if (attempt > maxRetries)
                     {

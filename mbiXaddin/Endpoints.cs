@@ -15,7 +15,7 @@ namespace mbiXaddin.Core
             "https://docs.google.com/spreadsheets/d/e/2PACX-1vTg9_7sw453ZaaHA-56WxQKIXwmpOkryauPiz9dUK688dXhXIXskHzsadUoCy86kkikrFPdwybHYNf0/pub";
 
         private const string GoogleScriptExecUrl =
-            "https://script.google.com/macros/s/AKfycby1mmhkuEw_9i-xd6FUc3dbkyuaHfufmWALhHod0cpwnzlB7__mb8XYxMpw-tcw0S0/exec";
+            "https://script.google.com/macros/s/AKfycbyg0X-XjafDlaCU2TjFcE5RC-4g_u1mgiVx03kuFuZecWIvc3zkwUa_Kzbk8Eq_d3A/exec";
 
         // Core
         public static readonly Uri VersionCheckUri = new Uri($"{GithubRawBase}/version.json");
