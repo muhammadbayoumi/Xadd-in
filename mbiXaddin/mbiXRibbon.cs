@@ -6,8 +6,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Office.Tools.Ribbon;
 using System;
 using System.Diagnostics;
+using System.Threading; // ضروري لـ SynchronizationContext
 using System.Threading.Tasks;
-using System.Windows.Forms;
 
 namespace mbiXaddin
 {
@@ -17,20 +17,23 @@ namespace mbiXaddin
         private ISubscriptionCommand _subCommand;
         private IAddinState _state;
 
-        /// <summary>
-        /// Ribbon load handler: Wires UI controls and subscribes to global state.
-        /// </summary>
+        // تعريف متغير السياق لحل خطأ CS0103
+        private SynchronizationContext _uiContext;
+
         private void mbiXRibbon_Load(object sender, RibbonUIEventArgs e)
         {
             try
             {
+                // التقاط سياق الواجهة (خيط إكسل الرئيسي)
+                _uiContext = SynchronizationContext.Current;
+
                 if (!AddinServices.IsInitialized) return;
 
-                // 1. Get State Service and subscribe to changes
                 _state = AddinServices.Get<IAddinState>();
+
+                // الاشتراك في حدث تغيير الحالة
                 _state.Changed += OnGlobalStateChanged;
 
-                // 2. Initialize Commands
                 _subCommand = ActivatorUtilities.CreateInstance<SubscriptionCommand>(
                     AddinServices.Provider,
                     this.btnSubscription
@@ -38,7 +41,7 @@ namespace mbiXaddin
 
                 _subCommand.Initialize();
 
-                // 3. Initial UI Sync
+                // التحديث الأولي للواجهة
                 ApplyStateToControls(_state.Snapshot);
             }
             catch (Exception ex)
@@ -48,34 +51,43 @@ namespace mbiXaddin
             }
         }
 
-        /// <summary>
-        /// Global handler for state changes.
-        /// </summary>
         private void OnGlobalStateChanged(AddinSnapshot snap)
         {
-            // Marshalling to UI thread is essential for Ribbon controls
-            // In VSTO, Ribbon controls sometimes handle this, but explicit check is safer
-            ApplyStateToControls(snap);
+            // التأكد من أن التحديث يتم على خيط الواجهة لتجنب الـ Crashes
+            if (_uiContext != null)
+                _uiContext.Post(_ => ApplyStateToControls(snap), null);
+            else
+                ApplyStateToControls(snap);
         }
 
         /// <summary>
-        /// THE GENERAL FUNCTION: Disables/Enables all buttons based on system busy state.
+        /// الدالة العامة لتعطيل/تفعيل الأزرار بناءً على حالة النظام.
+        /// تم تحسين المنطق لمنع "القفز البصري".
         /// </summary>
         private void ApplyStateToControls(AddinSnapshot snap)
         {
-            // Determine if the UI should be interactive
-            bool canInteract = !snap.IsBusy;
+            // 1. تحديد متى يكون الزر قابلاً للتفاعل
+            // القفز البصري يحدث لأننا نفعل الزر بمجرد نجاح الاتصال وقبل وصول اسم الباقة
+            // لذا: لا نفعل الزر إلا إذا كان النظام غير مشغول (Ready)
+            bool isSystemReady = !snap.IsBusy;
 
-            // Apply to all primary buttons
-            this.btnSubscription.Enabled = canInteract;
+            // 2. تأمين إضافي: إذا كانت الرخصة نشطة ولكن الباقة لا تزال Free (حالة مؤقتة)، نعتبره مشغولاً
+            if (isSystemReady && snap.IsLicenseActive && snap.License.User.Tier == mbiXaddin.Core.Licensing.LicenseTier.Free)
+            {
+                isSystemReady = false;
+            }
 
-            // If you add more buttons in the future, add them here:
-            // this.btnSyncData.Enabled = canInteract;
-            // this.btnExport.Enabled = canInteract;
+            // 3. تطبيق الحالة على الأزرار
+            this.btnSubscription.Enabled = isReadyForUse(snap, isSystemReady);
 
-            // Logging state change for debugging
-            if (snap.IsBusy)
-                Debug.WriteLine("[Ribbon] UI locked - System is busy.");
+            // أي أزرار أخرى تضاف مستقبلاً
+            // this.btnFeatureX.Enabled = isSystemReady;
+        }
+
+        private bool isReadyForUse(AddinSnapshot snap, bool isSystemReady)
+        {
+            // الزر يكون مفعلاً فقط إذا كان النظام جاهزاً تماماً
+            return isSystemReady;
         }
 
         private void btnSubscription_Click(object sender, RibbonControlEventArgs e)

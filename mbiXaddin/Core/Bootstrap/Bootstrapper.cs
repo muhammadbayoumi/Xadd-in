@@ -90,18 +90,14 @@ namespace mbiXaddin.Core.Bootstrap
 
         private static async Task RunPipelineAsync(CancellationToken ct)
         {
-            if (_state == null || ct.IsCancellationRequested) return;
+            if (_state == null) return;
 
-            // Phase 1: Network Discovery
-            _state.SetExtra("Boot.Phase", "Networking");
-            if (_network != null) await _network.RequestProbeAsync().ConfigureAwait(false);
+            // تشغيل الخدمات بالتوازي (Parallel Start)
+            // الشبكة ستبدأ الفحص، والرخصة ستبدأ وتنتظر نتيجة الشبكة
+            var netTask = _network.RequestProbeAsync();
+            var licTask = _license.CheckLicenseAsync();
 
-            // Phase 2: License Verification (Only if online)
-            if (_state.Snapshot.IsOnline)
-            {
-                _state.SetExtra("Boot.Phase", "Licensing");
-                if (_license != null) await _license.CheckLicenseAsync().ConfigureAwait(false);
-            }
+            await Task.WhenAll(netTask, licTask).ConfigureAwait(false);
 
             _state.SetExtra("Boot.Phase", "Ready");
         }
@@ -128,15 +124,38 @@ namespace mbiXaddin.Core.Bootstrap
 
         private static void OnNetworkReconnected(NetworkSnapshot snap)
         {
-            _logger?.LogInfo("Network restored, re-syncing license...");
-
+            // 1. التحقق من وجود الخدمات الأساسية
             var licenseSvc = _license;
-            if (licenseSvc == null) return;
+            var stateSvc = _state;
+            if (licenseSvc == null || stateSvc == null) return;
 
-            // Trigger silent background refresh on reconnection
-            Task.Run(async () => {
-                try { await licenseSvc.CheckLicenseAsync(forceRefresh: true).ConfigureAwait(false); }
-                catch { }
+            // 2. فحص "سياق الحالة" (State Awareness)
+            // إذا كان المستخدم يقوم حالياً بعملية يدوية (ضغط على الزر)، ننسحب تماماً
+            // لأن كود الـ ExecuteAsync في الكوماند سيتكفل بالمهمة ولن نحتاج لمزامنة مزدوجة.
+            if (stateSvc.Snapshot.Origin == AddinOrigin.UserAction)
+            {
+                _logger?.LogDebug("Network restored but user action is in progress. Skipping auto-sync.", SourceName);
+                return;
+            }
+
+            // 3. منع الازدواجية إذا كان النظام "مشغولاً" بالفعل بمزامنة أخرى
+            if (stateSvc.Snapshot.IsBusy) return;
+
+            _logger?.LogInfo("Network restored. Triggering background license synchronization...", SourceName);
+
+            // 4. تشغيل المزامنة في الخلفية (Silent Background Task)
+            Task.Run(async () =>
+            {
+                try
+                {
+                    // نستخدم forceRefresh: true لأن الشبكة كانت مقطوعة ونريد التأكد من حالة السيرفر الآن
+                    // العملية هنا ستكون صامتة لأننا لم نغير الـ Origin إلى UserAction
+                    await licenseSvc.CheckLicenseAsync(forceRefresh: true).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    _logger?.LogWarning($"Background auto-sync failed: {ex.Message}", SourceName);
+                }
             });
         }
 

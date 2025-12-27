@@ -61,7 +61,12 @@ namespace mbiXaddin.Core
         public SyncState Sync { get; }
         public IReadOnlyDictionary<string, string> Extra { get; }
 
-        public bool IsBusy => Sync.Status == SyncStatus.Running || Connectivity.Status == ConnectivityStatus.Checking;
+        // في ملف AddinState.cs بداخل كلاس AddinSnapshot
+        public bool IsBusy =>
+        Connectivity.Status == ConnectivityStatus.Unknown || // لم نعرف حالة النت بعد
+        Connectivity.Status == ConnectivityStatus.Checking || // جاري فحص النت
+        License.LastCheck.UtcTime == DateTime.MinValue || //الرخصة لم تُفحص أبداً بعد
+        Sync.Status == SyncStatus.Running; // هذا هو القفل الذي استخدمناه في الكوماند    
         public bool IsOnline => Connectivity.Status == ConnectivityStatus.Online;
         public bool IsLicenseActive => License.User.Status == LicenseStatus.Active;
 

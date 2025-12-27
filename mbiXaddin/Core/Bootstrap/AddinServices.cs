@@ -35,6 +35,7 @@ namespace mbiXaddin.Core.Bootstrap
 
         public static void Initialize(Excel.Application excelApp)
         {
+            if (excelApp == null) throw new ArgumentNullException(nameof(excelApp));
             if (_isInitialized) return;
 
             lock (_lock)
@@ -43,11 +44,11 @@ namespace mbiXaddin.Core.Bootstrap
 
                 var services = new ServiceCollection();
 
-                // 1. Core State & Security
+                // 1. Core State & Security (The Brain)
                 services.AddSingleton<IAddinState, AddinStateService>();
                 services.AddSingleton<ISecurityContext, SecurityContextService>();
 
-                // 2. Infrastructure Services
+                // 2. Base Infrastructure
                 services.AddSingleton<ILoggerService, LoggerService>();
                 services.AddSingleton<IStorageService, StorageService>();
                 services.AddSingleton<ICacheService, CacheService>();
@@ -56,11 +57,11 @@ namespace mbiXaddin.Core.Bootstrap
                 services.AddSingleton<IDeviceFingerprintService, DeviceFingerprintService>();
                 services.AddSingleton<ILicenseService, LicenseService>();
 
-                // 3. UI Services (Explicit Registration)
+                // 3. UI Services (Explicit Injection of Excel App)
                 services.AddSingleton<IStatusBarService>(sp =>
                     new StatusBarService(excelApp, sp.GetRequiredService<IAddinState>()));
 
-                // 4. Convention-based Registration (Features & Logic only)
+                // 4. Auto-Registration for Features and Logic
                 RegisterByConvention(services, typeof(AddinServices).Assembly, new[]
                 {
                     "mbiXaddin.Infrastructure",
@@ -70,43 +71,61 @@ namespace mbiXaddin.Core.Bootstrap
                 _provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = false });
                 _isInitialized = true;
 
-                OrchestrateStartup();
+                // Execute startup sequence
+                PerformOrchestration();
             }
         }
 
-        private static void OrchestrateStartup()
+        private static void PerformOrchestration()
         {
+            // Resolve Logger first to capture all subsequent logs
             var logger = SafeGet<ILoggerService>();
+
             try
             {
-                // Order Matters: Storage -> State -> Security -> Network
+                // Order: Storage Setup -> Static Bridge Initialization -> Network Start
                 var storage = SafeGet<IStorageService>();
                 storage?.Initialize();
 
+                // Link static engines with DI services
                 AddinState.Initialize(logger);
                 SecurityContext.Initialize(logger);
 
+                // Start active background tasks
                 var network = SafeGet<INetworkMonitor>();
                 network?.Start();
 
-                logger?.LogInfo("Services orchestration completed.");
+                logger?.LogInfo("Core orchestration completed successfully.", SourceName);
             }
             catch (Exception ex)
             {
-                logger?.LogCritical("Startup orchestration failed", ex);
+                logger?.LogCritical("Service orchestration failed!", ex, SourceName);
             }
         }
 
         public static T Get<T>() => _provider == null
-            ? throw new InvalidOperationException("Container not ready.")
+            ? throw new InvalidOperationException("AddinServices not initialized.")
             : _provider.GetRequiredService<T>();
 
         public static void Shutdown()
         {
             lock (_lock)
             {
-                try { SafeGet<INetworkMonitor>()?.Stop(); } catch { }
+                if (_provider == null) return;
+
+                var logger = SafeGet<ILoggerService>();
+                logger?.LogInfo("Initiating system shutdown...", SourceName);
+
+                try
+                {
+                    // Stop network polling before disposing
+                    SafeGet<INetworkMonitor>()?.Stop();
+                }
+                catch { }
+
+                // This will call Dispose() on all registered Singletons
                 if (_provider is IDisposable d) d.Dispose();
+
                 _provider = null;
                 _isInitialized = false;
             }
@@ -129,7 +148,7 @@ namespace mbiXaddin.Core.Bootstrap
                     }
                 }
             }
-            catch { }
+            catch { /* Reflection issues during boot should be silent */ }
         }
 
         private static T SafeGet<T>() where T : class

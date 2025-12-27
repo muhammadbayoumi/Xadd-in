@@ -71,30 +71,43 @@ namespace mbiXaddin.UI.Commands
 
         public async Task ExecuteAsync()
         {
-            using (_state.BeginUserAction()) // Notifies system that UI feedback is required
+            using (_state.BeginUserAction()) // تفعيل سياق تفاعل المستخدم (يظهر الـ StatusBar)
             {
-                // Prevent double-clicks
+                // منع النقرات المتعددة أثناء المعالجة
                 if (!await _gate.WaitAsync(0)) return;
 
                 try
                 {
                     _logger?.LogInfo("User requested manual subscription sync.");
 
-                    // 1. Force connectivity probe (User might have fixed their internet)
+                    // 1. القفل اليدوي الصريح (The Atomic Lock)
+                    // نضع حالة المزامنة على Running فوراً. 
+                    // هذا يضمن أن خاصية IsBusy في النظام ستظل True مهما تغيرت حالة الشبكة.
+                    _state.SetSync(SyncStatus.Running);
+
+                    // 2. فحص الاتصال (بما أننا في UserAction، سيظهر التقدم للمستخدم)
                     _statusBar.SetMessage("Re-checking network status...");
                     await _network.RequestProbeAsync(userInvoked: true).ConfigureAwait(false);
 
+                    // حتى لو انتهى فحص الشبكة هنا، الزر سيظل معطلاً (Disabled) لأننا لم نغير حالة Sync بعد
                     if (!_state.Snapshot.IsOnline)
                     {
+                        // إرجاع الحالة إلى Failed لفك قفل الزر قبل عرض الرسالة
+                        _state.SetSync(SyncStatus.Failed);
+
                         ShowManagedDialog("Connectivity Required",
                             "A stable internet connection is needed to verify your subscription tier.\n\n" +
                             "Please check your cables/WiFi and try again.", MessageBoxIcon.Warning);
                         return;
                     }
 
-                    // 2. Force License Server Sync (Check for plan upgrades)
+                    // 3. فحص الرخصة (تحديث البيانات من السيرفر)
                     _statusBar.SetMessage("Synchronizing plan with secure server...");
                     await _license.CheckLicenseAsync(forceRefresh: true).ConfigureAwait(false);
+
+                    // 4. فك القفل النهائي (The Atomic Unlock)
+                    // الآن فقط، نضع الحالة على Succeeded. في هذه اللحظة فقط سيصبح الزر Enabled
+                    _state.SetSync(SyncStatus.Succeeded);
 
                     var snap = _state.Snapshot;
                     if (snap.IsLicenseActive)
@@ -115,8 +128,13 @@ namespace mbiXaddin.UI.Commands
                 catch (Exception ex)
                 {
                     _logger?.LogError("Manual sync failed", ex);
+                    // ضمان فك القفل في حالة حدوث خطأ غير متوقع
+                    _state.SetSync(SyncStatus.Failed);
                 }
-                finally { _gate.Release(); }
+                finally
+                {
+                    _gate.Release();
+                }
             }
         }
 
@@ -130,31 +148,35 @@ namespace mbiXaddin.UI.Commands
         {
             try
             {
-                // Never disable the button during startup to avoid "Dead UI"
-                // Only disable if a critical background sync is already in progress
+                // 1. التعطيل المركزي (الزر يتبع حالة انشغال النظام أو عدم التهيئة)
                 _btn.Enabled = !snap.IsBusy;
 
                 var user = snap.License.User;
 
+                // 2. فحص هل الرخصة "جاهزة تماماً للعرض"؟
+                bool isLicenseReady = snap.IsLicenseActive && user.Tier != LicenseTier.Free;
+
                 if (snap.IsBusy)
                 {
+                    // نستخدم "Syncing..." فقط إذا كان هناك تقدم فعلي
                     _btn.Label = "Syncing...";
-                    _btn.ScreenTip = "Verifying Identity...";
                 }
-                else if (snap.IsLicenseActive)
+                else if (isLicenseReady)
                 {
+                    // الانتقال المباشر للباقة: 🌟 Premium / 🌟 Standard
                     _btn.Label = $"🌟 {user.Tier}";
                     _btn.ScreenTip = $"Licensed to: {user.RegisteredName}";
                 }
                 else
                 {
+                    // الحالة الافتراضية إذا لم تكن هناك رخصة أو فشل الفحص
                     _btn.Label = "Activate";
                     _btn.ScreenTip = "Subscription Required";
                 }
 
                 _btn.SuperTip = BuildDetailedSuperTip(snap);
             }
-            catch (Exception ex) { _logger?.LogDebug($"UI Refresh error: {ex.Message}"); }
+            catch { }
         }
 
         private string BuildDetailedSuperTip(AddinSnapshot snap)
