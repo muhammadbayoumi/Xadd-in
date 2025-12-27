@@ -157,9 +157,29 @@ namespace mbiXaddin.Infrastructure.Network
 
         private void SyncState(NetworkSnapshot snap)
         {
-            var status = snap.IsOnline ? ConnectivityStatus.Online : ConnectivityStatus.Offline;
-            _state.SetConnectivity(status, snap.IsOnline ? null : snap.Details);
+            ConnectivityStatus status;
 
+            // المنطق الجديد:
+            // 1. إذا نجح فحص الـ HTTP -> الحالة Online قطعيًا.
+            if (snap.Level >= ConnectivityLevel.HttpOk)
+            {
+                status = ConnectivityStatus.Online;
+            }
+            // 2. إذا نجح فحص الـ DNS وكان النظام أصلاً Online -> نُبقي الحالة Online (Keep-Alive).
+            else if (snap.Level == ConnectivityLevel.DnsOk && _state.Snapshot.IsOnline)
+            {
+                status = ConnectivityStatus.Online;
+            }
+            // 3. في أي حالة أخرى (مثل فشل الـ DNS أو الأداة في وضع Unknown) -> الحالة Offline.
+            else
+            {
+                status = ConnectivityStatus.Offline;
+            }
+
+            // تحديث الحالة المركزية
+            _state.SetConnectivity(status, status == ConnectivityStatus.Online ? null : snap.Details);
+
+            // حفظ التفاصيل الفنية للـ SuperTip
             _state.SetExtra("Net.Level", snap.Level.ToString());
             _state.SetExtra("Net.LastCheck", snap.CheckedAtUtc.ToLocalTime().ToString("HH:mm:ss"));
         }
