@@ -1,14 +1,4 @@
-﻿/* ========================================================================================================
- * CLASS: SubscriptionCommand (UI.Commands)
- * --------------------------------------------------------------------------------------------------------
- * الفلسفة التصميمية:
- * 1. Reactive UI: الزر عبارة عن انعكاس لحظي لحالة النظام المركزية (AddinState).
- * 2. Scoped Action: استخدام BeginUserAction لضمان ظهور الـ StatusBar وتوجيهه للمستخدم.
- * 3. Thread Safety: تحديث واجهة الريبون من خلال خيط الواجهة الرئيسي حصراً.
- * 4. Logic Fix: إصلاح أخطاء مقارنة الكائنات بالـ Enums لضمان استقرار الكود.
- * ======================================================================================================== */
-
-using System;
+﻿using System;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -16,10 +6,15 @@ using Microsoft.Office.Tools.Ribbon;
 using mbiXaddin.Core;
 using mbiXaddin.Core.Licensing;
 using mbiXaddin.Infrastructure.Logging;
+using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.Security;
+using mbiXaddin.Infrastructure.UI;
 
 namespace mbiXaddin.UI.Commands
 {
+    /// <summary>
+    /// Contract for the Subscription Command.
+    /// </summary>
     public interface ISubscriptionCommand : IDisposable
     {
         void Initialize();
@@ -28,13 +23,13 @@ namespace mbiXaddin.UI.Commands
 
     public sealed class SubscriptionCommand : ISubscriptionCommand
     {
-        private const string SourceName = "SubscriptionCmd";
-
+        private const string SourceName = "SubCommand";
         private readonly RibbonButton _btn;
         private readonly ILicenseService _license;
-        private readonly IDeviceFingerprintService _device;
-        private readonly ILoggerService _logger;
+        private readonly INetworkMonitor _network;
         private readonly IAddinState _state;
+        private readonly IStatusBarService _statusBar;
+        private readonly ILoggerService _logger;
 
         private readonly SynchronizationContext _uiContext;
         private readonly SemaphoreSlim _gate = new SemaphoreSlim(1, 1);
@@ -43,91 +38,91 @@ namespace mbiXaddin.UI.Commands
         public SubscriptionCommand(
             RibbonButton button,
             ILicenseService license,
+            INetworkMonitor network,
+            IAddinState state,
+            IStatusBarService statusBar,
             IDeviceFingerprintService device,
-            ILoggerService logger,
-            IAddinState state)
+            ILoggerService logger)
         {
             _btn = button ?? throw new ArgumentNullException(nameof(button));
             _license = license ?? throw new ArgumentNullException(nameof(license));
-            _device = device ?? throw new ArgumentNullException(nameof(device));
-            _logger = logger;
+            _network = network ?? throw new ArgumentNullException(nameof(network));
             _state = state ?? throw new ArgumentNullException(nameof(state));
+            _statusBar = statusBar ?? throw new ArgumentNullException(nameof(statusBar));
+            _logger = logger;
 
             _uiContext = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
-            _hwid = _device.GetDeviceID() ?? "N/A";
+            _hwid = device.GetDeviceID() ?? "N/A";
 
-            // الاشتراك في محرك الحالة المركزي
+            // Subscribe to global state changes
             _state.Changed += OnStateChanged;
 
-            // الرسم الأولي بناءً على الحالة الحالية
-            RefreshUi(_state.Snapshot); // استخدام .Snapshot لضمان جلب أحدث لقطة
+            // Initial UI Sync
+            RefreshUi(_state.Snapshot);
         }
 
         public void Initialize()
         {
-            // فحص الرخصة عند بدء التشغيل بصمت في الخلفية
-            Task.Run(async () => {
-                try
-                {
-                    await _license.CheckLicenseAsync(forceRefresh: false).ConfigureAwait(false);
-                }
-                catch { /* الأخطاء يتم معالجتها داخل خدمة الرخصة وتحديث الحالة تلقائياً */ }
+            // Background silent check on startup
+            _ = Task.Run(async () => {
+                try { await _license.CheckLicenseAsync().ConfigureAwait(false); } catch { }
             });
         }
 
         public async Task ExecuteAsync()
         {
-            // 1. تفعيل وضع "فعل المستخدم" (UserAction) لإظهار الـ StatusBar
-            using (_state.BeginUserAction())
+            using (_state.BeginUserAction()) // Notifies system that UI feedback is required
             {
-                // منع التكرار عند الضغط المتعدد
+                // Prevent double-clicks
                 if (!await _gate.WaitAsync(0)) return;
 
                 try
                 {
-                    var snap = _state.Snapshot;
+                    _logger?.LogInfo("User requested manual subscription sync.");
 
-                    // 2. إذا كان الاشتراك نشطاً، نعرض المعلومات فقط
-                    if (snap.License.User.Status == LicenseStatus.Active)
+                    // 1. Force connectivity probe (User might have fixed their internet)
+                    _statusBar.SetMessage("Re-checking network status...");
+                    await _network.RequestProbeAsync(userInvoked: true).ConfigureAwait(false);
+
+                    if (!_state.Snapshot.IsOnline)
                     {
-                        ShowInfoDialog(snap.License.User);
+                        ShowManagedDialog("Connectivity Required",
+                            "A stable internet connection is needed to verify your subscription tier.\n\n" +
+                            "Please check your cables/WiFi and try again.", MessageBoxIcon.Warning);
                         return;
                     }
 
-                    // 3. التحقق من الاتصال (تصحيح الخطأ CS0019)
-                    if (snap.Connectivity.Status == ConnectivityStatus.Offline)
-                    {
-                        PromptOfflineActivation();
-                        return;
-                    }
-
-                    // 4. طلب تحديث الرخصة فورياً مع عرض التقدم في الـ StatusBar
+                    // 2. Force License Server Sync (Check for plan upgrades)
+                    _statusBar.SetMessage("Synchronizing plan with secure server...");
                     await _license.CheckLicenseAsync(forceRefresh: true).ConfigureAwait(false);
 
-                    // 5. التحقق من النتيجة النهائية بعد الطلب
-                    if (_state.Snapshot.License.User.Status != LicenseStatus.Active)
+                    var snap = _state.Snapshot;
+                    if (snap.IsLicenseActive)
                     {
-                        PromptActivationRequired();
+                        ShowManagedDialog("Subscription Verified",
+                            $"🌟 Welcome, {snap.License.User.RegisteredName}!\n\n" +
+                            $"Plan: {snap.License.User.Tier}\n" +
+                            $"Expires: {snap.License.User.ExpiryDate?.ToShortDateString() ?? "Lifetime"}\n\n" +
+                            "All premium features are fully unlocked.", MessageBoxIcon.Information);
+                    }
+                    else
+                    {
+                        ShowManagedDialog("Activation Required",
+                            "No active license found for this device.\n\n" +
+                            "Your Device ID has been copied to clipboard. Please send it to support for activation.", MessageBoxIcon.Exclamation);
                     }
                 }
                 catch (Exception ex)
                 {
-                    _logger?.LogError("Subscription button action failed.", ex, SourceName);
+                    _logger?.LogError("Manual sync failed", ex);
                 }
-                finally
-                {
-                    _gate.Release();
-                }
+                finally { _gate.Release(); }
             }
         }
 
-        // =====================================================================================
-        // UI RENDERING (التفاعل مع الواجهة)
-        // =====================================================================================
-
         private void OnStateChanged(AddinSnapshot snap)
         {
-            // ضمان تحديث أزرار الريبون على خيط إكسل الرئيسي حصراً
+            // Marshal UI updates to the Excel Main Thread
             _uiContext.Post(_ => RefreshUi(snap), null);
         }
 
@@ -135,12 +130,18 @@ namespace mbiXaddin.UI.Commands
         {
             try
             {
-                // أ. تعطيل/تفعيل الزر بناءً على انشغال النظام
+                // Never disable the button during startup to avoid "Dead UI"
+                // Only disable if a critical background sync is already in progress
                 _btn.Enabled = !snap.IsBusy;
 
-                // ب. تحديث شكل الزر حسب حالة الرخصة
                 var user = snap.License.User;
-                if (user.Status == LicenseStatus.Active)
+
+                if (snap.IsBusy)
+                {
+                    _btn.Label = "Syncing...";
+                    _btn.ScreenTip = "Verifying Identity...";
+                }
+                else if (snap.IsLicenseActive)
                 {
                     _btn.Label = $"🌟 {user.Tier}";
                     _btn.ScreenTip = $"Licensed to: {user.RegisteredName}";
@@ -148,58 +149,55 @@ namespace mbiXaddin.UI.Commands
                 else
                 {
                     _btn.Label = "Activate";
-                    _btn.ScreenTip = "Full Access Required";
+                    _btn.ScreenTip = "Subscription Required";
                 }
 
-                // ج. تحديث الـ SuperTip الذكي (الذي يشرح للمستخدم ماذا يحدث الآن)
-                _btn.SuperTip = BuildDetailedTip(snap);
+                _btn.SuperTip = BuildDetailedSuperTip(snap);
             }
-            catch (Exception ex)
-            {
-                _logger?.LogDebug($"UI Refresh skipped: {ex.Message}", SourceName);
-            }
+            catch (Exception ex) { _logger?.LogDebug($"UI Refresh error: {ex.Message}"); }
         }
 
-        private string BuildDetailedTip(AddinSnapshot snap)
+        private string BuildDetailedSuperTip(AddinSnapshot snap)
         {
             var user = snap.License.User;
-            var statusMsg = snap.GetStatusDescription();
+            string netStatus = snap.IsOnline ? "Online ✅" : "Offline ❌";
 
-            if (user.Status == LicenseStatus.Active)
+            if (snap.IsBusy)
+                return "Connecting to Server...\n\nUpdating your credentials and subscription tier. This only takes a few seconds.";
+
+            if (snap.IsLicenseActive)
             {
-                return $"Status: Active ✅\nPlan: {user.Tier}\nRegion: {user.RegionCode}\nExpiry: {user.ExpiryDate?.ToShortDateString() ?? "Lifetime"}\n\nID: {_hwid}";
+                return $"Plan: {user.Tier}\n" +
+                       $"User: {user.RegisteredName}\n" +
+                       $"Expires: {user.ExpiryDate?.ToShortDateString() ?? "Lifetime"}\n" +
+                       $"Region: {user.RegionCode}\n" +
+                       $"Connectivity: {netStatus}\n\n" +
+                       $"Device ID: {_hwid}\n\n" +
+                       "Click to view details or re-sync your account.";
             }
 
-            return $"Current State: {statusMsg}\n\nClick to copy your Device ID and activate premium features.";
+            return $"Plan: Free / Unactivated\n" +
+                   $"Connectivity: {netStatus}\n" +
+                   $"Status: {snap.GetStatusDescription()}\n\n" +
+                   "Access Restricted: Unlock automated tools and premium features by activating your license.\n\n" +
+                   "Click here to attempt activation or copy your Device ID.";
         }
 
-        // =====================================================================================
-        // DIALOGS
-        // =====================================================================================
-
-        private void ShowInfoDialog(UserProfile user)
+        private void ShowManagedDialog(string title, string content, MessageBoxIcon icon)
         {
-            var msg = $"✅ ACCOUNT ACTIVE\n\nUser: {user.RegisteredName}\nPlan: {user.Tier}\nRegion: {user.RegionCode}\nDevice: {_hwid}";
-            MessageBox.Show(msg, "Subscription Details", MessageBoxButtons.OK, MessageBoxIcon.Information);
-        }
+            // 1. Indicate in StatusBar that a dialog is waiting
+            _statusBar.SetMessage("Action Required: Please check the dialog box...");
 
-        private void PromptOfflineActivation()
-        {
-            CopyIdToClipboard();
-            MessageBox.Show("⚠️ OFFLINE\n\nYour Device ID is copied to clipboard. Please connect to internet to verify license.", "No Connection", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-        }
-
-        private void PromptActivationRequired()
-        {
-            CopyIdToClipboard();
-            MessageBox.Show($"⚠️ ACTIVATION REQUIRED\n\nPlease send this ID to support:\n{_hwid}", "License Required", MessageBoxButtons.OK, MessageBoxIcon.Exclamation);
-        }
-
-        private void CopyIdToClipboard()
-        {
+            // 2. Safe Clipboard copy (STA Thread)
             var t = new Thread(() => { try { Clipboard.SetText(_hwid); } catch { } });
             t.SetApartmentState(ApartmentState.STA);
             t.Start();
+
+            // 3. Show Modal Dialog
+            MessageBox.Show(content, title, MessageBoxButtons.OK, icon);
+
+            // 4. Clear status
+            _statusBar.Clear();
         }
 
         public void Dispose()

@@ -1,12 +1,4 @@
-﻿/* ========================================================================================================
- * FILE: Bootstrapper.cs (Core.Bootstrap)
- * --------------------------------------------------------------------------------------------------------
- * RESPONSIBILITY: 
- *   - Startup Orchestrator: العقل المسؤول عن ترتيب إقلاع كافة الخدمات.
- *   - Fixed NullReferenceException in async event handlers (Awaiting null bug).
- * ======================================================================================================== */
-
-using System;
+﻿using System;
 using System.Threading;
 using System.Threading.Tasks;
 using Excel = Microsoft.Office.Interop.Excel;
@@ -29,8 +21,8 @@ namespace mbiXaddin.Core.Bootstrap
     {
         private const string SourceName = "Bootstrapper";
 
-        private static int _isStarted = 0;
-        private static CancellationTokenSource _startupCts;
+        private static int _isRunning = 0;
+        private static CancellationTokenSource _cts;
 
         private static INetworkMonitor _network;
         private static ILoggerService _logger;
@@ -41,40 +33,40 @@ namespace mbiXaddin.Core.Bootstrap
         public static void Initialize(Excel.Application excelApp)
         {
             if (excelApp == null) throw new ArgumentNullException(nameof(excelApp));
-            if (Interlocked.Exchange(ref _isStarted, 1) == 1) return;
+            if (Interlocked.Exchange(ref _isRunning, 1) == 1) return;
 
-            EnsureUiContext();
-            _startupCts = new CancellationTokenSource();
+            SetupContext();
+            _cts = new CancellationTokenSource();
             var uiScheduler = TaskScheduler.FromCurrentSynchronizationContext();
 
             try
             {
-                // 1. بناء حاوية الخدمات
+                // 1. Build DI Container
                 AddinServices.Initialize(excelApp);
 
-                // 2. استخراج الخدمات (Assignment)
-                _state = SafeGet<IAddinState>();
-                _logger = SafeGet<ILoggerService>();
-                _statusBar = SafeGet<IStatusBarService>();
-                _network = SafeGet<INetworkMonitor>();
-                _license = SafeGet<ILicenseService>();
+                // 2. Extract Core Services
+                _state = Get<IAddinState>();
+                _logger = Get<ILoggerService>();
+                _statusBar = Get<IStatusBarService>();
+                _network = Get<INetworkMonitor>();
+                _license = Get<ILicenseService>();
 
-                // 3. ضبط الحالة الأولية
+                // 3. Initial Silent State
                 _state?.SetOrigin(AddinOrigin.Background);
                 if (_statusBar != null) _statusBar.IsSilent = true;
 
-                // 4. ربط أحداث الشبكة (بعد التأكد من استخراج المراجع)
-                WireNetworkEvents();
+                // 4. Wire Global Events
+                WireEvents();
 
-                // 5. إطلاق خطة الإقلاع
-                Task.Run(() => RunStartupPipelineAsync(_startupCts.Token))
-                    .ContinueWith(t => FinalizeStartup(t), uiScheduler);
+                // 5. Execute Background Pipeline
+                Task.Run(() => RunPipelineAsync(_cts.Token))
+                    .ContinueWith(t => FinalizeStartup(), uiScheduler);
 
-                _logger?.LogInfo("Bootstrapper initialized successfully.", SourceName);
+                _logger?.LogInfo("Bootstrapper orchestrated startup successfully.");
             }
             catch (Exception ex)
             {
-                _logger?.LogCritical("Bootstrapper initialization failed!", ex, SourceName);
+                _logger?.LogCritical("Critical boot failure", ex);
             }
         }
 
@@ -88,90 +80,73 @@ namespace mbiXaddin.Core.Bootstrap
                     _network.Reconnected -= OnNetworkReconnected;
                 }
 
-                if (_startupCts != null) { _startupCts.Cancel(); _startupCts.Dispose(); }
+                _cts?.Cancel();
+                _cts?.Dispose();
                 AddinServices.Shutdown();
             }
             catch { }
-            finally { _isStarted = 0; }
+            finally { _isRunning = 0; }
         }
 
-        private static async Task RunStartupPipelineAsync(CancellationToken ct)
+        private static async Task RunPipelineAsync(CancellationToken ct)
         {
-            if (_state == null) return;
+            if (_state == null || ct.IsCancellationRequested) return;
 
-            _state.SetExtra("Boot.Phase", "Probing Network");
-            _network?.RequestProbe(ConnectivityLevel.HttpOk);
+            // Phase 1: Network Discovery
+            _state.SetExtra("Boot.Phase", "Networking");
+            if (_network != null) await _network.RequestProbeAsync().ConfigureAwait(false);
 
-            await Task.Delay(200, ct).ConfigureAwait(false);
-
-            // استخدام Snapshot للتحقق الآمن
-            var snap = _state.Snapshot;
-            if (snap.Connectivity.Status == ConnectivityStatus.Online)
+            // Phase 2: License Verification (Only if online)
+            if (_state.Snapshot.IsOnline)
             {
-                _state.SetExtra("Boot.Phase", "Verifying License");
-                if (_license != null)
-                {
-                    await _license.CheckLicenseAsync(forceRefresh: false).ConfigureAwait(false);
-                }
+                _state.SetExtra("Boot.Phase", "Licensing");
+                if (_license != null) await _license.CheckLicenseAsync().ConfigureAwait(false);
             }
 
             _state.SetExtra("Boot.Phase", "Ready");
         }
 
-        private static void FinalizeStartup(Task backgroundTask)
+        private static void FinalizeStartup()
         {
             if (_statusBar != null)
             {
                 _statusBar.IsSilent = false;
                 _statusBar.Clear();
             }
-            _logger?.LogInfo("Add-in system is ready.", SourceName);
+            _logger?.LogInfo("Add-in system is fully operational.");
         }
 
-        private static void WireNetworkEvents()
+        private static void WireEvents()
         {
             if (_network == null) return;
             _network.Changed += OnNetworkChanged;
             _network.Reconnected += OnNetworkReconnected;
         }
 
-        private static void OnNetworkChanged(NetworkSnapshot snap)
-        {
-            _logger?.LogDebug($"Network Level: {snap.Level}", SourceName);
-        }
+        private static void OnNetworkChanged(NetworkSnapshot snap) =>
+            _logger?.LogDebug($"Network Status: {snap.Level}");
 
         private static void OnNetworkReconnected(NetworkSnapshot snap)
         {
-            _logger?.LogInfo("Network restored. Syncing license...", SourceName);
+            _logger?.LogInfo("Network restored, re-syncing license...");
 
-            // حل مشكلة الـ NullReferenceException نهائياً
-            // نقوم بالتقاط المرجع محلياً قبل تشغيل الـ Task
             var licenseSvc = _license;
             if (licenseSvc == null) return;
 
+            // Trigger silent background refresh on reconnection
             Task.Run(async () => {
-                try
-                {
-                    // فحص صريح للمرجع داخل الـ Task لضمان عدم حدوث await null
-                    if (licenseSvc != null)
-                    {
-                        await licenseSvc.CheckLicenseAsync(forceRefresh: true).ConfigureAwait(false);
-                    }
-                }
-                catch (Exception ex)
-                {
-                    _logger?.LogWarning("Background license refresh after reconnect failed: " + ex.Message, SourceName);
-                }
+                try { await licenseSvc.CheckLicenseAsync(forceRefresh: true).ConfigureAwait(false); }
+                catch { }
             });
         }
 
-        private static void EnsureUiContext()
+        private static void SetupContext()
         {
             if (SynchronizationContext.Current == null)
                 SynchronizationContext.SetSynchronizationContext(new System.Windows.Forms.WindowsFormsSynchronizationContext());
         }
 
-        private static T SafeGet<T>() where T : class
+        private static T Get<T>() where T : class
         {
             try { return AddinServices.Get<T>(); } catch { return null; }
         }

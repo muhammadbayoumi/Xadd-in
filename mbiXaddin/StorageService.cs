@@ -1,13 +1,4 @@
-﻿/* ========================================================================================================
- * CLASS: StorageService (Infrastructure.Storage)
- * --------------------------------------------------------------------------------------------------------
- * RESPONSIBILITY:
- *   - Centralized file system abstraction (directories + read/write/delete).
- *   - Atomic Writes (prevents corruption).
- *   - Retry Logic (handles transient locks: OneDrive/Dropbox/Antivirus/Notepad).
- * ======================================================================================================== */
-
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
@@ -30,92 +21,55 @@ namespace mbiXaddin.Infrastructure.Storage
 
     public sealed class StorageService : IStorageService
     {
-        private const string SourceName = "StorageService";
+        private const string SourceName = "Storage";
         private readonly ILoggerService _logger;
 
-        // Cache dir is defined in Paths
-        private readonly string _cacheDirectory = Paths.CacheDir;
-
-        // قفل لمنع التداخل بين الخيوط عند إنشاء المجلدات أثناء التشغيل المتوازي
+        // Caches verified directories to reduce redundant I/O checks
+        private readonly HashSet<string> _verifiedDirectories = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private static readonly object _dirLock = new object();
+        private static readonly Encoding Utf8NoBom = new UTF8Encoding(false);
+        private static readonly HashSet<char> _invalidChars = new HashSet<char>(Path.GetInvalidFileNameChars());
 
-        private static readonly HashSet<char> _invalidFileNameChars =
-            new HashSet<char>(Path.GetInvalidFileNameChars());
+        public StorageService(ILoggerService logger) => _logger = logger;
 
-        private static readonly Encoding Utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
-
-        public StorageService(ILoggerService logger)
-        {
-            _logger = logger; // can be null
-        }
-
-        // ------------------------------------------------------------------------------------------------
-        // INITIALIZATION
-        // ------------------------------------------------------------------------------------------------
         public void Initialize()
         {
-            _logger?.LogDebug("Initializing Storage subsystem...", SourceName);
-
             try
             {
-                // استخدام Lock لضمان أن عملية إنشاء المجلدات تتم مرة واحدة وبشكل سليم
                 lock (_dirLock)
                 {
-                    // Create required directories
+                    // Core directories from Paths.cs
                     EnsureDirectory(Paths.RoamingRoot);
                     EnsureDirectory(Paths.DatabaseDir);
                     EnsureDirectory(Paths.LocalRoot);
                     EnsureDirectory(Paths.LogsDir);
-                    EnsureDirectory(Paths.IconsDir);
                     EnsureDirectory(Paths.CacheDir);
                 }
 
-                // Fail-fast if we can't write (تحقق فعلي من صلاحيات الكتابة)
-                VerifyWriteAccess(Paths.LocalRoot);
-                VerifyWriteAccess(Paths.RoamingRoot);
+                VerifyAccess(Paths.LocalRoot);
+                VerifyAccess(Paths.RoamingRoot);
 
-                _logger?.LogInfo("Storage initialized successfully.", SourceName);
+                _logger?.LogInfo("Storage system initialized successfully.");
             }
             catch (Exception ex)
             {
-                _logger?.LogCritical("Storage initialization failed!", ex, SourceName);
-                throw new InvalidOperationException("Critical infrastructure error: storage access denied.", ex);
+                _logger?.LogCritical("Storage initialization failed", ex);
+                throw new InvalidOperationException("Critical: Storage access denied.", ex);
             }
         }
 
-        // ------------------------------------------------------------------------------------------------
-        // PUBLIC OPERATIONS
-        // ------------------------------------------------------------------------------------------------
-
-        public string GetCacheFilePath(string key, string extension = "json")
-        {
-            var cleanKey = SanitizeFileName(key);
-
-            var ext = (extension ?? "json").Trim();
-            if (ext.StartsWith(".", StringComparison.Ordinal)) ext = ext.Substring(1);
-            if (string.IsNullOrWhiteSpace(ext)) ext = "json";
-
-            return Path.Combine(_cacheDirectory, $"{cleanKey}.{ext}");
-        }
-
-        public bool FileExists(string path) => !string.IsNullOrWhiteSpace(path) && File.Exists(path);
-
         public async Task WriteTextAsync(string path, string content)
         {
-            if (string.IsNullOrWhiteSpace(path)) throw new ArgumentNullException(nameof(path));
-            if (content is null) throw new ArgumentNullException(nameof(content));
+            if (string.IsNullOrWhiteSpace(path) || content == null) return;
 
-            var tempPath = path + ".tmp";
+            string tempPath = path + ".tmp";
 
             await RetryPolicyAsync(async () =>
             {
-                var dir = Path.GetDirectoryName(path);
-                if (!string.IsNullOrEmpty(dir))
-                    EnsureDirectory(dir);
+                EnsureDirectory(Path.GetDirectoryName(path));
 
                 try
                 {
-                    // Write to temp (exclusive lock)
                     using (var fs = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None))
                     using (var writer = new StreamWriter(fs, Utf8NoBom))
                     {
@@ -123,157 +77,87 @@ namespace mbiXaddin.Infrastructure.Storage
                         await writer.FlushAsync().ConfigureAwait(false);
                     }
 
-                    // Atomic-ish swap:
+                    // Atomic swap logic
                     if (File.Exists(path))
-                    {
-                        File.Replace(tempPath, path, destinationBackupFileName: null, ignoreMetadataErrors: true);
-                    }
+                        File.Replace(tempPath, path, null, true);
                     else
-                    {
                         File.Move(tempPath, path);
-                    }
 
                     return true;
                 }
-                finally
-                {
-                    TryDeleteBestEffort(tempPath);
-                }
+                finally { TryDelete(tempPath); }
 
-            }, $"Write: {Path.GetFileName(path)}").ConfigureAwait(false);
+            }, $"Write:{Path.GetFileName(path)}").ConfigureAwait(false);
         }
 
         public async Task<string> ReadTextAsync(string path)
         {
-            if (string.IsNullOrWhiteSpace(path)) throw new ArgumentNullException(nameof(path));
-            if (!File.Exists(path)) return null;
+            if (!FileExists(path)) return null;
 
             return await RetryPolicyAsync(async () =>
             {
-                // FileShare.ReadWrite يسمح بالقراءة حتى لو كان الملف مفتوحاً لعملية أخرى (مثل OneDrive)
                 using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-                using (var reader = new StreamReader(fs, Utf8NoBom, detectEncodingFromByteOrderMarks: true))
+                using (var reader = new StreamReader(fs, Utf8NoBom, true))
                 {
                     return await reader.ReadToEndAsync().ConfigureAwait(false);
                 }
-            }, $"Read: {Path.GetFileName(path)}").ConfigureAwait(false);
+            }, $"Read:{Path.GetFileName(path)}").ConfigureAwait(false);
         }
 
-        public void DeleteFile(string path)
+        public string GetCacheFilePath(string key, string ext = "json")
         {
-            if (string.IsNullOrWhiteSpace(path)) return;
-
-            try
-            {
-                if (File.Exists(path))
-                    File.Delete(path);
-            }
-            catch (Exception ex)
-            {
-                _logger?.LogWarning($"Delete failed for {path}: {ex.Message}", SourceName);
-            }
+            string cleanKey = Sanitize(key);
+            string extension = (ext ?? "json").TrimStart('.').ToLower();
+            return Path.Combine(Paths.CacheDir, $"{cleanKey}.{extension}");
         }
 
-        // ------------------------------------------------------------------------------------------------
+        public bool FileExists(string path) => !string.IsNullOrWhiteSpace(path) && File.Exists(path);
+
+        public void DeleteFile(string path) { if (FileExists(path)) try { File.Delete(path); } catch { } }
+
+        // --------------------------------------------------------------------------------
         // HELPERS
-        // ------------------------------------------------------------------------------------------------
+        // --------------------------------------------------------------------------------
 
-        private static void EnsureDirectory(string path)
+        private void EnsureDirectory(string path)
         {
-            if (string.IsNullOrWhiteSpace(path)) return;
+            if (string.IsNullOrWhiteSpace(path) || _verifiedDirectories.Contains(path)) return;
 
-            if (!Directory.Exists(path))
-                Directory.CreateDirectory(path);
-        }
-
-        private static void VerifyWriteAccess(string folder)
-        {
-            if (string.IsNullOrWhiteSpace(folder)) throw new ArgumentNullException(nameof(folder));
-
-            var testFile = Path.Combine(folder, $".probe_{Guid.NewGuid():N}");
-            try
+            lock (_dirLock)
             {
-                File.WriteAllText(testFile, "ok", Utf8NoBom);
-                File.Delete(testFile);
-            }
-            catch (Exception ex)
-            {
-                throw new UnauthorizedAccessException($"Write access denied to: {folder}", ex);
+                if (!Directory.Exists(path)) Directory.CreateDirectory(path);
+                _verifiedDirectories.Add(path);
             }
         }
 
-        private static void TryDeleteBestEffort(string path)
+        private void VerifyAccess(string folder)
         {
-            try
-            {
-                if (!string.IsNullOrWhiteSpace(path) && File.Exists(path))
-                    File.Delete(path);
-            }
-            catch { /* best-effort */ }
+            string probe = Path.Combine(folder, $".probe_{Guid.NewGuid():N}");
+            File.WriteAllText(probe, "ok");
+            File.Delete(probe);
         }
 
-        private static string SanitizeFileName(string name)
-        {
-            if (string.IsNullOrWhiteSpace(name)) return "undefined";
+        private void TryDelete(string path) { try { if (File.Exists(path)) File.Delete(path); } catch { } }
 
-            var chars = name.ToCharArray();
-            for (int i = 0; i < chars.Length; i++)
-            {
-                if (_invalidFileNameChars.Contains(chars[i]))
-                    chars[i] = '_';
-            }
+        private string Sanitize(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name)) return "raw";
+            char[] chars = name.ToCharArray();
+            for (int i = 0; i < chars.Length; i++) if (_invalidChars.Contains(chars[i])) chars[i] = '_';
             return new string(chars);
         }
 
-        // ------------------------------------------------------------------------------------------------
-        // RETRY POLICY
-        // ------------------------------------------------------------------------------------------------
-
-        private async Task<T> RetryPolicyAsync<T>(Func<Task<T>> operation, string context)
+        private async Task<T> RetryPolicyAsync<T>(Func<Task<T>> op, string ctx)
         {
-            const int maxRetries = 3;
-            int attempt = 0;
-
-            while (true)
+            for (int i = 1; i <= 3; i++)
             {
-                try
+                try { return await op().ConfigureAwait(false); }
+                catch (Exception ex) when (i < 3 && (ex is IOException || ex is UnauthorizedAccessException))
                 {
-                    return await operation().ConfigureAwait(false);
-                }
-                catch (IOException ex)
-                {
-                    attempt++;
-                    if (attempt > maxRetries)
-                    {
-                        _logger?.LogError($"I/O failure after {maxRetries} retries [{context}]", ex, SourceName);
-                        throw;
-                    }
-
-                    await Task.Delay(BackoffMs(attempt)).ConfigureAwait(false);
-                }
-                catch (UnauthorizedAccessException ex)
-                {
-                    attempt++;
-                    if (attempt > maxRetries)
-                    {
-                        _logger?.LogError($"Access failure after {maxRetries} retries [{context}]", ex, SourceName);
-                        throw;
-                    }
-
-                    await Task.Delay(BackoffMs(attempt)).ConfigureAwait(false);
-                }
-                catch (Exception ex)
-                {
-                    _logger?.LogError($"Fatal error [{context}]", ex, SourceName);
-                    throw;
+                    await Task.Delay(100 * (int)Math.Pow(2, i - 1)).ConfigureAwait(false);
                 }
             }
-        }
-
-        private static int BackoffMs(int attempt)
-        {
-            // Exponential Backoff: 100ms, 200ms, 400ms...
-            return 100 * (int)Math.Pow(2, Math.Max(0, attempt - 1));
+            throw new IOException($"Storage operation failed after retries: {ctx}");
         }
     }
 }

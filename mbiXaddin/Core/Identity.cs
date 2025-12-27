@@ -4,28 +4,33 @@ using System.Reflection;
 namespace mbiXaddin.Core
 {
     /// <summary>
-    /// الهوية المركزية للأداة: الاسم، الشركة، والإصدار.
+    /// Central identity for the Add-in (Name, Company, Version).
     /// </summary>
     public static class Identity
     {
-        // الاسم الذي يظهر للمستخدم في الواجهة
+        // Public display name
         public const string ToolName = "MBI Add-in";
 
-        // الاسم التقني (يستخدم للمجلدات، الكاش، والريجستري) لضمان عدم حدوث أخطاء
-        public const string ToolNameSafe = "mbiXaddin";
+        // Internal name for paths, registry, and cache
+        public const string TechnicalName = "mbiXaddin";
 
         public const string CompanyName = "MBI Corp";
 
-        // تخزين الإصدار لمرة واحدة لتجنب تكرار استخدام Reflection
+        // Short identifier for encryption or file prefixes
+        public const string ProductCode = "MBI";
+
+        public const string Copyright = "Copyright © 2025 MBI Corp. All rights reserved.";
+
+        // Cached version to avoid repeated Reflection
         public static readonly string Version = GetVersion();
 
         private static string GetVersion()
         {
             try
             {
-                // محاولة جلب إصدار المشروع الرئيسي (Add-in) 
-                // إذا لم ينجح، يعود لإصدار الـ Assembly الحالي
-                var assembly = Assembly.GetEntryAssembly() ?? typeof(Identity).Assembly;
+                // In VSTO, GetEntryAssembly is null (Excel is the entry process)
+                // We use the assembly containing this class instead.
+                var assembly = typeof(Identity).Assembly;
                 var v = assembly.GetName().Version;
 
                 return v != null ? v.ToString() : "1.0.0.0";

@@ -1,14 +1,4 @@
-﻿/* ========================================================================================================
- * CLASS: LoggerService (Infrastructure.Logging)
- * --------------------------------------------------------------------------------------------------------
- * المعايير العالمية المتبعة:
- * 1. Async Producer-Consumer: فصل إنتاج الرسائل عن كتابتها لضمان سرعة الواجهة.
- * 2. Resource Resilience: التعامل الذكي مع أخطاء الوصول للملفات (File Locks).
- * 3. Memory Protection: سعة محددة للطابور لمنع تسرب الذاكرة (Memory Leaks).
- * 4. Micro-batching: تجميع العمليات لتقليل الضغط على الإدخال والإخراج (I/O).
- * ======================================================================================================== */
-
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.IO;
 using System.Text;
@@ -29,126 +19,99 @@ namespace mbiXaddin.Infrastructure.Logging
 
     public sealed class LoggerService : ILoggerService
     {
-        private const string DefaultSource = "General";
+        private const string DefaultSource = "App";
+        private const int MaxQueueSize = 5000;
+        private const int LogRetentionDays = 7;
+        private static readonly Encoding Utf8Encoding = new UTF8Encoding(false);
 
-        // إعدادات الضبط (Constants)
-        private const int MaxQueueSize = 5000;               // حماية الذاكرة
-        private const int MaxLogAgeDays = 7;                 // مدة الاحتفاظ بالسجلات
-        private const string LogTimeFormat = "HH:mm:ss.fff";
-        private static readonly Encoding Utf8NoBom = new UTF8Encoding(false);
-
-        // محرك العمليات الخلفية
         private readonly BlockingCollection<LogEntry> _logQueue;
         private readonly CancellationTokenSource _cts;
-        private readonly Task _writeTask;
+        private readonly Task _workerTask;
 
-        // ذاكرة مؤقتة للمسارات
-        private string _cachedFilePath;
-        private DateTime _cachedFileDate;
-        private int _droppedCount;
+        private string _activeFilePath;
+        private DateTime _activeFileDate;
+        private int _droppedLogsCount;
 
         public LoggerService()
         {
-            _logQueue = new BlockingCollection<LogEntry>(new ConcurrentQueue<LogEntry>(), MaxQueueSize);
+            _logQueue = new BlockingCollection<LogEntry>(MaxQueueSize);
             _cts = new CancellationTokenSource();
 
-            // بدء مهمة الكتابة المستمرة في الخلفية
-            _writeTask = Task.Factory.StartNew(
-                ProcessQueue,
+            // Background worker for non-blocking I/O
+            _workerTask = Task.Factory.StartNew(
+                ProcessLogQueue,
                 _cts.Token,
                 TaskCreationOptions.LongRunning,
                 TaskScheduler.Default);
 
-            // تنظيف السجلات القديمة عند البدء بشكل صامت
-            Task.Run(() => CleanOldLogs());
+            // Silent cleanup of old logs
+            Task.Run(() => PurgeExpiredLogs());
         }
 
-        // ------------------------------------------------------------------------------------------------
-        // PUBLIC API
-        // ------------------------------------------------------------------------------------------------
+        public void LogDebug(string msg, string src = null) { if (src == null) src = DefaultSource; TryEnqueue("DEBUG", msg, src); }
+        public void LogInfo(string msg, string src = null) => TryEnqueue("INFO ", msg, src ?? DefaultSource);
+        public void LogWarning(string msg, string src = null) => TryEnqueue("WARN ", msg, src ?? DefaultSource);
+        public void LogError(string msg, Exception ex = null, string src = null) => TryEnqueue("ERROR", msg, src ?? DefaultSource, ex);
+        public void LogCritical(string msg, Exception ex = null, string src = null) => TryEnqueue("FATAL", msg, src ?? DefaultSource, ex, true);
 
-        public void LogDebug(string message, string source = null)
-        {
-#if DEBUG
-            TryEnqueue("DEBUG", message, source);
-#endif
-        }
-
-        public void LogInfo(string message, string source = null) => TryEnqueue("INFO", message, source);
-        public void LogWarning(string message, string source = null) => TryEnqueue("WARN", message, source);
-        public void LogError(string message, Exception ex = null, string source = null) => TryEnqueue("ERROR", message, source, ex);
-        public void LogCritical(string message, Exception ex = null, string source = null) => TryEnqueue("FATAL", message, source, ex, true);
-
-        // ------------------------------------------------------------------------------------------------
-        // CORE ENGINE
-        // ------------------------------------------------------------------------------------------------
-
-        private void TryEnqueue(string level, string message, string source, Exception ex = null, bool isImportant = false)
+        private void TryEnqueue(string level, string msg, string src, Exception ex = null, bool priority = false)
         {
             if (_logQueue.IsAddingCompleted) return;
 
-            // إخطار عن الرسائل التي تم إسقاطها سابقاً إن وجدت
-            var dropped = Interlocked.Exchange(ref _droppedCount, 0);
+            // Report dropped logs if any
+            var dropped = Interlocked.Exchange(ref _droppedLogsCount, 0);
             if (dropped > 0)
+                _logQueue.TryAdd(new LogEntry("WARN ", $"Dropped {dropped} logs due to full queue.", "Logger", null));
+
+            var entry = new LogEntry(level, msg, src, ex);
+
+            if (!_logQueue.TryAdd(entry))
             {
-                _logQueue.TryAdd(new LogEntry("WARN", $"Queue full. Dropped {dropped} messages.", "Logger", null));
-            }
-
-            var entry = new LogEntry(level, message, source ?? DefaultSource, ex);
-
-            // محاولة الإضافة للطابور (Non-blocking)
-            if (_logQueue.TryAdd(entry)) return;
-
-            // إذا كان الطابور ممتلئاً
-            Interlocked.Increment(ref _droppedCount);
-
-            // في حال الرسائل الهامة، نقوم بحذف أقدم رسالة لإفساح المجال
-            if (isImportant)
-            {
-                _logQueue.TryTake(out _);
-                _logQueue.TryAdd(entry);
-            }
-        }
-
-        private void ProcessQueue()
-        {
-            var buffer = new StringBuilder();
-
-            try
-            {
-                // GetConsumingEnumerable تنتظر الرسائل الجديدة بكفاءة عالية دون استهلاك CPU
-                foreach (var entry in _logQueue.GetConsumingEnumerable(_cts.Token))
+                Interlocked.Increment(ref _droppedLogsCount);
+                if (priority) // Ensure critical logs are kept by removing oldest
                 {
-                    FormatEntry(buffer, entry);
-
-                    // ميزة التجميع الصغير (Micro-batching)
-                    // إذا كان هناك المزيد من الرسائل تنتظر، نجمعها الآن (حتى 50 رسالة)
-                    int batchCount = 0;
-                    while (batchCount < 50 && _logQueue.TryTake(out var nextEntry))
-                    {
-                        FormatEntry(buffer, nextEntry);
-                        batchCount++;
-                    }
-
-                    FlushToDisk(buffer.ToString());
-                    buffer.Clear();
+                    _logQueue.TryTake(out _);
+                    _logQueue.TryAdd(entry);
                 }
             }
-            catch (OperationCanceledException) { /* التوقف الطبيعي عند الإغلاق */ }
         }
 
-        private void FormatEntry(StringBuilder sb, LogEntry entry)
+        private void ProcessLogQueue()
+        {
+            var sb = new StringBuilder();
+            try
+            {
+                foreach (var entry in _logQueue.GetConsumingEnumerable(_cts.Token))
+                {
+                    FormatLog(sb, entry);
+
+                    // Micro-batching: process up to 30 pending logs at once
+                    int batchSize = 0;
+                    while (batchSize < 30 && _logQueue.TryTake(out var next))
+                    {
+                        FormatLog(sb, next);
+                        batchSize++;
+                    }
+
+                    WriteToFile(sb.ToString());
+                    sb.Clear();
+                }
+            }
+            catch (OperationCanceledException) { /* Normal shutdown */ }
+        }
+
+        private void FormatLog(StringBuilder sb, LogEntry entry)
         {
             sb.AppendFormat("[{0}] [{1}] [{2}] {3}",
-                entry.Timestamp.ToString(LogTimeFormat),
-                entry.Level.PadRight(5),
+                entry.Timestamp.ToString("HH:mm:ss.fff"),
+                entry.Level,
                 entry.Source,
                 entry.Message);
 
             if (entry.Exception != null)
             {
                 sb.AppendFormat(" | EX: {0}: {1}", entry.Exception.GetType().Name, entry.Exception.Message);
-                if (entry.Level == "ERROR" || entry.Level == "FATAL")
+                if (entry.Level.Trim() == "ERROR" || entry.Level.Trim() == "FATAL")
                 {
                     sb.AppendLine().Append("\t[Stack]: ").Append(entry.Exception.StackTrace);
                 }
@@ -156,66 +119,52 @@ namespace mbiXaddin.Infrastructure.Logging
             sb.AppendLine();
         }
 
-        private void FlushToDisk(string content)
+        private void WriteToFile(string content)
         {
-            if (string.IsNullOrEmpty(content) || !PrepareFilePath(out var filePath)) return;
+            if (string.IsNullOrEmpty(content) || !EnsureLogPath(out var path)) return;
 
-            const int maxRetries = 3;
-            for (int i = 0; i < maxRetries; i++)
+            for (int i = 0; i < 3; i++) // Retry on file locks
             {
                 try
                 {
-                    // FileShare.ReadWrite مهم جداً لفتح السجل أثناء عمل البرنامج
-                    using (var fs = new FileStream(filePath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite))
-                    using (var writer = new StreamWriter(fs, Utf8NoBom))
+                    using (var fs = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite))
+                    using (var sw = new StreamWriter(fs, Utf8Encoding))
                     {
-                        writer.Write(content);
+                        sw.Write(content);
                         return;
                     }
                 }
-                catch (IOException)
-                {
-                    if (i < maxRetries - 1) Thread.Sleep(50 * (i + 1));
-                }
-                catch { break; } // فشل غير قابل للإصلاح
+                catch (IOException) { Thread.Sleep(50 * (i + 1)); }
+                catch { break; }
             }
         }
 
-        private bool PrepareFilePath(out string path)
+        private bool EnsureLogPath(out string path)
         {
             path = null;
-            var logsDir = Paths.LogsDir;
-
-            if (string.IsNullOrWhiteSpace(logsDir) || !Directory.Exists(logsDir)) return false;
+            if (!Directory.Exists(Paths.LogsDir)) return false;
 
             var today = DateTime.Today;
-            if (_cachedFilePath == null || today != _cachedFileDate)
+            if (_activeFilePath == null || today != _activeFileDate)
             {
-                _cachedFileDate = today;
-                // استخدام التسمية التقنية الصافية
-                _cachedFilePath = Path.Combine(logsDir, $"{Identity.ToolNameSafe.ToLower()}_{today:yyyyMMdd}.log");
+                _activeFileDate = today;
+                // Standard Naming: PRODUCT_YYYYMMDD.log
+                _activeFilePath = Path.Combine(Paths.LogsDir, $"{Identity.ProductCode}_{today:yyyyMMdd}.log");
             }
 
-            path = _cachedFilePath;
+            path = _activeFilePath;
             return true;
         }
 
-        private void CleanOldLogs()
+        private void PurgeExpiredLogs()
         {
             try
             {
-                var dirPath = Paths.LogsDir;
-                if (!Directory.Exists(dirPath)) return;
-
-                var threshold = DateTime.Now.AddDays(-MaxLogAgeDays);
-                var files = Directory.GetFiles(dirPath, "*.log");
-
-                foreach (var file in files)
+                if (!Directory.Exists(Paths.LogsDir)) return;
+                var limit = DateTime.Now.AddDays(-LogRetentionDays);
+                foreach (var file in Directory.GetFiles(Paths.LogsDir, $"{Identity.ProductCode}_*.log"))
                 {
-                    if (File.GetLastWriteTime(file) < threshold)
-                    {
-                        try { File.Delete(file); } catch { }
-                    }
+                    if (File.GetLastWriteTime(file) < limit) try { File.Delete(file); } catch { }
                 }
             }
             catch { }
@@ -225,7 +174,7 @@ namespace mbiXaddin.Infrastructure.Logging
         {
             _logQueue.CompleteAdding();
             _cts.Cancel();
-            try { _writeTask.Wait(1000); } catch { }
+            try { _workerTask.Wait(1500); } catch { }
             _logQueue.Dispose();
             _cts.Dispose();
         }
@@ -238,12 +187,12 @@ namespace mbiXaddin.Infrastructure.Logging
             public readonly string Source;
             public readonly Exception Exception;
 
-            public LogEntry(string level, string message, string source, Exception ex)
+            public LogEntry(string level, string msg, string src, Exception ex)
             {
                 Timestamp = DateTime.Now;
                 Level = level;
-                Message = message;
-                Source = source;
+                Message = msg;
+                Source = src;
                 Exception = ex;
             }
         }

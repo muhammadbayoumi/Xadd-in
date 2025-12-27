@@ -4,32 +4,31 @@ using System.IO;
 namespace mbiXaddin.Core
 {
     /// <summary>
-    /// الإدارة المركزية لمسارات الملفات (قاعدة البيانات، السجلات، الكاش، الأيقونات).
+    /// Central management for file system paths (DB, Logs, Cache, Icons).
     /// </summary>
     public static class Paths
     {
-        // استخدام ToolNameSafe لضمان مسارات برمجية نظيفة بدون مسافات
-        private static readonly string FolderName = Identity.ToolNameSafe;
+        private static readonly string TechnicalName = Identity.TechnicalName;
         private static readonly string Company = Identity.CompanyName;
 
-        // Roots
-        // Roaming: للبيانات الهامة (تنتقل مع المستخدم في الشبكات الداخلية)
+        // Roaming Root: For critical data that follows the user (e.g., License, Settings)
         public static readonly string RoamingRoot =
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                         Company, FolderName);
+                         Company, TechnicalName);
 
-        // Local: للبيانات المؤقتة والضخمة (لا تنتقل مع المستخدم)
+        // Local Root: For temporary or heavy data (e.g., Logs, Cache)
         public static readonly string LocalRoot =
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                         Company, FolderName);
+                         Company, TechnicalName);
 
-        // Subfolders
+        // Subdirectories
         public static readonly string DatabaseDir = Path.Combine(RoamingRoot, "Data");
         public static readonly string CacheDir = Path.Combine(LocalRoot, "Cache");
         public static readonly string LogsDir = Path.Combine(LocalRoot, "Logs");
         public static readonly string IconsDir = Path.Combine(LocalRoot, "Icons");
 
-        // Files
-        public static readonly string DatabaseFullPath = Path.Combine(DatabaseDir, "LocalData.db");
+        // Files - Using ProductCode for unique identification
+        public static readonly string DatabaseFullPath =
+            Path.Combine(DatabaseDir, $"{Identity.ProductCode}_Local.db");
     }
 }

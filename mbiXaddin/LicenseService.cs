@@ -1,13 +1,4 @@
-﻿/* ========================================================================================================
- * CLASS: LicenseService (Infrastructure.Security)
- * --------------------------------------------------------------------------------------------------------
- * RESPONSIBILITY:
- *   - Central authority for license validation.
- *   - Orchestrates Handshake between Client (Identity) and Server (API).
- *   - Harmonizes AddinState, SecurityContext, and UI Feedback (StatusBar).
- * ======================================================================================================== */
-
-using System;
+﻿using System;
 using System.Threading;
 using System.Threading.Tasks;
 using mbiXaddin.Core;
@@ -28,166 +19,146 @@ namespace mbiXaddin.Infrastructure.Security
 
     public sealed class LicenseService : ILicenseService
     {
-        private const string SourceName = "LicenseService";
+        private const string SourceName = "License";
 
         private readonly IHttpClientService _http;
         private readonly IDeviceFingerprintService _device;
         private readonly ILoggerService _logger;
         private readonly IStatusBarService _statusBar;
+        private readonly IAddinState _state;
+        private readonly ISecurityContext _security;
 
-        private readonly SemaphoreSlim _checkGate = new SemaphoreSlim(1, 1);
-        private bool _hasCheckedOnce;
-        private UserProfile _currentUser;
+        private readonly SemaphoreSlim _gate = new SemaphoreSlim(1, 1);
+        private bool _isInitialized;
+        private UserProfile _currentUser = new UserProfile();
 
         public LicenseService(
             IHttpClientService http,
             IDeviceFingerprintService device,
             ILoggerService logger,
-            IStatusBarService statusBar = null)
+            IAddinState state,
+            ISecurityContext security,
+            IStatusBarService statusBar)
         {
-            _http = http ?? throw new ArgumentNullException(nameof(http));
-            _device = device ?? throw new ArgumentNullException(nameof(device));
+            _http = http;
+            _device = device;
             _logger = logger;
+            _state = state;
+            _security = security;
             _statusBar = statusBar;
-
-            // الحالة الافتراضية: مستخدم غير مسجل
-            _currentUser = new UserProfile();
         }
 
         public UserProfile GetCurrentUser() => _currentUser;
 
         public async Task<UserProfile> CheckLicenseAsync(bool forceRefresh = false)
         {
-            // المسار السريع: تجنب الشبكة إذا كانت البيانات جاهزة
-            if (!forceRefresh && _hasCheckedOnce) return _currentUser;
+            if (!forceRefresh && _isInitialized) return _currentUser;
 
-            // حماية البوابة: ضمان تنفيذ طلب واحد فقط في نفس اللحظة
-            await _checkGate.WaitAsync().ConfigureAwait(false);
+            await _gate.WaitAsync().ConfigureAwait(false);
             try
             {
-                // فحص ثنائي بعد عبور البوابة
-                if (!forceRefresh && _hasCheckedOnce) return _currentUser;
+                if (!forceRefresh && _isInitialized) return _currentUser;
 
-                using (var scope = BeginScopeSafe("Identity Sync"))
+                // Logical Check: If offline and user clicked 'Refresh', don't waste time
+                if (forceRefresh && _state.Snapshot.Connectivity.Status == ConnectivityStatus.Offline)
                 {
-                    // تحديث الحالة إلى "جاري الفحص"
-                    UpdateConnectivity(ConnectivityStatus.Checking);
+                    _logger?.LogWarning("Manual license refresh skipped: Network is offline.");
+                    return _currentUser;
+                }
 
+                using (var scope = BeginScopeSafe("Verifying License"))
+                {
                     try
                     {
-                        scope?.Update("Capturing device signature...");
+                        scope?.Update("Generating device signature...");
                         var hwid = _device.GetDeviceID();
 
-                        scope?.Update("Transmitting to secure server...");
-                        var request = BuildRequest(hwid);
-                        var response = await _http.PostAsync(Endpoints.LicenseApiUri.AbsoluteUri, JsonConvert.SerializeObject(request), scope)
-                                                  .ConfigureAwait(false);
+                        scope?.Update("Connecting to licensing server...");
+                        var request = new
+                        {
+                            action = "verify_license",
+                            hwid = hwid,
+                            machine = Environment.MachineName,
+                            user = Environment.UserName,
+                            product = Identity.TechnicalName,
+                            version = Identity.Version,
+                            timestamp = DateTime.UtcNow
+                        };
+
+                        var response = await _http.PostAsync(Endpoints.LicenseApiUri.AbsoluteUri,
+                            JsonConvert.SerializeObject(request), scope).ConfigureAwait(false);
 
                         if (!response.Success)
                         {
-                            HandleFailure(response.ErrorMessage, response.StatusCode);
+                            HandleApiFailure(response.ErrorMessage, response.StatusCode);
                             return _currentUser;
                         }
 
-                        scope?.Update("Analyzing subscription tier...");
+                        scope?.Update("Syncing profile details...");
                         var dto = JsonConvert.DeserializeObject<LicenseResponseDto>(response.Data);
-                        var newProfile = MapDtoToProfile(dto, hwid);
+                        var newProfile = MapDto(dto, hwid);
 
-                        // التحديث المركزي الذري
-                        FinalizeSuccess(newProfile, response.StatusCode);
+                        ApplyNewProfile(newProfile, response.StatusCode);
+                        _isInitialized = true;
 
-                        _currentUser = newProfile;
-                        _hasCheckedOnce = true;
-
-                        if (forceRefresh) scope?.Complete("License Verified.");
+                        if (forceRefresh) scope?.Complete("Sync Successful");
                         return _currentUser;
                     }
                     catch (Exception ex)
                     {
-                        _logger?.LogError("License verification pipeline failed.", ex, SourceName);
-                        HandleFailure(ex.Message);
+                        _logger?.LogError("License pipeline crashed", ex);
+                        HandleApiFailure(ex.Message);
                         return _currentUser;
                     }
                 }
             }
-            finally
-            {
-                _checkGate.Release();
-            }
+            finally { _gate.Release(); }
         }
 
-        // ================================================================================================
-        // PRIVATE LOGIC
-        // ================================================================================================
-
-        private object BuildRequest(string hwid)
+        private void ApplyNewProfile(UserProfile profile, int code)
         {
-            return new
-            {
-                action = "verify_license",
-                hwid = hwid,
-                machine = Environment.MachineName,
-                username = Environment.UserName,
-                addin_name = Identity.ToolNameSafe,
-                addin_version = Identity.Version,
-                origin = AddinState.Origin.ToString().ToLower(),
-                client_time_utc = DateTime.UtcNow
-            };
+            _currentUser = profile;
+
+            // 1. Update Security Kernel (Permissions)
+            _security.SetUserContext(profile);
+
+            // 2. Update Central State
+            _state.SetLicense(profile, LicenseCheckState.Ok(code));
+
+            _logger?.LogInfo($"License Updated: {profile.Tier} | Status: {profile.Status}");
         }
 
-        private UserProfile MapDtoToProfile(LicenseResponseDto dto, string hwid)
+        private void HandleApiFailure(string error, int code = 0)
         {
-            var profile = new UserProfile
+            // Note: We don't set global connectivity to Offline here 
+            // because the Internet might be fine but the License Server is down.
+            _state.SetLicense(_currentUser, LicenseCheckState.Fail(error, code));
+            _logger?.LogWarning($"License verification failed: {error} (Code: {code})");
+        }
+
+        private UserProfile MapDto(LicenseResponseDto dto, string hwid)
+        {
+            var p = new UserProfile
             {
                 HardwareID = hwid,
-                RegisteredName = dto.User ?? "Guest User",
+                RegisteredName = dto.User ?? "Guest",
                 RegionCode = dto.Region ?? "GLOBAL",
                 Tier = dto.Plan,
                 ExpiryDate = dto.Expiry
             };
 
-            var statusStr = dto.Status?.ToLowerInvariant();
-            profile.Status = (statusStr == "active" || statusStr == "success") ? LicenseStatus.Active :
-                             (statusStr == "expired") ? LicenseStatus.Expired :
-                             (statusStr == "suspended") ? LicenseStatus.Suspended : LicenseStatus.None;
-
-            return profile;
-        }
-
-        private void FinalizeSuccess(UserProfile profile, int code)
-        {
-            // 1. تحديث المحرك الأمني (الصلاحيات)
-            SecurityContext.SetUserContext(profile);
-
-            // 2. تحديث حالة الاتصال في AddinState
-            UpdateConnectivity(ConnectivityStatus.Online);
-
-            // 3. تحديث حالة الرخصة المركزية باستخدام الدستور الجديد
-            AddinState.SetLicense(profile, LicenseCheckState.Ok(code));
-
-            _logger?.LogInfo($"License Sync OK. Tier: {profile.Tier}, Status: {profile.Status}", SourceName);
-        }
-
-        private void HandleFailure(string error, int code = 0)
-        {
-            UpdateConnectivity(ConnectivityStatus.Offline, error);
-
-            // استخدام الدستور الجديد لتحديث الفشل (نحافظ على المستخدم الحالي ونغير حالة الفحص فقط)
-            AddinState.SetLicense(_currentUser, LicenseCheckState.Fail(error, code));
-
-            _logger?.LogWarning($"License Validation Failed: {error}", SourceName);
-        }
-
-        private void UpdateConnectivity(ConnectivityStatus status, string error = null)
-        {
-            AddinState.SetConnectivity(status, error);
+            string s = dto.Status?.ToLower();
+            p.Status = (s == "active" || s == "success") ? LicenseStatus.Active :
+                       (s == "expired") ? LicenseStatus.Expired :
+                       (s == "suspended") ? LicenseStatus.Suspended : LicenseStatus.None;
+            return p;
         }
 
         private IStatusScope BeginScopeSafe(string name)
         {
-            // نستخدم AddinState.ShouldShowStatusBar للتأكد من عدم إزعاج المستخدم في الخلفية
-            if (_statusBar == null || !AddinState.ShouldShowStatusBar) return null;
-            return _statusBar.BeginScope(name);
+            // Show status bar only if user triggered the action OR system is ready for UI
+            if (_state.Snapshot.Origin != AddinOrigin.UserAction) return null;
+            return _statusBar?.BeginScope(name);
         }
 
         private sealed class LicenseResponseDto

@@ -1,14 +1,4 @@
-﻿/* ========================================================================================================
- * CLASS: HttpClientService (Infrastructure.Network)
- * --------------------------------------------------------------------------------------------------------
- * الفلسفة التصميمية:
- * 1. Resource Resilience: استخدام HttpClient وحيد (Singleton) لمنع استنزاف موارد النظام.
- * 2. Smart Retries: سياسة إعادة محاولة ذكية (Jittered Backoff) للأخطاء العابرة (429, 503, 504).
- * 3. Memory-Safe Streaming: تحميل البيانات الكبيرة عبر Buffers لمنع انفجار استهلاك الرام.
- * 4. UX Awareness: تحديث الـ StatusBar لحظياً لإعلام المستخدم بحجم التحميل وحالة الاتصال.
- * ======================================================================================================== */
-
-using System;
+﻿using System;
 using System.IO;
 using System.Net;
 using System.Net.Http;
@@ -35,12 +25,12 @@ namespace mbiXaddin.Infrastructure.Network
         public string ErrorMessage { get; }
         public int StatusCode { get; }
 
-        private ApiResponse(bool success, string data, string errorMessage, int statusCode)
+        private ApiResponse(bool success, string data, string error, int code)
         {
             Success = success;
             Data = data ?? string.Empty;
-            ErrorMessage = errorMessage;
-            StatusCode = statusCode;
+            ErrorMessage = error;
+            StatusCode = code;
         }
 
         public static ApiResponse Ok(string data, int code = 200) => new ApiResponse(true, data, null, code);
@@ -49,15 +39,15 @@ namespace mbiXaddin.Infrastructure.Network
 
     public sealed class HttpClientService : IHttpClientService
     {
-        private const string SourceName = "HttpClient";
-        private static readonly HttpClient _sharedClient;
+        private const string SourceName = "Http";
+        private static readonly HttpClient _client;
         private readonly ILoggerService _logger;
         private static readonly Random _jitter = new Random();
 
         static HttpClientService()
         {
-            // تفعيل بروتوكولات الأمان الحديثة (ضروري لـ .NET Framework)
-            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+            // Enable modern security protocols
+            ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; // Tls12
 
             var handler = new HttpClientHandler
             {
@@ -66,27 +56,21 @@ namespace mbiXaddin.Infrastructure.Network
                 UseDefaultCredentials = true
             };
 
-            _sharedClient = new HttpClient(handler)
-            {
-                Timeout = TimeSpan.FromSeconds(100) // مهلة كافية للعمليات الضخمة
-            };
+            _client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(100) };
 
-            // تعريف الهوية الافتراضية للطلبات
-            var agent = new ProductInfoHeaderValue(Identity.ToolNameSafe, Identity.Version);
-            _sharedClient.DefaultRequestHeaders.UserAgent.Add(agent);
-            _sharedClient.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+            // Unified Identity in headers
+            var agent = new ProductInfoHeaderValue(Identity.TechnicalName, Identity.Version);
+            _client.DefaultRequestHeaders.UserAgent.Add(agent);
+            _client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         }
 
-        public HttpClientService(ILoggerService logger)
-        {
-            _logger = logger;
-        }
+        public HttpClientService(ILoggerService logger) => _logger = logger;
 
         public Task<ApiResponse> GetAsync(string url, IStatusScope scope = null)
-            => ExecuteInternalAsync(HttpMethod.Get, url, null, scope);
+            => ExecuteAsync(HttpMethod.Get, url, null, scope);
 
-        public Task<ApiResponse> PostAsync(string url, string jsonPayload, IStatusScope scope = null)
-            => ExecuteInternalAsync(HttpMethod.Post, url, jsonPayload, scope);
+        public Task<ApiResponse> PostAsync(string url, string payload, IStatusScope scope = null)
+            => ExecuteAsync(HttpMethod.Post, url, payload, scope);
 
         public async Task<string> DownloadStringAsync(string url, IStatusScope scope = null)
         {
@@ -95,12 +79,12 @@ namespace mbiXaddin.Infrastructure.Network
             return resp.Data;
         }
 
-        private async Task<ApiResponse> ExecuteInternalAsync(HttpMethod method, string url, string payload, IStatusScope scope)
+        private async Task<ApiResponse> ExecuteAsync(HttpMethod method, string url, string payload, IStatusScope scope)
         {
-            if (string.IsNullOrWhiteSpace(url)) return ApiResponse.Fail("URL is empty.");
+            if (string.IsNullOrWhiteSpace(url)) return ApiResponse.Fail("Empty URL");
 
             const int maxRetries = 3;
-            for (int attempt = 1; attempt <= maxRetries; attempt++)
+            for (int i = 1; i <= maxRetries; i++)
             {
                 try
                 {
@@ -109,73 +93,64 @@ namespace mbiXaddin.Infrastructure.Network
                         if (!string.IsNullOrEmpty(payload))
                             request.Content = new StringContent(payload, Encoding.UTF8, "application/json");
 
-                        // استخدام ResponseHeadersRead لبدء المعالجة قبل اكتمال تحميل كامل الجسم (يوفر الرام)
-                        using (var response = await _sharedClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false))
+                        using (var response = await _client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false))
                         {
                             if (response.IsSuccessStatusCode)
                             {
-                                string content = await ReadStreamWithProgressAsync(response.Content, scope).ConfigureAwait(false);
-                                return ApiResponse.Ok(content, (int)response.StatusCode);
+                                string data = await ReadStreamAsync(response.Content, scope).ConfigureAwait(false);
+                                return ApiResponse.Ok(data, (int)response.StatusCode);
                             }
 
-                            // إذا فشل الطلب، نتحقق هل يستحق إعادة المحاولة؟
-                            if (!IsRetryable(response.StatusCode) || attempt == maxRetries)
+                            if (!IsRetryable(response.StatusCode) || i == maxRetries)
                             {
-                                string errBody = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
-                                return ApiResponse.Fail($"Server error ({response.StatusCode}): {errBody}", (int)response.StatusCode);
+                                string err = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+                                return ApiResponse.Fail($"Server Error ({response.StatusCode}): {err}", (int)response.StatusCode);
                             }
                         }
                     }
                 }
-                catch (Exception ex) when (attempt < maxRetries)
+                catch (Exception ex) when (i < maxRetries)
                 {
-                    _logger?.LogWarning($"Attempt {attempt} failed for {url}: {ex.Message}", SourceName);
+                    _logger?.LogWarning($"Retry {i} for {url}: {ex.Message}");
+                    int delay = (int)Math.Pow(2, i) * 1000 + _jitter.Next(0, 500);
+                    scope?.Update($"Re-connecting in {delay / 1000}s...");
+                    await Task.Delay(delay).ConfigureAwait(false);
                 }
                 catch (Exception ex)
                 {
-                    _logger?.LogError($"Final attempt failed for {url}", ex, SourceName);
-                    return ApiResponse.Fail($"Connection failed: {ex.Message}");
+                    _logger?.LogError($"Final failure for {url}", ex);
+                    return ApiResponse.Fail($"Connection Failed: {ex.Message}");
                 }
-
-                // انتظار تصاعدي قبل المحاولة القادمة مع لمسة عشوائية (Jitter) لمنع الضغط المتزامن على السيرفر
-                int delay = (int)Math.Pow(2, attempt) * 1000 + _jitter.Next(0, 500);
-                scope?.Update($"Unstable connection. Retrying in {delay / 1000}s...");
-                await Task.Delay(delay).ConfigureAwait(false);
             }
-
-            return ApiResponse.Fail("Request failed after retries.");
+            return ApiResponse.Fail("Max retries reached");
         }
 
-        private async Task<string> ReadStreamWithProgressAsync(HttpContent content, IStatusScope scope)
+        private async Task<string> ReadStreamAsync(HttpContent content, IStatusScope scope)
         {
             long? totalSize = content.Headers.ContentLength;
             using (var stream = await content.ReadAsStreamAsync().ConfigureAwait(false))
             using (var ms = new MemoryStream())
             {
-                var buffer = new byte[8192]; // 8KB buffer
+                var buffer = new byte[8192];
                 long totalRead = 0;
                 int bytesRead;
-                var lastUiUpdate = DateTime.MinValue;
+                var lastUpdate = DateTime.MinValue;
 
                 while ((bytesRead = await stream.ReadAsync(buffer, 0, buffer.Length).ConfigureAwait(false)) > 0)
                 {
                     await ms.WriteAsync(buffer, 0, bytesRead).ConfigureAwait(false);
                     totalRead += bytesRead;
 
-                    // تحديث الـ StatusBar كل 200ms فقط للحفاظ على أداء إكسل
-                    if (scope != null && (DateTime.Now - lastUiUpdate).TotalMilliseconds > 200)
+                    // UI Throttle: 250ms
+                    if (scope != null && (DateTime.Now - lastUpdate).TotalMilliseconds > 250)
                     {
-                        double mbRead = totalRead / (1024d * 1024d);
+                        double mb = totalRead / (1024d * 1024d);
                         if (totalSize.HasValue)
-                        {
-                            int progress = (int)((totalRead * 100) / totalSize.Value);
-                            scope.ReportProgress(progress, $"{mbRead:F2} MB received");
-                        }
+                            scope.ReportProgress((int)((totalRead * 100) / totalSize.Value), $"{mb:F2} MB received");
                         else
-                        {
-                            scope.Update($"Downloading: {mbRead:F2} MB received...");
-                        }
-                        lastUiUpdate = DateTime.Now;
+                            scope.Update($"{mb:F2} MB received...");
+
+                        lastUpdate = DateTime.Now;
                     }
                 }
                 return Encoding.UTF8.GetString(ms.ToArray());
@@ -183,9 +158,6 @@ namespace mbiXaddin.Infrastructure.Network
         }
 
         private bool IsRetryable(HttpStatusCode code)
-        {
-            int c = (int)code;
-            return c == 408 || c == 429 || c >= 500;
-        }
+            => (int)code == 408 || (int)code == 429 || (int)code >= 500;
     }
 }

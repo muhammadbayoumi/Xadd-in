@@ -1,14 +1,4 @@
-﻿/* ========================================================================================================
- * CLASS: NetworkMonitor (Infrastructure.Network)
- * --------------------------------------------------------------------------------------------------------
- * الفلسفة التصميمية:
- * 1. Fail-Fast Probing: التدرج في الفحص (Adapter -> DNS -> HTTP) لتوفير موارد المعالج.
- * 2. Smart Scheduling: تكثيف الفحص عند الانقطاع، وتقليله عند الاستقرار (Online Every 6 Ticks).
- * 3. Reactive State: تحديث AddinState فوراً لضمان استجابة الريبون والـ StatusBar لحظياً.
- * 4. Error Transparency: تخزين تفاصيل الخطأ الدقيقة في حقل Extra للتشخيص الفني.
- * ======================================================================================================== */
-
-using System;
+﻿using System;
 using System.Net;
 using System.Net.Http;
 using System.Net.NetworkInformation;
@@ -16,10 +6,10 @@ using System.Threading;
 using System.Threading.Tasks;
 using mbiXaddin.Core;
 using mbiXaddin.Infrastructure.Logging;
+using mbiXaddin.Infrastructure.UI;
 
 namespace mbiXaddin.Infrastructure.Network
 {
-    // مستويات فحص الشبكة الداخلية للخدمة
     public enum ConnectivityLevel { Unknown = 0, Offline = 1, AdapterOk = 2, DnsOk = 3, HttpOk = 4 }
 
     public sealed class NetworkSnapshot
@@ -29,13 +19,12 @@ namespace mbiXaddin.Infrastructure.Network
         public string Details { get; }
         public bool IsOnline => Level >= ConnectivityLevel.HttpOk;
 
-        public NetworkSnapshot(ConnectivityLevel level, DateTime checkedAtUtc, string details)
+        public NetworkSnapshot(ConnectivityLevel level, DateTime checkedAt, string details)
         {
             Level = level;
-            CheckedAtUtc = checkedAtUtc;
+            CheckedAtUtc = checkedAt;
             Details = details ?? "";
         }
-
         public static NetworkSnapshot Unknown => new NetworkSnapshot(ConnectivityLevel.Unknown, DateTime.MinValue, "Initializing...");
     }
 
@@ -46,152 +35,118 @@ namespace mbiXaddin.Infrastructure.Network
         event Action<NetworkSnapshot> Reconnected;
         void Start();
         void Stop();
-        void RequestProbe(ConnectivityLevel targetLevel = ConnectivityLevel.HttpOk);
+        Task RequestProbeAsync(bool userInvoked = false);
     }
 
     public sealed class NetworkMonitor : INetworkMonitor
     {
-        private const string SourceName = "NetworkMonitor";
+        private const string SourceName = "NetMonitor";
         private readonly ILoggerService _logger;
-        private readonly HttpClient _client;
+        private readonly IAddinState _state;
+        private readonly IStatusBarService _statusBar;
+        private readonly HttpClient _httpClient;
 
-        private readonly object _gate = new object();
         private NetworkSnapshot _current = NetworkSnapshot.Unknown;
         private Timer _timer;
+        private readonly SemaphoreSlim _probeLock = new SemaphoreSlim(1, 1);
 
-        private volatile int _requestedLevel = (int)ConnectivityLevel.AdapterOk;
-        private int _probeInFlight = 0;
-        private int _isRunning = 0;
-        private int _isDisposed = 0;
-
-        private static readonly TimeSpan Interval = TimeSpan.FromSeconds(10);
-        private static readonly TimeSpan DnsTimeout = TimeSpan.FromSeconds(2);
-        private const int OnlineHttpEveryTicks = 6;
         private int _tickCounter = 0;
+        private bool _isRunning;
+        private bool _isDisposed;
 
         public event Action<NetworkSnapshot> Changed;
         public event Action<NetworkSnapshot> Reconnected;
 
-        public NetworkSnapshot Current
-        {
-            get { lock (_gate) return _current; }
-            private set { lock (_gate) _current = value; }
-        }
+        public NetworkSnapshot Current => _current;
 
-        public NetworkMonitor(ILoggerService logger)
+        public NetworkMonitor(ILoggerService logger, IAddinState state, IStatusBarService statusBar)
         {
             _logger = logger;
+            _state = state;
+            _statusBar = statusBar;
 
-            var handler = new HttpClientHandler
+            _httpClient = new HttpClient(new HttpClientHandler
             {
                 UseProxy = true,
-                UseDefaultCredentials = true,
-                AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate
-            };
-
-            _client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(4) };
+                UseDefaultCredentials = true
+            })
+            { Timeout = TimeSpan.FromSeconds(5) };
         }
 
         public void Start()
         {
-            if (Volatile.Read(ref _isDisposed) == 1) return;
-            if (Interlocked.Exchange(ref _isRunning, 1) == 1) return;
+            if (_isDisposed || _isRunning) return;
+            _isRunning = true;
 
-            NetworkChange.NetworkAvailabilityChanged += OnNetworkChanged;
-            NetworkChange.NetworkAddressChanged += OnNetworkChanged;
+            NetworkChange.NetworkAvailabilityChanged += (s, e) => _ = RequestProbeAsync();
 
-            _timer = new Timer(_ => TriggerProbe(), null, TimeSpan.FromMilliseconds(500), Interval);
-            _logger?.LogDebug("Network monitoring engine started.", SourceName);
+            _timer = new Timer(_ => _ = RequestProbeAsync(), null, 1000, 30000); // 30s interval
+            _logger?.LogDebug("Network monitor engine started.");
         }
 
-        public void Stop()
+        public async Task RequestProbeAsync(bool userInvoked = false)
         {
-            if (Interlocked.Exchange(ref _isRunning, 0) == 0) return;
+            if (!_isRunning || _isDisposed) return;
 
-            NetworkChange.NetworkAvailabilityChanged -= OnNetworkChanged;
-            NetworkChange.NetworkAddressChanged -= OnNetworkChanged;
+            // If already probing, just return unless it's a user request
+            if (userInvoked) await _probeLock.WaitAsync();
+            else if (!await _probeLock.WaitAsync(0)) return;
 
-            _timer?.Dispose();
-            _timer = null;
-        }
-
-        public void RequestProbe(ConnectivityLevel targetLevel = ConnectivityLevel.HttpOk)
-        {
-            int lvl = (int)targetLevel;
-            while (true)
-            {
-                int old = _requestedLevel;
-                if (old >= lvl) return;
-                if (Interlocked.CompareExchange(ref _requestedLevel, lvl, old) == old) break;
-            }
-            TriggerProbe();
-        }
-
-        private void OnNetworkChanged(object sender, EventArgs e)
-        {
-            _logger?.LogDebug("OS Signal: Network adapter changed. Probing...", SourceName);
-            RequestProbe(ConnectivityLevel.HttpOk);
-        }
-
-        private void TriggerProbe()
-        {
-            if (Volatile.Read(ref _isRunning) != 1 || Interlocked.CompareExchange(ref _probeInFlight, 1, 0) != 0)
-                return;
-
-            Task.Run(async () => await ProbeBackgroundAsync().ConfigureAwait(false));
-        }
-
-        private async Task ProbeBackgroundAsync()
-        {
+            IStatusScope scope = null;
             try
             {
-                var prev = Current;
-                int requested = Interlocked.Exchange(ref _requestedLevel, (int)ConnectivityLevel.AdapterOk);
+                if (userInvoked || _state.Snapshot.Origin == AddinOrigin.UserAction)
+                    scope = _statusBar.BeginScope("Checking Connection");
+
+                var prev = _current;
                 _tickCounter++;
 
-                ConnectivityLevel target = !prev.IsOnline ? ConnectivityLevel.HttpOk :
-                    (_tickCounter % OnlineHttpEveryTicks == 0 ? ConnectivityLevel.HttpOk : ConnectivityLevel.DnsOk);
+                // Force HTTP check every 4 ticks or if user invoked
+                bool forceHttp = userInvoked || _tickCounter % 4 == 0 || !prev.IsOnline;
 
-                if (requested > (int)target) target = (ConnectivityLevel)requested;
+                scope?.Update("Probing network layers...");
+                var next = await PerformProbeInternalAsync(forceHttp).ConfigureAwait(false);
 
-                var next = await PerformProbeAsync(target).ConfigureAwait(false);
-                ProcessResult(prev, next);
-            }
-            catch (Exception ex)
-            {
-                _logger?.LogError("Background network probe failed.", ex, SourceName);
+                _current = next;
+                SyncState(next);
+
+                if (prev.Level != next.Level) Changed?.Invoke(next);
+                if (!prev.IsOnline && next.IsOnline) Reconnected?.Invoke(next);
             }
             finally
             {
-                Interlocked.Exchange(ref _probeInFlight, 0);
+                scope?.Dispose();
+                _probeLock.Release();
             }
         }
 
-        private async Task<NetworkSnapshot> PerformProbeAsync(ConnectivityLevel target)
+        private async Task<NetworkSnapshot> PerformProbeInternalAsync(bool checkHttp)
         {
-            // 1. فحص توفر كارت الشبكة
+            // 1. Adapter Check
             if (!NetworkInterface.GetIsNetworkAvailable())
-                return new NetworkSnapshot(ConnectivityLevel.Offline, DateTime.UtcNow, "No network adapters active.");
+                return new NetworkSnapshot(ConnectivityLevel.Offline, DateTime.UtcNow, "No active adapter.");
 
-            if (target <= ConnectivityLevel.AdapterOk)
-                return new NetworkSnapshot(ConnectivityLevel.AdapterOk, DateTime.UtcNow, "Physical adapter is ready.");
-
-            // 2. فحص ترجمة الـ DNS
-            var host = Endpoints.LicenseApiUri.Host;
-            bool dnsOk = await CheckDnsAsync(host).ConfigureAwait(false);
-            if (!dnsOk)
-                return new NetworkSnapshot(ConnectivityLevel.AdapterOk, DateTime.UtcNow, $"DNS failed for {host}");
-
-            if (target <= ConnectivityLevel.DnsOk)
-                return new NetworkSnapshot(ConnectivityLevel.DnsOk, DateTime.UtcNow, "DNS resolution successful.");
-
-            // 3. فحص الوصول الفعلي للسيرفر (HTTP HEAD)
+            // 2. DNS Check
+            string host = Endpoints.LicenseApiUri.Host;
             try
             {
-                using (var req = new HttpRequestMessage(HttpMethod.Head, Endpoints.LicenseApiUri))
-                using (var resp = await _client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false))
+                var addresses = await Dns.GetHostAddressesAsync(host).ConfigureAwait(false);
+                if (addresses == null || addresses.Length == 0) throw new Exception();
+            }
+            catch
+            {
+                return new NetworkSnapshot(ConnectivityLevel.AdapterOk, DateTime.UtcNow, "DNS resolution failed.");
+            }
+
+            if (!checkHttp) return new NetworkSnapshot(ConnectivityLevel.DnsOk, DateTime.UtcNow, "DNS OK.");
+
+            // 3. HTTP Check (Use GET for better compatibility with Google/Proxies)
+            try
+            {
+                // We use a short timeout and small request to verify actual connectivity
+                using (var resp = await _httpClient.GetAsync(Endpoints.VersionCheckUri).ConfigureAwait(false))
                 {
-                    return new NetworkSnapshot(ConnectivityLevel.HttpOk, DateTime.UtcNow, $"Server online (HTTP {(int)resp.StatusCode}).");
+                    return new NetworkSnapshot(ConnectivityLevel.HttpOk, DateTime.UtcNow, "Online");
                 }
             }
             catch (Exception ex)
@@ -200,57 +155,29 @@ namespace mbiXaddin.Infrastructure.Network
             }
         }
 
-        private async Task<bool> CheckDnsAsync(string host)
+        private void SyncState(NetworkSnapshot snap)
         {
-            try
-            {
-                var task = Dns.GetHostAddressesAsync(host);
-                if (await Task.WhenAny(task, Task.Delay(DnsTimeout)).ConfigureAwait(false) == task)
-                {
-                    var addrs = await task.ConfigureAwait(false);
-                    return addrs != null && addrs.Length > 0;
-                }
-            }
-            catch { }
-            return false;
-        }
-
-        private void ProcessResult(NetworkSnapshot prev, NetworkSnapshot next)
-        {
-            Current = next;
-
-            // تحديث محرك الحالة المركزي (حل أخطاء CS0120 السابقة)
-            SyncWithAddinState(next);
-
-            if (prev.Level != next.Level)
-                Changed?.Invoke(next);
-
-            if (!prev.IsOnline && next.IsOnline)
-            {
-                _logger?.LogInfo("Internet connection established.", SourceName);
-                Reconnected?.Invoke(next);
-            }
-        }
-
-        private void SyncWithAddinState(NetworkSnapshot snap)
-        {
-            // تحويل حالة الـ Monitor إلى حالة الـ AddinState العامة
             var status = snap.IsOnline ? ConnectivityStatus.Online : ConnectivityStatus.Offline;
-            var error = snap.IsOnline ? null : snap.Details;
+            _state.SetConnectivity(status, snap.IsOnline ? null : snap.Details);
 
-            // مناداة الدوال الاستاتيكية في AddinState لضمان التزامن
-            AddinState.UpdateConnectivity(status, error);
+            _state.SetExtra("Net.Level", snap.Level.ToString());
+            _state.SetExtra("Net.LastCheck", snap.CheckedAtUtc.ToLocalTime().ToString("HH:mm:ss"));
+        }
 
-            // حفظ تفاصيل فنية للتشخيص دون إظهارها للمستخدم
-            AddinState.SetExtra("Net.Level", snap.Level.ToString());
-            AddinState.SetExtra("Net.ProbeDetails", snap.Details);
+        public void Stop()
+        {
+            _isRunning = false;
+            _timer?.Change(Timeout.Infinite, Timeout.Infinite);
         }
 
         public void Dispose()
         {
-            if (Interlocked.Exchange(ref _isDisposed, 1) == 1) return;
+            if (_isDisposed) return;
+            _isDisposed = true;
             Stop();
-            _client?.Dispose();
+            _timer?.Dispose();
+            _httpClient?.Dispose();
+            _probeLock?.Dispose();
         }
     }
 }
