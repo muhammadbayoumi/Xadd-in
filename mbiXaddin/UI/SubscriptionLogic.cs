@@ -106,17 +106,18 @@ namespace mbiXaddin.UI.Commands
                         if (snap.IsLicenseActive)
                         {
                             scope.Complete("Account Synchronized");
-                            ShowManagedDialog("Success",
-                                $"🌟 Welcome, {user.RegisteredName}!\n\n" +
+                            ShowManagedDialog("mbiXaddin",
+                                $"Welcome, {user.RegisteredName}!\n\n" +
                                 $"Plan: {user.Tier}\n" +
                                 $"Expires: {FormatDate(user.ExpiryDate)}\n\n" +
-                                "Premium features are now unlocked.",
+                                $"Your plan has been activated successfully.\n" +
+                                "The features included in your subscription are now available.",
                                 MessageBoxIcon.Information);
                         }
                         else if (user.Status == LicenseStatus.Expired)
                         {
                             ShowManagedDialog("Notice",
-                                $"The subscription for {user.RegisteredName} expired on {FormatDate(user.ExpiryDate)}.\n\nPlease renew to continue using premium features.",
+                                $"The subscription for {user.RegisteredName} expired on {FormatDate(user.ExpiryDate)}.\n\nPlease renew your subscription to keep access to your plan features.",
                                 MessageBoxIcon.Warning);
                         }
                         else
@@ -154,27 +155,27 @@ namespace mbiXaddin.UI.Commands
                 // --- منطق تسمية الزر المطور (Hierarchy of States) ---
                 if (snap.IsBusy)
                 {
-                    _btn.Label = "Syncing...";
+                    _btn.Label = "⚡ License";
                     _btn.ScreenTip = "Updating Status";
                 }
                 else if (!snap.IsOnline) // حالة فشل الاتصال
                 {
-                    _btn.Label = "Offline";
+                    _btn.Label = "🚫 Offline";
                     _btn.ScreenTip = "Network Connection Required";
                 }
                 else if (snap.IsLicenseActive) // رخصة فعالة
                 {
-                    _btn.Label = "🌟 " + user.Tier;
+                    _btn.Label = "🛡️ " + user.Tier;
                     _btn.ScreenTip = "Licensed: " + user.RegisteredName;
                 }
                 else if (user.Status == LicenseStatus.Expired) // رخصة منتهية
                 {
-                    _btn.Label = "Expired";
+                    _btn.Label = "⚠️ Expired";
                     _btn.ScreenTip = "Subscription Ended";
                 }
                 else // متصل ولكن لا توجد رخصة (Not Found)
                 {
-                    _btn.Label = "Activate";
+                    _btn.Label = "⏻ Activate";
                     _btn.ScreenTip = "Activation Required";
                 }
 

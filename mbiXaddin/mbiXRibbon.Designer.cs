@@ -51,7 +51,7 @@
             // group1
             // 
             this.group1.Items.Add(this.btnSubscription);
-            this.group1.Label = "group1";
+            this.group1.Label = "User Profile";
             this.group1.Name = "group1";
             // 
             // btnSubscription
