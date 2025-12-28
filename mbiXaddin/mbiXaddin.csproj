@@ -232,9 +232,9 @@
     <Compile Include="Core\AddinState.cs" />
     <Compile Include="Infrastructure\CacheService.cs" />
     <Compile Include="Core\Bootstrap\Bootstrapper.cs" />
-    <Compile Include="DeviceFingerprintService.cs" />
+    <Compile Include="Infrastructure\DeviceFingerprintService.cs" />
     <Compile Include="Core\Endpoints.cs" />
-    <Compile Include="HttpClientService.cs" />
+    <Compile Include="Infrastructure\HttpClientService.cs" />
     <Compile Include="Core\Identity.cs" />
     <Compile Include="LicenseService.cs" />
     <Compile Include="Infrastructure\LoggerService.cs" />
@@ -244,14 +244,14 @@
     <Compile Include="mbiXRibbon.Designer.cs">
       <DependentUpon>mbiXRibbon.cs</DependentUpon>
     </Compile>
-    <Compile Include="Network.cs" />
+    <Compile Include="Infrastructure\Network.cs" />
     <Compile Include="Core\Paths.cs" />
     <Compile Include="Properties\AssemblyInfo.cs">
       <SubType>Code</SubType>
     </Compile>
-    <Compile Include="SecurityContext.cs" />
-    <Compile Include="SubscriptionLogic.cs" />
-    <Compile Include="UserProfile.cs" />
+    <Compile Include="Core\SecurityContext.cs" />
+    <Compile Include="UI\SubscriptionLogic.cs" />
+    <Compile Include="Core\UserProfile.cs" />
     <EmbeddedResource Include="mbiXRibbon.resx">
       <DependentUpon>mbiXRibbon.cs</DependentUpon>
     </EmbeddedResource>
@@ -275,7 +275,7 @@
       <AutoGen>True</AutoGen>
       <DependentUpon>Settings.settings</DependentUpon>
     </Compile>
-    <Compile Include="StatusBarService.cs" />
+    <Compile Include="Infrastructure\StatusBarService.cs" />
     <Compile Include="Infrastructure\StorageService.cs" />
     <Compile Include="ThisAddIn.cs">
       <SubType>Code</SubType>
