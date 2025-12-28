@@ -2,11 +2,11 @@
 using mbiXaddin.Core.Bootstrap;
 using mbiXaddin.UI.Commands;
 using mbiXaddin.Infrastructure.Logging;
+using mbiXaddin.Core.Licensing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Office.Tools.Ribbon;
 using System;
-using System.Diagnostics;
-using System.Threading; // ضروري لـ SynchronizationContext
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace mbiXaddin
@@ -16,24 +16,29 @@ namespace mbiXaddin
         private const string SourceName = "Ribbon";
         private ISubscriptionCommand _subCommand;
         private IAddinState _state;
-
-        // تعريف متغير السياق لحل خطأ CS0103
+        private ILoggerService _logger;
         private SynchronizationContext _uiContext;
 
         private void mbiXRibbon_Load(object sender, RibbonUIEventArgs e)
         {
             try
             {
-                // التقاط سياق الواجهة (خيط إكسل الرئيسي)
+                // التقاط سياق واجهة المستخدم
                 _uiContext = SynchronizationContext.Current;
 
                 if (!AddinServices.IsInitialized) return;
 
+                // استخراج الخدمات
                 _state = AddinServices.Get<IAddinState>();
+                _logger = AddinServices.Get<ILoggerService>();
 
-                // الاشتراك في حدث تغيير الحالة
-                _state.Changed += OnGlobalStateChanged;
+                // الاشتراك في تغييرات الحالة
+                if (_state != null)
+                {
+                    _state.Changed += OnGlobalStateChanged;
+                }
 
+                // إنشاء الكوماند باستخدام DI
                 _subCommand = ActivatorUtilities.CreateInstance<SubscriptionCommand>(
                     AddinServices.Provider,
                     this.btnSubscription
@@ -41,53 +46,41 @@ namespace mbiXaddin
 
                 _subCommand.Initialize();
 
-                // التحديث الأولي للواجهة
-                ApplyStateToControls(_state.Snapshot);
+                // التحديث الأولي
+                if (_state != null) ApplyStateToControls(_state.Snapshot);
             }
             catch (Exception ex)
             {
-                var logger = AddinServices.Provider?.GetService<ILoggerService>();
-                logger?.LogError("Ribbon initialization failed", ex, SourceName);
+                _logger?.LogError("Ribbon initialization failed", ex, SourceName);
             }
         }
 
         private void OnGlobalStateChanged(AddinSnapshot snap)
         {
-            // التأكد من أن التحديث يتم على خيط الواجهة لتجنب الـ Crashes
             if (_uiContext != null)
-                _uiContext.Post(_ => ApplyStateToControls(snap), null);
+                _uiContext.Post(s => ApplyStateToControls((AddinSnapshot)s), snap);
             else
                 ApplyStateToControls(snap);
         }
 
-        /// <summary>
-        /// الدالة العامة لتعطيل/تفعيل الأزرار بناءً على حالة النظام.
-        /// تم تحسين المنطق لمنع "القفز البصري".
-        /// </summary>
         private void ApplyStateToControls(AddinSnapshot snap)
         {
-            // 1. تحديد متى يكون الزر قابلاً للتفاعل
-            // القفز البصري يحدث لأننا نفعل الزر بمجرد نجاح الاتصال وقبل وصول اسم الباقة
-            // لذا: لا نفعل الزر إلا إذا كان النظام غير مشغول (Ready)
+            if (snap == null) return;
+
+            // 1. تحديد جاهزية النظام
             bool isSystemReady = !snap.IsBusy;
 
-            // 2. تأمين إضافي: إذا كانت الرخصة نشطة ولكن الباقة لا تزال Free (حالة مؤقتة)، نعتبره مشغولاً
-            if (isSystemReady && snap.IsLicenseActive && snap.License.User.Tier == mbiXaddin.Core.Licensing.LicenseTier.Free)
+            // 2. تصحيح المسار: التحقق من التير (Tier) مباشرة من الـ User
+            if (isSystemReady && snap.IsLicenseActive && snap.User.Tier == LicenseTier.Free)
             {
                 isSystemReady = false;
             }
 
-            // 3. تطبيق الحالة على الأزرار
-            this.btnSubscription.Enabled = isReadyForUse(snap, isSystemReady);
+            // 3. تحديث الأزرار
+            this.btnSubscription.Enabled = isSystemReady;
 
-            // أي أزرار أخرى تضاف مستقبلاً
-            // this.btnFeatureX.Enabled = isSystemReady;
-        }
-
-        private bool isReadyForUse(AddinSnapshot snap, bool isSystemReady)
-        {
-            // الزر يكون مفعلاً فقط إذا كان النظام جاهزاً تماماً
-            return isSystemReady;
+            // مستقبلاً يمكن إضافة بقية الأزرار هنا
+            // this.btnFeatureX.Enabled = isSystemReady && snap.IsLicenseActive;
         }
 
         private void btnSubscription_Click(object sender, RibbonControlEventArgs e)
@@ -96,8 +89,14 @@ namespace mbiXaddin
 
             Task.Run(async () =>
             {
-                try { await _subCommand.ExecuteAsync().ConfigureAwait(false); }
-                catch (Exception ex) { Debug.WriteLine($"[Ribbon] Click error: {ex.Message}"); }
+                try
+                {
+                    await _subCommand.ExecuteAsync().ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    _logger?.LogError("Ribbon Click execution error", ex, SourceName);
+                }
             });
         }
 
@@ -105,11 +104,18 @@ namespace mbiXaddin
         {
             try
             {
-                if (_state != null) _state.Changed -= OnGlobalStateChanged;
+                if (_state != null)
+                {
+                    _state.Changed -= OnGlobalStateChanged;
+                }
+
                 _subCommand?.Dispose();
                 _subCommand = null;
             }
-            catch { }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine("Ribbon Shutdown error: " + ex.Message);
+            }
         }
     }
 }

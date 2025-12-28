@@ -33,40 +33,46 @@ namespace mbiXaddin.Core.Bootstrap
         public static void Initialize(Excel.Application excelApp)
         {
             if (excelApp == null) throw new ArgumentNullException(nameof(excelApp));
+
+            // ضمان عدم التشغيل المزدوج
             if (Interlocked.Exchange(ref _isRunning, 1) == 1) return;
 
             SetupContext();
             _cts = new CancellationTokenSource();
+
+            // التقاط سياق واجهة المستخدم (Excel UI)
             var uiScheduler = TaskScheduler.FromCurrentSynchronizationContext();
 
             try
             {
-                // 1. Build DI Container
+                // 1. بناء حاوية الخدمات
                 AddinServices.Initialize(excelApp);
 
-                // 2. Extract Core Services
+                // 2. استخراج الخدمات الأساسية
                 _state = Get<IAddinState>();
                 _logger = Get<ILoggerService>();
                 _statusBar = Get<IStatusBarService>();
                 _network = Get<INetworkMonitor>();
                 _license = Get<ILicenseService>();
 
-                // 3. Initial Silent State
-                _state?.SetOrigin(AddinOrigin.Background);
+                // 3. وضع النظام في حالة خلفية صامتة أثناء الإقلاع
+                if (_state != null) _state.SetOrigin(AddinOrigin.Background);
                 if (_statusBar != null) _statusBar.IsSilent = true;
 
-                // 4. Wire Global Events
+                // 4. ربط الأحداث العالمية
                 WireEvents();
 
-                // 5. Execute Background Pipeline
-                Task.Run(() => RunPipelineAsync(_cts.Token))
+                // 5. تنفيذ خط أنابيب الإقلاع في الخلفية
+                Task.Run(() => RunPipelineAsync(_cts.Token), _cts.Token)
                     .ContinueWith(t => FinalizeStartup(), uiScheduler);
 
-                _logger?.LogInfo("Bootstrapper orchestrated startup successfully.");
+                if (_logger != null) _logger.LogInfo("Bootstrapper orchestrated startup successfully.");
             }
             catch (Exception ex)
             {
-                _logger?.LogCritical("Critical boot failure", ex);
+                // محاولة تسجيل الخطأ في الـ Debug إذا فشل الـ Logger
+                System.Diagnostics.Debug.WriteLine("CRITICAL BOOT FAILURE: " + ex.Message);
+                if (_logger != null) _logger.LogCritical("Critical boot failure", ex);
             }
         }
 
@@ -74,32 +80,55 @@ namespace mbiXaddin.Core.Bootstrap
         {
             try
             {
+                // إلغاء المهام الجارية فوراً
+                if (_cts != null)
+                {
+                    _cts.Cancel();
+                    _cts.Dispose();
+                }
+
                 if (_network != null)
                 {
                     _network.Changed -= OnNetworkChanged;
                     _network.Reconnected -= OnNetworkReconnected;
                 }
 
-                _cts?.Cancel();
-                _cts?.Dispose();
                 AddinServices.Shutdown();
             }
-            catch { }
-            finally { _isRunning = 0; }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine("Shutdown error: " + ex.Message);
+            }
+            finally
+            {
+                // تنظيف المراجع لضمان تحرير الذاكرة
+                _network = null;
+                _logger = null;
+                _statusBar = null;
+                _license = null;
+                _state = null;
+                _isRunning = 0;
+            }
         }
 
         private static async Task RunPipelineAsync(CancellationToken ct)
         {
-            if (_state == null) return;
+            if (_state == null || ct.IsCancellationRequested) return;
 
-            // تشغيل الخدمات بالتوازي (Parallel Start)
-            // الشبكة ستبدأ الفحص، والرخصة ستبدأ وتنتظر نتيجة الشبكة
-            var netTask = _network.RequestProbeAsync();
-            var licTask = _license.CheckLicenseAsync();
+            try
+            {
+                // تشغيل الفحوصات بالتوازي لسرعة الإقلاع
+                var netTask = _network?.RequestProbeAsync() ?? Task.CompletedTask;
+                var licTask = _license?.CheckLicenseAsync() ?? Task.CompletedTask;
 
-            await Task.WhenAll(netTask, licTask).ConfigureAwait(false);
+                await Task.WhenAll(netTask, licTask).ConfigureAwait(false);
 
-            _state.SetExtra("Boot.Phase", "Ready");
+                if (_state != null) _state.SetExtra("Boot.Phase", "Ready");
+            }
+            catch (Exception ex)
+            {
+                if (_logger != null) _logger.LogWarning("Background pipeline encountered an issue: " + ex.Message);
+            }
         }
 
         private static void FinalizeStartup()
@@ -109,7 +138,7 @@ namespace mbiXaddin.Core.Bootstrap
                 _statusBar.IsSilent = false;
                 _statusBar.Clear();
             }
-            _logger?.LogInfo("Add-in system is fully operational.");
+            if (_logger != null) _logger.LogInfo("Add-in system is fully operational.");
         }
 
         private static void WireEvents()
@@ -119,48 +148,42 @@ namespace mbiXaddin.Core.Bootstrap
             _network.Reconnected += OnNetworkReconnected;
         }
 
-        private static void OnNetworkChanged(NetworkSnapshot snap) =>
-            _logger?.LogDebug($"Network Status: {snap.Level}");
+        private static void OnNetworkChanged(NetworkSnapshot snap)
+        {
+            if (_logger != null) _logger.LogDebug("Network Status Changed: " + snap.Level);
+        }
 
         private static void OnNetworkReconnected(NetworkSnapshot snap)
         {
-            // 1. التحقق من وجود الخدمات الأساسية
             var licenseSvc = _license;
             var stateSvc = _state;
             if (licenseSvc == null || stateSvc == null) return;
 
-            // 2. فحص "سياق الحالة" (State Awareness)
-            // إذا كان المستخدم يقوم حالياً بعملية يدوية (ضغط على الزر)، ننسحب تماماً
-            // لأن كود الـ ExecuteAsync في الكوماند سيتكفل بالمهمة ولن نحتاج لمزامنة مزدوجة.
-            if (stateSvc.Snapshot.Origin == AddinOrigin.UserAction)
+            // منطق ذكي: لا تزعج المستخدم إذا كان هو من أطلق عملية يدوية
+            if (stateSvc.Snapshot.Origin == AddinOrigin.UserAction || stateSvc.Snapshot.IsBusy)
             {
-                _logger?.LogDebug("Network restored but user action is in progress. Skipping auto-sync.", SourceName);
                 return;
             }
 
-            // 3. منع الازدواجية إذا كان النظام "مشغولاً" بالفعل بمزامنة أخرى
-            if (stateSvc.Snapshot.IsBusy) return;
-
             _logger?.LogInfo("Network restored. Triggering background license synchronization...", SourceName);
 
-            // 4. تشغيل المزامنة في الخلفية (Silent Background Task)
+            // تحديث حالة الرخصة بصمت في الخلفية
             Task.Run(async () =>
             {
                 try
                 {
-                    // نستخدم forceRefresh: true لأن الشبكة كانت مقطوعة ونريد التأكد من حالة السيرفر الآن
-                    // العملية هنا ستكون صامتة لأننا لم نغير الـ Origin إلى UserAction
                     await licenseSvc.CheckLicenseAsync(forceRefresh: true).ConfigureAwait(false);
                 }
                 catch (Exception ex)
                 {
-                    _logger?.LogWarning($"Background auto-sync failed: {ex.Message}", SourceName);
+                    if (_logger != null) _logger.LogWarning("Background auto-sync failed: " + ex.Message, SourceName);
                 }
             });
         }
 
         private static void SetupContext()
         {
+            // ضمان وجود سياق مزامنة لبيئة Windows Forms (المستخدمة في VSTO)
             if (SynchronizationContext.Current == null)
                 SynchronizationContext.SetSynchronizationContext(new System.Windows.Forms.WindowsFormsSynchronizationContext());
         }

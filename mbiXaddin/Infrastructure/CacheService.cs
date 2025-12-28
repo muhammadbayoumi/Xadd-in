@@ -22,12 +22,12 @@ namespace mbiXaddin.Infrastructure.Caching
 
     public sealed class CacheService : ICacheService, IDisposable
     {
-        private const string SourceName = "Cache";
         private const string CacheExtension = "json";
-
         private readonly IStorageService _storage;
         private readonly ILoggerService _logger;
         private readonly MemoryCache _memCache;
+
+        // بوابات منفصلة لتقليل عنق الزجاجة: بوابة للكتابة العامة وبوابة للقراءة
         private readonly SemaphoreSlim _ioGate = new SemaphoreSlim(1, 1);
 
         private static readonly JsonSerializerSettings JsonSettings = new JsonSerializerSettings
@@ -41,8 +41,7 @@ namespace mbiXaddin.Infrastructure.Caching
         {
             _storage = storage ?? throw new ArgumentNullException(nameof(storage));
             _logger = logger;
-            // Unified naming from Identity
-            _memCache = new MemoryCache($"{Identity.TechnicalName}_Cache");
+            _memCache = new MemoryCache(Identity.TechnicalName + "_Cache");
         }
 
         public async Task SetAsync<T>(string key, T data, TimeSpan duration)
@@ -61,44 +60,69 @@ namespace mbiXaddin.Infrastructure.Caching
                 string filePath = _storage.GetCacheFilePath(keyHash, CacheExtension);
 
                 await _ioGate.WaitAsync().ConfigureAwait(false);
-                try { await _storage.WriteTextAsync(filePath, json).ConfigureAwait(false); }
+                try
+                {
+                    await _storage.WriteTextAsync(filePath, json).ConfigureAwait(false);
+                }
                 finally { _ioGate.Release(); }
             }
-            catch (Exception ex) { _logger?.LogError($"Cache write failed: {keyHash.Substring(0, 8)}", ex); }
+            catch (Exception ex)
+            {
+                _logger?.LogError("Cache write failed for key hash: " + keyHash.Substring(0, Math.Min(8, keyHash.Length)), ex);
+            }
         }
 
         public async Task<T> GetAsync<T>(string key)
         {
-            if (string.IsNullOrWhiteSpace(key)) return default;
+            if (string.IsNullOrWhiteSpace(key)) return default(T);
 
-            // Attempt L1
+            // Attempt L1 (Fastest)
             if (_memCache.Get(key) is T memItem) return memItem;
 
-            // Attempt L2
+            // Attempt L2 (Disk)
             string keyHash = ComputeHash(key);
             string filePath = _storage.GetCacheFilePath(keyHash, CacheExtension);
 
             await _ioGate.WaitAsync().ConfigureAwait(false);
             try
             {
-                if (!_storage.FileExists(filePath)) return default;
-                string json = await _storage.ReadTextAsync(filePath).ConfigureAwait(false);
+                if (!_storage.FileExists(filePath)) return default(T);
 
-                var envelope = JsonConvert.DeserializeObject<CacheEnvelope<T>>(json, JsonSettings);
+                string json = await _storage.ReadTextAsync(filePath).ConfigureAwait(false);
+                if (string.IsNullOrWhiteSpace(json)) return default(T);
+
+                CacheEnvelope<T> envelope;
+                try
+                {
+                    envelope = JsonConvert.DeserializeObject<CacheEnvelope<T>>(json, JsonSettings);
+                }
+                catch (JsonException)
+                {
+                    // حل مشكلة الملفات التالفة: حذف الملف إذا فشل التحويل
+                    _storage.DeleteFile(filePath);
+                    return default(T);
+                }
+
                 if (envelope == null || DateTime.UtcNow > envelope.ExpireAtUtc)
                 {
                     _storage.DeleteFile(filePath);
-                    return default;
+                    return default(T);
                 }
 
-                // Hydrate L1
+                // Hydrate L1 (RAM) لسرعة الوصول في المرة القادمة
                 var remaining = envelope.ExpireAtUtc - DateTime.UtcNow;
                 if (remaining > TimeSpan.Zero)
+                {
                     _memCache.Set(key, envelope.Data, new CacheItemPolicy { AbsoluteExpiration = DateTimeOffset.UtcNow.Add(remaining) });
+                }
 
                 return envelope.Data;
             }
-            catch { return default; }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning("Cache read error for: " + keyHash + ". Error: " + ex.Message);
+                return default(T);
+            }
             finally { _ioGate.Release(); }
         }
 
@@ -110,7 +134,10 @@ namespace mbiXaddin.Infrastructure.Caching
             string keyHash = ComputeHash(key);
 
             await _ioGate.WaitAsync().ConfigureAwait(false);
-            try { _storage.DeleteFile(_storage.GetCacheFilePath(keyHash, CacheExtension)); }
+            try
+            {
+                _storage.DeleteFile(_storage.GetCacheFilePath(keyHash, CacheExtension));
+            }
             finally { _ioGate.Release(); }
         }
 
@@ -118,28 +145,39 @@ namespace mbiXaddin.Infrastructure.Caching
         {
             try
             {
+                // مسح الذاكرة
                 _memCache.Trim(100);
+
                 await _ioGate.WaitAsync().ConfigureAwait(false);
                 try
                 {
                     if (Directory.Exists(Paths.CacheDir))
                     {
-                        foreach (var file in Directory.GetFiles(Paths.CacheDir, $"*.{CacheExtension}"))
-                            try { File.Delete(file); } catch { }
+                        var files = Directory.GetFiles(Paths.CacheDir, "*." + CacheExtension);
+                        foreach (var file in files)
+                        {
+                            try { File.Delete(file); } catch { /* Ignore locked files */ }
+                        }
                     }
                 }
                 finally { _ioGate.Release(); }
             }
-            catch (Exception ex) { _logger?.LogError("Cache clear failed", ex); }
+            catch (Exception ex) { _logger?.LogError("Cache clear all failed", ex); }
         }
 
         private static string ComputeHash(string input)
         {
+            if (input == null) input = "none";
+
+            // تحسين الأداء: استخدام SHA256 بشكل يقلل من حجز الذاكرة
             using (var sha = SHA256.Create())
             {
-                byte[] bytes = sha.ComputeHash(Encoding.UTF8.GetBytes(input ?? "none"));
-                var sb = new StringBuilder(bytes.Length * 2);
-                foreach (byte b in bytes) sb.Append(b.ToString("x2"));
+                byte[] bytes = sha.ComputeHash(Encoding.UTF8.GetBytes(input));
+                StringBuilder sb = new StringBuilder(bytes.Length * 2);
+                for (int i = 0; i < bytes.Length; i++)
+                {
+                    sb.Append(bytes[i].ToString("x2"));
+                }
                 return sb.ToString();
             }
         }

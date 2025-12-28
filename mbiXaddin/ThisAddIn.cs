@@ -19,16 +19,16 @@ namespace mbiXaddin
         {
             try
             {
-                // Core Initialization: Builds DI, starts Logger, and initiates Pipeline.
+                // تهيئة النظام بالكامل عبر الـ Bootstrapper
                 Bootstrapper.Initialize(this.Application);
             }
             catch (Exception ex)
             {
-                // Fallback logging for startup failures
-                System.Diagnostics.Debug.WriteLine($"[CRITICAL] {Identity.TechnicalName} failed to start: {ex.Message}");
+                // تسجيل الخطأ في بيئة التطوير
+                System.Diagnostics.Debug.WriteLine("[CRITICAL] " + Identity.TechnicalName + " failed to start: " + ex.Message);
 
 #if DEBUG
-                MessageBox.Show($"{Identity.ToolName} Initialization Error:\n{ex.Message}",
+                MessageBox.Show(Identity.ToolName + " Initialization Error:\n" + ex.Message,
                     "Startup Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
 #endif
             }
@@ -39,18 +39,21 @@ namespace mbiXaddin
         /// </summary>
         private void ThisAddIn_Shutdown(object sender, EventArgs e)
         {
-            // Ensure shutdown logic runs exactly once
+            // ضمان تشغيل منطق الإغلاق مرة واحدة فقط (Thread-safe)
             if (Interlocked.Exchange(ref _isShutdownProcessed, 1) == 1) return;
 
             try
             {
-                // Gracefully stop all services, timers, and network monitors.
-                // This is crucial to prevent orphaned Excel.exe processes.
+                // فك ارتباط الأحداث لضمان عدم وجود تسريب في الذاكرة
+                this.Startup -= new EventHandler(ThisAddIn_Startup);
+                this.Shutdown -= new EventHandler(ThisAddIn_Shutdown);
+
+                // إغلاق كافة الخدمات والمهام الخلفية بشكل آمن
                 Bootstrapper.Shutdown();
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"Shutdown Error: {ex.Message}");
+                System.Diagnostics.Debug.WriteLine("Shutdown Error: " + ex.Message);
             }
         }
 

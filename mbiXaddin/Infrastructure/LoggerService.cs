@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using System.Threading;
@@ -37,18 +38,18 @@ namespace mbiXaddin.Infrastructure.Logging
             _logQueue = new BlockingCollection<LogEntry>(MaxQueueSize);
             _cts = new CancellationTokenSource();
 
-            // Background worker for non-blocking I/O
+            // البدء في خلفية التطبيق لضمان عدم تعطيل الـ UI
             _workerTask = Task.Factory.StartNew(
                 ProcessLogQueue,
                 _cts.Token,
                 TaskCreationOptions.LongRunning,
                 TaskScheduler.Default);
 
-            // Silent cleanup of old logs
-            Task.Run(() => PurgeExpiredLogs());
+            // تنظيف الملفات القديمة في خلفية منفصلة
+            Task.Run(new Action(PurgeExpiredLogs));
         }
 
-        public void LogDebug(string msg, string src = null) { if (src == null) src = DefaultSource; TryEnqueue("DEBUG", msg, src); }
+        public void LogDebug(string msg, string src = null) { TryEnqueue("DEBUG", msg, src ?? DefaultSource); }
         public void LogInfo(string msg, string src = null) => TryEnqueue("INFO ", msg, src ?? DefaultSource);
         public void LogWarning(string msg, string src = null) => TryEnqueue("WARN ", msg, src ?? DefaultSource);
         public void LogError(string msg, Exception ex = null, string src = null) => TryEnqueue("ERROR", msg, src ?? DefaultSource, ex);
@@ -58,18 +59,21 @@ namespace mbiXaddin.Infrastructure.Logging
         {
             if (_logQueue.IsAddingCompleted) return;
 
-            // Report dropped logs if any
-            var dropped = Interlocked.Exchange(ref _droppedLogsCount, 0);
+            // إذا سقطت سجلات سابقاً، نقوم بتسجيل تنبيه
+            int dropped = Interlocked.Exchange(ref _droppedLogsCount, 0);
             if (dropped > 0)
-                _logQueue.TryAdd(new LogEntry("WARN ", $"Dropped {dropped} logs due to full queue.", "Logger", null));
+            {
+                _logQueue.TryAdd(new LogEntry("WARN ", "Dropped " + dropped + " logs due to full queue.", "Logger", null));
+            }
 
             var entry = new LogEntry(level, msg, src, ex);
 
             if (!_logQueue.TryAdd(entry))
             {
                 Interlocked.Increment(ref _droppedLogsCount);
-                if (priority) // Ensure critical logs are kept by removing oldest
+                if (priority)
                 {
+                    // في حالة السجلات الحرجة، نحذف أقدم سجل ونضع الجديد لضمان بقائه
                     _logQueue.TryTake(out _);
                     _logQueue.TryAdd(entry);
                 }
@@ -78,16 +82,17 @@ namespace mbiXaddin.Infrastructure.Logging
 
         private void ProcessLogQueue()
         {
-            var sb = new StringBuilder();
+            StringBuilder sb = new StringBuilder();
             try
             {
+                // استهلاك السجلات من الطابور بشكل مستمر
                 foreach (var entry in _logQueue.GetConsumingEnumerable(_cts.Token))
                 {
                     FormatLog(sb, entry);
 
-                    // Micro-batching: process up to 30 pending logs at once
+                    // Micro-batching: تجميع سجلات إضافية موجودة حالياً لتقليل عمليات الـ I/O
                     int batchSize = 0;
-                    while (batchSize < 30 && _logQueue.TryTake(out var next))
+                    while (batchSize < 30 && _logQueue.TryTake(out LogEntry next))
                     {
                         FormatLog(sb, next);
                         batchSize++;
@@ -97,20 +102,33 @@ namespace mbiXaddin.Infrastructure.Logging
                     sb.Clear();
                 }
             }
-            catch (OperationCanceledException) { /* Normal shutdown */ }
+            catch (OperationCanceledException)
+            {
+                // معالجة السجلات المتبقية عند الإغلاق
+                DrainRemainingLogs(sb);
+            }
+        }
+
+        private void DrainRemainingLogs(StringBuilder sb)
+        {
+            sb.Clear();
+            while (_logQueue.TryTake(out LogEntry entry))
+            {
+                FormatLog(sb, entry);
+            }
+            if (sb.Length > 0) WriteToFile(sb.ToString());
         }
 
         private void FormatLog(StringBuilder sb, LogEntry entry)
         {
-            sb.AppendFormat("[{0}] [{1}] [{2}] {3}",
-                entry.Timestamp.ToString("HH:mm:ss.fff"),
-                entry.Level,
-                entry.Source,
-                entry.Message);
+            sb.Append("[" + entry.Timestamp.ToString("HH:mm:ss.fff") + "] ");
+            sb.Append("[" + entry.Level + "] ");
+            sb.Append("[" + entry.Source + "] ");
+            sb.Append(entry.Message);
 
             if (entry.Exception != null)
             {
-                sb.AppendFormat(" | EX: {0}: {1}", entry.Exception.GetType().Name, entry.Exception.Message);
+                sb.Append(" | EX: " + entry.Exception.GetType().Name + ": " + entry.Exception.Message);
                 if (entry.Level.Trim() == "ERROR" || entry.Level.Trim() == "FATAL")
                 {
                     sb.AppendLine().Append("\t[Stack]: ").Append(entry.Exception.StackTrace);
@@ -121,14 +139,17 @@ namespace mbiXaddin.Infrastructure.Logging
 
         private void WriteToFile(string content)
         {
-            if (string.IsNullOrEmpty(content) || !EnsureLogPath(out var path)) return;
+            if (string.IsNullOrEmpty(content)) return;
 
-            for (int i = 0; i < 3; i++) // Retry on file locks
+            string path = GetOrCreateLogPath();
+            if (path == null) return;
+
+            for (int i = 0; i < 3; i++)
             {
                 try
                 {
-                    using (var fs = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite))
-                    using (var sw = new StreamWriter(fs, Utf8Encoding))
+                    using (FileStream fs = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite))
+                    using (StreamWriter sw = new StreamWriter(fs, Utf8Encoding))
                     {
                         sw.Write(content);
                         return;
@@ -139,21 +160,29 @@ namespace mbiXaddin.Infrastructure.Logging
             }
         }
 
-        private bool EnsureLogPath(out string path)
+        private string GetOrCreateLogPath()
         {
-            path = null;
-            if (!Directory.Exists(Paths.LogsDir)) return false;
-
-            var today = DateTime.Today;
-            if (_activeFilePath == null || today != _activeFileDate)
+            try
             {
-                _activeFileDate = today;
-                // Standard Naming: PRODUCT_YYYYMMDD.log
-                _activeFilePath = Path.Combine(Paths.LogsDir, $"{Identity.ProductCode}_{today:yyyyMMdd}.log");
-            }
+                if (!Directory.Exists(Paths.LogsDir))
+                {
+                    Directory.CreateDirectory(Paths.LogsDir);
+                }
 
-            path = _activeFilePath;
-            return true;
+                DateTime today = DateTime.Today;
+                if (_activeFilePath == null || today != _activeFileDate)
+                {
+                    _activeFileDate = today;
+                    string fileName = Identity.ProductCode + "_" + today.ToString("yyyyMMdd") + ".log";
+                    _activeFilePath = Path.Combine(Paths.LogsDir, fileName);
+                }
+
+                return _activeFilePath;
+            }
+            catch
+            {
+                return null;
+            }
         }
 
         private void PurgeExpiredLogs()
@@ -161,10 +190,16 @@ namespace mbiXaddin.Infrastructure.Logging
             try
             {
                 if (!Directory.Exists(Paths.LogsDir)) return;
-                var limit = DateTime.Now.AddDays(-LogRetentionDays);
-                foreach (var file in Directory.GetFiles(Paths.LogsDir, $"{Identity.ProductCode}_*.log"))
+                DateTime limit = DateTime.Now.AddDays(-LogRetentionDays);
+                string searchPattern = Identity.ProductCode + "_*.log";
+
+                string[] files = Directory.GetFiles(Paths.LogsDir, searchPattern);
+                foreach (string file in files)
                 {
-                    if (File.GetLastWriteTime(file) < limit) try { File.Delete(file); } catch { }
+                    if (File.GetLastWriteTime(file) < limit)
+                    {
+                        try { File.Delete(file); } catch { }
+                    }
                 }
             }
             catch { }
@@ -172,11 +207,19 @@ namespace mbiXaddin.Infrastructure.Logging
 
         public void Dispose()
         {
-            _logQueue.CompleteAdding();
-            _cts.Cancel();
-            try { _workerTask.Wait(1500); } catch { }
-            _logQueue.Dispose();
-            _cts.Dispose();
+            try
+            {
+                _logQueue.CompleteAdding();
+                _cts.Cancel();
+                // انتظار انتهاء العامل من كتابة السجلات الأخيرة لمدة ثانية ونصف كحد أقصى
+                _workerTask.Wait(1500);
+            }
+            catch { }
+            finally
+            {
+                _logQueue.Dispose();
+                _cts.Dispose();
+            }
         }
 
         private readonly struct LogEntry

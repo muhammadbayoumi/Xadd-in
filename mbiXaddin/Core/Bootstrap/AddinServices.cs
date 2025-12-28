@@ -44,7 +44,7 @@ namespace mbiXaddin.Core.Bootstrap
 
                 var services = new ServiceCollection();
 
-                // 1. Core State & Security (The Brain)
+                // 1. Core State & Security (إصلاح: استخدام النسخة غير الاستاتيكية)
                 services.AddSingleton<IAddinState, AddinStateService>();
                 services.AddSingleton<ISecurityContext, SecurityContextService>();
 
@@ -52,16 +52,17 @@ namespace mbiXaddin.Core.Bootstrap
                 services.AddSingleton<ILoggerService, LoggerService>();
                 services.AddSingleton<IStorageService, StorageService>();
                 services.AddSingleton<ICacheService, CacheService>();
-                services.AddSingleton<IHttpClientService, HttpClientService>();
                 services.AddSingleton<INetworkMonitor, NetworkMonitor>();
                 services.AddSingleton<IDeviceFingerprintService, DeviceFingerprintService>();
                 services.AddSingleton<ILicenseService, LicenseService>();
 
-                // 3. UI Services (Explicit Injection of Excel App)
+                // 3. UI Services
                 services.AddSingleton<IStatusBarService>(sp =>
-                    new StatusBarService(excelApp, sp.GetRequiredService<IAddinState>()));
-
-                // 4. Auto-Registration for Features and Logic
+                    new StatusBarService(
+                        excelApp,
+                        sp.GetRequiredService<IAddinState>(),
+                        sp.GetRequiredService<ILoggerService>() // إضافة هذا المعامل
+                    ));                // 4. Auto-Registration (التسجيل التلقائي للميزات)
                 RegisterByConvention(services, typeof(AddinServices).Assembly, new[]
                 {
                     "mbiXaddin.Infrastructure",
@@ -71,27 +72,24 @@ namespace mbiXaddin.Core.Bootstrap
                 _provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = false });
                 _isInitialized = true;
 
-                // Execute startup sequence
                 PerformOrchestration();
             }
         }
 
         private static void PerformOrchestration()
         {
-            // Resolve Logger first to capture all subsequent logs
             var logger = SafeGet<ILoggerService>();
 
             try
             {
-                // Order: Storage Setup -> Static Bridge Initialization -> Network Start
+                // تهيئة التخزين أولاً
                 var storage = SafeGet<IStorageService>();
                 storage?.Initialize();
 
-                // Link static engines with DI services
-                AddinState.Initialize(logger);
-                SecurityContext.Initialize(logger);
+                // تم إزالة الأسطر الاستاتيكية القديمة (AddinState.Initialize) 
+                // لأن المحرك الآن يعمل بالكامل عبر الـ DI والـ Singleton.
 
-                // Start active background tasks
+                // بدء مراقبة الشبكة
                 var network = SafeGet<INetworkMonitor>();
                 network?.Start();
 
@@ -118,12 +116,11 @@ namespace mbiXaddin.Core.Bootstrap
 
                 try
                 {
-                    // Stop network polling before disposing
                     SafeGet<INetworkMonitor>()?.Stop();
                 }
                 catch { }
 
-                // This will call Dispose() on all registered Singletons
+                // هذا السطر سيقوم باستدعاء Dispose() على كافة الخدمات المسجلة (Logger, Network, Storage...)
                 if (_provider is IDisposable d) d.Dispose();
 
                 _provider = null;
@@ -141,14 +138,19 @@ namespace mbiXaddin.Core.Bootstrap
 
                 foreach (var impl in types)
                 {
+                    // البحث عن واجهة تبدأ بحرف I وتنتهي بنفس اسم الكلاس
                     var iface = impl.GetInterfaces().FirstOrDefault(i => i.Name == "I" + impl.Name);
-                    if (iface != null && services.All(s => s.ServiceType != iface))
+                    if (iface != null && !services.Any(s => s.ServiceType == iface))
                     {
                         services.AddSingleton(iface, impl);
                     }
                 }
             }
-            catch { /* Reflection issues during boot should be silent */ }
+            catch (Exception ex)
+            {
+                // بدلاً من الصمت، يمكننا الكتابة للـ Debug على الأقل
+                System.Diagnostics.Debug.WriteLine("Convention registration error: " + ex.Message);
+            }
         }
 
         private static T SafeGet<T>() where T : class

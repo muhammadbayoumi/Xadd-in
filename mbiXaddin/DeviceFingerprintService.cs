@@ -1,24 +1,29 @@
 ﻿/* ========================================================================================================
  * CLASS: DeviceFingerprintService (Infrastructure.Security)
  * --------------------------------------------------------------------------------------------------------
- * الفلسفة التصميمية:
- * 1. Stability: الاعتماد على MachineGuid لضمان عدم تغير الهوية عند تغيير القطع البسيطة.
- * 2. Privacy-First: لا يتم إرسال أو تخزين أي بيانات خام للجهاز، فقط SHA256 Hash.
- * 3. Thread-Safe Singleton: توليد الهوية مرة واحدة فقط وحفظها في الذاكرة لأداء أسرع.
- * 4. Silent Fail-Safe: في حال فشل الوصول للنظام، يتم توليد معرّف طوارئ بدلاً من انهيار الأداة.
+ * الفلسفة التصميمية المحدثة:
+ * 1. Hybrid Identification: دمج الـ MachineGuid مع الـ MAC Address لأقصى درجات الدقة.
+ * 2. Signature Support: توفير محرك SHA256 موحد لكافة أجزاء النظام (بما في ذلك التحقق من السيرفر).
+ * 3. High Availability: في حال فشل الوصول للـ Registry، يتم الاعتماد على المكونات الصلبة (Hardware).
+ * 4. Thread-Safe: حماية كاملة ضد تداخل العمليات أثناء التشغيل الأول.
  * ======================================================================================================== */
 
 using System;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using System.Net.NetworkInformation;
 using Microsoft.Win32;
 using mbiXaddin.Infrastructure.Logging;
+using mbiXaddin.Infrastructure.UI;
 
 namespace mbiXaddin.Infrastructure.Security
 {
     public interface IDeviceFingerprintService
     {
         string GetDeviceID();
+        string GetMacAddress(); // متاح للسجلات (Logs)
+        string ComputeHash(string input); // متاح للتحقق من التوقيع الرقمي
     }
 
     public sealed class DeviceFingerprintService : IDeviceFingerprintService
@@ -27,17 +32,21 @@ namespace mbiXaddin.Infrastructure.Security
         private const int FingerprintLength = 20;
 
         private readonly ILoggerService _logger;
+        private readonly IStatusBarService _statusBar;
         private readonly object _syncGate = new object();
-        private volatile string _cachedId; // محفظة الهوية في الذاكرة
+        private volatile string _cachedId;
 
-        public DeviceFingerprintService(ILoggerService logger)
+        public DeviceFingerprintService(ILoggerService logger, IStatusBarService statusBar)
         {
             _logger = logger;
+            _statusBar = statusBar;
         }
 
+        /// <summary>
+        /// الحصول على الهوية الفريدة للجهاز (مختصرة بـ 20 حرفاً).
+        /// </summary>
         public string GetDeviceID()
         {
-            // المسار السريع: إذا كانت الهوية جاهزة في الذاكرة
             if (_cachedId != null) return _cachedId;
 
             lock (_syncGate)
@@ -46,28 +55,69 @@ namespace mbiXaddin.Infrastructure.Security
 
                 try
                 {
+                    _statusBar?.SetMessage("Security", "Generating secure digital signature...");
                     _logger?.LogDebug("Generating secure device fingerprint...", SourceName);
 
-                    // تجميع المكونات الخام للبصمة
+                    // 1. تجميع البيانات الخام (Hybrid Strategy)
                     string rawData = BuildStableRawData();
 
-                    // تحويلها لـ Hash غير قابل للكسر
-                    string fullHash = ComputeSha256(rawData).ToUpperInvariant();
+                    // 2. التشفير (SHA256)
+                    string fullHash = ComputeHash(rawData).ToUpperInvariant();
 
-                    // تقليص الطول لسهولة القراءة في الدعم الفني (20 حرفاً)
+                    // 3. التقليص للاستخدام البشري (20 حرفاً)
                     _cachedId = fullHash.Length >= FingerprintLength
                                 ? fullHash.Substring(0, FingerprintLength)
                                 : fullHash;
 
-                    _logger?.LogInfo($"Fingerprint ready: {MaskId(_cachedId)}", SourceName);
+                    _logger?.LogInfo("Fingerprint generated successfully.", SourceName);
+                    _statusBar?.SetMessage("Security", "Identity verification complete.");
                 }
                 catch (Exception ex)
                 {
                     _logger?.LogError("Critical error during fingerprint generation.", ex, SourceName);
-                    _cachedId = "ERR_DEVICE_SYNC_FAIL"; // معرّف طوارئ لمنع توقف الأداة
+                    _cachedId = "ERR_" + Environment.MachineName.GetHashCode().ToString("X");
+                    _statusBar?.SetMessage("Security", "Verification failed (Basic Mode)");
                 }
 
                 return _cachedId;
+            }
+        }
+
+        /// <summary>
+        /// جلب الـ MAC Address الفعلي للجهاز (أول كرت شبكة مفعل).
+        /// </summary>
+        public string GetMacAddress()
+        {
+            try
+            {
+                var nic = NetworkInterface.GetAllNetworkInterfaces()
+                    .FirstOrDefault(n => n.OperationalStatus == OperationalStatus.Up &&
+                                         n.NetworkInterfaceType != NetworkInterfaceType.Loopback);
+
+                return nic?.GetPhysicalAddress().ToString() ?? "NO_MAC";
+            }
+            catch
+            {
+                return "MAC_UNAVAILABLE";
+            }
+        }
+
+        /// <summary>
+        /// محرك التشفير الموحد SHA256.
+        /// </summary>
+        public string ComputeHash(string input)
+        {
+            if (string.IsNullOrEmpty(input)) return string.Empty;
+
+            using (var sha = SHA256.Create())
+            {
+                byte[] bytes = sha.ComputeHash(Encoding.UTF8.GetBytes(input));
+                StringBuilder sb = new StringBuilder(bytes.Length * 2);
+                foreach (byte b in bytes)
+                {
+                    sb.Append(b.ToString("x2"));
+                }
+                return sb.ToString();
             }
         }
 
@@ -77,20 +127,24 @@ namespace mbiXaddin.Infrastructure.Security
 
         private string BuildStableRawData()
         {
-            // 1. المعرف الأساسي: MachineGuid (أكثر المعرفات استقراراً في ويندوز)
+            // أ) الهوية البرمجية: MachineGuid (ثابتة جداً حتى مع تغيير القطع)
             string machineGuid = GetMachineGuid();
 
-            // 2. معرّفات إضافية لضمان التفرد في حال تشابه الـ GUID (حالات نادرة في الـ Virtual Machines)
+            // ب) الهوية الفيزيائية: MAC Address
+            string mac = GetMacAddress();
+
+            // ج) معلومات النظام الأساسية
             string pcName = Environment.MachineName ?? "UnknownPC";
+            string processorCount = Environment.ProcessorCount.ToString();
 
-            // نستخدم فقط الإصدار الرئيسي للنظام (Major) لضمان عدم تغير البصمة مع التحديثات البسيطة
-            string os = Environment.OSVersion.Platform.ToString();
+            // بناء السلسلة الخام
+            // نستخدم الـ MachineGuid كأساس، وإذا لم يوجد نعتمد على MAC + PCName
+            if (!string.IsNullOrEmpty(machineGuid) && machineGuid != "UNKNOWN")
+            {
+                return $"{machineGuid}|{mac}|{pcName}";
+            }
 
-            if (!string.IsNullOrEmpty(machineGuid))
-                return $"{machineGuid}|{pcName}";
-
-            // في حال فشل الوصول للـ Registry، نستخدم بدائل أخرى
-            return $"{pcName}|{os}|{Environment.ProcessorCount}";
+            return $"{mac}|{pcName}|{processorCount}|{Environment.UserName}";
         }
 
         private string GetMachineGuid()
@@ -98,9 +152,10 @@ namespace mbiXaddin.Infrastructure.Security
             const string path = @"SOFTWARE\Microsoft\Cryptography";
             const string key = "MachineGuid";
 
-            // نحاول القراءة من مسار 64-بت أولاً ثم 32-بت لضمان التوافق مع كافة نسخ ويندوز وإكسل
+            // محاولة القراءة من الـ Registry (64-bit أولاً ثم 32-bit)
             return TryReadRegistry(RegistryView.Registry64, path, key)
-                ?? TryReadRegistry(RegistryView.Registry32, path, key);
+                ?? TryReadRegistry(RegistryView.Registry32, path, key)
+                ?? "UNKNOWN";
         }
 
         private string TryReadRegistry(RegistryView view, string path, string key)
@@ -117,23 +172,6 @@ namespace mbiXaddin.Infrastructure.Security
             {
                 return null;
             }
-        }
-
-        private static string ComputeSha256(string input)
-        {
-            using (var sha = SHA256.Create())
-            {
-                byte[] bytes = sha.ComputeHash(Encoding.UTF8.GetBytes(input));
-                var sb = new StringBuilder(bytes.Length * 2);
-                foreach (byte b in bytes) sb.Append(b.ToString("x2"));
-                return sb.ToString();
-            }
-        }
-
-        private static string MaskId(string id)
-        {
-            if (string.IsNullOrEmpty(id) || id.Length < 6) return "***";
-            return $"{id.Substring(0, 4)}...{id.Substring(id.Length - 4)}";
         }
     }
 }

@@ -1,4 +1,14 @@
-﻿using System;
+﻿/* ========================================================================================================
+ * CLASS: LicenseService (Infrastructure.Security)
+ * --------------------------------------------------------------------------------------------------------
+ * الفلسفة التصميمية المحدثة:
+ * 1. Zero Trust: لا يتم الوثوق بالاستجابة إلا بعد التأكد من التوقيع الرقمي (Signature).
+ * 2. Full Traceability: إرسال الـ MAC Address والـ HWID لضمان مراقبة دقيقة للانتشار.
+ * 3. Atomic Updates: تحديث حالة الـ SecurityContext والـ AddinState بشكل متزامن.
+ * 4. Error Resilience: معالجة ذكية لحالات انقطاع السيرفر أو البيانات المشوهة.
+ * ======================================================================================================== */
+
+using System;
 using System.Threading;
 using System.Threading.Tasks;
 using mbiXaddin.Core;
@@ -20,6 +30,7 @@ namespace mbiXaddin.Infrastructure.Security
     public sealed class LicenseService : ILicenseService
     {
         private const string SourceName = "License";
+        private const string ApiToken = "MBI_SECURE_TOKEN_2025"; // يجب أن يطابق السيرفر
 
         private readonly IHttpClientService _http;
         private readonly IDeviceFingerprintService _device;
@@ -57,30 +68,34 @@ namespace mbiXaddin.Infrastructure.Security
             await _gate.WaitAsync().ConfigureAwait(false);
             try
             {
+                // Double-check pattern
                 if (!forceRefresh && _isInitialized) return _currentUser;
 
-                // Logical Check: If offline and user clicked 'Refresh', don't waste time
-                if (forceRefresh && _state.Snapshot.Connectivity.Status == ConnectivityStatus.Offline)
+                if (forceRefresh && _state.Snapshot.Connectivity == ConnectivityStatus.Offline)
                 {
                     _logger?.LogWarning("Manual license refresh skipped: Network is offline.");
                     return _currentUser;
                 }
 
-                using (var scope = BeginScopeSafe("Verifying License"))
+                using (var scope = BeginScopeSafe("Subscription"))
                 {
                     try
                     {
-                        scope?.Update("Generating device signature...");
+                        // المرحلة 1: الهوية الرقمية
+                        scope?.Update("Authentication", "Securing digital workstation identity...");
                         var hwid = _device.GetDeviceID();
+                        var mac = _device.GetMacAddress();
 
-                        scope?.Update("Connecting to licensing server...");
+                        // المرحلة 2: الاتصال بالسيرفر (إرسال البيانات الشاملة)
+                        scope?.Update("Authentication", "Establishing secure server handshake...");
                         var request = new
                         {
                             action = "verify_license",
+                            token = ApiToken,
                             hwid = hwid,
+                            mac = mac, // مضاف للسجلات
                             machine = Environment.MachineName,
                             user = Environment.UserName,
-                            product = Identity.TechnicalName,
                             version = Identity.Version,
                             timestamp = DateTime.UtcNow
                         };
@@ -94,20 +109,31 @@ namespace mbiXaddin.Infrastructure.Security
                             return _currentUser;
                         }
 
-                        scope?.Update("Syncing profile details...");
+                        // المرحلة 3: جلب البيانات والتحقق من التوقيع الرقمي
+                        scope?.Update("Authentication", "Validating digital signature...");
                         var dto = JsonConvert.DeserializeObject<LicenseResponseDto>(response.Data);
+
+                        if (!ValidateResponseSignature(dto, hwid))
+                        {
+                            _logger?.LogError("SECURITY ALERT: Response signature mismatch! Possible MITM attack.", null, SourceName);
+                            HandleApiFailure("Security validation failed (Integrity Error)");
+                            return _currentUser;
+                        }
+
+                        // المرحلة 4: تحديث الملف الشخصي
+                        scope?.Update("Authentication", "Synchronizing entitlement profile...");
                         var newProfile = MapDto(dto, hwid);
 
                         ApplyNewProfile(newProfile, response.StatusCode);
                         _isInitialized = true;
 
-                        if (forceRefresh) scope?.Complete("Sync Successful");
+                        if (forceRefresh) scope?.Complete("Account Synchronized");
                         return _currentUser;
                     }
                     catch (Exception ex)
                     {
-                        _logger?.LogError("License pipeline crashed", ex);
-                        HandleApiFailure(ex.Message);
+                        _logger?.LogError("License pipeline crashed", ex, SourceName);
+                        HandleApiFailure("Verification system error");
                         return _currentUser;
                     }
                 }
@@ -115,25 +141,34 @@ namespace mbiXaddin.Infrastructure.Security
             finally { _gate.Release(); }
         }
 
+        /// <summary>
+        /// التحقق من أن الاستجابة قادمة فعلاً من السيرفر ولم يتم تعديلها.
+        /// المعادلة: SHA256(hwid + status + plan + secret)
+        /// </summary>
+        private bool ValidateResponseSignature(LicenseResponseDto dto, string hwid)
+        {
+            if (dto == null || string.IsNullOrEmpty(dto.Signature)) return false;
+
+            // بناء السلسلة الخام بنفس ترتيب السيرفر بالضبط
+            string rawPayload = hwid + dto.Status + dto.Plan + ApiToken;
+            string expectedSignature = _device.ComputeHash(rawPayload);
+
+            return string.Equals(dto.Signature, expectedSignature, StringComparison.OrdinalIgnoreCase);
+        }
+
         private void ApplyNewProfile(UserProfile profile, int code)
         {
             _currentUser = profile;
-
-            // 1. Update Security Kernel (Permissions)
-            _security.SetUserContext(profile);
-
-            // 2. Update Central State
-            _state.SetLicense(profile, LicenseCheckState.Ok(code));
-
-            _logger?.LogInfo($"License Updated: {profile.Tier} | Status: {profile.Status}");
+            _security.SetUserContext(profile); // تحديث نواة الأمان فوراً
+            _state.SetLicense(profile, LicenseCheckState.Ok(code)); // تحديث حالة الإضافة (UI)
+            _logger?.LogInfo($"License Synchronized: {profile.Tier} (Status: {profile.Status})", SourceName);
         }
 
         private void HandleApiFailure(string error, int code = 0)
         {
-            // Note: We don't set global connectivity to Offline here 
-            // because the Internet might be fine but the License Server is down.
+            // في حالة الفشل، نحافظ على البيانات القديمة ولكن نبلغ الحالة بالفشل
             _state.SetLicense(_currentUser, LicenseCheckState.Fail(error, code));
-            _logger?.LogWarning($"License verification failed: {error} (Code: {code})");
+            _logger?.LogWarning($"License verification failed: {error}", SourceName);
         }
 
         private UserProfile MapDto(LicenseResponseDto dto, string hwid)
@@ -143,31 +178,58 @@ namespace mbiXaddin.Infrastructure.Security
                 HardwareID = hwid,
                 RegisteredName = dto.User ?? "Guest",
                 RegionCode = dto.Region ?? "GLOBAL",
-                Tier = dto.Plan,
                 ExpiryDate = dto.Expiry
             };
 
-            string s = dto.Status?.ToLower();
-            p.Status = (s == "active" || s == "success") ? LicenseStatus.Active :
-                       (s == "expired") ? LicenseStatus.Expired :
-                       (s == "suspended") ? LicenseStatus.Suspended : LicenseStatus.None;
+            // تحويل الـ Plan (Tier) بأمان
+            if (Enum.TryParse<LicenseTier>(dto.Plan, true, out var tier))
+                p.Tier = tier;
+            else
+                p.Tier = LicenseTier.Free;
+
+            // تحويل الحالة
+            if (string.IsNullOrEmpty(dto.Status))
+            {
+                p.Status = LicenseStatus.None;
+                return p;
+            }
+
+            switch (dto.Status.ToLower())
+            {
+                case "active":
+                case "success":
+                    p.Status = LicenseStatus.Active;
+                    break;
+                case "expired":
+                    p.Status = LicenseStatus.Expired;
+                    break;
+                case "suspended":
+                    p.Status = LicenseStatus.Suspended;
+                    break;
+                default:
+                    p.Status = LicenseStatus.None;
+                    break;
+            }
+
             return p;
         }
 
         private IStatusScope BeginScopeSafe(string name)
         {
-            // Show status bar only if user triggered the action OR system is ready for UI
+            // لا نفتح شريط الحالة إذا كان الفحص يتم في الخلفية (Background)
             if (_state.Snapshot.Origin != AddinOrigin.UserAction) return null;
             return _statusBar?.BeginScope(name);
         }
 
+        // كائن استلام البيانات من السيرفر
         private sealed class LicenseResponseDto
         {
             [JsonProperty("user")] public string User { get; set; }
-            [JsonProperty("plan")] public LicenseTier Plan { get; set; }
+            [JsonProperty("plan")] public string Plan { get; set; } // نستلمها كنص للتحقق ثم نحولها لـ Enum
             [JsonProperty("status")] public string Status { get; set; }
             [JsonProperty("region")] public string Region { get; set; }
             [JsonProperty("expiry")] public DateTime? Expiry { get; set; }
+            [JsonProperty("signature")] public string Signature { get; set; } // التوقيع الرقمي
         }
     }
 }

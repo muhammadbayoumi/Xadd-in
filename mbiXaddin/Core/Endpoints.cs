@@ -7,18 +7,21 @@ namespace mbiXaddin.Core
     /// </summary>
     public static class Endpoints
     {
-        // Base constants
+        // 1. استخدام ثابت للفرع
+        private const string GitBranch = "main";
+
+        // 2. استخدام علامة + بدلاً من $ للثوابت في C# 7.3
         private const string GithubRawBase =
-            "https://raw.githubusercontent.com/muhammadbayoumi/mbi-addin/main";
+            "https://raw.githubusercontent.com/muhammadbayoumi/mbi-addin/" + GitBranch;
 
         private const string GoogleSheetBase =
             "https://docs.google.com/spreadsheets/d/e/2PACX-1vTg9_7sw453ZaaHA-56WxQKIXwmpOkryauPiz9dUK688dXhXIXskHzsadUoCy86kkikrFPdwybHYNf0/pub";
 
         private const string GoogleScriptExecUrl =
-            "https://script.google.com/macros/s/AKfycbyg0X-XjafDlaCU2TjFcE5RC-4g_u1mgiVx03kuFuZecWIvc3zkwUa_Kzbk8Eq_d3A/exec";
+            "https://script.google.com/macros/s/AKfycbxWKLqnFLK8RKyseMu3j3kAwKnnb__HJWeHj6I3c6NVMksn9ujLdm-oUGgzrYSwObc/exec";
 
         // Core
-        public static readonly Uri VersionCheckUri = new Uri($"{GithubRawBase}/version.json");
+        public static readonly Uri VersionCheckUri = new Uri(GithubRawBase + "/version.json");
         public static readonly Uri LicenseApiUri = new Uri(GoogleScriptExecUrl);
 
         // System metadata tables 
@@ -29,10 +32,12 @@ namespace mbiXaddin.Core
         public static readonly Uri SysDataModelUri = BuildSheetUri("728942486");
 
         // Assets
-        public static readonly Uri IconsMapUri = new Uri($"{GithubRawBase}/Icons/icons_map.json");
-        public static readonly string IconsBaseUrl = $"{GithubRawBase}/Icons/";
+        public static readonly Uri IconsMapUri = new Uri(GithubRawBase + "/Icons/icons_map.json");
+        public static readonly string IconsBaseUrl = GithubRawBase + "/Icons/";
+        public static readonly Uri SheetsMapUri = new Uri(GithubRawBase + "/Sheets/sheets_map.json");
+        public static readonly string SheetsBaseUrl = GithubRawBase + "/Sheets/";
 
         private static Uri BuildSheetUri(string gid) =>
-            new Uri($"{GoogleSheetBase}?gid={gid}&single=true&output=tsv");
+            new Uri(GoogleSheetBase + "?gid=" + gid + "&single=true&output=tsv");
     }
 }

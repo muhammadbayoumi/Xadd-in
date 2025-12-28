@@ -1,0 +1,229 @@
+﻿using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using mbiXaddin.Core;
+using mbiXaddin.Infrastructure.Logging;
+
+namespace mbiXaddin.Infrastructure.Storage
+{
+    public interface IStorageService
+    {
+        bool IsOperational { get; }
+        void Initialize();
+        Task WriteTextAsync(string path, string content);
+        Task<string> ReadTextAsync(string path);
+        string GetCacheFilePath(string key, string extension = "json");
+        bool FileExists(string path);
+        void DeleteFile(string path);
+    }
+
+    public sealed class StorageService : IStorageService
+    {
+        private readonly ILoggerService _logger;
+
+        // حل المشكلة (2): جعل الكاش والقفل static لضمان المزامنة عبر كافة النسخ
+        private static readonly HashSet<string> VerifiedDirectories = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private static readonly object DirLock = new object();
+
+        private static readonly Encoding Utf8NoBom = new UTF8Encoding(false);
+        private static readonly HashSet<char> InvalidChars = new HashSet<char>(Path.GetInvalidFileNameChars());
+
+        // حل المشكلة (5): حالة التشغيل (Graceful Failure)
+        public bool IsOperational { get; private set; } = false;
+
+        public StorageService(ILoggerService logger) => _logger = logger;
+
+        public void Initialize()
+        {
+            try
+            {
+                // إنشاء المجلدات الأساسية
+                string[] coreDirs = {
+                    Paths.RoamingRoot, Paths.DatabaseDir,
+                    Paths.LocalRoot, Paths.LogsDir,
+                    Paths.CacheDir, Paths.IconsDir, Paths.SheetsDir
+                };
+
+                foreach (var dir in coreDirs)
+                {
+                    if (!EnsureDirectoryInternal(dir))
+                    {
+                        _logger?.LogWarning("Non-critical directory access restricted: " + dir);
+                    }
+                }
+
+                // حل المشكلة (4): التحقق من الصلاحيات بأسلوب آمن (Write-test)
+                VerifyAccess(Paths.LocalRoot);
+                VerifyAccess(Paths.RoamingRoot);
+
+                IsOperational = true;
+                _logger?.LogInfo("Storage system initialized successfully.");
+            }
+            catch (Exception ex)
+            {
+                // حل المشكلة (5): تسجيل الخطأ دون تفجير التطبيق (Fail Soft)
+                _logger?.LogCritical("Storage system failed to start. Add-in functionality will be limited.", ex);
+                IsOperational = false;
+            }
+        }
+
+        public async Task WriteTextAsync(string path, string content)
+        {
+            if (!IsOperational || string.IsNullOrWhiteSpace(path) || content == null) return;
+
+            string tempPath = path + ".tmp";
+            string backupPath = path + ".bak";
+
+            await RetryPolicyAsync(async () =>
+            {
+                EnsureDirectoryInternal(Path.GetDirectoryName(path));
+
+                try
+                {
+                    using (var fs = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None))
+                    using (var writer = new StreamWriter(fs, Utf8NoBom))
+                    {
+                        await writer.WriteAsync(content).ConfigureAwait(false);
+                        await writer.FlushAsync().ConfigureAwait(false);
+                    }
+
+                    // حل المشكلة (1): تحسين الـ Atomic Swap باستخدام Backup لزيادة الاعتمادية ضد الأنتي-فيروس
+                    if (File.Exists(path))
+                    {
+                        // استخدام Backup يقلل من فشل العملية إذا كان الملف الأصلي مغلقاً لحظياً
+                        File.Replace(tempPath, path, backupPath, true);
+                        TryDelete(backupPath, "Post-swap backup cleanup");
+                    }
+                    else
+                    {
+                        File.Move(tempPath, path);
+                    }
+                    return true;
+                }
+                finally { TryDelete(tempPath, "Cleanup of temp write file"); }
+
+            }, "Write:" + Path.GetFileName(path)).ConfigureAwait(false);
+        }
+
+        public async Task<string> ReadTextAsync(string path)
+        {
+            if (!FileExists(path)) return null;
+
+            return await RetryPolicyAsync(async () =>
+            {
+                using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                using (var reader = new StreamReader(fs, Utf8NoBom, true))
+                {
+                    return await reader.ReadToEndAsync().ConfigureAwait(false);
+                }
+            }, "Read:" + Path.GetFileName(path)).ConfigureAwait(false);
+        }
+
+        public string GetCacheFilePath(string key, string ext = "json")
+        {
+            string cleanKey = Sanitize(key);
+            string extension = (ext ?? "json").TrimStart('.').ToLower();
+            return Path.Combine(Paths.CacheDir, cleanKey + "." + extension);
+        }
+
+        public bool FileExists(string path) => !string.IsNullOrWhiteSpace(path) && File.Exists(path);
+
+        public void DeleteFile(string path)
+        {
+            if (FileExists(path)) TryDelete(path, "Manual file deletion");
+        }
+
+        // --------------------------------------------------------------------------------
+        // HELPERS
+        // --------------------------------------------------------------------------------
+
+        private bool EnsureDirectoryInternal(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path)) return false;
+
+            lock (DirLock)
+            {
+                string fullPath = Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                if (VerifiedDirectories.Contains(fullPath)) return true;
+
+                try
+                {
+                    if (!Directory.Exists(fullPath)) Directory.CreateDirectory(fullPath);
+
+                    // حل المشكلة (3): تقييد حجم الكاش لمنع Memory Leak (رغم أن مسارات التطبيق ثابتة)
+                    if (VerifiedDirectories.Count < 100)
+                        VerifiedDirectories.Add(fullPath);
+
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    _logger?.LogError("Failed to ensure directory: " + fullPath, ex);
+                    return false;
+                }
+            }
+        }
+
+        private void VerifyAccess(string folder)
+        {
+            if (!Directory.Exists(folder)) throw new DirectoryNotFoundException(folder);
+
+            // حل المشكلة (4): التحقق بإنشاء ملف مؤقت يتم حذفه عند الإغلاق (أكثر دقة وأماناً)
+            string probe = Path.Combine(folder, ".probe_" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                using (var fs = new FileStream(probe, FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.DeleteOnClose))
+                {
+                    byte[] data = Encoding.ASCII.GetBytes("ok");
+                    fs.Write(data, 0, data.Length);
+                }
+            }
+            catch (Exception ex)
+            {
+                throw new UnauthorizedAccessException("Directory not writable: " + folder, ex);
+            }
+        }
+
+        private void TryDelete(string path, string reason)
+        {
+            try
+            {
+                if (File.Exists(path)) File.Delete(path);
+            }
+            catch (Exception ex)
+            {
+                // حل المشكلة (7): تسجيل فشل الحذف للملاحظة (Observability) بدلاً من الصمت التام
+                _logger?.LogWarning("Silent failure: " + reason + " for " + path + ". Error: " + ex.Message);
+            }
+        }
+
+        private string Sanitize(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name)) return "raw";
+            char[] chars = name.ToCharArray();
+            for (int i = 0; i < chars.Length; i++)
+            {
+                if (InvalidChars.Contains(chars[i])) chars[i] = '_';
+            }
+            return new string(chars);
+        }
+
+        private async Task<T> RetryPolicyAsync<T>(Func<Task<T>> op, string ctx)
+        {
+            for (int i = 1; i <= 3; i++)
+            {
+                try { return await op().ConfigureAwait(false); }
+                catch (Exception ex) when (i < 3 && (ex is IOException || ex is UnauthorizedAccessException))
+                {
+                    // تحسين: إضافة Log بسيط عند حدوث Retry
+                    _logger?.LogWarning("Retry " + i + " for " + ctx + " due to: " + ex.Message);
+                    await Task.Delay(150 * i).ConfigureAwait(false); // زيادة وقت الانتظار قليلاً
+                }
+            }
+            throw new IOException("Storage operation failed after retries: " + ctx);
+        }
+    }
+}

@@ -40,7 +40,6 @@ namespace mbiXaddin.Infrastructure.Network
 
     public sealed class NetworkMonitor : INetworkMonitor
     {
-        private const string SourceName = "NetMonitor";
         private readonly ILoggerService _logger;
         private readonly IAddinState _state;
         private readonly IStatusBarService _statusBar;
@@ -49,6 +48,7 @@ namespace mbiXaddin.Infrastructure.Network
         private NetworkSnapshot _current = NetworkSnapshot.Unknown;
         private Timer _timer;
         private readonly SemaphoreSlim _probeLock = new SemaphoreSlim(1, 1);
+        private readonly NetworkAvailabilityChangedEventHandler _networkHandler;
 
         private int _tickCounter = 0;
         private bool _isRunning;
@@ -65,6 +65,11 @@ namespace mbiXaddin.Infrastructure.Network
             _state = state;
             _statusBar = statusBar;
 
+            _networkHandler = new NetworkAvailabilityChangedEventHandler((s, e) =>
+            {
+                _ = RequestProbeAsync();
+            });
+
             _httpClient = new HttpClient(new HttpClientHandler
             {
                 UseProxy = true,
@@ -78,58 +83,71 @@ namespace mbiXaddin.Infrastructure.Network
             if (_isDisposed || _isRunning) return;
             _isRunning = true;
 
-            NetworkChange.NetworkAvailabilityChanged += (s, e) => _ = RequestProbeAsync();
-
-            _timer = new Timer(_ => _ = RequestProbeAsync(), null, 1000, 30000); // 30s interval
+            NetworkChange.NetworkAvailabilityChanged += _networkHandler;
+            _timer = new Timer(TimerTick, null, 1000, Timeout.Infinite);
             _logger?.LogDebug("Network monitor engine started.");
+        }
+
+        private void TimerTick(object state)
+        {
+            _ = RequestProbeAsync().ContinueWith(t => {
+                if (_isRunning && !_isDisposed)
+                    _timer?.Change(30000, Timeout.Infinite);
+            });
         }
 
         public async Task RequestProbeAsync(bool userInvoked = false)
         {
             if (!_isRunning || _isDisposed) return;
 
-            // If already probing, just return unless it's a user request
-            if (userInvoked) await _probeLock.WaitAsync();
-            else if (!await _probeLock.WaitAsync(0)) return;
+            if (userInvoked) await _probeLock.WaitAsync().ConfigureAwait(false);
+            else if (!await _probeLock.WaitAsync(0).ConfigureAwait(false)) return;
 
             IStatusScope scope = null;
             try
             {
-                if (userInvoked || _state.Snapshot.Origin == AddinOrigin.UserAction)
-                    scope = _statusBar.BeginScope("Checking Connection");
+                if (userInvoked || (_state.Snapshot != null && _state.Snapshot.Origin == AddinOrigin.UserAction))
+                    scope = _statusBar.BeginScope("Connectivity");
 
                 var prev = _current;
                 _tickCounter++;
 
-                // Force HTTP check every 4 ticks or if user invoked
                 bool forceHttp = userInvoked || _tickCounter % 4 == 0 || !prev.IsOnline;
 
-                scope?.Update("Probing network layers...");
-                var next = await PerformProbeInternalAsync(forceHttp).ConfigureAwait(false);
+                // التحديث الأولي: "Validating network infrastructure..."
+                if (scope != null) scope.Update("Network", "Validating infrastructure...");
+
+                // تمرير الـ scope للميثود الداخلية لتحديث الخطوات
+                var next = await PerformProbeInternalAsync(forceHttp, scope).ConfigureAwait(false);
 
                 _current = next;
                 SyncState(next);
 
                 if (prev.Level != next.Level) Changed?.Invoke(next);
                 if (!prev.IsOnline && next.IsOnline) Reconnected?.Invoke(next);
+
+                // عند النجاح النهائي
+                if (next.IsOnline && scope != null) scope.Update("Network", "Connection established.");
             }
             finally
             {
-                scope?.Dispose();
+                if (scope != null) scope.Dispose();
                 _probeLock.Release();
             }
         }
 
-        private async Task<NetworkSnapshot> PerformProbeInternalAsync(bool checkHttp)
+        private async Task<NetworkSnapshot> PerformProbeInternalAsync(bool checkHttp, IStatusScope scope)
         {
             // 1. Adapter Check
+            scope?.Update("Network", "Detecting active adapters...");
             if (!NetworkInterface.GetIsNetworkAvailable())
                 return new NetworkSnapshot(ConnectivityLevel.Offline, DateTime.UtcNow, "No active adapter.");
 
             // 2. DNS Check
-            string host = Endpoints.LicenseApiUri.Host;
+            scope?.Update("Network", "Resolving secure endpoints...");
             try
             {
+                string host = Endpoints.LicenseApiUri.Host;
                 var addresses = await Dns.GetHostAddressesAsync(host).ConfigureAwait(false);
                 if (addresses == null || addresses.Length == 0) throw new Exception();
             }
@@ -140,46 +158,43 @@ namespace mbiXaddin.Infrastructure.Network
 
             if (!checkHttp) return new NetworkSnapshot(ConnectivityLevel.DnsOk, DateTime.UtcNow, "DNS OK.");
 
-            // 3. HTTP Check (Use GET for better compatibility with Google/Proxies)
+            // 3. HTTP Check (Gateway Handshake)
+            scope?.Update("Network", "Establishing gateway handshake...");
             try
             {
-                // We use a short timeout and small request to verify actual connectivity
-                using (var resp = await _httpClient.GetAsync(Endpoints.VersionCheckUri).ConfigureAwait(false))
+                using (var resp = await _httpClient.GetAsync(Endpoints.VersionCheckUri, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false))
                 {
-                    return new NetworkSnapshot(ConnectivityLevel.HttpOk, DateTime.UtcNow, "Online");
+                    if (resp.IsSuccessStatusCode)
+                        return new NetworkSnapshot(ConnectivityLevel.HttpOk, DateTime.UtcNow, "Online");
+
+                    return new NetworkSnapshot(ConnectivityLevel.DnsOk, DateTime.UtcNow, "Server returned: " + (int)resp.StatusCode);
                 }
             }
             catch (Exception ex)
             {
-                return new NetworkSnapshot(ConnectivityLevel.DnsOk, DateTime.UtcNow, $"Server unreachable: {ex.Message}");
+                return new NetworkSnapshot(ConnectivityLevel.DnsOk, DateTime.UtcNow, "Unreachable: " + ex.Message);
             }
         }
 
         private void SyncState(NetworkSnapshot snap)
         {
-            ConnectivityStatus status;
+            if (_state == null) return;
 
-            // المنطق الجديد:
-            // 1. إذا نجح فحص الـ HTTP -> الحالة Online قطعيًا.
+            ConnectivityStatus status;
             if (snap.Level >= ConnectivityLevel.HttpOk)
             {
                 status = ConnectivityStatus.Online;
             }
-            // 2. إذا نجح فحص الـ DNS وكان النظام أصلاً Online -> نُبقي الحالة Online (Keep-Alive).
             else if (snap.Level == ConnectivityLevel.DnsOk && _state.Snapshot.IsOnline)
             {
                 status = ConnectivityStatus.Online;
             }
-            // 3. في أي حالة أخرى (مثل فشل الـ DNS أو الأداة في وضع Unknown) -> الحالة Offline.
             else
             {
                 status = ConnectivityStatus.Offline;
             }
 
-            // تحديث الحالة المركزية
             _state.SetConnectivity(status, status == ConnectivityStatus.Online ? null : snap.Details);
-
-            // حفظ التفاصيل الفنية للـ SuperTip
             _state.SetExtra("Net.Level", snap.Level.ToString());
             _state.SetExtra("Net.LastCheck", snap.CheckedAtUtc.ToLocalTime().ToString("HH:mm:ss"));
         }
@@ -188,6 +203,7 @@ namespace mbiXaddin.Infrastructure.Network
         {
             _isRunning = false;
             _timer?.Change(Timeout.Infinite, Timeout.Infinite);
+            NetworkChange.NetworkAvailabilityChanged -= _networkHandler;
         }
 
         public void Dispose()

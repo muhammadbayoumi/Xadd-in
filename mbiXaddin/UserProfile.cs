@@ -1,11 +1,11 @@
 ﻿/* ========================================================================================================
  * FILE: UserProfile.cs (Core.Licensing)
  * --------------------------------------------------------------------------------------------------------
- * الفلسفة التصميمية:
- * 1. POCO Pattern: كائن بيانات صرف خفيف الوزن لضمان سرعة التحميل والمعالجة.
- * 2. Immutable-Friendly: دعم عملية النسخ (Cloning) لدعم نظام لقطات الحالة (State Snapshots).
- * 3. Robust Logic: منطق داخلي للتحقق من صلاحية الرخصة يعتمد على التاريخ فقط (Date-based) لتجنب تعقيدات الثواني.
- * 4. Human-Readable Serialization: تخزين الحالات بنصوص (Strings) بدلاً من أرقام لجعل ملفات الكاش واللوجر قابلة للقراءة.
+ * الفلسفة التصميمية المحدثة:
+ * 1. POCO Pattern: كائن بيانات خفيف الوزن وسهل التسلسل (Serialization).
+ * 2. Offline-Aware: إضافة توقيت آخر تحقق لدعم منطق العمل بدون إنترنت مؤقتاً.
+ * 3. Immutable-Friendly: تحسين الـ Deep Copy لضمان استقرار لقطات الحالة (AddinState).
+ * 4. Data Sanitization: تنظيف البيانات تلقائياً (Trim/Upper) لمنع أخطاء المقارنة.
  * ======================================================================================================== */
 
 using System;
@@ -14,9 +14,6 @@ using Newtonsoft.Json.Converters;
 
 namespace mbiXaddin.Core.Licensing
 {
-    // ==============================================================================
-    // SECTION 1: INTERFACE
-    // ==============================================================================
     public interface IUserProfile
     {
         string HardwareID { get; set; }
@@ -25,17 +22,16 @@ namespace mbiXaddin.Core.Licensing
         LicenseTier Tier { get; set; }
         LicenseStatus Status { get; set; }
         DateTime? ExpiryDate { get; set; }
+        DateTime LastVerifiedUtc { get; set; } // جديد: لدعم منطق الـ Offline
 
         bool IsPremium { get; }
         bool IsAdmin { get; }
+        bool IsActiveNow { get; } // جديد: اختصار سريع
 
         bool IsActiveAt(DateTime referenceDate);
-        UserProfile Clone(); // ضروري جداً لانسجام بنية الحالة (AddinState)
+        UserProfile Clone();
     }
 
-    // ==============================================================================
-    // SECTION 2: ENUMS (بقيم ثابتة ومعرفة)
-    // ==============================================================================
     public enum LicenseTier
     {
         Free = 0,
@@ -52,15 +48,11 @@ namespace mbiXaddin.Core.Licensing
         Suspended
     }
 
-    // ==============================================================================
-    // SECTION 3: IMPLEMENTATION
-    // ==============================================================================
     public sealed class UserProfile : IUserProfile
     {
         private string _registeredName = "Guest User";
         private string _regionCode = "GLOBAL";
 
-        // --- الهوية والجهاز ---
         [JsonProperty("hwid")]
         public string HardwareID { get; set; }
 
@@ -78,7 +70,6 @@ namespace mbiXaddin.Core.Licensing
             set => _regionCode = string.IsNullOrWhiteSpace(value) ? "GLOBAL" : value.Trim().ToUpperInvariant();
         }
 
-        // --- تفاصيل الرخصة ---
         [JsonProperty("tier")]
         [JsonConverter(typeof(StringEnumConverter))]
         public LicenseTier Tier { get; set; } = LicenseTier.Free;
@@ -90,29 +81,36 @@ namespace mbiXaddin.Core.Licensing
         [JsonProperty("expiry")]
         public DateTime? ExpiryDate { get; set; }
 
-        // --- خواص حسابية سريعة (Computed Properties) ---
+        [JsonProperty("last_verified")]
+        public DateTime LastVerifiedUtc { get; set; } = DateTime.MinValue;
+
+        // --- خواص حسابية سريعة ---
+
         [JsonIgnore]
         public bool IsPremium => Tier >= LicenseTier.Premium;
 
         [JsonIgnore]
         public bool IsAdmin => Tier >= LicenseTier.Admin;
 
+        [JsonIgnore]
+        public bool IsActiveNow => IsActiveAt(DateTime.UtcNow);
+
         /// <summary>
-        /// يتحقق مما إذا كانت الرخصة فعالة في تاريخ معين.
-        /// المعيار العالمي: المقارنة بالتاريخ فقط (Date) دون اعتبار للوقت لضمان استقرار الرخصة طوال يوم الانتهاء.
+        /// يتحقق مما إذا كانت الرخصة فعالة في تاريخ معين (يعتمد على اليوم فقط).
         /// </summary>
         public bool IsActiveAt(DateTime referenceDate)
         {
             if (Status != LicenseStatus.Active) return false;
+
+            // إذا لم يكن هناك تاريخ انتهاء، فهي رخصة مدى الحياة
             if (!ExpiryDate.HasValue) return true;
 
-            // الرخصة صالحة حتى نهاية يوم الانتهاء (Inclusive)
+            // المقارنة بالتاريخ فقط لتجنب مشاكل المناطق الزمنية والثواني
             return referenceDate.Date <= ExpiryDate.Value.Date;
         }
 
         /// <summary>
-        /// ينشئ نسخة عميقة (Deep Copy) من الملف. 
-        /// يستخدم عند تحديث AddinState لضمان عدم حدوث تضارب في المراجع (Reference Conflict).
+        /// نسخة عميقة (Deep Copy) لضمان عدم تداخل مراجع الكائنات في الـ State.
         /// </summary>
         public UserProfile Clone()
         {
@@ -123,7 +121,8 @@ namespace mbiXaddin.Core.Licensing
                 RegionCode = this.RegionCode,
                 Tier = this.Tier,
                 Status = this.Status,
-                ExpiryDate = this.ExpiryDate
+                ExpiryDate = this.ExpiryDate,
+                LastVerifiedUtc = this.LastVerifiedUtc
             };
         }
     }
