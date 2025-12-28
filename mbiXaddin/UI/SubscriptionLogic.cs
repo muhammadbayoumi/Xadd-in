@@ -155,7 +155,7 @@ namespace mbiXaddin.UI.Commands
                 // --- منطق تسمية الزر المطور (Hierarchy of States) ---
                 if (snap.IsBusy)
                 {
-                    _btn.Label = "⚡ License";
+                    _btn.Label = "🔑 License";
                     _btn.ScreenTip = "Updating Status";
                 }
                 else if (!snap.IsOnline) // حالة فشل الاتصال
@@ -170,12 +170,12 @@ namespace mbiXaddin.UI.Commands
                 }
                 else if (user.Status == LicenseStatus.Expired) // رخصة منتهية
                 {
-                    _btn.Label = "⚠️ Expired";
+                    _btn.Label = "⛔ Expired";
                     _btn.ScreenTip = "Subscription Ended";
                 }
                 else // متصل ولكن لا توجد رخصة (Not Found)
                 {
-                    _btn.Label = "⏻ Activate";
+                    _btn.Label = "⚠️ Activate";
                     _btn.ScreenTip = "Activation Required";
                 }
 

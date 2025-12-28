@@ -236,7 +236,7 @@
     <Compile Include="Core\Endpoints.cs" />
     <Compile Include="Infrastructure\HttpClientService.cs" />
     <Compile Include="Core\Identity.cs" />
-    <Compile Include="LicenseService.cs" />
+    <Compile Include="Infrastructure\LicenseService.cs" />
     <Compile Include="Infrastructure\LoggerService.cs" />
     <Compile Include="mbiXRibbon.cs">
       <SubType>Component</SubType>
