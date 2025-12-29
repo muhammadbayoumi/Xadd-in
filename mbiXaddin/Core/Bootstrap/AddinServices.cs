@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using Microsoft.Extensions.DependencyInjection;
 using Excel = Microsoft.Office.Interop.Excel;
 
@@ -23,6 +24,9 @@ namespace mbiXaddin.Core.Bootstrap
         void Shutdown();
     }
 
+    /// <summary>
+    /// المحرك المركزي لإدارة الخدمات والاعتماديات (Dependency Injection) للإضافة.
+    /// </summary>
     public static class AddinServices
     {
         private const string SourceName = "Services";
@@ -33,6 +37,9 @@ namespace mbiXaddin.Core.Bootstrap
         public static bool IsInitialized => _isInitialized && _provider != null;
         public static IServiceProvider Provider => _provider;
 
+        /// <summary>
+        /// يقوم ببناء حاوية الخدمات وتهيئة المكونات الأساسية.
+        /// </summary>
         public static void Initialize(Excel.Application excelApp)
         {
             if (excelApp == null) throw new ArgumentNullException(nameof(excelApp));
@@ -44,11 +51,11 @@ namespace mbiXaddin.Core.Bootstrap
 
                 var services = new ServiceCollection();
 
-                // 1. Core State & Security (إصلاح: استخدام النسخة غير الاستاتيكية)
+                // 1. إدارة الحالة والأمان
                 services.AddSingleton<IAddinState, AddinStateService>();
                 services.AddSingleton<ISecurityContext, SecurityContextService>();
 
-                // 2. Base Infrastructure
+                // 2. البنية التحتية الأساسية
                 services.AddSingleton<ILoggerService, LoggerService>();
                 services.AddSingleton<IStorageService, StorageService>();
                 services.AddSingleton<ICacheService, CacheService>();
@@ -56,13 +63,18 @@ namespace mbiXaddin.Core.Bootstrap
                 services.AddSingleton<IDeviceFingerprintService, DeviceFingerprintService>();
                 services.AddSingleton<ILicenseService, LicenseService>();
 
-                // 3. UI Services
+                // إضافة خدمة تنظيف كائنات COM المسؤولة عن تحرير موارد إكسل
+                services.AddSingleton<IComCleanupService, ComCleanupService>();
+
+                // 3. خدمات واجهة المستخدم (StatusBar)
                 services.AddSingleton<IStatusBarService>(sp =>
                     new StatusBarService(
                         excelApp,
                         sp.GetRequiredService<IAddinState>(),
-                        sp.GetRequiredService<ILoggerService>() // إضافة هذا المعامل
-                    ));                // 4. Auto-Registration (التسجيل التلقائي للميزات)
+                        sp.GetRequiredService<ILoggerService>()
+                    ));
+
+                // 4. التسجيل التلقائي للميزات (Convention over Configuration)
                 RegisterByConvention(services, typeof(AddinServices).Assembly, new[]
                 {
                     "mbiXaddin.Infrastructure",
@@ -72,24 +84,29 @@ namespace mbiXaddin.Core.Bootstrap
                 _provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = false });
                 _isInitialized = true;
 
-                PerformOrchestration();
+                // تمرير كائن excelApp للميثود لضمان تتبعه وتحريره لاحقاً
+                PerformOrchestration(excelApp);
             }
         }
 
-        private static void PerformOrchestration()
+        /// <summary>
+        /// تنظيم بدء تشغيل الخدمات وترتيب الاعتماديات.
+        /// </summary>
+        private static void PerformOrchestration(Excel.Application excelApp)
         {
             var logger = SafeGet<ILoggerService>();
 
             try
             {
-                // تهيئة التخزين أولاً
+                // تهيئة نظام الملفات والمجلدات
                 var storage = SafeGet<IStorageService>();
                 storage?.Initialize();
 
-                // تم إزالة الأسطر الاستاتيكية القديمة (AddinState.Initialize) 
-                // لأن المحرك الآن يعمل بالكامل عبر الـ DI والـ Singleton.
+                // تسجيل كائن إكسل الرئيسي في نظام التنظيف لضمان إغلاق العملية عند الخروج
+                var cleanup = SafeGet<IComCleanupService>();
+                cleanup?.Track(excelApp);
 
-                // بدء مراقبة الشبكة
+                // بدء مراقبة حالة الاتصال بالشبكة
                 var network = SafeGet<INetworkMonitor>();
                 network?.Start();
 
@@ -105,6 +122,9 @@ namespace mbiXaddin.Core.Bootstrap
             ? throw new InvalidOperationException("AddinServices not initialized.")
             : _provider.GetRequiredService<T>();
 
+        /// <summary>
+        /// إغلاق كافة الخدمات وتحرير الموارد وجمع القمامة لضمان خروج نظيف من إكسل.
+        /// </summary>
         public static void Shutdown()
         {
             lock (_lock)
@@ -120,11 +140,16 @@ namespace mbiXaddin.Core.Bootstrap
                 }
                 catch { }
 
-                // هذا السطر سيقوم باستدعاء Dispose() على كافة الخدمات المسجلة (Logger, Network, Storage...)
+                // تدمير حاوية الخدمات يستدعي Dispose() لكافة الخدمات بما فيها ComCleanupService
                 if (_provider is IDisposable d) d.Dispose();
 
                 _provider = null;
                 _isInitialized = false;
+
+                // إجراء نهائي لضمان تحرير كافة كائنات COM وإغلاق عملية Excel.exe
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                GC.Collect();
             }
         }
 
@@ -138,7 +163,6 @@ namespace mbiXaddin.Core.Bootstrap
 
                 foreach (var impl in types)
                 {
-                    // البحث عن واجهة تبدأ بحرف I وتنتهي بنفس اسم الكلاس
                     var iface = impl.GetInterfaces().FirstOrDefault(i => i.Name == "I" + impl.Name);
                     if (iface != null && !services.Any(s => s.ServiceType == iface))
                     {
@@ -148,7 +172,6 @@ namespace mbiXaddin.Core.Bootstrap
             }
             catch (Exception ex)
             {
-                // بدلاً من الصمت، يمكننا الكتابة للـ Debug على الأقل
                 System.Diagnostics.Debug.WriteLine("Convention registration error: " + ex.Message);
             }
         }

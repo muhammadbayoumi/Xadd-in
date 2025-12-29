@@ -229,6 +229,7 @@
     can be found.
   -->
   <ItemGroup>
+    <Compile Include="ComCleanupService.cs" />
     <Compile Include="Core\Bootstrap\AddinServices.cs" />
     <Compile Include="Core\AddinState.cs" />
     <Compile Include="Infrastructure\CacheService.cs" />
