@@ -1,5 +1,11 @@
 ﻿/* ========================================================================================================
  * CLASS: StatusBarService (Infrastructure.UI)
+ * --------------------------------------------------------------------------------------------------------
+ * الفلسفة التصميمية المحدثة:
+ * 1. Clean UI: إلغاء النصوص الزائدة مثل "DONE" و "Check Prompt".
+ * 2. Visual Hierarchy: توحيد التنسيق ليصبح [Tool > Scope | Service | Detail].
+ * 3. Debug Traceability: تسجيل كافة الطلبات المهملة (Skipped) في السجلات لضمان تتبع النظام.
+ * 4. Resource Efficiency: تقليل التفاعل مع Excel API عبر فحص التغير الفعلي للنص.
  * ======================================================================================================== */
 
 using mbiXaddin.Core;
@@ -43,6 +49,7 @@ namespace mbiXaddin.Infrastructure.UI
         private string _currentService = string.Empty;
         private string _currentDetail = string.Empty;
         private string _lastRenderedText = string.Empty;
+        private string _lastPoppedScope = string.Empty; // لحفظ اسم الـ Scope عند حالة النجاح
         private int _currentPercent = -1;
         private Guid _operationToken = Guid.Empty;
 
@@ -65,28 +72,52 @@ namespace mbiXaddin.Infrastructure.UI
 
         public void SetMessage(string service, string detail = null)
         {
-            if (ShouldDiscardRequest(service)) return;
-            lock (_lock) { _currentService = service; _currentDetail = detail; _currentPercent = -1; }
+            if (ShouldDiscardRequest(service, detail)) return;
+
+            lock (_lock)
+            {
+                _currentService = service;
+                _currentDetail = detail;
+                _currentPercent = -1;
+            }
             Refresh();
         }
 
         public void SetProgress(int percent, string service, string detail = null)
         {
-            if (ShouldDiscardRequest(service)) return;
-            lock (_lock) { _currentPercent = Math.Max(0, Math.Min(100, percent)); _currentService = service; _currentDetail = detail; }
+            if (ShouldDiscardRequest(service, detail, percent)) return;
+
+            lock (_lock)
+            {
+                _currentPercent = Math.Max(0, Math.Min(100, percent));
+                _currentService = service;
+                _currentDetail = detail;
+            }
             Refresh(_currentPercent == 0 || _currentPercent == 100);
         }
 
         public IStatusScope BeginScope(string buttonName)
         {
-            if (_excelApp == null || _isDisposed || IsSilent) return SilentScope.Instance;
+            if (_excelApp == null || _isDisposed || IsSilent)
+            {
+                _logger?.LogDebug($"Scope Request Rejected | Reason: {(IsSilent ? "Silent Mode" : "System Disposed")}", TraceSource);
+                return SilentScope.Instance;
+            }
+
             lock (_lock)
             {
-                if (_scopeStack.Count > 0 && _scopeStack.Peek() == buttonName) return new StatusScope(this);
+                // منع تكرار نفس الـ Scope في القمة
+                if (_scopeStack.Count > 0 && _scopeStack.Peek() == buttonName)
+                {
+                    return new StatusScope(this);
+                }
+
                 _scopeStack.Push(buttonName ?? "Action");
                 _operationToken = Guid.NewGuid();
                 _isShowingDoneState = false;
                 _cachedSuccessMessage = string.Empty;
+                _lastPoppedScope = string.Empty;
+
                 _logger?.LogDebug("Scope Started: " + buttonName, TraceSource);
             }
             return new StatusScope(this);
@@ -98,11 +129,15 @@ namespace mbiXaddin.Infrastructure.UI
 
             lock (_lock)
             {
-                // إذا كان الشريط فارغاً بالفعل، لا ترهق النظام
+                // إذا كان الشريط فارغاً بالفعل، لا ترهق النظام بأوامر COM
                 if (_scopeStack.Count == 0 && string.IsNullOrEmpty(_currentService) && !_isShowingDoneState) return;
 
                 _scopeStack.Clear();
-                _currentService = _currentDetail = _lastRenderedText = _cachedSuccessMessage = string.Empty;
+                _currentService = string.Empty;
+                _currentDetail = string.Empty;
+                _lastRenderedText = string.Empty;
+                _cachedSuccessMessage = string.Empty;
+                _lastPoppedScope = string.Empty;
                 _currentPercent = -1;
                 _isShowingDoneState = false;
                 _operationToken = Guid.NewGuid();
@@ -125,10 +160,11 @@ namespace mbiXaddin.Infrastructure.UI
 
             lock (_lock)
             {
+                // منع التحديث إذا كان النص متطابقاً (تحسين أداء)
                 if (finalMessage == _lastRenderedText) return;
 
-                bool isCritical = force || _currentService != _lastRenderedService();
-                if (!isCritical && (now - _lastUpdate).TotalMilliseconds < ThrottleMs) return;
+                // تطبيق ThrottleMs للعمليات السريعة جداً إلا في الحالات الحرجة
+                if (!force && (now - _lastUpdate).TotalMilliseconds < ThrottleMs) return;
 
                 _lastRenderedText = finalMessage;
                 _lastUpdate = now;
@@ -141,97 +177,184 @@ namespace mbiXaddin.Infrastructure.UI
                 try
                 {
                     if (_isDisposed || _operationToken != capturedToken) return;
+
+                    // تفعيل شريط الحالة إذا كان مخفياً
                     if (!_excelApp.DisplayStatusBar) _excelApp.DisplayStatusBar = true;
+
                     _excelApp.StatusBar = finalMessage;
                 }
                 catch { }
             }));
         }
 
-        // دالة مساعدة داخلية للتحقق من النص الأخير
-        private string _lastRenderedService() => _lastRenderedText.Contains("|") ? _lastRenderedText.Split('|')[1].Trim() : "";
-
         private string BuildFinalStringInternal()
         {
             lock (_lock)
             {
+                // لا نعرض شيئاً إذا لم يكن هناك Scope نشط أو حالة انتهاء
                 if (_scopeStack.Count == 0 && !_isShowingDoneState) return null;
 
                 string root = Identity.ToolName;
-                string full;
 
-                if (_isShowingDoneState && _currentService == "System")
+                // 1. تحديد اسم الـ Scope (الحالي أو المحفوظ من حالة الانتهاء)
+                string activeScope = string.Empty;
+                if (_scopeStack.Count > 0)
+                    activeScope = _scopeStack.Peek();
+                else if (_isShowingDoneState && !string.IsNullOrEmpty(_lastPoppedScope))
+                    activeScope = _lastPoppedScope;
+
+                string scopePart = !string.IsNullOrEmpty(activeScope) ? " > " + activeScope : "";
+
+                // 2. تحديد الخدمة (الرسالة الأساسية)
+                string displayService = _isShowingDoneState ? _cachedSuccessMessage : _currentService;
+                string svcPart = !string.IsNullOrEmpty(displayService) ? " | " + displayService : "";
+
+                // 3. شريط التقدم (إن وجد)
+                string progressPart = "";
+                if (!_isShowingDoneState && _currentPercent >= 0)
                 {
-                    full = root + " | DONE | " + _cachedSuccessMessage + " (Check Prompt)";
-                }
-                else
-                {
-                    string scope = (_scopeStack.Count > 0) ? " > " + _scopeStack.Peek() : "";
-                    string svc = !string.IsNullOrEmpty(_currentService) ? " | " + _currentService : "";
-                    string progress = "";
-                    if (_currentPercent >= 0)
-                    {
-                        int bars = Math.Max(0, Math.Min(10, _currentPercent / 10));
-                        progress = " | [" + new string('■', bars) + new string('□', 10 - bars) + "] " + _currentPercent + "%";
-                    }
-                    string detail = !string.IsNullOrEmpty(_currentDetail) ? " | " + _currentDetail : "";
-                    full = root + scope + svc + progress + detail;
+                    int bars = Math.Max(0, Math.Min(10, _currentPercent / 10));
+                    progressPart = " | [" + new string('■', bars) + new string('□', 10 - bars) + "] " + _currentPercent + "%";
                 }
 
-                return full;
+                // 4. التفاصيل الإضافية
+                string detailPart = (!_isShowingDoneState && !string.IsNullOrEmpty(_currentDetail)) ? " | " + _currentDetail : "";
+
+                return root + scopePart + svcPart + progressPart + detailPart;
             }
         }
 
-        private bool ShouldDiscardRequest(string service)
+        private bool ShouldDiscardRequest(string service, string detail, int percent = -1)
         {
             if (_excelApp == null || _isDisposed) return true;
-            if (service == "DONE" || service == "System") return false;
-            if (IsSilent) return true;
+
+            // وضع الصمت
+            if (IsSilent)
+            {
+                _logger?.LogDebug($"StatusBar Skip | Reason: Silent Mode | Svc: {service}", TraceSource);
+                return true;
+            }
+
+            // استبعاد رسائل الأرقام المتكررة (مثل عدادات الصفوف السريعة جداً)
             if (service != null && service.StartsWith("0.00")) return true;
-            lock (_lock) { if (_scopeStack.Count > 0) return false; }
-            return _state.Snapshot.Origin == AddinOrigin.Background;
+
+            lock (_lock)
+            {
+                // إذا كان هناك Scope يدوي مفتوح، لا يتم التجاهل (أولوية قصوى)
+                if (_scopeStack.Count > 0) return false;
+            }
+
+            // إذا كان الطلب قادماً من عملية خلفية (Background) ولم يكن هناك Scope يدوي، يتم التجاهل
+            if (_state.Snapshot.Origin == AddinOrigin.Background)
+            {
+                _logger?.LogDebug($"StatusBar Skip | Reason: Background Origin | Svc: {service} | Detail: {detail}", TraceSource);
+                return true;
+            }
+
+            return false;
         }
 
         private void MarshalToUI(Action action)
         {
             if (_isDisposed) return;
-            if (SynchronizationContext.Current == _uiContext) action();
-            else _uiContext.Post(new SendOrPostCallback(_ => action()), null);
+            if (SynchronizationContext.Current == _uiContext)
+                action();
+            else
+                _uiContext.Post(new SendOrPostCallback(_ => action()), null);
         }
 
-        internal void EndScope(string msg)
+        internal void EndScope(string successMsg)
         {
             if (_isDisposed) return;
 
-            bool isLast; string popped = null;
-            lock (_lock) { if (_scopeStack.Count > 0) popped = _scopeStack.Pop(); isLast = (_scopeStack.Count == 0); }
+            bool isLast;
+            string poppedName = null;
 
-            if (popped != null) _logger?.LogDebug("Scope Ended: " + popped, TraceSource);
-
-            if (isLast && !string.IsNullOrEmpty(msg))
+            lock (_lock)
             {
-                lock (_lock) { _isShowingDoneState = true; _cachedSuccessMessage = msg; }
-                SetMessage("DONE", msg);
+                if (_scopeStack.Count > 0)
+                {
+                    poppedName = _scopeStack.Pop();
+                }
+                isLast = (_scopeStack.Count == 0);
+            }
 
+            if (poppedName != null)
+                _logger?.LogDebug("Scope Ended: " + poppedName, TraceSource);
+
+            // حالة النجاح للـ Scope الأخير
+            if (isLast && !string.IsNullOrEmpty(successMsg))
+            {
+                lock (_lock)
+                {
+                    _isShowingDoneState = true;
+                    _cachedSuccessMessage = successMsg;
+                    _lastPoppedScope = poppedName; // حفظ الاسم لعرضه في التنسيق النهائي
+                    _currentService = string.Empty;
+                    _currentDetail = string.Empty;
+                    _currentPercent = -1;
+                }
+
+                Refresh(true);
+
+                // مؤقت الاختفاء التلقائي (3 ثوانٍ)
                 var token = _operationToken;
                 Task.Delay(3000).ContinueWith(t => {
-                    lock (_lock) { if (token == _operationToken && !_isDisposed) Clear(); }
+                    lock (_lock)
+                    {
+                        if (token == _operationToken && !_isDisposed) Clear();
+                    }
                 });
             }
-            else if (isLast) { Clear(); }
-            else { Refresh(true); }
+            else if (isLast)
+            {
+                Clear();
+            }
+            else
+            {
+                // تحديث الشريط للـ Scope الذي أصبح الآن في القمة
+                Refresh(true);
+            }
         }
 
-        public void Dispose() { _isDisposed = true; Clear(); }
+        public void Dispose()
+        {
+            _isDisposed = true;
+            Clear();
+        }
+
+        // --- كائنات النطاق (Scope Objects) ---
 
         private sealed class StatusScope : IStatusScope
         {
-            private readonly StatusBarService _svc; private int _s = 0;
+            private readonly StatusBarService _svc;
+            private int _isCompleted = 0;
+
             public StatusScope(StatusBarService svc) => _svc = svc;
-            public void Update(string s, string d = null) { if (_s == 0) _svc.SetMessage(s, d); }
-            public void ReportProgress(int p, string s, string d = null) { if (_s == 0) _svc.SetProgress(p, s, d); }
-            public void Complete(string m = null) { if (Interlocked.Exchange(ref _s, 1) == 0) _svc.EndScope(m); }
-            public void Dispose() { if (Interlocked.Exchange(ref _s, 1) == 0) _svc.EndScope(null); }
+
+            public void Update(string s, string d = null)
+            {
+                if (Interlocked.CompareExchange(ref _isCompleted, 0, 0) == 0)
+                    _svc.SetMessage(s, d);
+            }
+
+            public void ReportProgress(int p, string s, string d = null)
+            {
+                if (Interlocked.CompareExchange(ref _isCompleted, 0, 0) == 0)
+                    _svc.SetProgress(p, s, d);
+            }
+
+            public void Complete(string m = null)
+            {
+                if (Interlocked.Exchange(ref _isCompleted, 1) == 0)
+                    _svc.EndScope(m);
+            }
+
+            public void Dispose()
+            {
+                if (Interlocked.Exchange(ref _isCompleted, 1) == 0)
+                    _svc.EndScope(null);
+            }
         }
 
         private sealed class SilentScope : IStatusScope
