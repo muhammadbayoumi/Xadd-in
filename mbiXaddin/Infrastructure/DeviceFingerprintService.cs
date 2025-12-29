@@ -1,29 +1,21 @@
-﻿/* ========================================================================================================
- * CLASS: DeviceFingerprintService (Infrastructure.Security)
- * --------------------------------------------------------------------------------------------------------
- * الفلسفة التصميمية المحدثة:
- * 1. Hybrid Identification: دمج الـ MachineGuid مع الـ MAC Address لأقصى درجات الدقة.
- * 2. Signature Support: توفير محرك SHA256 موحد لكافة أجزاء النظام (بما في ذلك التحقق من السيرفر).
- * 3. High Availability: في حال فشل الوصول للـ Registry، يتم الاعتماد على المكونات الصلبة (Hardware).
- * 4. Thread-Safe: حماية كاملة ضد تداخل العمليات أثناء التشغيل الأول.
- * ======================================================================================================== */
-
-using System;
+﻿using System;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Net.NetworkInformation;
 using Microsoft.Win32;
+using System.Management; // تأكد من إضافة مرجع System.Management في المشروع
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.UI;
+using System.Collections.Generic;
 
 namespace mbiXaddin.Infrastructure.Security
 {
     public interface IDeviceFingerprintService
     {
         string GetDeviceID();
-        string GetMacAddress(); // متاح للسجلات (Logs)
-        string ComputeHash(string input); // متاح للتحقق من التوقيع الرقمي
+        string GetMacAddress();
+        string ComputeHash(string input);
     }
 
     public sealed class DeviceFingerprintService : IDeviceFingerprintService
@@ -42,9 +34,6 @@ namespace mbiXaddin.Infrastructure.Security
             _statusBar = statusBar;
         }
 
-        /// <summary>
-        /// الحصول على الهوية الفريدة للجهاز (مختصرة بـ 20 حرفاً).
-        /// </summary>
         public string GetDeviceID()
         {
             if (_cachedId != null) return _cachedId;
@@ -55,107 +44,101 @@ namespace mbiXaddin.Infrastructure.Security
 
                 try
                 {
-                    _statusBar?.SetMessage("Security", "Generating secure digital signature...");
-                    _logger?.LogDebug("Generating secure device fingerprint...", SourceName);
+                    _statusBar?.SetMessage("Security", "Verifying Hardware Identity...");
 
-                    // 1. تجميع البيانات الخام (Hybrid Strategy)
-                    string rawData = BuildStableRawData();
+                    // 1. تجميع بيانات صلبة غير متغيرة (Hard-Anchors)
+                    string rawData = BuildImmutableRawData();
 
-                    // 2. التشفير (SHA256)
+                    // 2. التشفير باستخدام SHA256
                     string fullHash = ComputeHash(rawData).ToUpperInvariant();
 
-                    // 3. التقليص للاستخدام البشري (20 حرفاً)
-                    _cachedId = fullHash.Length >= FingerprintLength
-                                ? fullHash.Substring(0, FingerprintLength)
-                                : fullHash;
+                    // 3. تقليص الطول لسهولة التداول
+                    _cachedId = fullHash.Substring(0, Math.Min(fullHash.Length, FingerprintLength));
 
-                    _logger?.LogInfo("Fingerprint generated successfully.", SourceName);
-                    _statusBar?.SetMessage("Security", "Identity verification complete.");
+                    _logger?.LogInfo($"Fingerprint generated: {_cachedId}", SourceName);
                 }
                 catch (Exception ex)
                 {
-                    _logger?.LogError("Critical error during fingerprint generation.", ex, SourceName);
-                    _cachedId = "ERR_" + Environment.MachineName.GetHashCode().ToString("X");
-                    _statusBar?.SetMessage("Security", "Verification failed (Basic Mode)");
+                    _logger?.LogError("Critical error in hardware identification.", ex, SourceName);
+                    _cachedId = "FALLBACK_" + Environment.MachineName.GetHashCode().ToString("X");
                 }
 
                 return _cachedId;
             }
         }
 
+        private string BuildImmutableRawData()
+        {
+            var components = new List<string>();
+
+            // أ) معرف الويندوز الثابت (MachineGuid)
+            components.Add(GetMachineGuid());
+
+            // ب) معرف اللوحة الأم (System UUID) - ثابت جداً
+            components.Add(GetSystemUuid());
+
+            // ج) قائمة الماك أدرس الفيزيائية "فقط"
+            // نقوم بدمج كل الماك أدرس الحقيقية لضمان أنه حتى لو تعطل كرت، يبقى المعرف مرتبطاً بالبقية
+            var macs = GetPhysicalMacAddresses();
+            if (macs.Any()) components.Add(string.Join("|", macs));
+
+            // دمج كل البيانات في سلسلة واحدة
+            return string.Join("::", components);
+        }
+
         /// <summary>
-        /// جلب الـ MAC Address الفعلي للجهاز (أول كرت شبكة مفعل).
+        /// يجلب فقط عناوين الـ MAC الحقيقية (Hardware) ويستبعد الـ VPN والوهمي.
         /// </summary>
-        public string GetMacAddress()
+        private List<string> GetPhysicalMacAddresses()
         {
             try
             {
-                var nic = NetworkInterface.GetAllNetworkInterfaces()
-                    .FirstOrDefault(n => n.OperationalStatus == OperationalStatus.Up &&
-                                         n.NetworkInterfaceType != NetworkInterfaceType.Loopback);
-
-                return nic?.GetPhysicalAddress().ToString() ?? "NO_MAC";
+                return NetworkInterface.GetAllNetworkInterfaces()
+                    .Where(nic =>
+                        nic.OperationalStatus == OperationalStatus.Up &&
+                        (nic.NetworkInterfaceType == NetworkInterfaceType.Ethernet ||
+                         nic.NetworkInterfaceType == NetworkInterfaceType.Wireless80211) &&
+                        !nic.Description.ToLower().Contains("virtual") &&
+                        !nic.Description.ToLower().Contains("vpn") &&
+                        !nic.Description.ToLower().Contains("pseudo") &&
+                        !nic.Description.ToLower().Contains("tap") &&
+                        !nic.Description.ToLower().Contains("hyper-v"))
+                    .Select(nic => nic.GetPhysicalAddress().ToString())
+                    .Where(address => !string.IsNullOrEmpty(address))
+                    .OrderBy(address => address) // ترتيب لضمان الثبات
+                    .ToList();
             }
             catch
             {
-                return "MAC_UNAVAILABLE";
+                return new List<string>();
             }
         }
 
-        /// <summary>
-        /// محرك التشفير الموحد SHA256.
-        /// </summary>
-        public string ComputeHash(string input)
-        {
-            if (string.IsNullOrEmpty(input)) return string.Empty;
+        public string GetMacAddress() => GetPhysicalMacAddresses().FirstOrDefault() ?? "NO_PHYSICAL_MAC";
 
-            using (var sha = SHA256.Create())
+        private string GetSystemUuid()
+        {
+            try
             {
-                byte[] bytes = sha.ComputeHash(Encoding.UTF8.GetBytes(input));
-                StringBuilder sb = new StringBuilder(bytes.Length * 2);
-                foreach (byte b in bytes)
+                using (var searcher = new ManagementObjectSearcher("SELECT UUID FROM Win32_ComputerSystemProduct"))
                 {
-                    sb.Append(b.ToString("x2"));
+                    foreach (var obj in searcher.Get())
+                    {
+                        return obj["UUID"]?.ToString();
+                    }
                 }
-                return sb.ToString();
             }
-        }
-
-        // ------------------------------------------------------------------------------------------------
-        // PRIVATE ENGINE
-        // ------------------------------------------------------------------------------------------------
-
-        private string BuildStableRawData()
-        {
-            // أ) الهوية البرمجية: MachineGuid (ثابتة جداً حتى مع تغيير القطع)
-            string machineGuid = GetMachineGuid();
-
-            // ب) الهوية الفيزيائية: MAC Address
-            string mac = GetMacAddress();
-
-            // ج) معلومات النظام الأساسية
-            string pcName = Environment.MachineName ?? "UnknownPC";
-            string processorCount = Environment.ProcessorCount.ToString();
-
-            // بناء السلسلة الخام
-            // نستخدم الـ MachineGuid كأساس، وإذا لم يوجد نعتمد على MAC + PCName
-            if (!string.IsNullOrEmpty(machineGuid) && machineGuid != "UNKNOWN")
-            {
-                return $"{machineGuid}|{mac}|{pcName}";
-            }
-
-            return $"{mac}|{pcName}|{processorCount}|{Environment.UserName}";
+            catch { /* Ignore WMI errors */ }
+            return "NO_UUID";
         }
 
         private string GetMachineGuid()
         {
             const string path = @"SOFTWARE\Microsoft\Cryptography";
             const string key = "MachineGuid";
-
-            // محاولة القراءة من الـ Registry (64-bit أولاً ثم 32-bit)
             return TryReadRegistry(RegistryView.Registry64, path, key)
                 ?? TryReadRegistry(RegistryView.Registry32, path, key)
-                ?? "UNKNOWN";
+                ?? "NO_GUID";
         }
 
         private string TryReadRegistry(RegistryView view, string path, string key)
@@ -168,9 +151,16 @@ namespace mbiXaddin.Infrastructure.Security
                     return subKey?.GetValue(key)?.ToString();
                 }
             }
-            catch
+            catch { return null; }
+        }
+
+        public string ComputeHash(string input)
+        {
+            if (string.IsNullOrEmpty(input)) return string.Empty;
+            using (var sha = SHA256.Create())
             {
-                return null;
+                byte[] bytes = sha.ComputeHash(Encoding.UTF8.GetBytes(input));
+                return BitConverter.ToString(bytes).Replace("-", "").ToLower();
             }
         }
     }

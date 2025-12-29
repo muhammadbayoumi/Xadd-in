@@ -160,7 +160,7 @@ namespace mbiXaddin.UI.Commands
                 }
                 else if (!snap.IsOnline) // حالة فشل الاتصال
                 {
-                    _btn.Label = "🚫 Offline";
+                    _btn.Label = "🛰️ Offline";
                     _btn.ScreenTip = "Network Connection Required";
                 }
                 else if (snap.IsLicenseActive) // رخصة فعالة
@@ -168,7 +168,7 @@ namespace mbiXaddin.UI.Commands
                     _btn.Label = "🛡️ " + user.Tier;
                     _btn.ScreenTip = "Licensed: " + user.RegisteredName;
                 }
-                else if (user.Status == LicenseStatus.Expired) // رخصة منتهية
+                else if (user.Status == LicenseStatus.Expired) // رخصة منتهية 🚨
                 {
                     _btn.Label = "⛔ Expired";
                     _btn.ScreenTip = "Subscription Ended";
