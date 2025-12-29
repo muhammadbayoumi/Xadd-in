@@ -1,18 +1,18 @@
-﻿using System;
-using System.Linq;
-using System.Reflection;
-using System.Runtime.InteropServices;
-using Microsoft.Extensions.DependencyInjection;
-using Excel = Microsoft.Office.Interop.Excel;
-
-using mbiXaddin.Core;
+﻿using mbiXaddin.Core;
 using mbiXaddin.Core.Security;
 using mbiXaddin.Infrastructure.Caching;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.Security;
 using mbiXaddin.Infrastructure.Storage;
+using mbiXaddin.Infrastructure.Telemetry;
 using mbiXaddin.Infrastructure.UI;
+using Microsoft.Extensions.DependencyInjection;
+using System;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using Excel = Microsoft.Office.Interop.Excel;
 
 namespace mbiXaddin.Core.Bootstrap
 {
@@ -66,6 +66,9 @@ namespace mbiXaddin.Core.Bootstrap
                 // إضافة خدمة تنظيف كائنات COM المسؤولة عن تحرير موارد إكسل
                 services.AddSingleton<IComCleanupService, ComCleanupService>();
 
+                services.AddSingleton<IIdentityIntelligence, IdentityIntelligence>();
+                services.AddSingleton<ITelemetryService, TelemetryService>();
+
                 // 3. خدمات واجهة المستخدم (StatusBar)
                 services.AddSingleton<IStatusBarService>(sp =>
                     new StatusBarService(
@@ -109,6 +112,14 @@ namespace mbiXaddin.Core.Bootstrap
                 // بدء مراقبة حالة الاتصال بالشبكة
                 var network = SafeGet<INetworkMonitor>();
                 network?.Start();
+
+                var telemetry = SafeGet<ITelemetryService>();
+                if (telemetry != null)
+                {
+                    logger?.LogInfo("Testing Telemetry Connection...", SourceName);
+                    // إرسال حدث تجريبي عند فتح الإكسل
+                    telemetry.TrackEvent("Addin_Startup", "System", "Initialization Successful");
+                }
 
                 logger?.LogInfo("Core orchestration completed successfully.", SourceName);
             }

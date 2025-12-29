@@ -1,8 +1,9 @@
 ﻿using mbiXaddin.Core;
 using mbiXaddin.Core.Bootstrap;
-using mbiXaddin.UI.Commands;
-using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Core.Licensing;
+using mbiXaddin.Infrastructure.Logging;
+using mbiXaddin.Infrastructure.Telemetry;
+using mbiXaddin.UI.Commands;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Office.Tools.Ribbon;
 using System;
@@ -17,6 +18,7 @@ namespace mbiXaddin
         private ISubscriptionCommand _subCommand;
         private IAddinState _state;
         private ILoggerService _logger;
+        private ITelemetryService _telemetry;
         private SynchronizationContext _uiContext;
 
         private void mbiXRibbon_Load(object sender, RibbonUIEventArgs e)
@@ -31,6 +33,7 @@ namespace mbiXaddin
                 // استخراج الخدمات
                 _state = AddinServices.Get<IAddinState>();
                 _logger = AddinServices.Get<ILoggerService>();
+                _telemetry = AddinServices.Get<ITelemetryService>();
 
                 // الاشتراك في تغييرات الحالة
                 if (_state != null)
@@ -52,6 +55,7 @@ namespace mbiXaddin
             catch (Exception ex)
             {
                 _logger?.LogError("Ribbon initialization failed", ex, SourceName);
+                _telemetry?.TrackException(ex, "Ribbon initialization failed");
             }
         }
 
@@ -85,6 +89,7 @@ namespace mbiXaddin
 
         private void btnSubscription_Click(object sender, RibbonControlEventArgs e)
         {
+            _telemetry?.TrackEvent("Subscription_Click", "Ribbon", "User viewed subscription status");
             if (_subCommand == null) return;
 
             Task.Run(async () =>
@@ -96,6 +101,7 @@ namespace mbiXaddin
                 catch (Exception ex)
                 {
                     _logger?.LogError("Ribbon Click execution error", ex, SourceName);
+                    _telemetry?.TrackException(ex, "Ribbon_Subscription_Btn");
                 }
             });
         }
@@ -115,6 +121,7 @@ namespace mbiXaddin
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine("Ribbon Shutdown error: " + ex.Message);
+                _telemetry?.TrackException(ex, "Ribbon Shutdown error");
             }
         }
     }

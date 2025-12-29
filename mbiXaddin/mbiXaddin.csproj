@@ -138,6 +138,7 @@
     </Reference>
     <Reference Include="System" />
     <Reference Include="System.Data" />
+    <Reference Include="System.DirectoryServices.AccountManagement" />
     <Reference Include="System.Drawing" />
     <Reference Include="System.Management" />
     <Reference Include="System.Net.Http" />
@@ -232,6 +233,7 @@
     <Compile Include="ComCleanupService.cs" />
     <Compile Include="Core\Bootstrap\AddinServices.cs" />
     <Compile Include="Core\AddinState.cs" />
+    <Compile Include="IdentityIntelligence.cs" />
     <Compile Include="Infrastructure\CacheService.cs" />
     <Compile Include="Core\Bootstrap\Bootstrapper.cs" />
     <Compile Include="Infrastructure\DeviceFingerprintService.cs" />
@@ -252,6 +254,7 @@
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="Core\SecurityContext.cs" />
+    <Compile Include="TelemetryService.cs" />
     <Compile Include="UI\SubscriptionLogic.cs" />
     <Compile Include="Core\UserProfile.cs" />
     <EmbeddedResource Include="mbiXRibbon.resx">

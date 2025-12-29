@@ -51,6 +51,10 @@ namespace mbiXaddin.Infrastructure.Network
         private readonly NetworkAvailabilityChangedEventHandler _networkHandler;
 
         private int _tickCounter = 0;
+
+        // 1. إضافة متغير لتتبع عدد مرات الفشل المتتالية
+        private int _failureCount = 0;
+
         private bool _isRunning;
         private bool _isDisposed;
 
@@ -88,11 +92,34 @@ namespace mbiXaddin.Infrastructure.Network
             _logger?.LogDebug("Network monitor engine started.");
         }
 
+        // 2. تعديل منطق المؤقت لتطبيق Exponential Backoff
         private void TimerTick(object state)
         {
             _ = RequestProbeAsync().ContinueWith(t => {
                 if (_isRunning && !_isDisposed)
-                    _timer?.Change(30000, Timeout.Infinite);
+                {
+                    int nextDelay;
+
+                    if (_current.IsOnline)
+                    {
+                        // إذا كان متصلاً، نعيد عداد الفشل للصفر ونفحص كل 30 ثانية
+                        _failureCount = 0;
+                        nextDelay = 30000;
+                    }
+                    else
+                    {
+                        // إذا كان غير متصل، نزيد عداد الفشل ونضاعف وقت الانتظار
+                        _failureCount++;
+
+                        // المعادلة: 30 * 2^failures (بحد أقصى 10 دقائق = 600000 مللي ثانية)
+                        // النتائج ستكون: 30s, 60s, 120s, 240s...
+                        nextDelay = (int)Math.Min(600000, 30000 * Math.Pow(2, Math.Min(_failureCount, 5)));
+
+                        _logger?.LogDebug($"Circuit Breaker: Network offline. Next probe in {nextDelay / 1000}s");
+                    }
+
+                    _timer?.Change(nextDelay, Timeout.Infinite);
+                }
             });
         }
 
@@ -114,10 +141,8 @@ namespace mbiXaddin.Infrastructure.Network
 
                 bool forceHttp = userInvoked || _tickCounter % 4 == 0 || !prev.IsOnline;
 
-                // التحديث الأولي: "Validating network infrastructure..."
                 if (scope != null) scope.Update("Network", "Validating infrastructure...");
 
-                // تمرير الـ scope للميثود الداخلية لتحديث الخطوات
                 var next = await PerformProbeInternalAsync(forceHttp, scope).ConfigureAwait(false);
 
                 _current = next;
@@ -126,7 +151,6 @@ namespace mbiXaddin.Infrastructure.Network
                 if (prev.Level != next.Level) Changed?.Invoke(next);
                 if (!prev.IsOnline && next.IsOnline) Reconnected?.Invoke(next);
 
-                // عند النجاح النهائي
                 if (next.IsOnline && scope != null) scope.Update("Network", "Connection established.");
             }
             finally
