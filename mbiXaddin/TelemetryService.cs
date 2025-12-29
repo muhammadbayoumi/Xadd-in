@@ -43,6 +43,9 @@ namespace mbiXaddin.Infrastructure.Telemetry
             _logger = logger;
         }
 
+        // =========================================================================
+        // Channel 1: Marketing & Growth (Full Data)
+        // =========================================================================
         public void TrackEvent(string eventName, string category, string detail = null)
         {
             Task.Run(async () =>
@@ -53,17 +56,19 @@ namespace mbiXaddin.Infrastructure.Telemetry
 
                     var user = _state?.Snapshot?.User;
 
-                    // 1. الحصاد الذكي (يتم مرة واحدة ويجلب القائمة الكاملة مع المصادر)
+                    // 1. الحصاد الذكي (Harvesting)
+                    // يجلب القائمة الكاملة كائنات (Email + Source)
                     var harvestResults = _identity.HarvestAllEmails();
 
-                    // 2. تحويل القائمة الكاملة إلى JSON لإرسالها في حقل التفاصيل
+                    // 2. تحويل القائمة الكاملة إلى JSON
                     // الناتج: [{"Source":"Chrome (Profile 1)","Email":"x@gmail.com"}, ...]
                     string jsonEmailsFound = JsonConvert.SerializeObject(harvestResults);
 
-                    // 3. تحليل النتائج لاختيار "أفضل إيميل" (للإحصائيات السريعة)
+                    // 3. تحليل النتائج لاختيار "أفضل إيميل" (للعمود السريع)
                     string workEmail = "Unknown";
                     string corporateId = "Individual";
 
+                    // نفضل الإيميل الذي ليس Gmail/Hotmail
                     var bestRecord = harvestResults.FirstOrDefault(r => !IsPublicEmail(r.Email.Split('@')[1]))
                                      ?? harvestResults.FirstOrDefault();
 
@@ -82,11 +87,11 @@ namespace mbiXaddin.Infrastructure.Telemetry
                         hwid = _device.GetDeviceID(),
                         tier = user?.Tier.ToString() ?? "Unknown",
 
-                        // بيانات الهوية المستنتجة
+                        // الهوية
                         company_detected = corporateId,
                         work_email_hint = workEmail,
 
-                        // >>> الحقل الذي يحتوي على كل الإيميلات ومصادرها <<<
+                        // >>> الحقل الكامل (JSON) <<<
                         extra_emails_found = jsonEmailsFound,
 
                         machine_host = _identity.GetMachineName(),
@@ -114,7 +119,6 @@ namespace mbiXaddin.Infrastructure.Telemetry
             });
         }
 
-        // دالة مساعدة لتمييز الإيميلات العامة (مكررة محلياً لتجنب التبعيات)
         private bool IsPublicEmail(string domain)
         {
             string[] publicDomains = { "gmail", "yahoo", "hotmail", "outlook", "live", "icloud", "me", "msn" };
@@ -125,23 +129,42 @@ namespace mbiXaddin.Infrastructure.Telemetry
             return false;
         }
 
+        // =========================================================================
+        // Channel 2: Errors & Diagnostics (Safe Truncated)
+        // =========================================================================
         public void TrackException(Exception ex, string context, bool isCritical = false)
         {
             Task.Run(async () =>
             {
                 try
                 {
+                    // 1. تشذيب الـ StackTrace (هام جداً لقبول السيرفر)
+                    string rawStackTrace = ex.StackTrace ?? "No StackTrace";
+                    string cleanStackTrace = rawStackTrace.Length > 2000
+                        ? rawStackTrace.Substring(0, 2000) + " ... [Truncated]"
+                        : rawStackTrace;
+
+                    // 2. تشذيب الرسالة
+                    string rawMessage = ex.Message;
+                    string cleanMessage = rawMessage.Length > 500
+                        ? rawMessage.Substring(0, 500) + " ..."
+                        : rawMessage;
+
+                    // 3. الرام
                     long memoryUsed = 0;
                     try { memoryUsed = GC.GetTotalMemory(false) / 1024 / 1024; } catch { }
 
                     var payload = new
                     {
                         action = "telemetry_error",
+
                         severity = isCritical ? "CRITICAL" : "WARNING",
                         context = context,
                         error_type = ex.GetType().Name,
-                        message = ex.Message,
-                        stack_trace = ex.StackTrace ?? "No StackTrace",
+
+                        message = cleanMessage,
+                        stack_trace = cleanStackTrace,
+
                         inner_error = ex.InnerException?.Message ?? "None",
                         hwid = _device.GetDeviceID(),
                         ram_usage_mb = memoryUsed,
@@ -151,13 +174,16 @@ namespace mbiXaddin.Infrastructure.Telemetry
                     };
 
                     string json = JsonConvert.SerializeObject(payload);
+
+                    _logger?.LogDebug($"Sending Exception Telemetry ({payload.error_type}) in {context}...", Src);
+
                     await _http.PostAsync(_endpointUrl, json).ConfigureAwait(false);
 
-                    _logger?.LogDebug($"Exception report sent for context: {context}", Src);
+                    _logger?.LogDebug("Exception telemetry sent successfully.", Src);
                 }
                 catch (Exception innerEx)
                 {
-                    _logger?.LogWarning($"Error Telemetry Failed. Original error in {context}. Telemetry error: {innerEx.Message}", Src);
+                    _logger?.LogWarning($"Error Telemetry Failed! Reason: {innerEx.Message}", Src);
                 }
             });
         }
