@@ -81,7 +81,7 @@ namespace mbiXaddin.UI.Commands
                         _state.SetSync(SyncStatus.Running);
 
                         // 1. فحص الشبكة
-                        scope.Update("Connectivity", "Checking server availability...");
+                        //scope.Update("Connectivity", "Checking server availability...");
                         await _network.RequestProbeAsync(userInvoked: true).ConfigureAwait(false);
 
                         if (!_state.Snapshot.IsOnline)
@@ -90,11 +90,13 @@ namespace mbiXaddin.UI.Commands
                             ShowManagedDialog("Connection Failed",
                                 "Unable to reach the secure server. Please check your internet connection and try again.",
                                 MessageBoxIcon.Error);
+
+                            // لا نستدعي Complete هنا لأن الحالة فاشلة، الـ Dispose سيقوم بالتنظيف العادي
                             return;
                         }
 
                         // 2. فحص الرخصة
-                        scope.Update("Authentication", "Verifying subscription status...");
+                        //scope.Update("Authentication", "Verifying subscription status...");
                         await _license.CheckLicenseAsync(forceRefresh: true).ConfigureAwait(false);
 
                         _state.SetSync(SyncStatus.Succeeded);
@@ -102,10 +104,10 @@ namespace mbiXaddin.UI.Commands
                         var snap = _state.Snapshot;
                         var user = snap.User;
 
-                        // 3. عرض النتائج للمستخدم
+                        // 3. معالجة النتائج وعرض الـ Dialogs
                         if (snap.IsLicenseActive)
                         {
-                            scope.Complete("Account Synchronized");
+                            // اظهر النافذة أولاً (شريط الحالة سيعرض: Action Required)
                             ShowManagedDialog("mbiXaddin",
                                 $"Welcome, {user.RegisteredName}!\n\n" +
                                 $"Plan: {user.Tier}\n" +
@@ -113,24 +115,34 @@ namespace mbiXaddin.UI.Commands
                                 $"Your plan has been activated successfully.\n" +
                                 "The features included in your subscription are now available.",
                                 MessageBoxIcon.Information);
+
+                            // بعد إغلاق النافذة، نعلن النجاح النهائي في شريط الحالة
+                            //scope.Complete("Account Synchronized.");
                         }
                         else if (user.Status == LicenseStatus.Expired)
                         {
                             ShowManagedDialog("Notice",
                                 $"The subscription for {user.RegisteredName} expired on {FormatDate(user.ExpiryDate)}.\n\nPlease renew your subscription to keep access to your plan features.",
                                 MessageBoxIcon.Warning);
+
+                            // رسالة نهاية تعبر عن حالة انتهاء الصلاحية
+                            scope.Complete("Subscription Expired.");
                         }
                         else
                         {
                             ShowManagedDialog("Activation Required",
                                 "Device not registered. Your Device ID has been copied to your clipboard.\n\nPlease provide it to support for activation.",
                                 MessageBoxIcon.Exclamation);
+
+                            // رسالة نهاية تعبر عن الحاجة للتفعيل
+                            scope.Complete("Activation Required.");
                         }
                     }
                     catch (Exception ex)
                     {
                         _logger?.LogError("Sync pipeline crashed", ex);
                         _state.SetSync(SyncStatus.Failed);
+                        // في حالة الخطأ الجسيم، سيقوم الـ Dispose في الـ using بمسح شريط الحالة
                     }
                     finally
                     {
@@ -225,7 +237,6 @@ namespace mbiXaddin.UI.Commands
 
         private void ShowManagedDialog(string title, string content, MessageBoxIcon icon)
         {
-            _statusBar.SetMessage("System", "Action Required: Please respond to the dialog.");
 
             var t = new Thread(() => {
                 try { System.Windows.Forms.Clipboard.SetText(_hwid); } catch { }
@@ -234,7 +245,6 @@ namespace mbiXaddin.UI.Commands
             t.Start();
 
             MessageBox.Show(content, title, MessageBoxButtons.OK, icon);
-            _statusBar.Clear();
         }
 
         public void Dispose()
