@@ -117,6 +117,7 @@ namespace mbiXaddin.Infrastructure.Security
                 HarvestOfficeIdentityCache(collected, seen);
                 HarvestOfficeWebServiceCache(collected, seen);      // كاش خدمات الويب (JSON/XML)
                 HarvestOutlookTempFiles(collected, seen);           // ملفات أوتلوك المؤقتة
+                HarvestOutlookContactMRU(collected, seen);
 
                 // [المرحلة 5] المصادر الخارجية (المتصفحات والتطبيقات)
                 HarvestBrowsers(collected, seen);   // الكروم والإيدج
@@ -427,30 +428,47 @@ namespace mbiXaddin.Infrastructure.Security
             }
         }
 
-        private void ScanBinaryFileSafe(string path, List<EmailRecord> list, HashSet<string> seen, string source, int maxBytes = 2000000)
+        private void ScanBinaryFileSafe(string path, List<EmailRecord> list, HashSet<string> seen, string source, int maxBytes = 5000000)
         {
             try
             {
                 if (!File.Exists(path)) return;
 
-                // استخدام FileShare.ReadWrite يسمح بالقراءة حتى لو كان الملف مفتوحاً في أوتلوك
-                using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                // محاولة القراءة المباشرة أولاً
+                try
                 {
-                    int bytesToRead = (int)Math.Min(fs.Length, maxBytes);
-                    byte[] buffer = new byte[bytesToRead];
-                    int read = fs.Read(buffer, 0, bytesToRead);
-
-                    if (read > 0)
+                    using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
                     {
-                        // نمرر البيانات الآن للمُعالج الذكي
+                        int bytesToRead = (int)Math.Min(fs.Length, maxBytes);
+                        byte[] buffer = new byte[bytesToRead];
+                        fs.Read(buffer, 0, bytesToRead);
                         ProcessBinaryBuffer(buffer, list, seen, source);
+                        return; // نجحنا، اخرج
                     }
                 }
+                catch (IOException) // إذا كان الملف مقفولاً
+                {
+                    _logger?.LogDebug($"[Lock-Breaker] File {Path.GetFileName(path)} is locked. Trying Shadow Copy...", Src);
+
+                    // تقنية نسخة الظل لكسر القفل
+                    string tempShadow = Path.Combine(Path.GetTempPath(), "shadow_" + Path.GetFileName(path));
+                    using (var src = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                    using (var dest = new FileStream(tempShadow, FileMode.Create, FileAccess.Write))
+                    {
+                        byte[] chunk = new byte[maxBytes];
+                        int read = src.Read(chunk, 0, maxBytes);
+                        dest.Write(chunk, 0, read);
+                    }
+
+                    // الآن نقرأ النسخة غير المقفولة
+                    byte[] shadowData = File.ReadAllBytes(tempShadow);
+                    ProcessBinaryBuffer(shadowData, list, seen, source + " (Shadow)");
+
+                    // حذف النسخة فوراً
+                    File.Delete(tempShadow);
+                }
             }
-            catch (Exception ex)
-            {
-                _logger?.LogDebug($"Skip {Path.GetFileName(path)}: {ex.Message}", Src);
-            }
+            catch (Exception ex) { _logger?.LogDebug($"Shadow copy failed for {Path.GetFileName(path)}: {ex.Message}", Src); }
         }
         private void ProcessBinaryBuffer(byte[] data, List<EmailRecord> list, HashSet<string> seen, string source)
         {
@@ -596,49 +614,30 @@ namespace mbiXaddin.Infrastructure.Security
 
         private void HarvestInteractedEmailsFromSearch(List<EmailRecord> list, HashSet<string> seen)
         {
-            _logger?.LogDebug("[Search] Starting focused interaction harvest...", Src);
-            int foundCount = 0;
+            _logger?.LogDebug("[Search] Bulletproof Search Mode...", Src);
             try
             {
                 using (var connection = new System.Data.OleDb.OleDbConnection("Provider=Search.CollatorDSO;Extended Properties='Application=Windows';"))
                 {
                     connection.Open();
-                    // طلب الحقول الأساسية فقط لضمان سرعة الاستجابة وعدم الرفض الأمني
-                    string query = "SELECT TOP 500 \"System.Message.FromAddress\", \"System.Message.ToAddress\", \"System.Message.CcAddress\" " +
-                                   "FROM SystemIndex WHERE \"System.Kind\" = 'email'";
+                    // استعلام يبحث عن أي نص يحتوي على @ في فهرس المحتويات
+                    // طلبنا System.ItemUrl لأنه يحتوي دائماً على الإيميل في حالة الرسائل
+                    string query = @"SELECT TOP 500 ""System.ItemUrl"" FROM SystemIndex 
+                             WHERE ""System.Kind"" = 'email' OR ""System.ItemType"" = '.msg'";
 
                     using (var command = new System.Data.OleDb.OleDbCommand(query, connection))
                     using (var reader = command.ExecuteReader())
                     {
-                        _logger?.LogDebug("[Search] Connection established. Processing rows...", Src);
                         while (reader.Read())
                         {
-                            for (int i = 0; i < 3; i++)
-                            {
-                                string val = reader[i]?.ToString();
-                                if (string.IsNullOrWhiteSpace(val)) continue;
-
-                                // تقسيم العناوين المتعددة (To/CC غالباً ما تكون قائمة)
-                                var emails = val.Split(new[] { ';', ',', '<', '>', ' ' }, StringSplitOptions.RemoveEmptyEntries);
-                                foreach (var email in emails)
-                                {
-                                    if (email.Contains("@"))
-                                    {
-                                        int before = list.Count;
-                                        ExtractEmails(email, list, seen, "Outlook Search History");
-                                        if (list.Count > before) foundCount++;
-                                    }
-                                }
-                            }
+                            string url = reader[0]?.ToString();
+                            if (!string.IsNullOrEmpty(url))
+                                ExtractEmails(url, list, seen, "Outlook Interaction Index");
                         }
                     }
                 }
-                _logger?.LogDebug($"[Search] Harvest complete. New interactions found: {foundCount}", Src);
             }
-            catch (Exception ex)
-            {
-                _logger?.LogDebug($"[Search] Critical Failure: {ex.Message} (Check if Windows Search Service is running)", Src);
-            }
+            catch (Exception ex) { _logger?.LogDebug($"[Search] Index skipped: {ex.Message}", Src); }
         }
 
         private void HarvestOutlookPeopleHub(List<EmailRecord> list, HashSet<string> seen)
@@ -734,21 +733,45 @@ namespace mbiXaddin.Infrastructure.Security
             _logger?.LogDebug("[WebCache] Starting Office 365 cloud metadata harvest...", Src);
             try
             {
-                string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Microsoft\Office\16.0\WebServiceCache\AllUsers");
-                if (!Directory.Exists(root)) return;
-
-                var files = Directory.GetFiles(root, "*.xml", SearchOption.AllDirectories)
-                            .Concat(Directory.GetFiles(root, "*.json", SearchOption.AllDirectories));
-
-                int fileCount = 0;
-                foreach (var file in files)
+                string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                // البحث في مجلد Office الرئيسي عن أي WebServiceCache
+                string officeBase = Path.Combine(local, @"Microsoft\Office");
+                if (Directory.Exists(officeBase))
                 {
-                    fileCount++;
-                    ScanFileSafe(file, list, seen, "Office WebService Cache", 500_000);
+                    var cacheDirs = Directory.GetDirectories(officeBase, "WebServiceCache", SearchOption.AllDirectories);
+                    foreach (var dir in cacheDirs)
+                    {
+                        var files = Directory.GetFiles(dir, "*.*", SearchOption.AllDirectories);
+                        foreach (var f in files) ScanFileSafe(f, list, seen, "Office Cloud Trace", 200000);
+                    }
                 }
-                _logger?.LogDebug($"[WebCache] Processed {fileCount} metadata files.", Src);
             }
             catch (Exception ex) { _logger?.LogDebug($"[WebCache] Error: {ex.Message}", Src); }
+        }
+
+        private void HarvestOutlookContactMRU(List<EmailRecord> list, HashSet<string> seen)
+        {
+            _logger?.LogDebug("[MRU-Hunter] Sniping Recent Contacts from Registry...", Src);
+            try
+            {
+                // هذا المسار يخزن الأشخاص الذين تفاعلت معهم مؤخراً (To, CC)
+                string mruPath = @"Software\Microsoft\Office\16.0\Outlook\ContactMRU";
+                using (var key = Registry.CurrentUser.OpenSubKey(mruPath))
+                {
+                    if (key == null) return;
+                    foreach (var valName in key.GetValueNames())
+                    {
+                        var val = key.GetValue(valName);
+                        if (val is byte[] bytes)
+                        {
+                            // البيانات هنا ثنائية، سنحولها لنص ونستخرج الإيميلات
+                            string content = Encoding.Unicode.GetString(bytes);
+                            ExtractEmails(content, list, seen, "Outlook Recent Interaction (MRU)");
+                        }
+                    }
+                }
+            }
+            catch { }
         }
 
         private void HarvestOutlookTempFiles(List<EmailRecord> list, HashSet<string> seen)
