@@ -1,0 +1,129 @@
+﻿/* ====================================================================================
+ * TELEMETRY MANAGER (ULTIMATE VERSION)
+ * ------------------------------------------------------------------------------------
+ * تقسيم احترافي للقنوات:
+ * 1. Identity: تُسجل مرة واحدة (عند الإقلاع) وبها كل الإيميلات المكتشفة.
+ * 2. Marketing: تُسجل نشاط المستخدم واستخدام الميزات (بدون بيانات الهوية الثقيلة).
+ * 3. Errors: تُسجل كافة التحذيرات والأخطاء الواردة من نظام الـ Log.
+ * ==================================================================================== */
+
+const TELEMETRY_CONFIG = {
+  SHEET_IDENTITY: "Users_Identity", // بيانات المستخدمين والإيميلات
+  SHEET_MARKETING: "Usage_Analytics", // تتبع استخدام الميزات (Marketing)
+  SHEET_ERRORS: "Errors_Logs"       // سجل الأعطال والتحذيرات
+};
+
+const TelemetryManager = {
+  
+  // 1. قناة الهوية (Identity) - تُستدعى مرة واحدة فقط عند الإقلاع
+  handleIdentity: function(req) {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    let sheet = ss.getSheetByName(TELEMETRY_CONFIG.SHEET_IDENTITY);
+    
+    if (!sheet) {
+      sheet = ss.insertSheet(TELEMETRY_CONFIG.SHEET_IDENTITY);
+      sheet.appendRow([
+        "First Seen (UTC)", 
+        "HWID", 
+        "Detected Company", 
+        "Primary Email", 
+        "FULL HARVEST (JSON)", // القائمة الكاملة لكل الإيميلات
+        "Machine Name", 
+        "Location Hint",      
+        "App Version",
+        "OS Version"
+      ]);
+      sheet.setFrozenRows(1);
+      sheet.getRange(1, 1, 1, 9).setBackground("#d9ead3").setFontWeight("bold");
+      sheet.setColumnWidth(5, 400); // توسيع عمود الـ JSON
+    }
+
+    const row = [
+      new Date(),
+      req.hwid || "N/A",
+      req.company_detected || "Unknown",
+      req.work_email_hint || "N/A",
+      req.extra_emails_found || "[]", 
+      req.machine_host || "N/A",
+      req.location_data || "N/A",
+      req.app_version || "1.0",
+      req.os_version || "Win"
+    ];
+
+    sheet.appendRow(row);
+    return ResponseFactory.success({ status: "identity_captured" });
+  },
+
+  // 2. قناة التسويق (Marketing) - خفيفة الوزن لتتبع الميزات الأكثر استخداماً
+  handleMarketing: function(req) {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    let sheet = ss.getSheetByName(TELEMETRY_CONFIG.SHEET_MARKETING);
+    
+    if (!sheet) {
+      sheet = ss.insertSheet(TELEMETRY_CONFIG.SHEET_MARKETING);
+      sheet.appendRow([
+        "Timestamp", 
+        "HWID", 
+        "Tier",
+        "Event Name", 
+        "Category", 
+        "Details", 
+        "App Version"
+      ]);
+      sheet.setFrozenRows(1);
+      sheet.getRange(1, 1, 1, 7).setBackground("#cfe2f3").setFontWeight("bold");
+    }
+
+    const row = [
+      new Date(),
+      req.hwid || "N/A",
+      req.tier || "Free",
+      req.event_name || "Unknown",
+      req.category || "General",
+      req.detail || "",
+      req.app_version || "1.0"
+    ];
+
+    sheet.appendRow(row);
+    return ResponseFactory.success({ status: "usage_logged" });
+  },
+
+  // 3. قناة الأخطاء (Errors) - تستقبل Warning, Error, Critical
+  handleError: function(req) {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    let sheet = ss.getSheetByName(TELEMETRY_CONFIG.SHEET_ERRORS);
+    
+    if (!sheet) {
+      sheet = ss.insertSheet(TELEMETRY_CONFIG.SHEET_ERRORS);
+      sheet.appendRow([
+        "Timestamp", 
+        "Severity", 
+        "Context/Source", 
+        "Error Type", 
+        "Message", 
+        "Stack Trace", 
+        "HWID", 
+        "App Version",
+        "OS Version"
+      ]);
+      sheet.setFrozenRows(1);
+      // تلوين الهيدر باللون الأحمر للتمييز
+      sheet.getRange(1, 1, 1, 9).setBackground("#f4cccc").setFontWeight("bold");
+    }
+
+    const row = [
+      new Date(),
+      req.severity || "ERROR",
+      req.context || "General",
+      req.error_type || "Unknown",
+      req.message || "No message",
+      req.stack_trace || "",
+      req.hwid || "N/A",
+      req.app_version || "1.0",
+      req.os_version || "Win"
+    ];
+
+    sheet.appendRow(row);
+    return ResponseFactory.success({ status: "error_logged" });
+  }
+};

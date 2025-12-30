@@ -177,7 +177,7 @@ namespace mbiXaddin.Infrastructure.Security
             {
                 HardwareID = hwid,
                 RegisteredName = dto.User ?? "Guest",
-                RegionCode = dto.Region ?? "GLOBAL",
+                RegionCode = dto.Region ?? "Global",
                 ExpiryDate = dto.Expiry
             };
 
@@ -228,7 +228,14 @@ namespace mbiXaddin.Infrastructure.Security
             [JsonProperty("plan")] public string Plan { get; set; } // نستلمها كنص للتحقق ثم نحولها لـ Enum
             [JsonProperty("status")] public string Status { get; set; }
             [JsonProperty("region")] public string Region { get; set; }
-            [JsonProperty("expiry")] public DateTime? Expiry { get; set; }
+
+            private DateTime? _expiry;
+            [JsonProperty("expiry")]
+            public DateTime? Expiry
+            {
+                get => _expiry;
+                set => _expiry = value ?? DateTime.Today;
+            }
             [JsonProperty("signature")] public string Signature { get; set; } // التوقيع الرقمي
         }
     }

@@ -1,0 +1,176 @@
+﻿/**
+ * EMAILS EXPORTER - ULTIMATE PROFESSIONAL VERSION
+ * ----------------------------------------------
+ * Column Mapping: ID (B), JSON DATA (E)
+ */
+
+const SETTINGS = {
+  START_ROW: 2,
+  ID_COL: 2,      // Column B
+  JSON_COL: 5,    // Column E
+  MAIN_SHEET: "EMAILS_MASTER"
+};
+
+/**
+ * Global Menu
+ */
+function onOpen() {
+  const ui = SpreadsheetApp.getUi();
+  ui.createMenu("📧 Email Tools")
+    .addSubMenu(ui.createMenu("Build Master (Overwrite)")
+      .addItem("Global Unique (1 Email per User)", "runGlobalUnique")
+      .addItem("Unique Per App (Email + App)", "runAppUnique")
+      .addItem("Raw Data (No Filtering)", "runRaw"))
+    .addSeparator()
+    .addSubMenu(ui.createMenu("Build New Sheet (Timestamped)")
+      .addItem("Global Unique", "runGlobalUniqueNew")
+      .addItem("Unique Per App", "runAppUniqueNew"))
+    .addToUi();
+}
+
+// Entry Points for Overwrite
+function runGlobalUnique() { processData("GLOBAL", false); }
+function runAppUnique()    { processData("APP", false); }
+function runRaw()          { processData("RAW", false); }
+
+// Entry Points for New Sheet
+function runGlobalUniqueNew() { processData("GLOBAL", true); }
+function runAppUniqueNew()    { processData("APP", true); }
+
+/**
+ * Main Processing Engine
+ */
+function processData(mode, createNewSheet) {
+  const ss = SpreadsheetApp.getActive();
+  const sourceSheet = ss.getActiveSheet();
+  const lastRow = sourceSheet.getLastRow();
+
+  if (lastRow < SETTINGS.START_ROW) {
+    SpreadsheetApp.getUi().alert("No data found in current sheet.");
+    return;
+  }
+
+  const dataRange = sourceSheet.getRange(SETTINGS.START_ROW, 1, lastRow - SETTINGS.START_ROW + 1, SETTINGS.JSON_COL);
+  const values = dataRange.getValues();
+
+  const extractedRows = [];
+  const seenKeys = new Set();
+  const dynamicKeys = new Set();
+
+  values.forEach(row => {
+    const id = row[SETTINGS.ID_COL - 1];
+    const rawJson = row[SETTINGS.JSON_COL - 1];
+    
+    if (!rawJson) return;
+    const items = safeParse(rawJson);
+    if (!items || !Array.isArray(items)) return;
+
+    items.forEach(item => {
+      if (!item.Email) return;
+
+      const email = String(item.Email).trim().toLowerCase();
+      const source = String(item.Source || "");
+      const appName = autoDetectApp(source);
+      const scope = autoDetectScope(source);
+
+      // Deduplication Logic
+      let dedupeKey = "";
+      if (mode === "GLOBAL") dedupeKey = `${id}|${email}`;
+      else if (mode === "APP") dedupeKey = `${id}|${appName}|${email}`;
+      else dedupeKey = Math.random().toString(); // Raw mode
+
+      if (seenKeys.has(dedupeKey)) return;
+      seenKeys.add(dedupeKey);
+
+      // Collect any extra JSON fields
+      Object.keys(item).forEach(k => { if(k !== "Email" && k !== "Source") dynamicKeys.add(k); });
+
+      extractedRows.push({ id, appName, scope, source, email, original: item });
+    });
+  });
+
+  // Prepare Table
+  const extraHeaders = Array.from(dynamicKeys).sort();
+  const header = ["User_ID", "App_Name", "Scope", "Email", "Original_Source", ...extraHeaders];
+  const finalTable = [header];
+
+  extractedRows.forEach(r => {
+    const rowData = [r.id, r.appName, r.scope, r.email, r.source];
+    extraHeaders.forEach(h => rowData.push(r.original[h] || ""));
+    finalTable.push(rowData);
+  });
+
+  // Output
+  let targetSheetName = SETTINGS.MAIN_SHEET;
+  if (createNewSheet) {
+    const ts = Utilities.formatDate(new Date(), "GMT+3", "yyyy-MM-dd HHmm");
+    targetSheetName = `EMAILS_${mode}_${ts}`;
+  }
+  
+  writeOutput(ss, targetSheetName, finalTable);
+}
+
+/**
+ * SMART APP DETECTION (Future-Proof)
+ * Automatically extracts Vendor/App from Registry paths or strings
+ */
+function autoDetectApp(source) {
+  const src = source || "";
+  
+  // 1. Check Browsers
+  if (/Chrome/i.test(src)) return "Google Chrome";
+  if (/Edge/i.test(src)) return "Microsoft Edge";
+  
+  // 2. Check Windows System
+  if (/Active Directory|LogonUI|IdentityCRL/i.test(src)) return "Windows System";
+
+  // 3. Dynamic Registry Extraction (The "Magic" part)
+  // Looks for the word after SOFTWARE\ (e.g. SOFTWARE\Autodesk\...)
+  const regMatch = src.match(/SOFTWARE\\([^\\]+)/i);
+  if (regMatch) {
+    let vendor = regMatch[1];
+    if (vendor.toLowerCase() === "microsoft") {
+      // If Microsoft, take the next part (e.g. Microsoft\Office)
+      const officeMatch = src.match(/SOFTWARE\\Microsoft\\([^\\]+)/i);
+      return officeMatch ? "Microsoft " + officeMatch[1] : "Microsoft";
+    }
+    return vendor;
+  }
+
+  // 4. File-based detection
+  if (/Autodesk/i.test(src)) return "Autodesk";
+  if (/Adobe/i.test(src)) return "Adobe";
+
+  // 5. Fallback: First word of the source
+  return src.split(/[ \(\\]/)[0] || "Unknown";
+}
+
+function autoDetectScope(source) {
+  const src = source.toLowerCase();
+  if (src.includes("hkey_current_user") || src.includes("currentuser")) return "CurrentUser";
+  if (src.includes("hkey_local_machine") || src.includes("localmachine")) return "LocalMachine";
+  if (src.includes("chrome") || src.includes("edge")) return "Browser";
+  return "System";
+}
+
+function safeParse(json) {
+  try { return JSON.parse(json); } catch (e) { return null; }
+}
+
+function writeOutput(ss, name, data) {
+  let sheet = ss.getSheetByName(name);
+  if (!sheet) {
+    sheet = ss.insertSheet(name);
+  } else {
+    sheet.clear();
+  }
+  
+  if (data.length > 0) {
+    sheet.getRange(1, 1, data.length, data[0].length).setValues(data);
+    sheet.getRange(1, 1, 1, data[0].length).setBackground("#0b5394").setFontColor("white").setFontWeight("bold");
+    sheet.setFrozenRows(1);
+    sheet.autoResizeColumns(1, data[0].length);
+  }
+  
+  SpreadsheetApp.getActive().toast("Process completed successfully!", "Success", 3);
+}

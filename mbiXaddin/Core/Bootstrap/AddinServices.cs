@@ -97,48 +97,34 @@ namespace mbiXaddin.Core.Bootstrap
         /// </summary>
         private static void PerformOrchestration(Excel.Application excelApp)
         {
-            // 1. استخراج الخدمات الأساسية أولاً
             var logger = SafeGet<ILoggerService>();
-            var telemetry = SafeGet<ITelemetryService>();
-            var storage = SafeGet<IStorageService>();
-            var network = SafeGet<INetworkMonitor>();
-            var cleanup = SafeGet<IComCleanupService>();
 
             try
             {
-                // 2. البنية التحتية (الملفات أولاً لضمان عمل اللوج المحلي)
+                // تهيئة نظام الملفات والمجلدات
+                var storage = SafeGet<IStorageService>();
                 storage?.Initialize();
 
-                // 3. الربط العبقري (Wire-up): جعل التليميتري يستمع للوج
-                // هذه الخطوة "سحرية" لأنها تجعل كل خطأ في المستقبل يرسل نفسه سحابياً تلقائياً
-                if (logger != null && telemetry != null)
-                {
-                    logger.OnSignificantLog += (sender, args) =>
-                    {
-                        // إرسال الأعطال (Warning, Error, Fatal) فور حدوثها في أي مكان بالكود
-                        telemetry.TrackException(args.Exception, args.Source, args.Level);
-                    };
-                    logger.LogDebug("Telemetry wired to Logger successfully.", SourceName);
-                }
-
-                // 4. حماية عملية إكسل (COM Cleanup)
+                // تسجيل كائن إكسل الرئيسي في نظام التنظيف لضمان إغلاق العملية عند الخروج
+                var cleanup = SafeGet<IComCleanupService>();
                 cleanup?.Track(excelApp);
 
-                // 5. مراقبة الشبكة
+                // بدء مراقبة حالة الاتصال بالشبكة
+                var network = SafeGet<INetworkMonitor>();
                 network?.Start();
 
-                // 6. إرسال حدث "بداية التشغيل" (Marketing Channel)
-                // لاحظ: هذا الحدث "خفيف" الآن ولا يحصد إيميلات، فقط يخبرنا أن الإضافة فُتحت
+                var telemetry = SafeGet<ITelemetryService>();
                 if (telemetry != null)
                 {
-                    telemetry.TrackEvent("Addin_Startup", "System", "Services Orchestrated");
+                    logger?.LogInfo("Testing Telemetry Connection...", SourceName);
+                    // إرسال حدث تجريبي عند فتح الإكسل
+                    telemetry.TrackEvent("Addin_Startup", "System", "Initialization Successful");
                 }
 
                 logger?.LogInfo("Core orchestration completed successfully.", SourceName);
             }
             catch (Exception ex)
             {
-                // إذا فشل شيء، اللوج سيكتب محلياً وسيحاول إطلاق الحدث لإرساله للسحاب
                 logger?.LogCritical("Service orchestration failed!", ex, SourceName);
             }
         }

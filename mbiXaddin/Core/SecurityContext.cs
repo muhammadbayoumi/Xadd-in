@@ -62,15 +62,15 @@ namespace mbiXaddin.Core.Security
             {
                 Tier = Enum.IsDefined(typeof(LicenseTier), tier) ? tier : LicenseTier.Free;
                 Weight = (int)Tier;
-                Region = string.IsNullOrWhiteSpace(region) ? "GLOBAL" : region.Trim().ToUpperInvariant();
+                Region = string.IsNullOrWhiteSpace(region) ? "Global" : region.Trim().ToUpperInvariant();
 
                 IsActive = isActive;
-                IsGlobal = Region == "GLOBAL";
+                IsGlobal = Region == "Global";
                 IsAdmin = Tier == LicenseTier.Admin;
             }
         }
 
-        private static volatile ContextSnapshot _state = new ContextSnapshot(LicenseTier.Free, "GLOBAL", false);
+        private static volatile ContextSnapshot _state = new ContextSnapshot(LicenseTier.Free, "Global", false);
         private static ILoggerService _logger;
 
         public static void Initialize(ILoggerService logger) => _logger = logger;
@@ -81,7 +81,7 @@ namespace mbiXaddin.Core.Security
         {
             if (profile == null || !profile.IsActiveNow)
             {
-                _state = new ContextSnapshot(LicenseTier.Free, "GLOBAL", false);
+                _state = new ContextSnapshot(LicenseTier.Free, "Global", false);
                 _logger?.LogWarning("Security context reset to SAFE DEFAULT (Unauthorized).", SourceName);
                 return;
             }
@@ -123,7 +123,7 @@ namespace mbiXaddin.Core.Security
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static bool IsRegionMatchInternal(ContextSnapshot state, string sourceRegion)
         {
-            if (string.IsNullOrWhiteSpace(sourceRegion) || sourceRegion.ToUpperInvariant() == "GLOBAL")
+            if (string.IsNullOrWhiteSpace(sourceRegion) || sourceRegion.ToUpperInvariant() == "Global")
                 return true;
 
             if (state.IsAdmin || state.IsGlobal) return true;

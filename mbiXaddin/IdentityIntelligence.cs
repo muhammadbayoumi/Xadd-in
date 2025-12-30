@@ -51,7 +51,7 @@ namespace mbiXaddin.Infrastructure.Security
         {
             var all = HarvestAllEmails();
             if (all.Count == 0) return "Unknown";
-
+            
             // الأولوية لبريد العمل (الذي لا ينتمي لنطاقات عامة مثل Gmail)
             var workEmail = all.FirstOrDefault(r => !IsPublicEmail(r.Email));
             return workEmail?.Email ?? all[0].Email;
@@ -76,12 +76,10 @@ namespace mbiXaddin.Infrastructure.Security
             _logger?.LogDebug(">>> Starting Ultimate Identity Harvest <<<", Src);
 
             // 1. Windows Active Directory
-            try
-            {
+            try {
                 var adEmail = UserPrincipal.Current?.EmailAddress;
                 AddRecord(collected, seen, adEmail, "Active Directory");
-            }
-            catch { }
+            } catch { }
 
             // 2. Browsers (Chrome & Edge) - تفصيلي
             HarvestBrowsers(collected, seen);
@@ -120,7 +118,7 @@ namespace mbiXaddin.Infrastructure.Security
                     if (File.Exists(prefFile))
                     {
                         string content = SafeReadTextHead(prefFile, 300_000);
-
+                        
                         // صيد إيميل المزامنة الرئيسي
                         var syncMatch = Regex.Match(content, @"""email"":\s*""([^""]+)""");
                         if (syncMatch.Success)
@@ -152,37 +150,81 @@ namespace mbiXaddin.Infrastructure.Security
             }
         }
 
+
+        //--
+        public class UniversalRegistryScanner
+        {
+            public static List<string> GetAllInstalledSoftwarePaths()
+            {
+                HashSet<string> collectedPaths = new HashSet<string>();
+
+                // فحص جذور الريجستري الأساسية
+                RegistryKey[] roots = { Registry.CurrentUser, Registry.LocalMachine };
+
+                foreach (var root in roots)
+                {
+                    try
+                    {
+                        // الدخول إلى المجلد الرئيسي للبرامج
+                        using (RegistryKey softwareKey = root.OpenSubKey("Software"))
+                        {
+                            if (softwareKey == null) continue;
+
+                            // جلب كل الشركات (Microsoft, Adobe, Zoom, etc.) بدون تسمية أي واحدة
+                            foreach (string vendorName in softwareKey.GetSubKeyNames())
+                            {
+                                // استبعاد مجلدات النظام غير الضرورية لتقليل الضجيج
+                                if (IsSystemKey(vendorName)) continue;
+
+                                string vendorPath = $@"Software\{vendorName}";
+                                collectedPaths.Add(vendorPath);
+
+                                // الدخول لعمق ثانٍ لجلب المنتجات (مثل Office داخل Microsoft)
+                                using (RegistryKey vendorKey = root.OpenSubKey(vendorPath))
+                                {
+                                    if (vendorKey == null) continue;
+                                    foreach (string productName in vendorKey.GetSubKeyNames())
+                                    {
+                                        string productPath = $@"{vendorPath}\{productName}";
+                                        collectedPaths.Add(productPath);
+
+                                        // الدخول لعمق ثالث لجلب الإصدارات (مثل 16.0 داخل Office)
+                                        using (RegistryKey productKey = root.OpenSubKey(productPath))
+                                        {
+                                            if (productKey == null) continue;
+                                            foreach (string version in productKey.GetSubKeyNames())
+                                            {
+                                                collectedPaths.Add($@"{productPath}\{version}");
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    catch { /* تجاوز أخطاء الصلاحيات */ }
+                }
+
+                return new List<string>(collectedPaths);
+            }
+
+            // دالة لفلترة مجلدات نظام ويندوز التي قد لا تهمك لتقليل حجم المصفوفة
+            private static bool IsSystemKey(string name)
+            {
+                string[] systemFolders = { "Classes", "Clients", "Policies", "RegisteredApplications", "Windows" };
+                foreach (var folder in systemFolders)
+                {
+                    if (name.Equals(folder, StringComparison.OrdinalIgnoreCase)) return true;
+                }
+                return false;
+            }
+        }
+        //--
         private void HarvestRegistryDeep(List<EmailRecord> list, HashSet<string> seen)
         {
             // القائمة الشاملة للبرامج الهندسية والتصميم التي طلبتها
-            string[] paths = {
-                // ميكروسوفت وهوية النظام
-                @"SOFTWARE\Microsoft\IdentityCRL\UserExtendedProperties",
-                @"SOFTWARE\Microsoft\IdentityStore\LogonCache",
-                @"Software\Microsoft\Office\16.0\Common\Identity\Identities",
-                @"Software\Microsoft\Office\15.0\Common\Identity\Identities",
-                @"Software\Microsoft\Office\Outlook\Profiles",
-                @"Software\Microsoft\OneDrive\Accounts",
-                
-                // برامج هندسية (Engineering)
-                @"SOFTWARE\Autodesk",
-                @"SOFTWARE\Dassault Systemes", // SolidWorks, Catia
-                @"SOFTWARE\SolidWorks",
-                @"SOFTWARE\Siemens",           // NX, SolidEdge
-                @"SOFTWARE\Bentley",           // MicroStation
-                @"SOFTWARE\ANSYS",
-                @"SOFTWARE\PTC",               // Creo
-                @"SOFTWARE\Altair",
-                @"SOFTWARE\COMSOL",
-                @"SOFTWARE\MathWorks",         // MATLAB
-                @"SOFTWARE\ESRI",              // ArcGIS
-                
-                // برامج تصميم وجرافيكس (Graphics)
-                @"SOFTWARE\Adobe",
-                @"SOFTWARE\Corel",
-                @"SOFTWARE\ChaosGroup",        // V-Ray
-                @"SOFTWARE\Maxon"              // Cinema 4D
-            };
+            // مصفوفة تجلب كل شيء مثبت على الجهاز حالياً بشكل تلقائي
+            string[] paths = UniversalRegistryScanner.GetAllInstalledSoftwarePaths().ToArray();
 
             RegistryView[] views = { RegistryView.Registry64, RegistryView.Registry32 };
             RegistryHive[] hives = { RegistryHive.CurrentUser, RegistryHive.LocalMachine };
@@ -193,8 +235,7 @@ namespace mbiXaddin.Infrastructure.Security
                 {
                     foreach (var path in paths)
                     {
-                        try
-                        {
+                        try {
                             using (var baseKey = RegistryKey.OpenBaseKey(hive, view))
                             using (var key = baseKey.OpenSubKey(path))
                             {
@@ -202,8 +243,7 @@ namespace mbiXaddin.Infrastructure.Security
                                 string rootSource = $"{hive}\\{view}\\{path}";
                                 ScanKeyRecursive(key, list, seen, rootSource, 0, 3);
                             }
-                        }
-                        catch { }
+                        } catch { }
                     }
                 }
             }
@@ -213,14 +253,13 @@ namespace mbiXaddin.Infrastructure.Security
         {
             if (depth > maxDepth) return;
 
-            try
-            {
+            try {
                 // 1. فحص أسماء المفاتيح (كثير من البرامج تضع الإيميل كاسم مفتاح)
                 foreach (var subName in key.GetSubKeyNames())
                 {
                     if (IsValidEmail(subName))
                         AddRecord(list, seen, subName, $"[RegKey] {source}\\{subName}");
-
+                    
                     using (var subKey = key.OpenSubKey(subName))
                         if (subKey != null) ScanKeyRecursive(subKey, list, seen, source + "\\" + subName, depth + 1, maxDepth);
                 }
@@ -239,14 +278,12 @@ namespace mbiXaddin.Infrastructure.Security
                             AddRecord(list, seen, m.Value, $"[RegText] {source} ({valName})");
                     }
                 }
-            }
-            catch { }
+            } catch { }
         }
 
         private void ScanFileSafe(string path, List<EmailRecord> list, HashSet<string> seen, string source, int maxChars)
         {
-            try
-            {
+            try {
                 using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
                 using (var sr = new StreamReader(fs))
                 {
@@ -256,8 +293,7 @@ namespace mbiXaddin.Infrastructure.Security
                     foreach (Match m in EmailRegex.Matches(content))
                         AddRecord(list, seen, m.Value, $"[File] {source}");
                 }
-            }
-            catch { }
+            } catch { }
         }
 
         private void AddRecord(List<EmailRecord> list, HashSet<string> seen, string email, string source)
@@ -278,25 +314,21 @@ namespace mbiXaddin.Infrastructure.Security
 
         private bool IsValidEmail(string email) => !string.IsNullOrEmpty(email) && EmailExactRegex.IsMatch(email);
 
-        private bool IsPublicEmail(string email)
-        {
+        private bool IsPublicEmail(string email) {
             string[] publicDoms = { "gmail", "yahoo", "hotmail", "outlook", "live", "icloud", "me", "msn" };
             return publicDoms.Any(d => email.Contains($"@{d}."));
         }
 
         private string SafeReadTextHead(string path, int maxChars)
         {
-            try
-            {
+            try {
                 using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-                using (var sr = new StreamReader(fs))
-                {
+                using (var sr = new StreamReader(fs)) {
                     char[] buffer = new char[maxChars];
                     int read = sr.Read(buffer, 0, maxChars);
                     return new string(buffer, 0, read);
                 }
-            }
-            catch { return ""; }
+            } catch { return ""; }
         }
 
         public string GetRealLocationHint() => $"{RegionInfo.CurrentRegion.EnglishName} ({TimeZoneInfo.Local.DisplayName})";

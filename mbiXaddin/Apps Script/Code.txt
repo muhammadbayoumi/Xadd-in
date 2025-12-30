@@ -1,0 +1,280 @@
+﻿/* ====================================================================================
+ * MBI SECURE SERVER - ENTERPRISE EDITION (FULL LOGGING & SECURE SIGNING)
+ * ------------------------------------------------------------------------------------
+ * الميزات المضافة:
+ * 1) التوقيع الرقمي (Response Signing): يمنع التلاعب بالاستجابة في الطريق للعميل.
+ * 2) التسجيل الشامل: يتم تسجيل كل طلب يصل للسيرفر لمراقبة الانتشار.
+ * 3) الحماية بـ Token: التأكد من أن الطلب قادم من أداتك فقط.
+ * ==================================================================================== */
+
+// --- الإعدادات الأساسية ---
+const CONFIG = {
+  SHEET_LICENSES: "Licenses",
+  SHEET_LOGS: "Logs",
+
+  // يجب أن يتطابق هذا الرمز مع الرمز الموجود في كود الـ C#
+  API_SECRET: "MBI_SECURE_TOKEN_2025",
+
+  // إعدادات الكاش لتسريع الأداء (5 دقائق)
+  LICENSE_INDEX_CACHE_KEY: "LICENSE_INDEX_V1",
+  LICENSE_INDEX_TTL_SECONDS: 10 
+};
+
+// أعمدة ورقة التراخيص (0 = A, 1 = B...)
+const COLS = {
+  USER: 0,   
+  HWID: 1,   
+  EXPIRY: 2, 
+  PLAN: 3,   
+  REGION: 4  
+};
+
+// ====================================================================================
+// 1) المعالج الرئيسي (Main Orchestrator)
+// ====================================================================================
+// ====================================================================================
+// 1) المعالج الرئيسي (Main Orchestrator) - Updated
+// ====================================================================================
+/* ====================================================================================
+ * MAIN SERVER CONTROLLER (Router)
+ * ------------------------------------------------------------------------------------
+ * هذا الكود يوجه الطلبات القادمة:
+ * 1. إذا كان Action = telemetry -> يرسلها لمدير التليميتري.
+ * 2. إذا لم يوجد Action -> يعتبره فحص رخصة (License Check) ويسجله في Log القديم.
+ * ==================================================================================== */
+function doPost(e) {
+  const lock = LockService.getScriptLock();
+  let locked = false;
+
+  try {
+    // محاولة القفل لمنع تضارب البيانات في الإكسل عند الكتابة المتزامنة
+    locked = lock.tryLock(10000); 
+    if (!locked) return ResponseFactory.error("Server busy", 429);
+
+    if (!e || !e.postData || !e.postData.contents) {
+      return ResponseFactory.error("Empty Request", 400);
+    }
+
+    let request = JSON.parse(e.postData.contents);
+
+    // ========================================================================
+    // A. منطقة التوجيه المطورة (Telemetry Routing)
+    // ========================================================================
+
+    // 1. مسار الهوية الشامل (يُرسل مرة واحدة عند الإقلاع وبدون توكن)
+    if (request.action === "telemetry_identity") {
+      return TelemetryManager.handleIdentity(request);
+    }
+
+    // 2. مسار بيانات التسويق والنشاط
+    if (request.action === "telemetry_marketing") {
+      return TelemetryManager.handleMarketing(request);
+    }
+    
+    // 3. مسار تقارير الأخطاء والتحذيرات (الواردة من حدث اللوج)
+    if (request.action === "telemetry_error") {
+      return TelemetryManager.handleError(request);
+    }
+
+    // ========================================================================
+    // B. المسار الافتراضي: فحص الرخصة والسجلات (License Check & Logs)
+    // ========================================================================
+    
+    // فحص التوكن (إلزامي لمسار الرخص فقط لضمان الأمان)
+    if (!request.token || String(request.token) !== CONFIG.API_SECRET) {
+      return ResponseFactory.error("Unauthorized Access", 403);
+    }
+
+    const hwid = request.hwid || request.HardwareID;
+    const hwidClean = normalizeHwid(hwid);
+
+    // تجهيز بيانات السجل (Log Data)
+    const logReq = {
+      username: request.user || request.WindowsUser || "Guest",
+      machine: request.machine || request.PCName || "Unknown",
+      mac: request.mac || "N/A",
+      hwid: hwidClean || "N/A",
+      addin_version: request.version || "1.0.0"
+    };
+
+    // التحقق من حالة الرخصة عبر محرك التحقق
+    const authResult = AuthEngine.verify(hwidClean);
+
+    // تحديث نتيجة الفحص في سجل الدخول
+    logReq.check_result = (authResult.status === "active") ? "SUCCESS" : "FAIL (" + authResult.status + ")";
+
+    // الحفظ في شيت Logs التاريخي
+    LogEngine.record(logReq, authResult);
+
+    // إرجاع النتيجة النهائية للإضافة (Active/Expired/Trial/etc)
+    return ResponseFactory.success(authResult);
+
+  } catch (error) {
+    console.error("Critical Error in doPost: " + error.message);
+    return ResponseFactory.error("Internal Server Error: " + error.message, 500);
+  } finally {
+    // فك القفل دائماً لضمان عدم تعليق السيرفر للطلبات القادمة
+    if (locked) lock.releaseLock();
+  }
+}
+
+// ====================================================================================
+// 2) محرك التحقق (Auth Engine)
+// ====================================================================================
+const AuthEngine = {
+  verify: function(hwidClean) {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    
+    // حساب تاريخ غداً (للرخصة مدى الحياة)
+    const tomorrow = new Date();
+    tomorrow.setDate(today.getDate() + 1);
+    tomorrow.setHours(0, 0, 0, 0);
+    
+    const tomorrowStr = Utilities.formatDate(tomorrow, "GMT", "yyyy-MM-dd");
+
+    const result = {
+      status: "not_found",
+      plan: "Free",
+      expiry: null, // الضيف (Guest) سيرسل له null لكي يحولها C# لتاريخ "اليوم"
+      region: "Global",
+      user: "Guest User",
+      hwid: hwidClean
+    };
+
+    if (!hwidClean || hwidClean === "UNKNOWN") return result;
+
+    const index = LicenseIndex.getIndex();
+    const rec = index[hwidClean];
+
+    if (!rec) return result;
+
+    const expiryDate = safeParseDate(rec.expiry);
+
+    result.plan = rec.plan || "Free";
+    result.region = rec.region || "Global";
+    result.user = rec.user || "User";
+
+    if (!expiryDate) { 
+      // --- رخصة مدى الحياة: نجعلها تنتهي غداً دائماً ---
+      result.expiry = tomorrowStr; 
+      result.status = "active";
+    } else {
+      // رخصة محددة بمدة
+      result.expiry = Utilities.formatDate(expiryDate, "GMT", "yyyy-MM-dd");
+      result.status = (today <= expiryDate) ? "active" : "expired";
+    }
+
+    return result;
+  }
+};
+
+// ====================================================================================
+// 3) محرك السجلات (Log Engine) - يسجل كل الحالات لضمان تتبع الانتشار
+// ====================================================================================
+const LogEngine = {
+  record: function(req, auth) {
+    try {
+      const ss = SpreadsheetApp.getActiveSpreadsheet();
+      let sheet = ss.getSheetByName(CONFIG.SHEET_LOGS);
+      if (!sheet) {
+        sheet = ss.insertSheet(CONFIG.SHEET_LOGS);
+        // تحديث الهيدر ليشمل الـ MAC
+        sheet.appendRow(["Timestamp", "User", "Machine", "MAC Address", "HWID", "Plan", "Status", "Region", "Version", "Result"]);
+      }
+
+      const row = [
+        new Date(),
+        req.username,
+        req.machine,
+        req.mac,        // إضافة الماك أدرس في العمود الرابع
+        req.hwid,
+        auth.plan,
+        auth.status,
+        auth.region,
+        req.addin_version,
+        req.check_result
+      ];
+
+      sheet.appendRow(row);
+    } catch (e) {
+      console.error("Logging failed: " + e.message);
+    }
+  }
+};
+// ====================================================================================
+// 4) محرك الكاش (License Index)
+// ====================================================================================
+const LicenseIndex = {
+  getIndex: function() {
+    const cache = CacheService.getScriptCache();
+    const cached = cache.get(CONFIG.LICENSE_INDEX_CACHE_KEY);
+    if (cached) return JSON.parse(cached);
+
+    const built = this.buildIndex();
+    cache.put(CONFIG.LICENSE_INDEX_CACHE_KEY, JSON.stringify(built), CONFIG.LICENSE_INDEX_TTL_SECONDS);
+    return built;
+  },
+
+  buildIndex: function() {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const sheet = ss.getSheetByName(CONFIG.SHEET_LICENSES);
+    if (!sheet) return {};
+
+    const values = sheet.getDataRange().getValues();
+    const map = {};
+    for (let i = 1; i < values.length; i++) {
+      const row = values[i];
+      const hwid = normalizeHwid(row[COLS.HWID]);
+      if (!hwid) continue;
+      map[hwid] = {
+        user: row[COLS.USER],
+        expiry: row[COLS.EXPIRY],
+        plan: row[COLS.PLAN],
+        region: row[COLS.REGION]
+      };
+    }
+    return map;
+  }
+};
+
+// ====================================================================================
+// 5) مصنع الاستجابة (Response Factory) مع التوقيع الرقمي
+// ====================================================================================
+const ResponseFactory = {
+  success: function(data) {
+    // إنشاء توقيع رقمي فريد للاستجابة باستخدام الـ SecretKey
+    // هذا يمنع أي شخص من محاولة تعديل JSON الاستجابة يدوياً
+    const rawToSign = data.hwid + data.status + data.plan + CONFIG.API_SECRET;
+    const signature = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, rawToSign)
+                      .map(b => ('0' + (b & 0xFF).toString(16)).slice(-2)).join('');
+    
+    data.signature = signature;
+
+    return ContentService.createTextOutput(JSON.stringify(data))
+      .setMimeType(ContentService.MimeType.JSON);
+  },
+
+  error: function(msg, code) {
+    return ContentService.createTextOutput(JSON.stringify({
+      status: "error",
+      message: msg,
+      code: code
+    })).setMimeType(ContentService.MimeType.JSON);
+  }
+};
+
+// --- مساعدات (Helpers) ---
+function normalizeHwid(hwid) {
+  return String(hwid || "").trim().toUpperCase();
+}
+
+function safeParseDate(v) {
+  if (!v || v === "" || v === "Lifetime") return null;
+  const d = new Date(v);
+  return isNaN(d.getTime()) ? null : d;
+}
+
+function doGet() {
+  return ContentService.createTextOutput("MBI Secure Gateway Operational - Full Logging Active");
+}
