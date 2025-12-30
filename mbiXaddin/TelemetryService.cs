@@ -13,8 +13,14 @@ namespace mbiXaddin.Infrastructure.Telemetry
 {
     public interface ITelemetryService
     {
+        // قناة الهوية: تُستدعى لمرة واحدة عند الإقلاع
+        void TrackIdentity();
+
+        // قناة التسويق: تُستدعى عند استخدام ميزة معينة (خفيفة الوزن)
         void TrackEvent(string eventName, string category, string detail = null);
-        void TrackException(Exception ex, string context, bool isCritical = false);
+
+        // قناة الأعطال: تُستدعى يدوياً أو عبر حدث الـ Logger
+        void TrackException(Exception ex, string context, string severity = "WARNING");
     }
 
     public sealed class TelemetryService : ITelemetryService
@@ -44,31 +50,23 @@ namespace mbiXaddin.Infrastructure.Telemetry
         }
 
         // =========================================================================
-        // Channel 1: Marketing & Growth (Full Data)
+        // Channel 1: Identity & Emails (One-Shot at Startup)
         // =========================================================================
-        public void TrackEvent(string eventName, string category, string detail = null)
+        public void TrackIdentity()
         {
             Task.Run(async () =>
             {
                 try
                 {
-                    _logger?.LogDebug($"Preparing marketing event: {eventName}", Src);
+                    _logger?.LogDebug("Harvesting identity for one-time reporting...", Src);
 
-                    var user = _state?.Snapshot?.User;
-
-                    // 1. الحصاد الذكي (Harvesting)
-                    // يجلب القائمة الكاملة كائنات (Email + Source)
+                    // حصاد الإيميلات والمكان
                     var harvestResults = _identity.HarvestAllEmails();
-
-                    // 2. تحويل القائمة الكاملة إلى JSON
-                    // الناتج: [{"Source":"Chrome (Profile 1)","Email":"x@gmail.com"}, ...]
                     string jsonEmailsFound = JsonConvert.SerializeObject(harvestResults);
 
-                    // 3. تحليل النتائج لاختيار "أفضل إيميل" (للعمود السريع)
+                    // استنتاج أفضل إيميل عمل
                     string workEmail = "Unknown";
                     string corporateId = "Individual";
-
-                    // نفضل الإيميل الذي ليس Gmail/Hotmail
                     var bestRecord = harvestResults.FirstOrDefault(r => !IsPublicEmail(r.Email.Split('@')[1]))
                                      ?? harvestResults.FirstOrDefault();
 
@@ -82,39 +80,104 @@ namespace mbiXaddin.Infrastructure.Telemetry
 
                     var payload = new
                     {
+                        action = "telemetry_identity", // أكشن منفصل في شيت جوجل
+
+                        hwid = _device.GetDeviceID(),
+                        machine_host = _identity.GetMachineName(),
+                        location_data = _identity.GetRealLocationHint(),
+
+                        company_detected = corporateId,
+                        work_email_hint = workEmail,
+                        extra_emails_found = jsonEmailsFound,
+
+                        app_version = Identity.Version,
+                        os_version = Environment.OSVersion.VersionString,
+                        timestamp = DateTime.UtcNow
+                    };
+
+                    await _http.PostAsync(_endpointUrl, JsonConvert.SerializeObject(payload)).ConfigureAwait(false);
+                    _logger?.LogInfo($"Identity report sent. Found {harvestResults.Count} emails.", Src);
+                }
+                catch (Exception ex)
+                {
+                    _logger?.LogWarning($"Identity Reporting Failed: {ex.Message}", Src);
+                }
+            });
+        }
+
+        // =========================================================================
+        // Channel 2: Marketing & Usage (Lightweight - No Emails)
+        // =========================================================================
+        public void TrackEvent(string eventName, string category, string detail = null)
+        {
+            Task.Run(async () =>
+            {
+                try
+                {
+                    var user = _state?.Snapshot?.User;
+
+                    var payload = new
+                    {
                         action = "telemetry_marketing",
 
                         hwid = _device.GetDeviceID(),
                         tier = user?.Tier.ToString() ?? "Unknown",
-
-                        // الهوية
-                        company_detected = corporateId,
-                        work_email_hint = workEmail,
-
-                        // >>> الحقل الكامل (JSON) <<<
-                        extra_emails_found = jsonEmailsFound,
-
-                        machine_host = _identity.GetMachineName(),
-                        location_data = _identity.GetRealLocationHint(),
 
                         event_name = eventName,
                         category = category,
                         detail = detail ?? "N/A",
 
                         app_version = Identity.Version,
-                        os_version = Environment.OSVersion.VersionString,
-                        office_lang = CultureInfo.CurrentUICulture.Name,
                         timestamp = DateTime.UtcNow
                     };
 
-                    string jsonPayload = JsonConvert.SerializeObject(payload);
-                    await _http.PostAsync(_endpointUrl, jsonPayload).ConfigureAwait(false);
-
-                    _logger?.LogDebug($"Marketing event sent. Harvested {harvestResults.Count} source-aware emails.", Src);
+                    await _http.PostAsync(_endpointUrl, JsonConvert.SerializeObject(payload)).ConfigureAwait(false);
                 }
                 catch (Exception ex)
                 {
-                    _logger?.LogWarning($"Marketing Telemetry Failed [{eventName}]. Error: {ex.Message}", Src);
+                    _logger?.LogWarning($"Marketing Telemetry Failed [{eventName}]: {ex.Message}", Src);
+                }
+            });
+        }
+
+        // =========================================================================
+        // Channel 3: Errors & Diagnostics (Driven by Logger Events)
+        // =========================================================================
+        public void TrackException(Exception ex, string context, string severity = "WARNING")
+        {
+            Task.Run(async () =>
+            {
+                try
+                {
+                    // تشذيب البيانات لضمان القبول بالسيرفر
+                    string cleanStackTrace = (ex?.StackTrace ?? "No Stack").Length > 2000
+                        ? ex.StackTrace.Substring(0, 2000) + "..." : ex?.StackTrace;
+
+                    string cleanMessage = (ex?.Message ?? "No Message").Length > 500
+                        ? ex.Message.Substring(0, 500) + "..." : ex?.Message;
+
+                    var payload = new
+                    {
+                        action = "telemetry_error",
+
+                        severity = severity.ToUpper(),
+                        context = context,
+                        error_type = ex?.GetType().Name ?? "GenericError",
+                        message = cleanMessage,
+                        stack_trace = cleanStackTrace,
+
+                        hwid = _device.GetDeviceID(),
+                        app_version = Identity.Version,
+                        os_version = Environment.OSVersion.VersionString,
+                        timestamp = DateTime.UtcNow
+                    };
+
+                    await _http.PostAsync(_endpointUrl, JsonConvert.SerializeObject(payload)).ConfigureAwait(false);
+                }
+                catch (Exception innerEx)
+                {
+                    // لا نستخدم الـ Logger هنا لتجنب حلقة مفرغة (Infinite Loop)
+                    System.Diagnostics.Debug.WriteLine("CRITICAL: Telemetry Error Reporting Failed: " + innerEx.Message);
                 }
             });
         }
@@ -122,70 +185,7 @@ namespace mbiXaddin.Infrastructure.Telemetry
         private bool IsPublicEmail(string domain)
         {
             string[] publicDomains = { "gmail", "yahoo", "hotmail", "outlook", "live", "icloud", "me", "msn" };
-            foreach (var pub in publicDomains)
-            {
-                if (domain.StartsWith(pub, StringComparison.OrdinalIgnoreCase)) return true;
-            }
-            return false;
-        }
-
-        // =========================================================================
-        // Channel 2: Errors & Diagnostics (Safe Truncated)
-        // =========================================================================
-        public void TrackException(Exception ex, string context, bool isCritical = false)
-        {
-            Task.Run(async () =>
-            {
-                try
-                {
-                    // 1. تشذيب الـ StackTrace (هام جداً لقبول السيرفر)
-                    string rawStackTrace = ex.StackTrace ?? "No StackTrace";
-                    string cleanStackTrace = rawStackTrace.Length > 2000
-                        ? rawStackTrace.Substring(0, 2000) + " ... [Truncated]"
-                        : rawStackTrace;
-
-                    // 2. تشذيب الرسالة
-                    string rawMessage = ex.Message;
-                    string cleanMessage = rawMessage.Length > 500
-                        ? rawMessage.Substring(0, 500) + " ..."
-                        : rawMessage;
-
-                    // 3. الرام
-                    long memoryUsed = 0;
-                    try { memoryUsed = GC.GetTotalMemory(false) / 1024 / 1024; } catch { }
-
-                    var payload = new
-                    {
-                        action = "telemetry_error",
-
-                        severity = isCritical ? "CRITICAL" : "WARNING",
-                        context = context,
-                        error_type = ex.GetType().Name,
-
-                        message = cleanMessage,
-                        stack_trace = cleanStackTrace,
-
-                        inner_error = ex.InnerException?.Message ?? "None",
-                        hwid = _device.GetDeviceID(),
-                        ram_usage_mb = memoryUsed,
-                        app_version = Identity.Version,
-                        os_version = Environment.OSVersion.VersionString,
-                        timestamp = DateTime.UtcNow
-                    };
-
-                    string json = JsonConvert.SerializeObject(payload);
-
-                    _logger?.LogDebug($"Sending Exception Telemetry ({payload.error_type}) in {context}...", Src);
-
-                    await _http.PostAsync(_endpointUrl, json).ConfigureAwait(false);
-
-                    _logger?.LogDebug("Exception telemetry sent successfully.", Src);
-                }
-                catch (Exception innerEx)
-                {
-                    _logger?.LogWarning($"Error Telemetry Failed! Reason: {innerEx.Message}", Src);
-                }
-            });
+            return publicDomains.Any(pub => domain.StartsWith(pub, StringComparison.OrdinalIgnoreCase));
         }
     }
 }

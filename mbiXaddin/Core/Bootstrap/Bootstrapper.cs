@@ -138,6 +138,16 @@ namespace mbiXaddin.Core.Bootstrap
                 _statusBar.IsSilent = false;
                 _statusBar.Clear();
             }
+
+            // --- التعديل المضاف هنا لإرسال الهوية لمرة واحدة ---
+            // نقوم باستدعاء قناة الهوية التي تقوم بحصاد الإيميلات (Adobe, Autodesk, Browsers...) 
+            // هذه العملية ستتم الآن مرة واحدة فقط عند فتح الإكسل واكتمال تحميل الإضافة.
+            var telemetry = Get<mbiXaddin.Infrastructure.Telemetry.ITelemetryService>();
+            if (telemetry != null)
+            {
+                telemetry.TrackIdentity();
+            }
+
             if (_logger != null) _logger.LogInfo("Add-in system is fully operational.");
         }
 

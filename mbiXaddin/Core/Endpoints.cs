@@ -10,7 +10,6 @@ namespace mbiXaddin.Core
         // 1. استخدام ثابت للفرع
         private const string GitBranch = "main";
 
-        // 2. استخدام علامة + بدلاً من $ للثوابت في C# 7.3
         private const string GithubRawBase =
             "https://raw.githubusercontent.com/muhammadbayoumi/mbi-addin/" + GitBranch;
 
@@ -18,7 +17,7 @@ namespace mbiXaddin.Core
             "https://docs.google.com/spreadsheets/d/e/2PACX-1vTg9_7sw453ZaaHA-56WxQKIXwmpOkryauPiz9dUK688dXhXIXskHzsadUoCy86kkikrFPdwybHYNf0/pub";
 
         private const string GoogleScriptExecUrl =
-            "https://script.google.com/macros/s/AKfycbwWETZ9wKXMQTDh5S9NIdRyKFontNUYBt6MyuzL1-QgbR89mKnv5MJmS4AHix0dMQQ/exec";
+            "https://script.google.com/macros/s/AKfycby1R3ck5Nv1e4iN5GpgaaT4JbnQAhEDu3n5Qrpudk3B5wFJ7pmIfHuAn4wwGhckgVg/exec";
 
         // Core
         public static readonly Uri VersionCheckUri = new Uri(GithubRawBase + "/version.json");

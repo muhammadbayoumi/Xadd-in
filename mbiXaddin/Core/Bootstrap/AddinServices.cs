@@ -97,34 +97,48 @@ namespace mbiXaddin.Core.Bootstrap
         /// </summary>
         private static void PerformOrchestration(Excel.Application excelApp)
         {
+            // 1. استخراج الخدمات الأساسية أولاً
             var logger = SafeGet<ILoggerService>();
+            var telemetry = SafeGet<ITelemetryService>();
+            var storage = SafeGet<IStorageService>();
+            var network = SafeGet<INetworkMonitor>();
+            var cleanup = SafeGet<IComCleanupService>();
 
             try
             {
-                // تهيئة نظام الملفات والمجلدات
-                var storage = SafeGet<IStorageService>();
+                // 2. البنية التحتية (الملفات أولاً لضمان عمل اللوج المحلي)
                 storage?.Initialize();
 
-                // تسجيل كائن إكسل الرئيسي في نظام التنظيف لضمان إغلاق العملية عند الخروج
-                var cleanup = SafeGet<IComCleanupService>();
+                // 3. الربط العبقري (Wire-up): جعل التليميتري يستمع للوج
+                // هذه الخطوة "سحرية" لأنها تجعل كل خطأ في المستقبل يرسل نفسه سحابياً تلقائياً
+                if (logger != null && telemetry != null)
+                {
+                    logger.OnSignificantLog += (sender, args) =>
+                    {
+                        // إرسال الأعطال (Warning, Error, Fatal) فور حدوثها في أي مكان بالكود
+                        telemetry.TrackException(args.Exception, args.Source, args.Level);
+                    };
+                    logger.LogDebug("Telemetry wired to Logger successfully.", SourceName);
+                }
+
+                // 4. حماية عملية إكسل (COM Cleanup)
                 cleanup?.Track(excelApp);
 
-                // بدء مراقبة حالة الاتصال بالشبكة
-                var network = SafeGet<INetworkMonitor>();
+                // 5. مراقبة الشبكة
                 network?.Start();
 
-                var telemetry = SafeGet<ITelemetryService>();
+                // 6. إرسال حدث "بداية التشغيل" (Marketing Channel)
+                // لاحظ: هذا الحدث "خفيف" الآن ولا يحصد إيميلات، فقط يخبرنا أن الإضافة فُتحت
                 if (telemetry != null)
                 {
-                    logger?.LogInfo("Testing Telemetry Connection...", SourceName);
-                    // إرسال حدث تجريبي عند فتح الإكسل
-                    telemetry.TrackEvent("Addin_Startup", "System", "Initialization Successful");
+                    telemetry.TrackEvent("Addin_Startup", "System", "Services Orchestrated");
                 }
 
                 logger?.LogInfo("Core orchestration completed successfully.", SourceName);
             }
             catch (Exception ex)
             {
+                // إذا فشل شيء، اللوج سيكتب محلياً وسيحاول إطلاق الحدث لإرساله للسحاب
                 logger?.LogCritical("Service orchestration failed!", ex, SourceName);
             }
         }

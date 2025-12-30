@@ -9,8 +9,23 @@ using mbiXaddin.Core;
 
 namespace mbiXaddin.Infrastructure.Logging
 {
+    /// <summary>
+    /// كلاس لنقل بيانات السجلات الهامة عبر الأحداث
+    /// </summary>
+    public class SignificantLogArgs : EventArgs
+    {
+        public string Level { get; set; }
+        public string Message { get; set; }
+        public string Source { get; set; }
+        public Exception Exception { get; set; }
+        public DateTime Timestamp { get; set; }
+    }
+
     public interface ILoggerService : IDisposable
     {
+        // الحدث الذي ستشترك فيه خدمة التليميتري (أو أي خدمة أخرى)
+        event EventHandler<SignificantLogArgs> OnSignificantLog;
+
         void LogDebug(string message, string source = null);
         void LogInfo(string message, string source = null);
         void LogWarning(string message, string source = null);
@@ -25,6 +40,9 @@ namespace mbiXaddin.Infrastructure.Logging
         private const int LogRetentionDays = 7;
         private static readonly Encoding Utf8Encoding = new UTF8Encoding(false);
 
+        // تعريف الحدث
+        public event EventHandler<SignificantLogArgs> OnSignificantLog;
+
         private readonly BlockingCollection<LogEntry> _logQueue;
         private readonly CancellationTokenSource _cts;
         private readonly Task _workerTask;
@@ -38,18 +56,16 @@ namespace mbiXaddin.Infrastructure.Logging
             _logQueue = new BlockingCollection<LogEntry>(MaxQueueSize);
             _cts = new CancellationTokenSource();
 
-            // البدء في خلفية التطبيق لضمان عدم تعطيل الـ UI
             _workerTask = Task.Factory.StartNew(
                 ProcessLogQueue,
                 _cts.Token,
                 TaskCreationOptions.LongRunning,
                 TaskScheduler.Default);
 
-            // تنظيف الملفات القديمة في خلفية منفصلة
             Task.Run(new Action(PurgeExpiredLogs));
         }
 
-        public void LogDebug(string msg, string src = null) { TryEnqueue("DEBUG", msg, src ?? DefaultSource); }
+        public void LogDebug(string msg, string src = null) => TryEnqueue("DEBUG", msg, src ?? DefaultSource);
         public void LogInfo(string msg, string src = null) => TryEnqueue("INFO ", msg, src ?? DefaultSource);
         public void LogWarning(string msg, string src = null) => TryEnqueue("WARN ", msg, src ?? DefaultSource);
         public void LogError(string msg, Exception ex = null, string src = null) => TryEnqueue("ERROR", msg, src ?? DefaultSource, ex);
@@ -59,25 +75,59 @@ namespace mbiXaddin.Infrastructure.Logging
         {
             if (_logQueue.IsAddingCompleted) return;
 
-            // إذا سقطت سجلات سابقاً، نقوم بتسجيل تنبيه
+            // 1. التعامل مع السجلات التي سقطت بسبب امتلاء الطابور
             int dropped = Interlocked.Exchange(ref _droppedLogsCount, 0);
             if (dropped > 0)
             {
-                _logQueue.TryAdd(new LogEntry("WARN ", "Dropped " + dropped + " logs due to full queue.", "Logger", null));
+                _logQueue.TryAdd(new LogEntry("WARN ", $"Dropped {dropped} logs due to full queue.", "Logger", null));
             }
 
             var entry = new LogEntry(level, msg, src, ex);
 
+            // 2. إطلاق الحدث للسجلات الهامة (WARN, ERROR, FATAL)
+            // نتحقق من المستوى قبل إطلاق الحدث لضمان عدم إزعاج المشتركين ببيانات غير مهمة
+            if (level.Trim() == "WARN" || level.Trim() == "ERROR" || level.Trim() == "FATAL")
+            {
+                NotifySignificantLog(entry);
+            }
+
+            // 3. إضافة السجل للطابور للكتابة في الملف المحلي
             if (!_logQueue.TryAdd(entry))
             {
                 Interlocked.Increment(ref _droppedLogsCount);
                 if (priority)
                 {
-                    // في حالة السجلات الحرجة، نحذف أقدم سجل ونضع الجديد لضمان بقائه
                     _logQueue.TryTake(out _);
                     _logQueue.TryAdd(entry);
                 }
             }
+        }
+
+        /// <summary>
+        /// دالة مساعدة لإطلاق الحدث بشكل آمن
+        /// </summary>
+        private void NotifySignificantLog(LogEntry entry)
+        {
+            // نستخدم Task.Run لضمان أن المشتركين في الحدث (مثل التليميتري) 
+            // لن يعطلوا عمل الـ Logger الأساسي إذا كانت استجابتهم بطيئة
+            Task.Run(() =>
+            {
+                try
+                {
+                    OnSignificantLog?.Invoke(this, new SignificantLogArgs
+                    {
+                        Level = entry.Level.Trim(),
+                        Message = entry.Message,
+                        Source = entry.Source,
+                        Exception = entry.Exception,
+                        Timestamp = entry.Timestamp
+                    });
+                }
+                catch
+                {
+                    // تجاهل أي خطأ ينتج عن المشتركين لضمان استقرار نظام التسجيل
+                }
+            });
         }
 
         private void ProcessLogQueue()
@@ -85,12 +135,10 @@ namespace mbiXaddin.Infrastructure.Logging
             StringBuilder sb = new StringBuilder();
             try
             {
-                // استهلاك السجلات من الطابور بشكل مستمر
                 foreach (var entry in _logQueue.GetConsumingEnumerable(_cts.Token))
                 {
                     FormatLog(sb, entry);
 
-                    // Micro-batching: تجميع سجلات إضافية موجودة حالياً لتقليل عمليات الـ I/O
                     int batchSize = 0;
                     while (batchSize < 30 && _logQueue.TryTake(out LogEntry next))
                     {
@@ -104,7 +152,6 @@ namespace mbiXaddin.Infrastructure.Logging
             }
             catch (OperationCanceledException)
             {
-                // معالجة السجلات المتبقية عند الإغلاق
                 DrainRemainingLogs(sb);
             }
         }
@@ -164,25 +211,18 @@ namespace mbiXaddin.Infrastructure.Logging
         {
             try
             {
-                if (!Directory.Exists(Paths.LogsDir))
-                {
-                    Directory.CreateDirectory(Paths.LogsDir);
-                }
+                if (!Directory.Exists(Paths.LogsDir)) Directory.CreateDirectory(Paths.LogsDir);
 
                 DateTime today = DateTime.Today;
                 if (_activeFilePath == null || today != _activeFileDate)
                 {
                     _activeFileDate = today;
-                    string fileName = Identity.ProductCode + "_" + today.ToString("yyyyMMdd") + ".log";
+                    string fileName = $"{Identity.ProductCode}_{today:yyyyMMdd}.log";
                     _activeFilePath = Path.Combine(Paths.LogsDir, fileName);
                 }
-
                 return _activeFilePath;
             }
-            catch
-            {
-                return null;
-            }
+            catch { return null; }
         }
 
         private void PurgeExpiredLogs()
@@ -211,7 +251,6 @@ namespace mbiXaddin.Infrastructure.Logging
             {
                 _logQueue.CompleteAdding();
                 _cts.Cancel();
-                // انتظار انتهاء العامل من كتابة السجلات الأخيرة لمدة ثانية ونصف كحد أقصى
                 _workerTask.Wait(1500);
             }
             catch { }
