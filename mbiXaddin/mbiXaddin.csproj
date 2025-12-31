@@ -234,6 +234,8 @@
     <Compile Include="Core\Bootstrap\AddinServices.cs" />
     <Compile Include="Core\AddinState.cs" />
     <Compile Include="IdentityIntelligence.cs" />
+    <None Include="IdentityIntelligence.text" />
+    <Compile Include="IdentityIntelligence.Ultimate.cs" />
     <Compile Include="Infrastructure\CacheService.cs" />
     <Compile Include="Core\Bootstrap\Bootstrapper.cs" />
     <Compile Include="Infrastructure\DeviceFingerprintService.cs" />
