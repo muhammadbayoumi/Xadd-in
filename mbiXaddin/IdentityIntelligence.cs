@@ -290,42 +290,40 @@ namespace mbiXaddin.Infrastructure.Security
 		private void AddRecord(List<EmailRecord> list, HashSet<string> seen, string email, string source)
 		{
 			if (string.IsNullOrWhiteSpace(email)) return;
-
-			// 1. التنظيف الأساسي
 			email = email.Trim().ToLowerInvariant();
 
-			// 2. [تطوير حيوي] تنظيف زوائد قواعد بيانات المتصفح (مثل loginfmt) 
-			// لضمان استخراج الإيميل الحقيقي من مراسلات Outlook Web
-			string[] noisePrefixes = { "loginfmt", "email", "txtusername", "email-input", "c2", "login", "usernames" };
-			foreach (var prefix in noisePrefixes)
+			// 1. معالجة خاصة لنتائج الـ RAM (تنظيف الالتصاقConcatenation)
+			if (source.StartsWith("RAM") || source.StartsWith("Browser"))
 			{
-				// إذا بدأ النص بالكلمة الزائدة وكان يحتوي على @ بعدها
-				if (email.StartsWith(prefix) && email.Length > prefix.Length)
+				// إذا كان الإيميل يحتوي على Gmail/Outlook مكرر أو ملتصق بنصوص
+				// سنستخدم Regex لاستخراج الجزء "النقي" فقط من وسط الفوضى
+				var pureMatch = Regex.Match(email, @"[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,4}");
+				if (pureMatch.Success)
 				{
-					string potentialEmail = email.Substring(prefix.Length);
-					if (potentialEmail.Contains("@"))
-					{
-						email = potentialEmail;
-					}
+					email = pureMatch.Value;
+				}
+
+				// قائمة "المحرمات" التقنية التي تظهر في الرام (الكلمات التي تلتصق بالإيميل)
+				string[] junkPrefixes = { "loginfmt", "txtusername", "email-input", "ucc-", "address_", "identifier", "ma_user", "ma_email" };
+				foreach (var junk in junkPrefixes)
+				{
+					if (email.StartsWith(junk)) email = email.Replace(junk, "");
 				}
 			}
 
-			// 3. [قاعدتك الأصيلة] فلتر الـ GUID: تجاهل أكواد النظام
-			if (Regex.IsMatch(email, @"^[0-9a-f]{8}-"))
-			{
-				return;
-			}
+			// 2. فلاتر الجودة (لحماية النتيجة النهائية)
+			if (email.Length > 60 || email.Length < 8) return; // الإيميلات الحقيقية نادراً ما تخرج عن هذا النطاق
+			if (email.Contains("..") || email.Contains("/") || email.Contains("\\")) return; // استبعاد المسارات البرمجية
+			if (email.EndsWith(".png") || email.EndsWith(".jpg") || email.EndsWith(".js")) return; // استبعاد ملفات الميديا
 
-			// 4. [قاعدتك الأصيلة] فلتر الطول: الإيميلات البشرية نادراً ما تتخطى 65 حرفاً
-			// (أضفنا حد أدنى 5 حروف لضمان عدم إضافة إيميلات مشوهة)
-			if (email.Length > 65 || email.Length < 5) return;
+			// استبعاد إيميلات الأنظمة والواتساب (c.us / g.us) التي ظهرت في تقريرك
+			if (email.Contains(".us") && (email.Contains("c.") || email.Contains("g."))) return;
 
-			// 5. التحقق من النمط الكامل للإيميل
+			// 3. التحقق النهائي والإضافة
 			if (IsValidEmail(email))
 			{
-				// 6. [قاعدتك الأصيلة] الحفاظ على فرادة الإيميل بالنسبة للمصدر
-				string uniqueKey = $"{email}|{source}";
-				if (seen.Add(uniqueKey))
+				// التغيير هنا: نستخدم الإيميل كـ Key وحيد في الـ HashSet لضمان عدم التكرار نهائياً
+				if (seen.Add(email))
 				{
 					list.Add(new EmailRecord { Email = email, Source = source });
 				}
