@@ -47,6 +47,12 @@ namespace mbiXaddin.Core
         public DataSyncState DataSync { get; }
         public IReadOnlyDictionary<string, string> Extra { get; }
 
+
+        public bool UpdateAvailable { get; }
+        public string NewVersion { get; }
+        public string DownloadUrl { get; }
+        public string UpdateStatusText { get; } // نص لعرضه على الزر (مثل: "Install Now")
+
         public bool IsBusy =>
             Connectivity == ConnectivityStatus.Checking ||
             LicenseCheck.UtcTime == DateTime.MinValue ||

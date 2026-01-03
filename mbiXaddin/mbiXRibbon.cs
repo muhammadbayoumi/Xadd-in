@@ -2,6 +2,7 @@
 using mbiXaddin.Core.Bootstrap;
 using mbiXaddin.Core.Licensing;
 using mbiXaddin.Infrastructure.Logging;
+using mbiXaddin.Infrastructure.Update;
 using mbiXaddin.Infrastructure.Telemetry;
 using mbiXaddin.UI.Commands;
 using Microsoft.Extensions.DependencyInjection;
@@ -9,6 +10,8 @@ using Microsoft.Office.Tools.Ribbon;
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using mbiXaddin.Infrastructure.UI;
+
 
 namespace mbiXaddin
 {
@@ -19,6 +22,7 @@ namespace mbiXaddin
         private IAddinState _state;
         private ILoggerService _logger;
         private ITelemetryService _telemetry;
+        private IUpdateCommand _updateCommand;
         private SynchronizationContext _uiContext;
 
         private void mbiXRibbon_Load(object sender, RibbonUIEventArgs e)
@@ -35,18 +39,19 @@ namespace mbiXaddin
                 _logger = AddinServices.Get<ILoggerService>();
                 _telemetry = AddinServices.Get<ITelemetryService>();
 
+                // --- إضافة هامة لكي لا يفشل التحقق (null check) في زر التحديث ---
+
+                _subCommand = ActivatorUtilities.CreateInstance<SubscriptionCommand>(AddinServices.Provider,this.btnSubscription);
+                _updateCommand = ActivatorUtilities.CreateInstance<UpdateCommand>(AddinServices.Provider, this.btnCheckUpdates);
+
                 // الاشتراك في تغييرات الحالة
                 if (_state != null)
                 {
                     _state.Changed += OnGlobalStateChanged;
+                    ApplyStateToControls(_state.Snapshot);
                 }
 
                 // إنشاء الكوماند باستخدام DI
-                _subCommand = ActivatorUtilities.CreateInstance<SubscriptionCommand>(
-                    AddinServices.Provider,
-                    this.btnSubscription
-                );
-
                 _subCommand.Initialize();
 
                 // التحديث الأولي
@@ -58,6 +63,7 @@ namespace mbiXaddin
                 _telemetry?.TrackException(ex, "Ribbon initialization failed");
             }
         }
+
 
         private void OnGlobalStateChanged(AddinSnapshot snap)
         {
@@ -82,6 +88,7 @@ namespace mbiXaddin
 
             // 3. تحديث الأزرار
             this.btnSubscription.Enabled = isSystemReady;
+            this.btnCheckUpdates.Enabled = isSystemReady;
 
             // مستقبلاً يمكن إضافة بقية الأزرار هنا
             // this.btnFeatureX.Enabled = isSystemReady && snap.IsLicenseActive;
@@ -117,6 +124,9 @@ namespace mbiXaddin
 
                 _subCommand?.Dispose();
                 _subCommand = null;
+
+                _updateCommand?.Dispose();
+                _updateCommand = null;
             }
             catch (Exception ex)
             {
@@ -124,5 +134,28 @@ namespace mbiXaddin
                 _telemetry?.TrackException(ex, "Ribbon Shutdown error");
             }
         }
-    }
+
+        private async void btnCheckUpdates_Click(object sender, RibbonControlEventArgs e)
+        {
+            // تم الحفاظ على التحقق كما هو في ملفك
+            if (_updateCommand == null) return;
+            _telemetry?.TrackEvent("UpdateCheck_Manual_Click", "Ribbon", "User started manual update check");
+
+            try
+            {
+                // استخدام BeginUserAction لضمان ظهور شريط الحالة فوراً للمستخدم
+                using (_state.BeginUserAction())
+                {
+                    // استدعاء الكوماند المسؤول عن منطق التحديث
+                    await _updateCommand.ExecuteAsync();
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogError("Manual update check failed", ex, SourceName);
+                _telemetry?.TrackException(ex, "Btn_UpdateCheck_Failure");
+            }
+        }
+
+        }
 }

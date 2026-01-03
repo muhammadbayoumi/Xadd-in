@@ -5,6 +5,7 @@ using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.Security;
 using mbiXaddin.Infrastructure.Storage;
+using mbiXaddin.Infrastructure.Update;
 using mbiXaddin.Infrastructure.Telemetry;
 using mbiXaddin.Infrastructure.UI;
 using Microsoft.Extensions.DependencyInjection;
@@ -62,6 +63,7 @@ namespace mbiXaddin.Core.Bootstrap
                 services.AddSingleton<INetworkMonitor, NetworkMonitor>();
                 services.AddSingleton<IDeviceFingerprintService, DeviceFingerprintService>();
                 services.AddSingleton<ILicenseService, LicenseService>();
+                services.AddSingleton<IUpdateService, UpdateService>();
 
                 // إضافة خدمة تنظيف كائنات COM المسؤولة عن تحرير موارد إكسل
                 services.AddSingleton<IComCleanupService, ComCleanupService>();
