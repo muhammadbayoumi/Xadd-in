@@ -30,6 +30,8 @@
     <DefineConstants>VSTO40</DefineConstants>
     <ResolveComReferenceSilent>true</ResolveComReferenceSilent>
     <IsWebBootstrapper>False</IsWebBootstrapper>
+    <NuGetPackageImportStamp>
+    </NuGetPackageImportStamp>
     <BootstrapperEnabled>true</BootstrapperEnabled>
     <PublishUrl>publish\</PublishUrl>
     <InstallUrl />
@@ -45,8 +47,6 @@
     <FriendlyName>mbiXaddin</FriendlyName>
     <OfficeApplicationDescription />
     <LoadBehavior>3</LoadBehavior>
-    <NuGetPackageImportStamp>
-    </NuGetPackageImportStamp>
   </PropertyGroup>
   <ItemGroup>
     <BootstrapperPackage Include=".NETFramework,Version=v4.8">
@@ -240,13 +240,16 @@
     can be found.
   -->
   <ItemGroup>
+    <Content Include="claude.txt" />
     <Compile Include="ComCleanupService.cs" />
     <Compile Include="Core\Bootstrap\AddinServices.cs" />
     <Compile Include="Core\AddinState.cs" />
-    <Content Include="IdentityIntelligence.txt" />
-    <Compile Include="GhostEngine.cs" />
-    <Content Include="IdentityIntelligence.Titan.txt" />
-    <Content Include="IdentityIntelligence.Ultimate.txt" />
+    <Content Include="Core\Draft\IdentityIntelligence.txt" />
+    <Content Include="GhostEngine.txt" />
+    <Content Include="Core\Draft\IdentityIntelligence.Titan.txt" />
+    <Content Include="Core\Draft\IdentityIntelligence.Ultimate.txt" />
+    <Compile Include="IdentityIntelligence.Core.cs" />
+    <Compile Include="IdentityIntelligence.Engines.cs" />
     <Compile Include="Infrastructure\CacheService.cs" />
     <Compile Include="Core\Bootstrap\Bootstrapper.cs" />
     <Compile Include="Infrastructure\DeviceFingerprintService.cs" />
