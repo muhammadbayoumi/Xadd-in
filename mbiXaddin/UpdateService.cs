@@ -148,6 +148,9 @@ namespace mbiXaddin.Infrastructure.Update
                 scope.Complete("Update package ready.");
 
                 Process.Start(new ProcessStartInfo(vstoFile) { UseShellExecute = true });
+                _state.SetUpdateStatus(UpdateStatus.RestartRequired);
+
+
             }
             catch (Exception ex)
             {
@@ -164,6 +167,7 @@ namespace mbiXaddin.Infrastructure.Update
         {
             try
             {
+
                 const string path = @"Software\Microsoft\Windows\CurrentVersion\Uninstall";
                 using (var rootKey = Registry.CurrentUser.OpenSubKey(path, true))
                 {
