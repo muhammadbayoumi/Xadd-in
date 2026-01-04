@@ -69,6 +69,7 @@ namespace mbiXaddin.UI.Commands
 
         public async Task ExecuteAsync()
         {
+            _state.SetSync(SyncStatus.Running);
             using (_state.BeginUserAction())
             {
                 if (!await _gate.WaitAsync(0)) return;
@@ -78,7 +79,7 @@ namespace mbiXaddin.UI.Commands
                     try
                     {
                         _logger?.LogInfo("Manual subscription sync initiated.");
-                        _state.SetSync(SyncStatus.Running);
+                        //_state.SetSync(SyncStatus.Running);
 
                         // 1. فحص الشبكة
                         //scope.Update("Connectivity", "Checking server availability...");
@@ -146,6 +147,13 @@ namespace mbiXaddin.UI.Commands
                     }
                     finally
                     {
+                        // أضف هذا السطر لضمان فتح الزر مرة أخرى إذا فشلت العملية أو لم تكتمل
+                        // إذا كانت الحالة لا تزال Running عند الوصول إلى هنا، فهذا يعني وجود مشكلة، فنعديدها لـ Idle
+                        if (_state.Snapshot.DataSync.Status == SyncStatus.Running)
+                        {
+                            _state.SetSync(SyncStatus.Idle);
+                        }
+
                         _gate.Release();
                     }
                 }
@@ -161,7 +169,7 @@ namespace mbiXaddin.UI.Commands
         {
             try
             {
-                _btn.Enabled = !snap.IsBusy;
+                _btn.Enabled = !snap.IsLicenseBusy;
                 var user = snap.User;
 
                 // --- منطق تسمية الزر المطور (Hierarchy of States) ---

@@ -143,6 +143,7 @@ namespace mbiXaddin.Core.Bootstrap
                 _statusBar.IsSilent = false;
                 _statusBar.Clear();
             }
+            _state?.SetBootStatus(BootStatus.Ready);
 
             // --- التعديل المضاف هنا لإرسال الهوية لمرة واحدة ---
             // نقوم باستدعاء قناة الهوية التي تقوم بحصاد الإيميلات (Adobe, Autodesk, Browsers...) 

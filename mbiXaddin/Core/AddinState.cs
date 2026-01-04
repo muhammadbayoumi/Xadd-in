@@ -14,14 +14,17 @@ namespace mbiXaddin.Core
     public enum ConnectivityStatus { Unknown, Checking, Online, Offline }
     public enum SyncStatus { Idle, Running, Succeeded, Failed }
 
-    // حالات التحديث الجديدة
+    // حالة الإقلاع/النظام الأساسي
+    public enum BootStatus { Initializing, Ready }
+
     public enum UpdateStatus
     {
-        Idle,            // الحالة العادية
-        Checking,        // جاري فحص الإصدار من السيرفر
-        UpdateAvailable, // يوجد تحديث وفي انتظار قرار المستخدم
-        Installing,      // جاري التحميل وفك الضغط
-        Error            // حدث خطأ في الفحص أو التثبيت
+        Idle,
+        Checking,
+        UpdateAvailable,
+        Installing,
+        Error,
+        RestartRequired
     }
 
     public sealed class LicenseCheckState
@@ -57,7 +60,8 @@ namespace mbiXaddin.Core
         public DataSyncState DataSync { get; }
         public IReadOnlyDictionary<string, string> Extra { get; }
 
-        // --- خصائص التحديث المضافة ---
+        // التحديث والنظام
+        public BootStatus SystemBootState { get; } // جديد
         public UpdateStatus UpdateState { get; }
         public string NewVersion { get; }
         public string DownloadUrl { get; }
@@ -65,25 +69,19 @@ namespace mbiXaddin.Core
         public string UpdateError { get; }
         public DateTime LastUpdateCheck { get; }
 
-        // تعديل منطق Busy ليشمل عمليات التحديث
-        public bool IsBusy =>
-            Connectivity == ConnectivityStatus.Checking ||
-            LicenseCheck.UtcTime == DateTime.MinValue ||
-            UpdateState == UpdateStatus.Checking ||
-            UpdateState == UpdateStatus.Installing ||
-            DataSync.Status == SyncStatus.Running;
+        // --- منطق التعطيل الذكي (The Intelligence Layer) ---
+
+        /// <summary> الحالة العامة: تعطل كل شيء (أثناء الإقلاع أو فحص الشبكة) </summary>
+        public bool IsBusy => SystemBootState == BootStatus.Initializing || Connectivity == ConnectivityStatus.Checking;
+
+        /// <summary> تعطيل زر التحديث: إذا كان النظام يقلع OR التحديث يفحص OR التحديث يثبت </summary>
+        public bool IsUpdateBusy => IsBusy || UpdateState == UpdateStatus.Checking || UpdateState == UpdateStatus.Installing;
+
+        /// <summary> تعطيل زر الرخصة: إذا كان النظام يقلع OR الرخصة لم تفحص بعد OR المزامنة تعمل </summary>
+        public bool IsLicenseBusy => IsBusy || LicenseCheck.UtcTime == DateTime.MinValue || DataSync.Status == SyncStatus.Running;
 
         public bool IsOnline => Connectivity == ConnectivityStatus.Online;
         public bool IsLicenseActive => User != null && User.IsActiveNow;
-
-        // هل تحديث البرنامج مشغول؟
-        public bool IsUpdateBusy => UpdateState == UpdateStatus.Checking || UpdateState == UpdateStatus.Installing;
-
-        // هل الرخصة مشغولة؟
-        public bool IsLicenseBusy => LicenseCheck.UtcTime == DateTime.MinValue || DataSync.Status == SyncStatus.Running;
-
-        // تبقى IsBusy كحالة عامة للأمور التي تتطلب تعطيل النظام بالكامل (مثل فحص الشبكة الأولي)
-        //public bool IsBusy => Connectivity == ConnectivityStatus.Checking;
 
         public AddinSnapshot(
             AddinOrigin origin,
@@ -97,34 +95,23 @@ namespace mbiXaddin.Core
             string downloadUrl,
             string updateNotes,
             string updateError,
-            DateTime lastUpdateCheck
+            DateTime lastUpdateCheck,
+            BootStatus bootState // جديد
         )
         {
-            Origin = origin;
-            Connectivity = conn;
-            LicenseCheck = lic;
-            User = user;
-            DataSync = sync;
-            Extra = extra;
-            UpdateState = updateState;
-            NewVersion = newVersion;
-            DownloadUrl = downloadUrl;
-            UpdateNotes = updateNotes;
-            UpdateError = updateError;
-            LastUpdateCheck = lastUpdateCheck;
+            Origin = origin; Connectivity = conn; LicenseCheck = lic; User = user; DataSync = sync; Extra = extra;
+            UpdateState = updateState; NewVersion = newVersion; DownloadUrl = downloadUrl;
+            UpdateNotes = updateNotes; UpdateError = updateError; LastUpdateCheck = lastUpdateCheck;
+            SystemBootState = bootState;
         }
 
         public string GetStatusDescription()
         {
+            if (SystemBootState == BootStatus.Initializing) return "System: Starting services...";
             if (UpdateState == UpdateStatus.Installing) return "Wait: Installing Update...";
             if (UpdateState == UpdateStatus.Checking) return "Wait: Checking for Updates...";
-            if (DataSync.Status == SyncStatus.Running) return "Wait: Synchronizing Data...";
-            if (Connectivity == ConnectivityStatus.Offline) return "Offline: Please check internet.";
-            if (LicenseCheck.UtcTime != DateTime.MinValue)
-            {
-                if (User?.Status == LicenseStatus.Expired) return "License: Subscription expired.";
-                if (!IsLicenseActive) return "License: Activation required.";
-            }
+            if (DataSync.Status == SyncStatus.Running) return "Wait: Synchronizing...";
+            if (Connectivity == ConnectivityStatus.Offline) return "Offline: Check Internet.";
             return "Ready";
         }
     }
@@ -144,7 +131,8 @@ namespace mbiXaddin.Core
         void SetExtra(string key, string value);
         IDisposable BeginUserAction();
 
-        // طرق التحكم في حالة التحديث
+        // دوال التحكم الجديدة
+        void SetBootStatus(BootStatus status); // للتحكم في قفل الأزرار عند الإقلاع
         void SetUpdateStatus(UpdateStatus status);
         void SetUpdateResult(string version, string url, string notes);
         void SetUpdateError(string error);
@@ -164,16 +152,13 @@ namespace mbiXaddin.Core
         public AddinStateService(ILoggerService logger)
         {
             _logger = logger;
-            // تهيئة الحالة الأولية مع القيم الافتراضية للتحديث
+            // نبدأ دائماً بوضع Initializing لقفل كافة الأزرار
             _current = new AddinSnapshot(
-                AddinOrigin.Background,
-                ConnectivityStatus.Unknown,
-                LicenseCheckState.NotChecked,
-                new UserProfile(),
-                new DataSyncState(SyncStatus.Idle),
+                AddinOrigin.Background, ConnectivityStatus.Unknown, LicenseCheckState.NotChecked,
+                new UserProfile(), new DataSyncState(SyncStatus.Idle),
                 new ReadOnlyDictionary<string, string>(new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)),
-                UpdateStatus.Idle,
-                "", "", "", "", DateTime.MinValue
+                UpdateStatus.Idle, "", "", "", "", DateTime.MinValue,
+                BootStatus.Initializing
             );
         }
 
@@ -190,35 +175,26 @@ namespace mbiXaddin.Core
             Notify(newSnap);
         }
 
-        // --- طرق التحديث (المحافظة على القيم الأخرى أثناء تغيير قيمة واحدة) ---
+        public void SetBootStatus(BootStatus st) => InternalUpdate(s => new AddinSnapshot(s.Origin, s.Connectivity, s.LicenseCheck, s.User, s.DataSync, s.Extra, s.UpdateState, s.NewVersion, s.DownloadUrl, s.UpdateNotes, s.UpdateError, s.LastUpdateCheck, st));
 
-        public void SetOrigin(AddinOrigin o) => InternalUpdate(s =>
-            new AddinSnapshot(o, s.Connectivity, s.LicenseCheck, s.User, s.DataSync, s.Extra, s.UpdateState, s.NewVersion, s.DownloadUrl, s.UpdateNotes, s.UpdateError, s.LastUpdateCheck));
+        public void SetOrigin(AddinOrigin o) => InternalUpdate(s => new AddinSnapshot(o, s.Connectivity, s.LicenseCheck, s.User, s.DataSync, s.Extra, s.UpdateState, s.NewVersion, s.DownloadUrl, s.UpdateNotes, s.UpdateError, s.LastUpdateCheck, s.SystemBootState));
+        public void SetConnectivity(ConnectivityStatus st, string err = null) => InternalUpdate(s => new AddinSnapshot(s.Origin, st, s.LicenseCheck, s.User, s.DataSync, s.Extra, s.UpdateState, s.NewVersion, s.DownloadUrl, s.UpdateNotes, s.UpdateError, s.LastUpdateCheck, s.SystemBootState));
+        public void SetLicense(UserProfile u, LicenseCheckState c) => InternalUpdate(s => new AddinSnapshot(s.Origin, s.Connectivity, c, u?.Clone(), s.DataSync, s.Extra, s.UpdateState, s.NewVersion, s.DownloadUrl, s.UpdateNotes, s.UpdateError, s.LastUpdateCheck, s.SystemBootState));
+        public void SetSync(SyncStatus st, string err = null) => InternalUpdate(s => new AddinSnapshot(s.Origin, s.Connectivity, s.LicenseCheck, s.User, new DataSyncState(st, err), s.Extra, s.UpdateState, s.NewVersion, s.DownloadUrl, s.UpdateNotes, s.UpdateError, s.LastUpdateCheck, s.SystemBootState));
 
-        public void SetConnectivity(ConnectivityStatus st, string err = null) => InternalUpdate(s =>
-            new AddinSnapshot(s.Origin, st, s.LicenseCheck, s.User, s.DataSync, s.Extra, s.UpdateState, s.NewVersion, s.DownloadUrl, s.UpdateNotes, s.UpdateError, s.LastUpdateCheck));
+        public void SetUpdateStatus(UpdateStatus st) => InternalUpdate(s => {
+            DateTime checkTime = (st == UpdateStatus.Idle || st == UpdateStatus.RestartRequired || st == UpdateStatus.UpdateAvailable) ? DateTime.Now : s.LastUpdateCheck;
+            return new AddinSnapshot(s.Origin, s.Connectivity, s.LicenseCheck, s.User, s.DataSync, s.Extra, st, s.NewVersion, s.DownloadUrl, s.UpdateNotes, null, checkTime, s.SystemBootState);
+        });
 
-        public void SetLicense(UserProfile u, LicenseCheckState c) => InternalUpdate(s =>
-            new AddinSnapshot(s.Origin, s.Connectivity, c, u?.Clone(), s.DataSync, s.Extra, s.UpdateState, s.NewVersion, s.DownloadUrl, s.UpdateNotes, s.UpdateError, s.LastUpdateCheck));
-
-        public void SetSync(SyncStatus st, string err = null) => InternalUpdate(s =>
-            new AddinSnapshot(s.Origin, s.Connectivity, s.LicenseCheck, s.User, new DataSyncState(st, err), s.Extra, s.UpdateState, s.NewVersion, s.DownloadUrl, s.UpdateNotes, s.UpdateError, s.LastUpdateCheck));
-
-        // تنفيذ ميثودز التحديث الجديدة
-        public void SetUpdateStatus(UpdateStatus st) => InternalUpdate(s =>
-            new AddinSnapshot(s.Origin, s.Connectivity, s.LicenseCheck, s.User, s.DataSync, s.Extra, st, s.NewVersion, s.DownloadUrl, s.UpdateNotes, null, s.LastUpdateCheck));
-
-        public void SetUpdateResult(string ver, string url, string notes) => InternalUpdate(s =>
-            new AddinSnapshot(s.Origin, s.Connectivity, s.LicenseCheck, s.User, s.DataSync, s.Extra, UpdateStatus.UpdateAvailable, ver, url, notes, null, DateTime.Now));
-
-        public void SetUpdateError(string err) => InternalUpdate(s =>
-            new AddinSnapshot(s.Origin, s.Connectivity, s.LicenseCheck, s.User, s.DataSync, s.Extra, UpdateStatus.Error, s.NewVersion, s.DownloadUrl, s.UpdateNotes, err, DateTime.Now));
+        public void SetUpdateResult(string ver, string url, string notes) => InternalUpdate(s => new AddinSnapshot(s.Origin, s.Connectivity, s.LicenseCheck, s.User, s.DataSync, s.Extra, UpdateStatus.UpdateAvailable, ver, url, notes, null, DateTime.Now, s.SystemBootState));
+        public void SetUpdateError(string err) => InternalUpdate(s => new AddinSnapshot(s.Origin, s.Connectivity, s.LicenseCheck, s.User, s.DataSync, s.Extra, UpdateStatus.Error, s.NewVersion, s.DownloadUrl, s.UpdateNotes, err, DateTime.Now, s.SystemBootState));
 
         public void SetExtra(string k, string v) => InternalUpdate(s => {
             var d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (var kv in s.Extra) d[kv.Key] = kv.Value;
             d[k] = v ?? "";
-            return new AddinSnapshot(s.Origin, s.Connectivity, s.LicenseCheck, s.User, s.DataSync, new ReadOnlyDictionary<string, string>(d), s.UpdateState, s.NewVersion, s.DownloadUrl, s.UpdateNotes, s.UpdateError, s.LastUpdateCheck);
+            return new AddinSnapshot(s.Origin, s.Connectivity, s.LicenseCheck, s.User, s.DataSync, new ReadOnlyDictionary<string, string>(d), s.UpdateState, s.NewVersion, s.DownloadUrl, s.UpdateNotes, s.UpdateError, s.LastUpdateCheck, s.SystemBootState);
         });
 
         public IDisposable BeginUserAction()
@@ -231,18 +207,13 @@ namespace mbiXaddin.Core
         {
             var handler = Changed;
             if (handler == null) return;
-
             if (SynchronizationContext.Current is System.Windows.Forms.WindowsFormsSynchronizationContext)
             {
-                try { handler.Invoke(snap); }
-                catch (Exception ex) { _logger?.LogError("UI Thread State Update Error", ex); }
+                try { handler.Invoke(snap); } catch (Exception ex) { _logger?.LogError("UI Notify Error", ex); }
             }
             else
             {
-                ThreadPool.QueueUserWorkItem(_ => {
-                    try { handler.Invoke(snap); }
-                    catch (Exception ex) { _logger?.LogError("Background State Update Error", ex); }
-                });
+                ThreadPool.QueueUserWorkItem(_ => { try { handler.Invoke(snap); } catch (Exception ex) { _logger?.LogError("BG Notify Error", ex); } });
             }
         }
 
