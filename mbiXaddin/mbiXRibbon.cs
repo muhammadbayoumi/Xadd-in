@@ -77,22 +77,11 @@ namespace mbiXaddin
         {
             if (snap == null) return;
 
-            // حالة الانشغال العامة (فحص شبكة، فحص رخصة، أو فحص تحديث)
-            bool isBusy = snap.IsBusy;
+            // 1. زر التحديث: يتعطل فقط إذا كان التحديث مشغولاً أو الشبكة قيد الفحص
+            this.btnCheckUpdates.Enabled = !snap.IsUpdateBusy && !snap.IsBusy;
 
-            // 1. منطق زر التحديث: يعمل دائماً طالما النظام غير مشغول
-            // لا يهمه نوع الرخصة (Free أو Pro) ولا يهمه إذا كانت الرخصة منتهية
-            this.btnCheckUpdates.Enabled = !isBusy;
-
-            // 2. منطق زر الاشتراك: مرتبط بحالة الرخصة والجهاز
-            bool canTouchSubscription = !isBusy;
-
-            // إذا أردت قيوداً خاصة بززر الاشتراك فقط ضعها هنا
-            // مثلاً: إذا كان Tier == Free، ربما تريد تعطيله أو تركه مفعل ليقوموا بالترقية
-            this.btnSubscription.Enabled = canTouchSubscription;
-
-            // ملاحظة: الـ Label والـ SuperTip لزر التحديث سيتم تحديثهما تلقائياً 
-            // من داخل الـ UpdateCommand لأننا اشتركنا في حدث _state.Changed هناك أيضاً.
+            // 2. زر الاشتراك: يتعطل فقط إذا كانت الرخصة مشغولة أو الشبكة قيد الفحص
+            this.btnSubscription.Enabled = !snap.IsLicenseBusy && !snap.IsBusy;
         }
 
         private void btnSubscription_Click(object sender, RibbonControlEventArgs e)

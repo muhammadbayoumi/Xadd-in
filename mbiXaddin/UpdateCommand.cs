@@ -45,32 +45,47 @@ namespace mbiXaddin.UI.Commands
 
             _uiContext = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
 
-            // الاشتراك في أحداث تغيير الحالة لضمان استجابة الواجهة فوراً
+            // الاشتراك في أحداث تغيير الحالة لضمان استجابة الزر فوراً لأي تحديث خلفي
             _state.Changed += OnStateChanged;
 
-            // التحديث الأولي للزر عند التحميل
+            // التحديث الأولي لواجهة الزر
             RefreshUi(_state.Snapshot);
         }
 
         public async Task ExecuteAsync()
         {
-            // منع الضغط المزدوج
+            // 1. منع النقرات المتعددة
             if (!await _gate.WaitAsync(0)) return;
 
             try
             {
                 var snap = _state.Snapshot;
 
-                // إذا كان هناك تحديث متاح مسبقاً، ننتقل فوراً للتثبيت
+                // 2. التحقق من حالة الاتصال (لغة تواصل قوية مع المستخدم)
+                if (!snap.IsOnline)
+                {
+                    MessageBox.Show(
+                        "Internet connection is required to check for updates.\n\nPlease verify your network settings and try again.",
+                        "Connection Required",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Warning);
+                    return;
+                }
+
+                // 3. اتخاذ القرار بناءً على حالة التحديث (UpdateAvailable تعني أنه اكتشف في الإقلاع)
                 if (snap.UpdateState == UpdateStatus.UpdateAvailable && !string.IsNullOrEmpty(snap.DownloadUrl))
                 {
                     await RunInstallationSequence(snap.DownloadUrl);
                 }
                 else
                 {
-                    // في أي حالة أخرى (OK, Error, Offline)، نقوم بعملية فحص يدوية قسرية
+                    // إعادة الفحص يدوياً للتأكد من وجود أي إصدار جديد (Manual Force)
                     await RunCheckSequence(isSilent: false);
                 }
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogError("Manual update execution failed", ex, TraceSource);
             }
             finally { _gate.Release(); }
         }
@@ -79,44 +94,52 @@ namespace mbiXaddin.UI.Commands
 
         private async Task RunCheckSequence(bool isSilent)
         {
-            // استخدام UserAction لإظهار التفاصيل في شريط الحالة إذا لم يكن صامتاً
-            using (!isSilent ? _state.BeginUserAction() : null)
+            // إذا كان الفحص يدوياً، نعطي استجابة فورية للواجهة
+            if (!isSilent) _state.SetUpdateStatus(UpdateStatus.Checking);
+
+            using (isSilent ? null : _state.BeginUserAction())
             {
                 using (var scope = _statusBar.BeginScope("Updater"))
                 {
                     try
                     {
-                        if (!isSilent) scope.Update("Network", "Searching for updates...");
+                        if (!isSilent) scope?.Update("Network", "Searching for newer versions...");
 
                         // استدعاء الخدمة (التي تقوم بتحديث الـ State داخلياً)
-                        await _updateService.CheckForUpdatesAsync();
+                        var result = await _updateService.CheckForUpdatesAsync();
 
-                        var result = _state.Snapshot;
-
-                        if (result.UpdateState == UpdateStatus.UpdateAvailable)
+                        if (result.IsUpdateAvailable)
                         {
-                            scope.Complete("New version found!");
+                            scope?.Complete("New Version Found!");
                             if (!isSilent)
                             {
-                                var msg = $"Version {result.NewVersion} is available.\n\nNotes: {result.UpdateNotes}\n\nWould you like to install it now?";
-                                if (MessageBox.Show(msg, "Software Update", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
+                                var msg = $"A new version ({result.NewVersion}) is available.\n\n" +
+                                          $"What's New:\n{result.ReleaseNotes}\n\n" +
+                                          $"Would you like to download and install it now?";
+
+                                if (MessageBox.Show(msg, "Update Available", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
                                 {
                                     await RunInstallationSequence(result.DownloadUrl);
                                 }
                             }
                         }
-                        else if (result.UpdateState == UpdateStatus.Error)
+                        else if (!string.IsNullOrEmpty(result.ErrorMessage))
                         {
-                            scope.Complete("Update check failed.");
+                            if (!isSilent) MessageBox.Show($"Update check failed: {result.ErrorMessage}", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
                         }
                         else
                         {
-                            scope.Complete("System is up to date.");
+                            if (!isSilent)
+                            {
+                                scope?.Complete("System up to date.");
+                                MessageBox.Show("You are currently using the most recent version of MBI Add-in.", "No Updates Found");
+                            }
                         }
                     }
                     catch (Exception ex)
                     {
-                        _logger?.LogError("Manual update check crashed", ex, TraceSource);
+                        _logger?.LogError("Update pipeline crashed", ex, TraceSource);
+                        if (!isSilent) MessageBox.Show("An unexpected error occurred during the update process.", "System Error");
                     }
                 }
             }
@@ -129,20 +152,20 @@ namespace mbiXaddin.UI.Commands
             {
                 try
                 {
-                    // تنفيذ التثبيت (الخدمة ستتولى تحديث الـ StatusBar والـ State)
+                    // التنفيذ (الخدمة ستتولى تحديث الـ State لحظياً إلى Installing)
                     await _updateService.ExecuteFullInstallAsync(url, scope);
                 }
                 catch (Exception ex)
                 {
-                    _logger?.LogError("Installation pipeline failed", ex, TraceSource);
-                    MessageBox.Show("Installation failed: " + ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    _logger?.LogError("Installation failed", ex, TraceSource);
+                    MessageBox.Show($"Installation failed: {ex.Message}\n\nPlease contact support if this persists.",
+                        "Installation Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
             }
         }
 
         private void OnStateChanged(AddinSnapshot snap)
         {
-            // ضمان التنفيذ على خيط الواجهة لتجنب الـ COM Exceptions في الريبون
             if (_uiContext != null)
                 _uiContext.Post(s => RefreshUi((AddinSnapshot)s), snap);
             else
@@ -151,104 +174,78 @@ namespace mbiXaddin.UI.Commands
 
         private void RefreshUi(AddinSnapshot snap)
         {
+            if (_btn == null) return;
+
             try
             {
-                // 1. التعطيل (Disable) إذا كان النظام مشغولاً (Checking, Installing, Connectivity Checking)
-                _btn.Enabled = !snap.IsBusy;
+                // استخدام الخصائص المستقلة لضمان عدم تعطيل زر الرخصة
+                // الزر يتعطل فقط إذا كان التحديث مشغولاً أو الشبكة قيد الفحص الأولي
+                _btn.Enabled = !snap.IsUpdateBusy && !snap.IsBusy;
 
-                // 2. تحديد الـ Label (الأسماء المختصرة فقط كما طلبت)
-                _btn.Label = DetermineLabel(snap);
+                string lastCheckStr = snap.LastUpdateCheck > DateTime.MinValue
+                    ? snap.LastUpdateCheck.ToLocalTime().ToString("dd MMM, hh:mm tt")
+                    : "Never";
 
-                // 3. بناء الـ SuperTip العظيم (لغة الحوار المفصلة)
-                _btn.SuperTip = BuildDetailedSuperTip(snap);
+                // --- أولاً: حالة الانشغال (Checking / Installing) ---
+                if (snap.IsUpdateBusy)
+                {
+                    _btn.Label = (snap.UpdateState == UpdateStatus.Installing) ? "⏳ Updating..." : "🔄 Checking...";
+                    _btn.ScreenTip = (snap.UpdateState == UpdateStatus.Installing) ? "Downloading & Preparing Assets" : "Contacting Update Server";
+                    _btn.SuperTip = "Please wait while the system communicates with the update server.\n\nDetailed progress is shown in the Excel status bar below.";
+                    return;
+                }
 
-                _btn.ScreenTip = "MBI Software Update Center";
+                // --- ثانياً: حالة انقطاع الإنترنت (Satellite Icon 🛰️) ---
+                if (!snap.IsOnline)
+                {
+                    _btn.Label = $"Ver: {Identity.Version} (Offline)";
+                    _btn.ScreenTip = "Satellite Connection Lost";
+                    _btn.SuperTip = "The update server is currently unreachable.\n\n" +
+                                   "Possible Reasons:\n" +
+                                   "• No internet connection ❌\n" +
+                                   "• Firewall blocking the request\n" +
+                                   "• Server maintenance\n\n" +
+                                   "Please reconnect and click to retry manually.\n\n" +
+                                   $"🕒 Last Attempt: {lastCheckStr}";
+                    return;
+                }
+
+                // --- ثالثاً: حالة وجود خطأ تقني (Warning Icon ⚠️) ---
+                if (snap.UpdateState == UpdateStatus.Error)
+                {
+                    _btn.Label = "⚠️ Update Error";
+                    _btn.ScreenTip = "Server Handshake Failed";
+                    _btn.SuperTip = $"An error occurred during the last synchronization.\n\n" +
+                                   $"Details: {snap.UpdateError ?? "Sync Error"}\n\n" +
+                                   "Click this button to try again manually.\n\n" +
+                                   $"🕒 Attempted at: {lastCheckStr}";
+                    return;
+                }
+
+                // --- رابعاً: حالة وجود تحديث متاح (Sparkles Icon ✨) ---
+                if (snap.UpdateState == UpdateStatus.UpdateAvailable)
+                {
+                    _btn.Label = $"✨ Update ({snap.NewVersion})";
+                    _btn.ScreenTip = "New Version Available!";
+                    _btn.SuperTip = $"A newer version of MBI Add-in is ready for installation.\n\n" +
+                                   $"🚀 Version: {snap.NewVersion}\n" +
+                                   $"-----------------------------------\n" +
+                                   $"What's New:\n{snap.UpdateNotes}\n" +
+                                   $"-----------------------------------\n\n" +
+                                   $">>> Click to start installation <<<\n\n" +
+                                   $"🕒 Checked at: {lastCheckStr}";
+                    return;
+                }
+
+                // --- خامساً: الحالة المثالية - النظام محدث (Check Icon ✅) ---
+                _btn.Label = $"✅ Ver: {Identity.Version}";
+                _btn.ScreenTip = "System Synchronized";
+                _btn.SuperTip = "Your MBI Add-in is up to date.\n\n" +
+                               $"Current Version: {Identity.Version}\n" +
+                               "Status: All systems functional ✅\n\n" +
+                               $"🕒 Last Check: {lastCheckStr}";
             }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine("Ribbon Update Error: " + ex.Message);
-            }
-        }
-
-        private string DetermineLabel(AddinSnapshot snap)
-        {
-            // الأولوية 1: حالة الانشغال (Label ثابت)
-            if (snap.UpdateState == UpdateStatus.Checking) return "Checking...";
-            if (snap.UpdateState == UpdateStatus.Installing) return "Updating...";
-
-            // الأولوية 2: حالة الخطأ
-            if (snap.UpdateState == UpdateStatus.Error) return "Error";
-
-            // الأولوية 3: حالة عدم الاتصال
-            if (!snap.IsOnline) return $"Ver: {Identity.Version} (Offline)";
-
-            // الأولوية 4: حالة وجود تحديث متاح
-            if (snap.UpdateState == UpdateStatus.UpdateAvailable) return $"Update ({snap.NewVersion})";
-
-            // الأولوية 5: الحالة الطبيعية
-            return $"Ver: {Identity.Version} (OK)";
-        }
-
-        private string BuildDetailedSuperTip(AddinSnapshot snap)
-        {
-            var sb = new StringBuilder();
-            sb.AppendLine($"{Identity.ToolName} - Version Management");
-            sb.AppendLine("--------------------------------------------------");
-            sb.AppendLine($"Installed: v{Identity.Version}");
-
-            string lastCheck = snap.LastUpdateCheck == DateTime.MinValue
-                ? "Never"
-                : snap.LastUpdateCheck.ToLocalTime().ToString("dd MMM, hh:mm tt");
-            sb.AppendLine($"Last Check: {lastCheck}");
-            sb.AppendLine();
-
-            switch (snap.UpdateState)
-            {
-                case UpdateStatus.Checking:
-                    sb.AppendLine("🔎 STATUS: Searching for updates...");
-                    sb.AppendLine("Connecting to secure server to verify version metadata.");
-                    break;
-
-                case UpdateStatus.Installing:
-                    sb.AppendLine("🚀 STATUS: Installation in progress...");
-                    sb.AppendLine("Please wait while we prepare the new version.");
-                    sb.AppendLine("Details are visible in the Excel status bar below.");
-                    break;
-
-                case UpdateStatus.UpdateAvailable:
-                    sb.AppendLine("⭐ STATUS: New Version Available!");
-                    sb.AppendLine($"New Release: v{snap.NewVersion}");
-                    sb.AppendLine();
-                    sb.AppendLine("Release Notes:");
-                    sb.AppendLine(string.IsNullOrWhiteSpace(snap.UpdateNotes) ? "- General improvements." : snap.UpdateNotes);
-                    sb.AppendLine();
-                    sb.AppendLine(">>> CLICK TO DOWNLOAD AND INSTALL NOW <<<");
-                    break;
-
-                case UpdateStatus.Error:
-                    sb.AppendLine("❌ STATUS: Update Check Failed");
-                    sb.AppendLine($"Message: {snap.UpdateError ?? "Unknown error occurred."}");
-                    sb.AppendLine();
-                    sb.AppendLine("Click here to attempt a manual retry.");
-                    break;
-
-                default:
-                    if (!snap.IsOnline)
-                    {
-                        sb.AppendLine("⚠️ STATUS: Offline");
-                        sb.AppendLine("Unable to reach the update server. Please check your internet connection.");
-                    }
-                    else
-                    {
-                        sb.AppendLine("✅ STATUS: Up to Date");
-                        sb.AppendLine("You are using the latest stable version of MBI Add-in.");
-                        sb.AppendLine();
-                        sb.AppendLine("Click to force a fresh check from the server.");
-                    }
-                    break;
-            }
-
-            return sb.ToString();
+            catch { _btn.Label = "Update"; }
         }
 
         public void Dispose()

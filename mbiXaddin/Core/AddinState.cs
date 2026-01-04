@@ -76,6 +76,15 @@ namespace mbiXaddin.Core
         public bool IsOnline => Connectivity == ConnectivityStatus.Online;
         public bool IsLicenseActive => User != null && User.IsActiveNow;
 
+        // هل تحديث البرنامج مشغول؟
+        public bool IsUpdateBusy => UpdateState == UpdateStatus.Checking || UpdateState == UpdateStatus.Installing;
+
+        // هل الرخصة مشغولة؟
+        public bool IsLicenseBusy => LicenseCheck.UtcTime == DateTime.MinValue || DataSync.Status == SyncStatus.Running;
+
+        // تبقى IsBusy كحالة عامة للأمور التي تتطلب تعطيل النظام بالكامل (مثل فحص الشبكة الأولي)
+        //public bool IsBusy => Connectivity == ConnectivityStatus.Checking;
+
         public AddinSnapshot(
             AddinOrigin origin,
             ConnectivityStatus conn,
