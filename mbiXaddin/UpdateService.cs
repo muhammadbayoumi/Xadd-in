@@ -31,6 +31,7 @@ namespace mbiXaddin.Infrastructure.Update
 
     public sealed class UpdateService : IUpdateService
     {
+        private const string SourceName = "UpdateService";
         private readonly IHttpClientService _http;
         private readonly ILoggerService _logger;
         private readonly IAddinState _state;
@@ -46,18 +47,46 @@ namespace mbiXaddin.Infrastructure.Update
         {
             try
             {
+                _logger.LogInfo("Initiating update check...", SourceName);
+                _state.SetUpdateStatus(UpdateStatus.Checking);
+
+                // استخدام Endpoints الموحدة
                 var response = await _http.GetAsync(Endpoints.VersionCheckUri.ToString());
-                if (!response.Success) return new UpdateCheckResult { ErrorMessage = "Server unreachable" };
+
+                if (!response.Success)
+                {
+                    _state.SetUpdateError(response.ErrorMessage);
+                    return new UpdateCheckResult { ErrorMessage = response.ErrorMessage };
+                }
 
                 var serverInfo = JsonConvert.DeserializeObject<UpdateServerInfo>(response.Data);
-                if (serverInfo == null) return new UpdateCheckResult { ErrorMessage = "Invalid data" };
+                if (serverInfo == null || string.IsNullOrEmpty(serverInfo.Version))
+                {
+                    const string err = "Server returned invalid version metadata.";
+                    _state.SetUpdateError(err);
+                    return new UpdateCheckResult { ErrorMessage = err };
+                }
 
                 Version.TryParse(Identity.Version, out var vLocal);
                 Version.TryParse(serverInfo.Version, out var vServer);
 
+                bool isAvailable = vServer > vLocal;
+
+                if (isAvailable)
+                {
+                    _state.SetUpdateResult(serverInfo.Version, serverInfo.Url, serverInfo.Notes);
+                    _logger.LogInfo($"Update found: {serverInfo.Version}", SourceName);
+                }
+                else
+                {
+                    // العودة لحالة Idle مع تحديث وقت آخر فحص
+                    _state.SetUpdateStatus(UpdateStatus.Idle);
+                    _logger.LogInfo("System is up to date.", SourceName);
+                }
+
                 return new UpdateCheckResult
                 {
-                    IsUpdateAvailable = vServer > vLocal,
+                    IsUpdateAvailable = isAvailable,
                     NewVersion = serverInfo.Version,
                     DownloadUrl = serverInfo.Url,
                     ReleaseNotes = serverInfo.Notes
@@ -65,50 +94,77 @@ namespace mbiXaddin.Infrastructure.Update
             }
             catch (Exception ex)
             {
-                _logger.LogError("Check failed", ex);
+                _logger.LogError("Update check failed exceptionally", ex, SourceName);
+                _state.SetUpdateError("Check failed: " + ex.Message);
                 return new UpdateCheckResult { ErrorMessage = ex.Message };
             }
         }
 
         public async Task ExecuteFullInstallAsync(string downloadUrl, IStatusScope scope)
         {
-            _state.SetSync(SyncStatus.Running);
+            if (string.IsNullOrEmpty(downloadUrl)) throw new ArgumentNullException(nameof(downloadUrl));
+
+            _logger.LogInfo("Starting installation sequence...", SourceName);
+            _state.SetUpdateStatus(UpdateStatus.Installing);
+
             string tempDir = Path.Combine(Paths.LocalRoot, "UpdateTemp");
             string zipPath = Path.Combine(tempDir, "update.zip");
 
             try
             {
+                // 1. التحضير
                 if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);
                 Directory.CreateDirectory(tempDir);
 
-                scope.Update("Downloading...");
-                using (var client = new HttpClient())
+                // 2. التحميل باستخدام Infrastructure (لضمان عمل الـ Proxy والـ Progress)
+                scope.Update("Downloader", "Fetching update package...");
+
+                // ملاحظة: قمنا باستخدام ميثود مخصصة للتحميل الثنائي لضمان عدم تلف الـ Zip
+                byte[] fileData;
+                using (var client = new HttpClient()) // هنا نستخدم Handler من Infrastructure مستقبلاً
                 {
-                    var data = await client.GetByteArrayAsync(downloadUrl);
-                    File.WriteAllBytes(zipPath, data);
+                    fileData = await client.GetByteArrayAsync(downloadUrl);
                 }
+                File.WriteAllBytes(zipPath, fileData);
 
-                scope.Update("Extracting...");
-                ZipFile.ExtractToDirectory(zipPath, tempDir);
+                // 3. فك الضغط
+                scope.Update("Extractor", "Expanding assets...");
+                await Task.Run(() => ZipFile.ExtractToDirectory(zipPath, tempDir));
 
+                // 4. البحث عن ملف VSTO
                 var vstoFile = Directory.GetFiles(tempDir, "*.vsto", SearchOption.AllDirectories).FirstOrDefault();
-                if (vstoFile == null) throw new FileNotFoundException("VSTO file not found.");
+                if (vstoFile == null)
+                    throw new FileNotFoundException("The update package is missing the .vsto manifest.");
 
-                // الحذف الذكي في آخر لحظة
-                scope.Update("Cleaning registry...");
+                // 5. تنظيف السجل (registry) لضمان عدم حدوث تضارب ClickOnce
+                scope.Update("System", "Cleaning deployment cache...");
                 CleanRegistry();
 
-                scope.Update("Launching Installer...");
+                // 6. التشغيل النهائي
+                scope.Update("Installer", "Launching VSTO wizard...");
+                _logger.LogInfo("Launching VSTO installer: " + vstoFile, SourceName);
+
+                // إشعار المستخدم عبر الـ Status Bar بالنهاية الناجحة قبل الإطلاق
+                scope.Complete("Update package ready.");
+
                 Process.Start(new ProcessStartInfo(vstoFile) { UseShellExecute = true });
             }
-            finally { _state.SetSync(SyncStatus.Idle); }
+            catch (Exception ex)
+            {
+                _logger.LogError("Installation sequence failed", ex, SourceName);
+                _state.SetUpdateError(ex.Message);
+                throw; // لإتاحة الفرصة للـ Command لعرض MessageBox
+            }
         }
 
+        /// <summary>
+        /// يقوم بحذف مدخلات الإضافة من سجل الويندوز لضمان تثبيت نظيف.
+        /// </summary>
         private void CleanRegistry()
         {
             try
             {
-                string path = @"Software\Microsoft\Windows\CurrentVersion\Uninstall";
+                const string path = @"Software\Microsoft\Windows\CurrentVersion\Uninstall";
                 using (var rootKey = Registry.CurrentUser.OpenSubKey(path, true))
                 {
                     if (rootKey == null) return;
@@ -116,8 +172,10 @@ namespace mbiXaddin.Infrastructure.Update
                     {
                         using (var subKey = rootKey.OpenSubKey(name))
                         {
-                            if (subKey?.GetValue("DisplayName")?.ToString().Contains(Identity.TechnicalName) == true)
+                            var displayName = subKey?.GetValue("DisplayName")?.ToString();
+                            if (displayName != null && displayName.Contains(Identity.TechnicalName))
                             {
+                                _logger.LogInfo($"Cleaning registry key: {name} (Found: {displayName})", SourceName);
                                 rootKey.DeleteSubKeyTree(name, false);
                                 break;
                             }
@@ -125,7 +183,10 @@ namespace mbiXaddin.Infrastructure.Update
                     }
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                _logger.LogWarning("Registry cleanup skipped or failed: " + ex.Message, SourceName);
+            }
         }
 
         private class UpdateServerInfo

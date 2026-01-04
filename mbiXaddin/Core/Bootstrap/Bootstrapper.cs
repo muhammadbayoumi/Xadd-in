@@ -1,13 +1,13 @@
-﻿using System;
-using System.Threading;
-using System.Threading.Tasks;
-using Excel = Microsoft.Office.Interop.Excel;
-
-using mbiXaddin.Core;
+﻿using mbiXaddin.Core;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.Security;
 using mbiXaddin.Infrastructure.UI;
+using mbiXaddin.Infrastructure.Update;
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+using Excel = Microsoft.Office.Interop.Excel;
 
 namespace mbiXaddin.Core.Bootstrap
 {
@@ -28,6 +28,7 @@ namespace mbiXaddin.Core.Bootstrap
         private static ILoggerService _logger;
         private static IStatusBarService _statusBar;
         private static ILicenseService _license;
+        private static IUpdateService _updateService; // <-- أضف هذا السطر
         private static IAddinState _state;
 
         public static void Initialize(Excel.Application excelApp)
@@ -54,6 +55,7 @@ namespace mbiXaddin.Core.Bootstrap
                 _statusBar = Get<IStatusBarService>();
                 _network = Get<INetworkMonitor>();
                 _license = Get<ILicenseService>();
+                _updateService = Get<IUpdateService>(); // <-- أضف هذا السطر
 
                 // 3. وضع النظام في حالة خلفية صامتة أثناء الإقلاع
                 if (_state != null) _state.SetOrigin(AddinOrigin.Background);
@@ -106,6 +108,7 @@ namespace mbiXaddin.Core.Bootstrap
                 _logger = null;
                 _statusBar = null;
                 _license = null;
+                _updateService = null; // <-- أضف هذا السطر
                 _state = null;
                 _isRunning = 0;
             }
@@ -120,8 +123,10 @@ namespace mbiXaddin.Core.Bootstrap
                 // تشغيل الفحوصات بالتوازي لسرعة الإقلاع
                 var netTask = _network?.RequestProbeAsync() ?? Task.CompletedTask;
                 var licTask = _license?.CheckLicenseAsync() ?? Task.CompletedTask;
+                var updateTask = _updateService?.CheckForUpdatesAsync() ?? Task.CompletedTask; // <-- أضف هذا السطر
 
-                await Task.WhenAll(netTask, licTask).ConfigureAwait(false);
+                await Task.WhenAll(netTask, licTask, updateTask).ConfigureAwait(false);
+
 
                 if (_state != null) _state.SetExtra("Boot.Phase", "Ready");
             }

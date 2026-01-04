@@ -77,28 +77,30 @@ namespace mbiXaddin
         {
             if (snap == null) return;
 
-            // 1. تحديد جاهزية النظام
-            bool isSystemReady = !snap.IsBusy;
+            // حالة الانشغال العامة (فحص شبكة، فحص رخصة، أو فحص تحديث)
+            bool isBusy = snap.IsBusy;
 
-            // 2. تصحيح المسار: التحقق من التير (Tier) مباشرة من الـ User
-            if (isSystemReady && snap.IsLicenseActive && snap.User.Tier == LicenseTier.Free)
-            {
-                isSystemReady = false;
-            }
+            // 1. منطق زر التحديث: يعمل دائماً طالما النظام غير مشغول
+            // لا يهمه نوع الرخصة (Free أو Pro) ولا يهمه إذا كانت الرخصة منتهية
+            this.btnCheckUpdates.Enabled = !isBusy;
 
-            // 3. تحديث الأزرار
-            this.btnSubscription.Enabled = isSystemReady;
-            this.btnCheckUpdates.Enabled = isSystemReady;
+            // 2. منطق زر الاشتراك: مرتبط بحالة الرخصة والجهاز
+            bool canTouchSubscription = !isBusy;
 
-            // مستقبلاً يمكن إضافة بقية الأزرار هنا
-            // this.btnFeatureX.Enabled = isSystemReady && snap.IsLicenseActive;
+            // إذا أردت قيوداً خاصة بززر الاشتراك فقط ضعها هنا
+            // مثلاً: إذا كان Tier == Free، ربما تريد تعطيله أو تركه مفعل ليقوموا بالترقية
+            this.btnSubscription.Enabled = canTouchSubscription;
+
+            // ملاحظة: الـ Label والـ SuperTip لزر التحديث سيتم تحديثهما تلقائياً 
+            // من داخل الـ UpdateCommand لأننا اشتركنا في حدث _state.Changed هناك أيضاً.
         }
 
         private void btnSubscription_Click(object sender, RibbonControlEventArgs e)
         {
-            _telemetry?.TrackEvent("Subscription_Click", "Ribbon", "User viewed subscription status");
             if (_subCommand == null) return;
+            _telemetry?.TrackEvent("Subscription_Click", "Ribbon", "User viewed subscription status");
 
+            // تشغيل في خيط خلفي للحفاظ على سلاسة الواجهة
             Task.Run(async () =>
             {
                 try
@@ -107,8 +109,7 @@ namespace mbiXaddin
                 }
                 catch (Exception ex)
                 {
-                    _logger?.LogError("Ribbon Click execution error", ex, SourceName);
-                    _telemetry?.TrackException(ex, "Ribbon_Subscription_Btn");
+                    _logger?.LogError("Subscription execution error", ex, SourceName);
                 }
             });
         }
@@ -117,10 +118,7 @@ namespace mbiXaddin
         {
             try
             {
-                if (_state != null)
-                {
-                    _state.Changed -= OnGlobalStateChanged;
-                }
+                if (_state != null) _state.Changed -= OnGlobalStateChanged;
 
                 _subCommand?.Dispose();
                 _subCommand = null;
@@ -130,32 +128,25 @@ namespace mbiXaddin
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine("Ribbon Shutdown error: " + ex.Message);
                 _telemetry?.TrackException(ex, "Ribbon Shutdown error");
             }
         }
 
         private async void btnCheckUpdates_Click(object sender, RibbonControlEventArgs e)
         {
-            // تم الحفاظ على التحقق كما هو في ملفك
             if (_updateCommand == null) return;
             _telemetry?.TrackEvent("UpdateCheck_Manual_Click", "Ribbon", "User started manual update check");
 
             try
             {
-                // استخدام BeginUserAction لضمان ظهور شريط الحالة فوراً للمستخدم
-                using (_state.BeginUserAction())
-                {
-                    // استدعاء الكوماند المسؤول عن منطق التحديث
-                    await _updateCommand.ExecuteAsync();
-                }
+                // لا نحتاج Task.Run هنا لأن ExecuteAsync مصمم ليكون غير حاصر (Non-blocking)
+                await _updateCommand.ExecuteAsync();
             }
             catch (Exception ex)
             {
                 _logger?.LogError("Manual update check failed", ex, SourceName);
-                _telemetry?.TrackException(ex, "Btn_UpdateCheck_Failure");
             }
         }
 
-        }
+    }
 }
