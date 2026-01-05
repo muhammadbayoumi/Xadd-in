@@ -52,18 +52,29 @@ namespace mbiXaddin.Infrastructure.Update
         {
             try
             {
-                _logger.LogInfo("Checking for updates (Scheduled Check)...", SourceName);
+                _logger.LogInfo("Initiating update check sequence...", SourceName);
 
-                // تحسين: التحقق من الجدولة (مرة كل 24 ساعة مثلاً) يمكن إضافته هنا 
-                // أو تركه للـ Command حسب تفضيلك.
+                // ملاحظة: الحالة يتم تعيينها إلى Checking من خلال الـ Command قبل استدعاء هذه الدالة
 
+                // 1. طلب البيانات من السيرفر
                 var response = await _http.GetAsync(Endpoints.VersionCheckUri.ToString());
-                if (!response.Success) return ApiResponseToResult(response);
 
+                if (!response.Success)
+                {
+                    _logger.LogWarning($"Update server unreachable: {response.ErrorMessage}", SourceName);
+                    // إعادة الحالة إلى Idle لتمكين الزر مرة أخرى
+                    _state.SetUpdateStatus(UpdateStatus.Idle);
+                    return ApiResponseToResult(response);
+                }
+
+                // 2. تحليل البيانات (JSON Parsing)
                 var serverInfo = JsonConvert.DeserializeObject<UpdateServerInfo>(response.Data);
                 if (serverInfo == null || string.IsNullOrEmpty(serverInfo.Version))
-                    throw new Exception("Invalid metadata received from server.");
+                {
+                    throw new Exception("Server returned invalid or empty version metadata.");
+                }
 
+                // 3. مقارنة الإصدارات
                 Version.TryParse(Identity.Version, out var vLocal);
                 Version.TryParse(serverInfo.Version, out var vServer);
 
@@ -71,6 +82,7 @@ namespace mbiXaddin.Infrastructure.Update
 
                 if (isAvailable)
                 {
+                    // حالة وجود تحديث: تحديث الحالة ببيانات النسخة الجديدة
                     _state.SetUpdateResult(
                         serverInfo.Version,
                         serverInfo.Url,
@@ -78,10 +90,17 @@ namespace mbiXaddin.Infrastructure.Update
                         serverInfo.IsRequired,
                         serverInfo.Sha256
                     );
-                    _logger.LogInfo($"New version detected: {serverInfo.Version} (Required: {serverInfo.IsRequired})", SourceName);
 
+                    _logger.LogInfo($"Update found: Local v{vLocal} -> Server v{vServer}", SourceName);
+                }
+                else
+                {
+                    // حالة النظام محدث: إعادة الحالة إلى Idle فوراً ليفك قفل الزر (Enable Button)
+                    _state.SetUpdateStatus(UpdateStatus.Idle);
+                    _logger.LogInfo($"System is up to date (Current v{vLocal}).", SourceName);
                 }
 
+                // 4. إرجاع النتيجة الكاملة
                 return new UpdateCheckResult
                 {
                     IsUpdateAvailable = isAvailable,
@@ -94,8 +113,17 @@ namespace mbiXaddin.Infrastructure.Update
             }
             catch (Exception ex)
             {
-                _logger.LogError("Update check failed", ex, SourceName);
-                return new UpdateCheckResult { ErrorMessage = ex.Message };
+                _logger.LogError("Update check pipeline failed exceptionally", ex, SourceName);
+
+                // تأمين الواجهة: إعادة الحالة إلى Idle حتى في حالة الانهيار لضمان عدم بقاء الزر Disable
+                _state.SetUpdateStatus(UpdateStatus.Idle);
+                _state.SetUpdateError(ex.Message);
+
+                return new UpdateCheckResult
+                {
+                    IsUpdateAvailable = false,
+                    ErrorMessage = ex.Message
+                };
             }
         }
 

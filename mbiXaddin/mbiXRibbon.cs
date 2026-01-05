@@ -123,17 +123,31 @@ namespace mbiXaddin
 
         private async void btnCheckUpdates_Click(object sender, RibbonControlEventArgs e)
         {
+            // 1. التحقق الأولي ومنع العمليات المتداخلة
             if (_updateCommand == null) return;
+
+            // 2. تسجيل الحدث في التليمتري فوراً
             _telemetry?.TrackEvent("UpdateCheck_Manual_Click", "Ribbon", "User started manual update check");
 
             try
             {
-                // لا نحتاج Task.Run هنا لأن ExecuteAsync مصمم ليكون غير حاصر (Non-blocking)
+                // 3. التنفيذ المباشر باستخدام await
+                // ملاحظة: ExecuteAsync داخلها SemaphoreSlim، لذا حتى لو ضغط المستخدم مرتين، 
+                // النسخة الثانية ستخرج فوراً بسلام.
                 await _updateCommand.ExecuteAsync();
             }
             catch (Exception ex)
             {
-                _logger?.LogError("Manual update check failed", ex, SourceName);
+                // 4. الحماية القصوى: في أحداث async void، أي خطأ غير معالج قد يؤدي لانهيار إكسيل تماماً.
+                // نحن هنا نضمن تسجيل الخطأ، والـ ExecuteAsync داخلياً سيعيد الزر لحالته الطبيعية.
+                _logger?.LogError("Critical error in Ribbon Update Click", ex, SourceName);
+
+                // إظهار رسالة بسيطة للمستخدم فقط في حال تعطل الـ Command تماماً
+                System.Windows.Forms.MessageBox.Show(
+                    "An unexpected error occurred while checking for updates. Please try again later.",
+                    "Update Error",
+                    System.Windows.Forms.MessageBoxButtons.OK,
+                    System.Windows.Forms.MessageBoxIcon.Error);
             }
         }
 

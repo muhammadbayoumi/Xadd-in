@@ -96,7 +96,12 @@ namespace mbiXaddin.UI.Commands
                 _logger?.LogError("Update execution failed", ex, TraceSource);
                 _state.SetUpdateStatus(UpdateStatus.Error);
             }
-            finally { _gate.Release(); }
+            // إذا انتهت العملية وظلت الحالة "Checking"، نعيدها لـ Idle
+            if (_state.Snapshot.UpdateState == UpdateStatus.Checking)
+            {
+                _state.SetUpdateStatus(UpdateStatus.Idle);
+            }
+            _gate.Release();
         }
 
         public async Task CheckSilentAsync() => await RunCheckSequence(isSilent: true, bypassConfirm: false);
@@ -341,14 +346,27 @@ namespace mbiXaddin.UI.Commands
                 // 5. حالة وجود تحديث متاح (Update Available)
                 if (snap.UpdateState == UpdateStatus.UpdateAvailable)
                 {
-                    _btn.Label = $"✨ Update ({snap.NewVersion})";
-                    _btn.ScreenTip = "New Version Available!";
-                    _btn.SuperTip = $"🚀 Version {snap.NewVersion} is ready.\n" +
-                                   $"-----------------------------------\n" +
-                                   $"Highlights:\n{snap.UpdateNotes ?? "Stability and performance improvements."}\n" +
-                                   $"-----------------------------------\n\n" +
-                                   $">>> Click to start installation now <<<\n\n" +
-                                   $"🕒 Checked at: {lastCheck}";
+                    if (snap.IsUpdateRequired)
+                    {
+                        _btn.Label = "⚠️ Critical Update"; // تغيير النص لتحذير
+                        _btn.ScreenTip = "Action Required: Critical Update";
+                        _btn.SuperTip = $"🚀 MANDATORY VERSION {snap.NewVersion} IS READY.\n" +
+                                       "--------------------------------------------------\n" +
+                                       "This update contains critical security or stability fixes.\n\n" +
+                                       "Please click to install immediately to ensure the Add-in continues to function correctly.\n\n" +
+                                       $"🕒 Checked at: {lastCheck}";
+                    }
+                    else
+                    {
+                        _btn.Label = $"✨ Update ({snap.NewVersion})";
+                        _btn.ScreenTip = "New Version Available!";
+                        _btn.SuperTip = $"🚀 Version {snap.NewVersion} is ready.\n" +
+                                       $"-----------------------------------\n" +
+                                       $"Highlights:\n{snap.UpdateNotes ?? "Stability and performance improvements."}\n" +
+                                       $"-----------------------------------\n\n" +
+                                       $">>> Click to start installation now <<<\n\n" +
+                                       $"🕒 Checked at: {lastCheck}";
+                    }
                     return;
                 }
 
