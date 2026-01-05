@@ -108,6 +108,7 @@ namespace mbiXaddin.UI.Commands
 
         private async Task RunCheckSequence(bool isSilent, bool bypassConfirm)
         {
+            // 1. تعيين الحالة للفحص إذا لم يكن صامتاً
             if (!isSilent) _state.SetUpdateStatus(UpdateStatus.Checking);
 
             using (isSilent ? null : _state.BeginUserAction())
@@ -115,52 +116,65 @@ namespace mbiXaddin.UI.Commands
             {
                 try
                 {
-                    if (!isSilent) scope?.Update("Downloader", "Fetching metadata...");
+                    if (!isSilent) scope?.Update("Downloader", "Checking for latest version...");
 
                     var result = await _updateService.CheckForUpdatesAsync();
 
                     if (result.IsUpdateAvailable)
                     {
+                        // إذا كان الفحص صامتاً (عند الإقلاع)، نتوقف هنا ليظهر الزر "✨ Update" فقط
                         if (isSilent) return;
 
-                        scope?.Complete("New version found!");
+                        scope?.Complete("Update found!");
 
-                        // إذا ضغط المستخدم على زر "Update" الجاهز مسبقاً، لا تسأله (bypassConfirm)
-                        // أما إذا كان فحصاً يدوياً مفاجئاً، اسأله.
+                        // المنطق الذكي: التثبيت الفوري أو طلب الإذن
                         if (bypassConfirm)
                         {
                             await RunInstallationSequence(result);
                         }
                         else
                         {
+                            // إعداد بيانات الرسالة بناءً على نوع التحديث
                             string title = result.IsRequired ? "🚀 Critical Update Required" : "Update Available";
                             string body = $"A new version ({result.NewVersion}) is available.\n\n" +
                                           $"What's New:\n{result.ReleaseNotes}\n\n" +
                                           (result.IsRequired
-                                            ? "This update is mandatory for security."
+                                            ? "IMPORTANT: This update is mandatory for security and stability."
                                             : "Would you like to install it now?");
 
                             var buttons = result.IsRequired ? MessageBoxButtons.OKCancel : MessageBoxButtons.YesNo;
                             var icon = result.IsRequired ? MessageBoxIcon.Warning : MessageBoxIcon.Information;
 
-                            if (MessageBox.Show(body, title, buttons, icon) == DialogResult.Yes ||
-                                (result.IsRequired && MessageBox.Show(body, title, buttons, icon) == DialogResult.OK))
+                            // الحل الصحيح: استدعاء الرسالة مرة واحدة وتخزين النتيجة
+                            DialogResult userChoice = MessageBox.Show(body, title, buttons, icon);
+
+                            if (userChoice == DialogResult.Yes || userChoice == DialogResult.OK)
                             {
                                 await RunInstallationSequence(result);
+                            }
+                            else
+                            {
+                                // إذا رفض المستخدم التحديث، نعيد الزر لحالة Idle أو Available
+                                _state.SetUpdateStatus(UpdateStatus.UpdateAvailable);
                             }
                         }
                     }
                     else if (!isSilent)
                     {
-                        // تظهر فقط في الفحص اليدوي الناجح (لا يوجد تحديث)
+                        // هذه الرسالة تظهر فقط عند الضغط اليدوي وعدم وجود تحديث
                         scope?.Complete("System up to date.");
                         MessageBox.Show("You are currently using the latest version of MBI Add-in.",
                             "No Updates Found", MessageBoxButtons.OK, MessageBoxIcon.Information);
+
+                        // التأكد من عودة الزر لحالة Idle
+                        _state.SetUpdateStatus(UpdateStatus.Idle);
                     }
                 }
                 catch (Exception ex)
                 {
-                    _logger?.LogError("Update process failed", ex, TraceSource);
+                    _logger?.LogError("Manual update sequence failed", ex, TraceSource);
+                    // في حالة الخطأ، نعيد الزر للعمل بدلاً من بقائه Disable
+                    _state.SetUpdateStatus(UpdateStatus.Error);
                 }
             }
         }

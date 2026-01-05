@@ -49,40 +49,40 @@ namespace mbiXaddin.Infrastructure.Network
         {
             try
             {
-                // 1. تفعيل كافة بروتوكولات الأمان الحديثة (TLS 1.2 & TLS 1.3)
-                // TLS 1.2 = 3072, TLS 1.3 = 12288
+                // 1. بروتوكولات الأمان الحديثة
                 ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12 | (SecurityProtocolType)12288;
-
-                // 2. تحسين أداء الاتصال المستمر لبيئة VSTO
                 ServicePointManager.Expect100Continue = true;
                 ServicePointManager.DefaultConnectionLimit = 20;
-
-                // منع مشكلات DNS عند بقاء إكسيل مفتوحاً لفترات طويلة
-                ServicePointManager.DnsRefreshTimeout = 60000; // 1 minute
+                ServicePointManager.DnsRefreshTimeout = 60000;
 
                 var handler = new HttpClientHandler
                 {
                     AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate,
                     UseProxy = true,
-                    Proxy = WebRequest.GetSystemWebProxy(), // استخدام بروكسي الويندوز تلقائياً
-                    DefaultProxyCredentials = CredentialCache.DefaultNetworkCredentials, // تمرير صلاحيات المستخدم للبروكسي
+                    Proxy = WebRequest.GetSystemWebProxy(),
+                    DefaultProxyCredentials = CredentialCache.DefaultNetworkCredentials,
                     AllowAutoRedirect = true,
-                    MaxAutomaticRedirections = 5,
                     SslProtocols = SslProtocols.Tls12 | (SslProtocols)12288
                 };
 
                 _client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(60) };
 
-                // 3. بناء User-Agent احترافي يشبه المتصفحات لتجنب حظر السيرفرات
-                var productValue = new ProductInfoHeaderValue(Identity.TechnicalName, Identity.Version);
-                var commentValue = new ProductInfoHeaderValue("(+https://mbi-corp.com/addin; vsto-excel)");
+                // 2. منع الكاش (Cache-Control Headers) - المستوى الأول
+                _client.DefaultRequestHeaders.CacheControl = new CacheControlHeaderValue
+                {
+                    NoCache = true,
+                    NoStore = true,
+                    MustRevalidate = true,
+                    MaxAge = TimeSpan.Zero
+                };
+                _client.DefaultRequestHeaders.Pragma.Add(new NameValueHeaderValue("no-cache"));
 
+                // 3. الهوية (User-Agent)
+                var productValue = new ProductInfoHeaderValue(Identity.TechnicalName, Identity.Version);
                 _client.DefaultRequestHeaders.UserAgent.Add(productValue);
-                _client.DefaultRequestHeaders.UserAgent.Add(commentValue);
                 _client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-                _client.DefaultRequestHeaders.ConnectionClose = false; // تفعيل Keep-Alive
             }
-            catch { /* تجنب انهيار التطبيق في حال فشل إعدادات النظام الأساسية */ }
+            catch { /* Protection against static init failure */ }
         }
 
         public HttpClientService(ILoggerService logger) => _logger = logger;
@@ -103,7 +103,13 @@ namespace mbiXaddin.Infrastructure.Network
         private async Task<ApiResponse> ExecuteAsync(HttpMethod method, string url, string payload, IStatusScope scope)
         {
             if (string.IsNullOrWhiteSpace(url)) return ApiResponse.Fail("Empty URL");
-
+            // --- Cache Buster (المستوى الثاني والأقوى) ---
+            // إجبار السيرفر والبروكسي والويندوز على جلب نسخة جديدة تماماً عبر إضافة Ticks فريد للرابط
+            if (method == HttpMethod.Get)
+            {
+                string separator = url.Contains("?") ? "&" : "?";
+                url = $"{url}{separator}nocache={DateTime.UtcNow.Ticks}";
+            }
             const int maxRetries = 3;
             for (int i = 1; i <= maxRetries; i++)
             {
