@@ -3,6 +3,7 @@ using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Security.Authentication;
 using System.Text;
 using System.Threading.Tasks;
 using mbiXaddin.Core;
@@ -39,29 +40,49 @@ namespace mbiXaddin.Infrastructure.Network
 
     public sealed class HttpClientService : IHttpClientService
     {
-        private const string SourceName = "Http";
+        private const string SourceName = "Http.Service";
         private static readonly HttpClient _client;
         private readonly ILoggerService _logger;
         private static readonly Random _jitter = new Random();
 
         static HttpClientService()
         {
-            // Enable modern security protocols
-            ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; // Tls12
-
-            var handler = new HttpClientHandler
+            try
             {
-                AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate,
-                UseProxy = true,
-                UseDefaultCredentials = true
-            };
+                // 1. تفعيل كافة بروتوكولات الأمان الحديثة (TLS 1.2 & TLS 1.3)
+                // TLS 1.2 = 3072, TLS 1.3 = 12288
+                ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12 | (SecurityProtocolType)12288;
 
-            _client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(100) };
+                // 2. تحسين أداء الاتصال المستمر لبيئة VSTO
+                ServicePointManager.Expect100Continue = true;
+                ServicePointManager.DefaultConnectionLimit = 20;
 
-            // Unified Identity in headers
-            var agent = new ProductInfoHeaderValue(Identity.TechnicalName, Identity.Version);
-            _client.DefaultRequestHeaders.UserAgent.Add(agent);
-            _client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+                // منع مشكلات DNS عند بقاء إكسيل مفتوحاً لفترات طويلة
+                ServicePointManager.DnsRefreshTimeout = 60000; // 1 minute
+
+                var handler = new HttpClientHandler
+                {
+                    AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate,
+                    UseProxy = true,
+                    Proxy = WebRequest.GetSystemWebProxy(), // استخدام بروكسي الويندوز تلقائياً
+                    DefaultProxyCredentials = CredentialCache.DefaultNetworkCredentials, // تمرير صلاحيات المستخدم للبروكسي
+                    AllowAutoRedirect = true,
+                    MaxAutomaticRedirections = 5,
+                    SslProtocols = SslProtocols.Tls12 | (SslProtocols)12288
+                };
+
+                _client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(60) };
+
+                // 3. بناء User-Agent احترافي يشبه المتصفحات لتجنب حظر السيرفرات
+                var productValue = new ProductInfoHeaderValue(Identity.TechnicalName, Identity.Version);
+                var commentValue = new ProductInfoHeaderValue("(+https://mbi-corp.com/addin; vsto-excel)");
+
+                _client.DefaultRequestHeaders.UserAgent.Add(productValue);
+                _client.DefaultRequestHeaders.UserAgent.Add(commentValue);
+                _client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+                _client.DefaultRequestHeaders.ConnectionClose = false; // تفعيل Keep-Alive
+            }
+            catch { /* تجنب انهيار التطبيق في حال فشل إعدادات النظام الأساسية */ }
         }
 
         public HttpClientService(ILoggerService logger) => _logger = logger;
@@ -109,17 +130,25 @@ namespace mbiXaddin.Infrastructure.Network
                         }
                     }
                 }
-                catch (Exception ex) when (i < maxRetries)
-                {
-                    _logger?.LogWarning($"Retry {i} for {url}: {ex.Message}");
-                    int delay = (int)Math.Pow(2, i) * 1000 + _jitter.Next(0, 500);
-                    scope?.Update($"Re-connecting in {delay / 1000}s...");
-                    await Task.Delay(delay).ConfigureAwait(false);
-                }
                 catch (Exception ex)
                 {
-                    _logger?.LogError($"Final failure for {url}", ex);
-                    return ApiResponse.Fail($"Connection Failed: {ex.Message}");
+                    // استخراج السبب الحقيقي للخطأ (SSL, DNS, Timeout...)
+                    string innerMsg = ex.InnerException != null ? $" | Root Cause: {ex.InnerException.Message}" : "";
+                    string fullError = $"{ex.Message}{innerMsg}";
+
+                    if (i < maxRetries && IsExceptionRetryable(ex))
+                    {
+                        _logger?.LogWarning($"Retry {i}/{maxRetries} for {url}. Reason: {fullError}");
+
+                        // انتظار تصاعدي (Exponential Backoff)
+                        int delay = (int)Math.Pow(2, i) * 1000 + _jitter.Next(0, 500);
+                        scope?.Update($"Connection weak. Retrying in {delay / 1000}s...");
+                        await Task.Delay(delay).ConfigureAwait(false);
+                        continue;
+                    }
+
+                    _logger?.LogError($"HTTP Request Final Failure [{url}]", ex, SourceName);
+                    return ApiResponse.Fail($"Connection Failed: {fullError}");
                 }
             }
             return ApiResponse.Fail("Max retries reached");
@@ -141,15 +170,18 @@ namespace mbiXaddin.Infrastructure.Network
                     await ms.WriteAsync(buffer, 0, bytesRead).ConfigureAwait(false);
                     totalRead += bytesRead;
 
-                    // UI Throttle: 250ms
-                    if (scope != null && (DateTime.Now - lastUpdate).TotalMilliseconds > 250)
+                    // UI Throttle: 200ms لتجنب تعليق واجهة إكسيل
+                    if (scope != null && (DateTime.Now - lastUpdate).TotalMilliseconds > 200)
                     {
-                        double mb = totalRead / (1024d * 1024d);
-                        if (totalSize.HasValue)
-                            scope.ReportProgress((int)((totalRead * 100) / totalSize.Value), $"{mb:F2} MB received");
+                        if (totalSize.HasValue && totalSize.Value > 0)
+                        {
+                            int percent = (int)((totalRead * 100) / totalSize.Value);
+                            scope.ReportProgress(percent, "Receiving data", $"{(totalRead / 1024d / 1024d):F2} MB");
+                        }
                         else
-                            scope.Update($"{mb:F2} MB received...");
-
+                        {
+                            scope.Update("Receiving data", $"{(totalRead / 1024d / 1024d):F2} MB...");
+                        }
                         lastUpdate = DateTime.Now;
                     }
                 }
@@ -159,5 +191,8 @@ namespace mbiXaddin.Infrastructure.Network
 
         private bool IsRetryable(HttpStatusCode code)
             => (int)code == 408 || (int)code == 429 || (int)code >= 500;
+
+        private bool IsExceptionRetryable(Exception ex)
+            => ex is HttpRequestException || ex is TaskCanceledException || ex is IOException;
     }
 }
