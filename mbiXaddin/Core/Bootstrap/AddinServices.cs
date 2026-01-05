@@ -51,7 +51,7 @@ namespace mbiXaddin.Core.Bootstrap
                 if (_isInitialized) return;
 
                 var services = new ServiceCollection();
-
+                services.AddSingleton(excelApp);
                 // 1. إدارة الحالة والأمان
                 services.AddSingleton<IAddinState, AddinStateService>();
                 services.AddSingleton<ISecurityContext, SecurityContextService>();

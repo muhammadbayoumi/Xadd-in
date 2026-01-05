@@ -5,10 +5,11 @@ using mbiXaddin.Infrastructure.UI;
 using mbiXaddin.Infrastructure.Update;
 using Microsoft.Office.Tools.Ribbon;
 using System;
-using System.Text;
+using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using Excel = Microsoft.Office.Interop.Excel;
 
 namespace mbiXaddin.UI.Commands
 {
@@ -23,10 +24,11 @@ namespace mbiXaddin.UI.Commands
         private const string TraceSource = "UpdateCommand";
         private readonly RibbonButton _btn;
         private readonly IUpdateService _updateService;
-        private readonly INetworkMonitor _network; // تمت الإضافة للتحقق من الشبكة
+        private readonly INetworkMonitor _network;
         private readonly IAddinState _state;
         private readonly IStatusBarService _statusBar;
         private readonly ILoggerService _logger;
+        private readonly Excel.Application _excelApp;
 
         private readonly SynchronizationContext _uiContext;
         private readonly SemaphoreSlim _gate = new SemaphoreSlim(1, 1);
@@ -34,10 +36,11 @@ namespace mbiXaddin.UI.Commands
         public UpdateCommand(
             RibbonButton button,
             IUpdateService updateService,
-            INetworkMonitor network, // حقن خدمة الشبكة
+            INetworkMonitor network,
             IAddinState state,
             IStatusBarService statusBar,
-            ILoggerService logger)
+            ILoggerService logger,
+            Excel.Application excelApp)
         {
             _btn = button ?? throw new ArgumentNullException(nameof(button));
             _updateService = updateService;
@@ -45,120 +48,119 @@ namespace mbiXaddin.UI.Commands
             _state = state;
             _statusBar = statusBar;
             _logger = logger;
+            _excelApp = excelApp;
 
             _uiContext = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
-
-            // الاشتراك في أحداث تغيير الحالة لضمان استجابة الزر فوراً لأي تحديث خلفي
             _state.Changed += OnStateChanged;
-
-            // التحديث الأولي لواجهة الزر
             RefreshUi(_state.Snapshot);
         }
 
         public async Task ExecuteAsync()
         {
-            // تعيين حالة البدء لتعطيل الزر فوراً (Instant Feedback)
-            _state.SetUpdateStatus(UpdateStatus.Checking);
+            var snap = _state.Snapshot;
 
-            // 1. منع النقرات المتعددة
+            // 1. الأولوية: إعادة التشغيل (Restart)
+            if (snap.UpdateState == UpdateStatus.RestartRequired)
+            {
+                await HandleExcelRestart();
+                return;
+            }
+
             if (!await _gate.WaitAsync(0)) return;
 
             try
             {
-                // 2. فحص الشبكة العمیق (مثل زر الاشتراك تماماً)
+                _state.SetUpdateStatus(UpdateStatus.Checking);
+
                 using (var scope = _statusBar.BeginScope("Network"))
                 {
-                    scope.Update("Connectivity", "Validating update server access...");
+                    scope.Update("Connectivity", "Validating server access...");
                     await _network.RequestProbeAsync(userInvoked: true).ConfigureAwait(false);
                 }
 
-                var snap = _state.Snapshot;
-
-                // 3. التحقق من النتيجة
-                if (!snap.IsOnline)
+                if (!_state.Snapshot.IsOnline)
                 {
-                    _state.SetUpdateStatus(UpdateStatus.Idle); // إعادة الزر لحالته
-                    MessageBox.Show(
-                        "Unable to reach the update server. Please verify your internet connection and try again.",
-                        "Network Error",
-                        MessageBoxButtons.OK,
-                        MessageBoxIcon.Warning);
+                    _state.SetUpdateStatus(UpdateStatus.Idle);
                     return;
                 }
 
-                // 4. اتخاذ القرار بناءً على الحالة الحالية
-                if (snap.UpdateState == UpdateStatus.UpdateAvailable && !string.IsNullOrEmpty(snap.DownloadUrl))
-                {
-                    await RunInstallationSequence(snap.DownloadUrl);
-                }
-                else
-                {
-                    // فحص يدوي قسري
-                    await RunCheckSequence(isSilent: false);
-                }
+                // المنطق الذكي:
+                // إذا كانت الحالة "UpdateAvailable" فهذا يعني أن النظام اكتشفه مسبقاً والزر مكتوب عليه Update
+                // سنقوم بالتثبيت المباشر دون رسالة تأكيد (bypassConfirm = true)
+                bool updateAlreadyFound = (snap.UpdateState == UpdateStatus.UpdateAvailable);
+
+                await RunCheckSequence(isSilent: false, bypassConfirm: updateAlreadyFound);
             }
             catch (Exception ex)
             {
-                _logger?.LogError("Manual update execution failed", ex, TraceSource);
+                _logger?.LogError("Update execution failed", ex, TraceSource);
                 _state.SetUpdateStatus(UpdateStatus.Error);
             }
             finally { _gate.Release(); }
         }
 
-        public async Task CheckSilentAsync() => await RunCheckSequence(isSilent: true);
+        public async Task CheckSilentAsync() => await RunCheckSequence(isSilent: true, bypassConfirm: false);
 
-        private async Task RunCheckSequence(bool isSilent)
+        private async Task RunCheckSequence(bool isSilent, bool bypassConfirm)
         {
             if (!isSilent) _state.SetUpdateStatus(UpdateStatus.Checking);
 
             using (isSilent ? null : _state.BeginUserAction())
+            using (var scope = _statusBar.BeginScope("Updater"))
             {
-                using (var scope = _statusBar.BeginScope("Updater"))
+                try
                 {
-                    try
+                    if (!isSilent) scope?.Update("Downloader", "Fetching metadata...");
+
+                    var result = await _updateService.CheckForUpdatesAsync();
+
+                    if (result.IsUpdateAvailable)
                     {
-                        if (!isSilent) scope?.Update("Downloader", "Fetching version metadata...");
+                        if (isSilent) return;
 
-                        // استدعاء الخدمة (التي تستخدم Cache Buster داخلياً الآن)
-                        var result = await _updateService.CheckForUpdatesAsync();
+                        scope?.Complete("New version found!");
 
-                        if (result.IsUpdateAvailable)
+                        // إذا ضغط المستخدم على زر "Update" الجاهز مسبقاً، لا تسأله (bypassConfirm)
+                        // أما إذا كان فحصاً يدوياً مفاجئاً، اسأله.
+                        if (bypassConfirm)
                         {
-                            scope?.Complete("New version found!");
-                            if (!isSilent)
-                            {
-                                var msg = $"A new version ({result.NewVersion}) is available.\n\n" +
-                                          $"Release Notes:\n{result.ReleaseNotes}\n\n" +
-                                          $"Would you like to install it now?";
-
-                                if (MessageBox.Show(msg, "Update Found", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
-                                {
-                                    await RunInstallationSequence(result.DownloadUrl);
-                                }
-                            }
-                        }
-                        else if (!string.IsNullOrEmpty(result.ErrorMessage))
-                        {
-                            if (!isSilent) MessageBox.Show($"Update check failed: {result.ErrorMessage}", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                            await RunInstallationSequence(result);
                         }
                         else
                         {
-                            if (!isSilent)
+                            string title = result.IsRequired ? "🚀 Critical Update Required" : "Update Available";
+                            string body = $"A new version ({result.NewVersion}) is available.\n\n" +
+                                          $"What's New:\n{result.ReleaseNotes}\n\n" +
+                                          (result.IsRequired
+                                            ? "This update is mandatory for security."
+                                            : "Would you like to install it now?");
+
+                            var buttons = result.IsRequired ? MessageBoxButtons.OKCancel : MessageBoxButtons.YesNo;
+                            var icon = result.IsRequired ? MessageBoxIcon.Warning : MessageBoxIcon.Information;
+
+                            if (MessageBox.Show(body, title, buttons, icon) == DialogResult.Yes ||
+                                (result.IsRequired && MessageBox.Show(body, title, buttons, icon) == DialogResult.OK))
                             {
-                                scope?.Complete("System up to date.");
-                                MessageBox.Show("You are currently using the latest version of MBI Add-in.", "No Updates Needed");
+                                await RunInstallationSequence(result);
                             }
                         }
                     }
-                    catch (Exception ex)
+                    else if (!isSilent)
                     {
-                        _logger?.LogError("Update pipeline crashed", ex, TraceSource);
+                        // تظهر فقط في الفحص اليدوي الناجح (لا يوجد تحديث)
+                        scope?.Complete("System up to date.");
+                        MessageBox.Show("You are currently using the latest version of MBI Add-in.",
+                            "No Updates Found", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     }
+                }
+                catch (Exception ex)
+                {
+                    _logger?.LogError("Update process failed", ex, TraceSource);
                 }
             }
         }
 
-        private async Task RunInstallationSequence(string url)
+        private async Task RunInstallationSequence(UpdateCheckResult result)
         {
             _state.SetUpdateStatus(UpdateStatus.Installing);
 
@@ -167,23 +169,113 @@ namespace mbiXaddin.UI.Commands
             {
                 try
                 {
-                    await _updateService.ExecuteFullInstallAsync(url, scope);
-
-                    // إظهار رسالة النجاح النهائية للمستخدم
-                    MessageBox.Show(
-                        "The update has been downloaded and the installer is running.\n\n" +
-                        "IMPORTANT:\n" +
-                        "1. Follow the installation wizard steps.\n" +
-                        "2. You MUST restart Excel for changes to take effect.",
-                        "Installation Started",
-                        MessageBoxButtons.OK,
-                        MessageBoxIcon.Information);
+                    await _updateService.ExecuteFullInstallAsync(result, scope);
+                    // لا توجد MessageBox هنا (تظهر حالة التثبيت في شريط الحالة فقط)
                 }
                 catch (Exception ex)
                 {
                     _logger?.LogError("Installation failed", ex, TraceSource);
-                    MessageBox.Show($"Installation failed: {ex.Message}", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    _state.SetUpdateError(ex.Message);
                 }
+            }
+        }
+
+        private async Task HandleExcelRestart()
+        {
+            try
+            {
+                _logger?.LogInfo("Initiating Full Excel Relaunch Sequence...", TraceSource);
+                _statusBar.SetMessage("System", "Saving workbooks and forcing restart...");
+
+                // 1. الدبلوماسية: محاولة حفظ كافة الملفات التي لها مسار معروف
+                foreach (Excel.Workbook wb in _excelApp.Workbooks)
+                {
+                    try
+                    {
+                        // إذا كان الملف معدلاً وله مسار (ليس Book1)، نقوم بحفظه
+                        if (!wb.Saved && !wb.ReadOnly && !string.IsNullOrEmpty(wb.Path))
+                        {
+                            _logger?.LogDebug($"Auto-saving workbook: {wb.Name}", TraceSource);
+                            wb.Save();
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger?.LogWarning($"Could not auto-save {wb.Name}: {ex.Message}");
+                    }
+                }
+
+                // 2. التحقق من وجود ملفات "Book1" (ملفات جديدة لم تحفظ أبداً)
+                bool hasUnsavedNewFiles = false;
+                foreach (Excel.Workbook wb in _excelApp.Workbooks)
+                {
+                    if (string.IsNullOrEmpty(wb.Path) && !wb.Saved)
+                    {
+                        hasUnsavedNewFiles = true;
+                        break;
+                    }
+                }
+
+                if (hasUnsavedNewFiles)
+                {
+                    var result = MessageBox.Show(
+                        "There are new unsaved workbooks (like Book1). If you continue, these files will be lost.\n\n" +
+                        "Do you want to Save them manually first?",
+                        "Unsaved Work detected",
+                        MessageBoxButtons.YesNo,
+                        MessageBoxIcon.Warning);
+
+                    if (result == DialogResult.Yes) return; // توقف للسماح للمستخدم بالحفظ
+                }
+
+                // 3. التحضير لعملية الإطلاق الجديد
+                string excelPath = Process.GetCurrentProcess().MainModule.FileName;
+
+                // نستخدم ShellExecute لضمان أن العملية الجديدة مستقلة تماماً
+                var startInfo = new ProcessStartInfo(excelPath)
+                {
+                    UseShellExecute = true,
+                    WindowStyle = ProcessWindowStyle.Normal
+                };
+
+                // 4. الحزم: إغلاق كافة عمليات إكسيل لضمان استبدال ملفات الـ DLL
+                // ملاحظة: ClickOnce و VSTO يحتاجان إغلاق كافة الحالات لفك القفل عن الملفات
+                _logger?.LogInfo("Killing all Excel processes for a clean update.", TraceSource);
+
+                var currentProcessId = Process.GetCurrentProcess().Id;
+                var allExcelProcesses = Process.GetProcessesByName("EXCEL");
+
+                // إطلاق نسخة جديدة من إكسيل قبل إغلاق الحالي
+                Process.Start(startInfo);
+
+                // إغلاق كافة العمليات الأخرى فوراً
+                foreach (var proc in allExcelProcesses)
+                {
+                    try
+                    {
+                        // نحاول الإغلاق بهدوء أولاً
+                        proc.CloseMainWindow();
+
+                        // إذا لم يستجب في غضون ثانيتين، نقتله بالقوة
+                        if (!proc.WaitForExit(2000))
+                        {
+                            proc.Kill();
+                        }
+                    }
+                    catch { /* تجاهل الأخطاء إذا كانت العملية قد أغلقت بالفعل */ }
+                }
+
+                // أخيراً، قتل العملية الحالية لضمان الخروج التام
+                Process.GetCurrentProcess().Kill();
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogError("Critical error during restart sequence", ex, TraceSource);
+                MessageBox.Show(
+                    "The automatic restart failed. Please save your work and restart Excel manually to complete the update.",
+                    "Manual Action Required",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
             }
         }
 
@@ -201,12 +293,9 @@ namespace mbiXaddin.UI.Commands
 
             try
             {
-                // الزر يتعطل فقط في حالات الانشغال المباشرة بالتحديث أو فحص الشبكة
                 _btn.Enabled = !snap.IsUpdateBusy && !snap.IsBusy;
-
-                string lastCheckStr = snap.LastUpdateCheck > DateTime.MinValue
-                    ? snap.LastUpdateCheck.ToLocalTime().ToString("dd MMM, hh:mm tt")
-                    : "Never";
+                string lastCheck = snap.LastUpdateCheck > DateTime.MinValue
+                    ? snap.LastUpdateCheck.ToLocalTime().ToString("dd MMM, hh:mm tt") : "Never";
 
                 // 1. حالة الانشغال (Checking / Installing)
                 if (snap.IsUpdateBusy)
@@ -222,64 +311,54 @@ namespace mbiXaddin.UI.Commands
                 {
                     _btn.Label = "✅ Restart Excel";
                     _btn.ScreenTip = "Update Ready for Activation";
-                    _btn.SuperTip = "🚀 INSTALLATION IN PROGRESS\n" +
-                                   "The installer has been launched successfully.\n\n" +
-                                   "--------------------------------------------------\n" +
-                                   "Required Actions:\n" +
-                                   "1. Complete the installation wizard windows.\n" +
-                                   "2. Save your work and CLOSE Excel entirely.\n" +
-                                   "3. Re-open Excel to use the new version.\n" +
-                                   "--------------------------------------------------\n\n" +
-                                   "Click again to re-launch the installer if it was closed.";
+                    _btn.SuperTip = "🚀 INSTALLATION READY\n" +
+                                   "The update has been downloaded and is ready to be activated.\n\n" +
+                                   "Click this button to SAVE ALL workbooks and RELAUNCH Excel automatically.";
                     return;
                 }
 
-                // 3. حالة انقطاع الإنترنت (Offline 🛰️)
+                // 3. حالة انقطاع الإنترنت (Offline)
                 if (!snap.IsOnline)
                 {
                     _btn.Label = $"Ver: {Identity.Version} (Offline)";
                     _btn.ScreenTip = "Network Connection Required";
                     _btn.SuperTip = "The update server is currently unreachable.\n\n" +
-                                   "Reasons:\n" +
-                                   "• Internet connection lost ❌\n" +
-                                   "• Request blocked by Firewall\n\n" +
                                    "Please reconnect and click to retry manually.\n\n" +
-                                   $"🕒 Last Check: {lastCheckStr}";
+                                   $"🕒 Last Check: {lastCheck}";
                     return;
                 }
 
-                // 4. حالة وجود خطأ (Error ⚠️)
+                // 4. حالة وجود خطأ (Error)
                 if (snap.UpdateState == UpdateStatus.Error)
                 {
                     _btn.Label = "⚠️ Update Error";
-                    _btn.ScreenTip = "Check Cycle Interrupted";
-                    _btn.SuperTip = $"An error occurred: {snap.UpdateError ?? "Unknown error"}\n\n" +
-                                   "Click to attempt a fresh manual synchronization.\n\n" +
-                                   $"🕒 Last Attempt: {lastCheckStr}";
+                    _btn.ScreenTip = "Sync Cycle Interrupted";
+                    _btn.SuperTip = $"An error occurred: {snap.UpdateError ?? "Unknown error"}\n\nClick to retry.\n\n" +
+                                   $"🕒 Last Attempt: {lastCheck}";
                     return;
                 }
 
-                // 5. حالة وجود تحديث متاح (Sparkles ✨)
+                // 5. حالة وجود تحديث متاح (Update Available)
                 if (snap.UpdateState == UpdateStatus.UpdateAvailable)
                 {
                     _btn.Label = $"✨ Update ({snap.NewVersion})";
                     _btn.ScreenTip = "New Version Available!";
                     _btn.SuperTip = $"🚀 Version {snap.NewVersion} is ready.\n" +
                                    $"-----------------------------------\n" +
-                                   $"Highlights:\n{snap.UpdateNotes}\n" +
+                                   $"Highlights:\n{snap.UpdateNotes ?? "Stability and performance improvements."}\n" +
                                    $"-----------------------------------\n\n" +
-                                   $">>> Click to start installation <<<\n\n" +
-                                   $"🕒 Checked at: {lastCheckStr}";
+                                   $">>> Click to start installation now <<<\n\n" +
+                                   $"🕒 Checked at: {lastCheck}";
                     return;
                 }
 
-                // 6. الحالة المثالية (OK ✅)
+                // 6. الحالة المثالية (Up to Date)
                 _btn.Label = $"✅ Ver: {Identity.Version}";
                 _btn.ScreenTip = "Add-in Up to Date";
                 _btn.SuperTip = "You are using the latest stable version.\n\n" +
                                $"Current: v{Identity.Version}\n" +
                                "Status: Fully synchronized ✅\n\n" +
-                               $"🕒 Last Check: {lastCheckStr}";
+                               $"🕒 Last Check: {lastCheck}";
             }
             catch { _btn.Label = "Update"; }
         }

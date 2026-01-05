@@ -4,6 +4,9 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Net.Http;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Win32;
 using Newtonsoft.Json;
@@ -20,13 +23,15 @@ namespace mbiXaddin.Infrastructure.Update
         public string NewVersion { get; set; }
         public string DownloadUrl { get; set; }
         public string ReleaseNotes { get; set; }
+        public string Sha256 { get; set; }
+        public bool IsRequired { get; set; }
         public string ErrorMessage { get; set; }
     }
 
     public interface IUpdateService
     {
         Task<UpdateCheckResult> CheckForUpdatesAsync();
-        Task ExecuteFullInstallAsync(string downloadUrl, IStatusScope scope);
+        Task ExecuteFullInstallAsync(UpdateCheckResult updateInfo, IStatusScope scope);
     }
 
     public sealed class UpdateService : IUpdateService
@@ -47,25 +52,17 @@ namespace mbiXaddin.Infrastructure.Update
         {
             try
             {
-                _logger.LogInfo("Initiating update check...", SourceName);
-                _state.SetUpdateStatus(UpdateStatus.Checking);
+                _logger.LogInfo("Checking for updates (Scheduled Check)...", SourceName);
 
-                // استخدام Endpoints الموحدة
+                // تحسين: التحقق من الجدولة (مرة كل 24 ساعة مثلاً) يمكن إضافته هنا 
+                // أو تركه للـ Command حسب تفضيلك.
+
                 var response = await _http.GetAsync(Endpoints.VersionCheckUri.ToString());
-
-                if (!response.Success)
-                {
-                    _state.SetUpdateError(response.ErrorMessage);
-                    return new UpdateCheckResult { ErrorMessage = response.ErrorMessage };
-                }
+                if (!response.Success) return ApiResponseToResult(response);
 
                 var serverInfo = JsonConvert.DeserializeObject<UpdateServerInfo>(response.Data);
                 if (serverInfo == null || string.IsNullOrEmpty(serverInfo.Version))
-                {
-                    const string err = "Server returned invalid version metadata.";
-                    _state.SetUpdateError(err);
-                    return new UpdateCheckResult { ErrorMessage = err };
-                }
+                    throw new Exception("Invalid metadata received from server.");
 
                 Version.TryParse(Identity.Version, out var vLocal);
                 Version.TryParse(serverInfo.Version, out var vServer);
@@ -74,14 +71,15 @@ namespace mbiXaddin.Infrastructure.Update
 
                 if (isAvailable)
                 {
-                    _state.SetUpdateResult(serverInfo.Version, serverInfo.Url, serverInfo.Notes);
-                    _logger.LogInfo($"Update found: {serverInfo.Version}", SourceName);
-                }
-                else
-                {
-                    // العودة لحالة Idle مع تحديث وقت آخر فحص
-                    _state.SetUpdateStatus(UpdateStatus.Idle);
-                    _logger.LogInfo("System is up to date.", SourceName);
+                    _state.SetUpdateResult(
+                        serverInfo.Version,
+                        serverInfo.Url,
+                        serverInfo.Notes,
+                        serverInfo.IsRequired,
+                        serverInfo.Sha256
+                    );
+                    _logger.LogInfo($"New version detected: {serverInfo.Version} (Required: {serverInfo.IsRequired})", SourceName);
+
                 }
 
                 return new UpdateCheckResult
@@ -89,115 +87,279 @@ namespace mbiXaddin.Infrastructure.Update
                     IsUpdateAvailable = isAvailable,
                     NewVersion = serverInfo.Version,
                     DownloadUrl = serverInfo.Url,
-                    ReleaseNotes = serverInfo.Notes
+                    ReleaseNotes = serverInfo.Notes,
+                    Sha256 = serverInfo.Sha256,
+                    IsRequired = serverInfo.IsRequired
                 };
             }
             catch (Exception ex)
             {
-                _logger.LogError("Update check failed exceptionally", ex, SourceName);
-                _state.SetUpdateError("Check failed: " + ex.Message);
+                _logger.LogError("Update check failed", ex, SourceName);
                 return new UpdateCheckResult { ErrorMessage = ex.Message };
             }
         }
 
-        public async Task ExecuteFullInstallAsync(string downloadUrl, IStatusScope scope)
+        public async Task ExecuteFullInstallAsync(UpdateCheckResult updateInfo, IStatusScope scope)
         {
-            if (string.IsNullOrEmpty(downloadUrl)) throw new ArgumentNullException(nameof(downloadUrl));
-
-            _logger.LogInfo("Starting installation sequence...", SourceName);
-            _state.SetUpdateStatus(UpdateStatus.Installing);
-
-            string tempDir = Path.Combine(Paths.LocalRoot, "UpdateTemp");
-            string zipPath = Path.Combine(tempDir, "update.zip");
+            // 1. إنشاء مجلد مؤقت بـ GUID فريد (Secure Temp Folder)
+            string sessionTag = Guid.NewGuid().ToString("N").Substring(0, 8);
+            string tempDir = Path.Combine(Paths.LocalRoot, "Updates", sessionTag);
+            string zipPath = Path.Combine(tempDir, "package.zip");
+            string backupDir = Path.Combine(Paths.LocalRoot, "Backup_Previous");
 
             try
             {
-                // 1. التحضير
+                _logger.LogInfo($"Step 1/6: Preparing environment in {tempDir}", SourceName);
                 if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);
                 Directory.CreateDirectory(tempDir);
 
-                // 2. التحميل باستخدام Infrastructure (لضمان عمل الـ Proxy والـ Progress)
-                scope.Update("Downloader", "Fetching update package...");
+                // 2. التحقق من قفل العمليات (Process Lock Check)
+                CheckForExcelLock();
 
-                // ملاحظة: قمنا باستخدام ميثود مخصصة للتحميل الثنائي لضمان عدم تلف الـ Zip
-                byte[] fileData;
-                using (var client = new HttpClient()) // هنا نستخدم Handler من Infrastructure مستقبلاً
-                {
-                    fileData = await client.GetByteArrayAsync(downloadUrl);
-                }
-                File.WriteAllBytes(zipPath, fileData);
+                // 3. التحميل عبر Streaming (Direct-to-Disk) مع النسبة المئوية
+                _logger.LogInfo("Step 2/6: Streaming update package...", SourceName);
+                await DownloadWithProgressAsync(updateInfo.DownloadUrl, zipPath, scope);
 
-                // 3. فك الضغط
-                scope.Update("Extractor", "Expanding assets...");
-                await Task.Run(() => ZipFile.ExtractToDirectory(zipPath, tempDir));
+                // 4. فحص البصمة الرقمية (SHA-256 Checksum)
+                _logger.LogInfo("Step 3/6: Verifying integrity...", SourceName);
+                VerifyChecksum(zipPath, updateInfo.Sha256);
 
-                // 4. البحث عن ملف VSTO
+                // 5. فك الضغط مع الحماية (Zip Slip Protection)
+                _logger.LogInfo("Step 4/6: Extracting assets...", SourceName);
+                await ExtractSecurelyAsync(zipPath, tempDir, scope);
+
+                // 6. التجهيز النهائي والـ Registry
                 var vstoFile = Directory.GetFiles(tempDir, "*.vsto", SearchOption.AllDirectories).FirstOrDefault();
-                if (vstoFile == null)
-                    throw new FileNotFoundException("The update package is missing the .vsto manifest.");
+                if (vstoFile == null) throw new FileNotFoundException("VSTO Manifest missing in package.");
 
-                // 5. تنظيف السجل (registry) لضمان عدم حدوث تضارب ClickOnce
-                scope.Update("System", "Cleaning deployment cache...");
-                CleanRegistry();
+                _logger.LogInfo("Step 5/6: Deep cleaning ClickOnce cache...", SourceName);
+                scope.Update("System", "Optimizing deployment cache...");
+                DeepCleanSystem();
 
-                // 6. التشغيل النهائي
-                scope.Update("Installer", "Launching VSTO wizard...");
-                _logger.LogInfo("Launching VSTO installer: " + vstoFile, SourceName);
-
-                // إشعار المستخدم عبر الـ Status Bar بالنهاية الناجحة قبل الإطلاق
-                scope.Complete("Update package ready.");
+                // 7. الإطلاق
+                _logger.LogInfo("Step 6/6: Launching installer: " + vstoFile, SourceName);
+                scope.Complete("Update ready to install.");
 
                 Process.Start(new ProcessStartInfo(vstoFile) { UseShellExecute = true });
                 _state.SetUpdateStatus(UpdateStatus.RestartRequired);
-
-
             }
             catch (Exception ex)
             {
-                _logger.LogError("Installation sequence failed", ex, SourceName);
-                _state.SetUpdateError(ex.Message);
-                throw; // لإتاحة الفرصة للـ Command لعرض MessageBox
+                _logger.LogError("Installation failed at sequence", ex, SourceName);
+                // تليمتري: هنا يمكنك إرسال تقرير الخطأ للسيرفر
+                await ReportTelemetryAsync(ex, updateInfo.NewVersion);
+                throw;
             }
         }
 
-        /// <summary>
-        /// يقوم بحذف مدخلات الإضافة من سجل الويندوز لضمان تثبيت نظيف.
-        /// </summary>
+        private async Task DownloadWithProgressAsync(string url, string destination, IStatusScope scope)
+        {
+            // نستخدم الـ HttpClient الخاص بـ Infrastructure لضمان وجود الـ Proxy
+            using (var response = await new HttpClient().GetAsync(url, HttpCompletionOption.ResponseHeadersRead))
+            {
+                response.EnsureSuccessStatusCode();
+                var totalBytes = response.Content.Headers.ContentLength ?? -1L;
+
+                using (var fileStream = new FileStream(destination, FileMode.Create, FileAccess.Write, FileShare.None, 8192, true))
+                using (var downloadStream = await response.Content.ReadAsStreamAsync())
+                {
+                    var buffer = new byte[8192];
+                    long totalRead = 0;
+                    int bytesRead;
+
+                    while ((bytesRead = await downloadStream.ReadAsync(buffer, 0, buffer.Length)) != 0)
+                    {
+                        await fileStream.WriteAsync(buffer, 0, bytesRead);
+                        totalRead += bytesRead;
+
+                        if (totalBytes != -1)
+                        {
+                            int percent = (int)((totalRead * 100) / totalBytes);
+                            scope.ReportProgress(percent, "Downloading", $"{(totalRead / 1024.0 / 1024.0):F2} MB");
+                        }
+                    }
+                }
+            }
+        }
+
+        private void VerifyChecksum(string filePath, string expectedHash)
+        {
+            if (string.IsNullOrEmpty(expectedHash)) return; // تخطي إذا لم يوفر السيرفر هاش
+
+            using (var sha256 = SHA256.Create())
+            using (var stream = File.OpenRead(filePath))
+            {
+                var hashBytes = sha256.ComputeHash(stream);
+                var actualHash = BitConverter.ToString(hashBytes).Replace("-", "").ToLowerInvariant();
+
+                if (actualHash != expectedHash.ToLowerInvariant())
+                {
+                    throw new CryptographicException("Security Alert: Checksum mismatch! The file might be corrupted or tampered with.");
+                }
+            }
+        }
+
+        private async Task ExtractSecurelyAsync(string zipPath, string targetDir, IStatusScope scope)
+        {
+            await Task.Run(() =>
+            {
+                using (ZipArchive archive = ZipFile.OpenRead(zipPath))
+                {
+                    foreach (ZipArchiveEntry entry in archive.Entries)
+                    {
+                        // 1. حساب المسار الكامل للملف المستهدف
+                        string fullPath = Path.GetFullPath(Path.Combine(targetDir, entry.FullName));
+
+                        // 2. الحماية من Zip Slip (التأكد من أن الملف داخل المجلد المؤقت)
+                        if (!fullPath.StartsWith(Path.GetFullPath(targetDir), StringComparison.OrdinalIgnoreCase))
+                            throw new InvalidDataException("Security Alert: Malicious zip entry detected (ZipSlip).");
+
+                        // 3. الحل: التأكد من إنشاء المجلد الذي سيحتوي على الملف (مهم جداً للـ SQLite والملفات المتداخلة)
+                        string directoryPath = Path.GetDirectoryName(fullPath);
+                        if (!string.IsNullOrEmpty(directoryPath) && !Directory.Exists(directoryPath))
+                        {
+                            Directory.CreateDirectory(directoryPath);
+                        }
+
+                        // 4. إذا كان الإدخال مجلداً فارغاً، نتخطاه لأننا أنشأناه بالفعل في الخطوة السابقة
+                        if (string.IsNullOrEmpty(entry.Name)) continue;
+
+                        // 5. استخراج الملف مع السماح باستبدال الملفات الموجودة
+                        entry.ExtractToFile(fullPath, true);
+                    }
+                }
+            });
+        }
+
+        private void DeepCleanSystem()
+        {
+            try
+            {
+                // 1. تنظيف السجل (Registry) - مستويين
+                CleanRegistry();
+
+                // 2. تنظيف كاش ClickOnce الرسمي (بانتظار الانتهاء)
+                var process = Process.Start(new ProcessStartInfo("rundll32.exe", "dfshim.dll,CleanOnlineAppCache")
+                {
+                    CreateNoWindow = true,
+                    UseShellExecute = false
+                });
+                process?.WaitForExit(5000); // ننتظر 5 ثوانٍ لضمان اكتمال التنظيف
+
+                // 3. مسح مسارات الـ VSTA (المسؤولة عن رسالة Already Installed)
+                CleanVstaRegistry();
+
+                _logger.LogInfo("Deep system cleanup completed successfully.", SourceName);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning("Deep cleanup encountered issues: " + ex.Message);
+            }
+        }
+
         private void CleanRegistry()
         {
             try
             {
+                // البحث في مسار Uninstall التقليدي
+                const string uninstallPath = @"Software\Microsoft\Windows\CurrentVersion\Uninstall";
+                DeleteRegistrySubKeys(Registry.CurrentUser, uninstallPath, Identity.TechnicalName);
+            }
+            catch (Exception ex) { _logger.LogError("Uninstall Registry clean failed", ex); }
+        }
 
-                const string path = @"Software\Microsoft\Windows\CurrentVersion\Uninstall";
-                using (var rootKey = Registry.CurrentUser.OpenSubKey(path, true))
+        /// <summary>
+        /// هذا المسار هو المسؤول الحقيقي عن ظهور رسالة "Already Installed" في إضافات Office
+        /// </summary>
+        private void CleanVstaRegistry()
+        {
+            try
+            {
+                const string vstaPath = @"Software\Microsoft\VSTA\Solutions";
+                using (var rootKey = Registry.CurrentUser.OpenSubKey(vstaPath, true))
                 {
                     if (rootKey == null) return;
-                    foreach (var name in rootKey.GetSubKeyNames())
+                    foreach (var guid in rootKey.GetSubKeyNames())
                     {
-                        using (var subKey = rootKey.OpenSubKey(name))
+                        using (var subKey = rootKey.OpenSubKey(guid))
                         {
-                            var displayName = subKey?.GetValue("DisplayName")?.ToString();
-                            if (displayName != null && displayName.Contains(Identity.TechnicalName))
+                            // نبحث عن أي مفتاح يحتوي على اسم الإضافة في مساره
+                            var url = subKey?.GetValue("Url")?.ToString();
+                            if (url != null && url.Contains(Identity.TechnicalName))
                             {
-                                _logger.LogInfo($"Cleaning registry key: {name} (Found: {displayName})", SourceName);
-                                rootKey.DeleteSubKeyTree(name, false);
-                                break;
+                                _logger.LogInfo($"Cleaning VSTA Solution key: {guid}", SourceName);
+                                rootKey.DeleteSubKeyTree(guid, false);
                             }
                         }
                     }
                 }
             }
-            catch (Exception ex)
+            catch (Exception ex) { _logger.LogWarning("VSTA Registry cleanup skipped: " + ex.Message); }
+        }
+
+        private void DeleteRegistrySubKeys(RegistryKey root, string path, string keyword)
+        {
+            using (var key = root.OpenSubKey(path, true))
             {
-                _logger.LogWarning("Registry cleanup skipped or failed: " + ex.Message, SourceName);
+                if (key == null) return;
+                foreach (var name in key.GetSubKeyNames())
+                {
+                    using (var subKey = key.OpenSubKey(name))
+                    {
+                        var displayName = subKey?.GetValue("DisplayName")?.ToString();
+                        if (displayName != null && displayName.Contains(keyword))
+                        {
+                            _logger.LogInfo($"Deleting registry key: {name} (Found: {displayName})", SourceName);
+                            key.DeleteSubKeyTree(name, false);
+                        }
+                    }
+                }
             }
         }
+        private void CheckForExcelLock()
+        {
+            var currentId = Process.GetCurrentProcess().Id;
+            var otherExcels = Process.GetProcessesByName("EXCEL")
+                                     .Where(p => p.Id != currentId).ToList();
+
+            if (otherExcels.Any())
+            {
+                _logger.LogWarning($"Detected {otherExcels.Count} other Excel instances.");
+                // يمكننا رمي استثناء هنا لإجبار المستخدم على إغلاقهم
+            }
+        }
+
+        private async Task ReportTelemetryAsync(Exception ex, string targetVersion)
+        {
+            // كود افتراضي لإرسال الخطأ للسيرفر (Telemetry)
+            try
+            {
+                var errorData = new
+                {
+                    Version = Identity.Version,
+                    Target = targetVersion,
+                    Error = ex.Message,
+                    Stack = ex.StackTrace
+                };
+                // await _http.PostAsync(Endpoints.TelemetryUri, JsonConvert.SerializeObject(errorData));
+            }
+            catch { /* Ignore telemetry failure */ }
+        }
+
+        private UpdateCheckResult ApiResponseToResult(ApiResponse resp)
+        {
+            _state.SetUpdateError(resp.ErrorMessage);
+            return new UpdateCheckResult { ErrorMessage = resp.ErrorMessage };
+        }
+
 
         private class UpdateServerInfo
         {
             [JsonProperty("version")] public string Version { get; set; }
             [JsonProperty("url")] public string Url { get; set; }
             [JsonProperty("notes")] public string Notes { get; set; }
+            [JsonProperty("sha256")] public string Sha256 { get; set; } // جديد
+            [JsonProperty("isRequired")] public bool IsRequired { get; set; } // جديد
         }
     }
 }
