@@ -114,8 +114,7 @@ namespace mbiXaddin.Core
         public bool IsLicenseActive => User != null && User.IsActiveNow;
 
         // أضف هذا السطر داخل كلاس AddinSnapshot
-        public bool IsIconBusy => IconState == IconSyncStatus.Checking || IconState == IconSyncStatus.Syncing;
-
+        public bool IsIconBusy => false;
         public AddinSnapshot(
             AddinOrigin origin,
             ConnectivityStatus conn,
@@ -132,7 +131,7 @@ namespace mbiXaddin.Core
             BootStatus bootState,
             bool isUpdateRequired,
             string updateSha256,
-                        IconSyncStatus iconState,
+            IconSyncStatus iconState,
             int iconsTotal,
             int iconsDownloaded,
             string iconVersion

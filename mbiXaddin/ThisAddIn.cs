@@ -17,6 +17,8 @@ namespace mbiXaddin
         /// </summary>
         private void ThisAddIn_Startup(object sender, EventArgs e)
         {
+
+
             try
             {
                 // تهيئة النظام بالكامل عبر الـ Bootstrapper

@@ -2,15 +2,16 @@
 using mbiXaddin.Core.Bootstrap;
 using mbiXaddin.Core.Licensing;
 using mbiXaddin.Infrastructure.Logging;
-using mbiXaddin.Infrastructure.Update;
 using mbiXaddin.Infrastructure.Telemetry;
+using mbiXaddin.Infrastructure.UI;
+using mbiXaddin.Infrastructure.Update;
 using mbiXaddin.UI.Commands;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Office.Tools.Ribbon;
 using System;
 using System.Threading;
 using System.Threading.Tasks;
-using mbiXaddin.Infrastructure.UI;
+using System.Windows.Forms;
 
 
 namespace mbiXaddin
@@ -31,10 +32,13 @@ namespace mbiXaddin
             try
             {
                 // التقاط سياق واجهة المستخدم
-                _uiContext = SynchronizationContext.Current;
+                _uiContext = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
 
-                if (!AddinServices.IsInitialized) return;
-
+                // 1. بدلاً من return، نقوم بالتهيئة إذا لزم الأمر
+                if (!AddinServices.IsInitialized)
+                {
+                    AddinServices.Initialize(Globals.ThisAddIn.Application);
+                }
                 // استخراج الخدمات
                 _state = AddinServices.Get<IAddinState>();
                 _logger = AddinServices.Get<ILoggerService>();
@@ -86,6 +90,15 @@ namespace mbiXaddin
             this.btnSubscription.Enabled = !snap.IsLicenseBusy && !snap.IsBusy;
             // 3. زر مزامنة الأيقونات (يعتمد على خاصية IsIconBusy التي أضفناها في AddinSnapshot)
             this.btnSyncIcons.Enabled = !snap.IsIconBusy && !snap.IsBusy;
+
+
+            // --- السطر المطلوب إضافته ---
+
+            if (this.RibbonUI != null)
+            {
+                this.RibbonUI.Invalidate(); // إجبار إكسيل على تحديث شكل الأزرار "الآن"
+            }
+
         }
 
         private void btnSubscription_Click(object sender, RibbonControlEventArgs e)
