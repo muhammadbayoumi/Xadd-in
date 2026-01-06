@@ -23,6 +23,7 @@ namespace mbiXaddin
         private ILoggerService _logger;
         private ITelemetryService _telemetry;
         private IUpdateCommand _updateCommand;
+        private IIconCommand _iconCommand; // إضافة كوماند الأيقونات
         private SynchronizationContext _uiContext;
 
         private void mbiXRibbon_Load(object sender, RibbonUIEventArgs e)
@@ -41,8 +42,9 @@ namespace mbiXaddin
 
                 // --- إضافة هامة لكي لا يفشل التحقق (null check) في زر التحديث ---
 
-                _subCommand = ActivatorUtilities.CreateInstance<SubscriptionCommand>(AddinServices.Provider,this.btnSubscription);
+                _subCommand = ActivatorUtilities.CreateInstance<SubscriptionCommand>(AddinServices.Provider, this.btnSubscription);
                 _updateCommand = ActivatorUtilities.CreateInstance<UpdateCommand>(AddinServices.Provider, this.btnCheckUpdates);
+                _iconCommand = ActivatorUtilities.CreateInstance<IconCommand>(AddinServices.Provider, this.btnSyncIcons);
 
                 // الاشتراك في تغييرات الحالة
                 if (_state != null)
@@ -82,6 +84,8 @@ namespace mbiXaddin
 
             // 2. زر الاشتراك: يتعطل فقط إذا كانت الرخصة مشغولة أو الشبكة قيد الفحص
             this.btnSubscription.Enabled = !snap.IsLicenseBusy && !snap.IsBusy;
+            // 3. زر مزامنة الأيقونات (يعتمد على خاصية IsIconBusy التي أضفناها في AddinSnapshot)
+            this.btnSyncIcons.Enabled = !snap.IsIconBusy && !snap.IsBusy;
         }
 
         private void btnSubscription_Click(object sender, RibbonControlEventArgs e)
@@ -110,10 +114,12 @@ namespace mbiXaddin
                 if (_state != null) _state.Changed -= OnGlobalStateChanged;
 
                 _subCommand?.Dispose();
-                _subCommand = null;
-
                 _updateCommand?.Dispose();
+                _iconCommand?.Dispose(); // تنظيف كوماند الأيقونات
+
+                _subCommand = null;
                 _updateCommand = null;
+                _iconCommand = null;
             }
             catch (Exception ex)
             {
@@ -151,5 +157,27 @@ namespace mbiXaddin
             }
         }
 
+        private async void btnSyncIcons_Click(object sender, RibbonControlEventArgs e)
+        {
+            // نفس نمط زر التحديثات (Async/Await مع Telemetry)
+            if (_iconCommand == null) return;
+
+            _telemetry?.TrackEvent("IconSync_Manual_Click", "Ribbon", "User triggered manual icon sync");
+
+            try
+            {
+                await _iconCommand.ExecuteAsync();
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogError("Icon synchronization click failed", ex, SourceName);
+
+                System.Windows.Forms.MessageBox.Show(
+                    "Icon synchronization failed. Please check your connection and try again.",
+                    "Icon Error",
+                    System.Windows.Forms.MessageBoxButtons.OK,
+                    System.Windows.Forms.MessageBoxIcon.Warning);
+            }
+        }
     }
 }

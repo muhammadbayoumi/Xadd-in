@@ -38,6 +38,7 @@
             this.group1 = this.Factory.CreateRibbonGroup();
             this.btnSubscription = this.Factory.CreateRibbonButton();
             this.btnCheckUpdates = this.Factory.CreateRibbonButton();
+            this.btnSyncIcons = this.Factory.CreateRibbonButton();
             this.tab1.SuspendLayout();
             this.group1.SuspendLayout();
             this.SuspendLayout();
@@ -53,6 +54,7 @@
             // 
             this.group1.Items.Add(this.btnSubscription);
             this.group1.Items.Add(this.btnCheckUpdates);
+            this.group1.Items.Add(this.btnSyncIcons);
             this.group1.Label = "User Profile";
             this.group1.Name = "group1";
             // 
@@ -67,6 +69,12 @@
             this.btnCheckUpdates.Label = "Update";
             this.btnCheckUpdates.Name = "btnCheckUpdates";
             this.btnCheckUpdates.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnCheckUpdates_Click);
+            // 
+            // btnSyncIcons
+            // 
+            this.btnSyncIcons.Label = "Icons";
+            this.btnSyncIcons.Name = "btnSyncIcons";
+            this.btnSyncIcons.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnSyncIcons_Click);
             // 
             // mbiXRibbon
             // 
@@ -88,6 +96,7 @@
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group1;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnSubscription;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnCheckUpdates;
+        internal Microsoft.Office.Tools.Ribbon.RibbonButton btnSyncIcons;
     }
 
     partial class ThisRibbonCollection

@@ -246,6 +246,8 @@
     can be found.
   -->
   <ItemGroup>
+    <Compile Include="Infrastructure\IconService.cs" />
+    <Compile Include="UI\IconCommand.cs" />
     <Compile Include="UI\UpdateCommand.cs" />
     <Compile Include="Infrastructure\UpdateService.cs" />
     <Content Include="claude.txt" />
@@ -294,6 +296,7 @@
       <DependentUpon>Resources.resx</DependentUpon>
     </Compile>
     <None Include="mbiXaddin_1_TemporaryKey.pfx" />
+    <None Include="mbiXaddin_2_TemporaryKey.pfx" />
     <None Include="mbiXaddin_TemporaryKey.pfx" />
     <None Include="packages.config" />
     <None Include="Properties\Settings.settings">
@@ -331,10 +334,10 @@
     <SignManifests>true</SignManifests>
   </PropertyGroup>
   <PropertyGroup>
-    <ManifestKeyFile>mbiXaddin_TemporaryKey.pfx</ManifestKeyFile>
+    <ManifestKeyFile>mbiXaddin_2_TemporaryKey.pfx</ManifestKeyFile>
   </PropertyGroup>
   <PropertyGroup>
-    <ManifestCertificateThumbprint>3D41C5B12836E7D6682098F44DC91FD4F9835B4C</ManifestCertificateThumbprint>
+    <ManifestCertificateThumbprint>3CD6A80489AD64251EE4119D90C312F7AD9D59D8</ManifestCertificateThumbprint>
   </PropertyGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
   <!-- Include additional build rules for an Office application add-in. -->
