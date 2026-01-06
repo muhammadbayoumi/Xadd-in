@@ -246,8 +246,8 @@
     can be found.
   -->
   <ItemGroup>
-    <Compile Include="UpdateCommand.cs" />
-    <Compile Include="UpdateService.cs" />
+    <Compile Include="UI\UpdateCommand.cs" />
+    <Compile Include="Infrastructure\UpdateService.cs" />
     <Content Include="claude.txt" />
     <Compile Include="ComCleanupService.cs" />
     <Compile Include="Core\Bootstrap\AddinServices.cs" />
@@ -278,8 +278,8 @@
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="Core\SecurityContext.cs" />
-    <Compile Include="TelemetryService.cs" />
-    <Compile Include="UI\SubscriptionLogic.cs" />
+    <Compile Include="Infrastructure\TelemetryService.cs" />
+    <Compile Include="UI\SubscriptionCommand.cs" />
     <Compile Include="Core\UserProfile.cs" />
     <EmbeddedResource Include="mbiXRibbon.resx">
       <DependentUpon>mbiXRibbon.cs</DependentUpon>
@@ -331,10 +331,10 @@
     <SignManifests>true</SignManifests>
   </PropertyGroup>
   <PropertyGroup>
-    <ManifestKeyFile>mbiXaddin_1_TemporaryKey.pfx</ManifestKeyFile>
+    <ManifestKeyFile>mbiXaddin_TemporaryKey.pfx</ManifestKeyFile>
   </PropertyGroup>
   <PropertyGroup>
-    <ManifestCertificateThumbprint>F1008C6E065B3DB9FE15CC7312FBB4FE73590CBE</ManifestCertificateThumbprint>
+    <ManifestCertificateThumbprint>3D41C5B12836E7D6682098F44DC91FD4F9835B4C</ManifestCertificateThumbprint>
   </PropertyGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
   <!-- Include additional build rules for an Office application add-in. -->
