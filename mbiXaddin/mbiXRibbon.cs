@@ -33,11 +33,6 @@ namespace mbiXaddin
             {
                 // التقاط سياق واجهة المستخدم
                 _uiContext = SynchronizationContext.Current;
-                // 1. بدلاً من return، نقوم بالتهيئة إذا لزم الأمر
-                //if (!AddinServices.IsInitialized)
-                //{
-                //   AddinServices.Initialize(Globals.ThisAddIn.Application);
-                //}
                 // استخراج الخدمات
                 _state = AddinServices.Get<IAddinState>();
                 _logger = AddinServices.Get<ILoggerService>();
@@ -48,6 +43,15 @@ namespace mbiXaddin
                 _subCommand = ActivatorUtilities.CreateInstance<SubscriptionCommand>(AddinServices.Provider, this.btnSubscription);
                 _updateCommand = ActivatorUtilities.CreateInstance<UpdateCommand>(AddinServices.Provider, this.btnCheckUpdates);
                 _iconCommand = ActivatorUtilities.CreateInstance<IconCommand>(AddinServices.Provider, this.btnSyncIcons);
+
+                // ===========================================================
+                // الخطوة المضافة: رسم الأيقونات وفحصها فور التشغيل
+                // ===========================================================
+                var iconService = AddinServices.Get<mbiXaddin.Features.Icons.IIconService>();
+                iconService?.ApplyAndAuditIcons(this);
+                // ===========================================================
+
+
 
                 // الاشتراك في تغييرات الحالة
                 if (_state != null)

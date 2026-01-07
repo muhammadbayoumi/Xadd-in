@@ -59,16 +59,17 @@ namespace mbiXaddin.UI.Commands
         {
             var snap = _state.Snapshot;
 
-            // 1. الأولوية: إعادة التشغيل (Restart)
+            // 1. الأولوية: إعادة التشغيل
             if (snap.UpdateState == UpdateStatus.RestartRequired)
             {
                 await HandleExcelRestart();
                 return;
             }
 
+            // 2. حماية من النقرات المتعددة
             if (!await _gate.WaitAsync(0)) return;
 
-            try
+            try // [تعديل] تغليف العملية بالكامل بـ try لضمان الـ finally
             {
                 _state.SetUpdateStatus(UpdateStatus.Checking);
 
@@ -78,17 +79,18 @@ namespace mbiXaddin.UI.Commands
                     await _network.RequestProbeAsync(userInvoked: true).ConfigureAwait(false);
                 }
 
+                // [تحسين] التحقق من الإنترنت مع الحفاظ على حالة التحديث إذا كانت موجودة
                 if (!_state.Snapshot.IsOnline)
                 {
-                    _state.SetUpdateStatus(UpdateStatus.Idle);
+                    var fallback = string.IsNullOrEmpty(_state.Snapshot.NewVersion)
+                                   ? UpdateStatus.Idle
+                                   : UpdateStatus.UpdateAvailable;
+                    _state.SetUpdateStatus(fallback);
                     return;
                 }
 
-                // المنطق الذكي:
-                // إذا كانت الحالة "UpdateAvailable" فهذا يعني أن النظام اكتشفه مسبقاً والزر مكتوب عليه Update
-                // سنقوم بالتثبيت المباشر دون رسالة تأكيد (bypassConfirm = true)
+                // المنطق الذكي: التثبيت المباشر أو الفحص
                 bool updateAlreadyFound = (snap.UpdateState == UpdateStatus.UpdateAvailable);
-
                 await RunCheckSequence(isSilent: false, bypassConfirm: updateAlreadyFound);
             }
             catch (Exception ex)
@@ -96,12 +98,18 @@ namespace mbiXaddin.UI.Commands
                 _logger?.LogError("Update execution failed", ex, TraceSource);
                 _state.SetUpdateStatus(UpdateStatus.Error);
             }
-            // إذا انتهت العملية وظلت الحالة "Checking"، نعيدها لـ Idle
-            if (_state.Snapshot.UpdateState == UpdateStatus.Checking)
+            finally // [تعديل جوهري] ضمان فك القفل وتنظيف الحالة
             {
-                _state.SetUpdateStatus(UpdateStatus.Idle);
+                if (_state.Snapshot.UpdateState == UpdateStatus.Checking)
+                {
+                    // استعادة الحالة بذكاء: إذا كان هناك نسخة مكتشفة نتركها ظاهرة، وإلا نعود للوضع العادي
+                    var fallback = string.IsNullOrEmpty(_state.Snapshot.NewVersion)
+                                   ? UpdateStatus.Idle
+                                   : UpdateStatus.UpdateAvailable;
+                    _state.SetUpdateStatus(fallback);
+                }
+                _gate.Release(); // فك القفل دائماً
             }
-            _gate.Release();
         }
 
         public async Task CheckSilentAsync() => await RunCheckSequence(isSilent: true, bypassConfirm: false);
@@ -341,7 +349,8 @@ namespace mbiXaddin.UI.Commands
                 {
                     _btn.Label = $"Ver: {Identity.Version} (Offline)";
                     _btn.ScreenTip = "Network Connection Required";
-                    _btn.SuperTip = "The update server is currently unreachable.\n\n" +
+                    _btn.SuperTip = $"The update server is currently unreachable.\n\n" +
+                                   $"You are running v{Identity.Version}.\n\n" +
                                    "Please reconnect and click to retry manually.\n\n" +
                                    $"🕒 Last Check: {lastCheck}";
                     return;
