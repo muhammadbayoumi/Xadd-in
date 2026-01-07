@@ -152,14 +152,26 @@ namespace mbiXaddin.Features.Icons
                             downloadedCount++;
                             int percent = (downloadedCount * 100) / total;
 
-                            // تحديث شريط الحالة الاحترافي: [Icon Sync | Downloading | Percent | filename]
-                            scope.ReportProgress(percent, "Downloading Assets", $"File: {icon.FileName}");
+                            // 1. تحديث شريط الحالة الاحترافي
+                            scope.ReportProgress(percent, "Processing Assets", $"Item: {icon.FileName}");
 
+                            // 2. التحقق: هل الأيقونة داخلية (Office ID) أم ملف يحتاج تحميل؟
+                            // إذا كان الاسم لا يحتوي على نقطة (امتداد)، نعتبره كود داخلي ونتخطى التحميل
+                            if (string.IsNullOrEmpty(icon.FileName) || !icon.FileName.Contains("."))
+                            {
+                                _logger.LogDebug($"Asset [{icon.FileName}] recognized as internal Office ID. Skipping download.", SourceName);
+
+                                // تحديث الحالة المركزية لضمان مزامنة العدادات في الريبون وتخطي الطلب
+                                _state.SetIconSyncProgress(total, downloadedCount);
+                                continue;
+                            }
+
+                            // 3. محاولة تحميل الملفات الخارجية فقط
                             try
                             {
                                 string localPath = Path.Combine(Paths.IconsDir, icon.FileName);
 
-                                // تحميل الملف فقط إذا كان النسخة جديدة أو الملف مفقود
+                                // تحميل الملف فقط إذا كان هناك اختلاف في الإصدار أو الملف مفقود فيزيائياً
                                 if (versionMismatch || !_storage.FileExists(localPath))
                                 {
                                     string iconUrl = Endpoints.IconsBaseUrl + icon.FileName;
@@ -169,19 +181,19 @@ namespace mbiXaddin.Features.Icons
 
                                     if (imageData != null && imageData.Length > 0)
                                     {
-                                        // حماية عملية الكتابة
+                                        // كتابة الملف على القرص
                                         File.WriteAllBytes(localPath, imageData);
-                                        _logger.LogDebug($"Saved: {icon.FileName} ({imageData.Length} bytes)", SourceName);
+                                        _logger.LogDebug($"Successfully saved: {icon.FileName} ({imageData.Length} bytes)", SourceName);
                                     }
                                 }
                             }
                             catch (Exception iconEx)
                             {
                                 failedCount++;
-                                _logger.LogWarning($"Failed to sync icon [{icon.FileName}]: {iconEx.Message}", SourceName);
+                                _logger.LogWarning($"Failed to sync icon file [{icon.FileName}]: {iconEx.Message}", SourceName);
                             }
 
-                            // تحديث الحالة المركزية للعدادات لكي تظهر في الـ Ribbon أيضاً
+                            // 4. تحديث الحالة المركزية للعدادات (للتأثير على واجهة الريبون)
                             _state.SetIconSyncProgress(total, downloadedCount);
                         }
                     }
@@ -256,96 +268,100 @@ namespace mbiXaddin.Features.Icons
 
         public void ApplyAndAuditIcons(Microsoft.Office.Tools.Ribbon.RibbonBase ribbon)
         {
-            // 1. تحديد ما إذا كان يجب إظهار واجهة المستخدم بناءً على مصدر العملية
-            // إذا كان الأصل هو UserAction (ضغط زر) ستظهر، إذا كان Background (إقلاع) ستكون صامتة
-            bool shouldShowUi = _state.Snapshot.Origin == AddinOrigin.UserAction;
-
-            // ابدأ نطاق عمل احترافي في شريط الحالة
-            using (var scope = shouldShowUi ? _statusBar.BeginScope("UI Manager") : null)
+            try
             {
-                try
+                var map = GetCurrentMapAsync().GetAwaiter().GetResult();
+                if (map == null) return;
+
+                var fields = ribbon.GetType().GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+
+                foreach (var field in fields)
                 {
-                    _logger.LogDebug("Starting UI Icon Audit and Application phase...", SourceName);
-
-                    // تحديث شريط الحالة ليعرف المستخدم أن النظام يقوم بتهيئة الأزرار
-                    scope?.Update("Icons", "Mapping assets to ribbon buttons...");
-
-                    // 1. جلب الخريطة المحلية (Local Map)
-                    var map = GetCurrentMapAsync().GetAwaiter().GetResult();
-                    if (map == null || map.Count == 0)
+                    if (typeof(RibbonButton).IsAssignableFrom(field.FieldType))
                     {
-                        _logger.LogWarning("Audit aborted: Local icon map is empty or could not be loaded.", SourceName);
-                        scope.Complete("Icons: Map not found.");
-                        return;
-                    }
+                        var button = (RibbonButton)field.GetValue(ribbon);
+                        if (button == null) continue;
 
-                    // 2. الوصول لكافة حقول الريبون عبر Reflection
-                    var fields = ribbon.GetType().GetFields(BindingFlags.Instance |
-                                                           BindingFlags.NonPublic |
-                                                           BindingFlags.Public);
+                        var iconEntry = map.Find(x => string.Equals(x.ControlName, field.Name, StringComparison.OrdinalIgnoreCase) ||
+                                                     string.Equals(x.ControlName, button.Label, StringComparison.OrdinalIgnoreCase));
 
-                    int found = 0;
-                    int missing = 0;
-                    var matchedControlNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-                    foreach (var field in fields)
-                    {
-                        // فحص ما إذا كان الحقل يمثل زر ريبون (RibbonButton)
-                        if (typeof(RibbonButton).IsAssignableFrom(field.FieldType))
+                        if (iconEntry != null)
                         {
-                            var button = (RibbonButton)field.GetValue(ribbon);
-                            if (button == null) continue;
+                            string target = iconEntry.FileName;
+                            bool isInternal = !target.Contains(".");
 
-                            // 3. محرك البحث الذكي (يطابق اسم المتغير البرمجي OR نص الـ Label الظاهر)
-                            var iconEntry = map.Find(x =>
-                                string.Equals(x.ControlName, field.Name, StringComparison.OrdinalIgnoreCase) ||
-                                string.Equals(x.ControlName, button.Label, StringComparison.OrdinalIgnoreCase));
+                            // --- الخطوة 1: التصفير الشامل لثلاث خصائص (هذا هو السر) ---
+                            button.Image = null;
+                            button.OfficeImageId = null;
+                            try { button.GetType().GetProperty("ImageName")?.SetValue(button, null); } catch { }
 
-                            if (iconEntry != null)
+                            if (isInternal)
                             {
-                                var img = GetIcon(iconEntry.FileName);
-                                if (img != null)
-                                {
-                                    // تطبيق الصورة على الزر
-                                    button.Image = img;
-                                    button.ShowImage = true;
+                                // --- الخطوة 2: تطبيق أيقونة مايكروسوفت ---
+                                // تأكد من أن الاسم صحيح (مثلاً FileSave أو ContactCard)
+                                button.OfficeImageId = target;
+                                button.ShowImage = true;
 
-                                    found++;
-                                    matchedControlNames.Add(iconEntry.ControlName);
-
-                                    _logger.LogDebug($"SUCCESS: Button [{button.Label}] linked to [{iconEntry.FileName}]", SourceName);
-                                }
-                                else
-                                {
-                                    missing++;
-                                    _logger.LogWarning($"FILE MISSING: Entry found for [{button.Label}] but file [{iconEntry.FileName}] is absent from disk.", SourceName);
-                                }
+                                _logger.LogDebug($"[MSO-APPLIED] {button.Label} -> ID: {target}", SourceName);
                             }
                             else
                             {
-                                // الزر موجود في الريبون ولكن ليس له تعريف في ملف الـ JSON
-                                missing++;
+                                // --- الخطوة 3: تطبيق صورة خارجية مع التحجيم ---
+                                var rawImg = GetIcon(target);
+                                if (rawImg != null)
+                                {
+                                    button.Image = ResizeImage(rawImg, 32, 32);
+                                    button.ShowImage = true;
+                                    _logger.LogDebug($"[FILE-APPLIED] {button.Label} -> {target}", SourceName);
+                                }
                             }
+
+                            // --- الخطوة 4: إجبار الزر على إعادة الحساب (Refresh) ---
+                            // تغيير الحجم مؤقتاً أو النص يجبر إكسيل على سحب الأيقونة من المكتبة الداخلية
+                            string tempLabel = button.Label;
+                            button.Label = " ";
+                            button.Label = tempLabel;
                         }
                     }
-
-                    // 4. حساب الأيقونات اليتيمة (تعريفات في JSON لا يقابلها أزرار فعلية في الريبون الحالي)
-                    int orphans = map.Count - matchedControlNames.Count;
-
-                    // 5. تحديث الحالة المركزية (AddinState) بالأرقام التي تم جمعها
-                    _state.SetIconStats(found, missing, orphans);
-
-                    _logger.LogInfo($"Icon Audit Finished | Found: {found} | Missing: {missing} | Orphans: {orphans}", SourceName);
-
-                    // إظهار رسالة النجاح في شريط الحالة (ستختفي تلقائياً بعد 3 ثوانٍ بفضل StatusBarService)
-                    scope?.Complete($"UI Ready: {found} icons applied successfully.");
                 }
-                catch (Exception ex)
+
+                // تحديث واجهة أوفيس بالكامل
+                if (ribbon.RibbonUI != null)
                 {
-                    _logger.LogError("Critical error during ApplyAndAuditIcons implementation.", ex, SourceName);
-                    scope?.Complete("UI Icons: Application failed.");
+                    ribbon.RibbonUI.Invalidate();
                 }
             }
+            catch (Exception ex) { _logger.LogError("Audit Core Failure", ex, SourceName); }
+        }
+
+        // دالة مساعدة لتحجيم الصور (حل مشكلة الـ 512x512)
+        private Image ResizeImage(Image img, int width, int height)
+        {
+            var destImage = new Bitmap(width, height);
+
+            try
+            {
+                destImage.SetResolution(img.HorizontalResolution, img.VerticalResolution);
+
+                using (var graphics = Graphics.FromImage(destImage))
+                {
+                    // إعدادات جودة عالية للتحجيم
+                    graphics.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceOver;
+                    graphics.CompositingQuality = System.Drawing.Drawing2D.CompositingQuality.HighQuality;
+                    graphics.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                    graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.HighQuality;
+                    graphics.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
+
+                    // رسم الصورة بالحجم الجديد 32x32
+                    graphics.DrawImage(img, new Rectangle(0, 0, width, height));
+                }
+            }
+            catch
+            {
+                return img; // في حال فشل التحجيم، نعود بالصورة الأصلية كخطة بديلة
+            }
+
+            return destImage;
         }
         private async Task<IconConfig> LoadLocalMapAsync()
         {

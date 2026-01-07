@@ -39,13 +39,16 @@
             this.btnSubscription = this.Factory.CreateRibbonButton();
             this.btnCheckUpdates = this.Factory.CreateRibbonButton();
             this.btnSyncIcons = this.Factory.CreateRibbonButton();
+            this.group2 = this.Factory.CreateRibbonGroup();
             this.tab1.SuspendLayout();
             this.group1.SuspendLayout();
+            this.group2.SuspendLayout();
             this.SuspendLayout();
             // 
             // tab1
             // 
             this.tab1.Groups.Add(this.group1);
+            this.tab1.Groups.Add(this.group2);
             this.tab1.Label = "RateX";
             this.tab1.Name = "tab1";
             // 
@@ -53,7 +56,6 @@
             // 
             this.group1.Items.Add(this.btnSubscription);
             this.group1.Items.Add(this.btnCheckUpdates);
-            this.group1.Items.Add(this.btnSyncIcons);
             this.group1.Label = "User Profile";
             this.group1.Name = "group1";
             // 
@@ -71,9 +73,17 @@
             // 
             // btnSyncIcons
             // 
+            this.btnSyncIcons.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
             this.btnSyncIcons.Label = "Icons";
             this.btnSyncIcons.Name = "btnSyncIcons";
+            this.btnSyncIcons.ShowImage = true;
             this.btnSyncIcons.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnSyncIcons_Click);
+            // 
+            // group2
+            // 
+            this.group2.Items.Add(this.btnSyncIcons);
+            this.group2.Label = "group2";
+            this.group2.Name = "group2";
             // 
             // mbiXRibbon
             // 
@@ -85,6 +95,8 @@
             this.tab1.PerformLayout();
             this.group1.ResumeLayout(false);
             this.group1.PerformLayout();
+            this.group2.ResumeLayout(false);
+            this.group2.PerformLayout();
             this.ResumeLayout(false);
 
         }
@@ -96,6 +108,7 @@
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnSubscription;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnCheckUpdates;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnSyncIcons;
+        internal Microsoft.Office.Tools.Ribbon.RibbonGroup group2;
     }
 
     partial class ThisRibbonCollection
