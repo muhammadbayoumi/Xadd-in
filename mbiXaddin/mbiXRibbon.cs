@@ -182,7 +182,9 @@ namespace mbiXaddin
 
             try
             {
+                //  تشغيل عملية التحميل والمزامنة
                 await _iconCommand.ExecuteAsync();
+
             }
             catch (Exception ex)
             {

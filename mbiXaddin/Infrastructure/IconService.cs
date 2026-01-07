@@ -95,58 +95,71 @@ namespace mbiXaddin.Features.Icons
         /// </summary>
         public async Task SyncIconsInBackgroundAsync()
         {
-            try
+            // ابدأ النطاق الرئيسي للمزامنة
+            using (var scope = _statusBar.BeginScope("Icon Sync"))
             {
-                _logger.LogDebug("Starting Phase 2: Remote Integrity Check...", SourceName);
-                _state.SetIconSyncStatus(IconSyncStatus.Checking);
-
-                // 1. جلب بيانات السيرفر
-                var response = await _http.GetAsync(Endpoints.IconsMapUri.ToString());
-                if (!response.Success)
+                try
                 {
-                    _logger.LogWarning($"Icon sync aborted: Server unreachable. Details: {response.ErrorMessage}", SourceName);
-                    _state.SetIconSyncStatus(IconSyncStatus.Idle);
-                    return;
-                }
+                    _logger.LogDebug("Starting Phase 2: Remote Integrity Check...", SourceName);
+                    _state.SetIconSyncStatus(IconSyncStatus.Checking);
 
-                var remoteConfig = JsonConvert.DeserializeObject<IconConfig>(response.Data);
-                if (remoteConfig == null)
-                {
-                    _logger.LogError("Critical Error: Failed to parse remote icon JSON.", null, SourceName);
-                    _state.SetIconSyncStatus(IconSyncStatus.Error);
-                    return;
-                }
+                    // 1. فحص التحديثات من السيرفر
+                    scope.Update("Server", "Checking for remote updates...");
 
-                // 2. المقارنة الذكية (الإصدار + وجود الملفات)
-                bool versionMismatch = (_localConfig == null || remoteConfig.Version != _localConfig.Version);
-                _logger.LogDebug($"Version Check: Local({_localConfig?.Version ?? "N/A"}) vs Remote({remoteConfig.Version})", SourceName);
+                    var response = await _http.GetAsync(Endpoints.IconsMapUri.ToString());
+                    if (!response.Success)
+                    {
+                        _logger.LogWarning($"Icon sync aborted: Server unreachable. Details: {response.ErrorMessage}", SourceName);
+                        _state.SetIconSyncStatus(IconSyncStatus.Idle);
+                        scope.Complete("Sync aborted: Server unreachable.");
+                        return;
+                    }
 
-                if (!versionMismatch)
-                {
-                    _logger.LogInfo("Icon versions match. System is Up-to-Date.", SourceName);
-                    _state.SetIconSyncStatus(IconSyncStatus.UpToDate); // تم الحل: حالة جديدة لمنع رسالة الريسترت
-                    return;
-                }
+                    var remoteConfig = JsonConvert.DeserializeObject<IconConfig>(response.Data);
+                    if (remoteConfig == null)
+                    {
+                        _logger.LogError("Critical Error: Failed to parse remote icon JSON.", null, SourceName);
+                        _state.SetIconSyncStatus(IconSyncStatus.Error);
+                        return;
+                    }
 
-                _logger.LogInfo($"New Icon Assets detected (v{remoteConfig.Version}). Initializing download pipeline...", SourceName);
+                    // 2. المقارنة الذكية (الإصدار + وجود الملفات)
+                    bool versionMismatch = (_localConfig == null || remoteConfig.Version != _localConfig.Version);
+                    _logger.LogDebug($"Version Check: Local({_localConfig?.Version ?? "N/A"}) vs Remote({remoteConfig.Version})", SourceName);
 
-                // 3. بدء عملية التحميل (Streaming Pipeline)
-                using (var scope = _statusBar.BeginScope("IconSync"))
-                {
+                    if (!versionMismatch)
+                    {
+                        _logger.LogInfo("Icon versions match. System is Up-to-Date.", SourceName);
+                        _state.SetIconSyncStatus(IconSyncStatus.UpToDate);
+                        scope.Complete("Icons are up to date (v" + remoteConfig.Version + ")");
+                        return;
+                    }
+
+                    _logger.LogInfo($"New Icon Assets detected (v{remoteConfig.Version}). Initializing download pipeline...", SourceName);
                     _state.SetIconSyncStatus(IconSyncStatus.Syncing);
+
+                    // 3. بدء عملية التحميل (Streaming Pipeline)
                     int total = remoteConfig.Icons.Count;
                     int downloadedCount = 0;
                     int failedCount = 0;
 
                     using (var client = new HttpClient { Timeout = TimeSpan.FromSeconds(30) })
                     {
+                        client.DefaultRequestHeaders.Add("User-Agent", "mbiXaddin-Client");
+
                         foreach (var icon in remoteConfig.Icons)
                         {
+                            downloadedCount++;
+                            int percent = (downloadedCount * 100) / total;
+
+                            // تحديث شريط الحالة الاحترافي: [Icon Sync | Downloading | Percent | filename]
+                            scope.ReportProgress(percent, "Downloading Assets", $"File: {icon.FileName}");
+
                             try
                             {
                                 string localPath = Path.Combine(Paths.IconsDir, icon.FileName);
 
-                                // تحميل الملف فقط إذا كان النسخة جديدة أو الملف تالف/مفقود
+                                // تحميل الملف فقط إذا كان النسخة جديدة أو الملف مفقود
                                 if (versionMismatch || !_storage.FileExists(localPath))
                                 {
                                     string iconUrl = Endpoints.IconsBaseUrl + icon.FileName;
@@ -156,6 +169,7 @@ namespace mbiXaddin.Features.Icons
 
                                     if (imageData != null && imageData.Length > 0)
                                     {
+                                        // حماية عملية الكتابة
                                         File.WriteAllBytes(localPath, imageData);
                                         _logger.LogDebug($"Saved: {icon.FileName} ({imageData.Length} bytes)", SourceName);
                                     }
@@ -167,30 +181,33 @@ namespace mbiXaddin.Features.Icons
                                 _logger.LogWarning($"Failed to sync icon [{icon.FileName}]: {iconEx.Message}", SourceName);
                             }
 
-                            downloadedCount++;
+                            // تحديث الحالة المركزية للعدادات لكي تظهر في الـ Ribbon أيضاً
                             _state.SetIconSyncProgress(total, downloadedCount);
-                            scope.ReportProgress((downloadedCount * 100) / total, "Icons", $"Syncing: {icon.FileName}");
                         }
                     }
 
-                    // 4. التحديث النهائي للملفات
+                    // 4. التحديث النهائي لملف الخريطة (JSON Map)
+                    scope.Update("Finalizing", "Updating local manifest...");
                     string mapPath = Path.Combine(Paths.IconsDir, MapFileName);
                     await _storage.WriteTextAsync(mapPath, response.Data);
 
                     _logger.LogInfo($"Sync Finished. Total: {total}, Failed: {failedCount}. Assets ready for next launch.", SourceName);
 
+                    // تحديث الإصدار في الحالة المركزية
                     _state.SetIconVersion(remoteConfig.Version);
-                    _state.SetIconSyncStatus(IconSyncStatus.Succeeded); // هنا سيظهر زر الـ Restart للمستخدم
-                    scope.Complete("Icons Synchronized");
+                    _state.SetIconSyncStatus(IconSyncStatus.Succeeded);
+
+                    // إنهاء النطاق برسالة نجاح احترافية (ستختفي تلقائياً بعد 3 ثوانٍ)
+                    scope.Complete($"Sync Succeeded: {total - failedCount} assets updated to v{remoteConfig.Version}");
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError("Icon Synchronization Pipeline crashed.", ex, SourceName);
+                    _state.SetIconSyncStatus(IconSyncStatus.Error);
+                    scope.Complete("Sync Failed: Check logs for details.");
                 }
             }
-            catch (Exception ex)
-            {
-                _logger.LogError("Icon Synchronization Pipeline crashed.", ex, SourceName);
-                _state.SetIconSyncStatus(IconSyncStatus.Error);
-            }
         }
-
         /// <summary> جلب أيقونة من القرص مع حماية كاملة ضد قفل الملفات </summary>
         public Image GetIcon(string fileName)
         {
@@ -239,63 +256,95 @@ namespace mbiXaddin.Features.Icons
 
         public void ApplyAndAuditIcons(Microsoft.Office.Tools.Ribbon.RibbonBase ribbon)
         {
-            try
+            // 1. تحديد ما إذا كان يجب إظهار واجهة المستخدم بناءً على مصدر العملية
+            // إذا كان الأصل هو UserAction (ضغط زر) ستظهر، إذا كان Background (إقلاع) ستكون صامتة
+            bool shouldShowUi = _state.Snapshot.Origin == AddinOrigin.UserAction;
+
+            // ابدأ نطاق عمل احترافي في شريط الحالة
+            using (var scope = shouldShowUi ? _statusBar.BeginScope("UI Manager") : null)
             {
-                // 1. جلب الخريطة المحلية
-                var map = GetCurrentMapAsync().GetAwaiter().GetResult();
-                if (map == null || map.Count == 0) return;
-
-                // 2. الوصول للأزرار عبر Reflection
-                var fields = ribbon.GetType().GetFields(BindingFlags.Instance |
-                                                       BindingFlags.NonPublic |
-                                                       BindingFlags.Public);
-
-                int found = 0;
-                int missing = 0;
-                var matchedControlNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-                foreach (var field in fields)
+                try
                 {
-                    if (typeof(RibbonButton).IsAssignableFrom(field.FieldType))
+                    _logger.LogDebug("Starting UI Icon Audit and Application phase...", SourceName);
+
+                    // تحديث شريط الحالة ليعرف المستخدم أن النظام يقوم بتهيئة الأزرار
+                    scope?.Update("Icons", "Mapping assets to ribbon buttons...");
+
+                    // 1. جلب الخريطة المحلية (Local Map)
+                    var map = GetCurrentMapAsync().GetAwaiter().GetResult();
+                    if (map == null || map.Count == 0)
                     {
-                        var button = (RibbonButton)field.GetValue(ribbon);
-                        if (button == null) continue;
+                        _logger.LogWarning("Audit aborted: Local icon map is empty or could not be loaded.", SourceName);
+                        scope.Complete("Icons: Map not found.");
+                        return;
+                    }
 
-                        // 3. البحث الذكي (يطابق اسم المتغير البرمجي OR نص الـ Label الظاهر)
-                        var iconEntry = map.Find(x =>
-                            string.Equals(x.ControlName, field.Name, StringComparison.OrdinalIgnoreCase) ||
-                            string.Equals(x.ControlName, button.Label, StringComparison.OrdinalIgnoreCase));
+                    // 2. الوصول لكافة حقول الريبون عبر Reflection
+                    var fields = ribbon.GetType().GetFields(BindingFlags.Instance |
+                                                           BindingFlags.NonPublic |
+                                                           BindingFlags.Public);
 
-                        if (iconEntry != null)
+                    int found = 0;
+                    int missing = 0;
+                    var matchedControlNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+                    foreach (var field in fields)
+                    {
+                        // فحص ما إذا كان الحقل يمثل زر ريبون (RibbonButton)
+                        if (typeof(RibbonButton).IsAssignableFrom(field.FieldType))
                         {
-                            var img = GetIcon(iconEntry.FileName);
-                            if (img != null)
+                            var button = (RibbonButton)field.GetValue(ribbon);
+                            if (button == null) continue;
+
+                            // 3. محرك البحث الذكي (يطابق اسم المتغير البرمجي OR نص الـ Label الظاهر)
+                            var iconEntry = map.Find(x =>
+                                string.Equals(x.ControlName, field.Name, StringComparison.OrdinalIgnoreCase) ||
+                                string.Equals(x.ControlName, button.Label, StringComparison.OrdinalIgnoreCase));
+
+                            if (iconEntry != null)
                             {
-                                button.Image = img;
-                                button.ShowImage = true;
-                                found++;
-                                matchedControlNames.Add(iconEntry.ControlName);
+                                var img = GetIcon(iconEntry.FileName);
+                                if (img != null)
+                                {
+                                    // تطبيق الصورة على الزر
+                                    button.Image = img;
+                                    button.ShowImage = true;
+
+                                    found++;
+                                    matchedControlNames.Add(iconEntry.ControlName);
+
+                                    _logger.LogDebug($"SUCCESS: Button [{button.Label}] linked to [{iconEntry.FileName}]", SourceName);
+                                }
+                                else
+                                {
+                                    missing++;
+                                    _logger.LogWarning($"FILE MISSING: Entry found for [{button.Label}] but file [{iconEntry.FileName}] is absent from disk.", SourceName);
+                                }
                             }
-                            else { missing++; }
-                        }
-                        else
-                        {
-                            missing++;
+                            else
+                            {
+                                // الزر موجود في الريبون ولكن ليس له تعريف في ملف الـ JSON
+                                missing++;
+                            }
                         }
                     }
+
+                    // 4. حساب الأيقونات اليتيمة (تعريفات في JSON لا يقابلها أزرار فعلية في الريبون الحالي)
+                    int orphans = map.Count - matchedControlNames.Count;
+
+                    // 5. تحديث الحالة المركزية (AddinState) بالأرقام التي تم جمعها
+                    _state.SetIconStats(found, missing, orphans);
+
+                    _logger.LogInfo($"Icon Audit Finished | Found: {found} | Missing: {missing} | Orphans: {orphans}", SourceName);
+
+                    // إظهار رسالة النجاح في شريط الحالة (ستختفي تلقائياً بعد 3 ثوانٍ بفضل StatusBarService)
+                    scope?.Complete($"UI Ready: {found} icons applied successfully.");
                 }
-
-                // 4. حساب الأيقونات اليتيمة (موجودة في JSON وليست موجودة كأزرار)
-                int orphans = map.Count - matchedControlNames.Count;
-
-                // 5. تحديث الحالة المركزية (ستعمل الآن بعد تحديث AddinState)
-                _state.SetIconStats(found, missing, orphans);
-
-                _logger.LogInfo($"Icon Audit Completed: Found={found}, Missing={missing}, OrphanIcons={orphans}", SourceName);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError("Critical error during ApplyAndAuditIcons", ex, SourceName);
+                catch (Exception ex)
+                {
+                    _logger.LogError("Critical error during ApplyAndAuditIcons implementation.", ex, SourceName);
+                    scope?.Complete("UI Icons: Application failed.");
+                }
             }
         }
         private async Task<IconConfig> LoadLocalMapAsync()

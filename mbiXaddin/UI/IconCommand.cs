@@ -60,6 +60,7 @@ namespace mbiXaddin.UI.Commands
 
             try
             {
+
                 _logger.LogInfo("Manual icon sync triggered by user.", TraceSource);
                 //_btn.Enabled = false;
 
@@ -80,6 +81,7 @@ namespace mbiXaddin.UI.Commands
 
                 // 2. تشغيل المزامنة (الخدمة ستقوم بتحديث الـ State داخلياً)
                 await _iconService.SyncIconsInBackgroundAsync();
+
             }
             catch (Exception ex)
             {
@@ -109,7 +111,7 @@ namespace mbiXaddin.UI.Commands
 
             try
             {
-                _btn.Enabled = !snap.IsBusy && snap.IconState != IconSyncStatus.Syncing;
+                
                 _btn.Enabled = !snap.IsBusy && !snap.IsIconBusy;
 
                 string lastCheck = DateTime.Now.ToString("hh:mm tt");
