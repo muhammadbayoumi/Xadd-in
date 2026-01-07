@@ -426,12 +426,16 @@ namespace mbiXaddin.Features.Icons
                             button.Image = null;
                             button.OfficeImageId = null;
 
-                            // 2. تعيين المعرف الجديد
+                            // تعيين المعرف
                             button.OfficeImageId = target;
 
-                            // 3. فرض إظهار الصورة (هام جداً للأزرار الكبيرة)
+                            // التأكد من وضع الظهور
                             button.ShowImage = true;
 
+                            // الحل السحري لـ VSTO: هز التسمية التوضيحية (ScreenTip)
+                            // أحياناً تغيير الـ ID وحده لا يكفي، يجب تغيير خاصية نصية ليقوم الريبون بإعادة الرسم
+                            button.ScreenTip = " ";
+                            button.ScreenTip = null;
                             // 4. "هزة" تقنية (Force UI Refresh)
                             // تبديل الحجم لحظياً يجبر إكسيل على إعادة البحث عن الأيقونة في مكتبته
                             var currentSize = button.ControlSize;
