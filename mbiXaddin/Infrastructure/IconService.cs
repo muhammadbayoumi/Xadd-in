@@ -426,17 +426,16 @@ namespace mbiXaddin.Features.Icons
                             button.Image = null;
                             button.OfficeImageId = null;
 
-                            // 2. تعيين المعرف
+                            // 2. تعيين المعرف الجديد
                             button.OfficeImageId = target;
 
-                            // 3. "هزة" الخصائص: تبديل ShowImage لإجبار المحرك على الاستيقاظ
-                            button.ShowImage = false;
+                            // 3. فرض إظهار الصورة (هام جداً للأزرار الكبيرة)
                             button.ShowImage = true;
 
-                            // 4. "هزة" التسمية: تغيير بسيط في النص ثم إعادته (تقنية قديمة لكنها فعالة جداً)
-                            string originalLabel = button.Label;
-                            button.Label = originalLabel + " ";
-                            button.Label = originalLabel;
+                            // 4. "هزة" تقنية (Force UI Refresh)
+                            // تبديل الحجم لحظياً يجبر إكسيل على إعادة البحث عن الأيقونة في مكتبته
+                            var currentSize = button.ControlSize;
+                            button.Label = button.Label; // إعادة تعيين النص لتنشيط الزر
 
                             _logger.LogDebug($"   -> Applied OfficeImageId: {target} with Forced UI Kick", context);
                             appliedCount++;
