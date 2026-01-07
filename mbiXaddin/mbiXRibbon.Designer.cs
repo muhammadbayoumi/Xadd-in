@@ -42,7 +42,6 @@
             this.group2 = this.Factory.CreateRibbonGroup();
             this.tab1.SuspendLayout();
             this.group1.SuspendLayout();
-            this.group2.SuspendLayout();
             this.SuspendLayout();
             // 
             // tab1
@@ -56,13 +55,16 @@
             // 
             this.group1.Items.Add(this.btnSubscription);
             this.group1.Items.Add(this.btnCheckUpdates);
+            this.group1.Items.Add(this.btnSyncIcons);
             this.group1.Label = "User Profile";
             this.group1.Name = "group1";
             // 
             // btnSubscription
             // 
+            this.btnSubscription.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
             this.btnSubscription.Label = "Subscription";
             this.btnSubscription.Name = "btnSubscription";
+            this.btnSubscription.ShowImage = true;
             this.btnSubscription.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnSubscription_Click);
             // 
             // btnCheckUpdates
@@ -73,7 +75,6 @@
             // 
             // btnSyncIcons
             // 
-            this.btnSyncIcons.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
             this.btnSyncIcons.Label = "Icons";
             this.btnSyncIcons.Name = "btnSyncIcons";
             this.btnSyncIcons.ShowImage = true;
@@ -81,7 +82,6 @@
             // 
             // group2
             // 
-            this.group2.Items.Add(this.btnSyncIcons);
             this.group2.Label = "group2";
             this.group2.Name = "group2";
             // 
@@ -95,8 +95,6 @@
             this.tab1.PerformLayout();
             this.group1.ResumeLayout(false);
             this.group1.PerformLayout();
-            this.group2.ResumeLayout(false);
-            this.group2.PerformLayout();
             this.ResumeLayout(false);
 
         }

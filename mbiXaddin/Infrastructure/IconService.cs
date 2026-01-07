@@ -287,63 +287,62 @@ namespace mbiXaddin.Features.Icons
 
                         if (iconEntry != null)
                         {
+                            // --- التعديل الجوهري لحل مشكلة الـ Designer ---
+                            button.ShowImage = true; // فرض إظهار الصورة حتى لو كانت False في الـ Designer
+
                             string target = iconEntry.FileName;
                             bool isInternal = !target.Contains(".");
 
-                            // --- الخطوة 1: التنظيف الكامل (Reset) ---
                             button.Image = null;
                             button.OfficeImageId = null;
-                            button.ShowImage = true;
 
                             if (isInternal)
                             {
-                                // --- الخطوة 2: أيقونة مايكروسوفت ---
+                                // لضمان ظهور أيقونات مايكروسوفت، يفضل أن يكون الزر كبيراً
+                                // يمكنك تفعيل السطر التالي إذا أردت تحويل الزر لكبير تلقائياً
+                                // button.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
+
                                 button.OfficeImageId = target;
-                                _logger.LogDebug($"[MSO] Applied ID: {target} to {button.Label}", SourceName);
                             }
                             else
                             {
-                                // --- الخطوة 3: أيقونة خارجية مع تحجيم ذكي حسب حجم الزر ---
                                 var rawImg = GetIcon(target);
                                 if (rawImg != null)
                                 {
-                                    // إذا كان الزر كبيراً نستخدم 64x64 لجودة فائقة، وإذا صغيراً 32x32
+                                    // تحسين جودة الأيقونات الكبيرة والصغيرة
+                                    // إذا كان الزر كبيراً نستخدم 64، وإذا صغيراً نستخدم 32
                                     int targetSize = (button.ControlSize == Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge) ? 64 : 32;
-
                                     button.Image = ResizeImage(rawImg, targetSize, targetSize);
-                                    _logger.LogDebug($"[FILE] Applied {target} to {button.Label} with size {targetSize}", SourceName);
                                 }
                             }
 
-                            // --- الخطوة 4: هز الزر (Force Refresh) ---
-                            string currentLabel = button.Label;
-                            button.Label = "";
-                            button.Label = currentLabel;
+                            // هز الزر لتحديث الواجهة
+                            string lbl = button.Label;
+                            button.Label = " "; button.Label = lbl;
                         }
                     }
                 }
-
                 if (ribbon.RibbonUI != null) ribbon.RibbonUI.Invalidate();
             }
-            catch (Exception ex) { _logger.LogError("Hybrid Audit Critical Error", ex, SourceName); }
+            catch (Exception ex) { _logger.LogError("Audit Error", ex, SourceName); }
         }
 
         // دالة مساعدة لتحجيم الصور (حل مشكلة الـ 512x512)
         private Image ResizeImage(Image img, int width, int height)
         {
-            // استخدام PixelFormat.Format32bppPArgb لضمان دعم الشفافية القصوى
             var destImage = new Bitmap(width, height, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+
+            // ضبط الـ DPI ليكون عالياً (96 أو 120) لضمان جودة الأيقونات الكبيرة
+            destImage.SetResolution(96, 96);
 
             using (var graphics = Graphics.FromImage(destImage))
             {
-                // إعدادات المحرك الرسومي لأعلى جودة ممكنة في ويندوز
-                graphics.Clear(Color.Transparent);
                 graphics.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
                 graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.HighQuality;
                 graphics.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
                 graphics.CompositingQuality = System.Drawing.Drawing2D.CompositingQuality.HighQuality;
 
-                // رسم الصورة مع الحفاظ على النسب
+                // رسم الصورة لتملأ المساحة بالكامل
                 graphics.DrawImage(img, 0, 0, width, height);
             }
             return destImage;

@@ -129,53 +129,112 @@ namespace mbiXaddin.Infrastructure.Update
 
         public async Task ExecuteFullInstallAsync(UpdateCheckResult updateInfo, IStatusScope scope)
         {
-            // 1. إنشاء مجلد مؤقت بـ GUID فريد (Secure Temp Folder)
+            // 1. إعداد المسارات
             string sessionTag = Guid.NewGuid().ToString("N").Substring(0, 8);
             string tempDir = Path.Combine(Paths.LocalRoot, "Updates", sessionTag);
             string zipPath = Path.Combine(tempDir, "package.zip");
-            string backupDir = Path.Combine(Paths.LocalRoot, "Backup_Previous");
+
+            // متغير لتتبع هل قمنا بتنظيف النظام أم لا (للمساعدة في قرار الاستعادة)
+            bool isSystemCleaned = false;
 
             try
             {
-                _logger.LogInfo($"Step 1/6: Preparing environment in {tempDir}", SourceName);
+                _logger.LogInfo($"Starting Atomic Update Sequence in: {tempDir}", SourceName);
+
+                // الخطوة 1: فحص إكسيل (إذا ألغى المستخدم، نخرج قبل فعل أي شيء)
+                if (!CheckForExcelLock())
+                {
+                    _state.SetUpdateStatus(UpdateStatus.UpdateAvailable);
+                    return;
+                }
+
+                // الخطوة 2: إنشاء المجلد المؤقت
                 if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);
                 Directory.CreateDirectory(tempDir);
 
-                // 2. التحقق من قفل العمليات (Process Lock Check)
-                CheckForExcelLock();
-
-                // 3. التحميل عبر Streaming (Direct-to-Disk) مع النسبة المئوية
-                _logger.LogInfo("Step 2/6: Streaming update package...", SourceName);
+                // الخطوة 3: التحميل (Download)
+                // إذا فشل هنا، النسخة القديمة ما زالت تعمل تماماً ولم يتغير شيء
+                _logger.LogInfo("Step 1/5: Downloading package...", SourceName);
                 await DownloadWithProgressAsync(updateInfo.DownloadUrl, zipPath, scope);
 
-                // 4. فحص البصمة الرقمية (SHA-256 Checksum)
-                _logger.LogInfo("Step 3/6: Verifying integrity...", SourceName);
+                // الخطوة 4: فحص الهاش (النسخة المحسنة التي تقبل SKIP)
+                _logger.LogInfo("Step 2/5: Verifying integrity...", SourceName);
                 VerifyChecksum(zipPath, updateInfo.Sha256);
 
-                // 5. فك الضغط مع الحماية (Zip Slip Protection)
-                _logger.LogInfo("Step 4/6: Extracting assets...", SourceName);
+                // الخطوة 5: فك الضغط (Extraction)
+                _logger.LogInfo("Step 3/5: Extracting files...", SourceName);
                 await ExtractSecurelyAsync(zipPath, tempDir, scope);
 
-                // 6. التجهيز النهائي والـ Registry
+                // الخطوة 6: التحقق من وجود ملف الـ VSTO قبل الهدم
+                // (أهم خطوة للأمان: نأكد أن الملف موجود فعلاً في المجلد المؤقت)
                 var vstoFile = Directory.GetFiles(tempDir, "*.vsto", SearchOption.AllDirectories).FirstOrDefault();
-                if (vstoFile == null) throw new FileNotFoundException("VSTO Manifest missing in package.");
+                if (vstoFile == null || !File.Exists(vstoFile))
+                {
+                    throw new FileNotFoundException("خطأ فادح: ملف التثبيت (.vsto) غير موجود داخل الحزمة المحملة.");
+                }
 
-                _logger.LogInfo("Step 5/6: Deep cleaning ClickOnce cache...", SourceName);
-                scope.Update("System", "Optimizing deployment cache...");
+                // الخطوة 7: "نقطة العودة" - التنظيف العميق (Deep Clean)
+                // الآن فقط نقوم بمسح السجل والكاش لأننا نملك البديل الجاهز
+                _logger.LogInfo("Step 4/5: System Purge (Point of No Return)...", SourceName);
+                scope.Update("System", "Preparing for clean installation...");
                 DeepCleanSystem();
+                isSystemCleaned = true; // علامة أننا قمنا بتعديل السجل
 
-                // 7. الإطلاق
-                _logger.LogInfo("Step 6/6: Launching installer: " + vstoFile, SourceName);
+                // الخطوة 8: إطلاق التثبيت
+                _logger.LogInfo("Step 5/5: Launching installer: " + vstoFile, SourceName);
                 scope.Complete("Update ready to install.");
 
-                Process.Start(new ProcessStartInfo(vstoFile) { UseShellExecute = true });
+                // استخدام VSTOInstaller الرسمي لضمان أفضل توافق
+                LaunchVstoInstaller(vstoFile);
+
                 _state.SetUpdateStatus(UpdateStatus.RestartRequired);
             }
             catch (Exception ex)
             {
-                _logger.LogError("Installation failed at sequence", ex, SourceName);
-                // تليمتري: هنا يمكنك إرسال تقرير الخطأ للسيرفر
+                _logger.LogError("Update Pipeline Failed", ex, SourceName);
+
+                // منطق الاستعادة والحفاظ على النسخة السابقة:
+                if (!isSystemCleaned)
+                {
+                    // الفشل حدث قبل مسح السجل (أثناء التحميل أو الهاش)
+                    // النسخة القديمة لا تزال سليمة تماماً.
+                    _state.SetUpdateStatus(UpdateStatus.UpdateAvailable);
+                    _state.SetUpdateError("فشل التحميل، لكن النسخة الحالية ما زالت تعمل. يمكنك المحاولة لاحقاً.");
+                }
+                else
+                {
+                    // الفشل حدث بعد مسح السجل (حالة نادرة جداً)
+                    // هنا النظام "نظيف" ولكن المثبت لم يعمل.
+                    _state.SetUpdateError("تم تنظيف مخلفات النسخة القديمة ولكن المثبت واجه مشكلة. يرجى إعادة المحاولة.");
+                }
+
                 await ReportTelemetryAsync(ex, updateInfo.NewVersion);
+                throw;
+            }
+        }
+
+        private void LaunchVstoInstaller(string vstoPath)
+        {
+            try
+            {
+                string vstoInstallerPath = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.CommonProgramFiles),
+                    @"Microsoft Shared\VSTO\10.0\VSTOInstaller.exe");
+
+                if (File.Exists(vstoInstallerPath))
+                {
+                    // تشغيل المثبت بشكل مستقل
+                    Process.Start(vstoInstallerPath, $"/Install \"{vstoPath}\"");
+                }
+                else
+                {
+                    // Fallback: تشغيل الملف بالبرنامج الافتراضي إذا لم نجد المسار الرسمي
+                    Process.Start(new ProcessStartInfo(vstoPath) { UseShellExecute = true });
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError("Failed to launch VSTOInstaller", ex);
                 throw;
             }
         }
@@ -212,19 +271,48 @@ namespace mbiXaddin.Infrastructure.Update
 
         private void VerifyChecksum(string filePath, string expectedHash)
         {
-            if (string.IsNullOrEmpty(expectedHash)) return; // تخطي إذا لم يوفر السيرفر هاش
+            // 1. التعامل مع "تجاهل الفحص" (Developer Escape Hatch)
+            // إذا كان الهاش فارغاً أو كتب المطور كلمة "SKIP" أو "NONE" في ملف الـ JSON
+            if (string.IsNullOrWhiteSpace(expectedHash) ||
+                expectedHash.Equals("SKIP", StringComparison.OrdinalIgnoreCase) ||
+                expectedHash.Equals("NONE", StringComparison.OrdinalIgnoreCase))
+            {
+                _logger.LogWarning("⚠️ Checksum verification skipped by developer (expectedHash is empty or set to SKIP).", SourceName);
+                return;
+            }
+
+            // 2. تنظيف الهاش المتوقع من أي مسافات زائدة (Human Error Protection)
+            expectedHash = expectedHash.Trim().ToLowerInvariant();
+
+            if (!File.Exists(filePath))
+                throw new FileNotFoundException("Verification failed: Target file not found.", filePath);
 
             using (var sha256 = SHA256.Create())
-            using (var stream = File.OpenRead(filePath))
             {
-                var hashBytes = sha256.ComputeHash(stream);
-                var actualHash = BitConverter.ToString(hashBytes).Replace("-", "").ToLowerInvariant();
-
-                if (actualHash != expectedHash.ToLowerInvariant())
+                // استخدام FileShare.Read لضمان عدم حدوث تعارض إذا كان ملف الـ Zip مفتوحاً للقراءة
+                using (var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
                 {
-                    throw new CryptographicException("Security Alert: Checksum mismatch! The file might be corrupted or tampered with.");
+                    var hashBytes = sha256.ComputeHash(stream);
+
+                    // تحويل مصفوفة البايتات إلى نص (Lower Case وبدون فواصل)
+                    var actualHash = BitConverter.ToString(hashBytes).Replace("-", "").ToLowerInvariant();
+
+                    // 3. المقارنة الذكية والتبليغ التفصيلي
+                    if (actualHash != expectedHash)
+                    {
+                        // رسالة خطأ احترافية تخبر المطور بالهاش الصحيح ليقوم بنسخه في ملف الـ JSON
+                        string errorMsg = "🛑 Security Alert: Checksum mismatch!\n" +
+                                         $"Expected: {expectedHash}\n" +
+                                         $"Actual  : {actualHash}\n" +
+                                         "Action  : Update the JSON manifest with the 'Actual' hash or set it to 'SKIP' to bypass.";
+
+                        _logger.LogError(errorMsg, null, SourceName);
+                        throw new CryptographicException(errorMsg);
+                    }
                 }
             }
+
+            _logger.LogInfo("✅ Integrity verified successfully. Checksum matches.", SourceName);
         }
 
         private async Task ExtractSecurelyAsync(string zipPath, string targetDir, IStatusScope scope)
@@ -263,37 +351,173 @@ namespace mbiXaddin.Infrastructure.Update
         {
             try
             {
-                // 1. تنظيف السجل (Registry) - مستويين
+                _logger.LogInfo("🚀 Starting Aggressive System Purge to prevent Identity conflicts...", SourceName);
+
+                // 1. المحاولة الرسمية: استخدام VSTOInstaller لعمل Uninstall صامت
+                // هذا يحل مشكلة "Same identity" جذرياً لأنه يخبر ويندوز رسمياً بحذف الهوية
+                RunSilentUninstall();
+
+                // 2. تنظيف كاش ClickOnce (الأمر الشهير)
+                RunClickOnceCacheClean();
+
+                // 3. تنظيف السجل (Registry) لمسار الـ Uninstall التقليدي
                 CleanRegistry();
 
-                // 2. تنظيف كاش ClickOnce الرسمي (بانتظار الانتهاء)
+                // 4. تنظيف مسار VSTA Solutions (المسؤول الأول عن رسالة Already Installed)
+                CleanVstaRegistry();
+
+                // 5. تنظيف مسار تسجيل الإضافة داخل Excel (لمنع تكرار الأيقونات في الـ Ribbon)
+                CleanExcelAddinRegistration();
+
+                _logger.LogInfo("✅ Deep system cleanup completed. Environment is now 'Clean Slate'.", SourceName);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning("⚠️ Deep cleanup finished with some skipped steps: " + ex.Message);
+            }
+        }
+
+        private void RunSilentUninstall()
+        {
+            try
+            {
+                string vstoInstallerPath = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.CommonProgramFiles),
+                    @"Microsoft Shared\VSTO\10.0\VSTOInstaller.exe");
+
+                if (File.Exists(vstoInstallerPath))
+                {
+                    // سنحاول البحث عن الرابط المسجل حالياً في السجل (Registry) لحذفه
+                    string currentInstalledUri = GetInstalledVstoUri();
+
+                    if (!string.IsNullOrEmpty(currentInstalledUri))
+                    {
+                        _logger.LogInfo($"Attempting silent uninstall for: {currentInstalledUri}", SourceName);
+                        var startInfo = new ProcessStartInfo(vstoInstallerPath, $"/Silent /Uninstall \"{currentInstalledUri}\"")
+                        {
+                            CreateNoWindow = true,
+                            UseShellExecute = false
+                        };
+                        var process = Process.Start(startInfo);
+                        process?.WaitForExit(8000);
+                    }
+                }
+            }
+            catch (Exception ex) { _logger.LogDebug("Silent uninstall skipped: " + ex.Message); }
+        }
+
+        // دالة مساعدة للحصول على الرابط المسجل للإضافة حالياً من ويندوز
+        private string GetInstalledVstoUri()
+        {
+            try
+            {
+                // مسار تسجيل إضافات إكسيل
+                string path = $@"Software\Microsoft\Office\Excel\Addins\{Identity.TechnicalName}";
+                using (var key = Registry.CurrentUser.OpenSubKey(path))
+                {
+                    // القيمة "Manifest" هي التي تحتوي على رابط الـ .vsto الذي تم التثبيت منه
+                    return key?.GetValue("Manifest")?.ToString().Replace("|vstolocal", "");
+                }
+            }
+            catch { return null; }
+        }
+
+        private void RunClickOnceCacheClean()
+        {
+            try
+            {
+                _logger.LogDebug("Cleaning ClickOnce Online App Cache...", SourceName);
                 var process = Process.Start(new ProcessStartInfo("rundll32.exe", "dfshim.dll,CleanOnlineAppCache")
                 {
                     CreateNoWindow = true,
                     UseShellExecute = false
                 });
-                process?.WaitForExit(5000); // ننتظر 5 ثوانٍ لضمان اكتمال التنظيف
-
-                // 3. مسح مسارات الـ VSTA (المسؤولة عن رسالة Already Installed)
-                CleanVstaRegistry();
-
-                _logger.LogInfo("Deep system cleanup completed successfully.", SourceName);
+                process?.WaitForExit(5000);
             }
-            catch (Exception ex)
+            catch { /* Ignore cache clean errors */ }
+        }
+
+        private void CleanExcelAddinRegistration()
+        {
+            try
             {
-                _logger.LogWarning("Deep cleanup encountered issues: " + ex.Message);
+                // مسار تسجيل إضافات إكسيل في السجل
+                const string excelAddinsPath = @"Software\Microsoft\Office\Excel\Addins";
+                using (var key = Registry.CurrentUser.OpenSubKey(excelAddinsPath, true))
+                {
+                    if (key == null) return;
+                    // إذا وجدنا مفتاح يحمل اسم الإضافة، نمسحه
+                    if (key.GetSubKeyNames().Any(n => n.Contains(Identity.TechnicalName)))
+                    {
+                        _logger.LogInfo("Removing Excel Add-in registration from Registry.", SourceName);
+                        key.DeleteSubKeyTree(Identity.TechnicalName, false);
+                    }
+                }
             }
+            catch (Exception ex) { _logger.LogDebug("Excel registration clean skipped: " + ex.Message); }
         }
 
         private void CleanRegistry()
         {
-            try
+            // المسارات التي يخزن فيها ويندوز معلومات "إلغاء التثبيت"
+            string[] uninstallPaths = {
+        @"Software\Microsoft\Windows\CurrentVersion\Uninstall",
+        @"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall" // لمستخدمي 64-بت
+    };
+
+            foreach (var path in uninstallPaths)
             {
-                // البحث في مسار Uninstall التقليدي
-                const string uninstallPath = @"Software\Microsoft\Windows\CurrentVersion\Uninstall";
-                DeleteRegistrySubKeys(Registry.CurrentUser, uninstallPath, Identity.TechnicalName);
+                try
+                {
+                    // نبحث في CurrentUser (أغلب إضافات VSTO تكون هنا)
+                    DeleteMatchingSubKeys(Registry.CurrentUser, path, Identity.TechnicalName);
+
+                    // نبحث في LocalMachine (لإصابات التثبيت التي تمت بصلاحيات مسؤول)
+                    // ملاحظة: قد تفشل هذه إذا لم يكن المستخدم مسؤولاً، لذا نستخدم Try-Catch داخلي
+                    DeleteMatchingSubKeys(Registry.LocalMachine, path, Identity.TechnicalName);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogDebug($"Registry path {path} skip or no access: {ex.Message}");
+                }
             }
-            catch (Exception ex) { _logger.LogError("Uninstall Registry clean failed", ex); }
+        }
+
+        private void DeleteMatchingSubKeys(RegistryKey root, string registryPath, string keyword)
+        {
+            using (var baseKey = root.OpenSubKey(registryPath, true))
+            {
+                if (baseKey == null) return;
+
+                foreach (var subKeyName in baseKey.GetSubKeyNames())
+                {
+                    try
+                    {
+                        using (var subKey = baseKey.OpenSubKey(subKeyName))
+                        {
+                            if (subKey == null) continue;
+
+                            var displayName = subKey.GetValue("DisplayName")?.ToString() ?? "";
+
+                            // الحل المتوافق مع .NET Framework:
+                            // نستخدم IndexOf مع StringComparison.OrdinalIgnoreCase
+                            bool nameMatch = subKeyName.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0;
+                            bool displayNameMatch = displayName.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0;
+                            bool toolNameMatch = displayName.IndexOf(Identity.ToolName, StringComparison.OrdinalIgnoreCase) >= 0;
+
+                            if (nameMatch || displayNameMatch || toolNameMatch)
+                            {
+                                _logger.LogInfo($"🗑️ Found orphaned registry entry: {subKeyName} ({displayName}). Deleting...", SourceName);
+                                baseKey.DeleteSubKeyTree(subKeyName, false);
+                            }
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogDebug($"Could not process registry key {subKeyName}: {ex.Message}");
+                    }
+                }
+            }
         }
 
         /// <summary>
@@ -325,26 +549,7 @@ namespace mbiXaddin.Infrastructure.Update
             catch (Exception ex) { _logger.LogWarning("VSTA Registry cleanup skipped: " + ex.Message); }
         }
 
-        private void DeleteRegistrySubKeys(RegistryKey root, string path, string keyword)
-        {
-            using (var key = root.OpenSubKey(path, true))
-            {
-                if (key == null) return;
-                foreach (var name in key.GetSubKeyNames())
-                {
-                    using (var subKey = key.OpenSubKey(name))
-                    {
-                        var displayName = subKey?.GetValue("DisplayName")?.ToString();
-                        if (displayName != null && displayName.Contains(keyword))
-                        {
-                            _logger.LogInfo($"Deleting registry key: {name} (Found: {displayName})", SourceName);
-                            key.DeleteSubKeyTree(name, false);
-                        }
-                    }
-                }
-            }
-        }
-        private void CheckForExcelLock()
+        private bool CheckForExcelLock()
         {
             var currentId = Process.GetCurrentProcess().Id;
             var otherExcels = Process.GetProcessesByName("EXCEL")
@@ -352,9 +557,47 @@ namespace mbiXaddin.Infrastructure.Update
 
             if (otherExcels.Any())
             {
-                _logger.LogWarning($"Detected {otherExcels.Count} other Excel instances.");
-                // يمكننا رمي استثناء هنا لإجبار المستخدم على إغلاقهم
+                _logger.LogWarning($"Detected {otherExcels.Count} other Excel instances active.", SourceName);
+
+                // رسالة تخيير للمستخدم
+                var result = System.Windows.Forms.MessageBox.Show(
+                    "إكسيل لا يزال يعمل. لضمان تثبيت التحديث بنجاح وبدون أخطاء، يفضل إغلاق كافة نوافذ إكسيل.\n\n" +
+                    "• اضغط [Yes]: لإغلاق إكسيل تلقائياً والمتابعة (سيتم فقدان أي عمل غير محفوظ).\n" +
+                    "• اضغط [No]: للمحاولة بدون إغلاق (قد يفشل التثبيت إذا كانت الملفات قيد الاستخدام).\n" +
+                    "• اضغط [Cancel]: لإيقاف عملية التحديث الآن.",
+                    "تنبيه: إكسيل قيد التشغيل",
+                    System.Windows.Forms.MessageBoxButtons.YesNoCancel,
+                    System.Windows.Forms.MessageBoxIcon.Warning);
+
+                if (result == System.Windows.Forms.DialogResult.Yes)
+                {
+                    // خيار الإغلاق الإجباري
+                    foreach (var proc in otherExcels)
+                    {
+                        try
+                        {
+                            proc.Kill();
+                            proc.WaitForExit(3000); // ننتظر قليلاً لضمان تحرر الملفات
+                        }
+                        catch { /* تجاهل الأخطاء إذا كانت العملية أغلقت بالفعل */ }
+                    }
+                    return true;
+                }
+                else if (result == System.Windows.Forms.DialogResult.No)
+                {
+                    // المستخدم يريد التجربة رغم التحذير
+                    _logger.LogInfo("User chose to proceed without closing Excel. Monitoring for locks...", SourceName);
+                    return true;
+                }
+                else
+                {
+                    // المستخدم قرر إلغاء التحديث
+                    _logger.LogInfo("Update cancelled by user due to Excel lock.", SourceName);
+                    return false;
+                }
             }
+
+            return true; // لا يوجد إكسيل آخر، الطريق مفتوح
         }
 
         private async Task ReportTelemetryAsync(Exception ex, string targetVersion)
