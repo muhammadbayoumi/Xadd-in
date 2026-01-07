@@ -32,13 +32,12 @@ namespace mbiXaddin
             try
             {
                 // التقاط سياق واجهة المستخدم
-                _uiContext = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
-
+                _uiContext = SynchronizationContext.Current;
                 // 1. بدلاً من return، نقوم بالتهيئة إذا لزم الأمر
-                if (!AddinServices.IsInitialized)
-                {
-                    AddinServices.Initialize(Globals.ThisAddIn.Application);
-                }
+                //if (!AddinServices.IsInitialized)
+                //{
+                //   AddinServices.Initialize(Globals.ThisAddIn.Application);
+                //}
                 // استخراج الخدمات
                 _state = AddinServices.Get<IAddinState>();
                 _logger = AddinServices.Get<ILoggerService>();

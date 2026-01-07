@@ -1,13 +1,14 @@
 ﻿using mbiXaddin.Core;
 using mbiXaddin.Core.Security;
+using mbiXaddin.Features.Icons;
 using mbiXaddin.Infrastructure.Caching;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.Security;
 using mbiXaddin.Infrastructure.Storage;
-using mbiXaddin.Infrastructure.Update;
 using mbiXaddin.Infrastructure.Telemetry;
 using mbiXaddin.Infrastructure.UI;
+using mbiXaddin.Infrastructure.Update;
 using Microsoft.Extensions.DependencyInjection;
 using System;
 using System.Linq;
@@ -61,6 +62,10 @@ namespace mbiXaddin.Core.Bootstrap
                 services.AddSingleton<IStorageService, StorageService>();
                 services.AddSingleton<ICacheService, CacheService>();
                 services.AddSingleton<INetworkMonitor, NetworkMonitor>();
+
+                services.AddSingleton<IHttpClientService, HttpClientService>();
+                services.AddSingleton<IIconService, IconService>();
+
                 services.AddSingleton<IDeviceFingerprintService, DeviceFingerprintService>();
                 services.AddSingleton<ILicenseService, LicenseService>();
                 services.AddSingleton<IUpdateService, UpdateService>();
@@ -83,7 +88,8 @@ namespace mbiXaddin.Core.Bootstrap
                 RegisterByConvention(services, typeof(AddinServices).Assembly, new[]
                 {
                     "mbiXaddin.Infrastructure",
-                    "mbiXaddin.Features"
+                    "mbiXaddin.Features",
+                    "mbiXaddin.UI"
                 });
 
                 _provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = false });
@@ -103,9 +109,14 @@ namespace mbiXaddin.Core.Bootstrap
 
             try
             {
+
+                logger?.LogDebug("Starting Core Orchestration...", SourceName);
+
                 // تهيئة نظام الملفات والمجلدات
                 var storage = SafeGet<IStorageService>();
                 storage?.Initialize();
+                logger?.LogDebug("Storage initialized.", SourceName);
+
 
                 // تسجيل كائن إكسل الرئيسي في نظام التنظيف لضمان إغلاق العملية عند الخروج
                 var cleanup = SafeGet<IComCleanupService>();
@@ -114,6 +125,12 @@ namespace mbiXaddin.Core.Bootstrap
                 // بدء مراقبة حالة الاتصال بالشبكة
                 var network = SafeGet<INetworkMonitor>();
                 network?.Start();
+                logger?.LogDebug("NetworkService local configuration loaded.", SourceName);
+
+                var iconService = SafeGet<IIconService>();
+                iconService?.InitializeAsync().GetAwaiter().GetResult();
+                logger?.LogDebug("IconService local configuration loaded.", SourceName);
+
 
                 var telemetry = SafeGet<ITelemetryService>();
                 if (telemetry != null)
@@ -124,6 +141,7 @@ namespace mbiXaddin.Core.Bootstrap
                 }
 
                 logger?.LogInfo("Core orchestration completed successfully.", SourceName);
+                logger?.LogInfo("Addin services orchestration completed successfully.", SourceName);
             }
             catch (Exception ex)
             {
@@ -131,9 +149,23 @@ namespace mbiXaddin.Core.Bootstrap
             }
         }
 
-        public static T Get<T>() => _provider == null
-            ? throw new InvalidOperationException("AddinServices not initialized.")
-            : _provider.GetRequiredService<T>();
+       // public static T Get<T>() => _provider == null
+         //   ? throw new InvalidOperationException("AddinServices not initialized.")
+         //   : _provider.GetRequiredService<T>();
+
+
+        public static T Get<T>()
+        {
+            lock (_lock)
+            {
+                // إذا لم يتم التهيئة بعد، قم بالتهيئة فوراً باستخدام كائن إكسل الحالي
+                if (!_isInitialized || _provider == null)
+                {
+                    Initialize(Globals.ThisAddIn.Application);
+                }
+                return _provider.GetRequiredService<T>();
+            }
+        }
 
         /// <summary>
         /// إغلاق كافة الخدمات وتحرير الموارد وجمع القمامة لضمان خروج نظيف من إكسل.

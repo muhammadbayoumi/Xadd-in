@@ -1,9 +1,11 @@
 ﻿using mbiXaddin.Core;
+using mbiXaddin.Features.Icons;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.Security;
 using mbiXaddin.Infrastructure.UI;
 using mbiXaddin.Infrastructure.Update;
+using Microsoft.Office.Interop.Excel;
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -26,10 +28,13 @@ namespace mbiXaddin.Core.Bootstrap
 
         private static INetworkMonitor _network;
         private static ILoggerService _logger;
+        private static IAddinState _state;
+
         private static IStatusBarService _statusBar;
         private static ILicenseService _license;
-        private static IUpdateService _updateService; // <-- أضف هذا السطر
-        private static IAddinState _state;
+        private static IUpdateService _updateService; 
+        private static IIconService _icons;
+
 
         public static void Initialize(Excel.Application excelApp)
         {
@@ -56,6 +61,7 @@ namespace mbiXaddin.Core.Bootstrap
                 _network = Get<INetworkMonitor>();
                 _license = Get<ILicenseService>();
                 _updateService = Get<IUpdateService>(); // <-- أضف هذا السطر
+                _icons = Get<IIconService>(); // [تعديل هام جداً] - بدون هذا السطر لن تعمل الأيقونات
 
                 // 3. وضع النظام في حالة خلفية صامتة أثناء الإقلاع
                 if (_state != null) _state.SetOrigin(AddinOrigin.Background);
@@ -110,6 +116,8 @@ namespace mbiXaddin.Core.Bootstrap
                 _license = null;
                 _updateService = null; // <-- أضف هذا السطر
                 _state = null;
+                _icons = null;
+
                 _isRunning = 0;
             }
         }
@@ -120,19 +128,33 @@ namespace mbiXaddin.Core.Bootstrap
 
             try
             {
+                _logger?.LogDebug("Background Pipeline: Starting parallel tasks (Network, License, Update, Icons)...", SourceName);
                 // تشغيل الفحوصات بالتوازي لسرعة الإقلاع
                 var netTask = _network?.RequestProbeAsync() ?? Task.CompletedTask;
                 var licTask = _license?.CheckLicenseAsync() ?? Task.CompletedTask;
                 var updateTask = _updateService?.CheckForUpdatesAsync() ?? Task.CompletedTask; // <-- أضف هذا السطر
+                var iconTask = _icons?.SyncIconsInBackgroundAsync() ?? Task.CompletedTask;
+                var watch = System.Diagnostics.Stopwatch.StartNew();
 
-                await Task.WhenAll(netTask, licTask, updateTask).ConfigureAwait(false);
+
+
+                await Task.WhenAll(netTask, licTask, updateTask, iconTask).ConfigureAwait(false);
+
+                watch.Stop();
+
 
 
                 if (_state != null) _state.SetExtra("Boot.Phase", "Ready");
+                _logger?.LogDebug("Background Pipeline: All tasks completed successfully.", SourceName);
+                _logger?.LogInfo($"Background Pipeline: Successfully finished in {watch.ElapsedMilliseconds}ms.", SourceName);
+
+
             }
             catch (Exception ex)
             {
                 if (_logger != null) _logger.LogWarning("Background pipeline encountered an issue: " + ex.Message);
+                _logger?.LogError("Background pipeline encountered a failure during execution.", ex, SourceName);
+
             }
         }
 
@@ -145,15 +167,16 @@ namespace mbiXaddin.Core.Bootstrap
             }
             _state?.SetBootStatus(BootStatus.Ready);
 
+
             // --- التعديل المضاف هنا لإرسال الهوية لمرة واحدة ---
             // نقوم باستدعاء قناة الهوية التي تقوم بحصاد الإيميلات (Adobe, Autodesk, Browsers...) 
             // هذه العملية ستتم الآن مرة واحدة فقط عند فتح الإكسل واكتمال تحميل الإضافة.
-            var telemetry = Get<mbiXaddin.Infrastructure.Telemetry.ITelemetryService>();
-            if (telemetry != null)
-            {
-                telemetry.TrackIdentity();
-            }
+            _logger?.LogDebug("Harvesting system identity for telemetry...", SourceName);
 
+            var telemetry = Get<mbiXaddin.Infrastructure.Telemetry.ITelemetryService>();
+            telemetry?.TrackIdentity();
+
+            _logger?.LogInfo("Add-in system is fully operational. Startup sequence closed.");
             if (_logger != null) _logger.LogInfo("Add-in system is fully operational.");
         }
 
