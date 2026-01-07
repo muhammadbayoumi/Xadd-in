@@ -290,77 +290,62 @@ namespace mbiXaddin.Features.Icons
                             string target = iconEntry.FileName;
                             bool isInternal = !target.Contains(".");
 
-                            // --- الخطوة 1: التصفير الشامل لثلاث خصائص (هذا هو السر) ---
+                            // --- الخطوة 1: التنظيف الكامل (Reset) ---
                             button.Image = null;
                             button.OfficeImageId = null;
-                            try { button.GetType().GetProperty("ImageName")?.SetValue(button, null); } catch { }
+                            button.ShowImage = true;
 
                             if (isInternal)
                             {
-                                // --- الخطوة 2: تطبيق أيقونة مايكروسوفت ---
-                                // تأكد من أن الاسم صحيح (مثلاً FileSave أو ContactCard)
+                                // --- الخطوة 2: أيقونة مايكروسوفت ---
                                 button.OfficeImageId = target;
-                                button.ShowImage = true;
-
-                                _logger.LogDebug($"[MSO-APPLIED] {button.Label} -> ID: {target}", SourceName);
+                                _logger.LogDebug($"[MSO] Applied ID: {target} to {button.Label}", SourceName);
                             }
                             else
                             {
-                                // --- الخطوة 3: تطبيق صورة خارجية مع التحجيم ---
+                                // --- الخطوة 3: أيقونة خارجية مع تحجيم ذكي حسب حجم الزر ---
                                 var rawImg = GetIcon(target);
                                 if (rawImg != null)
                                 {
-                                    button.Image = ResizeImage(rawImg, 32, 32);
-                                    button.ShowImage = true;
-                                    _logger.LogDebug($"[FILE-APPLIED] {button.Label} -> {target}", SourceName);
+                                    // إذا كان الزر كبيراً نستخدم 64x64 لجودة فائقة، وإذا صغيراً 32x32
+                                    int targetSize = (button.ControlSize == Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge) ? 64 : 32;
+
+                                    button.Image = ResizeImage(rawImg, targetSize, targetSize);
+                                    _logger.LogDebug($"[FILE] Applied {target} to {button.Label} with size {targetSize}", SourceName);
                                 }
                             }
 
-                            // --- الخطوة 4: إجبار الزر على إعادة الحساب (Refresh) ---
-                            // تغيير الحجم مؤقتاً أو النص يجبر إكسيل على سحب الأيقونة من المكتبة الداخلية
-                            string tempLabel = button.Label;
-                            button.Label = " ";
-                            button.Label = tempLabel;
+                            // --- الخطوة 4: هز الزر (Force Refresh) ---
+                            string currentLabel = button.Label;
+                            button.Label = "";
+                            button.Label = currentLabel;
                         }
                     }
                 }
 
-                // تحديث واجهة أوفيس بالكامل
-                if (ribbon.RibbonUI != null)
-                {
-                    ribbon.RibbonUI.Invalidate();
-                }
+                if (ribbon.RibbonUI != null) ribbon.RibbonUI.Invalidate();
             }
-            catch (Exception ex) { _logger.LogError("Audit Core Failure", ex, SourceName); }
+            catch (Exception ex) { _logger.LogError("Hybrid Audit Critical Error", ex, SourceName); }
         }
 
         // دالة مساعدة لتحجيم الصور (حل مشكلة الـ 512x512)
         private Image ResizeImage(Image img, int width, int height)
         {
-            var destImage = new Bitmap(width, height);
+            // استخدام PixelFormat.Format32bppPArgb لضمان دعم الشفافية القصوى
+            var destImage = new Bitmap(width, height, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
 
-            try
+            using (var graphics = Graphics.FromImage(destImage))
             {
-                destImage.SetResolution(img.HorizontalResolution, img.VerticalResolution);
+                // إعدادات المحرك الرسومي لأعلى جودة ممكنة في ويندوز
+                graphics.Clear(Color.Transparent);
+                graphics.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.HighQuality;
+                graphics.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
+                graphics.CompositingQuality = System.Drawing.Drawing2D.CompositingQuality.HighQuality;
 
-                using (var graphics = Graphics.FromImage(destImage))
-                {
-                    // إعدادات جودة عالية للتحجيم
-                    graphics.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceOver;
-                    graphics.CompositingQuality = System.Drawing.Drawing2D.CompositingQuality.HighQuality;
-                    graphics.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
-                    graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.HighQuality;
-                    graphics.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
-
-                    // رسم الصورة بالحجم الجديد 32x32
-                    graphics.DrawImage(img, new Rectangle(0, 0, width, height));
-                }
+                // رسم الصورة مع الحفاظ على النسب
+                graphics.DrawImage(img, 0, 0, width, height);
             }
-            catch
-            {
-                return img; // في حال فشل التحجيم، نعود بالصورة الأصلية كخطة بديلة
-            }
-
             return destImage;
         }
         private async Task<IconConfig> LoadLocalMapAsync()
