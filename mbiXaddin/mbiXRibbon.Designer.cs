@@ -61,7 +61,6 @@
             // 
             this.btnSubscription.Label = "Subscription";
             this.btnSubscription.Name = "btnSubscription";
-            this.btnSubscription.ShowImage = true;
             this.btnSubscription.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnSubscription_Click);
             // 
             // btnCheckUpdates
@@ -74,7 +73,6 @@
             // 
             this.btnSyncIcons.Label = "Icons";
             this.btnSyncIcons.Name = "btnSyncIcons";
-            this.btnSyncIcons.ShowImage = true;
             this.btnSyncIcons.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnSyncIcons_Click);
             // 
             // mbiXRibbon

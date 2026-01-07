@@ -172,31 +172,31 @@ namespace mbiXaddin.UI.Commands
                 _btn.Enabled = !snap.IsLicenseBusy;
                 var user = snap.User;
 
-                // --- منطق تسمية الزر المطور (Hierarchy of States) ---
+                // --- منطق تسمية الزر المطور (Hierarchy of States) --- 👤
                 if (snap.IsBusy)
                 {
-                    _btn.Label = "🔑 License";
-                    _btn.ScreenTip = "Updating Status";
+                    _btn.Label = "🔄 License";
+                    _btn.ScreenTip = "🔄 Updating Status";
                 }
                 else if (!snap.IsOnline) // حالة فشل الاتصال
                 {
-                    _btn.Label = "🛰️ Offline";
-                    _btn.ScreenTip = "Network Connection Required";
+                    _btn.Label = "📡 Offline";
+                    _btn.ScreenTip = "🛜 Network Connection Required";
                 }
                 else if (snap.IsLicenseActive) // رخصة فعالة
                 {
                     _btn.Label = "🛡️ " + user.Tier;
-                    _btn.ScreenTip = "Licensed: " + user.RegisteredName;
+                    _btn.ScreenTip = "📜 Licensed: " + user.RegisteredName;
                 }
-                else if (user.Status == LicenseStatus.Expired) // رخصة منتهية 🚨
+                else if (user.Status == LicenseStatus.Expired) // رخصة منتهية ❎✅
                 {
                     _btn.Label = "⛔ Expired";
-                    _btn.ScreenTip = "Subscription Ended";
+                    _btn.ScreenTip = "📢 Subscription Ended";
                 }
                 else // متصل ولكن لا توجد رخصة (Not Found)
                 {
-                    _btn.Label = "⚠️ Activate";
-                    _btn.ScreenTip = "Activation Required";
+                    _btn.Label = "🔔 Activate";
+                    _btn.ScreenTip = "⚠️ Activation Required";
                 }
 
                 _btn.SuperTip = BuildDetailedSuperTip(snap);

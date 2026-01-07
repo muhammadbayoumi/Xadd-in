@@ -336,7 +336,7 @@ namespace mbiXaddin.UI.Commands
                 // 2. حالة طلب إعادة التشغيل (Restart Required)
                 if (snap.UpdateState == UpdateStatus.RestartRequired)
                 {
-                    _btn.Label = "✅ Restart Excel";
+                    _btn.Label = "📢 Restart Excel";
                     _btn.ScreenTip = "Update Ready for Activation";
                     _btn.SuperTip = "🚀 INSTALLATION READY\n" +
                                    "The update has been downloaded and is ready to be activated.\n\n" +
@@ -344,10 +344,10 @@ namespace mbiXaddin.UI.Commands
                     return;
                 }
 
-                // 3. حالة انقطاع الإنترنت (Offline)
+                // 3. حالة انقطاع الإنترنت (Offline) 📶🛜📡📡📶🛜
                 if (!snap.IsOnline)
                 {
-                    _btn.Label = $"Ver: {Identity.Version} (Offline)";
+                    _btn.Label = $"📡 Offline [v.{Identity.Version}]";
                     _btn.ScreenTip = "Network Connection Required";
                     _btn.SuperTip = $"The update server is currently unreachable.\n\n" +
                                    $"You are running v{Identity.Version}.\n\n" +
@@ -366,12 +366,12 @@ namespace mbiXaddin.UI.Commands
                     return;
                 }
 
-                // 5. حالة وجود تحديث متاح (Update Available)
+                // 5. حالة وجود تحديث متاح (Update Available) 🔧 💾 💻⚙️ 🛠️ ⌬⚛🧪🔬🧬👨🏻‍🔬
                 if (snap.UpdateState == UpdateStatus.UpdateAvailable)
                 {
                     if (snap.IsUpdateRequired)
                     {
-                        _btn.Label = "⚠️ Critical Update"; // تغيير النص لتحذير
+                        _btn.Label = "⚡ Critical Update"; // تغيير النص لتحذير
                         _btn.ScreenTip = "Action Required: Critical Update";
                         _btn.SuperTip = $"🚀 MANDATORY VERSION {snap.NewVersion} IS READY.\n" +
                                        "--------------------------------------------------\n" +
@@ -381,7 +381,7 @@ namespace mbiXaddin.UI.Commands
                     }
                     else
                     {
-                        _btn.Label = $"✨ Update ({snap.NewVersion})";
+                        _btn.Label = $"🔔 Update [v.{snap.NewVersion}]";
                         _btn.ScreenTip = "New Version Available!";
                         _btn.SuperTip = $"🚀 Version {snap.NewVersion} is ready.\n" +
                                        $"-----------------------------------\n" +
@@ -394,7 +394,7 @@ namespace mbiXaddin.UI.Commands
                 }
 
                 // 6. الحالة المثالية (Up to Date)
-                _btn.Label = $"✅ Ver: {Identity.Version}";
+                _btn.Label = $"🎯 Ver: {Identity.Version}";
                 _btn.ScreenTip = "Add-in Up to Date";
                 _btn.SuperTip = "You are using the latest stable version.\n\n" +
                                $"Current: v{Identity.Version}\n" +

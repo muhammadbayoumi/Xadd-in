@@ -157,14 +157,14 @@ namespace mbiXaddin.UI.Commands
                 // --- الحالة 4: نجاح المزامنة (Success) ---
                 if (snap.IconState == IconSyncStatus.Succeeded)
                 {
-                    _btn.Label = "✨ Icons Updated";
+                    _btn.Label = "🔔 Icons Updated";
                     _btn.ScreenTip = "Sync Completed Successfully";
                     _btn.SuperTip = $"New icons have been downloaded (Ver: {snap.IconVersion}).\n" +
                                    $"--------------------------------------------------\n" +
-                                   $"📊 AUDIT REPORT:\n" +
-                                   $"✅ Buttons Linked: {snap.IconsFound}\n" +
-                                   $"❌ Missing Icons: {snap.IconsMissing}\n" +
-                                   $"⚠️ Unused Assets: {snap.IconsOrphan}\n" +
+                                   $"AUDIT REPORT:\n" +
+                                   $"☑ Buttons Linked: {snap.IconsFound}\n" +
+                                   $"☒ Missing Icons: {snap.IconsMissing}\n" +
+                                   $"☐ Unused Assets: {snap.IconsOrphan}\n" +
                                    $"--------------------------------------------------\n" +
                                    $"🚀 RESTART REQUIRED\n" +
                                    $"Please restart Excel to apply the new icons to the Ribbon controls.\n\n" +
@@ -173,18 +173,16 @@ namespace mbiXaddin.UI.Commands
                 }
 
                 // --- الحالة 5: الوضع الطبيعي (Idle / Up to Date) ---
-                _btn.Label = $"Icons v{snap.IconVersion}";
+                _btn.Label = $"📦 Icons v{snap.IconVersion}";
                 _btn.ScreenTip = "Icons Metadata: Ready";
                 _btn.SuperTip = $"All icons are synchronized and cached locally.\n\n" +
                                $"Current Version: {snap.IconVersion}\n" +
                                $"--------------------------------------------------\n" +
-                               $"📊 SYSTEM INTEGRITY:\n" +
-                               $"✅ Buttons Linked: {snap.IconsFound}\n" +
-                               $"❌ Buttons Missing: {snap.IconsMissing}\n" +
-                               $"⚠️ Extra Icons: {snap.IconsOrphan}\n" +
+                               $"SYSTEM INTEGRITY:\n" +
+                               $"☑ Buttons Linked: {snap.IconsFound}\n" +
+                               $"☒ Buttons Missing: {snap.IconsMissing}\n" +
+                               $"☐ Extra Icons: {snap.IconsOrphan}\n" +
                                $"--------------------------------------------------\n" +
-                               $"Storage: OK ✅\n" +
-                               $"Network: Connected 🛰️\n\n" +
                                $"Last verified: {lastCheck}";
             }
             catch { _btn.Label = "Icons"; }
