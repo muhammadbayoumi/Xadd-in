@@ -561,11 +561,11 @@ namespace mbiXaddin.Infrastructure.Update
 
                 // رسالة تخيير للمستخدم
                 var result = System.Windows.Forms.MessageBox.Show(
-                    "إكسيل لا يزال يعمل. لضمان تثبيت التحديث بنجاح وبدون أخطاء، يفضل إغلاق كافة نوافذ إكسيل.\n\n" +
-                    "• اضغط [Yes]: لإغلاق إكسيل تلقائياً والمتابعة (سيتم فقدان أي عمل غير محفوظ).\n" +
-                    "• اضغط [No]: للمحاولة بدون إغلاق (قد يفشل التثبيت إذا كانت الملفات قيد الاستخدام).\n" +
-                    "• اضغط [Cancel]: لإيقاف عملية التحديث الآن.",
-                    "تنبيه: إكسيل قيد التشغيل",
+                    "Microsoft Excel is currently running. To ensure a successful and error-free update, it is recommended to close all Excel instances.\n\n" +
+                    "• Click [Yes]: To force close Excel and proceed (Note: Unsaved work will be lost).\n" +
+                    "• Click [No]: To attempt installation without closing (Caution: Update may fail if files are in use).\n" +
+                    "• Click [Cancel]: To abort the update process.",
+                    "Attention: Excel is Running",
                     System.Windows.Forms.MessageBoxButtons.YesNoCancel,
                     System.Windows.Forms.MessageBoxIcon.Warning);
 
