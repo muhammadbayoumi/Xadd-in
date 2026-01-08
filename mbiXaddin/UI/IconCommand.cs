@@ -114,12 +114,13 @@ namespace mbiXaddin.UI.Commands
                 
                 _btn.Enabled = !snap.IsBusy && !snap.IsIconBusy;
 
-                string lastCheck = DateTime.Now.ToString("hh:mm tt");
+                //string lastCheck = DateTime.Now.ToString("hh:mm tt");
+                string lastCheck = DateTime.Now.ToLocalTime().ToString("dd MMM, hh:mm tt");
 
                 // --- الحالة 1: جاري الفحص (Checking) ---
                 if (snap.IconState == IconSyncStatus.Checking)
                 {
-                    _btn.Label = "🔄 Checking...";
+                    _btn.Label = "🔄 Icons";
                     _btn.ScreenTip = "Synchronizing Icons";
                     _btn.SuperTip = "Checking GitHub for new icon assets...\n\nPlease wait.";
                     return;
@@ -157,33 +158,27 @@ namespace mbiXaddin.UI.Commands
                 // --- الحالة 4: نجاح المزامنة (Success) ---
                 if (snap.IconState == IconSyncStatus.Succeeded)
                 {
-                    _btn.Label = "🔔 Icons Updated";
+                    _btn.Label = "📌 Icons Updated";
                     _btn.ScreenTip = "Sync Completed Successfully";
-                    _btn.SuperTip = $"New icons have been downloaded (Ver: {snap.IconVersion}).\n" +
-                                   $"--------------------------------------------------\n" +
-                                   $"AUDIT REPORT:\n" +
-                                   $"☑ Buttons Linked: {snap.IconsFound}\n" +
-                                   $"☒ Missing Icons: {snap.IconsMissing}\n" +
-                                   $"☐ Unused Assets: {snap.IconsOrphan}\n" +
+                    _btn.SuperTip = $"New icons have been downloaded v.{snap.IconVersion}.\n" +
                                    $"--------------------------------------------------\n" +
                                    $"🚀 RESTART REQUIRED\n" +
                                    $"Please restart Excel to apply the new icons to the Ribbon controls.\n\n" +
-                                   $"Finished at: {lastCheck}";
+                                   $"🕒 Finished at: {lastCheck}";
                     return;
                 }
 
                 // --- الحالة 5: الوضع الطبيعي (Idle / Up to Date) ---
-                _btn.Label = $"📦 Icons v{snap.IconVersion}";
-                _btn.ScreenTip = "Icons Metadata: Ready";
-                _btn.SuperTip = $"All icons are synchronized and cached locally.\n\n" +
-                               $"Current Version: {snap.IconVersion}\n" +
+                _btn.Label = "📦 Icons";
+                _btn.ScreenTip = $"Icons Metadata: v.{snap.IconVersion}";
+                _btn.SuperTip = $"All icons are synchronized and cached locally.\n" +
                                $"--------------------------------------------------\n" +
                                $"SYSTEM INTEGRITY:\n" +
-                               $"☑ Buttons Linked: {snap.IconsFound}\n" +
-                               $"☒ Buttons Missing: {snap.IconsMissing}\n" +
-                               $"☐ Extra Icons: {snap.IconsOrphan}\n" +
+                               $"   •   Buttons Linked: {snap.IconsFound}\n" +
+                               $"   •   Buttons Missing: {snap.IconsMissing}\n" +
+                               $"   •   Extra Icons: {snap.IconsOrphan}\n" +
                                $"--------------------------------------------------\n" +
-                               $"Last verified: {lastCheck}";
+                               $"🕒 Last verified: {lastCheck}";
             }
             catch { _btn.Label = "Icons"; }
         }

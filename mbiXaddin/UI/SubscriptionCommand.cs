@@ -176,27 +176,27 @@ namespace mbiXaddin.UI.Commands
                 if (snap.IsBusy)
                 {
                     _btn.Label = "🔄 License";
-                    _btn.ScreenTip = "🔄 Updating Status";
+                    _btn.ScreenTip = "Updating Status";
                 }
                 else if (!snap.IsOnline) // حالة فشل الاتصال
                 {
                     _btn.Label = "📡 Offline";
-                    _btn.ScreenTip = "🛜 Network Connection Required";
+                    _btn.ScreenTip = "Network Connection Required";
                 }
                 else if (snap.IsLicenseActive) // رخصة فعالة
                 {
                     _btn.Label = "🛡️ " + user.Tier;
-                    _btn.ScreenTip = "📜 Licensed: " + user.RegisteredName;
+                    _btn.ScreenTip = "Licensed: " + user.RegisteredName;
                 }
                 else if (user.Status == LicenseStatus.Expired) // رخصة منتهية ❎✅
                 {
                     _btn.Label = "⛔ Expired";
-                    _btn.ScreenTip = "📢 Subscription Ended";
+                    _btn.ScreenTip = "Subscription Ended";
                 }
                 else // متصل ولكن لا توجد رخصة (Not Found)
                 {
-                    _btn.Label = "🔔 Activate";
-                    _btn.ScreenTip = "⚠️ Activation Required";
+                    _btn.Label = "🔔 Subscribe";
+                    _btn.ScreenTip = "Activation Required";
                 }
 
                 _btn.SuperTip = BuildDetailedSuperTip(snap);
@@ -207,7 +207,7 @@ namespace mbiXaddin.UI.Commands
         private string BuildDetailedSuperTip(AddinSnapshot snap)
         {
             var user = snap.User;
-            string netStatus = snap.IsOnline ? "Online ✅" : "Offline ❌";
+            string netStatus = snap.IsOnline ? "Online" : "Offline";
 
             // جلب وقت آخر محاولة فحص من محرك الحالة
             string lastCheckStr = snap.LicenseCheck.UtcTime > DateTime.MinValue
@@ -216,14 +216,13 @@ namespace mbiXaddin.UI.Commands
 
             if (snap.IsBusy)
                 return "Connecting to Secure Server...\n\nPlease wait while we verify your account entitlements.";
-
-            string info = $"Account: {user.RegisteredName}\n" +
-                          $"Workstation: {_pcName}\n" +
+            string info = $"Workstation: {_pcName}\n\n" +
+                          $"Account: {user.RegisteredName}\n" +
                           $"Tier: {user.Tier}\n" +
-                          $"Expiry: {FormatDate(user.ExpiryDate)}\n" +
-                          $"Last Sync: {lastCheckStr}\n" +
-                          $"Network: {netStatus}\n\n" +
-                          $"Device ID: {_hwid}\n\n";
+                          $"Expiry: {FormatDate(user.ExpiryDate)}\n\n" +
+                          $"Network: {netStatus}\n" +
+                          $"Device ID: {_hwid}\n" +
+                          $"Last Sync: {lastCheckStr}\n\n";
 
             if (!snap.IsOnline)
                 return info + "⚠️ CONNECTION ERROR: Check your internet and click to retry.";

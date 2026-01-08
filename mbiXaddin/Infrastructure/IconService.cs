@@ -28,6 +28,8 @@ namespace mbiXaddin.Features.Icons
     {
         [JsonProperty("Version")] public string Version { get; set; }
         [JsonProperty("Icons")] public List<IconMapItem> Icons { get; set; } = new List<IconMapItem>();
+        [JsonProperty("ForceRefresh")] public bool ForceRefresh { get; set; }
+
     }
 
     public sealed class IconMapItem
@@ -35,7 +37,7 @@ namespace mbiXaddin.Features.Icons
         [JsonProperty("ControlName")] public string ControlName { get; set; }
         [JsonProperty("FileName")] public string FileName { get; set; }
 
-        [JsonProperty("IsRequired")] public bool IsRequired { get; set; }
+        [JsonProperty("ForceRefresh")] public bool ForceRefresh { get; set; }
     }
 
     public interface IIconService
@@ -168,16 +170,20 @@ namespace mbiXaddin.Features.Icons
                         throw new Exception("Incompatible or corrupted remote manifest.");
 
                     // 2. تحليل الفوارق (Diff Analysis)
-                    // نتحقق من الإصدار أو إذا كان هناك ملفات مفقودة فيزيائياً
+                    // التحقق من اختلاف الإصدار
                     bool versionMismatch = (_localConfig == null || remoteConfig.Version != _localConfig.Version);
-                    // التحقق: هل نحتاج فعلاً للدخول في عملية المزامنة؟
-                    // ندخل فقط إذا: اختلف الإصدار OR هناك أيقونة واحدة على الأقل IsRequired
-                    bool hasRequiredItems = remoteConfig.Icons.Any(x => x.IsRequired);
+
+                    // التحقق هل السيرفر يطلب تحديثاً إجبارياً للكل؟
+                    bool globalForce = remoteConfig.ForceRefresh;
+
+                    // التحقق هل هناك أي أيقونة محددة تطلب تحديثاً إجبارياً؟
+                    bool hasIndividualForce = remoteConfig.Icons.Any(x => x.ForceRefresh);
+
                     _logger.LogInfo($"Version Check: Local[{_localConfig?.Version ?? "0"}] -> Remote[{remoteConfig.Version}]", context);
 
-                    if (!versionMismatch && !hasRequiredItems)
+                    if (!versionMismatch && !globalForce && !hasIndividualForce)
                     {
-                        _logger.LogInfo("Sync Skipped: Versions match and no 'IsRequired' assets flagged.", context);
+                        _logger.LogInfo("Sync Skipped: Versions match and no ForceRefresh flagged.", context);
                         _state.SetIconSyncStatus(IconSyncStatus.UpToDate);
                         scope.Complete("Up to date");
                         return;
@@ -224,10 +230,14 @@ namespace mbiXaddin.Features.Icons
 
                                 // ج. التحقق من الحاجة للتحميل (إصدار جديد أو ملف مفقود)
                                 string localPath = Path.Combine(Paths.IconsDir, icon.FileName);
-                                if (versionMismatch || !File.Exists(localPath))
+                                // تحميل إذا كان: (تحديث إجباري عام) OR (تغيير إصدار) OR (تحديث إجباري لهذا الملف) OR (الملف غير موجود)
+                                bool shouldDownload = globalForce || versionMismatch || icon.ForceRefresh || !File.Exists(localPath);
+
+                                if (shouldDownload)
                                 {
                                     try
                                     {
+                                        _logger.LogDebug($"Downloading: {icon.FileName} (Reason: {(globalForce ? "GlobalForce" : icon.ForceRefresh ? "ItemForce" : versionMismatch ? "NewVersion" : "MissingFile")})", context);
                                         var data = await client.GetByteArrayAsync(Endpoints.IconsBaseUrl + icon.FileName);
                                         if (data != null && data.Length > 0)
                                         {

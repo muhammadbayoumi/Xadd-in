@@ -1,11 +1,13 @@
-﻿using System;
+﻿using mbiXaddin.Core;
+using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using mbiXaddin.Core;
+
 
 namespace mbiXaddin.Infrastructure.Logging
 {
@@ -26,6 +28,7 @@ namespace mbiXaddin.Infrastructure.Logging
         // الحدث الذي ستشترك فيه خدمة التليميتري (أو أي خدمة أخرى)
         event EventHandler<SignificantLogArgs> OnSignificantLog;
 
+        void LogTrace(string message, string source = null); // السطر الجديد
         void LogDebug(string message, string source = null);
         void LogInfo(string message, string source = null);
         void LogWarning(string message, string source = null);
@@ -65,7 +68,18 @@ namespace mbiXaddin.Infrastructure.Logging
             Task.Run(new Action(PurgeExpiredLogs));
         }
 
-        public void LogDebug(string msg, string src = null) => TryEnqueue("DEBUG", msg, src ?? DefaultSource);
+        public void LogTrace(string msg, string src = null)
+        {
+        #if TRACE
+            TryEnqueue("TRACE", msg, src ?? DefaultSource);
+        #endif
+        }
+        public void LogDebug(string msg, string src = null)
+        {
+        #if DEBUG
+            TryEnqueue("DEBUG", msg, src ?? DefaultSource);
+        #endif
+        }
         public void LogInfo(string msg, string src = null) => TryEnqueue("INFO ", msg, src ?? DefaultSource);
         public void LogWarning(string msg, string src = null) => TryEnqueue("WARN ", msg, src ?? DefaultSource);
         public void LogError(string msg, Exception ex = null, string src = null) => TryEnqueue("ERROR", msg, src ?? DefaultSource, ex);

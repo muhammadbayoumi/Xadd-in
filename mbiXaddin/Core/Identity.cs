@@ -19,7 +19,7 @@ namespace mbiXaddin.Core
         // Short identifier for encryption or file prefixes
         public const string ProductCode = "MBI";
 
-        public const string Copyright = "Copyright © 2025 MBI Corp. All rights reserved.";
+        public const string Copyright = "Copyright © 2026 MBI Corp. All rights reserved.";
 
         // Cached version to avoid repeated Reflection
         public static readonly string Version = GetVersion();
