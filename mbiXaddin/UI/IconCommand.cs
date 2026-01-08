@@ -145,7 +145,7 @@ namespace mbiXaddin.UI.Commands
                 // --- الحالة 3: خطأ (Error) ---
                 if (snap.IconState == IconSyncStatus.Error)
                 {
-                    _btn.Label = "⚠️ Icon Error";
+                    _btn.Label = "⚠️ Icons Error";
                     _btn.ScreenTip = "Sync Interrupted";
                     _btn.SuperTip = "An error occurred during the last icon synchronization.\n\n" +
                                    "Common causes:\n" +
@@ -169,7 +169,7 @@ namespace mbiXaddin.UI.Commands
                 }
 
                 // --- الحالة 5: الوضع الطبيعي (Idle / Up to Date) ---
-                _btn.Label = "📦 Icons";
+                _btn.Label = "📦 Icon Library";
                 _btn.ScreenTip = $"Icons Metadata: v.{snap.IconVersion}";
                 _btn.SuperTip = $"All icons are synchronized and cached locally.\n" +
                                $"--------------------------------------------------\n" +

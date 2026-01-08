@@ -336,7 +336,7 @@ namespace mbiXaddin.UI.Commands
                 // 2. حالة طلب إعادة التشغيل (Restart Required)
                 if (snap.UpdateState == UpdateStatus.RestartRequired)
                 {
-                    _btn.Label = "🔄️ Restart Excel";
+                    _btn.Label = "⚡ Restart Excel";
                     _btn.ScreenTip = "Update Ready for Activation";
                     _btn.SuperTip = "🚀 INSTALLATION READY\n" +
                                    "The update has been downloaded and is ready to be activated.\n\n" +
@@ -381,7 +381,7 @@ namespace mbiXaddin.UI.Commands
                     }
                     else
                     {
-                        _btn.Label = $"📥 Update v{snap.NewVersion}";
+                        _btn.Label = $"📥 v{snap.NewVersion}";
                         _btn.ScreenTip = "New Version Available!";
                         _btn.SuperTip = $"🚀 Version {snap.NewVersion} is ready.\n" +
                                        $"-----------------------------------\n" +
@@ -394,8 +394,8 @@ namespace mbiXaddin.UI.Commands
                 }
 
                 // 6. الحالة المثالية (Up to Date)
-                _btn.Label = $"🎯 addin v{Identity.Version}";
-                _btn.ScreenTip = "Add-in Up to Date";
+                _btn.Label = $"🎯 Up to Date";
+                _btn.ScreenTip = "Add-in Up to Date ";
                 _btn.SuperTip = "You are using the latest stable version.\n\n" +
                                $"Current: v{Identity.Version}\n" +
                                //"Status: Fully synchronized ✅\n\n" +
