@@ -120,7 +120,7 @@ namespace mbiXaddin.UI.Commands
                 // --- الحالة 1: جاري الفحص (Checking) ---
                 if (snap.IconState == IconSyncStatus.Checking)
                 {
-                    _btn.Label = "🔄 Icons";
+                    _btn.Label = "🔄 Icons map";
                     _btn.ScreenTip = "Synchronizing Icons";
                     _btn.SuperTip = "Checking GitHub for new icon assets...\n\nPlease wait.";
                     return;
