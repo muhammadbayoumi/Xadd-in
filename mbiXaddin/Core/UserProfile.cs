@@ -1,11 +1,10 @@
 ﻿/* ========================================================================================================
  * FILE: UserProfile.cs (Core.Licensing)
  * --------------------------------------------------------------------------------------------------------
- * الفلسفة التصميمية المحدثة:
- * 1. POCO Pattern: كائن بيانات خفيف الوزن وسهل التسلسل (Serialization).
- * 2. Offline-Aware: إضافة توقيت آخر تحقق لدعم منطق العمل بدون إنترنت مؤقتاً.
- * 3. Immutable-Friendly: تحسين الـ Deep Copy لضمان استقرار لقطات الحالة (AddinState).
- * 4. Data Sanitization: تنظيف البيانات تلقائياً (Trim/Upper) لمنع أخطاء المقارنة.
+ * التعديلات الجديدة:
+ * 1. توافق الرتب: تم توحيد قيم LicenseTier لتطابق نظام (0, 10, 20, 30, 100).
+ * 2. إضافة Enterprise: لدعم المشاريع الكبرى كما في SchemaRules.
+ * 3. تحسين المقارنات: إضافة دوال فحص مباشرة للباقات.
  * ======================================================================================================== */
 
 using System;
@@ -14,30 +13,14 @@ using Newtonsoft.Json.Converters;
 
 namespace mbiXaddin.Core.Licensing
 {
-    public interface IUserProfile
-    {
-        string HardwareID { get; set; }
-        string RegisteredName { get; set; }
-        string RegionCode { get; set; }
-        LicenseTier Tier { get; set; }
-        LicenseStatus Status { get; set; }
-        DateTime? ExpiryDate { get; set; }
-        DateTime LastVerifiedUtc { get; set; } // جديد: لدعم منطق الـ Offline
-
-        bool IsPremium { get; }
-        bool IsAdmin { get; }
-        bool IsActiveNow { get; } // جديد: اختصار سريع
-
-        bool IsActiveAt(DateTime referenceDate);
-        UserProfile Clone();
-    }
-
+    // الرتب الموحدة للنظام بالكامل
     public enum LicenseTier
     {
         Free = 0,
-        Standard = 1,
-        Premium = 2,
-        Admin = 99
+        Standard = 10,
+        Premium = 20,
+        Enterprise = 30,
+        Admin = 100
     }
 
     public enum LicenseStatus
@@ -48,13 +31,32 @@ namespace mbiXaddin.Core.Licensing
         Suspended
     }
 
+    public interface IUserProfile
+    {
+        string HardwareID { get; set; }
+        string RegisteredName { get; set; }
+        string RegionCode { get; set; }
+        LicenseTier Tier { get; set; }
+        LicenseStatus Status { get; set; }
+        DateTime? ExpiryDate { get; set; }
+        DateTime LastVerifiedUtc { get; set; }
+
+        bool IsPremium { get; }
+        bool IsEnterprise { get; } // جديد
+        bool IsAdmin { get; }
+        bool IsActiveNow { get; }
+
+        bool IsActiveAt(DateTime referenceDate);
+        UserProfile Clone();
+    }
+
     public sealed class UserProfile : IUserProfile
     {
         private string _registeredName = "Guest User";
         private string _regionCode = "GLOBAL";
 
         [JsonProperty("hwid")]
-        public string HardwareID { get; set; }
+        public string HardwareID { get; set; } = string.Empty;
 
         [JsonProperty("user")]
         public string RegisteredName
@@ -84,10 +86,13 @@ namespace mbiXaddin.Core.Licensing
         [JsonProperty("last_verified")]
         public DateTime LastVerifiedUtc { get; set; } = DateTime.MinValue;
 
-        // --- خواص حسابية سريعة ---
+        // --- خواص حسابية سريعة مطورة ---
 
         [JsonIgnore]
         public bool IsPremium => Tier >= LicenseTier.Premium;
+
+        [JsonIgnore]
+        public bool IsEnterprise => Tier >= LicenseTier.Enterprise; // جديد
 
         [JsonIgnore]
         public bool IsAdmin => Tier >= LicenseTier.Admin;
@@ -95,23 +100,13 @@ namespace mbiXaddin.Core.Licensing
         [JsonIgnore]
         public bool IsActiveNow => IsActiveAt(DateTime.UtcNow);
 
-        /// <summary>
-        /// يتحقق مما إذا كانت الرخصة فعالة في تاريخ معين (يعتمد على اليوم فقط).
-        /// </summary>
         public bool IsActiveAt(DateTime referenceDate)
         {
             if (Status != LicenseStatus.Active) return false;
-
-            // إذا لم يكن هناك تاريخ انتهاء، فهي رخصة مدى الحياة
             if (!ExpiryDate.HasValue) return true;
-
-            // المقارنة بالتاريخ فقط لتجنب مشاكل المناطق الزمنية والثواني
             return referenceDate.Date <= ExpiryDate.Value.Date;
         }
 
-        /// <summary>
-        /// نسخة عميقة (Deep Copy) لضمان عدم تداخل مراجع الكائنات في الـ State.
-        /// </summary>
         public UserProfile Clone()
         {
             return new UserProfile

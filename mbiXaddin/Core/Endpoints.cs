@@ -30,6 +30,8 @@ namespace mbiXaddin.Core
         public static readonly Uri SysDataMapUri = BuildSheetUri("2085184385");
         public static readonly Uri SysDataModelUri = BuildSheetUri("728942486");
 
+        public static readonly Uri SysPresetsUri = BuildSheetUri("ضع_هنا_رقم_GID_جدول_الـ_Presets");
+        public static readonly Uri SysNavigationUri = BuildSheetUri("ضع_هنا_رقم_GID_جدول_الـ_Navigation");
         // Assets
         public static readonly Uri IconsMapUri = new Uri(GithubRawBase + "/Icons/icons_map.json");
         public static readonly string IconsBaseUrl = GithubRawBase + "/Icons/";
