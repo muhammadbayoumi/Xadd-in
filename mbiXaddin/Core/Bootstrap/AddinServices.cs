@@ -131,8 +131,14 @@ namespace mbiXaddin.Core.Bootstrap
         private static readonly AddinServices _instance = new AddinServices();
         public static AddinServices Instance => _instance;
 
-        public static T Get<T>() where T : class => _instance.GetService<T>();
-
+        public static T Get<T>() where T : class
+        {
+            if (!_instance._isInitialized || _instance._provider == null)
+            {
+                throw new InvalidOperationException("AddinServices: System not initialized. Check Bootstrapper logic.");
+            }
+            return _instance._provider.GetRequiredService<T>();
+        }
         public static void Shutdown() => _instance.Dispose();
 
         #endregion

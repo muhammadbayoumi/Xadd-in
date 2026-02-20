@@ -57,8 +57,11 @@ namespace mbiXaddin.UI.Commands
 
         public async Task ExecuteAsync()
         {
-            if (!await _gate.WaitAsync(0)) return;
-
+            if (!await _gate.WaitAsync(0))
+            {
+                _logger?.LogWarning("Command execution rejected: Already running.");
+                return;
+            }
             try
             {
 

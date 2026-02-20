@@ -70,7 +70,11 @@ namespace mbiXaddin.UI.Commands
             }
 
             // 2. حماية من النقرات المتعددة
-            if (!await _gate.WaitAsync(0)) return;
+            if (!await _gate.WaitAsync(0))
+            {
+                _logger?.LogWarning("Command execution rejected: Already running.");
+                return;
+            }
 
             try // [تعديل] تغليف العملية بالكامل بـ try لضمان الـ finally
             {

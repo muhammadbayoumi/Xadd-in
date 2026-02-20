@@ -74,7 +74,11 @@ namespace mbiXaddin.UI.Commands
             _state.SetSync(SyncStatus.Running);
             using (_state.BeginUserAction())
             {
-                if (!await _gate.WaitAsync(0)) return;
+                if (!await _gate.WaitAsync(0))
+                {
+                    _logger?.LogWarning("Command execution rejected: Already running.");
+                    return;
+                }
 
                 using (var scope = _statusBar.BeginScope("Subscription"))
                 {

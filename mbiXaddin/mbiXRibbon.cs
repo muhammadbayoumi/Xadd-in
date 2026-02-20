@@ -27,88 +27,53 @@ namespace mbiXaddin
         {
             try
             {
-                // التقاط سياق واجهة المستخدم بأمان
-                _uiContext = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
-
-                // استخراج الخدمات باستخدام النمط الجديد
+                // 1. جلب الخدمات (بدون Context لأنه يسبب مشاكل)
                 _state = AddinServices.Get<IAddinState>();
                 _logger = AddinServices.Get<ILoggerService>();
                 _telemetry = AddinServices.Get<ITelemetryService>();
 
-                // حل مشكلة CS0117: استخدام الدالة الوسيطة بدلاً من الوصول المباشر لـ Provider
+                // 2. بناء الكوماندات
                 _subCommand = AddinServices.CreateInstance<SubscriptionCommand>(this.btnSubscription);
                 _updateCommand = AddinServices.CreateInstance<UpdateCommand>(this.btnCheckUpdates);
                 _iconCommand = AddinServices.CreateInstance<IconCommand>(this.btnSyncIcons);
 
-                // تنفيذ فحص الأيقونات بشكل غير متزامن لمنع تهنيج الإقلاع
-                Task.Run(() =>
-                {
-                    var iconService = AddinServices.Get<mbiXaddin.Features.Icons.IIconService>();
-                    iconService?.ApplyAndAuditIcons(this);
-                });
-
                 if (_state != null)
                 {
                     _state.Changed += OnGlobalStateChanged;
-                    // التحديث الأولي
-                    ApplyStateToControls(_state.Snapshot);
+
+                    // نبضة أولية: تحديث النصوص فوراً بناءً على الحالة الحالية
+                    UpdateVisuals(_state.Snapshot);
                 }
 
                 _subCommand?.Initialize();
             }
-            catch (Exception ex)
-            {
-                _logger?.LogError("Ribbon initialization failed", ex, SourceName);
-                _telemetry?.TrackException(ex, "Ribbon initialization failed");
-            }
+            catch (Exception ex) { _logger?.LogError("Ribbon Load Failed", ex); }
         }
-        // داخل mbiXRibbon.cs
+
         private void OnGlobalStateChanged(AddinSnapshot snap)
         {
-            // نتحقق من أننا نملك سياق واجهة المستخدم
-            if (_uiContext != null)
-            {
-                _uiContext.Post(_ =>
-                {
-                    try
-                    {
-                        // 1. تحديث بيانات الأزرار داخل الكوماندات (بدون نداء Invalidate داخلي)
-                        _subCommand?.UpdateUi(snap);
-                        _updateCommand?.UpdateUi(snap);
-                        _iconCommand?.UpdateUi(snap);
-
-                        // 2. أمر إكسيل بإعادة رسم الواجهة مرة واحدة فقط للكل
-                        if (this.RibbonUI != null)
-                        {
-                            this.RibbonUI.Invalidate();
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        System.Diagnostics.Debug.WriteLine("Ribbon UI Refresh Failed: " + ex.Message);
-                    }
-                }, null);
-            }
+            // استدعاء مباشر بدون Post لمنع ضياع الأحداث
+            UpdateVisuals(snap);
         }
 
-        private void ApplyStateToControls(AddinSnapshot snap)
+        private void UpdateVisuals(AddinSnapshot snap)
         {
-            if (snap == null || this.RibbonUI == null) return;
+            if (snap == null) return;
 
             try
             {
-                // تحديث حالة الأزرار
-                this.btnCheckUpdates.Enabled = !snap.IsUpdateBusy && !snap.IsBusy;
-                this.btnSubscription.Enabled = !snap.IsLicenseBusy && !snap.IsBusy;
-                this.btnSyncIcons.Enabled = !snap.IsIconBusy && !snap.IsBusy;
+                // تحديث النصوص داخل الكوماندات
+                _subCommand?.UpdateUi(snap);
+                _updateCommand?.UpdateUi(snap);
+                _iconCommand?.UpdateUi(snap);
 
-                // تحديث الواجهة في إكسيل
-                this.RibbonUI.Invalidate();
+                // إجبار إكسيل على إعادة الرسم (آمن للاستدعاء من أي خيط في VSTO)
+                if (this.RibbonUI != null)
+                {
+                    this.RibbonUI.Invalidate();
+                }
             }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine("Ribbon Invalidate Error: " + ex.Message);
-            }
+            catch { /* تجاهل أخطاء التوقيت أثناء الإغلاق */ }
         }
         private void btnSubscription_Click(object sender, RibbonControlEventArgs e)
         {
