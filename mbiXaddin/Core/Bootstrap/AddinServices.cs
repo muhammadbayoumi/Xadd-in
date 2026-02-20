@@ -1,4 +1,6 @@
-﻿using mbiXaddin.Core;
+﻿using System;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Office.Interop.Excel;
 using mbiXaddin.Core.Security;
 using mbiXaddin.Features.Icons;
 using mbiXaddin.Infrastructure.Caching;
@@ -9,229 +11,130 @@ using mbiXaddin.Infrastructure.Storage;
 using mbiXaddin.Infrastructure.Telemetry;
 using mbiXaddin.Infrastructure.UI;
 using mbiXaddin.Infrastructure.Update;
-using Microsoft.Extensions.DependencyInjection;
-using System;
-using System.Linq;
-using System.Reflection;
-using System.Runtime.InteropServices;
 using Excel = Microsoft.Office.Interop.Excel;
 
 namespace mbiXaddin.Core.Bootstrap
 {
-    public interface IAddinServices
+    /// <summary>
+    /// واجهة حاوية الخدمات لضمان قابليتها للاختبار (Testability).
+    /// </summary>
+    public interface IAddinServices : IDisposable
     {
         bool IsInitialized { get; }
-        T Get<T>();
-        IServiceProvider Provider { get; }
-        void Shutdown();
+        T GetService<T>() where T : class;
+        void Initialize(Excel.Application excelApp);
     }
 
     /// <summary>
-    /// المحرك المركزي لإدارة الخدمات والاعتماديات (Dependency Injection) للإضافة.
+    /// المسؤول عن إدارة حقن الاعتماديات (DI). 
+    /// تم تجريده من أي منطق تنفيذي لمنع "التهنيج".
     /// </summary>
-    public static class AddinServices
+    public sealed class AddinServices : IAddinServices
     {
-        private const string SourceName = "Services";
-        private static readonly object _lock = new object();
-        private static volatile bool _isInitialized;
-        private static IServiceProvider _provider;
+        private ServiceProvider _provider;
+        private readonly object _lock = new object();
+        private bool _isInitialized;
 
-        public static bool IsInitialized => _isInitialized && _provider != null;
-        public static IServiceProvider Provider => _provider;
+        public bool IsInitialized => _isInitialized;
 
         /// <summary>
-        /// يقوم ببناء حاوية الخدمات وتهيئة المكونات الأساسية.
+        /// يقوم ببناء شجرة الاعتماديات فقط. لا يشغل أي مهمة ثقيلة.
         /// </summary>
-        public static void Initialize(Excel.Application excelApp)
+        public void Initialize(Excel.Application excelApp)
         {
             if (excelApp == null) throw new ArgumentNullException(nameof(excelApp));
-            if (_isInitialized) return;
 
             lock (_lock)
             {
                 if (_isInitialized) return;
 
                 var services = new ServiceCollection();
-                services.AddSingleton(excelApp);
-                // 1. إدارة الحالة والأمان
-                services.AddSingleton<IAddinState, AddinStateService>();
-                services.AddSingleton<ISecurityContext, SecurityContextService>();
 
-                // 2. البنية التحتية الأساسية
+                // 1. تسجيل كائن إكسيل الرئيسي
+                services.AddSingleton(excelApp);
+
+                // 2. البنية التحتية (Infrastructure) - تسجيل صريح لسرعة الأداء
                 services.AddSingleton<ILoggerService, LoggerService>();
                 services.AddSingleton<IStorageService, StorageService>();
                 services.AddSingleton<ICacheService, CacheService>();
+                services.AddSingleton<IHttpClientService, HttpClientService>();
                 services.AddSingleton<INetworkMonitor, NetworkMonitor>();
 
-                services.AddSingleton<IHttpClientService, HttpClientService>();
-                services.AddSingleton<IIconService, IconService>();
-
+                // 3. الأمن والترخيص
+                services.AddSingleton<IAddinState, AddinStateService>();
+                services.AddSingleton<ISecurityContext, SecurityContextService>();
                 services.AddSingleton<IDeviceFingerprintService, DeviceFingerprintService>();
                 services.AddSingleton<ILicenseService, LicenseService>();
-                services.AddSingleton<IUpdateService, UpdateService>();
+                services.AddSingleton<IIdentityIntelligence, IdentityIntelligence>();
 
-                // إضافة خدمة تنظيف كائنات COM المسؤولة عن تحرير موارد إكسل
+                // 4. الخدمات والميزات
+                services.AddSingleton<IIconService, IconService>();
+                services.AddSingleton<IUpdateService, UpdateService>();
+                services.AddSingleton<ITelemetryService, TelemetryService>();
                 services.AddSingleton<IComCleanupService, ComCleanupService>();
 
-                services.AddSingleton<IIdentityIntelligence, IdentityIntelligence>();
-                services.AddSingleton<ITelemetryService, TelemetryService>();
-
-                // 3. خدمات واجهة المستخدم (StatusBar)
+                // 5. خدمات واجهة المستخدم (تعتمد على Factory لضمان تمرير excelApp)
                 services.AddSingleton<IStatusBarService>(sp =>
                     new StatusBarService(
                         excelApp,
                         sp.GetRequiredService<IAddinState>(),
-                        sp.GetRequiredService<ILoggerService>()
-                    ));
+                        sp.GetRequiredService<ILoggerService>()));
 
-                // 4. التسجيل التلقائي للميزات (Convention over Configuration)
-                RegisterByConvention(services, typeof(AddinServices).Assembly, new[]
+                // بناء الحاوية
+                _provider = services.BuildServiceProvider(new ServiceProviderOptions
                 {
-                    "mbiXaddin.Infrastructure",
-                    "mbiXaddin.Features",
-                    "mbiXaddin.UI"
+                    ValidateOnBuild = true,
+                    ValidateScopes = true
                 });
 
-                _provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = false });
                 _isInitialized = true;
-
-                // تمرير كائن excelApp للميثود لضمان تتبعه وتحريره لاحقاً
-                PerformOrchestration(excelApp);
             }
         }
 
         /// <summary>
-        /// تنظيم بدء تشغيل الخدمات وترتيب الاعتماديات.
+        /// جلب خدمة من الحاوية.
         /// </summary>
-        private static void PerformOrchestration(Excel.Application excelApp)
+        public T GetService<T>() where T : class
         {
-            var logger = SafeGet<ILoggerService>();
+            if (!_isInitialized)
+                throw new InvalidOperationException("AddinServices has not been initialized. Call Initialize() first.");
 
-            try
-            {
-
-                logger?.LogDebug("Starting Core Orchestration...", SourceName);
-
-                // تهيئة نظام الملفات والمجلدات
-                var storage = SafeGet<IStorageService>();
-                storage?.Initialize();
-                logger?.LogDebug("Storage initialized.", SourceName);
-
-
-                // تسجيل كائن إكسل الرئيسي في نظام التنظيف لضمان إغلاق العملية عند الخروج
-                var cleanup = SafeGet<IComCleanupService>();
-                cleanup?.Track(excelApp);
-
-                // بدء مراقبة حالة الاتصال بالشبكة
-                var network = SafeGet<INetworkMonitor>();
-                network?.Start();
-                logger?.LogDebug("NetworkService local configuration loaded.", SourceName);
-
-                var iconService = SafeGet<IIconService>();
-                iconService?.InitializeAsync().GetAwaiter().GetResult();
-                logger?.LogDebug("IconService local configuration loaded.", SourceName);
-
-
-                var telemetry = SafeGet<ITelemetryService>();
-                if (telemetry != null)
-                {
-                    logger?.LogInfo("Testing Telemetry Connection...", SourceName);
-                    // إرسال حدث تجريبي عند فتح الإكسل
-                    telemetry.TrackEvent("Addin_Startup", "System", "Initialization Successful");
-                }
-
-                logger?.LogInfo("Core orchestration completed successfully.", SourceName);
-                logger?.LogInfo("Addin services orchestration completed successfully.", SourceName);
-            }
-            catch (Exception ex)
-            {
-                logger?.LogCritical("Service orchestration failed!", ex, SourceName);
-            }
+            return _provider.GetService<T>();
         }
 
-       // public static T Get<T>() => _provider == null
-         //   ? throw new InvalidOperationException("AddinServices not initialized.")
-         //   : _provider.GetRequiredService<T>();
-
-
-        public static T Get<T>()
+        public static T CreateInstance<T>(params object[] args)
         {
-            lock (_lock)
-            {
-                // إذا لم يتم التهيئة بعد، قم بالتهيئة فوراً باستخدام كائن إكسل الحالي
-                if (!_isInitialized || _provider == null)
-                {
-                    Initialize(Globals.ThisAddIn.Application);
-                }
-                return _provider.GetRequiredService<T>();
-            }
+            return ActivatorUtilities.CreateInstance<T>(_instance._provider, args);
         }
 
         /// <summary>
-        /// إغلاق كافة الخدمات وتحرير الموارد وجمع القمامة لضمان خروج نظيف من إكسل.
+        /// تنظيف كافة الخدمات وتحرير موارد COM.
         /// </summary>
-        public static void Shutdown()
+        public void Dispose()
         {
             lock (_lock)
             {
-                if (_provider == null) return;
-
-                var logger = SafeGet<ILoggerService>();
-                logger?.LogInfo("Initiating system shutdown...", SourceName);
-
-                try
+                if (_provider != null)
                 {
-                    SafeGet<INetworkMonitor>()?.Stop();
+                    _provider.Dispose();
+                    _provider = null;
                 }
-                catch { }
-
-                // تدمير حاوية الخدمات يستدعي Dispose() لكافة الخدمات بما فيها ComCleanupService
-                if (_provider is IDisposable d) d.Dispose();
-
-                _provider = null;
                 _isInitialized = false;
-
-                // إجراء نهائي لضمان تحرير كافة كائنات COM وإغلاق عملية Excel.exe
-                GC.Collect();
-                GC.WaitForPendingFinalizers();
-                GC.Collect();
             }
         }
 
-        private static void RegisterByConvention(IServiceCollection services, Assembly assembly, string[] namespaces)
-        {
-            try
-            {
-                var types = assembly.GetTypes()
-                    .Where(t => t.IsClass && !t.IsAbstract && !t.IsGenericTypeDefinition)
-                    .Where(t => namespaces.Any(ns => t.Namespace != null && t.Namespace.StartsWith(ns, StringComparison.Ordinal)));
+        #region Static Accessor (Legacy Support)
 
-                foreach (var impl in types)
-                {
-                    var iface = impl.GetInterfaces().FirstOrDefault(i => i.Name == "I" + impl.Name);
-                    if (iface != null && !services.Any(s => s.ServiceType == iface))
-                    {
-                        services.AddSingleton(iface, impl);
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine("Convention registration error: " + ex.Message);
-            }
-        }
+        // ملاحظة: تم الإبقاء على الوصول الساكن مؤقتاً لتسهيل الانتقال، 
+        // ولكن يُفضل استخدام الـ Instance عبر الـ Bootstrapper.
 
-        private static T SafeGet<T>() where T : class
-        {
-            try { return _provider?.GetService<T>(); } catch { return null; }
-        }
-    }
+        private static readonly AddinServices _instance = new AddinServices();
+        public static AddinServices Instance => _instance;
 
-    public sealed class AddinServicesHost : IAddinServices
-    {
-        public bool IsInitialized => AddinServices.IsInitialized;
-        public IServiceProvider Provider => AddinServices.Provider;
-        public T Get<T>() => AddinServices.Get<T>();
-        public void Shutdown() => AddinServices.Shutdown();
+        public static T Get<T>() where T : class => _instance.GetService<T>();
+
+        public static void Shutdown() => _instance.Dispose();
+
+        #endregion
     }
 }

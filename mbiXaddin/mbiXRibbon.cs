@@ -1,18 +1,14 @@
 ﻿using mbiXaddin.Core;
 using mbiXaddin.Core.Bootstrap;
-using mbiXaddin.Core.Licensing;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Telemetry;
 using mbiXaddin.Infrastructure.UI;
-using mbiXaddin.Infrastructure.Update;
 using mbiXaddin.UI.Commands;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Office.Tools.Ribbon;
 using System;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
-
 
 namespace mbiXaddin
 {
@@ -24,47 +20,41 @@ namespace mbiXaddin
         private ILoggerService _logger;
         private ITelemetryService _telemetry;
         private IUpdateCommand _updateCommand;
-        private IIconCommand _iconCommand; // إضافة كوماند الأيقونات
+        private IIconCommand _iconCommand;
         private SynchronizationContext _uiContext;
 
         private void mbiXRibbon_Load(object sender, RibbonUIEventArgs e)
         {
             try
             {
-                // التقاط سياق واجهة المستخدم
-                _uiContext = SynchronizationContext.Current;
-                // استخراج الخدمات
+                // التقاط سياق واجهة المستخدم بأمان
+                _uiContext = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
+
+                // استخراج الخدمات باستخدام النمط الجديد
                 _state = AddinServices.Get<IAddinState>();
                 _logger = AddinServices.Get<ILoggerService>();
                 _telemetry = AddinServices.Get<ITelemetryService>();
 
-                // --- إضافة هامة لكي لا يفشل التحقق (null check) في زر التحديث ---
+                // حل مشكلة CS0117: استخدام الدالة الوسيطة بدلاً من الوصول المباشر لـ Provider
+                _subCommand = AddinServices.CreateInstance<SubscriptionCommand>(this.btnSubscription);
+                _updateCommand = AddinServices.CreateInstance<UpdateCommand>(this.btnCheckUpdates);
+                _iconCommand = AddinServices.CreateInstance<IconCommand>(this.btnSyncIcons);
 
-                _subCommand = ActivatorUtilities.CreateInstance<SubscriptionCommand>(AddinServices.Provider, this.btnSubscription);
-                _updateCommand = ActivatorUtilities.CreateInstance<UpdateCommand>(AddinServices.Provider, this.btnCheckUpdates);
-                _iconCommand = ActivatorUtilities.CreateInstance<IconCommand>(AddinServices.Provider, this.btnSyncIcons);
+                // تنفيذ فحص الأيقونات بشكل غير متزامن لمنع تهنيج الإقلاع
+                Task.Run(() =>
+                {
+                    var iconService = AddinServices.Get<mbiXaddin.Features.Icons.IIconService>();
+                    iconService?.ApplyAndAuditIcons(this);
+                });
 
-                // ===========================================================
-                // الخطوة المضافة: رسم الأيقونات وفحصها فور التشغيل
-                // ===========================================================
-                var iconService = AddinServices.Get<mbiXaddin.Features.Icons.IIconService>();
-                iconService?.ApplyAndAuditIcons(this);
-                // ===========================================================
-
-
-
-                // الاشتراك في تغييرات الحالة
                 if (_state != null)
                 {
                     _state.Changed += OnGlobalStateChanged;
+                    // التحديث الأولي
                     ApplyStateToControls(_state.Snapshot);
                 }
 
-                // إنشاء الكوماند باستخدام DI
-                _subCommand.Initialize();
-
-                // التحديث الأولي
-                if (_state != null) ApplyStateToControls(_state.Snapshot);
+                _subCommand?.Initialize();
             }
             catch (Exception ex)
             {
@@ -72,38 +62,32 @@ namespace mbiXaddin
                 _telemetry?.TrackException(ex, "Ribbon initialization failed");
             }
         }
-
-
         private void OnGlobalStateChanged(AddinSnapshot snap)
         {
+            // ضمان التنفيذ على خيط الواجهة دائماً
             if (_uiContext != null)
-                _uiContext.Post(s => ApplyStateToControls((AddinSnapshot)s), snap);
-            else
-                ApplyStateToControls(snap);
+                _uiContext.Post(_ => ApplyStateToControls(snap), null);
         }
 
         private void ApplyStateToControls(AddinSnapshot snap)
         {
-            if (snap == null) return;
+            if (snap == null || this.RibbonUI == null) return;
 
-            // 1. زر التحديث: يتعطل فقط إذا كان التحديث مشغولاً أو الشبكة قيد الفحص
-            this.btnCheckUpdates.Enabled = !snap.IsUpdateBusy && !snap.IsBusy;
-
-            // 2. زر الاشتراك: يتعطل فقط إذا كانت الرخصة مشغولة أو الشبكة قيد الفحص
-            this.btnSubscription.Enabled = !snap.IsLicenseBusy && !snap.IsBusy;
-            // 3. زر مزامنة الأيقونات (يعتمد على خاصية IsIconBusy التي أضفناها في AddinSnapshot)
-            this.btnSyncIcons.Enabled = !snap.IsIconBusy && !snap.IsBusy;
-
-
-            // --- السطر المطلوب إضافته ---
-
-            if (this.RibbonUI != null)
+            try
             {
-                this.RibbonUI.Invalidate(); // إجبار إكسيل على تحديث شكل الأزرار "الآن"
+                // تحديث حالة الأزرار
+                this.btnCheckUpdates.Enabled = !snap.IsUpdateBusy && !snap.IsBusy;
+                this.btnSubscription.Enabled = !snap.IsLicenseBusy && !snap.IsBusy;
+                this.btnSyncIcons.Enabled = !snap.IsIconBusy && !snap.IsBusy;
+
+                // تحديث الواجهة في إكسيل
+                this.RibbonUI.Invalidate();
             }
-
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine("Ribbon Invalidate Error: " + ex.Message);
+            }
         }
-
         private void btnSubscription_Click(object sender, RibbonControlEventArgs e)
         {
             if (_subCommand == null) return;
@@ -123,25 +107,6 @@ namespace mbiXaddin
             });
         }
 
-        public void Shutdown()
-        {
-            try
-            {
-                if (_state != null) _state.Changed -= OnGlobalStateChanged;
-
-                _subCommand?.Dispose();
-                _updateCommand?.Dispose();
-                _iconCommand?.Dispose(); // تنظيف كوماند الأيقونات
-
-                _subCommand = null;
-                _updateCommand = null;
-                _iconCommand = null;
-            }
-            catch (Exception ex)
-            {
-                _telemetry?.TrackException(ex, "Ribbon Shutdown error");
-            }
-        }
 
         private async void btnCheckUpdates_Click(object sender, RibbonControlEventArgs e)
         {
@@ -195,6 +160,27 @@ namespace mbiXaddin
                     "Icon Error",
                     System.Windows.Forms.MessageBoxButtons.OK,
                     System.Windows.Forms.MessageBoxIcon.Warning);
+            }
+        }
+
+
+        public void Shutdown()
+        {
+            try
+            {
+                if (_state != null) _state.Changed -= OnGlobalStateChanged;
+
+                _subCommand?.Dispose();
+                _updateCommand?.Dispose();
+                _iconCommand?.Dispose();
+
+                _subCommand = null;
+                _updateCommand = null;
+                _iconCommand = null;
+            }
+            catch (Exception ex)
+            {
+                _telemetry?.TrackException(ex, "Ribbon Shutdown error");
             }
         }
     }
