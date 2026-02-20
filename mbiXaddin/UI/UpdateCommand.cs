@@ -17,6 +17,9 @@ namespace mbiXaddin.UI.Commands
     {
         Task ExecuteAsync();
         Task CheckSilentAsync();
+
+        void UpdateUi(AddinSnapshot snap);
+
     }
 
     public sealed class UpdateCommand : IUpdateCommand
@@ -32,6 +35,7 @@ namespace mbiXaddin.UI.Commands
 
         private readonly SynchronizationContext _uiContext;
         private readonly SemaphoreSlim _gate = new SemaphoreSlim(1, 1);
+
 
         public UpdateCommand(
             RibbonButton button,
@@ -51,8 +55,7 @@ namespace mbiXaddin.UI.Commands
             _excelApp = excelApp;
 
             _uiContext = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
-            _state.Changed += OnStateChanged;
-            RefreshUi(_state.Snapshot);
+            UpdateUi(_state.Snapshot);
         }
 
         public async Task ExecuteAsync()
@@ -306,15 +309,8 @@ namespace mbiXaddin.UI.Commands
             }
         }
 
-        private void OnStateChanged(AddinSnapshot snap)
-        {
-            if (_uiContext != null)
-                _uiContext.Post(s => RefreshUi((AddinSnapshot)s), snap);
-            else
-                RefreshUi(snap);
-        }
 
-        private void RefreshUi(AddinSnapshot snap)
+        public void UpdateUi(AddinSnapshot snap)
         {
             if (_btn == null) return;
 
@@ -406,7 +402,6 @@ namespace mbiXaddin.UI.Commands
 
         public void Dispose()
         {
-            _state.Changed -= OnStateChanged;
             _gate.Dispose();
         }
     }

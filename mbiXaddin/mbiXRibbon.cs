@@ -62,11 +62,33 @@ namespace mbiXaddin
                 _telemetry?.TrackException(ex, "Ribbon initialization failed");
             }
         }
+        // داخل mbiXRibbon.cs
         private void OnGlobalStateChanged(AddinSnapshot snap)
         {
-            // ضمان التنفيذ على خيط الواجهة دائماً
+            // نتحقق من أننا نملك سياق واجهة المستخدم
             if (_uiContext != null)
-                _uiContext.Post(_ => ApplyStateToControls(snap), null);
+            {
+                _uiContext.Post(_ =>
+                {
+                    try
+                    {
+                        // 1. تحديث بيانات الأزرار داخل الكوماندات (بدون نداء Invalidate داخلي)
+                        _subCommand?.UpdateUi(snap);
+                        _updateCommand?.UpdateUi(snap);
+                        _iconCommand?.UpdateUi(snap);
+
+                        // 2. أمر إكسيل بإعادة رسم الواجهة مرة واحدة فقط للكل
+                        if (this.RibbonUI != null)
+                        {
+                            this.RibbonUI.Invalidate();
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        System.Diagnostics.Debug.WriteLine("Ribbon UI Refresh Failed: " + ex.Message);
+                    }
+                }, null);
+            }
         }
 
         private void ApplyStateToControls(AddinSnapshot snap)

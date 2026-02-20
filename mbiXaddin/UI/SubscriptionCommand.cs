@@ -16,6 +16,9 @@ namespace mbiXaddin.UI.Commands
     {
         void Initialize();
         Task ExecuteAsync();
+
+        void UpdateUi(AddinSnapshot snap);
+
     }
 
     public sealed class SubscriptionCommand : ISubscriptionCommand
@@ -32,6 +35,7 @@ namespace mbiXaddin.UI.Commands
         private readonly SemaphoreSlim _gate = new SemaphoreSlim(1, 1);
         private readonly string _hwid;
         private readonly string _pcName;
+
 
         public SubscriptionCommand(
             RibbonButton button,
@@ -53,11 +57,9 @@ namespace mbiXaddin.UI.Commands
             _hwid = (device != null) ? device.GetDeviceID() : "N/A";
             _pcName = Environment.MachineName;
 
-            // الاشتراك في أحداث تغيير الحالة
-            _state.Changed += OnStateChanged;
 
             // التحديث الأولي للواجهة
-            RefreshUi(_state.Snapshot);
+            UpdateUi(_state.Snapshot);
         }
 
         public void Initialize()
@@ -160,12 +162,8 @@ namespace mbiXaddin.UI.Commands
             }
         }
 
-        private void OnStateChanged(AddinSnapshot snap)
-        {
-            _uiContext.Post(state => RefreshUi((AddinSnapshot)state), snap);
-        }
 
-        private void RefreshUi(AddinSnapshot snap)
+        public void UpdateUi(AddinSnapshot snap)
         {
             try
             {
@@ -256,7 +254,6 @@ namespace mbiXaddin.UI.Commands
 
         public void Dispose()
         {
-            _state.Changed -= OnStateChanged;
             _gate.Dispose();
         }
     }

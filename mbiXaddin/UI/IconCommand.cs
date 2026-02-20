@@ -15,6 +15,8 @@ namespace mbiXaddin.UI.Commands
     {
         Task ExecuteAsync();
         Task CheckSilentAsync();
+
+        void UpdateUi(AddinSnapshot snap);
     }
 
     public sealed class IconCommand : IIconCommand
@@ -29,6 +31,7 @@ namespace mbiXaddin.UI.Commands
 
         private readonly SynchronizationContext _uiContext;
         private readonly SemaphoreSlim _gate = new SemaphoreSlim(1, 1);
+
 
         public IconCommand(
             RibbonButton button,
@@ -47,11 +50,9 @@ namespace mbiXaddin.UI.Commands
 
             _uiContext = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
 
-            // الاشتراك في تغييرات الحالة المركزية
-            _state.Changed += OnStateChanged;
 
             // التحديث الأولي للواجهة
-            RefreshUi(_state.Snapshot);
+            UpdateUi(_state.Snapshot);
         }
 
         public async Task ExecuteAsync()
@@ -96,16 +97,8 @@ namespace mbiXaddin.UI.Commands
             await _iconService.SyncIconsInBackgroundAsync();
         }
 
-        private void OnStateChanged(AddinSnapshot snap)
-        {
-            // العودة لخيط الواجهة لتحديث الزر
-            if (_uiContext != null)
-                _uiContext.Post(s => RefreshUi((AddinSnapshot)s), snap);
-            else
-                RefreshUi(snap);
-        }
 
-        private void RefreshUi(AddinSnapshot snap)
+        public void UpdateUi(AddinSnapshot snap)
         {
             if (_btn == null) return;
 
@@ -192,7 +185,6 @@ namespace mbiXaddin.UI.Commands
 
         public void Dispose()
         {
-            _state.Changed -= OnStateChanged;
             _gate.Dispose();
         }
     }
