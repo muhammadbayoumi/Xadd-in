@@ -147,7 +147,6 @@ namespace mbiXaddin.Features.Icons
             string context = "IconSyncEngine";
             _logger.LogInfo(">>> Initiating Global Icon Synchronization Pipeline <<<", context);
 
-
             using (var scope = _statusBar.BeginScope("Icon Sync"))
             {
                 try
@@ -155,7 +154,7 @@ namespace mbiXaddin.Features.Icons
                     _state.SetIconSyncStatus(IconSyncStatus.Checking);
                     scope.Update("Server", "Checking for remote updates...");
 
-                    // 1. جلب الخريطة من السيرفر
+                    // 1. جلب الخريطة من السيرفر عبر _http المُحقون
                     var response = await _http.GetAsync(Endpoints.IconsMapUri.ToString());
                     if (!response.Success)
                     {
@@ -170,13 +169,8 @@ namespace mbiXaddin.Features.Icons
                         throw new Exception("Incompatible or corrupted remote manifest.");
 
                     // 2. تحليل الفوارق (Diff Analysis)
-                    // التحقق من اختلاف الإصدار
                     bool versionMismatch = (_localConfig == null || remoteConfig.Version != _localConfig.Version);
-
-                    // التحقق هل السيرفر يطلب تحديثاً إجبارياً للكل؟
                     bool globalForce = remoteConfig.ForceRefresh;
-
-                    // التحقق هل هناك أي أيقونة محددة تطلب تحديثاً إجبارياً؟
                     bool hasIndividualForce = remoteConfig.Icons.Any(x => x.ForceRefresh);
 
                     _logger.LogInfo($"Version Check: Local[{_localConfig?.Version ?? "0"}] -> Remote[{remoteConfig.Version}]", context);
@@ -202,10 +196,7 @@ namespace mbiXaddin.Features.Icons
 
                     // تحديد سقف للملفات المتزامنة لعدم خنق الشبكة (4 ملفات في آن واحد)
                     using (var semaphore = new SemaphoreSlim(4))
-                    using (var client = new HttpClient { Timeout = TimeSpan.FromSeconds(30) })
                     {
-                        client.DefaultRequestHeaders.Add("User-Agent", "mbiXaddin-Professional-Sync-Engine");
-
                         var tasks = icons.Select(async icon =>
                         {
                             await semaphore.WaitAsync();
@@ -218,9 +209,7 @@ namespace mbiXaddin.Features.Icons
 
                                 // ب. استبعاد الأيقونات الداخلية (Office IDs)
                                 if (string.IsNullOrEmpty(icon.FileName) || !icon.FileName.Contains("."))
-                                {
-                                    return; // تخطي للأيقونة التالية
-                                }
+                                    return;
 
                                 if (icon.FileName.Trim() == ".png" || icon.FileName.Trim() == ".ico")
                                 {
@@ -228,9 +217,8 @@ namespace mbiXaddin.Features.Icons
                                     return;
                                 }
 
-                                // ج. التحقق من الحاجة للتحميل (إصدار جديد أو ملف مفقود)
+                                // ج. التحقق من الحاجة للتحميل
                                 string localPath = Path.Combine(Paths.IconsDir, icon.FileName);
-                                // تحميل إذا كان: (تحديث إجباري عام) OR (تغيير إصدار) OR (تحديث إجباري لهذا الملف) OR (الملف غير موجود)
                                 bool shouldDownload = globalForce || versionMismatch || icon.ForceRefresh || !File.Exists(localPath);
 
                                 if (shouldDownload)
@@ -238,16 +226,23 @@ namespace mbiXaddin.Features.Icons
                                     try
                                     {
                                         _logger.LogDebug($"Downloading: {icon.FileName} (Reason: {(globalForce ? "GlobalForce" : icon.ForceRefresh ? "ItemForce" : versionMismatch ? "NewVersion" : "MissingFile")})", context);
-                                        var data = await client.GetByteArrayAsync(Endpoints.IconsBaseUrl + icon.FileName);
-                                        if (data != null && data.Length > 0)
+
+                                        // الاستخدام الصحيح: _http المُحقون بدلاً من HttpClient جديد
+                                        var fileResponse = await _http.GetBytesAsync(Endpoints.IconsBaseUrl + icon.FileName);
+
+                                        if (fileResponse.Success && fileResponse.Data != null && fileResponse.Data.Length > 0)
                                         {
-                                            File.WriteAllBytes(localPath, data);
+                                            File.WriteAllBytes(localPath, fileResponse.Data);
                                             Interlocked.Increment(ref downloadCount);
 
-                                            // د. تطهير الذاكرة المؤقتة (Cache Invalidation) باستخدام المفتاح الموحد
-                                            // نستخدم GetCacheKey لضمان حذف المفتاح الصحيح الذي يستخدمه محرك العرض
-                                            await _cache.InvalidateAsync(GetCacheKey(icon.FileName, 16));
-                                            await _cache.InvalidateAsync(GetCacheKey(icon.FileName, 32));
+                                            // د. تطهير الذاكرة الداخلية للصور عند تحديث الملف
+                                            _imageRamCache.TryRemove(GetCacheKey(icon.FileName, 16), out _);
+                                            _imageRamCache.TryRemove(GetCacheKey(icon.FileName, 32), out _);
+                                        }
+                                        else
+                                        {
+                                            Interlocked.Increment(ref failedCount);
+                                            _logger.LogWarning($"Empty or failed response for: {icon.FileName}", context);
                                         }
                                     }
                                     catch (Exception ex)
@@ -268,7 +263,6 @@ namespace mbiXaddin.Features.Icons
                     }
 
                     // 5. التحديث النهائي (Atomic Commit)
-                    // لا نقوم بتحديث الـ LocalConfig وحفظ الملف إلا بعد نجاح المهمة
                     _localConfig = remoteConfig;
                     string mapPath = Path.Combine(Paths.IconsDir, MapFileName);
                     await _storage.WriteTextAsync(mapPath, response.Data);
@@ -290,6 +284,9 @@ namespace mbiXaddin.Features.Icons
         /// <summary> جلب أيقونة من القرص مع حماية كاملة ضد قفل الملفات </summary>
         // إضافة هذا المتغير في أعلى الكلاس
 
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Image> _imageRamCache
+            = new System.Collections.Concurrent.ConcurrentDictionary<string, Image>();
+
         public Image GetIcon(string fileName, bool isLarge)
         {
             string context = "IconEngine";
@@ -297,18 +294,17 @@ namespace mbiXaddin.Features.Icons
 
             // 1. بناء مفتاح فريد للذاكرة المؤقتة (يتضمن الحجم لضمان عدم خلط الصور الكبيرة بالصغيرة)
             int targetSize = isLarge ? 32 : 16;
-            string cacheKey = $"UI_Icon_{fileName}_{targetSize}";
+            string cacheKey = GetCacheKey(fileName, targetSize);
 
             try
             {
-                // 2. محاولة جلب الصورة من الذاكرة المؤقتة (RAM) - أداء فائق
-                // ملاحظة: الـ CacheService الذي أرسلته يعمل بـ Task، ولكن بما أن الـ Ribbon يحتاج استجابة فورية، 
-                // سنستخدم الـ MemoryCache المدمج فيه مباشرة أو ننتظر النتيجة بحذر.
-                var cachedImg = _cache.GetAsync<Image>(cacheKey).GetAwaiter().GetResult();
-                if (cachedImg != null)
+                // 2. محاولة جلب الصورة من الذاكرة الداخلية المتزامنة (Thread-Safe, بدون async/await)
+                // السبب: GetIcon تُستدعى من خيط الـ UI مباشرة، لذا لا يمكن استخدام CacheService الـ async
+                // هنا لتفادي خطر الـ Deadlock الناتج عن .GetAwaiter().GetResult()
+                if (_imageRamCache.TryGetValue(cacheKey, out Image cached))
                 {
                     _logger.LogDebug($"Cache Hit: [{fileName}] retrieved from RAM.", context);
-                    return cachedImg;
+                    return cached;
                 }
 
                 // 3. التحقق من وجود الملف في مجلد الأيقونات
@@ -349,10 +345,12 @@ namespace mbiXaddin.Features.Icons
                     }
                 }
 
-                // 6. تخزين الصورة المعالجة في الذاكرة المؤقتة للاستخدام المستقبلي (مدة 24 ساعة مثلاً)
+                // 6. تخزين الصورة المعالجة في الذاكرة الداخلية للاستخدام المستقبلي
+                // نستخدم _imageRamCache بدلاً من CacheService لأن System.Drawing.Image
+                // غير قابلة للتسلسل إلى JSON ولا يمكن حفظها على القرص
                 if (processedImage != null)
                 {
-                    _cache.SetAsync(cacheKey, processedImage, TimeSpan.FromHours(24)).GetAwaiter().GetResult();
+                    _imageRamCache[cacheKey] = processedImage;
                 }
 
                 return processedImage;
@@ -363,7 +361,6 @@ namespace mbiXaddin.Features.Icons
                 return null;
             }
         }
-
         public async Task<List<IconMapItem>> GetCurrentMapAsync()
         {
             if (_localConfig == null)
@@ -383,18 +380,20 @@ namespace mbiXaddin.Features.Icons
 
             try
             {
-                // 1. جلب الخريطة (نفترض أنها محملة مسبقاً في الذاكرة لتجنب الـ Blocking)
+                // 1. جلب الخريطة من الذاكرة
                 var map = _localConfig?.Icons;
-                if (map == null || map.Count == 0)
+                if (map == null)
                 {
                     _logger.LogWarning("Audit Aborted: No icon manifest (map) is loaded in memory.", context);
                     return;
                 }
 
-                // 2. الحصول على كافة الحقول (الأزرار) المعرفة في الريبون
+                // 2. الحصول على كافة الحقول المعرفة في الريبون
                 var fields = ribbon.GetType().GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
-                int appliedCount = 0;
-                int failCount = 0;
+
+                // عدادات الإحصائيات
+                int foundCount = 0;   // أيقونات تم ربطها بنجاح
+                int missingCount = 0; // أزرار في الريبون تفتقد لتعريف أو ملف الصورة غير موجود
 
                 foreach (var field in fields)
                 {
@@ -402,101 +401,90 @@ namespace mbiXaddin.Features.Icons
                     if (!typeof(RibbonButton).IsAssignableFrom(field.FieldType)) continue;
 
                     var button = (RibbonButton)field.GetValue(ribbon);
-                    if (button == null)
-                    {
-                        _logger.LogDebug($"Field [{field.Name}] is null, skipping.", context);
-                        continue;
-                    }
+                    if (button == null) continue;
 
-                    // 3. البحث في الخريطة باستخدام اسم الحقل (وهو الأكثر دقة)
+                    // البحث في الخريطة باستخدام اسم الحقل البرمجي
                     var iconEntry = map.Find(x => string.Equals(x.ControlName, field.Name, StringComparison.OrdinalIgnoreCase));
 
+                    // حالة: الزر موجود في الكود ولكن ليس له إدخال في ملف JSON
                     if (iconEntry == null)
                     {
                         _logger.LogDebug($"No configuration found for button: {field.Name}", context);
+                        missingCount++;
                         continue;
                     }
 
                     try
                     {
-                        _logger.LogDebug($"Processing [{field.Name}]: TargetAsset={iconEntry.FileName}", context);
-
-                        // --- المرحلة الحاسمة: حل مشكلة الاختفاء ---
-                        // يجب مسح القيم القديمة تماماً لإجبار الأوفيس على إعادة الرسم
-                        button.Image = null;
-                        button.OfficeImageId = null;
-                        button.ShowImage = true;
-
                         string target = iconEntry.FileName;
                         bool isInternal = !target.Contains(".");
 
                         if (isInternal)
                         {
-                            // 1. تفريغ كامل (Full Reset)
+                            // تطبيق أيقونة داخلية من مكتبة أوفيس
                             button.Image = null;
-                            button.OfficeImageId = null;
-
-                            // تعيين المعرف
                             button.OfficeImageId = target;
-
-                            // التأكد من وضع الظهور
                             button.ShowImage = true;
 
-                            // الحل السحري لـ VSTO: هز التسمية التوضيحية (ScreenTip)
-                            // أحياناً تغيير الـ ID وحده لا يكفي، يجب تغيير خاصية نصية ليقوم الريبون بإعادة الرسم
-                            button.ScreenTip = " ";
-                            button.ScreenTip = null;
-                            // 4. "هزة" تقنية (Force UI Refresh)
-                            // تبديل الحجم لحظياً يجبر إكسيل على إعادة البحث عن الأيقونة في مكتبته
-                            var currentSize = button.ControlSize;
-                            button.Label = button.Label; // إعادة تعيين النص لتنشيط الزر
+                            // "هزة" تقنية لإجبار أوفيس على تحديث الرسم
+                            button.Label = button.Label;
 
-                            _logger.LogDebug($"   -> Applied OfficeImageId: {target} with Forced UI Kick", context);
-                            appliedCount++;
+                            foundCount++;
+                            _logger.LogDebug($"   -> Applied OfficeID: {target} to {field.Name}", context);
                         }
                         else
                         {
-                            // حالة: صورة خارجية (PNG, ICO, etc.)
-                            // نحدد الحجم المطلوب بناءً على حجم الزر لضمان Pixel-Perfect Quality
+                            // تطبيق صورة خارجية (PNG, ICO)
                             bool isLarge = button.ControlSize == Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
-
-                            // استدعاء دالة الجلب (التي سنقوم بتطويرها لتدعم الذاكرة المؤقتة لاحقاً)
                             var processedImage = GetIcon(target, isLarge);
 
                             if (processedImage != null)
                             {
                                 button.Image = processedImage;
-                                _logger.LogDebug($"   -> Applied External Image: {target} (Size: {(isLarge ? "Large" : "Small")})", context);
-                                appliedCount++;
+                                button.ShowImage = true;
+                                foundCount++;
                             }
                             else
                             {
-                                failCount++;
-                                _logger.LogError($"   -> Failed to load external asset: {target}. File might be missing or corrupted.", null, context);
+                                // ملف الصورة مفقود فعلياً من القرص
+                                missingCount++;
+                                _logger.LogWarning($"   -> Missing Asset File: {target} for {field.Name}", context);
                             }
                         }
-
-                        // تحديث تسمية الزر لحظياً (Visual Kick) لضمان استجابة الواجهة في بعض إصدارات Excel القديمة
-                        // Note: تم إيقافها لزيادة الأداء، فعلها فقط إذا استمرت المشكلة في إصدارات 2013
-                        // string currentLabel = button.Label;
-                        // button.Label = ""; button.Label = currentLabel;
                     }
                     catch (Exception ex)
                     {
-                        failCount++;
+                        missingCount++;
                         _logger.LogError($"Critical failure applying icon to {field.Name}", ex, context);
                     }
                 }
+
+                // 3. حساب الأيقونات اليتيمة (ملفات في المجلد وليست مستخدمة في الخريطة)
+                int orphanCount = 0;
+                try
+                {
+                    if (Directory.Exists(Paths.IconsDir))
+                    {
+                        var filesOnDisk = Directory.GetFiles(Paths.IconsDir)
+                            .Select(Path.GetFileName)
+                            .Where(f => !f.Equals("icons_map.json", StringComparison.OrdinalIgnoreCase));
+
+                        var filesInMap = map.Select(m => m.FileName).Distinct();
+
+                        // الملفات الموجودة على القرص وليست موجودة في قائمة الـ Icons بالـ JSON
+                        orphanCount = filesOnDisk.Count(f => !filesInMap.Contains(f, StringComparer.OrdinalIgnoreCase));
+                    }
+                }
+                catch (Exception ex) { _logger.LogDebug($"Orphan calc failed: {ex.Message}", context); }
+
+                // --- الخطوة الأهم: تحديث الحالة المركزية بالأرقام المحسوبة ---
+                _state.SetIconStats(foundCount, missingCount, orphanCount);
 
                 // 4. إجبار الريبون بالكامل على إعادة الرسم
                 if (ribbon.RibbonUI != null)
                 {
                     ribbon.RibbonUI.Invalidate();
-                    _logger.LogInfo($"Ribbon UI Invalidated. Total Applied: {appliedCount}, Total Failed: {failCount}", context);
-                }
-                else
-                {
-                    _logger.LogWarning("RibbonUI is null. Changes might not appear until tab switch.", context);
+                    _logger.LogInfo($"Ribbon Audit Complete. Found: {foundCount}, Missing: {missingCount}, Orphans: {orphanCount}", context);
                 }
             }
             catch (Exception ex)
@@ -504,7 +492,6 @@ namespace mbiXaddin.Features.Icons
                 _logger.LogError("Global Audit Pipeline Crashed", ex, context);
             }
         }
-
         // دالة مساعدة لتحجيم الصور (حل مشكلة الـ 512x512)
         private Image ResizeImage(Image img, int width, int height)
         {

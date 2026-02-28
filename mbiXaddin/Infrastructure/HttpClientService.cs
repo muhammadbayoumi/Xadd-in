@@ -17,6 +17,8 @@ namespace mbiXaddin.Infrastructure.Network
         Task<ApiResponse> GetAsync(string url, IStatusScope scope = null);
         Task<ApiResponse> PostAsync(string url, string jsonPayload, IStatusScope scope = null);
         Task<string> DownloadStringAsync(string url, IStatusScope scope = null);
+        Task<ApiBytesResponse> GetBytesAsync(string url);
+
     }
 
     public sealed class ApiResponse
@@ -36,6 +38,25 @@ namespace mbiXaddin.Infrastructure.Network
 
         public static ApiResponse Ok(string data, int code = 200) => new ApiResponse(true, data, null, code);
         public static ApiResponse Fail(string msg, int code = 0) => new ApiResponse(false, null, msg, code);
+    }
+
+    public sealed class ApiBytesResponse
+    {
+        public bool Success { get; }
+        public byte[] Data { get; }
+        public string ErrorMessage { get; }
+        public int StatusCode { get; }
+
+        private ApiBytesResponse(bool success, byte[] data, string error, int code)
+        {
+            Success = success;
+            Data = data;
+            ErrorMessage = error;
+            StatusCode = code;
+        }
+
+        public static ApiBytesResponse Ok(byte[] data, int code = 200) => new ApiBytesResponse(true, data, null, code);
+        public static ApiBytesResponse Fail(string msg, int code = 0) => new ApiBytesResponse(false, null, msg, code);
     }
 
     public sealed class HttpClientService : IHttpClientService
@@ -101,6 +122,58 @@ namespace mbiXaddin.Infrastructure.Network
             var resp = await GetAsync(url, scope).ConfigureAwait(false);
             if (!resp.Success) throw new HttpRequestException(resp.ErrorMessage);
             return resp.Data;
+        }
+
+        public async Task<ApiBytesResponse> GetBytesAsync(string url)
+        {
+            if (string.IsNullOrWhiteSpace(url)) return ApiBytesResponse.Fail("Empty URL");
+
+            // Cache Buster لضمان عدم استخدام نسخة قديمة مخزنة
+            string separator = url.Contains("?") ? "&" : "?";
+            url = $"{url}{separator}cb={DateTime.UtcNow.Ticks}&sid={Guid.NewGuid().ToString("N").Substring(0, 4)}";
+
+            const int maxRetries = 3;
+            for (int i = 1; i <= maxRetries; i++)
+            {
+                try
+                {
+                    using (var request = new HttpRequestMessage(HttpMethod.Get, url))
+                    {
+                        request.Headers.CacheControl = new CacheControlHeaderValue { NoCache = true, NoStore = true };
+                        request.Headers.Add("Pragma", "no-cache");
+                        request.Headers.ConnectionClose = true;
+                        request.Headers.IfModifiedSince = new DateTimeOffset(new DateTime(2000, 1, 1));
+
+                        using (var response = await _client.SendAsync(request, HttpCompletionOption.ResponseContentRead).ConfigureAwait(false))
+                        {
+                            if (response.IsSuccessStatusCode)
+                            {
+                                byte[] data = await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
+                                return ApiBytesResponse.Ok(data, (int)response.StatusCode);
+                            }
+
+                            if (!IsRetryable(response.StatusCode) || i == maxRetries)
+                                return ApiBytesResponse.Fail($"Server Error ({response.StatusCode})", (int)response.StatusCode);
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    string innerMsg = ex.InnerException != null ? $" | Root Cause: {ex.InnerException.Message}" : "";
+
+                    if (i < maxRetries && IsExceptionRetryable(ex))
+                    {
+                        _logger?.LogWarning($"Retry {i}/{maxRetries} for bytes download: {url}. Reason: {ex.Message}{innerMsg}");
+                        int delay = (int)Math.Pow(2, i) * 1000 + _jitter.Next(0, 500);
+                        await Task.Delay(delay).ConfigureAwait(false);
+                        continue;
+                    }
+
+                    _logger?.LogError($"Bytes Download Final Failure [{url}]", ex, SourceName);
+                    return ApiBytesResponse.Fail($"Connection Failed: {ex.Message}{innerMsg}");
+                }
+            }
+            return ApiBytesResponse.Fail("Max retries reached");
         }
 
         private async Task<ApiResponse> ExecuteAsync(HttpMethod method, string url, string payload, IStatusScope scope)

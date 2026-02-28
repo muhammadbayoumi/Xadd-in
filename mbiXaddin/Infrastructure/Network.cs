@@ -51,9 +51,8 @@ namespace mbiXaddin.Infrastructure.Network
         private readonly NetworkAvailabilityChangedEventHandler _networkHandler;
 
         private int _tickCounter = 0;
-
-        // 1. إضافة متغير لتتبع عدد مرات الفشل المتتالية
         private int _failureCount = 0;
+        private long _lastNetworkEventTick = 0;
 
         private bool _isRunning;
         private bool _isDisposed;
@@ -71,15 +70,24 @@ namespace mbiXaddin.Infrastructure.Network
 
             _networkHandler = new NetworkAvailabilityChangedEventHandler((s, e) =>
             {
+                long now = DateTime.UtcNow.Ticks;
+                long last = Interlocked.Read(ref _lastNetworkEventTick);
+
+                // تجاهل الحدث إذا مر أقل من 3 ثوانٍ من آخر probe
+                // يمنع عاصفة الـ Probes عند تذبذب الـ Adapter
+                if (now - last < TimeSpan.FromSeconds(3).Ticks) return;
+
+                Interlocked.Exchange(ref _lastNetworkEventTick, now);
                 _ = RequestProbeAsync();
             });
 
+            // timeout مرتفع قليلاً لاستيعاب الشبكات البطيئة
             _httpClient = new HttpClient(new HttpClientHandler
             {
                 UseProxy = true,
                 UseDefaultCredentials = true
             })
-            { Timeout = TimeSpan.FromSeconds(5) };
+            { Timeout = TimeSpan.FromSeconds(10) };
         }
 
         public void Start()
@@ -92,40 +100,46 @@ namespace mbiXaddin.Infrastructure.Network
             _logger?.LogDebug("Network monitor engine started.");
         }
 
-        // 2. تعديل منطق المؤقت لتطبيق Exponential Backoff
         private void TimerTick(object state)
         {
-            _ = RequestProbeAsync().ContinueWith(t => {
-                if (_isRunning && !_isDisposed)
-                {
-                    int nextDelay;
+            _ = RequestProbeAsync().ContinueWith(t =>
+            {
+                if (!_isRunning || _isDisposed) return;
 
+                try
+                {
                     if (_current.IsOnline)
                     {
-                        // إذا كان متصلاً، نعيد عداد الفشل للصفر ونفحص كل 30 ثانية
-                        _failureCount = 0;
-                        nextDelay = 30000;
-                    }
-                    else
-                    {
-                        // إذا كان غير متصل، نزيد عداد الفشل ونضاعف وقت الانتظار
-                        _failureCount++;
-
-                        // المعادلة: 30 * 2^failures (بحد أقصى 10 دقائق = 600000 مللي ثانية)
-                        // النتائج ستكون: 30s, 60s, 120s, 240s...
-                        nextDelay = (int)Math.Min(600000, 30000 * Math.Pow(2, Math.Min(_failureCount, 5)));
-
-                        _logger?.LogDebug($"Circuit Breaker: Network offline. Next probe in {nextDelay / 1000}s");
+                        // متصل — أوقف الـ Timer
+                        // الفحص القادم سيأتي من:
+                        // 1. NetworkAvailabilityChanged عند تذبذب الـ Adapter
+                        // 2. أي خدمة تستدعي RequestProbeAsync قبل إرسال طلب
+                        Interlocked.Exchange(ref _failureCount, 0);
+                        _timer?.Change(Timeout.Infinite, Timeout.Infinite);
+                        _logger?.LogDebug("Network: Online — Timer paused. Waiting for adapter event or service call.");
+                        return; // ← الإضافة الوحيدة المطلوبة
                     }
 
+                    int currentFailures = Interlocked.Increment(ref _failureCount);
+                    // النتائج: 60s, 120s, 240s, 480s, 600s...
+                    int nextDelay = (int)Math.Min(600000, 30000 * Math.Pow(2, Math.Min(currentFailures, 5)));
+                    _logger?.LogDebug($"Circuit Breaker: Network offline. Next probe in {nextDelay / 1000}s");
                     _timer?.Change(nextDelay, Timeout.Infinite);
                 }
-            });
-        }
+                catch (ObjectDisposedException)
+                {
+                    // طبيعي يحدث لو جاء الإغلاق في نفس لحظة تنفيذ هذا السطر
+                }
 
+            }, TaskScheduler.Default);
+        }
         public async Task RequestProbeAsync(bool userInvoked = false)
         {
             if (!_isRunning || _isDisposed) return;
+
+            // تحديث الـ Tick عند كل probe بغض النظر عن مصدره
+            // يمنع _networkHandler من تشغيل probe ثانٍ مباشرة بعد Timer
+            Interlocked.Exchange(ref _lastNetworkEventTick, DateTime.UtcNow.Ticks);
 
             if (userInvoked) await _probeLock.WaitAsync().ConfigureAwait(false);
             else if (!await _probeLock.WaitAsync(0).ConfigureAwait(false)) return;
@@ -139,7 +153,14 @@ namespace mbiXaddin.Infrastructure.Network
                 var prev = _current;
                 _tickCounter++;
 
-                bool forceHttp = userInvoked || _tickCounter % 4 == 0 || !prev.IsOnline;
+                // إجبار HTTP في الحالات التالية:
+                // 1. طلب يدوي من المستخدم
+                // 2. كل 4 فحوصات دورية
+                // 3. الحالة السابقة غير متصلة أو غير معروفة
+                bool forceHttp = userInvoked
+                    || _tickCounter % 4 == 0
+                    || !prev.IsOnline
+                    || prev.Level == ConnectivityLevel.Unknown;
 
                 if (scope != null) scope.Update("Network", "Validating infrastructure...");
 
@@ -191,12 +212,12 @@ namespace mbiXaddin.Infrastructure.Network
                     if (resp.IsSuccessStatusCode)
                         return new NetworkSnapshot(ConnectivityLevel.HttpOk, DateTime.UtcNow, "Online");
 
-                    return new NetworkSnapshot(ConnectivityLevel.DnsOk, DateTime.UtcNow, "Server returned: " + (int)resp.StatusCode);
+                    return new NetworkSnapshot(ConnectivityLevel.DnsOk, DateTime.UtcNow, $"Server unavailable: {(int)resp.StatusCode}");
                 }
             }
             catch (Exception ex)
             {
-                return new NetworkSnapshot(ConnectivityLevel.DnsOk, DateTime.UtcNow, "Unreachable: " + ex.Message);
+                return new NetworkSnapshot(ConnectivityLevel.DnsOk, DateTime.UtcNow, $"Unreachable: {ex.Message}");
             }
         }
 
@@ -204,19 +225,9 @@ namespace mbiXaddin.Infrastructure.Network
         {
             if (_state == null) return;
 
-            ConnectivityStatus status;
-            if (snap.Level >= ConnectivityLevel.HttpOk)
-            {
-                status = ConnectivityStatus.Online;
-            }
-            else if (snap.Level == ConnectivityLevel.DnsOk && _state.Snapshot.IsOnline)
-            {
-                status = ConnectivityStatus.Online;
-            }
-            else
-            {
-                status = ConnectivityStatus.Offline;
-            }
+            ConnectivityStatus status = snap.Level >= ConnectivityLevel.HttpOk
+                ? ConnectivityStatus.Online
+                : ConnectivityStatus.Offline;
 
             _state.SetConnectivity(status, status == ConnectivityStatus.Online ? null : snap.Details);
             _state.SetExtra("Net.Level", snap.Level.ToString());
