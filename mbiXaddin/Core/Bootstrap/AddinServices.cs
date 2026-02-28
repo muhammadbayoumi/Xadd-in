@@ -14,6 +14,8 @@ using System;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Threading.Tasks;
+using static System.Windows.Forms.AxHost;
 using Excel = Microsoft.Office.Interop.Excel;
 
 namespace mbiXaddin.Core.Bootstrap
@@ -127,10 +129,30 @@ namespace mbiXaddin.Core.Bootstrap
                 network?.Start();
                 logger?.LogDebug("NetworkService local configuration loaded.", SourceName);
 
-                var iconService = SafeGet<IIconService>();
-                iconService?.InitializeAsync().GetAwaiter().GetResult();
-                logger?.LogDebug("IconService local configuration loaded.", SourceName);
+                // بدلاً من الانتظار القاتل، نطلق المهمة في خيط خلفي
+                var state = SafeGet<IAddinState>();
+                Task.Run(async () =>
+                {
+                    try
+                    {
+                        var iconService = SafeGet<IIconService>();
+                        if (iconService != null)
+                        {
+                            // تحميل الإعدادات من القرص (عملية ثقيلة)
+                            await iconService.InitializeAsync().ConfigureAwait(false);
 
+                            logger?.LogDebug("IconService loaded. Triggering UI Refresh...", SourceName);
+
+                            // 2. تحديث الحالة لإعلام الـ Ribbon بأن الأيقونات جاهزة
+                            // هذا سيؤدي إلى استدعاء حدث Changed في AddinState
+                            state?.SetIconSyncStatus(IconSyncStatus.Succeeded);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        logger?.LogError("IconService Background Init Failed", ex, SourceName);
+                    }
+                });
 
                 var telemetry = SafeGet<ITelemetryService>();
                 if (telemetry != null)
@@ -149,24 +171,22 @@ namespace mbiXaddin.Core.Bootstrap
             }
         }
 
-       // public static T Get<T>() => _provider == null
-         //   ? throw new InvalidOperationException("AddinServices not initialized.")
-         //   : _provider.GetRequiredService<T>();
-
 
         public static T Get<T>()
         {
+            // تحسين: التحقق خارج الـ lock أولاً للسرعة
+            if (_isInitialized && _provider != null)
+                return _provider.GetRequiredService<T>();
+
             lock (_lock)
             {
-                // إذا لم يتم التهيئة بعد، قم بالتهيئة فوراً باستخدام كائن إكسل الحالي
-                if (!_isInitialized || _provider == null)
+                if (!_isInitialized)
                 {
                     Initialize(Globals.ThisAddIn.Application);
                 }
                 return _provider.GetRequiredService<T>();
             }
         }
-
         /// <summary>
         /// إغلاق كافة الخدمات وتحرير الموارد وجمع القمامة لضمان خروج نظيف من إكسل.
         /// </summary>

@@ -26,6 +26,7 @@ namespace mbiXaddin
         private IUpdateCommand _updateCommand;
         private IIconCommand _iconCommand; // إضافة كوماند الأيقونات
         private SynchronizationContext _uiContext;
+        private IconSyncStatus _lastIconStatus = IconSyncStatus.Idle;
 
         private void mbiXRibbon_Load(object sender, RibbonUIEventArgs e)
         {
@@ -58,6 +59,7 @@ namespace mbiXaddin
                 {
                     _state.Changed += OnGlobalStateChanged;
                     ApplyStateToControls(_state.Snapshot);
+                    _lastIconStatus = _state.Snapshot.IconState; 
                 }
 
                 // إنشاء الكوماند باستخدام DI
@@ -85,6 +87,7 @@ namespace mbiXaddin
         private void ApplyStateToControls(AddinSnapshot snap)
         {
             if (snap == null) return;
+            // 1. إدارة حالة الأزرار (Enabled/Disabled)
 
             // 1. زر التحديث: يتعطل فقط إذا كان التحديث مشغولاً أو الشبكة قيد الفحص
             this.btnCheckUpdates.Enabled = !snap.IsUpdateBusy && !snap.IsBusy;
@@ -95,11 +98,30 @@ namespace mbiXaddin
             this.btnSyncIcons.Enabled = !snap.IsIconBusy && !snap.IsBusy;
 
 
-            // --- السطر المطلوب إضافته ---
-
-            if (this.RibbonUI != null)
+            // 2. منطق الذكاء لإظهار الأيقونات فور جاهزيتها
+            // إذا تغيرت الحالة من "جاري التحميل" إلى "تم التحميل بنجاح"
+            if (snap.IconState == IconSyncStatus.Succeeded && _lastIconStatus != IconSyncStatus.Succeeded)
             {
-                this.RibbonUI.Invalidate(); // إجبار إكسيل على تحديث شكل الأزرار "الآن"
+                _logger?.LogDebug("Icons are now ready. Applying to Ribbon controls...", SourceName);
+
+                // إعادة استدعاء ميثود الرسم لتعبئة الصور التي كانت فارغة
+                var iconService = AddinServices.Get<mbiXaddin.Features.Icons.IIconService>();
+                iconService?.ApplyAndAuditIcons(this);
+
+                // تحديث الحالة السابقة لمنع تكرار العملية بلا داعي
+                _lastIconStatus = IconSyncStatus.Succeeded;
+
+                // إجبار إكسيل على إعادة رسم الواجهة لإظهار الصور الجديدة
+                if (this.RibbonUI != null)
+                {
+                    this.RibbonUI.Invalidate();
+                }
+            }
+
+            // تحديث الحالة السابقة بشكل دائم لمراقبة التغييرات القادمة
+            if (snap.IconState != IconSyncStatus.Succeeded)
+            {
+                _lastIconStatus = snap.IconState;
             }
 
         }

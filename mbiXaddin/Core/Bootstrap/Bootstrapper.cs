@@ -136,6 +136,14 @@ namespace mbiXaddin.Core.Bootstrap
 
                     await Task.WhenAll(updateTask, iconSyncTask).ConfigureAwait(false);
                 }
+
+                if (_icons != null && !ct.IsCancellationRequested)
+                {
+                    _logger?.LogDebug("Pipeline Stage: Initializing Icons...", SourceName);
+                    await _icons.InitializeAsync().ConfigureAwait(false);
+                    // لاحظ استخدام ConfigureAwait(false) لضمان عدم حدوث Deadlock
+                }
+
                 else
                 {
                     _logger?.LogWarning("System is Offline. Skipping Cloud-dependent services. Using local cache.", SourceName);
