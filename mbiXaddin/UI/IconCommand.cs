@@ -168,7 +168,7 @@ namespace mbiXaddin.UI.Commands
                     return;
                 }
 
-                // --- الحالة 5: الوضع الطبيعي (Idle / Up to Date) ---
+                // --- الحالة 5: الوضع الطبيعي (Idle / Up to Date) --- ImageMso
                 _btn.Label = "📦 Icon Library";
                 _btn.ScreenTip = $"Icons Metadata: v.{snap.IconVersion}";
                 _btn.SuperTip = $"All icons are synchronized and cached locally.\n" +
