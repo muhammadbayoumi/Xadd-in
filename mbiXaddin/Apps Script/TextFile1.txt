@@ -1,0 +1,308 @@
+﻿Option Explicit
+
+' ==========================================================================================
+' MBI Add-in Installer - Safe Hybrid Edition
+' Removed PowerShell triggers to prevent Antivirus false positives
+' Log file located at ThisWorkbook.Path
+' ==========================================================================================
+
+#If VBA7 Then
+    Private Declare PtrSafe Sub Sleep Lib "kernel32" (ByVal dwMilliseconds As Long)
+    Private Declare PtrSafe Function DeleteUrlCacheEntry Lib "Wininet.dll" Alias "DeleteUrlCacheEntryA" (ByVal lpszUrlName As String) As Long
+#Else
+    Private Declare Sub Sleep Lib "kernel32" (ByVal dwMilliseconds As Long)
+    Private Declare Function DeleteUrlCacheEntry Lib "Wininet.dll" Alias "DeleteUrlCacheEntryA" (ByVal lpszUrlName As String) As Long
+#End If
+
+Private Const LOG_FILENAME As String = "installation_log.txt"
+Private Const OFFLINE_FILENAME As String = "mbi-addin.zip"
+Private p_FSO As Object
+
+Sub InstallAddin()
+    On Error GoTo GlobalError
+    
+    Set p_FSO = CreateObject("Scripting.FileSystemObject")
+    
+    Dim appDataFolder As String, zipTargetMap As String, extractPath As String, logPath As String
+    Dim vstoPath As String
+    Dim useOfflineMode As Boolean
+    Dim answer As Integer
+    
+    ' --- Configuration Paths ---
+    ' 1. Log File Path (Next to Excel File)
+    ' Handle case if file is unsaved or on http path
+    If Left(ThisWorkbook.path, 4) = "http" Or ThisWorkbook.path = "" Then
+        logPath = Environ$("Temp") & "\" & LOG_FILENAME ' Fallback for cloud files
+    Else
+        logPath = ThisWorkbook.path & "\" & LOG_FILENAME
+    End If
+    
+    ' 2. AppData Paths
+    appDataFolder = Environ$("AppData") & "\muhammadbayoumi\mbi-addin\"
+    zipTargetMap = appDataFolder & "update.zip"
+    extractPath = appDataFolder & "install_files\"
+    
+    ' Ensure AppData folder exists
+    If Not p_FSO.FolderExists(appDataFolder) Then p_FSO.CreateFolder appDataFolder
+    
+    ' Start Logging
+    LogInfo logPath, "------------------------------------------------"
+    LogInfo logPath, "Installation sequence started at " & Now
+    LogInfo logPath, "Mode: Standard (Safe)"
+    
+    Application.StatusBar = "Initializing..."
+    useOfflineMode = False
+
+    ' ============================================================
+    ' PHASE 1: Try Online Download
+    ' ============================================================
+    On Error Resume Next
+    If Not AttemptOnlineDownload(zipTargetMap, logPath) Then
+        LogInfo logPath, "Online download failed. Switching to Offline Mode."
+        useOfflineMode = True
+    Else
+        LogInfo logPath, "Online download successful."
+        useOfflineMode = False
+    End If
+    On Error GoTo GlobalError
+
+    ' ============================================================
+    ' PHASE 2: Offline Fallback (Safe Copy)
+    ' ============================================================
+    If useOfflineMode Then
+        Application.StatusBar = "Looking for local file..."
+        
+        Dim localZipPath As String
+        localZipPath = ThisWorkbook.path & "\" & OFFLINE_FILENAME
+        
+        If p_FSO.FileExists(localZipPath) Then
+            LogInfo logPath, "Local backup found at: " & localZipPath
+            
+            ' Safe Copy Method (Avoids triggering AV heuristics)
+            On Error Resume Next
+            p_FSO.CopyFile localZipPath, zipTargetMap, True
+            
+            If Err.Number <> 0 Then
+                LogInfo logPath, "Error copying file: " & Err.Description
+                ShowErrorWithLog logPath, "Failed to copy local file. Check permissions."
+                GoTo Cleanup
+            End If
+            On Error GoTo GlobalError
+            
+            LogInfo logPath, "Local file copied successfully."
+        Else
+            LogInfo logPath, "CRITICAL: No online connection and no local file found."
+            ShowErrorWithLog logPath, "Installation Failed!" & vbCrLf & _
+                                     "1. No Internet Connection." & vbCrLf & _
+                                     "2. Offline file '" & OFFLINE_FILENAME & "' not found."
+            GoTo Cleanup
+        End If
+    End If
+
+    ' ============================================================
+    ' PHASE 3: Installation
+    ' ============================================================
+    Application.StatusBar = "Preparing installation..."
+    
+    If Not p_FSO.FileExists(zipTargetMap) Then
+        ShowErrorWithLog logPath, "Update package is missing."
+        GoTo Cleanup
+    End If
+
+    ' Extract
+    CleanFolder extractPath
+    If Not p_FSO.FolderExists(extractPath) Then p_FSO.CreateFolder extractPath
+    
+    Application.StatusBar = "Extracting files..."
+    LogInfo logPath, "Unzipping files..."
+    
+    If UnzipFile(zipTargetMap, extractPath) Then
+        LogInfo logPath, "Extraction complete."
+        ' Clean up zip to verify process finished
+        ' p_FSO.DeleteFile zipTargetMap, True
+    Else
+        LogInfo logPath, "Unzip failed."
+        ShowErrorWithLog logPath, "Error extracting zip file."
+        GoTo Cleanup
+    End If
+
+    ' Search and Launch
+    Application.StatusBar = "Finalizing..."
+    vstoPath = FindVSTO(extractPath)
+    
+    If vstoPath <> "" Then
+        LogInfo logPath, "Launching: " & vstoPath
+        
+        ' Open Explorer with the file selected instead of executing directly if needed,
+        ' but direct execution is usually fine for VSTO.
+        Shell "explorer.exe """ & vstoPath & """", vbNormalFocus
+        
+        Application.StatusBar = "Done."
+    Else
+        LogInfo logPath, "VSTO file missing."
+        ShowErrorWithLog logPath, "Installer file (.vsto) not found."
+    End If
+
+Cleanup:
+    Application.StatusBar = "Ready"
+    Set p_FSO = Nothing
+    Exit Sub
+
+GlobalError:
+    LogInfo logPath, "Global Error: " & Err.Description
+    ShowErrorWithLog logPath, "An unexpected error occurred: " & Err.Description
+    Resume Cleanup
+End Sub
+
+' ==========================================================================================
+' Helper: Show Error with "Open Log" Option
+' ==========================================================================================
+Sub ShowErrorWithLog(logFile As String, msg As String)
+    Dim ans As Integer
+    Dim safeMsg As String
+    
+    safeMsg = msg & vbCrLf & vbCrLf & "Do you want to open the log file to see details?"
+    
+    ans = MsgBox(safeMsg, vbCritical + vbYesNo, "Installation Error")
+    
+    If ans = vbYes Then
+        ' Open Notepad with the log file
+        Shell "notepad.exe """ & logFile & """", vbNormalFocus
+    End If
+End Sub
+
+' ==========================================================================================
+' Helper Functions
+' ==========================================================================================
+
+Function AttemptOnlineDownload(targetPath As String, logFile As String) As Boolean
+    Dim jsonUrl As String, jsonResponse As String, downloadUrl As String
+    Dim bytes As Variant
+    
+    On Error GoTo DownloadFail
+    
+    jsonUrl = "https://raw.githubusercontent.com/muhammadbayoumi/mbi-addin/refs/heads/main/version.json"
+    
+    Application.StatusBar = "Connecting..."
+    LogInfo logFile, "Attempting online download..."
+    
+    jsonResponse = GetWebData_Reuse(jsonUrl, True)
+    If jsonResponse = "" Then Err.Raise 1, , "Empty JSON"
+    
+    downloadUrl = ExtractJsonValue(jsonResponse, "url")
+    If downloadUrl = "" Then Err.Raise 2, , "No URL in JSON"
+    
+    bytes = GetWebData_Reuse(downloadUrl, False)
+    
+    If VarType(bytes) = (vbArray + vbByte) Then
+        If UBound(bytes) > 1000 Then
+            WriteBytesToFile targetPath, bytes
+            AttemptOnlineDownload = True
+            Exit Function
+        End If
+    End If
+
+DownloadFail:
+    LogInfo logFile, "Online Check Failed: " & Err.Description
+    AttemptOnlineDownload = False
+End Function
+
+Function UnzipFile(zippedFile As String, destFolder As String) As Boolean
+    On Error GoTo UnzipErr
+    Dim ShellApp As Object, zipNs As Object
+    Dim i As Integer
+    
+    Set ShellApp = CreateObject("Shell.Application")
+    Set zipNs = ShellApp.Namespace(CVar(zippedFile))
+    
+    If zipNs Is Nothing Then Exit Function
+    
+    ' 16 = No UI, 4 = No Progress Box (Cleaner)
+    ShellApp.Namespace(CVar(destFolder)).CopyHere zipNs.Items, 16 + 4
+    
+    ' Smart Wait Loop (Crucial for avoiding missing files)
+    For i = 1 To 20
+        Sleep 200
+        DoEvents
+    Next i
+    
+    UnzipFile = True
+    Exit Function
+UnzipErr:
+    UnzipFile = False
+End Function
+
+Function GetWebData_Reuse(url As String, returnText As Boolean) As Variant
+    On Error Resume Next
+    Dim http As Object
+    Set http = CreateObject("WinHttp.WinHttpRequest.5.1")
+    DeleteUrlCacheEntry url
+    
+    If http Is Nothing Then Set http = CreateObject("MSXML2.XMLHTTP")
+    
+    http.Open "GET", url, False
+    http.Option(9) = 2048
+    http.Send
+    
+    If http.Status = 200 Then
+        If returnText Then GetWebData_Reuse = http.responseText Else GetWebData_Reuse = http.responseBody
+    Else
+        If returnText Then GetWebData_Reuse = "" Else GetWebData_Reuse = Array()
+    End If
+End Function
+
+Sub WriteBytesToFile(path As String, bytes As Variant)
+    Dim stream As Object
+    Set stream = CreateObject("ADODB.Stream")
+    stream.Type = 1
+    stream.Open
+    stream.Write bytes
+    stream.SaveToFile path, 2
+    stream.Close
+End Sub
+
+Sub CleanFolder(folderPath As String)
+    On Error Resume Next
+    If p_FSO.FolderExists(folderPath) Then p_FSO.DeleteFolder folderPath, True
+    On Error GoTo 0
+End Sub
+
+Function ExtractJsonValue(jsonStr As String, key As String) As String
+    Dim p1 As Long, p2 As Long, p3 As Long, tempStr As String
+    p1 = InStr(1, jsonStr, """" & key & """", vbTextCompare)
+    If p1 = 0 Then Exit Function
+    p2 = InStr(p1, jsonStr, ":")
+    p2 = InStr(p2, jsonStr, """")
+    p3 = InStr(p2 + 1, jsonStr, """")
+    If p3 > p2 Then
+        tempStr = Mid(jsonStr, p2 + 1, p3 - p2 - 1)
+        ExtractJsonValue = Replace(tempStr, "\/", "/")
+    End If
+End Function
+
+Sub LogInfo(logFile As String, msg As String)
+    On Error Resume Next
+    Dim ts As Object
+    ' Append Mode (8), Create True
+    Set ts = p_FSO.OpenTextFile(logFile, 8, True)
+    ts.WriteLine "[" & Format(Now, "yyyy-mm-dd hh:mm:ss") & "] " & msg
+    ts.Close
+    On Error GoTo 0
+End Sub
+
+Function FindVSTO(folderPath As String) As String
+    Dim root As Object, subF As Object, f As Object
+    If Not p_FSO.FolderExists(folderPath) Then Exit Function
+    Set root = p_FSO.GetFolder(folderPath)
+    For Each f In root.Files
+        If LCase(Right(f.Name, 5)) = ".vsto" Then
+            FindVSTO = f.path
+            Exit Function
+        End If
+    Next
+    For Each subF In root.SubFolders
+        FindVSTO = FindVSTO(subF.path)
+        If FindVSTO <> "" Then Exit Function
+    Next
+End Function
+
