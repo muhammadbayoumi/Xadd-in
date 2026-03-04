@@ -12,6 +12,7 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using mbiXaddin.Features.Icons;
 
 
 namespace mbiXaddin
@@ -49,8 +50,15 @@ namespace mbiXaddin
                 // ===========================================================
                 // الخطوة المضافة: رسم الأيقونات وفحصها فور التشغيل
                 // ===========================================================
-                var iconService = AddinServices.Get<mbiXaddin.Features.Icons.IIconService>();
-                iconService?.ApplyAndAuditIcons(this);
+                var iconService = AddinServices.Get<IIconService>();
+                if (iconService?.IsManifestLoaded == true)
+                {
+                    iconService.ApplyAndAuditIcons(this);
+                }
+                else
+                {
+                    _logger?.LogDebug("Ribbon Load: Manifest not ready yet. Icons will apply after Pipeline completes.", SourceName);
+                }
                 // ===========================================================
 
 
@@ -101,10 +109,16 @@ namespace mbiXaddin
 
             // 2. منطق الذكاء لإظهار الأيقونات فور جاهزيتها
             // إذا تغيرت الحالة من "جاري التحميل" إلى "تم التحميل بنجاح"
-            if (snap.IconState == IconSyncStatus.Succeeded && _lastIconStatus != IconSyncStatus.Succeeded)
+            bool iconsAreReady = snap.IconState == IconSyncStatus.Succeeded
+                              || snap.IconState == IconSyncStatus.UpToDate;
+
+            bool wasNotReady = _lastIconStatus != IconSyncStatus.Succeeded
+                            && _lastIconStatus != IconSyncStatus.UpToDate;
+
+            if (iconsAreReady && wasNotReady)
             {
                 // تحديث الحالة أولاً قبل أي استدعاء لمنع إعادة الدخول
-                _lastIconStatus = IconSyncStatus.Succeeded;
+                _lastIconStatus = snap.IconState;
 
                 // حارس ذري: إذا كانت العملية تعمل بالفعل، تجاهل الاستدعاء
                 if (Interlocked.Exchange(ref _isApplyingIcons, 1) == 0)
@@ -123,11 +137,10 @@ namespace mbiXaddin
                     }
                 }
             }
-            else if (snap.IconState != IconSyncStatus.Succeeded)
+            else if (!iconsAreReady)
             {
                 _lastIconStatus = snap.IconState;
             }
-
         }
 
         private void btnSubscription_Click(object sender, RibbonControlEventArgs e)

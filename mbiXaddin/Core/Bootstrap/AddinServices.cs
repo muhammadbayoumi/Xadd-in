@@ -131,7 +131,8 @@ namespace mbiXaddin.Core.Bootstrap
 
                 // بدلاً من الانتظار القاتل، نطلق المهمة في خيط خلفي
                 var state = SafeGet<IAddinState>();
-                logger?.LogDebug("IconService loaded. Triggering UI Refresh...", SourceName);
+                logger?.LogDebug("IAddinState loaded. ", SourceName);
+
                 var telemetry = SafeGet<ITelemetryService>();
                 if (telemetry != null)
                 {

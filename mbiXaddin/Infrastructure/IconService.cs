@@ -47,9 +47,8 @@ namespace mbiXaddin.Features.Icons
         Image GetIcon(string fileName, bool isLarge);
         Task<List<IconMapItem>> GetCurrentMapAsync();
         void ApplyAndAuditIcons(Microsoft.Office.Tools.Ribbon.RibbonBase ribbon);
-
+        bool IsManifestLoaded { get; } // ← إضافة
     }
-
     public sealed class IconService : IIconService, IDisposable
     {
         private const string SourceName = "IconService";
@@ -63,6 +62,8 @@ namespace mbiXaddin.Features.Icons
         private readonly ICacheService _cache; // تمت الإضافة
 
         private IconConfig _localConfig;
+        public bool IsManifestLoaded => _localConfig?.Icons != null && _localConfig.Icons.Count > 0;
+
 
         // 1. المشيد المكتمل (Dependency Injection)
         public IconService(

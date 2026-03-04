@@ -25,6 +25,7 @@ namespace mbiXaddin.Core.Bootstrap
 
         private static int _isRunning = 0;
         private static int _isPipelineRunning = 0; // حارس Pipeline
+        private static int _isReconnecting = 0;
         private static CancellationTokenSource _cts;
 
         private static INetworkMonitor _network;
@@ -115,9 +116,18 @@ namespace mbiXaddin.Core.Bootstrap
                     await _network.RequestProbeAsync().ConfigureAwait(false);
                 }
 
+                // المرحلة 2: تحميل الـ manifest المحلي أولاً (دائماً)
+                // يجب أن يكون جاهزاً قبل أي استدعاء للـ Ribbon
+
+                if (_icons != null)
+                {
+                    _logger?.LogDebug("Pipeline Stage 2: Pre-loading local icon manifest...", SourceName);
+                    await _icons.InitializeAsync().ConfigureAwait(false);
+                }
+
                 if (ct.IsCancellationRequested) return;
 
-                // المرحلة 2: العمليات التي تعتمد على وجود إنترنت
+                // المرحلة 3: العمليات التي تعتمد على وجود إنترنت
                 if (_state.Snapshot.IsOnline)
                 {
                     _logger?.LogInfo("System is Online. Starting Cloud-dependent services...", SourceName);
@@ -125,13 +135,13 @@ namespace mbiXaddin.Core.Bootstrap
                     // أ. فحص الرخصة (الأولوية القصوى)
                     if (_license != null)
                     {
-                        _logger?.LogDebug("Pipeline Stage 2a: Validating License...", SourceName);
+                        _logger?.LogDebug("Pipeline Stage 3a: Validating License...", SourceName);
                         await _license.CheckLicenseAsync().ConfigureAwait(false);
                     }
 
                     // ب. فحص التحديثات ومزامنة الأيقونات (يعملان بالتوازي لتوفير الوقت)
                     // لا يتم البدء فيهما إلا لو كان المستخدم يملك رخصة أو انتهت مرحلة فحصها
-                    _logger?.LogDebug("Pipeline Stage 2b: Starting Updates & Icons Sync...", SourceName);
+                    _logger?.LogDebug("Pipeline Stage 3b: Starting Updates & Icons Sync...", SourceName);
 
                     var updateTask = _updateService != null
                         ? _updateService.CheckForUpdatesAsync()
@@ -144,12 +154,6 @@ namespace mbiXaddin.Core.Bootstrap
                     await Task.WhenAll(updateTask, iconSyncTask).ConfigureAwait(false);
                 }
 
-                if (_icons != null && !ct.IsCancellationRequested)
-                {
-                    _logger?.LogDebug("Pipeline Stage: Initializing Icons...", SourceName);
-                    await _icons.InitializeAsync().ConfigureAwait(false);
-                    // لاحظ استخدام ConfigureAwait(false) لضمان عدم حدوث Deadlock
-                }
 
                 else
                 {
@@ -265,17 +269,30 @@ namespace mbiXaddin.Core.Bootstrap
         {
             if (_state == null || _license == null) return;
 
-            // إذا عاد الإنترنت، نقوم بتحديث الرخصة في الخلفية دون إزعاج المستخدم
+            // منع تشغيل license sync أكثر من مرة عند Reconnect
+            if (Interlocked.Exchange(ref _isReconnecting, 1) == 1) return;
+
             if (_state.Snapshot.Origin == AddinOrigin.Background && !_state.Snapshot.IsBusy)
             {
                 _logger?.LogInfo("Network reconnected. Syncing license in background...", SourceName);
                 Task.Run(async () => {
-                    try { await _license.CheckLicenseAsync(forceRefresh: true).ConfigureAwait(false); }
+                    try
+                    {
+                        await _license.CheckLicenseAsync(forceRefresh: true).ConfigureAwait(false);
+                    }
                     catch { /* صامت */ }
+                    finally
+                    {
+                        // إعادة الـ flag بعد انتهاء العملية للسماح بـ reconnect مستقبلي
+                        Interlocked.Exchange(ref _isReconnecting, 0);
+                    }
                 });
             }
+            else
+            {
+                Interlocked.Exchange(ref _isReconnecting, 0);
+            }
         }
-
         private static void SetupContext()
         {
             if (SynchronizationContext.Current == null)
