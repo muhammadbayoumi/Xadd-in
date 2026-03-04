@@ -24,6 +24,7 @@ namespace mbiXaddin.Core.Bootstrap
         private const string SourceName = "Bootstrapper";
 
         private static int _isRunning = 0;
+        private static int _isPipelineRunning = 0; // حارس Pipeline
         private static CancellationTokenSource _cts;
 
         private static INetworkMonitor _network;
@@ -93,7 +94,13 @@ namespace mbiXaddin.Core.Bootstrap
         /// </summary>
         private static async Task RunEnginePipelineAsync(CancellationToken ct)
         {
-            if (_state == null || ct.IsCancellationRequested) return;
+            if (Interlocked.Exchange(ref _isPipelineRunning, 1) == 1) return;
+
+            if (_state == null || ct.IsCancellationRequested)
+            {
+                _isPipelineRunning = 0;
+                return;
+            }
 
             var watch = System.Diagnostics.Stopwatch.StartNew();
             _logger?.LogDebug("Background Pipeline: Initiating Stage-Based sequence...", SourceName);
@@ -156,6 +163,11 @@ namespace mbiXaddin.Core.Bootstrap
             catch (Exception ex)
             {
                 _logger?.LogError("Background pipeline encountered a failure.", ex, SourceName);
+            }
+
+            finally
+            {
+                _isPipelineRunning = 0; // أضف هذا السطر
             }
         }
 

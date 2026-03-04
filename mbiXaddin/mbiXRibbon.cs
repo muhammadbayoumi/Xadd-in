@@ -26,8 +26,9 @@ namespace mbiXaddin
         private IUpdateCommand _updateCommand;
         private IIconCommand _iconCommand; // إضافة كوماند الأيقونات
         private SynchronizationContext _uiContext;
-        private IconSyncStatus _lastIconStatus = IconSyncStatus.Idle;
 
+        private IconSyncStatus _lastIconStatus = IconSyncStatus.Idle;
+        private int _isApplyingIcons = 0; // حارس لمنع الحلقة
         private void mbiXRibbon_Load(object sender, RibbonUIEventArgs e)
         {
             try
@@ -102,24 +103,27 @@ namespace mbiXaddin
             // إذا تغيرت الحالة من "جاري التحميل" إلى "تم التحميل بنجاح"
             if (snap.IconState == IconSyncStatus.Succeeded && _lastIconStatus != IconSyncStatus.Succeeded)
             {
-                _logger?.LogDebug("Icons are now ready. Applying to Ribbon controls...", SourceName);
-
-                // إعادة استدعاء ميثود الرسم لتعبئة الصور التي كانت فارغة
-                var iconService = AddinServices.Get<mbiXaddin.Features.Icons.IIconService>();
-                iconService?.ApplyAndAuditIcons(this);
-
-                // تحديث الحالة السابقة لمنع تكرار العملية بلا داعي
+                // تحديث الحالة أولاً قبل أي استدعاء لمنع إعادة الدخول
                 _lastIconStatus = IconSyncStatus.Succeeded;
 
-                // إجبار إكسيل على إعادة رسم الواجهة لإظهار الصور الجديدة
-                if (this.RibbonUI != null)
+                // حارس ذري: إذا كانت العملية تعمل بالفعل، تجاهل الاستدعاء
+                if (Interlocked.Exchange(ref _isApplyingIcons, 1) == 0)
                 {
-                    this.RibbonUI.Invalidate();
+                    try
+                    {
+                        _logger?.LogDebug("Icons are now ready. Applying to Ribbon controls...", SourceName);
+                        var iconService = AddinServices.Get<mbiXaddin.Features.Icons.IIconService>();
+                        iconService?.ApplyAndAuditIcons(this);
+
+                        this.RibbonUI?.Invalidate();
+                    }
+                    finally
+                    {
+                        _isApplyingIcons = 0;
+                    }
                 }
             }
-
-            // تحديث الحالة السابقة بشكل دائم لمراقبة التغييرات القادمة
-            if (snap.IconState != IconSyncStatus.Succeeded)
+            else if (snap.IconState != IconSyncStatus.Succeeded)
             {
                 _lastIconStatus = snap.IconState;
             }

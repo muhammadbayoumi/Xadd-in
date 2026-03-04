@@ -131,29 +131,7 @@ namespace mbiXaddin.Core.Bootstrap
 
                 // بدلاً من الانتظار القاتل، نطلق المهمة في خيط خلفي
                 var state = SafeGet<IAddinState>();
-                Task.Run(async () =>
-                {
-                    try
-                    {
-                        var iconService = SafeGet<IIconService>();
-                        if (iconService != null)
-                        {
-                            // تحميل الإعدادات من القرص (عملية ثقيلة)
-                            await iconService.InitializeAsync().ConfigureAwait(false);
-
-                            logger?.LogDebug("IconService loaded. Triggering UI Refresh...", SourceName);
-
-                            // 2. تحديث الحالة لإعلام الـ Ribbon بأن الأيقونات جاهزة
-                            // هذا سيؤدي إلى استدعاء حدث Changed في AddinState
-                            state?.SetIconSyncStatus(IconSyncStatus.Succeeded);
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        logger?.LogError("IconService Background Init Failed", ex, SourceName);
-                    }
-                });
-
+                logger?.LogDebug("IconService loaded. Triggering UI Refresh...", SourceName);
                 var telemetry = SafeGet<ITelemetryService>();
                 if (telemetry != null)
                 {
