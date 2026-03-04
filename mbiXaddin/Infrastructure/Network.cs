@@ -102,10 +102,17 @@ namespace mbiXaddin.Infrastructure.Network
 
         private void TimerTick(object state)
         {
+            // إذا كنا فعلاً Online، أوقف الـ Timer فوراً بدون probe إضافي
+            // يمنع الـ Timer من تلويث حالة صحيحة (HttpOk) بنتيجة أقل (DnsOk)
+            if (_current.IsOnline)
+            {
+                _timer?.Change(Timeout.Infinite, Timeout.Infinite);
+                return;
+            }
+
             _ = RequestProbeAsync().ContinueWith(t =>
             {
                 if (!_isRunning || _isDisposed) return;
-
                 try
                 {
                     if (_current.IsOnline)
@@ -117,20 +124,29 @@ namespace mbiXaddin.Infrastructure.Network
                         Interlocked.Exchange(ref _failureCount, 0);
                         _timer?.Change(Timeout.Infinite, Timeout.Infinite);
                         _logger?.LogDebug("Network: Online — Timer paused. Waiting for adapter event or service call.");
-                        return; // ← الإضافة الوحيدة المطلوبة
+                        return;
                     }
 
                     int currentFailures = Interlocked.Increment(ref _failureCount);
+
+                    // لا نُعلن Offline إلا بعد 3 محاولات فاشلة متتالية
+                    // يمنع إعلان Offline الكاذب عند تذبذب مؤقت في الشبكة
+                    if (currentFailures < 3)
+                    {
+                        _logger?.LogDebug($"Network probe failed ({currentFailures}/3). Retrying soon...");
+                        _timer?.Change(5000, Timeout.Infinite); // إعادة المحاولة بعد 5 ثوانٍ
+                        return;
+                    }
+
                     // النتائج: 60s, 120s, 240s, 480s, 600s...
-                    int nextDelay = (int)Math.Min(600000, 30000 * Math.Pow(2, Math.Min(currentFailures, 5)));
-                    _logger?.LogDebug($"Circuit Breaker: Network offline. Next probe in {nextDelay / 1000}s");
+                    int nextDelay = (int)Math.Min(600000, 30000 * Math.Pow(2, Math.Min(currentFailures - 3, 5)));
+                    _logger?.LogDebug($"Circuit Breaker: Network offline after 3 attempts. Next probe in {nextDelay / 1000}s");
                     _timer?.Change(nextDelay, Timeout.Infinite);
                 }
                 catch (ObjectDisposedException)
                 {
                     // طبيعي يحدث لو جاء الإغلاق في نفس لحظة تنفيذ هذا السطر
                 }
-
             }, TaskScheduler.Default);
         }
         public async Task RequestProbeAsync(bool userInvoked = false)
@@ -225,15 +241,20 @@ namespace mbiXaddin.Infrastructure.Network
         {
             if (_state == null) return;
 
-            ConnectivityStatus status = snap.Level >= ConnectivityLevel.HttpOk
-                ? ConnectivityStatus.Online
-                : ConnectivityStatus.Offline;
+            // DnsOk = الشبكة موجودة لكن HTTP لم يُتحقق بعد → لا نُغير الحالة إذا كنا Online
+            // فقط HttpOk يُثبت الاتصال، وفقط Offline/AdapterOk يُثبت الانقطاع
+            ConnectivityStatus status;
+            if (snap.Level >= ConnectivityLevel.HttpOk)
+                status = ConnectivityStatus.Online;
+            else if (snap.Level <= ConnectivityLevel.AdapterOk)
+                status = ConnectivityStatus.Offline;
+            else
+                return; // DnsOk → لا تغيير في الحالة الحالية، انتظر HttpOk أو فشل كامل
 
             _state.SetConnectivity(status, status == ConnectivityStatus.Online ? null : snap.Details);
             _state.SetExtra("Net.Level", snap.Level.ToString());
             _state.SetExtra("Net.LastCheck", snap.CheckedAtUtc.ToLocalTime().ToString("HH:mm:ss"));
         }
-
         public void Stop()
         {
             _isRunning = false;
