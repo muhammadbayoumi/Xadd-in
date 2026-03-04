@@ -139,7 +139,12 @@ namespace mbiXaddin
             }
             else if (!iconsAreReady)
             {
-                _lastIconStatus = snap.IconState;
+                // لا تُعِد تعيين الحالة إذا كانت الأيقونات جاهزة بالفعل
+                // يمنع حالة Checking من إعادة تشغيل الـ Audit عند انتهاء الـ Sync
+                bool wasAlreadyReady = _lastIconStatus == IconSyncStatus.Succeeded
+                                    || _lastIconStatus == IconSyncStatus.UpToDate;
+                if (!wasAlreadyReady)
+                    _lastIconStatus = snap.IconState;
             }
         }
 

@@ -189,9 +189,15 @@ namespace mbiXaddin.Features.Icons
 
                     // 4. المزامنة المتوازية الذكية
                     _state.SetIconSyncStatus(IconSyncStatus.Syncing);
-                    var icons = remoteConfig.Icons;
-                    int total = icons.Count;
-                    int processedCount = 0;
+                    var icons = remoteConfig.Icons
+                        .GroupBy(x => x.FileName?.ToLowerInvariant())
+                        .Select(g => g.First())
+                        .ToList();
+
+                    if (icons.Count != remoteConfig.Icons.Count)
+                        _logger.LogWarning($"Manifest contained {remoteConfig.Icons.Count - icons.Count} duplicate(s). Deduplicated before sync.", context);
+
+                    int total = icons.Count; int processedCount = 0;
                     int downloadCount = 0;
                     int failedCount = 0;
 
