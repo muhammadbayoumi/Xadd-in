@@ -242,18 +242,24 @@ namespace mbiXaddin.UI.Commands
             return date.HasValue ? date.Value.ToString("dd MMMM yyyy") : "Lifetime";
         }
 
+        // استبدل ميثود ShowManagedDialog بالكامل في أسفل الكلاس
         private void ShowManagedDialog(string title, string content, MessageBoxIcon icon)
         {
-
+            // 1. نسخ الـ ID إلى الحافظة في خيط منفصل (لأنها VSTO)
             var t = new Thread(() => {
                 try { System.Windows.Forms.Clipboard.SetText(_hwid); } catch { }
             });
             t.SetApartmentState(ApartmentState.STA);
             t.Start();
 
-            MessageBox.Show(content, title, MessageBoxButtons.OK, icon);
+            // 2. إظهار الرسالة مرتبطة بإكسيل عبر DialogHelper
+            if (icon == MessageBoxIcon.Error)
+                DialogHelper.ShowError(content, title);
+            else if (icon == MessageBoxIcon.Warning || icon == MessageBoxIcon.Exclamation)
+                DialogHelper.ShowWarning(content, title);
+            else
+                DialogHelper.ShowInfo(content, title);
         }
-
         public void Dispose()
         {
             _state.Changed -= OnStateChanged;

@@ -8,9 +8,6 @@
  * 4. Error Resilience: معالجة ذكية لحالات انقطاع السيرفر أو البيانات المشوهة.
  * ======================================================================================================== */
 
-using System;
-using System.Threading;
-using System.Threading.Tasks;
 using mbiXaddin.Core;
 using mbiXaddin.Core.Licensing;
 using mbiXaddin.Core.Security;
@@ -18,6 +15,10 @@ using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.UI;
 using Newtonsoft.Json;
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
 
 namespace mbiXaddin.Infrastructure.Security
 {
@@ -166,11 +167,18 @@ namespace mbiXaddin.Infrastructure.Security
 
         private void HandleApiFailure(string error, int code = 0)
         {
-            // في حالة الفشل، نحافظ على البيانات القديمة ولكن نبلغ الحالة بالفشل
             _state.SetLicense(_currentUser, LicenseCheckState.Fail(error, code));
             _logger?.LogWarning($"License verification failed: {error}", SourceName);
-        }
 
+            // إضافة: إظهار رسالة للمستخدم إذا كان الفحص ناتج عن ضغطة زر (UserAction)
+            if (_state.Snapshot.Origin == AddinOrigin.UserAction)
+            {
+                DialogHelper.ShowMessage(
+                    $"Unable to verify license: {error}\nPlease check your internet connection.",
+                    "License Security",
+                    MessageBoxIcon.Error);
+            }
+        }
         private UserProfile MapDto(LicenseResponseDto dto, string hwid)
         {
             var p = new UserProfile

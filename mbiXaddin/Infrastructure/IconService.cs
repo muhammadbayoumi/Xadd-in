@@ -17,6 +17,7 @@ using System.Net.Http;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Windows.Forms;
 using Image = System.Drawing.Image;
 
 namespace mbiXaddin.Features.Icons
@@ -285,6 +286,16 @@ namespace mbiXaddin.Features.Icons
                     _logger.LogError("Critical Failure in Sync Pipeline", ex, context);
                     _state.SetIconSyncStatus(IconSyncStatus.Error);
                     scope.Complete("Sync failed. Check system logs.");
+
+                    if (_state.Snapshot.Origin == AddinOrigin.UserAction)
+                    {
+                        DialogHelper.ShowMessage(
+                            "Icon synchronization failed. Some icons might not appear correctly.",
+                            "Interface Update",
+                            MessageBoxIcon.Warning);
+                    }
+
+                    scope.Complete("Sync failed.");
                 }
             }
         }

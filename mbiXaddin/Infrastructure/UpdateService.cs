@@ -1,4 +1,10 @@
-﻿using System;
+﻿using mbiXaddin.Core;
+using mbiXaddin.Infrastructure.Logging;
+using mbiXaddin.Infrastructure.Network;
+using mbiXaddin.Infrastructure.UI;
+using Microsoft.Win32;
+using Newtonsoft.Json;
+using System;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
@@ -8,12 +14,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using Microsoft.Win32;
-using Newtonsoft.Json;
-using mbiXaddin.Core;
-using mbiXaddin.Infrastructure.Logging;
-using mbiXaddin.Infrastructure.Network;
-using mbiXaddin.Infrastructure.UI;
+using System.Windows.Forms;
 
 namespace mbiXaddin.Infrastructure.Update
 {
@@ -562,21 +563,17 @@ namespace mbiXaddin.Infrastructure.Update
                 _logger.LogWarning($"Detected {otherExcels.Count} other Excel instances active.", SourceName);
 
                 // رسالة تخيير للمستخدم
-                // IWin32Window يجبر الـ MessageBox على الظهور فوق نافذة Excel
-                var excelHwnd = System.Diagnostics.Process.GetCurrentProcess().MainWindowHandle;
-                var owner = new WindowWrapper(excelHwnd);
 
-                var result = System.Windows.Forms.MessageBox.Show(
-                    owner,
+
+                var result = DialogHelper.ShowConfirm(
                     "Microsoft Excel is currently running. To ensure a successful and error-free update, it is recommended to close all Excel instances.\n\n" +
                     "• Click [Yes]: To force close Excel and proceed (Note: Unsaved work will be lost).\n" +
                     "• Click [No]: To attempt installation without closing (Caution: Update may fail if files are in use).\n" +
                     "• Click [Cancel]: To abort the update process.",
                     "Attention: Excel is Running",
-                    System.Windows.Forms.MessageBoxButtons.YesNoCancel,
-                    System.Windows.Forms.MessageBoxIcon.Warning);
+                    MessageBoxButtons.YesNoCancel);
 
-                if (result == System.Windows.Forms.DialogResult.Yes)
+                if (result == DialogResult.Yes)
                 {
                     // خيار الإغلاق الإجباري
                     foreach (var proc in otherExcels)
@@ -610,11 +607,6 @@ namespace mbiXaddin.Infrastructure.Update
         /// Wrapper بسيط لتمرير HWND كـ IWin32Window
         /// يضمن ظهور MessageBox فوق نافذة Excel دائماً
         /// </summary>
-        internal sealed class WindowWrapper : System.Windows.Forms.IWin32Window
-        {
-            public WindowWrapper(IntPtr handle) { Handle = handle; }
-            public IntPtr Handle { get; }
-        }
         private async Task ReportTelemetryAsync(Exception ex, string targetVersion)
         {
             // كود افتراضي لإرسال الخطأ للسيرفر (Telemetry)

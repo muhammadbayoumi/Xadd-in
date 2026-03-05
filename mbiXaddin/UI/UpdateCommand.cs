@@ -154,7 +154,7 @@ namespace mbiXaddin.UI.Commands
                             var icon = result.IsRequired ? MessageBoxIcon.Warning : MessageBoxIcon.Information;
 
                             // الحل الصحيح: استدعاء الرسالة مرة واحدة وتخزين النتيجة
-                            DialogResult userChoice = MessageBox.Show(body, title, buttons, icon);
+                            DialogResult userChoice = DialogHelper.Confirm(body, title, buttons, icon);
 
                             if (userChoice == DialogResult.Yes || userChoice == DialogResult.OK)
                             {
@@ -171,8 +171,8 @@ namespace mbiXaddin.UI.Commands
                     {
                         // هذه الرسالة تظهر فقط عند الضغط اليدوي وعدم وجود تحديث
                         scope?.Complete("System up to date.");
-                        MessageBox.Show("You are currently using the latest version of MBI Add-in.",
-                            "No Updates Found", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        DialogHelper.ShowInfo("You are currently using the latest version of MBI Add-in.",
+                            "No Updates Found");
 
                         // التأكد من عودة الزر لحالة Idle
                         _state.SetUpdateStatus(UpdateStatus.Idle);
@@ -245,8 +245,8 @@ namespace mbiXaddin.UI.Commands
 
                 if (hasUnsavedNewFiles)
                 {
-                    var result = MessageBox.Show(
-                        "There are new unsaved workbooks (like Book1). If you continue, these files will be lost.\n\n" +
+                    var result = DialogHelper.Confirm(
+                        "There are new unsaved workbooks. If you continue, these files will be lost.\n\n" +
                         "Do you want to Save them manually first?",
                         "Unsaved Work detected",
                         MessageBoxButtons.YesNo,
@@ -298,11 +298,9 @@ namespace mbiXaddin.UI.Commands
             catch (Exception ex)
             {
                 _logger?.LogError("Critical error during restart sequence", ex, TraceSource);
-                MessageBox.Show(
+                DialogHelper.ShowError(
                     "The automatic restart failed. Please save your work and restart Excel manually to complete the update.",
-                    "Manual Action Required",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Error);
+                    "Manual Action Required");
             }
         }
 

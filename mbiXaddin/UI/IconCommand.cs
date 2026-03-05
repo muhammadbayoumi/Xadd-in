@@ -74,8 +74,7 @@ namespace mbiXaddin.UI.Commands
 
                 if (!_state.Snapshot.IsOnline)
                 {
-                    MessageBox.Show("Internet connection is required to sync icons.",
-                        "Offline", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    DialogHelper.ShowWarning("Internet connection is required to sync icons.", "Offline Mode");
                     return;
                 }
 
