@@ -139,8 +139,7 @@ namespace mbiXaddin.Infrastructure.Update
 
             try
             {
-                _logger.LogInfo($"Starting Atomic Update Sequence in: {tempDir}", SourceName);
-
+                _logger.LogInfo($">>> Update Pipeline Started | Version: {updateInfo.NewVersion} | Session: {sessionTag} <<<", SourceName);
                 // الخطوة 1: فحص إكسيل (إذا ألغى المستخدم، نخرج قبل فعل أي شيء)
                 if (!CheckForExcelLock())
                 {
@@ -153,8 +152,12 @@ namespace mbiXaddin.Infrastructure.Update
                 Directory.CreateDirectory(tempDir);
 
                 // الخطوة 3: التحميل (Download)
-                // إذا فشل هنا، النسخة القديمة ما زالت تعمل تماماً ولم يتغير شيء                _logger.LogInfo("Step 1/5: Downloading package...", SourceName);
+                // إذا فشل هنا، النسخة القديمة ما زالت تعمل تماماً ولم يتغير شيء
+                _logger.LogInfo("Step 1/5: Downloading package...", SourceName);
                 await DownloadWithProgressAsync(updateInfo.DownloadUrl, zipPath, scope);
+
+                double sizeMB = new FileInfo(zipPath).Length / 1024.0 / 1024.0;
+                _logger.LogInfo($"Step 1/5: Download complete. Size: {sizeMB:F2} MB", SourceName);
 
                 // الخطوة 4: فحص الهاش (النسخة المحسنة التي تقبل SKIP)
                 _logger.LogInfo("Step 2/5: Verifying integrity...", SourceName);
@@ -169,7 +172,7 @@ namespace mbiXaddin.Infrastructure.Update
                 var vstoFile = Directory.GetFiles(tempDir, "*.vsto", SearchOption.AllDirectories).FirstOrDefault();
                 if (vstoFile == null || !File.Exists(vstoFile))
                 {
-                    throw new FileNotFoundException("خطأ فادح: ملف التثبيت (.vsto) غير موجود داخل الحزمة المحملة.");
+                    throw new FileNotFoundException("Fatal: Installer file (.vsto) not found inside the downloaded package.");
                 }
 
                 // الخطوة 7: "نقطة العودة" - التنظيف العميق (Deep Clean)
@@ -198,13 +201,13 @@ namespace mbiXaddin.Infrastructure.Update
                     // الفشل حدث قبل مسح السجل (أثناء التحميل أو الهاش)
                     // النسخة القديمة لا تزال سليمة تماماً.
                     _state.SetUpdateStatus(UpdateStatus.UpdateAvailable);
-                    _state.SetUpdateError("فشل التحميل، لكن النسخة الحالية ما زالت تعمل. يمكنك المحاولة لاحقاً.");
+                    _state.SetUpdateError("Download failed. Current version is still intact. Please try again later.");
                 }
                 else
                 {
                     // الفشل حدث بعد مسح السجل (حالة نادرة جداً)
                     // هنا النظام "نظيف" ولكن المثبت لم يعمل.
-                    _state.SetUpdateError("تم تنظيف مخلفات النسخة القديمة ولكن المثبت واجه مشكلة. يرجى إعادة المحاولة.");
+                    _state.SetUpdateError("System cleaned but installer encountered an issue. Please retry the update.");
                 }
 
                 await ReportTelemetryAsync(ex, updateInfo.NewVersion);
@@ -242,6 +245,8 @@ namespace mbiXaddin.Infrastructure.Update
         {
             // نستخدم الـ HttpClient الخاص بـ Infrastructure لضمان وجود الـ Proxy
             using (var response = await new HttpClient().GetAsync(url, HttpCompletionOption.ResponseHeadersRead))
+            //using (var response = await _http.GetRawAsync(url, HttpCompletionOption.ResponseHeadersRead))
+
             {
                 response.EnsureSuccessStatusCode();
                 var totalBytes = response.Content.Headers.ContentLength ?? -1L;
@@ -276,7 +281,7 @@ namespace mbiXaddin.Infrastructure.Update
                 expectedHash.Equals("SKIP", StringComparison.OrdinalIgnoreCase) ||
                 expectedHash.Equals("NONE", StringComparison.OrdinalIgnoreCase))
             {
-                _logger.LogWarning("⚠️ Checksum verification skipped by developer (expectedHash is empty or set to SKIP).", SourceName);
+                _logger.LogWarning("Checksum verification skipped by developer (expectedHash is empty or set to SKIP).", SourceName);
                 return;
             }
 
@@ -300,10 +305,8 @@ namespace mbiXaddin.Infrastructure.Update
                     if (actualHash != expectedHash)
                     {
                         // رسالة خطأ احترافية تخبر المطور بالهاش الصحيح ليقوم بنسخه في ملف الـ JSON
-                        string errorMsg = "🛑 Security Alert: Checksum mismatch!\n" +
-                                         $"Expected: {expectedHash}\n" +
-                                         $"Actual  : {actualHash}\n" +
-                                         "Action  : Update the JSON manifest with the 'Actual' hash or set it to 'SKIP' to bypass.";
+                        string errorMsg = $"SECURITY ALERT: Checksum mismatch! Expected=[{expectedHash}] Actual=[{actualHash}]. " +
+                                          "Update the JSON manifest with the correct hash or set it to SKIP to bypass.";
 
                         _logger.LogError(errorMsg, null, SourceName);
                         throw new CryptographicException(errorMsg);
@@ -311,7 +314,7 @@ namespace mbiXaddin.Infrastructure.Update
                 }
             }
 
-            _logger.LogInfo("✅ Integrity verified successfully. Checksum matches.", SourceName);
+            _logger.LogInfo("Integrity verified successfully. Checksum matches.", SourceName);
         }
 
         private async Task ExtractSecurelyAsync(string zipPath, string targetDir, IStatusScope scope)
@@ -350,7 +353,7 @@ namespace mbiXaddin.Infrastructure.Update
         {
             try
             {
-                _logger.LogInfo("🚀 Starting Aggressive System Purge to prevent Identity conflicts...", SourceName);
+                _logger.LogInfo("Starting System Purge to prevent Identity conflicts...", SourceName);
 
                 // 1. المحاولة الرسمية: استخدام VSTOInstaller لعمل Uninstall صامت
                 // هذا يحل مشكلة "Same identity" جذرياً لأنه يخبر ويندوز رسمياً بحذف الهوية
@@ -368,11 +371,11 @@ namespace mbiXaddin.Infrastructure.Update
                 // 5. تنظيف مسار تسجيل الإضافة داخل Excel (لمنع تكرار الأيقونات في الـ Ribbon)
                 CleanExcelAddinRegistration();
 
-                _logger.LogInfo("✅ Deep system cleanup completed. Environment is now 'Clean Slate'.", SourceName);
+                _logger.LogInfo("Deep system cleanup completed. Environment is now 'Clean Slate'.", SourceName);
             }
             catch (Exception ex)
             {
-                _logger.LogWarning("⚠️ Deep cleanup finished with some skipped steps: " + ex.Message);
+                _logger.LogWarning($"Deep System Purge completed with some skipped steps: {ex.Message}", SourceName);
             }
         }
 
@@ -506,7 +509,7 @@ namespace mbiXaddin.Infrastructure.Update
 
                             if (nameMatch || displayNameMatch || toolNameMatch)
                             {
-                                _logger.LogInfo($"🗑️ Found orphaned registry entry: {subKeyName} ({displayName}). Deleting...", SourceName);
+                                _logger.LogInfo($"Registry: Removing orphaned entry [{subKeyName}] DisplayName=[{displayName}]", SourceName);
                                 baseKey.DeleteSubKeyTree(subKeyName, false);
                             }
                         }
@@ -559,7 +562,12 @@ namespace mbiXaddin.Infrastructure.Update
                 _logger.LogWarning($"Detected {otherExcels.Count} other Excel instances active.", SourceName);
 
                 // رسالة تخيير للمستخدم
+                // IWin32Window يجبر الـ MessageBox على الظهور فوق نافذة Excel
+                var excelHwnd = System.Diagnostics.Process.GetCurrentProcess().MainWindowHandle;
+                var owner = new WindowWrapper(excelHwnd);
+
                 var result = System.Windows.Forms.MessageBox.Show(
+                    owner,
                     "Microsoft Excel is currently running. To ensure a successful and error-free update, it is recommended to close all Excel instances.\n\n" +
                     "• Click [Yes]: To force close Excel and proceed (Note: Unsaved work will be lost).\n" +
                     "• Click [No]: To attempt installation without closing (Caution: Update may fail if files are in use).\n" +
@@ -598,7 +606,15 @@ namespace mbiXaddin.Infrastructure.Update
 
             return true; // لا يوجد إكسيل آخر، الطريق مفتوح
         }
-
+        /// <summary>
+        /// Wrapper بسيط لتمرير HWND كـ IWin32Window
+        /// يضمن ظهور MessageBox فوق نافذة Excel دائماً
+        /// </summary>
+        internal sealed class WindowWrapper : System.Windows.Forms.IWin32Window
+        {
+            public WindowWrapper(IntPtr handle) { Handle = handle; }
+            public IntPtr Handle { get; }
+        }
         private async Task ReportTelemetryAsync(Exception ex, string targetVersion)
         {
             // كود افتراضي لإرسال الخطأ للسيرفر (Telemetry)
