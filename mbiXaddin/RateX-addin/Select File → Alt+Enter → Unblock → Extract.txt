@@ -1,0 +1,13 @@
+Steps:
+
+	1.	Select the downloaded file "RateX-addin".
+
+	2.	Press Alt + Enter to open Properties. (Right-click the file and choose Properties.)
+
+	3.	In the General tab, check Unblock.
+
+	4.	Click Apply, then OK.
+
+	5.	Extract the file "RateX-addin".
+
+	6. 	Open Excel and Continue
