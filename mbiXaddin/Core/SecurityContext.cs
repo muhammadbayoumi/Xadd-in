@@ -47,7 +47,7 @@ namespace mbiXaddin.Core.Security
 
     public static class SecurityContext
     {
-        private const string SourceName = "SecurityKernel";
+        private const string SourceName = "SecurityContext";
 
         private sealed class ContextSnapshot
         {

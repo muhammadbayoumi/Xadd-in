@@ -61,7 +61,7 @@ namespace mbiXaddin.Infrastructure.Network
 
     public sealed class HttpClientService : IHttpClientService
     {
-        private const string SourceName = "Http.Service";
+        private const string SourceName = "HttpClientService";
         private static readonly HttpClient _client;
         private readonly ILoggerService _logger;
         private static readonly Random _jitter = new Random();

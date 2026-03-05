@@ -87,70 +87,101 @@ namespace mbiXaddin.Core.Bootstrap
                     ));
 
                 // 4. التسجيل التلقائي للميزات (Convention over Configuration)
-                RegisterByConvention(services, typeof(AddinServices).Assembly, new[]
-                {
-                    "mbiXaddin.Infrastructure",
-                    "mbiXaddin.Features",
-                    "mbiXaddin.UI"
-                });
+                // 4. التسجيل التلقائي للميزات (Convention over Configuration)
+                var (diRegistered, diSkipped) = RegisterByConvention(
+                    services, typeof(AddinServices).Assembly, new[]
+                    {
+                        "mbiXaddin.Infrastructure",
+                        "mbiXaddin.Features",
+                        "mbiXaddin.UI"
+                    });
 
                 _provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = false });
                 _isInitialized = true;
 
-                // تمرير كائن excelApp للميثود لضمان تتبعه وتحريره لاحقاً
-                PerformOrchestration(excelApp);
+                // تمرير النتيجة مع excelApp للـ Orchestration لتسجيلها
+                PerformOrchestration(excelApp, diRegistered, diSkipped);
             }
         }
 
         /// <summary>
         /// تنظيم بدء تشغيل الخدمات وترتيب الاعتماديات.
         /// </summary>
-        private static void PerformOrchestration(Excel.Application excelApp)
+        private static void PerformOrchestration(Excel.Application excelApp, int diRegistered = 0, int diSkipped = 0)
         {
             var logger = SafeGet<ILoggerService>();
-
+            var watch = System.Diagnostics.Stopwatch.StartNew();
             try
             {
+                logger?.LogInfo(">>> Core Orchestration: Starting <<<", SourceName);
+                logger?.LogDebug($"DI Container: Registered={diRegistered}, Skipped(manual)={diSkipped}", SourceName);
 
-                logger?.LogDebug("Starting Core Orchestration...", SourceName);
-
-                // تهيئة نظام الملفات والمجلدات
+                // ── 1. Storage ──────────────────────────────────────────
                 var storage = SafeGet<IStorageService>();
-                storage?.Initialize();
-                logger?.LogDebug("Storage initialized.", SourceName);
+                if (storage == null)
+                    logger?.LogError("CRITICAL: StorageService is NULL — Add-in may not function.", null, SourceName);
+                else
+                    storage.Initialize();
 
-
-                // تسجيل كائن إكسل الرئيسي في نظام التنظيف لضمان إغلاق العملية عند الخروج
+                // ── 2. COM Cleanup ──────────────────────────────────────
                 var cleanup = SafeGet<IComCleanupService>();
-                cleanup?.Track(excelApp);
+                if (cleanup == null)
+                    logger?.LogWarning("ComCleanupService unavailable — Excel.exe may not close properly.", SourceName);
+                else
+                    cleanup.Track(excelApp);
 
-                // بدء مراقبة حالة الاتصال بالشبكة
+                // ── 3. Network Monitor ──────────────────────────────────
                 var network = SafeGet<INetworkMonitor>();
-                network?.Start();
-                logger?.LogDebug("NetworkService local configuration loaded.", SourceName);
+                if (network == null)
+                    logger?.LogError("CRITICAL: NetworkMonitor is NULL — All cloud services will fail.", null, SourceName);
+                else
+                    network.Start();
 
-                // بدلاً من الانتظار القاتل، نطلق المهمة في خيط خلفي
-                var state = SafeGet<IAddinState>();
-                logger?.LogDebug("IAddinState loaded. ", SourceName);
+                // ── 4. Security Context ─────────────────────────────────
+                var security = SafeGet<ISecurityContext>();
+                if (security == null)
+                    logger?.LogWarning("SecurityContext unavailable — Hardware fingerprint will not be generated.", SourceName);
 
+                // ── 5. Telemetry ────────────────────────────────────────
                 var telemetry = SafeGet<ITelemetryService>();
-                if (telemetry != null)
-                {
-                    logger?.LogInfo("Testing Telemetry Connection...", SourceName);
-                    // إرسال حدث تجريبي عند فتح الإكسل
+                if (telemetry == null)
+                    logger?.LogWarning("TelemetryService unavailable — Usage analytics disabled.", SourceName);
+                else
                     telemetry.TrackEvent("Addin_Startup", "System", "Initialization Successful");
+
+                // ── 6. تحقق من الخدمات الحرجة ──────────────────────────
+                var criticalServices = new (string Name, object Instance)[]
+                {
+            ("IAddinState",       SafeGet<IAddinState>()),
+            ("ILicenseService",   SafeGet<ILicenseService>()),
+            ("IIconService",      SafeGet<IIconService>()),
+            ("IUpdateService",    SafeGet<IUpdateService>()),
+            ("IStatusBarService", SafeGet<IStatusBarService>()),
+                };
+
+                int nullCount = 0;
+                foreach (var (name, instance) in criticalServices)
+                {
+                    if (instance == null)
+                    {
+                        logger?.LogError($"CRITICAL: {name} resolved as NULL from DI container.", null, SourceName);
+                        nullCount++;
+                    }
                 }
 
-                logger?.LogInfo("Core orchestration completed successfully.", SourceName);
-                logger?.LogInfo("Addin services orchestration completed successfully.", SourceName);
+                watch.Stop();
+
+                if (nullCount > 0)
+                    logger?.LogError($"Core Orchestration completed with {nullCount} missing service(s) in {watch.ElapsedMilliseconds}ms.", null, SourceName);
+                else
+                    logger?.LogInfo($">>> Core Orchestration: Completed successfully in {watch.ElapsedMilliseconds}ms <<<", SourceName);
             }
             catch (Exception ex)
             {
-                logger?.LogCritical("Service orchestration failed!", ex, SourceName);
+                watch.Stop();
+                logger?.LogCritical($"Core Orchestration CRASHED after {watch.ElapsedMilliseconds}ms — Add-in is in an unstable state.", ex, SourceName);
             }
         }
-
-
         public static T Get<T>()
         {
             // تحسين: التحقق خارج الـ lock أولاً للسرعة
@@ -176,41 +207,51 @@ namespace mbiXaddin.Core.Bootstrap
                 if (_provider == null) return;
 
                 var logger = SafeGet<ILoggerService>();
+                var watch = System.Diagnostics.Stopwatch.StartNew();
                 logger?.LogInfo("Initiating system shutdown...", SourceName);
 
-                try
-                {
-                    SafeGet<INetworkMonitor>()?.Stop();
-                }
-                catch { }
+                try { SafeGet<INetworkMonitor>()?.Stop(); } catch { }
 
-                // تدمير حاوية الخدمات يستدعي Dispose() لكافة الخدمات بما فيها ComCleanupService
                 if (_provider is IDisposable d) d.Dispose();
 
                 _provider = null;
                 _isInitialized = false;
 
-                // إجراء نهائي لضمان تحرير كافة كائنات COM وإغلاق عملية Excel.exe
                 GC.Collect();
                 GC.WaitForPendingFinalizers();
                 GC.Collect();
+
+                watch.Stop();
+                // لا نستطيع الـ log بعد Dispose، لذا نستخدم Debug.WriteLine
+                System.Diagnostics.Debug.WriteLine($"[Shutdown] Completed in {watch.ElapsedMilliseconds}ms");
             }
         }
-
-        private static void RegisterByConvention(IServiceCollection services, Assembly assembly, string[] namespaces)
+        private static (int Registered, int Skipped) RegisterByConvention(
+            IServiceCollection services, Assembly assembly, string[] namespaces)
         {
+            int registered = 0;
+            int skipped = 0;
+
             try
             {
                 var types = assembly.GetTypes()
                     .Where(t => t.IsClass && !t.IsAbstract && !t.IsGenericTypeDefinition)
-                    .Where(t => namespaces.Any(ns => t.Namespace != null && t.Namespace.StartsWith(ns, StringComparison.Ordinal)));
+                    .Where(t => namespaces.Any(ns => t.Namespace != null
+                        && t.Namespace.StartsWith(ns, StringComparison.Ordinal)));
 
                 foreach (var impl in types)
                 {
-                    var iface = impl.GetInterfaces().FirstOrDefault(i => i.Name == "I" + impl.Name);
+                    var iface = impl.GetInterfaces()
+                        .FirstOrDefault(i => i.Name == "I" + impl.Name);
+
                     if (iface != null && !services.Any(s => s.ServiceType == iface))
                     {
                         services.AddSingleton(iface, impl);
+                        registered++;
+                    }
+                    else if (iface != null)
+                    {
+                        skipped++;
                     }
                 }
             }
@@ -218,8 +259,9 @@ namespace mbiXaddin.Core.Bootstrap
             {
                 System.Diagnostics.Debug.WriteLine("Convention registration error: " + ex.Message);
             }
-        }
 
+            return (registered, skipped);
+        }
         private static T SafeGet<T>() where T : class
         {
             try { return _provider?.GetService<T>(); } catch { return null; }

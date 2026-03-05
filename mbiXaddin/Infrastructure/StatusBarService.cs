@@ -37,7 +37,7 @@ namespace mbiXaddin.Infrastructure.UI
 
     public sealed class StatusBarService : IStatusBarService, IDisposable
     {
-        private const string TraceSource = "UI.StatusBar";
+        private const string TraceSource = "StatusBarService";
         private readonly Excel.Application _excelApp;
         private readonly SynchronizationContext _uiContext;
         private readonly IAddinState _state;

@@ -20,7 +20,7 @@ namespace mbiXaddin.Infrastructure.Security
 
     public sealed class DeviceFingerprintService : IDeviceFingerprintService
     {
-        private const string SourceName = "Security";
+        private const string SourceName = "DeviceFingerprintService";
         private const int FingerprintLength = 20;
 
         private readonly ILoggerService _logger;

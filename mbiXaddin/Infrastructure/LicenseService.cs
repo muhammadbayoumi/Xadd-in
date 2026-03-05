@@ -29,7 +29,7 @@ namespace mbiXaddin.Infrastructure.Security
 
     public sealed class LicenseService : ILicenseService
     {
-        private const string SourceName = "License";
+        private const string SourceName = "LicenseService";
         private const string ApiToken = "MBI_SECURE_TOKEN_2025"; // يجب أن يطابق السيرفر
 
         private readonly IHttpClientService _http;

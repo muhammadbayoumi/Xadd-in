@@ -42,6 +42,25 @@ namespace mbiXaddin.Infrastructure.Logging
         private const int MaxQueueSize = 5000;
         private const int LogRetentionDays = 7;
         private static readonly Encoding Utf8Encoding = new UTF8Encoding(false);
+        private static readonly int _minimumLevel;
+        private static readonly Dictionary<string, int> _levelOrder = new Dictionary<string, int>
+        {
+            { "TRACE", 0 },
+            { "DEBUG", 1 },
+            { "INFO ", 2 },
+            { "WARN ", 3 },
+            { "ERROR", 4 },
+            { "FATAL", 5 }
+        };
+
+        static LoggerService()
+        {
+#if DEBUG
+            _minimumLevel = 1; // DEBUG فأعلى في بيئة التطوير
+#else
+    _minimumLevel = 2; // INFO فأعلى فقط في Release/Publish
+#endif
+        }
 
         // تعريف الحدث
         public event EventHandler<SignificantLogArgs> OnSignificantLog;
@@ -53,10 +72,13 @@ namespace mbiXaddin.Infrastructure.Logging
         private string _activeFilePath;
         private DateTime _activeFileDate;
         private int _droppedLogsCount;
+        private readonly BlockingCollection<LogEntry> _significantQueue;
+        private readonly Task _notifyWorkerTask;
 
         public LoggerService()
         {
             _logQueue = new BlockingCollection<LogEntry>(MaxQueueSize);
+            _significantQueue = new BlockingCollection<LogEntry>(500);
             _cts = new CancellationTokenSource();
 
             _workerTask = Task.Factory.StartNew(
@@ -65,9 +87,15 @@ namespace mbiXaddin.Infrastructure.Logging
                 TaskCreationOptions.LongRunning,
                 TaskScheduler.Default);
 
+            // خيط واحد ثابت للإشعارات بدل Task لكل حدث
+            _notifyWorkerTask = Task.Factory.StartNew(
+                ProcessNotifyQueue,
+                _cts.Token,
+                TaskCreationOptions.LongRunning,
+                TaskScheduler.Default);
+
             Task.Run(new Action(PurgeExpiredLogs));
         }
-
         public void LogTrace(string msg, string src = null)
         {
         #if TRACE
@@ -88,6 +116,10 @@ namespace mbiXaddin.Infrastructure.Logging
         private void TryEnqueue(string level, string msg, string src, Exception ex = null, bool priority = false)
         {
             if (_logQueue.IsAddingCompleted) return;
+
+            // فلتر المستوى — يمنع DEBUG/TRACE من الوصول للملف في Release
+            if (_levelOrder.TryGetValue(level, out int lvl) && lvl < _minimumLevel)
+                return;
 
             // 1. التعامل مع السجلات التي سقطت بسبب امتلاء الطابور
             int dropped = Interlocked.Exchange(ref _droppedLogsCount, 0);
@@ -122,28 +154,32 @@ namespace mbiXaddin.Infrastructure.Logging
         /// </summary>
         private void NotifySignificantLog(LogEntry entry)
         {
-            // نستخدم Task.Run لضمان أن المشتركين في الحدث (مثل التليميتري) 
-            // لن يعطلوا عمل الـ Logger الأساسي إذا كانت استجابتهم بطيئة
-            Task.Run(() =>
-            {
-                try
-                {
-                    OnSignificantLog?.Invoke(this, new SignificantLogArgs
-                    {
-                        Level = entry.Level.Trim(),
-                        Message = entry.Message,
-                        Source = entry.Source,
-                        Exception = entry.Exception,
-                        Timestamp = entry.Timestamp
-                    });
-                }
-                catch
-                {
-                    // تجاهل أي خطأ ينتج عن المشتركين لضمان استقرار نظام التسجيل
-                }
-            });
+            // أضف للطابور فقط — خيط واحد ثابت يعالج الكل بالترتيب
+            _significantQueue.TryAdd(entry);
         }
 
+        private void ProcessNotifyQueue()
+        {
+            try
+            {
+                foreach (var entry in _significantQueue.GetConsumingEnumerable(_cts.Token))
+                {
+                    try
+                    {
+                        OnSignificantLog?.Invoke(this, new SignificantLogArgs
+                        {
+                            Level = entry.Level.Trim(),
+                            Message = entry.Message,
+                            Source = entry.Source,
+                            Exception = entry.Exception,
+                            Timestamp = entry.Timestamp
+                        });
+                    }
+                    catch { /* تجاهل أخطاء المشتركين */ }
+                }
+            }
+            catch (OperationCanceledException) { }
+        }
         private void ProcessLogQueue()
         {
             StringBuilder sb = new StringBuilder();
@@ -263,18 +299,25 @@ namespace mbiXaddin.Infrastructure.Logging
         {
             try
             {
+                // 1. أوقف استقبال سجلات جديدة في الطابورين
                 _logQueue.CompleteAdding();
-                _cts.Cancel();
+                _significantQueue.CompleteAdding();
+
+                // 2. انتظر الخيطين حتى يُنهيا ما في الطابور بشكل طبيعي
+                //    قبل إلغاء الـ Token
                 _workerTask.Wait(1500);
+                _notifyWorkerTask.Wait(500);
             }
             catch { }
             finally
             {
-                _logQueue.Dispose();
+                // 3. الآن فقط ألغِ الـ Token وحرر الموارد
+                _cts.Cancel();
                 _cts.Dispose();
+                _logQueue.Dispose();
+                _significantQueue.Dispose();
             }
         }
-
         private readonly struct LogEntry
         {
             public readonly DateTime Timestamp;

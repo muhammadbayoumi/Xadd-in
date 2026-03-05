@@ -153,8 +153,7 @@ namespace mbiXaddin.Infrastructure.Update
                 Directory.CreateDirectory(tempDir);
 
                 // الخطوة 3: التحميل (Download)
-                // إذا فشل هنا، النسخة القديمة ما زالت تعمل تماماً ولم يتغير شيء
-                _logger.LogInfo("Step 1/5: Downloading package...", SourceName);
+                // إذا فشل هنا، النسخة القديمة ما زالت تعمل تماماً ولم يتغير شيء                _logger.LogInfo("Step 1/5: Downloading package...", SourceName);
                 await DownloadWithProgressAsync(updateInfo.DownloadUrl, zipPath, scope);
 
                 // الخطوة 4: فحص الهاش (النسخة المحسنة التي تقبل SKIP)

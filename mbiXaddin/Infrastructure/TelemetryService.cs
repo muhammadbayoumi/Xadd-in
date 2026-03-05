@@ -25,7 +25,7 @@ namespace mbiXaddin.Infrastructure.Telemetry
 
     public sealed class TelemetryService : ITelemetryService
     {
-        private const string Src = "Telemetry";
+        private const string Src = "TelemetryService";
 
         private readonly IHttpClientService _http;
         private readonly IDeviceFingerprintService _device;
