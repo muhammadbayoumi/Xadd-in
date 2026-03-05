@@ -82,6 +82,10 @@ namespace mbiXaddin.UI.Commands
                 // [تحسين] التحقق من الإنترنت مع الحفاظ على حالة التحديث إذا كانت موجودة
                 if (!_state.Snapshot.IsOnline)
                 {
+                    // 1. إظهار الرسالة فوراً للمستخدم لأن الطلب يدوي
+                    DialogHelper.ShowWarning("Internet connection is required to check for updates.", "Connection Offline");
+
+                    // 2. إعادة الزر لحالته السابقة فوراً
                     var fallback = string.IsNullOrEmpty(_state.Snapshot.NewVersion)
                                    ? UpdateStatus.Idle
                                    : UpdateStatus.UpdateAvailable;
