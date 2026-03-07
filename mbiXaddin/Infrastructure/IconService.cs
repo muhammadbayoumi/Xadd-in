@@ -65,6 +65,10 @@ namespace mbiXaddin.Features.Icons
         private IconConfig _localConfig;
         public bool IsManifestLoaded => _localConfig?.Icons != null && _localConfig.Icons.Count > 0;
 
+        // إضافة هذا القاموس الثابت (Static) لتخزين حقول الأزرار لمرة واحدة فقط
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, FieldInfo[]> _ribbonButtonsCache
+            = new System.Collections.Concurrent.ConcurrentDictionary<Type, FieldInfo[]>();
+
 
         // 1. المشيد المكتمل (Dependency Injection)
         public IconService(
@@ -240,12 +244,17 @@ namespace mbiXaddin.Features.Icons
 
                                         if (fileResponse.Success && fileResponse.Data != null && fileResponse.Data.Length > 0)
                                         {
-                                            File.WriteAllBytes(localPath, fileResponse.Data);
-                                            Interlocked.Increment(ref downloadCount);
+                                            await _storage.WriteBytesAsync(localPath, fileResponse.Data).ConfigureAwait(false); Interlocked.Increment(ref downloadCount);
 
-                                            // د. تطهير الذاكرة الداخلية للصور عند تحديث الملف
-                                            _imageRamCache.TryRemove(GetCacheKey(icon.FileName, 16), out _);
-                                            _imageRamCache.TryRemove(GetCacheKey(icon.FileName, 32), out _);
+                                            // د. تطهير الذاكرة الداخلية وتدمير كائنات GDI+ القديمة لمنع تسريب الذاكرة
+                                            if (_imageRamCache.TryRemove(GetCacheKey(icon.FileName, 16), out Image oldImg16))
+                                            {
+                                                oldImg16?.Dispose();
+                                            }
+                                            if (_imageRamCache.TryRemove(GetCacheKey(icon.FileName, 32), out Image oldImg32))
+                                            {
+                                                oldImg32?.Dispose();
+                                            }
                                         }
                                         else
                                         {
@@ -398,7 +407,9 @@ namespace mbiXaddin.Features.Icons
 
             try
             {
-                // 1. جلب الخريطة من الذاكرة
+                // ==========================================================
+                // 1. جلب الخريطة من الذاكرة (هذه هي الأسطر التي كانت مفقودة)
+                // ==========================================================
                 var map = _localConfig?.Icons;
                 if (map == null)
                 {
@@ -406,13 +417,19 @@ namespace mbiXaddin.Features.Icons
                     return;
                 }
 
-                // 2. الحصول على كافة الحقول المعرفة في الريبون
-                var fields = ribbon.GetType().GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+                // 2. الحصول على أزرار الريبون من الـ Cache (أو جلبها بالـ Reflection إذا كانت المرة الأولى)
+                var ribbonType = ribbon.GetType();
+                var fields = _ribbonButtonsCache.GetOrAdd(ribbonType, type =>
+                    type.GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)
+                        // فلترة استباقية: نحتفظ فقط بالحقول التي تمثل أزراراً لتوفير الوقت لاحقاً
+                        .Where(f => typeof(RibbonButton).IsAssignableFrom(f.FieldType))
+                        .ToArray());
 
                 // عدادات الإحصائيات
                 int foundCount = 0;   // أيقونات تم ربطها بنجاح
                 int missingCount = 0; // أزرار في الريبون تفتقد لتعريف أو ملف الصورة غير موجود
 
+                // الحلقة الآن ستمر على الأزرار فقط (تم التخلص من شرط if داخل الحلقة)
                 foreach (var field in fields)
                 {
                     // نمر فقط على العناصر من نوع RibbonButton
@@ -600,6 +617,25 @@ namespace mbiXaddin.Features.Icons
                 return null;
             }
         }
-        public void Dispose() { /* تنظيف الموارد إذا لزم الأمر */ }
+        public void Dispose()
+        {
+            try
+            {
+                // 1. تدمير كل الصور المحجوزة في الـ RAM
+                foreach (var kvp in _imageRamCache)
+                {
+                    kvp.Value?.Dispose();
+                }
+
+                // 2. تفريغ القاموس بالكامل
+                _imageRamCache.Clear();
+
+                _logger?.LogDebug("IconService disposed and GDI+ resources released.", SourceName);
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning($"Error while disposing IconService: {ex.Message}", SourceName);
+            }
+        }
     }
 }

@@ -16,6 +16,8 @@ namespace mbiXaddin.Infrastructure.Storage
         void Initialize();
         Task WriteTextAsync(string path, string content);
         Task<string> ReadTextAsync(string path);
+
+        Task WriteBytesAsync(string path, byte[] content);
         string GetCacheFilePath(string key, string extension = "json");
         bool FileExists(string path);
         void DeleteFile(string path);
@@ -121,6 +123,43 @@ namespace mbiXaddin.Infrastructure.Storage
                     return await reader.ReadToEndAsync().ConfigureAwait(false);
                 }
             }, "Read:" + Path.GetFileName(path)).ConfigureAwait(false);
+        }
+
+        public async Task WriteBytesAsync(string path, byte[] content)
+        {
+            if (!IsOperational || string.IsNullOrWhiteSpace(path) || content == null || content.Length == 0) return;
+
+            string tempPath = path + ".tmp";
+            string backupPath = path + ".bak";
+
+            await RetryPolicyAsync(async () =>
+            {
+                EnsureDirectoryInternal(Path.GetDirectoryName(path));
+
+                try
+                {
+                    // الإضافة السحرية هنا هي FileOptions.Asynchronous لضمان عدم تجميد الـ Thread
+                    using (var fs = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous))
+                    {
+                        await fs.WriteAsync(content, 0, content.Length).ConfigureAwait(false);
+                        await fs.FlushAsync().ConfigureAwait(false);
+                    }
+
+                    // التبديل الذري (Atomic Swap) لحماية الصورة من التلف أثناء التحميل
+                    if (File.Exists(path))
+                    {
+                        File.Replace(tempPath, path, backupPath, true);
+                        TryDelete(backupPath, "Post-swap backup cleanup");
+                    }
+                    else
+                    {
+                        File.Move(tempPath, path);
+                    }
+                    return true;
+                }
+                finally { TryDelete(tempPath, "Cleanup of temp write file"); }
+
+            }, "WriteBytes:" + Path.GetFileName(path)).ConfigureAwait(false);
         }
 
         public string GetCacheFilePath(string key, string ext = "json")
