@@ -73,15 +73,12 @@ namespace mbiXaddin.Infrastructure.Network
                 long now = DateTime.UtcNow.Ticks;
                 long last = Interlocked.Read(ref _lastNetworkEventTick);
 
-                // تجاهل الحدث إذا مر أقل من 3 ثوانٍ من آخر probe
-                // يمنع عاصفة الـ Probes عند تذبذب الـ Adapter
                 if (now - last < TimeSpan.FromSeconds(3).Ticks) return;
 
                 Interlocked.Exchange(ref _lastNetworkEventTick, now);
                 _ = RequestProbeAsync();
             });
 
-            // timeout مرتفع قليلاً لاستيعاب الشبكات البطيئة
             _httpClient = new HttpClient(new HttpClientHandler
             {
                 UseProxy = true,
@@ -102,8 +99,6 @@ namespace mbiXaddin.Infrastructure.Network
 
         private void TimerTick(object state)
         {
-            // إذا كنا فعلاً Online، أوقف الـ Timer فوراً بدون probe إضافي
-            // يمنع الـ Timer من تلويث حالة صحيحة (HttpOk) بنتيجة أقل (DnsOk)
             if (_current.IsOnline)
             {
                 _timer?.Change(Timeout.Infinite, Timeout.Infinite);
@@ -117,10 +112,6 @@ namespace mbiXaddin.Infrastructure.Network
                 {
                     if (_current.IsOnline)
                     {
-                        // متصل — أوقف الـ Timer
-                        // الفحص القادم سيأتي من:
-                        // 1. NetworkAvailabilityChanged عند تذبذب الـ Adapter
-                        // 2. أي خدمة تستدعي RequestProbeAsync قبل إرسال طلب
                         Interlocked.Exchange(ref _failureCount, 0);
                         _timer?.Change(Timeout.Infinite, Timeout.Infinite);
                         _logger?.LogDebug("Network: Online — Timer paused. Waiting for adapter event or service call.");
@@ -129,32 +120,25 @@ namespace mbiXaddin.Infrastructure.Network
 
                     int currentFailures = Interlocked.Increment(ref _failureCount);
 
-                    // لا نُعلن Offline إلا بعد 3 محاولات فاشلة متتالية
-                    // يمنع إعلان Offline الكاذب عند تذبذب مؤقت في الشبكة
                     if (currentFailures < 3)
                     {
                         _logger?.LogDebug($"Network probe failed ({currentFailures}/3). Retrying soon...");
-                        _timer?.Change(5000, Timeout.Infinite); // إعادة المحاولة بعد 5 ثوانٍ
+                        _timer?.Change(5000, Timeout.Infinite);
                         return;
                     }
 
-                    // النتائج: 60s, 120s, 240s, 480s, 600s...
                     int nextDelay = (int)Math.Min(600000, 30000 * Math.Pow(2, Math.Min(currentFailures - 3, 5)));
                     _logger?.LogDebug($"Circuit Breaker: Network offline after 3 attempts. Next probe in {nextDelay / 1000}s");
                     _timer?.Change(nextDelay, Timeout.Infinite);
                 }
-                catch (ObjectDisposedException)
-                {
-                    // طبيعي يحدث لو جاء الإغلاق في نفس لحظة تنفيذ هذا السطر
-                }
+                catch (ObjectDisposedException) { }
             }, TaskScheduler.Default);
         }
+
         public async Task RequestProbeAsync(bool userInvoked = false)
         {
             if (!_isRunning || _isDisposed) return;
 
-            // تحديث الـ Tick عند كل probe بغض النظر عن مصدره
-            // يمنع _networkHandler من تشغيل probe ثانٍ مباشرة بعد Timer
             Interlocked.Exchange(ref _lastNetworkEventTick, DateTime.UtcNow.Ticks);
 
             if (userInvoked) await _probeLock.WaitAsync().ConfigureAwait(false);
@@ -169,10 +153,6 @@ namespace mbiXaddin.Infrastructure.Network
                 var prev = _current;
                 _tickCounter++;
 
-                // إجبار HTTP في الحالات التالية:
-                // 1. طلب يدوي من المستخدم
-                // 2. كل 4 فحوصات دورية
-                // 3. الحالة السابقة غير متصلة أو غير معروفة
                 bool forceHttp = userInvoked
                     || _tickCounter % 4 == 0
                     || !prev.IsOnline
@@ -185,8 +165,9 @@ namespace mbiXaddin.Infrastructure.Network
                 _current = next;
                 SyncState(next);
 
-                if (prev.Level != next.Level) Changed?.Invoke(next);
-                if (!prev.IsOnline && next.IsOnline) Reconnected?.Invoke(next);
+                // الاستدعاء الآمن للأحداث (يحمي النظام من انهيار الـ Ribbon أو غيره)
+                if (prev.Level != next.Level) SafeInvoke(Changed, next, "Changed");
+                if (!prev.IsOnline && next.IsOnline) SafeInvoke(Reconnected, next, "Reconnected");
 
                 if (next.IsOnline && scope != null) scope.Update("Network", "Connection established.");
             }
@@ -199,12 +180,10 @@ namespace mbiXaddin.Infrastructure.Network
 
         private async Task<NetworkSnapshot> PerformProbeInternalAsync(bool checkHttp, IStatusScope scope)
         {
-            // 1. Adapter Check
             scope?.Update("Network", "Detecting active adapters...");
             if (!NetworkInterface.GetIsNetworkAvailable())
                 return new NetworkSnapshot(ConnectivityLevel.Offline, DateTime.UtcNow, "No active adapter.");
 
-            // 2. DNS Check
             scope?.Update("Network", "Resolving secure endpoints...");
             try
             {
@@ -219,7 +198,6 @@ namespace mbiXaddin.Infrastructure.Network
 
             if (!checkHttp) return new NetworkSnapshot(ConnectivityLevel.DnsOk, DateTime.UtcNow, "DNS OK.");
 
-            // 3. HTTP Check (Gateway Handshake)
             scope?.Update("Network", "Establishing gateway handshake...");
             try
             {
@@ -241,20 +219,36 @@ namespace mbiXaddin.Infrastructure.Network
         {
             if (_state == null) return;
 
-            // DnsOk = الشبكة موجودة لكن HTTP لم يُتحقق بعد → لا نُغير الحالة إذا كنا Online
-            // فقط HttpOk يُثبت الاتصال، وفقط Offline/AdapterOk يُثبت الانقطاع
             ConnectivityStatus status;
             if (snap.Level >= ConnectivityLevel.HttpOk)
                 status = ConnectivityStatus.Online;
             else if (snap.Level <= ConnectivityLevel.AdapterOk)
                 status = ConnectivityStatus.Offline;
             else
-                return; // DnsOk → لا تغيير في الحالة الحالية، انتظر HttpOk أو فشل كامل
+                return;
 
             _state.SetConnectivity(status, status == ConnectivityStatus.Online ? null : snap.Details);
             _state.SetExtra("Net.Level", snap.Level.ToString());
             _state.SetExtra("Net.LastCheck", snap.CheckedAtUtc.ToLocalTime().ToString("HH:mm:ss"));
         }
+
+        // دالة مساعدة لحماية المهام الخلفية من أخطاء الـ Event Subscribers
+        private void SafeInvoke(Action<NetworkSnapshot> action, NetworkSnapshot snap, string eventName)
+        {
+            if (action == null) return;
+            foreach (var handler in action.GetInvocationList())
+            {
+                try
+                {
+                    ((Action<NetworkSnapshot>)handler)(snap);
+                }
+                catch (Exception ex)
+                {
+                    _logger?.LogError($"Error in {eventName} event subscriber: {handler.Method.Name}", ex);
+                }
+            }
+        }
+
         public void Stop()
         {
             _isRunning = false;

@@ -1,13 +1,15 @@
-﻿using System;
-using System.Linq;
-using System.Threading.Tasks;
-using System.Globalization;
-using Newtonsoft.Json;
-using mbiXaddin.Core;
+﻿using mbiXaddin.Core;
 using mbiXaddin.Core.Licensing;
+using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.Security;
-using mbiXaddin.Infrastructure.Logging;
+using Newtonsoft.Json;
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Threading.Tasks;
+using mbiXaddin.Core.Bootstrap;
 
 namespace mbiXaddin.Infrastructure.Telemetry
 {
@@ -54,8 +56,10 @@ namespace mbiXaddin.Infrastructure.Telemetry
         // =========================================================================
         public void TrackIdentity()
         {
+            if (_state?.Snapshot?.IsOnline != true) return;
             Task.Run(async () =>
             {
+
                 try
                 {
                     _logger?.LogDebug("Harvesting identity for one-time reporting...", Src);
@@ -110,8 +114,10 @@ namespace mbiXaddin.Infrastructure.Telemetry
         // =========================================================================
         public void TrackEvent(string eventName, string category, string detail = null)
         {
+            if (_state?.Snapshot?.IsOnline != true) return;
             Task.Run(async () =>
             {
+
                 try
                 {
                     var user = _state?.Snapshot?.User;
@@ -145,8 +151,10 @@ namespace mbiXaddin.Infrastructure.Telemetry
         // =========================================================================
         public void TrackException(Exception ex, string context, string severity = "WARNING")
         {
+            if (_state?.Snapshot?.IsOnline != true) return;
             Task.Run(async () =>
             {
+
                 try
                 {
                     // تشذيب البيانات لضمان القبول بالسيرفر
@@ -182,10 +190,10 @@ namespace mbiXaddin.Infrastructure.Telemetry
             });
         }
 
+        private static readonly HashSet<string> _publicDomains = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    { "gmail", "yahoo", "hotmail", "outlook", "live", "icloud", "me", "msn" };
+
         private bool IsPublicEmail(string domain)
-        {
-            string[] publicDomains = { "gmail", "yahoo", "hotmail", "outlook", "live", "icloud", "me", "msn" };
-            return publicDomains.Any(pub => domain.StartsWith(pub, StringComparison.OrdinalIgnoreCase));
-        }
+            => _publicDomains.Contains(domain);
     }
 }

@@ -257,12 +257,23 @@ namespace mbiXaddin.Infrastructure.UI
         private void MarshalToUI(Action action)
         {
             if (_isDisposed) return;
-            if (SynchronizationContext.Current == _uiContext)
-                action();
-            else
-                _uiContext.Post(new SendOrPostCallback(_ => action()), null);
-        }
 
+            Action safeAction = () =>
+            {
+                try
+                {
+                    // التحقق من جاهزية إكسيل قبل أي لمس لـ COM
+                    if (_excelApp == null || !_excelApp.Ready) return;
+                    action();
+                }
+                catch { }
+            };
+
+            if (SynchronizationContext.Current == _uiContext)
+                safeAction();
+            else
+                _uiContext.Post(_ => safeAction(), null);
+        }
         internal void EndScope(string successMsg)
         {
             if (_isDisposed) return;
@@ -300,10 +311,12 @@ namespace mbiXaddin.Infrastructure.UI
                 // مؤقت الاختفاء التلقائي (3 ثوانٍ)
                 var token = _operationToken;
                 Task.Delay(3000).ContinueWith(t => {
+                    bool shouldClear;
                     lock (_lock)
                     {
-                        if (token == _operationToken && !_isDisposed) Clear();
+                        shouldClear = (token == _operationToken && !_isDisposed);
                     }
+                    if (shouldClear) Clear(); // ← استدعاء Clear() خارج القفل
                 });
             }
             else if (isLast)

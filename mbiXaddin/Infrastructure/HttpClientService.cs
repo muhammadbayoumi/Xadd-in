@@ -18,7 +18,6 @@ namespace mbiXaddin.Infrastructure.Network
         Task<ApiResponse> PostAsync(string url, string jsonPayload, IStatusScope scope = null);
         Task<string> DownloadStringAsync(string url, IStatusScope scope = null);
         Task<ApiBytesResponse> GetBytesAsync(string url);
-
     }
 
     public sealed class ApiResponse
@@ -70,11 +69,11 @@ namespace mbiXaddin.Infrastructure.Network
         {
             try
             {
-                // 1. بروتوكولات الأمان الحديثة
+                // 1. بروتوكولات الأمان الحديثة وتجهيز الاتصال (بدون إغلاق عشوائي)
                 ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12 | (SecurityProtocolType)12288;
                 ServicePointManager.Expect100Continue = true;
-                ServicePointManager.DefaultConnectionLimit = 20;
-                ServicePointManager.DnsRefreshTimeout = 60000;
+                ServicePointManager.DefaultConnectionLimit = 50; // رفع الحد للاستفادة من الـ Parallel Sync
+                ServicePointManager.DnsRefreshTimeout = 60000; // تحديث DNS كل دقيقة آمن تماماً
 
                 var handler = new HttpClientHandler
                 {
@@ -88,20 +87,17 @@ namespace mbiXaddin.Infrastructure.Network
 
                 _client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(60) };
 
-                // 2. منع الكاش (Cache-Control Headers) - المستوى الأول
+                // 2. منع الكاش الافتراضي 
                 _client.DefaultRequestHeaders.CacheControl = new CacheControlHeaderValue
                 {
                     NoCache = true,
                     NoStore = true,
                     MustRevalidate = true,
                     Private = true,
-                    ProxyRevalidate = true,
                     MaxAge = TimeSpan.Zero
                 };
 
-                // 2. إضافة Header مخصص (كثيراً ما تطلبه شبكات الشركات)
                 _client.DefaultRequestHeaders.Add("MBI-Request-Id", Guid.NewGuid().ToString("N"));
-                // 3. الهوية (User-Agent)
                 var productValue = new ProductInfoHeaderValue(Identity.TechnicalName, Identity.Version);
                 _client.DefaultRequestHeaders.UserAgent.Add(productValue);
                 _client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
@@ -128,7 +124,6 @@ namespace mbiXaddin.Infrastructure.Network
         {
             if (string.IsNullOrWhiteSpace(url)) return ApiBytesResponse.Fail("Empty URL");
 
-            // Cache Buster لضمان عدم استخدام نسخة قديمة مخزنة
             string separator = url.Contains("?") ? "&" : "?";
             url = $"{url}{separator}cb={DateTime.UtcNow.Ticks}&sid={Guid.NewGuid().ToString("N").Substring(0, 4)}";
 
@@ -141,7 +136,6 @@ namespace mbiXaddin.Infrastructure.Network
                     {
                         request.Headers.CacheControl = new CacheControlHeaderValue { NoCache = true, NoStore = true };
                         request.Headers.Add("Pragma", "no-cache");
-                        request.Headers.ConnectionClose = true;
                         request.Headers.IfModifiedSince = new DateTimeOffset(new DateTime(2000, 1, 1));
 
                         using (var response = await _client.SendAsync(request, HttpCompletionOption.ResponseContentRead).ConfigureAwait(false))
@@ -179,19 +173,14 @@ namespace mbiXaddin.Infrastructure.Network
         private async Task<ApiResponse> ExecuteAsync(HttpMethod method, string url, string payload, IStatusScope scope)
         {
             if (string.IsNullOrWhiteSpace(url)) return ApiResponse.Fail("Empty URL");
-            // 1. Cache Buster المتطور (إضافة عشوائية إضافية)
+
             if (method == HttpMethod.Get)
             {
                 string separator = url.Contains("?") ? "&" : "?";
-                //Ticks + GUID لضمان فرادة الرابط تماماً في كل أجزاء الشبكة
                 url = $"{url}{separator}cb={DateTime.UtcNow.Ticks}&sid={Guid.NewGuid().ToString("N").Substring(0, 4)}";
             }
 
-            // 2. ضبط مهلة الاتصال للسيرفر المحدد لضمان عدم بقاء القناة مفتوحة للأبد
-            var sp = ServicePointManager.FindServicePoint(new Uri(url));
-            sp.ConnectionLeaseTimeout = 0; // إغلاق الاتصال فور انتهاء الطلب لضمان طلب جديد في المرة القادمة
-
-
+            // [تم إزالة sp.ConnectionLeaseTimeout = 0] السماح بـ Keep-Alive لتسريع النقل
 
             const int maxRetries = 3;
             for (int i = 1; i <= maxRetries; i++)
@@ -200,15 +189,9 @@ namespace mbiXaddin.Infrastructure.Network
                 {
                     using (var request = new HttpRequestMessage(method, url))
                     {
-                        // 3. إضافة رؤوس المنع مباشرة في "الطلب" وليس فقط في "العميل" لضمان تخطي أي بروكسي
                         request.Headers.CacheControl = new CacheControlHeaderValue { NoCache = true, NoStore = true };
                         request.Headers.Add("Pragma", "no-cache");
-                        // إضافة Header يطلب من السيرفر إغلاق الاتصال بعد الرد
-                        request.Headers.ConnectionClose = true;
-
-                        // إضافة هذا السطر: يخبر السيرفر "أعطني الملف إذا تم تعديله منذ عام 2000" (يعني دائماً)
                         request.Headers.IfModifiedSince = new DateTimeOffset(new DateTime(2000, 1, 1));
-
 
                         if (!string.IsNullOrEmpty(payload))
                             request.Content = new StringContent(payload, Encoding.UTF8, "application/json");
@@ -231,15 +214,12 @@ namespace mbiXaddin.Infrastructure.Network
                 }
                 catch (Exception ex)
                 {
-                    // استخراج السبب الحقيقي للخطأ (SSL, DNS, Timeout...)
                     string innerMsg = ex.InnerException != null ? $" | Root Cause: {ex.InnerException.Message}" : "";
                     string fullError = $"{ex.Message}{innerMsg}";
 
                     if (i < maxRetries && IsExceptionRetryable(ex))
                     {
                         _logger?.LogWarning($"Retry {i}/{maxRetries} for {url}. Reason: {fullError}");
-
-                        // انتظار تصاعدي (Exponential Backoff)
                         int delay = (int)Math.Pow(2, i) * 1000 + _jitter.Next(0, 500);
                         scope?.Update($"Connection weak. Retrying in {delay / 1000}s...");
                         await Task.Delay(delay).ConfigureAwait(false);
@@ -269,7 +249,6 @@ namespace mbiXaddin.Infrastructure.Network
                     await ms.WriteAsync(buffer, 0, bytesRead).ConfigureAwait(false);
                     totalRead += bytesRead;
 
-                    // UI Throttle: 200ms لتجنب تعليق واجهة إكسيل
                     if (scope != null && (DateTime.Now - lastUpdate).TotalMilliseconds > 200)
                     {
                         if (totalSize.HasValue && totalSize.Value > 0)

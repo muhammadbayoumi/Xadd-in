@@ -72,12 +72,21 @@ namespace mbiXaddin.Infrastructure.Security
                 // Double-check pattern
                 if (!forceRefresh && _isInitialized) return _currentUser;
 
-                if (forceRefresh && _state.Snapshot.Connectivity == ConnectivityStatus.Offline)
+                if (_state.Snapshot.Connectivity == ConnectivityStatus.Offline)
                 {
-                    _logger?.LogWarning("Manual license refresh skipped: Network is offline.");
+                    _logger?.LogWarning($"{(forceRefresh ? "Manual" : "Auto")} license check skipped: Network is offline.");
+
+
+                    //اذا كانت الشبكة مغلقة فى بداية فتح الاداة سيظل الزر عالقا فى حالة مغلقة الى ان يتم فحص الشبكة لمرة واحدة 
+                    //اذا اردت تفعيل الزر فى حالة ان الشبكة مقطوعة مع الاقلاع فعل 2 سطر التاليين 
+
+                    //if (!_isInitialized)
+                    //   _state.SetLicense(_currentUser, LicenseSyncState.Fail("Offline", 0));
+
+
+
                     return _currentUser;
                 }
-
                 using (var scope = BeginScopeSafe("Subscription"))
                 {
                     try
@@ -150,34 +159,53 @@ namespace mbiXaddin.Infrastructure.Security
         {
             if (dto == null || string.IsNullOrEmpty(dto.Signature)) return false;
 
-            // بناء السلسلة الخام بنفس ترتيب السيرفر بالضبط
-            string rawPayload = hwid + dto.Status + dto.Plan + ApiToken;
+            // الحماية من الـ null فقط، دون تغيير حالة الأحرف لكي يتطابق الـ Hash مع السيرفر
+            string safeStatus = dto.Status ?? "";
+            string safePlan = dto.Plan ?? "";
+
+            // بناء السلسلة بنفس حالة الأحرف الأصلية تماماً
+            string rawPayload = hwid + safeStatus + safePlan + ApiToken;
             string expectedSignature = _device.ComputeHash(rawPayload);
 
             return string.Equals(dto.Signature, expectedSignature, StringComparison.OrdinalIgnoreCase);
         }
-
         private void ApplyNewProfile(UserProfile profile, int code)
         {
             _currentUser = profile;
             _security.SetUserContext(profile); // تحديث نواة الأمان فوراً
-            _state.SetLicense(profile, LicenseCheckState.Ok(code)); // تحديث حالة الإضافة (UI)
+            _state.SetLicense(profile, LicenseSyncState.Ok(code)); // تحديث حالة الإضافة (UI)
             _logger?.LogInfo($"License Synchronized: {profile.Tier} (Status: {profile.Status})", SourceName);
         }
 
         private void HandleApiFailure(string error, int code = 0)
         {
-            _state.SetLicense(_currentUser, LicenseCheckState.Fail(error, code));
+            _state.SetLicense(_currentUser, LicenseSyncState.Fail(error, code));
             _logger?.LogWarning($"License verification failed: {error}", SourceName);
 
-            // إضافة: إظهار رسالة للمستخدم إذا كان الفحص ناتج عن ضغطة زر (UserAction)
+            // إظهار رسالة للمستخدم إذا كان الفحص ناتج عن ضغطة زر (UserAction)
             if (_state.Snapshot.Origin == AddinOrigin.UserAction)
             {
-                DialogHelper.ShowMessage(
-                    $"Unable to verify license: {error}\nPlease check your internet connection.",
-                    "License Security",
-                    MessageBoxIcon.Error);
+                // 🔥 الحل: استدعاء الـ UI بأمان عبر الـ SyncContext لتفادي Cross-thread Exception
+                ShowSafeMessage($"Unable to verify license: {error}\nPlease check your internet connection.", "License Security", MessageBoxIcon.Error);
             }
+        }
+
+        // دالة مساعدة لتوجيه رسائل الـ UI إلى الخيط الرئيسي (Main Thread) لإكسل
+        // دالة مساعدة لتوجيه رسائل الـ UI بأمان تام دون لمس كائنات إكسل (COM Objects)
+        private void ShowSafeMessage(string message, string title, MessageBoxIcon icon)
+        {
+            Task.Run(() =>
+            {
+                // نستخدم DefaultDesktopOnly لضمان ظهور الرسالة فوق كل النوافذ
+                // ولتجنب خطأ 0x800AC472 الذي يحدث عند محاولة جلب مقبض إكسل وهو مشغول
+                MessageBox.Show(
+                    message,
+                    title,
+                    MessageBoxButtons.OK,
+                    icon,
+                    MessageBoxDefaultButton.Button1,
+                    MessageBoxOptions.DefaultDesktopOnly);
+            });
         }
         private UserProfile MapDto(LicenseResponseDto dto, string hwid)
         {

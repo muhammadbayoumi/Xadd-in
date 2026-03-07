@@ -13,58 +13,58 @@ namespace mbiXaddin.Infrastructure.UI
 
     public static class DialogHelper
     {
-        // ميثود لإظهار رسائل المعلومات (Information)
+        // ----------------------------------------------------------------
+        // دوال الاستدعاء السريع (مكتوبة بشكل مختصر وأنيق)
+        // ----------------------------------------------------------------
         public static void ShowInfo(string message, string title = "Information")
-        {
-            ShowMessage(message, title, MessageBoxIcon.Information);
-        }
+            => ShowMessage(message, title, MessageBoxIcon.Information);
 
-        // ميثود لإظهار رسائل الأخطاء (Error)
         public static void ShowError(string message, string title = "Error")
-        {
-            ShowMessage(message, title, MessageBoxIcon.Error);
-        }
+            => ShowMessage(message, title, MessageBoxIcon.Error);
 
-        // ميثود لإظهار رسائل التحذير (Warning)
         public static void ShowWarning(string message, string title = "Warning")
-        {
-            ShowMessage(message, title, MessageBoxIcon.Warning);
-        }
+            => ShowMessage(message, title, MessageBoxIcon.Warning);
 
-        // ميثود مركزية تستخدمها الدوال السابقة
+        public static DialogResult ShowConfirm(string message, string title, MessageBoxButtons buttons = MessageBoxButtons.YesNo)
+            => Confirm(message, title, buttons, MessageBoxIcon.Warning);
+
+        // ----------------------------------------------------------------
+        // الدوال المركزية
+        // ----------------------------------------------------------------
         public static void ShowMessage(string message, string title, MessageBoxIcon icon)
         {
-            try
-            {
-                int hwnd = Globals.ThisAddIn.Application.Hwnd;
-                var owner = new ExcelWindow(hwnd);
+            var owner = GetExcelOwner();
+            if (owner != null)
                 MessageBox.Show(owner, message, title, MessageBoxButtons.OK, icon);
-            }
-            catch
-            {
+            else
                 MessageBox.Show(message, title, MessageBoxButtons.OK, icon);
-            }
         }
 
-        // ميثود التأكيد (Confirm) التي تطلبها ملفات التحديثات
         public static DialogResult Confirm(string message, string title, MessageBoxButtons buttons = MessageBoxButtons.YesNo, MessageBoxIcon icon = MessageBoxIcon.Question)
         {
+            var owner = GetExcelOwner();
+            if (owner != null)
+                return MessageBox.Show(owner, message, title, buttons, icon);
+            else
+                return MessageBox.Show(message, title, buttons, icon);
+        }
+
+        // ----------------------------------------------------------------
+        // دالة مساعدة خلفية لتقليل تكرار كود الـ try-catch
+        // ----------------------------------------------------------------
+        private static IWin32Window GetExcelOwner()
+        {
             try
             {
+                // محاولة جلب نافذة إكسل بأمان
                 int hwnd = Globals.ThisAddIn.Application.Hwnd;
-                var owner = new ExcelWindow(hwnd);
-                return MessageBox.Show(owner, message, title, buttons, icon);
+                return new ExcelWindow(hwnd);
             }
             catch
             {
-                return MessageBox.Show(message, title, buttons, icon);
+                // إذا فشل (مثلاً إكسل يغلق أو يعمل في وضع الأتمتة المخفي)، نرجع null
+                return null;
             }
-        }
-
-        // للحفاظ على التوافق إذا تم استدعاء ShowConfirm في مكان آخر
-        public static DialogResult ShowConfirm(string message, string title, MessageBoxButtons buttons = MessageBoxButtons.YesNo)
-        {
-            return Confirm(message, title, buttons, MessageBoxIcon.Warning);
         }
     }
 }
