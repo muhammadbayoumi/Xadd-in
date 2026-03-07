@@ -77,11 +77,6 @@ namespace mbiXaddin.Infrastructure.Security
                     _logger?.LogWarning($"{(forceRefresh ? "Manual" : "Auto")} license check skipped: Network is offline.");
 
 
-                    //اذا كانت الشبكة مغلقة فى بداية فتح الاداة سيظل الزر عالقا فى حالة مغلقة الى ان يتم فحص الشبكة لمرة واحدة 
-                    //اذا اردت تفعيل الزر فى حالة ان الشبكة مقطوعة مع الاقلاع فعل 2 سطر التاليين 
-
-                    //if (!_isInitialized)
-                    //   _state.SetLicense(_currentUser, LicenseSyncState.Fail("Offline", 0));
 
 
 
