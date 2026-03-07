@@ -173,13 +173,13 @@ namespace mbiXaddin.Infrastructure.Security
         {
             _currentUser = profile;
             _security.SetUserContext(profile); // تحديث نواة الأمان فوراً
-            _state.SetLicense(profile, LicenseSyncState.Ok(code)); // تحديث حالة الإضافة (UI)
+            _state.SetLicense(LicenseSyncStatus.Succeeded, profile);
             _logger?.LogInfo($"License Synchronized: {profile.Tier} (Status: {profile.Status})", SourceName);
         }
 
         private void HandleApiFailure(string error, int code = 0)
         {
-            _state.SetLicense(_currentUser, LicenseSyncState.Fail(error, code));
+            _state.SetLicense(LicenseSyncStatus.Failed, _currentUser, error);
             _logger?.LogWarning($"License verification failed: {error}", SourceName);
 
             // إظهار رسالة للمستخدم إذا كان الفحص ناتج عن ضغطة زر (UserAction)

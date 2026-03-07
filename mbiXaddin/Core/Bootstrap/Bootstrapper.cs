@@ -268,33 +268,49 @@ namespace mbiXaddin.Core.Bootstrap
 
         private static void OnNetworkReconnected(NetworkSnapshot snap)
         {
-            if (_state == null || _license == null) return;
+            // 1. التحقق من الخدمات
+            if (_state == null || _license == null || _updateService == null || _icons == null) return;
 
-            // منع تشغيل license sync أكثر من مرة عند Reconnect
+            // 2. [صمام الأمان الأول]: إذا كان الـ Pipeline الأساسي يعمل حالياً، "لا تفعل شيئاً" 
+            // لأن الـ Pipeline سيتكفل بالفحص تلقائياً بمجرد وصوله للمرحلة المناسبة.
+            if (_isPipelineRunning == 1) return;
+
+            // 3. [صمام الأمان الثاني]: لا تبدأ الفحص التلقائي إلا إذا كان النظام "جاهزاً" تماماً (Ready)
+            // هذا يضمن أن الإقلاع انتهى ولن نزاحم إكسيل في موارده.
+            if (_state.Snapshot.SystemBootState != BootStatus.Ready) return;
+
+            // 4. حارس منع التكرار
             if (Interlocked.Exchange(ref _isReconnecting, 1) == 1) return;
 
-            if (_state.Snapshot.Origin == AddinOrigin.Background && !_state.Snapshot.IsBusy)
+            // 5. التنفيذ في الخلفية تماماً
+            _logger?.LogInfo("Network recovered. Executing safe background sync...", SourceName);
+
+            Task.Run(async () =>
             {
-                _logger?.LogInfo("Network reconnected. Syncing license in background...", SourceName);
-                Task.Run(async () => {
-                    try
-                    {
-                        await _license.CheckLicenseAsync(forceRefresh: true).ConfigureAwait(false);
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger?.LogError("Background license sync failed after reconnect.", ex, SourceName);
-                    }
-                    {
-                        // إعادة الـ flag بعد انتهاء العملية للسماح بـ reconnect مستقبلي
-                        Interlocked.Exchange(ref _isReconnecting, 0);
-                    }
-                });
-            }
-            else
-            {
-                Interlocked.Exchange(ref _isReconnecting, 0);
-            }
+                try
+                {
+                    // [صمام الأمان الثالث]: إضافة تأخير بسيط (2 ثانية) لضمان استقرار الشبكة (Debouncing)
+                    // لكي لا نبدأ التحميل والشبكة لا تزال في حالة "تذبذب"
+                    await Task.Delay(2000).ConfigureAwait(false);
+
+                    // تشغيل المهام معاً في خيط خلفي (لا يؤثر على حركة الماوس أو الكتابة في إكسيل)
+                    var licenseTask = _license.CheckLicenseAsync(forceRefresh: true);
+                    var updateTask = _updateService.CheckForUpdatesAsync();
+                    var iconTask = _icons.SyncIconsInBackgroundAsync();
+
+                    await Task.WhenAll(licenseTask, updateTask, iconTask).ConfigureAwait(false);
+
+                    _logger?.LogInfo("Safe background sync completed.", SourceName);
+                }
+                catch (Exception ex)
+                {
+                    _logger?.LogError("Safe background sync failed.", ex, SourceName);
+                }
+                finally
+                {
+                    Interlocked.Exchange(ref _isReconnecting, 0);
+                }
+            });
         }
         private static void SetupContext()
         {

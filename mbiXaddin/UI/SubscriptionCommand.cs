@@ -69,7 +69,7 @@ namespace mbiXaddin.UI.Commands
 
         public async Task ExecuteAsync()
         {
-            _state.SetDataSync(LicenseSyncStatus.Running);
+            _state.SetLicense(LicenseSyncStatus.Running);
             using (_state.BeginUserAction())
             {
                 if (!await _gate.WaitAsync(0)) return;
@@ -80,6 +80,7 @@ namespace mbiXaddin.UI.Commands
                     {
                         _logger?.LogInfo("Manual subscription sync initiated.");
                         //_state.SetDataSync(LicenseSyncStatus.Running);
+                        _state.SetLicense(LicenseSyncStatus.Running);
 
                         // 1. فحص الشبكة
                         //scope.Update("Connectivity", "Checking server availability...");
@@ -87,7 +88,7 @@ namespace mbiXaddin.UI.Commands
 
                         if (!_state.Snapshot.IsOnline)
                         {
-                            _state.SetDataSync(LicenseSyncStatus.Failed);
+                            _state.SetLicense(LicenseSyncStatus.Failed);
                             ShowManagedDialog("Connection Failed",
                                 "Unable to reach the secure server. Please check your internet connection and try again.",
                                 MessageBoxIcon.Error);
@@ -100,8 +101,7 @@ namespace mbiXaddin.UI.Commands
                         //scope.Update("Authentication", "Verifying subscription status...");
                         await _license.CheckLicenseAsync(forceRefresh: true).ConfigureAwait(false);
 
-                        _state.SetDataSync(LicenseSyncStatus.Succeeded);
-
+                        _state.SetLicense(LicenseSyncStatus.Succeeded);
                         var snap = _state.Snapshot;
                         var user = snap.User;
 
@@ -142,16 +142,16 @@ namespace mbiXaddin.UI.Commands
                     catch (Exception ex)
                     {
                         _logger?.LogError("Sync pipeline crashed", ex);
-                        _state.SetDataSync(LicenseSyncStatus.Failed);
+                        _state.SetLicense(LicenseSyncStatus.Failed);
                         // في حالة الخطأ الجسيم، سيقوم الـ Dispose في الـ using بمسح شريط الحالة
                     }
                     finally
                     {
                         // أضف هذا السطر لضمان فتح الزر مرة أخرى إذا فشلت العملية أو لم تكتمل
                         // إذا كانت الحالة لا تزال Running عند الوصول إلى هنا، فهذا يعني وجود مشكلة، فنعديدها لـ Idle
-                        if (_state.Snapshot.DataSync.Status == LicenseSyncStatus.Running)
+                        if (_state.Snapshot.LicenseCheck.Status == LicenseSyncStatus.Running)
                         {
-                            _state.SetDataSync(LicenseSyncStatus.Idle);
+                            _state.SetLicense(LicenseSyncStatus.Idle);
                         }
 
                         _gate.Release();
@@ -173,7 +173,9 @@ namespace mbiXaddin.UI.Commands
                 var user = snap.User;
 
                 // --- منطق تسمية الزر المطور (Hierarchy of States) --- 👤
-                if (snap.IsBusy)
+                bool isInitialCheckPending = snap.IsOnline && snap.LicenseCheck.UtcTime == DateTime.MinValue;
+                if (snap.IsBusy || snap.LicenseCheck.Status == LicenseSyncStatus.Running || isInitialCheckPending)
+
                 {
                     _btn.Label = "🔄 License";
                     _btn.ScreenTip = "Updating Status";
