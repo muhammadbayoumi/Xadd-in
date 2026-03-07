@@ -36,6 +36,20 @@ namespace mbiXaddin
             {
                 // التقاط سياق واجهة المستخدم
                 _uiContext = SynchronizationContext.Current;
+
+                // =======================================================
+                // التعديل الجديد: التأكد من تشغيل النظام إذا تم تحميل الشريط أولاً
+                // =======================================================
+                if (!AddinServices.IsInitialized)
+                {
+                    // استخدم Debug.WriteLine هنا لأن الـ Logger قد لا يكون جاهزاً بعد
+                    System.Diagnostics.Debug.WriteLine("[WARN] Ribbon loaded BEFORE Bootstrapper. Forcing early initialization.");
+                    Bootstrapper.Initialize(Globals.ThisAddIn.Application);
+                }
+                else
+                {
+                    System.Diagnostics.Debug.WriteLine("[INFO] Ribbon loaded normally AFTER Bootstrapper.");
+                }
                 // استخراج الخدمات
                 _state = AddinServices.Get<IAddinState>();
                 _logger = AddinServices.Get<ILoggerService>();
@@ -96,7 +110,11 @@ namespace mbiXaddin
         private void ApplyStateToControls(AddinSnapshot snap)
         {
             if (snap == null) return;
+            // سجل تفاصيل الحالة القادمة بسرعة
+            _logger?.LogTrace($"Applying State -> IsBusy:{snap.IsBusy}, UpdateBusy:{snap.IsUpdateBusy}, IconState:{snap.IconState}", SourceName);
+
             // 1. إدارة حالة الأزرار (Enabled/Disabled)
+
 
             // 1. زر التحديث: يتعطل فقط إذا كان التحديث مشغولاً أو الشبكة قيد الفحص
             this.btnCheckUpdates.Enabled = !snap.IsUpdateBusy && !snap.IsBusy;
@@ -148,25 +166,20 @@ namespace mbiXaddin
             }
         }
 
-        private void btnSubscription_Click(object sender, RibbonControlEventArgs e)
+        private async void btnSubscription_Click(object sender, RibbonControlEventArgs e)
         {
             if (_subCommand == null) return;
             _telemetry?.TrackEvent("Subscription_Click", "Ribbon", "User viewed subscription status");
 
-            // تشغيل في خيط خلفي للحفاظ على سلاسة الواجهة
-            Task.Run(async () =>
+            try
             {
-                try
-                {
-                    await _subCommand.ExecuteAsync().ConfigureAwait(false);
-                }
-                catch (Exception ex)
-                {
-                    _logger?.LogError("Subscription execution error", ex, SourceName);
-                }
-            });
+                await _subCommand.ExecuteAsync();
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogError("Subscription execution error", ex, SourceName);
+            }
         }
-
         public void Shutdown()
         {
             try

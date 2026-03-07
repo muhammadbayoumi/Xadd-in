@@ -25,7 +25,8 @@ namespace mbiXaddin.Infrastructure.Caching
         private const string CacheExtension = "json";
         private readonly IStorageService _storage;
         private readonly ILoggerService _logger;
-        private readonly MemoryCache _memCache;
+        // أزلنا كلمة readonly لكي نتمكن من إعادة إنشائه عند تفريغ الكاش بالكامل
+        private MemoryCache _memCache;
 
         // بوابات منفصلة لتقليل عنق الزجاجة: بوابة للكتابة العامة وبوابة للقراءة
         private readonly SemaphoreSlim _ioGate = new SemaphoreSlim(1, 1);
@@ -51,7 +52,7 @@ namespace mbiXaddin.Infrastructure.Caching
             string keyHash = ComputeHash(key);
             try
             {
-                // L1: RAM update
+                // L1: RAM update (خارج القفل لسرعة التنفيذ)
                 _memCache.Set(key, data, new CacheItemPolicy { AbsoluteExpiration = DateTimeOffset.UtcNow.Add(duration) });
 
                 // L2: Disk update
@@ -76,12 +77,16 @@ namespace mbiXaddin.Infrastructure.Caching
         {
             if (string.IsNullOrWhiteSpace(key)) return default(T);
 
-            // Attempt L1 (Fastest)
+            // Attempt L1 (Fastest) - لا يحتاج لقفل
             if (_memCache.Get(key) is T memItem) return memItem;
 
             // Attempt L2 (Disk)
             string keyHash = ComputeHash(key);
             string filePath = _storage.GetCacheFilePath(keyHash, CacheExtension);
+
+            CacheEnvelope<T> envelope = null;
+            bool shouldHydrate = false;
+            TimeSpan remaining = TimeSpan.Zero;
 
             await _ioGate.WaitAsync().ConfigureAwait(false);
             try
@@ -91,14 +96,13 @@ namespace mbiXaddin.Infrastructure.Caching
                 string json = await _storage.ReadTextAsync(filePath).ConfigureAwait(false);
                 if (string.IsNullOrWhiteSpace(json)) return default(T);
 
-                CacheEnvelope<T> envelope;
                 try
                 {
                     envelope = JsonConvert.DeserializeObject<CacheEnvelope<T>>(json, JsonSettings);
                 }
                 catch (JsonException)
                 {
-                    // حل مشكلة الملفات التالفة: حذف الملف إذا فشل التحويل
+                    // حل مشكلة الملفات التالفة
                     _storage.DeleteFile(filePath);
                     return default(T);
                 }
@@ -109,28 +113,40 @@ namespace mbiXaddin.Infrastructure.Caching
                     return default(T);
                 }
 
-                // Hydrate L1 (RAM) لسرعة الوصول في المرة القادمة
-                var remaining = envelope.ExpireAtUtc - DateTime.UtcNow;
+                // تجهيز المتغيرات للـ Hydration خارج القفل
+                remaining = envelope.ExpireAtUtc - DateTime.UtcNow;
                 if (remaining > TimeSpan.Zero)
                 {
-                    _memCache.Set(key, envelope.Data, new CacheItemPolicy { AbsoluteExpiration = DateTimeOffset.UtcNow.Add(remaining) });
+                    shouldHydrate = true;
                 }
-
-                return envelope.Data;
             }
             catch (Exception ex)
             {
                 _logger?.LogWarning("Cache read error for: " + keyHash + ". Error: " + ex.Message);
                 return default(T);
             }
-            finally { _ioGate.Release(); }
+            finally
+            {
+                _ioGate.Release();
+            }
+
+            // Hydrate L1 (RAM) لسرعة الوصول في المرة القادمة - يتم التنفيذ بعد تحرير القفل لضمان أداء عالي
+            if (shouldHydrate && envelope != null)
+            {
+                _memCache.Set(key, envelope.Data, new CacheItemPolicy { AbsoluteExpiration = DateTimeOffset.UtcNow.Add(remaining) });
+                return envelope.Data;
+            }
+
+            return default(T);
         }
 
         public async Task InvalidateAsync(string key)
         {
             if (string.IsNullOrWhiteSpace(key)) return;
 
+            // إزالة من الرامات خارج القفل
             _memCache.Remove(key);
+
             string keyHash = ComputeHash(key);
 
             await _ioGate.WaitAsync().ConfigureAwait(false);
@@ -145,8 +161,9 @@ namespace mbiXaddin.Infrastructure.Caching
         {
             try
             {
-                // مسح الذاكرة
-                _memCache.Trim(100);
+                // مسح الذاكرة بالكامل وتجديدها فوراً
+                var oldCache = Interlocked.Exchange(ref _memCache, new MemoryCache(Identity.TechnicalName + "_Cache_" + Guid.NewGuid().ToString("N")));
+                oldCache.Dispose();
 
                 await _ioGate.WaitAsync().ConfigureAwait(false);
                 try
@@ -169,22 +186,17 @@ namespace mbiXaddin.Infrastructure.Caching
         {
             if (input == null) input = "none";
 
-            // تحسين الأداء: استخدام SHA256 بشكل يقلل من حجز الذاكرة
+            // تحسين الأداء: استخدام BitConverter أسرع وأقل استهلاكاً للذاكرة من الـ StringBuilder
             using (var sha = SHA256.Create())
             {
                 byte[] bytes = sha.ComputeHash(Encoding.UTF8.GetBytes(input));
-                StringBuilder sb = new StringBuilder(bytes.Length * 2);
-                for (int i = 0; i < bytes.Length; i++)
-                {
-                    sb.Append(bytes[i].ToString("x2"));
-                }
-                return sb.ToString();
+                return BitConverter.ToString(bytes).Replace("-", "").ToLowerInvariant();
             }
         }
 
         public void Dispose()
         {
-            _memCache.Dispose();
+            _memCache?.Dispose();
             _ioGate.Dispose();
         }
 

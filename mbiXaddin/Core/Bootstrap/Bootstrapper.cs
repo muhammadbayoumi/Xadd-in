@@ -99,6 +99,7 @@ namespace mbiXaddin.Core.Bootstrap
 
             if (_state == null || ct.IsCancellationRequested)
             {
+                _logger?.LogWarning("Pipeline initialization cancelled before starting.", SourceName);
                 _isPipelineRunning = 0;
                 return;
             }
@@ -280,8 +281,10 @@ namespace mbiXaddin.Core.Bootstrap
                     {
                         await _license.CheckLicenseAsync(forceRefresh: true).ConfigureAwait(false);
                     }
-                    catch { /* صامت */ }
-                    finally
+                    catch (Exception ex)
+                    {
+                        _logger?.LogError("Background license sync failed after reconnect.", ex, SourceName);
+                    }
                     {
                         // إعادة الـ flag بعد انتهاء العملية للسماح بـ reconnect مستقبلي
                         Interlocked.Exchange(ref _isReconnecting, 0);

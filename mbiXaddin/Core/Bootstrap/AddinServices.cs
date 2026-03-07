@@ -15,6 +15,7 @@ using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
+using System.Diagnostics;
 using static System.Windows.Forms.AxHost;
 using Excel = Microsoft.Office.Interop.Excel;
 
@@ -184,7 +185,6 @@ namespace mbiXaddin.Core.Bootstrap
         }
         public static T Get<T>()
         {
-            // تحسين: التحقق خارج الـ lock أولاً للسرعة
             if (_isInitialized && _provider != null)
                 return _provider.GetRequiredService<T>();
 
@@ -192,14 +192,14 @@ namespace mbiXaddin.Core.Bootstrap
             {
                 if (!_isInitialized)
                 {
-                    Initialize(Globals.ThisAddIn.Application);
+                    throw new InvalidOperationException("AddinServices has not been initialized. Call Initialize() first.");
                 }
                 return _provider.GetRequiredService<T>();
             }
         }
         /// <summary>
-        /// إغلاق كافة الخدمات وتحرير الموارد وجمع القمامة لضمان خروج نظيف من إكسل.
-        /// </summary>
+                 /// إغلاق كافة الخدمات وتحرير الموارد وجمع القمامة لضمان خروج نظيف من إكسل.
+                 /// </summary>
         public static void Shutdown()
         {
             lock (_lock)
@@ -217,9 +217,6 @@ namespace mbiXaddin.Core.Bootstrap
                 _provider = null;
                 _isInitialized = false;
 
-                GC.Collect();
-                GC.WaitForPendingFinalizers();
-                GC.Collect();
 
                 watch.Stop();
                 // لا نستطيع الـ log بعد Dispose، لذا نستخدم Debug.WriteLine

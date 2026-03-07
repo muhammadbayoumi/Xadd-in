@@ -1,4 +1,5 @@
-﻿using System;
+﻿//code2
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
@@ -144,16 +145,21 @@ namespace mbiXaddin.Infrastructure.Storage
         {
             if (string.IsNullOrWhiteSpace(path)) return false;
 
+            string fullPath = Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+
+            // التحقق الأول السريع (خارج القفل) - يمنع عنق الزجاجة تماماً لـ 99.9% من الطلبات
+            // قراءة الـ HashSet آمنة نسبياً إذا لم يتم التعديل عليها في نفس اللحظة
+            if (VerifiedDirectories.Contains(fullPath)) return true;
+
             lock (DirLock)
             {
-                string fullPath = Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                // التحقق الثاني (Double-Checked Locking) في حال قام خيط آخر بإضافته أثناء الانتظار
                 if (VerifiedDirectories.Contains(fullPath)) return true;
 
                 try
                 {
                     if (!Directory.Exists(fullPath)) Directory.CreateDirectory(fullPath);
 
-                    // حل المشكلة (3): تقييد حجم الكاش لمنع Memory Leak (رغم أن مسارات التطبيق ثابتة)
                     if (VerifiedDirectories.Count < 100)
                         VerifiedDirectories.Add(fullPath);
 
@@ -171,7 +177,6 @@ namespace mbiXaddin.Infrastructure.Storage
         {
             if (!Directory.Exists(folder)) throw new DirectoryNotFoundException(folder);
 
-            // حل المشكلة (4): التحقق بإنشاء ملف مؤقت يتم حذفه عند الإغلاق (أكثر دقة وأماناً)
             string probe = Path.Combine(folder, ".probe_" + Guid.NewGuid().ToString("N"));
             try
             {
@@ -195,7 +200,6 @@ namespace mbiXaddin.Infrastructure.Storage
             }
             catch (Exception ex)
             {
-                // حل المشكلة (7): تسجيل فشل الحذف للملاحظة (Observability) بدلاً من الصمت التام
                 _logger?.LogWarning("Silent failure: " + reason + " for " + path + ". Error: " + ex.Message);
             }
         }
@@ -204,26 +208,45 @@ namespace mbiXaddin.Infrastructure.Storage
         {
             if (string.IsNullOrWhiteSpace(name)) return "raw";
             char[] chars = name.ToCharArray();
+            bool changed = false;
+
             for (int i = 0; i < chars.Length; i++)
             {
-                if (InvalidChars.Contains(chars[i])) chars[i] = '_';
+                if (InvalidChars.Contains(chars[i]))
+                {
+                    chars[i] = '_';
+                    changed = true;
+                }
             }
-            return new string(chars);
+
+            // تحسين أداء دقيق: لا تنشئ نصاً جديداً في الذاكرة إذا لم يتم تغيير أي حرف
+            return changed ? new string(chars) : name;
         }
 
         private async Task<T> RetryPolicyAsync<T>(Func<Task<T>> op, string ctx)
         {
-            for (int i = 1; i <= 3; i++)
+            int maxRetries = 3;
+            for (int i = 1; i <= maxRetries; i++)
             {
-                try { return await op().ConfigureAwait(false); }
-                catch (Exception ex) when (i < 3 && (ex is IOException || ex is UnauthorizedAccessException))
+                try
                 {
-                    // تحسين: إضافة Log بسيط عند حدوث Retry
-                    _logger?.LogWarning("Retry " + i + " for " + ctx + " due to: " + ex.Message);
-                    await Task.Delay(150 * i).ConfigureAwait(false); // زيادة وقت الانتظار قليلاً
+                    return await op().ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                {
+                    if (i == maxRetries)
+                    {
+                        // في المحاولة الأخيرة، نرمي خطأ مخصص ونغلف الخطأ الأصلي داخله
+                        throw new IOException($"Storage operation failed after {maxRetries} retries: {ctx}", ex);
+                    }
+
+                    _logger?.LogWarning($"Retry {i} for {ctx} due to: {ex.Message}");
+                    await Task.Delay(150 * i).ConfigureAwait(false);
                 }
             }
-            throw new IOException("Storage operation failed after retries: " + ctx);
+
+            // هذا السطر لن يتم الوصول إليه أبداً، لكنه مطلوب لكي يترجم الكومبايلر الدالة بشكل صحيح
+            return default(T);
         }
     }
 }

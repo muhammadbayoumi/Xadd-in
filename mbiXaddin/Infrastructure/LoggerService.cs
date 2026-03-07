@@ -198,6 +198,10 @@ namespace mbiXaddin.Infrastructure.Logging
 
                     WriteToFile(sb.ToString());
                     sb.Clear();
+                    if (sb.Capacity > 1024 * 1024)
+                    {
+                        sb.Capacity = 1024 * 1024;
+                    }
                 }
             }
             catch (OperationCanceledException)
@@ -253,7 +257,11 @@ namespace mbiXaddin.Infrastructure.Logging
                     }
                 }
                 catch (IOException) { Thread.Sleep(50 * (i + 1)); }
-                catch { break; }
+                catch (Exception fileEx)
+                {
+                    System.Diagnostics.Debug.WriteLine($"Logger I/O Error: {fileEx.Message}");
+                    break;
+                }
             }
         }
 
@@ -305,8 +313,8 @@ namespace mbiXaddin.Infrastructure.Logging
 
                 // 2. انتظر الخيطين حتى يُنهيا ما في الطابور بشكل طبيعي
                 //    قبل إلغاء الـ Token
-                _workerTask.Wait(1500);
-                _notifyWorkerTask.Wait(500);
+                _workerTask.Wait(TimeSpan.FromMilliseconds(1500));
+                _notifyWorkerTask.Wait(TimeSpan.FromMilliseconds(500));
             }
             catch { }
             finally

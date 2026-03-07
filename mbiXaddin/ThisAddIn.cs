@@ -17,7 +17,7 @@ namespace mbiXaddin
         /// </summary>
         private void ThisAddIn_Startup(object sender, EventArgs e)
         {
-
+            System.Diagnostics.Debug.WriteLine("[TRACE] ThisAddIn_Startup fired by Excel.");
 
             try
             {
