@@ -1,0 +1,451 @@
+﻿/* ========================================================================================================
+ * FILE: TableMetadataContext.cs
+ * NAMESPACE: mbiXaddin.Core.Models
+ * --------------------------------------------------------------------------------------------------------
+ * The complete, resolved metadata for ONE table.
+ * Aggregates all TIER-1 entities into a single ready-to-use context object.
+ *
+ * This is what MetadataRegistry hands to every downstream service:
+ *   DataIngestionService  → uses Sources + Columns + Maps
+ *   SqlBuilderService     → uses Definition + Columns
+ *   DynamicQueryService   → uses Definition + Columns
+ *   DataMenuBuilder       → uses Definition + Columns
+ *   CostEngine            → uses Columns (by SemanticRole)
+ *
+ * SECTIONS:
+ *   1. Core Data        → Definition, Columns, Sources, Maps, Presets
+ *   2. Fast Lookups     → dictionaries built once at construction
+ *   3. Computed Props   → derived facts about the table
+ *   4. Column Accessors → typed shortcuts for engine use
+ *   5. Validation       → completeness check
+ * ======================================================================================================== */
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using mbiXaddin.Core.Constants;
+using mbiXaddin.Core.Entities;
+using mbiXaddin.Core.Validation;
+
+namespace mbiXaddin.Core.Models
+{
+    /// <summary>
+    /// The complete, resolved metadata for one table.
+    /// Built once by MetadataRegistry and reused by all downstream services.
+    /// Immutable after construction — thread-safe for concurrent reads.
+    /// </summary>
+    public class TableMetadataContext
+    {
+        // ============================================================
+        // SECTION 1: CORE DATA
+        // ============================================================
+
+        /// <summary>
+        /// The table's identity and display settings.
+        /// Source: SYS_DEFINITIONS
+        /// </summary>
+        public TableDefinitionEntity Definition { get; }
+
+        /// <summary>
+        /// All column definitions for this table, ordered by ORDINAL_POS.
+        /// Source: SYS_SCHEMA_RULES
+        /// </summary>
+        public IReadOnlyList<SchemaRuleEntity> Columns { get; }
+
+        /// <summary>
+        /// All active data sources for this table.
+        /// Source: SYS_DATA_SOURCES (IS_ACTIVE = true only)
+        /// </summary>
+        public IReadOnlyList<DataSourceEntity> Sources { get; }
+
+        /// <summary>
+        /// All column mappings for this table, grouped by PROFILE_KEY.
+        /// Source: SYS_DATA_MAP
+        /// Key: PROFILE_KEY  Value: ordered list of mappings for that profile
+        /// </summary>
+        public IReadOnlyDictionary<string, IReadOnlyList<DataMapEntity>> Maps { get; }
+
+        /// <summary>
+        /// Resolved preset groups referenced by any JSON bag in this context.
+        /// Key: PRESET_KEY  Value: PresetGroup
+        /// </summary>
+        public IReadOnlyDictionary<string, PresetGroup> Presets { get; }
+
+        // ============================================================
+        // SECTION 2: FAST LOOKUPS (built once at construction)
+        // ============================================================
+
+        /// <summary>
+        /// Column lookup by ATTRIBUTE_KEY — O(1) access.
+        /// Key: ATTRIBUTE_KEY (case-insensitive)
+        /// </summary>
+        public IReadOnlyDictionary<string, SchemaRuleEntity> ColumnByKey { get; }
+
+        /// <summary>
+        /// Column lookup by SemanticRole — O(1) access.
+        /// Key: SemanticRole  Value: first matching column (most tables have one per role)
+        /// </summary>
+        public IReadOnlyDictionary<SemanticRole, SchemaRuleEntity> ColumnByRole { get; }
+
+        /// <summary>
+        /// Source lookup by PROFILE_KEY — O(1) access.
+        /// Key: PROFILE_KEY (case-insensitive)
+        /// </summary>
+        public IReadOnlyDictionary<string, DataSourceEntity> SourceByProfile { get; }
+
+        // ============================================================
+        // CONSTRUCTOR
+        // ============================================================
+
+        /// <summary>
+        /// Builds the complete context for one table.
+        /// All lookups are pre-built here — zero cost on every subsequent read.
+        /// </summary>
+        public TableMetadataContext(
+            TableDefinitionEntity definition,
+            IEnumerable<SchemaRuleEntity> columns,
+            IEnumerable<DataSourceEntity> sources,
+            IEnumerable<DataMapEntity> maps,
+            IEnumerable<PresetGroup> presets = null)
+        {
+            Definition = definition
+                ?? throw new ArgumentNullException(nameof(definition));
+
+            // Columns — ordered by ORDINAL_POS
+            var colList = (columns ?? Enumerable.Empty<SchemaRuleEntity>())
+                .OrderBy(c => c.ORDINAL_POS)
+                .ToList();
+            Columns = colList.AsReadOnly();
+
+            // Sources — active only
+            var srcList = (sources ?? Enumerable.Empty<DataSourceEntity>())
+                .Where(s => s.IS_ACTIVE)
+                .ToList();
+            Sources = srcList.AsReadOnly();
+
+            // Maps — grouped by PROFILE_KEY
+            var mapsDict = new Dictionary<string, IReadOnlyList<DataMapEntity>>(
+                StringComparer.OrdinalIgnoreCase);
+            foreach (var map in maps ?? Enumerable.Empty<DataMapEntity>())
+            {
+                if (!mapsDict.ContainsKey(map.PROFILE_KEY))
+                    mapsDict[map.PROFILE_KEY] =
+                        new List<DataMapEntity>().AsReadOnly();
+
+                ((List<DataMapEntity>)mapsDict[map.PROFILE_KEY]).Add(map);
+            }
+            Maps = mapsDict;
+
+            // Presets
+            var presetsDict = new Dictionary<string, PresetGroup>(
+                StringComparer.OrdinalIgnoreCase);
+            foreach (var p in presets ?? Enumerable.Empty<PresetGroup>())
+                presetsDict[p.PresetKey] = p;
+            Presets = presetsDict;
+
+            // --- Build fast lookups ---
+
+            // ColumnByKey
+            var byKey = new Dictionary<string, SchemaRuleEntity>(
+                StringComparer.OrdinalIgnoreCase);
+            foreach (var col in colList)
+                if (!byKey.ContainsKey(col.ATTRIBUTE_KEY))
+                    byKey[col.ATTRIBUTE_KEY] = col;
+            ColumnByKey = byKey;
+
+            // ColumnByRole
+            var byRole = new Dictionary<SemanticRole, SchemaRuleEntity>();
+            foreach (var col in colList)
+                if (!byRole.ContainsKey(col.SEMANTIC_ROLE))
+                    byRole[col.SEMANTIC_ROLE] = col;
+            ColumnByRole = byRole;
+
+            // SourceByProfile
+            var byProfile = new Dictionary<string, DataSourceEntity>(
+                StringComparer.OrdinalIgnoreCase);
+            foreach (var src in srcList)
+                if (!byProfile.ContainsKey(src.PROFILE_KEY))
+                    byProfile[src.PROFILE_KEY] = src;
+            SourceByProfile = byProfile;
+        }
+
+        // ============================================================
+        // SECTION 3: COMPUTED PROPERTIES
+        // ============================================================
+
+        /// <summary>Shortcut to the table's primary key.</summary>
+        public string EntityKey => Definition.ENTITY_KEY;
+
+        /// <summary>Shortcut to the table's display name.</summary>
+        public string DisplayName => Definition.DISPLAY_NAME;
+
+        /// <summary>Is this table active?</summary>
+        public bool IsActive => Definition.IS_ACTIVE;
+
+        /// <summary>Does this table have at least one active source?</summary>
+        public bool HasActiveSources => Sources.Count > 0;
+
+        /// <summary>Does this table have column definitions?</summary>
+        public bool HasColumns => Columns.Count > 0;
+
+        /// <summary>Does this table have at least one mapping profile?</summary>
+        public bool HasMappings => Maps.Count > 0;
+
+        /// <summary>Is this a cost-related table?</summary>
+        public bool IsCostRelated => Definition.IsCostRelated;
+
+        /// <summary>Is this a conversion table (exchange rates or units)?</summary>
+        public bool IsConversionTable => Definition.IsConversionTable;
+
+        /// <summary>
+        /// All visible columns ordered by ORDINAL_POS.
+        /// Excludes IS_VISIBLE = false columns.
+        /// </summary>
+        public IEnumerable<SchemaRuleEntity> VisibleColumns =>
+            Columns.Where(c => c.IS_VISIBLE);
+
+        /// <summary>
+        /// Columns that are stored in SQLite (excludes virtual columns).
+        /// </summary>
+        public IEnumerable<SchemaRuleEntity> PersistedColumns =>
+            Columns.Where(c => c.ShouldPersist);
+
+        /// <summary>
+        /// The primary key column for this table.
+        /// Returns null if no column has IS_PK = true.
+        /// </summary>
+        public SchemaRuleEntity PrimaryKeyColumn =>
+            Columns.FirstOrDefault(c => c.IS_PK);
+
+        /// <summary>
+        /// All available PROFILE_KEYs (from both Sources and Maps).
+        /// </summary>
+        public IEnumerable<string> ProfileKeys =>
+            SourceByProfile.Keys
+                .Union(Maps.Keys, StringComparer.OrdinalIgnoreCase);
+
+        // ============================================================
+        // SECTION 4: COLUMN ACCESSORS (typed shortcuts for CostEngine)
+        // ============================================================
+
+        /// <summary>
+        /// Get a column by its ATTRIBUTE_KEY.
+        /// Returns null if not found.
+        /// </summary>
+        public SchemaRuleEntity GetColumn(string attributeKey)
+        {
+            if (string.IsNullOrWhiteSpace(attributeKey)) return null;
+            ColumnByKey.TryGetValue(attributeKey, out var col);
+            return col;
+        }
+
+        /// <summary>
+        /// Get the first column with a specific SemanticRole.
+        /// Returns null if no column has that role.
+        /// </summary>
+        public SchemaRuleEntity GetColumnByRole(SemanticRole role)
+        {
+            ColumnByRole.TryGetValue(role, out var col);
+            return col;
+        }
+
+        /// <summary>
+        /// Get all columns with a specific SemanticRole.
+        /// Useful when multiple columns share the same role (e.g. multiple PRICE columns).
+        /// </summary>
+        public IEnumerable<SchemaRuleEntity> GetColumnsByRole(SemanticRole role) =>
+            Columns.Where(c => c.SEMANTIC_ROLE == role);
+
+        /// <summary>
+        /// Get the mapping profile for a specific PROFILE_KEY.
+        /// Returns empty list if not found.
+        /// </summary>
+        public IReadOnlyList<DataMapEntity> GetMappings(string profileKey)
+        {
+            if (string.IsNullOrWhiteSpace(profileKey)) return new List<DataMapEntity>().AsReadOnly();
+            Maps.TryGetValue(profileKey, out var maps);
+            return maps ?? new List<DataMapEntity>().AsReadOnly();
+        }
+
+        /// <summary>
+        /// Get the data source for a specific PROFILE_KEY.
+        /// Returns null if not found.
+        /// </summary>
+        public DataSourceEntity GetSource(string profileKey)
+        {
+            if (string.IsNullOrWhiteSpace(profileKey)) return null;
+            SourceByProfile.TryGetValue(profileKey, out var src);
+            return src;
+        }
+
+        /// <summary>
+        /// Get a resolved preset group by PRESET_KEY.
+        /// Returns null if not found.
+        /// </summary>
+        public PresetGroup GetPreset(string presetKey)
+        {
+            if (string.IsNullOrWhiteSpace(presetKey)) return null;
+            Presets.TryGetValue(presetKey, out var preset);
+            return preset;
+        }
+
+        // ============================================================
+        // SECTION 5: VALIDATION (completeness check)
+        // ============================================================
+
+        /// <summary>
+        /// Validates the completeness of this context.
+        /// Does NOT re-validate individual entities — assumes they were validated on load.
+        /// Focuses on cross-entity consistency.
+        /// </summary>
+        public ValidationReport ValidateCompleteness()
+        {
+            var report = new ValidationReport($"Context:{EntityKey}");
+
+            // 1. Definition must be valid
+            foreach (var r in Definition.Validate())
+                report.Add(r);
+
+            // 2. Must have at least one column
+            if (!HasColumns)
+                report.Add(ValidationResult.Fail(
+                    "Columns",
+                    $"Table '{EntityKey}' has no column definitions in SYS_SCHEMA_RULES.",
+                    SystemConstants.ErrorCodes.MissingRequired));
+
+            // 3. Must have exactly one PK column
+            var pkCols = Columns.Where(c => c.IS_PK).ToList();
+            if (pkCols.Count == 0)
+                report.Add(ValidationResult.Warn(
+                    "PrimaryKey",
+                    $"Table '{EntityKey}' has no column with IS_PK=true. " +
+                    $"MergeUpsert strategy will not work correctly.",
+                    SystemConstants.ErrorCodes.MissingRequired));
+            else if (pkCols.Count > 1)
+                report.Add(ValidationResult.Warn(
+                    "PrimaryKey",
+                    $"Table '{EntityKey}' has {pkCols.Count} PK columns: " +
+                    $"{string.Join(", ", pkCols.Select(c => c.ATTRIBUTE_KEY))}. " +
+                    $"Composite PK is not yet supported — only the first will be used.",
+                    SystemConstants.ErrorCodes.InvalidFormat));
+
+            // 4. Each active source must have a matching mapping profile
+            foreach (var src in Sources)
+            {
+                if (!Maps.ContainsKey(src.PROFILE_KEY))
+                    report.Add(ValidationResult.Warn(
+                        "Maps",
+                        $"Source '{src.SOURCE_KEY}' has PROFILE_KEY='{src.PROFILE_KEY}' " +
+                        $"but no matching mappings found in SYS_DATA_MAP.",
+                        SystemConstants.ErrorCodes.MissingRequired));
+            }
+
+            // 5. CONVERSION tables must have all required semantic roles
+            if (IsConversionTable)
+            {
+                var requiredRoles = new[]
+                {
+                    SemanticRole.CONV_SOURCE,
+                    SemanticRole.CONV_TARGET,
+                    SemanticRole.CONV_FACTOR
+                };
+
+                foreach (var role in requiredRoles)
+                {
+                    if (!ColumnByRole.ContainsKey(role))
+                        report.Add(ValidationResult.Fail(
+                            "SemanticRoles",
+                            $"Conversion table '{EntityKey}' is missing a column " +
+                            $"with SEMANTIC_ROLE='{role}'.",
+                            SystemConstants.ErrorCodes.MissingRequired));
+                }
+            }
+
+            // 6. COST tables should have a PRICE column
+            if (IsCostRelated && !ColumnByRole.ContainsKey(SemanticRole.PRICE))
+                report.Add(ValidationResult.Warn(
+                    "SemanticRoles",
+                    $"Cost table '{EntityKey}' has no column with SEMANTIC_ROLE=PRICE. " +
+                    $"CostEngine may not be able to calculate costs for this table.",
+                    SystemConstants.ErrorCodes.MissingRequired));
+
+            report.Complete();
+            return report;
+        }
+
+        public override string ToString() =>
+            $"[Context] {EntityKey} | " +
+            $"Cols:{Columns.Count} | " +
+            $"Sources:{Sources.Count} | " +
+            $"Profiles:{Maps.Count}";
+    }
+}
+
+/*
+ * ════════════════════════════════════════════════════════════════════════════════════════════════════
+ * USER GUIDE — TableMetadataContext
+ * How every downstream service uses this object.
+ * ════════════════════════════════════════════════════════════════════════════════════════════════════
+ *
+ * HOW IT IS BUILT:
+ * ────────────────
+ *   MetadataRegistry.GetContext("T_MATERIAL_PRICES")
+ *     → reads Definition from SYS_DEFINITIONS
+ *     → reads Columns  from SYS_SCHEMA_RULES   WHERE ENTITY_KEY = 'T_MATERIAL_PRICES'
+ *     → reads Sources  from SYS_DATA_SOURCES   WHERE TARGET_ENTITY_KEY = 'T_MATERIAL_PRICES'
+ *     → reads Maps     from SYS_DATA_MAP        WHERE PROFILE_KEY IN (sources profile keys)
+ *     → reads Presets  referenced by any JSON bag
+ *     → constructs TableMetadataContext once
+ *     → caches it for all subsequent requests
+ *
+ * HOW EACH SERVICE USES IT:
+ * ──────────────────────────
+ *
+ *  SqlBuilderService:
+ *    context.PersistedColumns      → builds CREATE TABLE column list
+ *    context.PrimaryKeyColumn      → sets PRIMARY KEY constraint
+ *    context.Definition.PK_TYPE    → sets column data type
+ *    context.Definition.STORAGE_STRATEGY → decides INSERT or UPSERT
+ *
+ *  DataIngestionService:
+ *    context.Sources               → fetches each source URI
+ *    context.GetMappings(profile)  → maps TSV headers to ATTRIBUTE_KEYs
+ *    context.GetColumn(key)        → gets DATA_TYPE for SmartConverter
+ *    context.Definition.STORAGE_STRATEGY → decides how to write to SQLite
+ *
+ *  CostEngine:
+ *    context.GetColumnByRole(SemanticRole.PRICE)    → finds the price column
+ *    context.GetColumnByRole(SemanticRole.QTY)      → finds the quantity column
+ *    context.GetColumnByRole(SemanticRole.UNIT)     → finds the unit column
+ *    context.GetColumnsByRole(SemanticRole.PRICE)   → when multiple prices exist
+ *    context.IsConversionTable                       → routes to CurrencyConverter
+ *
+ *  DataMenuBuilder:
+ *    context.Definition.UI_GROUP   → places button in correct Ribbon group
+ *    context.Definition.UI_ORDER   → orders buttons within the group
+ *    context.Definition.ICON_KEY   → sets button icon
+ *    context.VisibleColumns        → builds column headers for Excel output
+ *
+ *  DynamicQueryService:
+ *    context.EntityKey             → table name in SQLite query
+ *    context.VisibleColumns        → SELECT column list
+ *    context.PrimaryKeyColumn      → WHERE clause for single-record lookup
+ *
+ * FAST LOOKUP EXAMPLES:
+ * ──────────────────────
+ *
+ *   // Get a column by name
+ *   var priceCol = context.GetColumn("UNIT_PRICE");
+ *
+ *   // Get the price column by semantic role
+ *   var priceCol = context.GetColumnByRole(SemanticRole.PRICE);
+ *
+ *   // Get all mappings for the KSA profile
+ *   var maps = context.GetMappings("KSA_2025");
+ *
+ *   // Check completeness before sync
+ *   var report = context.ValidateCompleteness();
+ *   if (!report.IsValid) { ... }
+ *
+ * ════════════════════════════════════════════════════════════════════════════════════════════════════
+ */

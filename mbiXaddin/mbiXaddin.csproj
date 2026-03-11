@@ -246,8 +246,21 @@
     can be found.
   -->
   <ItemGroup>
+    <Compile Include="Core\Constants\SystemConstants.cs" />
+    <Compile Include="Core\Entities\ConfigPresetEntity.cs" />
+    <Compile Include="Core\Entities\DataMapEntity.cs" />
+    <Compile Include="Core\Entities\DataSourceEntity.cs" />
+    <Compile Include="Core\Entities\SchemaRuleEntity.cs" />
+    <Compile Include="Core\Entities\Tabledefinitionentity.cs" />
+    <Compile Include="Core\Models\TableMetadataContext.cs" />
+    <Compile Include="Core\Utils\DataSanitizer.cs" />
+    <Compile Include="Core\Utils\SmartConverter.cs" />
+    <Compile Include="Core\Validation\Validation.cs" />
+    <Compile Include="Infrastructure\Database\LocalDbManager.cs" />
+    <Compile Include="Infrastructure\Database\SqlBuilderService.cs" />
     <Compile Include="Infrastructure\DialogHelper.cs" />
     <Compile Include="Infrastructure\IconService.cs" />
+    <Compile Include="Infrastructure\MetadataOrchestrator.cs" />
     <Compile Include="UI\IconCommand.cs" />
     <Compile Include="UI\UpdateCommand.cs" />
     <Compile Include="Infrastructure\UpdateService.cs" />
@@ -325,6 +338,9 @@
     <Content Include="Apps Script\Code.txt" />
     <Content Include="Apps Script\Telemetry.txt" />
     <Content Include="Apps Script\EmailsExport.txt" />
+  </ItemGroup>
+  <ItemGroup>
+    <Folder Include="Apps Script\Constants\" />
   </ItemGroup>
   <PropertyGroup>
     <VisualStudioVersion Condition="'$(VisualStudioVersion)' == ''">10.0</VisualStudioVersion>

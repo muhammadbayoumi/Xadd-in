@@ -1,0 +1,771 @@
+﻿/* ========================================================================================================
+ * FILE: TableDefinitionEntity.cs
+ * NAMESPACE: mbiXaddin.Core.Entities
+ * --------------------------------------------------------------------------------------------------------
+ * Represents a single record from SYS_DEFINITIONS.
+ *
+ * HYBRID PATTERN for JSON Bags (UX_CONFIG / SYS_CONFIG):
+ *   - RAW  string  → stored in DB, accepts {"$preset":"..."} or direct JSON
+ *   - Resolved class → built once by PresetResolver, read directly with no parsing cost
+ *
+ * ENUMS (defined here):
+ *   EntityType, BusinessDomain, UpdateStrategy, ViewMode, PkType
+ *
+ * COLUMNS (16 total):
+ *   Mandatory  : ENTITY_KEY, DISPLAY_NAME, ENTITY_TYPE, LICENSE_TIER, IS_ACTIVE
+ *   Important  : STORAGE_STRATEGY, PARENT_KEY
+ *   UI         : VIEW_MODE, UI_GROUP, UI_ORDER, ICON_KEY
+ *   Classify   : BUSINESS_DOMAIN, PK_TYPE
+ *   JSON Bags  : UX_CONFIG, SYS_CONFIG
+ * ======================================================================================================== */
+
+using System;
+using System.Collections.Generic;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Converters;
+using mbiXaddin.Core.Constants;
+using mbiXaddin.Core.Licensing;
+using mbiXaddin.Core.Validation;
+
+namespace mbiXaddin.Core.Entities
+{
+    // ============================================================
+    // ENUMS
+    // ============================================================
+
+    /// <summary>
+    /// Defines the functional role of an entity in the system.
+    /// Used in: SYS_DEFINITIONS.ENTITY_TYPE
+    /// </summary>
+    public enum EntityType
+    {
+        /// <summary>Cost table — contains prices or financial rates.</summary>
+        COST,
+        /// <summary>Performance table — productivity rates and execution times.</summary>
+        PERF,
+        /// <summary>Reference table — static lookup data.</summary>
+        REF,
+        /// <summary>Comparison table — aggregates data from multiple sources for the same item.</summary>
+        COMP,
+        /// <summary>Conversion table — exchange rates or unit conversions.</summary>
+        CONVERSION,
+        /// <summary>Cost engine table — used directly in calculations.</summary>
+        COST_ENG,
+        /// <summary>Audit table — tracks operations and changes.</summary>
+        AUDIT,
+        /// <summary>Assembly table — execution methods for compound items.</summary>
+        ASSEMBLY
+    }
+
+    /// <summary>
+    /// Business domain — used for filtering in the Ribbon menu.
+    /// Used in: SYS_DEFINITIONS.BUSINESS_DOMAIN
+    /// </summary>
+    public enum BusinessDomain
+    {
+        /// <summary>Material pricing and specifications.</summary>
+        MATERIAL,
+        /// <summary>Labor rates and categories.</summary>
+        LABOR,
+        /// <summary>Equipment rates and availability.</summary>
+        EQUIPMENT,
+        /// <summary>Vendor and supplier data.</summary>
+        VENDOR,
+        /// <summary>Project parameters and settings.</summary>
+        PROJECT,
+        /// <summary>Financial data — exchange rates, insurance, customs.</summary>
+        FINANCE,
+        /// <summary>System and configuration tables.</summary>
+        SYSTEM
+    }
+
+    /// <summary>
+    /// Data update strategy — how new data replaces or merges with existing data.
+    /// Used in: SYS_DEFINITIONS.STORAGE_STRATEGY
+    /// </summary>
+    public enum UpdateStrategy
+    {
+        /// <summary>Delete all existing rows then insert fresh data.</summary>
+        ReplaceAll,
+        /// <summary>Insert new rows or update existing ones by primary key (UPSERT).</summary>
+        MergeUpsert,
+        /// <summary>Only insert new rows — skip duplicates silently.</summary>
+        Append
+    }
+
+    /// <summary>
+    /// How the table data is displayed in Excel.
+    /// Used in: SYS_DEFINITIONS.VIEW_MODE
+    /// </summary>
+    public enum ViewMode
+    {
+        /// <summary>Standard grid view (default).</summary>
+        Table,
+        /// <summary>Card-style view for detail records.</summary>
+        Card,
+        /// <summary>Chart view for visual data.</summary>
+        Chart
+    }
+
+    /// <summary>
+    /// Primary key data type — used by SqlBuilderService when building CREATE TABLE.
+    /// Used in: SYS_DEFINITIONS.PK_TYPE
+    /// </summary>
+    public enum PkType
+    {
+        /// <summary>Text primary key (default). Example: "MAT-001"</summary>
+        TEXT,
+        /// <summary>Integer auto-increment primary key.</summary>
+        INT,
+        /// <summary>GUID primary key.</summary>
+        GUID
+    }
+
+    // ============================================================
+    // ENTITY CLASS
+    // ============================================================
+
+    /// <summary>
+    /// A single record from SYS_DEFINITIONS.
+    /// Defines an entity (table) in the system: name, type, access rights, and display settings.
+    /// </summary>
+    public class TableDefinitionEntity : IValidatableEntity
+    {
+        // ============================================================
+        // SECTION 1: MANDATORY COLUMNS
+        // ============================================================
+
+        /// <summary>
+        /// Primary key — unique entity identifier.
+        /// Example: "T_MATERIALS", "SYS_EXCHANGE_RATES"
+        /// </summary>
+        [JsonProperty("ENTITY_KEY")]
+        public string ENTITY_KEY { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Display name shown in the Ribbon and UI.
+        /// Example: "Material Prices"
+        /// </summary>
+        [JsonProperty("DISPLAY_NAME")]
+        public string DISPLAY_NAME { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Entity type — determines how the engine processes this table.
+        /// Allowed: COST | PERF | REF | COMP | CONVERSION | COST_ENG | AUDIT | ASSEMBLY
+        /// </summary>
+        [JsonProperty("ENTITY_TYPE")]
+        [JsonConverter(typeof(StringEnumConverter))]
+        public EntityType? ENTITY_TYPE { get; set; }
+
+        /// <summary>
+        /// Minimum license tier required to view this entity.
+        /// Allowed: Free | Standard | Premium | Admin
+        /// </summary>
+        [JsonProperty("LICENSE_TIER")]
+        [JsonConverter(typeof(StringEnumConverter))]
+        public LicenseTier LICENSE_TIER { get; set; } = LicenseTier.Free;
+
+        /// <summary>
+        /// Is this entity active?
+        /// false = ignored completely by all services and UI.
+        /// </summary>
+        [JsonProperty("IS_ACTIVE")]
+        public bool IS_ACTIVE { get; set; } = true;
+
+        // ============================================================
+        // SECTION 2: IMPORTANT COLUMNS
+        // ============================================================
+
+        /// <summary>
+        /// Data update strategy.
+        /// Allowed: ReplaceAll | MergeUpsert | Append
+        /// Default: MergeUpsert
+        /// </summary>
+        [JsonProperty("STORAGE_STRATEGY")]
+        [JsonConverter(typeof(StringEnumConverter))]
+        public UpdateStrategy STORAGE_STRATEGY { get; set; } = UpdateStrategy.MergeUpsert;
+
+        /// <summary>
+        /// Parent entity key for inheritance.
+        /// null = root entity.
+        /// </summary>
+        [JsonProperty("PARENT_KEY")]
+        public string PARENT_KEY { get; set; }
+
+        // ============================================================
+        // SECTION 3: UI COLUMNS
+        // ============================================================
+
+        /// <summary>
+        /// Display mode in Excel.
+        /// Allowed: Table | Card | Chart
+        /// </summary>
+        [JsonProperty("VIEW_MODE")]
+        [JsonConverter(typeof(StringEnumConverter))]
+        public ViewMode VIEW_MODE { get; set; } = ViewMode.Table;
+
+        /// <summary>Group name in the Ribbon menu. Example: "Prices"</summary>
+        [JsonProperty("UI_GROUP")]
+        public string UI_GROUP { get; set; }
+
+        /// <summary>Display order within the group. Lower = appears first.</summary>
+        [JsonProperty("UI_ORDER")]
+        public int UI_ORDER { get; set; } = 0;
+
+        /// <summary>Icon key from IconService. Example: "TableExcel"</summary>
+        [JsonProperty("ICON_KEY")]
+        public string ICON_KEY { get; set; }
+
+        // ============================================================
+        // SECTION 4: CLASSIFICATION COLUMNS
+        // ============================================================
+
+        /// <summary>
+        /// Business domain for Ribbon filtering.
+        /// Allowed: MATERIAL | LABOR | EQUIPMENT | VENDOR | PROJECT | FINANCE | SYSTEM
+        /// </summary>
+        [JsonProperty("BUSINESS_DOMAIN")]
+        [JsonConverter(typeof(StringEnumConverter))]
+        public BusinessDomain? BUSINESS_DOMAIN { get; set; }
+
+        /// <summary>
+        /// Primary key type for SqlBuilderService.
+        /// Allowed: TEXT | INT | GUID
+        /// Default: TEXT
+        /// </summary>
+        [JsonProperty("PK_TYPE")]
+        [JsonConverter(typeof(StringEnumConverter))]
+        public PkType PK_TYPE { get; set; } = PkType.TEXT;
+
+        // ============================================================
+        // SECTION 5: JSON BAGS — HYBRID PATTERN
+        // ============================================================
+        // RAW  = stored in DB, accepts {"$preset":"..."} or direct JSON
+        // Resolved = built ONCE by PresetResolver — zero parse cost on every read
+
+        // --- UX_CONFIG ---
+
+        /// <summary>
+        /// Raw JSON string stored in the database.
+        /// Accepts: {"$preset": "TABLE_COST"} or {"TabColor": "#FF0000"}
+        /// or mixed:  {"$preset": "TABLE_COST", "ZoomLevel": 90}
+        /// Set by: TSV parser / DataIngestionService
+        /// </summary>
+        [JsonProperty("UX_CONFIG")]
+        public string UX_CONFIG_RAW { get; set; }
+
+        /// <summary>
+        /// Resolved, strongly-typed UX settings.
+        /// Built ONCE by PresetResolver after download.
+        /// Read directly with zero parsing cost.
+        /// Never null — falls back to empty defaults.
+        /// </summary>
+        [JsonIgnore]
+        public TableUxConfig UX_CONFIG
+        {
+            get => _uxConfig ?? (_uxConfig = new TableUxConfig());
+            set => _uxConfig = value;
+        }
+        private TableUxConfig _uxConfig;
+
+        /// <summary>True if UX_CONFIG has been resolved from RAW.</summary>
+        [JsonIgnore]
+        public bool IsUxResolved => _uxConfig != null;
+
+        // --- SYS_CONFIG ---
+
+        /// <summary>
+        /// Raw JSON string stored in the database.
+        /// Accepts: {"$preset": "TABLE_SYS"} or {"AllowEdit": false}
+        /// Set by: TSV parser / DataIngestionService
+        /// </summary>
+        [JsonProperty("SYS_CONFIG")]
+        public string SYS_CONFIG_RAW { get; set; }
+
+        /// <summary>
+        /// Resolved, strongly-typed system settings.
+        /// Built ONCE by PresetResolver after download.
+        /// Never null — falls back to empty defaults.
+        /// </summary>
+        [JsonIgnore]
+        public TableSysConfig SYS_CONFIG
+        {
+            get => _sysConfig ?? (_sysConfig = new TableSysConfig());
+            set => _sysConfig = value;
+        }
+        private TableSysConfig _sysConfig;
+
+        /// <summary>True if SYS_CONFIG has been resolved from RAW.</summary>
+        [JsonIgnore]
+        public bool IsSysResolved => _sysConfig != null;
+
+        // ============================================================
+        // SECTION 6: COMPUTED PROPERTIES (not stored in DB)
+        // ============================================================
+
+        /// <summary>Is this a root entity (no parent)?</summary>
+        [JsonIgnore]
+        public bool IsRoot => string.IsNullOrWhiteSpace(PARENT_KEY);
+
+        /// <summary>Is this entity cost-related?</summary>
+        [JsonIgnore]
+        public bool IsCostRelated =>
+            ENTITY_TYPE == EntityType.COST ||
+            ENTITY_TYPE == EntityType.COST_ENG;
+
+        /// <summary>Is this a currency or unit conversion table?</summary>
+        [JsonIgnore]
+        public bool IsConversionTable =>
+            ENTITY_TYPE == EntityType.CONVERSION;
+
+        /// <summary>Does this entity reference a preset in any JSON bag?</summary>
+        [JsonIgnore]
+        public bool HasPresetReference =>
+            (UX_CONFIG_RAW != null && UX_CONFIG_RAW.Contains(SystemConstants.ConfigKeys.PresetRef)) ||
+            (SYS_CONFIG_RAW != null && SYS_CONFIG_RAW.Contains(SystemConstants.ConfigKeys.PresetRef));
+
+        // ============================================================
+        // SECTION 7: INHERITANCE LOGIC
+        // ============================================================
+
+        /// <summary>
+        /// Merges settings from parent entity.
+        /// Child values take priority — only null/default values are filled from parent.
+        /// Security rule: higher license tier always wins.
+        /// </summary>
+        public void MergeWithParent(TableDefinitionEntity parent)
+        {
+            if (parent == null) return;
+
+            if (ENTITY_TYPE == null) ENTITY_TYPE = parent.ENTITY_TYPE;
+            if (BUSINESS_DOMAIN == null) BUSINESS_DOMAIN = parent.BUSINESS_DOMAIN;
+            if (string.IsNullOrWhiteSpace(UI_GROUP)) UI_GROUP = parent.UI_GROUP;
+            if (string.IsNullOrWhiteSpace(ICON_KEY)) ICON_KEY = parent.ICON_KEY;
+            if (UI_ORDER == 0) UI_ORDER = parent.UI_ORDER;
+
+            // Security escalation: higher tier always wins
+            if ((int)parent.LICENSE_TIER > (int)LICENSE_TIER)
+                LICENSE_TIER = parent.LICENSE_TIER;
+
+            // Merge resolved configs (only if parent is resolved)
+            if (parent.IsUxResolved) UX_CONFIG.Merge(parent.UX_CONFIG);
+            if (parent.IsSysResolved) SYS_CONFIG.Merge(parent.SYS_CONFIG);
+        }
+
+        // ============================================================
+        // SECTION 8: VALIDATION
+        // ============================================================
+
+        public IEnumerable<ValidationResult> Validate()
+        {
+            // 1. ENTITY_KEY — mandatory
+            if (string.IsNullOrWhiteSpace(ENTITY_KEY))
+            {
+                yield return ValidationResult.Critical(
+                    nameof(ENTITY_KEY),
+                    "ENTITY_KEY is mandatory and cannot be empty.",
+                    SystemConstants.ErrorCodes.MissingRequired);
+                yield break;
+            }
+
+            if (ENTITY_KEY.Length > 100)
+                yield return ValidationResult.Fail(
+                    nameof(ENTITY_KEY),
+                    $"ENTITY_KEY '{ENTITY_KEY}' exceeds 100 characters.",
+                    SystemConstants.ErrorCodes.ValueTooLong);
+
+            // 2. DISPLAY_NAME — mandatory
+            if (string.IsNullOrWhiteSpace(DISPLAY_NAME))
+                yield return ValidationResult.Fail(
+                    nameof(DISPLAY_NAME),
+                    $"Entity '{ENTITY_KEY}' is missing a DISPLAY_NAME.",
+                    SystemConstants.ErrorCodes.MissingRequired);
+
+            // 3. Circular inheritance guard
+            if (!string.IsNullOrWhiteSpace(PARENT_KEY) &&
+                string.Equals(ENTITY_KEY, PARENT_KEY, StringComparison.OrdinalIgnoreCase))
+                yield return ValidationResult.Critical(
+                    nameof(PARENT_KEY),
+                    $"Circular inheritance: '{ENTITY_KEY}' cannot be its own parent.",
+                    SystemConstants.ErrorCodes.CircularInheritance);
+
+            // 4. ENTITY_TYPE — recommended
+            if (ENTITY_TYPE == null)
+                yield return ValidationResult.Warn(
+                    nameof(ENTITY_TYPE),
+                    $"Entity '{ENTITY_KEY}' has no ENTITY_TYPE. The engine may not process it correctly.",
+                    SystemConstants.ErrorCodes.MissingRequired);
+
+            // 5. UI_ORDER — must not be negative
+            if (UI_ORDER < 0)
+                yield return ValidationResult.Warn(
+                    nameof(UI_ORDER),
+                    $"UI_ORDER '{UI_ORDER}' is negative. Value 0 will be used instead.",
+                    SystemConstants.ErrorCodes.InvalidFormat);
+        }
+
+        public override string ToString() =>
+            $"[{ENTITY_TYPE?.ToString() ?? "?"}] {ENTITY_KEY} — {DISPLAY_NAME}";
+    }
+
+    // ============================================================
+    // NESTED: TableUxConfig
+    // ============================================================
+
+    /// <summary>
+    /// Resolved UI settings from UX_CONFIG_RAW.
+    /// Built once by PresetResolver — read with zero parse cost.
+    /// </summary>
+    public sealed class TableUxConfig
+    {
+        /// <summary>Excel tab color. Example: "#4472C4"</summary>
+        public string TabColor { get; set; }
+
+        /// <summary>Sheet text direction. Allowed: "LTR" | "RTL"</summary>
+        public string Direction { get; set; }
+
+        /// <summary>Freeze panes position. Example: "B2"</summary>
+        public string FreezePanes { get; set; }
+
+        /// <summary>Sheet zoom level (10–400). Default: 100</summary>
+        public int? ZoomLevel { get; set; }
+
+        /// <summary>Show or hide gridlines. Default: true</summary>
+        public bool? ShowGridlines { get; set; }
+
+        /// <summary>Fills null values from parent config (inheritance support).</summary>
+        public void Merge(TableUxConfig parent)
+        {
+            if (parent == null) return;
+            if (TabColor == null) TabColor = parent.TabColor;
+            if (Direction == null) Direction = parent.Direction;
+            if (FreezePanes == null) FreezePanes = parent.FreezePanes;
+            if (ZoomLevel == null) ZoomLevel = parent.ZoomLevel;
+            if (ShowGridlines == null) ShowGridlines = parent.ShowGridlines;
+        }
+    }
+
+    // ============================================================
+    // NESTED: TableSysConfig
+    // ============================================================
+
+    /// <summary>
+    /// Resolved system settings from SYS_CONFIG_RAW.
+    /// Built once by PresetResolver — read with zero parse cost.
+    /// </summary>
+    public sealed class TableSysConfig
+    {
+        /// <summary>Allow users to edit data in Excel. Default: false</summary>
+        public bool? AllowEdit { get; set; }
+
+        /// <summary>Enable export to file. Default: false</summary>
+        public bool? ExportMode { get; set; }
+
+        /// <summary>Fills null values from parent config (inheritance support).</summary>
+        public void Merge(TableSysConfig parent)
+        {
+            if (parent == null) return;
+            if (AllowEdit == null) AllowEdit = parent.AllowEdit;
+            if (ExportMode == null) ExportMode = parent.ExportMode;
+        }
+    }
+}
+
+/*
+ * ════════════════════════════════════════════════════════════════════════════════════════════════════
+ * USER GUIDE — SYS_DEFINITIONS
+ * Complete reference for every column: role, importance, allowed values, and future extensions.
+ * ════════════════════════════════════════════════════════════════════════════════════════════════════
+ *
+ * ┌─────────────────────────────────────────────────────────────────────────────────────────────────┐
+ * │ HOW TO READ THIS GUIDE                                                                          │
+ * │  🔴 CRITICAL  — Must be set. System breaks without it.                                          │
+ * │  🟠 IMPORTANT — Strongly recommended. Wrong value causes incorrect behavior.                    │
+ * │  🟡 USEFUL    — Optional but adds real value to the UX or engine.                               │
+ * │  🟢 OPTIONAL  — Nice to have. Safe to leave empty.                                              │
+ * └─────────────────────────────────────────────────────────────────────────────────────────────────┘
+ *
+ * ════════════════════════════════════════════════════════════════════════════════════════════════════
+ * SECTION A — MANDATORY COLUMNS
+ * ════════════════════════════════════════════════════════════════════════════════════════════════════
+ *
+ * ┌──────────────┬────────────────────────────────────────────────────────────────────────────────┐
+ * │ ENTITY_KEY   │ 🔴 CRITICAL                                                                    │
+ * ├──────────────┼────────────────────────────────────────────────────────────────────────────────┤
+ * │ Role         │ The primary key and unique identity of this table in the entire system.         │
+ * │              │ Every service, query, and UI element references this key.                       │
+ * │ Rules        │ - UPPER_SNAKE_CASE only                                                        │
+ * │              │ - No spaces, no special characters except underscore                            │
+ * │              │ - Max 100 characters                                                            │
+ * │              │ - Must be globally unique across ALL entities                                   │
+ * │ Examples     │ T_MATERIAL_PRICES                                                               │
+ * │              │ SYS_EXCHANGE_RATES                                                              │
+ * │              │ REF_COUNTRY_LIST                                                                │
+ * │ Future       │ No changes planned. This column is frozen by design.                            │
+ * └──────────────┴────────────────────────────────────────────────────────────────────────────────┘
+ *
+ * ┌──────────────┬────────────────────────────────────────────────────────────────────────────────┐
+ * │ DISPLAY_NAME │ 🔴 CRITICAL                                                                    │
+ * ├──────────────┼────────────────────────────────────────────────────────────────────────────────┤
+ * │ Role         │ The human-readable name shown in the Ribbon button, sheet tab, and logs.        │
+ * │ Rules        │ - Free text, any language                                                       │
+ * │              │ - Keep it short: 2–4 words ideal                                                │
+ * │ Examples     │ "Material Prices"  /  "أسعار المواد"  /  "Exchange Rates"                      │
+ * │ Future       │ Could be extended to support multi-language via a DISPLAY_NAME_AR column.       │
+ * │              │ Effect: Ribbon and sheet tabs become bilingual.                                 │
+ * └──────────────┴────────────────────────────────────────────────────────────────────────────────┘
+ *
+ * ┌──────────────┬────────────────────────────────────────────────────────────────────────────────┐
+ * │ ENTITY_TYPE  │ 🔴 CRITICAL                                                                    │
+ * ├──────────────┼────────────────────────────────────────────────────────────────────────────────┤
+ * │ Role         │ Tells the engine HOW to process this table.                                     │
+ * │              │ Controls: calculation logic, sync behavior, UI rendering.                       │
+ * ├──────────────┼────────────────────────────────────────────────────────────────────────────────┤
+ * │ COST         │ Contains item prices. Engine reads unit price + currency for cost calculations. │
+ * │ PERF         │ Productivity rates. Engine reads output per hour/day for time estimation.       │
+ * │ REF          │ Lookup data (countries, units, categories). Read-only by engine.                │
+ * │ COMP         │ Aggregates the same item from multiple suppliers for price comparison.          │
+ * │ CONVERSION   │ Exchange rates or unit conversions. Engine reads factor + validity dates.       │
+ * │ COST_ENG     │ Direct engine input — raw calculation tables (BOQ, assembly breakdown).        │
+ * │ AUDIT        │ System logs. Engine writes here, never reads.                                   │
+ * │ ASSEMBLY     │ Execution methods: defines how a compound item is built from sub-items.         │
+ * ├──────────────┼────────────────────────────────────────────────────────────────────────────────┤
+ * │ Future       │ New types can be added as enum values without breaking existing data.           │
+ * │              │ Example: BUDGET (budget tracking), TENDER (bid management)                      │
+ * │              │ Effect: Engine and UI automatically adapt to the new type.                      │
+ * └──────────────┴────────────────────────────────────────────────────────────────────────────────┘
+ *
+ * ┌──────────────┬────────────────────────────────────────────────────────────────────────────────┐
+ * │ LICENSE_TIER │ 🔴 CRITICAL                                                                    │
+ * ├──────────────┼────────────────────────────────────────────────────────────────────────────────┤
+ * │ Role         │ Minimum license required to SEE and SYNC this table.                            │
+ * │              │ Security escalation rule: parent tier always wins over child.                   │
+ * ├──────────────┼────────────────────────────────────────────────────────────────────────────────┤
+ * │ Free (0)     │ Visible to all users. Use for demo or public reference data.                    │
+ * │ Standard (1) │ Requires paid subscription. Most production tables.                             │
+ * │ Premium (2)  │ Advanced features: international pricing, multi-currency engines.               │
+ * │ Admin (99)   │ Internal system tables only. Never shown in UI.                                 │
+ * ├──────────────┼────────────────────────────────────────────────────────────────────────────────┤
+ * │ Future       │ New tier values can be inserted between existing ones.                          │
+ * │              │ Example: Enterprise (3) between Premium and Admin.                              │
+ * │              │ Effect: LicenseService.CanAccess() adapts automatically.                        │
+ * └──────────────┴────────────────────────────────────────────────────────────────────────────────┘
+ *
+ * ┌──────────────┬────────────────────────────────────────────────────────────────────────────────┐
+ * │ IS_ACTIVE    │ 🔴 CRITICAL                                                                    │
+ * ├──────────────┼────────────────────────────────────────────────────────────────────────────────┤
+ * │ Role         │ Master switch for the entity.                                                   │
+ * │              │ false = completely invisible to UI, engine, and sync services.                  │
+ * │ Values       │ true (default) / false                                                          │
+ * │ Use cases    │ - Disable a table temporarily during data preparation                           │
+ * │              │ - Hide tables under development without deleting them                           │
+ * │              │ - Deactivate tables for lower license tiers                                     │
+ * │ Future       │ Could be extended to IS_ACTIVE_FROM / IS_ACTIVE_TO dates                       │
+ * │              │ Effect: Time-controlled activation — useful for seasonal price tables.          │
+ * └──────────────┴────────────────────────────────────────────────────────────────────────────────┘
+ *
+ * ════════════════════════════════════════════════════════════════════════════════════════════════════
+ * SECTION B — IMPORTANT COLUMNS
+ * ════════════════════════════════════════════════════════════════════════════════════════════════════
+ *
+ * ┌──────────────────┬──────────────────────────────────────────────────────────────────────────┐
+ * │ STORAGE_STRATEGY │ 🟠 IMPORTANT                                                             │
+ * ├──────────────────┼──────────────────────────────────────────────────────────────────────────┤
+ * │ Role             │ Tells DataIngestionService how to handle incoming data on every sync.     │
+ * ├──────────────────┼──────────────────────────────────────────────────────────────────────────┤
+ * │ ReplaceAll       │ DELETE all rows, then INSERT fresh data.                                  │
+ * │                  │ Use for: reference tables, exchange rates, any full-refresh source.       │
+ * │                  │ Risk: data loss if sync fails mid-way (use with caution on large tables). │
+ * │ MergeUpsert      │ INSERT new rows, UPDATE existing rows matched by primary key.             │
+ * │ (default)        │ Use for: price tables, vendor data, anything with incremental updates.    │
+ * │                  │ Safe: existing data preserved if sync fails.                              │
+ * │ Append           │ INSERT only new rows, silently skip duplicates.                           │
+ * │                  │ Use for: audit logs, historical records, append-only data.                │
+ * ├──────────────────┼──────────────────────────────────────────────────────────────────────────┤
+ * │ Future           │ SoftDelete strategy: mark rows as deleted instead of removing them.       │
+ * │                  │ Effect: historical tracking without losing old data.                      │
+ * └──────────────────┴──────────────────────────────────────────────────────────────────────────┘
+ *
+ * ┌────────────┬────────────────────────────────────────────────────────────────────────────────┐
+ * │ PARENT_KEY │ 🟠 IMPORTANT                                                                   │
+ * ├────────────┼────────────────────────────────────────────────────────────────────────────────┤
+ * │ Role       │ Points to a parent entity to inherit its settings.                              │
+ * │            │ Inheritance covers: ENTITY_TYPE, BUSINESS_DOMAIN, UI_GROUP,                    │
+ * │            │ ICON_KEY, UI_ORDER, LICENSE_TIER, UX_CONFIG, SYS_CONFIG                        │
+ * │ Rules      │ - Must point to an existing ENTITY_KEY                                          │
+ * │            │ - Cannot point to itself (circular inheritance blocked by Validate())           │
+ * │            │ - Leave empty for root/standalone entities                                      │
+ * │ Example    │ Parent: T_PRICES_BASE  (defines shared settings)                               │
+ * │            │ Child:  T_PRICES_KSA   (inherits base, overrides TabColor only)                │
+ * │            │ Child:  T_PRICES_UAE   (inherits base, overrides TabColor only)                │
+ * │ Future     │ Multi-level inheritance (grandparent → parent → child)                         │
+ * │            │ Effect: deeper reuse, less repetition in Google Sheet configuration.            │
+ * └────────────┴────────────────────────────────────────────────────────────────────────────────┘
+ *
+ * ════════════════════════════════════════════════════════════════════════════════════════════════════
+ * SECTION C — UI COLUMNS
+ * ════════════════════════════════════════════════════════════════════════════════════════════════════
+ *
+ * ┌──────────────┬────────────────────────────────────────────────────────────────────────────────┐
+ * │ VIEW_MODE    │ 🟡 USEFUL                                                                      │
+ * ├──────────────┼────────────────────────────────────────────────────────────────────────────────┤
+ * │ Role         │ Tells Excel how to render the table data.                                       │
+ * ├──────────────┼────────────────────────────────────────────────────────────────────────────────┤
+ * │ Table        │ Standard spreadsheet grid. Best for multi-column data. (default)               │
+ * │ Card         │ Single-record view. Best for detailed item inspection.                          │
+ * │ Chart        │ Visual chart. Best for time-series or comparison data.                          │
+ * ├──────────────┼────────────────────────────────────────────────────────────────────────────────┤
+ * │ Future       │ Pivot: auto-pivot table rendering.                                              │
+ * │              │ TreeGrid: hierarchical data with expand/collapse.                               │
+ * │              │ Effect: DataMenuBuilder reads VIEW_MODE to decide rendering method.             │
+ * └──────────────┴────────────────────────────────────────────────────────────────────────────────┘
+ *
+ * ┌──────────────┬────────────────────────────────────────────────────────────────────────────────┐
+ * │ UI_GROUP     │ 🟡 USEFUL                                                                      │
+ * ├──────────────┼────────────────────────────────────────────────────────────────────────────────┤
+ * │ Role         │ Groups related tables under the same Ribbon section.                            │
+ * │ Rules        │ - Free text. Case-insensitive matching.                                         │
+ * │              │ - Tables with same UI_GROUP appear together in the Ribbon.                      │
+ * │ Examples     │ "Prices"  /  "References"  /  "Projects"  /  "Finance"                         │
+ * │ Future       │ Could map to BUSINESS_DOMAIN automatically if left empty.                       │
+ * │              │ Effect: reduces manual configuration in Google Sheet.                           │
+ * └──────────────┴────────────────────────────────────────────────────────────────────────────────┘
+ *
+ * ┌──────────────┬────────────────────────────────────────────────────────────────────────────────┐
+ * │ UI_ORDER     │ 🟡 USEFUL                                                                      │
+ * ├──────────────┼────────────────────────────────────────────────────────────────────────────────┤
+ * │ Role         │ Controls the position of the table's button within its UI_GROUP.               │
+ * │ Rules        │ - Integer ≥ 0. Lower = appears first.                                           │
+ * │              │ - Use gaps: 10, 20, 30 (leaves room to insert items later)                     │
+ * │ Example      │ 10 = first button, 20 = second button, 30 = third button                       │
+ * │ Future       │ No change planned. Gap-based ordering already future-proof.                     │
+ * └──────────────┴────────────────────────────────────────────────────────────────────────────────┘
+ *
+ * ┌──────────────┬────────────────────────────────────────────────────────────────────────────────┐
+ * │ ICON_KEY     │ 🟢 OPTIONAL                                                                    │
+ * ├──────────────┼────────────────────────────────────────────────────────────────────────────────┤
+ * │ Role         │ Icon displayed on the Ribbon button for this table.                             │
+ * │ Rules        │ - Must match a key registered in IconService                                    │
+ * │              │ - If null: DataMenuBuilder uses a default icon                                  │
+ * │ Examples     │ "TableExcel"  /  "CurrencyDollar"  /  "WrenchSettings"                         │
+ * │ Future       │ Could support emoji or SVG path directly.                                       │
+ * └──────────────┴────────────────────────────────────────────────────────────────────────────────┘
+ *
+ * ════════════════════════════════════════════════════════════════════════════════════════════════════
+ * SECTION D — CLASSIFICATION COLUMNS
+ * ════════════════════════════════════════════════════════════════════════════════════════════════════
+ *
+ * ┌─────────────────┬───────────────────────────────────────────────────────────────────────────┐
+ * │ BUSINESS_DOMAIN │ 🟡 USEFUL                                                                  │
+ * ├─────────────────┼───────────────────────────────────────────────────────────────────────────┤
+ * │ Role            │ Classifies the table by business area.                                     │
+ * │                 │ Used by UniversalFilterOptions to filter the Ribbon menu.                  │
+ * │                 │ Allows user to show/hide entire domains at once.                            │
+ * ├─────────────────┼───────────────────────────────────────────────────────────────────────────┤
+ * │ MATERIAL        │ Raw material prices and specifications.                                     │
+ * │ LABOR           │ Labor categories and productivity rates.                                    │
+ * │ EQUIPMENT       │ Equipment rental rates and availability.                                    │
+ * │ VENDOR          │ Supplier and subcontractor data.                                            │
+ * │ PROJECT         │ Project-specific parameters and settings.                                   │
+ * │ FINANCE         │ Exchange rates, customs, insurance, and financial data.                     │
+ * │ SYSTEM          │ Internal configuration tables (not shown in production UI).                 │
+ * ├─────────────────┼───────────────────────────────────────────────────────────────────────────┤
+ * │ Future          │ LOGISTICS: shipping and freight cost tables.                                │
+ * │                 │ COMPLIANCE: regulatory and safety data.                                     │
+ * │                 │ Effect: new domain automatically appears in UniversalFilterOptions.         │
+ * └─────────────────┴───────────────────────────────────────────────────────────────────────────┘
+ *
+ * ┌─────────┬─────────────────────────────────────────────────────────────────────────────────────┐
+ * │ PK_TYPE │ 🟠 IMPORTANT                                                                        │
+ * ├─────────┼─────────────────────────────────────────────────────────────────────────────────────┤
+ * │ Role    │ Tells SqlBuilderService the data type of this table's primary key.                   │
+ * │         │ Used when creating the SQLite table schema automatically.                            │
+ * ├─────────┼─────────────────────────────────────────────────────────────────────────────────────┤
+ * │ TEXT    │ String primary key. (default)                                                        │
+ * │ (def.)  │ Use for: tables where the key is a human-readable code. Example: "MAT-001-KSA"      │
+ * │ INT     │ Integer auto-increment key.                                                          │
+ * │         │ Use for: audit logs or any table where you don't control the key.                   │
+ * │ GUID    │ Globally unique identifier.                                                          │
+ * │         │ Use for: tables shared across multiple regions or installations.                    │
+ * ├─────────┼─────────────────────────────────────────────────────────────────────────────────────┤
+ * │ Future  │ COMPOSITE: multiple-column primary key.                                              │
+ * │         │ Effect: SqlBuilderService generates compound PRIMARY KEY constraint.                 │
+ * └─────────┴─────────────────────────────────────────────────────────────────────────────────────┘
+ *
+ * ════════════════════════════════════════════════════════════════════════════════════════════════════
+ * SECTION E — JSON BAGS  (Hybrid Pattern)
+ * ════════════════════════════════════════════════════════════════════════════════════════════════════
+ *
+ * Both bags follow the HYBRID PATTERN:
+ *   _RAW  property → stored in DB as plain JSON text
+ *   Resolved class → built once by PresetResolver, then read directly with zero parse cost
+ *
+ * ┌──────────────┬────────────────────────────────────────────────────────────────────────────────┐
+ * │ UX_CONFIG    │ 🟡 USEFUL                                                                      │
+ * ├──────────────┼────────────────────────────────────────────────────────────────────────────────┤
+ * │ Role         │ Controls how the Excel sheet looks when data is displayed.                      │
+ * │ Input format │ Option 1 — Direct JSON:                                                         │
+ * │              │   {"TabColor": "#4472C4", "ZoomLevel": 85, "Direction": "RTL"}                  │
+ * │              │ Option 2 — Preset reference:                                                    │
+ * │              │   {"$preset": "SHEET_COST"}                                                     │
+ * │              │ Option 3 — Preset with local override:                                          │
+ * │              │   {"$preset": "SHEET_COST", "ZoomLevel": 90}                                    │
+ * ├──────────────┼────────────────────────────────────────────────────────────────────────────────┤
+ * │ TabColor     │ Excel sheet tab color. Hex format: "#RRGGBB"                                    │
+ * │              │ Example: "#4472C4" (blue)  /  "#FF0000" (red)  /  "#70AD47" (green)            │
+ * │ Direction    │ Sheet text direction.  Allowed: "LTR" | "RTL"                                   │
+ * │ FreezePanes  │ Cell address to freeze rows/columns above and left of it.                       │
+ * │              │ Example: "B2" freezes row 1 (headers) and column A (item codes)                 │
+ * │ ZoomLevel    │ Sheet zoom percentage. Range: 10–400. Recommended: 80–100                       │
+ * │ ShowGridlines│ Show or hide cell gridlines. true | false                                        │
+ * ├──────────────┼────────────────────────────────────────────────────────────────────────────────┤
+ * │ Future keys  │ AutoFilter: true/false — auto-enable Excel filters on load                     │
+ * │ (add to class│ HeaderColor: "#RRGGBB" — header row background color                           │
+ * │  + Preset    │ PrintArea: "A1:Z100" — define print range                                      │
+ * │  Sheet)      │ Effect: add property to TableUxConfig + add key to SYS_CONFIG_PRESETS.         │
+ * │              │ No code change needed in PresetResolver or DataIngestionService.               │
+ * └──────────────┴────────────────────────────────────────────────────────────────────────────────┘
+ *
+ * ┌──────────────┬────────────────────────────────────────────────────────────────────────────────┐
+ * │ SYS_CONFIG   │ 🟢 OPTIONAL                                                                    │
+ * ├──────────────┼────────────────────────────────────────────────────────────────────────────────┤
+ * │ Role         │ Controls system-level behavior for this table.                                  │
+ * │ Input format │ Same 3 options as UX_CONFIG above ($preset / direct / mixed)                   │
+ * ├──────────────┼────────────────────────────────────────────────────────────────────────────────┤
+ * │ AllowEdit    │ true = users can edit data directly in the Excel sheet.                         │
+ * │              │ false = sheet is read-only (default, recommended for synced data).              │
+ * │ ExportMode   │ true = export button is shown for this table.                                   │
+ * │              │ false = export is disabled (default).                                           │
+ * ├──────────────┼────────────────────────────────────────────────────────────────────────────────┤
+ * │ Future keys  │ CacheExpiry: int (minutes) — how long to keep local data before re-sync        │
+ * │ (add to class│ BackupOnSync: true/false — save snapshot before overwriting                    │
+ * │  + Preset    │ NotifyOnChange: true/false — alert user when remote data has changed           │
+ * │  Sheet)      │ Effect: add property to TableSysConfig + add key to SYS_CONFIG_PRESETS.        │
+ * │              │ Zero impact on existing tables that don't use the new key.                     │
+ * └──────────────┴────────────────────────────────────────────────────────────────────────────────┘
+ *
+ * ════════════════════════════════════════════════════════════════════════════════════════════════════
+ * SECTION F — QUICK REFERENCE TABLE
+ * ════════════════════════════════════════════════════════════════════════════════════════════════════
+ *
+ *  Column            Priority   Default        Allowed Values
+ *  ────────────────────────────────────────────────────────────────────────────────────────────────
+ *  ENTITY_KEY        🔴         (required)     UPPER_SNAKE_CASE text, max 100 chars, unique
+ *  DISPLAY_NAME      🔴         (required)     Any text, 2–4 words recommended
+ *  ENTITY_TYPE       🔴         null           COST|PERF|REF|COMP|CONVERSION|COST_ENG|AUDIT|ASSEMBLY
+ *  LICENSE_TIER      🔴         Free           Free|Standard|Premium|Admin
+ *  IS_ACTIVE         🔴         true           true|false
+ *  STORAGE_STRATEGY  🟠         MergeUpsert    ReplaceAll|MergeUpsert|Append
+ *  PARENT_KEY        🟠         null           Any existing ENTITY_KEY (or empty for root)
+ *  VIEW_MODE         🟡         Table          Table|Card|Chart
+ *  UI_GROUP          🟡         null           Free text — groups buttons in Ribbon
+ *  UI_ORDER          🟡         0              Integer ≥ 0 — use gaps: 10, 20, 30...
+ *  ICON_KEY          🟢         null           Key from IconService registry
+ *  BUSINESS_DOMAIN   🟡         null           MATERIAL|LABOR|EQUIPMENT|VENDOR|PROJECT|FINANCE|SYSTEM
+ *  PK_TYPE           🟠         TEXT           TEXT|INT|GUID
+ *  UX_CONFIG         🟡         null           JSON direct | {"$preset":"KEY"} | {"$preset":"KEY",...}
+ *  SYS_CONFIG        🟢         null           JSON direct | {"$preset":"KEY"} | {"$preset":"KEY",...}
+ *  ────────────────────────────────────────────────────────────────────────────────────────────────
+ *
+ * ════════════════════════════════════════════════════════════════════════════════════════════════════
+ */
