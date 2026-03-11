@@ -124,16 +124,19 @@ namespace mbiXaddin.Core.Models
             Sources = srcList.AsReadOnly();
 
             // Maps — grouped by PROFILE_KEY
-            var mapsDict = new Dictionary<string, IReadOnlyList<DataMapEntity>>(
+            // Build with mutable List first, then seal as ReadOnly
+            var mapsBuild = new Dictionary<string, List<DataMapEntity>>(
                 StringComparer.OrdinalIgnoreCase);
             foreach (var map in maps ?? Enumerable.Empty<DataMapEntity>())
             {
-                if (!mapsDict.ContainsKey(map.PROFILE_KEY))
-                    mapsDict[map.PROFILE_KEY] =
-                        new List<DataMapEntity>().AsReadOnly();
-
-                ((List<DataMapEntity>)mapsDict[map.PROFILE_KEY]).Add(map);
+                if (!mapsBuild.ContainsKey(map.PROFILE_KEY))
+                    mapsBuild[map.PROFILE_KEY] = new List<DataMapEntity>();
+                mapsBuild[map.PROFILE_KEY].Add(map);
             }
+            var mapsDict = new Dictionary<string, IReadOnlyList<DataMapEntity>>(
+                StringComparer.OrdinalIgnoreCase);
+            foreach (var kv in mapsBuild)
+                mapsDict[kv.Key] = kv.Value.AsReadOnly();
             Maps = mapsDict;
 
             // Presets

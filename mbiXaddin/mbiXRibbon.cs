@@ -1,7 +1,9 @@
 ﻿using mbiXaddin.Core;
 using mbiXaddin.Core.Bootstrap;
 using mbiXaddin.Core.Licensing;
+using mbiXaddin.Features.Icons;
 using mbiXaddin.Infrastructure.Logging;
+using mbiXaddin.Infrastructure.Services;
 using mbiXaddin.Infrastructure.Telemetry;
 using mbiXaddin.Infrastructure.UI;
 using mbiXaddin.Infrastructure.Update;
@@ -12,7 +14,6 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
-using mbiXaddin.Features.Icons;
 
 
 namespace mbiXaddin
@@ -28,8 +29,15 @@ namespace mbiXaddin
         private IIconCommand _iconCommand; // إضافة كوماند الأيقونات
         private SynchronizationContext _uiContext;
 
+
+
+
+
         private IconSyncStatus _lastIconStatus = IconSyncStatus.Idle;
         private int _isApplyingIcons = 0; // حارس لمنع الحلقة
+
+        private SyncManager _syncManager;
+
         private void mbiXRibbon_Load(object sender, RibbonUIEventArgs e)
         {
             try
@@ -54,13 +62,15 @@ namespace mbiXaddin
                 _state = AddinServices.Get<IAddinState>();
                 _logger = AddinServices.Get<ILoggerService>();
                 _telemetry = AddinServices.Get<ITelemetryService>();
+                
+
 
                 // --- إضافة هامة لكي لا يفشل التحقق (null check) في زر التحديث ---
 
                 _subCommand = ActivatorUtilities.CreateInstance<SubscriptionCommand>(AddinServices.Provider, this.btnSubscription);
                 _updateCommand = ActivatorUtilities.CreateInstance<UpdateCommand>(AddinServices.Provider, this.btnCheckUpdates);
                 _iconCommand = ActivatorUtilities.CreateInstance<IconCommand>(AddinServices.Provider, this.btnSyncIcons);
-
+                _syncManager = AddinServices.Get<SyncManager>();
                 // ===========================================================
                 // الخطوة المضافة: رسم الأيقونات وفحصها فور التشغيل
                 // ===========================================================
@@ -123,6 +133,9 @@ namespace mbiXaddin
             this.btnSubscription.Enabled = !snap.IsLicenseBusy && !snap.IsBusy;
             // 3. زر مزامنة الأيقونات (يعتمد على خاصية IsIconBusy التي أضفناها في AddinSnapshot)
             this.btnSyncIcons.Enabled = !snap.IsIconBusy && !snap.IsBusy;
+            // 4. زر مزامنة البيانات: يتعطل فقط حين تعمل مزامنة
+            this.btnSyncData.Enabled =
+                snap.DataSync.Status != DataSyncStatus.Running && !snap.IsBusy;
 
 
             // 2. منطق الذكاء لإظهار الأيقونات فور جاهزيتها
@@ -193,6 +206,8 @@ namespace mbiXaddin
                 _subCommand = null;
                 _updateCommand = null;
                 _iconCommand = null;
+                _syncManager = null;
+
             }
             catch (Exception ex)
             {
@@ -253,6 +268,74 @@ namespace mbiXaddin
                     System.Windows.Forms.MessageBoxButtons.OK,
                     System.Windows.Forms.MessageBoxIcon.Warning);
             }
+        }
+
+        private async void btnSyncData_Click(object sender, RibbonControlEventArgs e)
+        {
+            if (_syncManager == null)
+            {
+                MessageBox.Show(
+                    "SyncManager is not available.\nPlease restart Excel.",
+                    "Sync Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
+                return;
+            }
+
+            _telemetry?.TrackEvent("SyncData_Click", SourceName, "User triggered full data sync");
+            _logger?.LogInfo("[Ribbon] btnSyncData clicked — starting RunAsync()", SourceName);
+
+            try
+            {
+                var report = await _syncManager.RunAsync().ConfigureAwait(false);
+
+                // نعود لـ UI thread للـ MessageBox
+                if (_uiContext != null)
+                    _uiContext.Post(_ => ShowSyncResult(report), null);
+                else
+                    ShowSyncResult(report);
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogError("btnSyncData_Click unhandled exception", ex, SourceName);
+
+                MessageBox.Show(
+                    $"Sync failed unexpectedly:\n{ex.Message}",
+                    "Sync Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
+        }
+
+        private void ShowSyncResult(SyncReport report)
+        {
+            if (report == null) return;
+
+            var icon = report.AllDone && !report.IsAborted
+                ? MessageBoxIcon.Information
+                : MessageBoxIcon.Warning;
+
+            string title = report.AllDone && !report.IsAborted ? "Sync Complete" : "Sync Finished";
+
+            string msg = string.Format(
+                "✅ Synced:  {0}\n" +
+                "❌ Failed:  {1}\n" +
+                "⏭ Skipped: {2}\n" +
+                "🔒 Teasers: {3}\n" +
+                "⏱ Duration: {4:F1}s\n" +
+                "{5}",
+                report.Passed,
+                report.Failed,
+                report.Skipped,
+                report.Teasers,
+                report.Duration.TotalSeconds,
+                report.IsAborted
+                    ? "\n⚠ Aborted: " + report.FailReason
+                    : string.Empty);
+
+            _logger?.LogInfo($"[Ribbon] Sync result shown: {report}", SourceName);
+
+            MessageBox.Show(msg, title, MessageBoxButtons.OK, icon);
         }
     }
 }

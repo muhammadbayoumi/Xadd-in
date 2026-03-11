@@ -40,7 +40,7 @@
             this.btnCheckUpdates = this.Factory.CreateRibbonButton();
             this.btnSyncIcons = this.Factory.CreateRibbonButton();
             this.group2 = this.Factory.CreateRibbonGroup();
-            this.button1 = this.Factory.CreateRibbonButton();
+            this.btnSyncData = this.Factory.CreateRibbonButton();
             this.button2 = this.Factory.CreateRibbonButton();
             this.tab1.SuspendLayout();
             this.group1.SuspendLayout();
@@ -82,15 +82,16 @@
             // 
             // group2
             // 
-            this.group2.Items.Add(this.button1);
+            this.group2.Items.Add(this.btnSyncData);
             this.group2.Items.Add(this.button2);
             this.group2.Label = "group2";
             this.group2.Name = "group2";
             // 
-            // button1
+            // btnSyncData
             // 
-            this.button1.Label = "button1";
-            this.button1.Name = "button1";
+            this.btnSyncData.Label = "Data";
+            this.btnSyncData.Name = "btnSyncData";
+            this.btnSyncData.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnSyncData_Click);
             // 
             // button2
             // 
@@ -120,7 +121,7 @@
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnSubscription;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnCheckUpdates;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnSyncIcons;
-        internal Microsoft.Office.Tools.Ribbon.RibbonButton button1;
+        internal Microsoft.Office.Tools.Ribbon.RibbonButton btnSyncData;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group2;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton button2;
     }

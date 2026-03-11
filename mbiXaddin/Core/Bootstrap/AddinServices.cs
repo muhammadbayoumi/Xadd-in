@@ -1,21 +1,24 @@
 ﻿using mbiXaddin.Core;
 using mbiXaddin.Core.Security;
+using mbiXaddin.Core.Validation;
 using mbiXaddin.Features.Icons;
 using mbiXaddin.Infrastructure.Caching;
+using mbiXaddin.Infrastructure.Database;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.Security;
+using mbiXaddin.Infrastructure.Services;
 using mbiXaddin.Infrastructure.Storage;
 using mbiXaddin.Infrastructure.Telemetry;
 using mbiXaddin.Infrastructure.UI;
 using mbiXaddin.Infrastructure.Update;
 using Microsoft.Extensions.DependencyInjection;
 using System;
+using System.Diagnostics;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
-using System.Diagnostics;
 using static System.Windows.Forms.AxHost;
 using Excel = Microsoft.Office.Interop.Excel;
 
@@ -72,6 +75,15 @@ namespace mbiXaddin.Core.Bootstrap
                 services.AddSingleton<IDeviceFingerprintService, DeviceFingerprintService>();
                 services.AddSingleton<ILicenseService, LicenseService>();
                 services.AddSingleton<IUpdateService, UpdateService>();
+
+                services.AddSingleton<SqlBuilderService>();
+                services.AddSingleton<LocalDbManager>();
+                services.AddSingleton<ValidationOrchestrator>();
+                services.AddSingleton<MetadataRegistry>();
+                services.AddSingleton<IMetadataRegistry>(sp => sp.GetRequiredService<MetadataRegistry>()); services.AddSingleton<MetadataOrchestrator>();
+                services.AddSingleton<DataIngestionService>();
+                services.AddSingleton<SyncManager>();
+
 
                 // إضافة خدمة تنظيف كائنات COM المسؤولة عن تحرير موارد إكسل
                 services.AddSingleton<IComCleanupService, ComCleanupService>();

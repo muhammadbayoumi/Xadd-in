@@ -40,7 +40,7 @@ namespace mbiXaddin.Infrastructure.Database
         // SECTION 1: FIELDS
         // ============================================================
 
-        private readonly LoggerService _log;
+        private readonly ILoggerService _log;
         private readonly string _dbPath;
 
         private SQLiteConnection _connection;
@@ -62,7 +62,7 @@ namespace mbiXaddin.Infrastructure.Database
         /// Creates a new LocalDbManager.
         /// Connection is NOT opened here — it opens lazily on first use.
         /// </summary>
-        public LocalDbManager(LoggerService log)
+        public LocalDbManager(ILoggerService log)
         {
             _log = log ?? throw new ArgumentNullException(nameof(log));
             _dbPath = Paths.DatabaseFullPath;
@@ -494,6 +494,78 @@ namespace mbiXaddin.Infrastructure.Database
             {
                 _log.LogError($"[LocalDbManager] TruncateTable failed for '{tableName}'.", ex);
                 return false;
+            }
+        }
+
+
+        // ============================================================
+        // SECTION 7B: VERSION TRACKING  (_Sys_Versions)
+        // ============================================================
+
+        /// <summary>
+        /// Ensures the _Sys_Versions table exists.
+        /// Called automatically by GetTableState / SetTableState.
+        /// </summary>
+        private void EnsureSysVersionsTable()
+        {
+            const string sql =
+                "CREATE TABLE IF NOT EXISTS _Sys_Versions (" +
+                "  Table_Key    TEXT PRIMARY KEY NOT NULL," +
+                "  Version      TEXT NOT NULL DEFAULT '0.0'," +
+                "  Last_Updated TEXT," +
+                "  Is_Teaser    INTEGER NOT NULL DEFAULT 0" +
+                ");";
+            ExecuteNonQuery(sql);
+        }
+
+        /// <summary>
+        /// Returns the stored version tag for a table key.
+        /// Returns ("0.0", false) if the key has never been synced.
+        /// </summary>
+        public (string Version, bool IsTeaser) GetTableState(string tableKey)
+        {
+            try
+            {
+                EnsureSysVersionsTable();
+
+                var dt = ExecuteDataTable(
+                    "SELECT Version, Is_Teaser FROM _Sys_Versions WHERE Table_Key=@k;",
+                    new SQLiteParameter("@k", tableKey));
+
+                if (dt == null || dt.Rows.Count == 0)
+                    return ("0.0", false);
+
+                string version = dt.Rows[0]["Version"]?.ToString() ?? "0.0";
+                bool isTeaser = Convert.ToInt32(dt.Rows[0]["Is_Teaser"] ?? 0) == 1;
+                return (version, isTeaser);
+            }
+            catch
+            {
+                return ("0.0", false);
+            }
+        }
+
+        /// <summary>
+        /// Saves or updates the version tag after a successful sync.
+        /// </summary>
+        public void SetTableState(string tableKey, string version, bool isTeaser = false)
+        {
+            try
+            {
+                EnsureSysVersionsTable();
+
+                ExecuteNonQuery(
+                    "INSERT OR REPLACE INTO _Sys_Versions " +
+                    "(Table_Key, Version, Last_Updated, Is_Teaser) " +
+                    "VALUES (@k, @v, @d, @t);",
+                    new SQLiteParameter("@k", tableKey?.Trim()),
+                    new SQLiteParameter("@v", version?.Trim() ?? "0.0"),
+                    new SQLiteParameter("@d", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")),
+                    new SQLiteParameter("@t", isTeaser ? 1 : 0));
+            }
+            catch (Exception ex)
+            {
+                _log.LogWarning($"[LocalDbManager] SetTableState failed for '{tableKey}': {ex.Message}");
             }
         }
 
