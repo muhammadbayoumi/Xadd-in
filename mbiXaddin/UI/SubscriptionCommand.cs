@@ -112,6 +112,7 @@ namespace mbiXaddin.UI.Commands
                             ShowManagedDialog("mbiXaddin",
                                 $"Welcome, {user.RegisteredName}!\n\n" +
                                 $"Plan: {user.Tier}\n" +
+                                $"Region: " + FormatRegion(user.RegionCode) + "\n" +   // ← السطر الجديد
                                 $"Expires: {FormatDate(user.ExpiryDate)}\n\n" +
                                 $"Your plan has been activated successfully.\n" +
                                 "The features included in your subscription are now available.",
@@ -221,6 +222,7 @@ namespace mbiXaddin.UI.Commands
             string info = $"Workstation: {_pcName}\n\n" +
                           $"Account: {user.RegisteredName}\n" +
                           $"Tier: {user.Tier}\n" +
+                          $"Region: " + FormatRegion(user.RegionCode) + "\n" +   // ← السطر الجديد
                           $"Expiry: {FormatDate(user.ExpiryDate)}\n\n" +
                           $"Network: {netStatus}\n" +
                           $"Device ID: {_hwid}\n" +
@@ -261,6 +263,35 @@ namespace mbiXaddin.UI.Commands
                 DialogHelper.ShowWarning(content, title);
             else
                 DialogHelper.ShowInfo(content, title);
+        }
+
+
+        // ── Helpers ───────────────────────────────────────────────────────────────
+
+        /// <summary>
+        /// تحويل رمز المنطقة إلى نص مقروء مع Emoji مناسب.
+        /// "GLOBAL" أو فارغ → "🌍 Global"
+        /// "EG"             → "🇪🇬 Egypt (EG)"
+        /// "SA"             → "🇸🇦 Saudi Arabia (SA)"
+        /// أي رمز آخر      → "📍 XX"
+        /// </summary>
+        private static string FormatRegion(string regionCode)
+        {
+            if (string.IsNullOrWhiteSpace(regionCode)) return "🌍 Global";
+
+            switch (regionCode.ToUpperInvariant())
+            {
+                case "GLOBAL": return "🌍 Global";
+                case "EG": return "🇪🇬 Egypt (EG)";
+                case "SA": return "🇸🇦 Saudi Arabia (SA)";
+                case "AE": return "🇦🇪 UAE (AE)";
+                case "KW": return "🇰🇼 Kuwait (KW)";
+                case "QA": return "🇶🇦 Qatar (QA)";
+                case "BH": return "🇧🇭 Bahrain (BH)";
+                case "JO": return "🇯🇴 Jordan (JO)";
+                case "LB": return "🇱🇧 Lebanon (LB)";
+                default: return "📍 " + regionCode.ToUpperInvariant();
+            }
         }
         public void Dispose()
         {

@@ -61,13 +61,31 @@ namespace mbiXaddin.Infrastructure.Services
     // ============================================================
 
     /// <summary>Structured result for one source ingestion run.</summary>
+    /// <summary>
+    /// Why a source was intentionally skipped — not a failure.
+    /// Used to build granular SyncReport counters.
+    /// </summary>
+    public enum SkipReason
+    {
+        None,
+        /// <summary>VERSION_TAG + IS_ACTIVE + SOURCE_REGION unchanged → no re-sync needed.</summary>
+        Unchanged,
+        /// <summary>Source IS_ACTIVE=false in SYS_DATA_SOURCES.</summary>
+        Inactive,
+        /// <summary>User region does not match SOURCE_REGION.</summary>
+        RegionMismatch,
+        /// <summary>User license tier is below MIN_LICENSE_REQ.</summary>
+        LicenseInsufficient,
+    }
+
     public sealed class IngestionResult
     {
         public string SourceKey { get; set; }
         public string EntityKey { get; set; }
         public bool Success { get; set; }
         public bool IsTeaser { get; set; }
-        public bool IsSkipped { get; set; }   // intentional skip (version match, inactive, no-region)
+        public bool IsSkipped { get; set; }
+        public SkipReason SkipReason { get; set; }
         public int RowsIngested { get; set; }
         public int RowsSkipped { get; set; }
         public string ErrorMessage { get; set; }
@@ -90,24 +108,24 @@ namespace mbiXaddin.Infrastructure.Services
             => new IngestionResult
             { SourceKey = src, EntityKey = entity, Success = false, ErrorMessage = error };
 
-        /// <summary>Intentional skip — version unchanged, source inactive, or region mismatch.</summary>
-        public static IngestionResult Skip(string src, string entity, string reason)
+        public static IngestionResult Skip(string src, string entity, string reason, SkipReason why)
             => new IngestionResult
             {
                 SourceKey = src,
                 EntityKey = entity,
                 Success = true,
                 IsSkipped = true,
+                SkipReason = why,
                 ErrorMessage = reason
             };
 
-        public override string ToString() =>
-            IsSkipped
-                ? $"[SKIP]  {EntityKey}/{SourceKey} → {ErrorMessage}"
-                : Success
-                    ? $"[{(IsTeaser ? "TEASER" : "OK")}] {EntityKey}/{SourceKey} " +
-                      $"→ {RowsIngested} rows | {RowsSkipped} skipped | {Duration.TotalSeconds:F1}s"
-                    : $"[FAIL]  {EntityKey}/{SourceKey} → {ErrorMessage}";
+        public override string ToString()
+        {
+            if (IsTeaser) return $"[TEASER] {EntityKey}/{SourceKey} → upgrade required";
+            if (IsSkipped) return $"[SKIP:{SkipReason}] {EntityKey}/{SourceKey} → {ErrorMessage}";
+            if (!Success) return $"[FAIL]   {EntityKey}/{SourceKey} → {ErrorMessage}";
+            return $"[OK]     {EntityKey}/{SourceKey} → {RowsIngested} rows | {RowsSkipped} dropped | {Duration.TotalSeconds:F1}s";
+        }
     }
 
     // ============================================================
@@ -212,22 +230,20 @@ namespace mbiXaddin.Infrastructure.Services
             EnsurePhysicalSchema(context);
 
             // ── ReplaceAll: truncate ONCE before all sources ──────────
-            if (context.Definition.STORAGE_STRATEGY == UpdateStrategy.ReplaceAll)
-            {
-                _db.TruncateTable(context.EntityKey);
-                _log.LogInfo($"[{SourceName}] Truncated '{context.EntityKey}' (ReplaceAll).", SourceName);
-            }
+            // ── ReplaceAll: Truncate يحدث فقط مرة واحدة عند أول مصدر سيُزامَن فعلاً
+            var replaceState = new ReplaceAllState();
 
             foreach (var source in context.Sources)
             {
                 parentScope?.Update("Sync",
                     $"{context.DisplayName} ← {source.DISPLAY_LABEL ?? source.PROFILE_KEY}");
 
-                var result = await ProcessSourceAsync(context, source).ConfigureAwait(false);
+                var result = await ProcessSourceAsync(context, source,
+                    context.Definition.STORAGE_STRATEGY == UpdateStrategy.ReplaceAll,
+                    replaceState).ConfigureAwait(false);
                 results.Add(result);
                 _log.LogInfo(result.ToString(), SourceName);
             }
-
             return results;
         }
 
@@ -235,9 +251,12 @@ namespace mbiXaddin.Infrastructure.Services
         // CORE: SINGLE SOURCE PIPELINE
         // ============================================================
 
+        // ✅ بعد
         private async Task<IngestionResult> ProcessSourceAsync(
             TableMetadataContext context,
-            DataSourceEntity source)
+            DataSourceEntity source,
+            bool isReplaceAll,
+            ReplaceAllState replaceState)
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
 
@@ -250,15 +269,27 @@ namespace mbiXaddin.Infrastructure.Services
             if (!sourceAllowed)
             {
                 // Classify skip reason — never report as FAIL (it's intentional)
-                string skipReason = !source.IS_ACTIVE
-                    ? "Source is inactive (IS_ACTIVE=false)."
-                    : !IsRegionAllowed(source.SOURCE_REGION)
-                        ? $"Region mismatch. Source={source.SOURCE_REGION}."
-                        : $"License insufficient. Required={source.MIN_LICENSE_REQ}.";
+                SkipReason why;
+                string skipReason;
+                if (!source.IS_ACTIVE)
+                {
+                    why = SkipReason.Inactive;
+                    skipReason = "Source is inactive (IS_ACTIVE=false).";
+                }
+                else if (!IsRegionAllowed(source.SOURCE_REGION))
+                {
+                    why = SkipReason.RegionMismatch;
+                    skipReason = $"Region mismatch. Source={source.SOURCE_REGION}.";
+                }
+                else
+                {
+                    why = SkipReason.LicenseInsufficient;
+                    skipReason = $"License insufficient. Required={source.MIN_LICENSE_REQ}.";
+                }
 
                 _log.LogWarning(
                     $"[{SourceName}] [{source.SOURCE_KEY}] Skipped. {skipReason}", SourceName);
-                return IngestionResult.Skip(source.SOURCE_KEY, context.EntityKey, skipReason);
+                return IngestionResult.Skip(source.SOURCE_KEY, context.EntityKey, skipReason, why);
             }
 
             // ── FINGERPRINT CHECK ──────────────────────────────────────
@@ -271,7 +302,7 @@ namespace mbiXaddin.Infrastructure.Services
             {
                 string upToDate = $"No changes detected (v={source.VERSION_TAG}). Skipped.";
                 _log.LogDebug($"[{SourceName}] [{source.SOURCE_KEY}] {upToDate}", SourceName);
-                return IngestionResult.Skip(source.SOURCE_KEY, context.EntityKey, upToDate);
+                return IngestionResult.Skip(source.SOURCE_KEY, context.EntityKey, upToDate, SkipReason.Unchanged);
             }
 
             _log.LogDebug(
@@ -280,9 +311,17 @@ namespace mbiXaddin.Infrastructure.Services
 
             using (var scope = _statusBar.BeginScope(context.DisplayName ?? context.EntityKey))
             {
+
+
                 try
                 {
-                    // ── Step 1: Fetch ─────────────────────────────────
+                    // ── ReplaceAll: Truncate مرة واحدة عند أول مصدر ناجح ──
+                    if (isReplaceAll && !replaceState.Truncated)
+                    {
+                        _db.TruncateTable(context.EntityKey);
+                        replaceState.Truncated = true;
+                        _log.LogInfo($"[{SourceName}] Truncated '{context.EntityKey}' (ReplaceAll).", SourceName);
+                    }                    // ── Step 1: Fetch ─────────────────────────────────
                     scope.Update("Sync", "Downloading...");
                     string rawTsv = await _http.DownloadStringAsync(
                         source.SOURCE_URI, scope).ConfigureAwait(false);
@@ -700,6 +739,11 @@ namespace mbiXaddin.Infrastructure.Services
 
                 _db.DropTable(context.EntityKey);
 
+                // أبطل الـ fingerprint لكل مصدر — يجبر re-sync كامل في الدورة القادمة
+                // بدونه: الجدول يُبنى بـ 5 cols لكن expectedCols=4 → DROP مجدداً إلى الأبد
+                foreach (var src in context.Sources)
+                    InvalidateFingerprint(src.SOURCE_KEY);
+
                 string rebuildSql = _sql.BuildFullSetupScript(context);
                 if (!string.IsNullOrWhiteSpace(rebuildSql))
                     _db.ExecuteNonQuery(rebuildSql);
@@ -868,24 +912,24 @@ namespace mbiXaddin.Infrastructure.Services
         /// Builds a compact fingerprint from the source fields that trigger re-sync when changed.
         /// Format: "VERSION_TAG|IS_ACTIVE|SOURCE_REGION"
         /// </summary>
+        // License upgrade → tier يتغير → fingerprint يتغير → re-sync تلقائي
         private static string BuildFingerprint(DataSourceEntity source)
         {
-            return string.Format("{0}|{1}|{2}",
+            return string.Format("{0}|{1}|{2}|{3}",
                 source.VERSION_TAG ?? "0",
                 source.IS_ACTIVE ? "1" : "0",
-                (source.SOURCE_REGION ?? "").ToUpperInvariant().Trim());
+                (source.SOURCE_REGION ?? "").ToUpperInvariant().Trim(),
+                ((int)SecurityContext.GetCurrentTier()).ToString());
         }
-
         /// <summary>
         /// Clears the stored fingerprint for a source key.
         /// Call this to force a re-sync on next run (e.g. after schema rebuild).
         /// </summary>
         private void InvalidateFingerprint(string sourceKey)
         {
-            try { _db.SetTableState(sourceKey + "|fp", "0|0|"); }
+            try { _db.SetTableState(sourceKey + "|fp", "INVALIDATED"); }
             catch { /* non-fatal */ }
         }
-
         // ============================================================
         // ERROR THROTTLING
         // ============================================================
@@ -913,6 +957,11 @@ namespace mbiXaddin.Infrastructure.Services
         // INNER DTO: Pre-compiled column instruction
         // ============================================================
 
+
+        private sealed class ReplaceAllState
+        {
+            public bool Truncated = false;
+        }
         private sealed class MappingAction
         {
             public DataMapEntity Map;

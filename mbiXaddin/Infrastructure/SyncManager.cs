@@ -41,6 +41,7 @@ using mbiXaddin.Core.Licensing;
 using mbiXaddin.Core.Models;
 using mbiXaddin.Core.Security;
 using mbiXaddin.Core.Validation;
+using mbiXaddin.Infrastructure.Services;   // SkipReason
 using mbiXaddin.Infrastructure.Database;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
@@ -53,24 +54,38 @@ namespace mbiXaddin.Infrastructure.Services
     // RESULT TYPES
     // ============================================================
 
-    /// <summary>نتيجة مزامنة جدول واحد.</summary>
+    /// <summary>نتيجة مزامنة جدول واحد — تحمل تفاصيل كل مصدر.</summary>
     public sealed class EntitySyncResult
     {
         public string EntityKey { get; set; }
         public bool Success { get; set; }
-        public bool Skipped { get; set; }
+        public bool Skipped { get; set; }   // كل المصادر كانت skip
         public bool IsTeaser { get; set; }
         public int RowsIngested { get; set; }
         public string FailReason { get; set; }
         public TimeSpan Duration { get; set; }
 
+        // ── تفصيل مصادر الجدول ──
+        public int SourcesTotal { get; set; }
+        public int SourcesSynced { get; set; }   // تم sync فعلي (بيانات جديدة)
+        public int SourcesFailed { get; set; }   // خطأ حقيقي
+        public int SourcesUnchanged { get; set; }   // fingerprint لم يتغير
+        public int SourcesBlocked { get; set; }   // license أو region
+        public int SourcesInactive { get; set; }   // IS_ACTIVE=false
+
         public override string ToString()
         {
-            if (Skipped) return string.Format("[SKIP]  {0} — {1}", EntityKey, FailReason);
-            if (!Success) return string.Format("[FAIL]  {0} — {1}", EntityKey, FailReason);
-            return string.Format("[{0}] {1} — {2} rows in {3:F1}s",
-                IsTeaser ? "TEASER" : "OK",
-                EntityKey, RowsIngested, Duration.TotalSeconds);
+            if (!Success && !Skipped)
+                return string.Format("[FAIL]   {0} — {1}", EntityKey, FailReason);
+            if (IsTeaser)
+                return string.Format("[TEASER] {0}", EntityKey);
+            if (Skipped)
+                return string.Format("[SKIP]   {0} — {1}", EntityKey, FailReason);
+            return string.Format(
+                "[OK]     {0} — {1} rows | synced={2} unchanged={3} blocked={4} inactive={5} failed={6} | {7:F1}s",
+                EntityKey, RowsIngested,
+                SourcesSynced, SourcesUnchanged, SourcesBlocked, SourcesInactive, SourcesFailed,
+                Duration.TotalSeconds);
         }
     }
 
@@ -88,28 +103,57 @@ namespace mbiXaddin.Infrastructure.Services
 
         public IReadOnlyList<EntitySyncResult> Results => _results;
 
-        public int Total => _results.Count;
-        public int Passed => _results.Count(r => r.Success);
+        // ── إحصاء على مستوى الجداول ──
+        public int TotalEntities => _results.Count;
+        public int Passed => _results.Count(r => r.Success && !r.Skipped && !r.IsTeaser);
         public int Failed => _results.Count(r => !r.Success && !r.Skipped);
         public int Skipped => _results.Count(r => r.Skipped);
         public int Teasers => _results.Count(r => r.IsTeaser);
-        public bool AllDone => Failed == 0;
+
+        // ── إحصاء على مستوى المصادر (مجموع كل الجداول) ──
+        public int TotalSources => _results.Sum(r => r.SourcesTotal);
+        public int SourcesSynced => _results.Sum(r => r.SourcesSynced);
+        public int SourcesFailed => _results.Sum(r => r.SourcesFailed);
+        public int SourcesUnchanged => _results.Sum(r => r.SourcesUnchanged);
+        public int SourcesBlocked => _results.Sum(r => r.SourcesBlocked);
+        public int SourcesInactive => _results.Sum(r => r.SourcesInactive);
+
+        public bool AllDone => Failed == 0 && SourcesFailed == 0;
         public bool IsAborted => !string.IsNullOrEmpty(FailReason);
 
         public TimeSpan Duration =>
             FinishedAt.HasValue ? FinishedAt.Value - StartedAt : TimeSpan.Zero;
 
         internal void Add(EntitySyncResult r) { if (r != null) _results.Add(r); }
-
         internal void Complete() { FinishedAt = DateTime.Now; }
 
-        public override string ToString() =>
-            string.Format(
-                "[SyncReport] {0} | OK={1} | FAIL={2} | SKIP={3} | TEASER={4} | {5:F1}s{6}",
+        public override string ToString()
+        {
+            // سطر ملخص واحد مضغوط للـ Log
+            return string.Format(
+                "[SyncReport] {0} | " +
+                "Sources={1} Synced={2} Unchanged={3} Blocked={4} Inactive={5} Failed={6} Teasers={7} | " +
+                "{8:F1}s{9}",
                 AllDone && !IsAborted ? "SUCCESS" : "PARTIAL",
-                Passed, Failed, Skipped, Teasers,
+                TotalSources, SourcesSynced, SourcesUnchanged,
+                SourcesBlocked, SourcesInactive, SourcesFailed, Teasers,
                 Duration.TotalSeconds,
                 IsAborted ? " | ABORTED: " + FailReason : string.Empty);
+        }
+
+        /// <summary>سطر مختصر للـ StatusBar.</summary>
+        public string ToStatusBarString()
+        {
+            var parts = new System.Text.StringBuilder();
+            if (SourcesSynced > 0) parts.AppendFormat("{0} synced | ", SourcesSynced);
+            if (SourcesUnchanged > 0) parts.AppendFormat("{0} unchanged | ", SourcesUnchanged);
+            if (SourcesBlocked > 0) parts.AppendFormat("{0} blocked | ", SourcesBlocked);
+            if (SourcesInactive > 0) parts.AppendFormat("{0} inactive | ", SourcesInactive);
+            if (SourcesFailed > 0) parts.AppendFormat("{0} failed | ", SourcesFailed);
+            if (Teasers > 0) parts.AppendFormat("{0} teaser | ", Teasers);
+            if (parts.Length > 3) parts.Length -= 3;  // remove trailing " | "
+            return parts.Length > 0 ? parts.ToString() : "Nothing to sync";
+        }
     }
 
     // ============================================================
@@ -281,9 +325,9 @@ namespace mbiXaddin.Infrastructure.Services
                             : null);
 
                     scope.Complete(string.Format(
-                        "Done — {0}/{1} synced | {2} skipped | {3:F1}s",
-                        report.Passed, total, report.Skipped,
-                        report.Duration.TotalSeconds));
+                        "Done ({0:F1}s) — {1}",
+                        report.Duration.TotalSeconds,
+                        report.ToStatusBarString()));
 
                     _log.LogInfo(report.ToString(), SourceName);
                 }
@@ -499,16 +543,24 @@ namespace mbiXaddin.Infrastructure.Services
                 // ── Classify results ──────────────────────────────────
                 // Priority: any real FAIL > any real OK > all SKIP
                 var realResults = ingestionResults.Where(r => !r.IsSkipped).ToList();
-                bool allSkipped = realResults.Count == 0;
-                bool anySuccess = realResults.Any(r => r.Success);
-                bool anyFail = realResults.Any(r => !r.Success && !r.IsTeaser);
-                bool allTeaser = realResults.Count > 0 && realResults.All(r => r.IsTeaser);
+                // ── Granular source counters ─────────────────────────
+                int cSynced = ingestionResults.Count(r => r.Success && !r.IsSkipped && !r.IsTeaser);
+                int cFailed = ingestionResults.Count(r => !r.Success && !r.IsSkipped);
+                int cUnchanged = ingestionResults.Count(r => r.IsSkipped && r.SkipReason == SkipReason.Unchanged);
+                int cBlocked = ingestionResults.Count(r => r.IsSkipped &&
+                                    (r.SkipReason == SkipReason.LicenseInsufficient ||
+                                     r.SkipReason == SkipReason.RegionMismatch));
+                int cInactive = ingestionResults.Count(r => r.IsSkipped && r.SkipReason == SkipReason.Inactive);
+                int cTeaser = ingestionResults.Count(r => r.IsTeaser);
                 int totalRows = ingestionResults.Sum(r => r.RowsIngested);
-                int skipCount = ingestionResults.Count(r => r.IsSkipped);
+
+                bool allSkipped = cSynced == 0 && cFailed == 0 && cTeaser == 0;
+                bool anyFail = cFailed > 0;
+                bool allTeaser = cTeaser > 0 && cSynced == 0 && cFailed == 0;
 
                 string failMsg = anyFail
-                    ? string.Join(" | ", realResults
-                        .Where(r => !r.Success && !r.IsTeaser)
+                    ? string.Join(" | ", ingestionResults
+                        .Where(r => !r.Success && !r.IsSkipped)
                         .Select(r => r.ErrorMessage))
                     : null;
 
@@ -521,12 +573,18 @@ namespace mbiXaddin.Infrastructure.Services
                 return new EntitySyncResult
                 {
                     EntityKey = context.EntityKey,
-                    Success = allSkipped ? true : anySuccess,   // skip = not a failure
+                    Success = !anyFail,
                     Skipped = allSkipped,
                     IsTeaser = allTeaser,
                     RowsIngested = totalRows,
                     FailReason = allSkipped ? skipMsg : failMsg,
-                    Duration = sw.Elapsed
+                    Duration = sw.Elapsed,
+                    SourcesTotal = ingestionResults.Count,
+                    SourcesSynced = cSynced,
+                    SourcesFailed = cFailed,
+                    SourcesUnchanged = cUnchanged,
+                    SourcesBlocked = cBlocked,
+                    SourcesInactive = cInactive,
                 };
             }
             catch (Exception ex)
