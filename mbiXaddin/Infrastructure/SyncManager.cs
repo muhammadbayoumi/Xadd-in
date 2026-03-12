@@ -491,30 +491,41 @@ namespace mbiXaddin.Infrastructure.Services
                     {
                         EntityKey = context.EntityKey,
                         Skipped = true,
-                        FailReason = "No ingestion results returned.",
+                        FailReason = "No active sources found.",
                         Duration = sw.Elapsed
                     };
                 }
 
-                // أسوأ نتيجة تُمثِّل حالة الجدول
-                bool anySuccess = ingestionResults.Any(r => r.Success);
-                bool anyFail = ingestionResults.Any(r => !r.Success);
-                bool allTeaser = ingestionResults.All(r => r.IsTeaser);
+                // ── Classify results ──────────────────────────────────
+                // Priority: any real FAIL > any real OK > all SKIP
+                var realResults = ingestionResults.Where(r => !r.IsSkipped).ToList();
+                bool allSkipped = realResults.Count == 0;
+                bool anySuccess = realResults.Any(r => r.Success);
+                bool anyFail = realResults.Any(r => !r.Success && !r.IsTeaser);
+                bool allTeaser = realResults.Count > 0 && realResults.All(r => r.IsTeaser);
                 int totalRows = ingestionResults.Sum(r => r.RowsIngested);
+                int skipCount = ingestionResults.Count(r => r.IsSkipped);
+
                 string failMsg = anyFail
-                    ? string.Join(" | ",
-                        ingestionResults
-                            .Where(r => !r.Success)
-                            .Select(r => r.ErrorMessage))
+                    ? string.Join(" | ", realResults
+                        .Where(r => !r.Success && !r.IsTeaser)
+                        .Select(r => r.ErrorMessage))
+                    : null;
+
+                string skipMsg = allSkipped
+                    ? string.Join(" | ", ingestionResults
+                        .Where(r => r.IsSkipped)
+                        .Select(r => r.ErrorMessage))
                     : null;
 
                 return new EntitySyncResult
                 {
                     EntityKey = context.EntityKey,
-                    Success = anySuccess,
+                    Success = allSkipped ? true : anySuccess,   // skip = not a failure
+                    Skipped = allSkipped,
                     IsTeaser = allTeaser,
                     RowsIngested = totalRows,
-                    FailReason = failMsg,
+                    FailReason = allSkipped ? skipMsg : failMsg,
                     Duration = sw.Elapsed
                 };
             }

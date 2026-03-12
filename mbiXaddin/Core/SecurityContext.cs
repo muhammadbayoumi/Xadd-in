@@ -120,6 +120,14 @@ namespace mbiXaddin.Core.Security
             return IsRegionMatchInternal(current, sourceRegion);
         }
 
+        /// <summary>
+        /// Region-only check — does NOT require an active license.
+        /// Used by DataIngestionService for Free-tier sources.
+        /// Expired license → state.Region = "Global" → always returns true.
+        /// </summary>
+        public static bool IsRegionMatch(string sourceRegion)
+            => IsRegionMatchInternal(_state, sourceRegion);
+
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static bool IsRegionMatchInternal(ContextSnapshot state, string sourceRegion)
         {

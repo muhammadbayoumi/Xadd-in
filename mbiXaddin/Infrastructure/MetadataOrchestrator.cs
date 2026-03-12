@@ -529,16 +529,22 @@ namespace mbiXaddin.Infrastructure.Services
     }
 
     // ============================================================
-    // TSV PARSER (header-mapped, reflection-based)
+    // TSV PARSER (header-mapped, reflection-based, cached)
     // ============================================================
 
     /// <summary>
     /// Lightweight TSV parser.
     /// Maps column headers to properties using JsonProperty names (UPPER_SNAKE_CASE).
-    /// Falls back to property name if no JsonProperty attribute is found.
+    /// Property map is built once per (Type + header layout) and cached — zero reflection cost on repeat calls.
     /// </summary>
     public static class TsvParser
     {
+        // Cache: "TypeFullName|headerLine" → { columnIndex → PropertyInfo }
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<string,
+            Dictionary<int, System.Reflection.PropertyInfo>>
+            _mapCache = new System.Collections.Concurrent.ConcurrentDictionary<string,
+                Dictionary<int, System.Reflection.PropertyInfo>>();
+
         public static FetchResult<T> Parse<T>(string tsv) where T : class, new()
         {
             var result = new FetchResult<T>();
@@ -547,12 +553,14 @@ namespace mbiXaddin.Infrastructure.Services
             var lines = tsv.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None);
             if (lines.Length < 2) return result;
 
-            // First line: headers
+            // ── Header ───────────────────────────────────────────────────
             var headers = lines[0].Split('\t');
 
-            // Build header → PropertyInfo map using JsonProperty names
-            var propMap = BuildPropertyMap<T>(headers);
+            // Cache key = type + exact header line (unique per sheet layout)
+            string cacheKey = typeof(T).FullName + "|" + lines[0];
+            var propMap = _mapCache.GetOrAdd(cacheKey, _ => BuildPropertyMap<T>(headers));
 
+            // ── Rows ─────────────────────────────────────────────────────
             for (int i = 1; i < lines.Length; i++)
             {
                 string line = lines[i];
@@ -567,7 +575,7 @@ namespace mbiXaddin.Infrastructure.Services
                     {
                         if (!propMap.TryGetValue(j, out var prop)) continue;
                         string raw = cells[j]?.Trim();
-                        if (raw == null) continue;
+                        if (string.IsNullOrEmpty(raw)) continue;
 
                         try
                         {
@@ -636,6 +644,7 @@ namespace mbiXaddin.Infrastructure.Services
 
             Type underlying = Nullable.GetUnderlyingType(targetType) ?? targetType;
 
+            // ── Primitives ───────────────────────────────────────────────
             if (underlying == typeof(string)) return raw;
             if (underlying == typeof(bool)) return raw == "1" || raw.Equals("true", StringComparison.OrdinalIgnoreCase);
             if (underlying == typeof(int)) return int.TryParse(raw, out int i) ? i : (object)null;
@@ -643,12 +652,28 @@ namespace mbiXaddin.Infrastructure.Services
                 System.Globalization.NumberStyles.Any,
                 System.Globalization.CultureInfo.InvariantCulture, out decimal d) ? d : (object)null;
             if (underlying == typeof(DateTime)) return DateTime.TryParse(raw, out DateTime dt) ? dt : (object)null;
+
+            // ── Enum — never throw on unknown values ─────────────────────
             if (underlying.IsEnum)
             {
-                try { return Enum.Parse(underlying, raw, true); }
+                try { return Enum.Parse(underlying, raw, ignoreCase: true); }
                 catch { return null; }
             }
 
+            // ── Complex class types (e.g. TableUxConfig, MapProcessConfig)
+            //    These are stored as JSON strings in the TSV cell.
+            if (underlying.IsClass)
+            {
+                try
+                {
+                    string trimmed = raw.Trim();
+                    if (trimmed == "-" || trimmed.Length == 0) return null;
+                    return Newtonsoft.Json.JsonConvert.DeserializeObject(trimmed, underlying);
+                }
+                catch { return null; }   // malformed JSON → skip silently, keep default
+            }
+
+            // ── Fallback for value types ─────────────────────────────────
             try { return Convert.ChangeType(raw, underlying); }
             catch { return null; }
         }

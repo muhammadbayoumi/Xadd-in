@@ -34,27 +34,25 @@
  *   LocalDbManager.BulkInsert / TruncateTable / ExecuteDataTable / ExecuteNonQuery
  * ======================================================================================================== */
 
-using mbiXaddin.Core.Constants;
-using mbiXaddin.Core.Entities;
-using mbiXaddin.Core.Licensing;
-using mbiXaddin.Core.Models;
-using mbiXaddin.Core.Security;
-using mbiXaddin.Core.Utils;
-using mbiXaddin.Infrastructure.Database;
-using mbiXaddin.Infrastructure.Logging;
-using mbiXaddin.Infrastructure.Network;
-using mbiXaddin.Infrastructure.UI;
-using SecurityContext = mbiXaddin.Core.Security.SecurityContext;
 using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Data.SQLite;
 using System.Globalization;
 using System.Linq;
-using System.Security;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
+using mbiXaddin.Core.Constants;
+using mbiXaddin.Core.Entities;
+using mbiXaddin.Core.Licensing;
+using mbiXaddin.Core.Models;
+using SecurityContext = mbiXaddin.Core.Security.SecurityContext;
+using mbiXaddin.Core.Utils;
+using mbiXaddin.Infrastructure.Database;
+using mbiXaddin.Infrastructure.Logging;
+using mbiXaddin.Infrastructure.Network;
+using mbiXaddin.Infrastructure.UI;
 
 namespace mbiXaddin.Infrastructure.Services
 {
@@ -69,6 +67,7 @@ namespace mbiXaddin.Infrastructure.Services
         public string EntityKey { get; set; }
         public bool Success { get; set; }
         public bool IsTeaser { get; set; }
+        public bool IsSkipped { get; set; }   // intentional skip (version match, inactive, no-region)
         public int RowsIngested { get; set; }
         public int RowsSkipped { get; set; }
         public string ErrorMessage { get; set; }
@@ -91,11 +90,24 @@ namespace mbiXaddin.Infrastructure.Services
             => new IngestionResult
             { SourceKey = src, EntityKey = entity, Success = false, ErrorMessage = error };
 
+        /// <summary>Intentional skip — version unchanged, source inactive, or region mismatch.</summary>
+        public static IngestionResult Skip(string src, string entity, string reason)
+            => new IngestionResult
+            {
+                SourceKey = src,
+                EntityKey = entity,
+                Success = true,
+                IsSkipped = true,
+                ErrorMessage = reason
+            };
+
         public override string ToString() =>
-            Success
-                ? $"[{(IsTeaser ? "TEASER" : "OK")}] {EntityKey}/{SourceKey} " +
-                  $"→ {RowsIngested} rows | {RowsSkipped} skipped | {Duration.TotalSeconds:F1}s"
-                : $"[FAIL] {EntityKey}/{SourceKey} → {ErrorMessage}";
+            IsSkipped
+                ? $"[SKIP]  {EntityKey}/{SourceKey} → {ErrorMessage}"
+                : Success
+                    ? $"[{(IsTeaser ? "TEASER" : "OK")}] {EntityKey}/{SourceKey} " +
+                      $"→ {RowsIngested} rows | {RowsSkipped} skipped | {Duration.TotalSeconds:F1}s"
+                    : $"[FAIL]  {EntityKey}/{SourceKey} → {ErrorMessage}";
     }
 
     // ============================================================
@@ -159,9 +171,11 @@ namespace mbiXaddin.Infrastructure.Services
             var results = new List<IngestionResult>();
 
             // ── GATE 1: Table-level security ──────────────────────────
-            bool tableAllowed = SecurityContext.CanOpenTable(
-                context.Definition.LICENSE_TIER,
-                context.IsActive);
+            // Free tables are always accessible — even with expired license.
+            // Paid tables require an active license with sufficient tier.
+            bool tableAllowed = context.Definition.LICENSE_TIER == LicenseTier.Free
+                ? context.IsActive   // only check table IS_ACTIVE flag, skip license status
+                : SecurityContext.CanOpenTable(context.Definition.LICENSE_TIER, context.IsActive);
 
             if (!tableAllowed)
             {
@@ -177,8 +191,21 @@ namespace mbiXaddin.Infrastructure.Services
 
             if (!context.HasActiveSources)
             {
-                _log.LogInfo($"[{SourceName}] '{context.EntityKey}' has no active sources.", SourceName);
-                return results;
+                // All sources were removed from SYS_DATA_SOURCES for this entity.
+                // Old data in SQLite would be stale and misleading — truncate it.
+                if (_db.TableExists(context.EntityKey))
+                {
+                    _db.TruncateTable(context.EntityKey);
+                    _log.LogWarning(
+                        $"[{SourceName}] '{context.EntityKey}' has no active sources. " +
+                        $"Table truncated to prevent stale data.", SourceName);
+                }
+                else
+                {
+                    _log.LogInfo(
+                        $"[{SourceName}] '{context.EntityKey}' has no active sources. Skipped.", SourceName);
+                }
+                return results;   // empty → SyncManager counts as SKIP
             }
 
             // ── Schema check once per entity (not per source) ────────
@@ -215,22 +242,41 @@ namespace mbiXaddin.Infrastructure.Services
             var sw = System.Diagnostics.Stopwatch.StartNew();
 
             // ── GATE 2: Source-level security ─────────────────────────
-            // CanSyncSource(LicenseTier, string sourceRegion, bool isSourceActive)
-            // We pass PROFILE_KEY as the region identifier
-            bool sourceAllowed = SecurityContext.CanSyncSource(
-                source.MIN_LICENSE_REQ,
-                source.PROFILE_KEY,
-                source.IS_ACTIVE);
+            // Free sources bypass license IsActive check (expired license ≠ no data)
+            bool sourceAllowed = source.MIN_LICENSE_REQ == LicenseTier.Free
+                ? source.IS_ACTIVE && IsRegionAllowed(source.SOURCE_REGION)
+                : SecurityContext.CanSyncSource(source.MIN_LICENSE_REQ, source.SOURCE_REGION, source.IS_ACTIVE);
 
             if (!sourceAllowed)
             {
-                _log.LogWarning(
-                    $"[{SourceName}] Source '{source.SOURCE_KEY}' blocked. " +
-                    $"Required={source.MIN_LICENSE_REQ}.", SourceName);
+                // Classify skip reason — never report as FAIL (it's intentional)
+                string skipReason = !source.IS_ACTIVE
+                    ? "Source is inactive (IS_ACTIVE=false)."
+                    : !IsRegionAllowed(source.SOURCE_REGION)
+                        ? $"Region mismatch. Source={source.SOURCE_REGION}."
+                        : $"License insufficient. Required={source.MIN_LICENSE_REQ}.";
 
-                return IngestionResult.Fail(source.SOURCE_KEY, context.EntityKey,
-                    $"Access denied. Required: {source.MIN_LICENSE_REQ}");
+                _log.LogWarning(
+                    $"[{SourceName}] [{source.SOURCE_KEY}] Skipped. {skipReason}", SourceName);
+                return IngestionResult.Skip(source.SOURCE_KEY, context.EntityKey, skipReason);
             }
+
+            // ── FINGERPRINT CHECK ──────────────────────────────────────
+            // Re-sync only when VERSION_TAG, IS_ACTIVE, or SOURCE_REGION changed.
+            string newFingerprint = BuildFingerprint(source);
+            string fpKey = source.SOURCE_KEY + "|fp";
+            var (storedFp, _) = _db.GetTableState(fpKey);
+
+            if (storedFp == newFingerprint)
+            {
+                string upToDate = $"No changes detected (v={source.VERSION_TAG}). Skipped.";
+                _log.LogDebug($"[{SourceName}] [{source.SOURCE_KEY}] {upToDate}", SourceName);
+                return IngestionResult.Skip(source.SOURCE_KEY, context.EntityKey, upToDate);
+            }
+
+            _log.LogDebug(
+                $"[{SourceName}] [{source.SOURCE_KEY}] Fingerprint changed → syncing. " +
+                $"Old=[{storedFp}] New=[{newFingerprint}]", SourceName);
 
             using (var scope = _statusBar.BeginScope(context.DisplayName ?? context.EntityKey))
             {
@@ -358,8 +404,10 @@ namespace mbiXaddin.Infrastructure.Services
                 var col = context.GetColumn(map.TARGET_ATTRIBUTE_KEY);
 
                 // GATE 3: Column-level security
+                // Free columns are never masked — even if license expired.
                 // IsColumnAllowed(LicenseTier requiredTier, bool isColumnVisible)
                 bool masked = col != null &&
+                              col.LICENSE_TIER != LicenseTier.Free &&
                               !SecurityContext.IsColumnAllowed(col.LICENSE_TIER, col.IS_VISIBLE);
 
                 var action = new MappingAction
@@ -602,6 +650,14 @@ namespace mbiXaddin.Infrastructure.Services
         /// On mismatch: DROP + recreate. Data re-ingested from source on next BulkInsert.
         /// This guarantees no high-tier data leakage on license downgrade.
         /// </summary>
+        /// <summary>
+        /// Region check for Free-tier sources — independent of license IsActive status.
+        /// Delegates to SecurityContext.IsRegionMatch which reads current region snapshot directly.
+        /// Expired license → state resets to Global region → always returns true.
+        /// </summary>
+        private static bool IsRegionAllowed(string sourceRegion)
+            => SecurityContext.IsRegionMatch(sourceRegion);
+
         private void EnsurePhysicalSchema(TableMetadataContext context)
         {
             try
@@ -624,9 +680,12 @@ namespace mbiXaddin.Infrastructure.Services
                     physicalCols.Add(r["name"]?.ToString() ?? string.Empty);
 
                 // Expected columns = persisted + allowed by current license
+                // Free columns are always kept — even if license expired (IsActive=false).
                 // IsColumnAllowed(LicenseTier requiredTier, bool isColumnVisible)
                 var expectedCols = context.PersistedColumns
-                    .Where(c => SecurityContext.IsColumnAllowed(c.LICENSE_TIER, c.IS_VISIBLE))
+                    .Where(c => c.IS_VISIBLE && (
+                        c.LICENSE_TIER == LicenseTier.Free ||
+                        SecurityContext.IsColumnAllowed(c.LICENSE_TIER, c.IS_VISIBLE)))
                     .Select(c => c.ATTRIBUTE_KEY)
                     .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
@@ -792,20 +851,39 @@ namespace mbiXaddin.Infrastructure.Services
                 if (string.IsNullOrWhiteSpace(version))
                     version = DateTime.Now.ToString("yyyy-MM-dd");
 
-                _db.ExecuteNonQuery(
-                    "INSERT OR REPLACE INTO _Sys_Versions " +
-                    "(Table_Key, Version, Last_Updated, Is_Teaser) " +
-                    "VALUES (@k, @v, @d, @t);",
-                    new SQLiteParameter("@k", entityKey),
-                    new SQLiteParameter("@v", version),
-                    new SQLiteParameter("@d", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")),
-                    new SQLiteParameter("@t", isTeaser ? 1 : 0));
+                _db.SetTableState(entityKey, version, isTeaser);
+
+                // Also save fingerprint so next sync knows the exact state we synced with
+                if (source != null)
+                    _db.SetTableState(source.SOURCE_KEY + "|fp", BuildFingerprint(source));
             }
             catch (Exception ex)
             {
                 _log.LogWarning(
                     $"[{SourceName}] Version tag failed for '{entityKey}': {ex.Message}", SourceName);
             }
+        }
+
+        /// <summary>
+        /// Builds a compact fingerprint from the source fields that trigger re-sync when changed.
+        /// Format: "VERSION_TAG|IS_ACTIVE|SOURCE_REGION"
+        /// </summary>
+        private static string BuildFingerprint(DataSourceEntity source)
+        {
+            return string.Format("{0}|{1}|{2}",
+                source.VERSION_TAG ?? "0",
+                source.IS_ACTIVE ? "1" : "0",
+                (source.SOURCE_REGION ?? "").ToUpperInvariant().Trim());
+        }
+
+        /// <summary>
+        /// Clears the stored fingerprint for a source key.
+        /// Call this to force a re-sync on next run (e.g. after schema rebuild).
+        /// </summary>
+        private void InvalidateFingerprint(string sourceKey)
+        {
+            try { _db.SetTableState(sourceKey + "|fp", "0|0|"); }
+            catch { /* non-fatal */ }
         }
 
         // ============================================================
@@ -862,7 +940,7 @@ namespace mbiXaddin.Infrastructure.Services
  * ── SECURITY (3 gates) ──────────────────────────────────────────────────────
  *   Gate 1 Table  → CanOpenTable(LICENSE_TIER, IS_ACTIVE)
  *                   Fail → Teaser: 1 masked row in SQLite, UI structure preserved
- *   Gate 2 Source → CanSyncSource(MIN_LICENSE_REQ, PROFILE_KEY, IS_ACTIVE)
+ *   Gate 2 Source → CanSyncSource(MIN_LICENSE_REQ, SOURCE_REGION, IS_ACTIVE)
  *                   Fail → IngestionResult.Fail (source skipped)
  *   Gate 3 Column → IsColumnAllowed(LICENSE_TIER, IS_VISIBLE)
  *                   Fail → column value = "🔒 Upgrade Required"

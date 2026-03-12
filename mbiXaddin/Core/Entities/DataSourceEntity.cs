@@ -108,6 +108,15 @@ namespace mbiXaddin.Core.Entities
         [JsonProperty("PROFILE_KEY")]
         public string PROFILE_KEY { get; set; } = string.Empty;
 
+        /// <summary>
+        /// Geographic region this source covers.
+        /// Used by SecurityContext.CanSyncSource to restrict access by user region.
+        /// Examples: "EG", "SA", "GLOBAL"
+        /// Leave empty or set to "GLOBAL" to allow all regions.
+        /// </summary>
+        [JsonProperty("SOURCE_REGION")]
+        public string SOURCE_REGION { get; set; } = string.Empty;
+
         // ============================================================
         // SECTION 2: SOURCE COLUMNS
         // ============================================================
