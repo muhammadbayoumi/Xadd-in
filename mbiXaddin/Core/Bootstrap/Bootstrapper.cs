@@ -7,6 +7,7 @@ using mbiXaddin.Infrastructure.UI;
 using mbiXaddin.Infrastructure.Update;
 using mbiXaddin.Infrastructure.Telemetry;
 using System;
+using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 using Excel = Microsoft.Office.Interop.Excel;
@@ -23,11 +24,24 @@ namespace mbiXaddin.Core.Bootstrap
     {
         private const string SourceName = "Bootstrapper";
 
+        // ─── حدود زمنية صارمة لكل مرحلة (بالمللي ثانية) ───
+        private const int NetworkProbeTimeoutMs = 5_000;
+        private const int IconManifestTimeoutMs = 5_000;
+        private const int LicenseCheckTimeoutMs = 10_000;
+        private const int CloudSyncTimeoutMs = 15_000;
+        private const int ReconnectDebounceMs = 2_000;
+        private const int ReconnectSyncTimeoutMs = 15_000;
+
+        // ─── حراس التشغيل (Atomic Guards) ───
         private static int _isRunning = 0;
-        private static int _isPipelineRunning = 0; // حارس Pipeline
+        private static int _isPipelineRunning = 0;
         private static int _isReconnecting = 0;
         private static CancellationTokenSource _cts;
 
+        // ─── سياق واجهة المستخدم ───
+        private static SynchronizationContext _capturedContext;
+
+        // ─── مراجع الخدمات ───
         private static INetworkMonitor _network;
         private static ILoggerService _logger;
         private static IAddinState _state;
@@ -38,7 +52,7 @@ namespace mbiXaddin.Core.Bootstrap
 
         /// <summary>
         /// نقطة الدخول الرئيسية عند تشغيل الإضافة.
-        /// تم تصميمها لتكون خفيفة جداً لضمان سرعة إقلاع إكسيل.
+        /// مصممة لتكون خفيفة جداً لضمان سرعة إقلاع إكسل.
         /// </summary>
         public static void Initialize(Excel.Application excelApp)
         {
@@ -49,14 +63,11 @@ namespace mbiXaddin.Core.Bootstrap
 
             try
             {
-                _logger?.LogInfo("Starting Bootstrapper Initialization...", SourceName);
-
-                // 1. إعداد سياق المزامنة للتعامل مع واجهة مستخدم ويندوز (WinForms)
-                SetupContext();
+                // 1. حفظ سياق إكسل الأصلي (بدون إنشاء واحد جديد قد يتعارض معه)
+                CaptureContext();
                 _cts = new CancellationTokenSource();
 
-                // 2. بناء حاوية الخدمات (Dependency Injection Container)
-                // ملحوظة: يجب أن تكون سريعة جداً ولا تحتوي على أي Task.Wait
+                // 2. بناء حاوية الخدمات (سريعة — لا I/O ولا Task.Wait)
                 AddinServices.Initialize(excelApp);
 
                 // 3. استخراج المراجع للخدمات الأساسية
@@ -68,30 +79,36 @@ namespace mbiXaddin.Core.Bootstrap
                 _updateService = Get<IUpdateService>();
                 _icons = Get<IIconService>();
 
-                // 4. ضبط الإعدادات الأولية للحالة وشريط الحالة
+                _logger?.LogInfo("Starting Bootstrapper Initialization...", SourceName);
+
+                // 4. ضبط الإعدادات الأولية
                 if (_state != null) _state.SetOrigin(AddinOrigin.Background);
                 if (_statusBar != null) _statusBar.IsSilent = true;
 
-                // 5. ربط أحداث الشبكة العالمية
+                // 5. ربط أحداث الشبكة
                 WireEvents();
 
-                // 6. تشغيل "خط أنابيب العمليات" في الخلفية تماماً
-                // نستخدم Task.Run لضمان أن خيط إكسيل الرئيسي (UI Thread) حر تماماً
-                var uiScheduler = TaskScheduler.FromCurrentSynchronizationContext();
-                Task.Run(async () => await RunEnginePipelineAsync(_cts.Token), _cts.Token)
-                    .ContinueWith(t => FinalizeStartup(), uiScheduler);
+                // 6. تشغيل Pipeline في الخلفية — UI Thread حر تماماً
+                var token = _cts.Token;
+                var uiScheduler = _capturedContext != null
+                    ? TaskScheduler.FromCurrentSynchronizationContext()
+                    : TaskScheduler.Default;
+
+                Task.Run(async () => await RunEnginePipelineAsync(token), token)
+                    .ContinueWith(_ => FinalizeStartup(), uiScheduler);
 
                 _logger?.LogInfo("Bootstrapper sequence launched in background successfully.", SourceName);
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine("CRITICAL BOOT FAILURE: " + ex.Message);
-                if (_logger != null) _logger.LogCritical("Critical boot failure during Initialize", ex, SourceName);
+                Debug.WriteLine("CRITICAL BOOT FAILURE: " + ex.Message);
+                _logger?.LogCritical("Critical boot failure during Initialize", ex, SourceName);
             }
         }
 
         /// <summary>
-        /// المحرك الأساسي الذي يدير ترتيب تشغيل الخدمات بناءً على التبعيات.
+        /// المحرك الأساسي — يدير ترتيب تشغيل الخدمات بناءً على التبعيات.
+        /// كل مرحلة لها حد زمني صارم لضمان عدم تجمد الإقلاع.
         /// </summary>
         private static async Task RunEnginePipelineAsync(CancellationToken ct)
         {
@@ -99,50 +116,62 @@ namespace mbiXaddin.Core.Bootstrap
 
             if (_state == null || ct.IsCancellationRequested)
             {
-                _logger?.LogWarning("Pipeline initialization cancelled before starting.", SourceName);
+                _logger?.LogWarning("Pipeline cancelled before starting.", SourceName);
                 _isPipelineRunning = 0;
                 return;
             }
 
-            var watch = System.Diagnostics.Stopwatch.StartNew();
-            _logger?.LogDebug("Background Pipeline: Initiating Stage-Based sequence...", SourceName);
+            var watch = Stopwatch.StartNew();
+            _logger?.LogDebug("Background Pipeline: Initiating...", SourceName);
 
             try
             {
-                // المرحلة 1: فحص الشبكة (Connectivity Probe)
-                // هذه المرحلة هي بوابة العبور لبقية الخدمات
+                // ── المرحلة 1: فحص الشبكة (بوابة العبور) ──
                 if (_network != null)
                 {
-                    _logger?.LogDebug("Pipeline Stage 1: Probing Network...", SourceName);
-                    await _network.RequestProbeAsync().ConfigureAwait(false);
-                }
-
-                // المرحلة 2: تحميل الـ manifest المحلي أولاً (دائماً)
-                // يجب أن يكون جاهزاً قبل أي استدعاء للـ Ribbon
-
-                if (_icons != null)
-                {
-                    _logger?.LogDebug("Pipeline Stage 2: Pre-loading local icon manifest...", SourceName);
-                    await _icons.InitializeAsync().ConfigureAwait(false);
+                    _logger?.LogDebug($"Stage 1: Probing Network ({NetworkProbeTimeoutMs}ms timeout)...", SourceName);
+                    var probeTask = _network.RequestProbeAsync();
+                    if (await Task.WhenAny(probeTask, Task.Delay(NetworkProbeTimeoutMs, ct)).ConfigureAwait(false) != probeTask)
+                    {
+                        _logger?.LogWarning("Network probe timed out. Proceeding with current connectivity state.", SourceName);
+                    }
                 }
 
                 if (ct.IsCancellationRequested) return;
 
-                // المرحلة 3: العمليات التي تعتمد على وجود إنترنت
+                // ── المرحلة 2: تحميل manifest الأيقونات المحلي (دائماً) ──
+                if (_icons != null)
+                {
+                    _logger?.LogDebug($"Stage 2: Loading local icon manifest ({IconManifestTimeoutMs}ms timeout)...", SourceName);
+                    var iconInitTask = _icons.InitializeAsync();
+                    if (await Task.WhenAny(iconInitTask, Task.Delay(IconManifestTimeoutMs, ct)).ConfigureAwait(false) != iconInitTask)
+                    {
+                        _logger?.LogWarning("Icon manifest load timed out. Ribbon will use fallback icons.", SourceName);
+                    }
+                }
+
+                if (ct.IsCancellationRequested) return;
+
+                // ── المرحلة 3: الخدمات السحابية (تعتمد على الإنترنت) ──
                 if (_state.Snapshot.IsOnline)
                 {
-                    _logger?.LogInfo("System is Online. Starting Cloud-dependent services...", SourceName);
+                    _logger?.LogInfo("System is Online. Starting cloud services...", SourceName);
 
-                    // أ. فحص الرخصة (الأولوية القصوى)
+                    // 3a. فحص الرخصة (الأولوية القصوى)
                     if (_license != null)
                     {
-                        _logger?.LogDebug("Pipeline Stage 3a: Validating License...", SourceName);
-                        await _license.CheckLicenseAsync().ConfigureAwait(false);
+                        _logger?.LogDebug($"Stage 3a: Validating License ({LicenseCheckTimeoutMs}ms timeout)...", SourceName);
+                        var licenseTask = _license.CheckLicenseAsync();
+                        if (await Task.WhenAny(licenseTask, Task.Delay(LicenseCheckTimeoutMs, ct)).ConfigureAwait(false) != licenseTask)
+                        {
+                            _logger?.LogWarning("License check timed out. Continuing with cached state.", SourceName);
+                        }
                     }
 
-                    // ب. فحص التحديثات ومزامنة الأيقونات (يعملان بالتوازي لتوفير الوقت)
-                    // لا يتم البدء فيهما إلا لو كان المستخدم يملك رخصة أو انتهت مرحلة فحصها
-                    _logger?.LogDebug("Pipeline Stage 3b: Starting Updates & Icons Sync...", SourceName);
+                    if (ct.IsCancellationRequested) return;
+
+                    // 3b. التحديثات + مزامنة الأيقونات (بالتوازي)
+                    _logger?.LogDebug($"Stage 3b: Updates & Icons sync ({CloudSyncTimeoutMs}ms timeout)...", SourceName);
 
                     var updateTask = _updateService != null
                         ? _updateService.CheckForUpdatesAsync()
@@ -152,27 +181,31 @@ namespace mbiXaddin.Core.Bootstrap
                         ? _icons.SyncIconsInBackgroundAsync()
                         : Task.CompletedTask;
 
-                    await Task.WhenAll(updateTask, iconSyncTask).ConfigureAwait(false);
+                    var allCloudTasks = Task.WhenAll(updateTask, iconSyncTask);
+                    if (await Task.WhenAny(allCloudTasks, Task.Delay(CloudSyncTimeoutMs, ct)).ConfigureAwait(false) != allCloudTasks)
+                    {
+                        _logger?.LogWarning("Cloud sync timed out. Background tasks may still be running.", SourceName);
+                    }
                 }
-
-
                 else
                 {
-                    _logger?.LogWarning("System is Offline. Skipping Cloud-dependent services. Using local cache.", SourceName);
-
+                    _logger?.LogWarning("System is Offline. Using local cache only.", SourceName);
                 }
 
                 watch.Stop();
-                _logger?.LogInfo($"Background Pipeline: Fully executed in {watch.ElapsedMilliseconds}ms.", SourceName);
+                _logger?.LogInfo($"Background Pipeline: Completed in {watch.ElapsedMilliseconds}ms.", SourceName);
+            }
+            catch (OperationCanceledException)
+            {
+                _logger?.LogInfo("Pipeline cancelled by shutdown request.", SourceName);
             }
             catch (Exception ex)
             {
                 _logger?.LogError("Background pipeline encountered a failure.", ex, SourceName);
             }
-
             finally
             {
-                _isPipelineRunning = 0; // أضف هذا السطر
+                _isPipelineRunning = 0;
             }
         }
 
@@ -183,22 +216,21 @@ namespace mbiXaddin.Core.Bootstrap
         {
             try
             {
-                // 1. تفعيل شريط الحالة وإزالة رسائل التحميل
+                // 1. تفعيل شريط الحالة
                 if (_statusBar != null)
                 {
                     _statusBar.IsSilent = false;
                     _statusBar.Clear();
                 }
 
-                // 2. إعلام النظام بأن الإضافة جاهزة تماماً للاستخدام
+                // 2. إعلام النظام بالجاهزية
                 if (_state != null)
                 {
                     _state.SetBootStatus(BootStatus.Ready);
                     _state.SetExtra("Boot.Phase", "Ready");
                 }
 
-                // 3. حصاد الهوية لإرسال التليمتري (مرة واحدة عند الإقلاع)
-                _logger?.LogDebug("Performing system identity harvest...", SourceName);
+                // 3. إرسال التليمتري (مرة واحدة عند الإقلاع)
                 var telemetry = Get<ITelemetryService>();
                 if (telemetry != null)
                 {
@@ -206,40 +238,44 @@ namespace mbiXaddin.Core.Bootstrap
                     telemetry.TrackEvent("Addin_Startup_Complete", "System", "Success");
                 }
 
-                _logger?.LogInfo("Add-in system is now fully operational and idle.", SourceName);
+                _logger?.LogInfo("Add-in is now fully operational.", SourceName);
             }
             catch (Exception ex)
             {
-                _logger?.LogError("Error during startup finalization", ex, SourceName);
+                _logger?.LogError("Error during startup finalization.", ex, SourceName);
             }
         }
 
         /// <summary>
-        /// تنظيف الموارد عند إغلاق الإضافة أو إكسيل.
+        /// تنظيف الموارد عند إغلاق الإضافة أو إكسل.
         /// </summary>
         public static void Shutdown()
         {
             try
             {
-                _logger?.LogInfo("Initiating Bootstrapper shutdown sequence...", SourceName);
+                _logger?.LogInfo("Initiating Bootstrapper shutdown...", SourceName);
 
+                // إلغاء كل المهام الخلفية أولاً
                 if (_cts != null)
                 {
                     _cts.Cancel();
                     _cts.Dispose();
+                    _cts = null;
                 }
 
+                // فك ربط أحداث الشبكة
                 if (_network != null)
                 {
                     _network.Changed -= OnNetworkChanged;
                     _network.Reconnected -= OnNetworkReconnected;
                 }
 
+                // إغلاق حاوية الخدمات
                 AddinServices.Shutdown();
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine("Shutdown error: " + ex.Message);
+                Debug.WriteLine("Shutdown error: " + ex.Message);
             }
             finally
             {
@@ -250,9 +286,14 @@ namespace mbiXaddin.Core.Bootstrap
                 _updateService = null;
                 _state = null;
                 _icons = null;
+                _capturedContext = null;
                 _isRunning = 0;
             }
         }
+
+        // ═══════════════════════════════════════════════════════════
+        // أحداث الشبكة
+        // ═══════════════════════════════════════════════════════════
 
         private static void WireEvents()
         {
@@ -263,7 +304,7 @@ namespace mbiXaddin.Core.Bootstrap
 
         private static void OnNetworkChanged(NetworkSnapshot snap)
         {
-            _logger?.LogDebug($"Network event detected: {snap.Level}", SourceName);
+            _logger?.LogDebug($"Network event: {snap.Level}", SourceName);
         }
 
         private static void OnNetworkReconnected(NetworkSnapshot snap)
@@ -271,53 +312,68 @@ namespace mbiXaddin.Core.Bootstrap
             // 1. التحقق من الخدمات
             if (_state == null || _license == null || _updateService == null || _icons == null) return;
 
-            // 2. [صمام الأمان الأول]: إذا كان الـ Pipeline الأساسي يعمل حالياً، "لا تفعل شيئاً" 
-            // لأن الـ Pipeline سيتكفل بالفحص تلقائياً بمجرد وصوله للمرحلة المناسبة.
+            // 2. لا تتدخل إذا Pipeline الأساسي يعمل
             if (_isPipelineRunning == 1) return;
 
-            // 3. [صمام الأمان الثاني]: لا تبدأ الفحص التلقائي إلا إذا كان النظام "جاهزاً" تماماً (Ready)
-            // هذا يضمن أن الإقلاع انتهى ولن نزاحم إكسيل في موارده.
+            // 3. فقط إذا النظام جاهز تماماً
             if (_state.Snapshot.SystemBootState != BootStatus.Ready) return;
 
             // 4. حارس منع التكرار
             if (Interlocked.Exchange(ref _isReconnecting, 1) == 1) return;
 
-            // 5. التنفيذ في الخلفية تماماً
-            _logger?.LogInfo("Network recovered. Executing safe background sync...", SourceName);
+            _logger?.LogInfo("Network recovered. Starting background sync...", SourceName);
+
+            // التقاط الـ token قبل الدخول في Task.Run
+            var token = _cts?.Token ?? CancellationToken.None;
 
             Task.Run(async () =>
             {
                 try
                 {
-                    // [صمام الأمان الثالث]: إضافة تأخير بسيط (2 ثانية) لضمان استقرار الشبكة (Debouncing)
-                    // لكي لا نبدأ التحميل والشبكة لا تزال في حالة "تذبذب"
-                    await Task.Delay(2000).ConfigureAwait(false);
+                    // Debounce: انتظار استقرار الشبكة
+                    await Task.Delay(ReconnectDebounceMs, token).ConfigureAwait(false);
 
-                    // تشغيل المهام معاً في خيط خلفي (لا يؤثر على حركة الماوس أو الكتابة في إكسيل)
-                    var licenseTask = _license.CheckLicenseAsync(forceRefresh: true);
-                    var updateTask = _updateService.CheckForUpdatesAsync();
-                    var iconTask = _icons.SyncIconsInBackgroundAsync();
+                    // مزامنة بالتوازي مع حد زمني
+                    var syncTasks = Task.WhenAll(
+                        _license.CheckLicenseAsync(forceRefresh: true),
+                        _updateService.CheckForUpdatesAsync(),
+                        _icons.SyncIconsInBackgroundAsync()
+                    );
 
-                    await Task.WhenAll(licenseTask, updateTask, iconTask).ConfigureAwait(false);
-
-                    _logger?.LogInfo("Safe background sync completed.", SourceName);
+                    if (await Task.WhenAny(syncTasks, Task.Delay(ReconnectSyncTimeoutMs, token)).ConfigureAwait(false) != syncTasks)
+                    {
+                        _logger?.LogWarning("Reconnect sync timed out. Some tasks may still be running.", SourceName);
+                    }
+                    else
+                    {
+                        _logger?.LogInfo("Background sync after reconnect completed.", SourceName);
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    // الإضافة تُغلق — تجاهل بصمت
                 }
                 catch (Exception ex)
                 {
-                    _logger?.LogError("Safe background sync failed.", ex, SourceName);
+                    _logger?.LogError("Background sync after reconnect failed.", ex, SourceName);
                 }
                 finally
                 {
                     Interlocked.Exchange(ref _isReconnecting, 0);
                 }
-            });
+            }, token);
         }
-        private static void SetupContext()
+
+        // ═══════════════════════════════════════════════════════════
+        // أدوات مساعدة
+        // ═══════════════════════════════════════════════════════════
+
+        /// <summary>
+        /// حفظ سياق UI الأصلي لإكسل بدون التدخل فيه.
+        /// </summary>
+        private static void CaptureContext()
         {
-            if (SynchronizationContext.Current == null)
-            {
-                SynchronizationContext.SetSynchronizationContext(new System.Windows.Forms.WindowsFormsSynchronizationContext());
-            }
+            _capturedContext = SynchronizationContext.Current;
         }
 
         private static T Get<T>() where T : class
@@ -328,7 +384,7 @@ namespace mbiXaddin.Core.Bootstrap
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"Service Discovery Error [{typeof(T).Name}]: {ex.Message}");
+                Debug.WriteLine($"Service Discovery Error [{typeof(T).Name}]: {ex.Message}");
                 return null;
             }
         }

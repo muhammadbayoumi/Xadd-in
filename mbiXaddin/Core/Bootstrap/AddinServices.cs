@@ -15,11 +15,6 @@ using mbiXaddin.Infrastructure.Update;
 using Microsoft.Extensions.DependencyInjection;
 using System;
 using System.Diagnostics;
-using System.Linq;
-using System.Reflection;
-using System.Runtime.InteropServices;
-using System.Threading.Tasks;
-using static System.Windows.Forms.AxHost;
 using Excel = Microsoft.Office.Interop.Excel;
 
 namespace mbiXaddin.Core.Bootstrap
@@ -42,6 +37,9 @@ namespace mbiXaddin.Core.Bootstrap
         private static volatile bool _isInitialized;
         private static IServiceProvider _provider;
 
+        // حقل مؤقت لتمرير excelApp من داخل الـ lock إلى PerformOrchestration خارجه
+        private static Excel.Application _pendingOrchestrationApp;
+
         public static bool IsInitialized => _isInitialized && _provider != null;
         public static IServiceProvider Provider => _provider;
 
@@ -59,6 +57,7 @@ namespace mbiXaddin.Core.Bootstrap
 
                 var services = new ServiceCollection();
                 services.AddSingleton(excelApp);
+
                 // 1. إدارة الحالة والأمان
                 services.AddSingleton<IAddinState, AddinStateService>();
                 services.AddSingleton<ISecurityContext, SecurityContextService>();
@@ -80,10 +79,10 @@ namespace mbiXaddin.Core.Bootstrap
                 services.AddSingleton<LocalDbManager>();
                 services.AddSingleton<ValidationOrchestrator>();
                 services.AddSingleton<MetadataRegistry>();
-                services.AddSingleton<IMetadataRegistry>(sp => sp.GetRequiredService<MetadataRegistry>()); services.AddSingleton<MetadataOrchestrator>();
+                services.AddSingleton<IMetadataRegistry>(sp => sp.GetRequiredService<MetadataRegistry>());
+                services.AddSingleton<MetadataOrchestrator>();
                 services.AddSingleton<DataIngestionService>();
                 services.AddSingleton<SyncManager>();
-
 
                 // إضافة خدمة تنظيف كائنات COM المسؤولة عن تحرير موارد إكسل
                 services.AddSingleton<IComCleanupService, ComCleanupService>();
@@ -99,35 +98,28 @@ namespace mbiXaddin.Core.Bootstrap
                         sp.GetRequiredService<ILoggerService>()
                     ));
 
-                // 4. التسجيل التلقائي للميزات (Convention over Configuration)
-                // 4. التسجيل التلقائي للميزات (Convention over Configuration)
-                var (diRegistered, diSkipped) = RegisterByConvention(
-                    services, typeof(AddinServices).Assembly, new[]
-                    {
-                        "mbiXaddin.Infrastructure",
-                        "mbiXaddin.Features",
-                        "mbiXaddin.UI"
-                    });
-
                 _provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = false });
                 _isInitialized = true;
 
-                // تمرير النتيجة مع excelApp للـ Orchestration لتسجيلها
-                PerformOrchestration(excelApp, diRegistered, diSkipped);
+                _pendingOrchestrationApp = excelApp;
             }
+
+            // ─── Orchestration خارج الـ lock تماماً ───
+            // لو أي خدمة علّقت هنا، الـ lock محرر والخيوط الأخرى تقدر تصل لـ Get<T>()
+            PerformOrchestration(_pendingOrchestrationApp);
+            _pendingOrchestrationApp = null;
         }
 
         /// <summary>
         /// تنظيم بدء تشغيل الخدمات وترتيب الاعتماديات.
         /// </summary>
-        private static void PerformOrchestration(Excel.Application excelApp, int diRegistered = 0, int diSkipped = 0)
+        private static void PerformOrchestration(Excel.Application excelApp)
         {
             var logger = SafeGet<ILoggerService>();
-            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var watch = Stopwatch.StartNew();
             try
             {
                 logger?.LogInfo(">>> Core Orchestration: Starting <<<", SourceName);
-                logger?.LogDebug($"DI Container: Registered={diRegistered}, Skipped(manual)={diSkipped}", SourceName);
 
                 // ── 1. Storage ──────────────────────────────────────────
                 var storage = SafeGet<IStorageService>();
@@ -165,11 +157,11 @@ namespace mbiXaddin.Core.Bootstrap
                 // ── 6. تحقق من الخدمات الحرجة ──────────────────────────
                 var criticalServices = new (string Name, object Instance)[]
                 {
-            ("IAddinState",       SafeGet<IAddinState>()),
-            ("ILicenseService",   SafeGet<ILicenseService>()),
-            ("IIconService",      SafeGet<IIconService>()),
-            ("IUpdateService",    SafeGet<IUpdateService>()),
-            ("IStatusBarService", SafeGet<IStatusBarService>()),
+                    ("IAddinState",       SafeGet<IAddinState>()),
+                    ("ILicenseService",   SafeGet<ILicenseService>()),
+                    ("IIconService",      SafeGet<IIconService>()),
+                    ("IUpdateService",    SafeGet<IUpdateService>()),
+                    ("IStatusBarService", SafeGet<IStatusBarService>()),
                 };
 
                 int nullCount = 0;
@@ -195,6 +187,7 @@ namespace mbiXaddin.Core.Bootstrap
                 logger?.LogCritical($"Core Orchestration CRASHED after {watch.ElapsedMilliseconds}ms — Add-in is in an unstable state.", ex, SourceName);
             }
         }
+
         public static T Get<T>()
         {
             if (_isInitialized && _provider != null)
@@ -209,9 +202,10 @@ namespace mbiXaddin.Core.Bootstrap
                 return _provider.GetRequiredService<T>();
             }
         }
+
         /// <summary>
-                 /// إغلاق كافة الخدمات وتحرير الموارد وجمع القمامة لضمان خروج نظيف من إكسل.
-                 /// </summary>
+        /// إغلاق كافة الخدمات وتحرير الموارد وجمع القمامة لضمان خروج نظيف من إكسل.
+        /// </summary>
         public static void Shutdown()
         {
             lock (_lock)
@@ -219,7 +213,7 @@ namespace mbiXaddin.Core.Bootstrap
                 if (_provider == null) return;
 
                 var logger = SafeGet<ILoggerService>();
-                var watch = System.Diagnostics.Stopwatch.StartNew();
+                var watch = Stopwatch.StartNew();
                 logger?.LogInfo("Initiating system shutdown...", SourceName);
 
                 try { SafeGet<INetworkMonitor>()?.Stop(); } catch { }
@@ -229,48 +223,12 @@ namespace mbiXaddin.Core.Bootstrap
                 _provider = null;
                 _isInitialized = false;
 
-
                 watch.Stop();
                 // لا نستطيع الـ log بعد Dispose، لذا نستخدم Debug.WriteLine
-                System.Diagnostics.Debug.WriteLine($"[Shutdown] Completed in {watch.ElapsedMilliseconds}ms");
+                Debug.WriteLine($"[Shutdown] Completed in {watch.ElapsedMilliseconds}ms");
             }
         }
-        private static (int Registered, int Skipped) RegisterByConvention(
-            IServiceCollection services, Assembly assembly, string[] namespaces)
-        {
-            int registered = 0;
-            int skipped = 0;
 
-            try
-            {
-                var types = assembly.GetTypes()
-                    .Where(t => t.IsClass && !t.IsAbstract && !t.IsGenericTypeDefinition)
-                    .Where(t => namespaces.Any(ns => t.Namespace != null
-                        && t.Namespace.StartsWith(ns, StringComparison.Ordinal)));
-
-                foreach (var impl in types)
-                {
-                    var iface = impl.GetInterfaces()
-                        .FirstOrDefault(i => i.Name == "I" + impl.Name);
-
-                    if (iface != null && !services.Any(s => s.ServiceType == iface))
-                    {
-                        services.AddSingleton(iface, impl);
-                        registered++;
-                    }
-                    else if (iface != null)
-                    {
-                        skipped++;
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine("Convention registration error: " + ex.Message);
-            }
-
-            return (registered, skipped);
-        }
         private static T SafeGet<T>() where T : class
         {
             try { return _provider?.GetService<T>(); } catch { return null; }

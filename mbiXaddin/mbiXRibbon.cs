@@ -11,106 +11,122 @@ using mbiXaddin.UI.Commands;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Office.Tools.Ribbon;
 using System;
+using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
-
 
 namespace mbiXaddin
 {
     public partial class mbiXRibbon
     {
         private const string SourceName = "Ribbon";
-        private ISubscriptionCommand _subCommand;
+
+        // ─── الخدمات ───
         private IAddinState _state;
         private ILoggerService _logger;
         private ITelemetryService _telemetry;
+        private SyncManager _syncManager;
+
+        // ─── الكوماندات ───
+        private ISubscriptionCommand _subCommand;
         private IUpdateCommand _updateCommand;
-        private IIconCommand _iconCommand; // إضافة كوماند الأيقونات
+        private IIconCommand _iconCommand;
+
+        // ─── سياق واجهة المستخدم ───
         private SynchronizationContext _uiContext;
 
-
-
-
-
+        // ─── حراس الحالة ───
+        private volatile bool _isUIReady = false;
         private IconSyncStatus _lastIconStatus = IconSyncStatus.Idle;
-        private int _isApplyingIcons = 0; // حارس لمنع الحلقة
-
-        private SyncManager _syncManager;
+        private int _isApplyingIcons = 0;
+        private int _isSyncRunning = 0;
 
         private void mbiXRibbon_Load(object sender, RibbonUIEventArgs e)
         {
             try
             {
-                // التقاط سياق واجهة المستخدم
                 _uiContext = SynchronizationContext.Current;
 
-                // =======================================================
-                // التعديل الجديد: التأكد من تشغيل النظام إذا تم تحميل الشريط أولاً
-                // =======================================================
+                // ── التحقق من جاهزية النظام ──
                 if (!AddinServices.IsInitialized)
                 {
-                    // استخدم Debug.WriteLine هنا لأن الـ Logger قد لا يكون جاهزاً بعد
-                    System.Diagnostics.Debug.WriteLine("[WARN] Ribbon loaded BEFORE Bootstrapper. Forcing early initialization.");
-                    Bootstrapper.Initialize(Globals.ThisAddIn.Application);
-                }
-                else
-                {
-                    System.Diagnostics.Debug.WriteLine("[INFO] Ribbon loaded normally AFTER Bootstrapper.");
-                }
-                // استخراج الخدمات
-                _state = AddinServices.Get<IAddinState>();
-                _logger = AddinServices.Get<ILoggerService>();
-                _telemetry = AddinServices.Get<ITelemetryService>();
-                
-
-
-                // --- إضافة هامة لكي لا يفشل التحقق (null check) في زر التحديث ---
-
-                _subCommand = ActivatorUtilities.CreateInstance<SubscriptionCommand>(AddinServices.Provider, this.btnSubscription);
-                _updateCommand = ActivatorUtilities.CreateInstance<UpdateCommand>(AddinServices.Provider, this.btnCheckUpdates);
-                _iconCommand = ActivatorUtilities.CreateInstance<IconCommand>(AddinServices.Provider, this.btnSyncIcons);
-                _syncManager = AddinServices.Get<SyncManager>();
-                // ===========================================================
-                // الخطوة المضافة: رسم الأيقونات وفحصها فور التشغيل
-                // ===========================================================
-                var iconService = AddinServices.Get<IIconService>();
-                if (iconService?.IsManifestLoaded == true)
-                {
-                    iconService.ApplyAndAuditIcons(this);
-                }
-                else
-                {
-                    _logger?.LogDebug("Ribbon Load: Manifest not ready yet. Icons will apply after Pipeline completes.", SourceName);
-                }
-                // ===========================================================
-
-
-
-                // الاشتراك في تغييرات الحالة
-                if (_state != null)
-                {
-                    _state.Changed += OnGlobalStateChanged;
-                    ApplyStateToControls(_state.Snapshot);
-                    _lastIconStatus = _state.Snapshot.IconState; 
+                    Debug.WriteLine("[WARN] Ribbon loaded BEFORE Bootstrapper. Deferring initialization...");
+                    DeferInitializationUntilReady();
+                    return;
                 }
 
-                // إنشاء الكوماند باستخدام DI
-                _subCommand.Initialize();
+                InitializeServices();
+                InitializeCommands();
+                ApplyInitialIcons();
+                SubscribeToStateChanges();
 
-                // التحديث الأولي
+                // ── الآن الـ UI جاهز لاستقبال الأحداث ──
+                _isUIReady = true;
+
+                // ── التحديث الأولي ──
                 if (_state != null) ApplyStateToControls(_state.Snapshot);
             }
             catch (Exception ex)
             {
-                _logger?.LogError("Ribbon initialization failed", ex, SourceName);
+                _logger?.LogError("Ribbon initialization failed.", ex, SourceName);
                 _telemetry?.TrackException(ex, "Ribbon initialization failed");
             }
         }
 
+        // ═══════════════════════════════════════════════════════════
+        // تهيئة داخلية
+        // ═══════════════════════════════════════════════════════════
+
+        private void InitializeServices()
+        {
+            _state = AddinServices.Get<IAddinState>();
+            _logger = AddinServices.Get<ILoggerService>();
+            _telemetry = AddinServices.Get<ITelemetryService>();
+            _syncManager = AddinServices.Get<SyncManager>();
+        }
+
+        private void InitializeCommands()
+        {
+            _subCommand = ActivatorUtilities.CreateInstance<SubscriptionCommand>(AddinServices.Provider, this.btnSubscription);
+            _updateCommand = ActivatorUtilities.CreateInstance<UpdateCommand>(AddinServices.Provider, this.btnCheckUpdates);
+            _iconCommand = ActivatorUtilities.CreateInstance<IconCommand>(AddinServices.Provider, this.btnSyncIcons);
+
+            _subCommand.Initialize();
+        }
+
+        private void ApplyInitialIcons()
+        {
+            var iconService = AddinServices.Get<IIconService>();
+            if (iconService?.IsManifestLoaded == true)
+            {
+                iconService.ApplyAndAuditIcons(this);
+            }
+            else
+            {
+                _logger?.LogDebug("Manifest not ready yet. Icons will apply after Pipeline.", SourceName);
+            }
+        }
+
+        private void SubscribeToStateChanges()
+        {
+            if (_state == null) return;
+
+            _state.Changed += OnGlobalStateChanged;
+            _lastIconStatus = _state.Snapshot.IconState;
+
+            if (_state != null) _state.SetOrigin(AddinOrigin.Background);
+        }
+
+        // ═══════════════════════════════════════════════════════════
+        // إدارة الحالة (State Management)
+        // ═══════════════════════════════════════════════════════════
 
         private void OnGlobalStateChanged(AddinSnapshot snap)
         {
+            // تجاهل الأحداث إذا الـ UI لم يكتمل تحميله بعد
+            if (!_isUIReady) return;
+
             if (_uiContext != null)
                 _uiContext.Post(s => ApplyStateToControls((AddinSnapshot)s), snap);
             else
@@ -120,26 +136,26 @@ namespace mbiXaddin
         private void ApplyStateToControls(AddinSnapshot snap)
         {
             if (snap == null) return;
-            // سجل تفاصيل الحالة القادمة بسرعة
-            _logger?.LogTrace($"Applying State -> IsBusy:{snap.IsBusy}, UpdateBusy:{snap.IsUpdateBusy}, IconState:{snap.IconState}", SourceName);
 
-            // 1. إدارة حالة الأزرار (Enabled/Disabled)
+            try
+            {
+                // ── 1. تحديث حالة الأزرار ──
+                this.btnCheckUpdates.Enabled = !snap.IsUpdateBusy && !snap.IsBusy;
+                this.btnSubscription.Enabled = !snap.IsLicenseBusy && !snap.IsBusy;
+                this.btnSyncIcons.Enabled = !snap.IsIconBusy && !snap.IsBusy;
+                this.btnSyncData.Enabled = snap.DataSync.Status != DataSyncStatus.Running && !snap.IsBusy;
 
+                // ── 2. رسم الأيقونات فور جاهزيتها ──
+                HandleIconStateTransition(snap);
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogError("Failed to apply state to Ribbon controls.", ex, SourceName);
+            }
+        }
 
-            // 1. زر التحديث: يتعطل فقط إذا كان التحديث مشغولاً أو الشبكة قيد الفحص
-            this.btnCheckUpdates.Enabled = !snap.IsUpdateBusy && !snap.IsBusy;
-
-            // 2. زر الاشتراك: يتعطل فقط إذا كانت الرخصة مشغولة أو الشبكة قيد الفحص
-            this.btnSubscription.Enabled = !snap.IsLicenseBusy && !snap.IsBusy;
-            // 3. زر مزامنة الأيقونات (يعتمد على خاصية IsIconBusy التي أضفناها في AddinSnapshot)
-            this.btnSyncIcons.Enabled = !snap.IsIconBusy && !snap.IsBusy;
-            // 4. زر مزامنة البيانات: يتعطل فقط حين تعمل مزامنة
-            this.btnSyncData.Enabled =
-                snap.DataSync.Status != DataSyncStatus.Running && !snap.IsBusy;
-
-
-            // 2. منطق الذكاء لإظهار الأيقونات فور جاهزيتها
-            // إذا تغيرت الحالة من "جاري التحميل" إلى "تم التحميل بنجاح"
+        private void HandleIconStateTransition(AddinSnapshot snap)
+        {
             bool iconsAreReady = snap.IconState == IconSyncStatus.Succeeded
                               || snap.IconState == IconSyncStatus.UpToDate;
 
@@ -148,18 +164,16 @@ namespace mbiXaddin
 
             if (iconsAreReady && wasNotReady)
             {
-                // تحديث الحالة أولاً قبل أي استدعاء لمنع إعادة الدخول
                 _lastIconStatus = snap.IconState;
 
-                // حارس ذري: إذا كانت العملية تعمل بالفعل، تجاهل الاستدعاء
+                // حارس ذري: منع إعادة الدخول
                 if (Interlocked.Exchange(ref _isApplyingIcons, 1) == 0)
                 {
                     try
                     {
-                        _logger?.LogDebug("Icons are now ready. Applying to Ribbon controls...", SourceName);
-                        var iconService = AddinServices.Get<mbiXaddin.Features.Icons.IIconService>();
+                        _logger?.LogDebug("Icons ready. Applying to Ribbon...", SourceName);
+                        var iconService = AddinServices.Get<IIconService>();
                         iconService?.ApplyAndAuditIcons(this);
-
                         this.RibbonUI?.Invalidate();
                     }
                     finally
@@ -170,14 +184,48 @@ namespace mbiXaddin
             }
             else if (!iconsAreReady)
             {
-                // لا تُعِد تعيين الحالة إذا كانت الأيقونات جاهزة بالفعل
-                // يمنع حالة Checking من إعادة تشغيل الـ Audit عند انتهاء الـ Sync
                 bool wasAlreadyReady = _lastIconStatus == IconSyncStatus.Succeeded
                                     || _lastIconStatus == IconSyncStatus.UpToDate;
                 if (!wasAlreadyReady)
                     _lastIconStatus = snap.IconState;
             }
         }
+
+
+        private System.Windows.Forms.Timer _deferTimer;
+
+        private void DeferInitializationUntilReady()
+        {
+            _deferTimer = new System.Windows.Forms.Timer { Interval = 300 };
+            _deferTimer.Tick += (s, args) =>
+            {
+                if (!AddinServices.IsInitialized) return; // لسّه ما جهز — انتظر
+
+                _deferTimer.Stop();
+                _deferTimer.Dispose();
+                _deferTimer = null;
+
+                try
+                {
+                    InitializeServices();
+                    InitializeCommands();
+                    ApplyInitialIcons();
+                    SubscribeToStateChanges();
+                    _isUIReady = true;
+                    if (_state != null) ApplyStateToControls(_state.Snapshot);
+                    _logger?.LogInfo("Ribbon deferred initialization completed.", SourceName);
+                }
+                catch (Exception ex)
+                {
+                    _logger?.LogError("Ribbon deferred initialization failed.", ex, SourceName);
+                }
+            };
+            _deferTimer.Start();
+        }
+
+        // ═══════════════════════════════════════════════════════════
+        // أحداث الأزرار (Button Handlers)
+        // ═══════════════════════════════════════════════════════════
 
         private async void btnSubscription_Click(object sender, RibbonControlEventArgs e)
         {
@@ -190,88 +238,53 @@ namespace mbiXaddin
             }
             catch (Exception ex)
             {
-                _logger?.LogError("Subscription execution error", ex, SourceName);
-            }
-        }
-        public void Shutdown()
-        {
-            try
-            {
-                if (_state != null) _state.Changed -= OnGlobalStateChanged;
-
-                _subCommand?.Dispose();
-                _updateCommand?.Dispose();
-                _iconCommand?.Dispose(); // تنظيف كوماند الأيقونات
-
-                _subCommand = null;
-                _updateCommand = null;
-                _iconCommand = null;
-                _syncManager = null;
-
-            }
-            catch (Exception ex)
-            {
-                _telemetry?.TrackException(ex, "Ribbon Shutdown error");
+                _logger?.LogError("Subscription execution error.", ex, SourceName);
             }
         }
 
         private async void btnCheckUpdates_Click(object sender, RibbonControlEventArgs e)
         {
-            // 1. التحقق الأولي ومنع العمليات المتداخلة
             if (_updateCommand == null) return;
-
-            // 2. تسجيل الحدث في التليمتري فوراً
             _telemetry?.TrackEvent("UpdateCheck_Manual_Click", "Ribbon", "User started manual update check");
 
             try
             {
-                // 3. التنفيذ المباشر باستخدام await
-                // ملاحظة: ExecuteAsync داخلها SemaphoreSlim، لذا حتى لو ضغط المستخدم مرتين، 
-                // النسخة الثانية ستخرج فوراً بسلام.
                 await _updateCommand.ExecuteAsync();
             }
             catch (Exception ex)
             {
-                // 4. الحماية القصوى: في أحداث async void، أي خطأ غير معالج قد يؤدي لانهيار إكسيل تماماً.
-                // نحن هنا نضمن تسجيل الخطأ، والـ ExecuteAsync داخلياً سيعيد الزر لحالته الطبيعية.
-                _logger?.LogError("Critical error in Ribbon Update Click", ex, SourceName);
-
-                // إظهار رسالة بسيطة للمستخدم فقط في حال تعطل الـ Command تماماً
-                System.Windows.Forms.MessageBox.Show(
+                _logger?.LogError("Critical error in Update Click.", ex, SourceName);
+                MessageBox.Show(
                     "An unexpected error occurred while checking for updates. Please try again later.",
                     "Update Error",
-                    System.Windows.Forms.MessageBoxButtons.OK,
-                    System.Windows.Forms.MessageBoxIcon.Error);
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
             }
         }
 
         private async void btnSyncIcons_Click(object sender, RibbonControlEventArgs e)
         {
-            // نفس نمط زر التحديثات (Async/Await مع Telemetry)
             if (_iconCommand == null) return;
-
             _telemetry?.TrackEvent("IconSync_Manual_Click", "Ribbon", "User triggered manual icon sync");
 
             try
             {
-                //  تشغيل عملية التحميل والمزامنة
                 await _iconCommand.ExecuteAsync();
-
             }
             catch (Exception ex)
             {
-                _logger?.LogError("Icon synchronization click failed", ex, SourceName);
-
-                System.Windows.Forms.MessageBox.Show(
+                _logger?.LogError("Icon sync click failed.", ex, SourceName);
+                MessageBox.Show(
                     "Icon synchronization failed. Please check your connection and try again.",
                     "Icon Error",
-                    System.Windows.Forms.MessageBoxButtons.OK,
-                    System.Windows.Forms.MessageBoxIcon.Warning);
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
             }
         }
 
         private async void btnSyncData_Click(object sender, RibbonControlEventArgs e)
         {
+            // ── حارس منع التكرار ──
             if (_syncManager == null)
             {
                 MessageBox.Show(
@@ -282,14 +295,16 @@ namespace mbiXaddin
                 return;
             }
 
+            if (Interlocked.Exchange(ref _isSyncRunning, 1) == 1) return;
+
             _telemetry?.TrackEvent("SyncData_Click", SourceName, "User triggered full data sync");
-            _logger?.LogInfo("[Ribbon] btnSyncData clicked — starting RunAsync()", SourceName);
+            _logger?.LogInfo("btnSyncData clicked — starting RunAsync()", SourceName);
 
             try
             {
                 var report = await _syncManager.RunAsync().ConfigureAwait(false);
 
-                // نعود لـ UI thread للـ MessageBox
+                // العودة لـ UI thread لعرض النتيجة
                 if (_uiContext != null)
                     _uiContext.Post(_ => ShowSyncResult(report), null);
                 else
@@ -297,13 +312,16 @@ namespace mbiXaddin
             }
             catch (Exception ex)
             {
-                _logger?.LogError("btnSyncData_Click unhandled exception", ex, SourceName);
-
+                _logger?.LogError("btnSyncData_Click unhandled exception.", ex, SourceName);
                 MessageBox.Show(
                     $"Sync failed unexpectedly:\n{ex.Message}",
                     "Sync Error",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Error);
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _isSyncRunning, 0);
             }
         }
 
@@ -315,14 +333,16 @@ namespace mbiXaddin
                 ? MessageBoxIcon.Information
                 : MessageBoxIcon.Warning;
 
-            string title = report.AllDone && !report.IsAborted ? "Sync Complete" : "Sync Finished";
+            string title = report.AllDone && !report.IsAborted
+                ? "Sync Complete"
+                : "Sync Finished";
 
             string msg = string.Format(
-                "✅ Synced:  {0}\n" +
-                "❌ Failed:  {1}\n" +
-                "⏭ Skipped: {2}\n" +
-                "🔒 Teasers: {3}\n" +
-                "⏱ Duration: {4:F1}s\n" +
+                "Synced:   {0}\n" +
+                "Failed:   {1}\n" +
+                "Skipped:  {2}\n" +
+                "Teasers:  {3}\n" +
+                "Duration: {4:F1}s\n" +
                 "{5}",
                 report.Passed,
                 report.Failed,
@@ -330,12 +350,51 @@ namespace mbiXaddin
                 report.Teasers,
                 report.Duration.TotalSeconds,
                 report.IsAborted
-                    ? "\n⚠ Aborted: " + report.FailReason
+                    ? "\nAborted: " + report.FailReason
                     : string.Empty);
 
-            _logger?.LogInfo($"[Ribbon] Sync result shown: {report}", SourceName);
-
+            _logger?.LogInfo($"Sync result: {report}", SourceName);
             MessageBox.Show(msg, title, MessageBoxButtons.OK, icon);
+        }
+
+        // ═══════════════════════════════════════════════════════════
+        // الإغلاق
+        // ═══════════════════════════════════════════════════════════
+
+        public void Shutdown()
+        {
+            _isUIReady = false;
+
+            try
+            {
+                // تنظيف Timer التأجيل إذا كان لا يزال يعمل
+                if (_deferTimer != null)
+                {
+                    _deferTimer.Stop();
+                    _deferTimer.Dispose();
+                    _deferTimer = null;
+                }
+
+                if (_state != null) _state.Changed -= OnGlobalStateChanged;
+
+                _subCommand?.Dispose();
+                _updateCommand?.Dispose();
+                _iconCommand?.Dispose();
+            }
+            catch (Exception ex)
+            {
+                _telemetry?.TrackException(ex, "Ribbon Shutdown error");
+            }
+            finally
+            {
+                _subCommand = null;
+                _updateCommand = null;
+                _iconCommand = null;
+                _syncManager = null;
+                _state = null;
+                _logger = null;
+                _telemetry = null;
+            }
         }
     }
 }

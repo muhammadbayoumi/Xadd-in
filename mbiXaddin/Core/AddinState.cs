@@ -8,7 +8,7 @@ using System.Threading;
 namespace mbiXaddin.Core
 {
     // ==============================================================================
-    // 1. الموديلات الأساسية (Models)
+    // 1. الموديلات الأساسية (Enums & Models)
     // ==============================================================================
 
     public enum AddinOrigin { Background, UserAction }
@@ -54,18 +54,106 @@ namespace mbiXaddin.Core
     }
 
     // ==============================================================================
-    // 2. لقطة الحالة الشاملة (AddinSnapshot)
+    // 2. الحالة الداخلية القابلة للتعديل (Mutable State — internal only)
+    // ==============================================================================
+
+    internal sealed class MutableState
+    {
+        // ── Core ──
+        public AddinOrigin Origin { get; set; } = AddinOrigin.Background;
+        public ConnectivityStatus Connectivity { get; set; } = ConnectivityStatus.Unknown;
+        public BootStatus SystemBootState { get; set; } = BootStatus.Initializing;
+
+        // ── License ──
+        public LicenseSyncState LicenseCheck { get; set; } = LicenseSyncState.NotChecked;
+        public UserProfile User { get; set; } = new UserProfile();
+
+        // ── Data Sync ──
+        public DataSyncState DataSync { get; set; } = new DataSyncState(DataSyncStatus.Idle);
+
+        // ── Update ──
+        public UpdateStatus UpdateState { get; set; } = UpdateStatus.Idle;
+        public string NewVersion { get; set; } = string.Empty;
+        public string DownloadUrl { get; set; } = string.Empty;
+        public string UpdateNotes { get; set; } = string.Empty;
+        public string UpdateError { get; set; } = string.Empty;
+        public DateTime LastUpdateCheck { get; set; } = DateTime.MinValue;
+        public bool IsUpdateRequired { get; set; }
+        public string UpdateSha256 { get; set; } = string.Empty;
+
+        // ── Icons ──
+        public IconSyncStatus IconState { get; set; } = IconSyncStatus.Idle;
+        public int IconsTotal { get; set; }
+        public int IconsDownloaded { get; set; }
+        public string IconVersion { get; set; } = "0.0";
+        public int IconsFound { get; set; }
+        public int IconsMissing { get; set; }
+        public int IconsOrphan { get; set; }
+
+        // ── Extra ──
+        public Dictionary<string, string> Extra { get; set; }
+            = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// نسخة عميقة من الحالة لضمان Thread-Safety.
+        /// </summary>
+        public MutableState Clone()
+        {
+            return new MutableState
+            {
+                Origin = Origin,
+                Connectivity = Connectivity,
+                SystemBootState = SystemBootState,
+                LicenseCheck = LicenseCheck,
+                User = User,
+                DataSync = DataSync,
+                UpdateState = UpdateState,
+                NewVersion = NewVersion,
+                DownloadUrl = DownloadUrl,
+                UpdateNotes = UpdateNotes,
+                UpdateError = UpdateError,
+                LastUpdateCheck = LastUpdateCheck,
+                IsUpdateRequired = IsUpdateRequired,
+                UpdateSha256 = UpdateSha256,
+                IconState = IconState,
+                IconsTotal = IconsTotal,
+                IconsDownloaded = IconsDownloaded,
+                IconVersion = IconVersion,
+                IconsFound = IconsFound,
+                IconsMissing = IconsMissing,
+                IconsOrphan = IconsOrphan,
+                Extra = new Dictionary<string, string>(Extra, StringComparer.OrdinalIgnoreCase)
+            };
+        }
+
+        /// <summary>
+        /// بناء لقطة غير قابلة للتعديل من الحالة الحالية.
+        /// </summary>
+        public AddinSnapshot ToSnapshot()
+        {
+            return new AddinSnapshot(this);
+        }
+    }
+
+    // ==============================================================================
+    // 3. لقطة الحالة الشاملة — غير قابلة للتعديل (Immutable Snapshot)
     // ==============================================================================
 
     public sealed class AddinSnapshot
     {
+        // ── Core ──
         public AddinOrigin Origin { get; }
         public ConnectivityStatus Connectivity { get; }
+        public BootStatus SystemBootState { get; }
+
+        // ── License ──
         public LicenseSyncState LicenseCheck { get; }
         public UserProfile User { get; }
+
+        // ── Data Sync ──
         public DataSyncState DataSync { get; }
-        public IReadOnlyDictionary<string, string> Extra { get; }
-        public BootStatus SystemBootState { get; }
+
+        // ── Update ──
         public UpdateStatus UpdateState { get; }
         public string NewVersion { get; }
         public string DownloadUrl { get; }
@@ -74,6 +162,8 @@ namespace mbiXaddin.Core
         public DateTime LastUpdateCheck { get; }
         public bool IsUpdateRequired { get; }
         public string UpdateSha256 { get; }
+
+        // ── Icons ──
         public IconSyncStatus IconState { get; }
         public int IconsTotal { get; }
         public int IconsDownloaded { get; }
@@ -82,6 +172,10 @@ namespace mbiXaddin.Core
         public int IconsMissing { get; }
         public int IconsOrphan { get; }
 
+        // ── Extra ──
+        public IReadOnlyDictionary<string, string> Extra { get; }
+
+        // ── Computed Properties ──
         public bool IsBusy => SystemBootState == BootStatus.Initializing || Connectivity == ConnectivityStatus.Checking;
         public bool IsUpdateBusy => IsBusy || UpdateState == UpdateStatus.Checking || UpdateState == UpdateStatus.Installing;
         public bool IsLicenseBusy => IsBusy || LicenseCheck.Status == LicenseSyncStatus.Running;
@@ -89,23 +183,34 @@ namespace mbiXaddin.Core
         public bool IsLicenseActive => User != null && User.IsActiveNow;
         public bool IsIconBusy => IconState == IconSyncStatus.Checking || IconState == IconSyncStatus.Syncing;
 
-        public AddinSnapshot(
-            AddinOrigin origin, ConnectivityStatus conn, LicenseSyncState lic, UserProfile user,
-            DataSyncState sync, IReadOnlyDictionary<string, string> extra, UpdateStatus updateState,
-            string newVersion, string downloadUrl, string updateNotes, string updateError,
-            DateTime lastUpdateCheck, BootStatus bootState, bool isUpdateRequired, string updateSha256,
-            IconSyncStatus iconState, int iconsTotal, int iconsDownloaded, string iconVersion,
-            int iconsFound, int iconsMissing, int iconsOrphan)
+        /// <summary>
+        /// يُبنى فقط من MutableState — لا يوجد constructor عام بـ 22 معامل.
+        /// </summary>
+        internal AddinSnapshot(MutableState s)
         {
-            Origin = origin; Connectivity = conn; LicenseCheck = lic; User = user;
-            DataSync = sync; Extra = extra; UpdateState = updateState;
-            NewVersion = newVersion; DownloadUrl = downloadUrl; UpdateNotes = updateNotes;
-            UpdateError = updateError; LastUpdateCheck = lastUpdateCheck;
-            SystemBootState = bootState; IsUpdateRequired = isUpdateRequired;
-            UpdateSha256 = updateSha256; IconState = iconState;
-            IconsTotal = iconsTotal; IconsDownloaded = iconsDownloaded;
-            IconVersion = iconVersion; IconsFound = iconsFound;
-            IconsMissing = iconsMissing; IconsOrphan = iconsOrphan;
+            Origin = s.Origin;
+            Connectivity = s.Connectivity;
+            SystemBootState = s.SystemBootState;
+            LicenseCheck = s.LicenseCheck;
+            User = s.User;
+            DataSync = s.DataSync;
+            UpdateState = s.UpdateState;
+            NewVersion = s.NewVersion;
+            DownloadUrl = s.DownloadUrl;
+            UpdateNotes = s.UpdateNotes;
+            UpdateError = s.UpdateError;
+            LastUpdateCheck = s.LastUpdateCheck;
+            IsUpdateRequired = s.IsUpdateRequired;
+            UpdateSha256 = s.UpdateSha256;
+            IconState = s.IconState;
+            IconsTotal = s.IconsTotal;
+            IconsDownloaded = s.IconsDownloaded;
+            IconVersion = s.IconVersion;
+            IconsFound = s.IconsFound;
+            IconsMissing = s.IconsMissing;
+            IconsOrphan = s.IconsOrphan;
+            Extra = new ReadOnlyDictionary<string, string>(
+                new Dictionary<string, string>(s.Extra, StringComparer.OrdinalIgnoreCase));
         }
 
         public string GetStatusDescription()
@@ -122,7 +227,7 @@ namespace mbiXaddin.Core
     }
 
     // ==============================================================================
-    // 3. واجهة التحكم بالحالة (IAddinState Interface)
+    // 4. واجهة التحكم بالحالة (IAddinState Interface)
     // ==============================================================================
 
     public interface IAddinState
@@ -147,128 +252,123 @@ namespace mbiXaddin.Core
     }
 
     // ==============================================================================
-    // 4. محرك إدارة الحالة (AddinStateService Implementation)
+    // 5. محرك إدارة الحالة (AddinStateService Implementation)
     // ==============================================================================
 
     public sealed class AddinStateService : IAddinState, IDisposable
     {
         private readonly ILoggerService _logger;
-        private AddinSnapshot _current;
+        private readonly object _stateLock = new object();
+        private MutableState _state;
+        private AddinSnapshot _currentSnapshot;
+
         public event Action<AddinSnapshot> Changed;
 
-        public AddinSnapshot Snapshot => Volatile.Read(ref _current);
+        public AddinSnapshot Snapshot => Volatile.Read(ref _currentSnapshot);
 
         public AddinStateService(ILoggerService logger)
         {
             _logger = logger;
-            _current = new AddinSnapshot(
-                AddinOrigin.Background, ConnectivityStatus.Unknown, LicenseSyncState.NotChecked,
-                new UserProfile(), new DataSyncState(DataSyncStatus.Idle),
-                new ReadOnlyDictionary<string, string>(new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)),
-                UpdateStatus.Idle, string.Empty, string.Empty, string.Empty, string.Empty,
-                DateTime.MinValue, BootStatus.Initializing, false, string.Empty,
-                IconSyncStatus.Idle, 0, 0, "0.0", 0, 0, 0
-            );
+            _state = new MutableState();
+            _currentSnapshot = _state.ToSnapshot();
         }
 
-        private void InternalUpdate(Func<AddinSnapshot, AddinSnapshot> mutator)
+        // ─── نمط التحديث المركزي: عدّل خاصية واحدة فقط ───
+        private void Update(Action<MutableState> mutator)
         {
-            AddinSnapshot oldSnap, newSnap;
-            do
+            AddinSnapshot newSnap;
+            lock (_stateLock)
             {
-                oldSnap = _current;
-                newSnap = mutator(oldSnap);
-                if (ReferenceEquals(oldSnap, newSnap)) return;
-            } while (Interlocked.CompareExchange(ref _current, newSnap, oldSnap) != oldSnap);
-
+                mutator(_state);
+                newSnap = _state.ToSnapshot();
+                _currentSnapshot = newSnap;
+            }
             Notify(newSnap);
         }
 
+        // ── Core ──────────────────────────────────────────────────
+
         public void SetBootStatus(BootStatus status)
-            => InternalUpdate(s => new AddinSnapshot(s.Origin, s.Connectivity, s.LicenseCheck, s.User, s.DataSync, s.Extra, s.UpdateState, s.NewVersion, s.DownloadUrl, s.UpdateNotes, s.UpdateError, s.LastUpdateCheck, status, s.IsUpdateRequired, s.UpdateSha256, s.IconState, s.IconsTotal, s.IconsDownloaded, s.IconVersion, s.IconsFound, s.IconsMissing, s.IconsOrphan));
+            => Update(s => s.SystemBootState = status);
 
         public void SetOrigin(AddinOrigin origin)
-            => InternalUpdate(s => new AddinSnapshot(origin, s.Connectivity, s.LicenseCheck, s.User, s.DataSync, s.Extra, s.UpdateState, s.NewVersion, s.DownloadUrl, s.UpdateNotes, s.UpdateError, s.LastUpdateCheck, s.SystemBootState, s.IsUpdateRequired, s.UpdateSha256, s.IconState, s.IconsTotal, s.IconsDownloaded, s.IconVersion, s.IconsFound, s.IconsMissing, s.IconsOrphan));
+            => Update(s => s.Origin = origin);
 
         public void SetConnectivity(ConnectivityStatus status, string error = null)
-            => InternalUpdate(s => new AddinSnapshot(s.Origin, status, s.LicenseCheck, s.User, s.DataSync, s.Extra, s.UpdateState, s.NewVersion, s.DownloadUrl, s.UpdateNotes, s.UpdateError, s.LastUpdateCheck, s.SystemBootState, s.IsUpdateRequired, s.UpdateSha256, s.IconState, s.IconsTotal, s.IconsDownloaded, s.IconVersion, s.IconsFound, s.IconsMissing, s.IconsOrphan));
+            => Update(s => s.Connectivity = status);
+
+        // ── License ───────────────────────────────────────────────
 
         public void SetLicense(LicenseSyncStatus status, UserProfile user = null, string error = null)
-            => InternalUpdate(s => {
-                var newCheck = new LicenseSyncState(
-                    (status == LicenseSyncStatus.Running) ? s.LicenseCheck.UtcTime : DateTime.UtcNow,
+            => Update(s =>
+            {
+                s.LicenseCheck = new LicenseSyncState(
+                    status == LicenseSyncStatus.Running ? s.LicenseCheck.UtcTime : DateTime.UtcNow,
                     status == LicenseSyncStatus.Succeeded,
                     error ?? (status == LicenseSyncStatus.Running ? null : s.LicenseCheck.Error),
                     s.LicenseCheck.HttpStatusCode,
                     status
                 );
-                var targetUser = user?.Clone() ?? s.User;
-                return new AddinSnapshot(s.Origin, s.Connectivity, newCheck, targetUser, s.DataSync, s.Extra, s.UpdateState, s.NewVersion, s.DownloadUrl, s.UpdateNotes, s.UpdateError, s.LastUpdateCheck, s.SystemBootState, s.IsUpdateRequired, s.UpdateSha256, s.IconState, s.IconsTotal, s.IconsDownloaded, s.IconVersion, s.IconsFound, s.IconsMissing, s.IconsOrphan);
+                if (user != null) s.User = user.Clone();
             });
 
+        // ── Data Sync ─────────────────────────────────────────────
+
         public void SetDataSync(DataSyncStatus status, string error = null)
-            => InternalUpdate(s => new AddinSnapshot(s.Origin, s.Connectivity, s.LicenseCheck, s.User, new DataSyncState(status, error), s.Extra, s.UpdateState, s.NewVersion, s.DownloadUrl, s.UpdateNotes, s.UpdateError, s.LastUpdateCheck, s.SystemBootState, s.IsUpdateRequired, s.UpdateSha256, s.IconState, s.IconsTotal, s.IconsDownloaded, s.IconVersion, s.IconsFound, s.IconsMissing, s.IconsOrphan));
+            => Update(s => s.DataSync = new DataSyncState(status, error));
+
+        // ── Update ────────────────────────────────────────────────
 
         public void SetUpdateStatus(UpdateStatus status)
-            => InternalUpdate(s => {
-                DateTime checkTime = (status == UpdateStatus.Idle || status == UpdateStatus.RestartRequired || status == UpdateStatus.UpdateAvailable) ? DateTime.Now : s.LastUpdateCheck;
-                return new AddinSnapshot(s.Origin, s.Connectivity, s.LicenseCheck, s.User, s.DataSync, s.Extra, status, s.NewVersion, s.DownloadUrl, s.UpdateNotes, null, checkTime, s.SystemBootState, s.IsUpdateRequired, s.UpdateSha256, s.IconState, s.IconsTotal, s.IconsDownloaded, s.IconVersion, s.IconsFound, s.IconsMissing, s.IconsOrphan);
+            => Update(s =>
+            {
+                s.UpdateState = status;
+                if (status == UpdateStatus.Idle || status == UpdateStatus.RestartRequired || status == UpdateStatus.UpdateAvailable)
+                    s.LastUpdateCheck = DateTime.Now;
+                s.UpdateError = null;
             });
 
         public void SetUpdateResult(string version, string url, string notes, bool isRequired, string sha256)
-            => InternalUpdate(s => new AddinSnapshot(s.Origin, s.Connectivity, s.LicenseCheck, s.User, s.DataSync, s.Extra, UpdateStatus.UpdateAvailable, version, url, notes, null, DateTime.Now, s.SystemBootState, isRequired, sha256, s.IconState, s.IconsTotal, s.IconsDownloaded, s.IconVersion, s.IconsFound, s.IconsMissing, s.IconsOrphan));
+            => Update(s =>
+            {
+                s.UpdateState = UpdateStatus.UpdateAvailable;
+                s.NewVersion = version;
+                s.DownloadUrl = url;
+                s.UpdateNotes = notes;
+                s.IsUpdateRequired = isRequired;
+                s.UpdateSha256 = sha256;
+                s.UpdateError = null;
+                s.LastUpdateCheck = DateTime.Now;
+            });
 
         public void SetUpdateError(string error)
-            => InternalUpdate(s => new AddinSnapshot(s.Origin, s.Connectivity, s.LicenseCheck, s.User, s.DataSync, s.Extra, UpdateStatus.Error, s.NewVersion, s.DownloadUrl, s.UpdateNotes, error, DateTime.Now, s.SystemBootState, s.IsUpdateRequired, s.UpdateSha256, s.IconState, s.IconsTotal, s.IconsDownloaded, s.IconVersion, s.IconsFound, s.IconsMissing, s.IconsOrphan));
-
-        public void SetExtra(string key, string value) => InternalUpdate(s => {
-            // الطريقة الصحيحة لنسخ القاموس وتجنب تعارض الأنواع
-            var dictionary = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var kv in s.Extra)
+            => Update(s =>
             {
-                dictionary[kv.Key] = kv.Value;
-            }
+                s.UpdateState = UpdateStatus.Error;
+                s.UpdateError = error;
+                s.LastUpdateCheck = DateTime.Now;
+            });
 
-            dictionary[key] = value ?? string.Empty;
+        // ── Icons ─────────────────────────────────────────────────
 
-            // تأكد من تمرير كافة المعاملات الـ 22 بالترتيب الصحيح
-            return new AddinSnapshot(
-                s.Origin,             // 1
-                s.Connectivity,       // 2
-                s.LicenseCheck,       // 3
-                s.User,               // 4
-                s.DataSync,           // 5
-                new ReadOnlyDictionary<string, string>(dictionary), // 6 (القاموس الجديد)
-                s.UpdateState,        // 7
-                s.NewVersion,         // 8
-                s.DownloadUrl,        // 9
-                s.UpdateNotes,        // 10
-                s.UpdateError,        // 11
-                s.LastUpdateCheck,    // 12
-                s.SystemBootState,    // 13
-                s.IsUpdateRequired,   // 14
-                s.UpdateSha256,       // 15
-                s.IconState,          // 16
-                s.IconsTotal,         // 17
-                s.IconsDownloaded,    // 18
-                s.IconVersion,        // 19
-                s.IconsFound,         // 20
-                s.IconsMissing,       // 21
-                s.IconsOrphan         // 22
-            );
-        });
-
-        public void SetIconSyncStatus(IconSyncStatus st)
-            => InternalUpdate(s => new AddinSnapshot(s.Origin, s.Connectivity, s.LicenseCheck, s.User, s.DataSync, s.Extra, s.UpdateState, s.NewVersion, s.DownloadUrl, s.UpdateNotes, s.UpdateError, s.LastUpdateCheck, s.SystemBootState, s.IsUpdateRequired, s.UpdateSha256, st, s.IconsTotal, s.IconsDownloaded, s.IconVersion, s.IconsFound, s.IconsMissing, s.IconsOrphan));
+        public void SetIconSyncStatus(IconSyncStatus status)
+            => Update(s => s.IconState = status);
 
         public void SetIconSyncProgress(int total, int downloaded)
-            => InternalUpdate(s => new AddinSnapshot(s.Origin, s.Connectivity, s.LicenseCheck, s.User, s.DataSync, s.Extra, s.UpdateState, s.NewVersion, s.DownloadUrl, s.UpdateNotes, s.UpdateError, s.LastUpdateCheck, s.SystemBootState, s.IsUpdateRequired, s.UpdateSha256, s.IconState, total, downloaded, s.IconVersion, s.IconsFound, s.IconsMissing, s.IconsOrphan));
+            => Update(s => { s.IconsTotal = total; s.IconsDownloaded = downloaded; });
 
-        public void SetIconVersion(string ver)
-            => InternalUpdate(s => new AddinSnapshot(s.Origin, s.Connectivity, s.LicenseCheck, s.User, s.DataSync, s.Extra, s.UpdateState, s.NewVersion, s.DownloadUrl, s.UpdateNotes, s.UpdateError, s.LastUpdateCheck, s.SystemBootState, s.IsUpdateRequired, s.UpdateSha256, s.IconState, s.IconsTotal, s.IconsDownloaded, ver, s.IconsFound, s.IconsMissing, s.IconsOrphan));
+        public void SetIconVersion(string version)
+            => Update(s => s.IconVersion = version);
 
         public void SetIconStats(int found, int missing, int orphan)
-            => InternalUpdate(s => new AddinSnapshot(s.Origin, s.Connectivity, s.LicenseCheck, s.User, s.DataSync, s.Extra, s.UpdateState, s.NewVersion, s.DownloadUrl, s.UpdateNotes, s.UpdateError, s.LastUpdateCheck, s.SystemBootState, s.IsUpdateRequired, s.UpdateSha256, s.IconState, s.IconsTotal, s.IconsDownloaded, s.IconVersion, found, missing, orphan));
+            => Update(s => { s.IconsFound = found; s.IconsMissing = missing; s.IconsOrphan = orphan; });
+
+        // ── Extra ─────────────────────────────────────────────────
+
+        public void SetExtra(string key, string value)
+            => Update(s => s.Extra[key] = value ?? string.Empty);
+
+        // ── User Action Scope ─────────────────────────────────────
 
         public IDisposable BeginUserAction()
         {
@@ -276,10 +376,13 @@ namespace mbiXaddin.Core
             return new ActionScope(() => SetOrigin(AddinOrigin.Background));
         }
 
+        // ── Notification ──────────────────────────────────────────
+
         private void Notify(AddinSnapshot snap)
         {
             var handler = Changed;
             if (handler == null) return;
+
             if (SynchronizationContext.Current is System.Windows.Forms.WindowsFormsSynchronizationContext)
             {
                 try { handler.Invoke(snap); }
@@ -287,12 +390,15 @@ namespace mbiXaddin.Core
             }
             else
             {
-                ThreadPool.QueueUserWorkItem(_ => {
+                ThreadPool.QueueUserWorkItem(_ =>
+                {
                     try { handler.Invoke(snap); }
                     catch (Exception ex) { _logger?.LogError("Background Notify Failure", ex); }
                 });
             }
         }
+
+        // ── Cleanup ───────────────────────────────────────────────
 
         public void Dispose() => Changed = null;
 

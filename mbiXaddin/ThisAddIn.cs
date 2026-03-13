@@ -1,6 +1,6 @@
 ﻿using System;
+using System.Diagnostics;
 using System.Threading;
-using System.Windows.Forms;
 using mbiXaddin.Core;
 using mbiXaddin.Core.Bootstrap;
 using Excel = Microsoft.Office.Interop.Excel;
@@ -9,58 +9,80 @@ namespace mbiXaddin
 {
     public partial class ThisAddIn
     {
-        private const string LogSource = "AddInEntry";
         private int _isShutdownProcessed = 0;
 
         /// <summary>
-        /// Entry point called when Excel loads the Add-in.
+        /// نقطة الدخول عند تحميل إكسل للإضافة.
+        /// القاعدة الذهبية: هذا الميثود يجب ألا يرمي أي استثناء أبداً.
         /// </summary>
         private void ThisAddIn_Startup(object sender, EventArgs e)
         {
-            System.Diagnostics.Debug.WriteLine("[TRACE] ThisAddIn_Startup fired by Excel.");
-
+            Debug.WriteLine("[TRACE] ThisAddIn_Startup fired by Excel.");
             try
             {
-                // تهيئة النظام بالكامل عبر الـ Bootstrapper
                 Bootstrapper.Initialize(this.Application);
             }
             catch (Exception ex)
             {
-                // تسجيل الخطأ في بيئة التطوير
-                System.Diagnostics.Debug.WriteLine("[CRITICAL] " + Identity.TechnicalName + " failed to start: " + ex.Message);
-
+                // التقاط كل شيء — إذا وصلنا هنا فالنظام في حالة سيئة
+                // لكن الأهم: لا نسمح للاستثناء بالوصول لإكسل أبداً
+                Debug.WriteLine($"[CRITICAL] {Identity.TechnicalName} failed to start: {ex}");
 #if DEBUG
-                MessageBox.Show(Identity.ToolName + " Initialization Error:\n" + ex.Message,
-                    "Startup Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                try
+                {
+                    System.Windows.Forms.MessageBox.Show(
+                        Identity.ToolName + " Initialization Error:\n" + ex.Message,
+                        "Startup Error",
+                        System.Windows.Forms.MessageBoxButtons.OK,
+                        System.Windows.Forms.MessageBoxIcon.Error);
+                }
+                catch { /* حتى MessageBox قد يفشل — تجاهل */ }
 #endif
             }
         }
 
         /// <summary>
-        /// Exit point called when Excel closes or the Add-in is disabled.
+        /// نقطة الخروج عند إغلاق إكسل أو تعطيل الإضافة.
         /// </summary>
         private void ThisAddIn_Shutdown(object sender, EventArgs e)
         {
-            // ضمان تشغيل منطق الإغلاق مرة واحدة فقط (Thread-safe)
+            // ضمان تشغيل منطق الإغلاق مرة واحدة فقط
             if (Interlocked.Exchange(ref _isShutdownProcessed, 1) == 1) return;
 
             try
             {
-                // فك ارتباط الأحداث لضمان عدم وجود تسريب في الذاكرة
-                this.Startup -= new EventHandler(ThisAddIn_Startup);
-                this.Shutdown -= new EventHandler(ThisAddIn_Shutdown);
+                // 1. إغلاق الـ Ribbon أولاً (فك الأحداث + تنظيف الكوماندات)
+                ShutdownRibbon();
 
-                // إغلاق كافة الخدمات والمهام الخلفية بشكل آمن
+                // 2. إغلاق كافة الخدمات والمهام الخلفية
                 Bootstrapper.Shutdown();
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine("Shutdown Error: " + ex.Message);
+                Debug.WriteLine("Shutdown Error: " + ex.Message);
+            }
+        }
+
+        /// <summary>
+        /// تنظيف الـ Ribbon بأمان.
+        /// </summary>
+        private void ShutdownRibbon()
+        {
+            try
+            {
+                var ribbons = Globals.Ribbons;
+                if (ribbons?.mbiXRibbon != null)
+                {
+                    ribbons.mbiXRibbon.Shutdown();
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine("Ribbon Shutdown Error: " + ex.Message);
             }
         }
 
         #region VSTO generated code
-
         /// <summary>
         /// Required method for Designer support - do not modify
         /// the contents of this method with the code editor.
@@ -70,7 +92,6 @@ namespace mbiXaddin
             this.Startup += new EventHandler(ThisAddIn_Startup);
             this.Shutdown += new EventHandler(ThisAddIn_Shutdown);
         }
-
         #endregion
     }
 }
