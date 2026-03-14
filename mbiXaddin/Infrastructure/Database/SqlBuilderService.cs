@@ -6,23 +6,19 @@
  * No direct DB calls — pure string generation only.
  * LocalDbManager executes everything this service produces.
  *
- * ADAPTED FROM: mbiExcelAddIn.Infrastructure.Services.SqlBuilderService (v1)
- *   + Kept  : Sanitize, MapToSqliteType, index strategy, composite PK, conflict clauses
- *   + Changed: TableSchema → TableMetadataContext, SqlDataType → ColumnDataType,
- *              static class → injectable service (IDatabaseService pattern)
- *              col.AttributeKey → col.ATTRIBUTE_KEY (UPPER_SNAKE_CASE property names)
- *
- * METHODS:
- *   DDL  → BuildCreateTable, BuildIndexScript, BuildDropTable
- *   DML  → BuildInsert, BuildUpsert, BuildTruncate, BuildSelect, BuildSelectWhere
+ * RESPONSIBILITIES:
+ *   DDL  → BuildCreateTable, BuildIndexScript, BuildDropTable, BuildFullSetupScript
+ *   DML  → BuildTruncate, BuildSelectAll, BuildSelectByPk, BuildSelectWhere, BuildCount
+ *   META → BuildTier1Setup (fixed DDL for the 5 system tables)
+ *   HASH → BuildSchemaHash (fingerprint for schema drift detection)
  *   UTIL → Sanitize, MapToSqliteType
  * ======================================================================================================== */
 
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
-using mbiXaddin.Core.Constants;
 using mbiXaddin.Core.Entities;
 using mbiXaddin.Core.Models;
 
@@ -36,12 +32,12 @@ namespace mbiXaddin.Infrastructure.Database
     public class SqlBuilderService
     {
         // ============================================================
-        // SECTION 1: DDL — CREATE TABLE
+        // SECTION 1: DDL — CREATE TABLE (for operational tables)
         // ============================================================
 
         /// <summary>
-        /// Generates a CREATE TABLE IF NOT EXISTS statement for the given context.
-        /// Uses only persisted columns (IS_VIRTUAL = false).
+        /// Generates a CREATE TABLE IF NOT EXISTS statement.
+        /// Uses ALL persisted columns (IS_VIRTUAL = false), regardless of IS_VISIBLE or LICENSE_TIER.
         /// Supports composite primary keys.
         /// </summary>
         public string BuildCreateTable(TableMetadataContext context)
@@ -54,12 +50,12 @@ namespace mbiXaddin.Infrastructure.Database
 
             if (cols.Count == 0)
                 throw new InvalidOperationException(
-                    $"Table '{context.EntityKey}' has no persisted columns. Cannot build CREATE TABLE.");
+                    $"Table '{context.EntityKey}' has no persisted columns.");
 
             string tableName = Sanitize(context.EntityKey);
             var sb = new StringBuilder(cols.Count * 80);
 
-            sb.AppendLine($"CREATE TABLE IF NOT EXISTS [{tableName}] (");
+            sb.Append("CREATE TABLE IF NOT EXISTS [").Append(tableName).AppendLine("] (");
 
             var definitions = new List<string>(cols.Count + 1);
             var pkCols = new List<string>();
@@ -76,7 +72,6 @@ namespace mbiXaddin.Infrastructure.Database
                     pkCols.Add($"[{colName}]");
             }
 
-            // Composite or single PK constraint
             if (pkCols.Count > 0)
                 definitions.Add($"    PRIMARY KEY ({string.Join(", ", pkCols)})");
 
@@ -93,10 +88,10 @@ namespace mbiXaddin.Infrastructure.Database
         /// <summary>
         /// Generates CREATE INDEX statements for searchable non-PK columns.
         ///
-        /// Indexing strategy (same as v1):
-        ///   Skip: PK columns (auto-indexed by SQLite), BLOB and TEXT columns (too large)
-        ///   Index: columns ending in _ID, _KEY, _REF, _CODE (FK and lookup patterns)
-        ///   Index: SemanticRole PRICE, QTY, CONV_FACTOR (engine access patterns)
+        /// Strategy:
+        ///   Index: columns ending in _ID, _KEY, _REF, _CODE
+        ///   Index: SemanticRole PRICE, QTY, CONV_FACTOR, CONV_SOURCE, CONV_TARGET
+        ///   Skip:  PK columns (auto-indexed), BLOB columns
         /// </summary>
         public string BuildIndexScript(TableMetadataContext context)
         {
@@ -107,10 +102,10 @@ namespace mbiXaddin.Infrastructure.Database
 
             foreach (var col in context.PersistedColumns)
             {
-                if (col.IS_PK) continue;
-                if (col.DATA_TYPE == ColumnDataType.BLOB) continue;
+                if (col.IS_PK || col.DATA_TYPE == ColumnDataType.BLOB) continue;
 
                 string colKey = col.ATTRIBUTE_KEY;
+
                 bool isSearchable =
                     colKey.EndsWith("_ID", StringComparison.OrdinalIgnoreCase) ||
                     colKey.EndsWith("_KEY", StringComparison.OrdinalIgnoreCase) ||
@@ -127,9 +122,9 @@ namespace mbiXaddin.Infrastructure.Database
                 if (!isSearchable && !isEngineColumn) continue;
 
                 string safeCol = Sanitize(colKey);
-                string indexName = $"IDX_{tableName}_{safeCol}";
-                sb.AppendLine(
-                    $"CREATE INDEX IF NOT EXISTS [{indexName}] ON [{tableName}] ([{safeCol}]);");
+                sb.Append("CREATE INDEX IF NOT EXISTS [IDX_").Append(tableName)
+                  .Append('_').Append(safeCol).Append("] ON [")
+                  .Append(tableName).Append("] ([").Append(safeCol).AppendLine("]);");
             }
 
             return sb.ToString();
@@ -139,9 +134,6 @@ namespace mbiXaddin.Infrastructure.Database
         // SECTION 3: DDL — DROP TABLE
         // ============================================================
 
-        /// <summary>
-        /// Generates a DROP TABLE IF EXISTS statement.
-        /// </summary>
         public string BuildDropTable(string entityKey)
         {
             if (string.IsNullOrWhiteSpace(entityKey))
@@ -151,58 +143,20 @@ namespace mbiXaddin.Infrastructure.Database
         }
 
         // ============================================================
-        // SECTION 4: DML — INSERT / UPSERT
+        // SECTION 4: DDL — FULL SETUP SCRIPT
         // ============================================================
 
         /// <summary>
-        /// Generates a parameterized INSERT statement based on the table's STORAGE_STRATEGY.
-        ///
-        ///   ReplaceAll  → INSERT OR REPLACE  (safe: called after TruncateTable)
-        ///   MergeUpsert → INSERT OR REPLACE  (upsert by PK)
-        ///   Append      → INSERT OR IGNORE   (skip duplicate PKs silently)
-        ///
-        /// Parameters are named @ATTRIBUTE_KEY (matching the column ATTRIBUTE_KEY).
+        /// Generates CREATE TABLE + CREATE INDEX in one script.
         /// </summary>
-        public string BuildInsert(TableMetadataContext context)
+        public string BuildFullSetupScript(TableMetadataContext context)
         {
             if (context == null) throw new ArgumentNullException(nameof(context));
 
-            return BuildInsert(
-                context.EntityKey,
-                context.PersistedColumns,
-                context.Definition.STORAGE_STRATEGY);
-        }
-
-        /// <summary>
-        /// Overload — builds INSERT for an explicit column list and strategy.
-        /// Used by DataIngestionService when processing per-profile columns.
-        /// </summary>
-        public string BuildInsert(
-            string entityKey,
-            IEnumerable<SchemaRuleEntity> columns,
-            UpdateStrategy strategy)
-        {
-            if (string.IsNullOrWhiteSpace(entityKey))
-                throw new ArgumentNullException(nameof(entityKey));
-
-            var colList = columns?
-                .Where(c => !c.IS_VIRTUAL)
-                .OrderBy(c => c.ORDINAL_POS)
-                .ToList();
-
-            if (colList == null || colList.Count == 0)
-                throw new InvalidOperationException(
-                    $"No persisted columns found for INSERT on '{entityKey}'.");
-
-            string tableName = Sanitize(entityKey);
-            string verb = MapStrategyToVerb(strategy);
-
-            var colNames = colList.Select(c => $"[{Sanitize(c.ATTRIBUTE_KEY)}]");
-            var paramNames = colList.Select(c => $"@{c.ATTRIBUTE_KEY}");
-
-            return $"{verb} INTO [{tableName}] " +
-                   $"({string.Join(", ", colNames)}) " +
-                   $"VALUES ({string.Join(", ", paramNames)});";
+            var sb = new StringBuilder();
+            sb.AppendLine(BuildCreateTable(context));
+            sb.Append(BuildIndexScript(context));
+            return sb.ToString();
         }
 
         // ============================================================
@@ -210,7 +164,7 @@ namespace mbiXaddin.Infrastructure.Database
         // ============================================================
 
         /// <summary>
-        /// Generates a SELECT for all visible columns, ordered by ORDINAL_POS.
+        /// SELECT all visible columns, ordered by ORDINAL_POS.
         /// </summary>
         public string BuildSelectAll(TableMetadataContext context)
         {
@@ -225,8 +179,7 @@ namespace mbiXaddin.Infrastructure.Database
         }
 
         /// <summary>
-        /// Generates a SELECT with a single WHERE clause on the PK column.
-        /// Parameter: @PK_VALUE
+        /// SELECT by primary key. Parameter: @PK_VALUE
         /// </summary>
         public string BuildSelectByPk(TableMetadataContext context)
         {
@@ -235,21 +188,19 @@ namespace mbiXaddin.Infrastructure.Database
             var pk = context.PrimaryKeyColumn;
             if (pk == null)
                 throw new InvalidOperationException(
-                    $"Table '{context.EntityKey}' has no PK column. Cannot build SELECT by PK.");
+                    $"Table '{context.EntityKey}' has no PK column.");
 
             string tableName = Sanitize(context.EntityKey);
             var cols = context.VisibleColumns
                               .OrderBy(c => c.ORDINAL_POS)
                               .Select(c => $"[{Sanitize(c.ATTRIBUTE_KEY)}]");
 
-            return $"SELECT {string.Join(", ", cols)} " +
-                   $"FROM [{tableName}] " +
+            return $"SELECT {string.Join(", ", cols)} FROM [{tableName}] " +
                    $"WHERE [{Sanitize(pk.ATTRIBUTE_KEY)}] = @PK_VALUE;";
         }
 
         /// <summary>
-        /// Generates a SELECT with a WHERE clause on a specific column.
-        /// Parameter: @FILTER_VALUE
+        /// SELECT with WHERE on a specific column. Parameter: @FILTER_VALUE
         /// </summary>
         public string BuildSelectWhere(TableMetadataContext context, string filterColumn)
         {
@@ -262,13 +213,12 @@ namespace mbiXaddin.Infrastructure.Database
                               .OrderBy(c => c.ORDINAL_POS)
                               .Select(c => $"[{Sanitize(c.ATTRIBUTE_KEY)}]");
 
-            return $"SELECT {string.Join(", ", cols)} " +
-                   $"FROM [{tableName}] " +
+            return $"SELECT {string.Join(", ", cols)} FROM [{tableName}] " +
                    $"WHERE [{Sanitize(filterColumn)}] = @FILTER_VALUE;";
         }
 
         /// <summary>
-        /// Generates a SELECT COUNT(*) for a table.
+        /// SELECT COUNT(*) for a table.
         /// </summary>
         public string BuildCount(string entityKey)
         {
@@ -282,10 +232,6 @@ namespace mbiXaddin.Infrastructure.Database
         // SECTION 6: DML — TRUNCATE
         // ============================================================
 
-        /// <summary>
-        /// SQLite has no TRUNCATE — generates DELETE FROM instead.
-        /// Used for ReplaceAll strategy before BulkInsert.
-        /// </summary>
         public string BuildTruncate(string entityKey)
         {
             if (string.IsNullOrWhiteSpace(entityKey))
@@ -295,37 +241,180 @@ namespace mbiXaddin.Infrastructure.Database
         }
 
         // ============================================================
-        // SECTION 7: BATCH — Full setup script for a table
+        // SECTION 7: TIER-1 SYSTEM TABLES (Fixed DDL)
         // ============================================================
 
         /// <summary>
-        /// Generates the full setup script for a table:
-        ///   1. CREATE TABLE IF NOT EXISTS
-        ///   2. All relevant CREATE INDEX statements
+        /// Returns the full DDL script to create all 5 TIER-1 system tables.
+        /// These tables store the metadata fetched from Google Sheets.
+        /// Fixed schema — columns never change at runtime.
         ///
-        /// Pass to LocalDbManager.ExecuteNonQuery() once on first sync.
+        /// NOTE: _SYS_DATA_SOURCES intentionally excludes SOURCE_URI (security).
+        /// SOURCE_URI stays in memory only — never persisted to disk.
         /// </summary>
-        public string BuildFullSetupScript(TableMetadataContext context)
+        public static string BuildTier1Setup()
         {
-            if (context == null) throw new ArgumentNullException(nameof(context));
+            return @"
+-- ═══════════════════════════════════════════════════════════
+-- TIER-1: System Metadata Tables (ReplaceAll on every sync)
+-- ═══════════════════════════════════════════════════════════
 
-            var sb = new StringBuilder();
-            sb.AppendLine("-- ========================================");
-            sb.AppendLine($"-- Table: {context.EntityKey}");
-            sb.AppendLine("-- ========================================");
-            sb.AppendLine(BuildCreateTable(context));
-            sb.AppendLine(BuildIndexScript(context));
-            return sb.ToString();
+CREATE TABLE IF NOT EXISTS [_SYS_DEFINITIONS] (
+    ENTITY_KEY        TEXT PRIMARY KEY NOT NULL,
+    DISPLAY_NAME      TEXT NOT NULL,
+    ENTITY_TYPE       TEXT,
+    LICENSE_TIER      TEXT NOT NULL DEFAULT 'Free',
+    IS_ACTIVE         INTEGER NOT NULL DEFAULT 1,
+    STORAGE_STRATEGY  TEXT NOT NULL DEFAULT 'MergeUpsert',
+    PARENT_KEY        TEXT,
+    VIEW_MODE         TEXT DEFAULT 'Table',
+    UI_GROUP          TEXT,
+    UI_ORDER          INTEGER DEFAULT 0,
+    ICON_KEY          TEXT,
+    BUSINESS_DOMAIN   TEXT,
+    PK_TYPE           TEXT DEFAULT 'TEXT',
+    UX_CONFIG         TEXT,
+    SYS_CONFIG        TEXT
+);
+
+CREATE TABLE IF NOT EXISTS [_SYS_SCHEMA_RULES] (
+    ENTITY_KEY        TEXT NOT NULL,
+    ATTRIBUTE_KEY     TEXT NOT NULL,
+    DISPLAY_HEADER    TEXT,
+    ORDINAL_POS       INTEGER DEFAULT 0,
+    LICENSE_TIER      TEXT DEFAULT 'Free',
+    SEMANTIC_ROLE     TEXT DEFAULT 'NONE',
+    DATA_TYPE         TEXT DEFAULT 'TEXT',
+    IS_PK             INTEGER DEFAULT 0,
+    IS_MANDATORY      INTEGER DEFAULT 0,
+    IS_VIRTUAL        INTEGER DEFAULT 0,
+    IS_DERIVED        INTEGER DEFAULT 0,
+    IS_VISIBLE        INTEGER DEFAULT 1,
+    UX_CONFIG         TEXT,
+    LOGIC_CONFIG      TEXT,
+    PRIMARY KEY (ENTITY_KEY, ATTRIBUTE_KEY)
+);
+
+CREATE TABLE IF NOT EXISTS [_SYS_DATA_SOURCES] (
+    SOURCE_KEY        TEXT PRIMARY KEY NOT NULL,
+    TARGET_ENTITY_KEY TEXT NOT NULL,
+    PROFILE_KEY       TEXT NOT NULL,
+    SOURCE_REGION     TEXT DEFAULT '',
+    VERSION_TAG       TEXT,
+    DISPLAY_LABEL     TEXT,
+    MIN_LICENSE_REQ   TEXT DEFAULT 'Free',
+    IS_ACTIVE         INTEGER DEFAULT 1,
+    CONTEXT_PROPS     TEXT
+);
+
+CREATE TABLE IF NOT EXISTS [_SYS_DATA_MAP] (
+    PROFILE_KEY            TEXT NOT NULL,
+    TARGET_ATTRIBUTE_KEY   TEXT NOT NULL,
+    SOURCE_TYPE            TEXT DEFAULT 'Header',
+    MATCH_MODE             TEXT DEFAULT 'Exact',
+    SOURCE_EXPRESSION      TEXT,
+    TRANSFORM_CHAIN        TEXT,
+    PROCESS_CONFIG         TEXT,
+    PRIMARY KEY (PROFILE_KEY, TARGET_ATTRIBUTE_KEY)
+);
+
+CREATE TABLE IF NOT EXISTS [_SYS_CONFIG_PRESETS] (
+    PRESET_KEY    TEXT NOT NULL,
+    PROP_KEY      TEXT NOT NULL,
+    PROP_VALUE    TEXT,
+    VAL_TYPE      TEXT DEFAULT 'TEXT',
+    TARGET_BAG    TEXT,
+    CATEGORY      TEXT,
+    DESCRIPTION   TEXT,
+    PRIMARY KEY (PRESET_KEY, PROP_KEY)
+);
+
+-- Indices for fast lookup
+CREATE INDEX IF NOT EXISTS [IDX_SCHEMA_ENTITY]  ON [_SYS_SCHEMA_RULES]  (ENTITY_KEY);
+CREATE INDEX IF NOT EXISTS [IDX_SOURCES_TARGET] ON [_SYS_DATA_SOURCES]  (TARGET_ENTITY_KEY);
+CREATE INDEX IF NOT EXISTS [IDX_MAP_PROFILE]    ON [_SYS_DATA_MAP]      (PROFILE_KEY);
+CREATE INDEX IF NOT EXISTS [IDX_PRESETS_KEY]    ON [_SYS_CONFIG_PRESETS] (PRESET_KEY);
+";
         }
 
         // ============================================================
-        // SECTION 8: UTILITIES
+        // SECTION 8: SCHEMA HASH (for drift detection)
+        // ============================================================
+
+        /// <summary>
+        /// Computes a deterministic hash of the table's schema.
+        /// Used by _SYS_SYNC_STATE to detect schema drift or license-driven column changes.
+        ///
+        /// Includes (affects physical table or access):
+        ///   - ATTRIBUTE_KEY (column name)
+        ///   - DATA_TYPE     (SQLite column type)
+        ///   - IS_PK         (PRIMARY KEY constraint)
+        ///   - IS_MANDATORY  (NOT NULL constraint)
+        ///   - IS_VISIBLE    (determines if column is shown — license gate uses this)
+        ///   - LICENSE_TIER  (column-level access control)
+        ///   - IS_VIRTUAL    (virtual columns are excluded from physical table)
+        ///
+        /// Excludes (no impact on physical schema):
+        ///   - ORDINAL_POS      (display order only)
+        ///   - SEMANTIC_ROLE    (engine logic only)
+        ///   - DISPLAY_HEADER   (UI label only)
+        ///   - UX_CONFIG        (formatting only)
+        ///   - LOGIC_CONFIG     (validation/calc only)
+        /// </summary>
+        public static string BuildSchemaHash(IEnumerable<SchemaRuleEntity> columns)
+        {
+            if (columns == null) return string.Empty;
+
+            // Sort by ATTRIBUTE_KEY for deterministic order
+            var sorted = columns
+                .OrderBy(c => c.ATTRIBUTE_KEY, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            if (sorted.Count == 0) return string.Empty;
+
+            var sb = new StringBuilder(sorted.Count * 60);
+
+            foreach (var col in sorted)
+            {
+                // Format: "COLUMN_NAME|TEXT|PK:0|MAN:1|VIS:1|TIER:Free;"
+                sb.Append(col.ATTRIBUTE_KEY).Append('|');
+                sb.Append(col.DATA_TYPE).Append('|');
+                sb.Append("PK:").Append(col.IS_PK ? '1' : '0').Append('|');
+                sb.Append("MAN:").Append(col.IS_MANDATORY ? '1' : '0').Append('|');
+                sb.Append("VIS:").Append(col.IS_VISIBLE ? '1' : '0').Append('|');
+                sb.Append("VIR:").Append(col.IS_VIRTUAL ? '1' : '0').Append('|');
+                sb.Append("TIER:").Append(col.LICENSE_TIER).Append(';');
+            }
+
+            // SHA256 → 64-char hex string
+            using (var sha = SHA256.Create())
+            {
+                byte[] bytes = sha.ComputeHash(Encoding.UTF8.GetBytes(sb.ToString()));
+                // Use first 16 bytes (32 hex chars) — enough for collision avoidance
+                var hex = new StringBuilder(32);
+                for (int i = 0; i < 16; i++)
+                    hex.Append(bytes[i].ToString("x2"));
+                return hex.ToString();
+            }
+        }
+
+        /// <summary>
+        /// Convenience overload — computes hash from a TableMetadataContext.
+        /// Uses PersistedColumns (all stored columns, including hidden ones).
+        /// </summary>
+        public static string BuildSchemaHash(TableMetadataContext context)
+        {
+            if (context == null) return string.Empty;
+            return BuildSchemaHash(context.Columns);
+        }
+
+        // ============================================================
+        // SECTION 9: UTILITIES
         // ============================================================
 
         /// <summary>
         /// Sanitizes a string to a safe SQL identifier.
         /// Replaces any character that is not alphanumeric or underscore with '_'.
-        /// Fast path: skips replacement if already clean.
         /// </summary>
         public static string Sanitize(string input)
         {
@@ -333,10 +422,11 @@ namespace mbiXaddin.Infrastructure.Database
 
             string trimmed = input.Trim();
 
-            // Fast path — already clean
+            // Fast path — check if already clean
             bool clean = true;
-            foreach (char c in trimmed)
+            for (int i = 0; i < trimmed.Length; i++)
             {
+                char c = trimmed[i];
                 if (!char.IsLetterOrDigit(c) && c != '_') { clean = false; break; }
             }
             if (clean) return trimmed;
@@ -351,7 +441,7 @@ namespace mbiXaddin.Infrastructure.Database
         }
 
         /// <summary>
-        /// Maps ColumnDataType to the correct SQLite type affinity.
+        /// Maps ColumnDataType to SQLite type affinity.
         /// </summary>
         public static string MapToSqliteType(ColumnDataType type)
         {
@@ -362,63 +452,8 @@ namespace mbiXaddin.Infrastructure.Database
                 case ColumnDataType.DECIMAL:
                 case ColumnDataType.PERCENTAGE: return "NUMERIC";
                 case ColumnDataType.BLOB: return "BLOB";
-                // TEXT affinity covers: TEXT, DATE, DATETIME, GUID, JSON
                 default: return "TEXT";
-            }
-        }
-
-        private static string MapStrategyToVerb(UpdateStrategy strategy)
-        {
-            switch (strategy)
-            {
-                case UpdateStrategy.ReplaceAll:
-                case UpdateStrategy.MergeUpsert: return "INSERT OR REPLACE";
-                case UpdateStrategy.Append: return "INSERT OR IGNORE";
-                default: return "INSERT";
             }
         }
     }
 }
-
-/*
- * ════════════════════════════════════════════════════════════════════════════════════════════════════
- * USER GUIDE — SqlBuilderService
- * ════════════════════════════════════════════════════════════════════════════════════════════════════
- *
- * REGISTRATION (AddinServices.cs):
- *   services.AddSingleton<SqlBuilderService>();
- *
- * WHO CALLS THIS:
- *   MetadataOrchestrator  → BuildFullSetupScript()  on first sync of a table
- *   DataIngestionService  → BuildInsert()            per row during sync
- *   DynamicQueryService   → BuildSelectAll/ByPk/Where()  for UI data loading
- *   LocalDbManager        → BuildTruncate()          for ReplaceAll strategy
- *
- * TYPICAL FIRST-SYNC FLOW:
- *   var sql = builder.BuildFullSetupScript(context);   // CREATE TABLE + INDEX
- *   db.ExecuteNonQuery(sql);
- *
- * TYPICAL DATA SYNC FLOW:
- *   if (strategy == ReplaceAll) db.TruncateTable(context.EntityKey);
- *   var insertSql = builder.BuildInsert(context);
- *   db.ExecuteBulkInsert(context.EntityKey, rows, replaceOnConflict: true);
- *
- * PARAMETER NAMING CONVENTION:
- *   BuildInsert()       → parameters named @ATTRIBUTE_KEY  (e.g. @UNIT_PRICE)
- *   BuildSelectByPk()   → parameter named  @PK_VALUE
- *   BuildSelectWhere()  → parameter named  @FILTER_VALUE
- *
- * SQLITE TYPE MAPPING:
- *   INT / BOOL          → INTEGER
- *   DECIMAL / PERCENTAGE→ NUMERIC   (high-precision, no floating-point errors)
- *   BLOB                → BLOB
- *   TEXT / DATE / DATETIME
- *   GUID / JSON         → TEXT      (ISO8601 dates stored as TEXT — SQLite convention)
- *
- * INDEX STRATEGY:
- *   Indexed automatically: columns ending in _ID, _KEY, _REF, _CODE
- *   Indexed for engine:    SemanticRole = PRICE, QTY, CONV_FACTOR, CONV_SOURCE, CONV_TARGET
- *   Never indexed:         BLOB columns, PK columns (already indexed by SQLite)
- *
- * ════════════════════════════════════════════════════════════════════════════════════════════════════
- */

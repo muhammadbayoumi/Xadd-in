@@ -2,32 +2,20 @@
  * FILE: SyncManager.cs
  * NAMESPACE: mbiXaddin.Infrastructure.Services
  * --------------------------------------------------------------------------------------------------------
- * المُحرِّك الرئيسي لعملية المزامنة الكاملة.
- * يُنسِّق بين كل الخدمات لتحقيق هدف واحد:
- *   "جلب آخر البيانات من Google Sheets وتخزينها محلياً بشكل آمن ومتسق"
- *
- * RESPONSIBILITIES:
- *   ① Online check          → يتحقق من الاتصال قبل أي عملية
- *   ② Metadata sync         → يُحدِّث تعريفات الجداول والأعمدة
- *   ③ License change guard  → يكتشف تغيير الرخصة ويُنظِّف البيانات
- *   ④ Validation gate       → يتحقق من اكتمال كل context قبل الـ ingest
- *   ⑤ Data ingestion        → يستدعي DataIngestionService لكل جدول
- *   ⑥ State management      → يُحدِّث IAddinState طوال العملية
- *   ⑦ Result reporting      → يُعيد SyncReport شاملاً
- *
  * PIPELINE:
  *   RunAsync()
- *     ├─ CheckNetwork
- *     ├─ SyncMetadata          (MetadataOrchestrator)
- *     ├─ DetectLicenseChange
- *     │    └─ PurgeDowngradedData  (إذا انخفضت الرخصة)
- *     └─ foreach visible context
+ *     ├─ STEP 1: Network check
+ *     ├─ STEP 2: SyncMetadata (MetadataOrchestrator)
+ *     ├─ STEP 3: DetectLicenseChange → PurgeDowngradedData (if downgrade)
+ *     └─ STEP 4: foreach visible context
  *          ├─ ValidateContext
- *          └─ IngestEntityAsync  (DataIngestionService)
+ *          └─ IngestEntityAsync (DataIngestionService)
  *
- * CALLED BY:
- *   mbiXRibbon → SyncCommand (زر المزامنة)
- *   Bootstrapper → عند أول تشغيل
+ * FIXES APPLIED:
+ *   P1-7 → CancellationToken support throughout the pipeline
+ *   P1-8 → PurgeDowngradedData clears _SYS_SYNC_STATE for purged entities
+ *   NEW  → Uses _SYS_SYNC_STATE for license tracking (replaces _Sys_Versions)
+ *   NEW  → Uses LoadFromSqliteAsync instead of LoadFromCacheAsync
  * ======================================================================================================== */
 
 using System;
@@ -39,9 +27,7 @@ using System.Threading.Tasks;
 using mbiXaddin.Core;
 using mbiXaddin.Core.Licensing;
 using mbiXaddin.Core.Models;
-using mbiXaddin.Core.Security;
 using mbiXaddin.Core.Validation;
-using mbiXaddin.Infrastructure.Services;   // SkipReason
 using mbiXaddin.Infrastructure.Database;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
@@ -54,42 +40,38 @@ namespace mbiXaddin.Infrastructure.Services
     // RESULT TYPES
     // ============================================================
 
-    /// <summary>نتيجة مزامنة جدول واحد — تحمل تفاصيل كل مصدر.</summary>
     public sealed class EntitySyncResult
     {
         public string EntityKey { get; set; }
         public bool Success { get; set; }
-        public bool Skipped { get; set; }   // كل المصادر كانت skip
+        public bool Skipped { get; set; }
         public bool IsTeaser { get; set; }
         public int RowsIngested { get; set; }
         public string FailReason { get; set; }
         public TimeSpan Duration { get; set; }
 
-        // ── تفصيل مصادر الجدول ──
         public int SourcesTotal { get; set; }
-        public int SourcesSynced { get; set; }   // تم sync فعلي (بيانات جديدة)
-        public int SourcesFailed { get; set; }   // خطأ حقيقي
-        public int SourcesUnchanged { get; set; }   // fingerprint لم يتغير
-        public int SourcesBlocked { get; set; }   // license أو region
-        public int SourcesInactive { get; set; }   // IS_ACTIVE=false
+        public int SourcesSynced { get; set; }
+        public int SourcesFailed { get; set; }
+        public int SourcesUnchanged { get; set; }
+        public int SourcesBlocked { get; set; }
+        public int SourcesInactive { get; set; }
 
         public override string ToString()
         {
             if (!Success && !Skipped)
-                return string.Format("[FAIL]   {0} — {1}", EntityKey, FailReason);
+                return $"[FAIL] {EntityKey} — {FailReason}";
             if (IsTeaser)
-                return string.Format("[TEASER] {0}", EntityKey);
+                return $"[TEASER] {EntityKey}";
             if (Skipped)
-                return string.Format("[SKIP]   {0} — {1}", EntityKey, FailReason);
-            return string.Format(
-                "[OK]     {0} — {1} rows | synced={2} unchanged={3} blocked={4} inactive={5} failed={6} | {7:F1}s",
-                EntityKey, RowsIngested,
-                SourcesSynced, SourcesUnchanged, SourcesBlocked, SourcesInactive, SourcesFailed,
-                Duration.TotalSeconds);
+                return $"[SKIP] {EntityKey} — {FailReason}";
+            return $"[OK] {EntityKey} — {RowsIngested} rows | " +
+                   $"synced={SourcesSynced} unchanged={SourcesUnchanged} " +
+                   $"blocked={SourcesBlocked} inactive={SourcesInactive} " +
+                   $"failed={SourcesFailed} | {Duration.TotalSeconds:F1}s";
         }
     }
 
-    /// <summary>تقرير شامل لعملية مزامنة كاملة.</summary>
     public sealed class SyncReport
     {
         private readonly List<EntitySyncResult> _results = new List<EntitySyncResult>();
@@ -103,14 +85,14 @@ namespace mbiXaddin.Infrastructure.Services
 
         public IReadOnlyList<EntitySyncResult> Results => _results;
 
-        // ── إحصاء على مستوى الجداول ──
+        // Entity-level stats
         public int TotalEntities => _results.Count;
         public int Passed => _results.Count(r => r.Success && !r.Skipped && !r.IsTeaser);
         public int Failed => _results.Count(r => !r.Success && !r.Skipped);
         public int Skipped => _results.Count(r => r.Skipped);
         public int Teasers => _results.Count(r => r.IsTeaser);
 
-        // ── إحصاء على مستوى المصادر (مجموع كل الجداول) ──
+        // Source-level stats (aggregated)
         public int TotalSources => _results.Sum(r => r.SourcesTotal);
         public int SourcesSynced => _results.Sum(r => r.SourcesSynced);
         public int SourcesFailed => _results.Sum(r => r.SourcesFailed);
@@ -120,38 +102,30 @@ namespace mbiXaddin.Infrastructure.Services
 
         public bool AllDone => Failed == 0 && SourcesFailed == 0;
         public bool IsAborted => !string.IsNullOrEmpty(FailReason);
-
-        public TimeSpan Duration =>
-            FinishedAt.HasValue ? FinishedAt.Value - StartedAt : TimeSpan.Zero;
+        public TimeSpan Duration => FinishedAt.HasValue ? FinishedAt.Value - StartedAt : TimeSpan.Zero;
 
         internal void Add(EntitySyncResult r) { if (r != null) _results.Add(r); }
         internal void Complete() { FinishedAt = DateTime.Now; }
 
         public override string ToString()
         {
-            // سطر ملخص واحد مضغوط للـ Log
-            return string.Format(
-                "[SyncReport] {0} | " +
-                "Sources={1} Synced={2} Unchanged={3} Blocked={4} Inactive={5} Failed={6} Teasers={7} | " +
-                "{8:F1}s{9}",
-                AllDone && !IsAborted ? "SUCCESS" : "PARTIAL",
-                TotalSources, SourcesSynced, SourcesUnchanged,
-                SourcesBlocked, SourcesInactive, SourcesFailed, Teasers,
-                Duration.TotalSeconds,
-                IsAborted ? " | ABORTED: " + FailReason : string.Empty);
+            return $"[SyncReport] {(AllDone && !IsAborted ? "SUCCESS" : "PARTIAL")} | " +
+                   $"Sources={TotalSources} Synced={SourcesSynced} Unchanged={SourcesUnchanged} " +
+                   $"Blocked={SourcesBlocked} Inactive={SourcesInactive} Failed={SourcesFailed} " +
+                   $"Teasers={Teasers} | {Duration.TotalSeconds:F1}s" +
+                   (IsAborted ? " | ABORTED: " + FailReason : string.Empty);
         }
 
-        /// <summary>سطر مختصر للـ StatusBar.</summary>
         public string ToStatusBarString()
         {
             var parts = new System.Text.StringBuilder();
-            if (SourcesSynced > 0) parts.AppendFormat("{0} synced | ", SourcesSynced);
-            if (SourcesUnchanged > 0) parts.AppendFormat("{0} unchanged | ", SourcesUnchanged);
-            if (SourcesBlocked > 0) parts.AppendFormat("{0} blocked | ", SourcesBlocked);
-            if (SourcesInactive > 0) parts.AppendFormat("{0} inactive | ", SourcesInactive);
-            if (SourcesFailed > 0) parts.AppendFormat("{0} failed | ", SourcesFailed);
-            if (Teasers > 0) parts.AppendFormat("{0} teaser | ", Teasers);
-            if (parts.Length > 3) parts.Length -= 3;  // remove trailing " | "
+            if (SourcesSynced > 0) parts.Append(SourcesSynced).Append(" synced | ");
+            if (SourcesUnchanged > 0) parts.Append(SourcesUnchanged).Append(" unchanged | ");
+            if (SourcesBlocked > 0) parts.Append(SourcesBlocked).Append(" blocked | ");
+            if (SourcesInactive > 0) parts.Append(SourcesInactive).Append(" inactive | ");
+            if (SourcesFailed > 0) parts.Append(SourcesFailed).Append(" failed | ");
+            if (Teasers > 0) parts.Append(Teasers).Append(" teaser | ");
+            if (parts.Length > 3) parts.Length -= 3;
             return parts.Length > 0 ? parts.ToString() : "Nothing to sync";
         }
     }
@@ -160,21 +134,10 @@ namespace mbiXaddin.Infrastructure.Services
     // SYNC MANAGER
     // ============================================================
 
-    /// <summary>
-    /// المُحرِّك الرئيسي لعملية المزامنة.
-    /// Singleton — يمنع تشغيل أكثر من sync واحد في نفس الوقت.
-    /// </summary>
     public class SyncManager
     {
-        // --------------------------------------------------------
-        // CONSTANTS
-        // --------------------------------------------------------
-
         private const string SourceName = "SyncManager";
-
-        // --------------------------------------------------------
-        // FIELDS
-        // --------------------------------------------------------
+        private const string LicenseStateKey = "_LICENSE_TIER";
 
         private readonly ILoggerService _log;
         private readonly IStatusBarService _statusBar;
@@ -186,12 +149,7 @@ namespace mbiXaddin.Infrastructure.Services
         private readonly ValidationOrchestrator _validator;
         private readonly LocalDbManager _db;
 
-        // Concurrency guard — 0 = idle, 1 = running
         private int _isRunning = 0;
-
-        // --------------------------------------------------------
-        // CONSTRUCTOR
-        // --------------------------------------------------------
 
         public SyncManager(
             ILoggerService log,
@@ -220,22 +178,16 @@ namespace mbiXaddin.Infrastructure.Services
         // ============================================================
 
         /// <summary>
-        /// يُشغِّل دورة مزامنة كاملة.
-        /// آمن للاستدعاء من UI thread — كل العمليات الثقيلة على background thread.
+        /// Full sync cycle. Safe to call from UI thread.
         /// </summary>
-        /// <param name="forceMetaRefresh">
-        ///   true  → يُعيد جلب الـ metadata حتى لو كانت محفوظة في cache.
-        ///   false → يستخدم cache إذا كانت صالحة.
-        /// </param>
-        public async Task<SyncReport> RunAsync(bool forceMetaRefresh = false)
+        public async Task<SyncReport> RunAsync(
+            bool forceMetaRefresh = false,
+            CancellationToken ct = default)
         {
-            // ── منع التشغيل المتزامن ─────────────────────────────
             if (Interlocked.CompareExchange(ref _isRunning, 1, 0) != 0)
             {
-                _log.LogWarning(
-                    $"[{SourceName}] Sync already running. Request ignored.", SourceName);
-                var busy = new SyncReport();
-                busy.FailReason = "Another sync is already in progress.";
+                _log.LogWarning("Sync already running. Ignored.", SourceName);
+                var busy = new SyncReport { FailReason = "Another sync is already in progress." };
                 busy.Complete();
                 return busy;
             }
@@ -248,94 +200,95 @@ namespace mbiXaddin.Infrastructure.Services
 
                 try
                 {
-                    // ── STEP 1: Network check ─────────────────────
+                    // ── STEP 1: Network ──
                     scope.Update(SourceName, "Checking network...");
                     report.WasOnline = _network.Current.IsOnline;
 
                     if (!report.WasOnline)
                     {
-                        _log.LogWarning(
-                            $"[{SourceName}] No network connection. Attempting offline load.",
-                            SourceName);
+                        _log.LogWarning("No network. Attempting offline load.", SourceName);
 
                         bool offline = await TryOfflineLoadAsync().ConfigureAwait(false);
+                        report.MetadataSynced = false;
+
                         if (!offline)
                         {
-                            report.FailReason = "No network connection and no cached data available.";
+                            report.FailReason = "No network and no local data available.";
                             scope.Complete("Offline — no data");
-                            return report;
+                        }
+                        else
+                        {
+                            scope.Complete("Loaded from local storage (offline)");
                         }
 
-                        // إذا نجح الـ offline load، نعيد النتيجة مباشرة
-                        report.MetadataSynced = false;
-                        scope.Complete("Loaded from cache (offline)");
                         return report;
                     }
 
-                    // ── STEP 2: Sync Metadata ─────────────────────
-                    scope.Update(SourceName, "Syncing metadata definitions...");
-                    bool metaOk = await SyncMetadataAsync(forceMetaRefresh, scope)
-                        .ConfigureAwait(false);
+                    ct.ThrowIfCancellationRequested();
 
+                    // ── STEP 2: Metadata ──
+                    scope.Update(SourceName, "Syncing metadata...");
+                    bool metaOk = await SyncMetadataAsync(forceMetaRefresh, scope).ConfigureAwait(false);
                     report.MetadataSynced = metaOk;
 
                     if (!metaOk || _registry.Count == 0)
                     {
-                        report.FailReason = "Metadata sync failed or returned empty registry.";
+                        report.FailReason = "Metadata sync failed or empty.";
                         scope.Complete("Metadata unavailable");
                         return report;
                     }
 
-                    // ── STEP 3: License change detection ──────────
+                    ct.ThrowIfCancellationRequested();
+
+                    // ── STEP 3: License change ──
                     scope.Update(SourceName, "Checking license...");
                     var tierNow = SecurityContext.GetCurrentTier();
-                    bool changed = DetectAndHandleLicenseChange(tierNow);
-                    report.LicenseChanged = changed;
+                    report.LicenseChanged = DetectAndHandleLicenseChange(tierNow);
 
-                    if (changed)
-                        _log.LogInfo(
-                            $"[{SourceName}] License change handled. Tier now: {tierNow}",
-                            SourceName);
+                    if (report.LicenseChanged)
+                        _log.LogInfo($"License change handled. Tier={tierNow}.", SourceName);
 
-                    // ── STEP 4: Ingest all visible entities ────────
+                    ct.ThrowIfCancellationRequested();
+
+                    // ── STEP 4: Ingest ──
                     var contexts = _registry.GetVisible(tierNow);
                     int total = contexts.Count;
                     int done = 0;
 
-                    _log.LogInfo(
-                        $"[{SourceName}] Starting data ingestion: {total} entities.",
-                        SourceName);
+                    _log.LogInfo($"Starting ingestion: {total} entities.", SourceName);
 
                     foreach (var context in contexts)
                     {
+                        ct.ThrowIfCancellationRequested();
+
                         done++;
                         scope.Update(SourceName,
                             $"[{done}/{total}] {context.DisplayName ?? context.EntityKey}");
 
-                        var entityResult = await IngestEntityAsync(context, scope)
-                            .ConfigureAwait(false);
+                        var entityResult = await IngestEntitySafeAsync(context, scope).ConfigureAwait(false);
                         report.Add(entityResult);
                     }
 
-                    // ── STEP 5: Complete ───────────────────────────
+                    // ── STEP 5: Complete ──
                     _addinState.SetDataSync(
                         report.Failed == 0 ? DataSyncStatus.Succeeded : DataSyncStatus.Failed,
-                        report.Failed > 0
-                            ? string.Format("{0} entity/entities failed.", report.Failed)
-                            : null);
+                        report.Failed > 0 ? $"{report.Failed} entity/entities failed." : null);
 
-                    scope.Complete(string.Format(
-                        "Done ({0:F1}s) — {1}",
-                        report.Duration.TotalSeconds,
-                        report.ToStatusBarString()));
-
+                    scope.Complete($"Done ({report.Duration.TotalSeconds:F1}s) — {report.ToStatusBarString()}");
                     _log.LogInfo(report.ToString(), SourceName);
+                }
+                catch (OperationCanceledException)
+                {
+                    report.FailReason = "Sync cancelled.";
+                    _addinState.SetDataSync(DataSyncStatus.Failed, "Cancelled");
+                    _log.LogInfo("Sync cancelled by request.", SourceName);
+                    scope.Complete("Sync cancelled");
                 }
                 catch (Exception ex)
                 {
                     report.FailReason = ex.Message;
                     _addinState.SetDataSync(DataSyncStatus.Failed, ex.Message);
-                    _log.LogError($"[{SourceName}] Unhandled exception.", ex, SourceName);
+                    _log.LogError("Unhandled exception.", ex, SourceName);
                     scope.Complete("Sync failed");
                 }
                 finally
@@ -349,7 +302,7 @@ namespace mbiXaddin.Infrastructure.Services
         }
 
         /// <summary>
-        /// يُشغِّل مزامنة جدول واحد فقط (للتحديث الجزئي).
+        /// Single entity sync (partial update).
         /// </summary>
         public async Task<EntitySyncResult> SyncEntityAsync(string entityKey)
         {
@@ -359,9 +312,7 @@ namespace mbiXaddin.Infrastructure.Services
             var context = _registry.Get(entityKey);
             if (context == null)
             {
-                _log.LogWarning(
-                    $"[{SourceName}] SyncEntity: '{entityKey}' not found in registry.",
-                    SourceName);
+                _log.LogWarning($"SyncEntity: '{entityKey}' not found.", SourceName);
                 return new EntitySyncResult
                 {
                     EntityKey = entityKey,
@@ -371,7 +322,7 @@ namespace mbiXaddin.Infrastructure.Services
             }
 
             using (var scope = _statusBar.BeginScope(context.DisplayName ?? entityKey))
-                return await IngestEntityAsync(context, scope).ConfigureAwait(false);
+                return await IngestEntitySafeAsync(context, scope).ConfigureAwait(false);
         }
 
         // ============================================================
@@ -382,25 +333,19 @@ namespace mbiXaddin.Infrastructure.Services
         {
             try
             {
-                await _metaOrchestrator.SyncMetadataAsync(force, scope)
-                    .ConfigureAwait(false);
+                await _metaOrchestrator.SyncMetadataAsync(force, scope).ConfigureAwait(false);
                 return true;
             }
             catch (Exception ex)
             {
-                _log.LogError(
-                    $"[{SourceName}] MetadataOrchestrator failed.", ex, SourceName);
+                _log.LogError("MetadataOrchestrator failed.", ex, SourceName);
 
-                // fallback: محاولة تحميل من cache
+                // Fallback: load from SQLite
                 try
                 {
-                    bool loaded = await _metaOrchestrator.LoadFromCacheAsync()
-                        .ConfigureAwait(false);
-
+                    bool loaded = await _metaOrchestrator.LoadFromSqliteAsync().ConfigureAwait(false);
                     if (loaded)
-                        _log.LogWarning(
-                            $"[{SourceName}] Metadata loaded from cache (fallback).", SourceName);
-
+                        _log.LogWarning("Metadata loaded from SQLite (fallback).", SourceName);
                     return loaded;
                 }
                 catch
@@ -411,41 +356,41 @@ namespace mbiXaddin.Infrastructure.Services
         }
 
         // ============================================================
-        // STEP 3: LICENSE CHANGE GUARD
+        // STEP 3: LICENSE CHANGE DETECTION
         // ============================================================
 
         /// <summary>
-        /// يكتشف تغيير الرخصة ويتخذ الإجراء المناسب.
-        ///
-        /// الآلية:
-        ///   يقرأ آخر رخصة محفوظة من _Sys_Versions (Table_Key = "_LicenseTier")
-        ///   يقارنها بالرخصة الحالية من SecurityContext
-        ///   إذا انخفضت الرخصة (Downgrade) → يحذف الجداول التي تجاوزت الحد
-        ///   إذا ارتفعت الرخصة (Upgrade)   → لا يحذف شيئاً (DataIngestionService سيُحدِّث)
-        ///   في كل الأحوال يُحدِّث القيمة المحفوظة
+        /// Detects license tier changes using _SYS_SYNC_STATE.
+        /// Downgrade → purge high-tier tables + clear their sync states.
+        /// Upgrade → do nothing (DataIngestionService rebuilds on next sync).
         /// </summary>
         private bool DetectAndHandleLicenseChange(LicenseTier currentTier)
         {
             try
             {
-                var stored = _db.GetTableState("_LicenseTier");
-                string storedTierStr = stored.Version;
+                var stored = _db.GetSyncState(LicenseStateKey);
+                string storedTierStr = stored?.SourceVersion;
 
-                LicenseTier previousTier = LicenseTier.Free;  // C# 7.3: must initialize before out use
+                LicenseTier previousTier = LicenseTier.Free;
                 bool hadPrevious = !string.IsNullOrEmpty(storedTierStr) &&
                                    Enum.TryParse(storedTierStr, out previousTier);
 
-                // حفظ الرخصة الحالية دائماً
-                _db.SetTableState("_LicenseTier", currentTier.ToString());
+                // Always save current tier
+                _db.SetSyncState(new SyncStateRecord
+                {
+                    EntityKey = LicenseStateKey,
+                    SourceKey = "*",
+                    SourceVersion = currentTier.ToString(),
+                    UserTier = currentTier.ToString(),
+                    SyncStatus = "LICENSE_CHECK",
+                    SyncedAt = DateTime.UtcNow
+                });
 
-                if (!hadPrevious) return false;   // أول تشغيل
+                if (!hadPrevious) return false;
+                if (currentTier == previousTier) return false;
 
-                if (currentTier == previousTier) return false;  // لا تغيير
+                _log.LogInfo($"License change: {previousTier} → {currentTier}.", SourceName);
 
-                _log.LogInfo(
-                    $"[{SourceName}] License change: {previousTier} → {currentTier}.", SourceName);
-
-                // Downgrade فقط يحتاج تنظيف
                 if ((int)currentTier < (int)previousTier)
                     PurgeDowngradedData(currentTier);
 
@@ -453,74 +398,66 @@ namespace mbiXaddin.Infrastructure.Services
             }
             catch (Exception ex)
             {
-                _log.LogWarning(
-                    $"[{SourceName}] License change check failed: {ex.Message}", SourceName);
+                _log.LogWarning($"License change check failed: {ex.Message}", SourceName);
                 return false;
             }
         }
 
         /// <summary>
-        /// يحذف الجداول التي تجاوزت حد الرخصة الجديدة.
-        /// البيانات تُحذف فيزيائياً من SQLite — لا تسرب ممكن.
+        /// Drops tables above the new license tier.
+        /// P1-8 FIX: Also clears _SYS_SYNC_STATE for purged entities.
         /// </summary>
         private void PurgeDowngradedData(LicenseTier newTier)
         {
-            _log.LogInfo(
-                $"[{SourceName}] Purging data above tier '{newTier}'...", SourceName);
-
+            _log.LogInfo($"Purging data above tier '{newTier}'...", SourceName);
             int purged = 0;
 
             foreach (var context in _registry.GetAll())
             {
-                // الجدول يتجاوز الرخصة الجديدة؟
                 if ((int)context.Definition.LICENSE_TIER > (int)newTier)
                 {
                     if (_db.DropTable(context.EntityKey))
                     {
+                        // P1-8 FIX: Clear sync state so re-sync happens correctly
+                        _db.ClearSyncState(context.EntityKey);
+
                         _log.LogInfo(
-                            $"[{SourceName}] Purged table '{context.EntityKey}' " +
-                            $"(Required={context.Definition.LICENSE_TIER}, Current={newTier}).",
+                            $"Purged '{context.EntityKey}' (Required={context.Definition.LICENSE_TIER}).",
                             SourceName);
                         purged++;
                     }
                 }
             }
 
-            _log.LogInfo(
-                $"[{SourceName}] Purge complete: {purged} table(s) removed.", SourceName);
+            _log.LogInfo($"Purge complete: {purged} table(s) removed.", SourceName);
         }
 
         // ============================================================
-        // STEP 4: INGEST SINGLE ENTITY
+        // STEP 4: INGEST SINGLE ENTITY (with validation)
         // ============================================================
 
-        private async Task<EntitySyncResult> IngestEntityAsync(
+        private async Task<EntitySyncResult> IngestEntitySafeAsync(
             TableMetadataContext context,
             IStatusScope scope)
         {
             var sw = Stopwatch.StartNew();
 
-            // ── Validation gate ───────────────────────────────────
+            // Validation gate
             var validationReport = _validator.ValidateContext(context);
             if (!validationReport.IsValid)
             {
                 _log.LogWarning(
-                    $"[{SourceName}] '{context.EntityKey}' failed validation. " +
-                    $"Errors={validationReport.ErrorCount}. Skipping.",
+                    $"'{context.EntityKey}' failed validation. Errors={validationReport.ErrorCount}.",
                     SourceName);
 
                 return new EntitySyncResult
                 {
                     EntityKey = context.EntityKey,
                     Skipped = true,
-                    FailReason = string.Format(
-                        "Validation failed ({0} error(s)): {1}",
-                        validationReport.ErrorCount,
-                        validationReport.ToString())
+                    FailReason = $"Validation failed ({validationReport.ErrorCount} error(s))"
                 };
             }
 
-            // ── Ingest ────────────────────────────────────────────
             try
             {
                 var ingestionResults = await _ingestion
@@ -535,64 +472,17 @@ namespace mbiXaddin.Infrastructure.Services
                     {
                         EntityKey = context.EntityKey,
                         Skipped = true,
-                        FailReason = "No active sources found.",
+                        FailReason = "No active sources.",
                         Duration = sw.Elapsed
                     };
                 }
 
-                // ── Classify results ──────────────────────────────────
-                // Priority: any real FAIL > any real OK > all SKIP
-                var realResults = ingestionResults.Where(r => !r.IsSkipped).ToList();
-                // ── Granular source counters ─────────────────────────
-                int cSynced = ingestionResults.Count(r => r.Success && !r.IsSkipped && !r.IsTeaser);
-                int cFailed = ingestionResults.Count(r => !r.Success && !r.IsSkipped);
-                int cUnchanged = ingestionResults.Count(r => r.IsSkipped && r.SkipReason == SkipReason.Unchanged);
-                int cBlocked = ingestionResults.Count(r => r.IsSkipped &&
-                                    (r.SkipReason == SkipReason.LicenseInsufficient ||
-                                     r.SkipReason == SkipReason.RegionMismatch));
-                int cInactive = ingestionResults.Count(r => r.IsSkipped && r.SkipReason == SkipReason.Inactive);
-                int cTeaser = ingestionResults.Count(r => r.IsTeaser);
-                int totalRows = ingestionResults.Sum(r => r.RowsIngested);
-
-                bool allSkipped = cSynced == 0 && cFailed == 0 && cTeaser == 0;
-                bool anyFail = cFailed > 0;
-                bool allTeaser = cTeaser > 0 && cSynced == 0 && cFailed == 0;
-
-                string failMsg = anyFail
-                    ? string.Join(" | ", ingestionResults
-                        .Where(r => !r.Success && !r.IsSkipped)
-                        .Select(r => r.ErrorMessage))
-                    : null;
-
-                string skipMsg = allSkipped
-                    ? string.Join(" | ", ingestionResults
-                        .Where(r => r.IsSkipped)
-                        .Select(r => r.ErrorMessage))
-                    : null;
-
-                return new EntitySyncResult
-                {
-                    EntityKey = context.EntityKey,
-                    Success = !anyFail,
-                    Skipped = allSkipped,
-                    IsTeaser = allTeaser,
-                    RowsIngested = totalRows,
-                    FailReason = allSkipped ? skipMsg : failMsg,
-                    Duration = sw.Elapsed,
-                    SourcesTotal = ingestionResults.Count,
-                    SourcesSynced = cSynced,
-                    SourcesFailed = cFailed,
-                    SourcesUnchanged = cUnchanged,
-                    SourcesBlocked = cBlocked,
-                    SourcesInactive = cInactive,
-                };
+                return ClassifyIngestionResults(context.EntityKey, ingestionResults, sw.Elapsed);
             }
             catch (Exception ex)
             {
                 sw.Stop();
-                _log.LogError(
-                    $"[{SourceName}] Ingestion threw for '{context.EntityKey}'.",
-                    ex, SourceName);
+                _log.LogError($"Ingestion threw for '{context.EntityKey}'.", ex, SourceName);
 
                 return new EntitySyncResult
                 {
@@ -604,6 +494,53 @@ namespace mbiXaddin.Infrastructure.Services
             }
         }
 
+        /// <summary>
+        /// Classifies a list of IngestionResults into a single EntitySyncResult.
+        /// </summary>
+        private static EntitySyncResult ClassifyIngestionResults(
+            string entityKey,
+            List<IngestionResult> results,
+            TimeSpan duration)
+        {
+            int synced = results.Count(r => r.Success && !r.IsSkipped && !r.IsTeaser);
+            int failed = results.Count(r => !r.Success && !r.IsSkipped);
+            int unchanged = results.Count(r => r.IsSkipped && r.SkipReason == SkipReason.Unchanged);
+            int blocked = results.Count(r => r.IsSkipped &&
+                (r.SkipReason == SkipReason.LicenseInsufficient || r.SkipReason == SkipReason.RegionMismatch));
+            int inactive = results.Count(r => r.IsSkipped && r.SkipReason == SkipReason.Inactive);
+            int teaser = results.Count(r => r.IsTeaser);
+            int totalRows = results.Sum(r => r.RowsIngested);
+
+            bool allSkipped = synced == 0 && failed == 0 && teaser == 0;
+            bool anyFail = failed > 0;
+            bool allTeaser = teaser > 0 && synced == 0 && failed == 0;
+
+            string failMsg = anyFail
+                ? string.Join(" | ", results.Where(r => !r.Success && !r.IsSkipped).Select(r => r.ErrorMessage))
+                : null;
+
+            string skipMsg = allSkipped
+                ? string.Join(" | ", results.Where(r => r.IsSkipped).Select(r => r.ErrorMessage))
+                : null;
+
+            return new EntitySyncResult
+            {
+                EntityKey = entityKey,
+                Success = !anyFail,
+                Skipped = allSkipped,
+                IsTeaser = allTeaser,
+                RowsIngested = totalRows,
+                FailReason = allSkipped ? skipMsg : failMsg,
+                Duration = duration,
+                SourcesTotal = results.Count,
+                SourcesSynced = synced,
+                SourcesFailed = failed,
+                SourcesUnchanged = unchanged,
+                SourcesBlocked = blocked,
+                SourcesInactive = inactive
+            };
+        }
+
         // ============================================================
         // OFFLINE FALLBACK
         // ============================================================
@@ -612,60 +549,14 @@ namespace mbiXaddin.Infrastructure.Services
         {
             try
             {
-                _log.LogInfo($"[{SourceName}] Attempting offline load from cache.", SourceName);
-                return await _metaOrchestrator.LoadFromCacheAsync().ConfigureAwait(false);
+                _log.LogInfo("Attempting offline load from SQLite.", SourceName);
+                return await _metaOrchestrator.LoadFromSqliteAsync().ConfigureAwait(false);
             }
             catch (Exception ex)
             {
-                _log.LogWarning(
-                    $"[{SourceName}] Offline load failed: {ex.Message}", SourceName);
+                _log.LogWarning($"Offline load failed: {ex.Message}", SourceName);
                 return false;
             }
         }
     }
 }
-
-/*
- * ════════════════════════════════════════════════════════════════════════════════════════════════════
- * USER GUIDE — SyncManager
- * ════════════════════════════════════════════════════════════════════════════════════════════════════
- *
- * REGISTRATION:
- *   تلقائي عبر RegisterByConvention (namespace: mbiXaddin.Infrastructure)
- *
- * ── USAGE من الـ Ribbon ──────────────────────────────────────────────────────
- *   // في SyncCommand.cs أو مباشرة من mbiXRibbon
- *   var syncManager = AddinServices.Get<SyncManager>();
- *   var report      = await syncManager.RunAsync();
- *   MessageBox.Show(report.ToString());
- *
- * ── FULL SYNC ────────────────────────────────────────────────────────────────
- *   var report = await syncManager.RunAsync();               // cache إذا صالحة
- *   var report = await syncManager.RunAsync(forceMetaRefresh: true);  // إعادة جلب كل شيء
- *
- * ── SINGLE ENTITY SYNC ───────────────────────────────────────────────────────
- *   var result = await syncManager.SyncEntityAsync("MATERIALS");
- *   if (!result.Success) MessageBox.Show(result.FailReason);
- *
- * ── LICENSE CHANGE FLOW ──────────────────────────────────────────────────────
- *   Upgrade   → الجداول الجديدة تُجلب تلقائياً في STEP 4 (GetVisible بعد upgrade)
- *   Downgrade → PurgeDowngradedData() يحذف الجداول فيزيائياً قبل STEP 4
- *               DataIngestionService.EnsurePhysicalSchema() تُزيل الأعمدة الزائدة
- *               النتيجة: صفر تسرب بيانات
- *
- * ── CONCURRENCY ──────────────────────────────────────────────────────────────
- *   Interlocked.CompareExchange يمنع تشغيل sync مزدوج
- *   إذا كان يعمل بالفعل → SyncReport فاري مع FailReason فوراً
- *
- * ── OFFLINE ──────────────────────────────────────────────────────────────────
- *   بدون اتصال → يحاول LoadFromCacheAsync()
- *   إذا فشل   → يُعيد SyncReport فارغ مع FailReason
- *
- * ── ADDIN STATE TRANSITIONS ──────────────────────────────────────────────────
- *   بداية   → DataSyncStatus.Running
- *   نجاح    → DataSyncStatus.Succeeded
- *   فشل جزئي → DataSyncStatus.Failed + رسالة
- *   استثناء → DataSyncStatus.Failed + ex.Message
- *
- * ════════════════════════════════════════════════════════════════════════════════════════════════════
- */
