@@ -12,6 +12,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Office.Tools.Ribbon;
 using System;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -122,16 +123,29 @@ namespace mbiXaddin
         // إدارة الحالة (State Management)
         // ═══════════════════════════════════════════════════════════
 
+        // ── الدالة 1: OnGlobalStateChanged ──
+
         private void OnGlobalStateChanged(AddinSnapshot snap)
         {
             // تجاهل الأحداث إذا الـ UI لم يكتمل تحميله بعد
             if (!_isUIReady) return;
 
-            if (_uiContext != null)
-                _uiContext.Post(s => ApplyStateToControls((AddinSnapshot)s), snap);
-            else
-                ApplyStateToControls(snap);
+            try
+            {
+                if (_uiContext != null)
+                    _uiContext.Post(s => ApplyStateToControls((AddinSnapshot)s), snap);
+                else
+                    ApplyStateToControls(snap);
+            }
+            catch (Exception ex)
+            {
+                // التقاط أي خطأ لمنعه من الوصول لـ Excel
+                _logger?.LogWarning($"Background Notify Failure: {ex.Message}", SourceName);
+            }
         }
+
+
+        // ── الدالة 2: ApplyStateToControls ──
 
         private void ApplyStateToControls(AddinSnapshot snap)
         {
@@ -148,11 +162,20 @@ namespace mbiXaddin
                 // ── 2. رسم الأيقونات فور جاهزيتها ──
                 HandleIconStateTransition(snap);
             }
+            catch (COMException comEx) when (comEx.HResult == unchecked((int)0x8001010A))
+            {
+                // MessageFilter حاول ولم ينجح — نتجاهل بهدوء
+                // الحالة ستتحدث في المرة القادمة عند أي state change
+                _logger?.LogWarning("Ribbon state update deferred — Excel busy.", SourceName);
+            }
             catch (Exception ex)
             {
                 _logger?.LogError("Failed to apply state to Ribbon controls.", ex, SourceName);
             }
         }
+
+
+        // ── الدالة 3: HandleIconStateTransition ──
 
         private void HandleIconStateTransition(AddinSnapshot snap)
         {
@@ -173,8 +196,19 @@ namespace mbiXaddin
                     {
                         _logger?.LogDebug("Icons ready. Applying to Ribbon...", SourceName);
                         var iconService = AddinServices.Get<IIconService>();
+
+                        // ApplyAndAuditIcons محمية داخلياً بـ try-catch لكل زر
                         iconService?.ApplyAndAuditIcons(this);
-                        this.RibbonUI?.Invalidate();
+
+                        // Invalidate إضافي — محمي بـ try-catch
+                        try
+                        {
+                            this.RibbonUI?.Invalidate();
+                        }
+                        catch (COMException comEx) when (comEx.HResult == unchecked((int)0x8001010A))
+                        {
+                            _logger?.LogDebug("Ribbon Invalidate deferred — Excel busy.", SourceName);
+                        }
                     }
                     finally
                     {
@@ -190,7 +224,6 @@ namespace mbiXaddin
                     _lastIconStatus = snap.IconState;
             }
         }
-
 
         private System.Windows.Forms.Timer _deferTimer;
 

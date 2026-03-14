@@ -15,6 +15,7 @@ using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -400,6 +401,15 @@ namespace mbiXaddin.Features.Icons
 
 
 
+        // ═══════════════════════════════════════════════════════════
+        // ApplyAndAuditIcons — النسخة النهائية
+        // 
+        // بما أن MessageFilter مسجّل عالمياً في ThisAddIn_Startup:
+        // - لا حاجة لـ ComRetryHelper (الفلتر يتولى إعادة المحاولة تلقائياً)
+        // - نحتاج فقط try-catch حول كل زر لمنع فشل زر واحد من إيقاف الباقي
+        // - إذا تجاوز الفلتر حده الزمني (3 ثوانٍ)، نلتقط الخطأ بهدوء
+        // ═══════════════════════════════════════════════════════════
+
         public void ApplyAndAuditIcons(Microsoft.Office.Tools.Ribbon.RibbonBase ribbon)
         {
             string context = "RibbonAudit";
@@ -407,9 +417,7 @@ namespace mbiXaddin.Features.Icons
 
             try
             {
-                // ==========================================================
-                // 1. جلب الخريطة من الذاكرة (هذه هي الأسطر التي كانت مفقودة)
-                // ==========================================================
+                // 1. جلب الخريطة من الذاكرة
                 var map = _localConfig?.Icons;
                 if (map == null)
                 {
@@ -417,31 +425,26 @@ namespace mbiXaddin.Features.Icons
                     return;
                 }
 
-                // 2. الحصول على أزرار الريبون من الـ Cache (أو جلبها بالـ Reflection إذا كانت المرة الأولى)
+                // 2. الحصول على أزرار الريبون من الـ Cache
                 var ribbonType = ribbon.GetType();
                 var fields = _ribbonButtonsCache.GetOrAdd(ribbonType, type =>
                     type.GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)
-                        // فلترة استباقية: نحتفظ فقط بالحقول التي تمثل أزراراً لتوفير الوقت لاحقاً
                         .Where(f => typeof(RibbonButton).IsAssignableFrom(f.FieldType))
                         .ToArray());
 
-                // عدادات الإحصائيات
-                int foundCount = 0;   // أيقونات تم ربطها بنجاح
-                int missingCount = 0; // أزرار في الريبون تفتقد لتعريف أو ملف الصورة غير موجود
+                int foundCount = 0;
+                int missingCount = 0;
 
-                // الحلقة الآن ستمر على الأزرار فقط (تم التخلص من شرط if داخل الحلقة)
                 foreach (var field in fields)
                 {
-                    // نمر فقط على العناصر من نوع RibbonButton
                     if (!typeof(RibbonButton).IsAssignableFrom(field.FieldType)) continue;
 
                     var button = (RibbonButton)field.GetValue(ribbon);
                     if (button == null) continue;
 
-                    // البحث في الخريطة باستخدام اسم الحقل البرمجي
-                    var iconEntry = map.Find(x => string.Equals(x.ControlName, field.Name, StringComparison.OrdinalIgnoreCase));
+                    var iconEntry = map.Find(x =>
+                        string.Equals(x.ControlName, field.Name, StringComparison.OrdinalIgnoreCase));
 
-                    // حالة: الزر موجود في الكود ولكن ليس له إدخال في ملف JSON
                     if (iconEntry == null)
                     {
                         _logger.LogDebug($"No configuration found for button: {field.Name}", context);
@@ -449,6 +452,11 @@ namespace mbiXaddin.Features.Icons
                         continue;
                     }
 
+                    // ══════════════════════════════════════════════════════
+                    // كل زر في try-catch مستقل:
+                    // - MessageFilter العالمي يتولى إعادة المحاولة تلقائياً
+                    // - إذا فشل زر واحد، الباقي يستمر
+                    // ══════════════════════════════════════════════════════
                     try
                     {
                         string target = iconEntry.FileName;
@@ -456,21 +464,17 @@ namespace mbiXaddin.Features.Icons
 
                         if (isInternal)
                         {
-                            // تطبيق أيقونة داخلية من مكتبة أوفيس
                             button.Image = null;
                             button.OfficeImageId = target;
                             button.ShowImage = true;
-
-                            // "هزة" تقنية لإجبار أوفيس على تحديث الرسم
                             button.Label = button.Label;
-
                             foundCount++;
                             _logger.LogDebug($"   -> Applied OfficeID: {target} to {field.Name}", context);
                         }
                         else
                         {
-                            // تطبيق صورة خارجية (PNG, ICO)
-                            bool isLarge = button.ControlSize == Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
+                            bool isLarge = button.ControlSize ==
+                                Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
                             var processedImage = GetIcon(target, isLarge);
 
                             if (processedImage != null)
@@ -481,11 +485,17 @@ namespace mbiXaddin.Features.Icons
                             }
                             else
                             {
-                                // ملف الصورة مفقود فعلياً من القرص
                                 missingCount++;
                                 _logger.LogWarning($"   -> Missing Asset File: {target} for {field.Name}", context);
                             }
                         }
+                    }
+                    catch (COMException comEx) when (comEx.HResult == unchecked((int)0x8001010A))
+                    {
+                        // MessageFilter حاول لمدة 3 ثوانٍ ولم ينجح — نتخطى هذا الزر
+                        missingCount++;
+                        _logger.LogWarning(
+                            $"   -> Skipped {field.Name}: Excel remained busy after retry timeout.", context);
                     }
                     catch (Exception ex)
                     {
@@ -494,7 +504,7 @@ namespace mbiXaddin.Features.Icons
                     }
                 }
 
-                // 3. حساب الأيقونات اليتيمة (ملفات في المجلد وليست مستخدمة في الخريطة)
+                // 3. حساب الأيقونات اليتيمة
                 int orphanCount = 0;
                 try
                 {
@@ -503,23 +513,37 @@ namespace mbiXaddin.Features.Icons
                         var filesOnDisk = Directory.GetFiles(Paths.IconsDir)
                             .Select(Path.GetFileName)
                             .Where(f => !f.Equals("icons_map.json", StringComparison.OrdinalIgnoreCase));
-
                         var filesInMap = map.Select(m => m.FileName).Distinct();
-
-                        // الملفات الموجودة على القرص وليست موجودة في قائمة الـ Icons بالـ JSON
-                        orphanCount = filesOnDisk.Count(f => !filesInMap.Contains(f, StringComparer.OrdinalIgnoreCase));
+                        orphanCount = filesOnDisk.Count(f =>
+                            !filesInMap.Contains(f, StringComparer.OrdinalIgnoreCase));
                     }
                 }
-                catch (Exception ex) { _logger.LogDebug($"Orphan calc failed: {ex.Message}", context); }
+                catch (Exception ex)
+                {
+                    _logger.LogDebug($"Orphan calc failed: {ex.Message}", context);
+                }
 
-                // --- الخطوة الأهم: تحديث الحالة المركزية بالأرقام المحسوبة ---
                 _state.SetIconStats(foundCount, missingCount, orphanCount);
 
-                // 4. إجبار الريبون بالكامل على إعادة الرسم
+                // ══════════════════════════════════════════════════════
+                // Invalidate محمي أيضاً — على UI Thread مع try-catch
+                // لا Task.Run! COM يجب أن يبقى على UI Thread
+                // ══════════════════════════════════════════════════════
                 if (ribbon.RibbonUI != null)
                 {
-                    ribbon.RibbonUI.Invalidate();
-                    _logger.LogInfo($"Ribbon Audit Complete. Found: {foundCount}, Missing: {missingCount}, Orphans: {orphanCount}", context);
+                    try
+                    {
+                        ribbon.RibbonUI.Invalidate();
+                        _logger.LogInfo(
+                            $"Ribbon Audit Complete. Found: {foundCount}, Missing: {missingCount}, Orphans: {orphanCount}",
+                            context);
+                    }
+                    catch (COMException comEx) when (comEx.HResult == unchecked((int)0x8001010A))
+                    {
+                        _logger.LogWarning(
+                            $"Ribbon Audit Done (Invalidate deferred — Excel busy). Found: {foundCount}, Missing: {missingCount}, Orphans: {orphanCount}",
+                            context);
+                    }
                 }
             }
             catch (Exception ex)

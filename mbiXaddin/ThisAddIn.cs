@@ -1,9 +1,11 @@
-﻿using System;
+﻿using mbiXaddin.Core;
+using mbiXaddin.Core.Bootstrap;
+using System;
 using System.Diagnostics;
 using System.Threading;
-using mbiXaddin.Core;
-using mbiXaddin.Core.Bootstrap;
+using System.Windows.Forms;
 using Excel = Microsoft.Office.Interop.Excel;
+using mbiXaddin.Infrastructure.UI;
 
 namespace mbiXaddin
 {
@@ -20,6 +22,7 @@ namespace mbiXaddin
             Debug.WriteLine("[TRACE] ThisAddIn_Startup fired by Excel.");
             try
             {
+                MessageFilter.Register();
                 Bootstrapper.Initialize(this.Application);
             }
             catch (Exception ex)
@@ -56,6 +59,9 @@ namespace mbiXaddin
 
                 // 2. إغلاق كافة الخدمات والمهام الخلفية
                 Bootstrapper.Shutdown();
+
+                // 3. إزالة فلتر COM (آخر شيء)
+                MessageFilter.Revoke();
             }
             catch (Exception ex)
             {
