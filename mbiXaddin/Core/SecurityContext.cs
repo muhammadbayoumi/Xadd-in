@@ -28,6 +28,7 @@ namespace mbiXaddin.Core.Security
     {
         void Initialize(ILoggerService logger);
         void SetUserContext(UserProfile profile);
+        string GetCurrentRegion();
 
         LicenseTier GetCurrentTier();
         bool IsUserActive { get; }
@@ -42,6 +43,8 @@ namespace mbiXaddin.Core.Security
         public void Initialize(ILoggerService logger) => SecurityContext.Initialize(logger);
         public void SetUserContext(UserProfile profile) => SecurityContext.SetUserContext(profile);
         public LicenseTier GetCurrentTier() => SecurityContext.GetCurrentTier();
+        public string GetCurrentRegion() => SecurityContext.GetCurrentRegion();
+
         public bool IsUserActive => SecurityContext.IsUserActive;
 
         public bool CanOpenTable(LicenseTier required, bool isFeatureEnabled)
@@ -128,6 +131,9 @@ namespace mbiXaddin.Core.Security
             var c = _state;
             return c.IsActive && isColumnVisible && c.Weight >= (int)requiredTier;
         }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static string GetCurrentRegion() => _state.Region;
 
         public static bool CanSyncSource(LicenseTier requiredTier, string sourceRegion, bool isSourceActive)
         {

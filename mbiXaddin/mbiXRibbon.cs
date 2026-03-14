@@ -335,7 +335,7 @@ namespace mbiXaddin
 
             try
             {
-                var report = await _syncManager.RunAsync().ConfigureAwait(false);
+                var report = await _syncManager.RunAsync(forceMetaRefresh: true).ConfigureAwait(false);
 
                 // العودة لـ UI thread لعرض النتيجة
                 if (_uiContext != null)

@@ -688,7 +688,7 @@ namespace mbiXaddin.Infrastructure.Services
                     SourceActive = source.IS_ACTIVE,
                     MinLicense = source.MIN_LICENSE_REQ.ToString(),
                     UserTier = SecurityContext.GetCurrentTier().ToString(),
-                    UserRegion = SecurityContext.IsUserActive ? "ACTIVE" : "INACTIVE",
+                    UserRegion = SecurityContext.GetCurrentRegion(),
                     SyncStatus = isTeaser ? "TEASER" : "SYNCED",
                     RowCount = rowCount,
                     SyncedAt = DateTime.UtcNow,

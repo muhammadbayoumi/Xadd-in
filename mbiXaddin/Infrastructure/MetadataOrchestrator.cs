@@ -713,7 +713,10 @@ namespace mbiXaddin.Infrastructure.Services
             var lines = tsv.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None);
             if (lines.Length < 2) return result;
 
-            var headers = lines[0].Split('\t');
+            var rawHeaders = lines[0].Split('\t');
+            var headers = new string[rawHeaders.Length];
+            for (int i = 0; i < rawHeaders.Length; i++)
+                headers[i] = rawHeaders[i]?.Trim() ?? string.Empty;
             string cacheKey = typeof(T).FullName + "|" + lines[0];
             var propMap = _mapCache.GetOrAdd(cacheKey, _ => BuildPropertyMap<T>(headers));
 
