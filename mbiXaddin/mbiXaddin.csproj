@@ -267,6 +267,7 @@
     <Compile Include="Infrastructure\MetadataRegistry.cs" />
     <Compile Include="Infrastructure\SyncManager.cs" />
     <Compile Include="IOleMessageFilter.cs" />
+    <Compile Include="UI\DataCommand.cs" />
     <Compile Include="UI\IconCommand.cs" />
     <Compile Include="UI\UpdateCommand.cs" />
     <Compile Include="Infrastructure\UpdateService.cs" />

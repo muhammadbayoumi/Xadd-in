@@ -76,7 +76,9 @@ namespace mbiXaddin.Core.Entities
         /// <summary>Financial data — exchange rates, insurance, customs.</summary>
         FINANCE,
         /// <summary>System and configuration tables.</summary>
-        SYSTEM
+        SYSTEM,
+        /// <summary>القائمة الموحدة للهيئة العامة للطرق والكبارى فى مصر</summary>
+        GARB
     }
 
     /// <summary>

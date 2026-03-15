@@ -3,9 +3,10 @@ using mbiXaddin.Features.Icons;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.Security;
+using mbiXaddin.Infrastructure.Services;
+using mbiXaddin.Infrastructure.Telemetry;
 using mbiXaddin.Infrastructure.UI;
 using mbiXaddin.Infrastructure.Update;
-using mbiXaddin.Infrastructure.Telemetry;
 using System;
 using System.Diagnostics;
 using System.Threading;
@@ -31,6 +32,7 @@ namespace mbiXaddin.Core.Bootstrap
         private const int CloudSyncTimeoutMs = 15_000;
         private const int ReconnectDebounceMs = 2_000;
         private const int ReconnectSyncTimeoutMs = 15_000;
+
 
         // ─── حراس التشغيل (Atomic Guards) ───
         private static int _isRunning = 0;
@@ -126,7 +128,7 @@ namespace mbiXaddin.Core.Bootstrap
 
             try
             {
-                // ── المرحلة 1: فحص الشبكة (بوابة العبور) ──
+                // ── Stage 1: Network Probe ──
                 if (_network != null)
                 {
                     _logger?.LogDebug($"Stage 1: Probing Network ({NetworkProbeTimeoutMs}ms timeout)...", SourceName);
@@ -139,7 +141,7 @@ namespace mbiXaddin.Core.Bootstrap
 
                 if (ct.IsCancellationRequested) return;
 
-                // ── المرحلة 2: تحميل manifest الأيقونات المحلي (دائماً) ──
+                // ── Stage 2: Local Icon Manifest ──
                 if (_icons != null)
                 {
                     _logger?.LogDebug($"Stage 2: Loading local icon manifest ({IconManifestTimeoutMs}ms timeout)...", SourceName);
@@ -152,12 +154,12 @@ namespace mbiXaddin.Core.Bootstrap
 
                 if (ct.IsCancellationRequested) return;
 
-                // ── المرحلة 3: الخدمات السحابية (تعتمد على الإنترنت) ──
+                // ── Stage 3+4: Cloud Services (require network) ──
                 if (_state.Snapshot.IsOnline)
                 {
                     _logger?.LogInfo("System is Online. Starting cloud services...", SourceName);
 
-                    // 3a. فحص الرخصة (الأولوية القصوى)
+                    // ── 3a: License Check (highest priority) ──
                     if (_license != null)
                     {
                         _logger?.LogDebug($"Stage 3a: Validating License ({LicenseCheckTimeoutMs}ms timeout)...", SourceName);
@@ -170,7 +172,7 @@ namespace mbiXaddin.Core.Bootstrap
 
                     if (ct.IsCancellationRequested) return;
 
-                    // 3b. التحديثات + مزامنة الأيقونات (بالتوازي)
+                    // ── 3b: Updates + Icons (parallel) ──
                     _logger?.LogDebug($"Stage 3b: Updates & Icons sync ({CloudSyncTimeoutMs}ms timeout)...", SourceName);
 
                     var updateTask = _updateService != null
@@ -186,6 +188,7 @@ namespace mbiXaddin.Core.Bootstrap
                     {
                         _logger?.LogWarning("Cloud sync timed out. Background tasks may still be running.", SourceName);
                     }
+
                 }
                 else
                 {
@@ -208,7 +211,6 @@ namespace mbiXaddin.Core.Bootstrap
                 _isPipelineRunning = 0;
             }
         }
-
         /// <summary>
         /// إنهاء عملية الإقلاع وتنشيط واجهة المستخدم.
         /// </summary>

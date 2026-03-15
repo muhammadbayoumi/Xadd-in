@@ -2,7 +2,10 @@
 using mbiXaddin.Core.Bootstrap;
 using mbiXaddin.Core.Licensing;
 using mbiXaddin.Features.Icons;
+using mbiXaddin.Infrastructure.Database;
 using mbiXaddin.Infrastructure.Logging;
+using mbiXaddin.Infrastructure.Network;
+using mbiXaddin.Infrastructure.Security;
 using mbiXaddin.Infrastructure.Services;
 using mbiXaddin.Infrastructure.Telemetry;
 using mbiXaddin.Infrastructure.UI;
@@ -27,12 +30,13 @@ namespace mbiXaddin
         private IAddinState _state;
         private ILoggerService _logger;
         private ITelemetryService _telemetry;
-        private SyncManager _syncManager;
 
         // ─── الكوماندات ───
         private ISubscriptionCommand _subCommand;
         private IUpdateCommand _updateCommand;
         private IIconCommand _iconCommand;
+        private IDataCommand _dataCommand;
+
 
         // ─── سياق واجهة المستخدم ───
         private SynchronizationContext _uiContext;
@@ -41,7 +45,6 @@ namespace mbiXaddin
         private volatile bool _isUIReady = false;
         private IconSyncStatus _lastIconStatus = IconSyncStatus.Idle;
         private int _isApplyingIcons = 0;
-        private int _isSyncRunning = 0;
 
         private void mbiXRibbon_Load(object sender, RibbonUIEventArgs e)
         {
@@ -84,7 +87,6 @@ namespace mbiXaddin
             _state = AddinServices.Get<IAddinState>();
             _logger = AddinServices.Get<ILoggerService>();
             _telemetry = AddinServices.Get<ITelemetryService>();
-            _syncManager = AddinServices.Get<SyncManager>();
         }
 
         private void InitializeCommands()
@@ -92,6 +94,19 @@ namespace mbiXaddin
             _subCommand = ActivatorUtilities.CreateInstance<SubscriptionCommand>(AddinServices.Provider, this.btnSubscription);
             _updateCommand = ActivatorUtilities.CreateInstance<UpdateCommand>(AddinServices.Provider, this.btnCheckUpdates);
             _iconCommand = ActivatorUtilities.CreateInstance<IconCommand>(AddinServices.Provider, this.btnSyncIcons);
+
+            _dataCommand = new DataCommand(
+                this.splitbtnData,
+                null,   // btnForceRefresh
+                null,   // btnDbInfo
+                AddinServices.Get<SyncManager>(),
+                AddinServices.Get<ILicenseService>(),    
+                AddinServices.Get<LocalDbManager>(),
+                AddinServices.Get<MetadataRegistry>(),
+                AddinServices.Get<INetworkMonitor>(),
+                AddinServices.Get<IAddinState>(),
+                AddinServices.Get<IStatusBarService>(),
+                AddinServices.Get<ILoggerService>());
 
             _subCommand.Initialize();
         }
@@ -157,7 +172,7 @@ namespace mbiXaddin
                 this.btnCheckUpdates.Enabled = !snap.IsUpdateBusy && !snap.IsBusy;
                 this.btnSubscription.Enabled = !snap.IsLicenseBusy && !snap.IsBusy;
                 this.btnSyncIcons.Enabled = !snap.IsIconBusy && !snap.IsBusy;
-                this.btnSyncData.Enabled = snap.DataSync.Status != DataSyncStatus.Running && !snap.IsBusy;
+                this.splitbtnData.Enabled = snap.DataSync.Status != DataSyncStatus.Running && !snap.IsBusy;
 
                 // ── 2. رسم الأيقونات فور جاهزيتها ──
                 HandleIconStateTransition(snap);
@@ -295,100 +310,8 @@ namespace mbiXaddin
             }
         }
 
-        private async void btnSyncIcons_Click(object sender, RibbonControlEventArgs e)
-        {
-            if (_iconCommand == null) return;
-            _telemetry?.TrackEvent("IconSync_Manual_Click", "Ribbon", "User triggered manual icon sync");
 
-            try
-            {
-                await _iconCommand.ExecuteAsync();
-            }
-            catch (Exception ex)
-            {
-                _logger?.LogError("Icon sync click failed.", ex, SourceName);
-                MessageBox.Show(
-                    "Icon synchronization failed. Please check your connection and try again.",
-                    "Icon Error",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Warning);
-            }
-        }
 
-        private async void btnSyncData_Click(object sender, RibbonControlEventArgs e)
-        {
-            // ── حارس منع التكرار ──
-            if (_syncManager == null)
-            {
-                MessageBox.Show(
-                    "SyncManager is not available.\nPlease restart Excel.",
-                    "Sync Error",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Warning);
-                return;
-            }
-
-            if (Interlocked.Exchange(ref _isSyncRunning, 1) == 1) return;
-
-            _telemetry?.TrackEvent("SyncData_Click", SourceName, "User triggered full data sync");
-            _logger?.LogInfo("btnSyncData clicked — starting RunAsync()", SourceName);
-
-            try
-            {
-                var report = await _syncManager.RunAsync(forceMetaRefresh: true).ConfigureAwait(false);
-
-                // العودة لـ UI thread لعرض النتيجة
-                if (_uiContext != null)
-                    _uiContext.Post(_ => ShowSyncResult(report), null);
-                else
-                    ShowSyncResult(report);
-            }
-            catch (Exception ex)
-            {
-                _logger?.LogError("btnSyncData_Click unhandled exception.", ex, SourceName);
-                MessageBox.Show(
-                    $"Sync failed unexpectedly:\n{ex.Message}",
-                    "Sync Error",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Error);
-            }
-            finally
-            {
-                Interlocked.Exchange(ref _isSyncRunning, 0);
-            }
-        }
-
-        private void ShowSyncResult(SyncReport report)
-        {
-            if (report == null) return;
-
-            var icon = report.AllDone && !report.IsAborted
-                ? MessageBoxIcon.Information
-                : MessageBoxIcon.Warning;
-
-            string title = report.AllDone && !report.IsAborted
-                ? "Sync Complete"
-                : "Sync Finished";
-
-            string msg = string.Format(
-                "Synced:   {0}\n" +
-                "Failed:   {1}\n" +
-                "Skipped:  {2}\n" +
-                "Teasers:  {3}\n" +
-                "Duration: {4:F1}s\n" +
-                "{5}",
-                report.Passed,
-                report.Failed,
-                report.Skipped,
-                report.Teasers,
-                report.Duration.TotalSeconds,
-                report.IsAborted
-                    ? "\nAborted: " + report.FailReason
-                    : string.Empty);
-
-            _logger?.LogInfo($"Sync result: {report}", SourceName);
-            MessageBox.Show(msg, title, MessageBoxButtons.OK, icon);
-        }
 
         // ═══════════════════════════════════════════════════════════
         // الإغلاق
@@ -413,6 +336,8 @@ namespace mbiXaddin
                 _subCommand?.Dispose();
                 _updateCommand?.Dispose();
                 _iconCommand?.Dispose();
+                _dataCommand?.Dispose();
+
             }
             catch (Exception ex)
             {
@@ -423,10 +348,30 @@ namespace mbiXaddin
                 _subCommand = null;
                 _updateCommand = null;
                 _iconCommand = null;
-                _syncManager = null;
+                _dataCommand = null;
+
                 _state = null;
                 _logger = null;
                 _telemetry = null;
+            }
+        }
+
+        private async void splitbtnData_Click(object sender, RibbonControlEventArgs e)
+        {
+            if (_dataCommand == null) return;
+            _telemetry?.TrackEvent("SyncData_Click", SourceName, "User triggered data sync");
+
+            try
+            {
+                await _dataCommand.ExecuteAsync();
+            }
+            catch (ThreadAbortException)
+            {
+                Thread.ResetAbort();
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogError("Data sync click failed.", ex, SourceName);
             }
         }
     }

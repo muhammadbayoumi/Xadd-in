@@ -40,8 +40,9 @@
             this.btnCheckUpdates = this.Factory.CreateRibbonButton();
             this.btnSyncIcons = this.Factory.CreateRibbonButton();
             this.group2 = this.Factory.CreateRibbonGroup();
-            this.btnSyncData = this.Factory.CreateRibbonButton();
+            this.button1 = this.Factory.CreateRibbonButton();
             this.button2 = this.Factory.CreateRibbonButton();
+            this.splitbtnData = this.Factory.CreateRibbonSplitButton();
             this.tab1.SuspendLayout();
             this.group1.SuspendLayout();
             this.group2.SuspendLayout();
@@ -78,25 +79,30 @@
             // 
             this.btnSyncIcons.Label = "Icons";
             this.btnSyncIcons.Name = "btnSyncIcons";
-            this.btnSyncIcons.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnSyncIcons_Click);
             // 
             // group2
             // 
-            this.group2.Items.Add(this.btnSyncData);
+            this.group2.Items.Add(this.button1);
             this.group2.Items.Add(this.button2);
+            this.group2.Items.Add(this.splitbtnData);
             this.group2.Label = "group2";
             this.group2.Name = "group2";
             // 
-            // btnSyncData
+            // button1
             // 
-            this.btnSyncData.Label = "Data";
-            this.btnSyncData.Name = "btnSyncData";
-            this.btnSyncData.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnSyncData_Click);
+            this.button1.Label = "button1";
+            this.button1.Name = "button1";
             // 
             // button2
             // 
             this.button2.Label = "button2";
             this.button2.Name = "button2";
+            // 
+            // splitbtnData
+            // 
+            this.splitbtnData.Label = "Data";
+            this.splitbtnData.Name = "splitbtnData";
+            this.splitbtnData.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.splitbtnData_Click);
             // 
             // mbiXRibbon
             // 
@@ -121,9 +127,10 @@
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnSubscription;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnCheckUpdates;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnSyncIcons;
-        internal Microsoft.Office.Tools.Ribbon.RibbonButton btnSyncData;
+        internal Microsoft.Office.Tools.Ribbon.RibbonButton button1;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group2;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton button2;
+        internal Microsoft.Office.Tools.Ribbon.RibbonSplitButton splitbtnData;
     }
 
     partial class ThisRibbonCollection
