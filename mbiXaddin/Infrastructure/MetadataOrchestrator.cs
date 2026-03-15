@@ -717,7 +717,7 @@ namespace mbiXaddin.Infrastructure.Services
             var headers = new string[rawHeaders.Length];
             for (int i = 0; i < rawHeaders.Length; i++)
                 headers[i] = rawHeaders[i]?.Trim() ?? string.Empty;
-            string cacheKey = typeof(T).FullName + "|" + lines[0];
+            string cacheKey = typeof(T).FullName + "|" + string.Join("\t", headers);
             var propMap = _mapCache.GetOrAdd(cacheKey, _ => BuildPropertyMap<T>(headers));
 
             for (int i = 1; i < lines.Length; i++)
@@ -776,6 +776,10 @@ namespace mbiXaddin.Infrastructure.Services
 
             foreach (var prop in props)
             {
+                // FIX 1: تجاهل [JsonIgnore] — هذه properties محلولة بواسطة PresetResolver
+                if (prop.GetCustomAttributes(typeof(Newtonsoft.Json.JsonIgnoreAttribute), false).Length > 0)
+                    continue;
+
                 var attr = prop.GetCustomAttributes(typeof(Newtonsoft.Json.JsonPropertyAttribute), false)
                                .OfType<Newtonsoft.Json.JsonPropertyAttribute>()
                                .FirstOrDefault();
@@ -818,15 +822,17 @@ namespace mbiXaddin.Infrastructure.Services
             if (underlying == typeof(DateTime))
                 return DateTime.TryParse(raw, out DateTime dt) ? (object)dt : null;
 
+            // FIX 2: Enum — القيمة الافتراضية بدلاً من null
             if (underlying.IsEnum)
             {
                 try { return Enum.Parse(underlying, raw, ignoreCase: true); }
-                catch { return null; }
+                catch { return Enum.ToObject(underlying, 0); }
             }
 
-            // Fallback — don't try to deserialize class types from TSV
-            // _RAW properties are strings → handled above
-            // Resolved config properties have [JsonIgnore] → never mapped by TsvParser
+            // FIX 3: Class types — تُعالج بواسطة PresetResolver
+            if (underlying.IsClass)
+                return null;
+
             try { return Convert.ChangeType(raw, underlying); }
             catch { return null; }
         }

@@ -162,6 +162,12 @@ namespace mbiXaddin.Infrastructure.Security
                 using (var conn = new SQLiteConnection($"Data Source={ResultsDbPath};Version=3;"))
                 {
                     conn.Open();
+
+                    // FIX: أنشئ الجدول إذا لم يكن موجوداً
+                    using (var create = new SQLiteCommand(
+                        "CREATE TABLE IF NOT EXISTS RuntimeMetadata (key TEXT PRIMARY KEY, value TEXT)", conn))
+                        create.ExecuteNonQuery();
+
                     string sql = "INSERT OR REPLACE INTO RuntimeMetadata (key, value) VALUES ('LastRunDate', @date)";
                     using (var cmd = new SQLiteCommand(sql, conn))
                     {
@@ -172,7 +178,6 @@ namespace mbiXaddin.Infrastructure.Security
             }
             catch { }
         }
-
         // ═══════════════════════════════════════════════════════════════════
         // 🛡️ طبقة الحماية والتخفي (STEALTH & PROTECTION)
         // ═══════════════════════════════════════════════════════════════════
