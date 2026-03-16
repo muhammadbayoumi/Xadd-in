@@ -184,6 +184,18 @@ namespace mbiXaddin.Core.Bootstrap
                         _logger?.LogWarning("Cloud sync timed out. Background tasks may still be running.", SourceName);
                     }
 
+
+                    // ─── الجزء المضاف هنا: مزامنة البيانات التلقائية ───
+                    if (!ct.IsCancellationRequested)
+                    {
+                        _logger?.LogInfo("Stage 4: Starting automatic data synchronization...", SourceName);
+                        var syncManager = Get<SyncManager>();
+                        if (syncManager != null)
+                        {
+                            // تشغيل المزامنة الصامتة (بدون forceMetaRefresh)
+                            await syncManager.RunAsync(forceMetaRefresh: false, ct: ct).ConfigureAwait(false);
+                        }
+                    }
                 }
                 else
                 {
@@ -330,13 +342,20 @@ namespace mbiXaddin.Core.Bootstrap
                     // Debounce: انتظار استقرار الشبكة
                     await Task.Delay(ReconnectDebounceMs, token).ConfigureAwait(false);
 
-                    // مزامنة بالتوازي مع حد زمني
-                    var syncTasks = Task.WhenAll(
-                        _license.CheckLicenseAsync(forceRefresh: true),
-                        _updateService.CheckForUpdatesAsync(),
-                        _icons.SyncIconsInBackgroundAsync()
-                    );
+                    // 1. فحص الرخصة أولاً (خطوة حرجة قبل مزامنة البيانات)
+                    _logger?.LogDebug("Reconnect: Validating license tier...", SourceName);
+                    await _license.CheckLicenseAsync(forceRefresh: true).ConfigureAwait(false);
 
+                    // 2. تشغيل المزامنة والتحديثات والأيقونات بالتوازي
+                    _logger?.LogDebug("Reconnect: Triggering background updates and data sync...", SourceName);
+
+                    var syncManager = Get<SyncManager>();
+                    var syncTasks = Task.WhenAll(
+                        _updateService.CheckForUpdatesAsync(),
+                        _icons.SyncIconsInBackgroundAsync(),
+                        syncManager != null ? syncManager.RunAsync(false, token) : Task.CompletedTask
+                    );
+                    
                     if (await Task.WhenAny(syncTasks, Task.Delay(ReconnectSyncTimeoutMs, token)).ConfigureAwait(false) != syncTasks)
                     {
                         _logger?.LogWarning("Reconnect sync timed out. Some tasks may still be running.", SourceName);

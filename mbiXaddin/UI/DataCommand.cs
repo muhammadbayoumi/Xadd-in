@@ -21,8 +21,6 @@
  * ======================================================================================================== */
 
 using mbiXaddin.Core;
-using mbiXaddin.Core.Bootstrap;
-using mbiXaddin.Core.Licensing;
 using mbiXaddin.Infrastructure.Database;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
@@ -50,14 +48,11 @@ namespace mbiXaddin.UI.Commands
 
         // ── Controls ──
         private readonly RibbonSplitButton _splitBtn;
-        private readonly RibbonButton _btnForceRefresh;
-        private readonly RibbonButton _btnDbInfo;
 
         // ── Services ──
         private readonly SyncManager _syncManager;
         private readonly ILicenseService _license;
         private readonly LocalDbManager _db;
-        private readonly MetadataRegistry _registry;
         private readonly INetworkMonitor _network;
         private readonly IAddinState _state;
         private readonly IStatusBarService _statusBar;
@@ -80,8 +75,6 @@ namespace mbiXaddin.UI.Commands
 
         public DataCommand(
             RibbonSplitButton splitButton,
-            RibbonButton btnForceRefresh,
-            RibbonButton btnDbInfo,
             SyncManager syncManager,
             ILicenseService license,
             LocalDbManager db,
@@ -92,12 +85,9 @@ namespace mbiXaddin.UI.Commands
             ILoggerService logger)
         {
             _splitBtn = splitButton ?? throw new ArgumentNullException(nameof(splitButton));
-            _btnForceRefresh = btnForceRefresh;
-            _btnDbInfo = btnDbInfo;
             _syncManager = syncManager ?? throw new ArgumentNullException(nameof(syncManager));
             _license = license ?? throw new ArgumentNullException(nameof(license));
             _db = db ?? throw new ArgumentNullException(nameof(db));
-            _registry = registry ?? throw new ArgumentNullException(nameof(registry));
             _network = network ?? throw new ArgumentNullException(nameof(network));
             _state = state ?? throw new ArgumentNullException(nameof(state));
             _statusBar = statusBar ?? throw new ArgumentNullException(nameof(statusBar));
@@ -113,11 +103,6 @@ namespace mbiXaddin.UI.Commands
             // Wire events
             _state.Changed += OnStateChanged;
 
-            if (_btnForceRefresh != null)
-                _btnForceRefresh.Click += async (s, e) => await ExecuteAsync(forceRefresh: true);
-
-            if (_btnDbInfo != null)
-                _btnDbInfo.Click += (s, e) => ShowDatabaseInfo();
 
             // Initial render
             RefreshUi(snap);
@@ -145,109 +130,92 @@ namespace mbiXaddin.UI.Commands
 
             try
             {
-                _state.SetDataSync(DataSyncStatus.Running);
-
-                // ── 1. Network ──
-                using (var scope = _statusBar.BeginScope("Network"))
+                // 1. أهم خطوة: تحويل الحالة لـ UserAction للسماح لرسائل الخلفية بالظهور في شريط الحالة
+                using (_state.BeginUserAction())
+                // 2. فتح نطاق موحد (Sync) يغلف كل العمليات لضمان استجابة بصرية فورية
+                using (var scope = _statusBar.BeginScope("Sync"))
                 {
-                    scope.Update("Connectivity", "Validating server access...");
+                    _logger.LogInfo("Manual sync sequence initiated by user.", SourceName);
+                    _state.SetDataSync(DataSyncStatus.Running);
+
+                    // ── المرحلة الأولى: الشبكة ──
+                    // تحديث مباشر للنطاق المفتوح ليعرف المستخدم أن الضغطة استجابت
+                    scope.Update("Network", "Validating connectivity...");
                     await _network.RequestProbeAsync(userInvoked: true).ConfigureAwait(false);
+
+                    if (!_state.Snapshot.IsOnline)
+                    {
+                        _logger.LogWarning("Manual sync aborted: Connection offline.", SourceName);
+                        DialogHelper.ShowWarning(
+                            "Internet connection is required to sync data.\n\n" +
+                            "The system will use locally cached data if available.",
+                            "Connection Required");
+                        _state.SetDataSync(DataSyncStatus.Failed, "No network connection.");
+                        return;
+                    }
+
+                    // ── المرحلة الثانية: الرخصة ──
+                    try
+                    {
+                        // إعلام المستخدم قبل الدخول في انتظار السيرفر
+                        scope.Update("Security", "Verifying license credentials...");
+                        _logger.LogInfo("Re-checking license before manual sync...", SourceName);
+
+                        await _license.CheckLicenseAsync(forceRefresh: true).ConfigureAwait(false);
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogWarning($"License pre-check failed: {ex.Message}. Continuing with current state.", SourceName);
+                    }
+
+                    // ── المرحلة الثالثة: مزامنة البيانات ──
+                    // بما أن النطاق "Sync" مفتوح والـ Origin هو "UserAction"، 
+                    // ستظهر الآن رسائل Ingestion و Metadata و Orphan Cleanup التفصيلية فوراً.
+                    scope.Update("Metadata", "Synchronizing table definitions...");
+
+                    _lastReport = await _syncManager
+                        .RunAsync(forceMetaRefresh: true, ct: _cts.Token)
+                        .ConfigureAwait(false);
+
+                    if (_lastReport != null && !_lastReport.IsAborted)
+                        _syncedThisSession = true;
+
+                    _state.SetDataSync(DataSyncStatus.Succeeded);
+                    _logger.LogInfo($"Manual sync complete: {_lastReport}", SourceName);
+
+                    // 3. إظهار رسالة النجاح النهائية في شريط الحالة لمدة 3 ثوانٍ
+                    scope.Complete($"Success ({_lastReport.Duration.TotalSeconds:F1}s) — {_lastReport.ToStatusBarString()}");
                 }
-
-                if (!_state.Snapshot.IsOnline)
-                {
-                    DialogHelper.ShowWarning(
-                        "Internet connection is required to sync data.\n\n" +
-                        "The system will use locally cached data if available.",
-                        "Connection Required");
-                    _state.SetDataSync(DataSyncStatus.Failed, "No network connection.");
-                    return;
-                }
-
-                // ── 2. License re-check ──
-                try
-                {
-                    _logger.LogInfo("Re-checking license before manual sync...", SourceName);
-                    await _license.CheckLicenseAsync(forceRefresh: true).ConfigureAwait(false);
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning($"License pre-check failed: {ex.Message}. Continuing.", SourceName);
-                }
-
-                // ── 3. Full sync (force metadata on manual click) ──
-                _lastReport = await _syncManager
-                    .RunAsync(forceMetaRefresh: true, ct: _cts.Token)
-                    .ConfigureAwait(false);
-
-                if (_lastReport != null && !_lastReport.IsAborted)
-                    _syncedThisSession = true;
-
-                _state.SetDataSync(DataSyncStatus.Succeeded);
-                _logger.LogInfo($"Manual sync complete: {_lastReport}", SourceName);
             }
             catch (OperationCanceledException)
             {
-                _logger.LogInfo("Sync cancelled.", SourceName);
+                _logger.LogInfo("Sync operation was cancelled by user or system.", SourceName);
                 _state.SetDataSync(DataSyncStatus.Idle);
             }
             catch (ThreadAbortException) { Thread.ResetAbort(); }
             catch (Exception ex)
             {
-                _logger.LogError("Sync execution failed.", ex, SourceName);
+                // الحفاظ على كامل تفاصيل الخطأ في السجلات
+                _logger.LogError("Critical failure in manual sync pipeline.", ex, SourceName);
                 _state.SetDataSync(DataSyncStatus.Failed, ex.Message);
+
+                // إظهار سبب الخطأ للمستخدم في شريط الحالة قبل الاختفاء
+                _statusBar.SetMessage("Error", ex.Message);
             }
             finally
             {
+                // ضمان حالة الـ Succeeded في حالة الخروج الطبيعي دون أخطاء
                 if (_state.Snapshot.DataSync.Status == DataSyncStatus.Running)
                     _state.SetDataSync(DataSyncStatus.Succeeded);
 
                 _cts?.Dispose();
                 _cts = null;
+
+                // فك القفل (Gate) للسماح للمستخدم بالضغط مرة أخرى
                 _gate.Release();
             }
         }
 
-        // ============================================================
-        // PRIVATE: SILENT AUTO-SYNC (boot + reconnect)
-        // ============================================================
-
-        /// <summary>
-        /// Silent sync — no dialogs, no license force-refresh, no force metadata.
-        /// Uses cached license from Bootstrapper Stage 3a.
-        /// </summary>
-        private async Task RunSilentSyncAsync()
-        {
-            if (!await _gate.WaitAsync(0)) return; // another sync is running
-
-            try
-            {
-                _logger.LogInfo("Silent auto-sync starting...", SourceName);
-                _state.SetDataSync(DataSyncStatus.Running);
-
-                _lastReport = await _syncManager
-                    .RunAsync(forceMetaRefresh: false)
-                    .ConfigureAwait(false);
-
-                if (_lastReport != null && !_lastReport.IsAborted)
-                    _syncedThisSession = true;
-
-                _state.SetDataSync(DataSyncStatus.Succeeded);
-                _logger.LogInfo($"Silent auto-sync complete: {_lastReport}", SourceName);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning($"Silent auto-sync failed: {ex.Message}. Non-fatal.", SourceName);
-                _state.SetDataSync(DataSyncStatus.Failed, ex.Message);
-            }
-            finally
-            {
-                if (_state.Snapshot.DataSync.Status == DataSyncStatus.Running)
-                    _state.SetDataSync(DataSyncStatus.Idle);
-
-                _gate.Release();
-            }
-        }
 
         // ============================================================
         // STATE CHANGE HANDLER (transition detection)
@@ -256,7 +224,6 @@ namespace mbiXaddin.UI.Commands
         private void OnStateChanged(AddinSnapshot snap)
         {
             // ── Detect transitions that trigger auto-sync ──
-            DetectAutoSyncTriggers(snap);
 
             // ── Update UI ──
             if (_uiContext != null)
@@ -265,42 +232,6 @@ namespace mbiXaddin.UI.Commands
                 RefreshUi(snap);
         }
 
-        private void DetectAutoSyncTriggers(AddinSnapshot snap)
-        {
-            // ── Trigger 1: Boot just completed + online → auto-sync ──
-            bool bootJustCompleted = _prevBootStatus == BootStatus.Initializing
-                                  && snap.SystemBootState == BootStatus.Ready;
-
-            if (bootJustCompleted && snap.IsOnline && !_syncedThisSession)
-            {
-                _prevBootStatus = snap.SystemBootState;
-                _prevIsOnline = snap.IsOnline;
-                _logger.LogInfo("Boot completed + online → triggering auto-sync.", SourceName);
-                Task.Run(() => RunSilentSyncAsync());
-                return;
-            }
-
-            // ── Trigger 2: Network reconnected + never synced → auto-sync ──
-            bool wasOffline = !_prevIsOnline;
-            bool nowOnline = snap.IsOnline;
-            bool justReconnected = wasOffline && nowOnline;
-
-            if (justReconnected
-                && !_syncedThisSession
-                && snap.SystemBootState == BootStatus.Ready
-                && snap.DataSync.Status != DataSyncStatus.Running)
-            {
-                _prevBootStatus = snap.SystemBootState;
-                _prevIsOnline = snap.IsOnline;
-                _logger.LogInfo("Network reconnected + never synced → triggering auto-sync.", SourceName);
-                Task.Run(() => RunSilentSyncAsync());
-                return;
-            }
-
-            // ── Update tracking state ──
-            _prevBootStatus = snap.SystemBootState;
-            _prevIsOnline = snap.IsOnline;
-        }
 
         // ============================================================
         // UI RENDERING
@@ -551,61 +482,6 @@ namespace mbiXaddin.UI.Commands
             sb.AppendLine("Click to sync again.");
 
             return sb.ToString();
-        }
-
-        // ============================================================
-        // DATABASE INFO (future menu item)
-        // ============================================================
-
-        private void ShowDatabaseInfo()
-        {
-            try
-            {
-                var sb = new StringBuilder();
-                sb.AppendLine("DATABASE DIAGNOSTICS");
-                sb.AppendLine(new string('=', 40));
-                sb.AppendLine();
-                sb.AppendLine($"Connected: {_db.IsConnected}");
-                sb.AppendLine($"Diagnostics: {_db.GetDiagnostics()}");
-                sb.AppendLine();
-
-                var tables = _db.GetTableNames();
-                var dataTables = tables.Where(t => !t.StartsWith("_SYS_") && !t.StartsWith("sqlite_")).ToList();
-
-                sb.AppendLine($"System tables: {tables.Count(t => t.StartsWith("_SYS_"))}");
-                sb.AppendLine($"Data tables:   {dataTables.Count}");
-                sb.AppendLine();
-
-                if (dataTables.Count > 0)
-                {
-                    sb.AppendLine("DATA TABLES:");
-                    foreach (var table in dataTables)
-                    {
-                        try
-                        {
-                            var count = _db.ExecuteScalar($"SELECT COUNT(*) FROM [{table}];");
-                            sb.AppendLine($"   {table}: {count} rows");
-                        }
-                        catch { sb.AppendLine($"   {table}: (error)"); }
-                    }
-                    sb.AppendLine();
-                }
-
-                sb.AppendLine($"Registry: {_registry.Count} context(s)");
-                sb.AppendLine($"Session synced: {_syncedThisSession}");
-
-                if (_lastReport != null)
-                {
-                    sb.AppendLine();
-                    sb.AppendLine($"LAST SYNC: {_lastReport}");
-                }
-
-                DialogHelper.ShowInfo(sb.ToString(), "Database Information");
-            }
-            catch (Exception ex)
-            {
-                DialogHelper.ShowError($"Failed to read database:\n{ex.Message}", "Error");
-            }
         }
 
         // ============================================================

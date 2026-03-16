@@ -97,8 +97,6 @@ namespace mbiXaddin
 
             _dataCommand = new DataCommand(
                 this.splitbtnData,
-                null,   // btnForceRefresh
-                null,   // btnDbInfo
                 AddinServices.Get<SyncManager>(),
                 AddinServices.Get<ILicenseService>(),    
                 AddinServices.Get<LocalDbManager>(),
