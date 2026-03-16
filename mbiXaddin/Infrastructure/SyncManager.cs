@@ -416,15 +416,9 @@ namespace mbiXaddin.Infrastructure.Services
                 {
                     if (!validPairs.Contains(FormatPair(state.EntityKey, state.SourceKey)))
                     {
-                        // Delete the orphan state by overwriting with REMOVED status
-                        _db.SetSyncState(new SyncStateRecord
-                        {
-                            EntityKey = state.EntityKey,
-                            SourceKey = state.SourceKey,
-                            SyncStatus = "ORPHAN_REMOVED",
-                            SyncedAt = DateTime.UtcNow
-                        });
-                        _log.LogDebug($"Orphan state: {state.EntityKey}/{state.SourceKey}.", SourceName);
+                        _db.DeleteSyncState(state.EntityKey, state.SourceKey);
+                        _log.LogDebug(
+                            $"Orphan state deleted: {state.EntityKey}/{state.SourceKey}.", SourceName);
                         removed++;
                     }
                 }

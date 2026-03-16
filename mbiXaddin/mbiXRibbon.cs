@@ -374,5 +374,21 @@ namespace mbiXaddin
                 _logger?.LogError("Data sync click failed.", ex, SourceName);
             }
         }
+
+        // ✅ بعد — أضف handler للزر
+        private async void btnSyncIcons_Click(object sender, RibbonControlEventArgs e)
+        {
+            if (_iconCommand == null) return;
+            _telemetry?.TrackEvent("SyncIcons_Click", SourceName, "User triggered icon sync");
+
+            try
+            {
+                await _iconCommand.ExecuteAsync();
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogError("Icon sync click failed.", ex, SourceName);
+            }
+        }
     }
 }

@@ -15,11 +15,6 @@ using Excel = Microsoft.Office.Interop.Excel;
 
 namespace mbiXaddin.Core.Bootstrap
 {
-    public interface IBootstrapper
-    {
-        void Initialize(Excel.Application excelApp);
-        void Shutdown();
-    }
 
     public static class Bootstrapper
     {

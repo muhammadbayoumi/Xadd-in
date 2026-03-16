@@ -791,6 +791,31 @@ namespace mbiXaddin.Infrastructure.Database
             }
         }
 
+        /// <summary>
+        /// Deletes a specific sync state record by entity + source key.
+        /// Called by SyncManager.CleanOrphanStates() to remove deleted sources.
+        /// </summary>
+        public void DeleteSyncState(string entityKey, string sourceKey = "*")
+        {
+            lock (_dbLock)
+            {
+                try
+                {
+                    EnsureSyncStateTable();
+                    ExecuteNonQueryInternal(
+                        "DELETE FROM [_SYS_SYNC_STATE] WHERE ENTITY_KEY=@e AND SOURCE_KEY=@s;",
+                        new SQLiteParameter("@e", entityKey),
+                        new SQLiteParameter("@s", sourceKey ?? "*"));
+                }
+                catch (Exception ex)
+                {
+                    _log.LogWarning(
+                        $"DeleteSyncState failed for '{entityKey}/{sourceKey}': {ex.Message}",
+                        SourceName);
+                }
+            }
+        }
+
         // ============================================================
         // SECTION 9: HEALTH CHECK
         // ============================================================

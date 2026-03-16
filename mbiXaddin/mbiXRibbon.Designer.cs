@@ -79,6 +79,7 @@
             // 
             this.btnSyncIcons.Label = "Icons";
             this.btnSyncIcons.Name = "btnSyncIcons";
+            this.btnSyncIcons.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnSyncIcons_Click);
             // 
             // group2
             // 
