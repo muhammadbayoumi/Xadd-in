@@ -94,19 +94,9 @@ namespace mbiXaddin
             _subCommand = ActivatorUtilities.CreateInstance<SubscriptionCommand>(AddinServices.Provider, this.btnSubscription);
             _updateCommand = ActivatorUtilities.CreateInstance<UpdateCommand>(AddinServices.Provider, this.btnCheckUpdates);
             _iconCommand = ActivatorUtilities.CreateInstance<IconCommand>(AddinServices.Provider, this.btnSyncIcons);
+            _dataCommand = ActivatorUtilities.CreateInstance<DataCommand>(AddinServices.Provider, this.splitbtnData);
 
-            _dataCommand = new DataCommand(
-                this.splitbtnData,
-                AddinServices.Get<SyncManager>(),
-                AddinServices.Get<ILicenseService>(),    
-                AddinServices.Get<LocalDbManager>(),
-                AddinServices.Get<MetadataRegistry>(),
-                AddinServices.Get<INetworkMonitor>(),
-                AddinServices.Get<IAddinState>(),
-                AddinServices.Get<IStatusBarService>(),
-                AddinServices.Get<ILoggerService>());
 
-            _subCommand.Initialize();
         }
 
         private void ApplyInitialIcons()

@@ -78,7 +78,6 @@ namespace mbiXaddin.UI.Commands
             SyncManager syncManager,
             ILicenseService license,
             LocalDbManager db,
-            MetadataRegistry registry,
             INetworkMonitor network,
             IAddinState state,
             IStatusBarService statusBar,
@@ -117,105 +116,121 @@ namespace mbiXaddin.UI.Commands
         /// </summary>
         public async Task ExecuteAsync(bool forceRefresh = false)
         {
+            // 1. استبقاء لقطة من الحالة الحالية
             var snap = _state.Snapshot;
 
+            // 2. فحص الحماية: منع التشغيل إذا كان النظام مشغولاً أو المزامنة تعمل بالفعل
             if (snap.IsBusy || snap.DataSync.Status == DataSyncStatus.Running)
             {
-                _logger.LogWarning("Sync blocked — system is busy.", SourceName);
+                _logger.LogWarning("Sync execution blocked — system is busy or sync is already in progress.", SourceName);
                 return;
             }
 
+            // 3. حارس المدخل (Semaphore): منع النقرات المتعددة المتزامنة
             if (!await _gate.WaitAsync(0)) return;
+
             _cts = new CancellationTokenSource();
 
             try
             {
-                // 1. أهم خطوة: تحويل الحالة لـ UserAction للسماح لرسائل الخلفية بالظهور في شريط الحالة
+                // 4. أهم خطوة: تحويل الحالة لـ UserAction للسماح لرسائل الخلفية بالظهور في شريط الحالة
                 using (_state.BeginUserAction())
-                // 2. فتح نطاق موحد (Sync) يغلف كل العمليات لضمان استجابة بصرية فورية
+                // 5. فتح نطاق موحد (Sync) يغلف كل العمليات لضمان استجابة بصرية فورية للمستخدم
                 using (var scope = _statusBar.BeginScope("Sync"))
                 {
-                    _logger.LogInfo("Manual sync sequence initiated by user.", SourceName);
+                    _logger.LogInfo(">>> Manual data synchronization sequence started by user.", SourceName);
                     _state.SetDataSync(DataSyncStatus.Running);
 
-                    // ── المرحلة الأولى: الشبكة ──
-                    // تحديث مباشر للنطاق المفتوح ليعرف المستخدم أن الضغطة استجابت
-                    scope.Update("Network", "Validating connectivity...");
+                    // ── المرحلة الأولى: فحص الاتصال (Network) ──
+                    scope.Update("Network", "Validating server connectivity...");
                     await _network.RequestProbeAsync(userInvoked: true).ConfigureAwait(false);
 
                     if (!_state.Snapshot.IsOnline)
                     {
-                        _logger.LogWarning("Manual sync aborted: Connection offline.", SourceName);
+                        _logger.LogWarning("Manual sync aborted: Internet connection required.", SourceName);
                         DialogHelper.ShowWarning(
                             "Internet connection is required to sync data.\n\n" +
                             "The system will use locally cached data if available.",
                             "Connection Required");
+
+                        // إعادة الحالة للفشل لتعطيل علامة التحميل على الزر
                         _state.SetDataSync(DataSyncStatus.Failed, "No network connection.");
                         return;
                     }
 
-                    // ── المرحلة الثانية: الرخصة ──
+                    // ── المرحلة الثانية: التحقق من الهوية والترخيص (License) ──
                     try
                     {
-                        // إعلام المستخدم قبل الدخول في انتظار السيرفر
-                        scope.Update("Security", "Verifying license credentials...");
-                        _logger.LogInfo("Re-checking license before manual sync...", SourceName);
+                        _logger.LogInfo("Re-verifying license credentials before data ingestion...", SourceName);
+                        scope.Update("Security", "Verifying license credentials with secure server...");
 
+                        // تحديث الرخصة إجباري لأن المستخدم طلب مزامنة يدوية
                         await _license.CheckLicenseAsync(forceRefresh: true).ConfigureAwait(false);
                     }
                     catch (Exception ex)
                     {
-                        _logger.LogWarning($"License pre-check failed: {ex.Message}. Continuing with current state.", SourceName);
+                        _logger.LogWarning($"Non-fatal: License pre-check encountered an issue: {ex.Message}. Proceeding with cached state.", SourceName);
                     }
 
-                    // ── المرحلة الثالثة: مزامنة البيانات ──
-                    // بما أن النطاق "Sync" مفتوح والـ Origin هو "UserAction"، 
-                    // ستظهر الآن رسائل Ingestion و Metadata و Orphan Cleanup التفصيلية فوراً.
-                    scope.Update("Metadata", "Synchronizing table definitions...");
+                    // ── المرحلة الثالثة: مزامنة البيانات الفعلية (Data Sync) ──
+                    scope.Update("Metadata", "Synchronizing table definitions and checking for updates...");
 
+                    // ✅ تحديث الحقل _lastReport مباشرة لضمان وصول البيانات لدالة الـ Tooltip
                     _lastReport = await _syncManager
                         .RunAsync(forceMetaRefresh: true, ct: _cts.Token)
                         .ConfigureAwait(false);
 
+                    // التحقق من نتيجة العملية
                     if (_lastReport != null && !_lastReport.IsAborted)
+                    {
                         _syncedThisSession = true;
 
-                    _state.SetDataSync(DataSyncStatus.Succeeded);
-                    _logger.LogInfo($"Manual sync complete: {_lastReport}", SourceName);
+                        _logger.LogInfo($"Manual sync successfully completed. Details: {_lastReport}", SourceName);
 
-                    // 3. إظهار رسالة النجاح النهائية في شريط الحالة لمدة 3 ثوانٍ
-                    scope.Complete($"Success ({_lastReport.Duration.TotalSeconds:F1}s) — {_lastReport.ToStatusBarString()}");
+                        // 6. إغلاق النطاق برسالة نجاح تفصيلية تظهر للمستخدم على شريط الحالة
+                        scope.Complete($"Success ({_lastReport.Duration.TotalSeconds:F1}s) — {_lastReport.ToStatusBarString()}");
+                    }
+                    else if (_lastReport != null && _lastReport.IsAborted)
+                    {
+                        _logger.LogWarning($"Sync operation was aborted. Reason: {_lastReport.FailReason}", SourceName);
+                        scope.Complete("Sync aborted.");
+                    }
                 }
             }
             catch (OperationCanceledException)
             {
-                _logger.LogInfo("Sync operation was cancelled by user or system.", SourceName);
+                _logger.LogInfo("Sync operation was cancelled by the user.", SourceName);
                 _state.SetDataSync(DataSyncStatus.Idle);
+                _statusBar.SetMessage("Sync cancelled.");
             }
-            catch (ThreadAbortException) { Thread.ResetAbort(); }
+            catch (ThreadAbortException)
+            {
+                _logger.LogWarning("Execution thread was aborted.", SourceName);
+                Thread.ResetAbort();
+            }
             catch (Exception ex)
             {
-                // الحفاظ على كامل تفاصيل الخطأ في السجلات
-                _logger.LogError("Critical failure in manual sync pipeline.", ex, SourceName);
+                // 7. الحفاظ على كامل تفاصيل الخطأ في السجلات للتحليل التقني
+                _logger.LogError("Critical failure encountered during manual sync pipeline.", ex, SourceName);
                 _state.SetDataSync(DataSyncStatus.Failed, ex.Message);
 
-                // إظهار سبب الخطأ للمستخدم في شريط الحالة قبل الاختفاء
-                _statusBar.SetMessage("Error", ex.Message);
+                // إظهار سبب الخطأ للمستخدم في شريط الحالة قبل الاختفاء (لضمان الشفافية)
+                _statusBar.SetMessage("Sync Failed", ex.Message);
+
+                DialogHelper.ShowError($"An unexpected error occurred during synchronization:\n{ex.Message}", "Sync Error");
             }
             finally
             {
-                // ضمان حالة الـ Succeeded في حالة الخروج الطبيعي دون أخطاء
-                if (_state.Snapshot.DataSync.Status == DataSyncStatus.Running)
-                    _state.SetDataSync(DataSyncStatus.Succeeded);
-
+                // تنظيف الموارد وفك القفل للسماح بمزامنات مستقبلية
                 _cts?.Dispose();
                 _cts = null;
 
-                // فك القفل (Gate) للسماح للمستخدم بالضغط مرة أخرى
                 _gate.Release();
+
+                // إجبار واجهة المستخدم على التحديث فوراً لتعكس التقارير الجديدة
+                RefreshUi(_state.Snapshot);
             }
         }
-
 
         // ============================================================
         // STATE CHANGE HANDLER (transition detection)
@@ -384,8 +399,8 @@ namespace mbiXaddin.UI.Commands
         private void RenderOffline()
         {
             int tables = GetDataTableCount();
-            string lastSync = _lastReport?.FinishedAt?.ToLocalTime().ToString("dd MMM, hh:mm tt")
-                              ?? "Earlier this session";
+            string lastSync = _state.Snapshot.DataSync.LastReport?.FinishedAt?.ToLocalTime().ToString("dd MMM, hh:mm tt")
+                               ?? "Earlier this session";
 
             Render("Offline", "Connection Lost",
                 "OFFLINE — USING SESSION DATA\n" +
