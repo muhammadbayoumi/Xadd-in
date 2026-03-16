@@ -309,9 +309,10 @@ namespace mbiXaddin.UI.Commands
                     return;
                 }
 
-                if (_lastReport != null)
+                // التعديل هنا: نقرأ التقرير من لقطة الحالة (snap) لكي نرى ما فعله الـ Bootstrapper
+                if (snap.DataSync.LastReport != null)
                 {
-                    RenderOnlineWithReport(_lastReport);
+                    RenderOnlineWithReport(snap.DataSync.LastReport);
                     return;
                 }
 

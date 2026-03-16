@@ -268,7 +268,8 @@ namespace mbiXaddin.Infrastructure.Services
                     // ── STEP 5: Complete ──
                     _addinState.SetDataSync(
                         report.Failed == 0 ? DataSyncStatus.Succeeded : DataSyncStatus.Failed,
-                        report.Failed > 0 ? $"{report.Failed} failed." : null);
+                        report.Failed > 0 ? $"{report.Failed} failed." : null,
+                        report);
 
                     scope.Complete($"Done ({report.Duration.TotalSeconds:F1}s) — {report.ToStatusBarString()}");
                     _log.LogInfo(report.ToString(), SourceName);

@@ -1,5 +1,6 @@
 ﻿using mbiXaddin.Core.Licensing;
 using mbiXaddin.Infrastructure.Logging;
+using mbiXaddin.Infrastructure.Services;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -46,13 +47,15 @@ namespace mbiXaddin.Core
     {
         public DataSyncStatus Status { get; }
         public string Error { get; }
-        public DataSyncState(DataSyncStatus status, string error = null)
+        public SyncReport LastReport { get; }
+
+        public DataSyncState(DataSyncStatus status, string error = null, SyncReport report = null)
         {
             Status = status;
             Error = error;
+            LastReport = report; 
         }
     }
-
     // ==============================================================================
     // 2. الحالة الداخلية القابلة للتعديل (Mutable State — internal only)
     // ==============================================================================
@@ -238,7 +241,7 @@ namespace mbiXaddin.Core
         void SetOrigin(AddinOrigin origin);
         void SetConnectivity(ConnectivityStatus status, string error = null);
         void SetLicense(LicenseSyncStatus status, UserProfile user = null, string error = null);
-        void SetDataSync(DataSyncStatus status, string error = null);
+        void SetDataSync(DataSyncStatus status, string error = null, SyncReport report = null);
         void SetExtra(string key, string value);
         IDisposable BeginUserAction();
         void SetBootStatus(BootStatus status);
@@ -314,8 +317,8 @@ namespace mbiXaddin.Core
 
         // ── Data Sync ─────────────────────────────────────────────
 
-        public void SetDataSync(DataSyncStatus status, string error = null)
-            => Update(s => s.DataSync = new DataSyncState(status, error));
+        public void SetDataSync(DataSyncStatus status, string error = null, SyncReport report = null)
+            => Update(s => s.DataSync = new DataSyncState(status, error, report));
 
         // ── Update ────────────────────────────────────────────────
 
