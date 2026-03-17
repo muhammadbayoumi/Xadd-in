@@ -7,16 +7,18 @@
  * يُستخدم في ParsedTsv و DataSanitizer و DataIngestionService.
  *
  * SECTIONS:
- *   1. ChangeType      → تحويل عام لأي نوع مدعوم
- *   2. ParseToDbValue  → تحويل نص خام لقيمة جاهزة للقاعدة
- *   3. IsTrue          → تحويل نص لـ bool بذكاء
- *   4. ToDecimal       → تحويل نص لـ decimal مع دعم الفواصل
- *   5. ToDateTime      → تحويل نص لـ DateTime مع تعدد الصيغ
- *   6. ToGuid          → تحويل نص لـ Guid
+ *   1. NormalizeNumericString  → تطبيع الأرقام العربية/الهندية والرموز المالية
+ *   2. ChangeType              → تحويل عام لأي نوع مدعوم
+ *   3. ParseToDbValue          → تحويل نص خام لقيمة جاهزة للقاعدة
+ *   4. IsTrue                  → تحويل نص لـ bool بذكاء
+ *   5. ToDecimal               → تحويل نص لـ decimal مع دعم الفواصل والأرقام العربية
+ *   6. ToDateTime              → تحويل نص لـ DateTime مع تعدد الصيغ
+ *   7. ToGuid                  → تحويل نص لـ Guid
  * ======================================================================================================== */
 
 using System;
 using System.Globalization;
+using System.Text;
 using mbiXaddin.Core.Constants;
 
 namespace mbiXaddin.Core.Utils
@@ -59,7 +61,45 @@ namespace mbiXaddin.Core.Utils
         };
 
         // =============================================================
-        // SECTION 1: ChangeType — تحويل عام
+        // SECTION 1: NormalizeNumericString — تطبيع الأرقام
+        // =============================================================
+
+        /// <summary>
+        /// يحول الأرقام العربية/الهندية (٠١٢٣٤٥٦٧٨٩) إلى أرقام إنجليزية (0123456789).
+        /// يُزيل رموز العملات والمسافات الزائدة.
+        /// يوحّد الفواصل العربية (٫ ٬) إلى الشكل القياسي (. ,).
+        /// </summary>
+        /// <param name="value">النص المراد تطبيعه.</param>
+        /// <returns>نص رقمي موحّد جاهز للتحليل.</returns>
+        private static string NormalizeNumericString(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return string.Empty;
+
+            // إزالة رموز العملات الشائعة أولاً
+            value = value.Trim().TrimStart('$', '€', '£', '¥', '﷼', '+').Trim();
+
+            var sb = new StringBuilder(value.Length);
+
+            foreach (char c in value)
+            {
+                if (char.IsDigit(c))
+                {
+                    // char.GetNumericValue يُعيد double — نحوّله لـ int لضمان الدقة
+                    sb.Append((int)char.GetNumericValue(c));
+                }
+                else if (c == '.' || c == ',' || c == '-' || c == '٫' || c == '٬')
+                {
+                    sb.Append(c);
+                }
+                // نتجاهل أي رمز آخر (مسافات، رموز، إلخ)
+            }
+
+            // توحيد الفواصل العربية إلى الشكل القياسي
+            return sb.ToString().Replace('٫', '.').Replace('٬', ',');
+        }
+
+        // =============================================================
+        // SECTION 2: ChangeType — تحويل عام
         // =============================================================
 
         /// <summary>
@@ -110,24 +150,26 @@ namespace mbiXaddin.Core.Utils
             // 4. Integer types
             if (underlying == typeof(int))
             {
-                if (int.TryParse(clean, NumberStyles.Integer, Invariant, out int i))
+                string normalized = NormalizeNumericString(clean);
+                if (int.TryParse(normalized, NumberStyles.Integer, Invariant, out int i))
                     return i;
-                // محاولة ثانية: تحويل decimal ثم إلى int
                 decimal? d = ToDecimal(clean);
-                return d.HasValue ? (object)(int)d.Value : null;
+                return d.HasValue ? (object)(int)Math.Round(d.Value) : null;
             }
 
             if (underlying == typeof(long))
             {
-                if (long.TryParse(clean, NumberStyles.Integer, Invariant, out long l))
+                string normalized = NormalizeNumericString(clean);
+                if (long.TryParse(normalized, NumberStyles.Integer, Invariant, out long l))
                     return l;
                 decimal? d = ToDecimal(clean);
-                return d.HasValue ? (object)(long)d.Value : null;
+                return d.HasValue ? (object)(long)Math.Round(d.Value) : null;
             }
 
             if (underlying == typeof(short))
             {
-                if (short.TryParse(clean, out short s))
+                string normalized = NormalizeNumericString(clean);
+                if (short.TryParse(normalized, out short s))
                     return s;
                 return null;
             }
@@ -143,29 +185,17 @@ namespace mbiXaddin.Core.Utils
             // 7. Enum
             if (underlying.IsEnum)
             {
-                try
-                {
-                    return Enum.Parse(underlying, clean, ignoreCase: true);
-                }
-                catch
-                {
-                    return null;
-                }
+                try { return Enum.Parse(underlying, clean, ignoreCase: true); }
+                catch { return null; }
             }
 
             // 8. Fallback: Convert.ChangeType
-            try
-            {
-                return Convert.ChangeType(clean, underlying, Invariant);
-            }
-            catch
-            {
-                return null;
-            }
+            try { return Convert.ChangeType(clean, underlying, Invariant); }
+            catch { return null; }
         }
 
         // =============================================================
-        // SECTION 2: ParseToDbValue — تحويل لقيمة جاهزة للقاعدة
+        // SECTION 3: ParseToDbValue — تحويل لقيمة جاهزة للقاعدة
         // =============================================================
 
         /// <summary>
@@ -186,15 +216,17 @@ namespace mbiXaddin.Core.Utils
             {
                 case "DECIMAL":
                 case "PERCENTAGE":
+                case "NUMERIC":
                     var dec = ToDecimal(clean);
                     return dec.HasValue ? (object)dec.Value : null;
 
                 case "INT":
                 case "INTEGER":
-                    if (int.TryParse(clean, NumberStyles.Integer, Invariant, out int intVal))
+                    string normalizedInt = NormalizeNumericString(clean);
+                    if (int.TryParse(normalizedInt, NumberStyles.Integer, Invariant, out int intVal))
                         return intVal;
                     var decForInt = ToDecimal(clean);
-                    return decForInt.HasValue ? (object)(int)decForInt.Value : null;
+                    return decForInt.HasValue ? (object)(int)Math.Round(decForInt.Value) : null;
 
                 case "BOOL":
                 case "BOOLEAN":
@@ -227,7 +259,7 @@ namespace mbiXaddin.Core.Utils
         }
 
         // =============================================================
-        // SECTION 3: IsTrue — تحويل نص لـ bool
+        // SECTION 4: IsTrue — تحويل نص لـ bool
         // =============================================================
 
         /// <summary>
@@ -239,7 +271,6 @@ namespace mbiXaddin.Core.Utils
         {
             if (string.IsNullOrWhiteSpace(value)) return null;
 
-            // فحص الطول أولاً (تحسين أداء — معظم القيم قصيرة)
             string trimmed = value.Trim();
             if (trimmed.Length == 0) return null;
 
@@ -250,77 +281,96 @@ namespace mbiXaddin.Core.Utils
         }
 
         // =============================================================
-        // SECTION 4: ToDecimal — تحويل نص لـ decimal
+        // SECTION 5: ToDecimal — تحويل نص لـ decimal
         // =============================================================
 
         /// <summary>
-        /// يحوّل نصاً لـ decimal مع دعم الفواصل المختلفة.
-        /// يتعامل مع: "1,234.56" و "1.234,56" و "١٢٣٤" (أرقام عربية).
+        /// يحوّل نصاً لـ decimal مع دعم كامل:
+        /// - الأرقام العربية/الهندية: ١٢٣٤ → 1234
+        /// - الفواصل الأوروبية: 1.234,56 → 1234.56
+        /// - الفواصل الإنجليزية: 1,234.56 → 1234.56
+        /// - رموز العملات: ﷼ 1,200 → 1200
+        /// - الفاصلة كفاصل آلاف: 1,200 → 1200 (لا 1.2)
         /// </summary>
         public static decimal? ToDecimal(string value)
         {
             if (string.IsNullOrWhiteSpace(value)) return null;
 
-            string clean = value.Trim();
+            // الخطوة 1: تطبيع الأرقام العربية وإزالة رموز العملات
+            string clean = NormalizeNumericString(value);
+            if (string.IsNullOrEmpty(clean)) return null;
 
-            // إزالة رموز العملات الشائعة
-            clean = clean.TrimStart('$', '€', '£', '¥', '﷼', '+');
-            clean = clean.Trim();
-
-            if (clean.Length == 0) return null;
-
-            // محاولة مباشرة (النص نظيف)
+            // الخطوة 2: محاولة مباشرة (النص نظيف بالفعل)
             if (decimal.TryParse(clean, NumberStyles.Any, Invariant, out decimal result))
                 return result;
 
-            // محاولة مع الثقافة العربية/الأوروبية (فاصلة كفاصل عشري)
-            if (decimal.TryParse(clean, NumberStyles.Any,
-                new CultureInfo("ar-SA"), out decimal resultAr))
-                return resultAr;
-
-            // تطبيع: استبدال الفاصلة الأوروبية (1.234,56 → 1234.56)
+            // الخطوة 3: معالجة الفواصل المختلطة (نقطة + فاصلة معاً)
             if (clean.Contains(",") && clean.Contains("."))
             {
-                // إذا الفاصلة قبل النقطة → أوروبي (1.234,56)
                 int commaIdx = clean.LastIndexOf(',');
                 int dotIdx = clean.LastIndexOf('.');
 
                 if (commaIdx > dotIdx)
                 {
-                    // الفاصلة هي الفاصل العشري
+                    // الفاصلة هي الفاصل العشري (نمط أوروبي: 1.234,56)
                     string normalized = clean.Replace(".", "").Replace(",", ".");
-                    if (decimal.TryParse(normalized, NumberStyles.Any, Invariant, out decimal r3))
-                        return r3;
+                    if (decimal.TryParse(normalized, NumberStyles.Any, Invariant, out decimal r1))
+                        return r1;
+                }
+                else
+                {
+                    // النقطة هي الفاصل العشري (نمط إنجليزي: 1,234.56)
+                    string normalized = clean.Replace(",", "");
+                    if (decimal.TryParse(normalized, NumberStyles.Any, Invariant, out decimal r2))
+                        return r2;
                 }
             }
+            // الخطوة 4: فاصلة وحيدة — نقرر هل هي آلاف أم عشرية
             else if (clean.Contains(",") && !clean.Contains("."))
             {
-                // الفاصلة الوحيدة — قد تكون فاصل عشري
-                string normalized = clean.Replace(",", ".");
-                if (decimal.TryParse(normalized, NumberStyles.Any, Invariant, out decimal r4))
+                int commaIdx = clean.IndexOf(',');
+                int digitsAfter = clean.Length - commaIdx - 1;
+
+                if (digitsAfter == 3)
+                {
+                    // على الأرجح فاصل آلاف (مثل 1,200) → نحذفها
+                    string asThousands = clean.Replace(",", "");
+                    if (decimal.TryParse(asThousands, NumberStyles.Any, Invariant, out decimal r3))
+                        return r3;
+                }
+
+                // قد تكون فاصلاً عشرياً (مثل 3,14) → نستبدلها بنقطة
+                string asDecimal = clean.Replace(",", ".");
+                if (decimal.TryParse(asDecimal, NumberStyles.Any, Invariant, out decimal r4))
                     return r4;
             }
+
+            // الخطوة 5: محاولة أخيرة بالثقافة العربية
+            if (decimal.TryParse(clean, NumberStyles.Any,
+                new CultureInfo("ar-SA"), out decimal resultAr))
+                return resultAr;
 
             return null;
         }
 
         // =============================================================
-        // SECTION 5: ToDateTime — تحويل نص لـ DateTime
+        // SECTION 6: ToDateTime — تحويل نص لـ DateTime
         // =============================================================
 
         /// <summary>
-        /// يحوّل نصاً لـ DateTime مع دعم صيغ متعددة.
+        /// يحوّل نصاً لـ DateTime مع دعم صيغ متعددة والأرقام العربية.
         /// الصيغ المدعومة محددة في حقل DateFormats أعلاه.
         /// </summary>
         public static DateTime? ToDateTime(string value)
         {
             if (string.IsNullOrWhiteSpace(value)) return null;
 
-            string clean = value.Trim();
+            // تطبيع الأرقام العربية في التاريخ (مثل ٢٠٢٥-٠١-٠١)
+            string clean = NormalizeNumericString(value.Trim());
+            if (string.IsNullOrEmpty(clean)) return null;
 
             // محاولة مباشرة
-            if (DateTime.TryParse(clean, Invariant,
-                DateTimeStyles.None, out DateTime dt))
+            if (DateTime.TryParse(clean, Invariant, DateTimeStyles.None, out DateTime dt))
                 return dt;
 
             // محاولة بصيغ محددة
@@ -332,7 +382,7 @@ namespace mbiXaddin.Core.Utils
         }
 
         // =============================================================
-        // SECTION 6: ToGuid — تحويل نص لـ Guid
+        // SECTION 7: ToGuid — تحويل نص لـ Guid
         // =============================================================
 
         /// <summary>

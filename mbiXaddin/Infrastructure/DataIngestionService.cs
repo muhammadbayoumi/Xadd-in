@@ -346,7 +346,20 @@ namespace mbiXaddin.Infrastructure.Services
 
             foreach (var map in mappings)
             {
+                // 1. يجب جلب العمود أولاً
                 var col = context.GetColumn(map.TARGET_ATTRIBUTE_KEY);
+
+                // 2. الآن نفحصه: إذا كان null (غير موجود في SchemaRules) نتخطاه فوراً
+                if (col == null)
+                {
+                    _log.LogWarning(
+                        $"[CONFIG WARNING] Table '{context.EntityKey}': Mapping exists for '{map.TARGET_ATTRIBUTE_KEY}' " +
+                        $"but this column is NOT defined in SchemaRules. Skipping this mapping to prevent DB crash.",
+                        SourceName);
+                    continue;
+                }
+
+                // 3. إذا وصلنا هنا، فالعمود موجود ونكمل العمل بأمان
 
                 bool masked = col != null &&
                               col.LICENSE_TIER != LicenseTier.Free &&
