@@ -149,7 +149,11 @@ namespace mbiXaddin.Infrastructure.Services
                 if (_db.TableExists(context.EntityKey))
                 {
                     _db.TruncateTable(context.EntityKey);
-                    _log.LogWarning($"'{context.EntityKey}' has no active sources. Truncated.", SourceName);
+                    _log.LogError(
+                        $"[CONFIG ERROR] Table '{context.EntityKey}' exists in Metadata but has ZERO active sources in 'DataSource' sheet. " +
+                        $"This table will appear EMPTY in Excel until a source is linked.",
+                        null,
+                        SourceName);
                 }
                 return results;
             }
@@ -222,7 +226,12 @@ namespace mbiXaddin.Infrastructure.Services
                         replaceState.Truncated = true;
                         _log.LogInfo($"Truncated '{context.EntityKey}' (ReplaceAll).", SourceName);
                     }
-
+                    // تحقق من صحة الرابط قبل البدء
+                    if (string.IsNullOrWhiteSpace(source.SOURCE_URI) || !source.SOURCE_URI.StartsWith("http"))
+                    {
+                        _log.LogError($"[CONFIG ERROR] Source '{source.SOURCE_KEY}' has an INVALID or EMPTY URL. Please check the 'SOURCE_URI' column in Google Sheets.", null, SourceName);
+                        return IngestionResult.Fail(source.SOURCE_KEY, context.EntityKey, "Invalid Source URL");
+                    }
                     // ── Step 1: Fetch ──
                     scope.Update("Sync", "Downloading...");
                     string rawTsv = await _http.DownloadStringAsync(
@@ -258,10 +267,20 @@ namespace mbiXaddin.Infrastructure.Services
 
                     if (mapped.Count == 0)
                     {
-                        _log.LogWarning($"All rows invalid for '{context.EntityKey}'.", SourceName);
+                        // ✅ تطوير جراحي: تشخيص سبب فشل كل الصفوف
+                        string mappingMode = mappings[0].SOURCE_TYPE.ToString();
+                        _log.LogError(
+                            $"[DATA INTEGRITY FAIL] Table '{context.EntityKey}': Processed {parsed.Rows.Count} raw rows from source '{source.SOURCE_KEY}', but ZERO rows were valid. " +
+                            $"Potential Causes: " +
+                            $"1) Mapping Profile '{source.PROFILE_KEY}' uses {mappingMode} which might be misaligned with the Sheet structure. " +
+                            $"2) Mandatory columns (IS_MANDATORY) might be empty in all rows. " +
+                            $"3) Data type mismatch (e.g. text in a decimal column). " +
+                            $"Check the first 50 warnings above for specific row errors.",
+                            null,
+                            SourceName);
+
                         return IngestionResult.Ok(source.SOURCE_KEY, context.EntityKey, 0, skipped, sw.Elapsed);
                     }
-
                     // ── Step 6: Write to SQLite ──
                     scope.Update("Sync", $"Saving {mapped.Count} records...");
                     WriteToDatabase(context, mapped);
