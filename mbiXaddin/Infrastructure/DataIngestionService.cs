@@ -253,7 +253,7 @@ namespace mbiXaddin.Infrastructure.Services
                     // ── Step 5: Map rows ──
                     scope.Update("Sync", $"Mapping {parsed.Rows.Count} rows...");
                     var (mapped, skipped) = await Task.Run(() =>
-                        ExecuteMapping(parsed.Rows, plan, context.EntityKey)
+                        ExecuteMapping(parsed.Rows, plan, context.EntityKey, skipRows)
                     ).ConfigureAwait(false);
 
                     if (mapped.Count == 0)
@@ -343,10 +343,17 @@ namespace mbiXaddin.Infrastructure.Services
                     DataTypeName = col?.DATA_TYPE.ToString() ?? string.Empty
                 };
 
+
                 if (action.SourceIndex < 0 && map.SOURCE_TYPE == MapSourceType.Header)
-                    _log.LogWarning(
-                        $"Header '{map.SOURCE_EXPRESSION}' not found for '{map.FullKey}' (Mode={map.MATCH_MODE}).",
+                {
+                    string availableHeaders = string.Join(", ", headers.Select(h => $"'{h}'"));
+                    _log.LogError(
+                        $"[MAPPING ERROR] Table '{context.EntityKey}': Target '{map.TARGET_ATTRIBUTE_KEY}' " +
+                        $"expects header '{map.SOURCE_EXPRESSION}' (Mode={map.MATCH_MODE}) but it was NOT FOUND in the Data Sheet. " +
+                        $"Found columns: [{availableHeaders}]. Check for typos in Google Sheets!", 
+                        null,
                         SourceName);
+                }
 
                 plan.Add(action);
             }
@@ -361,12 +368,18 @@ namespace mbiXaddin.Infrastructure.Services
         private (List<Dictionary<string, object>> rows, int skipped) ExecuteMapping(
             List<string[]> rows,
             List<MappingAction> plan,
-            string entityKey)
+            string entityKey,
+            int skipRows)
         {
             var results = new List<Dictionary<string, object>>(rows.Count);
             int skipped = 0;
             int errCount = 0;
             var errBuf = new StringBuilder();
+
+
+            // حساب رقم أول سطر بيانات في شيت جوجل:
+            // +1 للهيدر، +1 لأن العداد يبدأ من 1 وليس 0
+            int currentLine = skipRows + 2;
 
             foreach (var cells in rows)
             {
@@ -374,19 +387,24 @@ namespace mbiXaddin.Infrastructure.Services
                 if (IsEmptyRow(cells))
                 {
                     skipped++;
+                    currentLine++;
                     continue;
                 }
 
                 errBuf.Clear();
-                var row = MapRow(cells, plan, entityKey, errBuf, ref errCount);
+                var row = MapRow(cells, plan, entityKey, errBuf, ref errCount, currentLine);
 
-                if (row == null) { skipped++; continue; }
+                if (row == null)
+                {   skipped++;
+                    currentLine++;
+                    continue;
+                }
                 results.Add(row);
+                currentLine++;
             }
 
             if (skipped > 0)
                 _log.LogInfo($"'{entityKey}': {results.Count} mapped | {skipped} skipped.", SourceName);
-
             return (results, skipped);
         }
 
@@ -422,7 +440,8 @@ namespace mbiXaddin.Infrastructure.Services
             List<MappingAction> plan,
             string entityKey,
             StringBuilder errBuf,
-            ref int errCount)
+            ref int errCount,
+            int lineNum)
         {
             var row = new Dictionary<string, object>(plan.Count, StringComparer.OrdinalIgnoreCase);
 
@@ -453,7 +472,7 @@ namespace mbiXaddin.Infrastructure.Services
                         case "Fail":
                             if (action.IsCritical)
                             {
-                                LogError(errBuf, colKey, "NULL_CRITICAL", entityKey, ref errCount);
+                                LogError(errBuf, colKey, "NULL_CRITICAL", entityKey, ref errCount, lineNum);
                                 return null;
                             }
                             break;
@@ -474,7 +493,7 @@ namespace mbiXaddin.Infrastructure.Services
                         {
                             case "UseDefault": value = cfg.DefaultValue; break;
                             case "Fail":
-                                LogError(errBuf, colKey, "TRANSFORM_FAIL", entityKey, ref errCount);
+                                LogError(errBuf, colKey, "TRANSFORM_FAIL", entityKey, ref errCount, lineNum);
                                 return null;
                         }
                     }
@@ -489,7 +508,7 @@ namespace mbiXaddin.Infrastructure.Services
                 // ── Critical null check ──
                 if (value == null && action.IsCritical)
                 {
-                    LogError(errBuf, colKey, "NULL_CRITICAL_FINAL", entityKey, ref errCount);
+                    LogError(errBuf, colKey, "NULL_CRITICAL_FINAL", entityKey, ref errCount, lineNum);
                     return null;
                 }
 
@@ -586,8 +605,10 @@ namespace mbiXaddin.Infrastructure.Services
                     // Table doesn't exist — create it
                     string setupSql = _sql.BuildFullSetupScript(context);
                     if (!string.IsNullOrWhiteSpace(setupSql))
+                    {
                         _db.ExecuteNonQuery(setupSql);
-
+                        _log.LogInfo($"[NEW TABLE] Created physical schema for '{context.EntityKey}' with {context.PersistedColumns.Count()} columns.", SourceName);
+                    }
                     // Save schema hash for future comparison
                     _db.SetSyncState(new SyncStateRecord
                     {
@@ -597,6 +618,7 @@ namespace mbiXaddin.Infrastructure.Services
                         SyncStatus = "SCHEMA_CREATED",
                         SyncedAt = DateTime.UtcNow
                     });
+
                     return;
                 }
 
@@ -605,11 +627,11 @@ namespace mbiXaddin.Infrastructure.Services
                 string storedHash = storedState?.SchemaHash;
 
                 if (storedHash == currentHash) return; // No drift
-
-                _log.LogInfo(
-                    $"Schema drift in '{context.EntityKey}'. " +
-                    $"Stored=[{storedHash?.Substring(0, Math.Min(8, storedHash?.Length ?? 0))}...] " +
-                    $"Current=[{currentHash.Substring(0, 8)}...]. Rebuilding.",
+                int colCount = context.PersistedColumns.Count();
+                _log.LogWarning(
+                    $"[SCHEMA DRIFT] Table '{context.EntityKey}' structure changed! " +
+                    $"OldHash=[{storedHash?.Substring(0, 8) ?? "NULL"}] -> NewHash=[{currentHash.Substring(0, 8)}]. " +
+                    $"Rebuilding SQLite table with {colCount} columns to maintain data integrity.",
                     SourceName);
 
                 // DROP + recreate
@@ -833,13 +855,13 @@ namespace mbiXaddin.Infrastructure.Services
         // ERROR THROTTLING
         // ============================================================
 
-        private void LogError(StringBuilder errBuf, string colKey, string reason, string entityKey, ref int errCount)
+        private void LogError(StringBuilder errBuf, string colKey, string reason, string entityKey, ref int errCount ,int lineNum)
         {
             errBuf.Append(colKey).Append(':').Append(reason).Append(';');
             errCount++;
 
             if (errCount <= MaxErrorLogs)
-                _log.LogWarning($"Row dropped [{entityKey}]: {errBuf}", SourceName);
+                _log.LogWarning($"Row {lineNum} dropped [{entityKey}]: {errBuf}", SourceName);
             else if (errCount == MaxErrorLogs + 1)
                 _log.LogWarning($"[{entityKey}] Error logging suppressed after {MaxErrorLogs} entries.", SourceName);
         }
