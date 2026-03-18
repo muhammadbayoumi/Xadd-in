@@ -2,53 +2,73 @@
  * FILE: ValidationOrchestrator.cs
  * NAMESPACE: mbiXaddin.Core.Validation
  * --------------------------------------------------------------------------------------------------------
- * نقطة الدخول الموحدة لكل عمليات التحقق في المنظومة.
+ * Central entry point for all validation operations in the system.
  *
- * يحتوي على:
- *   1. ValidationOrchestrator  → المُنسِّق الرئيسي (DI Singleton)
- *   2. ValidationReportLogger  → يُرسل نتائج ValidationReport للـ LoggerService
- *   3. BatchValidationSummary  → ملخص التحقق من مجموعة كيانات
+ * CONTAINS:
+ *   1. ValidationOrchestrator  — main coordinator (DI Singleton)
+ *   2. ValidationReportLogger  — sends ValidationReport results to LoggerService
+ *   3. EntityBatchSummary      — summary for batch entity validation
  *
- * API المُتاح:
- *   ValidateEntity<T>(entity)                 → كيان واحد يُطبِّق IValidatableEntity
- *   ValidateBatch<T>(entities)                → مجموعة كيانات من نفس النوع
- *   ValidateRawRow(entityKey, row, schema)    → صف بيانات خام من TSV/Excel
+ * PUBLIC API:
+ *   ValidateEntity<T>(entity)                       — single entity implementing IValidatableEntity
+ *   ValidateBatch<T>(entities)                      — collection of entities of the same type
+ *   ValidateRawRow(entityKey, row, schema, rowIdx)  — raw TSV/Excel row before DB insert
+ *   ValidateContext(context)                        — TableMetadataContext completeness check
  *
- * يعتمد على:
- *   ValidationResult  (struct)  — من Validation.cs
- *   ValidationReport  (class)   — من Validation.cs
- *   ValidationContext (class)   — من Validation.cs
- *   IValidatableEntity          — من Validation.cs (Validate() بدون parameters)
- *   ColumnDataType              — من SchemaRuleEntity.cs
- *   SystemConstants.ErrorCodes  — من SystemConstants.cs
+ * LOG FORMAT:
+ *   ━━ BEGIN / END markers    → INFO  — operation boundaries (always visible)
+ *   ✓ field ........ value   → TRACE — field accepted (DEBUG build only)
+ *   ✗ field ........ value   → WARN/ERROR — field rejected with full reason + action taken
+ *   Top failing fields        → WARN  — batch summary to pinpoint systemic data entry mistakes
+ *
+ * DEPENDS ON:
+ *   ValidationResult  (struct)    — Validation.cs
+ *   ValidationReport  (class)     — Validation.cs
+ *   ValidationContext (class)     — Validation.cs
+ *   IValidatableEntity            — Validation.cs
+ *   SmartConverter                — Core.Utils  (replaces raw TryParse — handles Arabic numerals,
+ *                                                European separators, multi-format dates)
+ *   SystemConstants.ErrorCodes    — SystemConstants.cs
+ *
+ * WHY SmartConverter INSTEAD OF raw TryParse?
+ *   decimal.TryParse(InvariantCulture) rejects: Arabic ١٢٣٤, European 1.234,56, ﷼ 1,200
+ *   SmartConverter.ToDecimal() handles ALL of the above consistently.
+ *   Using the SAME converter here as DataIngestionService guarantees validation and
+ *   ingestion always agree — a value that passes validation will never fail ingestion.
  * ======================================================================================================== */
 
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using System.Text;
 using mbiXaddin.Core.Constants;
 using mbiXaddin.Core.Entities;
 using mbiXaddin.Core.Models;
+using mbiXaddin.Core.Utils;              // SmartConverter — replaces all raw TryParse calls
 using mbiXaddin.Infrastructure.Logging;
+// System.Globalization removed — SmartConverter handles all culture-aware parsing internally
 
 namespace mbiXaddin.Core.Validation
 {
     // ============================================================
-    // ORCHESTRATOR
+    // SECTION 1: ORCHESTRATOR
     // ============================================================
 
     /// <summary>
-    /// نقطة الدخول الموحدة لكل عمليات التحقق.
-    /// يُسجَّل كـ Singleton في AddinServices عبر RegisterByConvention.
+    /// Central entry point for all validation operations.
+    /// Registered as a Singleton in AddinServices via RegisterByConvention.
     /// </summary>
     public class ValidationOrchestrator
     {
         private readonly ILoggerService _logger;
         private readonly ValidationReportLogger _reportLogger;
 
-        private const string Source = "ValidationOrchestrator";
+        // Short source tag used in every log line — matches the preview format agreed with the team.
+        private const string Source = "Validator";
+
+        // Fixed dot-padding width for field name columns in log lines.
+        // Example: "UNIT_PRICE ........." — makes log files scannable at a glance.
+        private const int FieldWidth = 22;
 
         public ValidationOrchestrator(ILoggerService logger)
         {
@@ -57,102 +77,199 @@ namespace mbiXaddin.Core.Validation
         }
 
         // ============================================================
-        // SECTION 1: Entity Validator
+        // SECTION 2: ValidateEntity
         // ============================================================
 
         /// <summary>
-        /// يتحقق من كيان واحد يُطبِّق IValidatableEntity.Validate().
-        /// يُعيد ValidationReport يحتوي على كل النتائج.
+        /// Validates a single entity that implements IValidatableEntity.Validate().
+        /// Logs a clear BEGIN/END block so every operation is traceable in the log file.
+        /// Each validation problem is logged immediately — the user sees it in real time
+        /// without waiting for the full batch to finish.
         /// </summary>
         public ValidationReport ValidateEntity<T>(
             T entity,
             ValidationContext context = null) where T : IValidatableEntity
         {
+            // ── NULL guard ────────────────────────────────────────────────────
             if (entity == null)
             {
+                _logger.LogWarning(
+                    "━━ BEGIN ValidateEntity ▸ received NULL entity — aborting immediately.",
+                    Source);
+
                 var nullReport = new ValidationReport("NULL_ENTITY");
                 nullReport.Add(ValidationResult.Critical(
                     "entity",
-                    "Entity instance is null.",
+                    "[ERR_NULL] Entity instance is null. " +
+                    "Caller passed a null reference — check the calling code.",
                     SystemConstants.ErrorCodes.NullOrEmpty));
+                nullReport.Complete();
                 return nullReport;
             }
 
+            // ── Setup ─────────────────────────────────────────────────────────
             string entityKey = ExtractEntityKey(entity);
-            var report = new ValidationReport(entityKey);
+            string entityType = entity.GetType().Name;
             context = context ?? ValidationContext.Default;
 
-            _logger.LogDebug(
-                string.Format("[{0}] Validating '{1}'", Source, entityKey),
+            var report = new ValidationReport(entityKey);
+
+            _logger.LogInfo(
+                string.Format("━━ BEGIN ValidateEntity ▸ {0} ▸ key='{1}'",
+                    entityType, entityKey),
                 Source);
 
-            // تشغيل Validate() الخاصة بالكيان (IValidatableEntity.Validate())
+            // ── Run entity's own Validate() ───────────────────────────────────
             foreach (var result in entity.Validate())
             {
                 report.Add(result);
 
-                // وقف مبكر إذا طُلب ذلك
+                // Log each problem immediately in real time
+                if (!result.IsValid)
+                    _reportLogger.LogSingleResult(entityKey, result);
+
                 if (context.StopOnCritical &&
                     result.Severity == ValidationSeverity.Critical)
+                {
+                    _logger.LogCritical(
+                        string.Format(
+                            "  ✗ CRITICAL field '{0}' in '{1}' — " +
+                            "stopping validation early per StopOnCritical policy.",
+                            result.FieldName, entityKey),
+                        ex: null,
+                        source: Source);
                     break;
+                }
             }
 
-            _reportLogger.Log(report);
+            // ── END marker ────────────────────────────────────────────────────
+            report.Complete();
+
+            string verdict = report.HasCritical
+                ? "CRITICAL — BLOCKED"
+                : !report.IsValid
+                    ? "FAILED"
+                    : report.WarningCount > 0
+                        ? "PASSED WITH WARNINGS"
+                        : "PASSED";
+
+            _logger.LogInfo(
+                string.Format(
+                    "━━ END   ValidateEntity ▸ {0} ▸ {1} — Errors={2} Warnings={3} — {4}ms",
+                    entityKey, verdict,
+                    report.ErrorCount, report.WarningCount,
+                    report.Duration.HasValue
+                        ? ((long)report.Duration.Value.TotalMilliseconds).ToString()
+                        : "?"),
+                Source);
+
+            // Final verdict lines (ERROR/CRITICAL level) via report logger.
+            // skipDetails=true because each field was already logged above in real time.
+            _reportLogger.Log(report, skipDetails: true);
             return report;
         }
 
         // ============================================================
-        // SECTION 2: Batch Validator
+        // SECTION 3: ValidateBatch
         // ============================================================
 
         /// <summary>
-        /// يتحقق من مجموعة كيانات من نفس النوع.
-        /// يُعيد EntityBatchSummary يحتوي على كل التقارير.
+        /// Validates a collection of entities of the same type.
+        /// Produces a per-entity BEGIN/END log block and a batch summary with
+        /// top failing fields — so the user can pinpoint systemic data entry mistakes fast.
         /// </summary>
         public EntityBatchSummary ValidateBatch<T>(
             IEnumerable<T> entities,
             ValidationContext context = null) where T : IValidatableEntity
         {
             var list = entities?.ToList() ?? new List<T>();
-            var summary = new EntityBatchSummary(typeof(T).Name);
+            string tName = typeof(T).Name;
+            var summary = new EntityBatchSummary(tName);
 
+            // ── Empty guard ───────────────────────────────────────────────────
             if (list.Count == 0)
             {
                 _logger.LogWarning(
-                    string.Format("[{0}] ValidateBatch called with empty collection of {1}.",
-                        Source, typeof(T).Name),
+                    string.Format(
+                        "━━ BatchValidate ▸ {0} — called with empty collection. Nothing to validate.",
+                        tName),
                     Source);
                 return summary;
             }
 
+            // ── BEGIN ─────────────────────────────────────────────────────────
             _logger.LogInfo(
-                string.Format("[{0}] Starting batch validation: {1} × {2}",
-                    Source, list.Count, typeof(T).Name),
+                string.Format(
+                    "━━ BEGIN BatchValidate ▸ {0} ▸ total rows: {1}",
+                    tName, list.Count),
                 Source);
 
             context = context ?? ValidationContext.Default;
 
             foreach (var entity in list)
-            {
-                var report = ValidateEntity(entity, context);
-                summary.Add(report);
-            }
+                summary.Add(ValidateEntity(entity, context));
+
+            // ── END + summary ─────────────────────────────────────────────────
+            int totalWarnings = summary.Reports.Sum(r => r.WarningCount);
 
             _logger.LogInfo(
-                string.Format("[{0}] Batch done — Passed={1} | Failed={2} | Critical={3}",
-                    Source, summary.Passed, summary.Failed, summary.Critical),
+                string.Format(
+                    "━━ END   BatchValidate ▸ {0} ▸ " +
+                    "Passed={1}  Failed={2}  Critical={3}  Warnings={4}",
+                    tName, summary.Passed, summary.Failed,
+                    summary.Critical, totalWarnings),
                 Source);
+
+            // Top failing fields — helps the user find systemic data entry mistakes fast
+            var failingFields = summary.FailedReports
+                .SelectMany(r => r.GetErrors().Select(e => e.FieldName))
+                .Where(f => !string.IsNullOrEmpty(f))
+                .GroupBy(f => f, StringComparer.OrdinalIgnoreCase)
+                .OrderByDescending(g => g.Count())
+                .Take(5)
+                .ToList();
+
+            if (failingFields.Any())
+            {
+                string topFields = string.Join(", ",
+                    failingFields.Select(g =>
+                        string.Format("'{0}' ×{1}", g.Key, g.Count())));
+
+                _logger.LogWarning(
+                    string.Format("  Top failing fields: {0}", topFields),
+                    Source);
+
+                // First 10 failed entity keys — user knows exactly which rows to fix
+                var failedKeys = summary.FailedReports
+                    .Select(r => r.OperationName)
+                    .Take(10)
+                    .ToList();
+
+                _logger.LogWarning(
+                    string.Format("  Failed rows: {0}{1}",
+                        string.Join(", ", failedKeys),
+                        summary.Failed > 10
+                            ? string.Format(" ... and {0} more", summary.Failed - 10)
+                            : string.Empty),
+                    Source);
+            }
 
             return summary;
         }
 
         // ============================================================
-        // SECTION 3: Raw Row Validator  (TSV / Excel rows)
+        // SECTION 4: ValidateRawRow
         // ============================================================
 
         /// <summary>
-        /// يتحقق من صف بيانات خام (Dictionary string → string) قبل إدخاله للقاعدة.
-        /// يستخدم SchemaRuleEntity لتحديد القواعد (mandatory, data type).
+        /// Validates a raw data row (Dictionary string→string) before it is written to SQLite.
+        ///
+        /// Logs a ✓ or ✗ line for EVERY column so the user can see exactly:
+        ///   — which values were accepted and what SmartConverter parsed them to
+        ///   — which values were rejected, why, and what will happen to the row
+        ///
+        /// This is the most detailed log in the system because human data entry errors
+        /// in the five main tables are the hardest bugs to detect after the fact.
         /// </summary>
         public ValidationReport ValidateRawRow(
             string entityKey,
@@ -170,164 +287,499 @@ namespace mbiXaddin.Core.Validation
             var report = new ValidationReport(opName);
             var columns = schema.ToList();
 
+            _logger.LogInfo(
+                string.Format(
+                    "━━ BEGIN ValidateRawRow ▸ {0}  (columns to check: {1})",
+                    opName, columns.Count),
+                Source);
+
             foreach (var col in columns)
             {
+                string fieldLabel = PadField(col.ATTRIBUTE_KEY);
                 string value;
                 row.TryGetValue(col.ATTRIBUTE_KEY, out value);
+                bool hasValue = !string.IsNullOrWhiteSpace(value);
 
-                // IS_MANDATORY
-                if (col.IS_MANDATORY && string.IsNullOrWhiteSpace(value))
+                // ── Case 1: mandatory field is empty → row REJECTED ───────────
+                if (col.IS_MANDATORY && !hasValue)
                 {
-                    report.Add(ValidationResult.Fail(
-                        col.ATTRIBUTE_KEY,
-                        string.Format("Required field '{0}' is missing or empty.", col.ATTRIBUTE_KEY),
+                    string msg = string.Format(
+                        "[{0}] Column '{1}' is IS_MANDATORY=true but value is empty. " +
+                        "Row will be REJECTED and not inserted into the database. " +
+                        "Fix this cell in the Google Sheet and re-sync.",
+                        SystemConstants.ErrorCodes.NullOrEmpty, col.ATTRIBUTE_KEY);
+
+                    _logger.LogTrace(
+                        string.Format(
+                            "  ✗ {0} (empty)  [{1}, IS_MANDATORY=true — ERR_NULL] " +
+                            "Required field missing — row REJECTED.",
+                            fieldLabel, col.DATA_TYPE),
+                        Source);
+
+                    report.Add(ValidationResult.Fail(col.ATTRIBUTE_KEY, msg,
                         SystemConstants.ErrorCodes.NullOrEmpty));
                     continue;
                 }
 
-                // القيمة فارغة وغير إلزامية → لا فحص إضافي
-                if (string.IsNullOrWhiteSpace(value)) continue;
+                // ── Case 2: optional field is empty → stored as NULL ──────────
+                if (!hasValue)
+                {
+                    _logger.LogTrace(
+                        string.Format(
+                            "  ✓ {0} (empty)  [{1}, optional — stored as NULL]",
+                            fieldLabel, col.DATA_TYPE),
+                        Source);
+                    continue;
+                }
 
-                // DATA_TYPE
-                ValidationResult? typeResult = ValidateDataType(col, value);
+                // ── Case 3: value present → validate via SmartConverter ────────
+                string parsedDisplay;
+                ValidationResult? typeResult =
+                    ValidateDataTypeWithDetail(col, value, out parsedDisplay);
+
                 if (typeResult.HasValue)
+                {
+                    // Rejected — log the problem with full context
+                    _logger.LogTrace(
+                        string.Format(
+                            "  ✗ {0} '{1}'  [{2} — {3}] {4}",
+                            fieldLabel,
+                            Truncate(value, 40),
+                            col.DATA_TYPE,
+                            typeResult.Value.ErrorCode,
+                            typeResult.Value.Message),
+                        Source);
+
                     report.Add(typeResult.Value);
+                }
+                else
+                {
+                    // Accepted — log what SmartConverter actually parsed
+                    // so the user can verify the normalization was correct
+                    _logger.LogTrace(
+                        string.Format(
+                            "  ✓ {0} '{1}'  [{2}]",
+                            fieldLabel,
+                            Truncate(value, 40),
+                            parsedDisplay),
+                        Source);
+                }
             }
 
-            _reportLogger.Log(report);
+            // ── END marker ────────────────────────────────────────────────────
+            report.Complete();
+
+            string rowVerdict = report.HasCritical
+                ? "CRITICAL — ROW BLOCKED"
+                : !report.IsValid
+                    ? "FAILED — ROW REJECTED"
+                    : report.WarningCount > 0
+                        ? "PASSED WITH WARNINGS"
+                        : "PASSED";
+
+            _logger.LogInfo(
+                string.Format(
+                    "━━ END   ValidateRawRow ▸ {0} ▸ {1} — Errors={2} Warnings={3} — {4}ms",
+                    opName, rowVerdict,
+                    report.ErrorCount, report.WarningCount,
+                    report.Duration.HasValue
+                        ? ((long)report.Duration.Value.TotalMilliseconds).ToString()
+                        : "?"),
+                Source);
+
+            // skipDetails=true — every field was already logged line-by-line above
+            _reportLogger.Log(report, skipDetails: true);
             return report;
         }
 
         // ============================================================
-        // SECTION 4: Context Validator  (TableMetadataContext)
+        // SECTION 5: ValidateContext
         // ============================================================
 
         /// <summary>
-        /// يتحقق من اكتمال TableMetadataContext قبل أي sync أو query.
-        /// يستدعي context.ValidateCompleteness() ويُسجِّل النتيجة.
+        /// Validates TableMetadataContext completeness before any sync or query.
+        ///
+        /// Logs a detailed breakdown of everything the system read from the Google Sheet:
+        ///   — entity definition (type, license tier, storage strategy)
+        ///   — column inventory (visible, hidden, mandatory, derived, PK)
+        ///   — active sources and their regions / license requirements
+        ///   — profile→mapping counts
+        ///   — semantic roles found (tells the user which column CostEngine will use)
+        ///
+        /// This lets the user confirm the system read the sheet correctly BEFORE sync starts.
         /// </summary>
         public ValidationReport ValidateContext(TableMetadataContext context)
         {
+            // ── NULL guard ────────────────────────────────────────────────────
             if (context == null)
             {
+                _logger.LogWarning(
+                    "━━ BEGIN ValidateContext ▸ received NULL context — aborting.",
+                    Source);
+
                 var nullReport = new ValidationReport("NULL_CONTEXT");
                 nullReport.Add(ValidationResult.Critical(
                     "context",
-                    "TableMetadataContext is null.",
+                    "[ERR_NULL] TableMetadataContext is null. " +
+                    "MetadataRegistry may not have been initialized yet. " +
+                    "Ensure SyncMetadataAsync() completed successfully before calling ValidateContext().",
                     SystemConstants.ErrorCodes.NullOrEmpty));
+                nullReport.Complete();
                 return nullReport;
             }
 
+            // ── BEGIN ─────────────────────────────────────────────────────────
+            _logger.LogInfo(
+                string.Format(
+                    "━━ BEGIN ValidateContext ▸ {0}  " +
+                    "[Cols={1}  Sources={2}  Profiles={3}]",
+                    context.EntityKey,
+                    context.Columns.Count,
+                    context.Sources.Count,
+                    context.Maps.Count),
+                Source);
+
+            // ── Definition summary ────────────────────────────────────────────
+            _logger.LogTrace(
+                string.Format(
+                    "  ✓ Definition ....... " +
+                    "ENTITY_KEY={0}  ENTITY_TYPE={1}  " +
+                    "LICENSE_TIER={2}  IS_ACTIVE={3}  STORAGE_STRATEGY={4}",
+                    context.EntityKey,
+                    context.Definition.ENTITY_TYPE?.ToString()
+                        ?? "(none — engine may skip this table)",
+                    context.Definition.LICENSE_TIER,
+                    context.IsActive,
+                    context.Definition.STORAGE_STRATEGY),
+                Source);
+
+            // ── Columns summary ───────────────────────────────────────────────
+            var pkCol = context.PrimaryKeyColumn;
+            int visible = context.VisibleColumns.Count();
+            int hidden = context.Columns.Count - visible;
+            int mandatory = context.Columns.Count(c => c.IS_MANDATORY);
+            int derived = context.Columns.Count(c => c.IS_DERIVED);
+
+            string pkNote = pkCol != null
+                ? string.Format("'{0}' [{1}]", pkCol.ATTRIBUTE_KEY, pkCol.DATA_TYPE)
+                : "⚠ NONE — MergeUpsert will not work correctly";
+
+            _logger.LogTrace(
+                string.Format(
+                    "  ✓ Columns .......... {0} total — " +
+                    "{1} visible, {2} hidden, {3} mandatory, {4} derived  |  PK: {5}",
+                    context.Columns.Count,
+                    visible, hidden, mandatory, derived, pkNote),
+                Source);
+
+            // ── Sources summary ───────────────────────────────────────────────
+            if (context.Sources.Any())
+            {
+                string srcList = string.Join(", ",
+                    context.Sources.Select(s => string.Format(
+                        "'{0}' [region={1} license={2}]",
+                        s.PROFILE_KEY,
+                        string.IsNullOrWhiteSpace(s.SOURCE_REGION)
+                            ? "GLOBAL"
+                            : s.SOURCE_REGION,
+                        s.MIN_LICENSE_REQ)));
+
+                _logger.LogTrace(
+                    string.Format("  ✓ Sources .......... {0} active: {1}",
+                        context.Sources.Count, srcList),
+                    Source);
+            }
+            else
+            {
+                _logger.LogTrace(
+                    string.Format(
+                        "  ✓ Sources .......... 0 active — " +
+                        "table '{0}' will appear EMPTY after sync.",
+                        context.EntityKey),
+                    Source);
+            }
+
+            // ── Profile → mapping breakdown ───────────────────────────────────
+            foreach (var kv in context.Maps)
+            {
+                _logger.LogTrace(
+                    string.Format(
+                        "  ✓ Profile mapping .. '{0}' → {1} column mapping(s)",
+                        kv.Key, kv.Value.Count),
+                    Source);
+            }
+
+            // ── Semantic roles (engine columns) ───────────────────────────────
+            var rolesFound = new List<string>();
+            foreach (SemanticRole role in Enum.GetValues(typeof(SemanticRole)))
+            {
+                if (role == SemanticRole.NONE) continue;
+                var col = context.GetColumnByRole(role);
+                if (col != null)
+                    rolesFound.Add(string.Format(
+                        "{0}='{1}'", role, col.ATTRIBUTE_KEY));
+            }
+
+            _logger.LogTrace(
+                rolesFound.Any()
+                    ? string.Format(
+                        "  ✓ SemanticRoles .... {0}",
+                        string.Join("  ", rolesFound))
+                    : "  ✓ SemanticRoles .... none — table is reference-only (ENTITY_TYPE=REF)",
+                Source);
+
+            // ── Run completeness check (cross-entity FK checks live here) ─────
             var report = context.ValidateCompleteness();
-            _reportLogger.Log(report);
+            report.Complete();
+
+            // ── END marker ────────────────────────────────────────────────────
+            string verdict = report.HasCritical
+                ? "BLOCKED — DO NOT SYNC"
+                : !report.IsValid
+                    ? "FAILED — CHECK ERRORS"
+                    : report.WarningCount > 0
+                        ? "READY FOR SYNC (with warnings)"
+                        : "READY FOR SYNC";
+
+            _logger.LogInfo(
+                string.Format(
+                    "━━ END   ValidateContext ▸ {0} ▸ {1} — Errors={2} Warnings={3} — {4}ms",
+                    context.EntityKey, verdict,
+                    report.ErrorCount, report.WarningCount,
+                    report.Duration.HasValue
+                        ? ((long)report.Duration.Value.TotalMilliseconds).ToString()
+                        : "?"),
+                Source);
+
+            // skipDetails=false — ValidateCompleteness() results not yet logged
+            _reportLogger.Log(report, skipDetails: false);
             return report;
         }
 
         // ============================================================
-        // PRIVATE HELPERS
+        // SECTION 6: PRIVATE — Type validation with SmartConverter
         // ============================================================
 
         /// <summary>
-        /// فحص DATA_TYPE — يُعيد null إذا كانت القيمة صحيحة.
-        /// يستخدم ColumnDataType المُعرَّف في SchemaRuleEntity.
+        /// Validates a single cell value against the column's declared DATA_TYPE.
+        ///
+        /// Returns:
+        ///   null              → value is valid — parsedDisplay describes what was parsed
+        ///   ValidationResult  → value is invalid — parsedDisplay is null
+        ///
+        /// Uses SmartConverter throughout for consistency with DataIngestionService.
+        /// If a value passes this check it will ALWAYS pass ingestion — no surprises.
         /// </summary>
-        private static ValidationResult? ValidateDataType(SchemaRuleEntity col, string value)
+        private static ValidationResult? ValidateDataTypeWithDetail(
+            SchemaRuleEntity col,
+            string value,
+            out string parsedDisplay)
         {
+            parsedDisplay = string.Format("{0} — accepted as-is", col.DATA_TYPE);
+
             switch (col.DATA_TYPE)
             {
+                // ── DECIMAL / PERCENTAGE ──────────────────────────────────────
+                // SmartConverter handles: 1234.56 / 1,234.56 / 1.234,56 / ١٢٣٤ / ﷼1,200
                 case ColumnDataType.DECIMAL:
                 case ColumnDataType.PERCENTAGE:
                     {
-                        decimal d;
-                        if (!decimal.TryParse(value,
-                                NumberStyles.Any,
-                                CultureInfo.InvariantCulture, out d))
+                        decimal? parsed = SmartConverter.ToDecimal(value);
+                        if (!parsed.HasValue)
+                        {
+                            parsedDisplay = null;
                             return ValidationResult.Fail(
                                 col.ATTRIBUTE_KEY,
                                 string.Format(
-                                    "'{0}' expects a decimal number. Got: '{1}'",
+                                    "[{0}] Column '{1}' expects a decimal number. Got: '{2}'. " +
+                                    "Check for non-numeric characters or unsupported format. " +
+                                    "Accepted examples: 1234.56 / 1,234.56 / 1.234,56 / ١٢٣٤ / ﷼1200. " +
+                                    "Cell will be stored as NULL.",
+                                    SystemConstants.ErrorCodes.InvalidFormat,
                                     col.ATTRIBUTE_KEY, value),
                                 SystemConstants.ErrorCodes.InvalidFormat);
-                        break;
+                        }
+
+                        // Tell the user whether normalization occurred (e.g. Arabic digits)
+                        string normalNote = string.Equals(
+                            value.Trim(),
+                            parsed.Value.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                            StringComparison.Ordinal)
+                            ? "parsed OK"
+                            : string.Format("SmartConverter normalized → {0}", parsed.Value);
+
+                        parsedDisplay = string.Format("DECIMAL — {0}", normalNote);
+                        return null;
                     }
 
+                // ── INT ───────────────────────────────────────────────────────
                 case ColumnDataType.INT:
                     {
-                        long l;
-                        if (!long.TryParse(value, out l))
+                        decimal? parsed = SmartConverter.ToDecimal(value);
+                        if (!parsed.HasValue || parsed.Value != Math.Floor(parsed.Value))
+                        {
+                            parsedDisplay = null;
                             return ValidationResult.Fail(
                                 col.ATTRIBUTE_KEY,
                                 string.Format(
-                                    "'{0}' expects an integer. Got: '{1}'",
+                                    "[{0}] Column '{1}' expects a whole integer. Got: '{2}'. " +
+                                    "Decimal values (e.g. 3.14) are not accepted for INT columns. " +
+                                    "Cell will be stored as NULL.",
+                                    SystemConstants.ErrorCodes.InvalidFormat,
                                     col.ATTRIBUTE_KEY, value),
                                 SystemConstants.ErrorCodes.InvalidFormat);
-                        break;
+                        }
+
+                        parsedDisplay = string.Format(
+                            "INT — parsed → {0}", (long)parsed.Value);
+                        return null;
                     }
 
+                // ── BOOL ──────────────────────────────────────────────────────
+                // Delegates to SmartConverter.IsTrue — same logic as DataIngestionService.ApplyToBool()
+                // Accepted: 1/0, true/false, yes/no, y/n, نعم/لا, on/off, صح/خطأ
                 case ColumnDataType.BOOL:
                     {
-                        var valid = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-                        { "true", "false", "1", "0", "yes", "no", "y", "n" };
-                        if (!valid.Contains(value.Trim()))
+                        bool? parsed = SmartConverter.IsTrue(value.Trim());
+                        if (!parsed.HasValue)
+                        {
+                            parsedDisplay = null;
                             return ValidationResult.Fail(
                                 col.ATTRIBUTE_KEY,
                                 string.Format(
-                                    "'{0}' expects boolean (true/false/1/0/yes/no). Got: '{1}'",
+                                    "[{0}] Column '{1}' expects a boolean. Got: '{2}'. " +
+                                    "Accepted values: true / false / 1 / 0 / yes / no / y / n / نعم / لا. " +
+                                    "Cell will be stored as NULL.",
+                                    SystemConstants.ErrorCodes.InvalidFormat,
                                     col.ATTRIBUTE_KEY, value),
                                 SystemConstants.ErrorCodes.InvalidFormat);
-                        break;
+                        }
+
+                        parsedDisplay = string.Format(
+                            "BOOL — parsed → {0} ({1})",
+                            parsed.Value ? 1 : 0,
+                            parsed.Value ? "true" : "false");
+                        return null;
                     }
 
+                // ── DATE / DATETIME ───────────────────────────────────────────
+                // SmartConverter.ToDateTime() tries 8 date formats automatically.
+                // Falls back to DateTime.TryParse for any format not in the list.
                 case ColumnDataType.DATE:
                 case ColumnDataType.DATETIME:
                     {
-                        DateTime dt;
-                        if (!DateTime.TryParse(value, out dt))
+                        DateTime? dtParsed = SmartConverter.ToDateTime(value);
+                        if (!dtParsed.HasValue)
+                        {
+                            parsedDisplay = null;
                             return ValidationResult.Fail(
                                 col.ATTRIBUTE_KEY,
                                 string.Format(
-                                    "'{0}' expects a valid date. Got: '{1}'",
+                                    "[{0}] Column '{1}' expects a valid date. Got: '{2}'. " +
+                                    "Accepted formats: yyyy-MM-dd / dd/MM/yyyy / dd-MM-yyyy / " +
+                                    "MM/dd/yyyy / dd MMM yyyy. " +
+                                    "Arabic digit dates (٢٠٢٥-٠١-١٥) are also accepted. " +
+                                    "Cell will be stored as NULL.",
+                                    SystemConstants.ErrorCodes.InvalidFormat,
                                     col.ATTRIBUTE_KEY, value),
                                 SystemConstants.ErrorCodes.InvalidFormat);
+                        }
 
-                        // تحذير إذا كان التاريخ قبل 1900
+                        DateTime dt = dtParsed.Value;
+
+                        // A date before 1900 almost always means a data entry typo
+                        // (e.g. year typed as "0024" instead of "2024")
                         if (dt.Year < 1900)
+                        {
+                            parsedDisplay = string.Format(
+                                "{0} — parsed → {1:yyyy-MM-dd}  ⚠ before 1900",
+                                col.DATA_TYPE, dt);
+
                             return ValidationResult.Warn(
                                 col.ATTRIBUTE_KEY,
                                 string.Format(
-                                    "'{0}' date '{1:yyyy-MM-dd}' is before 1900-01-01.",
-                                    col.ATTRIBUTE_KEY, dt));
-                        break;
+                                    "[{0}] Column '{1}': date '{2:yyyy-MM-dd}' is before 1900-01-01. " +
+                                    "Likely a data entry error (e.g. year typed as '{3}' instead of '{4}'). " +
+                                    "Value will be stored but may cause calculation errors.",
+                                    SystemConstants.ErrorCodes.InvalidFormat,
+                                    col.ATTRIBUTE_KEY, dt,
+                                    dt.Year, dt.Year + 2000),
+                                SystemConstants.ErrorCodes.InvalidFormat);
+                        }
+
+                        parsedDisplay = string.Format(
+                            "{0} — parsed → {1:yyyy-MM-dd}", col.DATA_TYPE, dt);
+                        return null;
                     }
 
+                // ── GUID ──────────────────────────────────────────────────────
+                // Warning only (not error) — value is stored as TEXT;
+                // wrong format breaks FK lookups but does not corrupt other data.
                 case ColumnDataType.GUID:
                     {
                         Guid g;
                         if (!Guid.TryParse(value, out g))
+                        {
+                            parsedDisplay = null;
                             return ValidationResult.Warn(
                                 col.ATTRIBUTE_KEY,
                                 string.Format(
-                                    "'{0}' expects a GUID format. Got: '{1}'",
-                                    col.ATTRIBUTE_KEY, value));
-                        break;
+                                    "[{0}] Column '{1}' expects a GUID. Got: '{2}'. " +
+                                    "Expected format: xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx. " +
+                                    "Value will be stored as TEXT but FK lookups may fail.",
+                                    SystemConstants.ErrorCodes.InvalidFormat,
+                                    col.ATTRIBUTE_KEY, value),
+                                SystemConstants.ErrorCodes.InvalidFormat);
+                        }
+
+                        parsedDisplay = string.Format("GUID — parsed OK → {0}", g);
+                        return null;
                     }
 
-                // TEXT, JSON, BLOB → no type validation needed
+                // ── TEXT / JSON / BLOB — no type constraint ────────────────────
                 default:
-                    break;
+                    parsedDisplay = string.Format("{0} — accepted as-is", col.DATA_TYPE);
+                    return null;
             }
+        }
 
-            return null;
+        // ============================================================
+        // SECTION 7: PRIVATE — Utility helpers
+        // ============================================================
+
+        /// <summary>
+        /// Pads a field name with dots to FieldWidth characters for aligned log output.
+        /// Example: PadField("UNIT_PRICE") → "UNIT_PRICE ........."
+        /// Makes log files scannable without a dedicated viewer.
+        /// </summary>
+        private static string PadField(string name)
+        {
+            string s = (name ?? "?") + " ";
+            return s.Length >= FieldWidth
+                ? s
+                : s.PadRight(FieldWidth, '.');
         }
 
         /// <summary>
-        /// يستخرج مفتاح الكيان من أي نوع كيان باستخدام type pattern.
-        /// يعتمد على UPPER_SNAKE_CASE الموحد لكل الكيانات.
+        /// Truncates a string for safe display in log lines.
+        /// Prevents extremely long cell values (e.g. pasted JSON) from flooding the log.
+        /// </summary>
+        private static string Truncate(string s, int maxLen)
+        {
+            if (string.IsNullOrEmpty(s) || s.Length <= maxLen) return s;
+            return s.Substring(0, maxLen) + "…";
+        }
+
+        /// <summary>
+        /// Extracts a human-readable key from any supported entity type.
+        /// Used as the OperationName in ValidationReport and all log lines.
+        /// Falls back to the CLR type name for unknown entity types.
         /// </summary>
         private static string ExtractEntityKey(object entity)
         {
             if (entity is TableDefinitionEntity)
-                return ((TableDefinitionEntity)entity).ENTITY_KEY ?? "UNKNOWN_DEFINITION";
+                return ((TableDefinitionEntity)entity).ENTITY_KEY
+                       ?? "UNKNOWN_DEFINITION";
 
             if (entity is SchemaRuleEntity)
             {
@@ -338,10 +790,12 @@ namespace mbiXaddin.Core.Validation
             }
 
             if (entity is DataSourceEntity)
-                return ((DataSourceEntity)entity).SOURCE_KEY ?? "UNKNOWN_SOURCE";
+                return ((DataSourceEntity)entity).SOURCE_KEY
+                       ?? "UNKNOWN_SOURCE";
 
             if (entity is DataMapEntity)
-                return ((DataMapEntity)entity).FullKey ?? "UNKNOWN_MAP";
+                return ((DataMapEntity)entity).FullKey
+                       ?? "UNKNOWN_MAP";
 
             if (entity is ConfigPresetEntity)
             {
@@ -356,11 +810,16 @@ namespace mbiXaddin.Core.Validation
     }
 
     // ============================================================
-    // VALIDATION REPORT LOGGER
+    // SECTION 8: VALIDATION REPORT LOGGER
     // ============================================================
 
     /// <summary>
-    /// يُرسل محتوى ValidationReport إلى LoggerService بمستويات مناسبة.
+    /// Sends ValidationReport results to LoggerService at the correct log level.
+    ///
+    /// Two modes controlled by skipDetails:
+    ///   skipDetails=true  — caller already logged per-field lines (e.g. ValidateRawRow).
+    ///                       This method only emits the final verdict line.
+    ///   skipDetails=false — full logging including each failed field detail.
     /// </summary>
     public class ValidationReportLogger
     {
@@ -372,65 +831,70 @@ namespace mbiXaddin.Core.Validation
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         }
 
-        public void Log(ValidationReport report)
+        public void Log(ValidationReport report, bool skipDetails = false)
         {
             if (report == null) return;
 
-            // سطر ملخص واحد دائماً
-            _logger.LogInfo(
-                string.Format("[{0}] {1}: Valid={2} | Errors={3} | Warnings={4} | Duration={5}ms",
-                    Source,
-                    report.OperationName,
-                    report.IsValid,
-                    report.ErrorCount,
-                    report.WarningCount,
-                    report.Duration.HasValue
-                        ? ((long)report.Duration.Value.TotalMilliseconds).ToString()
-                        : "?"),
-                Source);
-
-            // سطر لكل issue
-            foreach (var result in report.Results)
+            // ── Per-field issues (only if not already logged by caller) ────────
+            if (!skipDetails)
             {
-                if (result.IsValid) continue;
-                LogResult(report.OperationName, result);
+                foreach (var result in report.Results)
+                {
+                    if (result.IsValid) continue;
+                    LogSingleResult(report.OperationName, result);
+                }
             }
 
-            // سطر نهائي للحالات الحرجة والأخطاء
+            // ── Final verdict line ─────────────────────────────────────────────
             if (report.HasCritical)
+            {
                 _logger.LogCritical(
-                    string.Format("[{0}] CRITICAL failure in '{1}' — operation must be aborted.",
-                        Source, report.OperationName),
+                    string.Format(
+                        "[Validator] CRITICAL ▸ '{0}' — operation must be ABORTED. " +
+                        "Errors={1} Warnings={2}",
+                        report.OperationName,
+                        report.ErrorCount,
+                        report.WarningCount),
                     source: Source);
+            }
             else if (report.ErrorCount > 0)
+            {
                 _logger.LogError(
-                    string.Format("[{0}] FAILED '{1}' — {2} error(s).",
-                        Source, report.OperationName, report.ErrorCount),
+                    string.Format(
+                        "[Validator] FAILED ▸ '{0}' — {1} error(s), {2} warning(s). " +
+                        "Row was rejected and will NOT be inserted into the database.",
+                        report.OperationName,
+                        report.ErrorCount,
+                        report.WarningCount),
                     source: Source);
+            }
             else if (report.WarningCount > 0)
+            {
                 _logger.LogWarning(
-                    string.Format("[{0}] PASSED with {1} warning(s) in '{2}'.",
-                        Source, report.WarningCount, report.OperationName),
+                    string.Format(
+                        "[Validator] PASSED WITH WARNINGS ▸ '{0}' — {1} warning(s). " +
+                        "Data was accepted but review is recommended.",
+                        report.OperationName,
+                        report.WarningCount),
                     Source);
+            }
+            // Clean pass — BEGIN/END already logged at INFO level by the orchestrator methods.
         }
 
-        private void LogResult(string opName, ValidationResult result)
+        /// <summary>
+        /// Logs a single ValidationResult at the correct log level.
+        /// Public — called directly by ValidateEntity() for real-time per-field logging.
+        /// </summary>
+        public void LogSingleResult(string opName, ValidationResult result)
         {
-            var sb = new StringBuilder();
-            sb.AppendFormat("[{0}]", opName);
+            if (result.IsValid) return;
 
-            if (!string.IsNullOrEmpty(result.ErrorCode))
-                sb.AppendFormat(" [{0}]", result.ErrorCode);
-
-            sb.AppendFormat(" {0} → {1}", result.FieldName, result.Message);
-
-            string msg = sb.ToString();
+            string msg = string.Format("{0} → {1}",
+                result.FieldName,
+                result.Message);
 
             switch (result.Severity)
             {
-                case ValidationSeverity.Info:
-                    _logger.LogInfo(msg, Source);
-                    break;
                 case ValidationSeverity.Warning:
                     _logger.LogWarning(msg, Source);
                     break;
@@ -440,24 +904,27 @@ namespace mbiXaddin.Core.Validation
                 case ValidationSeverity.Critical:
                     _logger.LogCritical(msg, source: Source);
                     break;
+                default:
+                    _logger.LogInfo(msg, Source);
+                    break;
             }
         }
     }
 
-    // NOTE: BatchValidationSummary is defined in Validation.cs — not duplicated here.
+    // ============================================================
+    // SECTION 9: ENTITY BATCH SUMMARY
+    // ============================================================
 
-    // ============================================================
-    // ENTITY BATCH SUMMARY  (entity-level, used by ValidateBatch<T>)
-    // ============================================================
+    // NOTE: BatchValidationSummary (for raw data rows) is defined in Validation.cs.
+    //       EntityBatchSummary (below) is for IValidatableEntity collections — different concern.
 
     /// <summary>
-    /// ملخص عملية ValidateBatch على مجموعة كيانات (IValidatableEntity).
-    /// مختلف عن BatchValidationSummary (الذي يُستخدم لصفوف البيانات الخام).
+    /// Summary of a ValidateBatch operation on a collection of IValidatableEntity objects.
+    /// Holds all individual ValidationReports for downstream inspection.
     /// </summary>
     public class EntityBatchSummary
     {
-        private readonly List<ValidationReport> _reports
-            = new List<ValidationReport>();
+        private readonly List<ValidationReport> _reports = new List<ValidationReport>();
 
         public string BatchType { get; private set; }
         public int Total => _reports.Count;
@@ -483,7 +950,8 @@ namespace mbiXaddin.Core.Validation
         }
 
         public override string ToString() =>
-            string.Format("[EntityBatch:{0}] Total={1} | Passed={2} | Failed={3} | Critical={4}",
+            string.Format(
+                "[EntityBatch:{0}] Total={1} | Passed={2} | Failed={3} | Critical={4}",
                 BatchType, Total, Passed, Failed, Critical);
     }
 }
@@ -494,41 +962,72 @@ namespace mbiXaddin.Core.Validation
  * ════════════════════════════════════════════════════════════════════════════════════════════════════
  *
  * REGISTRATION:
- *   تلقائي عبر RegisterByConvention — namespace mbiXaddin.Infrastructure
- *   أو يدوياً: services.AddSingleton<ValidationOrchestrator>();
+ *   Automatic via RegisterByConvention — namespace mbiXaddin.Infrastructure
+ *   Or manually: services.AddSingleton<ValidationOrchestrator>();
  *
- * ── SECTION 1: ValidateEntity ────────────────────────────────────────────────
+ * ── SECTION 1: ValidateEntity ────────────────────────────────────────────────────────────────────
+ *
+ *   // Validate a table definition read from SYS_DEFINITIONS
  *   var report = _validator.ValidateEntity(tableDefinition);
+ *
+ *   // Validate with strict mode (treats warnings as errors)
  *   var report = _validator.ValidateEntity(schemaRule, ValidationContext.Strict);
- *   if (!report.IsValid) { ... }
- *   foreach (var err in report.GetErrors()) { ... }
  *
- * ── SECTION 2: ValidateBatch ─────────────────────────────────────────────────
+ *   if (!report.IsValid)
+ *       foreach (var err in report.GetErrors()) { ... }
+ *
+ * ── SECTION 2: ValidateBatch ─────────────────────────────────────────────────────────────────────
+ *
  *   var summary = _validator.ValidateBatch(definitions);
+ *
  *   if (!summary.AllValid)
- *       foreach (var r in summary.FailedReports) { ... } *
- * ── SECTION 3: ValidateRawRow ────────────────────────────────────────────────
- *   يُستخدم في DataIngestionService قبل BulkInsert:
- *   var row = new Dictionary<string, string> { ["MATERIAL_CODE"] = "ABC" };
- *   var report = _validator.ValidateRawRow("MATERIALS", row, context.PersistedColumns, rowIndex: i);
- *   if (report.HasCritical) continue; // skip row
+ *       foreach (var r in summary.FailedReports) { ... }
  *
- * ── SECTION 4: ValidateContext ───────────────────────────────────────────────
- *   يُستخدم في SyncManager قبل IngestEntityAsync:
+ * ── SECTION 3: ValidateRawRow ────────────────────────────────────────────────────────────────────
+ *
+ *   // Used in DataIngestionService before BulkInsert:
+ *   var row = new Dictionary<string, string>
+ *   {
+ *       ["ITEM_CODE"]  = "MAT-001",
+ *       ["UNIT_PRICE"] = "١٬٢٣٤٫٥٦",   // Arabic numerals — accepted by SmartConverter
+ *       ["IS_ACTIVE"]  = "نعم",          // Arabic boolean — accepted by SmartConverter.IsTrue
+ *       ["CURRENCY"]   = "",             // optional field — stored as NULL, no error
+ *   };
+ *
+ *   var report = _validator.ValidateRawRow(
+ *       "T_MATERIAL_PRICES", row, context.PersistedColumns, rowIndex: 23);
+ *
+ *   if (report.HasCritical || !report.IsValid)
+ *       continue; // skip row — already logged with full explanation
+ *
+ * ── SECTION 4: ValidateContext ───────────────────────────────────────────────────────────────────
+ *
+ *   // Used in SyncManager before IngestEntityAsync:
  *   var report = _validator.ValidateContext(context);
- *   if (!report.IsValid) return SyncResult.Fail(report.ToString());
+ *   if (!report.IsValid) return; // already logged — no extra handling needed
  *
- * ── COLUMNDATATYPE COVERAGE ──────────────────────────────────────────────────
- *   DECIMAL / PERCENTAGE → decimal.TryParse (InvariantCulture)
- *   INT                  → long.TryParse
- *   BOOL                 → true/false/1/0/yes/no/y/n
- *   DATE / DATETIME      → DateTime.TryParse + year < 1900 warning
- *   GUID                 → Guid.TryParse (warning only)
- *   TEXT / JSON / BLOB   → no validation (free-form)
+ * ── DATA TYPE COVERAGE ───────────────────────────────────────────────────────────────────────────
  *
- * ── ERROR CODES (SystemConstants.ErrorCodes) ─────────────────────────────────
- *   NullOrEmpty    → ERR_NULL  (field missing or empty)
- *   InvalidFormat  → ERR_FORMAT (type mismatch)
+ *   DECIMAL / PERCENTAGE  → SmartConverter.ToDecimal()
+ *                           Accepts: 1234.56 / 1,234.56 / 1.234,56 / ١٢٣٤ / ﷼1,200
+ *
+ *   INT                   → SmartConverter.ToDecimal() + Math.Floor check
+ *                           Accepts same formats as DECIMAL, rejects 3.14
+ *
+ *   BOOL                  → SmartConverter.IsTrue()
+ *                           Accepts: true/false / 1/0 / yes/no / y/n / نعم/لا / on/off
+ *
+ *   DATE / DATETIME       → SmartConverter.ToDateTime() — 8 auto-detected formats
+ *                           + year < 1900 warning (likely data entry error)
+ *
+ *   GUID                  → Guid.TryParse() — warning only (not error)
+ *
+ *   TEXT / JSON / BLOB    → no type validation (free-form)
+ *
+ * ── ERROR CODES (SystemConstants.ErrorCodes) ─────────────────────────────────────────────────────
+ *
+ *   ERR_NULL    → field missing or empty when IS_MANDATORY=true
+ *   ERR_FORMAT  → value present but cannot be parsed to the declared DATA_TYPE
  *
  * ════════════════════════════════════════════════════════════════════════════════════════════════════
  */

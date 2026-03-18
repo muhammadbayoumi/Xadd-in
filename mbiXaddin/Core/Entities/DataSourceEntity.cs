@@ -9,10 +9,19 @@
  *   SourceType, SyncFrequency
  *
  * COLUMNS (10 total):
- *   Identity   : SOURCE_KEY, TARGET_ENTITY_KEY, PROFILE_KEY
+ *   Identity   : SOURCE_KEY, TARGET_ENTITY_KEY, PROFILE_KEY, SOURCE_REGION
  *   Source     : SOURCE_URI, VERSION_TAG, DISPLAY_LABEL
  *   Access     : MIN_LICENSE_REQ, IS_ACTIVE
  *   JSON Bags  : CONTEXT_PROPS
+ *
+ * VALIDATION RULES (enforced in Validate()):
+ *   SOURCE_KEY        — mandatory, cannot be empty (Critical → stops all further checks)
+ *   TARGET_ENTITY_KEY — mandatory, must reference a valid SYS_DEFINITIONS.ENTITY_KEY
+ *   PROFILE_KEY       — mandatory, must match a SYS_DATA_MAP.PROFILE_KEY
+ *   SOURCE_URI        — mandatory, must be https:// or http:// or a local path
+ *                       Google Sheets URIs must contain 'output=tsv' or 'format=tsv'
+ *   DISPLAY_LABEL     — recommended (warning if missing — logs show raw SOURCE_KEY instead)
+ *   SOURCE_REGION     — optional, validated against known region format if present
  * ======================================================================================================== */
 
 using System;
@@ -217,59 +226,219 @@ namespace mbiXaddin.Core.Entities
         // SECTION 6: VALIDATION
         // ============================================================
 
+        /// <summary>
+        /// Validates all fields of this data source record.
+        /// Called by ValidationOrchestrator.ValidateEntity() which handles the BEGIN/END log markers.
+        /// Each yield return produces one log line — ✓ for pass, ✗ for warn/error/critical.
+        /// </summary>
         public IEnumerable<ValidationResult> Validate()
         {
-            // 1. SOURCE_KEY — mandatory
+            // ── 1. SOURCE_KEY — Primary Key, mandatory ────────────────────────────────
+            // Stop immediately if empty: every other message needs SOURCE_KEY to identify the row.
             if (string.IsNullOrWhiteSpace(SOURCE_KEY))
             {
                 yield return ValidationResult.Critical(
                     nameof(SOURCE_KEY),
-                    "SOURCE_KEY is mandatory and cannot be empty.",
+                    "[ERR_NULL] SOURCE_KEY is mandatory and cannot be empty. " +
+                    "Convention: '{TARGET_ENTITY_KEY}_{PROFILE_KEY}' " +
+                    "(e.g. 'T_MATERIAL_PRICES_KSA_2025'). " +
+                    "All further validation for this row is skipped.",
                     SystemConstants.ErrorCodes.MissingRequired);
                 yield break;
             }
 
-            // 2. TARGET_ENTITY_KEY — mandatory
+            // ── 2. TARGET_ENTITY_KEY — FK → SYS_DEFINITIONS.ENTITY_KEY ──────────────
             if (string.IsNullOrWhiteSpace(TARGET_ENTITY_KEY))
+            {
                 yield return ValidationResult.Critical(
                     nameof(TARGET_ENTITY_KEY),
-                    $"Source '{SOURCE_KEY}' is missing TARGET_ENTITY_KEY.",
+                    $"[ERR_NULL] Source '{SOURCE_KEY}' is missing TARGET_ENTITY_KEY. " +
+                    "This field links the source to its destination table in SYS_DEFINITIONS. " +
+                    "DataIngestionService cannot write any data without a valid target table. " +
+                    "Fix: enter the exact ENTITY_KEY from SYS_DEFINITIONS (e.g. 'T_MATERIAL_PRICES').",
                     SystemConstants.ErrorCodes.MissingRequired);
+            }
 
-            // 3. PROFILE_KEY — mandatory
+            // ── 3. PROFILE_KEY — FK → SYS_DATA_MAP.PROFILE_KEY ───────────────────────
             if (string.IsNullOrWhiteSpace(PROFILE_KEY))
+            {
                 yield return ValidationResult.Fail(
                     nameof(PROFILE_KEY),
-                    $"Source '{SOURCE_KEY}' is missing PROFILE_KEY.",
+                    $"[ERR_NULL] Source '{SOURCE_KEY}' is missing PROFILE_KEY. " +
+                    "PROFILE_KEY tells DataIngestionService which column mappings to use " +
+                    "from SYS_DATA_MAP. Without it, no column can be mapped and the table " +
+                    "will be empty after sync. " +
+                    "Fix: enter the PROFILE_KEY that matches a group of rows in SYS_DATA_MAP " +
+                    "(e.g. 'KSA_2025' / 'DEFAULT').",
                     SystemConstants.ErrorCodes.MissingRequired);
+            }
 
-            // 4. SOURCE_URI — mandatory and must look like a URI or path
+            // ── 4. SOURCE_URI — the actual data address ────────────────────────────────
             if (string.IsNullOrWhiteSpace(SOURCE_URI))
             {
                 yield return ValidationResult.Critical(
                     nameof(SOURCE_URI),
-                    $"Source '{SOURCE_KEY}' is missing SOURCE_URI.",
+                    $"[ERR_NULL] Source '{SOURCE_KEY}' is missing SOURCE_URI. " +
+                    "SyncManager cannot fetch any data without a URI. " +
+                    "Fix for Google Sheets: File → Share → Publish to web → " +
+                    "select sheet → TSV format → copy the URL into this field.",
                     SystemConstants.ErrorCodes.MissingRequired);
             }
-            else if (!SOURCE_URI.StartsWith("http", StringComparison.OrdinalIgnoreCase) &&
-                     !SOURCE_URI.StartsWith("/", StringComparison.Ordinal) &&
-                     !SOURCE_URI.Contains("\\") &&
-                     SOURCE_URI.Length < 10)
+            else
+            {
+                // ── 4a. URI format check ─────────────────────────────────────────────
+                bool isHttp = SOURCE_URI.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+                           || SOURCE_URI.StartsWith("http://", StringComparison.OrdinalIgnoreCase);
+
+                bool isLocalPath = SOURCE_URI.StartsWith("/", StringComparison.Ordinal)
+                                || SOURCE_URI.Contains("\\")
+                                || (SOURCE_URI.Length >= 3 && SOURCE_URI[1] == ':'); // C:\...
+
+                if (!isHttp && !isLocalPath)
+                {
+                    yield return ValidationResult.Fail(
+                        nameof(SOURCE_URI),
+                        $"[ERR_FORMAT] Source '{SOURCE_KEY}' has an invalid SOURCE_URI: '{SOURCE_URI}'. " +
+                        "Expected: a URL starting with https:// or http://, " +
+                        "or a local file path (C:\\... or /path/to/file). " +
+                        "FTP, relative paths, and bare filenames are not supported.",
+                        SystemConstants.ErrorCodes.InvalidFormat);
+                }
+                else if (isHttp)
+                {
+                    // ── 4b. HTTP URI sanity — must contain a domain dot ──────────────
+                    string uriBody = SOURCE_URI.Substring(SOURCE_URI.IndexOf("//") + 2);
+                    if (!uriBody.Contains("."))
+                    {
+                        yield return ValidationResult.Warn(
+                            nameof(SOURCE_URI),
+                            $"[ERR_FORMAT] Source '{SOURCE_KEY}': SOURCE_URI starts with http " +
+                            $"but does not contain a valid domain (no '.' found): '{SOURCE_URI}'. " +
+                            "Check for typos in the URL.",
+                            SystemConstants.ErrorCodes.InvalidFormat);
+                    }
+
+                    // ── 4c. Google Sheets — must be published as TSV ─────────────────
+                    // The most common mistake: user copies the Sheet edit URL instead of
+                    // the published TSV URL. The edit URL opens a login page, not data.
+                    bool isGoogleSheets = SOURCE_URI.IndexOf("docs.google.com",
+                        StringComparison.OrdinalIgnoreCase) >= 0;
+
+                    if (isGoogleSheets)
+                    {
+                        bool hasTsvParam =
+                            SOURCE_URI.IndexOf("output=tsv", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                            SOURCE_URI.IndexOf("format=tsv", StringComparison.OrdinalIgnoreCase) >= 0;
+
+                        bool hasGid =
+                            SOURCE_URI.IndexOf("gid=", StringComparison.OrdinalIgnoreCase) >= 0;
+
+                        if (!hasTsvParam)
+                        {
+                            yield return ValidationResult.Fail(
+                                nameof(SOURCE_URI),
+                                $"[ERR_FORMAT] Source '{SOURCE_KEY}': Google Sheets URI is missing " +
+                                "the TSV output parameter. " +
+                                "The URL must contain '?output=tsv' or '&output=tsv'. " +
+                                "Fix: in Google Sheets go to File → Share → Publish to web → " +
+                                "select the exact sheet tab → choose 'Tab-separated values (.tsv)' → " +
+                                "click Publish → copy the generated URL. " +
+                                "Do NOT copy the browser URL from the sheet edit view.",
+                                SystemConstants.ErrorCodes.InvalidFormat);
+                        }
+
+                        if (!hasGid)
+                        {
+                            yield return ValidationResult.Warn(
+                                nameof(SOURCE_URI),
+                                $"[ERR_FORMAT] Source '{SOURCE_KEY}': Google Sheets URI is missing " +
+                                "the 'gid=' sheet tab parameter. " +
+                                "Without it, the URL always reads the first tab regardless of " +
+                                "which tab you intended. " +
+                                "Fix: the published TSV URL should include '&gid=NNNNNNNN'. " +
+                                "Check that you published the correct tab.",
+                                SystemConstants.ErrorCodes.InvalidFormat);
+                        }
+                    }
+
+                }
+
+                // ── 4d. Local CSV — file must have a known extension ─────────────
+                else if (isLocalPath)
+                {
+                    // ── 4d. Local file — must have a known data file extension ───────
+                    bool isLocalCsvUri =
+                        SOURCE_URI.IndexOf(".csv", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        SOURCE_URI.IndexOf(".tsv", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        SOURCE_URI.IndexOf(".txt", StringComparison.OrdinalIgnoreCase) >= 0;
+
+                    if (!isLocalCsvUri)
+                    {
+                        yield return ValidationResult.Warn(
+                            nameof(SOURCE_URI),
+                            $"[ERR_FORMAT] Source '{SOURCE_KEY}': local path '{SOURCE_URI}' " +
+                            "does not have a recognised data file extension (.csv / .tsv / .txt). " +
+                            "Ensure the file exists and is readable by the application.",
+                            SystemConstants.ErrorCodes.InvalidFormat);
+                    }
+                }
+
+            }
+
+            // ── 5. SOURCE_REGION — optional but validated if present ──────────────────
+            // Accepted: 2-letter ISO country codes, "GLOBAL", or empty.
+            if (!string.IsNullOrWhiteSpace(SOURCE_REGION))
+            {
+                string regionUpper = SOURCE_REGION.Trim().ToUpperInvariant();
+                bool isGlobal = regionUpper == "GLOBAL";
+                bool isIsoCode = regionUpper.Length == 2 &&
+                                   regionUpper[0] >= 'A' && regionUpper[0] <= 'Z' &&
+                                   regionUpper[1] >= 'A' && regionUpper[1] <= 'Z';
+
+                if (!isGlobal && !isIsoCode)
+                {
+                    yield return ValidationResult.Warn(
+                        nameof(SOURCE_REGION),
+                        $"[ERR_FORMAT] Source '{SOURCE_KEY}': SOURCE_REGION='{SOURCE_REGION}' " +
+                        "is not a recognised value. " +
+                        "Accepted values: a 2-letter ISO country code (e.g. 'SA', 'EG', 'AE') " +
+                        "or 'GLOBAL' (accessible to all users). " +
+                        "An unrecognised region code will cause SecurityContext.CanSyncSource() " +
+                        "to block all users from syncing this source.",
+                        SystemConstants.ErrorCodes.InvalidFormat);
+                }
+            }
+
+            // ── 6. DISPLAY_LABEL — recommended ────────────────────────────────────────
+            // Not critical, but without it the sync log shows raw SOURCE_KEY which is
+            // harder to read, especially when multiple sources feed the same table.
+            if (string.IsNullOrWhiteSpace(DISPLAY_LABEL))
             {
                 yield return ValidationResult.Warn(
-                    nameof(SOURCE_URI),
-                    $"Source '{SOURCE_KEY}' has an unusual SOURCE_URI: '{SOURCE_URI}'.",
-                    SystemConstants.ErrorCodes.InvalidFormat);
+                    nameof(DISPLAY_LABEL),
+                    $"[ERR_NULL] Source '{SOURCE_KEY}' has no DISPLAY_LABEL. " +
+                    "Sync logs and progress bars will show the raw SOURCE_KEY instead, " +
+                    "which is harder to read. " +
+                    "Fix: add a short human-readable label " +
+                    "(e.g. 'KSA Material Prices Q1 2025').",
+                    SystemConstants.ErrorCodes.MissingRequired);
             }
 
-            // 5. DISPLAY_LABEL — recommended
-            if (string.IsNullOrWhiteSpace(DISPLAY_LABEL))
+            // ── 7. IS_ACTIVE — log informational note when source is disabled ─────────
+            // Not an error, but worth noting in the log so the user knows why
+            // a table appears empty after sync.
+            if (!IS_ACTIVE)
+            {
                 yield return ValidationResult.Warn(
-                    nameof(DISPLAY_LABEL),
-                    $"Source '{SOURCE_KEY}' has no DISPLAY_LABEL. It will not appear in sync logs.",
-                    SystemConstants.ErrorCodes.MissingRequired);
+                    nameof(IS_ACTIVE),
+                    $"[INFO] Source '{SOURCE_KEY}' has IS_ACTIVE=false. " +
+                    "SyncManager will skip this source entirely. " +
+                    $"If the table '{TARGET_ENTITY_KEY}' has no other active sources, " +
+                    "it will appear EMPTY in Excel after sync. " +
+                    "This is expected behaviour if the source is intentionally disabled.",
+                    SystemConstants.ErrorCodes.InvalidFormat);
+            }
         }
-
         public override string ToString() =>
             $"[{TARGET_ENTITY_KEY}/{PROFILE_KEY}] {DISPLAY_LABEL ?? SOURCE_KEY}";
     }
@@ -503,6 +672,6 @@ namespace mbiXaddin.Core.Entities
  *  IS_ACTIVE         🔴         true             true | false
  *  CONTEXT_PROPS     🟠         null             JSON direct | {"$preset":"KEY"} | mixed
  *  ──────────────────────────────────────────────────────────────────────────────────────────────
- *
+ *16
  * ════════════════════════════════════════════════════════════════════════════════════════════════════
  */
