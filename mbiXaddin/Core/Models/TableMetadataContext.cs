@@ -338,9 +338,32 @@ namespace mbiXaddin.Core.Models
                 if (!Maps.ContainsKey(src.PROFILE_KEY))
                     report.Add(ValidationResult.Warn(
                         "Maps",
-                        $"Source '{src.SOURCE_KEY}' has PROFILE_KEY='{src.PROFILE_KEY}' " +
-                        $"but no matching mappings found in SYS_DATA_MAP.",
+                        $"[ERR_REF] Source '{src.SOURCE_KEY}' has PROFILE_KEY='{src.PROFILE_KEY}' " +
+                        $"but no matching mappings found in SYS_DATA_MAP. " +
+                        $"DataIngestionService will skip this source at sync time. " +
+                        $"Fix: add rows to SYS_DATA_MAP with PROFILE_KEY='{src.PROFILE_KEY}'.",
                         SystemConstants.ErrorCodes.MissingRequired));
+            }
+
+            // 4b. Each mapping must reference a column that exists in SYS_SCHEMA_RULES
+            // This catches typos in TARGET_ATTRIBUTE_KEY before sync starts — not after.
+            foreach (var profileMaps in Maps)
+            {
+                foreach (var map in profileMaps.Value)
+                {
+                    if (!ColumnByKey.ContainsKey(map.TARGET_ATTRIBUTE_KEY))
+                    {
+                        report.Add(ValidationResult.Warn(
+                            "Maps",
+                            $"[ERR_REF] Mapping in profile '{profileMaps.Key}' targets column " +
+                            $"'{map.TARGET_ATTRIBUTE_KEY}' which is NOT defined in SYS_SCHEMA_RULES " +
+                            $"for table '{EntityKey}'. " +
+                            $"This mapping will be silently ignored during sync and its data will be lost. " +
+                            $"Fix: correct the TARGET_ATTRIBUTE_KEY spelling in SYS_DATA_MAP, " +
+                            $"or add the column to SYS_SCHEMA_RULES.",
+                            SystemConstants.ErrorCodes.InvalidReference));
+                    }
+                }
             }
 
             // 5. CONVERSION tables must have all required semantic roles

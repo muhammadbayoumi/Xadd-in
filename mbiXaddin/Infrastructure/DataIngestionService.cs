@@ -517,7 +517,10 @@ namespace mbiXaddin.Infrastructure.Services
                 {
                     try
                     {
-                        value = DataSanitizer.ApplyTransformChain(raw, action.Map.TRANSFORM_CHAIN);
+                        value = DataSanitizer.ApplyTransformChain(
+                            raw,
+                            action.Map.TRANSFORM_CHAIN,
+                            logWarning: msg => _log.LogWarning(msg, SourceName));
                     }
                     catch
                     {

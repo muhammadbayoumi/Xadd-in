@@ -24,17 +24,20 @@
  *   DataSourceEntity      → CONTEXT_PROPS_RAW → SourceContextProps
  *   DataMapEntity         → PROCESS_CONFIG_RAW → MapProcessConfig
  *
- * DESIGN:
+* DESIGN:
  *   - Static class — no state, no DI needed
  *   - Never throws — returns default config on any error
  *   - Uses JObject merge (MergeArrayHandling.Replace) for clean override semantics
- * ======================================================================================================== */
+ *   - ILoggerService passed as optional parameter — null = silent mode (backward compatible)
+ *   - All silent failures now logged: missing preset, broken JSON, deserialize failure 
+ *   ======================================================================================================== */
 
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using mbiXaddin.Core.Entities;
 using mbiXaddin.Core.Models;
+using mbiXaddin.Infrastructure.Logging;  // ILoggerService — passed as optional param
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
@@ -49,21 +52,18 @@ namespace mbiXaddin.Core.Configuration
         /// <summary>
         /// Resolves a raw JSON string into a strongly-typed config object.
         /// Handles: null, empty, pure preset, pure JSON, mixed.
-        /// Never throws — returns default(T) on error.
+        /// Never throws — returns default(T) on any error and logs the failure.
         /// </summary>
-        /// <typeparam name="T">Target config type (e.g., ColumnUxConfig)</typeparam>
-        /// <param name="rawJson">The _RAW string from the entity</param>
-        /// <param name="presets">Available preset groups (from MetadataOrchestrator)</param>
-        /// <param name="targetBag">
-        ///   Optional: filter preset properties by TARGET_BAG.
-        ///   Pass null to accept all properties regardless of TARGET_BAG.
-        /// </param>
+        /// <param name="logger">Optional — pass from MetadataOrchestrator for full traceability.</param>
         public static T Resolve<T>(
             string rawJson,
             IReadOnlyDictionary<string, PresetGroup> presets,
-            string targetBag = null) where T : class, new()
+            string targetBag = null,
+            ILoggerService logger = null) where T : class, new()
         {
-            // Empty → default config
+            string typeName = typeof(T).Name;
+
+            // ── Empty → default config (not an error — many fields are optional) ─────
             if (string.IsNullOrWhiteSpace(rawJson))
                 return new T();
 
@@ -71,24 +71,58 @@ namespace mbiXaddin.Core.Configuration
             {
                 string trimmed = rawJson.Trim();
 
-                // Not JSON → skip
+                // ── Not JSON → log and return default ────────────────────────────────
+                // Common mistake: user types the preset name directly instead of {"$preset":"NAME"}
                 if (!trimmed.StartsWith("{"))
+                {
+                    logger?.LogWarning(
+                        $"[PresetResolver] [ERR_FORMAT] Cannot resolve {typeName} " +
+                        $"(bag='{targetBag ?? "any"}'): raw value does not start with '{{'. " +
+                        $"Got: '{Truncate(trimmed, 60)}'. " +
+                        $"If this is a preset name, wrap it: {{\"$preset\":\"{trimmed}\"}}. " +
+                        $"Falling back to default {typeName}.",
+                        "PresetResolver");
                     return new T();
+                }
 
-                var localObj = JObject.Parse(trimmed);
+                JObject localObj;
+                try
+                {
+                    localObj = JObject.Parse(trimmed);
+                }
+                catch (Exception parseEx)
+                {
+                    logger?.LogWarning(
+                        $"[PresetResolver] [ERR_FORMAT] Failed to parse JSON for {typeName} " +
+                        $"(bag='{targetBag ?? "any"}'). " +
+                        $"JSON content: '{Truncate(trimmed, 80)}'. " +
+                        $"Parse error: {parseEx.Message}. " +
+                        $"Falling back to default {typeName}.",
+                        "PresetResolver");
+                    return new T();
+                }
 
-                // Check for $preset reference
+                // ── Check for $preset reference ───────────────────────────────────────
                 string presetKey = localObj.Value<string>("$preset");
 
                 if (!string.IsNullOrWhiteSpace(presetKey) && presets != null)
                 {
-                    // Build base from preset
-                    var baseObj = BuildPresetJson(presetKey, presets, targetBag);
+                    // Warn if preset is referenced but not found in SYS_CONFIG_PRESETS
+                    if (!presets.ContainsKey(presetKey))
+                    {
+                        logger?.LogWarning(
+                            $"[PresetResolver] [ERR_PRESET] Preset '{presetKey}' not found in " +
+                            $"SYS_CONFIG_PRESETS (bag='{targetBag ?? "any"}', target={typeName}). " +
+                            $"Check the PRESET_KEY spelling in the Google Sheet. " +
+                            $"Falling back to default {typeName}.",
+                            "PresetResolver");
+                        return new T();
+                    }
 
-                    // Remove $preset key before merge (it's not a real property)
+                    var baseObj = BuildPresetJson(presetKey, presets, targetBag);
                     localObj.Remove("$preset");
 
-                    // Merge: local overrides win over preset
+                    // Apply local overrides on top of preset values
                     if (localObj.Count > 0)
                     {
                         baseObj.Merge(localObj, new JsonMergeSettings
@@ -98,121 +132,151 @@ namespace mbiXaddin.Core.Configuration
                         });
                     }
 
-                    return SafeDeserialize<T>(baseObj);
+                    var result = SafeDeserialize<T>(baseObj, logger, presetKey, targetBag);
+
+                    // Log success — user can verify which preset was applied and how many properties
+                    logger?.LogTrace(
+                        $"[PresetResolver] Preset '{presetKey}' → {typeName} resolved. " +
+                        $"Properties applied: {baseObj.Count}" +
+                        (localObj.Count > 0
+                            ? $" + {localObj.Count} local override(s)"
+                            : string.Empty),
+                        "PresetResolver");
+
+                    return result;
                 }
 
-                // No preset → direct JSON
-                return SafeDeserialize<T>(localObj);
+                // ── No preset → direct JSON ───────────────────────────────────────────
+                var directResult = SafeDeserialize<T>(localObj, logger, "direct-json", targetBag);
+
+                logger?.LogTrace(
+                    $"[PresetResolver] Direct JSON → {typeName} resolved. " +
+                    $"Properties applied: {localObj.Count} (bag='{targetBag ?? "any"}')",
+                    "PresetResolver");
+
+                return directResult;
             }
-            catch
+            catch (Exception ex)
             {
+                // Last-resort catch — should never reach here after the individual try/catches above
+                logger?.LogError(
+                    $"[PresetResolver] Unexpected error resolving {typeName} " +
+                    $"(bag='{targetBag ?? "any"}'). " +
+                    $"Raw JSON: '{Truncate(rawJson, 80)}'. " +
+                    $"Falling back to default {typeName}.",
+                    ex,
+                    "PresetResolver");
                 return new T();
             }
         }
-
         // ============================================================
         // SECTION 2: BATCH RESOLVE — ALL ENTITIES IN A CONTEXT
         // ============================================================
 
-        /// <summary>
-        /// Resolves all _RAW bags for a TableDefinitionEntity.
-        /// Mutates the entity in place (sets .UX_CONFIG and .SYS_CONFIG).
-        /// </summary>
         public static void ResolveDefinition(
             TableDefinitionEntity def,
-            IReadOnlyDictionary<string, PresetGroup> presets)
+            IReadOnlyDictionary<string, PresetGroup> presets,
+            ILoggerService logger = null)
         {
             if (def == null) return;
 
             def.UX_CONFIG = Resolve<TableUxConfig>(
-                def.UX_CONFIG_RAW, presets, "UX_CONFIG");
+                def.UX_CONFIG_RAW, presets, "UX_CONFIG", logger);
 
             def.SYS_CONFIG = Resolve<TableSysConfig>(
-                def.SYS_CONFIG_RAW, presets, "SYS_CONFIG");
+                def.SYS_CONFIG_RAW, presets, "SYS_CONFIG", logger);
         }
 
-        /// <summary>
-        /// Resolves all _RAW bags for a SchemaRuleEntity.
-        /// Mutates the entity in place.
-        /// </summary>
         public static void ResolveColumn(
             SchemaRuleEntity col,
-            IReadOnlyDictionary<string, PresetGroup> presets)
+            IReadOnlyDictionary<string, PresetGroup> presets,
+            ILoggerService logger = null)
         {
             if (col == null) return;
 
             col.UX_CONFIG = Resolve<ColumnUxConfig>(
-                col.UX_CONFIG_RAW, presets, "UX_CONFIG");
+                col.UX_CONFIG_RAW, presets, "UX_CONFIG", logger);
 
             col.LOGIC_CONFIG = Resolve<ColumnLogicConfig>(
-                col.LOGIC_CONFIG_RAW, presets, "LOGIC_CONFIG");
+                col.LOGIC_CONFIG_RAW, presets, "LOGIC_CONFIG", logger);
         }
 
-        /// <summary>
-        /// Resolves the CONTEXT_PROPS_RAW bag for a DataSourceEntity.
-        /// Mutates the entity in place.
-        /// </summary>
         public static void ResolveSource(
             DataSourceEntity source,
-            IReadOnlyDictionary<string, PresetGroup> presets)
+            IReadOnlyDictionary<string, PresetGroup> presets,
+            ILoggerService logger = null)
         {
             if (source == null) return;
 
             source.CONTEXT_PROPS = Resolve<SourceContextProps>(
-                source.CONTEXT_PROPS_RAW, presets, "CONTEXT_PROPS");
+                source.CONTEXT_PROPS_RAW, presets, "CONTEXT_PROPS", logger);
         }
 
-        /// <summary>
-        /// Resolves the PROCESS_CONFIG_RAW bag for a DataMapEntity.
-        /// Mutates the entity in place.
-        /// </summary>
         public static void ResolveMap(
             DataMapEntity map,
-            IReadOnlyDictionary<string, PresetGroup> presets)
+            IReadOnlyDictionary<string, PresetGroup> presets,
+            ILoggerService logger = null)
         {
             if (map == null) return;
 
             map.PROCESS_CONFIG = Resolve<MapProcessConfig>(
-                map.PROCESS_CONFIG_RAW, presets, "PROCESS_CONFIG");
+                map.PROCESS_CONFIG_RAW, presets, "PROCESS_CONFIG", logger);
         }
-
         /// <summary>
         /// Resolves ALL _RAW bags for all entities in a context.
         /// Call this once after building the context graph (Phase 2.5 in MetadataOrchestrator).
+        /// Logs a summary line on completion so the user can confirm all presets were applied.
         /// </summary>
         public static void ResolveAll(
             TableDefinitionEntity definition,
             IEnumerable<SchemaRuleEntity> columns,
             IEnumerable<DataSourceEntity> sources,
             IEnumerable<DataMapEntity> maps,
-            IReadOnlyDictionary<string, PresetGroup> presets)
+            IReadOnlyDictionary<string, PresetGroup> presets,
+            ILoggerService logger = null)
         {
+            string entityKey = definition?.ENTITY_KEY ?? "UNKNOWN";
+
+            // ── Preset availability check ─────────────────────────────────────────────
             if (presets == null || presets.Count == 0)
             {
-                // No presets available — still resolve direct JSON (without preset lookup)
-                var empty = new Dictionary<string, PresetGroup>();
-                presets = empty;
+                logger?.LogWarning(
+                    $"[PresetResolver] ResolveAll for '{entityKey}': " +
+                    $"no presets available (SYS_CONFIG_PRESETS may be empty or not yet loaded). " +
+                    $"Direct JSON bags will still be resolved. " +
+                    $"Any '$preset' references will fall back to default config.",
+                    "PresetResolver");
+                presets = new Dictionary<string, PresetGroup>();
             }
 
-            // 1. Definition
-            ResolveDefinition(definition, presets);
+            var colList = columns?.ToList();
+            var srcList = sources?.ToList();
+            var mapList = maps?.ToList();
 
-            // 2. Columns
-            if (columns != null)
-                foreach (var col in columns)
-                    ResolveColumn(col, presets);
+            // ── Resolve each entity type ──────────────────────────────────────────────
+            ResolveDefinition(definition, presets, logger);
 
-            // 3. Sources
-            if (sources != null)
-                foreach (var src in sources)
-                    ResolveSource(src, presets);
+            if (colList != null)
+                foreach (var col in colList)
+                    ResolveColumn(col, presets, logger);
 
-            // 4. Maps
-            if (maps != null)
-                foreach (var map in maps)
-                    ResolveMap(map, presets);
+            if (srcList != null)
+                foreach (var src in srcList)
+                    ResolveSource(src, presets, logger);
+
+            if (mapList != null)
+                foreach (var map in mapList)
+                    ResolveMap(map, presets, logger);
+
+            // ── Summary ───────────────────────────────────────────────────────────────
+            logger?.LogTrace(
+                $"[PresetResolver] ResolveAll complete for '{entityKey}' — " +
+                $"Columns={colList?.Count ?? 0}  " +
+                $"Sources={srcList?.Count ?? 0}  " +
+                $"Maps={mapList?.Count ?? 0}  " +
+                $"AvailablePresets={presets.Count}",
+                "PresetResolver");
         }
-
         // ============================================================
         // SECTION 3: HELPERS
         // ============================================================
@@ -279,9 +343,14 @@ namespace mbiXaddin.Core.Configuration
 
         /// <summary>
         /// Safely deserializes a JObject to T.
-        /// Returns new T() on any error.
+        /// Logs the failure with context if logger is provided.
+        /// Returns new T() on any error — never throws.
         /// </summary>
-        private static T SafeDeserialize<T>(JObject obj) where T : class, new()
+        private static T SafeDeserialize<T>(
+            JObject obj,
+            ILoggerService logger = null,
+            string context = "",
+            string targetBag = "") where T : class, new()
         {
             if (obj == null || !obj.HasValues)
                 return new T();
@@ -290,10 +359,35 @@ namespace mbiXaddin.Core.Configuration
             {
                 return obj.ToObject<T>() ?? new T();
             }
-            catch
+            catch (Exception ex)
             {
+                // This usually means a PROP_KEY in SYS_CONFIG_PRESETS does not match
+                // any property name in the target C# class — a data entry mistake.
+                logger?.LogWarning(
+                    $"[PresetResolver] [ERR_FORMAT] Failed to deserialize JObject into {typeof(T).Name} " +
+                    (string.IsNullOrEmpty(context) ? "" : $"(context='{context}') ") +
+                    (string.IsNullOrEmpty(targetBag) ? "" : $"(bag='{targetBag}') ") +
+                    $"— {ex.Message}. " +
+                    $"Check that PROP_KEY values in SYS_CONFIG_PRESETS exactly match " +
+                    $"the C# property names of {typeof(T).Name}. " +
+                    $"Falling back to default {typeof(T).Name}.",
+                    "PresetResolver");
                 return new T();
             }
+        }
+
+        // ─────────────────────────────────────────────────────────────────────────────
+        // PRIVATE UTILITY
+        // ─────────────────────────────────────────────────────────────────────────────
+
+        /// <summary>
+        /// Truncates a string for safe display in log lines.
+        /// Prevents extremely long JSON values from flooding the log file.
+        /// </summary>
+        private static string Truncate(string s, int maxLen)
+        {
+            if (string.IsNullOrEmpty(s) || s.Length <= maxLen) return s;
+            return s.Substring(0, maxLen) + "…";
         }
     }
 }

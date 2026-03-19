@@ -229,7 +229,20 @@ namespace mbiXaddin.Infrastructure.Security
             {
                 case "active":
                 case "success":
-                    p.Status = LicenseStatus.Active;
+                    // Double-check: if server says Active but expiry already passed
+                    // treat as Expired immediately — don't trust server status alone.
+                    if (p.ExpiryDate.HasValue && p.ExpiryDate.Value.Date < DateTime.UtcNow.Date)
+                    {
+                        p.Status = LicenseStatus.Expired;
+                        _logger?.LogWarning(
+                            $"[LicenseService] Server returned Status='active' but ExpiryDate={p.ExpiryDate:yyyy-MM-dd} " +
+                            $"is in the past. Overriding to Expired to enforce local security policy.",
+                            SourceName);
+                    }
+                    else
+                    {
+                        p.Status = LicenseStatus.Active;
+                    }
                     break;
                 case "expired":
                     p.Status = LicenseStatus.Expired;

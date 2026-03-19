@@ -24,6 +24,7 @@ using mbiXaddin.Core;
 using mbiXaddin.Core.Configuration;
 using mbiXaddin.Core.Entities;
 using mbiXaddin.Core.Models;
+using mbiXaddin.Core.Utils;
 using mbiXaddin.Infrastructure.Database;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
@@ -277,6 +278,23 @@ namespace mbiXaddin.Infrastructure.Services
             IEnumerable<DataMapEntity> allMaps,
             Dictionary<string, PresetGroup> presetGroups)
         {
+
+            var allDefs = definitions
+            .Where(d => d != null && !string.IsNullOrWhiteSpace(d.ENTITY_KEY))
+            .ToList();
+
+            var activeDefs = allDefs.Where(d => d.IS_ACTIVE).ToList();
+
+            if (allDefs.Count != activeDefs.Count)
+            {
+                _log.LogWarning(
+                    $"[MetaOrch] {allDefs.Count - activeDefs.Count} definition(s) skipped — IS_ACTIVE=false: " +
+                    string.Join(", ", allDefs
+                        .Where(d => !d.IS_ACTIVE)
+                        .Select(d => $"'{d.ENTITY_KEY}'")),
+                    SourceName);
+            }
+
             // ── Fast-lookup indexes ──
             var defsMap = definitions
                 .Where(d => d != null && d.IS_ACTIVE && !string.IsNullOrWhiteSpace(d.ENTITY_KEY))
@@ -299,6 +317,18 @@ namespace mbiXaddin.Infrastructure.Services
 
             foreach (var def in defsMap.Values)
             {
+                // ── PARENT_KEY cross-reference check ─────────────────────────────────────
+                // Runs before inheritance so the user is warned immediately if the key is wrong.
+                if (!string.IsNullOrWhiteSpace(def.PARENT_KEY) &&
+                    !defsMap.ContainsKey(def.PARENT_KEY))
+                {
+                    _log.LogWarning(
+                        $"[ERR_REF] Table '{def.ENTITY_KEY}' has PARENT_KEY='{def.PARENT_KEY}' " +
+                        $"but no matching ENTITY_KEY was found in SYS_DEFINITIONS. " +
+                        $"Inheritance will be skipped — '{def.ENTITY_KEY}' will be treated as a root entity. " +
+                        $"Fix: check the PARENT_KEY spelling in the Google Sheet.",
+                        SourceName);
+                }
                 // ── 1. Inheritance ──
                 var resolvedCols = new Dictionary<string, SchemaRuleEntity>(
                     StringComparer.OrdinalIgnoreCase);
@@ -336,7 +366,9 @@ namespace mbiXaddin.Infrastructure.Services
                 }
 
                 // ── 5. RESOLVE PRESETS (Phase 2.5) ──
-                PresetResolver.ResolveAll(def, resolvedCols.Values, mySources, myMaps, presetGroups);
+                // Pass _log so PresetResolver can report missing presets, broken JSON,
+                // and successful resolutions — all silent before this fix.
+                PresetResolver.ResolveAll(def, resolvedCols.Values, mySources, myMaps, presetGroups, _log);
 
                 // ── 6. Collect preset groups for context ──
                 var myPresets = CollectPresets(def, resolvedCols.Values, mySources, myMaps, presetGroups);
@@ -808,7 +840,16 @@ namespace mbiXaddin.Infrastructure.Services
             if (underlying == typeof(string)) return raw;
 
             if (underlying == typeof(bool))
-                return raw == "1" || raw.Equals("true", StringComparison.OrdinalIgnoreCase);
+            {
+                // Delegate to SmartConverter.IsTrue — same logic used in DataIngestionService
+                // and ValidationOrchestrator. Accepts: 1/0, true/false, yes/no, y/n, نعم/لا, on/off
+                bool? parsed = SmartConverter.IsTrue(raw);
+                if (parsed.HasValue) return parsed.Value;
+
+                // Value not recognised as boolean — return null so the entity
+                // constructor default applies (e.g. IS_ACTIVE defaults to true)
+                return null;
+            }
 
             if (underlying == typeof(int))
                 return int.TryParse(raw, out int i) ? (object)i : null;

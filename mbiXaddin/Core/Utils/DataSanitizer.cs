@@ -1,26 +1,29 @@
-﻿/* ========================================================================================================
- * FILE: DataSanitizer.cs
- * NAMESPACE: mbiXaddin.Core.Utils
- * --------------------------------------------------------------------------------------------------------
- * الفلسفة: منفذ سلسلة التحويلات (TRANSFORM_CHAIN) الواردة من SYS_DATA_MAP.
- * يأخذ نصاً خاماً + سلسلة أوامر → يُعيد القيمة النظيفة.
+﻿/*
+ * Executes a TRANSFORM_CHAIN from SYS_DATA_MAP on a raw string value.
+ * Takes raw text + pipe-separated command list → returns the cleaned value.
  *
- * مثال:
+ * Example:
  *   input:  "  1,234.56 $ "
  *   chain:  "TRIM|TO_DECIMAL"
  *   output: 1234.56 (decimal)
  *
  * SECTIONS:
- *   1. ApplyTransformChain  → المدخل الرئيسي: يُفكك السلسلة ويُطبق كل أمر
- *   2. ApplySingle          → يُطبق أمراً واحداً
- *   3. Transform Methods    → تنفيذ كل أمر على حدة
- *   4. SubstringConfig      → إعداد أمر SUBSTRING
- * ======================================================================================================== */
+ *   1. ApplyTransformChain  — main entry: splits the chain and applies each command
+ *   2. ApplySingle          — applies one command to the current value
+ *   3. Transform Methods    — individual command implementations
+ *   4. SubstringConfig      — helper for SUBSTRING command parsing
+ *
+ * LOG STRATEGY:
+ *   Unknown commands  → logWarning callback (passed from DataIngestionService)
+ *   JSON_EXTRACT      → uses Newtonsoft.Json JToken.SelectToken — supports nested paths
+ *   Silent failures   → return null, caller decides what to do (NullStrategy)
+ */
 
 using System;
 using System.Globalization;
-using System.Text.RegularExpressions;
 using mbiXaddin.Core.Constants;
+using Newtonsoft.Json.Linq;   // JToken — replaces hand-rolled Regex in JSON_EXTRACT
+// System.Text.RegularExpressions removed — no longer needed after JSON_EXTRACT fix
 
 namespace mbiXaddin.Core.Utils
 {
@@ -30,45 +33,45 @@ namespace mbiXaddin.Core.Utils
     /// </summary>
     public static class DataSanitizer
     {
-        // ثوابت داخلية
+        // Internal constants
         private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
+        // JsonKeyRegex removed — JSON_EXTRACT now uses JToken.SelectToken (Newtonsoft.Json)
 
-        // Regex مُجمَّعة مسبقاً (Compiled) لأداء أعلى
-        private static readonly Regex JsonKeyRegex = new Regex(
-            @"""([^""]+)""\s*:\s*""?([^"",}\]]+)""?",
-            RegexOptions.Compiled | RegexOptions.Singleline);
 
         // =============================================================
         // SECTION 1: المدخل الرئيسي
         // =============================================================
 
         /// <summary>
-        /// يُفكك TRANSFORM_CHAIN ويُطبق كل أمر بالترتيب على القيمة.
+        /// Splits TRANSFORM_CHAIN and applies each command in order to the value.
         /// </summary>
-        /// <param name="rawValue">النص الخام من المصدر الخارجي.</param>
+        /// <param name="rawValue">Raw text from the external source.</param>
         /// <param name="transformChain">
-        ///   سلسلة أوامر مفصولة بـ "|".
-        ///   مثال: "TRIM|UPPER" أو "TRIM|TO_DECIMAL" أو "SUBSTRING:0:5"
+        ///   Pipe-separated command list. Example: "TRIM|TO_DECIMAL" or "SUBSTRING:0:5|UPPER"
         /// </param>
         /// <param name="unknownCommandCallback">
-        ///   Callback اختياري عند مصادفة أمر غير معروف.
-        ///   يستقبل: (commandName, currentValue) → object
-        ///   إذا أعاد null → تُستخدم القيمة الحالية بدون تغيير.
+        ///   Optional. Called when an unrecognised command is encountered.
+        ///   Receives: (commandName, currentValue) → object
+        ///   If it returns null the current value is kept unchanged.
         /// </param>
-        /// <returns>القيمة بعد تطبيق جميع الأوامر، أو null عند الفشل.</returns>
+        /// <param name="logWarning">
+        ///   Optional. Called with a warning message for unknown commands.
+        ///   Wired to ILoggerService.LogWarning by DataIngestionService.
+        ///   Kept as Action&lt;string&gt; (not ILoggerService) so DataSanitizer stays
+        ///   infrastructure-free and fully unit-testable.
+        /// </param>
+        /// <returns>The transformed value, or null on failure.</returns>
         public static object ApplyTransformChain(
             string rawValue,
             string transformChain,
-            Func<string, object, object> unknownCommandCallback = null)
+            Func<string, object, object> unknownCommandCallback = null,
+            Action<string> logWarning = null)
         {
-            // إذا لا توجد أوامر → أعد القيمة كما هي
             if (string.IsNullOrWhiteSpace(transformChain))
                 return rawValue;
 
-            // القيمة الحالية تتغير مع كل أمر
             object current = rawValue;
 
-            // تقسيم السلسلة إلى أوامر
             string[] commands = transformChain.Split(
                 new[] { SystemConstants.Transforms.ChainSeparator },
                 StringSplitOptions.RemoveEmptyEntries);
@@ -78,7 +81,7 @@ namespace mbiXaddin.Core.Utils
                 string trimmedCmd = cmd.Trim();
                 if (string.IsNullOrEmpty(trimmedCmd)) continue;
 
-                current = ApplySingle(trimmedCmd, current, unknownCommandCallback);
+                current = ApplySingle(trimmedCmd, current, unknownCommandCallback, logWarning);
             }
 
             return current;
@@ -94,7 +97,8 @@ namespace mbiXaddin.Core.Utils
         private static object ApplySingle(
             string command,
             object current,
-            Func<string, object, object> unknownCallback)
+            Func<string, object, object> unknownCallback,
+            Action<string> logWarning = null)
         {
             // استخراج اسم الأمر والمعاملات (مثل SUBSTRING:0:5)
             string cmdUpper = command.ToUpperInvariant();
@@ -145,9 +149,18 @@ namespace mbiXaddin.Core.Utils
                         object result = unknownCallback(cmdName, current);
                         return result ?? current;
                     }
-                    // أبلغ عن الأمر غير المعروف في Debug
-                    System.Diagnostics.Debug.WriteLine(
-                        $"[DataSanitizer] {SystemConstants.ErrorCodes.UnknownTransform}: '{cmdName}'");
+
+                    // Unknown command — log via the caller-supplied warning action.
+                    // In production this wires to ILoggerService.LogWarning in DataIngestionService.
+                    // In unit tests it can be left null (silent) or captured for assertions.
+                    logWarning?.Invoke(
+                        $"[{SystemConstants.ErrorCodes.UnknownTransform}] " +
+                        $"Unknown transform command: '{cmdName}'. " +
+                        $"Supported commands: " +
+                        $"TRIM | UPPER | LOWER | TO_DECIMAL | TO_INT | TO_DATE | TO_BOOL | " +
+                        $"ABS | SUBSTRING:start[:length] | JSON_EXTRACT:key. " +
+                        $"Value passed through unchanged.");
+
                     return current;
             }
         }
@@ -280,9 +293,16 @@ namespace mbiXaddin.Core.Utils
             return str.Substring(start);
         }
 
-        // --- JSON_EXTRACT ---
-        // صيغة الأمر: "JSON_EXTRACT:keyName"
-        // مثال: "JSON_EXTRACT:Currency" يستخرج قيمة مفتاح "Currency" من JSON
+        // JSON_EXTRACT command format: "JSON_EXTRACT:key" or "JSON_EXTRACT:address.city" (nested path)
+        // Examples:
+        //   JSON_EXTRACT:Currency          → extracts top-level key "Currency"
+        //   JSON_EXTRACT:address.city      → extracts nested value via JSONPath
+        //   JSON_EXTRACT:prices[0].amount  → extracts first array element property
+        //
+        // WHY Newtonsoft.Json instead of the old hand-rolled Regex?
+        //   The Regex approach broke on: nested objects, arrays, numeric values without quotes,
+        //   keys containing special characters, and multi-line JSON.
+        //   JToken.SelectToken() handles all of these correctly and is already a project dependency.
         private static object ApplyJsonExtract(string command, object value)
         {
             if (value == null) return null;
@@ -290,7 +310,7 @@ namespace mbiXaddin.Core.Utils
             string json = value.ToString().Trim();
             if (json.Length < 3) return null;
 
-            // استخراج اسم المفتاح من الأمر
+            // Extract the key/path from command: "JSON_EXTRACT:Currency" → "Currency"
             string key = null;
             int colonIdx = command.IndexOf(':');
             if (colonIdx >= 0 && colonIdx < command.Length - 1)
@@ -298,15 +318,33 @@ namespace mbiXaddin.Core.Utils
 
             if (string.IsNullOrWhiteSpace(key)) return null;
 
-            // بحث بسيط بدون مكتبة JSON خارجية
-            // يبحث عن: "key": "value" أو "key": value
-            string pattern = $@"""(?i){Regex.Escape(key)}""\s*:\s*""?([^"",}}\]]+)""?";
-            var match = Regex.Match(json, pattern, RegexOptions.IgnoreCase);
+            try
+            {
+                var token = JToken.Parse(json);
 
-            if (match.Success && match.Groups.Count > 1)
-                return match.Groups[1].Value.Trim().Trim('"');
+                // SelectToken supports JSONPath (e.g. "address.city", "prices[0].amount")
+                // Falls back to direct key lookup for simple cases
+                var found = token.SelectToken(key, errorWhenNoMatch: false)
+                            ?? (token is JObject obj ? obj[key] : null);
 
-            return null;
+                if (found == null) return null;
+
+                // Return the most appropriate CLR type
+                switch (found.Type)
+                {
+                    case JTokenType.Integer: return found.Value<long>();
+                    case JTokenType.Float: return found.Value<decimal>();
+                    case JTokenType.Boolean: return found.Value<bool>() ? 1 : 0;
+                    case JTokenType.Null: return null;
+                    default: return found.Value<string>();
+                }
+            }
+            catch
+            {
+                // Invalid JSON in the cell value — return null silently.
+                // The caller's ErrorStrategy (Skip / UseDefault / Fail) handles it.
+                return null;
+            }
         }
 
         // =============================================================

@@ -98,7 +98,9 @@ namespace mbiXaddin.Infrastructure.Logging
         }
         public void LogTrace(string msg, string src = null)
         {
-        #if TRACE
+        #if DEBUG || TRACE
+            // Show TRACE in both DEBUG and TRACE builds
+            // This makes ValidateContext field details visible during development
             TryEnqueue("TRACE", msg, src ?? DefaultSource);
         #endif
         }
