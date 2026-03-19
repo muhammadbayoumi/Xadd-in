@@ -60,9 +60,19 @@ namespace mbiXaddin.UI.Commands
 
             try
             {
+                // ── Guard: Bootstrapper reconnect might be running ──
+                var snap = _state.Snapshot;
+                if (snap.IsIconBusy)
+                {
+                    _btn.Enabled = false;
+                    _logger.LogDebug("Icon sync skipped — background sync already in progress.", TraceSource);
+                    return;
+                }
+
+                _btn.Enabled = false;
+                _state.SetIconSyncStatus(IconSyncStatus.Checking);
 
                 _logger.LogInfo("Manual icon sync triggered by user.", TraceSource);
-                //_btn.Enabled = false;
 
 
                 // 1. فحص الشبكة أولاً
@@ -75,6 +85,8 @@ namespace mbiXaddin.UI.Commands
                 if (!_state.Snapshot.IsOnline)
                 {
                     DialogHelper.ShowWarning("Internet connection is required to sync icons.", "Offline Mode");
+                    _state.SetIconSyncStatus(IconSyncStatus.Idle);
+
                     return;
                 }
 
@@ -85,6 +97,8 @@ namespace mbiXaddin.UI.Commands
             catch (Exception ex)
             {
                 _logger.LogError("Manual icon sync failed", ex, TraceSource);
+                _state.SetIconSyncStatus(IconSyncStatus.Idle);
+
             }
             finally { _gate.Release(); }
         }

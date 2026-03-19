@@ -208,10 +208,28 @@ namespace mbiXaddin.Core.Bootstrap
             catch (OperationCanceledException)
             {
                 _logger?.LogInfo("Pipeline cancelled by shutdown request.", SourceName);
+                //فى حالة الاغاء اعادة الازرار للعمل مرة اخرى 
+                if (_state?.Snapshot.LicenseCheck.Status == LicenseSyncStatus.Running)
+                    _state.SetLicense(LicenseSyncStatus.Idle);
+                if (_state?.Snapshot.DataSync.Status == DataSyncStatus.Running)
+                    _state.SetDataSync(DataSyncStatus.Idle);
+                if (_state?.Snapshot.UpdateState == UpdateStatus.Checking)
+                    _state.SetUpdateStatus(UpdateStatus.Idle);
+                if (_state?.Snapshot.IconState == IconSyncStatus.Checking)
+                    _state.SetIconSyncStatus(IconSyncStatus.Idle);
             }
             catch (Exception ex)
             {
                 _logger?.LogError("Background pipeline encountered a failure.", ex, SourceName);
+                //فى حالة فشل اعادة الازار للعمل مرة اخرى 
+                if (_state?.Snapshot.LicenseCheck.Status == LicenseSyncStatus.Running)
+                    _state.SetLicense(LicenseSyncStatus.Idle);
+                if (_state?.Snapshot.DataSync.Status == DataSyncStatus.Running)
+                    _state.SetDataSync(DataSyncStatus.Idle);
+                if (_state?.Snapshot.UpdateState == UpdateStatus.Checking)
+                    _state.SetUpdateStatus(UpdateStatus.Idle);
+                if (_state?.Snapshot.IconState == IconSyncStatus.Checking)
+                    _state.SetIconSyncStatus(IconSyncStatus.Idle);
             }
             finally
             {
@@ -332,6 +350,12 @@ namespace mbiXaddin.Core.Bootstrap
 
             _logger?.LogInfo("Network recovered. Starting background sync...", SourceName);
 
+            // ── حماية الأزرار: تعطيلها فوراً قبل بدء العمليات ──
+            _state.SetLicense(LicenseSyncStatus.Running);
+            _state.SetDataSync(DataSyncStatus.Running);
+            _state.SetUpdateStatus(UpdateStatus.Checking);      
+            _state.SetIconSyncStatus(IconSyncStatus.Checking);  
+
             // التقاط الـ token قبل الدخول في Task.Run
             var token = _cts?.Token ?? CancellationToken.None;
 
@@ -368,10 +392,27 @@ namespace mbiXaddin.Core.Bootstrap
                 catch (OperationCanceledException)
                 {
                     // الإضافة تُغلق — تجاهل بصمت
+                    if (_state.Snapshot.LicenseCheck.Status == LicenseSyncStatus.Running)
+                        _state.SetLicense(LicenseSyncStatus.Idle);
+                    if (_state.Snapshot.DataSync.Status == DataSyncStatus.Running)
+                        _state.SetDataSync(DataSyncStatus.Idle);
+                    if (_state.Snapshot.UpdateState == UpdateStatus.Checking)
+                        _state.SetUpdateStatus(UpdateStatus.Idle);
+                    if (_state.Snapshot.IconState == IconSyncStatus.Checking)
+                        _state.SetIconSyncStatus(IconSyncStatus.Idle);
                 }
                 catch (Exception ex)
                 {
                     _logger?.LogError("Background sync after reconnect failed.", ex, SourceName);
+                    // ── Safety: ensure states aren't stuck ──
+                    if (_state?.Snapshot.LicenseCheck.Status == LicenseSyncStatus.Running)
+                        _state.SetLicense(LicenseSyncStatus.Idle);
+                    if (_state?.Snapshot.DataSync.Status == DataSyncStatus.Running)
+                        _state.SetDataSync(DataSyncStatus.Idle);
+                    if (_state?.Snapshot.UpdateState == UpdateStatus.Checking)
+                        _state.SetUpdateStatus(UpdateStatus.Idle);
+                    if (_state?.Snapshot.IconState == IconSyncStatus.Checking)
+                        _state.SetIconSyncStatus(IconSyncStatus.Idle);
                 }
                 finally
                 {

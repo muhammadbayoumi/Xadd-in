@@ -5,9 +5,6 @@
  * State-driven SplitButton command for data synchronization.
  * Owns ALL sync lifecycle — boot auto-sync, reconnect auto-sync, and manual sync.
  *
- * AUTO-SYNC TRIGGERS (silent, no dialogs):
- *   1. Boot completes (BootStatus → Ready) AND online
- *   2. Network reconnects AND never synced this session
  *
  * MANUAL SYNC (user click):
  *   1. Network check → 2. License re-check → 3. Full sync (forceMetaRefresh: true)
@@ -61,13 +58,8 @@ namespace mbiXaddin.UI.Commands
         // ── Internal State ──
         private readonly SynchronizationContext _uiContext;
         private readonly SemaphoreSlim _gate = new SemaphoreSlim(1, 1);
-        private SyncReport _lastReport;
         private CancellationTokenSource _cts;
-        private bool _syncedThisSession;
 
-        // ── Transition Detection ──
-        private BootStatus _prevBootStatus = BootStatus.Initializing;
-        private bool _prevIsOnline;
 
         // ============================================================
         // CONSTRUCTOR
@@ -92,19 +84,12 @@ namespace mbiXaddin.UI.Commands
             _statusBar = statusBar ?? throw new ArgumentNullException(nameof(statusBar));
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
+
             _uiContext = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
-
-            // Capture initial state for transition detection
-            var snap = _state.Snapshot;
-            _prevBootStatus = snap.SystemBootState;
-            _prevIsOnline = snap.IsOnline;
-
             // Wire events
             _state.Changed += OnStateChanged;
-
-
             // Initial render
-            RefreshUi(snap);
+            RefreshUi(_state.Snapshot);
         }
 
         // ============================================================
@@ -163,12 +148,15 @@ namespace mbiXaddin.UI.Commands
                     {
                         _logger.LogInfo("Re-verifying license credentials before data ingestion...", SourceName);
                         scope.Update("Security", "Verifying license credentials with secure server...");
+                        _state.SetLicense(LicenseSyncStatus.Running);
 
                         // تحديث الرخصة إجباري لأن المستخدم طلب مزامنة يدوية
                         await _license.CheckLicenseAsync(forceRefresh: true).ConfigureAwait(false);
                     }
                     catch (Exception ex)
                     {
+                        if (_state.Snapshot.LicenseCheck.Status == LicenseSyncStatus.Running)
+                            _state.SetLicense(LicenseSyncStatus.Idle);
                         _logger.LogWarning($"Non-fatal: License pre-check encountered an issue: {ex.Message}. Proceeding with cached state.", SourceName);
                     }
 
@@ -176,23 +164,20 @@ namespace mbiXaddin.UI.Commands
                     scope.Update("Metadata", "Synchronizing table definitions and checking for updates...");
 
                     // ✅ تحديث الحقل _lastReport مباشرة لضمان وصول البيانات لدالة الـ Tooltip
-                    _lastReport = await _syncManager
+                    var lastReport = await _syncManager
                         .RunAsync(forceMetaRefresh: true, ct: _cts.Token)
                         .ConfigureAwait(false);
 
+
                     // التحقق من نتيجة العملية
-                    if (_lastReport != null && !_lastReport.IsAborted)
+                    if (lastReport != null && !lastReport.IsAborted)
                     {
-                        _syncedThisSession = true;
-
-                        _logger.LogInfo($"Manual sync successfully completed. Details: {_lastReport}", SourceName);
-
-                        // 6. إغلاق النطاق برسالة نجاح تفصيلية تظهر للمستخدم على شريط الحالة
-                        scope.Complete($"Success ({_lastReport.Duration.TotalSeconds:F1}s) — {_lastReport.ToStatusBarString()}");
+                        _logger.LogInfo($"Manual sync successfully completed. Details: {lastReport}", SourceName);
+                        scope.Complete($"Success ({lastReport.Duration.TotalSeconds:F1}s) — {lastReport.ToStatusBarString()}");
                     }
-                    else if (_lastReport != null && _lastReport.IsAborted)
+                    else if (lastReport != null && lastReport.IsAborted)
                     {
-                        _logger.LogWarning($"Sync operation was aborted. Reason: {_lastReport.FailReason}", SourceName);
+                        _logger.LogWarning($"Sync operation was aborted. Reason: {lastReport.FailReason}", SourceName);
                         scope.Complete("Sync aborted.");
                     }
                 }
@@ -299,7 +284,7 @@ namespace mbiXaddin.UI.Commands
                             "Or click to retry now.",
                             enabled: true);
                     }
-                    else if (_syncedThisSession)
+                    else if (snap.DataSync.LastReport != null)
                     {
                         RenderOffline();
                     }
