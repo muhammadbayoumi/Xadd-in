@@ -389,7 +389,10 @@ namespace mbiXaddin
 
         private void btnAdminControl_Click(object sender, RibbonControlEventArgs e)
         {
-            _taskPaneManager?.Toggle("admin", () => new AdminPanelView());
+            _taskPaneManager?.Toggle("admin", () => new AdminPanelView(
+                AddinServices.Get<IAddinState>(),
+                AddinServices.Get<LocalDbManager>()
+            ));
         }
     }
 }

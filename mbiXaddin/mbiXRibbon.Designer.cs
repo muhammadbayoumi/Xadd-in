@@ -42,8 +42,8 @@
             this.group2 = this.Factory.CreateRibbonGroup();
             this.button1 = this.Factory.CreateRibbonButton();
             this.button2 = this.Factory.CreateRibbonButton();
-            this.splitbtnData = this.Factory.CreateRibbonSplitButton();
             this.btnAdminControl = this.Factory.CreateRibbonButton();
+            this.splitbtnData = this.Factory.CreateRibbonSplitButton();
             this.tab1.SuspendLayout();
             this.group1.SuspendLayout();
             this.group2.SuspendLayout();
@@ -101,17 +101,17 @@
             this.button2.Label = "button2";
             this.button2.Name = "button2";
             // 
-            // splitbtnData
-            // 
-            this.splitbtnData.Label = "Data";
-            this.splitbtnData.Name = "splitbtnData";
-            this.splitbtnData.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.splitbtnData_Click);
-            // 
             // btnAdminControl
             // 
             this.btnAdminControl.Label = "button3";
             this.btnAdminControl.Name = "btnAdminControl";
             this.btnAdminControl.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnAdminControl_Click);
+            // 
+            // splitbtnData
+            // 
+            this.splitbtnData.Label = "Data";
+            this.splitbtnData.Name = "splitbtnData";
+            this.splitbtnData.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.splitbtnData_Click);
             // 
             // mbiXRibbon
             // 
