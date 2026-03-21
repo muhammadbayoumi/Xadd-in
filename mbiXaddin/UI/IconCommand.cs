@@ -159,9 +159,20 @@ namespace mbiXaddin.UI.Commands
                                    $"Status: Streaming icons directly to LocalStorage.";
                     return;
                 }
-
-                // --- الحالة 3: خطأ (Error) ---
-                if (snap.IconState == IconSyncStatus.Error)
+                if (!snap.IsOnline)
+                {
+                    _btn.Enabled = true; // نتركه مفعلاً ليعمل كـ "Retry"
+                    _btn.Label = "📡 Offline";
+                    _btn.ScreenTip = "Network Connection Required";
+                    _btn.SuperTip = "The icon repository is currently unreachable because your system is offline.\n\n" +
+                                   "--------------------------------------------------\n" +
+                                   "• Please check your Wi-Fi or Ethernet connection.\n" +
+                                   "• Click this button to manually re-scan for connectivity.\n\n" +
+                                   $"🕒 Last Verified: {lastCheck}";
+                    return;
+                }
+                    // --- الحالة 3: خطأ (Error) ---
+                    if (snap.IconState == IconSyncStatus.Error)
                 {
                     _btn.Label = "⚠️ Icons Error";
                     _btn.ScreenTip = "Sync Interrupted";
