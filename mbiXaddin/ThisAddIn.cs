@@ -6,6 +6,8 @@ using System.Threading;
 using System.Windows.Forms;
 using Excel = Microsoft.Office.Interop.Excel;
 using mbiXaddin.Infrastructure.UI;
+using mbiXaddin.UI.TaskPane;
+
 
 namespace mbiXaddin
 {
@@ -24,6 +26,9 @@ namespace mbiXaddin
             {
                 MessageFilter.Register();
                 Bootstrapper.Initialize(this.Application);
+
+                var taskPaneManager = AddinServices.Get<ITaskPaneManager>();
+                taskPaneManager.Attach(this.CustomTaskPanes);
             }
             catch (Exception ex)
             {

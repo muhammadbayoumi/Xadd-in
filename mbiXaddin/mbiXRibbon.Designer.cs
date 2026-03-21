@@ -43,6 +43,7 @@
             this.button1 = this.Factory.CreateRibbonButton();
             this.button2 = this.Factory.CreateRibbonButton();
             this.splitbtnData = this.Factory.CreateRibbonSplitButton();
+            this.btnAdminControl = this.Factory.CreateRibbonButton();
             this.tab1.SuspendLayout();
             this.group1.SuspendLayout();
             this.group2.SuspendLayout();
@@ -85,6 +86,7 @@
             // 
             this.group2.Items.Add(this.button1);
             this.group2.Items.Add(this.button2);
+            this.group2.Items.Add(this.btnAdminControl);
             this.group2.Items.Add(this.splitbtnData);
             this.group2.Label = "group2";
             this.group2.Name = "group2";
@@ -104,6 +106,12 @@
             this.splitbtnData.Label = "Data";
             this.splitbtnData.Name = "splitbtnData";
             this.splitbtnData.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.splitbtnData_Click);
+            // 
+            // btnAdminControl
+            // 
+            this.btnAdminControl.Label = "button3";
+            this.btnAdminControl.Name = "btnAdminControl";
+            this.btnAdminControl.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnAdminControl_Click);
             // 
             // mbiXRibbon
             // 
@@ -132,6 +140,7 @@
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group2;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton button2;
         internal Microsoft.Office.Tools.Ribbon.RibbonSplitButton splitbtnData;
+        internal Microsoft.Office.Tools.Ribbon.RibbonButton btnAdminControl;
     }
 
     partial class ThisRibbonCollection

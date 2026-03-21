@@ -11,6 +11,7 @@ using mbiXaddin.Infrastructure.Services;
 using mbiXaddin.Infrastructure.Storage;
 using mbiXaddin.Infrastructure.Telemetry;
 using mbiXaddin.Infrastructure.UI;
+using mbiXaddin.UI.TaskPane;
 using mbiXaddin.Infrastructure.Update;
 using Microsoft.Extensions.DependencyInjection;
 using System;
@@ -83,6 +84,10 @@ namespace mbiXaddin.Core.Bootstrap
                 services.AddSingleton<MetadataOrchestrator>();
                 services.AddSingleton<DataIngestionService>();
                 services.AddSingleton<SyncManager>();
+
+
+                services.AddSingleton<ITaskPaneManager, TaskPaneManager>();
+
 
                 // إضافة خدمة تنظيف كائنات COM المسؤولة عن تحرير موارد إكسل
                 services.AddSingleton<IComCleanupService, ComCleanupService>();

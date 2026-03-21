@@ -11,6 +11,8 @@ using mbiXaddin.Infrastructure.Telemetry;
 using mbiXaddin.Infrastructure.UI;
 using mbiXaddin.Infrastructure.Update;
 using mbiXaddin.UI.Commands;
+using mbiXaddin.UI.TaskPane;
+using mbiXaddin.UI.TaskPane.Views;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Office.Tools.Ribbon;
 using System;
@@ -36,6 +38,8 @@ namespace mbiXaddin
         private IUpdateCommand _updateCommand;
         private IIconCommand _iconCommand;
         private IDataCommand _dataCommand;
+        private ITaskPaneManager _taskPaneManager;
+
 
 
         // ─── سياق واجهة المستخدم ───
@@ -87,6 +91,8 @@ namespace mbiXaddin
             _state = AddinServices.Get<IAddinState>();
             _logger = AddinServices.Get<ILoggerService>();
             _telemetry = AddinServices.Get<ITelemetryService>();
+            _taskPaneManager = AddinServices.Get<ITaskPaneManager>();
+
         }
 
         private void InitializeCommands()
@@ -341,6 +347,8 @@ namespace mbiXaddin
                 _state = null;
                 _logger = null;
                 _telemetry = null;
+                _taskPaneManager = null;
+
             }
         }
 
@@ -377,6 +385,11 @@ namespace mbiXaddin
             {
                 _logger?.LogError("Icon sync click failed.", ex, SourceName);
             }
+        }
+
+        private void btnAdminControl_Click(object sender, RibbonControlEventArgs e)
+        {
+            _taskPaneManager?.Toggle("admin", () => new AdminPanelView());
         }
     }
 }
