@@ -124,15 +124,19 @@ namespace mbiXaddin.UI.Commands
 
             try
             {
-                
-                _btn.Enabled = !snap.IsBusy && !snap.IsIconBusy;
 
+                bool isBusy = snap.IsBusy || snap.IsIconBusy ||
+                              snap.IconState == IconSyncStatus.Checking ||
+                              snap.IconState == IconSyncStatus.Syncing;
+
+                _btn.Enabled = !isBusy;
                 //string lastCheck = DateTime.Now.ToString("hh:mm tt");
                 string lastCheck = DateTime.Now.ToLocalTime().ToString("dd MMM, hh:mm tt");
 
                 // --- الحالة 1: جاري الفحص (Checking) ---
                 if (snap.IconState == IconSyncStatus.Checking)
                 {
+                    _btn.Enabled = false;
                     _btn.Label = "🔄 Icons map";
                     _btn.ScreenTip = "Synchronizing Icons";
                     _btn.SuperTip = "Checking GitHub for new icon assets...\n\nPlease wait.";
@@ -142,6 +146,7 @@ namespace mbiXaddin.UI.Commands
                 // --- الحالة 2: جاري التحميل (Syncing) ---
                 if (snap.IconState == IconSyncStatus.Syncing)
                 {
+                    _btn.Enabled = false;
                     int total = snap.IconsTotal;
                     int done = snap.IconsDownloaded;
                     int percent = total > 0 ? (done * 100) / total : 0;

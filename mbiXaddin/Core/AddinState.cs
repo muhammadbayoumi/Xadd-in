@@ -67,6 +67,7 @@ namespace mbiXaddin.Core
         public ConnectivityStatus Connectivity { get; set; } = ConnectivityStatus.Unknown;
         public BootStatus SystemBootState { get; set; } = BootStatus.Initializing;
 
+        public bool IsRecoveringNetwork { get; set; } = false;
         // ── License ──
         public LicenseSyncState LicenseCheck { get; set; } = LicenseSyncState.NotChecked;
         public UserProfile User { get; set; } = new UserProfile();
@@ -107,6 +108,7 @@ namespace mbiXaddin.Core
                 Origin = Origin,
                 Connectivity = Connectivity,
                 SystemBootState = SystemBootState,
+                IsRecoveringNetwork = IsRecoveringNetwork,
                 LicenseCheck = LicenseCheck,
                 User = User,
                 DataSync = DataSync,
@@ -148,6 +150,8 @@ namespace mbiXaddin.Core
         public AddinOrigin Origin { get; }
         public ConnectivityStatus Connectivity { get; }
         public BootStatus SystemBootState { get; }
+        public bool IsRecoveringNetwork { get; }
+
 
         // ── License ──
         public LicenseSyncState LicenseCheck { get; }
@@ -179,12 +183,12 @@ namespace mbiXaddin.Core
         public IReadOnlyDictionary<string, string> Extra { get; }
 
         // ── Computed Properties ──
-        public bool IsBusy => SystemBootState == BootStatus.Initializing || Connectivity == ConnectivityStatus.Checking;
+        public bool IsBusy => SystemBootState == BootStatus.Initializing || Connectivity == ConnectivityStatus.Checking ||IsRecoveringNetwork;
         public bool IsUpdateBusy => IsBusy || UpdateState == UpdateStatus.Checking || UpdateState == UpdateStatus.Installing;
         public bool IsLicenseBusy => IsBusy || LicenseCheck.Status == LicenseSyncStatus.Running;
         public bool IsOnline => Connectivity == ConnectivityStatus.Online;
         public bool IsLicenseActive => User != null && User.IsActiveNow;
-        public bool IsIconBusy => IconState == IconSyncStatus.Checking || IconState == IconSyncStatus.Syncing;
+        public bool IsIconBusy => IsBusy || IconState == IconSyncStatus.Checking || IconState == IconSyncStatus.Syncing;
 
         /// <summary>
         /// يُبنى فقط من MutableState — لا يوجد constructor عام بـ 22 معامل.
@@ -194,6 +198,8 @@ namespace mbiXaddin.Core
             Origin = s.Origin;
             Connectivity = s.Connectivity;
             SystemBootState = s.SystemBootState;
+            IsRecoveringNetwork = s.IsRecoveringNetwork;
+
             LicenseCheck = s.LicenseCheck;
             User = s.User;
             DataSync = s.DataSync;
@@ -219,6 +225,7 @@ namespace mbiXaddin.Core
         public string GetStatusDescription()
         {
             if (SystemBootState == BootStatus.Initializing) return "System: Starting services...";
+            if (IsRecoveringNetwork) return "Sync: Updating after reconnect...";
             if (UpdateState == UpdateStatus.Installing) return "Wait: Installing Update...";
             if (UpdateState == UpdateStatus.Checking) return "Wait: Checking for Updates...";
             if (IconState == IconSyncStatus.Syncing) return $"Icons: Syncing ({IconsDownloaded}/{IconsTotal})";
@@ -240,6 +247,8 @@ namespace mbiXaddin.Core
 
         void SetOrigin(AddinOrigin origin);
         void SetConnectivity(ConnectivityStatus status, string error = null);
+
+        void SetNetworkRecovery(bool active);
         void SetLicense(LicenseSyncStatus status, UserProfile user = null, string error = null);
         void SetDataSync(DataSyncStatus status, string error = null, SyncReport report = null);
         void SetExtra(string key, string value);
@@ -299,6 +308,9 @@ namespace mbiXaddin.Core
 
         public void SetConnectivity(ConnectivityStatus status, string error = null)
             => Update(s => s.Connectivity = status);
+
+        public void SetNetworkRecovery(bool active) => Update(s => s.IsRecoveringNetwork = active);
+
 
         // ── License ───────────────────────────────────────────────
 

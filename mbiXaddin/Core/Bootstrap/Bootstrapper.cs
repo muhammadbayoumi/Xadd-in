@@ -351,11 +351,12 @@ namespace mbiXaddin.Core.Bootstrap
             _logger?.LogInfo("Network recovered. Starting background sync...", SourceName);
 
             // ── حماية الأزرار: تعطيلها فوراً قبل بدء العمليات ──
-            _state.SetLicense(LicenseSyncStatus.Running);
-            _state.SetDataSync(DataSyncStatus.Running);
-            _state.SetUpdateStatus(UpdateStatus.Checking);      
-            _state.SetIconSyncStatus(IconSyncStatus.Checking);  
-
+          //_state.SetLicense(LicenseSyncStatus.Running);
+         // _state.SetDataSync(DataSyncStatus.Running);
+         // _state.SetUpdateStatus(UpdateStatus.Checking);      
+          //_state.SetIconSyncStatus(IconSyncStatus.Checking);
+         
+            _state.SetNetworkRecovery(true);
             // التقاط الـ token قبل الدخول في Task.Run
             var token = _cts?.Token ?? CancellationToken.None;
 
@@ -416,6 +417,7 @@ namespace mbiXaddin.Core.Bootstrap
                 }
                 finally
                 {
+                    _state.SetNetworkRecovery(false);
                     Interlocked.Exchange(ref _isReconnecting, 0);
                 }
             }, token);

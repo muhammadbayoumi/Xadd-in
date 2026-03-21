@@ -166,7 +166,8 @@ namespace mbiXaddin.Features.Icons
                     if (!response.Success)
                     {
                         _logger.LogWarning("Sync Aborted: Remote manifest unreachable (Offline).", context);
-                        _state.SetIconSyncStatus(IconSyncStatus.Idle);
+                        var finalStatus = IsManifestLoaded ? IconSyncStatus.UpToDate : IconSyncStatus.Error;
+                        _state.SetIconSyncStatus(finalStatus);
                         scope.Complete("Sync suspended (Offline mode)");
                         return;
                     }
