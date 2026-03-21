@@ -368,8 +368,13 @@ namespace mbiXaddin.Core.Bootstrap
 
                     // 1. فحص الرخصة أولاً (خطوة حرجة قبل مزامنة البيانات)
                     _logger?.LogDebug("Reconnect: Validating license tier...", SourceName);
-                    await _license.CheckLicenseAsync(forceRefresh: true).ConfigureAwait(false);
-
+                    //await _license.CheckLicenseAsync(forceRefresh: true).ConfigureAwait(false);
+                    using (var licenseCts = CancellationTokenSource.CreateLinkedTokenSource(token))
+                    {
+                        licenseCts.CancelAfter(TimeSpan.FromSeconds(10));
+                        await _license.CheckLicenseAsync(forceRefresh: true, ct: licenseCts.Token)
+                            .ConfigureAwait(false);
+                    }
                     // 2. تشغيل المزامنة والتحديثات والأيقونات بالتوازي
                     _logger?.LogDebug("Reconnect: Triggering background updates and data sync...", SourceName);
 

@@ -144,22 +144,32 @@ namespace mbiXaddin.UI.Commands
                     }
 
                     // ── المرحلة الثانية: التحقق من الهوية والترخيص (License) ──
+                    // ── المرحلة الثانية ──
                     try
                     {
                         _logger.LogInfo("Re-verifying license credentials before data ingestion...", SourceName);
                         scope.Update("Security", "Verifying license credentials with secure server...");
                         _state.SetLicense(LicenseSyncStatus.Running);
 
-                        // تحديث الرخصة إجباري لأن المستخدم طلب مزامنة يدوية
-                        await _license.CheckLicenseAsync(forceRefresh: true).ConfigureAwait(false);
+                        using (var licenseCts = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token))
+                        {
+                            licenseCts.CancelAfter(TimeSpan.FromSeconds(10));
+                            await _license.CheckLicenseAsync(forceRefresh: true, ct: licenseCts.Token).ConfigureAwait(false);
+                        }
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        _logger.LogWarning("License check timed out or cancelled. Proceeding with cached state.", SourceName);
                     }
                     catch (Exception ex)
                     {
+                        _logger.LogWarning($"Non-fatal: License pre-check issue: {ex.Message}. Proceeding with cached state.", SourceName);
+                    }
+                    finally
+                    {
                         if (_state.Snapshot.LicenseCheck.Status == LicenseSyncStatus.Running)
                             _state.SetLicense(LicenseSyncStatus.Idle);
-                        _logger.LogWarning($"Non-fatal: License pre-check encountered an issue: {ex.Message}. Proceeding with cached state.", SourceName);
                     }
-
                     // ── المرحلة الثالثة: مزامنة البيانات الفعلية (Data Sync) ──
                     scope.Update("Metadata", "Synchronizing table definitions and checking for updates...");
 

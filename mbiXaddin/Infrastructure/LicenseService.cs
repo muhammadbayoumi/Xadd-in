@@ -25,7 +25,7 @@ namespace mbiXaddin.Infrastructure.Security
     public interface ILicenseService
     {
         UserProfile GetCurrentUser();
-        Task<UserProfile> CheckLicenseAsync(bool forceRefresh = false);
+        Task<UserProfile> CheckLicenseAsync(bool forceRefresh = false, CancellationToken ct = default);
     }
 
     public sealed class LicenseService : ILicenseService
@@ -62,11 +62,11 @@ namespace mbiXaddin.Infrastructure.Security
 
         public UserProfile GetCurrentUser() => _currentUser;
 
-        public async Task<UserProfile> CheckLicenseAsync(bool forceRefresh = false)
+        public async Task<UserProfile> CheckLicenseAsync(bool forceRefresh = false, CancellationToken ct = default)
         {
             if (!forceRefresh && _isInitialized) return _currentUser;
 
-            await _gate.WaitAsync().ConfigureAwait(false);
+            await _gate.WaitAsync(ct).ConfigureAwait(false);
             try
             {
                 // Double-check pattern
@@ -107,6 +107,7 @@ namespace mbiXaddin.Infrastructure.Security
 
                         var response = await _http.PostAsync(Endpoints.LicenseApiUri.AbsoluteUri,
                             JsonConvert.SerializeObject(request), scope).ConfigureAwait(false);
+                        ct.ThrowIfCancellationRequested();
 
                         if (!response.Success)
                         {
@@ -134,6 +135,11 @@ namespace mbiXaddin.Infrastructure.Security
 
                         if (forceRefresh) scope?.Complete("Account Synchronized");
                         return _currentUser;
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        _logger?.LogInfo("License check was cancelled.", SourceName);
+                        return _currentUser;  // ← خروج نظيف بدون HandleApiFailure
                     }
                     catch (Exception ex)
                     {
