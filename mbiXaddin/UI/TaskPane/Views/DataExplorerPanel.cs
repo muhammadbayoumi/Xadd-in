@@ -1,0 +1,518 @@
+﻿/* ========================================================================================================
+ * FILE: DataExplorerPanel.cs
+ * NAMESPACE: mbiXaddin.UI.TaskPane.Views
+ * --------------------------------------------------------------------------------------------------------
+ * Data Explorer tab — browse local SQLite tables, preview rows, export to Excel.
+ *
+ * FEATURES:
+ *   - Dropdown to select any data table
+ *   - DataGridView with first N rows (configurable, default 200)
+ *   - Info bar: row count, column count, table size
+ *   - Export selected table to a new Excel worksheet
+ *   - Async loading — never blocks Excel
+ *   - Uses SystemColors for native look
+ * ======================================================================================================== */
+
+using mbiXaddin.Core;
+using mbiXaddin.Infrastructure.Database;
+using mbiXaddin.Infrastructure.Logging;
+using System;
+using System.Collections.Generic;
+using System.Data;
+using System.Drawing;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using Excel = Microsoft.Office.Interop.Excel;
+
+namespace mbiXaddin.UI.TaskPane.Views
+{
+    public sealed class DataExplorerPanel : UserControl, IActivatable
+    {
+        private const int PreviewLimit = 200;
+
+        private readonly LocalDbManager _db;
+        private readonly ILoggerService _logger;
+
+        // ── Controls ──
+        private readonly ComboBox _cmbTable;
+        private readonly Label _lblInfo;
+        private readonly DataGridView _grid;
+        private readonly Button _btnExport;
+        private readonly Label _spinner;
+        private readonly Panel _contentPanel;
+
+        private readonly Panel _pnlFooter;
+        private readonly Label _lblFooter;
+        private readonly Excel.Application _excelApp;
+
+
+        private bool _loading;
+        private bool _firstRun = true;
+        private string _currentTable;
+
+        // ════════════════════════════════════════════════════════════
+        // CONSTRUCTOR
+        // ════════════════════════════════════════════════════════════
+
+        public DataExplorerPanel(LocalDbManager db, ILoggerService logger, Excel.Application excelApp)
+        {
+            _db = db ?? throw new ArgumentNullException(nameof(db));
+            _logger = logger;
+            _excelApp = excelApp ?? throw new ArgumentNullException(nameof(excelApp));
+
+            Dock = DockStyle.Fill;
+            BackColor = SystemColors.Window;
+
+            // ── Toolbar ──
+            var toolbar = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = 62,
+                Padding = new Padding(12, 8, 12, 4),
+                BackColor = SystemColors.Window
+            };
+
+            // Row 1: Table selector
+            toolbar.Controls.Add(CreateLabel("Table:", 12, 8));
+
+            _cmbTable = new ComboBox
+            {
+                Location = new Point(54, 5),
+                Width = 220,
+                Height = 23,
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                Font = SystemFonts.MessageBoxFont,
+                FlatStyle = FlatStyle.System
+            };
+            _cmbTable.SelectedIndexChanged += async (s, e) => await LoadTableAsync();
+            toolbar.Controls.Add(_cmbTable);
+
+            // Row 2: Info + Export
+            _lblInfo = new Label
+            {
+                Location = new Point(12, 36),
+                Size = new Size(200, 18),
+                Font = new Font(SystemFonts.MessageBoxFont.FontFamily, 8f),
+                ForeColor = SystemColors.GrayText,
+                TextAlign = ContentAlignment.MiddleLeft,
+                Text = ""
+            };
+            toolbar.Controls.Add(_lblInfo);
+
+            _btnExport = new Button
+            {
+                Text = "Export to Sheet",
+                Location = new Point(195, 34),
+                Width = 125,
+                Height = 24,
+                FlatStyle = FlatStyle.System,
+                Cursor = Cursors.Hand,
+                Enabled = false
+            };
+            _btnExport.Click += OnExportClick;
+            toolbar.Controls.Add(_btnExport);
+
+            // ── Spinner ──
+            _spinner = new Label
+            {
+                Text = "●  Loading...",
+                Dock = DockStyle.Fill,
+                TextAlign = ContentAlignment.MiddleCenter,
+                Font = new Font(SystemFonts.MessageBoxFont.FontFamily, 11f),
+                ForeColor = SystemColors.Highlight,
+                Visible = false
+            };
+
+            // ── Grid ──
+            _grid = new DataGridView
+            {
+                Dock = DockStyle.Fill,
+                ReadOnly = true,
+                AllowUserToAddRows = false,
+                AllowUserToResizeRows = false,
+                AllowUserToOrderColumns = true,
+                SelectionMode = DataGridViewSelectionMode.CellSelect,
+                MultiSelect = false,
+                RowHeadersVisible = true,
+                BackgroundColor = SystemColors.Window,
+                BorderStyle = BorderStyle.None,
+                AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.AllCells,
+                ClipboardCopyMode = DataGridViewClipboardCopyMode.EnableAlwaysIncludeHeaderText,
+                EnableHeadersVisualStyles = false
+            };
+
+            // Header style
+            _grid.ColumnHeadersDefaultCellStyle = new DataGridViewCellStyle
+            {
+                BackColor = SystemColors.ControlLight,
+                ForeColor = SystemColors.ControlText,
+                Font = new Font(SystemFonts.MessageBoxFont, FontStyle.Bold),
+                SelectionBackColor = SystemColors.ControlLight,
+                SelectionForeColor = SystemColors.ControlText,
+                Padding = new Padding(4, 0, 4, 0)
+            };
+            _grid.ColumnHeadersHeight = 28;
+
+            // Cell style
+            _grid.DefaultCellStyle = new DataGridViewCellStyle
+            {
+                BackColor = SystemColors.Window,
+                ForeColor = SystemColors.ControlText,
+                Font = SystemFonts.MessageBoxFont,
+                SelectionBackColor = SystemColors.Highlight,
+                SelectionForeColor = SystemColors.HighlightText,
+                Padding = new Padding(3, 0, 3, 0)
+            };
+            _grid.AlternatingRowsDefaultCellStyle = new DataGridViewCellStyle
+            {
+                BackColor = SystemColors.ControlLightLight
+            };
+            _grid.RowTemplate.Height = 22;
+            _grid.RowHeadersWidth = 40;
+
+            // ── Content wrapper ──
+            _contentPanel = new Panel { Dock = DockStyle.Fill };
+            _contentPanel.Controls.Add(_grid);
+
+            // ── Info bar (bottom) ──
+            _pnlFooter = new Panel
+            {
+                Dock = DockStyle.Bottom,
+                Height = 50,
+                Padding = new Padding(12, 4, 12, 4),
+                BackColor = SystemColors.Window
+            };
+            _lblFooter = new Label
+            {
+                Dock = DockStyle.Fill,
+                Font = new Font(SystemFonts.MessageBoxFont.FontFamily, 8f),
+                ForeColor = SystemColors.GrayText,
+                TextAlign = ContentAlignment.TopLeft,
+                Text = ""
+            };
+            _pnlFooter.Controls.Add(_lblFooter);
+            Controls.Add(_contentPanel);
+            Controls.Add(_pnlFooter);
+            Controls.Add(_spinner);
+            Controls.Add(toolbar);
+        }
+
+        // ════════════════════════════════════════════════════════════
+        // IActivatable
+        // ════════════════════════════════════════════════════════════
+
+        public async void OnActivated()
+        {
+            if (_firstRun)
+            {
+                _firstRun = false;
+                await LoadTableListAsync();
+            }
+        }
+
+        // ════════════════════════════════════════════════════════════
+        // LOAD TABLE LIST (async)
+        // ════════════════════════════════════════════════════════════
+
+        private async Task LoadTableListAsync()
+        {
+            var tables = await Task.Run(() =>
+            {
+                try
+                {
+                    return _db.GetTableNames()
+                        .Where(t => !t.StartsWith("_SYS_") && !t.StartsWith("sqlite_"))
+                        .OrderBy(t => t)
+                        .ToList();
+                }
+                catch { return new List<string>(); }
+            });
+
+            Action updateUi = () =>
+            {
+                _cmbTable.Items.Clear();
+                foreach (var t in tables)
+                    _cmbTable.Items.Add(t);
+
+                if (_cmbTable.Items.Count > 0)
+                    _cmbTable.SelectedIndex = 0;
+                else
+                    _lblInfo.Text = "No data tables found.";
+            };
+
+            if (InvokeRequired) BeginInvoke(updateUi);
+            else updateUi();
+        }
+
+        // ════════════════════════════════════════════════════════════
+        // LOAD TABLE DATA (async)
+        // ════════════════════════════════════════════════════════════
+
+        private async Task LoadTableAsync()
+        {
+            if (_loading) return;
+            string tableName = _cmbTable.SelectedItem?.ToString();
+            if (string.IsNullOrEmpty(tableName)) return;
+
+            _loading = true;
+            _currentTable = tableName;
+            ShowSpinner(true);
+
+            var result = await Task.Run(() => QueryTable(tableName));
+
+            Action updateUi = () =>
+            {
+                _grid.DataSource = null;
+                _grid.DataSource = result.Data;
+
+                // Auto-size but cap column widths
+                foreach (DataGridViewColumn col in _grid.Columns)
+                {
+                    col.AutoSizeMode = DataGridViewAutoSizeColumnMode.AllCells;
+                    if (col.Width > 200) col.Width = 200;
+                    col.MinimumWidth = 50;
+                }
+
+                _lblInfo.Text = $"{result.TotalRows:N0} rows  ·  {result.Data.Columns.Count} cols" +
+                    (result.TotalRows > PreviewLimit ? $"  ·  showing first {PreviewLimit}" : "");
+
+                _btnExport.Enabled = result.Data.Rows.Count > 0;
+                // Footer info from sync state
+                try
+                {
+                    var syncState = _db.GetSyncState(tableName);
+                    if (syncState != null)
+                    {
+                        var parts = new List<string>();
+                        if (!string.IsNullOrEmpty(syncState.SourceVersion))
+                            parts.Add($"Version: {syncState.SourceVersion}");
+                        if (!string.IsNullOrEmpty(syncState.SourceRegion))
+                            parts.Add($"Region: {syncState.SourceRegion}");
+                        if (syncState.SyncedAt.HasValue)
+                            parts.Add($"Synced: {syncState.SyncedAt.Value.ToLocalTime():dd MMM, HH:mm}");
+                        if (!string.IsNullOrEmpty(syncState.UserTier))
+                            parts.Add($"Tier: {syncState.UserTier}");
+                        _lblFooter.Text = string.Join("  ·  ", parts);
+                    }
+                    else
+                    {
+                        _lblFooter.Text = "No sync record available.";
+                    }
+                }
+                catch { _lblFooter.Text = ""; }
+
+
+                ShowSpinner(false);
+                _loading = false;
+            };
+
+            if (InvokeRequired) BeginInvoke(updateUi);
+            else updateUi();
+        }
+
+        private TableResult QueryTable(string tableName)
+        {
+            var result = new TableResult();
+            try
+            {
+                // Total count
+                var countObj = _db.ExecuteScalar($"SELECT COUNT(*) FROM [{tableName}];");
+                result.TotalRows = countObj != null ? Convert.ToInt64(countObj) : 0;
+
+                // Preview data
+                result.Data = _db.ExecuteDataTable(
+                    $"SELECT * FROM [{tableName}] LIMIT {PreviewLimit};");
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogError($"DataExplorer: Failed to query '{tableName}'.", ex, "DataExplorer");
+                result.Data = new DataTable();
+            }
+            return result;
+        }
+
+        private void ShowSpinner(bool show)
+        {
+            Action act = () =>
+            {
+                _spinner.Visible = show;
+                _contentPanel.Visible = !show;
+            };
+            if (InvokeRequired) BeginInvoke(act);
+            else act();
+        }
+
+        // ════════════════════════════════════════════════════════════
+        // EXPORT TO EXCEL SHEET
+        // ════════════════════════════════════════════════════════════
+
+        private async void OnExportClick(object sender, EventArgs e)
+        {
+            if (string.IsNullOrEmpty(_currentTable)) return;
+            _btnExport.Enabled = false;
+            _btnExport.Text = "Exporting...";
+
+            try
+            {
+                var fullData = await Task.Run(() =>
+                    _db.ExecuteDataTable($"SELECT * FROM [{_currentTable}];"));
+
+                if (fullData == null || fullData.Rows.Count == 0)
+                {
+                    MessageBox.Show("No data to export.", "Export",
+                        MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
+                }
+
+                // COM must run on UI thread
+                Action doExport = () =>
+                {
+                    ExportToExcel(fullData, _currentTable);
+                    _logger?.LogInfo($"DataExplorer: Exported '{_currentTable}' ({fullData.Rows.Count} rows).", "DataExplorer");
+                };
+
+                if (InvokeRequired)
+                    Invoke(doExport);
+                else
+                    doExport();
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogError($"DataExplorer: Export failed for '{_currentTable}'.", ex, "DataExplorer");
+                MessageBox.Show($"Export failed:\n{ex.Message}", "Export Error",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            finally
+            {
+                Action reset = () =>
+                {
+                    _btnExport.Text = "Export to Sheet";
+                    _btnExport.Enabled = true;
+                };
+                if (InvokeRequired) BeginInvoke(reset);
+                else reset();
+            }
+        }
+        private void ExportToExcel(DataTable data, string tableName)
+        {
+            Excel.Worksheet ws = null;
+
+            try
+            {
+                if (_excelApp == null) return;
+                var wb = _excelApp.ActiveWorkbook;
+                if (wb == null)
+                {
+                    MessageBox.Show("No active workbook.", "Export",
+                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+
+                // Safe sheet name
+                string safeName = tableName.Length > 28 ? tableName.Substring(0, 28) : tableName;
+                safeName = safeName.Replace("[", "").Replace("]", "").Replace(":", "")
+                    .Replace("*", "").Replace("?", "").Replace("/", "").Replace("\\", "");
+
+                // Delete existing sheet with same name (reuse)
+                _excelApp.DisplayAlerts = false;
+                foreach (Excel.Worksheet existing in wb.Worksheets)
+                {
+                    if (string.Equals(existing.Name, safeName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        existing.Delete();
+                        break;
+                    }
+                }
+                _excelApp.DisplayAlerts = true;
+
+                ws = (Excel.Worksheet)wb.Worksheets.Add();
+                try { ws.Name = safeName; } catch { }
+
+                _excelApp.ScreenUpdating = false;
+
+                int rowCount = data.Rows.Count;
+                int colCount = data.Columns.Count;
+
+                // Headers
+                var headers = new object[1, colCount];
+                for (int c = 0; c < colCount; c++)
+                    headers[0, c] = data.Columns[c].ColumnName;
+
+                var headerRange = ws.Range[
+                    (Excel.Range)ws.Cells[1, 1],
+                    (Excel.Range)ws.Cells[1, colCount]];
+                headerRange.Value2 = headers;
+
+                // Data via 2D array
+                if (rowCount > 0)
+                {
+                    var values = new object[rowCount, colCount];
+                    for (int r = 0; r < rowCount; r++)
+                        for (int c = 0; c < colCount; c++)
+                            values[r, c] = data.Rows[r][c] == DBNull.Value ? null : data.Rows[r][c];
+
+                    var dataRange = ws.Range[
+                        (Excel.Range)ws.Cells[2, 1],
+                        (Excel.Range)ws.Cells[rowCount + 1, colCount]];
+                    dataRange.Value2 = values;
+                }
+
+                // Convert to Excel Table (ListObject)
+                var fullRange = ws.Range[
+                    (Excel.Range)ws.Cells[1, 1],
+                    (Excel.Range)ws.Cells[rowCount + 1, colCount]];
+
+                var table = ws.ListObjects.AddEx(
+                    Excel.XlListObjectSourceType.xlSrcRange,
+                    fullRange,
+                    Type.Missing,
+                    Excel.XlYesNoGuess.xlYes);
+
+                table.Name = "tbl_" + safeName;
+
+                // Apply a clean built-in table style
+                table.TableStyle = "TableStyleMedium2";
+
+                // Auto-fit
+                ws.Columns.AutoFit();
+
+                // Freeze top row
+                ws.Activate();
+                _excelApp.ActiveWindow.SplitRow = 1;
+                _excelApp.ActiveWindow.FreezePanes = true;
+
+                _excelApp.ScreenUpdating = true;
+            }
+            catch
+            {
+                try { _excelApp.ScreenUpdating = true; } catch { }
+                try { _excelApp.DisplayAlerts = true; } catch { }
+                throw;
+            }
+        }
+        // ════════════════════════════════════════════════════════════
+        // HELPERS
+        // ════════════════════════════════════════════════════════════
+
+        private static Label CreateLabel(string text, int x, int y)
+        {
+            return new Label
+            {
+                Text = text,
+                Location = new Point(x, y),
+                AutoSize = true,
+                Font = SystemFonts.MessageBoxFont,
+                ForeColor = SystemColors.ControlText,
+                TextAlign = ContentAlignment.MiddleLeft
+            };
+        }
+
+        private sealed class TableResult
+        {
+            public DataTable Data = new DataTable();
+            public long TotalRows;
+        }
+    }
+}

@@ -15,8 +15,10 @@ using mbiXaddin.UI.TaskPane;
 using mbiXaddin.UI.TaskPane.Views;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Office.Tools.Ribbon;
+using Microsoft.Win32;
 using System;
 using System.Diagnostics;
+using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -387,12 +389,40 @@ namespace mbiXaddin
             }
         }
 
-        private void btnAdminControl_Click(object sender, RibbonControlEventArgs e)
+
+        private void btnControlPanel_Click(object sender, RibbonControlEventArgs e)
         {
-            _taskPaneManager?.Toggle("admin", () => new AdminPanelView(
-                AddinServices.Get<IAddinState>(),
-                AddinServices.Get<LocalDbManager>()
-            ));
+            _taskPaneManager?.Toggle("admin", () =>
+            {
+                var state = AddinServices.Get<IAddinState>();
+                var db = AddinServices.Get<LocalDbManager>();
+
+                var view = new ControlPanelView();
+                view.AddTab("license", "License", () => new LicensePanel(state));
+                view.AddTab("data", "Data", () => new DataPanel(state, db));
+                view.AddTab("explorer", "Explorer",
+                    () => new DataExplorerPanel(db, AddinServices.Get<ILoggerService>(),
+                        Globals.ThisAddIn.Application));
+                view.AddTab("diagnostics", "Diagnostics",
+                    () => new DiagnosticsPanel(
+                        AddinServices.Get<MetadataRegistry>(),
+                        AddinServices.Get<LocalDbManager>(),
+                        AddinServices.Get<IAddinState>())); return view;
+            });
+        }
+        // ── Helper مؤقت للـ placeholder ──
+        private static UserControl CreatePlaceholder(string title, string desc)
+        {
+            var uc = new UserControl { Dock = DockStyle.Fill, BackColor = Color.FromArgb(246, 246, 246) };
+            uc.Controls.Add(new Label
+            {
+                Text = $"{title}\n\n{desc}",
+                Dock = DockStyle.Fill,
+                TextAlign = ContentAlignment.MiddleCenter,
+                Font = new Font("Segoe UI", 12f),
+                ForeColor = Color.Gray
+            });
+            return uc;
         }
     }
 }

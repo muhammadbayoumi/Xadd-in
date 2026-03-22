@@ -246,9 +246,6 @@
     can be found.
   -->
   <ItemGroup>
-    <Compile Include="AdminPanelView.cs">
-      <SubType>UserControl</SubType>
-    </Compile>
     <Compile Include="Core\Constants\SystemConstants.cs" />
     <Compile Include="Core\Entities\ConfigPresetEntity.cs" />
     <Compile Include="Core\Entities\DataMapEntity.cs" />
@@ -261,10 +258,10 @@
     <Compile Include="Core\Utils\SmartConverter.cs" />
     <Compile Include="Core\Validation\Validation.cs" />
     <Compile Include="Core\Validation\ValidationOrchestrator.cs" />
-    <Compile Include="HostControl.cs">
+    <Compile Include="UI\TaskPane\HostControl.cs">
       <SubType>UserControl</SubType>
     </Compile>
-    <Compile Include="HostControl.Designer.cs">
+    <Compile Include="UI\TaskPane\HostControl.Designer.cs">
       <DependentUpon>HostControl.cs</DependentUpon>
     </Compile>
     <Compile Include="Infrastructure\Database\LocalDbManager.cs" />
@@ -275,21 +272,41 @@
     <Compile Include="Infrastructure\MetadataOrchestrator.cs" />
     <Compile Include="Infrastructure\MetadataRegistry.cs" />
     <Compile Include="Infrastructure\SyncManager.cs" />
-    <Compile Include="IOleMessageFilter.cs" />
-    <Compile Include="SyncLogPanel.cs" />
-    <Compile Include="TaskPaneManager.cs" />
-    <Compile Include="UI\DataCommand.cs" />
-    <Compile Include="UI\IconCommand.cs" />
-    <Compile Include="UI\UpdateCommand.cs" />
+    <Compile Include="Infrastructure\IOleMessageFilter.cs" />
+    <Compile Include="UI\TaskPane\Views\ControlPanelView.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="UI\TaskPane\Views\DashboardPanel.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="UI\TaskPane\Views\DataExplorerPanel.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="UI\TaskPane\Views\DataPanel.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="UI\TaskPane\Views\DiagnosticsPanel.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="UI\TaskPane\Views\LicensePanel.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="UI\TaskPane\Views\SyncLogPanel.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Include="UI\TaskPaneManager.cs" />
+    <Compile Include="UI\Commands\DataCommand.cs" />
+    <Compile Include="UI\Commands\IconCommand.cs" />
+    <Compile Include="UI\Commands\UpdateCommand.cs" />
     <Compile Include="Infrastructure\UpdateService.cs" />
-    <Content Include="claude.txt" />
-    <Compile Include="ComCleanupService.cs" />
+    <Content Include="Apps Script\Claude E-mail\claude.txt" />
+    <Compile Include="Infrastructure\ComCleanupService.cs" />
     <Compile Include="Core\Bootstrap\AddinServices.cs" />
     <Compile Include="Core\AddinState.cs" />
-    <Content Include="Core\Draft\IdentityIntelligence.txt" />
-    <Content Include="GhostEngine.txt" />
-    <Content Include="Core\Draft\IdentityIntelligence.Titan.txt" />
-    <Content Include="Core\Draft\IdentityIntelligence.Ultimate.txt" />
+    <Content Include="Apps Script\Draft\IdentityIntelligence.txt" />
+    <Content Include="Apps Script\Claude E-mail\GhostEngine.txt" />
+    <Content Include="Apps Script\Draft\IdentityIntelligence.Titan.txt" />
+    <Content Include="Apps Script\Draft\IdentityIntelligence.Ultimate.txt" />
     <Compile Include="IdentityIntelligence.Core.cs" />
     <Compile Include="IdentityIntelligence.Engines.cs" />
     <Compile Include="Infrastructure\CacheService.cs" />
@@ -313,8 +330,8 @@
     </Compile>
     <Compile Include="Core\SecurityContext.cs" />
     <Compile Include="Infrastructure\TelemetryService.cs" />
-    <Compile Include="UI\SubscriptionCommand.cs" />
-    <Compile Include="Core\UserProfile.cs" />
+    <Compile Include="UI\Commands\SubscriptionCommand.cs" />
+    <Compile Include="Core\Entities\UserProfile.cs" />
     <EmbeddedResource Include="mbiXRibbon.resx">
       <DependentUpon>mbiXRibbon.cs</DependentUpon>
     </EmbeddedResource>
