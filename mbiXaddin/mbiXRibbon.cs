@@ -373,7 +373,8 @@ namespace mbiXaddin
             }
         }
 
-        // ✅ بعد — أضف handler للزر
+
+
         private async void btnSyncIcons_Click(object sender, RibbonControlEventArgs e)
         {
             if (_iconCommand == null) return;
@@ -423,6 +424,19 @@ namespace mbiXaddin
                 ForeColor = Color.Gray
             });
             return uc;
+        }
+
+        private void btnUserGuide_Click(object sender, RibbonControlEventArgs e)
+        {
+            _taskPaneManager?.Toggle("guide", () =>
+            {
+                var view = new UserGuideView();
+                view.AddPage("schema", "📋 Schema Reference (System Tables)", () => new SchemaGuidePanel());
+                // Future pages:
+                // view.AddPage("workflow", "🔄 Adding a New Table", () => new WorkflowPanel());
+                // view.AddPage("etl", "⚙ ETL Inspector", () => new EtlInspectorPanel());
+                return view;
+            });
         }
     }
 }

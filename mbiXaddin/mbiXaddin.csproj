@@ -291,6 +291,9 @@
     <Compile Include="UI\TaskPane\Views\LicensePanel.cs">
       <SubType>UserControl</SubType>
     </Compile>
+    <Compile Include="UI\TaskPane\Views\SchemaGuidePanel.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
     <Compile Include="UI\TaskPane\Views\SyncLogPanel.cs">
       <SubType>UserControl</SubType>
     </Compile>
@@ -299,6 +302,9 @@
     <Compile Include="UI\Commands\IconCommand.cs" />
     <Compile Include="UI\Commands\UpdateCommand.cs" />
     <Compile Include="Infrastructure\UpdateService.cs" />
+    <Compile Include="UI\TaskPane\Views\UserGuideView.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
     <Content Include="Apps Script\Claude E-mail\claude.txt" />
     <Compile Include="Infrastructure\ComCleanupService.cs" />
     <Compile Include="Core\Bootstrap\AddinServices.cs" />
