@@ -288,6 +288,9 @@
     <Compile Include="UI\TaskPane\Views\DiagnosticsPanel.cs">
       <SubType>UserControl</SubType>
     </Compile>
+    <Compile Include="UI\TaskPane\Views\EtlInspectorView.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
     <Compile Include="UI\TaskPane\Views\LicensePanel.cs">
       <SubType>UserControl</SubType>
     </Compile>

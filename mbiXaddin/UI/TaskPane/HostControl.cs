@@ -13,6 +13,7 @@
  *   - Thread-safe: all operations marshal to UI thread via InvokeRequired.
  * ======================================================================================================== */
 
+using mbiXaddin.UI.TaskPane.Views;
 using System;
 using System.Collections.Generic;
 using System.Windows.Forms;
@@ -91,6 +92,10 @@ namespace mbiXaddin.UI.TaskPane
 
                 _activeView = targetView;
                 _activeKey = key;
+
+                // 4. Notify if IActivatable  ← أضف هذا
+                if (targetView is IActivatable activatable)
+                    activatable.OnActivated();
             }
             finally
             {

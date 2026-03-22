@@ -406,9 +406,10 @@ namespace mbiXaddin
                         Globals.ThisAddIn.Application));
                 view.AddTab("diagnostics", "Diagnostics",
                     () => new DiagnosticsPanel(
-                        AddinServices.Get<MetadataRegistry>(),
+                        (MetadataRegistry)AddinServices.Get<IMetadataRegistry>(),
                         AddinServices.Get<LocalDbManager>(),
-                        AddinServices.Get<IAddinState>())); return view;
+                        AddinServices.Get<IAddinState>()));
+                return view;
             });
         }
         // ── Helper مؤقت للـ placeholder ──
@@ -437,6 +438,12 @@ namespace mbiXaddin
                 // view.AddPage("etl", "⚙ ETL Inspector", () => new EtlInspectorPanel());
                 return view;
             });
+        }
+
+        private void btnETLinspector_Click(object sender, RibbonControlEventArgs e)
+        {
+            _taskPaneManager?.Toggle("etl", () =>
+                new EtlInspectorView((MetadataRegistry)AddinServices.Get<IMetadataRegistry>()));
         }
     }
 }
