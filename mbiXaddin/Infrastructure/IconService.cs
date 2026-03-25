@@ -1,9 +1,9 @@
 ﻿using mbiXaddin.Core;
-using mbiXaddin.Infrastructure.Caching;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.Storage;
 using mbiXaddin.Infrastructure.UI;
+using Microsoft.Office.Core;
 using Microsoft.Office.Tools.Ribbon;
 using Newtonsoft.Json;
 using System;
@@ -13,7 +13,6 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
-using System.Net.Http;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -24,21 +23,19 @@ using Image = System.Drawing.Image;
 namespace mbiXaddin.Features.Icons
 {
     // ============================================================
-    // 1. موديلات البيانات (مطابقة للـ JSON الخاص بك بدقة)
+    // Data Models (matching JSON structure)
     // ============================================================
     public sealed class IconConfig
     {
         [JsonProperty("Version")] public string Version { get; set; }
         [JsonProperty("Icons")] public List<IconMapItem> Icons { get; set; } = new List<IconMapItem>();
         [JsonProperty("ForceRefresh")] public bool ForceRefresh { get; set; }
-
     }
 
     public sealed class IconMapItem
     {
         [JsonProperty("ControlName")] public string ControlName { get; set; }
         [JsonProperty("FileName")] public string FileName { get; set; }
-
         [JsonProperty("ForceRefresh")] public bool ForceRefresh { get; set; }
     }
 
@@ -48,9 +45,10 @@ namespace mbiXaddin.Features.Icons
         Task SyncIconsInBackgroundAsync();
         Image GetIcon(string fileName, bool isLarge);
         Task<List<IconMapItem>> GetCurrentMapAsync();
-        void ApplyAndAuditIcons(Microsoft.Office.Tools.Ribbon.RibbonBase ribbon);
-        bool IsManifestLoaded { get; } // ← إضافة
+        void ApplyAndAuditIcons(RibbonBase ribbon);
+        bool IsManifestLoaded { get; }
     }
+
     public sealed class IconService : IIconService, IDisposable
     {
         private const string SourceName = "IconService";
@@ -61,82 +59,74 @@ namespace mbiXaddin.Features.Icons
         private readonly ILoggerService _logger;
         private readonly IAddinState _state;
         private readonly IStatusBarService _statusBar;
-        private readonly ICacheService _cache; // تمت الإضافة
 
         private IconConfig _localConfig;
-        public bool IsManifestLoaded => _localConfig?.Icons != null && _localConfig.Icons.Count > 0;
+        public bool IsManifestLoaded => _localConfig?.Icons?.Count > 0;
 
-        // إضافة هذا القاموس الثابت (Static) لتخزين حقول الأزرار لمرة واحدة فقط
-        private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, FieldInfo[]> _ribbonButtonsCache
+        // Reflection cache: stores icon-capable ribbon control fields per ribbon type
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, FieldInfo[]> _ribbonControlsCache
             = new System.Collections.Concurrent.ConcurrentDictionary<Type, FieldInfo[]>();
 
+        // In-memory image cache (GDI+ Images are not serializable — cannot use disk-based CacheService)
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Image> _imageRamCache
+            = new System.Collections.Concurrent.ConcurrentDictionary<string, Image>();
 
-        // 1. المشيد المكتمل (Dependency Injection)
+        // All ribbon control types that support Image/OfficeImageId/ShowImage
+        private static readonly Type[] IconCapableTypes =
+        {
+            typeof(RibbonButton),
+            typeof(RibbonSplitButton),
+            typeof(RibbonToggleButton),
+            typeof(RibbonMenu)
+        };
+
         public IconService(
             IHttpClientService http,
             IStorageService storage,
             ILoggerService logger,
             IAddinState state,
-            IStatusBarService statusBar,
-            ICacheService cache) // تم الحقن هنا
+            IStatusBarService statusBar)
         {
             _http = http;
             _storage = storage;
             _logger = logger;
             _state = state;
             _statusBar = statusBar;
-            _cache = cache;
         }
 
-        // 2. مولد مفاتيح الكاش الموحد (لضمان التطابق)
         private string GetCacheKey(string fileName, int size) => $"UI_Icon_{fileName}_{size}";
-        /// <summary> 
-        /// المرحلة 1: تحميل الإعدادات المحلية (Storage First)
-        /// </summary>
-        /// <summary> 
-        /// المرحلة 1: اكتشاف الإعدادات المحلية وتحضير محرك الأيقونات للعمل.
-        /// تم تطويرها لضمان استقرار الواجهة حتى في حالة فقدان الملفات.
-        /// </summary>
+
+        // ═══════════════════════════════════════════════════════════
+        // Phase 1: Local asset discovery and engine initialization
+        // ═══════════════════════════════════════════════════════════
         public async Task InitializeAsync()
         {
-            string context = "IconInit";
+            const string context = "IconInit";
             _logger.LogInfo(">>> Phase 1: Initiating Local Asset Discovery <<<", context);
 
             try
             {
-                // 1. محاولة تحميل الخريطة من القرص الصلب (نظام التشغيل)
                 _localConfig = await LoadLocalMapAsync();
 
-                // 2. التحقق الذكي من محتوى الملف (Validation)
-                if (_localConfig != null && _localConfig.Icons != null && _localConfig.Icons.Count > 0)
+                if (_localConfig?.Icons?.Count > 0)
                 {
-                    // تحديث إصدار الأيقونات في الحالة المركزية للتطبيق
                     _state.SetIconVersion(_localConfig.Version);
-
-                    // إبلاغ النظام بأن الأيقونات المحلية جاهزة للعرض الفوري
                     _state.SetIconSyncStatus(IconSyncStatus.UpToDate);
-
                     _logger.LogInfo($"Icon Engine Ready: v{_localConfig.Version} found with {_localConfig.Icons.Count} defined assets.", context);
                 }
                 else
                 {
-                    // حالة: الملف موجود لكنه فارغ أو غير موجود أصلاً
                     _logger.LogWarning("Manifest Discovery: No local icons found. Engine will start in 'Standby' mode.", context);
-
-                    // ضبط الإصدار على 0.0 لإجبار نظام المزامنة لاحقاً على تحميل كل شيء
                     _state.SetIconVersion("0.0");
                     _state.SetIconSyncStatus(IconSyncStatus.Idle);
 
-                    // تأمين الكائن لمنع حدوث NullReferenceException في دوال أخرى
-                    if (_localConfig == null) _localConfig = new IconConfig { Version = "0.0", Icons = new List<IconMapItem>() };
+                    if (_localConfig == null)
+                        _localConfig = new IconConfig { Version = "0.0", Icons = new List<IconMapItem>() };
                 }
             }
             catch (Exception ex)
             {
-                // حماية النظام من الانهيار في مرحلة التشغيل (Startup)
                 _logger.LogError("Critical failure during Icon Engine initialization.", ex, context);
-
-                // ضبط حالة الطوارئ
                 _state.SetIconVersion("0.0");
                 _state.SetIconSyncStatus(IconSyncStatus.Error);
             }
@@ -146,12 +136,12 @@ namespace mbiXaddin.Features.Icons
             }
         }
 
-        /// <summary> 
-        /// المرحلة 2: المزامنة الصامتة مع معالجة ذكية للأخطاء والنسخ
-        /// </summary>
+        // ═══════════════════════════════════════════════════════════
+        // Phase 2: Background sync with remote server
+        // ═══════════════════════════════════════════════════════════
         public async Task SyncIconsInBackgroundAsync()
         {
-            string context = "IconSyncEngine";
+            const string context = "IconSyncEngine";
             _logger.LogInfo(">>> Initiating Global Icon Synchronization Pipeline <<<", context);
 
             using (var scope = _statusBar.BeginScope("Icon Sync"))
@@ -161,23 +151,20 @@ namespace mbiXaddin.Features.Icons
                     _state.SetIconSyncStatus(IconSyncStatus.Checking);
                     scope.Update("Server", "Checking for remote updates...");
 
-                    // 1. جلب الخريطة من السيرفر عبر _http المُحقون
                     var response = await _http.GetAsync(Endpoints.IconsMapUri.ToString());
                     if (!response.Success)
                     {
                         _logger.LogWarning("Sync Aborted: Remote manifest unreachable (Offline).", context);
-                        var finalStatus = IsManifestLoaded ? IconSyncStatus.UpToDate : IconSyncStatus.Error;
-                        _state.SetIconSyncStatus(finalStatus);
+                        _state.SetIconSyncStatus(IsManifestLoaded ? IconSyncStatus.UpToDate : IconSyncStatus.Error);
                         scope.Complete("Sync suspended (Offline mode)");
                         return;
                     }
 
                     var remoteConfig = JsonConvert.DeserializeObject<IconConfig>(response.Data);
-                    if (remoteConfig == null || remoteConfig.Icons == null)
-                        throw new Exception("Incompatible or corrupted remote manifest.");
+                    if (remoteConfig?.Icons == null)
+                        throw new InvalidOperationException("Incompatible or corrupted remote manifest.");
 
-                    // 2. تحليل الفوارق (Diff Analysis)
-                    bool versionMismatch = (_localConfig == null || remoteConfig.Version != _localConfig.Version);
+                    bool versionMismatch = _localConfig == null || remoteConfig.Version != _localConfig.Version;
                     bool globalForce = remoteConfig.ForceRefresh;
                     bool hasIndividualForce = remoteConfig.Icons.Any(x => x.ForceRefresh);
 
@@ -191,11 +178,11 @@ namespace mbiXaddin.Features.Icons
                         return;
                     }
 
-                    // 3. تحضير المجلد (Directory Safety)
-                    if (!Directory.Exists(Paths.IconsDir)) Directory.CreateDirectory(Paths.IconsDir);
+                    if (!Directory.Exists(Paths.IconsDir))
+                        Directory.CreateDirectory(Paths.IconsDir);
 
-                    // 4. المزامنة المتوازية الذكية
                     _state.SetIconSyncStatus(IconSyncStatus.Syncing);
+
                     var icons = remoteConfig.Icons
                         .GroupBy(x => x.FileName?.ToLowerInvariant())
                         .Select(g => g.First())
@@ -204,11 +191,11 @@ namespace mbiXaddin.Features.Icons
                     if (icons.Count != remoteConfig.Icons.Count)
                         _logger.LogWarning($"Manifest contained {remoteConfig.Icons.Count - icons.Count} duplicate(s). Deduplicated before sync.", context);
 
-                    int total = icons.Count; int processedCount = 0;
+                    int total = icons.Count;
+                    int processedCount = 0;
                     int downloadCount = 0;
                     int failedCount = 0;
 
-                    // تحديد سقف للملفات المتزامنة لعدم خنق الشبكة (4 ملفات في آن واحد)
                     using (var semaphore = new SemaphoreSlim(4))
                     {
                         var tasks = icons.Select(async icon =>
@@ -216,12 +203,10 @@ namespace mbiXaddin.Features.Icons
                             await semaphore.WaitAsync();
                             try
                             {
-                                // أ. تحديث العدادات (Thread-Safe)
                                 Interlocked.Increment(ref processedCount);
                                 int percent = (processedCount * 100) / total;
                                 scope.ReportProgress(percent, "Processing Assets", $"Item: {icon.FileName}");
 
-                                // ب. استبعاد الأيقونات الداخلية (Office IDs)
                                 if (string.IsNullOrEmpty(icon.FileName) || !icon.FileName.Contains("."))
                                     return;
 
@@ -231,44 +216,38 @@ namespace mbiXaddin.Features.Icons
                                     return;
                                 }
 
-                                // ج. التحقق من الحاجة للتحميل
                                 string localPath = Path.Combine(Paths.IconsDir, icon.FileName);
                                 bool shouldDownload = globalForce || versionMismatch || icon.ForceRefresh || !File.Exists(localPath);
 
-                                if (shouldDownload)
+                                if (!shouldDownload) return;
+
+                                string reason = globalForce ? "GlobalForce"
+                                    : icon.ForceRefresh ? "ItemForce"
+                                    : versionMismatch ? "NewVersion"
+                                    : "MissingFile";
+
+                                _logger.LogDebug($"Downloading: {icon.FileName} (Reason: {reason})", context);
+
+                                try
                                 {
-                                    try
+                                    var fileResponse = await _http.GetBytesAsync(Endpoints.IconsBaseUrl + icon.FileName);
+
+                                    if (fileResponse.Success && fileResponse.Data?.Length > 0)
                                     {
-                                        _logger.LogDebug($"Downloading: {icon.FileName} (Reason: {(globalForce ? "GlobalForce" : icon.ForceRefresh ? "ItemForce" : versionMismatch ? "NewVersion" : "MissingFile")})", context);
-
-                                        // الاستخدام الصحيح: _http المُحقون بدلاً من HttpClient جديد
-                                        var fileResponse = await _http.GetBytesAsync(Endpoints.IconsBaseUrl + icon.FileName);
-
-                                        if (fileResponse.Success && fileResponse.Data != null && fileResponse.Data.Length > 0)
-                                        {
-                                            await _storage.WriteBytesAsync(localPath, fileResponse.Data).ConfigureAwait(false); Interlocked.Increment(ref downloadCount);
-
-                                            // د. تطهير الذاكرة الداخلية وتدمير كائنات GDI+ القديمة لمنع تسريب الذاكرة
-                                            if (_imageRamCache.TryRemove(GetCacheKey(icon.FileName, 16), out Image oldImg16))
-                                            {
-                                                oldImg16?.Dispose();
-                                            }
-                                            if (_imageRamCache.TryRemove(GetCacheKey(icon.FileName, 32), out Image oldImg32))
-                                            {
-                                                oldImg32?.Dispose();
-                                            }
-                                        }
-                                        else
-                                        {
-                                            Interlocked.Increment(ref failedCount);
-                                            _logger.LogWarning($"Empty or failed response for: {icon.FileName}", context);
-                                        }
+                                        await _storage.WriteBytesAsync(localPath, fileResponse.Data).ConfigureAwait(false);
+                                        Interlocked.Increment(ref downloadCount);
+                                        EvictCachedImages(icon.FileName);
                                     }
-                                    catch (Exception ex)
+                                    else
                                     {
                                         Interlocked.Increment(ref failedCount);
-                                        _logger.LogWarning($"Failed to download asset: {icon.FileName}. Error: {ex.Message}", context);
+                                        _logger.LogWarning($"Empty or failed response for: {icon.FileName}", context);
                                     }
+                                }
+                                catch (Exception ex)
+                                {
+                                    Interlocked.Increment(ref failedCount);
+                                    _logger.LogWarning($"Failed to download asset: {icon.FileName}. Error: {ex.Message}", context);
                                 }
                             }
                             finally
@@ -281,7 +260,7 @@ namespace mbiXaddin.Features.Icons
                         await Task.WhenAll(tasks);
                     }
 
-                    // 5. التحديث النهائي (Atomic Commit)
+                    // Atomic commit
                     _localConfig = remoteConfig;
                     string mapPath = Path.Combine(Paths.IconsDir, MapFileName);
                     await _storage.WriteTextAsync(mapPath, response.Data);
@@ -296,7 +275,6 @@ namespace mbiXaddin.Features.Icons
                 {
                     _logger.LogError("Critical Failure in Sync Pipeline", ex, context);
                     _state.SetIconSyncStatus(IconSyncStatus.Error);
-                    scope.Complete("Sync failed. Check system logs.");
 
                     if (_state.Snapshot.Origin == AddinOrigin.UserAction)
                     {
@@ -310,33 +288,26 @@ namespace mbiXaddin.Features.Icons
                 }
             }
         }
-        /// <summary> جلب أيقونة من القرص مع حماية كاملة ضد قفل الملفات </summary>
-        // إضافة هذا المتغير في أعلى الكلاس
 
-        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Image> _imageRamCache
-            = new System.Collections.Concurrent.ConcurrentDictionary<string, Image>();
-
+        // ═══════════════════════════════════════════════════════════
+        // Icon retrieval with file-lock protection
+        // ═══════════════════════════════════════════════════════════
         public Image GetIcon(string fileName, bool isLarge)
         {
-            string context = "IconEngine";
+            const string context = "IconEngine";
             if (string.IsNullOrEmpty(fileName)) return null;
 
-            // 1. بناء مفتاح فريد للذاكرة المؤقتة (يتضمن الحجم لضمان عدم خلط الصور الكبيرة بالصغيرة)
             int targetSize = isLarge ? 32 : 16;
             string cacheKey = GetCacheKey(fileName, targetSize);
 
             try
             {
-                // 2. محاولة جلب الصورة من الذاكرة الداخلية المتزامنة (Thread-Safe, بدون async/await)
-                // السبب: GetIcon تُستدعى من خيط الـ UI مباشرة، لذا لا يمكن استخدام CacheService الـ async
-                // هنا لتفادي خطر الـ Deadlock الناتج عن .GetAwaiter().GetResult()
                 if (_imageRamCache.TryGetValue(cacheKey, out Image cached))
                 {
                     _logger.LogDebug($"Cache Hit: [{fileName}] retrieved from RAM.", context);
                     return cached;
                 }
 
-                // 3. التحقق من وجود الملف في مجلد الأيقونات
                 string path = Path.Combine(Paths.IconsDir, fileName);
                 if (!File.Exists(path))
                 {
@@ -344,22 +315,19 @@ namespace mbiXaddin.Features.Icons
                     return null;
                 }
 
-                Image processedImage = null;
-                string extension = Path.GetExtension(fileName).ToLower();
+                Image processedImage;
+                string extension = Path.GetExtension(fileName).ToLowerInvariant();
 
-                // 4. معالجة ملفات الأيقونات الحقيقية (.ico)
                 if (extension == ".ico")
                 {
-                    using (Icon tempIcon = new Icon(path, new Size(targetSize, targetSize)))
+                    using (var tempIcon = new Icon(path, new Size(targetSize, targetSize)))
                     {
-                        // ToBitmap يحافظ على طبقة الشفافية (Alpha Channel)
                         processedImage = tempIcon.ToBitmap();
                         _logger.LogDebug($"ICO Extraction: Extracted {targetSize}px layer from {fileName}", context);
                     }
                 }
                 else
                 {
-                    // 5. معالجة الصور العادية (PNG, JPG) مع حماية ضد قفل الملفات
                     using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
                     using (var ms = new MemoryStream())
                     {
@@ -367,20 +335,14 @@ namespace mbiXaddin.Features.Icons
                         ms.Position = 0;
                         using (var rawImg = Image.FromStream(ms))
                         {
-                            // استدعاء دالة التحجيم العالمية لضمان الجودة
                             processedImage = ResizeImage(rawImg, targetSize, targetSize);
                             _logger.LogDebug($"Image Scaling: Resized {fileName} to {targetSize}px with HighBicubic mode.", context);
                         }
                     }
                 }
 
-                // 6. تخزين الصورة المعالجة في الذاكرة الداخلية للاستخدام المستقبلي
-                // نستخدم _imageRamCache بدلاً من CacheService لأن System.Drawing.Image
-                // غير قابلة للتسلسل إلى JSON ولا يمكن حفظها على القرص
                 if (processedImage != null)
-                {
                     _imageRamCache[cacheKey] = processedImage;
-                }
 
                 return processedImage;
             }
@@ -390,35 +352,31 @@ namespace mbiXaddin.Features.Icons
                 return null;
             }
         }
+
         public async Task<List<IconMapItem>> GetCurrentMapAsync()
         {
             if (_localConfig == null)
             {
                 _logger.LogDebug("Map requested but not loaded. Attempting emergency local load...", SourceName);
-                await LoadLocalMapAsync();
+                _localConfig = await LoadLocalMapAsync();
             }
             return _localConfig?.Icons ?? new List<IconMapItem>();
         }
 
-
-
         // ═══════════════════════════════════════════════════════════
-        // ApplyAndAuditIcons — النسخة النهائية
-        // 
-        // بما أن MessageFilter مسجّل عالمياً في ThisAddIn_Startup:
-        // - لا حاجة لـ ComRetryHelper (الفلتر يتولى إعادة المحاولة تلقائياً)
-        // - نحتاج فقط try-catch حول كل زر لمنع فشل زر واحد من إيقاف الباقي
-        // - إذا تجاوز الفلتر حده الزمني (3 ثوانٍ)، نلتقط الخطأ بهدوء
+        // ApplyAndAuditIcons — supports all icon-capable ribbon types
+        //
+        // MessageFilter is registered globally in ThisAddIn_Startup:
+        // - No need for ComRetryHelper (filter handles retries)
+        // - Each control wrapped in try-catch for fault isolation
         // ═══════════════════════════════════════════════════════════
-
-        public void ApplyAndAuditIcons(Microsoft.Office.Tools.Ribbon.RibbonBase ribbon)
+        public void ApplyAndAuditIcons(RibbonBase ribbon)
         {
-            string context = "RibbonAudit";
+            const string context = "RibbonAudit";
             _logger.LogInfo($">>> Starting Global Icon Audit for ribbon: {ribbon.GetType().Name} <<<", context);
 
             try
             {
-                // 1. جلب الخريطة من الذاكرة
                 var map = _localConfig?.Icons;
                 if (map == null)
                 {
@@ -426,11 +384,11 @@ namespace mbiXaddin.Features.Icons
                     return;
                 }
 
-                // 2. الحصول على أزرار الريبون من الـ Cache
+                // Get all icon-capable fields (cached per ribbon type)
                 var ribbonType = ribbon.GetType();
-                var fields = _ribbonButtonsCache.GetOrAdd(ribbonType, type =>
+                var fields = _ribbonControlsCache.GetOrAdd(ribbonType, type =>
                     type.GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)
-                        .Where(f => typeof(RibbonButton).IsAssignableFrom(f.FieldType))
+                        .Where(f => IconCapableTypes.Any(t => t.IsAssignableFrom(f.FieldType)))
                         .ToArray());
 
                 int foundCount = 0;
@@ -438,65 +396,31 @@ namespace mbiXaddin.Features.Icons
 
                 foreach (var field in fields)
                 {
-                    if (!typeof(RibbonButton).IsAssignableFrom(field.FieldType)) continue;
-
-                    var button = (RibbonButton)field.GetValue(ribbon);
-                    if (button == null) continue;
+                    var control = field.GetValue(ribbon);
+                    if (control == null) continue;
 
                     var iconEntry = map.Find(x =>
                         string.Equals(x.ControlName, field.Name, StringComparison.OrdinalIgnoreCase));
 
                     if (iconEntry == null)
                     {
-                        _logger.LogDebug($"No configuration found for button: {field.Name}", context);
+                        _logger.LogDebug($"No configuration found for control: {field.Name}", context);
                         missingCount++;
                         continue;
                     }
 
-                    // ══════════════════════════════════════════════════════
-                    // كل زر في try-catch مستقل:
-                    // - MessageFilter العالمي يتولى إعادة المحاولة تلقائياً
-                    // - إذا فشل زر واحد، الباقي يستمر
-                    // ══════════════════════════════════════════════════════
                     try
                     {
-                        string target = iconEntry.FileName;
-                        bool isInternal = !target.Contains(".");
-
-                        if (isInternal)
-                        {
-                            button.Image = null;
-                            button.OfficeImageId = target;
-                            button.ShowImage = true;
-                            button.Label = button.Label;
+                        bool applied = ApplyIconToControl(control, iconEntry, field.Name, context);
+                        if (applied)
                             foundCount++;
-                            _logger.LogDebug($"   -> Applied OfficeID: {target} to {field.Name}", context);
-                        }
                         else
-                        {
-                            bool isLarge = button.ControlSize ==
-                                Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
-                            var processedImage = GetIcon(target, isLarge);
-
-                            if (processedImage != null)
-                            {
-                                button.Image = processedImage;
-                                button.ShowImage = true;
-                                foundCount++;
-                            }
-                            else
-                            {
-                                missingCount++;
-                                _logger.LogWarning($"   -> Missing Asset File: {target} for {field.Name}", context);
-                            }
-                        }
+                            missingCount++;
                     }
                     catch (COMException comEx) when (comEx.HResult == unchecked((int)0x8001010A))
                     {
-                        // MessageFilter حاول لمدة 3 ثوانٍ ولم ينجح — نتخطى هذا الزر
                         missingCount++;
-                        _logger.LogWarning(
-                            $"   -> Skipped {field.Name}: Excel remained busy after retry timeout.", context);
+                        _logger.LogWarning($"   -> Skipped {field.Name}: Excel remained busy after retry timeout.", context);
                     }
                     catch (Exception ex)
                     {
@@ -505,80 +429,174 @@ namespace mbiXaddin.Features.Icons
                     }
                 }
 
-                // 3. حساب الأيقونات اليتيمة
-                int orphanCount = 0;
-                try
-                {
-                    if (Directory.Exists(Paths.IconsDir))
-                    {
-                        var filesOnDisk = Directory.GetFiles(Paths.IconsDir)
-                            .Select(Path.GetFileName)
-                            .Where(f => !f.Equals("icons_map.json", StringComparison.OrdinalIgnoreCase));
-                        var filesInMap = map.Select(m => m.FileName).Distinct();
-                        orphanCount = filesOnDisk.Count(f =>
-                            !filesInMap.Contains(f, StringComparer.OrdinalIgnoreCase));
-                    }
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogDebug($"Orphan calc failed: {ex.Message}", context);
-                }
-
+                int orphanCount = CountOrphanFiles(map, context);
                 _state.SetIconStats(foundCount, missingCount, orphanCount);
 
-                // ══════════════════════════════════════════════════════
-                // Invalidate محمي أيضاً — على UI Thread مع try-catch
-                // لا Task.Run! COM يجب أن يبقى على UI Thread
-                // ══════════════════════════════════════════════════════
-                if (ribbon.RibbonUI != null)
-                {
-                    try
-                    {
-                        ribbon.RibbonUI.Invalidate();
-                        _logger.LogInfo(
-                            $"Ribbon Audit Complete. Found: {foundCount}, Missing: {missingCount}, Orphans: {orphanCount}",
-                            context);
-                    }
-                    catch (COMException comEx) when (comEx.HResult == unchecked((int)0x8001010A))
-                    {
-                        _logger.LogWarning(
-                            $"Ribbon Audit Done (Invalidate deferred — Excel busy). Found: {foundCount}, Missing: {missingCount}, Orphans: {orphanCount}",
-                            context);
-                    }
-                }
+                InvalidateRibbon(ribbon, foundCount, missingCount, orphanCount, context);
             }
             catch (Exception ex)
             {
                 _logger.LogError("Global Audit Pipeline Crashed", ex, context);
             }
         }
-        // دالة مساعدة لتحجيم الصور (حل مشكلة الـ 512x512)
+
+        // ═══════════════════════════════════════════════════════════
+        // Private Helpers
+        // ═══════════════════════════════════════════════════════════
+
+        /// <summary>
+        /// Applies icon to any supported ribbon control type.
+        /// Returns true if icon was applied successfully.
+        /// </summary>
+        private bool ApplyIconToControl(object control, IconMapItem iconEntry, string fieldName, string context)
+        {
+            string target = iconEntry.FileName;
+            bool isInternal = !target.Contains(".");
+
+            if (isInternal)
+            {
+                SetControlIcon(control, officeImageId: target);
+                _logger.LogDebug($"   -> Applied OfficeID: {target} to {fieldName}", context);
+                return true;
+            }
+
+            bool isLarge = GetControlSize(control) == RibbonControlSize.RibbonControlSizeLarge;
+            var processedImage = GetIcon(target, isLarge);
+
+            if (processedImage != null)
+            {
+                SetControlIcon(control, image: processedImage);
+                return true;
+            }
+
+            _logger.LogWarning($"   -> Missing Asset File: {target} for {fieldName}", context);
+            return false;
+        }
+
+        /// <summary>
+        /// Sets Image/OfficeImageId/ShowImage on any supported ribbon control type.
+        /// </summary>
+        private static void SetControlIcon(object control, Image image = null, string officeImageId = null)
+        {
+            switch (control)
+            {
+                case RibbonButton btn:
+                    btn.Image = image;
+                    if (officeImageId != null) btn.OfficeImageId = officeImageId;
+                    btn.ShowImage = true;
+                    break;
+
+                case RibbonSplitButton split:
+                    split.Image = image;
+                    if (officeImageId != null) split.OfficeImageId = officeImageId;
+                    break;
+
+                case RibbonToggleButton toggle:
+                    toggle.Image = image;
+                    if (officeImageId != null) toggle.OfficeImageId = officeImageId;
+                    toggle.ShowImage = true;
+                    break;
+
+                case RibbonMenu menu:
+                    menu.Image = image;
+                    if (officeImageId != null) menu.OfficeImageId = officeImageId;
+                    menu.ShowImage = true;
+                    break;
+            }
+        }
+
+        /// <summary>
+        /// Reads ControlSize from any supported ribbon control type.
+        /// </summary>
+        private static RibbonControlSize GetControlSize(object control)
+        {
+            switch (control)
+            {
+                case RibbonButton btn: return btn.ControlSize;
+                case RibbonSplitButton split: return split.ControlSize;
+                case RibbonToggleButton toggle: return toggle.ControlSize;
+                case RibbonMenu menu: return menu.ControlSize;
+                default: return RibbonControlSize.RibbonControlSizeRegular;
+            }
+        }
+
+        /// <summary>
+        /// Evicts all cached image sizes for a given filename after a fresh download.
+        /// </summary>
+        private void EvictCachedImages(string fileName)
+        {
+            int[] sizes = { 16, 32 };
+            foreach (int size in sizes)
+            {
+                if (_imageRamCache.TryRemove(GetCacheKey(fileName, size), out Image old))
+                    old?.Dispose();
+            }
+        }
+
+        /// <summary>
+        /// Counts icon files on disk that are not referenced in the manifest.
+        /// </summary>
+        private int CountOrphanFiles(List<IconMapItem> map, string context)
+        {
+            try
+            {
+                if (!Directory.Exists(Paths.IconsDir)) return 0;
+
+                var filesOnDisk = Directory.GetFiles(Paths.IconsDir)
+                    .Select(Path.GetFileName)
+                    .Where(f => !f.Equals(MapFileName, StringComparison.OrdinalIgnoreCase));
+
+                var filesInMap = new HashSet<string>(
+                    map.Select(m => m.FileName).Where(f => f != null),
+                    StringComparer.OrdinalIgnoreCase);
+
+                return filesOnDisk.Count(f => !filesInMap.Contains(f));
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug($"Orphan calc failed: {ex.Message}", context);
+                return 0;
+            }
+        }
+
+        /// <summary>
+        /// Safely invalidates the ribbon UI (must run on UI thread).
+        /// </summary>
+        private void InvalidateRibbon(RibbonBase ribbon, int found, int missing, int orphans, string context)
+        {
+            if (ribbon.RibbonUI == null) return;
+
+            try
+            {
+                ribbon.RibbonUI.Invalidate();
+                _logger.LogInfo($"Ribbon Audit Complete. Found: {found}, Missing: {missing}, Orphans: {orphans}", context);
+            }
+            catch (COMException comEx) when (comEx.HResult == unchecked((int)0x8001010A))
+            {
+                _logger.LogWarning($"Ribbon Audit Done (Invalidate deferred — Excel busy). Found: {found}, Missing: {missing}, Orphans: {orphans}", context);
+            }
+        }
+
+        /// <summary>
+        /// High-quality image resizer with transparency support.
+        /// </summary>
         private Image ResizeImage(Image img, int width, int height)
         {
-            // 1. استخدام تنسيق PixelFormat.Format32bppPArgb
-            // هذا التنسيق هو الأسرع والأفضل لدعم الشفافية في ويندوز وأوفيس
             var destRect = new Rectangle(0, 0, width, height);
-            var destImage = new Bitmap(width, height, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
-
-            // 2. الحفاظ على كثافة البكسل (DPI) الأصلية للصورة لضمان عدم حدوث تشوش (Blur)
+            var destImage = new Bitmap(width, height, PixelFormat.Format32bppPArgb);
             destImage.SetResolution(img.HorizontalResolution, img.VerticalResolution);
 
             using (var graphics = Graphics.FromImage(destImage))
             {
-                // 3. إعدادات الجودة القصوى (Ultra-Quality Settings)
-                graphics.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceCopy;
-                graphics.CompositingQuality = System.Drawing.Drawing2D.CompositingQuality.HighQuality;
+                graphics.CompositingMode = CompositingMode.SourceCopy;
+                graphics.CompositingQuality = CompositingQuality.HighQuality;
+                graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                graphics.SmoothingMode = SmoothingMode.HighQuality;
+                graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
 
-                // خوارزمية Bicubic هي الأفضل لتصغير الأيقونات مع الحفاظ على حواف حادة
-                graphics.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
-
-                graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.HighQuality;
-                graphics.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
-
-                // 4. معالجة حواف الصورة (Texture Wrap) لمنع ظهور خطوط باهتة عند الأطراف
-                using (var wrapMode = new System.Drawing.Imaging.ImageAttributes())
+                using (var wrapMode = new ImageAttributes())
                 {
-                    wrapMode.SetWrapMode(System.Drawing.Drawing2D.WrapMode.TileFlipXY);
+                    wrapMode.SetWrapMode(WrapMode.TileFlipXY);
                     graphics.DrawImage(img, destRect, 0, 0, img.Width, img.Height, GraphicsUnit.Pixel, wrapMode);
                 }
             }
@@ -586,21 +604,23 @@ namespace mbiXaddin.Features.Icons
             _logger.LogDebug($"Resize Complete: Targeted {width}x{height}", "ImageEngine");
             return destImage;
         }
+
+        /// <summary>
+        /// Loads icon manifest from local storage with self-healing on corruption.
+        /// </summary>
         private async Task<IconConfig> LoadLocalMapAsync()
         {
-            string context = "LocalManifest";
+            const string context = "LocalManifest";
             string path = Path.Combine(Paths.IconsDir, MapFileName);
 
             try
             {
-                // 1. التحقق من وجود الملف
                 if (!File.Exists(path))
                 {
                     _logger.LogDebug("Local manifest does not exist (First run or cleared).", context);
                     return null;
                 }
 
-                // 2. قراءة الملف بشكل غير متزامن بالكامل (Async I/O) لضمان عدم تجميد الأوفيس
                 string json;
                 using (var reader = new StreamReader(path))
                 {
@@ -610,29 +630,24 @@ namespace mbiXaddin.Features.Icons
                 if (string.IsNullOrWhiteSpace(json))
                 {
                     _logger.LogWarning("Local manifest is empty. Deleting to trigger fresh sync.", context);
-                    _storage.DeleteFile(path); // تنظيف ذاتي
+                    _storage.DeleteFile(path);
                     return null;
                 }
 
-                // 3. محاولة التحويل مع معالجة أخطاء التنسيق (JSON Corruption)
                 try
                 {
                     var config = JsonConvert.DeserializeObject<IconConfig>(json);
 
-                    // تحقق إضافي: هل البيانات فارغة برمجياً؟
-                    if (config == null || config.Icons == null)
-                    {
+                    if (config?.Icons == null)
                         throw new JsonException("Parsed manifest resulted in a null object.");
-                    }
 
                     _logger.LogDebug($"Manifest parsed successfully: v{config.Version} with {config.Icons.Count} definitions.", context);
                     return config;
                 }
                 catch (JsonException jex)
                 {
-                    // --- ميزة التصحيح الذاتي (Self-Healing) ---
                     _logger.LogError("Manifest file is corrupted. Wiping file to prevent persistent failures.", jex, context);
-                    _storage.DeleteFile(path); // حذف الملف التالف فوراً
+                    _storage.DeleteFile(path);
                     return null;
                 }
             }
@@ -642,19 +657,15 @@ namespace mbiXaddin.Features.Icons
                 return null;
             }
         }
+
         public void Dispose()
         {
             try
             {
-                // 1. تدمير كل الصور المحجوزة في الـ RAM
                 foreach (var kvp in _imageRamCache)
-                {
                     kvp.Value?.Dispose();
-                }
 
-                // 2. تفريغ القاموس بالكامل
                 _imageRamCache.Clear();
-
                 _logger?.LogDebug("IconService disposed and GDI+ resources released.", SourceName);
             }
             catch (Exception ex)
@@ -663,4 +674,3 @@ namespace mbiXaddin.Features.Icons
             }
         }
     }
-}
