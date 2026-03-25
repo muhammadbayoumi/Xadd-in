@@ -2,6 +2,7 @@
 using mbiXaddin.Core.Bootstrap;
 using mbiXaddin.Core.Licensing;
 using mbiXaddin.Features.Icons;
+using mbiXaddin.Features.Redundancy;
 using mbiXaddin.Infrastructure.Database;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
@@ -42,6 +43,7 @@ namespace mbiXaddin
         private IDataCommand _dataCommand;
         private ITaskPaneManager _taskPaneManager;
 
+        private RedundancyCommand _redundancyCommand;
 
 
         // ─── سياق واجهة المستخدم ───
@@ -105,6 +107,13 @@ namespace mbiXaddin
             _dataCommand = ActivatorUtilities.CreateInstance<DataCommand>(AddinServices.Provider, this.splitbtnData);
 
 
+
+            // ★ ADD THIS LINE:
+            _redundancyCommand = new RedundancyCommand(
+                AddinServices.Get<ILoggerService>(),
+                AddinServices.Get<ITelemetryService>(),
+                AddinServices.Get<IAddinState>(),
+                this.btnRedundancy);
         }
 
         private void ApplyInitialIcons()
@@ -333,6 +342,7 @@ namespace mbiXaddin
                 _updateCommand?.Dispose();
                 _iconCommand?.Dispose();
                 _dataCommand?.Dispose();
+                _redundancyCommand?.Dispose();
 
             }
             catch (Exception ex)
@@ -345,6 +355,7 @@ namespace mbiXaddin
                 _updateCommand = null;
                 _iconCommand = null;
                 _dataCommand = null;
+                _redundancyCommand = null;
 
                 _state = null;
                 _logger = null;
@@ -444,6 +455,21 @@ namespace mbiXaddin
         {
             _taskPaneManager?.Toggle("etl", () =>
                 new EtlInspectorView((MetadataRegistry)AddinServices.Get<IMetadataRegistry>()));
+        }
+
+        private async void btnRedundancy_Click(object sender, RibbonControlEventArgs e)
+        {
+            if (_redundancyCommand == null) return;
+            _telemetry?.TrackEvent("Redundancy_Click", SourceName, "User triggered redundancy analysis");
+
+            try
+            {
+                await _redundancyCommand.ExecuteAsync();
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogError("Redundancy click failed.", ex, SourceName);
+            }
         }
     }
 }

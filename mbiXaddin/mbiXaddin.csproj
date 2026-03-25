@@ -258,6 +258,10 @@
     <Compile Include="Core\Utils\SmartConverter.cs" />
     <Compile Include="Core\Validation\Validation.cs" />
     <Compile Include="Core\Validation\ValidationOrchestrator.cs" />
+    <Compile Include="Redundancy algorithm\RedundancyCommand.cs" />
+    <Compile Include="Redundancy algorithm\RedundancyEngine.cs" />
+    <Compile Include="Redundancy algorithm\RedundancyExcelReader.cs" />
+    <Compile Include="Redundancy algorithm\RedundancyModels.cs" />
     <Compile Include="UI\TaskPane\HostControl.cs">
       <SubType>UserControl</SubType>
     </Compile>
@@ -394,10 +398,10 @@
     <SignManifests>true</SignManifests>
   </PropertyGroup>
   <PropertyGroup>
-    <ManifestKeyFile>mbiXaddin_TemporaryKey.pfx</ManifestKeyFile>
+    <ManifestKeyFile>mbiXaddin_3_TemporaryKey.pfx</ManifestKeyFile>
   </PropertyGroup>
   <PropertyGroup>
-    <ManifestCertificateThumbprint>3D41C5B12836E7D6682098F44DC91FD4F9835B4C</ManifestCertificateThumbprint>
+    <ManifestCertificateThumbprint>28BB254EE25047B70BC4D082165AE9D8E965FEA3</ManifestCertificateThumbprint>
   </PropertyGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
   <!-- Include additional build rules for an Office application add-in. -->

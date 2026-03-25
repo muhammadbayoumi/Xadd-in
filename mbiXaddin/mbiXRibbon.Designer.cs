@@ -47,11 +47,13 @@
             this.button1 = this.Factory.CreateRibbonButton();
             this.button2 = this.Factory.CreateRibbonButton();
             this.btnETLinspector = this.Factory.CreateRibbonButton();
-            this.splitButton1 = this.Factory.CreateRibbonSplitButton();
+            this.group4 = this.Factory.CreateRibbonGroup();
+            this.btnRedundancy = this.Factory.CreateRibbonButton();
             this.tab1.SuspendLayout();
             this.group1.SuspendLayout();
             this.group2.SuspendLayout();
             this.group3.SuspendLayout();
+            this.group4.SuspendLayout();
             this.SuspendLayout();
             // 
             // tab1
@@ -59,6 +61,7 @@
             this.tab1.Groups.Add(this.group1);
             this.tab1.Groups.Add(this.group2);
             this.tab1.Groups.Add(this.group3);
+            this.tab1.Groups.Add(this.group4);
             this.tab1.Label = "RateX";
             this.tab1.Name = "tab1";
             // 
@@ -119,7 +122,6 @@
             this.group3.Items.Add(this.button1);
             this.group3.Items.Add(this.button2);
             this.group3.Items.Add(this.btnETLinspector);
-            this.group3.Items.Add(this.splitButton1);
             this.group3.Label = "group3";
             this.group3.Name = "group3";
             // 
@@ -139,10 +141,17 @@
             this.btnETLinspector.Name = "btnETLinspector";
             this.btnETLinspector.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnETLinspector_Click);
             // 
-            // splitButton1
+            // group4
             // 
-            this.splitButton1.Label = "☁️ Cloud";
-            this.splitButton1.Name = "splitButton1";
+            this.group4.Items.Add(this.btnRedundancy);
+            this.group4.Label = "group4";
+            this.group4.Name = "group4";
+            // 
+            // btnRedundancy
+            // 
+            this.btnRedundancy.Label = "Redundancy";
+            this.btnRedundancy.Name = "btnRedundancy";
+            this.btnRedundancy.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnRedundancy_Click);
             // 
             // mbiXRibbon
             // 
@@ -158,6 +167,8 @@
             this.group2.PerformLayout();
             this.group3.ResumeLayout(false);
             this.group3.PerformLayout();
+            this.group4.ResumeLayout(false);
+            this.group4.PerformLayout();
             this.ResumeLayout(false);
 
         }
@@ -177,7 +188,8 @@
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group3;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnUserGuide;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnETLinspector;
-        internal Microsoft.Office.Tools.Ribbon.RibbonSplitButton splitButton1;
+        internal Microsoft.Office.Tools.Ribbon.RibbonGroup group4;
+        internal Microsoft.Office.Tools.Ribbon.RibbonButton btnRedundancy;
     }
 
     partial class ThisRibbonCollection
