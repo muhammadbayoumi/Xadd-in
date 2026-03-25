@@ -504,5 +504,52 @@ namespace mbiXaddin.Core.Entities
  *  DESCRIPTION   🟡        null     Free text — shown as inline docs in Google Sheet
  *  ──────────────────────────────────────────────────────────────────────────────────────────────
  *
+ *
+ * ════════════════════════════════════════════════════════════════════════════════════════════════════
+ * FUTURE ROADMAP — ConfigPresetEntity
+ * ════════════════════════════════════════════════════════════════════════════════════════════════════
+ *
+ * ── PresetValueType enum — future values ─────────────────────────────────────────────────────────
+ *   COLOR       — validate hex color format "#RRGGBB". Auto-converts named colors to hex.
+ *   ENUM        — validate against a specific enum type. PROP_VALUE checked at resolve time.
+ *   EXPRESSION  — arithmetic expression evaluated at runtime: "UNIT_PRICE * 1.15"
+ *
+ * ── Preset Inheritance / Composition ─────────────────────────────────────────────────────────────
+ *   Future: allow presets to inherit from other presets:
+ *     {"$preset": "COL_PRICE", "$extends": "COL_BASE"}
+ *   Effect: COL_PRICE inherits all properties from COL_BASE, then overrides its own.
+ *   Implementation: PresetResolver resolves $extends first, then applies $preset on top.
+ *
+ * ── Preset Validation ────────────────────────────────────────────────────────────────────────────
+ *   Future: validate that PROP_KEY matches an actual C# property in the target config class.
+ *   Currently: a typo in PROP_KEY (e.g. "Wdith" instead of "Width") silently does nothing.
+ *   Implementation: PresetResolver checks typeof(ColumnUxConfig).GetProperty(PROP_KEY)
+ *   and logs a warning if null.
+ *
+ * ── Preset Usage Tracking ────────────────────────────────────────────────────────────────────────
+ *   Future: track which presets are actually used vs defined but never referenced.
+ *   DiagnosticsPanel could show: "Preset 'COL_OLD' is defined but never used — safe to delete."
+ *   Implementation: CollectPresets() in MetadataOrchestrator already knows which presets are needed.
+ *   Compare with all defined presets → log orphans.
+ *
+ * ── Built-in Preset Catalog (starter set for Google Sheet) ───────────────────────────────────────
+ *   These presets should be pre-populated in the Google Sheet for new installations:
+ *
+ *   COL_PRICE     → Width=15, Format="#,##0.00", Align=Right, HeaderColor=#4472C4
+ *   COL_CODE      → Width=12, Format=@, Align=Left, HeaderColor=#70AD47
+ *   COL_DATE      → Width=12, Format=dd/MM/yyyy, Align=Center, HeaderColor=#ED7D31
+ *   COL_BOOL      → Width=8, Format=@, Align=Center, HeaderColor=#FFC000
+ *   COL_NAME      → Width=25, Format=@, Align=Left, WrapText=true
+ *   COL_QTY       → Width=10, Format=#,##0, Align=Right
+ *   COL_PERCENTAGE→ Width=10, Format=0.00%, Align=Right
+ *   SHEET_COST    → TabColor=#4472C4, Direction=RTL, FreezePanes=B2, ZoomLevel=85
+ *   SHEET_REF     → TabColor=#70AD47, Direction=LTR, ZoomLevel=100
+ *   SHEET_SYSTEM  → TabColor=#808080, Direction=LTR, ZoomLevel=100
+ *   SRC_GOOGLE_TSV→ SourceType=GoogleSheetTsv, SyncFreq=Daily, SkipRows=0, Encoding=UTF-8
+ *   MAP_DECIMAL   → NullStrategy=UseDefault, DefaultValue=0, ErrorStrategy=Skip, AutoTrim=true
+ *   MAP_TEXT      → NullStrategy=Skip, ErrorStrategy=Skip, AutoTrim=true
+ *   LOGIC_POSITIVE→ Min=0, Max=999999999
+ *   LOGIC_PERCENTAGE → Min=0, Max=100
+ *
  * ════════════════════════════════════════════════════════════════════════════════════════════════════
  */

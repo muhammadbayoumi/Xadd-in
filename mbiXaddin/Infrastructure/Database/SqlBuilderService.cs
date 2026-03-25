@@ -272,7 +272,6 @@ CREATE TABLE IF NOT EXISTS [_SYS_DEFINITIONS] (
     UI_ORDER          INTEGER DEFAULT 0,
     ICON_KEY          TEXT,
     BUSINESS_DOMAIN   TEXT,
-    PK_TYPE           TEXT DEFAULT 'TEXT',
     UX_CONFIG         TEXT,
     SYS_CONFIG        TEXT
 );
@@ -329,12 +328,60 @@ CREATE TABLE IF NOT EXISTS [_SYS_CONFIG_PRESETS] (
     PRIMARY KEY (PRESET_KEY, PROP_KEY)
 );
 
--- Indices for fast lookup
-CREATE INDEX IF NOT EXISTS [IDX_SCHEMA_ENTITY]  ON [_SYS_SCHEMA_RULES]  (ENTITY_KEY);
-CREATE INDEX IF NOT EXISTS [IDX_SOURCES_TARGET] ON [_SYS_DATA_SOURCES]  (TARGET_ENTITY_KEY);
-CREATE INDEX IF NOT EXISTS [IDX_MAP_PROFILE]    ON [_SYS_DATA_MAP]      (PROFILE_KEY);
-CREATE INDEX IF NOT EXISTS [IDX_PRESETS_KEY]    ON [_SYS_CONFIG_PRESETS] (PRESET_KEY);
-";
+-- ═══════════════════════════════════════════════════════════
+-- TIER-1: Pipeline Execution Log
+-- Records every event during data sync: validation, mapping,
+-- transforms, ingestion, preset resolution, warnings, errors.
+-- Used by: PipelineLogger (write), EtlInspectorView (read),
+--          DiagnosticsPanel (read), future PipelineReportPanel.
+-- Retention: auto-purged after 30 days by PipelineLogger.
+-- ═══════════════════════════════════════════════════════════
+
+    CREATE TABLE IF NOT EXISTS [_SYS_PIPELINE_LOG] (
+        LOG_ID          INTEGER PRIMARY KEY AUTOINCREMENT,
+
+        -- WHO: which entity and source triggered this event
+        SESSION_ID      TEXT    NOT NULL,           -- GUID — links all events from one sync run
+        ENTITY_KEY      TEXT    NOT NULL,           -- FK → SYS_DEFINITIONS (which table)
+        SOURCE_KEY      TEXT,                       -- FK → SYS_DATA_SOURCES (which source, null for entity-level events)
+
+        -- WHAT: the event itself
+        EVENT_TYPE      TEXT    NOT NULL,           -- SYNC_START | SYNC_END | VALIDATE | SCHEMA_DRIFT |
+                                                   -- MAP_RESOLVE | MAP_FAIL | TRANSFORM | TRANSFORM_FAIL |
+                                                   -- INGEST | ROW_DROP | DEFAULT_USED | TYPE_CONVERT |
+                                                   -- PRESET_OK | PRESET_FAIL | PRESET_MISSING |
+                                                   -- WARNING | ERROR | INFO
+        SEVERITY        TEXT    NOT NULL DEFAULT 'INFO',  -- INFO | WARN | ERROR | CRITICAL
+        MESSAGE         TEXT    NOT NULL,           -- Human-readable event description (English)
+
+        -- CONTEXT: optional structured data for detailed analysis
+        COLUMN_KEY      TEXT,                       -- ATTRIBUTE_KEY if event is column-specific
+        RAW_VALUE       TEXT,                       -- Original value before transform (if applicable)
+        RESOLVED_VALUE  TEXT,                       -- Value after transform / default applied
+        DETAILS_JSON    TEXT,                       -- Extra context as JSON (row index, transform chain, etc.)
+
+        -- METRICS: for summary/aggregation
+        ROW_COUNT       INTEGER,                   -- Number of rows affected (for INGEST, ROW_DROP events)
+        DURATION_MS     INTEGER,                   -- Duration in milliseconds (for SYNC_START→SYNC_END)
+
+        -- WHEN
+        CREATED_AT      TEXT    NOT NULL DEFAULT (datetime('now'))
+    );
+
+    -- Indices for fast lookup and filtering
+    CREATE INDEX IF NOT EXISTS [IDX_SCHEMA_ENTITY]  ON [_SYS_SCHEMA_RULES]  (ENTITY_KEY);
+    CREATE INDEX IF NOT EXISTS [IDX_SOURCES_TARGET] ON [_SYS_DATA_SOURCES]  (TARGET_ENTITY_KEY);
+    CREATE INDEX IF NOT EXISTS [IDX_MAP_PROFILE]    ON [_SYS_DATA_MAP]      (PROFILE_KEY);
+    CREATE INDEX IF NOT EXISTS [IDX_PRESETS_KEY]    ON [_SYS_CONFIG_PRESETS] (PRESET_KEY);
+
+    -- Pipeline log indices — optimized for EtlInspectorView queries
+    CREATE INDEX IF NOT EXISTS [IDX_PIPELOG_SESSION]  ON [_SYS_PIPELINE_LOG] (SESSION_ID);
+    CREATE INDEX IF NOT EXISTS [IDX_PIPELOG_ENTITY]   ON [_SYS_PIPELINE_LOG] (ENTITY_KEY);
+    CREATE INDEX IF NOT EXISTS [IDX_PIPELOG_SOURCE]   ON [_SYS_PIPELINE_LOG] (SOURCE_KEY);
+    CREATE INDEX IF NOT EXISTS [IDX_PIPELOG_TYPE]     ON [_SYS_PIPELINE_LOG] (EVENT_TYPE);
+    CREATE INDEX IF NOT EXISTS [IDX_PIPELOG_SEVERITY] ON [_SYS_PIPELINE_LOG] (SEVERITY);
+    CREATE INDEX IF NOT EXISTS [IDX_PIPELOG_DATE]     ON [_SYS_PIPELINE_LOG] (CREATED_AT);
+    ";
         }
 
         // ============================================================

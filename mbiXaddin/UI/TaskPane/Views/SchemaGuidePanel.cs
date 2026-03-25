@@ -2,16 +2,22 @@
  * FILE: SchemaGuidePanel.cs
  * NAMESPACE: mbiXaddin.UI.TaskPane.Views
  * --------------------------------------------------------------------------------------------------------
- * Schema Reference — documents all 5 system tables and their columns.
- * Shows column name, priority, data type, role, and allowed values.
- * Includes interactive workflow diagram for adding a new table.
+ * Schema Reference — comprehensive documentation for all 5 system tables.
+ *
+ * FEATURES:
+ *   - 5 tabs: one per system table
+ *   - Interactive workflow banner (4 steps to add a new table)
+ *   - Column grid: Name, Priority, Type, Role
+ *   - Rich detail panel: description, allowed values, examples, defaults,
+ *     code usage, warnings (empty/duplicate/wrong), future roadmap
+ *   - Color-coded priorities
  *
  * TABLES DOCUMENTED:
- *   1. SYS_DEFINITIONS     — 16 columns (entity registration)
- *   2. SYS_SCHEMA_RULES    — 14 columns (column definitions)
- *   3. SYS_DATA_SOURCES    — 10 columns (where data comes from)
- *   4. SYS_DATA_MAP        —  8 columns (how columns are mapped)
- *   5. SYS_CONFIG_PRESETS   —  7 columns (reusable config blocks)
+ *   1. SYS_DEFINITIONS     — 15 columns (PK_TYPE removed per TASK-001)
+ *   2. SYS_SCHEMA_RULES    — 14 columns
+ *   3. SYS_DATA_SOURCES    — 10 columns
+ *   4. SYS_DATA_MAP        —  7 columns
+ *   5. SYS_CONFIG_PRESETS   —  7 columns
  * ======================================================================================================== */
 
 using System;
@@ -34,7 +40,6 @@ namespace mbiXaddin.UI.TaskPane.Views
             Dock = DockStyle.Fill;
             BackColor = SystemColors.Window;
 
-            // ── Workflow banner ──
             var pnlWorkflow = new Panel
             {
                 Dock = DockStyle.Top,
@@ -44,7 +49,6 @@ namespace mbiXaddin.UI.TaskPane.Views
             };
             pnlWorkflow.Controls.Add(BuildWorkflowBanner());
 
-            // ── Split: table tabs (top) + detail (bottom) ──
             _split = new SplitContainer
             {
                 Dock = DockStyle.Fill,
@@ -53,7 +57,6 @@ namespace mbiXaddin.UI.TaskPane.Views
                 BorderStyle = BorderStyle.None
             };
 
-            // ── Tabs for each system table ──
             _tabs = new TabControl
             {
                 Dock = DockStyle.Fill,
@@ -61,22 +64,16 @@ namespace mbiXaddin.UI.TaskPane.Views
                 Padding = new Point(8, 3)
             };
 
-            _tabs.TabPages.Add(BuildTableTab("Definitions", GetDefinitionColumns()));
-            _tabs.TabPages.Add(BuildTableTab("Schema", GetSchemaRuleColumns()));
-            _tabs.TabPages.Add(BuildTableTab("Sources", GetDataSourceColumns()));
-            _tabs.TabPages.Add(BuildTableTab("Map", GetDataMapColumns()));
-            _tabs.TabPages.Add(BuildTableTab("Presets", GetPresetColumns()));
+            _tabs.TabPages.Add(BuildTableTab("Definitions", BuildDefinitions()));
+            _tabs.TabPages.Add(BuildTableTab("Schema", BuildSchemaRules()));
+            _tabs.TabPages.Add(BuildTableTab("Sources", BuildDataSources()));
+            _tabs.TabPages.Add(BuildTableTab("Map", BuildDataMap()));
+            _tabs.TabPages.Add(BuildTableTab("Presets", BuildPresets()));
 
-            // ── Detail textbox ──
-            var detailHeader = new Panel
-            {
-                Dock = DockStyle.Top,
-                Height = 22,
-                BackColor = SystemColors.ControlLight
-            };
+            var detailHeader = new Panel { Dock = DockStyle.Top, Height = 22, BackColor = SystemColors.ControlLight };
             detailHeader.Controls.Add(new Label
             {
-                Text = "  Column Details — click a row above",
+                Text = "  Column Details \u2014 click a row above",
                 Dock = DockStyle.Fill,
                 Font = new Font(SystemFonts.MessageBoxFont, FontStyle.Bold),
                 ForeColor = SystemColors.ControlText,
@@ -112,95 +109,40 @@ namespace mbiXaddin.UI.TaskPane.Views
         private Control BuildWorkflowBanner()
         {
             var panel = new Panel { Dock = DockStyle.Fill };
-
-            var lbl = new Label
+            panel.Controls.Add(new Label
             {
                 Dock = DockStyle.Top,
                 Height = 18,
-                Text = "Adding a New Table — 4 Steps",
+                Text = "Adding a New Table \u2014 4 Steps",
                 Font = new Font(SystemFonts.MessageBoxFont.FontFamily, 8.5f, FontStyle.Bold),
                 ForeColor = SystemColors.ControlText
-            };
+            });
 
-            // Step boxes
             var flow = new FlowLayoutPanel
             {
                 Dock = DockStyle.Fill,
                 FlowDirection = FlowDirection.LeftToRight,
                 WrapContents = false,
-                Padding = new Padding(0, 4, 0, 0)
+                Padding = new Padding(0, 22, 0, 0)
             };
 
-            var steps = new[]
-            {
-                ("1", "Define", "SYS_DEFINITIONS"),
-                ("2", "Columns", "SYS_SCHEMA_RULES"),
-                ("3", "Source", "SYS_DATA_SOURCES"),
-                ("4", "Map", "SYS_DATA_MAP")
+            var steps = new[] {
+                ("1","Define","SYS_DEFINITIONS"), ("2","Columns","SYS_SCHEMA_RULES"),
+                ("3","Source","SYS_DATA_SOURCES"), ("4","Map","SYS_DATA_MAP")
             };
 
             foreach (var (num, title, table) in steps)
             {
-                var box = new Panel
-                {
-                    Width = 80,
-                    Height = 44,
-                    Margin = new Padding(0, 0, 4, 0),
-                    BackColor = SystemColors.Window
-                };
-                box.Paint += (s, e) =>
-                {
-                    using (var pen = new Pen(SystemColors.Highlight, 1))
-                        e.Graphics.DrawRectangle(pen, 0, 0, box.Width - 1, box.Height - 1);
-                };
-
-                var lblNum = new Label
-                {
-                    Text = num,
-                    Location = new Point(4, 2),
-                    AutoSize = true,
-                    Font = new Font(SystemFonts.MessageBoxFont.FontFamily, 12f, FontStyle.Bold),
-                    ForeColor = SystemColors.Highlight
-                };
-                var lblTitle = new Label
-                {
-                    Text = title,
-                    Location = new Point(22, 6),
-                    AutoSize = true,
-                    Font = new Font(SystemFonts.MessageBoxFont.FontFamily, 8.5f, FontStyle.Bold),
-                    ForeColor = SystemColors.ControlText
-                };
-                var lblTable = new Label
-                {
-                    Text = table,
-                    Location = new Point(4, 26),
-                    AutoSize = true,
-                    Font = new Font(SystemFonts.MessageBoxFont.FontFamily, 6.5f),
-                    ForeColor = SystemColors.GrayText
-                };
-
-                box.Controls.Add(lblNum);
-                box.Controls.Add(lblTitle);
-                box.Controls.Add(lblTable);
+                var box = new Panel { Width = 80, Height = 44, Margin = new Padding(0, 0, 4, 0), BackColor = SystemColors.Window };
+                box.Paint += (s, e) => { using (var pen = new Pen(SystemColors.Highlight, 1)) e.Graphics.DrawRectangle(pen, 0, 0, box.Width - 1, box.Height - 1); };
+                box.Controls.Add(new Label { Text = num, Location = new Point(4, 2), AutoSize = true, Font = new Font(SystemFonts.MessageBoxFont.FontFamily, 12f, FontStyle.Bold), ForeColor = SystemColors.Highlight });
+                box.Controls.Add(new Label { Text = title, Location = new Point(22, 6), AutoSize = true, Font = new Font(SystemFonts.MessageBoxFont.FontFamily, 8.5f, FontStyle.Bold), ForeColor = SystemColors.ControlText });
+                box.Controls.Add(new Label { Text = table, Location = new Point(4, 26), AutoSize = true, Font = new Font(SystemFonts.MessageBoxFont.FontFamily, 6.5f), ForeColor = SystemColors.GrayText });
                 flow.Controls.Add(box);
-
-                // Arrow between steps
-                if (num != "4")
-                {
-                    flow.Controls.Add(new Label
-                    {
-                        Text = "→",
-                        Width = 16,
-                        Height = 44,
-                        TextAlign = ContentAlignment.MiddleCenter,
-                        Font = new Font(SystemFonts.MessageBoxFont.FontFamily, 11f),
-                        ForeColor = SystemColors.GrayText
-                    });
-                }
+                if (num != "4") flow.Controls.Add(new Label { Text = "\u2192", Width = 16, Height = 44, TextAlign = ContentAlignment.MiddleCenter, Font = new Font(SystemFonts.MessageBoxFont.FontFamily, 11f), ForeColor = SystemColors.GrayText });
             }
 
             panel.Controls.Add(flow);
-            panel.Controls.Add(lbl);
             return panel;
         }
 
@@ -208,10 +150,9 @@ namespace mbiXaddin.UI.TaskPane.Views
         // BUILD TAB
         // ════════════════════════════════════════════════════════════
 
-        private TabPage BuildTableTab(string title, List<ColDoc> columns)
+        private TabPage BuildTableTab(string title, List<Col> columns)
         {
-            var tab = new TabPage(title) { BackColor = SystemColors.Window, Padding = new Padding(0) };
-
+            var tab = new TabPage(title) { BackColor = SystemColors.Window };
             var grid = new DataGridView
             {
                 Dock = DockStyle.Fill,
@@ -224,237 +165,314 @@ namespace mbiXaddin.UI.TaskPane.Views
                 BackgroundColor = SystemColors.Window,
                 BorderStyle = BorderStyle.None,
                 EnableHeadersVisualStyles = false,
-                AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.None,
                 CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal,
                 GridColor = SystemColors.ControlLight
             };
-
-            grid.ColumnHeadersDefaultCellStyle = new DataGridViewCellStyle
-            {
-                BackColor = SystemColors.ControlLight,
-                ForeColor = SystemColors.ControlText,
-                Font = new Font(SystemFonts.MessageBoxFont, FontStyle.Bold),
-                SelectionBackColor = SystemColors.ControlLight,
-                Padding = new Padding(3, 0, 0, 0)
-            };
+            grid.ColumnHeadersDefaultCellStyle = new DataGridViewCellStyle { BackColor = SystemColors.ControlLight, ForeColor = SystemColors.ControlText, Font = new Font(SystemFonts.MessageBoxFont, FontStyle.Bold), SelectionBackColor = SystemColors.ControlLight };
             grid.ColumnHeadersHeight = 26;
-
-            grid.DefaultCellStyle = new DataGridViewCellStyle
-            {
-                BackColor = SystemColors.Window,
-                ForeColor = SystemColors.ControlText,
-                Font = SystemFonts.MessageBoxFont,
-                SelectionBackColor = SystemColors.Highlight,
-                SelectionForeColor = SystemColors.HighlightText,
-                Padding = new Padding(3, 0, 0, 0)
-            };
+            grid.DefaultCellStyle = new DataGridViewCellStyle { BackColor = SystemColors.Window, ForeColor = SystemColors.ControlText, Font = SystemFonts.MessageBoxFont, SelectionBackColor = SystemColors.Highlight, SelectionForeColor = SystemColors.HighlightText };
             grid.RowTemplate.Height = 22;
-
             grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Column", Width = 115 });
             grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Req", Width = 35 });
             grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Type", Width = 60 });
             grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Role", Width = 150 });
 
-            foreach (var col in columns)
+            foreach (var c in columns)
             {
-                int idx = grid.Rows.Add(col.Name, col.Priority, col.Type, col.ShortDesc);
-                var row = grid.Rows[idx];
-                row.Tag = col;
-
-                // Color priority
-                var cell = row.Cells[1];
-                switch (col.Priority)
-                {
-                    case "🔴": cell.Style.ForeColor = Color.FromArgb(205, 49, 49); break;
-                    case "🟠": cell.Style.ForeColor = Color.FromArgb(215, 130, 20); break;
-                    case "🟡": cell.Style.ForeColor = Color.FromArgb(180, 150, 20); break;
-                    default: cell.Style.ForeColor = SystemColors.GrayText; break;
-                }
+                int idx = grid.Rows.Add(c.Name, c.Prio, c.Type, c.Short);
+                grid.Rows[idx].Tag = c;
+                var cell = grid.Rows[idx].Cells[1];
+                if (c.Prio == "R") cell.Style.ForeColor = Color.FromArgb(205, 49, 49);
+                else if (c.Prio == "I") cell.Style.ForeColor = Color.FromArgb(215, 130, 20);
+                else if (c.Prio == "U") cell.Style.ForeColor = Color.FromArgb(180, 150, 20);
+                else cell.Style.ForeColor = SystemColors.GrayText;
             }
 
             grid.SelectionChanged += (s, e) =>
             {
                 if (grid.SelectedRows.Count == 0) return;
-                var doc = grid.SelectedRows[0].Tag as ColDoc;
-                if (doc == null) return;
-                _txtDetail.Text =
-                    $"{doc.Name}\r\n" +
-                    $"{"".PadRight(35, '─')}\r\n" +
-                    $"Priority:  {doc.Priority}  {doc.PriorityText}\r\n" +
-                    $"Type:      {doc.Type}\r\n" +
-                    $"{"".PadRight(35, '─')}\r\n\r\n" +
-                    doc.FullDesc.Replace("\n", "\r\n");
+                var c = grid.SelectedRows[0].Tag as Col;
+                if (c != null) _txtDetail.Text = c.Detail();
             };
-
             grid.ClearSelection();
             tab.Controls.Add(grid);
             return tab;
         }
 
         // ════════════════════════════════════════════════════════════
-        // DATA: SYS_DEFINITIONS (16 columns)
+        // COL HELPER
         // ════════════════════════════════════════════════════════════
 
-        private static List<ColDoc> GetDefinitionColumns() => new List<ColDoc>
+        private sealed class Col
         {
-            C("ENTITY_KEY", "🔴", "TEXT", "Primary key — unique table ID",
-                "The unique identity of this table in the entire system.\nEvery service, query, and UI element references this key.\n\nRules: UPPER_SNAKE_CASE, no spaces, max 100 chars.\nExamples: T_MATERIAL_PRICES, SYS_EXCHANGE_RATES"),
-            C("DISPLAY_NAME", "🔴", "TEXT", "Name shown in Ribbon/UI",
-                "Human-readable name shown in Ribbon buttons, sheet tabs, and logs.\n\nKeep it short: 2-4 words.\nExamples: \"Material Prices\", \"Exchange Rates\""),
-            C("ENTITY_TYPE", "🔴", "ENUM", "How engine processes the table",
-                "Determines calculation logic, sync behavior, and UI rendering.\n\nValues:\n  COST — contains prices\n  PERF — productivity rates\n  REF — static lookup data\n  COMP — multi-source comparison\n  CONVERSION — exchange/unit rates\n  COST_ENG — direct engine input\n  AUDIT — operation logs\n  ASSEMBLY — compound item methods"),
-            C("LICENSE_TIER", "🔴", "ENUM", "Min license to see/sync",
-                "Minimum license required to SEE and SYNC this table.\n\nValues: Free | Standard | Premium | Admin\n\nSecurity rule: parent tier always wins over child."),
-            C("IS_ACTIVE", "🔴", "BOOL", "Master on/off switch",
-                "false = completely invisible to UI, engine, and sync.\n\nUse to temporarily disable tables during data prep."),
-            C("STORAGE_STRATEGY", "🟠", "ENUM", "How new data replaces old",
-                "Tells DataIngestionService how to handle incoming data.\n\nReplaceAll — DELETE all, then INSERT fresh\nMergeUpsert — INSERT new, UPDATE existing (default)\nAppend — INSERT only, skip duplicates"),
-            C("PARENT_KEY", "🟠", "TEXT", "Inherit settings from parent",
-                "Points to a parent entity to inherit: ENTITY_TYPE, BUSINESS_DOMAIN, UI_GROUP, ICON_KEY, LICENSE_TIER, UX_CONFIG, SYS_CONFIG.\n\nCannot point to itself.\nLeave empty for root entities."),
-            C("VIEW_MODE", "🟡", "ENUM", "Display mode in Excel",
-                "Table (default) | Card | Chart"),
-            C("UI_GROUP", "🟡", "TEXT", "Ribbon menu group",
-                "Groups related tables under the same Ribbon section.\nExample: \"Prices\", \"References\", \"Finance\""),
-            C("UI_ORDER", "🟡", "INT", "Position in group",
-                "Lower = appears first. Use gaps: 10, 20, 30."),
-            C("ICON_KEY", "🟢", "TEXT", "Ribbon button icon",
-                "Key from IconService. If null, default icon used."),
-            C("BUSINESS_DOMAIN", "🟡", "ENUM", "Business classification",
-                "MATERIAL | LABOR | EQUIPMENT | VENDOR | PROJECT | FINANCE | SYSTEM | GARB"),
-            C("PK_TYPE", "🟠", "ENUM", "Primary key data type",
-                "TEXT (default) — string PK like \"MAT-001\"\nINT — auto-increment integer\nGUID — globally unique identifier"),
-            C("UX_CONFIG", "🟡", "JSON", "Excel sheet appearance",
-                "Controls: TabColor, Direction (LTR/RTL), FreezePanes, ZoomLevel, ShowGridlines.\n\nAccepts: {\"$preset\": \"SHEET_COST\"} or direct JSON."),
-            C("SYS_CONFIG", "🟢", "JSON", "System behavior",
-                "Controls: AllowEdit, ExportMode.\n\nAccepts: {\"$preset\": \"...\"} or direct JSON."),
-        };
+            public string Name, Prio, Type, Short, Desc, Vals, Ex, Def, Used, Empty, Dup, Wrong, Future;
+            public string PrioFull => Prio == "R" ? "CRITICAL" : Prio == "I" ? "IMPORTANT" : Prio == "U" ? "USEFUL" : "OPTIONAL";
 
-        // ════════════════════════════════════════════════════════════
-        // DATA: SYS_SCHEMA_RULES (14 columns)
-        // ════════════════════════════════════════════════════════════
-
-        private static List<ColDoc> GetSchemaRuleColumns() => new List<ColDoc>
-        {
-            C("ENTITY_KEY", "🔴", "TEXT", "FK → SYS_DEFINITIONS",
-                "Links this column to its parent table.\nMust match an existing ENTITY_KEY exactly."),
-            C("ATTRIBUTE_KEY", "🔴", "TEXT", "Column identifier (PK)",
-                "Unique column name within the table.\nUsed as SQLite column name and TSV header matcher.\n\nRules: UPPER_SNAKE_CASE, max 100 chars.\nExamples: UNIT_PRICE, ITEM_CODE, CURRENCY"),
-            C("DISPLAY_HEADER", "🔴", "TEXT", "Excel column header",
-                "Text shown in the Excel sheet header row.\nAny language. Example: \"Unit Price\", \"سعر الوحدة\""),
-            C("ORDINAL_POS", "🟠", "INT", "Column order (left→right)",
-                "Lower = leftmost. Use gaps: 10, 20, 30."),
-            C("LICENSE_TIER", "🟠", "ENUM", "Min license for this column",
-                "Hides sensitive columns from lower-tier users.\nFree | Standard | Premium | Admin"),
-            C("SEMANTIC_ROLE", "🔴", "ENUM", "Meaning for engine",
-                "Tells CostEngine what this column represents.\n\nNONE — general data\nPRICE — unit price\nQTY — quantity\nTOTAL — price × qty\nUNIT — unit of measure\nNAME — item name\nCONV_SOURCE/TARGET/FACTOR — conversion columns"),
-            C("DATA_TYPE", "🔴", "ENUM", "SQLite type + parsing",
-                "TEXT | DECIMAL | INT | BOOL | DATE | DATETIME | GUID | JSON | PERCENTAGE | BLOB\n\nDrives CREATE TABLE schema and SmartConverter parsing."),
-            C("IS_PK", "🟠", "BOOL", "Primary key?",
-                "Only ONE per table. Cannot be IS_VIRTUAL or IS_DERIVED."),
-            C("IS_MANDATORY", "🟡", "BOOL", "Reject null?",
-                "true = validation rejects empty values."),
-            C("IS_VIRTUAL", "🟡", "BOOL", "Not stored in DB",
-                "Virtual columns exist only in the entity class — computed at runtime."),
-            C("IS_DERIVED", "🟡", "BOOL", "Calculated, not from TSV",
-                "Value comes from LOGIC_CONFIG.Formula.\nExample: TOTAL = PRICE × QTY"),
-            C("IS_VISIBLE", "🟡", "BOOL", "Shown in Excel?",
-                "false = column in DB but hidden from user.\nUse for internal IDs, timestamps."),
-            C("UX_CONFIG", "🟡", "JSON", "Column display settings",
-                "Width, Format (#,##0.00), Align, HeaderColor, WrapText.\nAccepts $preset reference."),
-            C("LOGIC_CONFIG", "🟠", "JSON", "Validation & calc rules",
-                "Min, Max, Formula, LookupRef, DefaultVal.\nAccepts $preset reference."),
-        };
-
-        // ════════════════════════════════════════════════════════════
-        // DATA: SYS_DATA_SOURCES (10 columns)
-        // ════════════════════════════════════════════════════════════
-
-        private static List<ColDoc> GetDataSourceColumns() => new List<ColDoc>
-        {
-            C("SOURCE_KEY", "🔴", "TEXT", "Primary key",
-                "Unique ID for this source record.\nConvention: {ENTITY_KEY}_{PROFILE_KEY}\nExample: T_MATERIAL_PRICES_KSA_2025"),
-            C("TARGET_ENTITY_KEY", "🔴", "TEXT", "FK → SYS_DEFINITIONS",
-                "Which table this source feeds data into."),
-            C("PROFILE_KEY", "🔴", "TEXT", "FK → SYS_DATA_MAP",
-                "Which mapping profile to apply.\nExample: DEFAULT, KSA_2025, UAE_2024"),
-            C("SOURCE_REGION", "🟢", "TEXT", "Geographic filter",
-                "Restricts access by user region.\n2-letter ISO code or GLOBAL.\nExamples: SA, EG, AE, GLOBAL"),
-            C("SOURCE_URI", "🔴", "TEXT", "Data URL or file path",
-                "Google Sheets TSV URL, local CSV path, or REST API endpoint.\n\nFor Google Sheets: must contain output=tsv and gid= parameters."),
-            C("VERSION_TAG", "🟡", "TEXT", "Change detection",
-                "SyncManager compares stored vs remote tag.\nIf equal → skip sync (unchanged).\nExamples: 2025-03, v4.2"),
-            C("DISPLAY_LABEL", "🟠", "TEXT", "Name in logs/UI",
-                "Human-readable label.\nExample: \"KSA Material Prices Q1 2025\""),
-            C("MIN_LICENSE_REQ", "🔴", "ENUM", "Min license to sync",
-                "Free | Standard | Premium | Admin"),
-            C("IS_ACTIVE", "🔴", "BOOL", "Enable/disable source",
-                "false = SyncManager skips this source entirely."),
-            C("CONTEXT_PROPS", "🟠", "JSON", "Fetch & parse settings",
-                "SourceType: GoogleSheetTsv | LocalCsv | RestApi\nSyncFreq: Manual | OnStartup | Daily | Weekly\nSkipRows, Encoding, Delimiter, TimeoutSeconds\n\nAccepts $preset reference."),
-        };
-
-        // ════════════════════════════════════════════════════════════
-        // DATA: SYS_DATA_MAP (8 columns)
-        // ════════════════════════════════════════════════════════════
-
-        private static List<ColDoc> GetDataMapColumns() => new List<ColDoc>
-        {
-            C("PROFILE_KEY", "🔴", "TEXT", "FK → SYS_DATA_SOURCES",
-                "Groups all mappings for one source profile.\nMust match PROFILE_KEY in SYS_DATA_SOURCES."),
-            C("TARGET_ATTRIBUTE_KEY", "🔴", "TEXT", "FK → SYS_SCHEMA_RULES",
-                "Destination column in SQLite.\nMust match ATTRIBUTE_KEY in SYS_SCHEMA_RULES."),
-            C("SOURCE_TYPE", "🔴", "ENUM", "Where value comes from",
-                "Header — TSV column (90% of mappings)\nIndex — specific row number\nContext — runtime value (AddinState)\nConstant — hardcoded same for all rows\nFormula — calculated from other columns"),
-            C("MATCH_MODE", "🟠", "ENUM", "Header matching strategy",
-                "Only used when SOURCE_TYPE=Header.\n\nExact (default) | Contains | StartsWith | Regex | Fuzzy"),
-            C("SOURCE_EXPRESSION", "🔴", "TEXT", "Lookup key/value",
-                "Meaning depends on SOURCE_TYPE:\n  Header → column header name\n  Index → row number (0-based)\n  Context → property name\n  Constant → literal value\n  Formula → expression"),
-            C("TRANSFORM_CHAIN", "🟠", "TEXT", "Data transforms",
-                "Pipe-separated: TRIM|TO_DECIMAL|ABS\n\nAvailable: TRIM, UPPER, LOWER, TO_DECIMAL, TO_INT, TO_DATE, TO_BOOL, ABS, SUBSTRING:s:l, JSON_EXTRACT:key"),
-            C("PROCESS_CONFIG", "🟡", "JSON", "Null & error handling",
-                "NullStrategy: Skip | UseDefault | Fail\nDefaultValue: fallback value\nErrorStrategy: Skip | UseDefault | Fail\nAutoTrim: true/false\n\nAccepts $preset reference."),
-        };
-
-        // ════════════════════════════════════════════════════════════
-        // DATA: SYS_CONFIG_PRESETS (7 columns)
-        // ════════════════════════════════════════════════════════════
-
-        private static List<ColDoc> GetPresetColumns() => new List<ColDoc>
-        {
-            C("PRESET_KEY", "🔴", "TEXT", "Preset group name (PK)",
-                "Shared by all properties in this preset.\nReferenced as: {\"$preset\": \"PRESET_KEY\"}\n\nConvention: PREFIX_NAME\n  COL_ → column UX\n  SHEET_ → table UX\n  MAP_ → mapping config\n  LOGIC_ → validation rules"),
-            C("PROP_KEY", "🔴", "TEXT", "Property name (PK)",
-                "Must EXACTLY match the C# class property name.\nExamples: Width, Format, TabColor, NullStrategy"),
-            C("PROP_VALUE", "🔴", "TEXT", "Property value",
-                "Stored as text, cast at runtime by VAL_TYPE.\nExamples: \"#4472C4\", \"90\", \"true\", \"SAR\""),
-            C("VAL_TYPE", "🟠", "ENUM", "Cast type",
-                "TEXT (default) | INT | DECIMAL | BOOL | JSON\n\nTells PresetResolver how to cast PROP_VALUE."),
-            C("TARGET_BAG", "🔴", "TEXT", "Where to inject",
-                "UX_CONFIG | SYS_CONFIG | LOGIC_CONFIG | CONTEXT_PROPS | PROCESS_CONFIG"),
-            C("CATEGORY", "🟢", "TEXT", "Browsing group",
-                "TABLE_UX | COLUMN_UX | MAPPING | LOGIC | SOURCE"),
-            C("DESCRIPTION", "🟡", "TEXT", "Inline documentation",
-                "Human-readable explanation shown in Google Sheet.\nExample: \"Excel tab color in hex format (#RRGGBB)\""),
-        };
-
-        // ════════════════════════════════════════════════════════════
-        // HELPER
-        // ════════════════════════════════════════════════════════════
-
-        private static ColDoc C(string name, string priority, string type, string shortDesc, string fullDesc)
-            => new ColDoc
+            public string Detail()
             {
-                Name = name,
-                Priority = priority,
-                Type = type,
-                ShortDesc = shortDesc,
-                FullDesc = fullDesc,
-                PriorityText = priority == "🔴" ? "CRITICAL" : priority == "🟠" ? "IMPORTANT" : priority == "🟡" ? "USEFUL" : "OPTIONAL"
-            };
-
-        private sealed class ColDoc
-        {
-            public string Name, Priority, PriorityText, Type, ShortDesc, FullDesc;
+                var sb = new System.Text.StringBuilder();
+                sb.AppendLine(Name);
+                sb.AppendLine(new string('\u2500', 45));
+                sb.AppendLine($"Priority:  {PrioFull}");
+                sb.AppendLine($"Type:      {Type}");
+                sb.AppendLine(new string('\u2500', 45));
+                Sec(sb, "DESCRIPTION", Desc);
+                Sec(sb, "ALLOWED VALUES", Vals);
+                Sec(sb, "EXAMPLES", Ex);
+                Sec(sb, "DEFAULT", Def);
+                Sec(sb, "USED IN CODE", Used);
+                sb.AppendLine(); sb.AppendLine(new string('\u2500', 45));
+                sb.AppendLine("WHAT HAPPENS WHEN..."); sb.AppendLine(new string('\u2500', 45));
+                Sec(sb, "IF EMPTY", Empty);
+                Sec(sb, "IF DUPLICATE", Dup);
+                Sec(sb, "IF WRONG VALUE", Wrong);
+                if (!string.IsNullOrEmpty(Future)) { sb.AppendLine(); sb.AppendLine(new string('\u2500', 45)); Sec(sb, "FUTURE / ROADMAP", Future); }
+                return sb.ToString().Replace("\n", "\r\n");
+            }
+            static void Sec(System.Text.StringBuilder sb, string h, string v) { if (!string.IsNullOrEmpty(v)) { sb.AppendLine(); sb.AppendLine($"{h}:"); sb.AppendLine(v); } }
         }
+
+        static Col C(string n, string p, string t, string s, string desc, string vals, string ex, string def, string used, string empty, string dup, string wrong, string future = "")
+            => new Col { Name = n, Prio = p, Type = t, Short = s, Desc = desc, Vals = vals, Ex = ex, Def = def, Used = used, Empty = empty, Dup = dup, Wrong = wrong, Future = future };
+
+        // ════════════════════════════════════════════════════════════
+        // SYS_DEFINITIONS (15 columns)
+        // ════════════════════════════════════════════════════════════
+
+        static List<Col> BuildDefinitions() => new List<Col>
+        {
+            C("ENTITY_KEY","R","TEXT","Primary key \u2014 unique table ID",
+              "The unique identity of this table in the entire system. Every service, query, and UI element references this key.",
+              "UPPER_SNAKE_CASE, no spaces, max 100 chars","T_MATERIAL_PRICES, SYS_EXCHANGE_RATES, REF_COUNTRY_LIST","No default \u2014 mandatory",
+              "MetadataOrchestrator.BuildContextGraph(), SqlBuilderService, SyncManager, SecurityContext, DiagnosticsPanel, EtlInspectorView, DataExplorerPanel, _SYS_SYNC_STATE",
+              "CRITICAL: Row is completely ignored. Validate() stops all further checks.","Last occurrence wins silently \u2014 first row is lost. TASK-002 adds duplicate detection warning.",
+              "Any text accepted. But if it doesn't match SYS_SCHEMA_RULES.ENTITY_KEY, the table will have zero columns."),
+            C("DISPLAY_NAME","R","TEXT","Name shown in Ribbon/UI",
+              "Human-readable name shown in Ribbon buttons, sheet tabs, sync logs, and progress bars.","Free text, any language, 2-4 words recommended",
+              "\"Material Prices\", \"Exchange Rates\"","\"\" (empty string)",
+              "DataMenuBuilder (future), EtlInspectorView, SyncManager logs, Excel sheet tab","Validate() warns (Fail). Entity is built but ENTITY_KEY shown in UI instead.",
+              "Allowed \u2014 two tables can share the same display name.","Any text accepted.","FUTURE: DISPLAY_NAME_AR for bilingual headers."),
+            C("ENTITY_TYPE","R","ENUM","How engine processes the table",
+              "Tells the engine HOW to process this table. Currently used only for filtering \u2014 actual engine processing built with CostEngine.",
+              "COST | PERF | REF | COMP | CONVERSION | COST_ENG | AUDIT | ASSEMBLY","COST for prices, REF for lookups, CONVERSION for exchange rates","null \u2014 Validate() warns but entity is built",
+              "MetadataRegistry.GetByType(), GetCostTables(), GetConversionTables(), IsCostRelated, IsConversionTable",
+              "Validate() warns. Entity works for sync but engine ignores it.","Allowed \u2014 multiple tables can be COST.",
+              "DANGER (pre TASK-004): typo 'COSTT' silently becomes COST (enum 0). After TASK-004: typo becomes null, default applies.",
+              "FUTURE: TENDER, TEMPLATE, DIRECTORY, MARKET, BUDGET \u2014 add when CostEngine is built."),
+            C("LICENSE_TIER","R","ENUM","Min license to see/sync",
+              "Minimum license required to SEE and SYNC this table. Security escalation: parent tier always wins during inheritance.",
+              "Free (0) | Standard (1) | Premium (2) | Admin (99)","Free for public, Standard for paid, Admin for internal","Free",
+              "SecurityContext.CanAccess(), MetadataRegistry.GetVisible(), MergeWithParent() escalation",
+              "Takes Free \u2014 table visible to everyone.","Allowed.",
+              "DANGER (pre TASK-004): typo becomes Free (enum 0) \u2014 opens access. After fix: takes Free default.",
+              "FUTURE: Enterprise tier (3). Teaser marketing (TASK-006) uses this for partial data."),
+            C("IS_ACTIVE","R","BOOL","Master on/off switch",
+              "false = completely invisible to UI, engine, and sync. Entity is skipped in BuildContextGraph() and never registered.",
+              "true | false (also: 1/0, yes/no, y/n)","false to hide tables under development","true",
+              "MetadataOrchestrator.BuildContextGraph() \u2014 filters inactive before building contexts",
+              "Takes true \u2014 entity stays active.","N/A.","Unrecognized value defaults to true."),
+            C("STORAGE_STRATEGY","I","ENUM","How new data replaces old",
+              "Tells DataIngestionService how to handle incoming data. THE MOST DANGEROUS ENUM \u2014 wrong value DELETES ALL DATA.",
+              "ReplaceAll | MergeUpsert | Append","ReplaceAll for reference, MergeUpsert for prices, Append for logs","MergeUpsert",
+              "DataIngestionService.IngestAsync() \u2014 decides DELETE/MERGE/APPEND strategy",
+              "Takes MergeUpsert \u2014 safe.","Allowed.",
+              "EXTREME DANGER (pre TASK-004): typo 'MergeUpsrt' silently becomes ReplaceAll (enum 0) \u2014 DELETES ALL DATA! After TASK-004: null \u2192 MergeUpsert default."),
+            C("PARENT_KEY","I","TEXT","Inherit settings from parent",
+              "Points to parent entity. Inherits: ENTITY_TYPE, BUSINESS_DOMAIN, UI_GROUP, ICON_KEY, UI_ORDER, LICENSE_TIER (escalation), UX_CONFIG, SYS_CONFIG.",
+              "Any existing ENTITY_KEY, or empty","Parent: T_PRICES_BASE, Children: T_PRICES_KSA, T_PRICES_UAE","null \u2014 root entity",
+              "MetadataOrchestrator \u2192 MergeWithParent(). Validate() checks circular reference.",
+              "Root entity \u2014 no inheritance.","N/A.",
+              "Points to self: Critical \u2014 circular inheritance. Non-existent key: warning, treated as root. Inactive entity: inheritance skipped.",
+              "FUTURE: Multi-level inheritance (grandparent \u2192 parent \u2192 child)."),
+            C("VIEW_MODE","U","ENUM","Display mode in Excel","How ExportService renders the table. Currently not used.","Table | Card | Chart","Table for grids","Table",
+              "Future: DataMenuBuilder reads this.","Takes Table.","Allowed.","Safe \u2014 defaults to Table.","FUTURE: Pivot, TreeGrid."),
+            C("UI_GROUP","U","TEXT","Ribbon menu group","Groups related tables under same Ribbon section.","Free text","\"Prices\", \"References\", \"Finance\"","null",
+              "MetadataRegistry.GetByGroup(), GetVisible() orders by group","No group \u2014 standalone.","Expected.","Any text.","Inherited from parent if empty."),
+            C("UI_ORDER","U","INT","Position in group","Lower = first. Use gaps: 10, 20, 30.","Integer >= 0","10, 20, 30","0",
+              "MetadataRegistry.GetVisible() \u2192 OrderBy","Takes 0 \u2014 appears first.","Same order = undefined sequence.","Negative: warned, 0 used."),
+            C("ICON_KEY","O","TEXT","Ribbon button icon","Must match IconService manifest key.","Any IconService key","\"TableExcel\"","null \u2014 default icon",
+              "Future: DataMenuBuilder","Default icon used.","Allowed.","Key not found: default icon, no crash."),
+            C("BUSINESS_DOMAIN","U","ENUM","Business classification","Classifies table by business area for Ribbon filtering.",
+              "MATERIAL | LABOR | EQUIPMENT | VENDOR | PROJECT | FINANCE | SYSTEM | GARB","MATERIAL for raw materials, SYSTEM for internal","null \u2014 no classification",
+              "MetadataRegistry.GetByDomain()","Appears in all filters.","Expected.",
+              "DANGER (pre TASK-004): typo becomes MATERIAL (enum 0). After fix: null.",
+              "FUTURE: LOGISTICS, COMPLIANCE, TENDER. Inherited from parent."),
+            C("UX_CONFIG","U","JSON","Excel sheet appearance",
+              "Controls sheet look: TabColor, Direction, FreezePanes, ZoomLevel, ShowGridlines. Resolved by PresetResolver but NOT applied yet \u2014 ExportService (TASK-005) will apply.",
+              "JSON or {\"$preset\":\"SHEET_COST\"} or mixed","{\"$preset\":\"SHEET_COST\",\"ZoomLevel\":90}","null \u2014 Excel defaults",
+              "PresetResolver \u2192 TableUxConfig. Future: ExportService applies them.","Excel defaults.","N/A.","Invalid JSON: warning, ignored. Missing preset: warning, defaults.",
+              "FUTURE: AutoFilter, HeaderColor, PrintArea, DefaultRowHeight. Inherited via Merge()."),
+            C("SYS_CONFIG","O","JSON","System behavior",
+              "Controls: AllowEdit, ExportMode. Resolved but NOT applied yet.","JSON or {\"$preset\":\"TABLE_SYS\"}","{\"AllowEdit\":true}","null \u2014 read-only, no export",
+              "PresetResolver \u2192 TableSysConfig. Future: ExportService.","Default behavior.","N/A.","Same as UX_CONFIG.",
+              "FUTURE: MaxRows, AutoRefresh, CreateAsTable, TableStyle, ShowRowNumbers, CacheExpiry."),
+        };
+
+        // ════════════════════════════════════════════════════════════
+        // SYS_SCHEMA_RULES (14 columns)
+        // ════════════════════════════════════════════════════════════
+
+        static List<Col> BuildSchemaRules() => new List<Col>
+        {
+            C("ENTITY_KEY","R","TEXT","FK \u2192 SYS_DEFINITIONS","Links column to parent table.","Must match SYS_DEFINITIONS.ENTITY_KEY","\"T_MATERIALS\"","Mandatory",
+              "MetadataOrchestrator \u2192 colsByEntity, SqlBuilderService, DataIngestionService","CRITICAL: Column ignored \u2014 belongs to no table.","Expected \u2014 all columns share ENTITY_KEY.",
+              "Non-existent key: column lost silently. Cross-ref warning added in MetadataOrchestrator."),
+            C("ATTRIBUTE_KEY","R","TEXT","Column identifier (PK)","Unique column name. Used as SQLite column name and SYS_DATA_MAP.TARGET_ATTRIBUTE_KEY matching key.",
+              "UPPER_SNAKE_CASE, max 100 chars, unique within ENTITY_KEY","UNIT_PRICE, ITEM_CODE, CURRENCY","Mandatory",
+              "SqlBuilderService CREATE TABLE, DataIngestionService mapping, DiagnosticsPanel drift check","CRITICAL: Column ignored.",
+              "Same ENTITY_KEY: last wins silently. Different entities: allowed.","Over 100 chars: warned but built. No matching DATA_MAP entry: column stays empty (unless IS_DERIVED/IS_VIRTUAL)."),
+            C("DISPLAY_HEADER","R","TEXT","Excel column header","Text shown in header row.","Free text, any language","\"Unit Price\", \"\u0633\u0639\u0631 \u0627\u0644\u0648\u062d\u062f\u0629\"","\"\" (empty)",
+              "Future: ExportService header row","Warned. ATTRIBUTE_KEY used as fallback.","Allowed but confusing.","Any text.","FUTURE: DISPLAY_HEADER_AR for bilingual."),
+            C("ORDINAL_POS","I","INT","Column order (left\u2192right)","Lower = leftmost. Use gaps: 10, 20, 30.","Integer >= 0","ITEM_CODE=10, UNIT_PRICE=40","0",
+              "EtlInspectorView OrderBy, future ExportService","Takes 0 \u2014 first position. All zeros: random order.","Same position: undefined order.","Negative: warned, 0 used."),
+            C("LICENSE_TIER","I","ENUM","Min license for column","Hides sensitive columns from lower-tier users. Independent from table tier.",
+              "Free | Standard | Premium | Admin","Admin for internal IDs, Premium for margins","Free",
+              "Future: ExportService filters, Teaser (TASK-006) shows \"\U0001f512\"","Takes Free \u2014 visible to all.","Allowed.",
+              "Pre TASK-004: typo becomes Free. No inheritance from table tier."),
+            C("SEMANTIC_ROLE","R","ENUM","Meaning for engine","Tells CostEngine what column represents. CRITICAL for engine columns, OPTIONAL for general data.",
+              "NONE | PRICE | QTY | TOTAL | UNIT | NAME | CONV_SOURCE | CONV_TARGET | CONV_FACTOR | CONV_DATE_START | CONV_DATE_END",
+              "PRICE on unit price, NONE on everything else","NONE \u2014 engine ignores",
+              "IsConversionColumn, IsPriceColumn, EtlInspectorView Engine Columns, Validate() checks DATA_TYPE compatibility",
+              "Takes NONE \u2014 safe.","DANGER: Two PRICE in same table \u2014 engine confused. No warning currently.",
+              "Validate() checks: CONV_FACTOR must be DECIMAL, CONV_DATE must be DATE, PRICE/QTY/TOTAL should be DECIMAL/INT.",
+              "FUTURE: WEIGHT, VOLUME, CODE, CATEGORY, STATUS, SUPPLIER, CURRENCY, DATE_EFFECTIVE."),
+            C("DATA_TYPE","R","ENUM","SQLite type + parsing","Drives CREATE TABLE and SmartConverter parsing.",
+              "TEXT | DECIMAL | INT | BOOL | DATE | DATETIME | GUID | JSON | PERCENTAGE | BLOB","DECIMAL for prices, TEXT for codes, DATE for dates","TEXT",
+              "SqlBuilderService.MapToSqliteType(), SmartConverter.Convert()","Takes TEXT \u2014 no conversion. Prices stored as text can't be summed.","Allowed.",
+              "Mismatch (DATA_TYPE=INT, data=\"ABC\"): SmartConverter fails \u2192 NULL stored.","FUTURE: CURRENCY, EMAIL, URL, PHONE."),
+            C("IS_PK","I","BOOL","Primary key?","Marks column as PK. Used in CREATE TABLE and MergeUpsert. Only ONE per table.",
+              "true | false","true on ITEM_CODE","false",
+              "PrimaryKeyColumn, SqlBuilderService PRIMARY KEY, DataIngestionService MergeUpsert, DiagnosticsPanel",
+              "Not PK. NO PK in table: Critical warning, MergeUpsert broken \u2014 duplicates on every sync.","Multiple: first wins, others ignored.",
+              "IS_PK+IS_VIRTUAL: Fail. IS_PK+IS_DERIVED: Fail. IS_PK without IS_MANDATORY: warned.",
+              "FUTURE: Composite PK, IS_AUTO_GENERATED for auto-increment."),
+            C("IS_MANDATORY","U","BOOL","Reject null?","true = validation rejects empty values.","true | false","true on ITEM_CODE, UNIT_PRICE","false",
+              "DiagnosticsPanel checks NULL count. Future: DataIngestionService rejects.","Accepts null \u2014 no validation.","N/A.",
+              "Currently warning only \u2014 data still inserted. IS_PK should imply IS_MANDATORY."),
+            C("IS_VIRTUAL","U","BOOL","Not stored in DB","Virtual columns never appear in SQLite. Computed at runtime only.","true | false","true on computed FullName","false",
+              "ShouldPersist, SqlBuilderService skips","Stored in DB normally.","N/A.",
+              "IS_VIRTUAL+IS_PK: Fail. IS_VIRTUAL+IS_DERIVED: warned (VIRTUAL wins).",
+              "Currently no engine computes virtual values \u2014 structurally ready."),
+            C("IS_DERIVED","U","BOOL","Calculated, not from TSV","Stored in DB but value from LOGIC_CONFIG.Formula, not from source.",
+              "true | false","true on TOTAL_PRICE with Formula","false",
+              "DataIngestionService skips mapping. Future: ExportService applies Formula.","Mapped from source normally.","N/A.",
+              "IS_DERIVED without Formula: warned \u2014 column stays empty forever. IS_DERIVED+IS_PK: Fail."),
+            C("IS_VISIBLE","U","BOOL","Shown in Excel?","false = in DB but hidden from user.","true | false","false on SYNC_TIMESTAMP","true",
+              "Future: ExportService Where(IS_VISIBLE)","Shown in Excel.","N/A.","Any value accepted.",
+              "Difference: IS_VISIBLE=false \u2192 IN DB, hidden. IS_VIRTUAL=true \u2192 NOT in DB."),
+            C("UX_CONFIG","U","JSON","Column display settings","Width, Format, Align, HeaderColor, WrapText. Resolved but not applied yet.",
+              "JSON or {\"$preset\":\"COL_PRICE\"} or mixed","{\"$preset\":\"COL_PRICE\",\"Width\":20}","null \u2014 Excel defaults",
+              "PresetResolver \u2192 ColumnUxConfig. Future: ExportService.","Excel defaults.","N/A.","Invalid JSON: warned, ignored.",
+              "FUTURE: FontColor, BackColor, Locked, Hidden, ConditionalFormat, NumberPrefix, NumberSuffix."),
+            C("LOGIC_CONFIG","I","JSON","Validation & calc rules","Min, Max, Formula, LookupRef, DefaultVal. Important for engines.",
+              "JSON or {\"$preset\":\"LOGIC_POSITIVE\"} or mixed","{\"Min\":0,\"Max\":1000000,\"DefaultVal\":\"0\"}","null \u2014 no rules",
+              "PresetResolver \u2192 ColumnLogicConfig. Future: ExportService, DataIngestionService.","No validation.","N/A.",
+              "Invalid JSON: warned. Formula referencing non-existent column: not validated \u2014 fails at runtime. Min>Max: not checked.",
+              "FUTURE: Regex, UniqueInTable, RoundTo, Aggregate. LookupRef \u2192 FK_REF column."),
+        };
+
+        // ════════════════════════════════════════════════════════════
+        // SYS_DATA_SOURCES (10 columns)
+        // ════════════════════════════════════════════════════════════
+
+        static List<Col> BuildDataSources() => new List<Col>
+        {
+            C("SOURCE_KEY","R","TEXT","Primary key","Unique source ID. Convention: {ENTITY}_{PROFILE}",
+              "UPPER_SNAKE_CASE","T_MATERIALS_KSA_2025","Mandatory",
+              "SyncManager, _SYS_SYNC_STATE, EtlInspectorView","CRITICAL: Source ignored.","Last wins silently.","Any text."),
+            C("TARGET_ENTITY_KEY","R","TEXT","FK \u2192 SYS_DEFINITIONS","Which table receives this data.","Must match SYS_DEFINITIONS.ENTITY_KEY","\"T_MATERIALS\"","Mandatory",
+              "MetadataOrchestrator sourcesByEntity, SyncManager, SecurityContext","CRITICAL: Data has nowhere to go.",
+              "Expected \u2014 multi-source pattern.","Non-existent: source lost. Cross-ref warning added. Inactive entity: warned."),
+            C("PROFILE_KEY","R","TEXT","FK \u2192 SYS_DATA_MAP","Which mapping set to use.","Must match SYS_DATA_MAP.PROFILE_KEY","DEFAULT, KSA_2025","Mandatory",
+              "MetadataOrchestrator mapsByProfile, DataIngestionService","Fail. Zero mappings \u2192 empty table.",
+              "Expected \u2014 multiple sources can share profile.","No matching profile in DATA_MAP: zero mappings. Cross-ref warning added."),
+            C("SOURCE_REGION","O","TEXT","Geographic filter","Restricts sync by user region.","2-letter ISO (SA, EG) or GLOBAL or empty","SA, GLOBAL","\"\" \u2192 GLOBAL",
+              "SecurityContext.CanSyncSource(), SyncManager","GLOBAL \u2014 all users.","Expected.","Unknown code: warned, rejected for all users."),
+            C("SOURCE_URI","R","TEXT","Data URL / file path","Where data is fetched. SECURITY: NEVER stored in SQLite.",
+              "https:// URL or local path","https://docs.google.com/.../export?format=tsv&gid=12345","Mandatory",
+              "SyncManager \u2192 HttpClient.DownloadStringAsync. Excluded from SQLite via SourceExcludeCols.",
+              "CRITICAL: No data fetched.","N/A.","Not URL/path: Fail. Google without output=tsv: Fail. Without gid: warned.",
+              "FUTURE: Parameterized URI {YEAR}/{REGION}."),
+            C("VERSION_TAG","U","TEXT","Change detection","SyncManager compares stored vs current tag. Equal = skip sync.",
+              "Any text \u2014 date, version, hash","v1.0, 2025-03, Q1-2025","null \u2014 sync every time",
+              "SyncManager.ShouldSync(), _SYS_SYNC_STATE","Sync every time \u2014 no optimization.","N/A.","Any text."),
+            C("DISPLAY_LABEL","I","TEXT","Name in logs/UI","Shown in progress bars and error messages.","Free text","\"Building Materials 2025\"","\"\" \u2192 SOURCE_KEY used",
+              "SyncManager progress, EtlInspectorView","Warned. SOURCE_KEY shown \u2014 less readable.","Allowed.","Any text."),
+            C("MIN_LICENSE_REQ","R","ENUM","Min license to sync","Works IN ADDITION to table LICENSE_TIER.","Free | Standard | Premium | Admin","Same as table tier","Free",
+              "SecurityContext.CanSyncSource()","Takes Free.","Allowed.",
+              "Pre TASK-004: typo becomes Free. Should be >= table tier. Lower: user sees empty table. Higher: user can't sync."),
+            C("IS_ACTIVE","R","BOOL","Enable/disable source","false = SyncManager skips entirely.","true | false","false on old year sources","true",
+              "SyncManager filter, HasActiveSources, DiagnosticsPanel","Stays active.","N/A.","Unrecognized \u2192 true. All inactive: table empty, DiagnosticsPanel warns."),
+            C("CONTEXT_PROPS","I","JSON","Fetch & parse settings","SourceType, SyncFreq, SkipRows, Encoding, Delimiter, Timeout. Note: SourceType/SyncFreq not actively used yet.",
+              "JSON or {\"$preset\":\"SRC_GOOGLE_TSV\"}","{\"$preset\":\"SRC_GOOGLE_TSV\",\"TimeoutSeconds\":60}","null \u2014 GoogleSheetTsv, Manual, UTF-8, 30s",
+              "PresetResolver \u2192 SourceContextProps","Defaults \u2014 works for Google Sheets.","N/A.","Invalid JSON: warned, defaults.",
+              "FUTURE: AuthHeader, RetryCount, ProxyUri. SyncFreq activation in SyncManager."),
+        };
+
+        // ════════════════════════════════════════════════════════════
+        // SYS_DATA_MAP (7 columns)
+        // ════════════════════════════════════════════════════════════
+
+        static List<Col> BuildDataMap() => new List<Col>
+        {
+            C("PROFILE_KEY","R","TEXT","FK \u2192 SYS_DATA_SOURCES","Groups mappings for one profile.","Must match source PROFILE_KEY","DEFAULT, KSA_2025","Mandatory",
+              "MetadataOrchestrator mapsByProfile, DataIngestionService","CRITICAL: Mapping ignored.","Expected.","No matching source: mappings unused."),
+            C("TARGET_ATTRIBUTE_KEY","R","TEXT","FK \u2192 SYS_SCHEMA_RULES","Destination SQLite column.","Must match ATTRIBUTE_KEY","UNIT_PRICE, ITEM_CODE","Mandatory",
+              "DataIngestionService writes mapped value","CRITICAL: Value lost.","Same profile: last wins.","Non-existent column: INSERT fails for that column."),
+            C("SOURCE_TYPE","R","ENUM","Where value comes from","Header (90%), Index, Context, Constant, Formula.",
+              "Header | Index | Context | Constant | Formula","Header for TSV, Constant for \"SAR\"","Header",
+              "DataIngestionService source reading","Takes Header. If expression doesn't match TSV header: NULL.","Allowed.",
+              "Pre TASK-004: typo becomes Header. Index with non-integer: Fail.",
+              "FUTURE: JsonPath, Lookup, Composite."),
+            C("MATCH_MODE","I","ENUM","Header matching","Only for SOURCE_TYPE=Header.","Exact | Contains | StartsWith | Regex | Fuzzy",
+              "Contains to match \"Unit Price (SAR)\" with \"Unit Price\"","Exact",
+              "DataIngestionService header matching","Exact match required.","Allowed.",
+              "Set on non-Header: warned. Fuzzy may match wrong columns."),
+            C("SOURCE_EXPRESSION","R","TEXT","Lookup key/value","Meaning depends on SOURCE_TYPE: header name, row index, property, literal, or formula.",
+              "Header: name. Index: int. Context: property. Constant: value. Formula: expression.",
+              "Header: \"Unit Price\". Constant: \"SAR\". Formula: \"UNIT_PRICE*1.15\"","Mandatory",
+              "DataIngestionService value extraction","Fail. Column stays NULL.","Allowed.","Index non-integer: Fail. Header not found: NULL."),
+            C("TRANSFORM_CHAIN","I","TEXT","Data transforms","Pipe-separated transforms applied in order after reading source value.",
+              "TRIM|TO_DECIMAL|ABS etc.","Price: \"TRIM|TO_DECIMAL\". Code: \"TRIM|UPPER\"","null \u2014 raw value stored",
+              "DataSanitizer.ApplyTransformChain(), EtlInspectorView","Raw value stored. Numbers as text (\"1,234.50\" not 1234.5).","N/A.",
+              "Unknown command: warned but chain runs. Available: TRIM, UPPER, LOWER, TO_DECIMAL, TO_INT, TO_DATE, TO_BOOL, ABS, SUBSTRING, JSON_EXTRACT.",
+              "FUTURE: ROUND:N, REPLACE, MULTIPLY:N, DIVIDE:N, SPLIT, COALESCE, LOOKUP, MAP."),
+            C("PROCESS_CONFIG","U","JSON","Null & error handling","NullStrategy, DefaultValue, ErrorStrategy, AutoTrim.",
+              "JSON or {\"$preset\":\"MAP_DECIMAL\"}","{\"NullStrategy\":\"UseDefault\",\"DefaultValue\":\"0\"}","null \u2014 Skip nulls, Skip errors, AutoTrim=true",
+              "PresetResolver \u2192 MapProcessConfig, DataIngestionService","Defaults: NULL stored, errors skipped.","N/A.","Invalid JSON: warned, defaults.",
+              "FUTURE: LogOnNull, StrictType, MaxLength. PipelineLogger integration."),
+        };
+
+        // ════════════════════════════════════════════════════════════
+        // SYS_CONFIG_PRESETS (7 columns)
+        // ════════════════════════════════════════════════════════════
+
+        static List<Col> BuildPresets() => new List<Col>
+        {
+            C("PRESET_KEY","R","TEXT","Preset group name (PK)","Shared by all properties in this preset. Referenced as {\"$preset\":\"KEY\"}.",
+              "UPPER_SNAKE_CASE. Convention: COL_, SHEET_, MAP_, LOGIC_, SRC_","COL_PRICE, SHEET_COST, MAP_DECIMAL","Mandatory",
+              "PresetResolver.ResolveAll(), CollectPresets()","CRITICAL: Row ignored.","Expected \u2014 all props share key.",
+              "Referenced but not found: PresetResolver warns, defaults used.",
+              "FUTURE: Preset inheritance ($extends), validation (check PROP_KEY matches C# property), orphan detection."),
+            C("PROP_KEY","R","TEXT","Property name (PK)","Must EXACTLY match C# class property name.","Exact property name","Width, Format, TabColor, NullStrategy","Mandatory",
+              "PresetResolver sets property via JSON deserialization","CRITICAL: Row ignored.","Same PRESET_KEY: last wins.",
+              "Typo (\"Wdith\"): silently ignored \u2014 property never set. No warning currently. FUTURE: validate against C# class."),
+            C("PROP_VALUE","R","TEXT","Property value","Stored as text, cast at runtime by VAL_TYPE.","Any text","\"#4472C4\", \"90\", \"true\", \"SAR\"","Mandatory",
+              "PresetResolver \u2192 TypedValue casts by VAL_TYPE","Fail. Property has no value.","N/A.",
+              "Cannot cast to VAL_TYPE: warned, TypedValue returns null, property keeps default."),
+            C("VAL_TYPE","I","ENUM","Cast type","Tells PresetResolver how to cast PROP_VALUE.",
+              "TEXT | INT | DECIMAL | BOOL | JSON","INT for Width, BOOL for flags, TEXT for colors","TEXT \u2014 no casting",
+              "ConfigPresetEntity.TypedValue","Takes TEXT \u2014 may cause type mismatch.","Allowed.",
+              "Pre TASK-004: typo becomes TEXT. Value used as string, may fail on int/bool property.",
+              "FUTURE: COLOR (hex validation), ENUM, EXPRESSION."),
+            C("TARGET_BAG","R","TEXT","Where to inject","Routes value to correct config class.","UX_CONFIG | SYS_CONFIG | LOGIC_CONFIG | CONTEXT_PROPS | PROCESS_CONFIG",
+              "UX_CONFIG for display, LOGIC_CONFIG for validation","Mandatory",
+              "PresetResolver routing","Warned. Value may not be injected correctly.","N/A.","Unknown bag: warned, value may be lost.",
+              "One preset can only target ONE bag \u2014 split into two presets if needed."),
+            C("CATEGORY","O","TEXT","Browsing group","Organization only \u2014 no effect on code.","TABLE_UX, COLUMN_UX, MAPPING, LOGIC, SOURCE",
+              "TABLE_UX for sheet presets","null","Not used in code","No effect.","N/A.","Any text."),
+            C("DESCRIPTION","U","TEXT","Inline documentation","Documentation for data entry team in Google Sheet.","Free text",
+              "\"Excel tab color in hex format (#RRGGBB)\"","null","Not used in code","No inline docs \u2014 team may not understand the property.","N/A.","Any text."),
+        };
     }
 }

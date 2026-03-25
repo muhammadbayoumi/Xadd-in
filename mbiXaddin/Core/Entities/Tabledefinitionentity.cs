@@ -9,13 +9,13 @@
  *   - Resolved class → built once by PresetResolver, read directly with no parsing cost
  *
  * ENUMS (defined here):
- *   EntityType, BusinessDomain, UpdateStrategy, ViewMode, PkType
+ *   EntityType, BusinessDomain, UpdateStrategy, ViewMode
  *
- * COLUMNS (16 total):
+ * COLUMNS (15 total):
  *   Mandatory  : ENTITY_KEY, DISPLAY_NAME, ENTITY_TYPE, LICENSE_TIER, IS_ACTIVE
  *   Important  : STORAGE_STRATEGY, PARENT_KEY
  *   UI         : VIEW_MODE, UI_GROUP, UI_ORDER, ICON_KEY
- *   Classify   : BUSINESS_DOMAIN, PK_TYPE
+ *   Classify   : BUSINESS_DOMAIN
  *   JSON Bags  : UX_CONFIG, SYS_CONFIG
  * ======================================================================================================== */
 
@@ -109,19 +109,12 @@ namespace mbiXaddin.Core.Entities
         Chart
     }
 
-    /// <summary>
-    /// Primary key data type — used by SqlBuilderService when building CREATE TABLE.
-    /// Used in: SYS_DEFINITIONS.PK_TYPE
-    /// </summary>
-    public enum PkType
-    {
-        /// <summary>Text primary key (default). Example: "MAT-001"</summary>
-        TEXT,
-        /// <summary>Integer auto-increment primary key.</summary>
-        INT,
-        /// <summary>GUID primary key.</summary>
-        GUID
-    }
+    //  PkType enum REMOVED.
+    // PK_TYPE was redundant — IS_PK + DATA_TYPE in SYS_SCHEMA_RULES already
+    // provide all the information SqlBuilderService needs to build CREATE TABLE.
+    // If auto-increment or GUID generation is needed in the future, add
+    // IS_AUTO_GENERATED property to SchemaRuleEntity on the PK column itself.
+
 
     // ============================================================
     // ENTITY CLASS
@@ -230,14 +223,6 @@ namespace mbiXaddin.Core.Entities
         [JsonConverter(typeof(StringEnumConverter))]
         public BusinessDomain? BUSINESS_DOMAIN { get; set; }
 
-        /// <summary>
-        /// Primary key type for SqlBuilderService.
-        /// Allowed: TEXT | INT | GUID
-        /// Default: TEXT
-        /// </summary>
-        [JsonProperty("PK_TYPE")]
-        [JsonConverter(typeof(StringEnumConverter))]
-        public PkType PK_TYPE { get; set; } = PkType.TEXT;
 
         // ============================================================
         // SECTION 5: JSON BAGS — HYBRID PATTERN
@@ -678,22 +663,13 @@ namespace mbiXaddin.Core.Entities
  * └─────────────────┴───────────────────────────────────────────────────────────────────────────┘
  *
  * ┌─────────┬─────────────────────────────────────────────────────────────────────────────────────┐
- * │ PK_TYPE │ 🟠 IMPORTANT                                                                        │
+ * │ PK_TYPE │ ❌ REMOVED                                                                 │
  * ├─────────┼─────────────────────────────────────────────────────────────────────────────────────┤
- * │ Role    │ Tells SqlBuilderService the data type of this table's primary key.                   │
- * │         │ Used when creating the SQLite table schema automatically.                            │
- * ├─────────┼─────────────────────────────────────────────────────────────────────────────────────┤
- * │ TEXT    │ String primary key. (default)                                                        │
- * │ (def.)  │ Use for: tables where the key is a human-readable code. Example: "MAT-001-KSA"      │
- * │ INT     │ Integer auto-increment key.                                                          │
- * │         │ Use for: audit logs or any table where you don't control the key.                   │
- * │ GUID    │ Globally unique identifier.                                                          │
- * │         │ Use for: tables shared across multiple regions or installations.                    │
- * ├─────────┼─────────────────────────────────────────────────────────────────────────────────────┤
- * │ Future  │ COMPOSITE: multiple-column primary key.                                              │
- * │         │ Effect: SqlBuilderService generates compound PRIMARY KEY constraint.                 │
+ * │ Reason  │ Redundant — IS_PK + DATA_TYPE in SYS_SCHEMA_RULES already provide this info.       │
+ * │         │ SqlBuilderService reads DATA_TYPE from the PK column directly.                     │
+ * │ Future  │ If auto-increment or GUID auto-generation is needed, add IS_AUTO_GENERATED          │
+ * │         │ to SchemaRuleEntity on the PK column itself — not here.                             │
  * └─────────┴─────────────────────────────────────────────────────────────────────────────────────┘
- *
  * ════════════════════════════════════════════════════════════════════════════════════════════════════
  * SECTION E — JSON BAGS  (Hybrid Pattern)
  * ════════════════════════════════════════════════════════════════════════════════════════════════════
@@ -764,10 +740,71 @@ namespace mbiXaddin.Core.Entities
  *  UI_ORDER          🟡         0              Integer ≥ 0 — use gaps: 10, 20, 30...
  *  ICON_KEY          🟢         null           Key from IconService registry
  *  BUSINESS_DOMAIN   🟡         null           MATERIAL|LABOR|EQUIPMENT|VENDOR|PROJECT|FINANCE|SYSTEM
- *  PK_TYPE           🟠         TEXT           TEXT|INT|GUID
  *  UX_CONFIG         🟡         null           JSON direct | {"$preset":"KEY"} | {"$preset":"KEY",...}
  *  SYS_CONFIG        🟢         null           JSON direct | {"$preset":"KEY"} | {"$preset":"KEY",...}
  *  ────────────────────────────────────────────────────────────────────────────────────────────────
+ *
+ * ════════════════════════════════════════════════════════════════════════════════════════════════════
+ * FUTURE ROADMAP — TableDefinitionEntity
+ * ════════════════════════════════════════════════════════════════════════════════════════════════════
+ *
+ * ── REMOVED (completed) ──────────────────────────────────────────────────────────────────────────
+ *   PK_TYPE enum + property  (TASK-001)
+ *     Reason: redundant — IS_PK + DATA_TYPE in SYS_SCHEMA_RULES already provide this info.
+ *     If auto-increment/GUID generation needed: add IS_AUTO_GENERATED to SchemaRuleEntity.
+ *
+ * ── EntityType enum — future values ──────────────────────────────────────────────────────────────
+ *   TENDER      — bid/tender management tables. Engine: links BOQ items to tender packages.
+ *   TEMPLATE    — reusable sheet templates. Engine: copies to new worksheet on demand.
+ *   DIRECTORY   — company/person directories. Engine: search + cross-reference with COST tables.
+ *   MARKET      — market data (job postings, market prices, indices). Engine: time-series comparison.
+ *   BUDGET      — budget tracking tables. Engine: compares actual vs planned costs.
+ *   Effect: add enum value → MetadataRegistry.GetByType() returns them → Engine processes them.
+ *   No migration needed — TsvParser accepts new values automatically after TASK-004 fix.
+ *
+ * ── BusinessDomain enum — future values ──────────────────────────────────────────────────────────
+ *   LOGISTICS   — shipping, freight, transportation cost tables.
+ *   COMPLIANCE  — regulatory, safety, and legal requirement tables.
+ *   TENDER      — tender/bid-specific domain (separate from ENTITY_TYPE=TENDER).
+ *   Effect: add enum value → UniversalFilterOptions shows new domain filter automatically.
+ *
+ * ── UpdateStrategy enum — future values ──────────────────────────────────────────────────────────
+ *   SoftDelete  — mark rows as deleted (IS_DELETED=true) instead of removing them.
+ *                 Effect: historical tracking without data loss. Requires IS_DELETED column
+ *                 in SYS_SCHEMA_RULES + filter in queries.
+ *
+ * ── TableUxConfig — future properties ────────────────────────────────────────────────────────────
+ *   AutoFilter      (bool?)   — auto-enable Excel filter on headers. High priority.
+ *   HeaderColor     (string)  — header row background color "#RRGGBB".
+ *   HeaderFontColor (string)  — header row font color "#FFFFFF".
+ *   DefaultRowHeight(int?)    — row height in points.
+ *   PrintArea       (string)  — Excel print area "A1:Z100".
+ *   To add: property in class + row in SYS_CONFIG_PRESETS + handle in ExportService.
+ *   No changes needed in: PresetResolver, TsvParser, MetadataOrchestrator, DB schema.
+ *
+ * ── TableSysConfig — future properties ───────────────────────────────────────────────────────────
+ *   MaxRows         (int?)    — cap rows exported to Excel. Prevents Excel slowdown on large tables.
+ *   AutoRefresh     (bool?)   — sync automatically when workbook opens.
+ *   CreateAsTable   (bool?)   — create Excel ListObject (Table) instead of plain range.
+ *   TableStyle      (string)  — Excel table style name "TableStyleMedium2".
+ *   ShowRowNumbers  (bool?)   — add auto-numbered first column.
+ *   CacheExpiry     (int?)    — minutes before local data is considered stale.
+ *   BackupOnSync    (bool?)   — snapshot before overwrite.
+ *   NotifyOnChange  (bool?)   — alert user when remote data changed.
+ *   To add: same pattern as TableUxConfig — property + preset + ExportService handler.
+ *
+ * ── SYS_RELATIONS — future system table ──────────────────────────────────────────────────────────
+ *   When CostEngine is built, a 6th system table SYS_RELATIONS will be needed:
+ *     RELATION_KEY, PARENT_ENTITY_KEY, CHILD_ENTITY_KEY, RELATION_TYPE, JOIN_CONFIG, CALC_CONFIG
+ *   This table can be added as a regular entity with LICENSE_TIER=Admin + BUSINESS_DOMAIN=SYSTEM
+ *   inside the existing 5-table system — no structural changes needed.
+ *   See: SYS_RELATIONS discussion in session notes.
+ *
+ * ── Teaser Marketing (TASK-006) ──────────────────────────────────────────────────────────────────
+ *   LICENSE_TIER infrastructure is ready on 3 levels (table/column/source).
+ *   Missing: SyncManager teaser logic (partial rows) + ExportService locked columns ("🔒")
+ *   + upgrade banner UI at bottom of sheet.
+ *   Config for teaser row count and locked columns should be data-driven (not hardcoded).
  *
  * ════════════════════════════════════════════════════════════════════════════════════════════════════
  */

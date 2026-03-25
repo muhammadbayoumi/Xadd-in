@@ -296,10 +296,27 @@ namespace mbiXaddin.Infrastructure.Services
             }
 
             // ── Fast-lookup indexes ──
-            var defsMap = definitions
+            // Detect duplicate ENTITY_KEYs before building the dictionary.
+            // Without this check, ToDictionary throws on duplicates (or last-wins silently).
+            // We log which rows are dropped so the data entry team can fix the Google Sheet.
+            var activeDefsRaw = definitions
                 .Where(d => d != null && d.IS_ACTIVE && !string.IsNullOrWhiteSpace(d.ENTITY_KEY))
-                .ToDictionary(d => d.ENTITY_KEY, d => d, StringComparer.OrdinalIgnoreCase);
+                .ToList();
 
+            var defsMap = new Dictionary<string, TableDefinitionEntity>(StringComparer.OrdinalIgnoreCase);
+            foreach (var d in activeDefsRaw)
+            {
+                if (defsMap.ContainsKey(d.ENTITY_KEY))
+                {
+                    _log.LogWarning(
+                        $"[DUPLICATE] ENTITY_KEY '{d.ENTITY_KEY}' appears more than once in SYS_DEFINITIONS. " +
+                        $"Only the first occurrence is used — this duplicate row (DISPLAY_NAME='{d.DISPLAY_NAME}') is ignored. " +
+                        $"Fix: remove the duplicate row from the Google Sheet.",
+                        SourceName);
+                    continue;
+                }
+                defsMap[d.ENTITY_KEY] = d;
+            }
             var colsByEntity = allColumns
                 .Where(c => c != null && !string.IsNullOrWhiteSpace(c.ENTITY_KEY))
                 .GroupBy(c => c.ENTITY_KEY, StringComparer.OrdinalIgnoreCase)
@@ -313,8 +330,50 @@ namespace mbiXaddin.Infrastructure.Services
                 .Where(m => m != null && !string.IsNullOrWhiteSpace(m.PROFILE_KEY))
                 .ToLookup(m => m.PROFILE_KEY, StringComparer.OrdinalIgnoreCase);
 
-            var contexts = new List<TableMetadataContext>(defsMap.Count);
+            // ── Cross-reference: orphan columns (SCHEMA_RULES → DEFINITIONS) ──
+            // Columns whose ENTITY_KEY does not match any active definition are wasted rows.
+            foreach (var entityKey in colsByEntity.Keys)
+            {
+                if (!defsMap.ContainsKey(entityKey))
+                    _log.LogWarning(
+                        $"[ORPHAN_COLS] SYS_SCHEMA_RULES has {colsByEntity[entityKey].Count} column(s) " +
+                        $"for ENTITY_KEY='{entityKey}' but no matching active entity exists in SYS_DEFINITIONS. " +
+                        $"These columns are ignored. Fix: check ENTITY_KEY spelling or add the entity to SYS_DEFINITIONS.",
+                        SourceName);
+            }
 
+            // ── Cross-reference: orphan sources (DATA_SOURCES → DEFINITIONS) ──
+            // Sources pointing to a non-existent entity will never sync.
+            var allSourceKeys = allSources
+                .Where(s => s != null && !string.IsNullOrWhiteSpace(s.TARGET_ENTITY_KEY))
+                .Select(s => s.TARGET_ENTITY_KEY)
+                .Distinct(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var entityKey in allSourceKeys)
+            {
+                if (!defsMap.ContainsKey(entityKey))
+                    _log.LogWarning(
+                        $"[ORPHAN_SRC] SYS_DATA_SOURCES has source(s) targeting ENTITY_KEY='{entityKey}' " +
+                        $"but no matching active entity exists in SYS_DEFINITIONS. " +
+                        $"These sources will never sync. Fix: check TARGET_ENTITY_KEY spelling.",
+                        SourceName);
+            }
+
+            // ── Cross-reference: profiles without mappings ──
+            // A source with a PROFILE_KEY that has no rows in SYS_DATA_MAP produces an empty table.
+            foreach (var src in allSources.Where(s => s != null && s.IS_ACTIVE))
+            {
+                string profile = src.PROFILE_KEY;
+                if (!string.IsNullOrWhiteSpace(profile) && !mapsByProfile[profile].Any())
+                    _log.LogWarning(
+                        $"[NO_MAPPING] Source '{src.SOURCE_KEY}' uses PROFILE_KEY='{profile}' " +
+                        $"but SYS_DATA_MAP has no mappings for this profile. " +
+                        $"Table '{src.TARGET_ENTITY_KEY}' will be empty after sync. " +
+                        $"Fix: add mapping rows to SYS_DATA_MAP with PROFILE_KEY='{profile}'.",
+                        SourceName);
+            }
+
+            var contexts = new List<TableMetadataContext>(defsMap.Count);
             foreach (var def in defsMap.Values)
             {
                 // ── PARENT_KEY cross-reference check ─────────────────────────────────────
@@ -863,13 +922,18 @@ namespace mbiXaddin.Infrastructure.Services
             if (underlying == typeof(DateTime))
                 return DateTime.TryParse(raw, out DateTime dt) ? (object)dt : null;
 
-            // FIX 2: Enum — القيمة الافتراضية بدلاً من null
+            // Enum — return null on parse failure so the entity property
+            // keeps its declared default (e.g. MergeUpsert, Free, NONE) instead of
+            // silently falling back to enum value 0 which can be dangerous:
+            //   STORAGE_STRATEGY 0 = ReplaceAll  → deletes all data!
+            //   ENTITY_TYPE      0 = COST        → wrong engine processing
+            //   BUSINESS_DOMAIN  0 = MATERIAL    → wrong classification
+            //   LICENSE_TIER     0 = Free        → opens access to everyone
             if (underlying.IsEnum)
             {
                 try { return Enum.Parse(underlying, raw, ignoreCase: true); }
-                catch { return Enum.ToObject(underlying, 0); }
+                catch { return null; }
             }
-
             // FIX 3: Class types — تُعالج بواسطة PresetResolver
             if (underlying.IsClass)
                 return null;

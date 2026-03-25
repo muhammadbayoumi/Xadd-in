@@ -69,6 +69,16 @@ namespace mbiXaddin.Core.Entities
 
         /// <summary>End date of a conversion validity range.</summary>
         CONV_DATE_END
+
+        // ── FUTURE VALUES (add when needed — zero impact on existing data) ──
+        // WEIGHT,           // Item weight — used by LogisticsCalculator for shipping cost
+        // VOLUME,           // Item volume — used by LogisticsCalculator for container planning
+        // CODE,             // Item code/SKU — used by search and cross-reference engines
+        // CATEGORY,         // Classification column — used by grouping and reporting engines
+        // STATUS,           // Row status (active/discontinued) — used by filtering engines
+        // SUPPLIER,         // Supplier identifier — used by ComparisonEngine for vendor matching
+        // CURRENCY,         // Currency code column — used by CurrencyConverter to identify source currency
+        // DATE_EFFECTIVE,   // Effective date — used by engines to pick the correct price version
     }
 
     /// <summary>
@@ -106,6 +116,11 @@ namespace mbiXaddin.Core.Entities
 
         /// <summary>Binary data. SQLite: BLOB</summary>
         BLOB
+        // ── FUTURE VALUES (add when needed) ──
+        // CURRENCY,     // Semantic alias for TEXT — enables auto-formatting with currency symbol
+        // EMAIL,        // TEXT with email format validation
+        // URL,          // TEXT with URL format validation
+        // PHONE,        // TEXT with phone number formatting
     }
 
     // ============================================================
@@ -192,6 +207,44 @@ namespace mbiXaddin.Core.Entities
         /// </summary>
         [JsonProperty("IS_PK")]
         public bool IS_PK { get; set; } = false;
+
+        // ── FUTURE: IS_AUTO_GENERATED ──
+        // When auto-increment INT or auto-generated GUID primary keys are needed,
+        // add this property here (on the PK column itself — not in SYS_DEFINITIONS):
+        //
+        //   [JsonProperty("IS_AUTO_GENERATED")]
+        //   public bool IS_AUTO_GENERATED { get; set; } = false;
+        //
+        // Effect: SqlBuilderService adds AUTOINCREMENT for INT, or generates
+        //         Guid.NewGuid() for GUID columns during DataIngestionService INSERT.
+        // This replaces the removed PK_TYPE from SYS_DEFINITIONS (TASK-001).
+
+        // ── FUTURE: IS_UNIQUE ──
+        // For columns that must have unique values but are NOT the primary key:
+        //
+        //   [JsonProperty("IS_UNIQUE")]
+        //   public bool IS_UNIQUE { get; set; } = false;
+        //
+        // Effect: SqlBuilderService adds UNIQUE constraint in CREATE TABLE.
+        //         DiagnosticsPanel checks for duplicate values.
+        //         Validate() warns if IS_UNIQUE + IS_VIRTUAL (conflict).
+        // Use for: EMAIL, VENDOR_CODE, NATIONAL_ID — columns where duplicates indicate data errors.
+
+        // ── FUTURE: FK_REF ──
+        // Direct foreign key reference — replaces LookupRef from LOGIC_CONFIG JSON:
+        //
+        //   [JsonProperty("FK_REF")]
+        //   public string FK_REF { get; set; }
+        //
+        //   [JsonIgnore]
+        //   public bool IS_FK => !string.IsNullOrWhiteSpace(FK_REF);
+        //
+        // Format: "ENTITY_KEY.ATTRIBUTE_KEY" (e.g. "REF_CURRENCIES.CODE")
+        // Effect: ExportService creates Excel Data Validation dropdown.
+        //         DataIngestionService validates values against referenced table.
+        //         DiagnosticsPanel checks referential integrity.
+        // When added: move LookupRef out of ColumnLogicConfig to avoid duplication.
+
 
         // ============================================================
         // SECTION 4: FLAG COLUMNS
@@ -398,6 +451,34 @@ namespace mbiXaddin.Core.Entities
                     nameof(DATA_TYPE),
                     $"Column '{FullKey}' has a date SEMANTIC_ROLE but DATA_TYPE='{DATA_TYPE}'. Expected DATE or DATETIME.",
                     SystemConstants.ErrorCodes.InvalidFormat);
+
+            // 10. PK should be mandatory — a null PK breaks MergeUpsert
+            if (IS_PK && !IS_MANDATORY)
+                yield return ValidationResult.Warn(
+                    nameof(IS_MANDATORY),
+                    $"Column '{FullKey}' is a Primary Key but IS_MANDATORY=false. " +
+                    $"A null PK will cause MergeUpsert to fail. Recommended: set IS_MANDATORY=true.",
+                    SystemConstants.ErrorCodes.InvalidFormat);
+
+            // 11. PRICE/QTY/TOTAL columns should be DECIMAL
+            if ((SEMANTIC_ROLE == SemanticRole.PRICE ||
+                 SEMANTIC_ROLE == SemanticRole.QTY ||
+                 SEMANTIC_ROLE == SemanticRole.TOTAL) &&
+                DATA_TYPE != ColumnDataType.DECIMAL &&
+                DATA_TYPE != ColumnDataType.INT)
+                yield return ValidationResult.Warn(
+                    nameof(DATA_TYPE),
+                    $"Column '{FullKey}' has SEMANTIC_ROLE={SEMANTIC_ROLE} but DATA_TYPE='{DATA_TYPE}'. " +
+                    $"Numeric columns (PRICE/QTY/TOTAL) should be DECIMAL or INT for accurate calculations.",
+                    SystemConstants.ErrorCodes.InvalidFormat);
+
+            // 12. IS_DERIVED without LOGIC_CONFIG.Formula is useless
+            if (IS_DERIVED && (LOGIC_CONFIG == null || string.IsNullOrWhiteSpace(LOGIC_CONFIG.Formula)))
+                yield return ValidationResult.Warn(
+                    nameof(IS_DERIVED),
+                    $"Column '{FullKey}' is IS_DERIVED=true but has no Formula in LOGIC_CONFIG. " +
+                    $"This column will remain empty — it has no source (not from TSV) and no formula to compute.",
+                    SystemConstants.ErrorCodes.InvalidFormat);
         }
 
         public override string ToString() =>
@@ -430,6 +511,22 @@ namespace mbiXaddin.Core.Entities
         public bool? WrapText { get; set; }
 
         /// <summary>Fills null values from parent/preset config.</summary>
+        /// 
+        // ── FUTURE PROPERTIES (add as needed — PresetResolver picks them up automatically) ──
+        // public string FontColor { get; set; }          // Cell font color "#FF0000" — negative prices in red
+        // public string BackColor { get; set; }          // Cell background color — highlight important columns
+        // public bool? Locked { get; set; }              // Protect column from editing (with AllowEdit on table)
+        // public bool? Hidden { get; set; }              // Hide column in Excel (alternative to IS_VISIBLE)
+        // public string ConditionalFormat { get; set; }  // JSON rules for conditional formatting
+        // public string NumberPrefix { get; set; }       // Text before number: "SAR "
+        // public string NumberSuffix { get; set; }       // Text after number: " /m²"
+        //
+        // To add any property:
+        //   1. Add property here
+        //   2. Add row in SYS_CONFIG_PRESETS Google Sheet (if using presets)
+        //   3. Handle in ExportService/SheetRenderer when writing to Excel
+        //   No changes needed in: PresetResolver, TsvParser, MetadataOrchestrator, DB schema
+
         public void Merge(ColumnUxConfig parent)
         {
             if (parent == null) return;
@@ -475,6 +572,19 @@ namespace mbiXaddin.Core.Entities
         public string DefaultVal { get; set; }
 
         /// <summary>Fills null values from parent/preset config.</summary>
+
+        // ── FUTURE PROPERTIES (add as needed — PresetResolver picks them up automatically) ──
+        // public string Regex { get; set; }              // Validation pattern: "^[A-Z]{2}-\\d{3}$"
+        // public bool? UniqueInTable { get; set; }       // Reject duplicate values (alternative to IS_UNIQUE column)
+        // public int? RoundTo { get; set; }              // Auto-round decimals: 2 = 1234.567 → 1234.57
+        // public string Aggregate { get; set; }          // Default aggregation: "SUM" / "COUNT" / "AVG" / "NONE"
+        // public string ForeignKey { get; set; }         // FK reference (will be replaced by FK_REF column)
+        // public string Transform { get; set; }          // Override TRANSFORM_CHAIN from SYS_DATA_MAP for this column
+        //
+        // NOTE: When FK_REF is added as a direct column on SchemaRuleEntity,
+        //       LookupRef above should be deprecated (kept for backward compatibility)
+        //       and FK_REF should be the primary FK mechanism.
+
         public void Merge(ColumnLogicConfig parent)
         {
             if (parent == null) return;

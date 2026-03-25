@@ -672,6 +672,50 @@ namespace mbiXaddin.Core.Entities
  *  IS_ACTIVE         🔴         true             true | false
  *  CONTEXT_PROPS     🟠         null             JSON direct | {"$preset":"KEY"} | mixed
  *  ──────────────────────────────────────────────────────────────────────────────────────────────
- *16
+ *
+ * ════════════════════════════════════════════════════════════════════════════════════════════════════
+ * FUTURE ROADMAP — DataSourceEntity
+ * ════════════════════════════════════════════════════════════════════════════════════════════════════
+ *
+ * ── SourceType enum — future values ──────────────────────────────────────────────────────────────
+ *   JsonApi     — REST API returning JSON (vs current RestApi which is generic).
+ *                 Effect: DataIngestionService uses JSON parser instead of TSV parser.
+ *   GraphQL     — GraphQL endpoint.
+ *   FtpFile     — FTP/SFTP file source.
+ *   AzureBlob   — Azure Blob Storage.
+ *   Effect: add enum value + add fetch handler in SyncManager.
+ *
+ * ── SourceContextProps — future properties ───────────────────────────────────────────────────────
+ *   AuthHeader      (string)  — "Bearer xxx" for authenticated REST APIs.
+ *   RetryCount      (int)     — number of retry attempts on fetch failure. Default: 3.
+ *   ProxyUri        (string)  — HTTP proxy for restricted networks.
+ *   PostBody        (string)  — JSON request body for POST-based APIs.
+ *   CertThumbprint  (string)  — client certificate for mutual TLS authentication.
+ *   RateLimitMs     (int)     — delay between requests for rate-limited APIs.
+ *   To add: property in SourceContextProps + handle in SyncManager/HttpClientService.
+ *   No changes in: PresetResolver, TsvParser, MetadataOrchestrator, DB schema.
+ *
+ * ── SyncFreq — currently defined but NOT used in code ────────────────────────────────────────────
+ *   SyncManager ignores SyncFreq — all syncs happen on boot or manual trigger.
+ *   To activate: SyncManager should read source.CONTEXT_PROPS.SyncFreq and compare
+ *   with _SYS_SYNC_STATE.SyncedAt to decide if a sync is due.
+ *   Implementation: ~15 lines in SyncManager.ShouldSyncSource().
+ *
+ * ── Credentials / Authentication ─────────────────────────────────────────────────────────────────
+ *   Currently all sources are public (Google Sheets published URLs — no auth needed).
+ *   When REST API with auth is needed, add AuthHeader to SourceContextProps (not a new column).
+ *   SOURCE_URI is already excluded from SQLite storage (security) — same pattern for AuthHeader.
+ *
+ * ── Source Health Monitoring ─────────────────────────────────────────────────────────────────────
+ *   Future: track consecutive failures per source in _SYS_SYNC_STATE.
+ *   After N failures → auto-disable source (IS_ACTIVE=false) and alert admin.
+ *   Requires: FailCount column in _SYS_SYNC_STATE + logic in SyncManager.
+ *
+ * ── Parameterized URI ────────────────────────────────────────────────────────────────────────────
+ *   Future: support variables in SOURCE_URI:
+ *     "https://api.example.com/prices?year={YEAR}&region={REGION}"
+ *   SyncManager substitutes values from AddinState before fetching.
+ *   Requires: simple string.Replace in SyncManager before HTTP call.
+ *
  * ════════════════════════════════════════════════════════════════════════════════════════════════════
  */

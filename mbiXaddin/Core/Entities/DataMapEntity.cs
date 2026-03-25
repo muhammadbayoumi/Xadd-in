@@ -9,7 +9,7 @@
  * ENUMS (defined here):
  *   MapSourceType, MapMatchMode
  *
- * COLUMNS (8 total):
+ * COLUMNS (7 total):
  *   Identity   : PROFILE_KEY, TARGET_ATTRIBUTE_KEY
  *   Mapping    : SOURCE_TYPE, MATCH_MODE, SOURCE_EXPRESSION
  *   Transform  : TRANSFORM_CHAIN
@@ -545,6 +545,53 @@ namespace mbiXaddin.Core.Entities
  *  TRANSFORM_CHAIN       🟠        null      Pipe-separated: "TRIM|TO_DECIMAL|ABS"
  *  PROCESS_CONFIG        🟡        null      JSON direct | {"$preset":"KEY"} | mixed
  *  ──────────────────────────────────────────────────────────────────────────────────────────────
+ *
+ * ════════════════════════════════════════════════════════════════════════════════════════════════════
+ * FUTURE ROADMAP — DataMapEntity
+ * ════════════════════════════════════════════════════════════════════════════════════════════════════
+ *
+ * ── MapSourceType enum — future values ───────────────────────────────────────────────────────────
+ *   JsonPath    — extract nested value from a JSON column using JSONPath syntax.
+ *                 SOURCE_EXPRESSION = "$.price.vat_inclusive"
+ *                 Effect: DataIngestionService uses Newtonsoft JsonPath to extract value.
+ *   Lookup      — cross-reference another table to get the value.
+ *                 SOURCE_EXPRESSION = "REF_CURRENCIES.RATE WHERE CODE={CURRENCY}"
+ *                 Effect: DataIngestionService runs a sub-query during mapping.
+ *   Composite   — concatenate multiple source columns.
+ *                 SOURCE_EXPRESSION = "{FIRST_NAME} {LAST_NAME}"
+ *                 Effect: DataIngestionService substitutes column references.
+ *
+ * ── MapMatchMode enum — future values ────────────────────────────────────────────────────────────
+ *   Levenshtein — explicit Levenshtein distance matching (currently part of Fuzzy).
+ *                 Allows configuring max edit distance in PROCESS_CONFIG.
+ *   Soundex     — phonetic matching for misspelled column names.
+ *
+ * ── TRANSFORM_CHAIN — future commands ────────────────────────────────────────────────────────────
+ *   ROUND:N         — round to N decimal places. Example: "TRIM|TO_DECIMAL|ROUND:2"
+ *   REPLACE:old:new — string replacement. Example: "REPLACE:,:" (remove commas)
+ *   MULTIPLY:N      — multiply by constant. Example: "MULTIPLY:1.15" (add 15% VAT)
+ *   DIVIDE:N        — divide by constant. Example: "DIVIDE:1000" (convert g to kg)
+ *   SPLIT:delim:idx — split string and take Nth part. Example: "SPLIT:-:0" → "MAT" from "MAT-001"
+ *   COALESCE:val    — if null, use fallback value. Example: "COALESCE:0"
+ *   LOOKUP:tbl:col  — lookup value from another table. Example: "LOOKUP:REF_UNITS:FACTOR"
+ *   MAP:json        — value mapping. Example: "MAP:{\"Y\":\"Yes\",\"N\":\"No\"}"
+ *   To add: add case in DataSanitizer.ApplySingle() switch statement.
+ *   No changes in: TsvParser, MetadataOrchestrator, SYS_DATA_MAP schema.
+ *
+ * ── MapProcessConfig — future properties ─────────────────────────────────────────────────────────
+ *   LogOnNull       (bool)    — write warning to PipelineLog when value is null.
+ *   StrictType      (bool)    — reject value if type conversion is approximate (e.g. "12.5" → 12 for INT).
+ *   TrimWhitespace  (bool)    — trim internal whitespace (not just leading/trailing).
+ *   MaxLength       (int)     — truncate text values exceeding N characters.
+ *   To add: property in MapProcessConfig + handle in DataIngestionService.
+ *
+ * ── PipelineLogger integration ───────────────────────────────────────────────────────────────────
+ *   When PipelineLogger is built, DataIngestionService should log every mapping event:
+ *     - MAP_RESOLVE: which source column matched (or failed to match)
+ *     - TRANSFORM: input → output for each transform step
+ *     - DEFAULT_USED: when NullStrategy=UseDefault was applied
+ *     - TYPE_CONVERT: when SmartConverter changed the value type
+ *   These events are written to _SYS_PIPELINE_LOG for review in ETL Inspector.
  *
  * ════════════════════════════════════════════════════════════════════════════════════════════════════
  */
