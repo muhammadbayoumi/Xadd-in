@@ -209,6 +209,13 @@ namespace mbiXaddin.Infrastructure.Network
                     return new NetworkSnapshot(ConnectivityLevel.DnsOk, DateTime.UtcNow, $"Server unavailable: {(int)resp.StatusCode}");
                 }
             }
+            catch (TaskCanceledException)
+            {
+                // HttpClient.Timeout expired — server took too long to respond.
+                // This is NOT a user cancellation — it's a timeout disguised as TaskCanceledException
+                // (known .NET behavior: HttpClient throws TaskCanceledException on timeout, not TimeoutException).
+                return new NetworkSnapshot(ConnectivityLevel.DnsOk, DateTime.UtcNow, "Server timeout (10s).");
+            }
             catch (Exception ex)
             {
                 return new NetworkSnapshot(ConnectivityLevel.DnsOk, DateTime.UtcNow, $"Unreachable: {ex.Message}");

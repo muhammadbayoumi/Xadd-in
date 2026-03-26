@@ -182,13 +182,15 @@ namespace mbiXaddin.Core.Utils
             if (underlying == typeof(Guid))
                 return ToGuid(clean);
 
-            // 7. Enum
+            // 7. Enum — safe parse with null fallback.
+            // Unlike TsvParser which adds NormalizeEnumAlias for Google Sheet metadata,
+            // SmartConverter handles user data where exact enum values are expected.
+            // The catch block safely returns null — property keeps its declared default.
             if (underlying.IsEnum)
             {
                 try { return Enum.Parse(underlying, clean, ignoreCase: true); }
                 catch { return null; }
             }
-
             // 8. Fallback: Convert.ChangeType
             try { return Convert.ChangeType(clean, underlying, Invariant); }
             catch { return null; }

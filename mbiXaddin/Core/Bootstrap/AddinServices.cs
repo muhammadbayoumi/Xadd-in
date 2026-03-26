@@ -8,6 +8,7 @@ using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.Security;
 using mbiXaddin.Infrastructure.Services;
+using mbiXaddin.Infrastructure.Pipeline;
 using mbiXaddin.Infrastructure.Storage;
 using mbiXaddin.Infrastructure.Telemetry;
 using mbiXaddin.Infrastructure.UI;
@@ -85,6 +86,10 @@ namespace mbiXaddin.Core.Bootstrap
                 services.AddSingleton<DataIngestionService>();
                 services.AddSingleton<SyncManager>();
 
+                // Pipeline execution logger — records every event during data sync
+                // to _SYS_PIPELINE_LOG for review in ETL Inspector and DiagnosticsPanel.
+                // Must be registered AFTER LocalDbManager (dependency).
+                services.AddSingleton<PipelineLogger>();
 
                 services.AddSingleton<ITaskPaneManager, TaskPaneManager>();
 

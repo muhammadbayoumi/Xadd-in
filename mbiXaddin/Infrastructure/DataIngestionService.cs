@@ -22,6 +22,15 @@
  *   NEW   → Uses _SYS_SYNC_STATE + SchemaHash for drift detection
  * ======================================================================================================== */
 
+using mbiXaddin.Core.Entities;
+using mbiXaddin.Core.Licensing;
+using mbiXaddin.Core.Models;
+using mbiXaddin.Core.Utils;
+using mbiXaddin.Infrastructure.Database;
+using mbiXaddin.Infrastructure.Logging;
+using mbiXaddin.Infrastructure.Network;
+using mbiXaddin.Infrastructure.Pipeline;
+using mbiXaddin.Infrastructure.UI;
 using System;
 using System.Collections.Generic;
 using System.Data;
@@ -30,14 +39,6 @@ using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
-using mbiXaddin.Core.Entities;
-using mbiXaddin.Core.Licensing;
-using mbiXaddin.Core.Models;
-using mbiXaddin.Core.Utils;
-using mbiXaddin.Infrastructure.Database;
-using mbiXaddin.Infrastructure.Logging;
-using mbiXaddin.Infrastructure.Network;
-using mbiXaddin.Infrastructure.UI;
 using SecurityContext = mbiXaddin.Core.Security.SecurityContext;
 
 namespace mbiXaddin.Infrastructure.Services
@@ -103,19 +104,24 @@ namespace mbiXaddin.Infrastructure.Services
         private readonly LocalDbManager _db;
         private readonly SqlBuilderService _sql;
         private readonly IStatusBarService _statusBar;
+        private readonly PipelineLogger _pipeLog;
+
 
         public DataIngestionService(
             ILoggerService log,
             IHttpClientService http,
             LocalDbManager db,
             SqlBuilderService sql,
-            IStatusBarService statusBar)
+            IStatusBarService statusBar,
+            PipelineLogger pipeLog)
         {
             _log = log ?? throw new ArgumentNullException(nameof(log));
             _http = http ?? throw new ArgumentNullException(nameof(http));
             _db = db ?? throw new ArgumentNullException(nameof(db));
             _sql = sql ?? throw new ArgumentNullException(nameof(sql));
             _statusBar = statusBar ?? throw new ArgumentNullException(nameof(statusBar));
+            _pipeLog = pipeLog ?? throw new ArgumentNullException(nameof(pipeLog));
+
         }
 
         // ============================================================
@@ -185,120 +191,174 @@ namespace mbiXaddin.Infrastructure.Services
         // ============================================================
 
         private async Task<IngestionResult> ProcessSourceAsync(
-            TableMetadataContext context,
-            DataSourceEntity source,
-            bool isReplaceAll,
-            ReplaceAllState replaceState)
+                    TableMetadataContext context,
+                    DataSourceEntity source,
+                    bool isReplaceAll,
+                    ReplaceAllState replaceState)
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
 
-            // ── GATE 2: Source-level security ──
-            bool sourceAllowed = source.MIN_LICENSE_REQ == LicenseTier.Free
-                ? source.IS_ACTIVE && SecurityContext.IsRegionMatch(source.SOURCE_REGION)
-                : SecurityContext.CanSyncSource(source.MIN_LICENSE_REQ, source.SOURCE_REGION, source.IS_ACTIVE);
-
-            if (!sourceAllowed)
+            // ── Pipeline session for this source ──
+            using (var session = _pipeLog.BeginSession(context.EntityKey, source.SOURCE_KEY))
             {
-                var (why, skipReason) = ClassifySkipReason(source);
-                _log.LogWarning($"[{source.SOURCE_KEY}] Skipped. {skipReason}", SourceName);
-                return IngestionResult.Skip(source.SOURCE_KEY, context.EntityKey, skipReason, why);
-            }
+                // ── GATE 2: Source-level security ──
+                bool sourceAllowed = source.MIN_LICENSE_REQ == LicenseTier.Free
+                    ? source.IS_ACTIVE && SecurityContext.IsRegionMatch(source.SOURCE_REGION)
+                    : SecurityContext.CanSyncSource(source.MIN_LICENSE_REQ, source.SOURCE_REGION, source.IS_ACTIVE);
 
-            // ── DECISION CHECK: has anything changed since last sync? ──
-            string newHash = BuildDecisionHash(context, source);
-            string storedHash = _db.GetDecisionHash(context.EntityKey, source.SOURCE_KEY);
-
-            if (storedHash == newHash)
-            {
-                _log.LogDebug($"[{source.SOURCE_KEY}] No changes. Skipped.", SourceName);
-                return IngestionResult.Skip(source.SOURCE_KEY, context.EntityKey,
-                    $"No changes (v={source.VERSION_TAG}).", SkipReason.Unchanged);
-            }
-
-            using (var scope = _statusBar.BeginScope(context.DisplayName ?? context.EntityKey))
-            {
-                try
+                if (!sourceAllowed)
                 {
-                    // ── ReplaceAll: Truncate once at first successful source ──
-                    if (isReplaceAll && !replaceState.Truncated)
-                    {
-                        _db.TruncateTable(context.EntityKey);
-                        replaceState.Truncated = true;
-                        _log.LogInfo($"Truncated '{context.EntityKey}' (ReplaceAll).", SourceName);
-                    }
-                    // تحقق من صحة الرابط قبل البدء
-                    if (string.IsNullOrWhiteSpace(source.SOURCE_URI) || !source.SOURCE_URI.StartsWith("http"))
-                    {
-                        _log.LogError($"[CONFIG ERROR] Source '{source.SOURCE_KEY}' has an INVALID or EMPTY URL. Please check the 'SOURCE_URI' column in Google Sheets.", null, SourceName);
-                        return IngestionResult.Fail(source.SOURCE_KEY, context.EntityKey, "Invalid Source URL");
-                    }
-                    // ── Step 1: Fetch ──
-                    scope.Update("Sync", "Downloading...");
-                    string rawTsv = await _http.DownloadStringAsync(
-                        source.SOURCE_URI, scope).ConfigureAwait(false);
+                    var (why, skipReason) = ClassifySkipReason(source);
+                    _log.LogWarning($"[{source.SOURCE_KEY}] Skipped. {skipReason}", SourceName);
 
-                    if (string.IsNullOrWhiteSpace(rawTsv))
-                        return IngestionResult.Fail(source.SOURCE_KEY, context.EntityKey, "Empty response.");
+                    // Log specific block reason to pipeline
+                    if (why == SkipReason.LicenseInsufficient)
+                        session.LogAccessBlocked(source.SOURCE_KEY,
+                            $"License insufficient. Required={source.MIN_LICENSE_REQ}, Current={SecurityContext.GetCurrentTier()}.");
+                    else if (why == SkipReason.RegionMismatch)
+                        session.LogRegionBlocked(source.SOURCE_KEY,
+                            $"Source region={source.SOURCE_REGION}, User region={SecurityContext.GetCurrentRegion()}.");
+                    else if (why == SkipReason.Inactive)
+                        session.LogSyncSkip($"Source '{source.SOURCE_KEY}' is inactive (IS_ACTIVE=false).");
 
-                    // ── Step 2: Parse ──
-                    scope.Update("Sync", "Parsing...");
-                    int skipRows = source.CONTEXT_PROPS?.SkipRows ?? 0;
-
-                    var parsed = await Task.Run(() => ParseTsv(rawTsv, skipRows)).ConfigureAwait(false);
-                    rawTsv = null; // release for GC
-
-                    if (parsed.Rows.Count == 0)
-                        return IngestionResult.Fail(source.SOURCE_KEY, context.EntityKey, "No data rows.");
-
-                    // ── Step 3: Load mappings ──
-                    var mappings = context.GetMappings(source.PROFILE_KEY);
-                    if (mappings == null || mappings.Count == 0)
-                        return IngestionResult.Fail(source.SOURCE_KEY, context.EntityKey,
-                            $"No mappings for profile '{source.PROFILE_KEY}'.");
-
-                    // ── Step 4: Execution plan ──
-                    var plan = BuildExecutionPlan(parsed.Headers, mappings, context);
-
-                    // ── Step 5: Map rows ──
-                    scope.Update("Sync", $"Mapping {parsed.Rows.Count} rows...");
-                    var (mapped, skipped) = await Task.Run(() =>
-                        ExecuteMapping(parsed.Rows, plan, context.EntityKey, skipRows)
-                    ).ConfigureAwait(false);
-
-                    if (mapped.Count == 0)
-                    {
-                        // ✅ تطوير جراحي: تشخيص سبب فشل كل الصفوف
-                        string mappingMode = mappings[0].SOURCE_TYPE.ToString();
-                        _log.LogError(
-                            $"[DATA INTEGRITY FAIL] Table '{context.EntityKey}': Processed {parsed.Rows.Count} raw rows from source '{source.SOURCE_KEY}', but ZERO rows were valid. " +
-                            $"Potential Causes: " +
-                            $"1) Mapping Profile '{source.PROFILE_KEY}' uses {mappingMode} which might be misaligned with the Sheet structure. " +
-                            $"2) Mandatory columns (IS_MANDATORY) might be empty in all rows. " +
-                            $"3) Data type mismatch (e.g. text in a decimal column). " +
-                            $"Check the first 50 warnings above for specific row errors.",
-                            null,
-                            SourceName);
-
-                        return IngestionResult.Ok(source.SOURCE_KEY, context.EntityKey, 0, skipped, sw.Elapsed);
-                    }
-                    // ── Step 6: Write to SQLite ──
-                    scope.Update("Sync", $"Saving {mapped.Count} records...");
-                    WriteToDatabase(context, mapped);
-
-                    // ── Step 7: Save decision snapshot ──
-                    SaveSyncState(context, source, mapped.Count, newHash, isTeaser: false);
-
-                    sw.Stop();
-                    scope.Complete($"Synced {mapped.Count} records");
-                    return IngestionResult.Ok(source.SOURCE_KEY, context.EntityKey,
-                        mapped.Count, skipped, sw.Elapsed);
+                    return IngestionResult.Skip(source.SOURCE_KEY, context.EntityKey, skipReason, why);
                 }
-                catch (Exception ex)
+
+                // ── DECISION CHECK: has anything changed since last sync? ──
+                string newHash = BuildDecisionHash(context, source);
+                string storedHash = _db.GetDecisionHash(context.EntityKey, source.SOURCE_KEY);
+
+                if (storedHash == newHash)
                 {
-                    sw.Stop();
-                    _log.LogError($"Pipeline failed: '{source.SOURCE_KEY}'.", ex, SourceName);
-                    scope.Complete("Sync failed");
-                    return IngestionResult.Fail(source.SOURCE_KEY, context.EntityKey, ex.Message);
+                    _log.LogDebug($"[{source.SOURCE_KEY}] No changes. Skipped.", SourceName);
+                    session.LogSyncSkip(
+                        $"No changes detected (VERSION_TAG={source.VERSION_TAG ?? "null"}, DecisionHash={newHash}). " +
+                        $"Data is identical to last sync — skipping download.");
+                    return IngestionResult.Skip(source.SOURCE_KEY, context.EntityKey,
+                        $"No changes (v={source.VERSION_TAG}).", SkipReason.Unchanged);
+                }
+
+                session.LogSyncStart(
+                    $"Source '{source.SOURCE_KEY}' starting sync for '{context.EntityKey}'. " +
+                    $"Strategy={context.Definition.STORAGE_STRATEGY}, Profile={source.PROFILE_KEY}, " +
+                    $"Version={source.VERSION_TAG ?? "null"}, Region={source.SOURCE_REGION ?? "GLOBAL"}.");
+
+                using (var scope = _statusBar.BeginScope(context.DisplayName ?? context.EntityKey))
+                {
+                    try
+                    {
+                        // ── ReplaceAll: Truncate once at first successful source ──
+                        if (isReplaceAll && !replaceState.Truncated)
+                        {
+                            _db.TruncateTable(context.EntityKey);
+                            replaceState.Truncated = true;
+                            _log.LogInfo($"Truncated '{context.EntityKey}' (ReplaceAll).", SourceName);
+                            session.LogInfo($"Table '{context.EntityKey}' truncated (STORAGE_STRATEGY=ReplaceAll).");
+                        }
+
+                        // تحقق من صحة الرابط قبل البدء
+                        if (string.IsNullOrWhiteSpace(source.SOURCE_URI) || !source.SOURCE_URI.StartsWith("http"))
+                        {
+                            _log.LogError($"[CONFIG ERROR] Source '{source.SOURCE_KEY}' has an INVALID or EMPTY URL.", null, SourceName);
+                            session.LogError($"Source '{source.SOURCE_KEY}' has an INVALID or EMPTY SOURCE_URI. Cannot fetch data.");
+                            session.LogSyncEnd(false, 0, $"Aborted: invalid SOURCE_URI.");
+                            return IngestionResult.Fail(source.SOURCE_KEY, context.EntityKey, "Invalid Source URL");
+                        }
+
+                        // ── Step 1: Fetch ──
+                        scope.Update("Sync", "Downloading...");
+                        string rawTsv = await _http.DownloadStringAsync(
+                            source.SOURCE_URI, scope).ConfigureAwait(false);
+
+                        if (string.IsNullOrWhiteSpace(rawTsv))
+                        {
+                            session.LogError($"Source '{source.SOURCE_KEY}' returned empty response from server.");
+                            session.LogSyncEnd(false, 0, "Aborted: empty response.");
+                            return IngestionResult.Fail(source.SOURCE_KEY, context.EntityKey, "Empty response.");
+                        }
+
+                        // ── Step 2: Parse ──
+                        scope.Update("Sync", "Parsing...");
+                        int skipRows = source.CONTEXT_PROPS?.SkipRows ?? 0;
+
+                        var parsed = await Task.Run(() => ParseTsv(rawTsv, skipRows)).ConfigureAwait(false);
+                        rawTsv = null; // release for GC
+
+                        session.LogInfo(
+                            $"Parsed {parsed.Rows.Count} data rows with {parsed.Headers.Length} columns. " +
+                            $"Headers: [{string.Join(", ", parsed.Headers.Take(10))}]{(parsed.Headers.Length > 10 ? "..." : "")}");
+
+                        if (parsed.Rows.Count == 0)
+                        {
+                            session.LogError($"Source '{source.SOURCE_KEY}' has headers but ZERO data rows after skipping {skipRows} row(s).");
+                            session.LogSyncEnd(false, 0, "Aborted: no data rows.");
+                            return IngestionResult.Fail(source.SOURCE_KEY, context.EntityKey, "No data rows.");
+                        }
+
+                        // ── Step 3: Load mappings ──
+                        var mappings = context.GetMappings(source.PROFILE_KEY);
+                        if (mappings == null || mappings.Count == 0)
+                        {
+                            session.LogError(
+                                $"No mappings found for PROFILE_KEY='{source.PROFILE_KEY}' in SYS_DATA_MAP. " +
+                                $"All columns will be empty. Add mapping rows to SYS_DATA_MAP.");
+                            session.LogSyncEnd(false, 0, $"Aborted: no mappings for profile '{source.PROFILE_KEY}'.");
+                            return IngestionResult.Fail(source.SOURCE_KEY, context.EntityKey,
+                                $"No mappings for profile '{source.PROFILE_KEY}'.");
+                        }
+
+                        // ── Step 4: Execution plan ──
+                        var plan = BuildExecutionPlan(parsed.Headers, mappings, context, session);
+
+                        // ── Step 5: Map rows ──
+                        scope.Update("Sync", $"Mapping {parsed.Rows.Count} rows...");
+                        var (mapped, skipped) = await Task.Run(() =>
+                            ExecuteMapping(parsed.Rows, plan, context.EntityKey, skipRows, session)
+                        ).ConfigureAwait(false);
+
+                        if (mapped.Count == 0)
+                        {
+                            string mappingMode = mappings[0].SOURCE_TYPE.ToString();
+                            _log.LogError(
+                                $"[DATA INTEGRITY FAIL] Table '{context.EntityKey}': Processed {parsed.Rows.Count} raw rows but ZERO valid.",
+                                null, SourceName);
+                            session.LogError(
+                                $"DATA INTEGRITY FAILURE: {parsed.Rows.Count} raw rows processed but ZERO valid rows produced. " +
+                                $"Profile='{source.PROFILE_KEY}', SourceType={mappingMode}. " +
+                                $"Check: 1) Mapping alignment 2) Mandatory columns empty 3) Type mismatches.");
+                            session.LogSyncEnd(false, 0, "All rows dropped — zero valid.");
+                            return IngestionResult.Ok(source.SOURCE_KEY, context.EntityKey, 0, skipped, sw.Elapsed);
+                        }
+
+                        // ── Step 6: Write to SQLite ──
+                        scope.Update("Sync", $"Saving {mapped.Count} records...");
+                        WriteToDatabase(context, mapped);
+
+                        // ── Step 7: Save decision snapshot ──
+                        SaveSyncState(context, source, mapped.Count, newHash, isTeaser: false);
+
+                        sw.Stop();
+
+                        session.LogIngest(mapped.Count, skipped, parsed.Rows.Count, sw.ElapsedMilliseconds);
+                        session.LogSyncEnd(true, mapped.Count,
+                            $"Source '{source.SOURCE_KEY}' completed: {mapped.Count} rows ingested, " +
+                            $"{skipped} dropped, {parsed.Rows.Count} total from source. Duration={sw.Elapsed.TotalSeconds:F1}s.");
+
+                        scope.Complete($"Synced {mapped.Count} records");
+                        return IngestionResult.Ok(source.SOURCE_KEY, context.EntityKey,
+                            mapped.Count, skipped, sw.Elapsed);
+                    }
+                    catch (Exception ex)
+                    {
+                        sw.Stop();
+                        _log.LogError($"Pipeline failed: '{source.SOURCE_KEY}'.", ex, SourceName);
+                        session.LogError(
+                            $"Pipeline CRASHED for source '{source.SOURCE_KEY}': {ex.Message}",
+                            $"{{\"exception\":\"{ex.GetType().Name}\"}}");
+                        session.LogSyncEnd(false, 0, $"Crashed: {ex.Message}");
+                        scope.Complete("Sync failed");
+                        return IngestionResult.Fail(source.SOURCE_KEY, context.EntityKey, ex.Message);
+                    }
                 }
             }
         }
@@ -340,7 +400,8 @@ namespace mbiXaddin.Infrastructure.Services
         private List<MappingAction> BuildExecutionPlan(
             string[] headers,
             IReadOnlyList<DataMapEntity> mappings,
-            TableMetadataContext context)
+            TableMetadataContext context,
+            PipelineSession session = null)
         {
             var plan = new List<MappingAction>(mappings.Count);
 
@@ -356,9 +417,10 @@ namespace mbiXaddin.Infrastructure.Services
                         $"[CONFIG WARNING] Table '{context.EntityKey}': Mapping exists for '{map.TARGET_ATTRIBUTE_KEY}' " +
                         $"but this column is NOT defined in SchemaRules. Skipping this mapping to prevent DB crash.",
                         SourceName);
+                    session?.LogMapFail(map.TARGET_ATTRIBUTE_KEY, map.SOURCE_EXPRESSION ?? "",
+                        $"Column '{map.TARGET_ATTRIBUTE_KEY}' not found in SYS_SCHEMA_RULES for entity '{context.EntityKey}'. Mapping ignored.");
                     continue;
                 }
-
                 // 3. إذا وصلنا هنا، فالعمود موجود ونكمل العمل بأمان
 
                 bool masked = col != null &&
@@ -381,10 +443,25 @@ namespace mbiXaddin.Infrastructure.Services
                     string availableHeaders = string.Join(", ", headers.Select(h => $"'{h}'"));
                     _log.LogError(
                         $"[MAPPING ERROR] Table '{context.EntityKey}': Target '{map.TARGET_ATTRIBUTE_KEY}' " +
-                        $"expects header '{map.SOURCE_EXPRESSION}' (Mode={map.MATCH_MODE}) but it was NOT FOUND in the Data Sheet. " +
-                        $"Found columns: [{availableHeaders}]. Check for typos in Google Sheets!", 
-                        null,
-                        SourceName);
+                        $"expects header '{map.SOURCE_EXPRESSION}' (Mode={map.MATCH_MODE}) but it was NOT FOUND. " +
+                        $"Found columns: [{availableHeaders}].",
+                        null, SourceName);
+                    session?.LogMapFail(map.TARGET_ATTRIBUTE_KEY, map.SOURCE_EXPRESSION,
+                        $"Header '{map.SOURCE_EXPRESSION}' not found in source TSV (MatchMode={map.MATCH_MODE}). Column will be NULL.");
+                }
+                else if (map.SOURCE_TYPE == MapSourceType.Header)
+                {
+                    session?.LogMapResolve(map.TARGET_ATTRIBUTE_KEY, map.SOURCE_EXPRESSION,
+                        map.MATCH_MODE.ToString(), "Header");
+                }
+                else if (map.SOURCE_TYPE == MapSourceType.Constant)
+                {
+                    session?.LogMapConstant(map.TARGET_ATTRIBUTE_KEY, map.SOURCE_EXPRESSION);
+                }
+                else
+                {
+                    session?.LogMapResolve(map.TARGET_ATTRIBUTE_KEY, map.SOURCE_EXPRESSION ?? "",
+                        "N/A", map.SOURCE_TYPE.ToString());
                 }
 
                 plan.Add(action);
@@ -401,7 +478,8 @@ namespace mbiXaddin.Infrastructure.Services
             List<string[]> rows,
             List<MappingAction> plan,
             string entityKey,
-            int skipRows)
+            int skipRows,
+            PipelineSession session = null)
         {
             var results = new List<Dictionary<string, object>>(rows.Count);
             int skipped = 0;
@@ -436,7 +514,11 @@ namespace mbiXaddin.Infrastructure.Services
             }
 
             if (skipped > 0)
+            {
                 _log.LogInfo($"'{entityKey}': {results.Count} mapped | {skipped} skipped.", SourceName);
+                session?.LogWarning(
+                    $"{skipped} row(s) dropped during mapping. {results.Count} valid row(s) produced from {rows.Count} source rows.");
+            }
             return (results, skipped);
         }
 
@@ -669,6 +751,11 @@ namespace mbiXaddin.Infrastructure.Services
                     $"Rebuilding SQLite table with {colCount} columns to maintain data integrity.",
                     SourceName);
 
+                // Log schema drift to pipeline for forensic review
+                using (var driftSession = _pipeLog.BeginSession(context.EntityKey))
+                {
+                    driftSession.LogSchemaDrift(storedHash?.Substring(0, 8), currentHash.Substring(0, 8), colCount);
+                }
                 // DROP + recreate
                 _db.DropTable(context.EntityKey);
 

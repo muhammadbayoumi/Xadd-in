@@ -666,6 +666,8 @@ namespace mbiXaddin.Features.Icons
                     kvp.Value?.Dispose();
 
                 _imageRamCache.Clear();
+                _localConfig = null;  // ← release JSON memory
+
                 _logger?.LogDebug("IconService disposed and GDI+ resources released.", SourceName);
             }
             catch (Exception ex)
@@ -674,3 +676,4 @@ namespace mbiXaddin.Features.Icons
             }
         }
     }
+}

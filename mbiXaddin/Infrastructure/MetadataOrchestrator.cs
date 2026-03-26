@@ -28,6 +28,7 @@ using mbiXaddin.Core.Utils;
 using mbiXaddin.Infrastructure.Database;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
+using mbiXaddin.Infrastructure.Pipeline;
 using mbiXaddin.Infrastructure.UI;
 using Newtonsoft.Json.Linq;
 using System;
@@ -79,6 +80,7 @@ namespace mbiXaddin.Infrastructure.Services
         private readonly IStatusBarService _statusBar;
 
         private bool _tier1TablesReady;
+        private readonly PipelineLogger _pipeLog;
 
         // --------------------------------------------------------
         // CONSTRUCTOR
@@ -90,7 +92,8 @@ namespace mbiXaddin.Infrastructure.Services
             IHttpClientService http,
             LocalDbManager db,
             SqlBuilderService sqlBuilder,
-            IStatusBarService statusBar)
+            IStatusBarService statusBar,
+            PipelineLogger pipeLog)
         {
             _log = log ?? throw new ArgumentNullException(nameof(log));
             _registry = registry ?? throw new ArgumentNullException(nameof(registry));
@@ -98,6 +101,8 @@ namespace mbiXaddin.Infrastructure.Services
             _db = db ?? throw new ArgumentNullException(nameof(db));
             _sqlBuilder = sqlBuilder ?? throw new ArgumentNullException(nameof(sqlBuilder));
             _statusBar = statusBar ?? throw new ArgumentNullException(nameof(statusBar));
+            _pipeLog = pipeLog;  // nullable — may not be available during early boot
+
         }
 
         // ============================================================
@@ -427,8 +432,11 @@ namespace mbiXaddin.Infrastructure.Services
                 // ── 5. RESOLVE PRESETS (Phase 2.5) ──
                 // Pass _log so PresetResolver can report missing presets, broken JSON,
                 // and successful resolutions — all silent before this fix.
-                PresetResolver.ResolveAll(def, resolvedCols.Values, mySources, myMaps, presetGroups, _log);
-
+                // Create a pipeline session for preset resolution per entity
+                using (var presetSession = _pipeLog?.BeginSession(def.ENTITY_KEY))
+                {
+                    PresetResolver.ResolveAll(def, resolvedCols.Values, mySources, myMaps, presetGroups, _log, presetSession);
+                }
                 // ── 6. Collect preset groups for context ──
                 var myPresets = CollectPresets(def, resolvedCols.Values, mySources, myMaps, presetGroups);
 
@@ -931,15 +939,57 @@ namespace mbiXaddin.Infrastructure.Services
             //   LICENSE_TIER     0 = Free        → opens access to everyone
             if (underlying.IsEnum)
             {
-                try { return Enum.Parse(underlying, raw, ignoreCase: true); }
+                try
+                {
+                    // Common aliases that users type in Google Sheets instead of the exact enum value.
+                    // Without this map, Enum.Parse throws on "Boolean" because ColumnDataType has "BOOL" not "Boolean".
+                    // The catch block handles unknown values safely (returns null → property default applies),
+                    // but this map prevents noisy first-chance exceptions in Visual Studio.
+                    string normalized = NormalizeEnumAlias(raw);
+                    return Enum.Parse(underlying, normalized, ignoreCase: true);
+                }
                 catch { return null; }
             }
-            // FIX 3: Class types — تُعالج بواسطة PresetResolver
+            // Class types — تُعالج بواسطة PresetResolver
             if (underlying.IsClass)
                 return null;
 
             try { return Convert.ChangeType(raw, underlying); }
             catch { return null; }
+        }
+
+        /// <summary>
+        /// Maps common user-typed aliases to the exact enum value name.
+        /// Prevents Enum.Parse from throwing on known misspellings or alternative names.
+        /// Add new aliases here as they appear in Google Sheet data entry errors.
+        /// </summary>
+        private static string NormalizeEnumAlias(string raw)
+        {
+            // ── ColumnDataType aliases ──
+            // Users type "Boolean" / "String" / "Integer" / "Number" / "Float" instead of BOOL / TEXT / INT / DECIMAL
+            switch (raw.ToUpperInvariant())
+            {
+                case "BOOLEAN": return "BOOL";
+                case "STRING": return "TEXT";
+                case "INTEGER": return "INT";
+                case "NUMBER": return "DECIMAL";
+                case "FLOAT": return "DECIMAL";
+                case "DOUBLE": return "DECIMAL";
+                case "VARCHAR": return "TEXT";
+                case "NVARCHAR": return "TEXT";
+                case "NUMERIC": return "DECIMAL";
+                case "BIT": return "BOOL";
+                case "CHAR": return "TEXT";
+
+                // ── UpdateStrategy aliases ──
+                case "REPLACE": return "ReplaceAll";
+                case "UPSERT": return "MergeUpsert";
+                case "MERGE": return "MergeUpsert";
+                case "INSERT": return "Append";
+
+                // ── No match — return original, let Enum.Parse try it ──
+                default: return raw;
+            }
         }
     }
 }

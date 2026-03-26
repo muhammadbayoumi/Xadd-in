@@ -359,6 +359,74 @@ namespace mbiXaddin.Infrastructure.Database
             }
         }
 
+        // ── Dictionary-based parameter overloads ──────────────────
+        // Used by PipelineLogger and future services that build
+        // parameter dictionaries instead of SQLiteParameter arrays.
+        // Safer than string concatenation — prevents SQL injection.
+
+        /// <summary>
+        /// ExecuteScalar with Dictionary parameters.
+        /// Keys are parameter names (with or without @), values are the parameter values.
+        /// </summary>
+        public object ExecuteScalar(string sql, Dictionary<string, object> parameters)
+        {
+            lock (_dbLock)
+            {
+                try
+                {
+                    using (var cmd = BuildCommandFromDict(sql, parameters))
+                        return cmd.ExecuteScalar();
+                }
+                catch (Exception ex)
+                {
+                    _log.LogError($"ExecuteScalar(dict) failed. SQL: {Truncate(sql, 200)}", ex, SourceName);
+                    return null;
+                }
+            }
+        }
+
+        /// <summary>
+        /// ExecuteDataTable with Dictionary parameters.
+        /// </summary>
+        public DataTable ExecuteDataTable(string sql, Dictionary<string, object> parameters)
+        {
+            lock (_dbLock)
+            {
+                var table = new DataTable();
+                try
+                {
+                    using (var cmd = BuildCommandFromDict(sql, parameters))
+                    using (var adapter = new SQLiteDataAdapter(cmd))
+                        adapter.Fill(table);
+                }
+                catch (Exception ex)
+                {
+                    _log.LogError($"ExecuteDataTable(dict) failed. SQL: {Truncate(sql, 200)}", ex, SourceName);
+                }
+                return table;
+            }
+        }
+
+        /// <summary>
+        /// ExecuteNonQuery with Dictionary parameters.
+        /// </summary>
+        public int ExecuteNonQuery(string sql, Dictionary<string, object> parameters)
+        {
+            lock (_dbLock)
+            {
+                try
+                {
+                    using (var cmd = BuildCommandFromDict(sql, parameters))
+                        return cmd.ExecuteNonQuery();
+                }
+                catch (Exception ex)
+                {
+                    _log.LogError($"ExecuteNonQuery(dict) failed. SQL: {Truncate(sql, 200)}", ex, SourceName);
+                    return -1;
+                }
+            }
+        }
+
         // ============================================================
         // SECTION 6: TRANSACTION MANAGEMENT
         // ============================================================
@@ -899,6 +967,31 @@ namespace mbiXaddin.Infrastructure.Database
             if (parameters != null)
                 foreach (var p in parameters)
                     if (p != null) cmd.Parameters.Add(p);
+
+            return cmd;
+        }
+
+        /// <summary>
+        /// Builds a command from Dictionary parameters.
+        /// Automatically adds @ prefix if missing from parameter names.
+        /// Converts null values to DBNull.Value for safe SQL binding.
+        /// </summary>
+        private SQLiteCommand BuildCommandFromDict(string sql, Dictionary<string, object> parameters)
+        {
+            var cmd = Connection.CreateCommand();
+            cmd.CommandText = sql;
+
+            if (_activeTransaction != null)
+                cmd.Transaction = _activeTransaction;
+
+            if (parameters != null)
+            {
+                foreach (var kvp in parameters)
+                {
+                    string name = kvp.Key.StartsWith("@") ? kvp.Key : "@" + kvp.Key;
+                    cmd.Parameters.AddWithValue(name, kvp.Value ?? DBNull.Value);
+                }
+            }
 
             return cmd;
         }

@@ -32,14 +32,15 @@
  *   - All silent failures now logged: missing preset, broken JSON, deserialize failure 
  *   ======================================================================================================== */
 
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using mbiXaddin.Core.Entities;
 using mbiXaddin.Core.Models;
 using mbiXaddin.Infrastructure.Logging;  // ILoggerService — passed as optional param
+using mbiXaddin.Infrastructure.Pipeline;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using System;
+using System.Collections.Generic;
+using System.Linq;
 
 namespace mbiXaddin.Core.Configuration
 {
@@ -59,7 +60,8 @@ namespace mbiXaddin.Core.Configuration
             string rawJson,
             IReadOnlyDictionary<string, PresetGroup> presets,
             string targetBag = null,
-            ILoggerService logger = null) where T : class, new()
+            ILoggerService logger = null,
+            PipelineSession session = null) where T : class, new()
         {
             string typeName = typeof(T).Name;
 
@@ -82,9 +84,11 @@ namespace mbiXaddin.Core.Configuration
                         $"If this is a preset name, wrap it: {{\"$preset\":\"{trimmed}\"}}. " +
                         $"Falling back to default {typeName}.",
                         "PresetResolver");
+                    session?.LogPresetFail(trimmed,
+                        $"Raw value is not valid JSON (missing '{{' prefix). " +
+                        $"Got: '{Truncate(trimmed, 60)}'. Target={typeName}, Bag={targetBag ?? "any"}.");
                     return new T();
                 }
-
                 JObject localObj;
                 try
                 {
@@ -99,9 +103,11 @@ namespace mbiXaddin.Core.Configuration
                         $"Parse error: {parseEx.Message}. " +
                         $"Falling back to default {typeName}.",
                         "PresetResolver");
+                    session?.LogPresetFail("JSON_PARSE",
+                        $"Failed to parse JSON for {typeName}. " +
+                        $"Content: '{Truncate(trimmed, 80)}'. Error: {parseEx.Message}.");
                     return new T();
                 }
-
                 // ── Check for $preset reference ───────────────────────────────────────
                 string presetKey = localObj.Value<string>("$preset");
 
@@ -116,9 +122,10 @@ namespace mbiXaddin.Core.Configuration
                             $"Check the PRESET_KEY spelling in the Google Sheet. " +
                             $"Falling back to default {typeName}.",
                             "PresetResolver");
+                        session?.LogPresetMissing(presetKey,
+                            $"{typeName}.{targetBag ?? "unknown"}");
                         return new T();
                     }
-
                     var baseObj = BuildPresetJson(presetKey, presets, targetBag);
                     localObj.Remove("$preset");
 
@@ -134,14 +141,16 @@ namespace mbiXaddin.Core.Configuration
 
                     var result = SafeDeserialize<T>(baseObj, logger, presetKey, targetBag);
 
-                    // Log success — user can verify which preset was applied and how many properties
                     logger?.LogTrace(
-                        $"[PresetResolver] Preset '{presetKey}' → {typeName} resolved. " +
-                        $"Properties applied: {baseObj.Count}" +
-                        (localObj.Count > 0
-                            ? $" + {localObj.Count} local override(s)"
-                            : string.Empty),
-                        "PresetResolver");
+                                            $"[PresetResolver] Preset '{presetKey}' → {typeName} resolved. " +
+                                            $"Properties applied: {baseObj.Count}" +
+                                            (localObj.Count > 0
+                                                ? $" + {localObj.Count} local override(s)"
+                                                : string.Empty),
+                                            "PresetResolver");
+
+                    session?.LogPresetOk(presetKey, targetBag ?? "unknown",
+                        baseObj.Count + localObj.Count);
 
                     return result;
                 }
@@ -158,7 +167,6 @@ namespace mbiXaddin.Core.Configuration
             }
             catch (Exception ex)
             {
-                // Last-resort catch — should never reach here after the individual try/catches above
                 logger?.LogError(
                     $"[PresetResolver] Unexpected error resolving {typeName} " +
                     $"(bag='{targetBag ?? "any"}'). " +
@@ -166,61 +174,67 @@ namespace mbiXaddin.Core.Configuration
                     $"Falling back to default {typeName}.",
                     ex,
                     "PresetResolver");
+                session?.LogPresetFail("UNEXPECTED",
+                    $"Unexpected error resolving {typeName}: {ex.Message}.");
                 return new T();
             }
+        
         }
         // ============================================================
         // SECTION 2: BATCH RESOLVE — ALL ENTITIES IN A CONTEXT
         // ============================================================
 
         public static void ResolveDefinition(
-            TableDefinitionEntity def,
-            IReadOnlyDictionary<string, PresetGroup> presets,
-            ILoggerService logger = null)
+                    TableDefinitionEntity def,
+                    IReadOnlyDictionary<string, PresetGroup> presets,
+                    ILoggerService logger = null,
+                    PipelineSession session = null)
         {
             if (def == null) return;
 
             def.UX_CONFIG = Resolve<TableUxConfig>(
-                def.UX_CONFIG_RAW, presets, "UX_CONFIG", logger);
+                def.UX_CONFIG_RAW, presets, "UX_CONFIG", logger, session);
 
             def.SYS_CONFIG = Resolve<TableSysConfig>(
-                def.SYS_CONFIG_RAW, presets, "SYS_CONFIG", logger);
+                def.SYS_CONFIG_RAW, presets, "SYS_CONFIG", logger, session);
         }
-
         public static void ResolveColumn(
-            SchemaRuleEntity col,
-            IReadOnlyDictionary<string, PresetGroup> presets,
-            ILoggerService logger = null)
+                    SchemaRuleEntity col,
+                    IReadOnlyDictionary<string, PresetGroup> presets,
+                    ILoggerService logger = null,
+                    PipelineSession session = null)
         {
             if (col == null) return;
 
             col.UX_CONFIG = Resolve<ColumnUxConfig>(
-                col.UX_CONFIG_RAW, presets, "UX_CONFIG", logger);
+                            col.UX_CONFIG_RAW, presets, "UX_CONFIG", logger, session);
 
             col.LOGIC_CONFIG = Resolve<ColumnLogicConfig>(
-                col.LOGIC_CONFIG_RAW, presets, "LOGIC_CONFIG", logger);
+                col.LOGIC_CONFIG_RAW, presets, "LOGIC_CONFIG", logger, session);
         }
 
         public static void ResolveSource(
-            DataSourceEntity source,
-            IReadOnlyDictionary<string, PresetGroup> presets,
-            ILoggerService logger = null)
+                    DataSourceEntity source,
+                    IReadOnlyDictionary<string, PresetGroup> presets,
+                    ILoggerService logger = null,
+                    PipelineSession session = null)
         {
             if (source == null) return;
 
             source.CONTEXT_PROPS = Resolve<SourceContextProps>(
-                source.CONTEXT_PROPS_RAW, presets, "CONTEXT_PROPS", logger);
+                            source.CONTEXT_PROPS_RAW, presets, "CONTEXT_PROPS", logger, session);
         }
 
         public static void ResolveMap(
-            DataMapEntity map,
-            IReadOnlyDictionary<string, PresetGroup> presets,
-            ILoggerService logger = null)
+                    DataMapEntity map,
+                    IReadOnlyDictionary<string, PresetGroup> presets,
+                    ILoggerService logger = null,
+                    PipelineSession session = null)
         {
             if (map == null) return;
 
             map.PROCESS_CONFIG = Resolve<MapProcessConfig>(
-                map.PROCESS_CONFIG_RAW, presets, "PROCESS_CONFIG", logger);
+                            map.PROCESS_CONFIG_RAW, presets, "PROCESS_CONFIG", logger, session);
         }
         /// <summary>
         /// Resolves ALL _RAW bags for all entities in a context.
@@ -228,12 +242,13 @@ namespace mbiXaddin.Core.Configuration
         /// Logs a summary line on completion so the user can confirm all presets were applied.
         /// </summary>
         public static void ResolveAll(
-            TableDefinitionEntity definition,
-            IEnumerable<SchemaRuleEntity> columns,
-            IEnumerable<DataSourceEntity> sources,
-            IEnumerable<DataMapEntity> maps,
-            IReadOnlyDictionary<string, PresetGroup> presets,
-            ILoggerService logger = null)
+                    TableDefinitionEntity definition,
+                    IEnumerable<SchemaRuleEntity> columns,
+                    IEnumerable<DataSourceEntity> sources,
+                    IEnumerable<DataMapEntity> maps,
+                    IReadOnlyDictionary<string, PresetGroup> presets,
+                    ILoggerService logger = null,
+                    PipelineSession session = null)
         {
             string entityKey = definition?.ENTITY_KEY ?? "UNKNOWN";
 
@@ -254,20 +269,19 @@ namespace mbiXaddin.Core.Configuration
             var mapList = maps?.ToList();
 
             // ── Resolve each entity type ──────────────────────────────────────────────
-            ResolveDefinition(definition, presets, logger);
+            ResolveDefinition(definition, presets, logger, session);
 
             if (colList != null)
                 foreach (var col in colList)
-                    ResolveColumn(col, presets, logger);
+                    ResolveColumn(col, presets, logger, session);
 
             if (srcList != null)
                 foreach (var src in srcList)
-                    ResolveSource(src, presets, logger);
+                    ResolveSource(src, presets, logger, session);
 
             if (mapList != null)
                 foreach (var map in mapList)
-                    ResolveMap(map, presets, logger);
-
+                    ResolveMap(map, presets, logger, session);
             // ── Summary ───────────────────────────────────────────────────────────────
             logger?.LogTrace(
                 $"[PresetResolver] ResolveAll complete for '{entityKey}' — " +

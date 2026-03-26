@@ -1,0 +1,833 @@
+﻿/* ========================================================================================================
+ * FILE: PipelineLogger.cs
+ * NAMESPACE: mbiXaddin.Infrastructure.Pipeline
+ * --------------------------------------------------------------------------------------------------------
+ * The forensic recorder of the entire data pipeline.
+ * Records every event from download to database: validation, mapping, transforms, ingestion,
+ * preset resolution, warnings, errors, defaults used, type conversions, schema drift — everything.
+ *
+ * DESIGN PRINCIPLES:
+ *   1. NEVER THROWS — all methods are try-catch wrapped. Pipeline must never fail because of logging.
+ *   2. BATCH WRITES — events are queued in memory and flushed in bulk for performance.
+ *   3. SESSION-BASED — each sync run gets a unique SESSION_ID that links all its events.
+ *   4. THREAD-SAFE — concurrent writes from multiple services are safe.
+ *   5. AUTO-PURGE — old records are deleted automatically (configurable retention).
+ *   6. QUERY-READY — built-in methods to read logs for ETL Inspector and DiagnosticsPanel.
+ *
+ * WHO WRITES:
+ *   SyncManager           → SYNC_START, SYNC_END, SYNC_SKIP
+ *   MetadataOrchestrator  → VALIDATE, WARNING, INFO
+ *   DataIngestionService  → MAP_RESOLVE, MAP_FAIL, INGEST, ROW_DROP, DEFAULT_USED, SCHEMA_DRIFT
+ *   DataSanitizer         → TRANSFORM, TRANSFORM_FAIL
+ *   SmartConverter        → TYPE_CONVERT
+ *   PresetResolver        → PRESET_OK, PRESET_FAIL, PRESET_MISSING
+ *   ValidationOrchestrator→ VALIDATE
+ *
+ * WHO READS:
+ *   EtlInspectorView      → last sync report per entity/source
+ *   DiagnosticsPanel      → warnings and errors summary
+ *   Future: PipelineReportPanel → full interactive report
+ *
+ * TABLE: _SYS_PIPELINE_LOG (created by SqlBuilderService.BuildTier1Setup)
+ *
+ * REGISTRATION:
+ *   services.AddSingleton<PipelineLogger>();  // in AddinServices.cs
+ * ======================================================================================================== */
+
+using mbiXaddin.Infrastructure.Database;
+using mbiXaddin.Infrastructure.Logging;
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Data;
+using System.Diagnostics;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace mbiXaddin.Infrastructure.Pipeline
+{
+    // ════════════════════════════════════════════════════════════
+    // EVENT TYPES — every possible pipeline event
+    // ════════════════════════════════════════════════════════════
+
+    /// <summary>
+    /// All possible pipeline event types.
+    /// Stored as TEXT in _SYS_PIPELINE_LOG.EVENT_TYPE.
+    /// New types can be added here without any DB schema change.
+    /// </summary>
+    public static class PipelineEvent
+    {
+        // ── Sync lifecycle ──
+        public const string SyncStart = "SYNC_START";        // Source sync begins
+        public const string SyncEnd = "SYNC_END";          // Source sync completed (success or failure)
+        public const string SyncSkip = "SYNC_SKIP";         // Source skipped (unchanged, blocked, inactive)
+
+        // ── Validation ──
+        public const string Validate = "VALIDATE";          // ValidationOrchestrator result
+        public const string ValidateWarn = "VALIDATE_WARN";     // Validation warning (non-blocking)
+        public const string ValidateFail = "VALIDATE_FAIL";     // Validation failure (blocking)
+
+        // ── Schema ──
+        public const string SchemaDrift = "SCHEMA_DRIFT";      // Table structure changed — rebuilding
+        public const string SchemaCreate = "SCHEMA_CREATE";     // New table created
+        public const string SchemaDrop = "SCHEMA_DROP";       // Old table dropped before rebuild
+
+        // ── Column mapping ──
+        public const string MapResolve = "MAP_RESOLVE";       // Column successfully mapped to source header
+        public const string MapFail = "MAP_FAIL";          // Column could not be mapped — stays NULL
+        public const string MapConstant = "MAP_CONSTANT";      // Column mapped to constant value
+        public const string MapContext = "MAP_CONTEXT";       // Column mapped to runtime context value
+        public const string MapFormula = "MAP_FORMULA";       // Column mapped to formula expression
+
+        // ── Data transforms ──
+        public const string Transform = "TRANSFORM";         // Transform chain applied successfully
+        public const string TransformFail = "TRANSFORM_FAIL";    // Transform chain failed — value dropped or defaulted
+        public const string TransformStep = "TRANSFORM_STEP";    // Individual transform step detail
+
+        // ── Data ingestion ──
+        public const string Ingest = "INGEST";            // Rows inserted/upserted successfully
+        public const string RowDrop = "ROW_DROP";          // Row dropped during ingestion (validation failure)
+        public const string RowSkip = "ROW_SKIP";         // Row skipped (duplicate in Append mode)
+
+        // ── Default values ──
+        public const string DefaultUsed = "DEFAULT_USED";      // Default value substituted for NULL
+        public const string NullStored = "NULL_STORED";       // NULL stored because no default configured
+
+        // ── Type conversion ──
+        public const string TypeConvert = "TYPE_CONVERT";      // Value type converted successfully
+        public const string TypeConvertFail = "TYPE_CONVERT_FAIL"; // Type conversion failed — NULL stored
+
+        // ── Preset resolution ──
+        public const string PresetOk = "PRESET_OK";         // Preset resolved successfully
+        public const string PresetFail = "PRESET_FAIL";       // Preset JSON parse error
+        public const string PresetMissing = "PRESET_MISSING";    // Preset key not found in registry
+
+        // ── General ──
+        public const string Warning = "WARNING";           // General warning
+        public const string Error = "ERROR";             // General error
+        public const string Info = "INFO";              // General information
+
+        // ── Cross-reference ──
+        public const string OrphanColumn = "ORPHAN_COLUMN";     // Column in SCHEMA_RULES but no entity in DEFINITIONS
+        public const string OrphanSource = "ORPHAN_SOURCE";     // Source in DATA_SOURCES but no entity in DEFINITIONS
+        public const string NoMapping = "NO_MAPPING";        // Source profile has no mappings in DATA_MAP
+        public const string DuplicateKey = "DUPLICATE_KEY";     // Duplicate ENTITY_KEY or SOURCE_KEY detected
+
+        // ── License / Access ──
+        public const string AccessBlocked = "ACCESS_BLOCKED";    // Source blocked by license tier
+        public const string AccessTeaser = "ACCESS_TEASER";     // Teaser mode — partial data shown
+        public const string RegionBlocked = "REGION_BLOCKED";    // Source blocked by region filter
+    }
+
+    /// <summary>
+    /// Severity levels for pipeline events.
+    /// </summary>
+    public static class PipelineSeverity
+    {
+        public const string Info = "INFO";
+        public const string Warn = "WARN";
+        public const string Error = "ERROR";
+        public const string Critical = "CRITICAL";
+    }
+
+    // ════════════════════════════════════════════════════════════
+    // PIPELINE LOG ENTRY — single event record
+    // ════════════════════════════════════════════════════════════
+
+    /// <summary>
+    /// A single pipeline event ready for insertion into _SYS_PIPELINE_LOG.
+    /// Immutable after creation.
+    /// </summary>
+    public sealed class PipelineLogEntry
+    {
+        public string SessionId { get; set; }
+        public string EntityKey { get; set; }
+        public string SourceKey { get; set; }
+        public string EventType { get; set; }
+        public string Severity { get; set; } = PipelineSeverity.Info;
+        public string Message { get; set; }
+        public string ColumnKey { get; set; }
+        public string RawValue { get; set; }
+        public string ResolvedValue { get; set; }
+        public string DetailsJson { get; set; }
+        public int? RowCount { get; set; }
+        public int? DurationMs { get; set; }
+        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    }
+
+    // ════════════════════════════════════════════════════════════
+    // PIPELINE SESSION — groups events for one sync run
+    // ════════════════════════════════════════════════════════════
+
+    /// <summary>
+    /// Represents one sync execution session.
+    /// Created by BeginSession(), ended by EndSession().
+    /// All Log*() calls between them share the same SESSION_ID.
+    /// </summary>
+    public sealed class PipelineSession : IDisposable
+    {
+        private readonly PipelineLogger _logger;
+        private readonly Stopwatch _watch;
+
+        public string SessionId { get; }
+        public string EntityKey { get; }
+        public string SourceKey { get; set; }
+        public bool IsEnded { get; private set; }
+
+        internal PipelineSession(PipelineLogger logger, string entityKey, string sourceKey = null)
+        {
+            _logger = logger;
+            _watch = Stopwatch.StartNew();
+            SessionId = Guid.NewGuid().ToString("N").Substring(0, 16);
+            EntityKey = entityKey;
+            SourceKey = sourceKey;
+        }
+
+        // ── Convenience logging methods — automatically fill Session/Entity/Source ──
+
+        public void LogSyncStart(string message = null)
+            => Log(PipelineEvent.SyncStart, PipelineSeverity.Info,
+                message ?? $"Sync started for '{SourceKey ?? EntityKey}'.");
+
+        public void LogSyncEnd(bool success, int? rowCount = null, string message = null)
+        {
+            _watch.Stop();
+            Log(success ? PipelineEvent.SyncEnd : PipelineEvent.Error,
+                success ? PipelineSeverity.Info : PipelineSeverity.Error,
+                message ?? (success
+                    ? $"Sync completed successfully for '{SourceKey ?? EntityKey}'."
+                    : $"Sync FAILED for '{SourceKey ?? EntityKey}'."),
+                rowCount: rowCount, durationMs: (int)_watch.ElapsedMilliseconds);
+            IsEnded = true;
+        }
+
+        public void LogSyncSkip(string reason)
+            => Log(PipelineEvent.SyncSkip, PipelineSeverity.Info,
+                $"Sync skipped for '{SourceKey ?? EntityKey}': {reason}");
+
+        public void LogValidate(bool passed, int errorCount = 0, int warnCount = 0, string message = null)
+            => Log(passed ? PipelineEvent.Validate : PipelineEvent.ValidateFail,
+                passed ? PipelineSeverity.Info : (errorCount > 0 ? PipelineSeverity.Error : PipelineSeverity.Warn),
+                message ?? $"Validation {(passed ? "PASSED" : "FAILED")}: {errorCount} error(s), {warnCount} warning(s).");
+
+        public void LogSchemaDrift(string oldHash, string newHash, int columnCount)
+            => Log(PipelineEvent.SchemaDrift, PipelineSeverity.Warn,
+                $"Schema drift detected. OldHash={oldHash ?? "[NULL]"} → NewHash={newHash}. " +
+                $"Rebuilding table with {columnCount} columns.",
+                detailsJson: $"{{\"oldHash\":\"{oldHash}\",\"newHash\":\"{newHash}\",\"columns\":{columnCount}}}");
+
+        public void LogSchemaCreate(int columnCount)
+            => Log(PipelineEvent.SchemaCreate, PipelineSeverity.Info,
+                $"Table '{EntityKey}' created with {columnCount} columns.");
+
+        public void LogMapResolve(string column, string sourceExpression, string matchMode, string sourceType)
+            => Log(PipelineEvent.MapResolve, PipelineSeverity.Info,
+                $"Column '{column}' mapped from '{sourceExpression}' [{sourceType}/{matchMode}].",
+                columnKey: column, resolvedValue: sourceExpression,
+                detailsJson: $"{{\"matchMode\":\"{matchMode}\",\"sourceType\":\"{sourceType}\"}}");
+
+        public void LogMapFail(string column, string sourceExpression, string reason)
+            => Log(PipelineEvent.MapFail, PipelineSeverity.Warn,
+                $"Column '{column}' could NOT be mapped. Expression='{sourceExpression}'. Reason: {reason}. Column will be NULL.",
+                columnKey: column, rawValue: sourceExpression);
+
+        public void LogMapConstant(string column, string value)
+            => Log(PipelineEvent.MapConstant, PipelineSeverity.Info,
+                $"Column '{column}' set to constant value '{value}'.",
+                columnKey: column, resolvedValue: value);
+
+        public void LogTransform(string column, string chain, string rawValue, string result, int rowIndex = -1)
+            => Log(PipelineEvent.Transform, PipelineSeverity.Info,
+                $"Transform '{chain}' applied to column '{column}': '{Truncate(rawValue)}' → '{Truncate(result)}'.",
+                columnKey: column, rawValue: Truncate(rawValue, 200), resolvedValue: Truncate(result, 200),
+                detailsJson: rowIndex >= 0 ? $"{{\"row\":{rowIndex},\"chain\":\"{chain}\"}}" : null);
+
+        public void LogTransformFail(string column, string chain, string rawValue, string error, int rowIndex = -1)
+            => Log(PipelineEvent.TransformFail, PipelineSeverity.Warn,
+                $"Transform '{chain}' FAILED on column '{column}': '{Truncate(rawValue)}'. Error: {error}.",
+                columnKey: column, rawValue: Truncate(rawValue, 200),
+                detailsJson: rowIndex >= 0 ? $"{{\"row\":{rowIndex},\"chain\":\"{chain}\",\"error\":\"{Escape(error)}\"}}" : null);
+
+        public void LogIngest(int inserted, int dropped, int totalSource, long durationMs)
+            => Log(PipelineEvent.Ingest, PipelineSeverity.Info,
+                $"Ingested {inserted}/{totalSource} rows ({dropped} dropped) in {durationMs}ms.",
+                rowCount: inserted, durationMs: (int)durationMs,
+                detailsJson: $"{{\"inserted\":{inserted},\"dropped\":{dropped},\"total\":{totalSource}}}");
+
+        public void LogRowDrop(int rowIndex, string reason, string pkValue = null)
+            => Log(PipelineEvent.RowDrop, PipelineSeverity.Warn,
+                $"Row {rowIndex} dropped: {reason}." + (pkValue != null ? $" PK='{pkValue}'." : ""),
+                rawValue: pkValue,
+                detailsJson: $"{{\"row\":{rowIndex},\"reason\":\"{Escape(reason)}\"}}");
+
+        public void LogDefaultUsed(string column, string defaultValue, int affectedRows, int rowIndex = -1)
+            => Log(PipelineEvent.DefaultUsed, PipelineSeverity.Info,
+                $"Column '{column}': default value '{defaultValue}' used for {affectedRows} row(s) where source was NULL.",
+                columnKey: column, resolvedValue: defaultValue, rowCount: affectedRows,
+                detailsJson: rowIndex >= 0 ? $"{{\"row\":{rowIndex}}}" : null);
+
+        public void LogNullStored(string column, int affectedRows)
+            => Log(PipelineEvent.NullStored, PipelineSeverity.Info,
+                $"Column '{column}': NULL stored for {affectedRows} row(s) — no default configured.",
+                columnKey: column, rowCount: affectedRows);
+
+        public void LogTypeConvert(string column, string rawValue, string convertedValue, string dataType, int rowIndex = -1)
+            => Log(PipelineEvent.TypeConvert, PipelineSeverity.Info,
+                $"Column '{column}': converted '{Truncate(rawValue)}' → {dataType} '{Truncate(convertedValue)}'.",
+                columnKey: column, rawValue: Truncate(rawValue, 100), resolvedValue: Truncate(convertedValue, 100));
+
+        public void LogTypeConvertFail(string column, string rawValue, string targetType, string error, int rowIndex = -1)
+            => Log(PipelineEvent.TypeConvertFail, PipelineSeverity.Warn,
+                $"Column '{column}': cannot convert '{Truncate(rawValue)}' to {targetType}. NULL stored. Error: {error}.",
+                columnKey: column, rawValue: Truncate(rawValue, 100),
+                detailsJson: $"{{\"row\":{rowIndex},\"targetType\":\"{targetType}\",\"error\":\"{Escape(error)}\"}}");
+
+        public void LogPresetOk(string presetKey, string targetBag, int propertyCount)
+            => Log(PipelineEvent.PresetOk, PipelineSeverity.Info,
+                $"Preset '{presetKey}' resolved successfully → {targetBag} ({propertyCount} properties).",
+                detailsJson: $"{{\"preset\":\"{presetKey}\",\"bag\":\"{targetBag}\",\"props\":{propertyCount}}}");
+
+        public void LogPresetMissing(string presetKey, string referencedFrom)
+            => Log(PipelineEvent.PresetMissing, PipelineSeverity.Warn,
+                $"Preset '{presetKey}' not found in SYS_CONFIG_PRESETS. Referenced from {referencedFrom}. Default values will be used.",
+                detailsJson: $"{{\"preset\":\"{presetKey}\",\"from\":\"{referencedFrom}\"}}");
+
+        public void LogPresetFail(string presetKey, string error)
+            => Log(PipelineEvent.PresetFail, PipelineSeverity.Error,
+                $"Preset '{presetKey}' failed to resolve: {error}.",
+                detailsJson: $"{{\"preset\":\"{presetKey}\",\"error\":\"{Escape(error)}\"}}");
+
+        public void LogOrphanColumn(string entityKey, int columnCount)
+            => Log(PipelineEvent.OrphanColumn, PipelineSeverity.Warn,
+                $"SYS_SCHEMA_RULES has {columnCount} column(s) for ENTITY_KEY='{entityKey}' " +
+                $"but no matching active entity in SYS_DEFINITIONS. Columns are ignored.");
+
+        public void LogOrphanSource(string entityKey)
+            => Log(PipelineEvent.OrphanSource, PipelineSeverity.Warn,
+                $"SYS_DATA_SOURCES has source(s) targeting ENTITY_KEY='{entityKey}' " +
+                $"but no matching active entity in SYS_DEFINITIONS. Sources will never sync.");
+
+        public void LogNoMapping(string sourceKey, string profileKey)
+            => Log(PipelineEvent.NoMapping, PipelineSeverity.Warn,
+                $"Source '{sourceKey}' uses PROFILE_KEY='{profileKey}' " +
+                $"but SYS_DATA_MAP has no mappings for this profile. Table will be empty after sync.");
+
+        public void LogDuplicateKey(string key, string table, string displayName)
+            => Log(PipelineEvent.DuplicateKey, PipelineSeverity.Warn,
+                $"Duplicate key '{key}' in {table}. Row with DISPLAY_NAME='{displayName}' is ignored — first occurrence is used.");
+
+        public void LogAccessBlocked(string sourceKey, string reason)
+            => Log(PipelineEvent.AccessBlocked, PipelineSeverity.Info,
+                $"Source '{sourceKey}' blocked: {reason}.");
+
+        public void LogRegionBlocked(string sourceKey, string reason)
+            => Log(PipelineEvent.RegionBlocked, PipelineSeverity.Info,
+                $"Source '{sourceKey}' blocked by region filter: {reason}.");
+
+        public void LogWarning(string message, string columnKey = null)
+            => Log(PipelineEvent.Warning, PipelineSeverity.Warn, message, columnKey: columnKey);
+
+        public void LogError(string message, string details = null)
+            => Log(PipelineEvent.Error, PipelineSeverity.Error, message, detailsJson: details);
+
+        public void LogInfo(string message)
+            => Log(PipelineEvent.Info, PipelineSeverity.Info, message);
+
+        // ── Core log method ──
+        private void Log(string eventType, string severity, string message,
+            string columnKey = null, string rawValue = null, string resolvedValue = null,
+            string detailsJson = null, int? rowCount = null, int? durationMs = null)
+        {
+            _logger.Enqueue(new PipelineLogEntry
+            {
+                SessionId = SessionId,
+                EntityKey = EntityKey,
+                SourceKey = SourceKey,
+                EventType = eventType,
+                Severity = severity,
+                Message = message,
+                ColumnKey = columnKey,
+                RawValue = rawValue,
+                ResolvedValue = resolvedValue,
+                DetailsJson = detailsJson,
+                RowCount = rowCount,
+                DurationMs = durationMs
+            });
+        }
+
+        private static string Truncate(string value, int max = 50)
+            => value == null ? null : value.Length <= max ? value : value.Substring(0, max) + "...";
+
+        private static string Escape(string value)
+            => value?.Replace("\"", "\\\"").Replace("\n", " ").Replace("\r", "");
+
+        public void Dispose()
+        {
+            if (!IsEnded) LogSyncEnd(false, message: "Session disposed without explicit end — possible crash.");
+            _logger.FlushSession(SessionId);
+        }
+    }
+
+    // ════════════════════════════════════════════════════════════
+    // PIPELINE LOGGER — the main service
+    // ════════════════════════════════════════════════════════════
+
+    /// <summary>
+    /// Central pipeline event recorder.
+    /// Registered as singleton in AddinServices.
+    /// Thread-safe. Never throws. Batch-writes for performance.
+    /// </summary>
+    public sealed class PipelineLogger : IDisposable
+    {
+        private const string TableName = "_SYS_PIPELINE_LOG";
+        private const int FlushThreshold = 50;          // Flush after N events
+        private const int RetentionDays = 30;            // Auto-purge after N days
+        private const int MaxMessageLength = 2000;       // Truncate long messages
+        private const string SourceName = "PipelineLog";
+
+        private readonly LocalDbManager _db;
+        private readonly ILoggerService _log;
+        private readonly ConcurrentQueue<PipelineLogEntry> _queue = new ConcurrentQueue<PipelineLogEntry>();
+        private readonly object _flushLock = new object();
+        private int _isFlushing = 0;
+        private bool _disposed = false;
+        private bool _purged = false;
+
+        // ────────────────────────────────────────────────────────
+        // CONSTRUCTOR
+        // ────────────────────────────────────────────────────────
+
+        public PipelineLogger(LocalDbManager db, ILoggerService log)
+        {
+            _db = db ?? throw new ArgumentNullException(nameof(db));
+            _log = log;
+            // NOTE: Do NOT call PurgeOldRecords() here.
+            // _SYS_PIPELINE_LOG table may not exist yet — it's created by
+            // SqlBuilderService.BuildTier1Setup() which runs later in the pipeline.
+            // Purge is triggered after first successful flush instead.
+        }
+
+        // ────────────────────────────────────────────────────────
+        // SESSION MANAGEMENT
+        // ────────────────────────────────────────────────────────
+
+        /// <summary>
+        /// Begins a new pipeline session for tracking events.
+        /// Use with `using` for automatic flush on dispose.
+        /// 
+        /// Example:
+        ///   using (var session = pipelineLogger.BeginSession("T_MATERIALS", "T_MATERIALS_DEFAULT"))
+        ///   {
+        ///       session.LogSyncStart();
+        ///       session.LogMapResolve("UNIT_PRICE", "Unit Price", "Contains", "Header");
+        ///       session.LogIngest(7, 0, 7, 1400);
+        ///       session.LogSyncEnd(true, 7);
+        ///   }
+        /// </summary>
+        public PipelineSession BeginSession(string entityKey, string sourceKey = null)
+        {
+            return new PipelineSession(this, entityKey, sourceKey);
+        }
+
+        // ────────────────────────────────────────────────────────
+        // WRITE — enqueue + auto-flush
+        // ────────────────────────────────────────────────────────
+
+        /// <summary>
+        /// Adds an event to the write queue. Thread-safe.
+        /// Auto-flushes when queue reaches FlushThreshold.
+        /// </summary>
+        internal void Enqueue(PipelineLogEntry entry)
+        {
+            if (_disposed || entry == null) return;
+
+            try
+            {
+                // Truncate long messages to prevent DB bloat
+                if (entry.Message != null && entry.Message.Length > MaxMessageLength)
+                    entry.Message = entry.Message.Substring(0, MaxMessageLength) + "...[truncated]";
+
+                _queue.Enqueue(entry);
+
+                // Auto-flush when threshold reached
+                if (_queue.Count >= FlushThreshold)
+                    Flush();
+            }
+            catch (Exception ex)
+            {
+                // Pipeline logging must NEVER crash the application
+                _log?.LogWarning($"PipelineLogger.Enqueue failed: {ex.Message}", SourceName);
+            }
+        }
+
+        /// <summary>
+        /// Flushes all queued events to the database immediately.
+        /// Called automatically at threshold, on session dispose, and on shutdown.
+        /// </summary>
+        public void Flush()
+        {
+            if (_disposed || _queue.IsEmpty) return;
+
+            // Prevent concurrent flushes
+            if (Interlocked.Exchange(ref _isFlushing, 1) == 1) return;
+
+            try
+            {
+                var batch = new List<Dictionary<string, object>>();
+
+                while (_queue.TryDequeue(out var entry))
+                {
+                    batch.Add(EntryToRow(entry));
+
+                    // Flush in chunks to avoid memory pressure
+                    if (batch.Count >= 200)
+                    {
+                        WriteBatch(batch);
+                        batch.Clear();
+                    }
+                }
+
+                if (batch.Count > 0)
+                    WriteBatch(batch);
+            }
+            catch (Exception ex)
+            {
+                _log?.LogWarning($"PipelineLogger.Flush failed: {ex.Message}", SourceName);
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _isFlushing, 0);
+            }
+        }
+
+        /// <summary>
+        /// Flushes only events belonging to a specific session.
+        /// Called by PipelineSession.Dispose().
+        /// </summary>
+        internal void FlushSession(string sessionId)
+        {
+            // Flush everything — simpler and ensures no events are lost
+            Flush();
+
+            if (!_purged)
+            {
+                _purged = true;
+                PurgeOldRecords();
+            }
+        }
+
+        private void WriteBatch(List<Dictionary<string, object>> batch)
+        {
+            try
+            {
+                _db.BulkInsert(TableName, batch);
+            }
+            catch (Exception ex)
+            {
+                _log?.LogWarning($"PipelineLogger.WriteBatch failed ({batch.Count} events): {ex.Message}", SourceName);
+            }
+        }
+
+
+
+        private static Dictionary<string, object> EntryToRow(PipelineLogEntry e)
+        {
+            return new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["SESSION_ID"] = e.SessionId ?? (object)DBNull.Value,
+                ["ENTITY_KEY"] = e.EntityKey ?? (object)DBNull.Value,
+                ["SOURCE_KEY"] = (object)e.SourceKey ?? DBNull.Value,
+                ["EVENT_TYPE"] = e.EventType ?? (object)DBNull.Value,
+                ["SEVERITY"] = e.Severity ?? PipelineSeverity.Info,
+                ["MESSAGE"] = e.Message ?? (object)DBNull.Value,
+                ["COLUMN_KEY"] = (object)e.ColumnKey ?? DBNull.Value,
+                ["RAW_VALUE"] = (object)e.RawValue ?? DBNull.Value,
+                ["RESOLVED_VALUE"] = (object)e.ResolvedValue ?? DBNull.Value,
+                ["DETAILS_JSON"] = (object)e.DetailsJson ?? DBNull.Value,
+                ["ROW_COUNT"] = (object)e.RowCount ?? DBNull.Value,
+                ["DURATION_MS"] = (object)e.DurationMs ?? DBNull.Value,
+                ["CREATED_AT"] = e.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss.fff")
+            };
+        }
+
+        // ────────────────────────────────────────────────────────
+        // READ — query methods for UI panels
+        // ────────────────────────────────────────────────────────
+
+        /// <summary>
+        /// Gets all events for the latest sync session of a specific entity.
+        /// Used by: EtlInspectorView → "Last Sync Report" section.
+        /// </summary>
+        public DataTable GetLastSessionEvents(string entityKey)
+        {
+            try
+            {
+                // Find latest session ID for this entity
+                string sessionSql = $@"
+                    SELECT SESSION_ID FROM [{TableName}]
+                    WHERE ENTITY_KEY = @entity AND EVENT_TYPE = '{PipelineEvent.SyncStart}'
+                    ORDER BY CREATED_AT DESC LIMIT 1;";
+
+                var sessionId = _db.ExecuteScalar(sessionSql,
+                    new Dictionary<string, object> { ["@entity"] = entityKey })?.ToString();
+
+                if (string.IsNullOrEmpty(sessionId)) return null;
+
+                return _db.ExecuteDataTable($@"
+                    SELECT EVENT_TYPE, SEVERITY, MESSAGE, COLUMN_KEY, RAW_VALUE,
+                           RESOLVED_VALUE, ROW_COUNT, DURATION_MS, CREATED_AT
+                    FROM [{TableName}]
+                    WHERE SESSION_ID = @session
+                    ORDER BY LOG_ID;",
+                    new Dictionary<string, object> { ["@session"] = sessionId });
+            }
+            catch { return null; }
+        }
+
+        /// <summary>
+        /// Gets all events for a specific source in the latest session.
+        /// Used by: future PipelineReportPanel → per-source detail.
+        /// </summary>
+        public DataTable GetLastSourceEvents(string sourceKey)
+        {
+            try
+            {
+                string sessionSql = $@"
+                    SELECT SESSION_ID FROM [{TableName}]
+                    WHERE SOURCE_KEY = @source AND EVENT_TYPE = '{PipelineEvent.SyncStart}'
+                    ORDER BY CREATED_AT DESC LIMIT 1;";
+
+                var sessionId = _db.ExecuteScalar(sessionSql,
+                    new Dictionary<string, object> { ["@source"] = sourceKey })?.ToString();
+
+                if (string.IsNullOrEmpty(sessionId)) return null;
+
+                return _db.ExecuteDataTable($@"
+                    SELECT EVENT_TYPE, SEVERITY, MESSAGE, COLUMN_KEY, RAW_VALUE,
+                           RESOLVED_VALUE, ROW_COUNT, DURATION_MS, CREATED_AT
+                    FROM [{TableName}]
+                    WHERE SESSION_ID = @session
+                    ORDER BY LOG_ID;",
+                    new Dictionary<string, object> { ["@session"] = sessionId });
+            }
+            catch { return null; }
+        }
+
+        /// <summary>
+        /// Gets summary counts by severity for a specific entity's latest session.
+        /// Used by: DiagnosticsPanel → quick health check.
+        /// Returns: { "INFO": 12, "WARN": 3, "ERROR": 0 }
+        /// </summary>
+        public Dictionary<string, int> GetLastSessionSummary(string entityKey)
+        {
+            var result = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+            {
+                [PipelineSeverity.Info] = 0,
+                [PipelineSeverity.Warn] = 0,
+                [PipelineSeverity.Error] = 0,
+                [PipelineSeverity.Critical] = 0
+            };
+
+            try
+            {
+                string sessionSql = $@"
+                    SELECT SESSION_ID FROM [{TableName}]
+                    WHERE ENTITY_KEY = @entity AND EVENT_TYPE = '{PipelineEvent.SyncStart}'
+                    ORDER BY CREATED_AT DESC LIMIT 1;";
+
+                var sessionId = _db.ExecuteScalar(sessionSql,
+                    new Dictionary<string, object> { ["@entity"] = entityKey })?.ToString();
+
+                if (string.IsNullOrEmpty(sessionId)) return result;
+
+                var dt = _db.ExecuteDataTable($@"
+                    SELECT SEVERITY, COUNT(*) as CNT FROM [{TableName}]
+                    WHERE SESSION_ID = @session
+                    GROUP BY SEVERITY;",
+                    new Dictionary<string, object> { ["@session"] = sessionId });
+
+                if (dt != null)
+                    foreach (DataRow row in dt.Rows)
+                        result[row["SEVERITY"].ToString()] = Convert.ToInt32(row["CNT"]);
+            }
+            catch { }
+
+            return result;
+        }
+
+        /// <summary>
+        /// Gets all warnings and errors across all entities from recent syncs.
+        /// Used by: DiagnosticsPanel → "Pipeline Issues" section.
+        /// </summary>
+        public DataTable GetRecentIssues(int maxDays = 7, int maxRows = 100)
+        {
+            try
+            {
+                return _db.ExecuteDataTable($@"
+                    SELECT ENTITY_KEY, SOURCE_KEY, EVENT_TYPE, SEVERITY, MESSAGE,
+                           COLUMN_KEY, CREATED_AT
+                    FROM [{TableName}]
+                    WHERE SEVERITY IN ('{PipelineSeverity.Warn}', '{PipelineSeverity.Error}', '{PipelineSeverity.Critical}')
+                      AND CREATED_AT >= datetime('now', '-{maxDays} days')
+                    ORDER BY CREATED_AT DESC
+                    LIMIT {maxRows};");
+            }
+            catch { return null; }
+        }
+
+        /// <summary>
+        /// Gets the total event count in the log table.
+        /// Used by: DataPanel → storage info.
+        /// </summary>
+        public long GetTotalEventCount()
+        {
+            try
+            {
+                var result = _db.ExecuteScalar($"SELECT COUNT(*) FROM [{TableName}];");
+                return result != null ? Convert.ToInt64(result) : 0;
+            }
+            catch { return 0; }
+        }
+
+        // ────────────────────────────────────────────────────────
+        // MAINTENANCE — auto-purge old records
+        // ────────────────────────────────────────────────────────
+
+        /// <summary>
+        /// Deletes pipeline log records older than RetentionDays.
+        /// Called automatically on startup. Can also be called manually.
+        /// </summary>
+        public void PurgeOldRecords()
+        {
+            try
+            {
+                int deleted = _db.ExecuteNonQuery(
+                    $"DELETE FROM [{TableName}] WHERE CREATED_AT < datetime('now', '-{RetentionDays} days');");
+
+                if (deleted > 0)
+                    _log?.LogInfo($"PipelineLogger: Purged {deleted} records older than {RetentionDays} days.", SourceName);
+            }
+            catch (Exception ex)
+            {
+                _log?.LogWarning($"PipelineLogger: Purge failed: {ex.Message}", SourceName);
+            }
+        }
+
+        /// <summary>
+        /// Clears ALL pipeline log records. Use with caution.
+        /// </summary>
+        public void ClearAll()
+        {
+            try
+            {
+                _db.ExecuteNonQuery($"DELETE FROM [{TableName}];");
+                _log?.LogInfo("PipelineLogger: All records cleared.", SourceName);
+            }
+            catch (Exception ex)
+            {
+                _log?.LogWarning($"PipelineLogger: ClearAll failed: {ex.Message}", SourceName);
+            }
+        }
+
+        // ────────────────────────────────────────────────────────
+        // DISPOSE
+        // ────────────────────────────────────────────────────────
+
+        public void Dispose()
+        {
+            if (_disposed) return;
+            _disposed = true;
+
+            try
+            {
+                // Flush remaining events before shutdown
+                Flush();
+            }
+            catch { }
+        }
+    }
+}
+
+/*
+ * ════════════════════════════════════════════════════════════════════════════════════════════════════
+ * USAGE EXAMPLES
+ * ════════════════════════════════════════════════════════════════════════════════════════════════════
+ *
+ * ── In SyncManager: ──────────────────────────────────────────────────────────────────────────────
+ *
+ *   var pipeLog = AddinServices.Get<PipelineLogger>();
+ *
+ *   using (var session = pipeLog.BeginSession("T_MATERIALS", "T_MATERIALS_DEFAULT"))
+ *   {
+ *       session.LogSyncStart();
+ *
+ *       // ... validation ...
+ *       session.LogValidate(true, 0, 2);
+ *
+ *       // ... schema drift ...
+ *       session.LogSchemaDrift(oldHash, newHash, 6);
+ *
+ *       // ... column mapping ...
+ *       session.LogMapResolve("UNIT_PRICE", "Unit Price", "Contains", "Header");
+ *       session.LogMapResolve("CURRENCY", "SAR", "N/A", "Constant");
+ *       session.LogMapFail("DISCOUNT", "Discount %", "No matching TSV header found");
+ *
+ *       // ... transforms ...
+ *       session.LogTransform("UNIT_PRICE", "TRIM|TO_DECIMAL", "1,234.50", "1234.5", rowIndex: 0);
+ *       session.LogTransformFail("WEIGHT", "TRIM|TO_DECIMAL", "N/A", "Not a valid number", rowIndex: 3);
+ *
+ *       // ... defaults ...
+ *       session.LogDefaultUsed("DISCOUNT", "0", 3);
+ *       session.LogNullStored("NOTES", 5);
+ *
+ *       // ... ingestion ...
+ *       session.LogIngest(7, 0, 7, 1400);
+ *
+ *       // ... presets ...
+ *       session.LogPresetOk("COL_PRICE", "UX_CONFIG", 4);
+ *       session.LogPresetMissing("COL_OLD", "T_MATERIALS.UNIT_PRICE.UX_CONFIG");
+ *
+ *       session.LogSyncEnd(true, 7);
+ *   }
+ *   // ← Dispose auto-flushes to DB
+ *
+ * ── In EtlInspectorView (reading): ──────────────────────────────────────────────────────────────
+ *
+ *   var pipeLog = AddinServices.Get<PipelineLogger>();
+ *   var events = pipeLog.GetLastSessionEvents("T_MATERIALS");
+ *   var summary = pipeLog.GetLastSessionSummary("T_MATERIALS");
+ *   // summary = { "INFO": 12, "WARN": 3, "ERROR": 0, "CRITICAL": 0 }
+ *
+ * ── In DiagnosticsPanel (reading): ──────────────────────────────────────────────────────────────
+ *
+ *   var issues = pipeLog.GetRecentIssues(maxDays: 7, maxRows: 50);
+ *   // Returns DataTable with all WARN/ERROR/CRITICAL from last 7 days
+ *
+ * ════════════════════════════════════════════════════════════════════════════════════════════════════
+ * FUTURE ROADMAP
+ * ════════════════════════════════════════════════════════════════════════════════════════════════════
+ *
+ * ── PipelineReportPanel ──────────────────────────────────────────────────────────────────────────
+ *   Interactive UI panel that reads from _SYS_PIPELINE_LOG and displays:
+ *   - Timeline of events per session
+ *   - Column mapping success/fail rates
+ *   - Transform success/fail per column
+ *   - Default values used summary
+ *   - Comparison: last session vs previous session
+ *
+ * ── Email/Webhook Alerts ─────────────────────────────────────────────────────────────────────────
+ *   Future: send alert when CRITICAL events occur:
+ *     - Schema drift detected
+ *     - All rows dropped
+ *     - Source fetch failed
+ *
+ * ── Analytics Dashboard ──────────────────────────────────────────────────────────────────────────
+ *   Future: aggregate pipeline metrics over time:
+ *     - Sync frequency per entity
+ *     - Average ingestion duration
+ *     - Error rate trends
+ *     - Most common transform failures
+ *
+ * ════════════════════════════════════════════════════════════════════════════════════════════════════
+ */

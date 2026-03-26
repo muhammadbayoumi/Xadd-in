@@ -30,6 +30,7 @@ using mbiXaddin.Core.Licensing;
 using mbiXaddin.Core.Models;
 using mbiXaddin.Core.Validation;
 using mbiXaddin.Infrastructure.Database;
+using mbiXaddin.Infrastructure.Pipeline;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.UI;
@@ -154,6 +155,7 @@ namespace mbiXaddin.Infrastructure.Services
         private readonly DataIngestionService _ingestion;
         private readonly ValidationOrchestrator _validator;
         private readonly LocalDbManager _db;
+        private readonly PipelineLogger _pipeLog;
 
         private int _isRunning = 0;
 
@@ -166,7 +168,8 @@ namespace mbiXaddin.Infrastructure.Services
             MetadataRegistry registry,
             DataIngestionService ingestion,
             ValidationOrchestrator validator,
-            LocalDbManager db)
+            LocalDbManager db,
+            PipelineLogger pipeLog)
         {
             _log = log ?? throw new ArgumentNullException(nameof(log));
             _statusBar = statusBar ?? throw new ArgumentNullException(nameof(statusBar));
@@ -177,6 +180,7 @@ namespace mbiXaddin.Infrastructure.Services
             _ingestion = ingestion ?? throw new ArgumentNullException(nameof(ingestion));
             _validator = validator ?? throw new ArgumentNullException(nameof(validator));
             _db = db ?? throw new ArgumentNullException(nameof(db));
+            _pipeLog = pipeLog ?? throw new ArgumentNullException(nameof(pipeLog));
         }
 
         // ============================================================
@@ -344,16 +348,33 @@ namespace mbiXaddin.Infrastructure.Services
             var sw = Stopwatch.StartNew();
             _log.LogInfo("Reconciliation starting...", SourceName);
 
-            var tierNow = SecurityContext.GetCurrentTier();
-            string userRegion = GetUserRegion();
+            using (var session = _pipeLog.BeginSession("_RECONCILIATION"))
+            {
+                session.LogSyncStart("Reconciliation engine starting.");
 
-            report.OrphansRemoved = CleanOrphanTables() + CleanOrphanStates();
-            report.LicensePurged = EnforceLicense(tierNow);
-            report.RegionPurged = EnforceRegion(userRegion);
+                var tierNow = SecurityContext.GetCurrentTier();
+                string userRegion = GetUserRegion();
 
-            SaveUserContext(tierNow, userRegion);
+                report.OrphansRemoved = CleanOrphanTables() + CleanOrphanStates();
+                report.LicensePurged = EnforceLicense(tierNow);
+                report.RegionPurged = EnforceRegion(userRegion);
 
-            sw.Stop();
+                SaveUserContext(tierNow, userRegion);
+
+                // Log reconciliation summary to pipeline
+                if (report.OrphansRemoved > 0)
+                    session.LogInfo($"Orphan cleanup: {report.OrphansRemoved} table(s)/state(s) removed.");
+                if (report.LicensePurged > 0)
+                    session.LogWarning($"License enforcement: {report.LicensePurged} table(s) purged due to tier downgrade.");
+                if (report.RegionPurged > 0)
+                    session.LogWarning($"Region enforcement: {report.RegionPurged} table(s) purged due to region change.");
+
+                sw.Stop();
+                session.LogSyncEnd(true, null,
+                    $"Reconciliation complete in {sw.ElapsedMilliseconds}ms: " +
+                    $"Orphans={report.OrphansRemoved} LicPurge={report.LicensePurged} RegPurge={report.RegionPurged}.");
+            }
+
             _log.LogInfo(
                 $"Reconciliation done ({sw.ElapsedMilliseconds}ms): " +
                 $"Orphans={report.OrphansRemoved} LicPurge={report.LicensePurged} " +
@@ -576,44 +597,121 @@ namespace mbiXaddin.Infrastructure.Services
         // ============================================================
 
         private async Task<EntitySyncResult> IngestEntitySafeAsync(
-            TableMetadataContext context, IStatusScope scope)
+                    TableMetadataContext context, IStatusScope scope)
         {
             var sw = Stopwatch.StartNew();
 
-            var report = _validator.ValidateContext(context);
-            if (!report.IsValid)
+            // ── Pipeline session — tracks every event for this entity's sync ──
+            using (var session = _pipeLog.BeginSession(context.EntityKey))
             {
-                return new EntitySyncResult
+                // ── Validation ──
+                var report = _validator.ValidateContext(context);
+                if (!report.IsValid)
                 {
-                    EntityKey = context.EntityKey,
-                    Skipped = true,
-                    FailReason = $"Validation: {report.ErrorCount} error(s)"
-                };
-            }
+                    session.LogValidate(false, report.ErrorCount, report.WarningCount,
+                        $"Entity '{context.EntityKey}' failed validation with {report.ErrorCount} error(s) and {report.WarningCount} warning(s).");
+                    session.LogSyncSkip($"Validation failed: {report.ErrorCount} error(s).");
 
-            try
-            {
-                var results = await _ingestion
-                    .IngestEntityAsync(context, scope)
-                    .ConfigureAwait(false);
-
-                sw.Stop();
-
-                if (results == null || results.Count == 0)
                     return new EntitySyncResult
-                    { EntityKey = context.EntityKey, Skipped = true, FailReason = "No sources.", Duration = sw.Elapsed };
+                    {
+                        EntityKey = context.EntityKey,
+                        Skipped = true,
+                        FailReason = $"Validation: {report.ErrorCount} error(s)"
+                    };
+                }
 
-                return ClassifyResults(context.EntityKey, results, sw.Elapsed);
-            }
-            catch (Exception ex)
-            {
-                sw.Stop();
-                _log.LogError($"Ingestion threw for '{context.EntityKey}'.", ex, SourceName);
-                return new EntitySyncResult
-                { EntityKey = context.EntityKey, Success = false, FailReason = ex.Message, Duration = sw.Elapsed };
+                if (report.WarningCount > 0)
+                    session.LogValidate(true, 0, report.WarningCount,
+                        $"Entity '{context.EntityKey}' passed validation with {report.WarningCount} warning(s).");
+
+                try
+                {
+                    session.LogSyncStart($"Starting ingestion for '{context.EntityKey}' " +
+                        $"({context.Sources.Count} source(s), {context.Columns.Count} column(s)).");
+
+                    var results = await _ingestion
+                        .IngestEntityAsync(context, scope)
+                        .ConfigureAwait(false);
+
+                    sw.Stop();
+
+                    if (results == null || results.Count == 0)
+                    {
+                        session.LogSyncSkip("No sources available for ingestion.");
+                        return new EntitySyncResult
+                        {
+                            EntityKey = context.EntityKey,
+                            Skipped = true,
+                            FailReason = "No sources.",
+                            Duration = sw.Elapsed
+                        };
+                    }
+
+                    // ── Log each source result to pipeline ──
+                    foreach (var r in results)
+                    {
+                        session.SourceKey = r.SourceKey;
+
+                        if (r.IsSkipped)
+                        {
+                            string reason = r.SkipReason == SkipReason.Unchanged
+                                ? $"Source '{r.SourceKey}' unchanged (version match)."
+                                : r.SkipReason == SkipReason.LicenseInsufficient
+                                    ? $"Source '{r.SourceKey}' blocked: license insufficient."
+                                    : r.SkipReason == SkipReason.RegionMismatch
+                                        ? $"Source '{r.SourceKey}' blocked: region mismatch."
+                                        : r.SkipReason == SkipReason.Inactive
+                                            ? $"Source '{r.SourceKey}' skipped: IS_ACTIVE=false."
+                                            : $"Source '{r.SourceKey}' skipped: {r.ErrorMessage}";
+
+                            // Use specific event types for different skip reasons
+                            if (r.SkipReason == SkipReason.LicenseInsufficient)
+                                session.LogAccessBlocked(r.SourceKey, "License tier insufficient.");
+                            else if (r.SkipReason == SkipReason.RegionMismatch)
+                                session.LogRegionBlocked(r.SourceKey, "User region does not match source region.");
+                            else
+                                session.LogSyncSkip(reason);
+                        }
+                        else if (r.Success)
+                        {
+                            session.LogIngest(r.RowsIngested, 0, r.RowsIngested, (int)sw.ElapsedMilliseconds);
+                        }
+                        else
+                        {
+                            session.LogError($"Source '{r.SourceKey}' failed: {r.ErrorMessage}");
+                        }
+                    }
+
+                    session.SourceKey = null; // Reset to entity-level
+
+                    var classified = ClassifyResults(context.EntityKey, results, sw.Elapsed);
+
+                    session.LogSyncEnd(classified.Success, classified.RowsIngested,
+                        $"Ingestion complete for '{context.EntityKey}': " +
+                        $"{classified.SourcesSynced} synced, {classified.SourcesUnchanged} unchanged, " +
+                        $"{classified.SourcesBlocked} blocked, {classified.SourcesFailed} failed, " +
+                        $"{classified.RowsIngested} total rows.");
+
+                    return classified;
+                }
+                catch (Exception ex)
+                {
+                    sw.Stop();
+                    _log.LogError($"Ingestion threw for '{context.EntityKey}'.", ex, SourceName);
+                    session.LogError($"Ingestion crashed for '{context.EntityKey}': {ex.Message}",
+                        $"{{\"exception\":\"{ex.GetType().Name}\",\"stack\":\"{ex.StackTrace?.Substring(0, Math.Min(ex.StackTrace?.Length ?? 0, 200))}\"}}");
+                    session.LogSyncEnd(false, 0, $"Ingestion CRASHED: {ex.Message}");
+
+                    return new EntitySyncResult
+                    {
+                        EntityKey = context.EntityKey,
+                        Success = false,
+                        FailReason = ex.Message,
+                        Duration = sw.Elapsed
+                    };
+                }
             }
         }
-
         private static EntitySyncResult ClassifyResults(
             string entityKey, List<IngestionResult> results, TimeSpan duration)
         {

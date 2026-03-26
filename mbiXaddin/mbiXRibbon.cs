@@ -5,6 +5,7 @@ using mbiXaddin.Features.Icons;
 using mbiXaddin.Infrastructure.Database;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
+using mbiXaddin.Infrastructure.Pipeline;
 using mbiXaddin.Infrastructure.Security;
 using mbiXaddin.Infrastructure.Services;
 using mbiXaddin.Infrastructure.Telemetry;
@@ -443,7 +444,10 @@ namespace mbiXaddin
         private void btnETLinspector_Click(object sender, RibbonControlEventArgs e)
         {
             _taskPaneManager?.Toggle("etl", () =>
-                new EtlInspectorView((MetadataRegistry)AddinServices.Get<IMetadataRegistry>()));
+                new EtlInspectorView(
+                    (MetadataRegistry)AddinServices.Get<IMetadataRegistry>(), 
+                    AddinServices.Get<PipelineLogger>(),
+                    AddinServices.Get<LocalDbManager>()));
         }
     }
 }
