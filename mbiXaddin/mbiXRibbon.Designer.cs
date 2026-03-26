@@ -47,7 +47,6 @@
             this.button1 = this.Factory.CreateRibbonButton();
             this.button2 = this.Factory.CreateRibbonButton();
             this.btnETLinspector = this.Factory.CreateRibbonButton();
-            this.splitButton1 = this.Factory.CreateRibbonSplitButton();
             this.tab1.SuspendLayout();
             this.group1.SuspendLayout();
             this.group2.SuspendLayout();
@@ -119,7 +118,6 @@
             this.group3.Items.Add(this.button1);
             this.group3.Items.Add(this.button2);
             this.group3.Items.Add(this.btnETLinspector);
-            this.group3.Items.Add(this.splitButton1);
             this.group3.Label = "group3";
             this.group3.Name = "group3";
             // 
@@ -138,11 +136,6 @@
             this.btnETLinspector.Label = "ETL inspector";
             this.btnETLinspector.Name = "btnETLinspector";
             this.btnETLinspector.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnETLinspector_Click);
-            // 
-            // splitButton1
-            // 
-            this.splitButton1.Label = "☁️ Cloud";
-            this.splitButton1.Name = "splitButton1";
             // 
             // mbiXRibbon
             // 
@@ -177,7 +170,6 @@
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group3;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnUserGuide;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnETLinspector;
-        internal Microsoft.Office.Tools.Ribbon.RibbonSplitButton splitButton1;
     }
 
     partial class ThisRibbonCollection

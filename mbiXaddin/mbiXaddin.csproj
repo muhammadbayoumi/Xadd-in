@@ -33,10 +33,10 @@
     <NuGetPackageImportStamp>
     </NuGetPackageImportStamp>
     <BootstrapperEnabled>true</BootstrapperEnabled>
-    <PublishUrl>publish\1.0.0.12\</PublishUrl>
+    <PublishUrl>publish\1.0.0.21\</PublishUrl>
     <InstallUrl />
     <TargetCulture>en</TargetCulture>
-    <ApplicationVersion>1.0.0.12</ApplicationVersion>
+    <ApplicationVersion>1.0.0.21</ApplicationVersion>
     <AutoIncrementApplicationRevision>false</AutoIncrementApplicationRevision>
     <UpdateEnabled>true</UpdateEnabled>
     <UpdateInterval>7</UpdateInterval>
@@ -342,6 +342,16 @@
     <Compile Include="Infrastructure\TelemetryService.cs" />
     <Compile Include="UI\Commands\SubscriptionCommand.cs" />
     <Compile Include="Core\Entities\UserProfile.cs" />
+    <Content Include="SQLiteInterop\x64\SQLite.Interop.dll">
+      <Link>x64\SQLite.Interop.dll</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <PublishState>Include</PublishState>
+    </Content>
+    <Content Include="SQLiteInterop\x86\SQLite.Interop.dll">
+      <Link>x86\SQLite.Interop.dll</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <PublishState>Include</PublishState>
+    </Content>
     <EmbeddedResource Include="mbiXRibbon.resx">
       <DependentUpon>mbiXRibbon.cs</DependentUpon>
     </EmbeddedResource>
@@ -385,7 +395,10 @@
     <Content Include="Apps Script\Telemetry.txt" />
     <Content Include="Apps Script\EmailsExport.txt" />
   </ItemGroup>
-  <ItemGroup />
+  <ItemGroup>
+    <Folder Include="x64\" />
+    <Folder Include="x86\" />
+  </ItemGroup>
   <PropertyGroup>
     <VisualStudioVersion Condition="'$(VisualStudioVersion)' == ''">10.0</VisualStudioVersion>
     <VSToolsPath Condition="'$(VSToolsPath)' == ''">$(MSBuildExtensionsPath32)\Microsoft\VisualStudio\v$(VisualStudioVersion)</VSToolsPath>
