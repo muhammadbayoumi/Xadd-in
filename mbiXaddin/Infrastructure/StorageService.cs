@@ -18,6 +18,7 @@ namespace mbiXaddin.Infrastructure.Storage
         Task<string> ReadTextAsync(string path);
 
         Task WriteBytesAsync(string path, byte[] content);
+        byte[] ReadBytes(string path);
         string GetCacheFilePath(string key, string extension = "json");
         bool FileExists(string path);
         void DeleteFile(string path);
@@ -160,6 +161,35 @@ namespace mbiXaddin.Infrastructure.Storage
                 finally { TryDelete(tempPath, "Cleanup of temp write file"); }
 
             }, "WriteBytes:" + Path.GetFileName(path)).ConfigureAwait(false);
+        }
+
+        public byte[] ReadBytes(string path)
+        {
+            if (!FileExists(path)) return null;
+
+            for (int i = 1; i <= 3; i++)
+            {
+                try
+                {
+                    using (var fs = new FileStream(path, FileMode.Open,
+                        FileAccess.Read, FileShare.Read))
+                    using (var ms = new MemoryStream())
+                    {
+                        fs.CopyTo(ms);
+                        return ms.ToArray();
+                    }
+                }
+                catch (IOException) when (i < 3)
+                {
+                    Thread.Sleep(150 * i);
+                }
+                catch (Exception ex)
+                {
+                    _logger?.LogWarning($"ReadBytes failed for {Path.GetFileName(path)}: {ex.Message}");
+                    return null;
+                }
+            }
+            return null;
         }
 
         public string GetCacheFilePath(string key, string ext = "json")

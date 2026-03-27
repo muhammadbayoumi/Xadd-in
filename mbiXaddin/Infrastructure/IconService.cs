@@ -54,6 +54,13 @@ namespace mbiXaddin.Features.Icons
         private const string SourceName = "IconService";
         private const string MapFileName = "icons_map.json";
 
+        // السياقات (Contexts) الخاصة باللوج (Logging)
+        private const string CtxInit = "IconInit";
+        private const string CtxSync = "IconSyncEngine";
+        private const string CtxEngine = "IconEngine";
+        private const string CtxAudit = "RibbonAudit";
+        private const string CtxManifest = "LocalManifest";
+
         private readonly IHttpClientService _http;
         private readonly IStorageService _storage;
         private readonly ILoggerService _logger;
@@ -151,6 +158,13 @@ namespace mbiXaddin.Features.Icons
                     _state.SetIconSyncStatus(IconSyncStatus.Checking);
                     scope.Update("Server", "Checking for remote updates...");
 
+                    if (!_state.Snapshot.IsOnline)
+                    {
+                        _logger.LogInfo("Sync Skipped: System is offline.", context);
+                        _state.SetIconSyncStatus(IsManifestLoaded ? IconSyncStatus.UpToDate : IconSyncStatus.Idle);
+                        scope.Complete("Offline — using cached icons");
+                        return;
+                    }
                     var response = await _http.GetAsync(Endpoints.IconsMapUri.ToString());
                     if (!response.Success)
                     {
@@ -177,9 +191,6 @@ namespace mbiXaddin.Features.Icons
                         scope.Complete("Up to date");
                         return;
                     }
-
-                    if (!Directory.Exists(Paths.IconsDir))
-                        Directory.CreateDirectory(Paths.IconsDir);
 
                     _state.SetIconSyncStatus(IconSyncStatus.Syncing);
 
@@ -328,16 +339,15 @@ namespace mbiXaddin.Features.Icons
                 }
                 else
                 {
-                    using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
-                    using (var ms = new MemoryStream())
+                    byte[] fileBytes = _storage.ReadBytes(path);
+                    if (fileBytes == null || fileBytes.Length == 0) return null;
+
+                    using (var ms = new MemoryStream(fileBytes))
+                    using (var rawImg = Image.FromStream(ms))
                     {
-                        fs.CopyTo(ms);
-                        ms.Position = 0;
-                        using (var rawImg = Image.FromStream(ms))
-                        {
-                            processedImage = ResizeImage(rawImg, targetSize, targetSize);
-                            _logger.LogDebug($"Image Scaling: Resized {fileName} to {targetSize}px with HighBicubic mode.", context);
-                        }
+                        processedImage = ResizeImage(rawImg, targetSize, targetSize);
+                        _logger.LogDebug($"Image Scaling: Resized {fileName} to {targetSize}px with HighBicubic mode.", context);
+
                     }
                 }
 
@@ -500,7 +510,6 @@ namespace mbiXaddin.Features.Icons
                 case RibbonMenu menu:
                     menu.Image = image;
                     if (officeImageId != null) menu.OfficeImageId = officeImageId;
-                    menu.ShowImage = true;
                     break;
             }
         }
@@ -515,7 +524,6 @@ namespace mbiXaddin.Features.Icons
                 case RibbonButton btn: return btn.ControlSize;
                 case RibbonSplitButton split: return split.ControlSize;
                 case RibbonToggleButton toggle: return toggle.ControlSize;
-                case RibbonMenu menu: return menu.ControlSize;
                 default: return RibbonControlSize.RibbonControlSizeRegular;
             }
         }
@@ -615,17 +623,14 @@ namespace mbiXaddin.Features.Icons
 
             try
             {
-                if (!File.Exists(path))
+                if (!_storage.FileExists(path))
                 {
                     _logger.LogDebug("Local manifest does not exist (First run or cleared).", context);
                     return null;
                 }
 
-                string json;
-                using (var reader = new StreamReader(path))
-                {
-                    json = await reader.ReadToEndAsync();
-                }
+                // استخدام _storage بدلاً من القراءة المباشرة للاستفادة من Retry Policy
+                string json = await _storage.ReadTextAsync(path);
 
                 if (string.IsNullOrWhiteSpace(json))
                 {
