@@ -18,12 +18,13 @@
  * ======================================================================================================== */
 
 using mbiXaddin.Core;
+using mbiXaddin.Features.Icons;
 using mbiXaddin.Infrastructure.Database;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
+using mbiXaddin.Infrastructure.Security;
 using mbiXaddin.Infrastructure.Services;
 using mbiXaddin.Infrastructure.UI;
-using mbiXaddin.Infrastructure.Security;
 using Microsoft.Office.Tools.Ribbon;
 using System;
 using System.Linq;
@@ -54,6 +55,7 @@ namespace mbiXaddin.UI.Commands
         private readonly IAddinState _state;
         private readonly IStatusBarService _statusBar;
         private readonly ILoggerService _logger;
+        private readonly IIconService _iconService;
 
         // ── Internal State ──
         private readonly SynchronizationContext _uiContext;
@@ -73,7 +75,8 @@ namespace mbiXaddin.UI.Commands
             INetworkMonitor network,
             IAddinState state,
             IStatusBarService statusBar,
-            ILoggerService logger)
+            ILoggerService logger,
+            IIconService iconService)
         {
             _splitBtn = splitButton ?? throw new ArgumentNullException(nameof(splitButton));
             _syncManager = syncManager ?? throw new ArgumentNullException(nameof(syncManager));
@@ -83,6 +86,7 @@ namespace mbiXaddin.UI.Commands
             _state = state ?? throw new ArgumentNullException(nameof(state));
             _statusBar = statusBar ?? throw new ArgumentNullException(nameof(statusBar));
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+            _iconService = iconService ?? throw new ArgumentNullException(nameof(iconService)); 
 
 
             _uiContext = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
@@ -348,12 +352,21 @@ namespace mbiXaddin.UI.Commands
 
         private void Render(string label, string screenTip, string superTip, bool enabled)
         {
+            // 1. مراقبة: هل النص سيتغير فعلاً؟ أم أنه نفس النص القديم؟
+            bool isLabelChanged = _splitBtn.Label != label;
+
+            // 2. تطبيق التغييرات
             _splitBtn.Label = label;
             _splitBtn.ScreenTip = screenTip;
             _splitBtn.SuperTip = superTip;
             _splitBtn.Enabled = enabled;
-        }
 
+            // 3. التنفيذ الموجه: إذا تغير النص، حدث أيقونة هذا الزر فقط!
+            if (isLabelChanged && _iconService.IsManifestLoaded)
+            {
+                _iconService.RefreshIconForControl(_splitBtn, _splitBtn.Name);
+            }
+        }
         private void RenderOnline(string screenTip, string superTip)
         {
             Render("Online", screenTip, superTip, enabled: true);

@@ -37,6 +37,9 @@ namespace mbiXaddin.Features.Icons
         [JsonProperty("ControlName")] public string ControlName { get; set; }
         [JsonProperty("FileName")] public string FileName { get; set; }
         [JsonProperty("ForceRefresh")] public bool ForceRefresh { get; set; }
+
+        // الميزة الجديدة: صور مخصصة اختيارية بناءً على نص الـ Label
+        [JsonProperty("StateIcons")] public Dictionary<string, string> StateIcons { get; set; }
     }
 
     public interface IIconService
@@ -46,6 +49,7 @@ namespace mbiXaddin.Features.Icons
         Image GetIcon(string fileName, bool isLarge);
         Task<List<IconMapItem>> GetCurrentMapAsync();
         void ApplyAndAuditIcons(RibbonBase ribbon);
+        void RefreshIconForControl(object control, string controlName);
         bool IsManifestLoaded { get; }
     }
 
@@ -194,10 +198,30 @@ namespace mbiXaddin.Features.Icons
 
                     _state.SetIconSyncStatus(IconSyncStatus.Syncing);
 
-                    var icons = remoteConfig.Icons
-                        .GroupBy(x => x.FileName?.ToLowerInvariant())
-                        .Select(g => g.First())
-                        .ToList();
+                    // جمع كل أسماء الصور (الافتراضية + صور الحالات المرتبطة بالـ Label) لضمان تحميلها كلها
+                    var allFilesToDownload = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    var iconsToProcess = new List<IconMapItem>();
+
+                    foreach (var item in remoteConfig.Icons)
+                    {
+                        if (!string.IsNullOrEmpty(item.FileName) && allFilesToDownload.Add(item.FileName))
+                        {
+                            iconsToProcess.Add(new IconMapItem { FileName = item.FileName, ForceRefresh = item.ForceRefresh });
+                        }
+
+                        if (item.StateIcons != null)
+                        {
+                            foreach (var stateFileName in item.StateIcons.Values)
+                            {
+                                if (!string.IsNullOrEmpty(stateFileName) && allFilesToDownload.Add(stateFileName))
+                                {
+                                    iconsToProcess.Add(new IconMapItem { FileName = stateFileName, ForceRefresh = item.ForceRefresh });
+                                }
+                            }
+                        }
+                    }
+
+                    var icons = iconsToProcess;
 
                     if (icons.Count != remoteConfig.Icons.Count)
                         _logger.LogWarning($"Manifest contained {remoteConfig.Icons.Count - icons.Count} duplicate(s). Deduplicated before sync.", context);
@@ -241,7 +265,8 @@ namespace mbiXaddin.Features.Icons
 
                                 try
                                 {
-                                    var fileResponse = await _http.GetBytesAsync(Endpoints.IconsBaseUrl + icon.FileName);
+                                    // إضافة وقت عشوائي للرابط تخدع السيرفر وتجبره على جلب أحدث صورة دائماً وتتجاهل الكاش
+                                    var fileResponse = await _http.GetBytesAsync(Endpoints.IconsBaseUrl + icon.FileName + "?t=" + DateTime.UtcNow.Ticks);
 
                                     if (fileResponse.Success && fileResponse.Data?.Length > 0)
                                     {
@@ -460,7 +485,21 @@ namespace mbiXaddin.Features.Icons
         /// </summary>
         private bool ApplyIconToControl(object control, IconMapItem iconEntry, string fieldName, string context)
         {
+            // 1. الصورة الافتراضية للزر
             string target = iconEntry.FileName;
+            // 2. الميزة الجديدة: محاولة قراءة نص الـ Label للزر الحالي
+            string currentLabel = GetControlLabel(control);
+            // 3. إذا كان الزر يمتلك Label، ويوجد في الـ JSON إعدادات StateIcons لهذا الـ Label
+            if (!string.IsNullOrEmpty(currentLabel) &&
+                iconEntry.StateIcons != null &&
+                iconEntry.StateIcons.TryGetValue(currentLabel, out string stateIconFileName))
+            {
+                target = stateIconFileName; // استبدال الصورة الافتراضية بصورة الحالة
+                _logger.LogDebug($"   -> Label Match Found: Using {target} for label '{currentLabel}'", context);
+            }
+
+            if (string.IsNullOrEmpty(target)) return false; // حماية إضافية
+
             bool isInternal = !target.Contains(".");
 
             if (isInternal)
@@ -663,6 +702,51 @@ namespace mbiXaddin.Features.Icons
             }
         }
 
+        /// <summary>
+        /// Reads Label from any supported ribbon control type safely.
+        /// </summary>
+        private static string GetControlLabel(object control)
+        {
+            switch (control)
+            {
+                case RibbonButton btn: return btn.Label;
+                case RibbonSplitButton split: return split.Label;
+                case RibbonToggleButton toggle: return toggle.Label;
+                case RibbonMenu menu: return menu.Label;
+                default: return null;
+            }
+        }
+        public void RefreshIconForControl(object control, string controlName)
+        {
+            var map = _localConfig?.Icons;
+            if (map == null || control == null || string.IsNullOrEmpty(controlName)) return;
+
+            var iconEntry = map.Find(x => string.Equals(x.ControlName, controlName, StringComparison.OrdinalIgnoreCase));
+
+            if (iconEntry != null)
+            {
+                try
+                {
+                    // 1. تطبيق الصورة على الزر
+                    ApplyIconToControl(control, iconEntry, controlName, "DirectRefresh");
+
+                    // 2. إجبار الريبون على التحديث (هنا تكمن الخطورة، وهنا نضع الدرع!)
+                    if (control is RibbonControl ribbonCtrl && ribbonCtrl.Ribbon != null)
+                    {
+                        ribbonCtrl.Ribbon.RibbonUI?.InvalidateControl(controlName);
+                    }
+                }
+                catch (COMException comEx) when (comEx.HResult == unchecked((int)0x8001010A))
+                {
+                    // تم امتصاص الصدمة بنجاح: الإكسيل مشغول الآن، سنتجاهل التحديث لتجنب الانهيار
+                    _logger.LogDebug($"Deferred icon update for {controlName} — Excel is busy.", "IconEngine");
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError($"Failed to refresh icon for {controlName}.", ex, "IconEngine");
+                }
+            }
+        }
         public void Dispose()
         {
             try
