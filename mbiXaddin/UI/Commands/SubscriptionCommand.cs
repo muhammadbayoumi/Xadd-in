@@ -199,7 +199,7 @@ namespace mbiXaddin.UI.Commands
                 }
                 else if (snap.IsLicenseActive)
                 {
-                    newLabel = ""+user.Tier;
+                    newLabel = user.Tier.ToString(); 
                     newScreenTip = "Licensed: " + user.RegisteredName;
                 }
                 else if (user.Status == LicenseStatus.Expired)
