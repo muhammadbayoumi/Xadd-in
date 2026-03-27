@@ -1,14 +1,15 @@
-﻿using System;
-using System.Threading;
-using System.Threading.Tasks;
-using System.Windows.Forms;
-using Microsoft.Office.Tools.Ribbon;
-using mbiXaddin.Core;
+﻿using mbiXaddin.Core;
 using mbiXaddin.Core.Licensing;
+using mbiXaddin.Features.Icons;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.Security;
 using mbiXaddin.Infrastructure.UI;
+using Microsoft.Office.Tools.Ribbon;
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
 
 namespace mbiXaddin.UI.Commands
 {
@@ -27,6 +28,7 @@ namespace mbiXaddin.UI.Commands
         private readonly IAddinState _state;
         private readonly IStatusBarService _statusBar;
         private readonly ILoggerService _logger;
+        private readonly IIconService _iconService;
 
         private readonly SynchronizationContext _uiContext;
         private readonly SemaphoreSlim _gate = new SemaphoreSlim(1, 1);
@@ -40,7 +42,8 @@ namespace mbiXaddin.UI.Commands
             IAddinState state,
             IStatusBarService statusBar,
             IDeviceFingerprintService device,
-            ILoggerService logger)
+            ILoggerService logger,
+            IIconService iconService)
         {
             _btn = button ?? throw new ArgumentNullException(nameof(button));
             _license = license ?? throw new ArgumentNullException(nameof(license));
@@ -48,6 +51,7 @@ namespace mbiXaddin.UI.Commands
             _state = state ?? throw new ArgumentNullException(nameof(state));
             _statusBar = statusBar ?? throw new ArgumentNullException(nameof(statusBar));
             _logger = logger;
+            _iconService = iconService ?? throw new ArgumentNullException(nameof(iconService)); // ← السطر الجديد هنا
 
             _uiContext = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
             _hwid = (device != null) ? device.GetDeviceID() : "N/A";
@@ -173,38 +177,61 @@ namespace mbiXaddin.UI.Commands
                 _btn.Enabled = !snap.IsLicenseBusy;
                 var user = snap.User;
 
-                // --- منطق تسمية الزر المطور (Hierarchy of States) --- 👤
-                bool isInitialCheckPending = snap.IsOnline && snap.LicenseCheck.UtcTime == DateTime.MinValue;
-                if (snap.IsBusy || snap.LicenseCheck.Status == LicenseSyncStatus.Running || isInitialCheckPending)
+                // 1. حفظ النص القديم للمقارنة لاحقاً
+                string oldLabel = _btn.Label;
 
+                // متغيرات مؤقتة لتخزين القيم الجديدة
+                string newLabel = oldLabel;
+                string newScreenTip = _btn.ScreenTip;
+
+                // 2. تحديد النص الجديد بناءً على الحالة (نغير المتغيرات فقط)
+                bool isInitialCheckPending = snap.IsOnline && snap.LicenseCheck.UtcTime == DateTime.MinValue;
+
+                if (snap.IsBusy || snap.LicenseCheck.Status == LicenseSyncStatus.Running || isInitialCheckPending)
                 {
-                    _btn.Label = "🔄 License";
-                    _btn.ScreenTip = "Updating Status";
+                    newLabel = "License";
+                    newScreenTip = "Updating Status";
                 }
-                else if (!snap.IsOnline) // حالة فشل الاتصال
+                else if (!snap.IsOnline)
                 {
-                    _btn.Label = "📡 Offline";
-                    _btn.ScreenTip = "Network Connection Required";
+                    newLabel = "Offline";
+                    newScreenTip = "Network Connection Required";
                 }
-                else if (snap.IsLicenseActive) // رخصة فعالة
+                else if (snap.IsLicenseActive)
                 {
-                    _btn.Label = "🛡️ " + user.Tier;
-                    _btn.ScreenTip = "Licensed: " + user.RegisteredName;
+                    newLabel = ""+user.Tier;
+                    newScreenTip = "Licensed: " + user.RegisteredName;
                 }
-                else if (user.Status == LicenseStatus.Expired) // رخصة منتهية ❎✅
+                else if (user.Status == LicenseStatus.Expired)
                 {
-                    _btn.Label = "⛔ Expired";
-                    _btn.ScreenTip = "Subscription Ended";
+                    newLabel = "Expired";
+                    newScreenTip = "Subscription Ended";
                 }
-                else // متصل ولكن لا توجد رخصة (Not Found)
+                else
                 {
-                    _btn.Label = "🔔 Subscribe";
-                    _btn.ScreenTip = "Activation Required";
+                    newLabel = "Subscribe";
+                    newScreenTip = "Activation Required";
+                }
+
+                // 3. تطبيق القيم الجديدة على الزر
+                _btn.Label = newLabel;
+                _btn.ScreenTip = newScreenTip;
+
+                // 4. التحديث الموجه: إذا تغير النص الفعلي، نحدث الأيقونة فوراً!
+                if (oldLabel != newLabel)
+                {
+                    if (_iconService != null && _iconService.IsManifestLoaded)
+                    {
+                        _iconService.RefreshIconForControl(_btn, _btn.Name);
+                    }
                 }
 
                 _btn.SuperTip = BuildDetailedSuperTip(snap);
             }
-            catch { }
+            catch (Exception ex)
+            {
+                _logger?.LogDebug($"Failed to refresh Subscription UI: {ex.Message}");
+            }
         }
 
         private string BuildDetailedSuperTip(AddinSnapshot snap)

@@ -58,6 +58,8 @@ namespace mbiXaddin
             try
             {
                 _uiContext = SynchronizationContext.Current;
+                this.group1.Label = $"{Environment.UserName} ({Environment.MachineName})";
+                //this.group1.Label = $"Welcome, {Environment.UserName}";
 
                 // ── التحقق من جاهزية النظام ──
                 if (!AddinServices.IsInitialized)
@@ -451,3 +453,34 @@ namespace mbiXaddin
         }
     }
 }
+
+// ==============================================================================
+// 👤 خيارات تسمية الجروب (Group Label) بناءً على بيئة المستخدم والجهاز
+// ==============================================================================
+
+// الخيار 1: اسم المستخدم فقط (UserName)
+// النتيجة المتوقعة: "مرحباً، Muhammad"
+// الاستخدام الأمثل: لإعطاء طابع شخصي وودي للمهندس الذي يستخدم الإضافة.
+// this.groupName.Label = $"مرحباً، {Environment.UserName}";
+
+// الخيار 2: اسم الجهاز فقط (MachineName)
+// النتيجة المتوقعة: "جهاز: DESKTOP-X9Y2Z"
+// الاستخدام الأمثل: لأغراض الدعم الفني، أو إذا كانت الإضافة مرتبطة بترخيص للجهاز نفسه وليس للشخص.
+// this.groupName.Label = $"جهاز: {Environment.MachineName}";
+
+// الخيار 3: دمج اسم المستخدم مع اسم الجهاز معاً (موصى به)
+// النتيجة المتوقعة: "Muhammad (DESKTOP-X9Y2Z)"
+// الاستخدام الأمثل: احترافي جداً، يجمع بين الودية والتقنية (ممتاز لبيئة المكتب الفني).
+//this.groupName.Label = $"{Environment.UserName} ({Environment.MachineName})";
+
+// الخيار 4: دمج اسم المستخدم مع شبكة الشركة (DomainName)
+// النتيجة المتوقعة: "Muhammad @ MYCOMPANY-DOMAIN"
+// الاستخدام الأمثل: إذا كانت الإضافة مخصصة لشركة كبرى تعمل بنظام شبكات (Active Directory).
+// this.groupName.Label = $"{Environment.UserName} @ {Environment.UserDomainName}";
+
+// ==============================================================================
+// 🛠️ متغيرات أخرى ممتازة للـ (Logging) أو شاشة الـ Admin (للعلم فقط):
+// ==============================================================================
+// string osVersion = Environment.OSVersion.ToString(); // مثال: Microsoft Windows NT 10.0.19045
+// bool is64Bit = Environment.Is64BitOperatingSystem;   // لمعرفة هل الويندوز 64 بت أم 32 بت
+// string sysPath = Environment.SystemDirectory;        // مثال: C:\Windows\system32
