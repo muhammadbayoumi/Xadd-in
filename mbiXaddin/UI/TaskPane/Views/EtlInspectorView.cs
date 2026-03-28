@@ -321,10 +321,27 @@ namespace mbiXaddin.UI.TaskPane.Views
                     foreach (var src in ctx.Sources)
                     {
                         if (sourceFilter != null && !string.Equals(src.SOURCE_KEY, sourceFilter, StringComparison.OrdinalIgnoreCase)) continue;
+                        string resolvedProfile = src.PROFILE_KEY;
+                        Prof = profLabel,
+                        if (string.IsNullOrWhiteSpace(resolvedProfile))
+                        {
+                            resolvedProfile = entityKey;
+                            profLabel = $"{resolvedProfile} (auto)";
+                        }
+                        else if (string.Equals(resolvedProfile, "DEFAULT", StringComparison.OrdinalIgnoreCase))
+                        {
+                            resolvedProfile = entityKey;
+                            profLabel = $"{resolvedProfile} (default)";
+                        }
+                        else
+                        {
+                            profLabel = resolvedProfile;
+                        }
+
                         var si = new SrcI
                         {
                             Key = src.SOURCE_KEY,
-                            Prof = src.PROFILE_KEY,
+                            Prof = isDefault ? $"{resolvedProfile} (default)" : resolvedProfile,
                             Reg = string.IsNullOrEmpty(src.SOURCE_REGION) ? "GLOBAL" : src.SOURCE_REGION,
                             Ver = src.VERSION_TAG,
                             Lic = src.MIN_LICENSE_REQ.ToString(),

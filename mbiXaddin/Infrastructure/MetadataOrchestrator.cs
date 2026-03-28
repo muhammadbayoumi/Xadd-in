@@ -30,6 +30,7 @@ using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.Pipeline;
 using mbiXaddin.Infrastructure.UI;
+using Microsoft.Office.Interop.Excel;
 using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
@@ -416,21 +417,58 @@ namespace mbiXaddin.Infrastructure.Services
                 var mySources = sourcesByEntity[def.ENTITY_KEY].ToList();
 
                 // ── 4. Maps (deduplicated) ──
-                var myMaps = new List<DataMapEntity>();
+                // PROFILE_KEY resolution: null or "DEFAULT" → uses ENTITY_KEY as profile name.
+                // This allows SYS_DATA_MAP rows to use the entity name as PROFILE_KEY for simplicity.
                 var seenSigs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
 
                 foreach (var src in mySources)
                 {
                     string profile = src.PROFILE_KEY;
-                    if (string.IsNullOrWhiteSpace(profile) ||
-                        string.Equals(profile, "DEFAULT", StringComparison.OrdinalIgnoreCase))
+                    string profileOrigin;   // ← tracks how profile was resolved
+
+                    if (string.IsNullOrWhiteSpace(profile))
+                    {
                         profile = def.ENTITY_KEY;
+                        profileOrigin = "auto";     // فارغ → النظام حلّها
+                    }
+                    else if (string.Equals(profile, "DEFAULT", StringComparison.OrdinalIgnoreCase))
+                    {
+                        profile = def.ENTITY_KEY;
+                        profileOrigin = "default";  // كتب DEFAULT → النظام حوّلها
+                    }
+                    else
+                    {
+                        profileOrigin = "custom";   // عيّن profile مخصص
+                    }
+
+                    // Log profile resolution
+                    switch (profileOrigin)
+                    {
+                        case "auto":
+                            _log.LogDebug(
+                                $"[PROFILE] Source '{src.SOURCE_KEY}': PROFILE_KEY is empty — " +
+                                $"auto-resolved to '{profile}' (=ENTITY_KEY).", SourceName);
+                            break;
+                        case "default":
+                            _log.LogDebug(
+                                $"[PROFILE] Source '{src.SOURCE_KEY}': PROFILE_KEY='DEFAULT' — " +
+                                $"mapped to '{profile}' (=ENTITY_KEY).", SourceName);
+                            break;
+                        case "custom":
+                            _log.LogDebug(
+                                $"[PROFILE] Source '{src.SOURCE_KEY}': custom PROFILE_KEY='{profile}'.",
+                                SourceName);
+                            break;
+                    }
+
                     foreach (var map in mapsByProfile[profile])
                     {
                         string sig = $"{profile}|{map.TARGET_ATTRIBUTE_KEY}|{map.SOURCE_EXPRESSION}";
                         if (seenSigs.Add(sig)) myMaps.Add(map);
                     }
                 }
+
 
                 // ── 5. RESOLVE PRESETS (Phase 2.5) ──
                 // Pass _log so PresetResolver can report missing presets, broken JSON,
