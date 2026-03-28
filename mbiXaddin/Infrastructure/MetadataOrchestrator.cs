@@ -420,7 +420,7 @@ namespace mbiXaddin.Infrastructure.Services
                 // PROFILE_KEY resolution: null or "DEFAULT" → uses ENTITY_KEY as profile name.
                 // This allows SYS_DATA_MAP rows to use the entity name as PROFILE_KEY for simplicity.
                 var seenSigs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
+                var myMaps = new List<DataMapEntity>();
 
                 foreach (var src in mySources)
                 {
@@ -468,7 +468,6 @@ namespace mbiXaddin.Infrastructure.Services
                         if (seenSigs.Add(sig)) myMaps.Add(map);
                     }
                 }
-
 
                 // ── 5. RESOLVE PRESETS (Phase 2.5) ──
                 // Pass _log so PresetResolver can report missing presets, broken JSON,

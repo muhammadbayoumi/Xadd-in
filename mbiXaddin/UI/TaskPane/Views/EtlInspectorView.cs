@@ -321,8 +321,11 @@ namespace mbiXaddin.UI.TaskPane.Views
                     foreach (var src in ctx.Sources)
                     {
                         if (sourceFilter != null && !string.Equals(src.SOURCE_KEY, sourceFilter, StringComparison.OrdinalIgnoreCase)) continue;
+
+                        // Profile resolution: 3 cases
                         string resolvedProfile = src.PROFILE_KEY;
-                        Prof = profLabel,
+                        string profLabel;
+
                         if (string.IsNullOrWhiteSpace(resolvedProfile))
                         {
                             resolvedProfile = entityKey;
@@ -341,7 +344,7 @@ namespace mbiXaddin.UI.TaskPane.Views
                         var si = new SrcI
                         {
                             Key = src.SOURCE_KEY,
-                            Prof = isDefault ? $"{resolvedProfile} (default)" : resolvedProfile,
+                            Prof = profLabel,
                             Reg = string.IsNullOrEmpty(src.SOURCE_REGION) ? "GLOBAL" : src.SOURCE_REGION,
                             Ver = src.VERSION_TAG,
                             Lic = src.MIN_LICENSE_REQ.ToString(),
@@ -356,15 +359,18 @@ namespace mbiXaddin.UI.TaskPane.Views
                                 var st = _db.GetSyncState(entityKey, src.SOURCE_KEY);
                                 if (st != null)
                                 {
-                                    si.Status = st.SyncStatus; si.At = st.SyncedAt?.ToString("yyyy-MM-dd HH:mm:ss");
+                                    si.Status = st.SyncStatus;
+                                    si.At = st.SyncedAt?.ToString("yyyy-MM-dd HH:mm:ss");
                                     si.Rows = st.RowCount;
-                                    si.Hash = st.SchemaHash != null && st.SchemaHash.Length >= 8 ? st.SchemaHash.Substring(0, 8) : null;
+                                    si.Hash = st.SchemaHash != null && st.SchemaHash.Length >= 8
+                                        ? st.SchemaHash.Substring(0, 8) : null;
                                 }
                             }
                             catch { }
                         d.Srcs.Add(si);
                     }
-
+                
+                
                 // ── Mappings ──
                 if (ctx.Maps != null)
                     foreach (var kv in ctx.Maps)
