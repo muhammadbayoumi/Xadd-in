@@ -2,28 +2,26 @@
  * FILE: EtlInspectorView.cs
  * NAMESPACE: mbiXaddin.UI.TaskPane.Views
  * --------------------------------------------------------------------------------------------------------
- * ETL Inspector — forensic dashboard for the complete data pipeline.
+ * ETL Inspector V4 — WebBrowser-based forensic dashboard.
  *
- * CONTROLS:
- *   - Entity dropdown    → select any registered table
- *   - Source dropdown     → filter by specific source or "All Sources"
- *   - Flowchart button   → opens visual pipeline flow in browser
+ * ARCHITECTURE (9 sections — each independently maintainable):
+ *   Section 1: Layout & Controls      — Constructor, dropdowns, radio buttons, WebBrowser
+ *   Section 2: Data Collection        — Collect() on background thread
+ *   Section 3: View Router            — RenderView() dispatches to correct builder
+ *   Section 4: CSS                    — BuildCss() centralized styles
+ *   Section 5: Info View              — Entity + Config + Sources + Schema
+ *   Section 6: Flow View              — Pipeline flowchart with actual events
+ *   Section 7: Log View               — Health + Issues + Timeline
+ *   Section 8: HTML Components        — Reusable: Card, Badge, Row, Alert, Arrow
+ *   Section 9: Data Models            — POCOs for collected data
  *
- * SECTIONS (10):
- *   1.  Entity Definition      — type, strategy, license, domain, parent, active status
- *   2.  Table Config            — UX_CONFIG + SYS_CONFIG resolved values
- *   3.  Schema Rules            — every column with data type, flags, UX, LOGIC details
- *   4.  Sources + Sync State    — per-source status, last sync, rows, schema hash (NO URI!)
- *   5.  Column Mappings         — source→target with transforms (separate from schema)
- *   6.  Engine Columns          — semantic roles for calculation engines
- *   7.  Pipeline Steps          — step-by-step flow description
- *   8.  Last Sync Report        — health summary + issues + full event timeline
+ * ADDING A NEW VIEW:
+ *   1. Add RadioButton in Constructor  (1 line)
+ *   2. Add case in RenderView()        (1 line)
+ *   3. Create BuildXxxHtml(Dta d)      (new method)
  *
  * SECURITY:
- *   SOURCE_URI is NEVER displayed — it contains sensitive Google Sheet tokens.
- *
- * DATA SOURCES:
- *   MetadataRegistry → metadata     PipelineLogger → events     LocalDbManager → sync state
+ *   SOURCE_URI is NEVER displayed anywhere.
  * ======================================================================================================== */
 
 using mbiXaddin.Core.Entities;
@@ -35,7 +33,6 @@ using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Drawing;
-using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
@@ -45,26 +42,23 @@ namespace mbiXaddin.UI.TaskPane.Views
 {
     public sealed class EtlInspectorView : UserControl, IActivatable
     {
+        // ════════════════════════════════════════════════════════════
+        // SECTION 1: LAYOUT & CONTROLS
+        // ════════════════════════════════════════════════════════════
+
         private readonly MetadataRegistry _registry;
         private readonly PipelineLogger _pipeLog;
         private readonly LocalDbManager _db;
 
         private readonly ComboBox _cmbEntity;
         private readonly ComboBox _cmbSource;
-        private readonly Button _btnFlow;
-        private readonly Panel _contentPanel;
+        private readonly RadioButton _rdInfo, _rdFlow, _rdLog;
+        private readonly WebBrowser _browser;
         private readonly Label _spinner;
-        private bool _loading;
 
-        // Colors
-        static readonly Color COk = Color.FromArgb(16, 137, 62);
-        static readonly Color CWn = Color.FromArgb(215, 130, 20);
-        static readonly Color CEr = Color.FromArgb(205, 49, 49);
-        static readonly Color CIn = SystemColors.Highlight;
-        static readonly Color CMu = SystemColors.GrayText;
-        static readonly Color CTx = SystemColors.ControlText;
-        static readonly Color CAc = Color.FromArgb(100, 100, 170);
-        static readonly Color CHint = Color.FromArgb(70, 130, 180);
+        private bool _loading;
+        private bool _isUpdatingUI; // 🛡️ الحارس الجديد لمنع تداخل الأحداث
+        private Dta _data;
 
         public EtlInspectorView(MetadataRegistry registry, PipelineLogger pipeLog = null, LocalDbManager db = null)
         {
@@ -76,57 +70,74 @@ namespace mbiXaddin.UI.TaskPane.Views
             BackColor = SystemColors.Window;
 
             // ── Header panel ──
-            var header = new Panel { Dock = DockStyle.Top, Height = 78, BackColor = SystemColors.Window, Padding = new Padding(8, 6, 8, 4) };
+            var header = new Panel { Dock = DockStyle.Top, Height = 74, BackColor = SystemColors.Window, Padding = new Padding(6, 4, 6, 0) };
 
-            header.Controls.Add(new Label { Text = "Entity:", Location = new Point(8, 10), AutoSize = true, Font = SystemFonts.MessageBoxFont, ForeColor = CTx });
-            _cmbEntity = new ComboBox { Location = new Point(52, 7), Width = 200, DropDownStyle = ComboBoxStyle.DropDownList, Font = SystemFonts.MessageBoxFont };
-            _cmbEntity.SelectedIndexChanged += async (s, e) => { UpdateSourceDropdown(); await LoadAsync(); };
+            // Row 1: Entity + Source dropdowns
+            header.Controls.Add(new Label { Text = "Entity:", Location = new Point(4, 8), AutoSize = true, Font = SystemFonts.MessageBoxFont });
+            _cmbEntity = new ComboBox { Location = new Point(44, 5), Width = 140, DropDownStyle = ComboBoxStyle.DropDownList, Font = SystemFonts.MessageBoxFont };
+
+            // 🛡️ فحص الحارس قبل التنفيذ
+            _cmbEntity.SelectedIndexChanged += async (s, e) => {
+                if (_loading || _isUpdatingUI) return;
+                UpdateSourceDropdown();
+                await LoadAndRender();
+            };
             header.Controls.Add(_cmbEntity);
 
-            header.Controls.Add(new Label { Text = "Source:", Location = new Point(8, 38), AutoSize = true, Font = SystemFonts.MessageBoxFont, ForeColor = CTx });
-            _cmbSource = new ComboBox { Location = new Point(52, 35), Width = 200, DropDownStyle = ComboBoxStyle.DropDownList, Font = SystemFonts.MessageBoxFont };
-            _cmbSource.SelectedIndexChanged += async (s, e) => await LoadAsync();
+            header.Controls.Add(new Label { Text = "Src:", Location = new Point(190, 8), AutoSize = true, Font = SystemFonts.MessageBoxFont });
+            _cmbSource = new ComboBox { Location = new Point(212, 5), Width = 130, DropDownStyle = ComboBoxStyle.DropDownList, Font = SystemFonts.MessageBoxFont };
+
+            // 🛡️ فحص الحارس قبل التنفيذ
+            _cmbSource.SelectedIndexChanged += async (s, e) => {
+                if (_loading || _isUpdatingUI) return;
+                await LoadAndRender();
+            };
             header.Controls.Add(_cmbSource);
 
-            _btnFlow = new Button
-            {
-                Text = "\u25B6 Flowchart",
-                Location = new Point(260, 7),
-                Size = new Size(85, 52),
-                FlatStyle = FlatStyle.Flat,
-                Font = new Font(SystemFonts.MessageBoxFont.FontFamily, 8f, FontStyle.Bold),
-                ForeColor = CIn,
-                BackColor = SystemColors.Window
-            };
-            _btnFlow.FlatAppearance.BorderColor = CIn;
-            _btnFlow.Click += (s, e) => OpenFlowchart();
-            header.Controls.Add(_btnFlow);
+            // Row 2: View radio buttons
+            var viewPanel = new FlowLayoutPanel { Location = new Point(2, 32), Size = new Size(340, 32), FlowDirection = FlowDirection.LeftToRight };
+            _rdInfo = new RadioButton { Text = "📋 Info", AutoSize = true, Checked = true, Font = SystemFonts.MessageBoxFont };
+            _rdFlow = new RadioButton { Text = "▶ Flow", AutoSize = true, Font = SystemFonts.MessageBoxFont };
+            _rdLog = new RadioButton { Text = "📊 Log", AutoSize = true, Font = SystemFonts.MessageBoxFont };
 
+            _rdInfo.CheckedChanged += (s, e) => { if (_rdInfo.Checked && _data != null) RenderView(); };
+            _rdFlow.CheckedChanged += (s, e) => { if (_rdFlow.Checked && _data != null) RenderView(); };
+            _rdLog.CheckedChanged += (s, e) => { if (_rdLog.Checked && _data != null) RenderView(); };
+
+            viewPanel.Controls.AddRange(new Control[] { _rdInfo, _rdFlow, _rdLog });
+            header.Controls.Add(viewPanel);
+
+            // ── Separator ──
             var sep = new Panel { Dock = DockStyle.Top, Height = 1, BackColor = SystemColors.ControlLight };
 
+            // ── Spinner ──
             _spinner = new Label
             {
-                Text = "\u25cf  Loading...",
+                Text = "●  Loading...",
                 Dock = DockStyle.Fill,
                 TextAlign = ContentAlignment.MiddleCenter,
                 Font = new Font(SystemFonts.MessageBoxFont.FontFamily, 11f),
-                ForeColor = CIn,
+                ForeColor = SystemColors.Highlight,
                 Visible = false
             };
 
-            _contentPanel = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(10, 6, 10, 6), BackColor = SystemColors.Window };
+            // ── WebBrowser ──
+            _browser = new WebBrowser
+            {
+                Dock = DockStyle.Fill,
+                IsWebBrowserContextMenuEnabled = false,
+                AllowNavigation = true,
+                ScriptErrorsSuppressed = true,
+                AllowWebBrowserDrop = false
+            };
 
-            Controls.Add(_contentPanel);
+            Controls.Add(_browser);
             Controls.Add(_spinner);
             Controls.Add(sep);
             Controls.Add(header);
         }
 
         public async void OnActivated() => await LoadEntityListAsync();
-
-        // ════════════════════════════════════════════════════════════
-        // DROPDOWNS
-        // ════════════════════════════════════════════════════════════
 
         private async Task LoadEntityListAsync()
         {
@@ -137,681 +148,746 @@ namespace mbiXaddin.UI.TaskPane.Views
                 try { return _registry.GetAll().OrderBy(c => c.EntityKey).Select(c => c.EntityKey).ToList(); }
                 catch { return new List<string>(); }
             });
-            Act(() =>
+
+            Do(() =>
             {
-                _cmbEntity.Items.Clear();
-                foreach (var k in keys) _cmbEntity.Items.Add(k);
-                if (_cmbEntity.Items.Count > 0) _cmbEntity.SelectedIndex = 0;
-                else Msg("No entities found. Run a data sync first.");
+                // 🛡️ إغلاق الأحداث أثناء تعبئة القائمة
+                _isUpdatingUI = true;
+                try
+                {
+                    _cmbEntity.Items.Clear();
+                    foreach (var k in keys) _cmbEntity.Items.Add(k);
+                }
+                finally
+                {
+                    _isUpdatingUI = false;
+                }
+
                 _loading = false;
+                // السطر القادم سيطلق الحدث بشكل سليم لأن الحارس تم فتحه
+                if (_cmbEntity.Items.Count > 0) _cmbEntity.SelectedIndex = 0;
             });
         }
 
         private void UpdateSourceDropdown()
         {
-            _cmbSource.Items.Clear();
-            _cmbSource.Items.Add("All Sources");
-            string ek = _cmbEntity.SelectedItem?.ToString();
-            if (string.IsNullOrEmpty(ek)) return;
+            // 🛡️ إغلاق الأحداث أثناء مسح وتعبئة المصادر حتى لا تعمل مرتين
+            _isUpdatingUI = true;
             try
             {
-                var ctx = _registry.Get(ek);
-                if (ctx?.Sources != null)
-                    foreach (var src in ctx.Sources)
-                        _cmbSource.Items.Add(src.SOURCE_KEY);
+                _cmbSource.Items.Clear();
+                _cmbSource.Items.Add("All Sources");
+                string ek = _cmbEntity.SelectedItem?.ToString();
+
+                if (!string.IsNullOrEmpty(ek))
+                {
+                    try
+                    {
+                        var ctx = _registry.Get(ek);
+                        if (ctx?.Sources != null)
+                            foreach (var src in ctx.Sources)
+                                _cmbSource.Items.Add(src.SOURCE_KEY);
+                    }
+                    catch { }
+                }
+
+                if (_cmbSource.Items.Count > 0)
+                    _cmbSource.SelectedIndex = 0;
             }
-            catch { }
-            _cmbSource.SelectedIndex = 0;
+            finally
+            {
+                _isUpdatingUI = false; // 🛡️ فتح الحارس بعد الانتهاء
+            }
         }
 
-        private async Task LoadAsync()
+        private async Task LoadAndRender()
         {
             if (_loading) return;
             string ek = _cmbEntity.SelectedItem?.ToString();
             if (string.IsNullOrEmpty(ek)) return;
             string sk = _cmbSource.SelectedIndex > 0 ? _cmbSource.SelectedItem?.ToString() : null;
+
             _loading = true;
-            Spin(true);
-            var d = await Task.Run(() => Collect(ek, sk));
-            Act(() => { Build(d); Spin(false); _loading = false; });
+
+            try
+            {
+                _spinner.Visible = true;
+                _browser.Visible = false;
+
+                _data = await Task.Run(() => Collect(ek, sk));
+
+                Do(() =>
+                {
+                    _spinner.Visible = false;
+                    _browser.Visible = true;
+                    RenderView();
+                });
+            }
+            catch { }
+            finally
+            {
+                _loading = false;
+            }
         }
 
-        void Spin(bool on) { Act(() => { _spinner.Visible = on; _contentPanel.Visible = !on; }); }
-        void Msg(string t) { _contentPanel.Controls.Clear(); _contentPanel.Controls.Add(new Label { Text = t, Dock = DockStyle.Fill, Font = SystemFonts.MessageBoxFont, ForeColor = CMu, Padding = new Padding(12) }); }
-        void Act(Action a) { if (InvokeRequired) BeginInvoke(a); else a(); }
-
+        void Do(Action a) { if (InvokeRequired) BeginInvoke(a); else a(); }
         // ════════════════════════════════════════════════════════════
-        // COLLECT DATA
+        // SECTION 2: DATA COLLECTION (background thread)
         // ════════════════════════════════════════════════════════════
 
         private Dta Collect(string entityKey, string sourceFilter)
         {
-            var d = new Dta { EntityKey = entityKey, SourceFilter = sourceFilter };
+            var d = new Dta { EntityKey = entityKey };
             try
             {
                 var ctx = _registry.Get(entityKey);
                 if (ctx == null) { d.Error = "Entity not found in registry."; return d; }
-
                 var def = ctx.Definition;
+
+                // ── Definition ──
                 d.DisplayName = def?.DISPLAY_NAME ?? entityKey;
-                d.EntityType = def?.ENTITY_TYPE?.ToString() ?? "\u2014";
-                d.Strategy = def?.STORAGE_STRATEGY.ToString() ?? "\u2014";
-                d.LicenseTier = def?.LICENSE_TIER.ToString() ?? "\u2014";
-                d.Domain = def?.BUSINESS_DOMAIN?.ToString() ?? "\u2014";
+                d.EntityType = def?.ENTITY_TYPE?.ToString();
+                d.Strategy = def?.STORAGE_STRATEGY.ToString();
+                d.LicenseTier = def?.LICENSE_TIER.ToString();
+                d.Domain = def?.BUSINESS_DOMAIN?.ToString();
                 d.IsActive = ctx.IsActive;
                 d.ColCount = ctx.HasColumns ? ctx.Columns.Count : 0;
-                d.ParentKey = def?.PARENT_KEY ?? "\u2014";
+                d.ParentKey = def?.PARENT_KEY;
+                d.ViewMode = def?.VIEW_MODE.ToString();
                 var pk = ctx.PrimaryKeyColumn;
-                d.PrimaryKey = pk != null ? $"{pk.ATTRIBUTE_KEY} ({pk.DATA_TYPE})" : "None";
-                d.HasPK = pk != null;
-                d.ViewMode = def?.VIEW_MODE.ToString() ?? "Table";
+                d.PkInfo = pk != null ? $"{pk.ATTRIBUTE_KEY} ({pk.DATA_TYPE})" : null;
 
-                // UX_CONFIG resolved
+                // ── UX_CONFIG ──
                 if (def?.IsUxResolved == true)
                 {
-                    var ux = def.UX_CONFIG;
-                    d.UxProps.Add("TabColor", ux.TabColor ?? "\u2014");
-                    d.UxProps.Add("Direction", ux.Direction ?? "\u2014");
-                    d.UxProps.Add("FreezePanes", ux.FreezePanes ?? "\u2014");
-                    d.UxProps.Add("ZoomLevel", ux.ZoomLevel?.ToString() ?? "\u2014");
-                    d.UxProps.Add("ShowGridlines", ux.ShowGridlines?.ToString() ?? "\u2014");
+                    var u = def.UX_CONFIG;
+                    if (u.TabColor != null) d.Ux["TabColor"] = u.TabColor;
+                    if (u.Direction != null) d.Ux["Direction"] = u.Direction;
+                    if (u.FreezePanes != null) d.Ux["FreezePanes"] = u.FreezePanes;
+                    if (u.ZoomLevel.HasValue) d.Ux["ZoomLevel"] = u.ZoomLevel.ToString();
+                    if (u.ShowGridlines.HasValue) d.Ux["ShowGridlines"] = u.ShowGridlines.ToString();
                 }
+                d.UxRaw = def?.UX_CONFIG_RAW;
 
-                // SYS_CONFIG resolved
+                // ── SYS_CONFIG ──
                 if (def?.IsSysResolved == true)
                 {
-                    var sc = def.SYS_CONFIG;
-                    d.SysProps.Add("AllowEdit", sc.AllowEdit?.ToString() ?? "\u2014");
-                    d.SysProps.Add("ExportMode", sc.ExportMode?.ToString() ?? "\u2014");
+                    var s = def.SYS_CONFIG;
+                    if (s.AllowEdit.HasValue) d.Sys["AllowEdit"] = s.AllowEdit.ToString();
+                    if (s.ExportMode.HasValue) d.Sys["ExportMode"] = s.ExportMode.ToString();
                 }
-
-                // Raw JSON bags
-                d.UxRaw = def?.UX_CONFIG_RAW;
                 d.SysRaw = def?.SYS_CONFIG_RAW;
 
-                // Schema Rules — all columns
+                // ── Columns ──
                 if (ctx.HasColumns)
                     foreach (var col in ctx.Columns.OrderBy(c => c.ORDINAL_POS))
                     {
-                        var ci = new ColInfo
+                        var ci = new ColI
                         {
                             Key = col.ATTRIBUTE_KEY,
-                            DataType = col.DATA_TYPE.ToString(),
-                            DisplayHeader = col.DISPLAY_HEADER,
-                            Ordinal = col.ORDINAL_POS,
+                            DType = col.DATA_TYPE.ToString(),
+                            Header = col.DISPLAY_HEADER,
+                            Ord = col.ORDINAL_POS,
                             Tier = col.LICENSE_TIER.ToString(),
                             Role = col.SEMANTIC_ROLE.ToString(),
                             IsPk = col.IS_PK,
-                            IsMandatory = col.IS_MANDATORY,
-                            IsVirtual = col.IS_VIRTUAL,
-                            IsDerived = col.IS_DERIVED,
-                            IsVisible = col.IS_VISIBLE
+                            IsReq = col.IS_MANDATORY,
+                            IsVirt = col.IS_VIRTUAL,
+                            IsDeriv = col.IS_DERIVED,
+                            IsVis = col.IS_VISIBLE
                         };
-                        // Column UX
                         if (col.IsUxResolved)
                         {
-                            var cux = col.UX_CONFIG;
-                            if (cux.Width.HasValue) ci.UxDetail += $"W={cux.Width} ";
-                            if (!string.IsNullOrEmpty(cux.Format)) ci.UxDetail += $"Fmt={cux.Format} ";
-                            if (!string.IsNullOrEmpty(cux.Align)) ci.UxDetail += $"Align={cux.Align} ";
-                            if (cux.WrapText == true) ci.UxDetail += "Wrap ";
+                            var cu = col.UX_CONFIG;
+                            if (cu.Width.HasValue) ci.UxD += $"W={cu.Width} ";
+                            if (!string.IsNullOrEmpty(cu.Format)) ci.UxD += $"Fmt={cu.Format} ";
+                            if (!string.IsNullOrEmpty(cu.Align)) ci.UxD += $"Align={cu.Align} ";
+                            if (cu.WrapText == true) ci.UxD += "Wrap ";
                         }
-                        ci.UxRaw = col.UX_CONFIG_RAW;
-                        // Column LOGIC
                         if (col.IsLogicResolved)
                         {
                             var lg = col.LOGIC_CONFIG;
-                            if (lg.Min.HasValue) ci.LogicDetail += $"Min={lg.Min} ";
-                            if (lg.Max.HasValue) ci.LogicDetail += $"Max={lg.Max} ";
-                            if (!string.IsNullOrEmpty(lg.Formula)) ci.LogicDetail += $"Formula={lg.Formula} ";
-                            if (!string.IsNullOrEmpty(lg.LookupRef)) ci.LogicDetail += $"FK={lg.LookupRef} ";
-                            if (!string.IsNullOrEmpty(lg.DefaultVal)) ci.LogicDetail += $"Default={lg.DefaultVal} ";
+                            if (lg.Min.HasValue) ci.LgD += $"Min={lg.Min} ";
+                            if (lg.Max.HasValue) ci.LgD += $"Max={lg.Max} ";
+                            if (!string.IsNullOrEmpty(lg.Formula)) ci.LgD += $"Formula={lg.Formula} ";
+                            if (!string.IsNullOrEmpty(lg.LookupRef)) ci.LgD += $"FK={lg.LookupRef} ";
+                            if (!string.IsNullOrEmpty(lg.DefaultVal)) ci.LgD += $"Default={lg.DefaultVal} ";
                         }
-                        ci.LogicRaw = col.LOGIC_CONFIG_RAW;
-                        d.Columns.Add(ci);
-
-                        if (col.SEMANTIC_ROLE != SemanticRole.NONE)
-                            d.EngCols.Add(new EngCol { Column = col.ATTRIBUTE_KEY, Role = col.SEMANTIC_ROLE.ToString(), DataType = col.DATA_TYPE.ToString() });
+                        d.Cols.Add(ci);
                     }
 
-                // Sources
+                // ── Sources ──
                 if (ctx.Sources != null)
                     foreach (var src in ctx.Sources)
                     {
-                        if (sourceFilter != null && !string.Equals(src.SOURCE_KEY, sourceFilter, StringComparison.OrdinalIgnoreCase))
-                            continue;
-                        var si = new SrcInfo
+                        if (sourceFilter != null && !string.Equals(src.SOURCE_KEY, sourceFilter, StringComparison.OrdinalIgnoreCase)) continue;
+                        var si = new SrcI
                         {
                             Key = src.SOURCE_KEY,
-                            Profile = src.PROFILE_KEY,
-                            Region = string.IsNullOrEmpty(src.SOURCE_REGION) ? "GLOBAL" : src.SOURCE_REGION,
-                            Version = src.VERSION_TAG ?? "\u2014",
-                            License = src.MIN_LICENSE_REQ.ToString(),
-                            IsActive = src.IS_ACTIVE,
+                            Prof = src.PROFILE_KEY,
+                            Reg = string.IsNullOrEmpty(src.SOURCE_REGION) ? "GLOBAL" : src.SOURCE_REGION,
+                            Ver = src.VERSION_TAG,
+                            Lic = src.MIN_LICENSE_REQ.ToString(),
+                            Active = src.IS_ACTIVE,
                             Label = src.DISPLAY_LABEL ?? src.SOURCE_KEY,
-                            SourceType = src.CONTEXT_PROPS?.SourceType.ToString() ?? "GoogleSheetTsv",
-                            SyncFreq = src.CONTEXT_PROPS?.SyncFreq.ToString() ?? "Manual"
+                            SType = src.CONTEXT_PROPS?.SourceType.ToString() ?? "GoogleSheetTsv",
+                            Freq = src.CONTEXT_PROPS?.SyncFreq.ToString() ?? "Manual"
                         };
                         if (_db != null)
-                        {
                             try
                             {
                                 var st = _db.GetSyncState(entityKey, src.SOURCE_KEY);
-                                if (st != null) { si.SyncStatus = st.SyncStatus ?? "\u2014"; si.SyncedAt = st.SyncedAt?.ToString("yyyy-MM-dd HH:mm:ss") ?? "Never"; si.RowCount = st.RowCount; si.Hash = st.SchemaHash != null && st.SchemaHash.Length >= 8 ? st.SchemaHash.Substring(0, 8) : "\u2014"; }
-                                else { si.SyncStatus = "NEVER_SYNCED"; si.SyncedAt = "Never"; }
+                                if (st != null)
+                                {
+                                    si.Status = st.SyncStatus; si.At = st.SyncedAt?.ToString("yyyy-MM-dd HH:mm:ss");
+                                    si.Rows = st.RowCount;
+                                    si.Hash = st.SchemaHash != null && st.SchemaHash.Length >= 8 ? st.SchemaHash.Substring(0, 8) : null;
+                                }
                             }
-                            catch { si.SyncStatus = "READ_ERROR"; }
-                        }
-                        d.Sources.Add(si);
+                            catch { }
+                        d.Srcs.Add(si);
                     }
 
-                // Mappings
+                // ── Mappings ──
                 if (ctx.Maps != null)
                     foreach (var kv in ctx.Maps)
                     {
                         if (kv.Value == null) continue;
-                        // Filter by source's profile if source filter active
                         if (sourceFilter != null)
                         {
-                            var matchSrc = d.Sources.FirstOrDefault(s => s.Key == sourceFilter);
-                            if (matchSrc != null && !string.Equals(kv.Key, matchSrc.Profile, StringComparison.OrdinalIgnoreCase))
-                                continue;
+                            var ms = d.Srcs.FirstOrDefault(s => s.Key == sourceFilter);
+                            if (ms != null && !string.Equals(kv.Key, ms.Prof, StringComparison.OrdinalIgnoreCase)) continue;
                         }
                         foreach (var map in kv.Value)
                         {
                             var col = ctx.GetColumn(map.TARGET_ATTRIBUTE_KEY);
-                            d.Maps.Add(new MapInfo
+                            d.Maps.Add(new MapI
                             {
-                                Profile = kv.Key,
-                                Target = map.TARGET_ATTRIBUTE_KEY,
-                                SrcType = map.SOURCE_TYPE.ToString(),
-                                Match = map.MATCH_MODE.ToString(),
-                                Expr = map.SOURCE_EXPRESSION ?? "\u2014",
-                                Chain = map.TRANSFORM_CHAIN ?? "\u2014",
+                                Prof = kv.Key,
+                                Tgt = map.TARGET_ATTRIBUTE_KEY,
+                                ST = map.SOURCE_TYPE.ToString(),
+                                MM = map.MATCH_MODE.ToString(),
+                                Expr = map.SOURCE_EXPRESSION,
+                                Chain = map.TRANSFORM_CHAIN,
                                 HasChain = map.HasTransform,
-                                DType = col?.DATA_TYPE.ToString() ?? "?",
+                                DT = col?.DATA_TYPE.ToString() ?? "?",
                                 IsPk = col?.IS_PK ?? false,
                                 IsReq = col?.IS_MANDATORY ?? false,
                                 Role = col?.SEMANTIC_ROLE.ToString() ?? "NONE",
-                                NullStrategy = map.PROCESS_CONFIG?.NullStrategy ?? "Skip",
-                                DefaultValue = map.PROCESS_CONFIG?.DefaultValue,
-                                ErrorStrategy = map.PROCESS_CONFIG?.ErrorStrategy ?? "Skip"
+                                Null = map.PROCESS_CONFIG?.NullStrategy ?? "Skip",
+                                Def = map.PROCESS_CONFIG?.DefaultValue,
+                                Err = map.PROCESS_CONFIG?.ErrorStrategy ?? "Skip"
                             });
                         }
                     }
 
-                // Pipeline events
+                // ── Pipeline events ──
                 if (_pipeLog != null)
-                {
                     try
                     {
-                        d.Summary = _pipeLog.GetLastSessionSummary(entityKey);
+                        d.Sum = _pipeLog.GetLastSessionSummary(entityKey);
                         var dt = _pipeLog.GetLastSessionEvents(entityKey);
                         if (dt != null)
                             foreach (DataRow row in dt.Rows)
-                                d.Events.Add(new Evt
+                                d.Evts.Add(new Evt
                                 {
-                                    Type = row["EVENT_TYPE"]?.ToString() ?? "",
-                                    Sev = row["SEVERITY"]?.ToString() ?? "INFO",
-                                    Msg = row["MESSAGE"]?.ToString() ?? "",
-                                    Col = row["COLUMN_KEY"] != DBNull.Value ? row["COLUMN_KEY"]?.ToString() : null,
-                                    Raw = row["RAW_VALUE"] != DBNull.Value ? row["RAW_VALUE"]?.ToString() : null,
-                                    Res = row["RESOLVED_VALUE"] != DBNull.Value ? row["RESOLVED_VALUE"]?.ToString() : null,
-                                    Rows = row["ROW_COUNT"] != DBNull.Value ? Convert.ToInt32(row["ROW_COUNT"]) : (int?)null,
+                                    Tp = row["EVENT_TYPE"]?.ToString() ?? "",
+                                    Sv = row["SEVERITY"]?.ToString() ?? "INFO",
+                                    Mg = row["MESSAGE"]?.ToString() ?? "",
+                                    Cl = row["COLUMN_KEY"] != DBNull.Value ? row["COLUMN_KEY"]?.ToString() : null,
+                                    Rw = row["RAW_VALUE"] != DBNull.Value ? row["RAW_VALUE"]?.ToString() : null,
+                                    Rs = row["RESOLVED_VALUE"] != DBNull.Value ? row["RESOLVED_VALUE"]?.ToString() : null,
+                                    Rn = row["ROW_COUNT"] != DBNull.Value ? Convert.ToInt32(row["ROW_COUNT"]) : (int?)null,
                                     Ms = row["DURATION_MS"] != DBNull.Value ? Convert.ToInt32(row["DURATION_MS"]) : (int?)null,
-                                    Time = row["CREATED_AT"]?.ToString() ?? ""
+                                    Tm = row["CREATED_AT"]?.ToString() ?? ""
                                 });
                     }
                     catch { }
-                }
             }
             catch (Exception ex) { d.Error = ex.Message; }
             return d;
         }
 
         // ════════════════════════════════════════════════════════════
-        // BUILD UI
+        // SECTION 3: VIEW ROUTER
         // ════════════════════════════════════════════════════════════
 
-        private void Build(Dta d)
+        private void RenderView()
         {
-            _contentPanel.SuspendLayout();
-            _contentPanel.Controls.Clear();
-            int y = 0;
+            if (_data == null) return;
 
+            try
+            {
+                string body;
+                if (_rdFlow.Checked) body = BuildFlowHtml(_data);
+                else if (_rdLog.Checked) body = BuildLogHtml(_data);
+                else body = BuildInfoHtml(_data);
+
+                string html = "<!DOCTYPE html><html><head>" +
+                    "<meta http-equiv='X-UA-Compatible' content='IE=edge'>" +
+                    $"<style>{BuildCss()}</style></head><body>{body}</body></html>";
+
+                _browser.DocumentText = html;
+            }
+            catch (Exception ex)
+            {
+                // إذا حدث خطأ أثناء الرسم، نعرضه بدلاً من تجميد الشاشة
+                _browser.DocumentText = $"<h3 style='color:red;'>UI Rendering Error</h3><p>{ex.Message}</p>";
+            }
+        }
+        // ════════════════════════════════════════════════════════════
+        // SECTION 4: CSS (centralized — change look without touching content)
+        // ════════════════════════════════════════════════════════════
+
+        private static string BuildCss() => @"
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Segoe UI', sans-serif; font-size: 12px; color: #333; background: #fff; padding: 10px; line-height: 1.5; }
+h1 { font-size: 16px; color: #1a73e8; border-bottom: 2px solid #1a73e8; padding-bottom: 6px; margin-bottom: 10px; }
+h2 { font-size: 13px; color: #333; margin: 14px 0 6px 0; padding: 4px 8px; background: #f0f4ff; border-left: 3px solid #1a73e8; }
+h3 { font-size: 12px; color: #555; margin: 10px 0 4px 0; }
+
+/* Cards */
+.card { background: #fff; border: 1px solid #e0e0e0; border-radius: 6px; padding: 10px 12px; margin: 6px 0; }
+.card.warn { border-left: 3px solid #f0ad4e; }
+.card.err { border-left: 3px solid #d9534f; }
+.card.ok { border-left: 3px solid #5cb85c; }
+.card.info { border-left: 3px solid #1a73e8; }
+
+/* Rows */
+.row { display: flex; padding: 2px 0; }
+.row .lbl { width: 90px; color: #888; flex-shrink: 0; }
+.row .val { flex: 1; color: #333; }
+.row .val.ok { color: #5cb85c; } .row .val.warn { color: #f0ad4e; } .row .val.err { color: #d9534f; }
+.row .val.muted { color: #aaa; } .row .val.accent { color: #6a6aaf; }
+
+/* Badges */
+.badge { display: inline-block; padding: 1px 6px; border-radius: 3px; font-size: 10px; font-weight: bold; margin: 0 2px; }
+.badge.pk { background: #1a73e8; color: #fff; } .badge.req { background: #f0ad4e; color: #fff; }
+.badge.eng { background: #5cb85c; color: #fff; } .badge.type { background: #f0f0f0; color: #555; }
+.badge.virt { background: #e8e8e8; color: #888; } .badge.hid { background: #ffeeba; color: #856404; }
+.badge.ok { background: #d4edda; color: #155724; } .badge.warn-b { background: #fff3cd; color: #856404; }
+.badge.err-b { background: #f8d7da; color: #721c24; } .badge.skip { background: #e2e3e5; color: #383d41; }
+
+/* Hints */
+.hint { color: #4a8db7; font-style: italic; font-size: 11px; padding: 2px 0 2px 12px; }
+.hint::before { content: '\2139\0020'; }
+
+/* Flow */
+.flow { position: relative; padding-left: 24px; margin: 8px 0; }
+.flow::before { content: ''; position: absolute; left: 11px; top: 0; bottom: 0; width: 2px; background: #1a73e8; }
+.node { position: relative; margin-bottom: 12px; }
+.node::before { content: ''; position: absolute; left: -19px; top: 8px; width: 10px; height: 10px; border-radius: 50%; border: 2px solid #1a73e8; background: #fff; }
+.node.ok::before { background: #5cb85c; border-color: #5cb85c; }
+.node.warn::before { background: #f0ad4e; border-color: #f0ad4e; }
+.node.err::before { background: #d9534f; border-color: #d9534f; }
+.node.skip::before { background: #ccc; border-color: #999; }
+.node .card { margin: 0; }
+
+/* Mapping arrows */
+.map-row { display: flex; align-items: center; padding: 3px 0; font-size: 11.5px; }
+.map-src { color: #888; min-width: 100px; text-align: right; padding-right: 6px; }
+.map-arrow { color: #1a73e8; padding: 0 4px; font-weight: bold; }
+.map-arrow.fail { color: #d9534f; }
+.map-tgt { font-weight: bold; }
+.map-detail { color: #888; font-size: 10.5px; padding-left: 110px; }
+
+/* Stats */
+.stats { display: flex; gap: 8px; margin: 8px 0; flex-wrap: wrap; }
+.stat { text-align: center; padding: 6px 12px; border: 1px solid #e0e0e0; border-radius: 6px; min-width: 60px; background: #fff; }
+.stat .n { font-size: 18px; font-weight: bold; }
+.stat .l { font-size: 9px; color: #999; }
+.stat.green .n { color: #5cb85c; } .stat.orange .n { color: #f0ad4e; } .stat.red .n { color: #d9534f; }
+
+/* Timeline */
+.tl { border-left: 2px solid #e0e0e0; margin-left: 6px; padding-left: 14px; }
+.tl-item { position: relative; margin-bottom: 8px; }
+.tl-item::before { content: ''; position: absolute; left: -19px; top: 5px; width: 8px; height: 8px; border-radius: 50%; background: #1a73e8; }
+.tl-item.warn::before { background: #f0ad4e; } .tl-item.err::before { background: #d9534f; }
+.tl-item.ok::before { background: #5cb85c; } .tl-item.skip::before { background: #ccc; }
+.tl-time { font-size: 10px; color: #aaa; } .tl-type { font-weight: bold; font-size: 11.5px; }
+.tl-msg { font-size: 11px; color: #666; } .tl-val { font-size: 10.5px; color: #6a6aaf; font-family: Consolas, monospace; }
+
+/* Color swatch */
+.swatch { display: inline-block; width: 12px; height: 12px; border-radius: 2px; vertical-align: middle; margin-right: 4px; border: 1px solid #ccc; }
+";
+
+        // ════════════════════════════════════════════════════════════
+        // SECTION 5: INFO VIEW
+        // ════════════════════════════════════════════════════════════
+
+        private string BuildInfoHtml(Dta d)
+        {
             if (!string.IsNullOrEmpty(d.Error))
-            {
-                y = Sec("\u26a0 Error", y); y = R("Details", d.Error, CEr, y);
-                _contentPanel.ResumeLayout(true); return;
-            }
+                return Alert("err", "Error", d.Error);
 
-            // ═══════ 1. ENTITY DEFINITION ═══════
-            y = Sec("1. Entity Definition", y);
-            y = R("Entity", d.EntityKey, CIn, y);
-            y = R("Display", d.DisplayName, CTx, y);
-            y = R("Type", d.EntityType, CTx, y);
-            if (d.EntityType == "\u2014") y = Hint("No ENTITY_TYPE set. Engine will not process this table.", y);
-            y = R("Domain", d.Domain, CTx, y);
-            y = R("Strategy", d.Strategy, d.Strategy == "ReplaceAll" ? CWn : CTx, y);
-            if (d.Strategy == "ReplaceAll") y = Hint("ReplaceAll deletes ALL rows before each sync. Data loss if sync fails.", y);
-            y = R("License", d.LicenseTier, CTx, y);
-            y = R("Parent", d.ParentKey, CMu, y);
-            if (d.ParentKey != "\u2014") y = Hint("This entity inherits settings from parent. Child values override parent.", y);
-            y = R("PK", d.PrimaryKey, d.HasPK ? CTx : CEr, y);
-            if (!d.HasPK) y = Hint("NO PRIMARY KEY! MergeUpsert will fail. Every sync creates duplicates.", y);
-            y = R("View", d.ViewMode, CTx, y);
-            y = R("Columns", d.ColCount.ToString(), CTx, y);
-            y = R("Active", d.IsActive ? "\u2705 Yes" : "\u274c No", d.IsActive ? COk : CEr, y);
-            if (!d.IsActive) y = Hint("Entity is INACTIVE. It will not appear in UI or sync.", y);
-            y += 8;
+            var sb = new StringBuilder();
+            sb.Append($"<h1>{Esc(d.EntityKey)}</h1>");
+            sb.Append($"<div style='color:#888;margin-top:-8px;margin-bottom:10px'>{Esc(d.DisplayName)}</div>");
 
-            // ═══════ 2. TABLE CONFIG ═══════
-            bool hasUx = d.UxProps.Count > 0;
-            bool hasSys = d.SysProps.Count > 0;
-            if (hasUx || hasSys || d.UxRaw != null || d.SysRaw != null)
+            // ── Entity Definition ──
+            sb.Append("<h2>Entity Definition</h2>");
+            sb.Append(Card("info",
+                Row("Type", Badge("type", d.EntityType ?? "not set")) +
+                (d.EntityType == null ? Hint("No ENTITY_TYPE. Engine will not process this table.") : "") +
+                Row("Domain", d.Domain ?? "not set") +
+                Row("Strategy", d.Strategy + (d.Strategy == "ReplaceAll" ? " " + Badge("warn-b", "destructive") : "")) +
+                (d.Strategy == "ReplaceAll" ? Hint("Deletes ALL rows before each sync.") : "") +
+                Row("License", d.LicenseTier) +
+                Row("Parent", d.ParentKey ?? "none (root)") +
+                (d.ParentKey != null ? Hint("Inherits settings from parent. Child overrides.") : "") +
+                Row("Primary Key", d.PkInfo != null ? d.PkInfo : Badge("err-b", "NONE")) +
+                (d.PkInfo == null ? Hint("NO PK! MergeUpsert fails \u2014 every sync creates duplicates.") : "") +
+                Row("View Mode", d.ViewMode ?? "Table") +
+                Row("Columns", d.ColCount.ToString()) +
+                Row("Active", d.IsActive ? "\u2705 Yes" : "\u274c No", d.IsActive ? "ok" : "err") +
+                (!d.IsActive ? Hint("INACTIVE. Hidden from UI and sync.") : "")
+            ));
+
+            // ── Table Config ──
+            sb.Append("<h2>Table Config</h2>");
+            var cfgHtml = new StringBuilder();
+
+            cfgHtml.Append("<h3>UX_CONFIG</h3>");
+            if (d.Ux.Count > 0)
             {
-                y = Sec("2. Table Config (UX + SYS)", y);
-                if (hasUx)
+                foreach (var kv in d.Ux)
                 {
-                    y = R("", "\u2500 UX_CONFIG (resolved):", CIn, y);
-                    foreach (var kv in d.UxProps)
-                        y = R(kv.Key, kv.Value, kv.Value == "\u2014" ? CMu : CTx, y);
+                    string extra = kv.Key == "TabColor" && kv.Value != null
+                        ? $"<span class='swatch' style='background:{kv.Value}'></span>" : "";
+                    cfgHtml.Append(Row(kv.Key, extra + Esc(kv.Value)));
                 }
-                if (!string.IsNullOrEmpty(d.UxRaw))
-                    y = R("RAW", Tr(d.UxRaw, 80), CMu, y);
-                if (!hasUx && !string.IsNullOrEmpty(d.UxRaw))
-                    y = Hint("UX_CONFIG defined but not yet resolved. Check PresetResolver logs.", y);
-                if (!hasUx && string.IsNullOrEmpty(d.UxRaw))
-                    y = R("UX_CONFIG", "Not configured \u2014 Excel defaults will be used.", CMu, y);
+            }
+            else
+                cfgHtml.Append("<div class='hint'>Not configured \u2014 Excel defaults.</div>");
 
-                if (hasSys)
+            if (!string.IsNullOrEmpty(d.UxRaw))
+                cfgHtml.Append(Row("RAW", $"<span class='val muted'>{Esc(Tr(d.UxRaw, 60))}</span>"));
+
+            cfgHtml.Append("<h3>SYS_CONFIG</h3>");
+            if (d.Sys.Count > 0)
+                foreach (var kv in d.Sys)
+                    cfgHtml.Append(Row(kv.Key, Esc(kv.Value)));
+            else
+                cfgHtml.Append("<div class='hint'>Not configured \u2014 read-only, no export.</div>");
+
+            if (!string.IsNullOrEmpty(d.SysRaw))
+                cfgHtml.Append(Row("RAW", $"<span class='val muted'>{Esc(Tr(d.SysRaw, 60))}</span>"));
+
+            sb.Append(Card("", cfgHtml.ToString()));
+
+            // ── Sources ──
+            sb.Append($"<h2>Sources ({d.Srcs.Count})</h2>");
+            if (d.Srcs.Count == 0)
+                sb.Append(Alert("warn", "No Sources", "Table will be empty after sync. Add row to SYS_DATA_SOURCES."));
+            else
+                foreach (var s in d.Srcs)
                 {
-                    y = R("", "\u2500 SYS_CONFIG (resolved):", CIn, y);
-                    foreach (var kv in d.SysProps)
-                        y = R(kv.Key, kv.Value, kv.Value == "\u2014" ? CMu : CTx, y);
-                }
-                if (!string.IsNullOrEmpty(d.SysRaw))
-                    y = R("RAW", Tr(d.SysRaw, 80), CMu, y);
-                if (!hasSys && string.IsNullOrEmpty(d.SysRaw))
-                    y = R("SYS_CONFIG", "Not configured \u2014 read-only, no export.", CMu, y);
-                y += 8;
-            }
+                    string statusBadge = s.Status == "SYNCED" ? Badge("ok", "SYNCED")
+                        : s.Status == "NEVER_SYNCED" ? Badge("warn-b", "NEVER") : Badge("skip", s.Status ?? "?");
 
-            // ═══════ 3. SCHEMA RULES ═══════
-            y = Sec($"3. Schema Rules ({d.Columns.Count} columns)", y);
-            foreach (var c in d.Columns)
-            {
-                string flags = "";
-                if (c.IsPk) flags += " \u25c6PK";
-                if (c.IsMandatory) flags += " \u2022REQ";
-                if (c.IsVirtual) flags += " \u25cb VIRT";
-                if (c.IsDerived) flags += " \u25cb DERV";
-                if (!c.IsVisible) flags += " \u25cb HID";
-                if (c.Role != "NONE") flags += $" \u2605{c.Role}";
-
-                Color colColor = c.IsPk ? CIn : c.IsMandatory ? CTx : CMu;
-                y = R($"#{c.Ordinal}", $"{c.Key} ({c.DataType}){flags}", colColor, y);
-                y = R("", $"  Header: \"{c.DisplayHeader}\"  |  Tier: {c.Tier}", CMu, y);
-
-                if (!string.IsNullOrEmpty(c.UxDetail))
-                    y = R("", $"  UX: {c.UxDetail.Trim()}", CAc, y);
-                if (!string.IsNullOrEmpty(c.LogicDetail))
-                    y = R("", $"  Logic: {c.LogicDetail.Trim()}", CAc, y);
-
-                if (c.IsPk && !c.IsMandatory)
-                    y = Hint($"PK column '{c.Key}' is not IS_MANDATORY=true. Null PKs break MergeUpsert.", y);
-                if (c.IsDerived && string.IsNullOrEmpty(c.LogicDetail))
-                    y = Hint($"IS_DERIVED=true but no Formula in LOGIC_CONFIG. Column stays empty.", y);
-            }
-            y += 8;
-
-            // ═══════ 4. SOURCES ═══════
-            y = Sec($"4. Sources ({d.Sources.Count})", y);
-            if (d.Sources.Count == 0)
-            {
-                y = R("", "\u26a0 No sources \u2014 table empty after sync.", CWn, y);
-                y = Hint("Add a row to SYS_DATA_SOURCES with TARGET_ENTITY_KEY='" + d.EntityKey + "'.", y);
-            }
-            else foreach (var s in d.Sources)
-            {
-                Color sc = s.IsActive ? COk : CEr;
-                y = R("Source", $"{(s.IsActive ? "\u25cf" : "\u25cb")} {s.Label}", sc, y);
-                y = R("Key", s.Key, CMu, y);
-                y = R("Profile", s.Profile, CTx, y);
-                y = R("Region", s.Region, CTx, y);
-                y = R("Version", s.Version, CTx, y);
-                y = R("License", s.License, CTx, y);
-                y = R("Type", s.SourceType, CTx, y);
-                y = R("Frequency", s.SyncFreq, s.SyncFreq == "Manual" ? CMu : CTx, y);
-                if (s.SyncFreq != "Manual") y = Hint("SyncFreq is defined but not yet active in SyncManager.", y);
-
-                // Sync state
-                Color synC = s.SyncStatus == "SYNCED" ? COk : s.SyncStatus == "NEVER_SYNCED" ? CWn : s.SyncStatus == "TEASER" ? CAc : CMu;
-                y = R("Status", s.SyncStatus ?? "Unknown", synC, y);
-                y = R("Last Sync", s.SyncedAt ?? "Never", CMu, y);
-                y = R("Rows", s.RowCount.ToString(), CTx, y);
-                y = R("Schema", s.Hash ?? "\u2014", CMu, y);
-                if (!s.IsActive) y = Hint("Source is INACTIVE. SyncManager skips it.", y);
-                y += 6;
-            }
-            y += 4;
-
-            // ═══════ 5. COLUMN MAPPINGS ═══════
-            y = Sec($"5. Column Mappings ({d.Maps.Count})", y);
-            if (d.Maps.Count == 0)
-            {
-                y = R("", "No mappings defined.", CMu, y);
-                y = Hint("Without mappings, all columns will be NULL after sync.", y);
-            }
-            else foreach (var g in d.Maps.GroupBy(m => m.Profile))
-            {
-                y = R("Profile", g.Key, CIn, y);
-                foreach (var m in g)
-                {
-                    string arrow = m.SrcType == "Constant" ? $"= \"{m.Expr}\""
-                        : m.SrcType == "Context" ? $"\u2190 ctx.{m.Expr}"
-                        : $"\u2190 \"{m.Expr}\"";
-                    string flags = "";
-                    if (m.IsPk) flags += " [PK]";
-                    if (m.IsReq) flags += " [REQ]";
-                    if (m.Role != "NONE") flags += $" [{m.Role}]";
-
-                    y = R("", $"{m.Target} ({m.DType}){flags}  {arrow}", CTx, y);
-
-                    if (m.HasChain) y = R("", $"  \u21b3 Transform: {m.Chain}", CAc, y);
-                    if (m.SrcType == "Header" && m.Match != "Exact")
-                        y = R("", $"  \u21b3 Match: {m.Match}", CMu, y);
-
-                    // Null/Error strategy
-                    string strat = $"  \u21b3 OnNull={m.NullStrategy}";
-                    if (!string.IsNullOrEmpty(m.DefaultValue)) strat += $" Default=\"{m.DefaultValue}\"";
-                    strat += $" OnError={m.ErrorStrategy}";
-                    y = R("", strat, CMu, y);
-                }
-                y += 4;
-            }
-            y += 4;
-
-            // ═══════ 6. ENGINE COLUMNS ═══════
-            if (d.EngCols.Count > 0)
-            {
-                y = Sec($"6. Engine Columns ({d.EngCols.Count})", y);
-                foreach (var c in d.EngCols) y = R(c.Role, $"{c.Column} ({c.DataType})", CIn, y);
-                y = Hint("These columns are used by CostEngine/CurrencyConverter for calculations.", y);
-                y += 8;
-            }
-
-            // ═══════ 7. PIPELINE STEPS ═══════
-            y = Sec("7. Pipeline Steps", y);
-            int sn = 1;
-            y = R($"{sn++}", "Security check (LICENSE_TIER + REGION)", CTx, y);
-            y = R($"{sn++}", "Decision hash check (skip if unchanged)", CTx, y);
-            y = R($"{sn++}", "Download TSV from SOURCE_URI", CTx, y);
-            y = R($"{sn++}", $"Parse headers + {d.ColCount} columns", CTx, y);
-            y = R($"{sn++}", $"Build execution plan ({d.Maps.Count} mappings)", CTx, y);
-            int tf = d.Maps.Count(m => m.HasChain);
-            if (tf > 0) y = R($"{sn++}", $"Apply {tf} transform chain(s)", CTx, y);
-            y = R($"{sn++}", "Validate mandatory + type cast", CTx, y);
-            y = R($"{sn++}", $"BulkInsert ({d.Strategy})", CTx, y);
-            y = R($"{sn++}", "Save sync state + pipeline log", CTx, y);
-            y += 8;
-
-            // ═══════ 8. LAST SYNC REPORT ═══════
-            if (d.Events.Count > 0)
-            {
-                int ni = Val(d.Summary, "INFO"), nw = Val(d.Summary, "WARN"), ne = Val(d.Summary, "ERROR"), nc = Val(d.Summary, "CRITICAL");
-                int tot = ni + nw + ne + nc;
-                var end = d.Events.LastOrDefault(e => e.Type == "SYNC_END");
-                string dur = end?.Ms != null ? $"{end.Ms}ms" : "\u2014";
-                string rows = end?.Rows?.ToString() ?? "\u2014";
-                Color hc = (ne + nc) > 0 ? CEr : nw > 0 ? CWn : COk;
-                string hi = (ne + nc) > 0 ? "\u274c" : nw > 0 ? "\u26a0" : "\u2705";
-
-                y = Sec($"8. Last Sync Report ({tot} events)", y);
-                y = R("Health", $"{hi} {ni} info  {nw} warn  {ne} error  {nc} critical", hc, y);
-                y = R("Duration", dur, CTx, y);
-                y = R("Rows", rows, CTx, y);
-                y += 4;
-
-                // Issues
-                var issues = d.Events.Where(e => e.Sev == "WARN" || e.Sev == "ERROR" || e.Sev == "CRITICAL").ToList();
-                if (issues.Count > 0)
-                {
-                    y = Sec($"\u26a0 Issues ({issues.Count})", y);
-                    foreach (var e in issues)
-                    {
-                        Color ec = e.Sev == "WARN" ? CWn : CEr;
-                        y = R(e.Sev == "WARN" ? "\u26a0" : "\u2718", $"{e.Type}", ec, y);
-                        y = R("", Tr(e.Msg, 110), ec, y);
-                        if (!string.IsNullOrEmpty(e.Raw)) y = R("", $"  Raw: \"{Tr(e.Raw, 50)}\"", CMu, y);
-                        if (!string.IsNullOrEmpty(e.Res)) y = R("", $"  \u2192 \"{Tr(e.Res, 50)}\"", CAc, y);
-                    }
-                    y += 4;
+                    sb.Append(Card(s.Active ? "ok" : "err",
+                        $"<strong>{(s.Active ? "\u25cf" : "\u25cb")} {Esc(s.Label)}</strong> {statusBadge}" +
+                        Row("Key", s.Key) +
+                        Row("Profile", s.Prof) +
+                        Row("Region", s.Reg) +
+                        Row("Version", s.Ver ?? "not set") +
+                        Row("License", s.Lic) +
+                        Row("Type", s.SType) +
+                        Row("Frequency", s.Freq) +
+                        (s.Freq != "Manual" ? Hint("SyncFreq defined but not active in SyncManager yet.") : "") +
+                        Row("Last Sync", s.At ?? "Never") +
+                        Row("Rows", s.Rows.ToString()) +
+                        Row("Schema Hash", s.Hash ?? "\u2014") +
+                        (!s.Active ? Hint("Source INACTIVE. SyncManager skips it.") : "")
+                    ));
                 }
 
-                // Timeline
-                y = Sec("Event Timeline", y);
-                foreach (var e in d.Events)
+            // ── Schema ──
+            sb.Append($"<h2>Schema ({d.Cols.Count} columns)</h2>");
+            foreach (var c in d.Cols)
+            {
+                var badges = new StringBuilder();
+                if (c.IsPk) badges.Append(Badge("pk", "PK"));
+                if (c.IsReq) badges.Append(Badge("req", "REQ"));
+                if (c.Role != "NONE") badges.Append(Badge("eng", c.Role));
+                if (c.IsVirt) badges.Append(Badge("virt", "VIRTUAL"));
+                if (c.IsDeriv) badges.Append(Badge("virt", "DERIVED"));
+                if (!c.IsVis) badges.Append(Badge("hid", "HIDDEN"));
+                badges.Append(Badge("type", c.DType));
+
+                var body2 = new StringBuilder();
+                body2.Append($"<strong>#{c.Ord} {Esc(c.Key)}</strong> {badges}");
+                body2.Append(Row("Header", $"\"{Esc(c.Header)}\""));
+                body2.Append(Row("Tier", c.Tier));
+                if (!string.IsNullOrEmpty(c.UxD)) body2.Append(Row("UX", $"<span class='val accent'>{Esc(c.UxD.Trim())}</span>"));
+                if (!string.IsNullOrEmpty(c.LgD)) body2.Append(Row("Logic", $"<span class='val accent'>{Esc(c.LgD.Trim())}</span>"));
+                if (c.IsPk && !c.IsReq) body2.Append(Hint("PK without IS_MANDATORY. Null PKs break MergeUpsert."));
+                if (c.IsDeriv && string.IsNullOrEmpty(c.LgD)) body2.Append(Hint("IS_DERIVED but no Formula. Column stays empty."));
+                if (c.Role == "PRICE" && c.DType != "DECIMAL") body2.Append(Hint("PRICE column should be DECIMAL."));
+
+                sb.Append(Card(c.IsPk ? "info" : "", body2.ToString()));
+            }
+
+            return sb.ToString();
+        }
+
+        // ════════════════════════════════════════════════════════════
+        // SECTION 6: FLOW VIEW
+        // ════════════════════════════════════════════════════════════
+
+        private string BuildFlowHtml(Dta d)
+        {
+            if (!string.IsNullOrEmpty(d.Error))
+                return Alert("err", "Error", d.Error);
+
+            var sb = new StringBuilder();
+            sb.Append($"<h1>\u25b6 Pipeline Flow: {Esc(d.EntityKey)}</h1>");
+            sb.Append($"<div style='color:#888;margin-bottom:10px'>{Esc(d.DisplayName)} | {d.Strategy} | {d.LicenseTier}</div>");
+
+            // Quick stats
+            var end = d.Evts.LastOrDefault(e => e.Tp == "SYNC_END");
+            int mapOk = d.Evts.Count(e => e.Tp == "MAP_RESOLVE");
+            int mapFail = d.Evts.Count(e => e.Tp == "MAP_FAIL");
+
+            sb.Append("<div class='stats'>");
+            sb.Append(Stat(end?.Rn?.ToString() ?? "0", "Rows", "green"));
+            sb.Append(Stat((end?.Ms != null ? end.Ms + "ms" : "\u2014"), "Duration", ""));
+            sb.Append(Stat(mapOk.ToString(), "Mapped", "green"));
+            if (mapFail > 0) sb.Append(Stat(mapFail.ToString(), "Failed", "red"));
+            int drops = d.Evts.Count(e => e.Tp == "ROW_DROP");
+            if (drops > 0) sb.Append(Stat(drops.ToString(), "Dropped", "orange"));
+            sb.Append("</div>");
+
+            sb.Append("<div class='flow'>");
+
+            // ── Node 1: Sources ──
+            var srcBody = new StringBuilder();
+            foreach (var s in d.Srcs)
+                srcBody.Append($"<div>{(s.Active ? "\u25cf" : "\u25cb")} <strong>{Esc(s.Label)}</strong> | {s.Prof} | {s.Reg} | v{s.Ver ?? "?"}</div>");
+            sb.Append(FlowNode("ok", "\u2601 Sources", srcBody.ToString()));
+
+            // ── Node 2: Security ──
+            var secEvts = d.Evts.Where(e => e.Tp == "ACCESS_BLOCKED" || e.Tp == "REGION_BLOCKED" || e.Tp == "SYNC_SKIP").ToList();
+            var secBody = new StringBuilder();
+            secBody.Append($"<div>Table License: {Badge("type", d.LicenseTier)}</div>");
+            if (secEvts.Count > 0)
+                foreach (var e in secEvts)
+                    secBody.Append($"<div>{Badge(e.Tp.Contains("BLOCK") ? "warn-b" : "skip", e.Tp)} {Esc(Tr(e.Mg, 70))}</div>");
+            else
+                secBody.Append("<div>\u2713 All gates passed. Hash changed \u2192 sync needed.</div>");
+            sb.Append(FlowNode(secEvts.Count > 0 ? "warn" : "ok", "\uD83D\uDD12 Security + Decision", secBody.ToString()));
+
+            // ── Node 3: Schema ──
+            var driftEvts = d.Evts.Where(e => e.Tp == "SCHEMA_DRIFT" || e.Tp == "SCHEMA_CREATE").ToList();
+            var schBody = new StringBuilder();
+            if (driftEvts.Count > 0)
+                foreach (var e in driftEvts)
+                    schBody.Append($"<div>{Badge("warn-b", "\u26a1 DRIFT")} {Esc(Tr(e.Mg, 70))}</div>");
+            foreach (var c in d.Cols)
+            {
+                var cb = new StringBuilder();
+                if (c.IsPk) cb.Append(Badge("pk", "PK"));
+                if (c.IsReq) cb.Append(Badge("req", "REQ"));
+                if (c.Role != "NONE") cb.Append(Badge("eng", c.Role));
+                schBody.Append($"<div>{Esc(c.Key)} {Badge("type", c.DType)} {cb}</div>");
+            }
+            sb.Append(FlowNode(driftEvts.Count > 0 ? "warn" : "ok", $"\U0001f4cb Schema ({d.Cols.Count} columns)", schBody.ToString()));
+
+            // ── Node 4: Mapping ──
+            var mapBody = new StringBuilder();
+            var mapEvts = d.Evts.Where(e => e.Tp == "MAP_RESOLVE" || e.Tp == "MAP_FAIL" || e.Tp == "MAP_CONSTANT").ToList();
+            if (mapEvts.Count > 0)
+            {
+                foreach (var e in mapEvts)
                 {
-                    Color ec = e.Sev == "ERROR" || e.Sev == "CRITICAL" ? CEr : e.Sev == "WARN" ? CWn
-                        : e.Type.Contains("INGEST") ? COk : e.Type.Contains("MAP_RESOLVE") || e.Type.Contains("PRESET_OK") ? CAc
-                        : e.Type.Contains("SKIP") ? CMu : CTx;
-                    string ts = e.Time.Length > 11 ? e.Time.Substring(11, Math.Min(8, e.Time.Length - 11)) : "";
-                    string main = $"{Ic(e.Type, e.Sev)} {e.Type}";
-                    if (e.Rows.HasValue) main += $" ({e.Rows} rows)";
-                    if (e.Ms.HasValue) main += $" [{e.Ms}ms]";
-                    y = R(ts, main, ec, y);
-                    if (!string.IsNullOrEmpty(e.Msg)) y = R("", $"  {Tr(e.Msg, 95)}", CMu, y);
-                    if (!string.IsNullOrEmpty(e.Raw) || !string.IsNullOrEmpty(e.Res))
-                    {
-                        string vl = "";
-                        if (!string.IsNullOrEmpty(e.Col)) vl += $"[{e.Col}] ";
-                        if (!string.IsNullOrEmpty(e.Raw)) vl += $"\"{Tr(e.Raw, 35)}\"";
-                        if (!string.IsNullOrEmpty(e.Res)) vl += $" \u2192 \"{Tr(e.Res, 35)}\"";
-                        y = R("", $"  {vl}", CAc, y);
-                    }
+                    if (e.Tp == "MAP_RESOLVE")
+                        mapBody.Append(MapRow(Esc(e.Rs ?? e.Rw ?? "?"), "\u2192", Esc(e.Cl ?? "?"), true));
+                    else if (e.Tp == "MAP_CONSTANT")
+                        mapBody.Append(MapRow($"=\"{Esc(e.Rs ?? "")}\"", "\u2550\u2550\u2192", Esc(e.Cl ?? "?"), true));
+                    else
+                        mapBody.Append(MapRow(Esc(e.Rw ?? "?"), "\u2717", Esc(e.Cl ?? "?"), false));
                 }
             }
             else
             {
-                y = Sec("8. Last Sync Report", y);
-                y = R("", "No pipeline events yet. Run a sync to see the report.", CMu, y);
-                y = Hint("Pipeline events are recorded by PipelineLogger during SyncManager.RunAsync().", y);
-            }
-
-            _contentPanel.ResumeLayout(true);
-        }
-
-        // ════════════════════════════════════════════════════════════
-        // FLOWCHART — generates HTML and opens in browser
-        // ════════════════════════════════════════════════════════════
-
-        private void OpenFlowchart()
-        {
-            string ek = _cmbEntity.SelectedItem?.ToString();
-            if (string.IsNullOrEmpty(ek)) return;
-
-            try
-            {
-                var ctx = _registry.Get(ek);
-                if (ctx == null) return;
-
-                var sb = new StringBuilder();
-                sb.AppendLine("<!DOCTYPE html><html><head><meta charset='utf-8'>");
-                sb.AppendLine("<title>Pipeline Flowchart \u2014 " + ek + "</title>");
-                sb.AppendLine("<style>");
-                sb.AppendLine("body{font-family:'Segoe UI',sans-serif;background:#f5f5f5;padding:30px;color:#333}");
-                sb.AppendLine("h1{color:#1a73e8;font-size:20px}h2{color:#555;font-size:14px;margin-top:20px}");
-                sb.AppendLine(".flow{display:flex;flex-direction:column;align-items:center;gap:0}");
-                sb.AppendLine(".step{background:#fff;border:2px solid #1a73e8;border-radius:10px;padding:14px 24px;min-width:320px;text-align:center;font-size:13px;position:relative}");
-                sb.AppendLine(".step.warn{border-color:#f0ad4e}.step.error{border-color:#d9534f}.step.success{border-color:#5cb85c}");
-                sb.AppendLine(".step .title{font-weight:bold;font-size:14px;margin-bottom:4px}");
-                sb.AppendLine(".step .detail{color:#777;font-size:11px}");
-                sb.AppendLine(".arrow{font-size:24px;color:#1a73e8;line-height:1}");
-                sb.AppendLine(".cols{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:10px 0}");
-                sb.AppendLine(".col{background:#e8f0fe;border:1px solid #1a73e8;border-radius:4px;padding:3px 8px;font-size:11px}");
-                sb.AppendLine(".col.pk{background:#1a73e8;color:#fff}.col.req{border-color:#f0ad4e}.col.eng{background:#e8f5e9;border-color:#5cb85c}");
-                sb.AppendLine(".meta{background:#f8f8f8;border:1px solid #ddd;border-radius:6px;padding:10px;margin:10px 0;font-size:11px;text-align:left;max-width:400px}");
-                sb.AppendLine("</style></head><body>");
-
-                sb.AppendLine($"<h1>\u25b6 Pipeline Flowchart: {ek}</h1>");
-                sb.AppendLine($"<h2>{ctx.Definition?.DISPLAY_NAME} | {ctx.Definition?.ENTITY_TYPE} | {ctx.Definition?.STORAGE_STRATEGY}</h2>");
-
-                sb.AppendLine("<div class='flow'>");
-
-                // Step 1: Sources
-                int srcCount = ctx.Sources?.Count ?? 0;
-                sb.AppendLine($"<div class='step'><div class='title'>\u2601 Data Sources ({srcCount})</div>");
-                if (ctx.Sources != null)
-                    foreach (var src in ctx.Sources)
-                        sb.AppendLine($"<div class='detail'>{(src.IS_ACTIVE ? "\u25cf" : "\u25cb")} {src.DISPLAY_LABEL ?? src.SOURCE_KEY} ({src.SOURCE_REGION ?? "GLOBAL"}) v{src.VERSION_TAG ?? "?"}</div>");
-                sb.AppendLine("</div><div class='arrow'>\u2193</div>");
-
-                // Step 2: Security
-                sb.AppendLine($"<div class='step'><div class='title'>\uD83D\uDD12 Security Gates</div>");
-                sb.AppendLine($"<div class='detail'>Table License: {ctx.Definition?.LICENSE_TIER} | Region Filter | Decision Hash Check</div>");
-                sb.AppendLine("</div><div class='arrow'>\u2193</div>");
-
-                // Step 3: Download + Parse
-                sb.AppendLine($"<div class='step'><div class='title'>\u2B07 Download + Parse TSV</div>");
-                sb.AppendLine($"<div class='detail'>Skip metadata rows | Split headers | Build row arrays</div>");
-                sb.AppendLine("</div><div class='arrow'>\u2193</div>");
-
-                // Step 4: Schema
-                int colCount = ctx.HasColumns ? ctx.Columns.Count : 0;
-                sb.AppendLine($"<div class='step'><div class='title'>\uD83D\uDCCB Schema ({colCount} columns)</div>");
-                sb.AppendLine("<div class='cols'>");
-                if (ctx.HasColumns)
-                    foreach (var col in ctx.Columns.OrderBy(c => c.ORDINAL_POS))
-                    {
-                        string cls = col.IS_PK ? "col pk" : col.IS_MANDATORY ? "col req" : col.SEMANTIC_ROLE != SemanticRole.NONE ? "col eng" : "col";
-                        sb.AppendLine($"<span class='{cls}'>{col.ATTRIBUTE_KEY} ({col.DATA_TYPE})</span>");
-                    }
-                sb.AppendLine("</div></div><div class='arrow'>\u2193</div>");
-
-                // Step 5: Mapping
-                int mapCount = ctx.Maps?.Values.Sum(v => v?.Count ?? 0) ?? 0;
-                sb.AppendLine($"<div class='step'><div class='title'>\uD83D\uDD17 Column Mapping ({mapCount})</div>");
-                sb.AppendLine("<div class='detail'>Header match \u2192 Transform chain \u2192 Type cast \u2192 Null strategy</div>");
-                sb.AppendLine("</div><div class='arrow'>\u2193</div>");
-
-                // Step 6: Validate
-                sb.AppendLine($"<div class='step warn'><div class='title'>\u2705 Validate</div>");
-                sb.AppendLine("<div class='detail'>IS_MANDATORY null check | Data type verification | PK uniqueness</div>");
-                sb.AppendLine("</div><div class='arrow'>\u2193</div>");
-
-                // Step 7: Write
-                sb.AppendLine($"<div class='step success'><div class='title'>\uD83D\uDCBE Write to SQLite</div>");
-                sb.AppendLine($"<div class='detail'>Strategy: {ctx.Definition?.STORAGE_STRATEGY} | BulkInsert with prepared statements</div>");
-                sb.AppendLine("</div><div class='arrow'>\u2193</div>");
-
-                // Step 8: State
-                sb.AppendLine($"<div class='step'><div class='title'>\uD83D\uDCCA Save State</div>");
-                sb.AppendLine("<div class='detail'>_SYS_SYNC_STATE (decision hash) + _SYS_PIPELINE_LOG (events)</div>");
-                sb.AppendLine("</div>");
-
-                sb.AppendLine("</div>");
-
-                // Pipeline events summary
-                if (_pipeLog != null)
+                foreach (var m in d.Maps)
                 {
-                    var summary = _pipeLog.GetLastSessionSummary(ek);
-                    int ni = Val(summary, "INFO"), nw = Val(summary, "WARN"), ne = Val(summary, "ERROR");
-                    sb.AppendLine("<div class='meta'>");
-                    sb.AppendLine($"<strong>Last Sync:</strong> {ni} info, {nw} warnings, {ne} errors<br>");
-                    var evts = _pipeLog.GetLastSessionEvents(ek);
-                    if (evts != null)
-                    {
-                        sb.AppendLine("<br><strong>Event Log:</strong><br>");
-                        foreach (DataRow row in evts.Rows)
-                        {
-                            string sev = row["SEVERITY"]?.ToString() ?? "";
-                            string color = sev == "ERROR" ? "#d9534f" : sev == "WARN" ? "#f0ad4e" : "#333";
-                            sb.AppendLine($"<span style='color:{color}'>{row["EVENT_TYPE"]} \u2014 {Tr(row["MESSAGE"]?.ToString(), 80)}</span><br>");
-                        }
-                    }
-                    sb.AppendLine("</div>");
+                    bool isConst = m.ST == "Constant";
+                    string src = isConst ? $"=\"{Esc(m.Expr ?? "")}\"" : $"\"{Esc(m.Expr ?? "")}\"";
+                    mapBody.Append(MapRow(src, isConst ? "\u2550\u2550\u2192" : "\u2192", $"{Esc(m.Tgt)} ({m.DT})", true));
+                    if (m.HasChain) mapBody.Append($"<div class='map-detail'>\u21b3 {Esc(m.Chain)}</div>");
                 }
-
-                sb.AppendLine("</body></html>");
-
-                string path = Path.Combine(Path.GetTempPath(), $"mbi_flowchart_{ek}.html");
-                File.WriteAllText(path, sb.ToString(), Encoding.UTF8);
-                System.Diagnostics.Process.Start(path);
             }
-            catch (Exception ex)
+            sb.Append(FlowNode(mapFail > 0 ? "warn" : "ok", $"\uD83D\uDD17 Mapping ({mapOk} ok, {mapFail} fail)", mapBody.ToString()));
+
+            // ── Node 5: Transforms ──
+            int chainCount = d.Maps.Count(m => m.HasChain);
+            var txFails = d.Evts.Where(e => e.Tp == "TRANSFORM_FAIL").ToList();
+            if (chainCount > 0 || txFails.Count > 0)
             {
-                MessageBox.Show($"Failed to generate flowchart: {ex.Message}", "Flowchart", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                var txBody = new StringBuilder();
+                foreach (var m in d.Maps.Where(m => m.HasChain))
+                    txBody.Append($"<div><strong>{Esc(m.Tgt)}</strong>: {Esc(m.Chain)}</div>");
+                foreach (var e in txFails)
+                    txBody.Append($"<div>{Badge("err-b", "\u2717")} {Esc(e.Cl ?? "")}: {Esc(Tr(e.Mg, 60))}</div>");
+                sb.Append(FlowNode(txFails.Count > 0 ? "warn" : "ok", $"\u21c4 Transforms ({chainCount} chains)", txBody.ToString()));
             }
+
+            // ── Node 6: Null Handling ──
+            var defEvts = d.Evts.Where(e => e.Tp == "DEFAULT_USED" || e.Tp == "NULL_STORED").ToList();
+            var dropEvts = d.Evts.Where(e => e.Tp == "ROW_DROP").ToList();
+            if (defEvts.Count > 0 || dropEvts.Count > 0)
+            {
+                var nhBody = new StringBuilder();
+                foreach (var e in defEvts)
+                    nhBody.Append($"<div>\u2190 <strong>{Esc(e.Cl ?? "")}</strong>: default \"{Esc(e.Rs ?? "")}\" \u2192 {e.Rn} row(s)</div>");
+                foreach (var e in dropEvts)
+                    nhBody.Append($"<div>{Badge("warn-b", "\u2212 DROP")} {Esc(Tr(e.Mg, 60))}</div>");
+                sb.Append(FlowNode(dropEvts.Count > 0 ? "warn" : "ok",
+                    $"\u2205 Null Handling ({defEvts.Count} defaults, {dropEvts.Count} drops)", nhBody.ToString()));
+            }
+
+            // ── Node 7: Validate ──
+            var valEvts = d.Evts.Where(e => e.Tp.StartsWith("VALIDATE")).ToList();
+            if (valEvts.Count > 0)
+            {
+                var vBody = new StringBuilder();
+                foreach (var e in valEvts) vBody.Append($"<div>{Esc(Tr(e.Mg, 80))}</div>");
+                string vc = valEvts.Any(e => e.Tp == "VALIDATE_FAIL") ? "err" : valEvts.Any(e => e.Sv == "WARN") ? "warn" : "ok";
+                sb.Append(FlowNode(vc, "\u2611 Validation", vBody.ToString()));
+            }
+
+            // ── Node 8: Write ──
+            var ingEvt = d.Evts.LastOrDefault(e => e.Tp == "INGEST");
+            if (ingEvt != null)
+                sb.Append(FlowNode("ok", $"\U0001f4be Write to SQLite",
+                    $"<div><strong>{ingEvt.Rn} rows</strong> via <strong>{d.Strategy}</strong> in <strong>{ingEvt.Ms}ms</strong></div>"));
+
+            // ── Node 9: State ──
+            sb.Append(FlowNode("ok", "\U0001f4ca Save State",
+                $"<div>_SYS_SYNC_STATE + _SYS_PIPELINE_LOG ({d.Evts.Count} events)</div>"));
+
+            sb.Append("</div>"); // end flow
+
+            return sb.ToString();
         }
 
         // ════════════════════════════════════════════════════════════
-        // UI HELPERS
+        // SECTION 7: LOG VIEW
         // ════════════════════════════════════════════════════════════
 
-        int Sec(string t, int y)
+        private string BuildLogHtml(Dta d)
         {
-            _contentPanel.Controls.Add(new Label
-            {
-                Text = t,
-                Location = new Point(0, y),
-                Size = new Size(_contentPanel.ClientSize.Width - 20, 22),
-                Font = new Font(SystemFonts.MessageBoxFont.FontFamily, 8.75f, FontStyle.Bold),
-                ForeColor = CTx,
-                Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top
-            });
-            y += 22;
-            _contentPanel.Controls.Add(new Panel
-            {
-                Location = new Point(0, y),
-                Size = new Size(_contentPanel.ClientSize.Width - 20, 1),
-                BackColor = SystemColors.ControlLight,
-                Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top
-            });
-            return y + 5;
-        }
+            if (!string.IsNullOrEmpty(d.Error))
+                return Alert("err", "Error", d.Error);
 
-        int R(string l, string v, Color c, int y)
-        {
-            if (!string.IsNullOrEmpty(l))
-                _contentPanel.Controls.Add(new Label
+            var sb = new StringBuilder();
+            sb.Append($"<h1>\U0001f4ca Sync Report: {Esc(d.EntityKey)}</h1>");
+
+            if (d.Evts.Count == 0)
+            {
+                sb.Append(Alert("info", "No Events", "No pipeline events yet. Run a sync to see the report."));
+                sb.Append(Hint("Events are recorded by PipelineLogger during SyncManager.RunAsync()."));
+                return sb.ToString();
+            }
+
+            // ── Stats ──
+            int ni = V(d.Sum, "INFO"), nw = V(d.Sum, "WARN"), ne = V(d.Sum, "ERROR"), nc = V(d.Sum, "CRITICAL");
+            var end = d.Evts.LastOrDefault(e => e.Tp == "SYNC_END");
+
+            sb.Append("<div class='stats'>");
+            sb.Append(Stat(ni.ToString(), "Info", "green"));
+            sb.Append(Stat(nw.ToString(), "Warn", nw > 0 ? "orange" : ""));
+            sb.Append(Stat(ne.ToString(), "Error", ne > 0 ? "red" : ""));
+            sb.Append(Stat(nc.ToString(), "Critical", nc > 0 ? "red" : ""));
+            sb.Append(Stat(end?.Ms != null ? end.Ms + "ms" : "\u2014", "Duration", ""));
+            sb.Append(Stat(end?.Rn?.ToString() ?? "\u2014", "Rows", "green"));
+            sb.Append("</div>");
+
+            // ── Issues ──
+            var issues = d.Evts.Where(e => e.Sv == "WARN" || e.Sv == "ERROR" || e.Sv == "CRITICAL").ToList();
+            if (issues.Count > 0)
+            {
+                sb.Append($"<h2>\u26a0 Issues ({issues.Count})</h2>");
+                foreach (var e in issues)
                 {
-                    Text = l,
-                    Location = new Point(4, y),
-                    Size = new Size(78, 17),
-                    Font = SystemFonts.MessageBoxFont,
-                    ForeColor = CMu,
-                    TextAlign = ContentAlignment.MiddleLeft
-                });
-            int x = string.IsNullOrEmpty(l) ? 16 : 86;
-            _contentPanel.Controls.Add(new Label
+                    string cls = e.Sv == "WARN" ? "warn" : "err";
+                    var body2 = new StringBuilder();
+                    body2.Append($"<strong>{Esc(e.Tp)}</strong>");
+                    if (!string.IsNullOrEmpty(e.Cl)) body2.Append($" <span class='badge type'>{Esc(e.Cl)}</span>");
+                    body2.Append($"<div class='tl-msg'>{Esc(Tr(e.Mg, 100))}</div>");
+                    if (!string.IsNullOrEmpty(e.Rw))
+                        body2.Append($"<div class='tl-val'>Raw: \"{Esc(Tr(e.Rw, 50))}\"</div>");
+                    if (!string.IsNullOrEmpty(e.Rs))
+                        body2.Append($"<div class='tl-val'>\u2192 \"{Esc(Tr(e.Rs, 50))}\"</div>");
+                    sb.Append(Card(cls, body2.ToString()));
+                }
+            }
+
+            // ── Timeline ──
+            sb.Append("<h2>Event Timeline</h2>");
+            sb.Append("<div class='tl'>");
+            foreach (var e in d.Evts)
             {
-                Text = v ?? "\u2014",
-                Location = new Point(x, y),
-                Size = new Size(_contentPanel.ClientSize.Width - x - 20, 17),
-                Font = SystemFonts.MessageBoxFont,
-                ForeColor = c,
-                TextAlign = ContentAlignment.MiddleLeft,
-                AutoEllipsis = true,
-                Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top
-            });
-            return y + 18;
+                string cls = e.Sv == "ERROR" || e.Sv == "CRITICAL" ? "err"
+                    : e.Sv == "WARN" ? "warn"
+                    : e.Tp.Contains("INGEST") || e.Tp.Contains("PRESET_OK") ? "ok"
+                    : e.Tp.Contains("SKIP") ? "skip" : "";
+
+                string ts = e.Tm.Length > 11 ? e.Tm.Substring(11, Math.Min(8, e.Tm.Length - 11)) : "";
+                string extra = "";
+                if (e.Rn.HasValue) extra += $" ({e.Rn} rows)";
+                if (e.Ms.HasValue) extra += $" [{e.Ms}ms]";
+
+                sb.Append($"<div class='tl-item {cls}'>");
+                sb.Append($"<span class='tl-time'>{ts}</span> ");
+                sb.Append($"<span class='tl-type'>{Ic(e.Tp, e.Sv)} {Esc(e.Tp)}{extra}</span>");
+                if (!string.IsNullOrEmpty(e.Mg))
+                    sb.Append($"<div class='tl-msg'>{Esc(Tr(e.Mg, 90))}</div>");
+                if (!string.IsNullOrEmpty(e.Rw) || !string.IsNullOrEmpty(e.Rs))
+                {
+                    var vl = new StringBuilder();
+                    if (!string.IsNullOrEmpty(e.Cl)) vl.Append($"[{Esc(e.Cl)}] ");
+                    if (!string.IsNullOrEmpty(e.Rw)) vl.Append($"\"{Esc(Tr(e.Rw, 30))}\"");
+                    if (!string.IsNullOrEmpty(e.Rs)) vl.Append($" \u2192 \"{Esc(Tr(e.Rs, 30))}\"");
+                    sb.Append($"<div class='tl-val'>{vl}</div>");
+                }
+                sb.Append("</div>");
+            }
+            sb.Append("</div>");
+
+            return sb.ToString();
         }
 
-        int Hint(string t, int y)
-        {
-            _contentPanel.Controls.Add(new Label
-            {
-                Text = $"\u2139 {t}",
-                Location = new Point(16, y),
-                Size = new Size(_contentPanel.ClientSize.Width - 36, 17),
-                Font = new Font(SystemFonts.MessageBoxFont, FontStyle.Italic),
-                ForeColor = CHint,
-                AutoEllipsis = true,
-                Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top
-            });
-            return y + 18;
-        }
+        // ════════════════════════════════════════════════════════════
+        // SECTION 8: HTML COMPONENTS (reusable)
+        // ════════════════════════════════════════════════════════════
+
+        static string Card(string cls, string body) =>
+            $"<div class='card {cls}'>{body}</div>";
+
+        static string Row(string label, string value, string valCls = "") =>
+            $"<div class='row'><span class='lbl'>{Esc(label)}</span><span class='val {valCls}'>{value}</span></div>";
+
+        static string Badge(string cls, string text) =>
+            $"<span class='badge {cls}'>{Esc(text)}</span>";
+
+        static string Hint(string text) =>
+            $"<div class='hint'>{Esc(text)}</div>";
+
+        static string Alert(string cls, string title, string msg) =>
+            $"<div class='card {cls}'><strong>{Esc(title)}</strong><div>{Esc(msg)}</div></div>";
+
+        static string Stat(string num, string label, string cls) =>
+            $"<div class='stat {cls}'><div class='n'>{Esc(num)}</div><div class='l'>{Esc(label)}</div></div>";
+
+        static string FlowNode(string cls, string title, string body) =>
+            $"<div class='node {cls}'><div class='card {cls}'><strong>{title}</strong><div style='margin-top:4px'>{body}</div></div></div>";
+
+        static string MapRow(string src, string arrow, string tgt, bool ok) =>
+            $"<div class='map-row'><span class='map-src'>{src}</span>" +
+            $"<span class='map-arrow{(ok ? "" : " fail")}'>{arrow}</span>" +
+            $"<span class='map-tgt'>{tgt}</span></div>";
 
         static string Ic(string t, string s)
         {
@@ -825,51 +901,46 @@ namespace mbiXaddin.UI.TaskPane.Views
             if (t == "VALIDATE") return "\u2611"; return "\u2022";
         }
 
+        static string Esc(string s) => System.Net.WebUtility.HtmlEncode(s ?? "\u2014");
         static string Tr(string s, int m) => s == null || s.Length <= m ? s : s.Substring(0, m) + "...";
-        static int Val(Dictionary<string, int> d, string k) => d != null && d.ContainsKey(k) ? d[k] : 0;
+        static int V(Dictionary<string, int> d, string k) => d != null && d.ContainsKey(k) ? d[k] : 0;
 
         // ════════════════════════════════════════════════════════════
-        // DATA MODELS
+        // SECTION 9: DATA MODELS
         // ════════════════════════════════════════════════════════════
 
         sealed class Dta
         {
             public string EntityKey, DisplayName, EntityType, Strategy, LicenseTier;
-            public string Domain, PrimaryKey, ParentKey, Error, ViewMode;
-            public string UxRaw, SysRaw, SourceFilter;
-            public bool IsActive, HasPK; public int ColCount;
-            public Dictionary<string, string> UxProps = new Dictionary<string, string>();
-            public Dictionary<string, string> SysProps = new Dictionary<string, string>();
-            public List<ColInfo> Columns = new List<ColInfo>();
-            public List<SrcInfo> Sources = new List<SrcInfo>();
-            public List<MapInfo> Maps = new List<MapInfo>();
-            public List<EngCol> EngCols = new List<EngCol>();
-            public List<Evt> Events = new List<Evt>();
-            public Dictionary<string, int> Summary = new Dictionary<string, int>();
+            public string Domain, PkInfo, ParentKey, Error, ViewMode, UxRaw, SysRaw;
+            public bool IsActive; public int ColCount;
+            public Dictionary<string, string> Ux = new Dictionary<string, string>();
+            public Dictionary<string, string> Sys = new Dictionary<string, string>();
+            public List<ColI> Cols = new List<ColI>();
+            public List<SrcI> Srcs = new List<SrcI>();
+            public List<MapI> Maps = new List<MapI>();
+            public List<Evt> Evts = new List<Evt>();
+            public Dictionary<string, int> Sum = new Dictionary<string, int>();
         }
-        sealed class ColInfo
+        sealed class ColI
         {
-            public string Key, DataType, DisplayHeader, Tier, Role;
-            public string UxDetail = "", LogicDetail = "", UxRaw, LogicRaw;
-            public int Ordinal; public bool IsPk, IsMandatory, IsVirtual, IsDerived, IsVisible;
+            public string Key, DType, Header, Tier, Role, UxD = "", LgD = "";
+            public int Ord; public bool IsPk, IsReq, IsVirt, IsDeriv, IsVis;
         }
-        sealed class SrcInfo
+        sealed class SrcI
         {
-            public string Key, Profile, Region, Version, License, Label;
-            public string SyncStatus, SyncedAt, Hash, SourceType, SyncFreq;
-            public bool IsActive; public int RowCount;
+            public string Key, Prof, Reg, Ver, Lic, Label, Status, At, Hash, SType, Freq;
+            public bool Active; public int Rows;
         }
-        sealed class MapInfo
+        sealed class MapI
         {
-            public string Profile, Target, SrcType, Match, Expr, Chain, DType, Role;
-            public string NullStrategy, DefaultValue, ErrorStrategy;
+            public string Prof, Tgt, ST, MM, Expr, Chain, DT, Role, Null, Def, Err;
             public bool HasChain, IsPk, IsReq;
         }
-        sealed class EngCol { public string Column, Role, DataType; }
         sealed class Evt
         {
-            public string Type, Sev, Msg, Col, Raw, Res, Time;
-            public int? Rows, Ms;
+            public string Tp, Sv, Mg, Cl, Rw, Rs, Tm;
+            public int? Rn, Ms;
         }
     }
 }

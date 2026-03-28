@@ -446,10 +446,14 @@ namespace mbiXaddin
         private void btnETLinspector_Click(object sender, RibbonControlEventArgs e)
         {
             _taskPaneManager?.Toggle("etl", () =>
-                new EtlInspectorView(
-                    (MetadataRegistry)AddinServices.Get<IMetadataRegistry>(), 
-                    AddinServices.Get<PipelineLogger>(),
-                    AddinServices.Get<LocalDbManager>()));
+            {
+                var registry = (MetadataRegistry)AddinServices.Get<IMetadataRegistry>();
+                PipelineLogger pipeLog = null;
+                LocalDbManager db = null;
+                try { pipeLog = AddinServices.Get<PipelineLogger>(); } catch { }
+                try { db = AddinServices.Get<LocalDbManager>(); } catch { }
+                return new EtlInspectorView(registry, pipeLog, db);
+            });
         }
     }
 }

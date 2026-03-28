@@ -36,23 +36,23 @@
         {
             this.RateX = this.Factory.CreateRibbonTab();
             this.group1 = this.Factory.CreateRibbonGroup();
-            this.group2 = this.Factory.CreateRibbonGroup();
-            this.group3 = this.Factory.CreateRibbonGroup();
             this.btnSubscription = this.Factory.CreateRibbonButton();
             this.splitbtnData = this.Factory.CreateRibbonSplitButton();
-            this.btnUserGuide = this.Factory.CreateRibbonButton();
-            this.btnCheckUpdates = this.Factory.CreateRibbonButton();
-            this.btnSyncIcons = this.Factory.CreateRibbonButton();
-            this.btnControlPanel = this.Factory.CreateRibbonButton();
+            this.btnETLinspector = this.Factory.CreateRibbonButton();
+            this.group3 = this.Factory.CreateRibbonGroup();
             this.button1 = this.Factory.CreateRibbonButton();
             this.button2 = this.Factory.CreateRibbonButton();
-            this.btnETLinspector = this.Factory.CreateRibbonButton();
             this.group4 = this.Factory.CreateRibbonGroup();
+            this.btnUserGuide = this.Factory.CreateRibbonButton();
+            this.btnControlPanel = this.Factory.CreateRibbonButton();
+            this.group2 = this.Factory.CreateRibbonGroup();
+            this.btnCheckUpdates = this.Factory.CreateRibbonButton();
+            this.btnSyncIcons = this.Factory.CreateRibbonButton();
             this.RateX.SuspendLayout();
             this.group1.SuspendLayout();
-            this.group2.SuspendLayout();
             this.group3.SuspendLayout();
             this.group4.SuspendLayout();
+            this.group2.SuspendLayout();
             this.SuspendLayout();
             // 
             // RateX
@@ -72,20 +72,6 @@
             this.group1.Label = "Profile";
             this.group1.Name = "group1";
             // 
-            // group2
-            // 
-            this.group2.Items.Add(this.btnCheckUpdates);
-            this.group2.Items.Add(this.btnSyncIcons);
-            this.group2.Label = "mbiXaddin";
-            this.group2.Name = "group2";
-            // 
-            // group3
-            // 
-            this.group3.Items.Add(this.button1);
-            this.group3.Items.Add(this.button2);
-            this.group3.Label = "group3";
-            this.group3.Name = "group3";
-            // 
             // btnSubscription
             // 
             this.btnSubscription.Label = "Subscription";
@@ -99,11 +85,55 @@
             this.splitbtnData.Name = "splitbtnData";
             this.splitbtnData.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.splitbtnData_Click);
             // 
+            // btnETLinspector
+            // 
+            this.btnETLinspector.Label = "ETL inspector";
+            this.btnETLinspector.Name = "btnETLinspector";
+            this.btnETLinspector.ShowImage = true;
+            this.btnETLinspector.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnETLinspector_Click);
+            // 
+            // group3
+            // 
+            this.group3.Items.Add(this.button1);
+            this.group3.Items.Add(this.button2);
+            this.group3.Label = "group3";
+            this.group3.Name = "group3";
+            // 
+            // button1
+            // 
+            this.button1.Label = "button1";
+            this.button1.Name = "button1";
+            // 
+            // button2
+            // 
+            this.button2.Label = "button2";
+            this.button2.Name = "button2";
+            // 
+            // group4
+            // 
+            this.group4.Items.Add(this.btnUserGuide);
+            this.group4.Items.Add(this.btnControlPanel);
+            this.group4.Label = "group4";
+            this.group4.Name = "group4";
+            // 
             // btnUserGuide
             // 
             this.btnUserGuide.Label = "User Guide";
             this.btnUserGuide.Name = "btnUserGuide";
             this.btnUserGuide.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnUserGuide_Click);
+            // 
+            // btnControlPanel
+            // 
+            this.btnControlPanel.Label = "Control Panel";
+            this.btnControlPanel.Name = "btnControlPanel";
+            this.btnControlPanel.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnControlPanel_Click);
+            // 
+            // group2
+            // 
+            this.group2.Items.Add(this.btnCheckUpdates);
+            this.group2.Items.Add(this.btnSyncIcons);
+            this.group2.Label = "mbiXaddin";
+            this.group2.Name = "group2";
             // 
             // btnCheckUpdates
             // 
@@ -117,36 +147,6 @@
             this.btnSyncIcons.Name = "btnSyncIcons";
             this.btnSyncIcons.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnSyncIcons_Click);
             // 
-            // btnControlPanel
-            // 
-            this.btnControlPanel.Label = "Control Panel";
-            this.btnControlPanel.Name = "btnControlPanel";
-            this.btnControlPanel.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnControlPanel_Click);
-            // 
-            // button1
-            // 
-            this.button1.Label = "button1";
-            this.button1.Name = "button1";
-            // 
-            // button2
-            // 
-            this.button2.Label = "button2";
-            this.button2.Name = "button2";
-            // 
-            // btnETLinspector
-            // 
-            this.btnETLinspector.Label = "ETL inspector";
-            this.btnETLinspector.Name = "btnETLinspector";
-            this.btnETLinspector.ShowImage = true;
-            this.btnETLinspector.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnETLinspector_Click);
-            // 
-            // group4
-            // 
-            this.group4.Items.Add(this.btnUserGuide);
-            this.group4.Items.Add(this.btnControlPanel);
-            this.group4.Label = "group4";
-            this.group4.Name = "group4";
-            // 
             // mbiXRibbon
             // 
             this.Name = "mbiXRibbon";
@@ -157,12 +157,12 @@
             this.RateX.PerformLayout();
             this.group1.ResumeLayout(false);
             this.group1.PerformLayout();
-            this.group2.ResumeLayout(false);
-            this.group2.PerformLayout();
             this.group3.ResumeLayout(false);
             this.group3.PerformLayout();
             this.group4.ResumeLayout(false);
             this.group4.PerformLayout();
+            this.group2.ResumeLayout(false);
+            this.group2.PerformLayout();
             this.ResumeLayout(false);
 
         }
