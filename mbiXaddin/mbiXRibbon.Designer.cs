@@ -48,10 +48,10 @@
             this.group2 = this.Factory.CreateRibbonGroup();
             this.btnCheckUpdates = this.Factory.CreateRibbonButton();
             this.btnSyncIcons = this.Factory.CreateRibbonButton();
+            this.splitButton1 = this.Factory.CreateRibbonSplitButton();
             this.RateX.SuspendLayout();
             this.group1.SuspendLayout();
             this.group3.SuspendLayout();
-            this.group4.SuspendLayout();
             this.group2.SuspendLayout();
             this.SuspendLayout();
             // 
@@ -94,25 +94,24 @@
             // 
             // group3
             // 
-            this.group3.Items.Add(this.button1);
-            this.group3.Items.Add(this.button2);
-            this.group3.Label = "group3";
+            this.group3.Items.Add(this.splitButton1);
+            this.group3.Label = "Coming soon";
             this.group3.Name = "group3";
             // 
             // button1
             // 
             this.button1.Label = "button1";
             this.button1.Name = "button1";
+            this.button1.ShowImage = true;
             // 
             // button2
             // 
             this.button2.Label = "button2";
             this.button2.Name = "button2";
+            this.button2.ShowImage = true;
             // 
             // group4
             // 
-            this.group4.Items.Add(this.btnUserGuide);
-            this.group4.Items.Add(this.btnControlPanel);
             this.group4.Label = "group4";
             this.group4.Name = "group4";
             // 
@@ -120,12 +119,14 @@
             // 
             this.btnUserGuide.Label = "User Guide";
             this.btnUserGuide.Name = "btnUserGuide";
+            this.btnUserGuide.ShowImage = true;
             this.btnUserGuide.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnUserGuide_Click);
             // 
             // btnControlPanel
             // 
             this.btnControlPanel.Label = "Control Panel";
             this.btnControlPanel.Name = "btnControlPanel";
+            this.btnControlPanel.ShowImage = true;
             this.btnControlPanel.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnControlPanel_Click);
             // 
             // group2
@@ -147,6 +148,15 @@
             this.btnSyncIcons.Name = "btnSyncIcons";
             this.btnSyncIcons.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnSyncIcons_Click);
             // 
+            // splitButton1
+            // 
+            this.splitButton1.Items.Add(this.btnUserGuide);
+            this.splitButton1.Items.Add(this.btnControlPanel);
+            this.splitButton1.Items.Add(this.button2);
+            this.splitButton1.Items.Add(this.button1);
+            this.splitButton1.Label = "splitButton1";
+            this.splitButton1.Name = "splitButton1";
+            // 
             // mbiXRibbon
             // 
             this.Name = "mbiXRibbon";
@@ -159,8 +169,6 @@
             this.group1.PerformLayout();
             this.group3.ResumeLayout(false);
             this.group3.PerformLayout();
-            this.group4.ResumeLayout(false);
-            this.group4.PerformLayout();
             this.group2.ResumeLayout(false);
             this.group2.PerformLayout();
             this.ResumeLayout(false);
@@ -183,6 +191,7 @@
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnUserGuide;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnETLinspector;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group4;
+        internal Microsoft.Office.Tools.Ribbon.RibbonSplitButton splitButton1;
     }
 
     partial class ThisRibbonCollection
