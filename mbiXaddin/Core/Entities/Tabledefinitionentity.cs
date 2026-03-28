@@ -54,7 +54,10 @@ namespace mbiXaddin.Core.Entities
         /// <summary>Audit table — tracks operations and changes.</summary>
         AUDIT,
         /// <summary>Assembly table — execution methods for compound items.</summary>
-        ASSEMBLY
+        ASSEMBLY,
+        
+
+        SYSTEM
     }
 
     /// <summary>

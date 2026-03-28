@@ -366,6 +366,21 @@ namespace mbiXaddin.Core.Entities
         /// </summary>
         public bool AutoTrim { get; set; } = true;
 
+        /// <summary>
+        /// Row-level filter. If set, the row is DROPPED when the mapped value
+        /// does not match the condition. Format: "OPERATOR:value"
+        /// Supported: EQ, NEQ, GT, LT, CONTAINS, NOT_EMPTY
+        /// Examples:
+        ///   "EQ:true"         → keep only rows where this column = true
+        ///   "NEQ:DELETED"     → drop rows where this column = "DELETED"
+        ///   "GT:0"            → keep only rows where value > 0
+        ///   "NOT_EMPTY"       → drop rows where this column is empty
+        ///   "CONTAINS:active" → keep rows containing "active"
+        /// </summary>
+        [JsonProperty("RowFilter")]
+        public string RowFilter { get; set; }
+
+
         /// <summary>Fills null/default values from parent/preset config.</summary>
         public void Merge(MapProcessConfig parent)
         {

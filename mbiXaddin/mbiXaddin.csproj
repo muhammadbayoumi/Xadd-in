@@ -33,10 +33,10 @@
     <NuGetPackageImportStamp>
     </NuGetPackageImportStamp>
     <BootstrapperEnabled>true</BootstrapperEnabled>
-    <PublishUrl>publish\1.0.0.21\</PublishUrl>
+    <PublishUrl>publish\1.0.0.22\</PublishUrl>
     <InstallUrl />
     <TargetCulture>en</TargetCulture>
-    <ApplicationVersion>1.0.0.21</ApplicationVersion>
+    <ApplicationVersion>1.0.0.22</ApplicationVersion>
     <AutoIncrementApplicationRevision>false</AutoIncrementApplicationRevision>
     <UpdateEnabled>true</UpdateEnabled>
     <UpdateInterval>7</UpdateInterval>
@@ -318,14 +318,9 @@
     <Compile Include="UI\TaskPane\Views\UserGuideView.cs">
       <SubType>UserControl</SubType>
     </Compile>
-    <Content Include="Apps Script\Claude E-mail\claude.txt" />
     <Compile Include="Infrastructure\ComCleanupService.cs" />
     <Compile Include="Core\Bootstrap\AddinServices.cs" />
     <Compile Include="Core\AddinState.cs" />
-    <Content Include="Apps Script\Draft\IdentityIntelligence.txt" />
-    <Content Include="Apps Script\Claude E-mail\GhostEngine.txt" />
-    <Content Include="Apps Script\Draft\IdentityIntelligence.Titan.txt" />
-    <Content Include="Apps Script\Draft\IdentityIntelligence.Ultimate.txt" />
     <Compile Include="IdentityIntelligence.Core.cs" />
     <Compile Include="IdentityIntelligence.Engines.cs" />
     <Compile Include="Infrastructure\CacheService.cs" />
@@ -386,11 +381,6 @@
       <DependentUpon>ThisAddIn.Designer.xml</DependentUpon>
     </Compile>
     <AppDesigner Include="Properties\" />
-  </ItemGroup>
-  <ItemGroup>
-    <Content Include="Apps Script\Code.txt" />
-    <Content Include="Apps Script\Telemetry.txt" />
-    <Content Include="Apps Script\EmailsExport.txt" />
   </ItemGroup>
   <PropertyGroup>
     <VisualStudioVersion Condition="'$(VisualStudioVersion)' == ''">10.0</VisualStudioVersion>

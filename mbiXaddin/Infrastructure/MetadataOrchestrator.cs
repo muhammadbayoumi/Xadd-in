@@ -421,7 +421,10 @@ namespace mbiXaddin.Infrastructure.Services
 
                 foreach (var src in mySources)
                 {
-                    string profile = src.PROFILE_KEY ?? "DEFAULT";
+                    string profile = src.PROFILE_KEY;
+                    if (string.IsNullOrWhiteSpace(profile) ||
+                        string.Equals(profile, "DEFAULT", StringComparison.OrdinalIgnoreCase))
+                        profile = def.ENTITY_KEY;
                     foreach (var map in mapsByProfile[profile])
                     {
                         string sig = $"{profile}|{map.TARGET_ATTRIBUTE_KEY}|{map.SOURCE_EXPRESSION}";

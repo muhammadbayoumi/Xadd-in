@@ -622,6 +622,17 @@ namespace mbiXaddin.Infrastructure.Services
                     value = SmartConverter.ParseToDbValue(value.ToString(), action.DataTypeName);
                 }
 
+                // ── ROW FILTER (config-driven row exclusion) ──
+                if (!string.IsNullOrEmpty(cfg.RowFilter))
+                {
+                    if (!EvaluateRowFilter(value, cfg.RowFilter))
+                    {
+                        LogError(errBuf, colKey, "FILTERED", entityKey, ref errCount, lineNum);
+                        return null;  // ← entire row dropped
+                    }
+                }
+
+
                 // ── Critical null check ──
                 if (value == null && action.IsCritical)
                 {
@@ -1005,6 +1016,89 @@ namespace mbiXaddin.Infrastructure.Services
             public bool IsMasked;
             public bool IsCritical;
             public string DataTypeName = string.Empty;
+        }
+
+        // ============================================================
+        // ROW FILTER (config-driven row exclusion)
+        // ============================================================
+
+        /// <summary>
+        /// Evaluates a row filter expression against a mapped value.
+        /// Returns true = keep row, false = drop row.
+        /// Format: "OPERATOR:value" or "OPERATOR" (for NOT_EMPTY/EMPTY)
+        /// Supported: EQ, NEQ, GT, LT, GTE, LTE, CONTAINS, NOT_CONTAINS,
+        ///            NOT_EMPTY, EMPTY, IN, NOT_IN
+        /// </summary>
+        private static bool EvaluateRowFilter(object value, string filter)
+        {
+            if (string.IsNullOrWhiteSpace(filter)) return true;
+
+            string op, expected;
+            int colonIdx = filter.IndexOf(':');
+            if (colonIdx > 0)
+            {
+                op = filter.Substring(0, colonIdx).Trim().ToUpperInvariant();
+                expected = filter.Substring(colonIdx + 1).Trim();
+            }
+            else
+            {
+                op = filter.Trim().ToUpperInvariant();
+                expected = "";
+            }
+
+            string actual = value?.ToString()?.Trim() ?? "";
+
+            switch (op)
+            {
+                case "EQ":
+                    return string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase);
+
+                case "NEQ":
+                    return !string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase);
+
+                case "GT":
+                    return decimal.TryParse(actual, NumberStyles.Any, CultureInfo.InvariantCulture, out decimal gv)
+                        && decimal.TryParse(expected, NumberStyles.Any, CultureInfo.InvariantCulture, out decimal ge)
+                        && gv > ge;
+
+                case "LT":
+                    return decimal.TryParse(actual, NumberStyles.Any, CultureInfo.InvariantCulture, out decimal lv)
+                        && decimal.TryParse(expected, NumberStyles.Any, CultureInfo.InvariantCulture, out decimal le)
+                        && lv < le;
+
+                case "GTE":
+                    return decimal.TryParse(actual, NumberStyles.Any, CultureInfo.InvariantCulture, out decimal gtev)
+                        && decimal.TryParse(expected, NumberStyles.Any, CultureInfo.InvariantCulture, out decimal gtee)
+                        && gtev >= gtee;
+
+                case "LTE":
+                    return decimal.TryParse(actual, NumberStyles.Any, CultureInfo.InvariantCulture, out decimal ltev)
+                        && decimal.TryParse(expected, NumberStyles.Any, CultureInfo.InvariantCulture, out decimal ltee)
+                        && ltev <= ltee;
+
+                case "CONTAINS":
+                    return actual.IndexOf(expected, StringComparison.OrdinalIgnoreCase) >= 0;
+
+                case "NOT_CONTAINS":
+                    return actual.IndexOf(expected, StringComparison.OrdinalIgnoreCase) < 0;
+
+                case "NOT_EMPTY":
+                    return !string.IsNullOrWhiteSpace(actual);
+
+                case "EMPTY":
+                    return string.IsNullOrWhiteSpace(actual);
+
+                case "IN":
+                    var allowed = expected.Split(',');
+                    return allowed.Any(a => string.Equals(a.Trim(), actual, StringComparison.OrdinalIgnoreCase));
+
+                case "NOT_IN":
+                    var blocked = expected.Split(',');
+                    return !blocked.Any(a => string.Equals(a.Trim(), actual, StringComparison.OrdinalIgnoreCase));
+
+                default:
+                    return true;
+            }
         }
     }
 }
