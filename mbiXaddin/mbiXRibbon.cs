@@ -463,8 +463,123 @@ namespace mbiXaddin
                 return new EtlInspectorView(registry, pipeLog, db);
             });
         }
+
+        // ═══════════════════════════════════════════════════════════
+        // Export (EntityMenuBuilder)
+        // ═══════════════════════════════════════════════════════════
+
+        private void mnuExport_ItemsLoading(object sender, RibbonControlEventArgs e)
+        {
+            var menu = sender as RibbonMenu;
+            if (menu == null) return;
+
+            menu.Items.Clear();
+
+            try
+            {
+                var registry = (MetadataRegistry)AddinServices.Get<IMetadataRegistry>();
+                LocalDbManager db = null;
+                try { db = AddinServices.Get<LocalDbManager>(); } catch { }
+
+                var entities = registry.GetAll()
+                    .Where(c => c.IsActive)
+                    .OrderBy(c => c.DisplayName ?? c.EntityKey)
+                    .ToList();
+
+                if (entities.Count == 0)
+                {
+                    var empty = Factory.CreateRibbonButton();
+                    empty.Label = "No tables available. Sync first.";
+                    empty.Enabled = false;
+                    menu.Items.Add(empty);
+                    return;
+                }
+
+                foreach (var ctx in entities)
+                {
+                    var btn = Factory.CreateRibbonButton();
+                    btn.Label = ctx.DisplayName ?? ctx.EntityKey;
+                    btn.Tag = ctx.EntityKey;
+
+                    // ── Rich ScreenTip ──
+                    btn.ScreenTip = ctx.EntityKey;
+
+                    int cols = ctx.HasColumns ? ctx.Columns.Count : 0;
+                    int srcs = ctx.Sources?.Count ?? 0;
+                    string strategy = ctx.Definition?.STORAGE_STRATEGY.ToString() ?? "?";
+                    string tier = ctx.Definition?.LICENSE_TIER.ToString() ?? "?";
+                    string pk = ctx.PrimaryKeyColumn != null
+                        ? $"{ctx.PrimaryKeyColumn.ATTRIBUTE_KEY} ({ctx.PrimaryKeyColumn.DATA_TYPE})"
+                        : "NONE";
+
+                    // Sync state
+                    string status = "Never synced";
+                    int rows = 0;
+                    string lastSync = "";
+                    if (db != null)
+                    {
+                        try
+                        {
+                            var states = db.GetEntitySyncStates(ctx.EntityKey);
+                            var synced = states?.Where(s => s.SourceKey != "*").ToList();
+                            if (synced != null && synced.Count > 0)
+                            {
+                                rows = synced.Sum(s => s.RowCount);
+                                status = synced.All(s => s.SyncStatus == "SYNCED") ? "SYNCED" : "PARTIAL";
+                                var last = synced.Max(s => s.SyncedAt);
+                                if (last.HasValue) lastSync = last.Value.ToString("yyyy-MM-dd HH:mm");
+                            }
+                        }
+                        catch { }
+                    }
+
+                    btn.SuperTip =
+                        $"Strategy: {strategy}\n" +
+                        $"License: {tier}\n" +
+                        $"Columns: {cols}\n" +
+                        $"Sources: {srcs}\n" +
+                        $"PK: {pk}\n" +
+                        $"──────────────\n" +
+                        $"Status: {status}\n" +
+                        $"Rows: {rows}\n" +
+                        (string.IsNullOrEmpty(lastSync) ? "" : $"Last Sync: {lastSync}\n");
+
+                    btn.Click += (s, ev) =>
+                    {
+                        string key = ((RibbonButton)s).Tag?.ToString();
+                        if (!string.IsNullOrEmpty(key)) ExportEntity(key);
+                    };
+
+                    menu.Items.Add(btn);
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning($"Export menu failed: {ex.Message}", SourceName);
+                var errBtn = Factory.CreateRibbonButton();
+                errBtn.Label = "Error loading tables";
+                errBtn.Enabled = false;
+                menu.Items.Add(errBtn);
+            }
+        }
+
+        private void ExportEntity(string entityKey)
+        {
+            try
+            {
+                var export = AddinServices.Get<ExportService>();
+                export.RenderToSheet(entityKey);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Export failed for '{entityKey}':\n{ex.Message}",
+                    "Export Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
     }
-}
+
+    }
 
 // ==============================================================================
 // 👤 خيارات تسمية الجروب (Group Label) بناءً على بيئة المستخدم والجهاز

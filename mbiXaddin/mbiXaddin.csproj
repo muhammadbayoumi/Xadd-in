@@ -267,6 +267,7 @@
     <Compile Include="Core\Utils\SmartConverter.cs" />
     <Compile Include="Core\Validation\Validation.cs" />
     <Compile Include="Core\Validation\ValidationOrchestrator.cs" />
+    <Compile Include="EntityMenuBuilder.cs" />
     <Compile Include="Infrastructure\Database\PipelineLogger.cs" />
     <Compile Include="Infrastructure\Exportservice.cs" />
     <Compile Include="UI\TaskPane\HostControl.cs">
