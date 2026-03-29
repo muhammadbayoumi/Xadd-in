@@ -19,6 +19,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Image = System.Drawing.Image;
+using Svg;
 
 namespace mbiXaddin.Features.Icons
 {
@@ -333,7 +334,9 @@ namespace mbiXaddin.Features.Icons
             const string context = "IconEngine";
             if (string.IsNullOrEmpty(fileName)) return null;
 
-            int targetSize = isLarge ? 32 : 16;
+            // SVG needs minimum 32px — outline icons are unreadable at 16px
+            string ext = Path.GetExtension(fileName).ToLowerInvariant();
+            int targetSize = (isLarge || ext == ".svg") ? 32 : 16;
             string cacheKey = GetCacheKey(fileName, targetSize);
 
             try
@@ -354,26 +357,37 @@ namespace mbiXaddin.Features.Icons
                 Image processedImage;
                 string extension = Path.GetExtension(fileName).ToLowerInvariant();
 
-                if (extension == ".ico")
+                switch (extension)
                 {
-                    using (var tempIcon = new Icon(path, new Size(targetSize, targetSize)))
-                    {
-                        processedImage = tempIcon.ToBitmap();
-                        _logger.LogDebug($"ICO Extraction: Extracted {targetSize}px layer from {fileName}", context);
-                    }
-                }
-                else
-                {
-                    byte[] fileBytes = _storage.ReadBytes(path);
-                    if (fileBytes == null || fileBytes.Length == 0) return null;
+                    case ".ico":
+                        using (var tempIcon = new Icon(path, new Size(targetSize, targetSize)))
+                        {
+                            processedImage = tempIcon.ToBitmap();
+                            _logger.LogDebug($"ICO Extraction: Extracted {targetSize}px layer from {fileName}", context);
+                        }
+                        break;
 
-                    using (var ms = new MemoryStream(fileBytes))
-                    using (var rawImg = Image.FromStream(ms))
-                    {
-                        processedImage = ResizeImage(rawImg, targetSize, targetSize);
-                        _logger.LogDebug($"Image Scaling: Resized {fileName} to {targetSize}px with HighBicubic mode.", context);
+                    case ".svg":
+                        processedImage = RenderSvg(path, targetSize);
+                        if (processedImage == null)
+                        {
+                            _logger.LogWarning($"SVG render failed: {fileName}", context);
+                            return null;
+                        }
+                        _logger.LogDebug($"SVG Render: Rendered {fileName} to {targetSize}px.", context);
+                        break;
 
-                    }
+                    default: // .png, .jpg, .bmp, .gif
+                        byte[] fileBytes = _storage.ReadBytes(path);
+                        if (fileBytes == null || fileBytes.Length == 0) return null;
+
+                        using (var ms = new MemoryStream(fileBytes))
+                        using (var rawImg = Image.FromStream(ms))
+                        {
+                            processedImage = ResizeImage(rawImg, targetSize, targetSize);
+                            _logger.LogDebug($"Image Scaling: Resized {fileName} to {targetSize}px with HighBicubic mode.", context);
+                        }
+                        break;
                 }
 
                 if (processedImage != null)
@@ -387,7 +401,6 @@ namespace mbiXaddin.Features.Icons
                 return null;
             }
         }
-
         public async Task<List<IconMapItem>> GetCurrentMapAsync()
         {
             if (_localConfig == null)
@@ -650,6 +663,88 @@ namespace mbiXaddin.Features.Icons
 
             _logger.LogDebug($"Resize Complete: Targeted {width}x{height}", "ImageEngine");
             return destImage;
+        }
+
+        /// <summary>
+        /// Renders an SVG file to a Bitmap using Supersampling for highest quality at small sizes.
+        /// Handles: currentColor replacement, stroke thickening, viewBox normalization.
+        /// </summary>
+        private Image RenderSvg(string path, int targetSize)
+        {
+            try
+            {
+                string svgText = File.ReadAllText(path);
+
+                // Fix currentColor (CSS value unsupported by Svg.NET)
+                svgText = svgText.Replace("currentColor", "#000000");
+
+                // Thicken strokes for small sizes — thin lines vanish at 16-32px
+                if (targetSize <= 32)
+                {
+                    svgText = System.Text.RegularExpressions.Regex.Replace(
+                        svgText,
+                        @"stroke-width=""([0-9.]+)""",
+                        m =>
+                        {
+                            if (!double.TryParse(m.Groups[1].Value,
+                                System.Globalization.NumberStyles.Any,
+                                System.Globalization.CultureInfo.InvariantCulture, out double w))
+                                return m.Value;
+
+                            double newW = targetSize <= 16 ? Math.Max(w, 2.5) : Math.Max(w, 1.8);
+                            return $"stroke-width=\"{newW.ToString(System.Globalization.CultureInfo.InvariantCulture)}\"";
+                        });
+                }
+
+                SvgDocument svgDoc;
+                using (var ms = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(svgText)))
+                {
+                    svgDoc = SvgDocument.Open<SvgDocument>(ms);
+                }
+
+                if (svgDoc == null) return null;
+
+                // Ensure viewBox for proper scaling
+                if (svgDoc.ViewBox.Equals(SvgViewBox.Empty))
+                {
+                    if (svgDoc.Width.Value > 0 && svgDoc.Height.Value > 0)
+                        svgDoc.ViewBox = new SvgViewBox(0, 0, svgDoc.Width.Value, svgDoc.Height.Value);
+                    else
+                        svgDoc.ViewBox = new SvgViewBox(0, 0, 24, 24);
+                }
+
+                // Render at 4x then downscale (Supersampling anti-aliasing)
+                int renderSize = targetSize * 4;
+                svgDoc.Width = new SvgUnit(SvgUnitType.Pixel, renderSize);
+                svgDoc.Height = new SvgUnit(SvgUnitType.Pixel, renderSize);
+
+                using (var largeBitmap = svgDoc.Draw(renderSize, renderSize))
+                {
+                    if (largeBitmap == null) return null;
+
+                    var final = new Bitmap(targetSize, targetSize, PixelFormat.Format32bppPArgb);
+                    final.SetResolution(96, 96);
+
+                    using (var g = Graphics.FromImage(final))
+                    {
+                        g.CompositingMode = CompositingMode.SourceOver;
+                        g.CompositingQuality = CompositingQuality.HighQuality;
+                        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                        g.SmoothingMode = SmoothingMode.HighQuality;
+                        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                        g.Clear(Color.Transparent);
+                        g.DrawImage(largeBitmap, 0, 0, targetSize, targetSize);
+                    }
+
+                    _logger?.LogDebug($"SVG Render: {Path.GetFileName(path)} → {renderSize}px → {targetSize}px (4x supersample)", "IconEngine");
+                    return final;
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning($"SVG render error for {Path.GetFileName(path)}: {ex.Message}", "IconEngine");
+                return null;
+            }
         }
 
         /// <summary>
