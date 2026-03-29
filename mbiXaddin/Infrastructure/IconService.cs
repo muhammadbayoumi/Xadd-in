@@ -733,12 +733,19 @@ namespace mbiXaddin.Features.Icons
                         g.SmoothingMode = SmoothingMode.HighQuality;
                         g.PixelOffsetMode = PixelOffsetMode.HighQuality;
                         g.Clear(Color.Transparent);
-                        g.DrawImage(largeBitmap, 0, 0, targetSize, targetSize);
-                    }
 
+                        // إضافة هذا الجزء لمنع نزيف حواف الصورة (Edge Bleeding)
+                        using (var wrapMode = new System.Drawing.Imaging.ImageAttributes())
+                        {
+                            wrapMode.SetWrapMode(System.Drawing.Drawing2D.WrapMode.TileFlipXY);
+
+                            var destRect = new Rectangle(0, 0, targetSize, targetSize);
+                            g.DrawImage(largeBitmap, destRect, 0, 0, largeBitmap.Width, largeBitmap.Height, GraphicsUnit.Pixel, wrapMode);
+                        }
+                    }
                     _logger?.LogDebug($"SVG Render: {Path.GetFileName(path)} → {renderSize}px → {targetSize}px (4x supersample)", "IconEngine");
                     return final;
-                }
+                 }
             }
             catch (Exception ex)
             {
