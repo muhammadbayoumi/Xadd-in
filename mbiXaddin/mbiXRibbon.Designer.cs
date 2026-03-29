@@ -36,21 +36,21 @@
         {
             this.RateX = this.Factory.CreateRibbonTab();
             this.group1 = this.Factory.CreateRibbonGroup();
+            this.group2 = this.Factory.CreateRibbonGroup();
+            this.group3 = this.Factory.CreateRibbonGroup();
+            this.group4 = this.Factory.CreateRibbonGroup();
             this.btnSubscription = this.Factory.CreateRibbonButton();
             this.splitbtnData = this.Factory.CreateRibbonSplitButton();
             this.btnETLinspector = this.Factory.CreateRibbonButton();
-            this.group2 = this.Factory.CreateRibbonGroup();
             this.btnCheckUpdates = this.Factory.CreateRibbonButton();
             this.btnSyncIcons = this.Factory.CreateRibbonButton();
             this.mnuExport = this.Factory.CreateRibbonMenu();
-            this.group3 = this.Factory.CreateRibbonGroup();
             this.splitButton1 = this.Factory.CreateRibbonSplitButton();
             this.btnUserGuide = this.Factory.CreateRibbonButton();
             this.btnControlPanel = this.Factory.CreateRibbonButton();
             this.button2 = this.Factory.CreateRibbonButton();
             this.button1 = this.Factory.CreateRibbonButton();
             this.menu1 = this.Factory.CreateRibbonMenu();
-            this.group4 = this.Factory.CreateRibbonGroup();
             this.RateX.SuspendLayout();
             this.group1.SuspendLayout();
             this.group2.SuspendLayout();
@@ -75,6 +75,26 @@
             this.group1.Label = "Profile";
             this.group1.Name = "group1";
             // 
+            // group2
+            // 
+            this.group2.Items.Add(this.btnCheckUpdates);
+            this.group2.Items.Add(this.btnSyncIcons);
+            this.group2.Items.Add(this.mnuExport);
+            this.group2.Label = "mbiXaddin";
+            this.group2.Name = "group2";
+            // 
+            // group3
+            // 
+            this.group3.Items.Add(this.splitButton1);
+            this.group3.Label = "Coming soon";
+            this.group3.Name = "group3";
+            // 
+            // group4
+            // 
+            this.group4.Items.Add(this.menu1);
+            this.group4.Label = "Repository";
+            this.group4.Name = "group4";
+            // 
             // btnSubscription
             // 
             this.btnSubscription.Label = "Subscription";
@@ -95,14 +115,6 @@
             this.btnETLinspector.ShowImage = true;
             this.btnETLinspector.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnETLinspector_Click);
             // 
-            // group2
-            // 
-            this.group2.Items.Add(this.btnCheckUpdates);
-            this.group2.Items.Add(this.btnSyncIcons);
-            this.group2.Items.Add(this.mnuExport);
-            this.group2.Label = "mbiXaddin";
-            this.group2.Name = "group2";
-            // 
             // btnCheckUpdates
             // 
             this.btnCheckUpdates.Label = "Update";
@@ -118,15 +130,9 @@
             // mnuExport
             // 
             this.mnuExport.Dynamic = true;
-            this.mnuExport.Label = "menu1";
+            this.mnuExport.Label = "Tables";
             this.mnuExport.Name = "mnuExport";
             this.mnuExport.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuExport_ItemsLoading);
-            // 
-            // group3
-            // 
-            this.group3.Items.Add(this.splitButton1);
-            this.group3.Label = "Coming soon";
-            this.group3.Name = "group3";
             // 
             // splitButton1
             // 
@@ -171,12 +177,6 @@
             this.menu1.Name = "menu1";
             this.menu1.ShowImage = true;
             this.menu1.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.MyDynamicMenu_ItemsLoading);
-            // 
-            // group4
-            // 
-            this.group4.Items.Add(this.menu1);
-            this.group4.Label = "group4";
-            this.group4.Name = "group4";
             // 
             // mbiXRibbon
             // 

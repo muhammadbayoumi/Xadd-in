@@ -63,10 +63,10 @@ namespace mbiXaddin
             {
                 _uiContext = SynchronizationContext.Current;
                 this.group1.Label = $"{Environment.UserName} ({Environment.MachineName})";
-                this.group3.Visible = true;
+                this.group3.Visible = false;
                 foreach (var item in this.group3.Items)
                 {
-                    item.Enabled = true;
+                    item.Enabled = false;
                 }                //this.group1.Label = $"Welcome, {Environment.UserName}";
 
                 // ── التحقق من جاهزية النظام ──
