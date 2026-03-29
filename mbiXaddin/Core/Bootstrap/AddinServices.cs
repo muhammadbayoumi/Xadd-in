@@ -93,6 +93,7 @@ namespace mbiXaddin.Core.Bootstrap
 
                 services.AddSingleton<ITaskPaneManager, TaskPaneManager>();
                 services.AddSingleton<ExportService>();
+                services.AddSingleton<DownloadEngine>();
 
 
                 // إضافة خدمة تنظيف كائنات COM المسؤولة عن تحرير موارد إكسل

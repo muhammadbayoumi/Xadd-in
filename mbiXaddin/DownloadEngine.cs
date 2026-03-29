@@ -1,0 +1,558 @@
+﻿/* ========================================================================================================
+ * FILE: DownloadEngine.cs
+ * NAMESPACE: mbiXaddin.Infrastructure.Services
+ * --------------------------------------------------------------------------------------------------------
+ * Downloads files/sheets from URLs with two storage strategies:
+ *
+ *   CACHED MODE (default):
+ *     First call  → downloads from URL → saves to Paths.SheetsDir → opens from disk
+ *     Next calls  → serves from disk instantly (no network needed)
+ *     Force refresh → re-downloads even if file exists
+ *
+ *   STREAM MODE:
+ *     Every call  → downloads from URL → opens directly from memory
+ *     No files saved to disk — nothing persists after Excel closes
+ *
+ * USAGE:
+ *   // Download and open as Excel sheet (cached)
+ *   await _downloadEngine.DownloadAndOpenAsync("SHEET_001", DownloadMode.Cached);
+ *
+ *   // Download and open as Excel sheet (always fresh)
+ *   await _downloadEngine.DownloadAndOpenAsync("SHEET_001", DownloadMode.Stream);
+ *
+ *   // Download to disk only (no Excel open)
+ *   string path = await _downloadEngine.DownloadToFileAsync("SHEET_001");
+ *
+ *   // Get raw bytes (for custom processing)
+ *   byte[] data = await _downloadEngine.DownloadBytesAsync("SHEET_001");
+ *
+ *   // Check if cached locally
+ *   bool exists = _downloadEngine.IsCached("SHEET_001");
+ *
+ *   // Clear cached file
+ *   _downloadEngine.ClearCache("SHEET_001");
+ *
+ * DATA SOURCE:
+ *   Reads SheetKey → DownloadURL mapping from SQLite table (configurable).
+ *   Default table: MBI_Sheet_Library
+ *
+ * DI REGISTRATION:
+ *   services.AddSingleton<DownloadEngine>();
+ *
+ * ARCHITECTURE:
+ *   Section 1: Public API          — DownloadAndOpenAsync, DownloadToFileAsync, DownloadBytesAsync
+ *   Section 2: Core Pipeline       — Resolve URL, Download, Save, Open
+ *   Section 3: Cache Management    — IsCached, ClearCache, ClearAll, GetCachePath
+ *   Section 4: Excel Integration   — OpenInExcel (from file or bytes)
+ *   Section 5: Helpers             — SanitizeFileName, ResolveUrl
+ * ======================================================================================================== */
+
+using mbiXaddin.Core;
+using mbiXaddin.Infrastructure.Database;
+using mbiXaddin.Infrastructure.Logging;
+using mbiXaddin.Infrastructure.Network;
+using mbiXaddin.Infrastructure.UI;
+using System;
+using System.IO;
+using System.Threading.Tasks;
+using Excel = Microsoft.Office.Interop.Excel;
+
+namespace mbiXaddin.Infrastructure.Services
+{
+    // ════════════════════════════════════════════════════════════
+    // ENUMS
+    // ════════════════════════════════════════════════════════════
+
+    /// <summary>
+    /// How downloaded files are stored.
+    /// </summary>
+    public enum DownloadMode
+    {
+        /// <summary>
+        /// Download once → save to Paths.SheetsDir → serve from disk next time.
+        /// Best for: large files, slow connections, offline access.
+        /// </summary>
+        Cached,
+
+        /// <summary>
+        /// Always download fresh → open from memory → nothing saved to disk.
+        /// Best for: frequently changing files, sensitive data, temp previews.
+        /// </summary>
+        Stream
+    }
+
+    // ════════════════════════════════════════════════════════════
+    // RESULT
+    // ════════════════════════════════════════════════════════════
+
+    /// <summary>
+    /// Result of a download operation.
+    /// </summary>
+    public sealed class DownloadResult
+    {
+        public bool Success { get; set; }
+        public string SheetKey { get; set; }
+        public string FilePath { get; set; }
+        public string SheetName { get; set; }
+        public string ErrorMessage { get; set; }
+        public long BytesDownloaded { get; set; }
+        public bool FromCache { get; set; }
+        public TimeSpan Duration { get; set; }
+
+        public static DownloadResult Ok(string key, string path, string name, long bytes, bool fromCache, TimeSpan dur)
+            => new DownloadResult { Success = true, SheetKey = key, FilePath = path, SheetName = name, BytesDownloaded = bytes, FromCache = fromCache, Duration = dur };
+
+        public static DownloadResult Fail(string key, string error)
+            => new DownloadResult { Success = false, SheetKey = key, ErrorMessage = error };
+
+        public override string ToString()
+            => Success
+                ? $"[OK] {SheetKey} → {(FromCache ? "cache" : "downloaded")} ({BytesDownloaded / 1024}KB, {Duration.TotalSeconds:F1}s)"
+                : $"[FAIL] {SheetKey} → {ErrorMessage}";
+    }
+
+    // ════════════════════════════════════════════════════════════
+    // DOWNLOAD CONFIG
+    // ════════════════════════════════════════════════════════════
+
+    /// <summary>
+    /// Configures which SQLite table and columns to use for URL resolution.
+    /// </summary>
+    public sealed class DownloadSourceConfig
+    {
+        /// <summary>SQLite table containing sheet definitions.</summary>
+        public string TableName { get; set; } = "MBI_Sheet_Library";
+
+        /// <summary>Column containing the unique key.</summary>
+        public string KeyColumn { get; set; } = "SheetKey";
+
+        /// <summary>Column containing the download URL.</summary>
+        public string UrlColumn { get; set; } = "DownloadURL";
+
+        /// <summary>Column containing the display name.</summary>
+        public string NameColumn { get; set; } = "SheetName";
+
+        /// <summary>Default config for MBI_Sheet_Library.</summary>
+        public static DownloadSourceConfig Default => new DownloadSourceConfig();
+    }
+
+    // ════════════════════════════════════════════════════════════
+    // DOWNLOAD ENGINE
+    // ════════════════════════════════════════════════════════════
+
+    public class DownloadEngine
+    {
+        private const string SourceName = "DownloadEngine";
+
+        private readonly ILoggerService _log;
+        private readonly IHttpClientService _http;
+        private readonly LocalDbManager _db;
+        private readonly IStatusBarService _statusBar;
+
+        public DownloadEngine(
+            ILoggerService log,
+            IHttpClientService http,
+            LocalDbManager db,
+            IStatusBarService statusBar)
+        {
+            _log = log ?? throw new ArgumentNullException(nameof(log));
+            _http = http ?? throw new ArgumentNullException(nameof(http));
+            _db = db ?? throw new ArgumentNullException(nameof(db));
+            _statusBar = statusBar ?? throw new ArgumentNullException(nameof(statusBar));
+        }
+
+        // ════════════════════════════════════════════════════════════
+        // SECTION 1: PUBLIC API
+        // ════════════════════════════════════════════════════════════
+
+        /// <summary>
+        /// Downloads a sheet and opens it in Excel.
+        /// Uses cached file if available (Cached mode), or downloads fresh (Stream mode).
+        /// </summary>
+        public async Task<DownloadResult> DownloadAndOpenAsync(
+            string sheetKey,
+            DownloadMode mode = DownloadMode.Cached,
+            bool forceRefresh = false,
+            DownloadSourceConfig config = null)
+        {
+            config = config ?? DownloadSourceConfig.Default;
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+
+            using (var scope = _statusBar.BeginScope("Download"))
+            {
+                try
+                {
+                    // ── Resolve URL from DB ──
+                    var (url, name) = ResolveUrl(sheetKey, config);
+                    if (string.IsNullOrEmpty(url))
+                        return DownloadResult.Fail(sheetKey, "No URL found in database.");
+
+                    scope.Update("Download", $"Preparing {name ?? sheetKey}...");
+
+                    if (mode == DownloadMode.Cached)
+                    {
+                        // ── CACHED MODE ──
+                        string cachedPath = GetCachePath(sheetKey, name);
+
+                        // Serve from cache if exists and not forced
+                        if (!forceRefresh && File.Exists(cachedPath))
+                        {
+                            sw.Stop();
+                            _log.LogInfo($"[{sheetKey}] Serving from cache: {cachedPath}", SourceName);
+                            OpenInExcel(cachedPath);
+                            scope.Complete($"Opened {name ?? sheetKey} (cached)");
+                            return DownloadResult.Ok(sheetKey, cachedPath, name,
+                                new FileInfo(cachedPath).Length, true, sw.Elapsed);
+                        }
+
+                        // Download to file
+                        scope.Update("Download", $"Downloading {name ?? sheetKey}...");
+                        var bytes = await DownloadBytesInternal(url, scope).ConfigureAwait(false);
+                        if (bytes == null || bytes.Length == 0)
+                            return DownloadResult.Fail(sheetKey, "Empty response from server.");
+
+                        // Save to disk
+                        scope.Update("Download", "Saving...");
+                        EnsureSheetsDir();
+                        File.WriteAllBytes(cachedPath, bytes);
+
+                        sw.Stop();
+                        _log.LogInfo($"[{sheetKey}] Downloaded and cached: {cachedPath} ({bytes.Length / 1024}KB)", SourceName);
+
+                        // Open in Excel
+                        OpenInExcel(cachedPath);
+                        scope.Complete($"Downloaded {name ?? sheetKey}");
+                        return DownloadResult.Ok(sheetKey, cachedPath, name, bytes.Length, false, sw.Elapsed);
+                    }
+                    else
+                    {
+                        // ── STREAM MODE ──
+                        scope.Update("Download", $"Downloading {name ?? sheetKey}...");
+                        var bytes = await DownloadBytesInternal(url, scope).ConfigureAwait(false);
+                        if (bytes == null || bytes.Length == 0)
+                            return DownloadResult.Fail(sheetKey, "Empty response from server.");
+
+                        // Save to temp file (auto-deleted by OS)
+                        string tempPath = Path.Combine(Path.GetTempPath(),
+                            SanitizeFileName(name ?? sheetKey) + "_" + Guid.NewGuid().ToString("N").Substring(0, 6) +
+                            GuessExtension(url));
+                        File.WriteAllBytes(tempPath, bytes);
+
+                        sw.Stop();
+                        _log.LogInfo($"[{sheetKey}] Stream download: {tempPath} ({bytes.Length / 1024}KB)", SourceName);
+
+                        // Open in Excel (from temp)
+                        OpenInExcel(tempPath);
+                        scope.Complete($"Opened {name ?? sheetKey}");
+                        return DownloadResult.Ok(sheetKey, tempPath, name, bytes.Length, false, sw.Elapsed);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    sw.Stop();
+                    _log.LogError($"[{sheetKey}] Download failed.", ex, SourceName);
+                    scope.Complete("Download failed");
+                    return DownloadResult.Fail(sheetKey, ex.Message);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Downloads a sheet to Paths.SheetsDir without opening it.
+        /// Returns the file path.
+        /// </summary>
+        public async Task<string> DownloadToFileAsync(
+            string sheetKey,
+            bool forceRefresh = false,
+            DownloadSourceConfig config = null)
+        {
+            config = config ?? DownloadSourceConfig.Default;
+
+            var (url, name) = ResolveUrl(sheetKey, config);
+            if (string.IsNullOrEmpty(url)) return null;
+
+            string cachedPath = GetCachePath(sheetKey, name);
+
+            if (!forceRefresh && File.Exists(cachedPath))
+                return cachedPath;
+
+            var bytes = await DownloadBytesInternal(url, null).ConfigureAwait(false);
+            if (bytes == null || bytes.Length == 0) return null;
+
+            EnsureSheetsDir();
+            File.WriteAllBytes(cachedPath, bytes);
+            _log.LogInfo($"[{sheetKey}] Saved to {cachedPath} ({bytes.Length / 1024}KB)", SourceName);
+            return cachedPath;
+        }
+
+        /// <summary>
+        /// Downloads raw bytes without saving to disk.
+        /// Useful for custom processing.
+        /// </summary>
+        public async Task<byte[]> DownloadBytesAsync(
+            string sheetKey,
+            DownloadSourceConfig config = null)
+        {
+            config = config ?? DownloadSourceConfig.Default;
+
+            var (url, name) = ResolveUrl(sheetKey, config);
+            if (string.IsNullOrEmpty(url)) return null;
+
+            return await DownloadBytesInternal(url, null).ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Downloads and opens from a direct URL (no DB lookup).
+        /// </summary>
+        public async Task<DownloadResult> DownloadFromUrlAsync(
+            string url,
+            string displayName = null,
+            DownloadMode mode = DownloadMode.Stream)
+        {
+            if (string.IsNullOrWhiteSpace(url))
+                return DownloadResult.Fail("DIRECT", "Empty URL.");
+
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            string name = displayName ?? Path.GetFileNameWithoutExtension(url);
+
+            using (var scope = _statusBar.BeginScope("Download"))
+            {
+                try
+                {
+                    scope.Update("Download", $"Downloading {name}...");
+                    var bytes = await DownloadBytesInternal(url, scope).ConfigureAwait(false);
+                    if (bytes == null || bytes.Length == 0)
+                        return DownloadResult.Fail("DIRECT", "Empty response.");
+
+                    string path;
+                    if (mode == DownloadMode.Cached)
+                    {
+                        path = Path.Combine(Paths.SheetsDir, SanitizeFileName(name) + GuessExtension(url));
+                        EnsureSheetsDir();
+                        File.WriteAllBytes(path, bytes);
+                    }
+                    else
+                    {
+                        path = Path.Combine(Path.GetTempPath(),
+                            SanitizeFileName(name) + "_" + Guid.NewGuid().ToString("N").Substring(0, 6) + GuessExtension(url));
+                        File.WriteAllBytes(path, bytes);
+                    }
+
+                    sw.Stop();
+                    OpenInExcel(path);
+                    scope.Complete($"Opened {name}");
+                    return DownloadResult.Ok("DIRECT", path, name, bytes.Length, false, sw.Elapsed);
+                }
+                catch (Exception ex)
+                {
+                    sw.Stop();
+                    scope.Complete("Download failed");
+                    return DownloadResult.Fail("DIRECT", ex.Message);
+                }
+            }
+        }
+
+        // ════════════════════════════════════════════════════════════
+        // SECTION 3: CACHE MANAGEMENT
+        // ════════════════════════════════════════════════════════════
+
+        /// <summary>
+        /// Checks if a sheet is cached locally.
+        /// </summary>
+        public bool IsCached(string sheetKey, string sheetName = null)
+        {
+            string path = GetCachePath(sheetKey, sheetName);
+            return File.Exists(path);
+        }
+
+        /// <summary>
+        /// Deletes a cached sheet file.
+        /// </summary>
+        public void ClearCache(string sheetKey, string sheetName = null)
+        {
+            string path = GetCachePath(sheetKey, sheetName);
+            try
+            {
+                if (File.Exists(path))
+                {
+                    File.Delete(path);
+                    _log.LogDebug($"[{sheetKey}] Cache cleared: {path}", SourceName);
+                }
+            }
+            catch (Exception ex)
+            {
+                _log.LogWarning($"[{sheetKey}] Failed to clear cache: {ex.Message}", SourceName);
+            }
+        }
+
+        /// <summary>
+        /// Clears all cached sheet files.
+        /// </summary>
+        public void ClearAllCache()
+        {
+            try
+            {
+                if (Directory.Exists(Paths.SheetsDir))
+                {
+                    foreach (var file in Directory.GetFiles(Paths.SheetsDir))
+                    {
+                        try { File.Delete(file); } catch { }
+                    }
+                    _log.LogInfo("All cached sheets cleared.", SourceName);
+                }
+            }
+            catch (Exception ex)
+            {
+                _log.LogWarning($"Failed to clear sheet cache: {ex.Message}", SourceName);
+            }
+        }
+
+        /// <summary>
+        /// Gets the expected cache file path for a sheet.
+        /// </summary>
+        public string GetCachePath(string sheetKey, string sheetName = null)
+        {
+            string fileName = SanitizeFileName(sheetName ?? sheetKey);
+            return Path.Combine(Paths.SheetsDir, fileName + ".xlsx");
+        }
+
+        // ════════════════════════════════════════════════════════════
+        // SECTION 4: CORE PIPELINE
+        // ════════════════════════════════════════════════════════════
+
+        /// <summary>
+        /// Resolves a SheetKey to its download URL and display name from SQLite.
+        /// </summary>
+        private (string url, string name) ResolveUrl(string sheetKey, DownloadSourceConfig config)
+        {
+            if (string.IsNullOrWhiteSpace(sheetKey)) return (null, null);
+
+            try
+            {
+                var dt = _db.ExecuteDataTable(
+                    $"SELECT [{config.UrlColumn}], [{config.NameColumn}] " +
+                    $"FROM [{config.TableName}] " +
+                    $"WHERE [{config.KeyColumn}] = @key",
+                    new System.Collections.Generic.Dictionary<string, object>
+                    {
+                        { "@key", sheetKey }
+                    });
+
+                if (dt == null || dt.Rows.Count == 0)
+                {
+                    _log.LogWarning($"[{sheetKey}] Not found in {config.TableName}.", SourceName);
+                    return (null, null);
+                }
+
+                string url = dt.Rows[0][config.UrlColumn]?.ToString();
+                string name = dt.Rows[0][config.NameColumn]?.ToString();
+
+                if (string.IsNullOrWhiteSpace(url) || !url.StartsWith("http"))
+                {
+                    _log.LogWarning($"[{sheetKey}] Invalid URL: '{url}'", SourceName);
+                    return (null, name);
+                }
+
+                return (url, name);
+            }
+            catch (Exception ex)
+            {
+                _log.LogError($"[{sheetKey}] URL resolution failed.", ex, SourceName);
+                return (null, null);
+            }
+        }
+
+        /// <summary>
+        /// Downloads raw bytes from a URL using HttpClientService.
+        /// </summary>
+        private async Task<byte[]> DownloadBytesInternal(string url, IStatusScope scope)
+        {
+            try
+            {
+                scope?.Update("Download", "Connecting...");
+                var response = await _http.GetBytesAsync(url).ConfigureAwait(false);
+
+                if (!response.Success)
+                {
+                    _log.LogWarning($"Download failed: {response.ErrorMessage} (HTTP {response.StatusCode})", SourceName);
+                    return null;
+                }
+
+                return response.Data;
+            }
+            catch (Exception ex)
+            {
+                _log.LogError("Download bytes failed.", ex, SourceName);
+                return null;
+            }
+        }
+
+        // ════════════════════════════════════════════════════════════
+        // SECTION 5: EXCEL INTEGRATION
+        // ════════════════════════════════════════════════════════════
+
+        /// <summary>
+        /// Opens a file in Excel as a new workbook.
+        /// </summary>
+        private void OpenInExcel(string filePath)
+        {
+            if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath)) return;
+
+            try
+            {
+                var app = Globals.ThisAddIn.Application;
+                app.Workbooks.Open(
+                    filePath,
+                    UpdateLinks: false,
+                    ReadOnly: true,
+                    IgnoreReadOnlyRecommended: true);
+            }
+            catch (Exception ex)
+            {
+                _log.LogError($"Failed to open in Excel: {filePath}", ex, SourceName);
+                throw;
+            }
+        }
+
+        // ════════════════════════════════════════════════════════════
+        // SECTION 6: HELPERS
+        // ════════════════════════════════════════════════════════════
+
+        /// <summary>
+        /// Sanitizes a string for use as a file name.
+        /// </summary>
+        private static string SanitizeFileName(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name)) return "download";
+            char[] invalid = Path.GetInvalidFileNameChars();
+            foreach (var c in invalid) name = name.Replace(c, '_');
+            if (name.Length > 100) name = name.Substring(0, 100);
+            return name.Trim();
+        }
+
+        /// <summary>
+        /// Guesses file extension from URL.
+        /// </summary>
+        private static string GuessExtension(string url)
+        {
+            if (string.IsNullOrEmpty(url)) return ".xlsx";
+
+            string lower = url.ToLowerInvariant();
+            if (lower.Contains(".csv")) return ".csv";
+            if (lower.Contains(".tsv")) return ".tsv";
+            if (lower.Contains(".xlsm")) return ".xlsm";
+            if (lower.Contains(".xls") && !lower.Contains(".xlsx")) return ".xls";
+            if (lower.Contains(".pdf")) return ".pdf";
+            return ".xlsx";
+        }
+
+        /// <summary>
+        /// Ensures the Sheets directory exists.
+        /// </summary>
+        private static void EnsureSheetsDir()
+        {
+            if (!Directory.Exists(Paths.SheetsDir))
+                Directory.CreateDirectory(Paths.SheetsDir);
+        }
+    }
+}

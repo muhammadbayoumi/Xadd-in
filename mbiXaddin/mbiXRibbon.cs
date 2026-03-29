@@ -502,8 +502,7 @@ namespace mbiXaddin
                 GetDb(),
                 "MBI_Sheet_Library",
                 QueryMenuConfig.SheetLibrary, // هذا الإعداد يحتوي على GroupCol و OrderCol و ActionCol
-                ExecuteMenuAction             // دالة التوجيه التي ستنفذ الأكشن
-            );
+                ActionRouter.Execute);
         }
         /// <summary>
         /// الدالة التي يتم استدعاؤها عند الضغط على أي زر في القائمة
