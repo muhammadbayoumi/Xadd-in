@@ -485,6 +485,74 @@ namespace mbiXaddin
             try { return AddinServices.Get<LocalDbManager>(); } catch { return null; }
         }
 
+
+
+        private void MyDynamicMenu_ItemsLoading(object sender, RibbonControlEventArgs e)
+        {
+            RibbonMenu menu = (RibbonMenu)sender;
+
+            // تأكد من تهيئة قاعدة البيانات الخاصة بك
+
+            // مسح العناصر القديمة إن وجدت لتجنب التكرار
+            menu.Items.Clear();
+
+            // استدعاء الدالة باستخدام الإعداد الجاهز الذي كتبته (QueryMenuConfig.SheetLibrary)
+            EntityMenuBuilder.FillFromTable(
+                menu,
+                GetDb(),
+                "MBI_Sheet_Library",
+                QueryMenuConfig.SheetLibrary, // هذا الإعداد يحتوي على GroupCol و OrderCol و ActionCol
+                ExecuteMenuAction             // دالة التوجيه التي ستنفذ الأكشن
+            );
+        }
+        /// <summary>
+        /// الدالة التي يتم استدعاؤها عند الضغط على أي زر في القائمة
+        /// </summary>
+        /// <param name="actionClassName">اسم الكلاس القادم من عمود onAction</param>
+        /// <param name="sheetKey">المعرف القادم من عمود SheetKey</param>
+        private void ExecuteMenuAction(string actionClassName, string sheetKey)
+        {
+            if (string.IsNullOrWhiteSpace(actionClassName))
+            {
+                System.Windows.Forms.MessageBox.Show("لا يوجد أكشن مرتبط بهذا الزر.");
+                return;
+            }
+
+            try
+            {
+                // 1. تحديد مسار الكلاس بالكامل (Namespace + Class Name)
+                // يجب تعديل الـ Namespace ليتطابق مع مكان وجود الكلاسات الخاصة بك
+                string fullClassName = $"mbiXaddin.UI.Commands.{actionClassName}";
+                Type type = Type.GetType(fullClassName);
+
+                if (type != null)
+                {
+                    // 2. إنشاء نسخة من الكلاس
+                    object instance = Activator.CreateInstance(type);
+
+                    // 3. استدعاء الدالة المسؤولة عن التنفيذ داخل الكلاس (مثلاً دالة اسمها Execute)
+                    // نفترض أن الكلاسات التي تستدعيها تحتوي على دالة Execute(string sheetKey)
+                    var method = type.GetMethod("Execute");
+                    if (method != null)
+                    {
+                        method.Invoke(instance, new object[] { sheetKey });
+                    }
+                    else
+                    {
+                        System.Windows.Forms.MessageBox.Show($"الكلاس {actionClassName} لا يحتوي على دالة Execute.");
+                    }
+                }
+                else
+                {
+                    System.Windows.Forms.MessageBox.Show($"لم يتم العثور على الكلاس: {actionClassName}");
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Windows.Forms.MessageBox.Show($"حدث خطأ أثناء تنفيذ الأكشن: {ex.Message}");
+            }
+        }
+
     }
 }
 
