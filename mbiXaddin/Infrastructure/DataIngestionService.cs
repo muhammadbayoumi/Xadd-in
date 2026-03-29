@@ -296,15 +296,23 @@ namespace mbiXaddin.Infrastructure.Services
                         }
 
                         // ── Step 3: Load mappings ──
-                        var mappings = context.GetMappings(source.PROFILE_KEY);
+                        // Profile resolution: null/"DEFAULT" → ENTITY_KEY
+                        // Must mirror MetadataOrchestrator.BuildContextGraph Section 4 logic.
+                        string profile = source.PROFILE_KEY;
+                        if (string.IsNullOrWhiteSpace(profile) ||
+                            string.Equals(profile, "DEFAULT", StringComparison.OrdinalIgnoreCase))
+                            profile = context.EntityKey;
+
+                        var mappings = context.GetMappings(profile);
                         if (mappings == null || mappings.Count == 0)
                         {
                             session.LogError(
-                                $"No mappings found for PROFILE_KEY='{source.PROFILE_KEY}' in SYS_DATA_MAP. " +
+                                $"No mappings found for PROFILE_KEY='{profile}' " +
+                                $"(original='{source.PROFILE_KEY}') in SYS_DATA_MAP. " +
                                 $"All columns will be empty. Add mapping rows to SYS_DATA_MAP.");
-                            session.LogSyncEnd(false, 0, $"Aborted: no mappings for profile '{source.PROFILE_KEY}'.");
+                            session.LogSyncEnd(false, 0, $"Aborted: no mappings for profile '{profile}'.");
                             return IngestionResult.Fail(source.SOURCE_KEY, context.EntityKey,
-                                $"No mappings for profile '{source.PROFILE_KEY}'.");
+                                $"No mappings for profile '{profile}'.");
                         }
 
                         // ── Step 4: Execution plan ──

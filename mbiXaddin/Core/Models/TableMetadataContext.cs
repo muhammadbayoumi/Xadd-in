@@ -333,13 +333,19 @@ namespace mbiXaddin.Core.Models
                     SystemConstants.ErrorCodes.InvalidFormat));
 
             // 4. Each active source must have a matching mapping profile
+            // Profile resolution: null/"DEFAULT" → ENTITY_KEY (same as MetadataOrchestrator)
             foreach (var src in Sources)
             {
-                if (!Maps.ContainsKey(src.PROFILE_KEY))
+                string resolvedProfile = src.PROFILE_KEY;
+                if (string.IsNullOrWhiteSpace(resolvedProfile) ||
+                    string.Equals(resolvedProfile, "DEFAULT", StringComparison.OrdinalIgnoreCase))
+                    resolvedProfile = EntityKey;
+
+                if (!Maps.ContainsKey(resolvedProfile))
                     report.Add(ValidationResult.Warn(
                         "Maps",
                         $"[ERR_REF] Source '{src.SOURCE_KEY}' has PROFILE_KEY='{src.PROFILE_KEY}' " +
-                        $"but no matching mappings found in SYS_DATA_MAP. " +
+                        $"(resolved to '{resolvedProfile}') " + $"but no matching mappings found in SYS_DATA_MAP. " +
                         $"DataIngestionService will skip this source at sync time. " +
                         $"Fix: add rows to SYS_DATA_MAP with PROFILE_KEY='{src.PROFILE_KEY}'.",
                         SystemConstants.ErrorCodes.MissingRequired));

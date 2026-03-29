@@ -2,22 +2,60 @@
  * FILE: EntityMenuBuilder.cs
  * NAMESPACE: mbiXaddin.UI.Commands
  * --------------------------------------------------------------------------------------------------------
- * Intelligent menu factory for entity/source operations.
+ * Universal RibbonMenu factory — builds dynamic menus from ANY data source.
  *
- * USAGE (one line per button in Ribbon):
- *   EntityMenuBuilder.Show(registry, db, action);                           // all entities
- *   EntityMenuBuilder.Show(registry, db, action, EntityFilter.CostTables);  // filtered
- *   EntityMenuBuilder.Show(registry, db, action, new EntityFilter { Tier = LicenseTier.Free });
- *   EntityMenuBuilder.ShowSources(registry, db, "T_MATERIALS", action);     // sources only
+ * ═══════════════════════════════════════════════════════════════════════════════════════════════════════
+ * QUICK REFERENCE — copy the line you need into your Ribbon's ItemsLoading handler:
+ * ═══════════════════════════════════════════════════════════════════════════════════════════════════════
  *
- * FEATURES:
- *   - 15+ built-in filter presets (CostTables, FreeTables, WithErrors, etc.)
- *   - Custom filter via lambda
- *   - Rich ScreenTips with sync status, row count, last sync time, warnings
- *   - Source-level menus for drill-down
- *   - Grouped by domain/type/tier
- *   - Status icons (✅ synced, ⚠ warnings, ❌ failed, ⏳ never synced)
- *   - Works with ANY action: Export, Sync, Delete, Inspect, Copy
+ *   // ── ENTITY MENUS (from MetadataRegistry) ──────────────────────────────────────────────────────
+ *   EntityMenuBuilder.Fill(menu, registry, db, ExportEntity);                           // all
+ *   EntityMenuBuilder.Fill(menu, registry, db, ExportEntity, EntityFilter.CostTables);  // filtered
+ *   EntityMenuBuilder.Fill(menu, registry, db, ExportEntity, EntityFilter.GroupedByDomain); // grouped
+ *   EntityMenuBuilder.Fill(menu, registry, db, ExportEntity, EntityFilter.Detailed);    // with sources
+ *
+ *   // ── SOURCE MENUS (drill into one entity's sources) ────────────────────────────────────────────
+ *   EntityMenuBuilder.FillSources(menu, registry, db, "T_MATERIALS", SyncSource);
+ *
+ *   // ── ENTITY → SOURCE dual menu ────────────────────────────────────────────────────────────────
+ *   EntityMenuBuilder.FillWithSources(menu, registry, db, (ek, sk) => SyncEntitySource(ek, sk));
+ *
+ *   // ── DATABASE TABLE MENU (any SQLite table → menu with grouping) ───────────────────────────────
+ *   EntityMenuBuilder.FillFromTable(menu, db, "MBI_Sheet_Library", new QueryMenuConfig
+ *   {
+ *       KeyColumn      = "SheetKey",
+ *       LabelColumn    = "label",
+ *       ScreenTipCol   = "screentip",
+ *       SuperTipCol    = "supertip",
+ *       GroupCol        = "UI_GROUP",
+ *       OrderCol        = "UI_ORDER",
+ *       ActionCol       = "onAction",
+ *       IconCol         = "ICON_KEY",
+ *       EnabledCol      = "IsActive",
+ *       WhereClause     = "IsActive = 1"
+ *   }, RouteAction);
+ *
+ *   // ── RAW SQL MENU ──────────────────────────────────────────────────────────────────────────────
+ *   EntityMenuBuilder.FillFromQuery(menu, db,
+ *       "SELECT SheetKey, label, screentip, supertip, UI_GROUP FROM MY_TABLE",
+ *       new QueryMenuConfig { KeyColumn="SheetKey", LabelColumn="label", GroupCol="UI_GROUP" },
+ *       RouteAction);
+ *
+ *   // ── CUSTOM LIST MENU (any in-memory data) ─────────────────────────────────────────────────────
+ *   EntityMenuBuilder.FillCustom(menu, myItems, DoSomething, groupByGroup: true);
+ *
+ * ═══════════════════════════════════════════════════════════════════════════════════════════════════════
+ *
+ * ARCHITECTURE:
+ *   Section 1: Public API           — Fill, FillSources, FillFromTable, FillFromQuery, FillCustom
+ *   Section 2: EntityFilter         — 15+ presets + custom lambda
+ *   Section 3: QueryMenuConfig      — configurable column mapping for any DB table
+ *   Section 4: CustomMenuItem       — simple POCO for FillCustom
+ *   Section 5: Filter Engine        — applies EntityFilter criteria
+ *   Section 6: Menu Construction    — flat / grouped / with sources
+ *   Section 7: Rich ScreenTips      — entity + source tips
+ *   Section 8: DB Query Builder     — reads any table with column config
+ *   Section 9: Helpers              — GetEntityState, profile resolution, AddDisabled
  * ======================================================================================================== */
 
 using mbiXaddin.Core.Entities;
@@ -25,302 +63,490 @@ using mbiXaddin.Core.Licensing;
 using mbiXaddin.Core.Models;
 using mbiXaddin.Infrastructure.Database;
 using mbiXaddin.Infrastructure.Services;
+using Microsoft.Office.Tools.Ribbon;
 using System;
 using System.Collections.Generic;
-using System.Drawing;
+using System.Data;
 using System.Linq;
-using System.Windows.Forms;
 using SecurityContext = mbiXaddin.Core.Security.SecurityContext;
 
 namespace mbiXaddin.UI.Commands
 {
     // ════════════════════════════════════════════════════════════
-    // FILTER — describes what to show
+    // SECTION 2: ENTITY FILTER
     // ════════════════════════════════════════════════════════════
 
     /// <summary>
-    /// Describes which entities to show in the menu.
-    /// Combine multiple criteria — all are ANDed together.
-    /// Use built-in presets or create custom filters.
+    /// Describes which entities to show. All criteria are ANDed.
+    /// Use built-in presets or build custom filters.
     /// </summary>
     public sealed class EntityFilter
     {
-        /// <summary>Menu title shown at top (disabled, gray). Null = no title.</summary>
         public string Title { get; set; }
-
-        /// <summary>Filter by LICENSE_TIER. Null = any tier.</summary>
         public LicenseTier? Tier { get; set; }
-
-        /// <summary>Filter by ENTITY_TYPE. Null = any type.</summary>
         public EntityType? Type { get; set; }
-
-        /// <summary>Filter by BUSINESS_DOMAIN. Null = any domain.</summary>
         public BusinessDomain? Domain { get; set; }
-
-        /// <summary>Filter by IS_ACTIVE. Null = any. True = active only.</summary>
         public bool? ActiveOnly { get; set; } = true;
-
-        /// <summary>Filter by specific entity keys (whitelist). Null = no filter.</summary>
-        public HashSet<string> EntityKeys { get; set; }
-
-        /// <summary>Filter by single entity key. Null = no filter.</summary>
         public string EntityKey { get; set; }
-
-        /// <summary>Only entities that have at least one source. Default: false.</summary>
+        public HashSet<string> EntityKeys { get; set; }
         public bool RequireSources { get; set; }
-
-        /// <summary>Only entities that have data (row count > 0). Default: false.</summary>
         public bool RequireData { get; set; }
-
-        /// <summary>Only entities with sync errors/warnings. Default: false.</summary>
         public bool OnlyWithIssues { get; set; }
-
-        /// <summary>Only entities never synced. Default: false.</summary>
         public bool OnlyNeverSynced { get; set; }
-
-        /// <summary>Group items by this criterion. Default: None.</summary>
         public GroupBy GroupBy { get; set; } = GroupBy.None;
-
-        /// <summary>Custom predicate — applied after all other filters.</summary>
-        public Func<TableMetadataContext, bool> Custom { get; set; }
-
-        /// <summary>Show source sub-items under each entity. Default: false.</summary>
         public bool ShowSources { get; set; }
-
-        /// <summary>Max items to show. 0 = unlimited.</summary>
+        public Func<TableMetadataContext, bool> Custom { get; set; }
         public int MaxItems { get; set; }
 
-        // ── Built-in presets ──────────────────────────────────
-
-        /// <summary>All active entities.</summary>
+        // ── Built-in presets ──
         public static EntityFilter All => new EntityFilter { Title = "All Tables" };
-
-        /// <summary>Cost tables only.</summary>
-        public static EntityFilter CostTables => new EntityFilter
-        { Title = "Cost Tables", Type = EntityType.COST };
-
-        /// <summary>Reference tables only.</summary>
-        public static EntityFilter RefTables => new EntityFilter
-        { Title = "Reference Tables", Type = EntityType.REF };
-
-        /// <summary>Free tier tables.</summary>
-        public static EntityFilter FreeTables => new EntityFilter
-        { Title = "Free Tables", Tier = LicenseTier.Free };
-
-        /// <summary>Premium/Admin tables.</summary>
-        public static EntityFilter PremiumTables => new EntityFilter
-        { Title = "Premium Tables", Custom = c => c.Definition.LICENSE_TIER != LicenseTier.Free };
-
-        /// <summary>Tables accessible by current user tier.</summary>
-        public static EntityFilter MyTables => new EntityFilter
-        {
-            Title = "My Tables",
-            Custom = c => (int)c.Definition.LICENSE_TIER <= (int)SecurityContext.GetCurrentTier()
-        };
-
-        /// <summary>Tables with data.</summary>
-        public static EntityFilter WithData => new EntityFilter
-        { Title = "Tables with Data", RequireData = true };
-
-        /// <summary>Empty tables (no data).</summary>
-        public static EntityFilter Empty => new EntityFilter
-        { Title = "Empty Tables", Custom = c => true, RequireData = false };
-
-        /// <summary>Tables that were never synced.</summary>
-        public static EntityFilter NeverSynced => new EntityFilter
-        { Title = "Never Synced", OnlyNeverSynced = true };
-
-        /// <summary>Tables with sync issues.</summary>
-        public static EntityFilter WithIssues => new EntityFilter
-        { Title = "Tables with Issues", OnlyWithIssues = true };
-
-        /// <summary>Tables without sources.</summary>
-        public static EntityFilter NoSources => new EntityFilter
-        { Title = "No Sources", RequireSources = false, Custom = c => !c.HasActiveSources };
-
-        /// <summary>Material domain tables.</summary>
-        public static EntityFilter Materials => new EntityFilter
-        { Title = "Materials", Domain = BusinessDomain.MATERIAL };
-
-        /// <summary>All tables grouped by type.</summary>
-        public static EntityFilter GroupedByType => new EntityFilter
-        { Title = "By Type", GroupBy = GroupBy.Type };
-
-        /// <summary>All tables grouped by domain.</summary>
-        public static EntityFilter GroupedByDomain => new EntityFilter
-        { Title = "By Domain", GroupBy = GroupBy.Domain };
-
-        /// <summary>All tables grouped by tier.</summary>
-        public static EntityFilter GroupedByTier => new EntityFilter
-        { Title = "By License", GroupBy = GroupBy.Tier };
-
-        /// <summary>All tables with source breakdown.</summary>
-        public static EntityFilter Detailed => new EntityFilter
-        { Title = "Detailed View", ShowSources = true };
-
-        /// <summary>Single entity by key.</summary>
-        public static EntityFilter ByKey(string key) => new EntityFilter
-        { EntityKey = key, ActiveOnly = null };
+        public static EntityFilter CostTables => new EntityFilter { Title = "Cost Tables", Type = EntityType.COST };
+        public static EntityFilter RefTables => new EntityFilter { Title = "Reference Tables", Type = EntityType.REF };
+        public static EntityFilter FreeTables => new EntityFilter { Title = "Free Tables", Tier = LicenseTier.Free };
+        public static EntityFilter PremiumTables => new EntityFilter { Title = "Premium", Custom = c => c.Definition.LICENSE_TIER != LicenseTier.Free };
+        public static EntityFilter MyTables => new EntityFilter { Title = "My Tables", Custom = c => (int)c.Definition.LICENSE_TIER <= (int)SecurityContext.GetCurrentTier() };
+        public static EntityFilter WithData => new EntityFilter { Title = "With Data", RequireData = true };
+        public static EntityFilter Empty => new EntityFilter { Title = "Empty Tables", Custom = c => true };
+        public static EntityFilter NeverSynced => new EntityFilter { Title = "Never Synced", OnlyNeverSynced = true };
+        public static EntityFilter WithIssues => new EntityFilter { Title = "With Issues", OnlyWithIssues = true };
+        public static EntityFilter NoSources => new EntityFilter { Title = "No Sources", Custom = c => !c.HasActiveSources };
+        public static EntityFilter Materials => new EntityFilter { Title = "Materials", Domain = BusinessDomain.MATERIAL };
+        public static EntityFilter GroupedByType => new EntityFilter { Title = "By Type", GroupBy = GroupBy.Type };
+        public static EntityFilter GroupedByDomain => new EntityFilter { Title = "By Domain", GroupBy = GroupBy.Domain };
+        public static EntityFilter GroupedByTier => new EntityFilter { Title = "By License", GroupBy = GroupBy.Tier };
+        public static EntityFilter Detailed => new EntityFilter { Title = "Detailed", ShowSources = true };
+        public static EntityFilter ByKey(string key) => new EntityFilter { EntityKey = key, ActiveOnly = null };
+        public static EntityFilter ByKeys(params string[] keys) => new EntityFilter
+        { EntityKeys = new HashSet<string>(keys, StringComparer.OrdinalIgnoreCase) };
     }
 
-    /// <summary>How to group menu items.</summary>
     public enum GroupBy { None, Type, Domain, Tier, Region }
 
     // ════════════════════════════════════════════════════════════
-    // MENU BUILDER
+    // SECTION 3: QUERY MENU CONFIG
+    // ════════════════════════════════════════════════════════════
+
+    /// <summary>
+    /// Maps database columns to menu item properties.
+    /// Use with FillFromTable / FillFromQuery for any SQLite table.
+    /// Only KeyColumn is required — all others are optional.
+    /// </summary>
+    public sealed class QueryMenuConfig
+    {
+        // ── Required ──
+        /// <summary>Column used as the unique identifier. Passed to the action delegate.</summary>
+        public string KeyColumn { get; set; } = "Key";
+
+        // ── Display ──
+        /// <summary>Column for button label. Falls back to KeyColumn if null.</summary>
+        public string LabelColumn { get; set; }
+
+        /// <summary>Column for ScreenTip (title tooltip). Null = no screentip.</summary>
+        public string ScreenTipCol { get; set; }
+
+        /// <summary>Column for SuperTip (body tooltip). Null = no supertip.</summary>
+        public string SuperTipCol { get; set; }
+
+        /// <summary>Column for Office icon ID. Null = no icon.</summary>
+        public string IconCol { get; set; }
+
+        // ── Grouping & Ordering ──
+        /// <summary>Column to group items into sub-menus. Null = flat list.</summary>
+        public string GroupCol { get; set; }
+
+        /// <summary>Column to order items within groups. Null = alphabetical.</summary>
+        public string OrderCol { get; set; }
+
+        // ── Behavior ──
+        /// <summary>Column containing the action/class name to route clicks. Null = use default action.</summary>
+        public string ActionCol { get; set; }
+
+        /// <summary>Column for enabled/disabled state (1/true = enabled). Null = all enabled.</summary>
+        public string EnabledCol { get; set; }
+
+        // ── SQL ──
+        /// <summary>WHERE clause appended to auto-built query. Used only by FillFromTable.</summary>
+        public string WhereClause { get; set; }
+
+        /// <summary>Extra columns to SELECT (available via Tag for custom processing).</summary>
+        public List<string> ExtraColumns { get; set; }
+
+        // ── Helpers ──
+        /// <summary>Returns all non-null column names for building SELECT.</summary>
+        internal IEnumerable<string> AllColumns()
+        {
+            yield return KeyColumn;
+            if (LabelColumn != null) yield return LabelColumn;
+            if (ScreenTipCol != null) yield return ScreenTipCol;
+            if (SuperTipCol != null) yield return SuperTipCol;
+            if (GroupCol != null) yield return GroupCol;
+            if (OrderCol != null) yield return OrderCol;
+            if (ActionCol != null) yield return ActionCol;
+            if (IconCol != null) yield return IconCol;
+            if (EnabledCol != null) yield return EnabledCol;
+            if (ExtraColumns != null)
+                foreach (var c in ExtraColumns) yield return c;
+        }
+
+        // ── Presets ──
+        /// <summary>Config for MBI_Sheet_Library table.</summary>
+        public static QueryMenuConfig SheetLibrary => new QueryMenuConfig
+        {
+            KeyColumn = "SheetKey",
+            LabelColumn = "label",
+            ScreenTipCol = "screentip",
+            SuperTipCol = "supertip",
+            GroupCol = "UI_GROUP",
+            OrderCol = "UI_ORDER",
+            ActionCol = "onAction",
+            IconCol = "ICON_KEY",
+            EnabledCol = "IsActive",
+            WhereClause = "IsActive = 1"
+        };
+    }
+
+    // ════════════════════════════════════════════════════════════
+    // SECTION 4: CUSTOM MENU ITEM
+    // ════════════════════════════════════════════════════════════
+
+    /// <summary>
+    /// A simple data item for building menus from any in-memory source.
+    /// </summary>
+    public sealed class CustomMenuItem
+    {
+        public string Key { get; set; }
+        public string Label { get; set; }
+        public string ScreenTip { get; set; }
+        public string SuperTip { get; set; }
+        public string Group { get; set; }
+        public string Action { get; set; }
+        public string Icon { get; set; }
+        public bool Enabled { get; set; } = true;
+        public CustomMenuItem() { }
+        public CustomMenuItem(string key, string label) { Key = key; Label = label; }
+    }
+
+    // ════════════════════════════════════════════════════════════
+    // ENTITY MENU BUILDER
     // ════════════════════════════════════════════════════════════
 
     public static class EntityMenuBuilder
     {
-        // ── Colors ──
-        static readonly Color CSep = Color.FromArgb(220, 220, 220);
+        // ════════════════════════════════════════════════════════════
+        // SECTION 1: PUBLIC API
+        // ════════════════════════════════════════════════════════════
 
-        // ════════════════════════════════════════════════════════════
-        // PUBLIC API
-        // ════════════════════════════════════════════════════════════
+        // ── ENTITY MENUS ─────────────────────────────────────────
 
         /// <summary>
-        /// Shows a context menu with filtered entities. One line in Ribbon:
-        ///   EntityMenuBuilder.Show(registry, db, ExportEntity);
-        ///   EntityMenuBuilder.Show(registry, db, ExportEntity, EntityFilter.CostTables);
+        /// Fills a RibbonMenu with entity buttons from MetadataRegistry.
+        /// Action receives ENTITY_KEY.
         /// </summary>
-        /// <param name="registry">MetadataRegistry — source of entity metadata.</param>
-        /// <param name="db">LocalDbManager — for sync state and row counts. Can be null.</param>
-        /// <param name="action">Action to execute when user clicks an entity. Receives ENTITY_KEY.</param>
-        /// <param name="filter">Filter criteria. Null = all active entities.</param>
-        public static void Show(
+        public static void Fill(
+            RibbonMenu menu,
             MetadataRegistry registry,
             LocalDbManager db,
             Action<string> action,
             EntityFilter filter = null)
         {
-            if (registry == null || action == null) return;
+            if (menu == null || registry == null || action == null) return;
             filter = filter ?? EntityFilter.All;
-
+            menu.Items.Clear();
+            var factory = Globals.Factory.GetRibbonFactory();
             var entities = ApplyFilter(registry, db, filter);
+
             if (entities.Count == 0)
             {
-                ShowEmpty(filter?.Title ?? "No Results");
+                AddDisabled(menu, factory, "No tables found. Run a sync first.");
                 return;
             }
 
-            var menu = BuildMenu(entities, db, action, filter);
-            menu.Show(Cursor.Position);
+            if (filter.GroupBy != GroupBy.None)
+                BuildGrouped(menu, factory, entities, db, action, filter);
+            else
+                BuildFlat(menu, factory, entities, db, action, filter);
+
+            AddFooter(menu, factory, entities.Count);
         }
 
         /// <summary>
-        /// Shows a context menu with sources for a specific entity.
-        ///   EntityMenuBuilder.ShowSources(registry, db, "T_MATERIALS", SyncSource);
+        /// Fills a RibbonMenu with sources for a single entity.
+        /// Action receives SOURCE_KEY.
         /// </summary>
-        /// <param name="action">Receives SOURCE_KEY.</param>
-        public static void ShowSources(
+        public static void FillSources(
+            RibbonMenu menu,
             MetadataRegistry registry,
             LocalDbManager db,
             string entityKey,
             Action<string> action)
         {
-            if (registry == null || action == null || string.IsNullOrEmpty(entityKey)) return;
+            if (menu == null || registry == null || action == null) return;
+            menu.Items.Clear();
+            var factory = Globals.Factory.GetRibbonFactory();
 
             var ctx = registry.Get(entityKey);
             if (ctx == null || ctx.Sources == null || ctx.Sources.Count == 0)
             {
-                ShowEmpty($"No sources for {entityKey}");
+                AddDisabled(menu, factory, $"No sources for {entityKey}");
                 return;
             }
-
-            var menu = new ContextMenuStrip { Font = new Font("Segoe UI", 9.5f), ShowImageMargin = false };
-
-            // Title
-            AddTitle(menu, $"Sources: {ctx.DisplayName ?? entityKey}");
 
             foreach (var src in ctx.Sources.OrderBy(s => s.SOURCE_KEY))
             {
                 var info = GetSourceInfo(db, entityKey, src);
-                var item = menu.Items.Add($"{info.Icon} {src.DISPLAY_LABEL ?? src.SOURCE_KEY}");
-                item.ToolTipText = info.Tip;
-                item.Tag = src.SOURCE_KEY;
-                item.Click += (s, e) => action(((ToolStripItem)s).Tag?.ToString());
+                var btn = factory.CreateRibbonButton();
+                btn.Label = $"{info.Icon} {src.DISPLAY_LABEL ?? src.SOURCE_KEY}";
+                btn.ScreenTip = src.SOURCE_KEY;
+                btn.SuperTip = info.Tip;
+                btn.Tag = src.SOURCE_KEY;
+                btn.Click += (s, e) => action(((RibbonButton)s).Tag?.ToString());
+                menu.Items.Add(btn);
             }
-
-            menu.Show(Cursor.Position);
         }
 
         /// <summary>
-        /// Shows a dual-level menu: Entity → Sources.
-        ///   EntityMenuBuilder.ShowWithSources(registry, db, SyncSource);
+        /// Fills a RibbonMenu with entities, each having a sub-menu of sources.
+        /// Action receives (ENTITY_KEY, SOURCE_KEY).
         /// </summary>
-        /// <param name="action">Receives (entityKey, sourceKey).</param>
-        public static void ShowWithSources(
+        public static void FillWithSources(
+            RibbonMenu menu,
             MetadataRegistry registry,
             LocalDbManager db,
             Action<string, string> action,
             EntityFilter filter = null)
         {
-            if (registry == null || action == null) return;
+            if (menu == null || registry == null || action == null) return;
             filter = filter ?? EntityFilter.All;
             filter.ShowSources = true;
-
+            menu.Items.Clear();
+            var factory = Globals.Factory.GetRibbonFactory();
             var entities = ApplyFilter(registry, db, filter);
+
             if (entities.Count == 0)
             {
-                ShowEmpty(filter?.Title ?? "No Results");
+                AddDisabled(menu, factory, "No tables found.");
                 return;
             }
-
-            var menu = new ContextMenuStrip { Font = new Font("Segoe UI", 9.5f), ShowImageMargin = false };
-            if (!string.IsNullOrEmpty(filter.Title)) AddTitle(menu, filter.Title);
 
             foreach (var item in entities)
             {
                 var ctx = item.Context;
-                if (ctx.Sources == null || ctx.Sources.Count == 0)
-                {
-                    var mi = menu.Items.Add($"{item.Icon} {item.Label}");
-                    mi.ToolTipText = item.Tip;
-                    mi.Enabled = false;
-                    continue;
-                }
+                if (ctx.Sources == null || ctx.Sources.Count == 0) continue;
 
-                // Parent = entity name (sub-menu)
-                var parent = new ToolStripMenuItem($"{item.Icon} {item.Label}");
-                parent.ToolTipText = item.Tip;
+                var subMenu = factory.CreateRibbonMenu();
+                subMenu.Label = $"{item.Icon} {item.Label}";
+                subMenu.ScreenTip = ctx.EntityKey;
+                subMenu.SuperTip = item.Tip;
 
                 foreach (var src in ctx.Sources.OrderBy(s => s.SOURCE_KEY))
                 {
                     var srcInfo = GetSourceInfo(db, ctx.EntityKey, src);
-                    var child = parent.DropDownItems.Add($"{srcInfo.Icon} {src.DISPLAY_LABEL ?? src.SOURCE_KEY}");
-                    child.ToolTipText = srcInfo.Tip;
+                    var srcBtn = factory.CreateRibbonButton();
+                    srcBtn.Label = $"{srcInfo.Icon} {src.DISPLAY_LABEL ?? src.SOURCE_KEY}";
+                    srcBtn.ScreenTip = src.SOURCE_KEY;
+                    srcBtn.SuperTip = srcInfo.Tip;
                     string ek = ctx.EntityKey, sk = src.SOURCE_KEY;
-                    child.Click += (s, e) => action(ek, sk);
+                    srcBtn.Click += (s, e) => action(ek, sk);
+                    subMenu.Items.Add(srcBtn);
+                }
+                menu.Items.Add(subMenu);
+            }
+        }
+
+        // ── DATABASE TABLE MENUS ─────────────────────────────────
+
+        /// <summary>
+        /// Fills a RibbonMenu from a SQLite table using configurable column mapping.
+        /// Builds SELECT automatically from config. Supports grouping, ordering, icons, actions.
+        ///
+        /// Simple action (key only):
+        ///   FillFromTable(menu, db, "MY_TABLE", config, key => DoSomething(key));
+        ///
+        /// Routed action (action + key):
+        ///   FillFromTable(menu, db, "MY_TABLE", config, (action, key) => Route(action, key));
+        /// </summary>
+        public static void FillFromTable(
+            RibbonMenu menu,
+            LocalDbManager db,
+            string tableName,
+            QueryMenuConfig config,
+            Action<string> action)
+        {
+            FillFromTable(menu, db, tableName, config, (actionName, key) => action(key));
+        }
+
+        /// <summary>
+        /// Fills a RibbonMenu from a SQLite table with action routing.
+        /// Action receives (actionClassName, key).
+        /// </summary>
+        public static void FillFromTable(
+            RibbonMenu menu,
+            LocalDbManager db,
+            string tableName,
+            QueryMenuConfig config,
+            Action<string, string> action)
+        {
+            if (menu == null || db == null || config == null || action == null) return;
+
+            // Build SELECT from config
+            var cols = config.AllColumns().Distinct(StringComparer.OrdinalIgnoreCase);
+            string select = string.Join(", ", cols.Select(c => $"[{c}]"));
+            string sql = $"SELECT {select} FROM [{tableName}]";
+            if (!string.IsNullOrEmpty(config.WhereClause))
+                sql += $" WHERE {config.WhereClause}";
+            if (!string.IsNullOrEmpty(config.OrderCol))
+                sql += $" ORDER BY [{config.GroupCol ?? config.OrderCol}], [{config.OrderCol}]";
+            else if (!string.IsNullOrEmpty(config.GroupCol))
+                sql += $" ORDER BY [{config.GroupCol}]";
+
+            FillFromQuery(menu, db, sql, config, action);
+        }
+
+        /// <summary>
+        /// Fills a RibbonMenu from a raw SQL query with configurable column mapping.
+        /// Simple action (key only).
+        /// </summary>
+        public static void FillFromQuery(
+            RibbonMenu menu,
+            LocalDbManager db,
+            string sql,
+            QueryMenuConfig config,
+            Action<string> action)
+        {
+            FillFromQuery(menu, db, sql, config, (actionName, key) => action(key));
+        }
+
+        /// <summary>
+        /// Fills a RibbonMenu from a raw SQL query with configurable column mapping.
+        /// Routed action receives (actionClassName, key).
+        /// </summary>
+        public static void FillFromQuery(
+            RibbonMenu menu,
+            LocalDbManager db,
+            string sql,
+            QueryMenuConfig config,
+            Action<string, string> action)
+        {
+            if (menu == null || db == null || config == null || action == null) return;
+            menu.Items.Clear();
+            var factory = Globals.Factory.GetRibbonFactory();
+
+            try
+            {
+                var dt = db.ExecuteDataTable(sql);
+                if (dt == null || dt.Rows.Count == 0)
+                {
+                    AddDisabled(menu, factory, "No items found.");
+                    return;
                 }
 
-                menu.Items.Add(parent);
+                var items = ParseQueryResults(dt, config);
+
+                if (!string.IsNullOrEmpty(config.GroupCol) &&
+                    items.Any(i => !string.IsNullOrEmpty(i.Group)))
+                {
+                    // Grouped
+                    var groups = items.GroupBy(i => i.Group ?? "Other").OrderBy(g => g.Key);
+                    foreach (var grp in groups)
+                    {
+                        var subMenu = factory.CreateRibbonMenu();
+                        subMenu.Label = grp.Key;
+                        foreach (var item in grp)
+                            subMenu.Items.Add(CreateQueryButton(factory, item, action));
+                        menu.Items.Add(subMenu);
+                    }
+                }
+                else
+                {
+                    // Flat
+                    foreach (var item in items)
+                        menu.Items.Add(CreateQueryButton(factory, item, action));
+                }
+
+                AddFooter(menu, factory, items.Count);
+            }
+            catch (Exception ex)
+            {
+                AddDisabled(menu, factory, $"Error: {ex.Message}");
+            }
+        }
+
+        // ── CUSTOM LIST MENUS ────────────────────────────────────
+
+        /// <summary>
+        /// Fills a RibbonMenu from a custom in-memory list.
+        /// Simple action (key only).
+        /// </summary>
+        public static void FillCustom(
+            RibbonMenu menu,
+            IEnumerable<CustomMenuItem> items,
+            Action<string> action,
+            bool groupByGroup = false)
+        {
+            FillCustom(menu, items, (actionName, key) => action(key), groupByGroup);
+        }
+
+        /// <summary>
+        /// Fills a RibbonMenu from a custom in-memory list.
+        /// Routed action receives (action, key) if item.Action is set.
+        /// </summary>
+        public static void FillCustom(
+            RibbonMenu menu,
+            IEnumerable<CustomMenuItem> items,
+            Action<string, string> action,
+            bool groupByGroup = false)
+        {
+            if (menu == null || items == null || action == null) return;
+            menu.Items.Clear();
+            var factory = Globals.Factory.GetRibbonFactory();
+            var list = items.ToList();
+
+            if (list.Count == 0)
+            {
+                AddDisabled(menu, factory, "No items available.");
+                return;
             }
 
-            menu.Show(Cursor.Position);
+            if (groupByGroup && list.Any(i => !string.IsNullOrEmpty(i.Group)))
+            {
+                foreach (var grp in list.GroupBy(i => i.Group ?? "Other").OrderBy(g => g.Key))
+                {
+                    var subMenu = factory.CreateRibbonMenu();
+                    subMenu.Label = grp.Key;
+                    foreach (var item in grp)
+                        subMenu.Items.Add(CreateCustomButton(factory, item, action));
+                    menu.Items.Add(subMenu);
+                }
+            }
+            else
+            {
+                foreach (var item in list)
+                    menu.Items.Add(CreateCustomButton(factory, item, action));
+            }
+
+            AddFooter(menu, factory, list.Count);
         }
 
         // ════════════════════════════════════════════════════════════
-        // FILTER ENGINE
+        // SECTION 5: FILTER ENGINE
         // ════════════════════════════════════════════════════════════
 
-        private static List<MenuItem> ApplyFilter(MetadataRegistry registry, LocalDbManager db, EntityFilter f)
+        private static List<EntityItem> ApplyFilter(MetadataRegistry registry, LocalDbManager db, EntityFilter f)
         {
-            var all = registry.GetAll();
-            IEnumerable<TableMetadataContext> q = all;
+            IEnumerable<TableMetadataContext> q = registry.GetAll();
 
-            // ── Standard filters ──
             if (f.ActiveOnly == true) q = q.Where(c => c.IsActive);
             if (f.ActiveOnly == false) q = q.Where(c => !c.IsActive);
             if (f.Tier.HasValue) q = q.Where(c => c.Definition.LICENSE_TIER == f.Tier.Value);
             if (f.Type.HasValue) q = q.Where(c => c.Definition.ENTITY_TYPE == f.Type.Value);
             if (f.Domain.HasValue) q = q.Where(c => c.Definition.BUSINESS_DOMAIN == f.Domain.Value);
             if (f.RequireSources) q = q.Where(c => c.HasActiveSources);
-            if (!string.IsNullOrEmpty(f.EntityKey)) q = q.Where(c => string.Equals(c.EntityKey, f.EntityKey, StringComparison.OrdinalIgnoreCase));
-            if (f.EntityKeys != null && f.EntityKeys.Count > 0) q = q.Where(c => f.EntityKeys.Contains(c.EntityKey));
+            if (!string.IsNullOrEmpty(f.EntityKey))
+                q = q.Where(c => string.Equals(c.EntityKey, f.EntityKey, StringComparison.OrdinalIgnoreCase));
+            if (f.EntityKeys != null && f.EntityKeys.Count > 0)
+                q = q.Where(c => f.EntityKeys.Contains(c.EntityKey));
             if (f.Custom != null) q = q.Where(f.Custom);
 
-            // ── DB-dependent filters ──
             var list = q.OrderBy(c => c.DisplayName ?? c.EntityKey).ToList();
 
             if (db != null && (f.RequireData || f.OnlyNeverSynced || f.OnlyWithIssues))
@@ -329,190 +555,192 @@ namespace mbiXaddin.UI.Commands
                 {
                     var state = GetEntityState(db, c.EntityKey);
                     if (f.RequireData && state.Rows <= 0) return false;
-                    if (f.OnlyNeverSynced && state.Status != "NEVER_SYNCED" && state.Status != null) return false;
+                    if (f.OnlyNeverSynced && state.Status != null && state.Status != "NEVER_SYNCED") return false;
                     if (f.OnlyWithIssues && !state.HasIssues) return false;
                     return true;
                 }).ToList();
             }
 
-            // ── Max items ──
             if (f.MaxItems > 0 && list.Count > f.MaxItems)
                 list = list.Take(f.MaxItems).ToList();
 
-            // ── Build menu items with rich info ──
-            return list.Select(c => BuildMenuItem(c, db)).ToList();
+            return list.Select(c => BuildEntityItem(c, db)).ToList();
         }
 
         // ════════════════════════════════════════════════════════════
-        // MENU CONSTRUCTION
+        // SECTION 6: MENU CONSTRUCTION
         // ════════════════════════════════════════════════════════════
 
-        private static ContextMenuStrip BuildMenu(
-            List<MenuItem> items, LocalDbManager db, Action<string> action, EntityFilter filter)
+        private static void BuildFlat(
+            RibbonMenu menu, RibbonFactory factory,
+            List<EntityItem> items, LocalDbManager db,
+            Action<string> action, EntityFilter filter)
         {
-            var menu = new ContextMenuStrip { Font = new Font("Segoe UI", 9.5f), ShowImageMargin = false };
-
-            // ── Title ──
-            if (!string.IsNullOrEmpty(filter.Title))
-                AddTitle(menu, $"{filter.Title} ({items.Count})");
-
-            // ── Grouped or flat ──
-            if (filter.GroupBy != GroupBy.None)
+            foreach (var item in items)
             {
-                var groups = GroupItems(items, filter.GroupBy);
-                foreach (var grp in groups)
+                if (filter.ShowSources && item.Context.Sources != null && item.Context.Sources.Count > 0)
                 {
-                    // Group separator with label
-                    if (menu.Items.Count > 0)
-                        menu.Items.Add(new ToolStripSeparator());
+                    var subMenu = factory.CreateRibbonMenu();
+                    subMenu.Label = $"{item.Icon} {item.Label}";
+                    subMenu.ScreenTip = item.Context.EntityKey;
+                    subMenu.SuperTip = item.Tip;
 
-                    var header = menu.Items.Add($"── {grp.Key} ──");
-                    header.Enabled = false;
-                    header.Font = new Font(menu.Font, FontStyle.Bold);
-                    header.ForeColor = Color.FromArgb(100, 100, 100);
+                    var allBtn = factory.CreateRibbonButton();
+                    allBtn.Label = $"\u25b6 Export All";
+                    allBtn.Tag = item.Context.EntityKey;
+                    allBtn.Click += (s, e) => action(((RibbonButton)s).Tag?.ToString());
+                    subMenu.Items.Add(allBtn);
+                    subMenu.Items.Add(factory.CreateRibbonSeparator());
 
-                    foreach (var mi in grp.Items)
-                        AddEntityItem(menu, mi, action, db, filter.ShowSources);
+                    foreach (var src in item.Context.Sources.OrderBy(s => s.SOURCE_KEY))
+                    {
+                        var srcInfo = GetSourceInfo(db, item.Context.EntityKey, src);
+                        var srcBtn = factory.CreateRibbonButton();
+                        srcBtn.Label = $"{srcInfo.Icon} {src.DISPLAY_LABEL ?? src.SOURCE_KEY}";
+                        srcBtn.ScreenTip = src.SOURCE_KEY;
+                        srcBtn.SuperTip = srcInfo.Tip;
+                        subMenu.Items.Add(srcBtn);
+                    }
+                    menu.Items.Add(subMenu);
+                }
+                else
+                {
+                    menu.Items.Add(CreateEntityButton(factory, item, action));
                 }
             }
-            else
-            {
-                foreach (var mi in items)
-                    AddEntityItem(menu, mi, action, db, filter.ShowSources);
-            }
-
-            // ── Footer: count ──
-            if (items.Count > 5)
-            {
-                menu.Items.Add(new ToolStripSeparator());
-                var footer = menu.Items.Add($"{items.Count} tables");
-                footer.Enabled = false;
-                footer.ForeColor = Color.Gray;
-                footer.Font = new Font(menu.Font.FontFamily, 8f);
-            }
-
-            return menu;
         }
 
-        private static void AddEntityItem(
-            ContextMenuStrip menu, MenuItem mi, Action<string> action,
-            LocalDbManager db, bool showSources)
+        private static void BuildGrouped(
+            RibbonMenu menu, RibbonFactory factory,
+            List<EntityItem> items, LocalDbManager db,
+            Action<string> action, EntityFilter filter)
         {
-            if (showSources && mi.Context.Sources != null && mi.Context.Sources.Count > 0)
+            foreach (var grp in GroupItems(items, filter.GroupBy))
             {
-                // Sub-menu with sources
-                var parent = new ToolStripMenuItem($"{mi.Icon} {mi.Label}");
-                parent.ToolTipText = mi.Tip;
-
-                // "Export All" option
-                string ek = mi.Context.EntityKey;
-                var allItem = parent.DropDownItems.Add($"\u25b6 Export All ({mi.Context.EntityKey})");
-                allItem.Font = new Font(menu.Font, FontStyle.Bold);
-                allItem.Click += (s, e) => action(ek);
-                parent.DropDownItems.Add(new ToolStripSeparator());
-
-                foreach (var src in mi.Context.Sources.OrderBy(s => s.SOURCE_KEY))
-                {
-                    var srcInfo = GetSourceInfo(db, mi.Context.EntityKey, src);
-                    var child = parent.DropDownItems.Add($"{srcInfo.Icon} {src.DISPLAY_LABEL ?? src.SOURCE_KEY}");
-                    child.ToolTipText = srcInfo.Tip;
-                }
-
-                menu.Items.Add(parent);
-            }
-            else
-            {
-                var item = menu.Items.Add($"{mi.Icon} {mi.Label}");
-                item.ToolTipText = mi.Tip;
-                item.Tag = mi.Context.EntityKey;
-                item.Click += (s, e) =>
-                {
-                    string key = ((ToolStripItem)s).Tag?.ToString();
-                    if (!string.IsNullOrEmpty(key)) action(key);
-                };
+                var subMenu = factory.CreateRibbonMenu();
+                subMenu.Label = $"{grp.Key} ({grp.Items.Count})";
+                foreach (var item in grp.Items)
+                    subMenu.Items.Add(CreateEntityButton(factory, item, action));
+                menu.Items.Add(subMenu);
             }
         }
 
         // ════════════════════════════════════════════════════════════
-        // RICH SCREENTIPS
+        // SECTION 7: BUTTON FACTORIES
         // ════════════════════════════════════════════════════════════
 
-        private static MenuItem BuildMenuItem(TableMetadataContext ctx, LocalDbManager db)
+        private static RibbonButton CreateEntityButton(RibbonFactory factory, EntityItem item, Action<string> action)
+        {
+            var btn = factory.CreateRibbonButton();
+            btn.Label = $"{item.Icon} {item.Label}";
+            btn.ScreenTip = item.Context.EntityKey;
+            btn.SuperTip = item.Tip;
+            btn.Tag = item.Context.EntityKey;
+            btn.Click += (s, e) => action(((RibbonButton)s).Tag?.ToString());
+            return btn;
+        }
+
+        private static RibbonButton CreateQueryButton(RibbonFactory factory, QueryItem item, Action<string, string> action)
+        {
+            var btn = factory.CreateRibbonButton();
+            btn.Label = item.Label ?? item.Key;
+            btn.Enabled = item.Enabled;
+            btn.Tag = $"{item.Action ?? ""}|{item.Key}";
+            if (item.ScreenTip != null) btn.ScreenTip = item.ScreenTip;
+            if (item.SuperTip != null) btn.SuperTip = item.SuperTip;
+            if (item.Icon != null)
+            {
+                try { btn.OfficeImageId = item.Icon; } catch { }
+            }
+            btn.Click += (s, e) =>
+            {
+                string tag = ((RibbonButton)s).Tag?.ToString() ?? "";
+                int sep = tag.IndexOf('|');
+                string actName = sep > 0 ? tag.Substring(0, sep) : "";
+                string key = sep >= 0 ? tag.Substring(sep + 1) : tag;
+                action(actName, key);
+            };
+            return btn;
+        }
+
+        private static RibbonButton CreateCustomButton(RibbonFactory factory, CustomMenuItem item, Action<string, string> action)
+        {
+            var btn = factory.CreateRibbonButton();
+            btn.Label = item.Label ?? item.Key;
+            btn.Enabled = item.Enabled;
+            btn.Tag = $"{item.Action ?? ""}|{item.Key}";
+            if (item.ScreenTip != null) btn.ScreenTip = item.ScreenTip;
+            if (item.SuperTip != null) btn.SuperTip = item.SuperTip;
+            if (item.Icon != null)
+            {
+                try { btn.OfficeImageId = item.Icon; } catch { }
+            }
+            btn.Click += (s, e) =>
+            {
+                string tag = ((RibbonButton)s).Tag?.ToString() ?? "";
+                int sep = tag.IndexOf('|');
+                string actName = sep > 0 ? tag.Substring(0, sep) : "";
+                string key = sep >= 0 ? tag.Substring(sep + 1) : tag;
+                action(actName, key);
+            };
+            return btn;
+        }
+
+        // ════════════════════════════════════════════════════════════
+        // SECTION 8: RICH SCREENTIPS (Entities + Sources)
+        // ════════════════════════════════════════════════════════════
+
+        private static EntityItem BuildEntityItem(TableMetadataContext ctx, LocalDbManager db)
         {
             var def = ctx.Definition;
             var state = db != null ? GetEntityState(db, ctx.EntityKey) : new EntityState();
 
-            // ── Icon ──
             string icon;
-            if (!ctx.IsActive) icon = "\u25cb";                    // ○ inactive
-            else if (state.HasIssues) icon = "\u26a0";             // ⚠ issues
-            else if (state.Status == "SYNCED") icon = "\u2705";    // ✅ synced
-            else if (state.Status == "NEVER_SYNCED" || state.Status == null) icon = "\u23f3"; // ⏳ never
-            else if (state.Status == "TEASER") icon = "\uD83D\uDD12";  // 🔒 teaser
-            else icon = "\u25cf";                                  // ● default
+            if (!ctx.IsActive) icon = "\u25cb";
+            else if (state.HasIssues) icon = "\u26a0";
+            else if (state.Status == "SYNCED") icon = "\u2705";
+            else if (state.Status == null || state.Status == "NEVER_SYNCED") icon = "\u23f3";
+            else if (state.Status == "TEASER") icon = "\uD83D\uDD12";
+            else icon = "\u25cf";
 
-            // ── Label ──
-            string label = ctx.DisplayName ?? ctx.EntityKey;
-
-            // ── ScreenTip — rich multi-line ──
             var tip = new System.Text.StringBuilder();
-            tip.AppendLine($"\u250c\u2500 {ctx.EntityKey} \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500");
-            tip.AppendLine($"\u2502 Type: {def?.ENTITY_TYPE?.ToString() ?? "not set"}");
-            tip.AppendLine($"\u2502 Domain: {def?.BUSINESS_DOMAIN?.ToString() ?? "not set"}");
-            tip.AppendLine($"\u2502 Strategy: {def?.STORAGE_STRATEGY}");
-            tip.AppendLine($"\u2502 License: {def?.LICENSE_TIER}");
-            tip.AppendLine($"\u2502 Columns: {(ctx.HasColumns ? ctx.Columns.Count : 0)}");
-            tip.AppendLine($"\u2502 Sources: {ctx.Sources?.Count ?? 0}");
-
-            // PK info
+            tip.AppendLine($"Strategy: {def?.STORAGE_STRATEGY}");
+            tip.AppendLine($"License: {def?.LICENSE_TIER}");
+            tip.AppendLine($"Type: {def?.ENTITY_TYPE?.ToString() ?? "not set"}");
+            tip.AppendLine($"Domain: {def?.BUSINESS_DOMAIN?.ToString() ?? "not set"}");
+            tip.AppendLine($"Columns: {(ctx.HasColumns ? ctx.Columns.Count : 0)}");
+            tip.AppendLine($"Sources: {ctx.Sources?.Count ?? 0}");
             var pk = ctx.PrimaryKeyColumn;
-            tip.AppendLine($"\u2502 PK: {(pk != null ? $"{pk.ATTRIBUTE_KEY} ({pk.DATA_TYPE})" : "NONE \u26a0")}");
-
-            // Sync status
-            tip.AppendLine($"\u251c\u2500 Sync \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500");
-            tip.AppendLine($"\u2502 Status: {state.Status ?? "Never synced"}");
-            tip.AppendLine($"\u2502 Rows: {state.Rows}");
-            if (!string.IsNullOrEmpty(state.LastSync))
-                tip.AppendLine($"\u2502 Last: {state.LastSync}");
-            if (!string.IsNullOrEmpty(state.SchemaHash))
-                tip.AppendLine($"\u2502 Schema: {state.SchemaHash}");
-
-            // Warnings
-            if (pk == null)
-                tip.AppendLine($"\u2502 \u26a0 No PK \u2014 MergeUpsert will fail!");
-            if (!ctx.HasActiveSources)
-                tip.AppendLine($"\u2502 \u26a0 No sources \u2014 table empty!");
-            if (def?.ENTITY_TYPE == null)
-                tip.AppendLine($"\u2502 \u26a0 No ENTITY_TYPE \u2014 engine skip!");
-            if (!ctx.IsActive)
-                tip.AppendLine($"\u2502 \u274c INACTIVE");
-
-            // UX Config preview
+            tip.AppendLine($"PK: {(pk != null ? $"{pk.ATTRIBUTE_KEY} ({pk.DATA_TYPE})" : "NONE \u26a0")}");
+            tip.AppendLine($"\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500");
+            tip.AppendLine($"Status: {state.Status ?? "Never synced"}");
+            tip.AppendLine($"Rows: {state.Rows}");
+            if (!string.IsNullOrEmpty(state.LastSync)) tip.AppendLine($"Last Sync: {state.LastSync}");
+            if (pk == null) tip.AppendLine($"\u26a0 No PK!");
+            if (!ctx.HasActiveSources) tip.AppendLine($"\u26a0 No sources!");
+            if (!ctx.IsActive) tip.AppendLine($"\u274c INACTIVE");
             if (def?.IsUxResolved == true)
             {
                 var ux = def.UX_CONFIG;
-                var uxParts = new List<string>();
-                if (ux.TabColor != null) uxParts.Add($"Tab={ux.TabColor}");
-                if (ux.Direction != null) uxParts.Add($"Dir={ux.Direction}");
-                if (ux.ZoomLevel.HasValue) uxParts.Add($"Zoom={ux.ZoomLevel}%");
-                if (uxParts.Count > 0)
-                    tip.AppendLine($"\u2502 UX: {string.Join(", ", uxParts)}");
+                var parts = new List<string>();
+                if (ux.TabColor != null) parts.Add($"Tab={ux.TabColor}");
+                if (ux.Direction != null) parts.Add($"Dir={ux.Direction}");
+                if (ux.ZoomLevel.HasValue) parts.Add($"Zoom={ux.ZoomLevel}%");
+                if (parts.Count > 0) tip.AppendLine($"UX: {string.Join(", ", parts)}");
             }
 
-            tip.Append($"\u2514\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500");
-
-            return new MenuItem { Context = ctx, Icon = icon, Label = label, Tip = tip.ToString() };
+            return new EntityItem
+            {
+                Context = ctx,
+                Icon = icon,
+                Label = ctx.DisplayName ?? ctx.EntityKey,
+                Tip = tip.ToString().TrimEnd()
+            };
         }
 
         private static SourceInfo GetSourceInfo(LocalDbManager db, string entityKey, DataSourceEntity src)
         {
-            var info = new SourceInfo();
-
-            // Icon
-            if (!src.IS_ACTIVE) { info.Icon = "\u25cb"; }
-            else { info.Icon = "\u25cf"; }
-
-            // Sync state
+            var info = new SourceInfo { Icon = src.IS_ACTIVE ? "\u25cf" : "\u25cb" };
             if (db != null)
             {
                 try
@@ -520,18 +748,12 @@ namespace mbiXaddin.UI.Commands
                     var st = db.GetSyncState(entityKey, src.SOURCE_KEY);
                     if (st != null)
                     {
-                        info.Icon = st.SyncStatus == "SYNCED" ? "\u2705"
-                            : st.SyncStatus == "TEASER" ? "\uD83D\uDD12" : "\u25cf";
-
+                        info.Icon = st.SyncStatus == "SYNCED" ? "\u2705" : "\u25cf";
                         info.Status = st.SyncStatus;
                         info.Rows = st.RowCount;
                         info.LastSync = st.SyncedAt?.ToString("yyyy-MM-dd HH:mm");
                     }
-                    else
-                    {
-                        info.Status = "NEVER_SYNCED";
-                        info.Icon = "\u23f3";
-                    }
+                    else { info.Icon = "\u23f3"; info.Status = "NEVER"; }
                 }
                 catch { }
             }
@@ -545,61 +767,96 @@ namespace mbiXaddin.UI.Commands
             else
                 profLabel = src.PROFILE_KEY;
 
-            // Rich tip
             var tip = new System.Text.StringBuilder();
-            tip.AppendLine($"Source: {src.SOURCE_KEY}");
             tip.AppendLine($"Profile: {profLabel}");
             tip.AppendLine($"Region: {(string.IsNullOrEmpty(src.SOURCE_REGION) ? "GLOBAL" : src.SOURCE_REGION)}");
             tip.AppendLine($"Version: {src.VERSION_TAG ?? "not set"}");
             tip.AppendLine($"License: {src.MIN_LICENSE_REQ}");
             tip.AppendLine($"Status: {info.Status ?? "Unknown"}");
             tip.AppendLine($"Rows: {info.Rows}");
-            if (!string.IsNullOrEmpty(info.LastSync))
-                tip.AppendLine($"Last: {info.LastSync}");
-            if (!src.IS_ACTIVE)
-                tip.AppendLine($"\u26a0 Source is INACTIVE");
-
-            info.Tip = tip.ToString();
+            if (!string.IsNullOrEmpty(info.LastSync)) tip.AppendLine($"Last: {info.LastSync}");
+            if (!src.IS_ACTIVE) tip.AppendLine($"\u26a0 INACTIVE");
+            info.Tip = tip.ToString().TrimEnd();
             return info;
         }
 
         // ════════════════════════════════════════════════════════════
-        // GROUPING
+        // SECTION 9: DB QUERY PARSER
         // ════════════════════════════════════════════════════════════
 
-        private static List<MenuGroup> GroupItems(List<MenuItem> items, GroupBy groupBy)
+        private static List<QueryItem> ParseQueryResults(System.Data.DataTable dt, QueryMenuConfig config)
         {
-            IEnumerable<IGrouping<string, MenuItem>> grouped;
+            var items = new List<QueryItem>(dt.Rows.Count);
 
-            switch (groupBy)
+            foreach (DataRow row in dt.Rows)
             {
-                case GroupBy.Type:
-                    grouped = items.GroupBy(i => i.Context.Definition?.ENTITY_TYPE?.ToString() ?? "Untyped");
-                    break;
-                case GroupBy.Domain:
-                    grouped = items.GroupBy(i => i.Context.Definition?.BUSINESS_DOMAIN?.ToString() ?? "General");
-                    break;
-                case GroupBy.Tier:
-                    grouped = items.GroupBy(i => i.Context.Definition?.LICENSE_TIER.ToString() ?? "Free");
-                    break;
-                case GroupBy.Region:
-                    grouped = items.GroupBy(i =>
-                    {
-                        var src = i.Context.Sources?.FirstOrDefault();
-                        return src != null && !string.IsNullOrEmpty(src.SOURCE_REGION) ? src.SOURCE_REGION : "GLOBAL";
-                    });
-                    break;
-                default:
-                    return new List<MenuGroup> { new MenuGroup { Key = "All", Items = items } };
+                var item = new QueryItem
+                {
+                    Key = GetCol(row, config.KeyColumn),
+                    Label = GetCol(row, config.LabelColumn) ?? GetCol(row, config.KeyColumn),
+                    ScreenTip = GetCol(row, config.ScreenTipCol),
+                    SuperTip = GetCol(row, config.SuperTipCol),
+                    Group = GetCol(row, config.GroupCol),
+                    Action = GetCol(row, config.ActionCol),
+                    Icon = GetCol(row, config.IconCol),
+                    Order = GetIntCol(row, config.OrderCol),
+                    Enabled = config.EnabledCol == null || IsEnabled(row, config.EnabledCol)
+                };
+                items.Add(item);
             }
 
-            return grouped.Select(g => new MenuGroup { Key = g.Key, Items = g.ToList() })
-                .OrderBy(g => g.Key)
-                .ToList();
+            // Sort by order within groups
+            return items.OrderBy(i => i.Group ?? "").ThenBy(i => i.Order).ThenBy(i => i.Label).ToList();
+        }
+
+        private static string GetCol(DataRow row, string colName)
+        {
+            if (string.IsNullOrEmpty(colName)) return null;
+            if (!row.Table.Columns.Contains(colName)) return null;
+            var val = row[colName];
+            if (val == DBNull.Value || val == null) return null;
+            return val.ToString().Trim();
+        }
+
+        private static int GetIntCol(DataRow row, string colName)
+        {
+            string val = GetCol(row, colName);
+            if (val == null) return 9999;
+            return int.TryParse(val, out int i) ? i : 9999;
+        }
+
+        private static bool IsEnabled(DataRow row, string colName)
+        {
+            string val = GetCol(row, colName);
+            if (val == null) return true;
+            return val == "1" || string.Equals(val, "true", StringComparison.OrdinalIgnoreCase);
         }
 
         // ════════════════════════════════════════════════════════════
-        // DB HELPERS
+        // SECTION 10: GROUPING
+        // ════════════════════════════════════════════════════════════
+
+        private static List<MenuGroup> GroupItems(List<EntityItem> items, GroupBy groupBy)
+        {
+            IEnumerable<IGrouping<string, EntityItem>> grouped;
+            switch (groupBy)
+            {
+                case GroupBy.Type: grouped = items.GroupBy(i => i.Context.Definition?.ENTITY_TYPE?.ToString() ?? "Untyped"); break;
+                case GroupBy.Domain: grouped = items.GroupBy(i => i.Context.Definition?.BUSINESS_DOMAIN?.ToString() ?? "General"); break;
+                case GroupBy.Tier: grouped = items.GroupBy(i => i.Context.Definition?.LICENSE_TIER.ToString() ?? "Free"); break;
+                case GroupBy.Region:
+                    grouped = items.GroupBy(i =>
+                    {
+                        var s = i.Context.Sources?.FirstOrDefault();
+                        return s != null && !string.IsNullOrEmpty(s.SOURCE_REGION) ? s.SOURCE_REGION : "GLOBAL";
+                    }); break;
+                default: return new List<MenuGroup> { new MenuGroup { Key = "All", Items = items } };
+            }
+            return grouped.Select(g => new MenuGroup { Key = g.Key, Items = g.ToList() }).OrderBy(g => g.Key).ToList();
+        }
+
+        // ════════════════════════════════════════════════════════════
+        // SECTION 11: HELPERS
         // ════════════════════════════════════════════════════════════
 
         private static EntityState GetEntityState(LocalDbManager db, string entityKey)
@@ -607,92 +864,48 @@ namespace mbiXaddin.UI.Commands
             var state = new EntityState();
             try
             {
-                // Get main entity state
-                var main = db.GetSyncState(entityKey, "*");
-                if (main != null)
-                {
-                    state.SchemaHash = main.SchemaHash != null && main.SchemaHash.Length >= 8
-                        ? main.SchemaHash.Substring(0, 8) : null;
-                }
-
-                // Get source states
                 var sources = db.GetEntitySyncStates(entityKey);
-                if (sources != null && sources.Count > 0)
+                if (sources != null)
                 {
                     var synced = sources.Where(s => s.SourceKey != "*").ToList();
                     if (synced.Count > 0)
                     {
-                        state.Status = synced.All(s => s.SyncStatus == "SYNCED") ? "SYNCED"
-                            : synced.Any(s => s.SyncStatus == "SYNCED") ? "PARTIAL" : synced.First().SyncStatus;
+                        state.Status = synced.All(s => s.SyncStatus == "SYNCED") ? "SYNCED" : "PARTIAL";
                         state.Rows = synced.Sum(s => s.RowCount);
                         state.LastSync = synced.Max(s => s.SyncedAt)?.ToString("yyyy-MM-dd HH:mm");
-                        state.HasIssues = synced.Any(s => s.SyncStatus != "SYNCED" && s.SyncStatus != "SCHEMA_REBUILT" && s.SyncStatus != "SCHEMA_CREATED");
+                        state.HasIssues = synced.Any(s =>
+                            s.SyncStatus != "SYNCED" &&
+                            s.SyncStatus != "SCHEMA_REBUILT" &&
+                            s.SyncStatus != "SCHEMA_CREATED");
                     }
-                    else
-                    {
-                        state.Status = "NEVER_SYNCED";
-                    }
-                }
-                else
-                {
-                    state.Status = "NEVER_SYNCED";
                 }
             }
             catch { }
             return state;
         }
 
-        // ════════════════════════════════════════════════════════════
-        // UI HELPERS
-        // ════════════════════════════════════════════════════════════
-
-        private static void AddTitle(ContextMenuStrip menu, string title)
+        private static void AddDisabled(RibbonMenu menu, RibbonFactory factory, string text)
         {
-            var ti = menu.Items.Add(title);
-            ti.Enabled = false;
-            ti.Font = new Font(menu.Font.FontFamily, 9f, FontStyle.Bold);
-            ti.ForeColor = Color.FromArgb(24, 95, 165);
-            menu.Items.Add(new ToolStripSeparator());
+            var btn = factory.CreateRibbonButton();
+            btn.Label = text;
+            btn.Enabled = false;
+            menu.Items.Add(btn);
         }
 
-        private static void ShowEmpty(string title)
+        private static void AddFooter(RibbonMenu menu, RibbonFactory factory, int count)
         {
-            var menu = new ContextMenuStrip { Font = new Font("Segoe UI", 9.5f), ShowImageMargin = false };
-            AddTitle(menu, title);
-            var item = menu.Items.Add("No matching tables found.");
-            item.Enabled = false;
-            item.ForeColor = Color.Gray;
-            menu.Show(Cursor.Position);
+            if (count > 5)
+            {
+                menu.Items.Add(factory.CreateRibbonSeparator());
+                AddDisabled(menu, factory, $"{count} items");
+            }
         }
 
-        // ════════════════════════════════════════════════════════════
-        // DATA MODELS
-        // ════════════════════════════════════════════════════════════
-
-        private sealed class MenuItem
-        {
-            public TableMetadataContext Context;
-            public string Icon, Label, Tip;
-        }
-
-        private sealed class MenuGroup
-        {
-            public string Key;
-            public List<MenuItem> Items;
-        }
-
-        private sealed class EntityState
-        {
-            public string Status, LastSync, SchemaHash;
-            public int Rows;
-            public bool HasIssues;
-        }
-
-        private sealed class SourceInfo
-        {
-            public string Icon, Tip, Status;
-            public int Rows;
-            public string LastSync;
-        }
+        // ── Internal Data Models ──
+        private sealed class EntityItem { public TableMetadataContext Context; public string Icon, Label, Tip; }
+        private sealed class MenuGroup { public string Key; public List<EntityItem> Items; }
+        private sealed class EntityState { public string Status, LastSync; public int Rows; public bool HasIssues; }
+        private sealed class SourceInfo { public string Icon, Tip, Status; public int Rows; public string LastSync; }
+        private sealed class QueryItem { public string Key, Label, ScreenTip, SuperTip, Group, Action, Icon; public int Order; public bool Enabled; }
     }
 }
