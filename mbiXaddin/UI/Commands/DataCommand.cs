@@ -169,7 +169,7 @@ namespace mbiXaddin.UI.Commands
 
                     // ✅ تحديث الحقل _lastReport مباشرة لضمان وصول البيانات لدالة الـ Tooltip
                     var lastReport = await _syncManager
-                        .RunAsync(forceMetaRefresh: true, ct: _cts.Token)
+                        .RunAsync(forceMetaRefresh: true, isUserAction: true, ct: _cts.Token)
                         .ConfigureAwait(false);
 
 

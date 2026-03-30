@@ -378,7 +378,7 @@ namespace mbiXaddin.Core.Bootstrap
                     var syncTasks = Task.WhenAll(
                         _updateService.CheckForUpdatesAsync(),
                         _icons.SyncIconsInBackgroundAsync(),
-                        syncManager != null ? syncManager.RunAsync(false, token) : Task.CompletedTask
+                        syncManager != null ? syncManager.RunAsync(forceMetaRefresh: false, isUserAction: false, token) : Task.CompletedTask
                     );
                     
                     if (await Task.WhenAny(syncTasks, Task.Delay(ReconnectSyncTimeoutMs, token)).ConfigureAwait(false) != syncTasks)

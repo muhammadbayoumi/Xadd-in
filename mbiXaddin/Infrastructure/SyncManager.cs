@@ -189,6 +189,7 @@ namespace mbiXaddin.Infrastructure.Services
 
         public async Task<SyncReport> RunAsync(
             bool forceMetaRefresh = false,
+            bool isUserAction = false,
             CancellationToken ct = default)
         {
             if (Interlocked.CompareExchange(ref _isRunning, 1, 0) != 0)
@@ -266,7 +267,7 @@ namespace mbiXaddin.Infrastructure.Services
                         scope.Update(SourceName,
                             $"[{done}/{total}] {context.DisplayName ?? context.EntityKey}");
 
-                        report.Add(await IngestEntitySafeAsync(context, scope).ConfigureAwait(false));
+                        report.Add(await IngestEntitySafeAsync(context, scope, isUserAction).ConfigureAwait(false));
                     }
 
                     // ── STEP 5: Complete ──
@@ -597,7 +598,7 @@ namespace mbiXaddin.Infrastructure.Services
         // ============================================================
 
         private async Task<EntitySyncResult> IngestEntitySafeAsync(
-                    TableMetadataContext context, IStatusScope scope)
+                    TableMetadataContext context, IStatusScope scope, bool isUserAction = false)
         {
             var sw = Stopwatch.StartNew();
 
@@ -630,7 +631,7 @@ namespace mbiXaddin.Infrastructure.Services
                         $"({context.Sources.Count} source(s), {context.Columns.Count} column(s)).");
 
                     var results = await _ingestion
-                        .IngestEntityAsync(context, scope)
+                        .IngestEntityAsync(context, scope, forceSync: false, isUserAction: isUserAction)
                         .ConfigureAwait(false);
 
                     sw.Stop();

@@ -130,7 +130,9 @@ namespace mbiXaddin.Infrastructure.Services
 
         public async Task<List<IngestionResult>> IngestEntityAsync(
             TableMetadataContext context,
-            IStatusScope parentScope = null)
+            IStatusScope parentScope = null,
+            bool forceSync = false,
+            bool isUserAction = false)
         {
             if (context == null) throw new ArgumentNullException(nameof(context));
 
@@ -177,7 +179,9 @@ namespace mbiXaddin.Infrastructure.Services
 
                 var result = await ProcessSourceAsync(context, source,
                     context.Definition.STORAGE_STRATEGY == UpdateStrategy.ReplaceAll,
-                    replaceState).ConfigureAwait(false);
+                    replaceState,
+                    forceSync,
+                    isUserAction).ConfigureAwait(false);
 
                 results.Add(result);
                 _log.LogInfo(result.ToString(), SourceName);
@@ -194,7 +198,9 @@ namespace mbiXaddin.Infrastructure.Services
                     TableMetadataContext context,
                     DataSourceEntity source,
                     bool isReplaceAll,
-                    ReplaceAllState replaceState)
+                    ReplaceAllState replaceState,
+                    bool forceSync = false,             //user pressed Sync
+                    bool isUserAction = false)          //manual vs automatic
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
 
@@ -205,7 +211,46 @@ namespace mbiXaddin.Infrastructure.Services
                 bool sourceAllowed = source.MIN_LICENSE_REQ == LicenseTier.Free
                     ? source.IS_ACTIVE && SecurityContext.IsRegionMatch(source.SOURCE_REGION)
                     : SecurityContext.CanSyncSource(source.MIN_LICENSE_REQ, source.SOURCE_REGION, source.IS_ACTIVE);
+                // ── SYNCFREQ CHECK: is this source due for sync? ──
+                // Manual sources only sync on user-initiated actions.
+                // Daily/Weekly/Monthly sources check elapsed time since last sync.
+                if (!forceSync)
+                {
+                    var freq = source.CONTEXT_PROPS?.SyncFreq ?? SyncFrequency.Manual;
+                    if (freq != SyncFrequency.Manual)
+                    {
+                        var lastState = _db.GetSyncState(context.EntityKey, source.SOURCE_KEY);
+                        if (lastState?.SyncedAt != null)
+                        {
+                            TimeSpan elapsed = DateTime.UtcNow - lastState.SyncedAt.Value;
+                            TimeSpan interval = GetSyncInterval(freq);
 
+                            if (elapsed < interval)
+                            {
+                                string nextDue = (lastState.SyncedAt.Value + interval).ToString("yyyy-MM-dd HH:mm");
+                                _log.LogDebug(
+                                    $"[{source.SOURCE_KEY}] SyncFreq={freq}: last synced {elapsed.TotalHours:F0}h ago. " +
+                                    $"Next due: {nextDue}. Skipped.", SourceName);
+                                session.LogSyncSkip(
+                                    $"SyncFreq={freq}: synced {elapsed.TotalHours:F0}h ago, " +
+                                    $"interval={interval.TotalHours:F0}h. Not due yet.");
+                                return IngestionResult.Skip(source.SOURCE_KEY, context.EntityKey,
+                                    $"Not due ({freq}, next: {nextDue})", SkipReason.Unchanged);
+                            }
+                        }
+                        // No previous sync → proceed (first time)
+                    }
+                    else
+                    {
+                        // Manual frequency — skip on automatic sync, allow on user action
+                        if (!isUserAction)
+                        {
+                            session.LogSyncSkip($"SyncFreq=Manual: skipped during automatic sync.");
+                            return IngestionResult.Skip(source.SOURCE_KEY, context.EntityKey,
+                                "Manual only", SkipReason.Unchanged);
+                        }
+                    }
+                }
                 if (!sourceAllowed)
                 {
                     var (why, skipReason) = ClassifySkipReason(source);
@@ -370,6 +415,21 @@ namespace mbiXaddin.Infrastructure.Services
                 }
             }
         }
+
+        private static TimeSpan GetSyncInterval(SyncFrequency freq)
+        {
+            switch (freq)
+            {
+                case SyncFrequency.Hourly: return TimeSpan.FromHours(1);
+                case SyncFrequency.Daily: return TimeSpan.FromHours(24);
+                case SyncFrequency.Weekly: return TimeSpan.FromDays(7);
+                case SyncFrequency.Monthly: return TimeSpan.FromDays(30);
+                default: return TimeSpan.MaxValue;
+            }
+        }
+
+
+
 
         // ============================================================
         // PARSE TSV

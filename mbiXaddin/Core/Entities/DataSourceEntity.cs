@@ -67,14 +67,12 @@ namespace mbiXaddin.Core.Entities
         /// <summary>Sync only when the user explicitly requests it.</summary>
         Manual,
 
-        /// <summary>Sync once per application session (on startup).</summary>
-        OnStartup,
-
+        Hourly,
         /// <summary>Sync once per day (if not synced in the last 24 hours).</summary>
         Daily,
-
         /// <summary>Sync once per week.</summary>
-        Weekly
+        Weekly,
+        Monthly
     }
 
     // ============================================================

@@ -347,7 +347,7 @@ namespace mbiXaddin.Core.Models
                         $"[ERR_REF] Source '{src.SOURCE_KEY}' has PROFILE_KEY='{src.PROFILE_KEY}' " +
                         $"(resolved to '{resolvedProfile}') " + $"but no matching mappings found in SYS_DATA_MAP. " +
                         $"DataIngestionService will skip this source at sync time. " +
-                        $"Fix: add rows to SYS_DATA_MAP with PROFILE_KEY='{src.PROFILE_KEY}'.",
+                        $"Fix: add rows to SYS_DATA_MAP with PROFILE_KEY='{resolvedProfile}'.",
                         SystemConstants.ErrorCodes.MissingRequired));
             }
 
