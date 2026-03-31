@@ -211,6 +211,23 @@ namespace mbiXaddin.Infrastructure.Services
                 bool sourceAllowed = source.MIN_LICENSE_REQ == LicenseTier.Free
                     ? source.IS_ACTIVE && SecurityContext.IsRegionMatch(source.SOURCE_REGION)
                     : SecurityContext.CanSyncSource(source.MIN_LICENSE_REQ, source.SOURCE_REGION, source.IS_ACTIVE);
+                if (!sourceAllowed)
+                {
+                    var (why, skipReason) = ClassifySkipReason(source);
+                    _log.LogWarning($"[{source.SOURCE_KEY}] Skipped. {skipReason}", SourceName);
+
+                    // Log specific block reason to pipeline
+                    if (why == SkipReason.LicenseInsufficient)
+                        session.LogAccessBlocked(source.SOURCE_KEY,
+                            $"License insufficient. Required={source.MIN_LICENSE_REQ}, Current={SecurityContext.GetCurrentTier()}.");
+                    else if (why == SkipReason.RegionMismatch)
+                        session.LogRegionBlocked(source.SOURCE_KEY,
+                            $"Source region={source.SOURCE_REGION}, User region={SecurityContext.GetCurrentRegion()}.");
+                    else if (why == SkipReason.Inactive)
+                        session.LogSyncSkip($"Source '{source.SOURCE_KEY}' is inactive (IS_ACTIVE=false).");
+
+                    return IngestionResult.Skip(source.SOURCE_KEY, context.EntityKey, skipReason, why);
+                }
                 // ── SYNCFREQ CHECK: is this source due for sync? ──
                 // Manual sources only sync on user-initiated actions.
                 // Daily/Weekly/Monthly sources check elapsed time since last sync.
@@ -251,23 +268,7 @@ namespace mbiXaddin.Infrastructure.Services
                         }
                     }
                 }
-                if (!sourceAllowed)
-                {
-                    var (why, skipReason) = ClassifySkipReason(source);
-                    _log.LogWarning($"[{source.SOURCE_KEY}] Skipped. {skipReason}", SourceName);
 
-                    // Log specific block reason to pipeline
-                    if (why == SkipReason.LicenseInsufficient)
-                        session.LogAccessBlocked(source.SOURCE_KEY,
-                            $"License insufficient. Required={source.MIN_LICENSE_REQ}, Current={SecurityContext.GetCurrentTier()}.");
-                    else if (why == SkipReason.RegionMismatch)
-                        session.LogRegionBlocked(source.SOURCE_KEY,
-                            $"Source region={source.SOURCE_REGION}, User region={SecurityContext.GetCurrentRegion()}.");
-                    else if (why == SkipReason.Inactive)
-                        session.LogSyncSkip($"Source '{source.SOURCE_KEY}' is inactive (IS_ACTIVE=false).");
-
-                    return IngestionResult.Skip(source.SOURCE_KEY, context.EntityKey, skipReason, why);
-                }
 
                 // ── DECISION CHECK: has anything changed since last sync? ──
                 string newHash = BuildDecisionHash(context, source);

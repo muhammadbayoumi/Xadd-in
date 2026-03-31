@@ -193,7 +193,7 @@ namespace mbiXaddin.Core.Bootstrap
                         if (syncManager != null)
                         {
                             // تشغيل المزامنة الصامتة (بدون forceMetaRefresh)
-                            await syncManager.RunAsync(forceMetaRefresh: false, ct: ct).ConfigureAwait(false);
+                            await syncManager.RunAsync(forceMetaRefresh: false, isUserAction: false, ct: ct).ConfigureAwait(false);
                         }
                     }
                 }
