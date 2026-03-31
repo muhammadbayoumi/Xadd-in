@@ -173,9 +173,8 @@ namespace mbiXaddin.Infrastructure.Services
                 return _store.Values
                     .Where(c => c.IsActive &&
                                 c.Definition.LICENSE_TIER <= userTier)
-                    .OrderBy(c => c.Definition.UI_GROUP ?? string.Empty)
-                    .ThenBy(c => c.Definition.UI_ORDER)
-                    .ToList()
+                    .OrderBy(c => c.Definition.EffectiveGroup ?? string.Empty)
+                    .ThenBy(c => c.Definition.EffectiveOrder).ToList()
                     .AsReadOnly();
             }
             finally { _lock.ExitReadLock(); }
@@ -191,7 +190,7 @@ namespace mbiXaddin.Infrastructure.Services
             {
                 return _store.Values
                     .Where(c => c.IsActive && c.Definition.ENTITY_TYPE == type)
-                    .OrderBy(c => c.Definition.UI_ORDER)
+                    .OrderBy(c => c.Definition.EffectiveOrder)
                     .ToList()
                     .AsReadOnly();
             }
@@ -201,24 +200,22 @@ namespace mbiXaddin.Infrastructure.Services
         /// <summary>
         /// All contexts belonging to a specific UI group (Ribbon section).
         /// </summary>
-        public IReadOnlyList<TableMetadataContext> GetByGroup(string uiGroup)
+        public IReadOnlyList<TableMetadataContext> GetByGroup(string group)
         {
-            if (string.IsNullOrWhiteSpace(uiGroup)) return GetAll();
-
+            if (string.IsNullOrWhiteSpace(group)) return GetAll();
             _lock.EnterReadLock();
             try
             {
                 return _store.Values
                     .Where(c => c.IsActive &&
-                                string.Equals(c.Definition.UI_GROUP, uiGroup,
+                                string.Equals(c.Definition.EffectiveGroup, group,
                                     StringComparison.OrdinalIgnoreCase))
-                    .OrderBy(c => c.Definition.UI_ORDER)
+                    .OrderBy(c => c.Definition.EffectiveOrder)
                     .ToList()
                     .AsReadOnly();
             }
             finally { _lock.ExitReadLock(); }
         }
-
         /// <summary>
         /// All contexts belonging to a specific BusinessDomain.
         /// </summary>
@@ -229,7 +226,7 @@ namespace mbiXaddin.Infrastructure.Services
             {
                 return _store.Values
                     .Where(c => c.IsActive && c.Definition.BUSINESS_DOMAIN == domain)
-                    .OrderBy(c => c.Definition.UI_ORDER)
+                    .OrderBy(c => c.Definition.EffectiveOrder)
                     .ToList()
                     .AsReadOnly();
             }
@@ -264,7 +261,7 @@ namespace mbiXaddin.Infrastructure.Services
             {
                 return _store.Values
                     .Where(c => c.IsActive && c.IsCostRelated)
-                    .OrderBy(c => c.Definition.UI_ORDER)
+                    .OrderBy(c => c.Definition.EffectiveOrder)
                     .ToList()
                     .AsReadOnly();
             }
