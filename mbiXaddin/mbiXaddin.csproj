@@ -277,6 +277,7 @@
     <Compile Include="Core\Entities\ConfigPresetEntity.cs" />
     <Compile Include="Core\Entities\DataMapEntity.cs" />
     <Compile Include="Core\Entities\DataSourceEntity.cs" />
+    <Compile Include="Core\Entities\DisplayModels.cs" />
     <Compile Include="Core\Entities\SchemaRuleEntity.cs" />
     <Compile Include="Core\Entities\Tabledefinitionentity.cs" />
     <Compile Include="Core\Models\TableMetadataContext.cs" />

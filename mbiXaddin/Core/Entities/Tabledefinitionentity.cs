@@ -19,13 +19,14 @@
  *   JSON Bags  : UX_CONFIG, SYS_CONFIG
  * ======================================================================================================== */
 
-using System;
-using System.Collections.Generic;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Converters;
 using mbiXaddin.Core.Constants;
 using mbiXaddin.Core.Licensing;
 using mbiXaddin.Core.Validation;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Converters;
+using System;
+using System.Collections.Generic;
+using System.Linq;
 
 namespace mbiXaddin.Core.Entities
 {
@@ -170,6 +171,15 @@ namespace mbiXaddin.Core.Entities
         [JsonProperty("IS_ACTIVE")]
         public bool IS_ACTIVE { get; set; } = true;
 
+        /// <summary>
+        /// Controls visibility in Ribbon menus.
+        /// false = hidden from menu but still syncs and works.
+        /// Different from IS_ACTIVE: IS_ACTIVE=false stops everything.
+        /// IS_VISIBLE=false only hides from UI.
+        /// </summary>
+        [JsonProperty("IS_VISIBLE")]
+        public bool IS_VISIBLE { get; set; } = true;
+
         // ============================================================
         // SECTION 2: IMPORTANT COLUMNS
         // ============================================================
@@ -202,17 +212,6 @@ namespace mbiXaddin.Core.Entities
         [JsonConverter(typeof(StringEnumConverter))]
         public ViewMode VIEW_MODE { get; set; } = ViewMode.Table;
 
-        /// <summary>Group name in the Ribbon menu. Example: "Prices"</summary>
-        [JsonProperty("UI_GROUP")]
-        public string UI_GROUP { get; set; }
-
-        /// <summary>Display order within the group. Lower = appears first.</summary>
-        [JsonProperty("UI_ORDER")]
-        public int UI_ORDER { get; set; } = 0;
-
-        /// <summary>Icon key from IconService. Example: "TableExcel"</summary>
-        [JsonProperty("ICON_KEY")]
-        public string ICON_KEY { get; set; }
 
         // ============================================================
         // SECTION 4: CLASSIFICATION COLUMNS
@@ -289,6 +288,64 @@ namespace mbiXaddin.Core.Entities
         [JsonIgnore]
         public bool IsSysResolved => _sysConfig != null;
 
+
+        /// <summary>
+        /// Raw JSON for Ribbon button display settings.
+        /// Controls: Label, ScreenTip, SuperTip, Icon, Group, Order.
+        /// Replaces: UI_GROUP, UI_ORDER, ICON_KEY.
+        /// </summary>
+        [JsonProperty("RIBBON_CONFIG")]
+        public string RIBBON_CONFIG_RAW { get; set; }
+
+        /// <summary>
+        /// Resolved Ribbon display settings.
+        /// Built by PresetResolver or parsed on first access.
+        /// </summary>
+        [JsonIgnore]
+        public RibbonDisplayConfig RIBBON_CONFIG
+        {
+            get
+            {
+                if (_ribbonConfig == null && !string.IsNullOrEmpty(RIBBON_CONFIG_RAW))
+                {
+                    try { _ribbonConfig = JsonConvert.DeserializeObject<RibbonDisplayConfig>(RIBBON_CONFIG_RAW); }
+                    catch { _ribbonConfig = new RibbonDisplayConfig(); }
+                }
+                return _ribbonConfig ?? (_ribbonConfig = new RibbonDisplayConfig());
+            }
+            set => _ribbonConfig = value;
+        }
+        private RibbonDisplayConfig _ribbonConfig;
+
+        [JsonIgnore]
+        public bool IsRibbonResolved => _ribbonConfig != null;
+
+
+        /// <summary>
+        /// Raw JSON for export behavior: linked entities and footer text.
+        /// </summary>
+        [JsonProperty("EXPORT_CONFIG")]
+        public string EXPORT_CONFIG_RAW { get; set; }
+
+        /// <summary>
+        /// Resolved export configuration.
+        /// </summary>
+        [JsonIgnore]
+        public ExportConfig EXPORT_CONFIG
+        {
+            get
+            {
+                if (_exportConfig == null && !string.IsNullOrEmpty(EXPORT_CONFIG_RAW))
+                {
+                    try { _exportConfig = JsonConvert.DeserializeObject<ExportConfig>(EXPORT_CONFIG_RAW); }
+                    catch { _exportConfig = new ExportConfig(); }
+                }
+                return _exportConfig ?? (_exportConfig = new ExportConfig());
+            }
+            set => _exportConfig = value;
+        }
+        private ExportConfig _exportConfig;
+
         // ============================================================
         // SECTION 6: COMPUTED PROPERTIES (not stored in DB)
         // ============================================================
@@ -312,7 +369,29 @@ namespace mbiXaddin.Core.Entities
         [JsonIgnore]
         public bool HasPresetReference =>
             (UX_CONFIG_RAW != null && UX_CONFIG_RAW.Contains(SystemConstants.ConfigKeys.PresetRef)) ||
-            (SYS_CONFIG_RAW != null && SYS_CONFIG_RAW.Contains(SystemConstants.ConfigKeys.PresetRef));
+            (SYS_CONFIG_RAW != null && SYS_CONFIG_RAW.Contains(SystemConstants.ConfigKeys.PresetRef)) ||
+            (RIBBON_CONFIG_RAW != null && RIBBON_CONFIG_RAW.Contains(SystemConstants.ConfigKeys.PresetRef));
+
+
+        /// <summary>Shortcut: effective label for display.</summary>
+        [JsonIgnore]
+        public string EffectiveLabel => RIBBON_CONFIG?.Label ?? DISPLAY_NAME ?? ENTITY_KEY;
+
+        /// <summary>Shortcut: effective group for menu organization.</summary>
+        [JsonIgnore]
+        public string EffectiveGroup => RIBBON_CONFIG?.Group;
+
+        /// <summary>Shortcut: effective sort order.</summary>
+        [JsonIgnore]
+        public int EffectiveOrder => RIBBON_CONFIG?.Order ?? 0;
+
+        /// <summary>Shortcut: effective icon.</summary>
+        [JsonIgnore]
+        public string EffectiveIcon => RIBBON_CONFIG?.Icon;
+
+        /// <summary>Is this entity visible in menus?</summary>
+        [JsonIgnore]
+        public bool IsVisibleInMenu => IS_ACTIVE && IS_VISIBLE && (RIBBON_CONFIG?.IsVisible ?? true);
 
         // ============================================================
         // SECTION 7: INHERITANCE LOGIC
@@ -329,10 +408,9 @@ namespace mbiXaddin.Core.Entities
 
             if (ENTITY_TYPE == null) ENTITY_TYPE = parent.ENTITY_TYPE;
             if (BUSINESS_DOMAIN == null) BUSINESS_DOMAIN = parent.BUSINESS_DOMAIN;
-            if (string.IsNullOrWhiteSpace(UI_GROUP)) UI_GROUP = parent.UI_GROUP;
-            if (string.IsNullOrWhiteSpace(ICON_KEY)) ICON_KEY = parent.ICON_KEY;
-            if (UI_ORDER == 0) UI_ORDER = parent.UI_ORDER;
-
+            // Ribbon config inheritance
+            if (parent.IsRibbonResolved && !IsRibbonResolved)
+                RIBBON_CONFIG = RIBBON_CONFIG.MergeWith(parent.RIBBON_CONFIG);
             // Security escalation: higher tier always wins
             if ((int)parent.LICENSE_TIER > (int)LICENSE_TIER)
                 LICENSE_TIER = parent.LICENSE_TIER;
@@ -386,17 +464,12 @@ namespace mbiXaddin.Core.Entities
                     $"Entity '{ENTITY_KEY}' has no ENTITY_TYPE. The engine may not process it correctly.",
                     SystemConstants.ErrorCodes.MissingRequired);
 
-            // 5. UI_ORDER — must not be negative
-            if (UI_ORDER < 0)
-                yield return ValidationResult.Warn(
-                    nameof(UI_ORDER),
-                    $"UI_ORDER '{UI_ORDER}' is negative. Value 0 will be used instead.",
-                    SystemConstants.ErrorCodes.InvalidFormat);
         }
 
         public override string ToString() =>
-            $"[{ENTITY_TYPE?.ToString() ?? "?"}] {ENTITY_KEY} — {DISPLAY_NAME}";
+            $"[{ENTITY_TYPE?.ToString() ?? "?"}] {ENTITY_KEY} — {EffectiveLabel}";
     }
+
 
     // ============================================================
     // NESTED: TableUxConfig
@@ -459,6 +532,7 @@ namespace mbiXaddin.Core.Entities
             if (ExportMode == null) ExportMode = parent.ExportMode;
         }
     }
+
 }
 
 /*
