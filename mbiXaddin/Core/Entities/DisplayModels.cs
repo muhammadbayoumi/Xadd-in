@@ -15,7 +15,6 @@
  *                          Used by: ExportConfig.LinkedEntities, ExportViewEntity.LINKED_VIEWS
  * ======================================================================================================== */
 
-using mbiXaddin.Core.Entities;
 using Newtonsoft.Json;
 using System.Collections.Generic;
 
