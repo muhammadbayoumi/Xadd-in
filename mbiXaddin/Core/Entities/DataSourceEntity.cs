@@ -201,6 +201,38 @@ namespace mbiXaddin.Core.Entities
         [JsonIgnore]
         public bool IsContextResolved => _contextProps != null;
 
+
+        // --- RIBBON_CONFIG ---
+
+        /// <summary>
+        /// Raw JSON for Ribbon button display settings when this source appears in menus.
+        /// Used by EntityMenuBuilder.FillSources() to customize button appearance.
+        /// Example: {"Label":"Egypt BOQ 2024","ScreenTip":"Official format","Icon":"file.svg"}
+        /// </summary>
+        [JsonProperty("RIBBON_CONFIG")]
+        public string RIBBON_CONFIG_RAW { get; set; }
+
+        /// <summary>
+        /// Resolved Ribbon display settings.
+        /// Parsed on first access — zero cost on subsequent reads.
+        /// </summary>
+        [JsonIgnore]
+        public RibbonDisplayConfig RIBBON_CONFIG
+        {
+            get
+            {
+                if (_ribbonConfig == null && !string.IsNullOrEmpty(RIBBON_CONFIG_RAW))
+                {
+                    try { _ribbonConfig = JsonConvert.DeserializeObject<RibbonDisplayConfig>(RIBBON_CONFIG_RAW); }
+                    catch { _ribbonConfig = new RibbonDisplayConfig(); }
+                }
+                return _ribbonConfig ?? (_ribbonConfig = new RibbonDisplayConfig());
+            }
+            set => _ribbonConfig = value;
+        }
+        private RibbonDisplayConfig _ribbonConfig;
+
+
         // ============================================================
         // SECTION 5: COMPUTED PROPERTIES
         // ============================================================
@@ -217,8 +249,8 @@ namespace mbiXaddin.Core.Entities
         /// <summary>Does this source reference a preset?</summary>
         [JsonIgnore]
         public bool HasPresetReference =>
-            CONTEXT_PROPS_RAW != null &&
-            CONTEXT_PROPS_RAW.Contains(SystemConstants.ConfigKeys.PresetRef);
+            (CONTEXT_PROPS_RAW != null && CONTEXT_PROPS_RAW.Contains(SystemConstants.ConfigKeys.PresetRef)) ||
+            (RIBBON_CONFIG_RAW != null && RIBBON_CONFIG_RAW.Contains(SystemConstants.ConfigKeys.PresetRef));
 
         // ============================================================
         // SECTION 6: VALIDATION
@@ -492,6 +524,14 @@ namespace mbiXaddin.Core.Entities
         /// </summary>
         public int TimeoutSeconds { get; set; } = 30;
 
+        /// <summary>
+        /// Direct download URL for DownloadEngine.
+        /// Used when ActionClass="DownloadService" in RIBBON_CONFIG.
+        /// Separate from SOURCE_URI (which is for data sync, not file download).
+        /// Example: "https://docs.google.com/spreadsheets/d/.../export?format=xlsx"
+        /// </summary>
+        public string ActionUrl { get; set; }
+
         /// <summary>Fills null/default values from parent/preset config.</summary>
         public void Merge(SourceContextProps parent)
         {
@@ -669,6 +709,8 @@ namespace mbiXaddin.Core.Entities
  *  MIN_LICENSE_REQ   🔴         Free             Free | Standard | Premium | Admin
  *  IS_ACTIVE         🔴         true             true | false
  *  CONTEXT_PROPS     🟠         null             JSON direct | {"$preset":"KEY"} | mixed
+ *  RIBBON_CONFIG     🟢         null             JSON — Label, ScreenTip, Icon, Group, ActionClass...
+ *  SOURCE_REGION     🟡         "GLOBAL"         2-letter ISO code or "GLOBAL"
  *  ──────────────────────────────────────────────────────────────────────────────────────────────
  *
  * ════════════════════════════════════════════════════════════════════════════════════════════════════

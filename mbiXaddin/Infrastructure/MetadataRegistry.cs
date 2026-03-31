@@ -1,377 +1,454 @@
 ﻿/* ========================================================================================================
- * FILE: MetadataRegistry.cs
- * NAMESPACE: mbiXaddin.Infrastructure.Services
+ * FILE: ExportViewEntity.cs
+ * NAMESPACE: mbiXaddin.Core.Entities
  * --------------------------------------------------------------------------------------------------------
- * The in-memory store for all resolved TableMetadataContext objects.
- * Built once by MetadataOrchestrator — read by every downstream service.
+ * Represents a single record from SYS_EXPORT_VIEWS (6th system table).
  *
- * DESIGN:
- *   - Thread-safe: ReaderWriterLockSlim (many readers, one writer)
- *   - O(1) lookup by ENTITY_KEY (Dictionary)
- *   - Filtered views: by EntityType, BusinessDomain, LicenseTier
- *   - Event: OnRegistryRebuilt — notifies Ribbon and UI on refresh
+ * PURPOSE:
+ *   Defines multiple "views" of the same entity — each showing different columns,
+ *   aliases, filters, and linked entities. Enables one data table to appear as
+ *   multiple menu items without duplicating definitions or data.
+ *
+ * EXAMPLE USE CASE:
+ *   Entity T_GARB_BOQ has columns: ITEM_NAME, UNIT, RATE_2018, RATE_2019, RATE_2020, RATE_2021
+ *   ExportViews:
+ *     VIEW_KEY=GARB_2018  → shows ITEM_NAME, UNIT, RATE_2018 (renamed to "الفئة")
+ *     VIEW_KEY=GARB_2021  → shows ITEM_NAME, UNIT, RATE_2021 (renamed to "الفئة")
+ *     VIEW_KEY=GARB_ALL   → shows all columns
+ *
+ * COLUMNS (16):
+ *   Identity   : VIEW_KEY, ENTITY_KEY
+ *   Display    : LABEL, SCREEN_TIP, SUPER_TIP, ICON
+ *   Columns    : COLUMNS (comma-separated), ALIASES (JSON)
+ *   Data       : WHERE_FILTER, SORT_BY, EXPORT_STYLE
+ *   Footer     : FOOTER_TEXT
+ *   Grouping   : GROUP_NAME, SORT_ORDER
+ *   Control    : IS_ACTIVE
+ *   Linked     : LINKED_VIEWS (JSON)
+ *
+ * RELATED:
+ *   TableDefinitionEntity  → ENTITY_KEY references SYS_DEFINITIONS
+ *   LinkedEntityRef        → LINKED_VIEWS JSON uses this class (from DisplayModels.cs)
+ *   EntityMenuBuilder      → reads ExportViews to build sub-menus (when ExpandViews=true)
+ *   ExportService          → reads ExportViews to filter columns, apply aliases, and open linked sheets
  * ======================================================================================================== */
 
+using mbiXaddin.Core.Constants;
+using mbiXaddin.Core.Validation;
+using Newtonsoft.Json;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Threading;
-using mbiXaddin.Core.Entities;
-using mbiXaddin.Core.Licensing;
-using mbiXaddin.Core.Models;
-using mbiXaddin.Infrastructure.Logging;
 
-namespace mbiXaddin.Infrastructure.Services
+namespace mbiXaddin.Core.Entities
 {
     /// <summary>
-    /// Thread-safe in-memory store for all resolved TableMetadataContext objects.
-    /// Registered as singleton in AddinServices.
+    /// A single record from SYS_EXPORT_VIEWS.
+    /// Defines one "view" of an entity — a specific subset of columns with optional aliases,
+    /// filters, sorting, footer text, and linked entities.
     /// </summary>
-    public class MetadataRegistry : IMetadataRegistry
+    public sealed class ExportViewEntity : IValidatableEntity
     {
-        // --------------------------------------------------------
-        // FIELDS
-        // --------------------------------------------------------
-
-        private readonly ILoggerService _log;
-
-        private readonly ReaderWriterLockSlim _lock =
-            new ReaderWriterLockSlim(LockRecursionPolicy.SupportsRecursion);
-
-        // Primary store: ENTITY_KEY → context
-        private Dictionary<string, TableMetadataContext> _store =
-            new Dictionary<string, TableMetadataContext>(StringComparer.OrdinalIgnoreCase);
-
-        private const string SourceName = "MetadataRegistry";
-
-        // --------------------------------------------------------
-        // EVENT
-        // --------------------------------------------------------
+        // ============================================================
+        // SECTION 1: IDENTITY
+        // ============================================================
 
         /// <summary>
-        /// Fired after RegisterRange() completes.
-        /// Subscribers: DataMenuBuilder (rebuilds Ribbon), mbiXRibbon (refreshes UI).
+        /// Primary key — unique view identifier.
+        /// Example: "GARB_2021", "MATERIALS_KSA", "RATES_COMPARE"
         /// </summary>
-        public event Action OnRegistryRebuilt;
-
-        // --------------------------------------------------------
-        // CONSTRUCTOR
-        // --------------------------------------------------------
-
-        public MetadataRegistry(ILoggerService log)
-        {
-            _log = log ?? throw new ArgumentNullException(nameof(log));
-        }
-
-        // --------------------------------------------------------
-        // WRITE OPERATIONS
-        // --------------------------------------------------------
+        [JsonProperty("VIEW_KEY")]
+        public string VIEW_KEY { get; set; }
 
         /// <summary>
-        /// Registers a single context.
-        /// Replaces any existing context with the same ENTITY_KEY.
+        /// Parent entity key — references SYS_DEFINITIONS.ENTITY_KEY.
+        /// Determines which table's data this view displays.
         /// </summary>
-        public void Register(TableMetadataContext context)
-        {
-            if (context == null) return;
+        [JsonProperty("ENTITY_KEY")]
+        public string ENTITY_KEY { get; set; }
 
-            _lock.EnterWriteLock();
-            try
-            {
-                _store[context.EntityKey] = context;
-            }
-            finally { _lock.ExitWriteLock(); }
-        }
+        // ============================================================
+        // SECTION 2: DISPLAY
+        // ============================================================
 
         /// <summary>
-        /// Registers a full set of contexts atomically.
-        /// Replaces the entire store in one operation — no partial state.
-        /// Fires OnRegistryRebuilt after registration.
+        /// Button label in the Ribbon sub-menu.
+        /// Falls back to VIEW_KEY if null.
+        /// Example: "أسعار 2021"
         /// </summary>
-        public void RegisterRange(IEnumerable<TableMetadataContext> contexts)
-        {
-            if (contexts == null) return;
-
-            var newStore = new Dictionary<string, TableMetadataContext>(
-                StringComparer.OrdinalIgnoreCase);
-
-            foreach (var ctx in contexts)
-                if (ctx != null)
-                    newStore[ctx.EntityKey] = ctx;
-
-            _lock.EnterWriteLock();
-            try { _store = newStore; }
-            finally { _lock.ExitWriteLock(); }
-
-            _log.LogInfo(
-                $"[MetadataRegistry] Registered {newStore.Count} contexts.", SourceName);
-
-            SafeFireEvent();
-        }
-
-        /// <summary>Clears the entire store.</summary>
-        public void Clear()
-        {
-            _lock.EnterWriteLock();
-            try { _store = new Dictionary<string, TableMetadataContext>(StringComparer.OrdinalIgnoreCase); }
-            finally { _lock.ExitWriteLock(); }
-        }
-
-        // --------------------------------------------------------
-        // READ OPERATIONS — single lookup
-        // --------------------------------------------------------
+        [JsonProperty("LABEL")]
+        public string LABEL { get; set; }
 
         /// <summary>
-        /// Get a context by ENTITY_KEY.
-        /// Returns null if not found.
+        /// Tooltip header (bold text on hover).
+        /// Example: "فئات الهيئة لعام 2021"
         /// </summary>
-        public TableMetadataContext Get(string entityKey)
-        {
-            if (string.IsNullOrWhiteSpace(entityKey)) return null;
-
-            _lock.EnterReadLock();
-            try
-            {
-                _store.TryGetValue(entityKey, out var ctx);
-                return ctx;
-            }
-            finally { _lock.ExitReadLock(); }
-        }
+        [JsonProperty("SCREEN_TIP")]
+        public string SCREEN_TIP { get; set; }
 
         /// <summary>
-        /// Returns true if ENTITY_KEY is registered.
+        /// Tooltip body (detailed description). Supports \n for line breaks.
+        /// Example: "بناءً على القائمة الموحدة للهيئة العامة للطرق والكباري"
         /// </summary>
-        public bool Contains(string entityKey)
-        {
-            if (string.IsNullOrWhiteSpace(entityKey)) return false;
-
-            _lock.EnterReadLock();
-            try { return _store.ContainsKey(entityKey); }
-            finally { _lock.ExitReadLock(); }
-        }
-
-        // --------------------------------------------------------
-        // READ OPERATIONS — filtered views
-        // --------------------------------------------------------
-
-        /// <summary>All registered contexts (snapshot copy — safe to iterate).</summary>
-        public IReadOnlyList<TableMetadataContext> GetAll()
-        {
-            _lock.EnterReadLock();
-            try { return _store.Values.ToList().AsReadOnly(); }
-            finally { _lock.ExitReadLock(); }
-        }
+        [JsonProperty("SUPER_TIP")]
+        public string SUPER_TIP { get; set; }
 
         /// <summary>
-        /// All active contexts the user's license can access.
+        /// Icon filename or Office ImageId for the menu button.
+        /// Example: "calendar.svg" or "TableExcel"
         /// </summary>
-        public IReadOnlyList<TableMetadataContext> GetVisible(LicenseTier userTier)
-        {
-            _lock.EnterReadLock();
-            try
-            {
-                return _store.Values
-                    .Where(c => c.IsActive &&
-                                c.Definition.LICENSE_TIER <= userTier)
-                    .OrderBy(c => c.Definition.EffectiveGroup ?? string.Empty)
-                    .ThenBy(c => c.Definition.EffectiveOrder).ToList()
-                    .AsReadOnly();
-            }
-            finally { _lock.ExitReadLock(); }
-        }
+        [JsonProperty("ICON")]
+        public string ICON { get; set; }
+
+        // ============================================================
+        // SECTION 3: COLUMN CONTROL
+        // ============================================================
 
         /// <summary>
-        /// All contexts of a specific EntityType.
+        /// Comma-separated list of ATTRIBUTE_KEYs to display.
+        /// null or empty = show ALL columns (default behavior).
+        /// Example: "ITEM_NAME,UNIT,RATE_2021"
         /// </summary>
-        public IReadOnlyList<TableMetadataContext> GetByType(EntityType type)
-        {
-            _lock.EnterReadLock();
-            try
-            {
-                return _store.Values
-                    .Where(c => c.IsActive && c.Definition.ENTITY_TYPE == type)
-                    .OrderBy(c => c.Definition.EffectiveOrder)
-                    .ToList()
-                    .AsReadOnly();
-            }
-            finally { _lock.ExitReadLock(); }
-        }
+        [JsonProperty("COLUMNS")]
+        public string COLUMNS { get; set; }
 
         /// <summary>
-        /// All contexts belonging to a specific UI group (Ribbon section).
+        /// JSON string mapping ATTRIBUTE_KEY → display alias.
+        /// Used to rename column headers in Excel for this view.
+        /// Example: {"RATE_2021": "الفئة", "ITEM_NAME": "البند"}
         /// </summary>
-        public IReadOnlyList<TableMetadataContext> GetByGroup(string group)
-        {
-            if (string.IsNullOrWhiteSpace(group)) return GetAll();
-            _lock.EnterReadLock();
-            try
-            {
-                return _store.Values
-                    .Where(c => c.IsActive &&
-                                string.Equals(c.Definition.EffectiveGroup, group,
-                                    StringComparison.OrdinalIgnoreCase))
-                    .OrderBy(c => c.Definition.EffectiveOrder)
-                    .ToList()
-                    .AsReadOnly();
-            }
-            finally { _lock.ExitReadLock(); }
-        }
-        /// <summary>
-        /// All contexts belonging to a specific BusinessDomain.
-        /// </summary>
-        public IReadOnlyList<TableMetadataContext> GetByDomain(BusinessDomain domain)
-        {
-            _lock.EnterReadLock();
-            try
-            {
-                return _store.Values
-                    .Where(c => c.IsActive && c.Definition.BUSINESS_DOMAIN == domain)
-                    .OrderBy(c => c.Definition.EffectiveOrder)
-                    .ToList()
-                    .AsReadOnly();
-            }
-            finally { _lock.ExitReadLock(); }
-        }
+        [JsonProperty("ALIASES")]
+        public string ALIASES_RAW { get; set; }
+
+        // ============================================================
+        // SECTION 4: DATA CONTROL
+        // ============================================================
 
         /// <summary>
-        /// All active conversion tables (exchange rates + unit converters).
-        /// Used by CostEngine to find the right converter.
+        /// SQL WHERE clause to filter rows for this view.
+        /// Applied when loading data from SQLite.
+        /// Example: "RATE_2021 > 0" or "REGION = 'EG'"
         /// </summary>
-        public IReadOnlyList<TableMetadataContext> GetConversionTables()
-        {
-            _lock.EnterReadLock();
-            try
-            {
-                return _store.Values
-                    .Where(c => c.IsActive && c.IsConversionTable)
-                    .ToList()
-                    .AsReadOnly();
-            }
-            finally { _lock.ExitReadLock(); }
-        }
+        [JsonProperty("WHERE_FILTER")]
+        public string WHERE_FILTER { get; set; }
 
         /// <summary>
-        /// All active cost-related tables.
-        /// Used by CostEngine to build the full price lookup.
+        /// SQL ORDER BY clause for row sorting.
+        /// Example: "ITEM_NAME ASC" or "RATE_2021 DESC"
         /// </summary>
-        public IReadOnlyList<TableMetadataContext> GetCostTables()
-        {
-            _lock.EnterReadLock();
-            try
-            {
-                return _store.Values
-                    .Where(c => c.IsActive && c.IsCostRelated)
-                    .OrderBy(c => c.Definition.EffectiveOrder)
-                    .ToList()
-                    .AsReadOnly();
-            }
-            finally { _lock.ExitReadLock(); }
-        }
+        [JsonProperty("SORT_BY")]
+        public string SORT_BY { get; set; }
 
-        // --------------------------------------------------------
-        // DIAGNOSTICS
-        // --------------------------------------------------------
+        /// <summary>
+        /// Override the entity's default export style for this view.
+        /// Allowed: "Range" | "ListObject" | "Compact" | "PrintReady" | "Dashboard"
+        /// null = use entity's UX_CONFIG.ExportStyle or default "Range".
+        /// </summary>
+        [JsonProperty("EXPORT_STYLE")]
+        public string EXPORT_STYLE { get; set; }
 
-        /// <summary>Count of registered contexts.</summary>
-        public int Count
+        // ============================================================
+        // SECTION 5: FOOTER
+        // ============================================================
+
+        /// <summary>
+        /// Text displayed below the data table in Excel.
+        /// Overrides entity-level EXPORT_CONFIG.FooterText for this view.
+        /// Example: "المصدر: الهيئة العامة للطرق والكباري 2021"
+        /// </summary>
+        [JsonProperty("FOOTER_TEXT")]
+        public string FOOTER_TEXT { get; set; }
+
+        // ============================================================
+        // SECTION 6: GROUPING & ORDERING
+        // ============================================================
+
+        /// <summary>
+        /// Group name for organizing views into sub-menus.
+        /// Views with the same GROUP_NAME appear together.
+        /// Example: "فئات سنوية" or "تحليلات"
+        /// </summary>
+        [JsonProperty("GROUP_NAME")]
+        public string GROUP_NAME { get; set; }
+
+        /// <summary>
+        /// Sort order within the group. Lower = appears first.
+        /// Use gaps: 10, 20, 30 for easy insertion later.
+        /// </summary>
+        [JsonProperty("SORT_ORDER")]
+        public int SORT_ORDER { get; set; }
+
+        // ============================================================
+        // SECTION 7: CONTROL
+        // ============================================================
+
+        /// <summary>
+        /// Is this view active? false = hidden from menus.
+        /// Does not affect the parent entity — only this view.
+        /// </summary>
+        [JsonProperty("IS_ACTIVE")]
+        public bool IS_ACTIVE { get; set; } = true;
+
+        // ============================================================
+        // SECTION 8: LINKED ENTITIES
+        // ============================================================
+
+        /// <summary>
+        /// JSON array of entities to open alongside this view.
+        /// Each entry can optionally specify a ViewKey for the linked entity.
+        /// Example: [{"EntityKey":"T_UNITS","ViewKey":"METRIC_ONLY"},{"EntityKey":"T_RATES"}]
+        /// </summary>
+        [JsonProperty("LINKED_VIEWS")]
+        public string LINKED_VIEWS_RAW { get; set; }
+
+        // ============================================================
+        // SECTION 9: PARSED PROPERTIES (cached — zero re-parse cost)
+        // ============================================================
+
+        /// <summary>
+        /// Parsed list of column ATTRIBUTE_KEYs from COLUMNS string.
+        /// null = show all columns.
+        /// Cached after first access.
+        /// </summary>
+        [JsonIgnore]
+        public List<string> ColumnList
         {
             get
             {
-                _lock.EnterReadLock();
-                try { return _store.Count; }
-                finally { _lock.ExitReadLock(); }
+                if (_columnList == null && !string.IsNullOrEmpty(COLUMNS))
+                    _columnList = COLUMNS.Split(',').Select(c => c.Trim())
+                        .Where(c => !string.IsNullOrEmpty(c)).ToList();
+                return _columnList;
             }
         }
+        private List<string> _columnList;
 
-        /// <summary>All registered ENTITY_KEYs — for diagnostics.</summary>
-        public IReadOnlyList<string> GetAllKeys()
+        /// <summary>
+        /// Parsed alias dictionary from ALIASES_RAW JSON.
+        /// Key: ATTRIBUTE_KEY, Value: display name.
+        /// null = no aliases (use original DISPLAY_HEADER).
+        /// Cached after first access.
+        /// </summary>
+        [JsonIgnore]
+        public Dictionary<string, string> Aliases
         {
-            _lock.EnterReadLock();
-            try { return _store.Keys.OrderBy(k => k).ToList().AsReadOnly(); }
-            finally { _lock.ExitReadLock(); }
-        }
-
-        public string GetDiagnostics()
-        {
-            _lock.EnterReadLock();
-            try
+            get
             {
-                int active = _store.Values.Count(c => c.IsActive);
-                int withSrc = _store.Values.Count(c => c.HasActiveSources);
-                int withCols = _store.Values.Count(c => c.HasColumns);
-                return $"Total={_store.Count} | Active={active} | " +
-                       $"WithSources={withSrc} | WithColumns={withCols}";
-            }
-            finally { _lock.ExitReadLock(); }
-        }
-
-        // --------------------------------------------------------
-        // HELPERS
-        // --------------------------------------------------------
-
-        private void SafeFireEvent()
-        {
-            var handler = OnRegistryRebuilt;
-            if (handler == null) return;
-
-            foreach (var sub in handler.GetInvocationList())
-            {
-                try { ((Action)sub)(); }
-                catch (Exception ex)
+                if (_aliases == null && !string.IsNullOrEmpty(ALIASES_RAW))
                 {
-                    _log.LogError(
-                        $"[MetadataRegistry] OnRegistryRebuilt subscriber error: {sub.Method?.Name}",
-                        ex, SourceName);
+                    try { _aliases = JsonConvert.DeserializeObject<Dictionary<string, string>>(ALIASES_RAW); }
+                    catch { _aliases = new Dictionary<string, string>(); }
+                }
+                return _aliases;
+            }
+        }
+        private Dictionary<string, string> _aliases;
+
+        /// <summary>
+        /// Parsed list of linked entity references from LINKED_VIEWS_RAW JSON.
+        /// null = no linked entities.
+        /// Cached after first access.
+        /// </summary>
+        [JsonIgnore]
+        public List<LinkedEntityRef> LinkedViews
+        {
+            get
+            {
+                if (_linkedViews == null && !string.IsNullOrEmpty(LINKED_VIEWS_RAW))
+                {
+                    try { _linkedViews = JsonConvert.DeserializeObject<List<LinkedEntityRef>>(LINKED_VIEWS_RAW); }
+                    catch { _linkedViews = new List<LinkedEntityRef>(); }
+                }
+                return _linkedViews;
+            }
+        }
+        private List<LinkedEntityRef> _linkedViews;
+
+        // ============================================================
+        // SECTION 10: COMPUTED PROPERTIES
+        // ============================================================
+
+        /// <summary>True if COLUMNS is null/empty — all columns will be shown.</summary>
+        [JsonIgnore]
+        public bool ShowAllColumns => string.IsNullOrEmpty(COLUMNS);
+
+        /// <summary>True if any linked entities are configured.</summary>
+        [JsonIgnore]
+        public bool HasLinkedEntities => LinkedViews != null && LinkedViews.Count > 0;
+
+        /// <summary>True if aliases are configured.</summary>
+        [JsonIgnore]
+        public bool HasAliases => Aliases != null && Aliases.Count > 0;
+
+        /// <summary>True if a WHERE filter is configured.</summary>
+        [JsonIgnore]
+        public bool HasFilter => !string.IsNullOrEmpty(WHERE_FILTER);
+
+        /// <summary>True if custom sorting is configured.</summary>
+        [JsonIgnore]
+        public bool HasSortBy => !string.IsNullOrEmpty(SORT_BY);
+
+        /// <summary>True if footer text is configured.</summary>
+        [JsonIgnore]
+        public bool HasFooter => !string.IsNullOrEmpty(FOOTER_TEXT);
+
+        /// <summary>Effective label for display — falls back to VIEW_KEY.</summary>
+        [JsonIgnore]
+        public string EffectiveLabel => LABEL ?? VIEW_KEY;
+
+        /// <summary>
+        /// Gets the display name for a column, applying alias if configured.
+        /// Falls back to the original attributeKey if no alias exists.
+        /// </summary>
+        public string GetColumnAlias(string attributeKey)
+        {
+            if (string.IsNullOrEmpty(attributeKey)) return attributeKey;
+            if (Aliases != null && Aliases.TryGetValue(attributeKey, out string alias))
+                return alias;
+            return attributeKey;
+        }
+
+        // ============================================================
+        // SECTION 11: VALIDATION
+        // ============================================================
+
+        public IEnumerable<ValidationResult> Validate()
+        {
+            // 1. VIEW_KEY — mandatory
+            if (string.IsNullOrWhiteSpace(VIEW_KEY))
+            {
+                yield return ValidationResult.Critical(
+                    nameof(VIEW_KEY),
+                    "VIEW_KEY is mandatory and cannot be empty.",
+                    SystemConstants.ErrorCodes.MissingRequired);
+                yield break;
+            }
+
+            // 2. ENTITY_KEY — mandatory
+            if (string.IsNullOrWhiteSpace(ENTITY_KEY))
+                yield return ValidationResult.Critical(
+                    nameof(ENTITY_KEY),
+                    $"ExportView '{VIEW_KEY}' has no ENTITY_KEY. Cannot determine parent entity.",
+                    SystemConstants.ErrorCodes.MissingRequired);
+
+            // 3. LABEL — recommended
+            if (string.IsNullOrWhiteSpace(LABEL))
+                yield return ValidationResult.Warn(
+                    nameof(LABEL),
+                    $"ExportView '{VIEW_KEY}' has no LABEL. VIEW_KEY will be used as button text.",
+                    SystemConstants.ErrorCodes.MissingRequired);
+
+            // 4. COLUMNS — validate format if present
+            if (!string.IsNullOrEmpty(COLUMNS) && ColumnList != null && ColumnList.Count == 0)
+                yield return ValidationResult.Warn(
+                    nameof(COLUMNS),
+                    $"ExportView '{VIEW_KEY}' has COLUMNS defined but parsed to zero entries. Check format (comma-separated).",
+                    SystemConstants.ErrorCodes.InvalidFormat);
+
+            // 5. ALIASES_RAW — validate JSON if present
+            if (!string.IsNullOrEmpty(ALIASES_RAW))
+            {
+                try { JsonConvert.DeserializeObject<Dictionary<string, string>>(ALIASES_RAW); }
+                catch
+                {
+                    yield return ValidationResult.Warn(
+                        nameof(ALIASES_RAW),
+                        $"ExportView '{VIEW_KEY}' has invalid ALIASES JSON. Aliases will be ignored.",
+                        SystemConstants.ErrorCodes.InvalidFormat);
+                }
+            }
+
+            // 6. LINKED_VIEWS_RAW — validate JSON if present
+            if (!string.IsNullOrEmpty(LINKED_VIEWS_RAW))
+            {
+                try { JsonConvert.DeserializeObject<List<LinkedEntityRef>>(LINKED_VIEWS_RAW); }
+                catch
+                {
+                    yield return ValidationResult.Warn(
+                        nameof(LINKED_VIEWS_RAW),
+                        $"ExportView '{VIEW_KEY}' has invalid LINKED_VIEWS JSON. Linked entities will be ignored.",
+                        SystemConstants.ErrorCodes.InvalidFormat);
                 }
             }
         }
 
-        // --------------------------------------------------------
-        // DISPOSE
-        // --------------------------------------------------------
+        // ============================================================
+        // SECTION 12: TOSTRING
+        // ============================================================
 
-        public void Dispose()
-        {
-            _lock?.Dispose();
-        }
+        public override string ToString() =>
+            $"[View] {VIEW_KEY} → {ENTITY_KEY} " +
+            $"({EffectiveLabel}" +
+            $"{(ShowAllColumns ? ", all cols" : $", {ColumnList?.Count ?? 0} cols")}" +
+            $"{(HasFilter ? ", filtered" : "")}" +
+            $"{(HasLinkedEntities ? $", +{LinkedViews.Count} linked" : "")})";
     }
 }
 
 /*
  * ════════════════════════════════════════════════════════════════════════════════════════════════════
- * USER GUIDE — MetadataRegistry
+ * USER GUIDE — SYS_EXPORT_VIEWS
  * ════════════════════════════════════════════════════════════════════════════════════════════════════
  *
- * REGISTRATION (AddinServices.cs):
- *   services.AddSingleton<IMetadataRegistry, MetadataRegistry>();
+ * PURPOSE:
+ *   Enables one entity (table) to appear as MULTIPLE menu items in the Ribbon,
+ *   each showing a different subset of columns with custom names.
+ *   All views share the same underlying data — no duplication.
  *
- * WHO WRITES:
- *   MetadataOrchestrator → RegisterRange() once after pipeline completes
+ * GOOGLE SHEET LAYOUT:
+ *   Easy to enter — mostly plain text columns, only ALIASES and LINKED_VIEWS use JSON.
  *
- * WHO READS:
- *   DataMenuBuilder   → GetVisible(userTier)       builds Ribbon buttons
- *   DataIngestionService → Get(entityKey)          gets context per sync
- *   DynamicQueryService  → Get(entityKey)          gets context per query
- *   CostEngine           → GetCostTables()         price lookup
- *   CurrencyConverter    → GetConversionTables()   exchange rate lookup
+ *   VIEW_KEY | ENTITY_KEY   | LABEL        | COLUMNS                    | ALIASES
+ *   GARB_18  | T_GARB_BOQ   | أسعار 2018   | ITEM_NAME,UNIT,RATE_2018   | {"RATE_2018":"الفئة"}
+ *   GARB_21  | T_GARB_BOQ   | أسعار 2021   | ITEM_NAME,UNIT,RATE_2021   | {"RATE_2021":"الفئة"}
+ *   GARB_ALL | T_GARB_BOQ   | كل الفئات    |                            |
+ *   GARB_EXP | T_GARB_BOQ   | بنود غالية   | ITEM_NAME,UNIT,RATE_2021   | {"RATE_2021":"الفئة"}
  *
- * SUBSCRIBE TO REBUILD EVENT:
- *   _registry.OnRegistryRebuilt += () => RebuildRibbonMenu();
- *   ← Called automatically after every SyncMetadataAsync()
+ *   (continued)
+ *   WHERE_FILTER    | SORT_BY        | GROUP_NAME   | SORT_ORDER | FOOTER_TEXT
+ *                   | ITEM_NAME ASC  | فئات سنوية   | 1          |
+ *   RATE_2021 > 0   | RATE_2021 DESC | فئات سنوية   | 4          | المصدر: GARB 2021
+ *                   |                |              | 99         |
+ *   RATE_2021 > 5000| RATE_2021 DESC | تحليلات       | 1          | بنود > 5000 جنيه
  *
- * FILTERED VIEWS (all return snapshot copies — safe to iterate without lock):
- *   GetAll()             → every registered context
- *   GetVisible(tier)     → active + license-filtered + ordered by UI_GROUP/UI_ORDER
- *   GetByType(type)      → COST / PERF / REF / CONVERSION / ...
- *   GetByGroup(group)    → Ribbon section grouping
- *   GetByDomain(domain)  → MATERIAL / LABOR / EQUIPMENT / ...
- *   GetConversionTables()→ exchange rates + unit converters
- *   GetCostTables()      → tables with PRICE columns
+ * MENU RESULT (when ExpandViews=true):
+ *   📁 بنود الهيئة ▼
+ *   ├── 📁 فئات سنوية
+ *   │   ├── أسعار 2018
+ *   │   └── أسعار 2021
+ *   ├── 📁 تحليلات
+ *   │   └── بنود غالية
+ *   ├── ─────────────
+ *   └── كل الفئات
  *
- * THREAD SAFETY:
- *   ReaderWriterLockSlim → multiple concurrent readers, one writer
- *   RegisterRange()      → atomic swap of entire store (no partial state)
- *   All Get* methods     → return List copies (caller holds no lock)
+ * WHEN ExpandViews=false:
+ *   ✅ بنود الهيئة      ← single button, shows all columns
+ *
+ * LINKED ENTITIES EXAMPLE:
+ *   LINKED_VIEWS_RAW = [{"EntityKey":"T_UNITS","ViewKey":"METRIC_ONLY"},{"EntityKey":"T_RATES"}]
+ *   → When user clicks this view, ExportService opens 3 sheets:
+ *     [Main View] + [Units (metric only)] + [Rates (all columns)]
+ *
+ * COLUMN REFERENCE:
+ *   Column         Priority   Default    Description
+ *   ──────────────────────────────────────────────────────────────────────
+ *   VIEW_KEY       🔴         (required) Unique identifier for this view
+ *   ENTITY_KEY     🔴         (required) Parent entity from SYS_DEFINITIONS
+ *   LABEL          🟡         VIEW_KEY   Button text in menu
+ *   SCREEN_TIP     🟢         null       Tooltip header
+ *   SUPER_TIP      🟢         null       Tooltip body
+ *   ICON           🟢         null       Icon filename or OfficeImageId
+ *   COLUMNS        🟡         null       Comma-separated ATTRIBUTE_KEYs (null=all)
+ *   ALIASES        🟢         null       JSON: {"COL_KEY":"Display Name"}
+ *   WHERE_FILTER   🟢         null       SQL WHERE clause for row filtering
+ *   SORT_BY        🟢         null       SQL ORDER BY clause
+ *   EXPORT_STYLE   🟢         null       Range|ListObject|Compact|PrintReady|Dashboard
+ *   FOOTER_TEXT    🟢         null       Text below data table
+ *   GROUP_NAME     🟢         null       Sub-menu grouping
+ *   SORT_ORDER     🟢         0          Order within group
+ *   IS_ACTIVE      🟢         true       Show/hide this view
+ *   LINKED_VIEWS   🟢         null       JSON: [{"EntityKey":"...","ViewKey":"..."}]
+ *   ──────────────────────────────────────────────────────────────────────
  *
  * ════════════════════════════════════════════════════════════════════════════════════════════════════
  */
