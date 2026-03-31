@@ -14,9 +14,9 @@
  * COLUMNS (15 total):
  *   Mandatory  : ENTITY_KEY, DISPLAY_NAME, ENTITY_TYPE, LICENSE_TIER, IS_ACTIVE
  *   Important  : STORAGE_STRATEGY, PARENT_KEY
- *   UI         : VIEW_MODE, UI_GROUP, UI_ORDER, ICON_KEY
+ *   UI         : VIEW_MODE, IS_VISIBLE
+ *   JSON Bags  : UX_CONFIG, SYS_CONFIG, RIBBON_CONFIG, EXPORT_CONFIG
  *   Classify   : BUSINESS_DOMAIN
- *   JSON Bags  : UX_CONFIG, SYS_CONFIG
  * ======================================================================================================== */
 
 using mbiXaddin.Core.Constants;
@@ -654,8 +654,8 @@ namespace mbiXaddin.Core.Entities
  * │ PARENT_KEY │ 🟠 IMPORTANT                                                                   │
  * ├────────────┼────────────────────────────────────────────────────────────────────────────────┤
  * │ Role       │ Points to a parent entity to inherit its settings.                              │
- * │            │ Inheritance covers: ENTITY_TYPE, BUSINESS_DOMAIN, UI_GROUP,                    │
- * │            │ ICON_KEY, UI_ORDER, LICENSE_TIER, UX_CONFIG, SYS_CONFIG                        │
+ * │            │ Inheritance covers: ENTITY_TYPE, BUSINESS_DOMAIN,                               │
+ * │            │ LICENSE_TIER, UX_CONFIG, SYS_CONFIG, RIBBON_CONFIG                              │
  * │ Rules      │ - Must point to an existing ENTITY_KEY                                          │
  * │            │ - Cannot point to itself (circular inheritance blocked by Validate())           │
  * │            │ - Leave empty for root/standalone entities                                      │
@@ -803,22 +803,27 @@ namespace mbiXaddin.Core.Entities
  * SECTION F — QUICK REFERENCE TABLE
  * ════════════════════════════════════════════════════════════════════════════════════════════════════
  *
- *  Column            Priority   Default        Allowed Values
+*  Column            Priority   Default        Allowed Values
  *  ────────────────────────────────────────────────────────────────────────────────────────────────
  *  ENTITY_KEY        🔴         (required)     UPPER_SNAKE_CASE text, max 100 chars, unique
  *  DISPLAY_NAME      🔴         (required)     Any text, 2–4 words recommended
  *  ENTITY_TYPE       🔴         null           COST|PERF|REF|COMP|CONVERSION|COST_ENG|AUDIT|ASSEMBLY
  *  LICENSE_TIER      🔴         Free           Free|Standard|Premium|Admin
  *  IS_ACTIVE         🔴         true           true|false
+ *  IS_VISIBLE        🟡         true           true|false — hides from menu only
  *  STORAGE_STRATEGY  🟠         MergeUpsert    ReplaceAll|MergeUpsert|Append
  *  PARENT_KEY        🟠         null           Any existing ENTITY_KEY (or empty for root)
  *  VIEW_MODE         🟡         Table          Table|Card|Chart
- *  UI_GROUP          🟡         null           Free text — groups buttons in Ribbon
- *  UI_ORDER          🟡         0              Integer ≥ 0 — use gaps: 10, 20, 30...
- *  ICON_KEY          🟢         null           Key from IconService registry
- *  BUSINESS_DOMAIN   🟡         null           MATERIAL|LABOR|EQUIPMENT|VENDOR|PROJECT|FINANCE|SYSTEM
- *  UX_CONFIG         🟡         null           JSON direct | {"$preset":"KEY"} | {"$preset":"KEY",...}
- *  SYS_CONFIG        🟢         null           JSON direct | {"$preset":"KEY"} | {"$preset":"KEY",...}
+ *  BUSINESS_DOMAIN   🟡         null           MATERIAL|LABOR|EQUIPMENT|VENDOR|PROJECT|FINANCE|SYSTEM|GARB
+ *  UX_CONFIG         🟡         null           JSON — TabColor, Direction, FreezePanes, ZoomLevel, ShowGridlines
+ *  SYS_CONFIG        🟢         null           JSON — AllowEdit, ExportMode
+ *  RIBBON_CONFIG     🟡         null           JSON — Label, ScreenTip, SuperTip, Icon, Group, Order...
+ *  EXPORT_CONFIG     🟢         null           JSON — LinkedEntities, FooterText, FooterStyle
+ *  ────────────────────────────────────────────────────────────────────────────────────────────────
+ *  UI_GROUP          ❌ REMOVED → use RIBBON_CONFIG.Group
+ *  UI_ORDER          ❌ REMOVED → use RIBBON_CONFIG.Order
+ *  ICON_KEY          ❌ REMOVED → use RIBBON_CONFIG.Icon
+ *  
  *  ────────────────────────────────────────────────────────────────────────────────────────────────
  *
  * ════════════════════════════════════════════════════════════════════════════════════════════════════
