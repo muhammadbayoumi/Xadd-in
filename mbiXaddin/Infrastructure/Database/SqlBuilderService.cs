@@ -9,7 +9,7 @@
  * RESPONSIBILITIES:
  *   DDL  → BuildCreateTable, BuildIndexScript, BuildDropTable, BuildFullSetupScript
  *   DML  → BuildTruncate, BuildSelectAll, BuildSelectByPk, BuildSelectWhere, BuildCount
- *   META → BuildTier1Setup (fixed DDL for the 5 system tables + _SYS_PIPELINE_LOG)
+ *   META → BuildTier1Setup (fixed DDL for the 6 system tables + _SYS_PIPELINE_LOG)
  *   HASH → BuildSchemaHash (fingerprint for schema drift detection)
  *   UTIL → Sanitize, MapToSqliteType
  * ======================================================================================================== */
@@ -265,15 +265,15 @@ CREATE TABLE IF NOT EXISTS [_SYS_DEFINITIONS] (
     ENTITY_TYPE       TEXT,
     LICENSE_TIER      TEXT NOT NULL DEFAULT 'Free',
     IS_ACTIVE         INTEGER NOT NULL DEFAULT 1,
+    IS_VISIBLE        INTEGER NOT NULL DEFAULT 1,
     STORAGE_STRATEGY  TEXT NOT NULL DEFAULT 'MergeUpsert',
     PARENT_KEY        TEXT,
     VIEW_MODE         TEXT DEFAULT 'Table',
-    UI_GROUP          TEXT,
-    UI_ORDER          INTEGER DEFAULT 0,
-    ICON_KEY          TEXT,
     BUSINESS_DOMAIN   TEXT,
     UX_CONFIG         TEXT,
-    SYS_CONFIG        TEXT
+    SYS_CONFIG        TEXT,
+    RIBBON_CONFIG     TEXT,
+    EXPORT_CONFIG     TEXT
 );
 
 CREATE TABLE IF NOT EXISTS [_SYS_SCHEMA_RULES] (
@@ -303,7 +303,8 @@ CREATE TABLE IF NOT EXISTS [_SYS_DATA_SOURCES] (
     DISPLAY_LABEL     TEXT,
     MIN_LICENSE_REQ   TEXT DEFAULT 'Free',
     IS_ACTIVE         INTEGER DEFAULT 1,
-    CONTEXT_PROPS     TEXT
+    CONTEXT_PROPS     TEXT,
+    RIBBON_CONFIG     TEXT
 );
 
 CREATE TABLE IF NOT EXISTS [_SYS_DATA_MAP] (
@@ -368,11 +369,39 @@ CREATE TABLE IF NOT EXISTS [_SYS_PIPELINE_LOG] (
     CREATED_AT      TEXT    NOT NULL DEFAULT (datetime('now'))
 );
 
+-- ═══════════════════════════════════════════════════════════
+-- TIER-1: Export Views (multiple views per entity)
+-- Enables one entity to appear as multiple menu items,
+-- each showing different columns with custom aliases.
+-- Used by: EntityMenuBuilder (menu), ExportService (render)
+-- ═══════════════════════════════════════════════════════════
+
+CREATE TABLE IF NOT EXISTS [_SYS_EXPORT_VIEWS] (
+    VIEW_KEY          TEXT PRIMARY KEY NOT NULL,
+    ENTITY_KEY        TEXT NOT NULL,
+    LABEL             TEXT,
+    SCREEN_TIP        TEXT,
+    SUPER_TIP         TEXT,
+    ICON              TEXT,
+    COLUMNS           TEXT,
+    ALIASES           TEXT,
+    WHERE_FILTER      TEXT,
+    SORT_BY           TEXT,
+    EXPORT_STYLE      TEXT,
+    FOOTER_TEXT       TEXT,
+    GROUP_NAME        TEXT,
+    SORT_ORDER        INTEGER DEFAULT 0,
+    IS_ACTIVE         INTEGER DEFAULT 1,
+    LINKED_VIEWS      TEXT
+);
+
 -- Indices for fast lookup and filtering
 CREATE INDEX IF NOT EXISTS [IDX_SCHEMA_ENTITY]  ON [_SYS_SCHEMA_RULES]  (ENTITY_KEY);
 CREATE INDEX IF NOT EXISTS [IDX_SOURCES_TARGET] ON [_SYS_DATA_SOURCES]  (TARGET_ENTITY_KEY);
 CREATE INDEX IF NOT EXISTS [IDX_MAP_PROFILE]    ON [_SYS_DATA_MAP]      (PROFILE_KEY);
 CREATE INDEX IF NOT EXISTS [IDX_PRESETS_KEY]    ON [_SYS_CONFIG_PRESETS] (PRESET_KEY);
+CREATE INDEX IF NOT EXISTS [IDX_VIEWS_ENTITY]  ON [_SYS_EXPORT_VIEWS]  (ENTITY_KEY);
+
 
 -- Pipeline log indices — optimized for EtlInspectorView queries
 CREATE INDEX IF NOT EXISTS [IDX_PIPELOG_SESSION]  ON [_SYS_PIPELINE_LOG] (SESSION_ID);
