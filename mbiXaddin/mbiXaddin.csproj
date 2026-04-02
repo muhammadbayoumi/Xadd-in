@@ -290,6 +290,7 @@
     <Compile Include="EntityMenuBuilder.cs" />
     <Compile Include="Infrastructure\Database\PipelineLogger.cs" />
     <Compile Include="Infrastructure\Exportservice.cs" />
+    <Compile Include="Infrastructure\MetadataRegistry.cs" />
     <Compile Include="UI\TaskPane\HostControl.cs">
       <SubType>UserControl</SubType>
     </Compile>
@@ -302,7 +303,7 @@
     <Compile Include="Infrastructure\DialogHelper.cs" />
     <Compile Include="Infrastructure\IconService.cs" />
     <Compile Include="Infrastructure\MetadataOrchestrator.cs" />
-    <Compile Include="Infrastructure\MetadataRegistry.cs" />
+    <Compile Include="Infrastructure\ExportViewEntity.cs" />
     <Compile Include="Infrastructure\SyncManager.cs" />
     <Compile Include="Infrastructure\IOleMessageFilter.cs" />
     <Compile Include="UI\TaskPane\Views\ControlPanelView.cs">

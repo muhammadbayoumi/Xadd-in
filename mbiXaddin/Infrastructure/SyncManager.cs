@@ -151,7 +151,7 @@ namespace mbiXaddin.Infrastructure.Services
         private readonly IAddinState _addinState;
         private readonly INetworkMonitor _network;
         private readonly MetadataOrchestrator _metaOrchestrator;
-        private readonly MetadataRegistry _registry;
+        private readonly IMetadataRegistry _registry;
         private readonly DataIngestionService _ingestion;
         private readonly ValidationOrchestrator _validator;
         private readonly LocalDbManager _db;
@@ -165,7 +165,7 @@ namespace mbiXaddin.Infrastructure.Services
             IAddinState addinState,
             INetworkMonitor network,
             MetadataOrchestrator metaOrchestrator,
-            MetadataRegistry registry,
+            IMetadataRegistry registry,
             DataIngestionService ingestion,
             ValidationOrchestrator validator,
             LocalDbManager db,

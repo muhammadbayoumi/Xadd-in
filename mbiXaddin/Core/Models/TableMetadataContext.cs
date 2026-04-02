@@ -93,6 +93,13 @@ namespace mbiXaddin.Core.Models
         /// </summary>
         public IReadOnlyDictionary<string, DataSourceEntity> SourceByProfile { get; }
 
+        /// <summary>
+        /// Export views for this entity — multiple display configurations.
+        /// Source: SYS_EXPORT_VIEWS (filtered by ENTITY_KEY, IS_ACTIVE=true)
+        /// Empty list if no views are defined.
+        /// </summary>
+        public IReadOnlyList<ExportViewEntity> ExportViews { get; }
+
         // ============================================================
         // CONSTRUCTOR
         // ============================================================
@@ -106,7 +113,8 @@ namespace mbiXaddin.Core.Models
             IEnumerable<SchemaRuleEntity> columns,
             IEnumerable<DataSourceEntity> sources,
             IEnumerable<DataMapEntity> maps,
-            IEnumerable<PresetGroup> presets = null)
+            IEnumerable<PresetGroup> presets = null,
+            IEnumerable<ExportViewEntity> views = null)
         {
             Definition = definition
                 ?? throw new ArgumentNullException(nameof(definition));
@@ -170,6 +178,14 @@ namespace mbiXaddin.Core.Models
                 if (!byProfile.ContainsKey(src.PROFILE_KEY))
                     byProfile[src.PROFILE_KEY] = src;
             SourceByProfile = byProfile;
+
+            // ExportViews — ordered by GROUP_NAME then SORT_ORDER
+            ExportViews = (views ?? Enumerable.Empty<ExportViewEntity>())
+                .Where(v => v.IS_ACTIVE)
+                .OrderBy(v => v.GROUP_NAME ?? string.Empty)
+                .ThenBy(v => v.SORT_ORDER)
+                .ToList()
+                .AsReadOnly();
         }
 
         // ============================================================
@@ -226,6 +242,21 @@ namespace mbiXaddin.Core.Models
         public IEnumerable<string> ProfileKeys =>
             SourceByProfile.Keys
                 .Union(Maps.Keys, StringComparer.OrdinalIgnoreCase);
+
+
+        /// <summary>Does this entity have export views defined?</summary>
+        public bool HasExportViews => ExportViews.Count > 0;
+
+        /// <summary>
+        /// Get a specific export view by VIEW_KEY.
+        /// Returns null if not found.
+        /// </summary>
+        public ExportViewEntity GetExportView(string viewKey)
+        {
+            if (string.IsNullOrWhiteSpace(viewKey)) return null;
+            return ExportViews.FirstOrDefault(v =>
+                string.Equals(v.VIEW_KEY, viewKey, StringComparison.OrdinalIgnoreCase));
+        }
 
         // ============================================================
         // SECTION 4: COLUMN ACCESSORS (typed shortcuts for CostEngine)
@@ -453,9 +484,10 @@ namespace mbiXaddin.Core.Models
  *    context.IsConversionTable                       → routes to CurrencyConverter
  *
  *  DataMenuBuilder:
- *    context.Definition.UI_GROUP   → places button in correct Ribbon group
- *    context.Definition.UI_ORDER   → orders buttons within the group
- *    context.Definition.ICON_KEY   → sets button icon
+ *    context.Definition.EffectiveGroup  → places button in correct Ribbon group
+ *    context.Definition.EffectiveOrder  → orders buttons within the group
+ *    context.Definition.EffectiveIcon   → sets button icon
+ *    context.ExportViews                → builds sub-menus when ExpandViews=true
  *    context.VisibleColumns        → builds column headers for Excel output
  *
  *  DynamicQueryService:

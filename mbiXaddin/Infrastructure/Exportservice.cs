@@ -49,10 +49,10 @@ namespace mbiXaddin.Infrastructure.Services
         private const string SourceName = "ExportService";
 
         private readonly ILoggerService _log;
-        private readonly MetadataRegistry _registry;
+        private readonly IMetadataRegistry _registry;
         private readonly LocalDbManager _db;
 
-        public ExportService(ILoggerService log, MetadataRegistry registry, LocalDbManager db)
+        public ExportService(ILoggerService log, IMetadataRegistry registry, LocalDbManager db)
         {
             _log = log ?? throw new ArgumentNullException(nameof(log));
             _registry = registry ?? throw new ArgumentNullException(nameof(registry));

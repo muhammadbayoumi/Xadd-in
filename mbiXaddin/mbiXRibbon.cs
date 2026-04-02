@@ -402,7 +402,7 @@ namespace mbiXaddin
                         Globals.ThisAddIn.Application));
                 view.AddTab("diagnostics", "Diagnostics",
                     () => new DiagnosticsPanel(
-                        (MetadataRegistry)AddinServices.Get<IMetadataRegistry>(),
+                        (IMetadataRegistry)AddinServices.Get<IMetadataRegistry>(),
                         AddinServices.Get<LocalDbManager>(),
                         AddinServices.Get<IAddinState>()));
                 return view;
@@ -440,7 +440,7 @@ namespace mbiXaddin
         {
             _taskPaneManager?.Toggle("etl", () =>
             {
-                var registry = (MetadataRegistry)AddinServices.Get<IMetadataRegistry>();
+                var registry = (IMetadataRegistry)AddinServices.Get<IMetadataRegistry>();
                 PipelineLogger pipeLog = null;
                 LocalDbManager db = null;
                 try { pipeLog = AddinServices.Get<PipelineLogger>(); } catch { }
@@ -477,8 +477,8 @@ namespace mbiXaddin
         }
 
         // ── Shared helpers (reusable by all menus) ──
-        private MetadataRegistry GetRegistry()
-            => (MetadataRegistry)AddinServices.Get<IMetadataRegistry>();
+        private IMetadataRegistry GetRegistry()
+            => (IMetadataRegistry)AddinServices.Get<IMetadataRegistry>();
 
         private LocalDbManager GetDb()
         {

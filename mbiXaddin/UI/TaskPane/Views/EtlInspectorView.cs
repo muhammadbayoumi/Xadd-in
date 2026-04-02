@@ -46,7 +46,7 @@ namespace mbiXaddin.UI.TaskPane.Views
         // SECTION 1: LAYOUT & CONTROLS
         // ════════════════════════════════════════════════════════════
 
-        private readonly MetadataRegistry _registry;
+        private readonly IMetadataRegistry _registry;
         private readonly PipelineLogger _pipeLog;
         private readonly LocalDbManager _db;
 
@@ -60,7 +60,7 @@ namespace mbiXaddin.UI.TaskPane.Views
         private bool _isUpdatingUI; // 🛡️ الحارس الجديد لمنع تداخل الأحداث
         private Dta _data;
 
-        public EtlInspectorView(MetadataRegistry registry, PipelineLogger pipeLog = null, LocalDbManager db = null)
+        public EtlInspectorView(IMetadataRegistry registry, PipelineLogger pipeLog = null, LocalDbManager db = null)
         {
             _registry = registry ?? throw new ArgumentNullException(nameof(registry));
             _pipeLog = pipeLog;

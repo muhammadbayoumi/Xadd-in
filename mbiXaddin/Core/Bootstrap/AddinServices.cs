@@ -80,8 +80,7 @@ namespace mbiXaddin.Core.Bootstrap
                 services.AddSingleton<SqlBuilderService>();
                 services.AddSingleton<LocalDbManager>();
                 services.AddSingleton<ValidationOrchestrator>();
-                services.AddSingleton<MetadataRegistry>();
-                services.AddSingleton<IMetadataRegistry>(sp => sp.GetRequiredService<MetadataRegistry>());
+                services.AddSingleton<IMetadataRegistry, MetadataRegistry>();
                 services.AddSingleton<MetadataOrchestrator>();
                 services.AddSingleton<DataIngestionService>();
                 services.AddSingleton<SyncManager>();

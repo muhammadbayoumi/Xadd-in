@@ -244,7 +244,7 @@ namespace mbiXaddin.UI.Commands
         /// </summary>
         public static void Fill(
             RibbonMenu menu,
-            MetadataRegistry registry,
+            IMetadataRegistry registry,
             LocalDbManager db,
             Action<string> action,
             EntityFilter filter = null)
@@ -275,7 +275,7 @@ namespace mbiXaddin.UI.Commands
         /// </summary>
         public static void FillSources(
             RibbonMenu menu,
-            MetadataRegistry registry,
+            IMetadataRegistry registry,
             LocalDbManager db,
             string entityKey,
             Action<string> action)
@@ -310,7 +310,7 @@ namespace mbiXaddin.UI.Commands
         /// </summary>
         public static void FillWithSources(
             RibbonMenu menu,
-            MetadataRegistry registry,
+            IMetadataRegistry registry,
             LocalDbManager db,
             Action<string, string> action,
             EntityFilter filter = null)
@@ -531,7 +531,7 @@ namespace mbiXaddin.UI.Commands
         // SECTION 5: FILTER ENGINE
         // ════════════════════════════════════════════════════════════
 
-        private static List<EntityItem> ApplyFilter(MetadataRegistry registry, LocalDbManager db, EntityFilter f)
+        private static List<EntityItem> ApplyFilter(IMetadataRegistry registry, LocalDbManager db, EntityFilter f)
         {
             IEnumerable<TableMetadataContext> q = registry.GetAll();
 

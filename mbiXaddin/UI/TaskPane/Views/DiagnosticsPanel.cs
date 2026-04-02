@@ -37,7 +37,7 @@ namespace mbiXaddin.UI.TaskPane.Views
 {
     public sealed class DiagnosticsPanel : UserControl, IActivatable
     {
-        private readonly MetadataRegistry _registry;
+        private readonly IMetadataRegistry _registry;
         private readonly LocalDbManager _db;
         private readonly IAddinState _state;
 
@@ -59,7 +59,7 @@ namespace mbiXaddin.UI.TaskPane.Views
         // CONSTRUCTOR
         // ════════════════════════════════════════════════════════════
 
-        public DiagnosticsPanel(MetadataRegistry registry, LocalDbManager db, IAddinState state)
+        public DiagnosticsPanel(IMetadataRegistry registry, LocalDbManager db, IAddinState state)
         {
             _registry = registry ?? throw new ArgumentNullException(nameof(registry));
             _db = db ?? throw new ArgumentNullException(nameof(db));

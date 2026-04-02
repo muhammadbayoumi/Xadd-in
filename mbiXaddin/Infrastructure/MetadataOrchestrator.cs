@@ -5,7 +5,7 @@
  * The central coordinator for loading, resolving, and registering all TIER-1 metadata.
  *
  * PIPELINE (6 phases):
- *   Phase 1:   Parallel TSV fetch (5 Google Sheets) — OR load from SQLite (offline)
+ *   Phase 1:   Parallel TSV fetch (6 Google Sheets) — OR load from SQLite (offline)
  *   Phase 1.5: Persist raw entities to SQLite TIER-1 tables (ReplaceAll)
  *   Phase 2:   Build PresetGroups
  *   Phase 2.5: Resolve all _RAW JSON bags via PresetResolver
@@ -23,6 +23,7 @@
 using mbiXaddin.Core;
 using mbiXaddin.Core.Configuration;
 using mbiXaddin.Core.Entities;
+using mbiXaddin.Core.Licensing;
 using mbiXaddin.Core.Models;
 using mbiXaddin.Core.Utils;
 using mbiXaddin.Infrastructure.Database;
@@ -55,7 +56,19 @@ namespace mbiXaddin.Infrastructure.Services
         void RegisterRange(IEnumerable<TableMetadataContext> contexts);
         void Clear();
         TableMetadataContext Get(string entityKey);
+        bool Contains(string entityKey);
         IReadOnlyList<TableMetadataContext> GetAll();
+        IReadOnlyList<TableMetadataContext> GetVisible(LicenseTier userTier);
+        IReadOnlyList<TableMetadataContext> GetByType(EntityType type);
+        IReadOnlyList<TableMetadataContext> GetByGroup(string group);
+        IReadOnlyList<TableMetadataContext> GetByDomain(BusinessDomain domain);
+        IReadOnlyList<TableMetadataContext> GetConversionTables();
+        IReadOnlyList<TableMetadataContext> GetCostTables();
+        IReadOnlyList<string> GetAllKeys();
+        int Count { get; }
+        string GetDiagnostics();
+        event Action OnRegistryRebuilt;
+        void Dispose();
     }
 
     // ============================================================
@@ -143,9 +156,9 @@ namespace mbiXaddin.Infrastructure.Services
                 var sources = ReadEntities<DataSourceEntity>("_SYS_DATA_SOURCES");
                 var maps = ReadEntities<DataMapEntity>("_SYS_DATA_MAP");
                 var presets = ReadEntities<ConfigPresetEntity>("_SYS_CONFIG_PRESETS");
+                var views = ReadEntities<ExportViewEntity>("_SYS_EXPORT_VIEWS");
 
-                BuildAndRegister(defs, cols, sources, maps, presets);
-
+                BuildAndRegister(defs, cols, sources, maps, presets, views);
                 _log.LogInfo($"Offline load complete. Entities={defs.Count}", SourceName);
                 return true;
             }
@@ -181,30 +194,33 @@ namespace mbiXaddin.Infrastructure.Services
                 var tSources = FetchTsvAsync<DataSourceEntity>(Endpoints.SysDataSourcesUri.AbsoluteUri);
                 var tMaps = FetchTsvAsync<DataMapEntity>(Endpoints.SysDataMapUri.AbsoluteUri);
                 var tPresets = FetchTsvAsync<ConfigPresetEntity>(Endpoints.SysConfigPresetUri.AbsoluteUri);
+                var tViews = FetchTsvAsync<ExportViewEntity>(Endpoints.SysExportViewsUri.AbsoluteUri);
 
-                await Task.WhenAll(tDef, tSchema, tSources, tMaps, tPresets).ConfigureAwait(false);
-
+                await Task.WhenAll(tDef, tSchema, tSources, tMaps, tPresets, tViews).ConfigureAwait(false);
                 var rawDefs = await tDef;
                 var rawCols = await tSchema;
                 var rawSources = await tSources;
                 var rawMaps = await tMaps;
                 var rawPresets = await tPresets;
+                var rawViews = await tViews;
 
                 LogFetchErrors("SYS_DEFINITIONS", rawDefs);
                 LogFetchErrors("SYS_SCHEMA_RULES", rawCols);
                 LogFetchErrors("SYS_DATA_SOURCES", rawSources);
                 LogFetchErrors("SYS_DATA_MAP", rawMaps);
                 LogFetchErrors("SYS_CONFIG_PRESETS", rawPresets);
+                LogFetchErrors("SYS_EXPORT_VIEWS", rawViews);
+
 
                 if (rawDefs.Valid.Count == 0)
                     throw new InvalidOperationException("SYS_DEFINITIONS is empty. Cannot build metadata.");
 
                 // ═══════════ PHASE 1.5: PERSIST TO SQLite ═══════════
                 scope?.Update("Metadata", "Saving metadata locally...");
-                PersistTier1ToSqlite(rawDefs.Valid, rawCols.Valid, rawSources.Valid, rawMaps.Valid, rawPresets.Valid);
+                PersistTier1ToSqlite(rawDefs.Valid, rawCols.Valid, rawSources.Valid, rawMaps.Valid, rawPresets.Valid, rawViews.Valid);
 
                 // ═══════════ PHASES 2–4: BUILD & REGISTER ═══════════
-                BuildAndRegister(rawDefs.Valid, rawCols.Valid, rawSources.Valid, rawMaps.Valid, rawPresets.Valid, scope);
+                BuildAndRegister(rawDefs.Valid, rawCols.Valid, rawSources.Valid, rawMaps.Valid, rawPresets.Valid, rawViews.Valid, scope);
 
                 // ═══════════ MARK SYNC TIME ═══════════
                 _db.SetSyncState(new SyncStateRecord
@@ -241,6 +257,7 @@ namespace mbiXaddin.Infrastructure.Services
             List<DataSourceEntity> sources,
             List<DataMapEntity> maps,
             List<ConfigPresetEntity> presets,
+            List<ExportViewEntity> views,
             IStatusScope scope = null)
         {
             // ═══════════ PHASE 2: BUILD PRESET GROUPS ═══════════
@@ -257,7 +274,7 @@ namespace mbiXaddin.Infrastructure.Services
             // ═══════════ PHASE 3: GRAPH CONSTRUCTION ═══════════
             scope?.Update("Metadata", "Building metadata graph...");
 
-            var contexts = BuildContextGraph(defs, cols, sources, maps, presetGroups);
+            var contexts = BuildContextGraph(defs, cols, sources, maps, presetGroups, views);
 
             // ═══════════ PHASE 4: SQLITE SETUP + REGISTRY ═══════════
             scope?.Update("Metadata", $"Setting up {contexts.Count} tables...");
@@ -281,7 +298,8 @@ namespace mbiXaddin.Infrastructure.Services
             IEnumerable<SchemaRuleEntity> allColumns,
             IEnumerable<DataSourceEntity> allSources,
             IEnumerable<DataMapEntity> allMaps,
-            Dictionary<string, PresetGroup> presetGroups)
+            Dictionary<string, PresetGroup> presetGroups,
+            List<ExportViewEntity> allViews)
         {
 
             var allDefs = definitions
@@ -334,6 +352,10 @@ namespace mbiXaddin.Infrastructure.Services
             var mapsByProfile = allMaps
                 .Where(m => m != null && !string.IsNullOrWhiteSpace(m.PROFILE_KEY))
                 .ToLookup(m => m.PROFILE_KEY, StringComparer.OrdinalIgnoreCase);
+
+            var viewsByEntity = (allViews ?? new List<ExportViewEntity>())
+                .Where(v => v != null && v.IS_ACTIVE && !string.IsNullOrWhiteSpace(v.ENTITY_KEY))
+                .ToLookup(v => v.ENTITY_KEY, StringComparer.OrdinalIgnoreCase);
 
             // ── Cross-reference: orphan columns (SCHEMA_RULES → DEFINITIONS) ──
             // Columns whose ENTITY_KEY does not match any active definition are wasted rows.
@@ -480,8 +502,9 @@ namespace mbiXaddin.Infrastructure.Services
                 var myPresets = CollectPresets(def, resolvedCols.Values, mySources, myMaps, presetGroups);
 
                 // ── 7. Build context ──
+                var myViews = viewsByEntity[def.ENTITY_KEY].ToList();
                 var ctx = new TableMetadataContext(
-                    def, resolvedCols.Values, mySources, myMaps, myPresets);
+                    def, resolvedCols.Values, mySources, myMaps, myPresets, myViews);
 
                 // ── 8. Validate (log only) ──
                 var report = ctx.ValidateCompleteness();
@@ -523,8 +546,16 @@ namespace mbiXaddin.Infrastructure.Services
         // ============================================================
 
         /// <summary>
-        /// Creates the 5 TIER-1 system tables if they don't exist.
-        /// Uses fixed DDL from SqlBuilderService.BuildTier1Setup().
+        /// Schema version for TIER-1 system tables.
+        /// Increment this value whenever DDL changes (new columns, new tables, renamed columns).
+        /// EnsureTier1Tables compares this with the stored version and rebuilds if different.
+        /// </summary>
+        private const int Tier1SchemaVersion = 2;  // v1=original 5 tables, v2=+IS_VISIBLE +RIBBON_CONFIG +EXPORT_CONFIG +SYS_EXPORT_VIEWS
+
+        /// <summary>
+        /// Creates or rebuilds the 6 TIER-1 system tables if schema has changed.
+        /// TIER-1 tables are always ReplaceAll — safe to drop and recreate.
+        /// Uses _SYS_SYNC_STATE to track schema version.
         /// </summary>
         private void EnsureTier1Tables()
         {
@@ -532,8 +563,50 @@ namespace mbiXaddin.Infrastructure.Services
 
             try
             {
+                // Check stored schema version
+                int storedVersion = 0;
+                try
+                {
+                    var state = _db.GetSyncState("_TIER1_SCHEMA");
+                    if (state?.RowCount != null)
+                        storedVersion = state.RowCount;
+                }
+                catch { /* table may not exist yet */ }
+
+                if (storedVersion < Tier1SchemaVersion)
+                {
+                    _log.LogInfo(
+                        $"TIER-1 schema upgrade: v{storedVersion} → v{Tier1SchemaVersion}. Rebuilding system tables.",
+                        SourceName);
+
+                    // Drop all TIER-1 tables (safe — data is re-fetched from Google Sheets)
+                    var tier1Tables = new[]
+                    {
+                        "_SYS_DEFINITIONS", "_SYS_SCHEMA_RULES", "_SYS_DATA_SOURCES",
+                        "_SYS_DATA_MAP", "_SYS_CONFIG_PRESETS", "_SYS_EXPORT_VIEWS"
+                    };
+
+                    foreach (var table in tier1Tables)
+                    {
+                        try { _db.ExecuteNonQuery($"DROP TABLE IF EXISTS [{table}];"); }
+                        catch { /* ignore — table may not exist */ }
+                    }
+                }
+
+                // Create all tables (IF NOT EXISTS — safe for first run)
                 string ddl = SqlBuilderService.BuildTier1Setup();
                 _db.ExecuteNonQuery(ddl);
+
+                // Save schema version
+                _db.SetSyncState(new SyncStateRecord
+                {
+                    EntityKey = "_TIER1_SCHEMA",
+                    SourceKey = "*",
+                    SyncStatus = "CURRENT",
+                    RowCount = Tier1SchemaVersion,
+                    SyncedAt = DateTime.UtcNow
+                });
+
                 _tier1TablesReady = true;
             }
             catch (Exception ex)
@@ -551,7 +624,8 @@ namespace mbiXaddin.Infrastructure.Services
             List<SchemaRuleEntity> cols,
             List<DataSourceEntity> sources,
             List<DataMapEntity> maps,
-            List<ConfigPresetEntity> presets)
+            List<ConfigPresetEntity> presets,
+            List<ExportViewEntity> views)
         {
             try
             {
@@ -563,6 +637,7 @@ namespace mbiXaddin.Infrastructure.Services
                 _db.TruncateTable("_SYS_DATA_SOURCES");
                 _db.TruncateTable("_SYS_DATA_MAP");
                 _db.TruncateTable("_SYS_CONFIG_PRESETS");
+                _db.TruncateTable("_SYS_EXPORT_VIEWS");
 
                 if (defs.Count > 0)
                     _db.BulkInsert("_SYS_DEFINITIONS", defs.Select(e => EntityToRow(e)).ToList());
@@ -580,9 +655,12 @@ namespace mbiXaddin.Infrastructure.Services
                 if (presets.Count > 0)
                     _db.BulkInsert("_SYS_CONFIG_PRESETS", presets.Select(e => EntityToRow(e)).ToList());
 
+                if (views.Count > 0)
+                    _db.BulkInsert("_SYS_EXPORT_VIEWS", views.Select(e => EntityToRow(e)).ToList());
+
                 _log.LogInfo(
                     $"TIER-1 persisted: Defs={defs.Count} Cols={cols.Count} " +
-                    $"Sources={sources.Count} Maps={maps.Count} Presets={presets.Count}", SourceName);
+                    $"Sources={sources.Count} Maps={maps.Count} Presets={presets.Count} Views={views.Count}", SourceName);
             }
             catch (Exception ex)
             {
@@ -721,6 +799,8 @@ namespace mbiXaddin.Infrastructure.Services
 
             ExtractPresetKey(def.UX_CONFIG_RAW, needed);
             ExtractPresetKey(def.SYS_CONFIG_RAW, needed);
+            ExtractPresetKey(def.RIBBON_CONFIG_RAW, needed);
+            ExtractPresetKey(def.EXPORT_CONFIG_RAW, needed);
 
             foreach (var col in cols)
             {
@@ -729,8 +809,10 @@ namespace mbiXaddin.Infrastructure.Services
             }
 
             foreach (var src in sources)
+            {
                 ExtractPresetKey(src.CONTEXT_PROPS_RAW, needed);
-
+                ExtractPresetKey(src.RIBBON_CONFIG_RAW, needed);
+            }
             foreach (var map in maps)
                 ExtractPresetKey(map.PROCESS_CONFIG_RAW, needed);
 
