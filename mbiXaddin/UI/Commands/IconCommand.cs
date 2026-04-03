@@ -117,97 +117,99 @@ namespace mbiXaddin.UI.Commands
             else
                 RefreshUi(snap);
         }
-
         private void RefreshUi(AddinSnapshot snap)
         {
             if (_btn == null) return;
 
             try
             {
-
                 bool isBusy = snap.IsBusy || snap.IsIconBusy ||
                               snap.IconState == IconSyncStatus.Checking ||
                               snap.IconState == IconSyncStatus.Syncing;
 
                 _btn.Enabled = !isBusy;
-                //string lastCheck = DateTime.Now.ToString("hh:mm tt");
                 string lastCheck = DateTime.Now.ToLocalTime().ToString("dd MMM, hh:mm tt");
 
-                // --- الحالة 1: جاري الفحص (Checking) ---
+                // 1. حفظ النصوص القديمة
+                string oldLabel = _btn.Label ?? "";
+                string newLabel = oldLabel;
+                string newScreenTip = _btn.ScreenTip ?? "";
+                string newSuperTip = _btn.SuperTip ?? "";
+
+                // 2. تحديد النصوص الجديدة وتعديل المتغيرات فقط (بدون return)
                 if (snap.IconState == IconSyncStatus.Checking)
                 {
-                    _btn.Enabled = false;
-                    _btn.Label = "🔄 Icons map";
-                    _btn.ScreenTip = "Synchronizing Icons";
-                    _btn.SuperTip = "Checking GitHub for new icon assets...\n\nPlease wait.";
-                    return;
+                    newLabel = "Icons map";
+                    newScreenTip = "Synchronizing Icons";
+                    newSuperTip = "Checking GitHub for new icon assets...\n\nPlease wait.";
                 }
-
-                // --- الحالة 2: جاري التحميل (Syncing) ---
-                if (snap.IconState == IconSyncStatus.Syncing)
+                else if (snap.IconState == IconSyncStatus.Syncing)
                 {
-                    _btn.Enabled = false;
                     int total = snap.IconsTotal;
                     int done = snap.IconsDownloaded;
                     int percent = total > 0 ? (done * 100) / total : 0;
 
-                    _btn.Label = $"⏳ Syncing ({percent}%)";
-                    _btn.ScreenTip = "Downloading Assets";
-                    _btn.SuperTip = $"Progress: {done} of {total} files downloaded.\n" +
-                                   $"--------------------------------------------------\n" +
+                    newLabel = "Syncing"; // 💡 نص ثابت ليتعرف عليه الـ JSON
+                    newScreenTip = $"Downloading Assets ({percent}%)"; // النسبة المئوية هنا
+                    newSuperTip = $"Progress: {done} of {total} files downloaded.\n" +
                                    $"[{BuildProgressBar(percent)}] {percent}%\n" +
                                    $"Status: Streaming icons directly to LocalStorage.";
-                    return;
                 }
-                if (!snap.IsOnline)
+                else if (!snap.IsOnline)
                 {
                     _btn.Enabled = true; // نتركه مفعلاً ليعمل كـ "Retry"
-                    _btn.Label = "📡 Offline";
-                    _btn.ScreenTip = "Network Connection Required";
-                    _btn.SuperTip = "The icon repository is currently unreachable because your system is offline.\n\n" +
-                                   "--------------------------------------------------\n" +
+                    newLabel = "Offline";
+                    newScreenTip = "Network Connection Required";
+                    newSuperTip = "The icon repository is currently unreachable because your system is offline.\n\n" +
                                    "• Please check your Wi-Fi or Ethernet connection.\n" +
                                    "• Click this button to manually re-scan for connectivity.\n\n" +
-                                   $"🕒 Last Verified: {lastCheck}";
-                    return;
+                                   $"Last Verified: {lastCheck}";
                 }
-                    // --- الحالة 3: خطأ (Error) ---
-                    if (snap.IconState == IconSyncStatus.Error)
+                else if (snap.IconState == IconSyncStatus.Error)
                 {
-                    _btn.Label = "⚠️ Icons Error";
-                    _btn.ScreenTip = "Sync Interrupted";
-                    _btn.SuperTip = "An error occurred during the last icon synchronization.\n\n" +
+                    newLabel = "Icons Error";
+                    newScreenTip = "Sync Interrupted";
+                    newSuperTip = "An error occurred during the last icon synchronization.\n\n" +
                                    "Common causes:\n" +
                                    "• Firewall blocking raw.githubusercontent.com\n" +
                                    "• Storage access permission denied\n\n" +
                                    "Click to retry manual synchronization.";
-                    return;
                 }
-
-                // --- الحالة 4: نجاح المزامنة (Success) ---
-                if (snap.IconState == IconSyncStatus.Succeeded)
+                else if (snap.IconState == IconSyncStatus.Succeeded)
                 {
-                    _btn.Label = "📌 Icons Updated";
-                    _btn.ScreenTip = "Sync Completed Successfully";
-                    _btn.SuperTip = $"New icons have been downloaded v.{snap.IconVersion}.\n" +
-                                   $"--------------------------------------------------\n" +
-                                   $"🚀 RESTART REQUIRED\n" +
+                    newLabel = "Icons Updated";
+                    newScreenTip = "Sync Completed Successfully";
+                    newSuperTip = $"New icons have been downloaded v.{snap.IconVersion}.\n" +
+                                   $"RESTART REQUIRED\n" +
                                    $"Please restart Excel to apply the new icons to the Ribbon controls.\n\n" +
-                                   $"🕒 Finished at: {lastCheck}";
-                    return;
+                                   $"Finished at: {lastCheck}";
                 }
-
-                // --- الحالة 5: الوضع الطبيعي (Idle / Up to Date) --- ImageMso
-                _btn.Label = "📦 Icon Library";
-                _btn.ScreenTip = $"Icons Metadata: v.{snap.IconVersion}";
-                _btn.SuperTip = $"All icons are synchronized and cached locally.\n" +
-                               $"--------------------------------------------------\n" +
+                else
+                {
+                    // --- الحالة 5: الوضع الطبيعي (Idle / Up to Date) ---
+                    newLabel = "Icon Library";
+                    newScreenTip = $"Icons Metadata: v.{snap.IconVersion}";
+                    newSuperTip = $"All icons are synchronized and cached locally.\n" +
                                $"SYSTEM INTEGRITY:\n" +
                                $"   •   Buttons Linked: {snap.IconsFound}\n" +
                                $"   •   Buttons Missing: {snap.IconsMissing}\n" +
                                $"   •   Extra Icons: {snap.IconsOrphan}\n" +
-                               $"--------------------------------------------------\n" +
-                               $"🕒 Last verified: {lastCheck}";
+                               $"Last verified: {lastCheck}";
+                }
+
+                // 3. تطبيق القيم على الزر
+                _btn.Label = newLabel;
+                _btn.ScreenTip = newScreenTip;
+                _btn.SuperTip = newSuperTip;
+
+                // 4. التحديث الموجه للأيقونة (يحدث الأيقونة فقط إذا تغير النص)
+                if (oldLabel != newLabel)
+                {
+                    if (_iconService != null && _iconService.IsManifestLoaded)
+                    {
+                        _iconService.RefreshIconForControl(_btn, _btn.Name);
+                    }
+                }
             }
             catch { _btn.Label = "Icons"; }
         }
