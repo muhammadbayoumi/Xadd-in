@@ -49,9 +49,9 @@
             this.btnControlPanel = this.Factory.CreateRibbonButton();
             this.button2 = this.Factory.CreateRibbonButton();
             this.button1 = this.Factory.CreateRibbonButton();
+            this.button3 = this.Factory.CreateRibbonButton();
             this.group4 = this.Factory.CreateRibbonGroup();
             this.menu1 = this.Factory.CreateRibbonMenu();
-            this.button3 = this.Factory.CreateRibbonButton();
             this.RateX.SuspendLayout();
             this.group1.SuspendLayout();
             this.group2.SuspendLayout();
@@ -165,6 +165,12 @@
             this.button1.Name = "button1";
             this.button1.ShowImage = true;
             // 
+            // button3
+            // 
+            this.button3.Label = "button3";
+            this.button3.Name = "button3";
+            this.button3.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.button3_Click);
+            // 
             // group4
             // 
             this.group4.Items.Add(this.menu1);
@@ -179,12 +185,6 @@
             this.menu1.Name = "menu1";
             this.menu1.ShowImage = true;
             this.menu1.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.MyDynamicMenu_ItemsLoading);
-            // 
-            // button3
-            // 
-            this.button3.Label = "button3";
-            this.button3.Name = "button3";
-            this.button3.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.button3_Click);
             // 
             // mbiXRibbon
             // 

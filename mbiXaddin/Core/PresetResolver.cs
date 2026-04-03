@@ -185,10 +185,10 @@ namespace mbiXaddin.Core.Configuration
         // ============================================================
 
         public static void ResolveDefinition(
-                    TableDefinitionEntity def,
-                    IReadOnlyDictionary<string, PresetGroup> presets,
-                    ILoggerService logger = null,
-                    PipelineSession session = null)
+                            TableDefinitionEntity def,
+                            IReadOnlyDictionary<string, PresetGroup> presets,
+                            ILoggerService logger = null,
+                            PipelineSession session = null)
         {
             if (def == null) return;
 
@@ -197,6 +197,22 @@ namespace mbiXaddin.Core.Configuration
 
             def.SYS_CONFIG = Resolve<TableSysConfig>(
                 def.SYS_CONFIG_RAW, presets, "SYS_CONFIG", logger, session);
+
+            // RIBBON_CONFIG — supports presets for shared button styles
+            if (!string.IsNullOrEmpty(def.RIBBON_CONFIG_RAW) &&
+                def.RIBBON_CONFIG_RAW.Contains("$preset"))
+            {
+                def.RIBBON_CONFIG = Resolve<RibbonDisplayConfig>(
+                    def.RIBBON_CONFIG_RAW, presets, "RIBBON_CONFIG", logger, session);
+            }
+
+            // EXPORT_CONFIG — supports presets for shared footer/linked patterns
+            if (!string.IsNullOrEmpty(def.EXPORT_CONFIG_RAW) &&
+                def.EXPORT_CONFIG_RAW.Contains("$preset"))
+            {
+                def.EXPORT_CONFIG = Resolve<ExportConfig>(
+                    def.EXPORT_CONFIG_RAW, presets, "EXPORT_CONFIG", logger, session);
+            }
         }
         public static void ResolveColumn(
                     SchemaRuleEntity col,

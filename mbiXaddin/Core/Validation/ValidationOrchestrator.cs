@@ -805,6 +805,14 @@ namespace mbiXaddin.Core.Validation
                     cp.PROP_KEY ?? "?");
             }
 
+            if (entity is ExportViewEntity)
+            {
+                var ev = (ExportViewEntity)entity;
+                return string.Format("{0}.{1}",
+                    ev.ENTITY_KEY ?? "?",
+                    ev.VIEW_KEY ?? "?");
+            }
+
             return entity.GetType().Name;
         }
     }
