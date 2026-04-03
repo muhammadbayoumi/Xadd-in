@@ -401,7 +401,7 @@ namespace mbiXaddin
                         Globals.ThisAddIn.Application));
                 view.AddTab("diagnostics", "Diagnostics",
                     () => new DiagnosticsPanel(
-                        AddinServices.Get<IMetadataRegistry>()
+                        AddinServices.Get<IMetadataRegistry>(),
                         AddinServices.Get<LocalDbManager>(),
                         AddinServices.Get<IAddinState>()));
                 return view;
