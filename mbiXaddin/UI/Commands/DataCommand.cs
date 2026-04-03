@@ -139,9 +139,9 @@ namespace mbiXaddin.UI.Commands
                         _logger.LogWarning("Manual sync aborted: Internet connection required.", SourceName);
                         DialogHelper.ShowWarning(
                             "Internet connection is required to sync data.\n\n" +
-                            "The system will use locally cached data if available.",
-                            "Connection Required");
-
+                            "Locally cached data will be used if available.\n" +
+                            "The system will sync automatically when connection is restored.",
+                            "Connection Offline");
                         // إعادة الحالة للفشل لتعطيل علامة التحميل على الزر
                         _state.SetDataSync(DataSyncStatus.Failed, "No network connection.");
                         return;
@@ -206,7 +206,11 @@ namespace mbiXaddin.UI.Commands
                 // إظهار سبب الخطأ للمستخدم في شريط الحالة قبل الاختفاء (لضمان الشفافية)
                 _statusBar.SetMessage("Sync Failed", ex.Message);
 
-                DialogHelper.ShowError($"An unexpected error occurred during synchronization:\n{ex.Message}", "Sync Error");
+                DialogHelper.ShowError(
+                    "Data synchronization could not be completed.\n\n" +
+                    $"Details: {ex.Message}\n\n" +
+                    "Click the sync button to try again.",
+                    "Sync Failed");
             }
             finally
             {

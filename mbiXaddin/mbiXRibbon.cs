@@ -300,11 +300,10 @@ namespace mbiXaddin
             catch (Exception ex)
             {
                 _logger?.LogError("Critical error in Update Click.", ex, SourceName);
-                MessageBox.Show(
-                    "An unexpected error occurred while checking for updates. Please try again later.",
-                    "Update Error",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Error);
+                DialogHelper.ShowError(
+                    "An unexpected error occurred while checking for updates.\n\n" +
+                    "Please try again later.",
+                    "Update Failed");
             }
         }
         private async void btnSyncIcons_Click(object sender, RibbonControlEventArgs e)
@@ -471,8 +470,10 @@ namespace mbiXaddin
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"Export failed for '{entityKey}':\n{ex.Message}",
-                    "Export Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                DialogHelper.ShowError(
+                    $"Failed to export '{entityKey}' to Excel.\n\n" +
+                    $"Details: {ex.Message}",
+                    "Export Failed");
             }
         }
 
@@ -513,7 +514,9 @@ namespace mbiXaddin
         {
             if (string.IsNullOrWhiteSpace(actionClassName))
             {
-                System.Windows.Forms.MessageBox.Show("لا يوجد أكشن مرتبط بهذا الزر.");
+                DialogHelper.ShowWarning(
+                    "No action is linked to this button.",
+                    "No Action");
                 return;
             }
 
@@ -538,17 +541,27 @@ namespace mbiXaddin
                     }
                     else
                     {
-                        System.Windows.Forms.MessageBox.Show($"الكلاس {actionClassName} لا يحتوي على دالة Execute.");
+                        DialogHelper.ShowError(
+                            $"The command '{actionClassName}' does not have an Execute method.\n\n" +
+                            "Please verify the action configuration.",
+                            "Configuration Error");
+
                     }
                 }
                 else
                 {
-                    System.Windows.Forms.MessageBox.Show($"لم يتم العثور على الكلاس: {actionClassName}");
+                    DialogHelper.ShowError(
+                        $"Command class '{actionClassName}' was not found.\n\n" +
+                        "Ensure it exists in the mbiXaddin.UI.Commands namespace.",
+                        "Configuration Error");
                 }
             }
             catch (Exception ex)
             {
-                System.Windows.Forms.MessageBox.Show($"حدث خطأ أثناء تنفيذ الأكشن: {ex.Message}");
+                DialogHelper.ShowError(
+                    $"An error occurred while executing '{actionClassName}'.\n\n" +
+                    $"Details: {ex.Message}",
+                    "Action Failed");
             }
         }
 

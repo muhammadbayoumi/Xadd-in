@@ -93,10 +93,10 @@ namespace mbiXaddin.UI.Commands
                         if (!_state.Snapshot.IsOnline)
                         {
                             _state.SetLicense(LicenseSyncStatus.Failed);
-                            ShowManagedDialog("Connection Failed",
-                                "Unable to reach the secure server. Please check your internet connection and try again.",
-                                MessageBoxIcon.Error);
-
+                            DialogHelper.ShowError(
+                                "Unable to reach the licensing server.\n\n" +
+                                "Please check your internet connection and try again.",
+                                "Connection Failed");
                             // لا نستدعي Complete هنا لأن الحالة فاشلة، الـ Dispose سيقوم بالتنظيف العادي
                             return;
                         }
@@ -112,33 +112,34 @@ namespace mbiXaddin.UI.Commands
                         // 3. معالجة النتائج وعرض الـ Dialogs
                         if (snap.IsLicenseActive)
                         {
-                            // اظهر النافذة أولاً (شريط الحالة سيعرض: Action Required)
-                            ShowManagedDialog("mbiXaddin",
+                            DialogHelper.ShowInfo(
                                 $"Welcome, {user.RegisteredName}!\n\n" +
                                 $"Plan: {user.Tier}\n" +
-                                $"Region: " + FormatRegion(user.RegionCode) + "\n" +   // ← السطر الجديد
+                                $"Region: {FormatRegion(user.RegionCode)}\n" +
                                 $"Expires: {FormatDate(user.ExpiryDate)}\n\n" +
-                                $"Your plan has been activated successfully.\n" +
-                                "The features included in your subscription are now available.",
-                                MessageBoxIcon.Information);
+                                "Your subscription is active and all features are available.",
+                                "Subscription Active");
 
                             // بعد إغلاق النافذة، نعلن النجاح النهائي في شريط الحالة
                             //scope.Complete("Account Synchronized.");
                         }
                         else if (user.Status == LicenseStatus.Expired)
                         {
-                            ShowManagedDialog("Notice",
-                                $"The subscription for {user.RegisteredName} expired on {FormatDate(user.ExpiryDate)}.\n\nPlease renew your subscription to keep access to your plan features.",
-                                MessageBoxIcon.Warning);
-
+                            DialogHelper.ShowWarning(
+                                $"The subscription for {user.RegisteredName} expired on {FormatDate(user.ExpiryDate)}.\n\n" +
+                                "Please renew to restore access to your plan features.",
+                                "Subscription Expired");
                             // رسالة نهاية تعبر عن حالة انتهاء الصلاحية
                             scope.Complete("Subscription Expired.");
                         }
                         else
                         {
-                            ShowManagedDialog("Activation Required",
-                                "Device not registered. Your Device ID has been copied to your clipboard.\n\nPlease provide it to support for activation.",
-                                MessageBoxIcon.Exclamation);
+                            CopyHwidToClipboard();
+                            DialogHelper.ShowWarning(
+                                "This device is not registered.\n\n" +
+                                "Your Device ID has been copied to the clipboard.\n" +
+                                "Please send it to support to activate your license.",
+                                "Activation Required");
 
                             // رسالة نهاية تعبر عن الحاجة للتفعيل
                             scope.Complete("Activation Required.");
@@ -276,22 +277,17 @@ namespace mbiXaddin.UI.Commands
         // استبدل ميثود ShowManagedDialog بالكامل في أسفل الكلاس
         private void ShowManagedDialog(string title, string content, MessageBoxIcon icon)
         {
-            // 1. نسخ الـ ID إلى الحافظة في خيط منفصل (لأنها VSTO)
+            DialogHelper.ShowMessage(content, title, icon);
+        }
+
+        private void CopyHwidToClipboard()
+        {
             var t = new Thread(() => {
-                try { System.Windows.Forms.Clipboard.SetText(_hwid); } catch { }
+                try { Clipboard.SetText(_hwid); } catch { }
             });
             t.SetApartmentState(ApartmentState.STA);
             t.Start();
-
-            // 2. إظهار الرسالة مرتبطة بإكسيل عبر DialogHelper
-            if (icon == MessageBoxIcon.Error)
-                DialogHelper.ShowError(content, title);
-            else if (icon == MessageBoxIcon.Warning || icon == MessageBoxIcon.Exclamation)
-                DialogHelper.ShowWarning(content, title);
-            else
-                DialogHelper.ShowInfo(content, title);
         }
-
 
         // ── Helpers ───────────────────────────────────────────────────────────────
 

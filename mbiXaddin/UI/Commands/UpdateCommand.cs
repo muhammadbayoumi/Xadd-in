@@ -162,7 +162,7 @@ namespace mbiXaddin.UI.Commands
                             var icon = result.IsRequired ? MessageBoxIcon.Warning : MessageBoxIcon.Information;
 
                             // الحل الصحيح: استدعاء الرسالة مرة واحدة وتخزين النتيجة
-                            DialogResult userChoice = DialogHelper.Confirm(body, title, buttons, icon);
+                            DialogResult userChoice = DialogHelper.ShowMessage(body, title, icon, buttons);
 
                             if (userChoice == DialogResult.Yes || userChoice == DialogResult.OK)
                             {
@@ -253,12 +253,11 @@ namespace mbiXaddin.UI.Commands
 
                 if (hasUnsavedNewFiles)
                 {
-                    var result = DialogHelper.Confirm(
-                        "There are new unsaved workbooks. If you continue, these files will be lost.\n\n" +
-                        "Do you want to Save them manually first?",
-                        "Unsaved Work detected",
-                        MessageBoxButtons.YesNo,
-                        MessageBoxIcon.Warning);
+                    var result = DialogHelper.ShowConfirm(
+                        "You have new unsaved workbooks that will be lost if you continue.\n\n" +
+                        "Would you like to save them before restarting?",
+                        "Unsaved Work Detected",
+                        MessageBoxButtons.YesNo);
 
                     if (result == DialogResult.Yes) return; // توقف للسماح للمستخدم بالحفظ
                 }
@@ -307,8 +306,9 @@ namespace mbiXaddin.UI.Commands
             {
                 _logger?.LogError("Critical error during restart sequence", ex, TraceSource);
                 DialogHelper.ShowError(
-                    "The automatic restart failed. Please save your work and restart Excel manually to complete the update.",
-                    "Manual Action Required");
+                    "Automatic restart could not be completed.\n\n" +
+                    "Please save your work and restart Excel manually to apply the update.",
+                    "Restart Failed");
             }
         }
 

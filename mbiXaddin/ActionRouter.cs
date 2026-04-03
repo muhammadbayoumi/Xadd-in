@@ -3,6 +3,7 @@
 using mbiXaddin.Core.Bootstrap;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Services;
+using mbiXaddin.Infrastructure.UI;
 using System;
 
 namespace mbiXaddin.UI.Commands
@@ -41,13 +42,11 @@ namespace mbiXaddin.UI.Commands
                 //     break;
 
                 default:
-                    System.Windows.Forms.MessageBox.Show(
-                        $"No action configured for '{actionName}'.\n" +
-                        $"Set the 'onAction' column in Google Sheet.\n\n" +
-                        $"Available: Download, Stream, ExportService",
-                        "Unknown Action",
-                        System.Windows.Forms.MessageBoxButtons.OK,
-                        System.Windows.Forms.MessageBoxIcon.Information);
+                    DialogHelper.ShowWarning(
+                        $"No action configured for '{actionName}'.\n\n" +
+                        "Please set the 'onAction' column in the Google Sheet.\n\n" +
+                        "Available actions: Download, Stream, ExportService",
+                        "Unknown Action");
                     break;
             }
         }
@@ -59,10 +58,10 @@ namespace mbiXaddin.UI.Commands
                 var engine = AddinServices.Get<DownloadEngine>();
                 var result = await engine.DownloadAndOpenAsync(key, mode);
                 if (!result.Success)
-                    System.Windows.Forms.MessageBox.Show(
-                        $"Download failed:\n{result.ErrorMessage}",
-                        "Download", System.Windows.Forms.MessageBoxButtons.OK,
-                        System.Windows.Forms.MessageBoxIcon.Warning);
+                    DialogHelper.ShowError(
+                        $"The file could not be downloaded.\n\n" +
+                        $"Details: {result.ErrorMessage}",
+                        "Download Failed");
             }
             catch (Exception ex)
             {
@@ -91,10 +90,10 @@ namespace mbiXaddin.UI.Commands
             }
             catch (Exception ex)
             {
-                System.Windows.Forms.MessageBox.Show(
-                    $"Export failed:\n{ex.Message}",
-                    "Export Error", System.Windows.Forms.MessageBoxButtons.OK,
-                    System.Windows.Forms.MessageBoxIcon.Error);
+                DialogHelper.ShowError(
+                    $"Failed to export '{key}' to Excel.\n\n" +
+                    $"Details: {ex.Message}",
+                    "Export Failed");
             }
         }
     }

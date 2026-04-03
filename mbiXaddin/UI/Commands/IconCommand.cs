@@ -82,13 +82,32 @@ namespace mbiXaddin.UI.Commands
 
                 if (!_state.Snapshot.IsOnline)
                 {
-                    DialogHelper.ShowWarning("Internet connection is required to sync icons.", "Offline Mode");
+                    DialogHelper.ShowWarning(
+                        "Internet connection is required to sync icons.\n\n" +
+                        "The ribbon will use cached icons if available.",
+                        "Connection Offline");
                     _state.SetIconSyncStatus(IconSyncStatus.Idle);
                     return;
                 }
 
                 // 2. الحل الجذري لمنع التعليق: تغليف الاستدعاء بـ Task.Run لعزله تماماً عن الـ UI
                 await Task.Run(async () => await _iconService.SyncIconsInBackgroundAsync());
+                // 3. إبلاغ المستخدم بالنتيجة (فقط عند الضغط اليدوي)
+                var postSnap = _state.Snapshot;
+                if (postSnap.IconState == IconSyncStatus.Succeeded)
+                {
+                    DialogHelper.ShowInfo(
+                        $"Icons have been updated to v.{postSnap.IconVersion}.\n\n" +
+                        "All ribbon icons have been refreshed.",
+                        "Icons Updated");
+                }
+                else if (postSnap.IconState != IconSyncStatus.Error)
+                {
+                    DialogHelper.ShowInfo(
+                        $"You are already using the latest icon set (v.{postSnap.IconVersion}).",
+                        "Icons Up to Date");
+                }
+
             }
             catch (Exception ex)
             {
