@@ -51,6 +51,7 @@
             this.button1 = this.Factory.CreateRibbonButton();
             this.group4 = this.Factory.CreateRibbonGroup();
             this.menu1 = this.Factory.CreateRibbonMenu();
+            this.button3 = this.Factory.CreateRibbonButton();
             this.RateX.SuspendLayout();
             this.group1.SuspendLayout();
             this.group2.SuspendLayout();
@@ -125,6 +126,7 @@
             // group3
             // 
             this.group3.Items.Add(this.splitButton1);
+            this.group3.Items.Add(this.button3);
             this.group3.Label = "Coming soon";
             this.group3.Name = "group3";
             // 
@@ -178,6 +180,12 @@
             this.menu1.ShowImage = true;
             this.menu1.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.MyDynamicMenu_ItemsLoading);
             // 
+            // button3
+            // 
+            this.button3.Label = "button3";
+            this.button3.Name = "button3";
+            this.button3.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.button3_Click);
+            // 
             // mbiXRibbon
             // 
             this.Name = "mbiXRibbon";
@@ -217,6 +225,7 @@
         internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuExport;
         internal Microsoft.Office.Tools.Ribbon.RibbonMenu menu1;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group4;
+        internal Microsoft.Office.Tools.Ribbon.RibbonButton button3;
     }
 
     partial class ThisRibbonCollection

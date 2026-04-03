@@ -2,8 +2,16 @@
  * FILE: DialogHelper.cs
  * NAMESPACE: mbiXaddin.Infrastructure.UI
  * --------------------------------------------------------------------------------------------------------
- * Central helper for showing MessageBox dialogs parented to the active Excel window.
- * Automatically detects Arabic text and applies RTL layout.
+ * Central helper for showing dialogs parented to the active Excel window.
+ * Supports two rendering modes:
+ *   - Classic: Standard Windows MessageBox (maximum compatibility)
+ *   - Modern:  Custom ModernDialog with flat design (better UX)
+ *
+ * Developer switch:
+ *   DialogHelper.Mode = DialogMode.Modern;   // use custom dialog
+ *   DialogHelper.Mode = DialogMode.Classic;   // use standard MessageBox
+ *
+ * Safety: If Modern mode fails for any reason, it automatically falls back to Classic.
  *
  * USAGE:
  *   DialogHelper.ShowInfo("Operation completed.");
@@ -19,11 +27,27 @@ using System.Windows.Forms;
 namespace mbiXaddin.Infrastructure.UI
 {
     // ============================================================
+    // DIALOG MODE ENUM
+    // ============================================================
+
+    /// <summary>
+    /// Controls which rendering engine DialogHelper uses.
+    /// </summary>
+    public enum DialogMode
+    {
+        /// <summary>Standard Windows MessageBox. Maximum compatibility.</summary>
+        Classic,
+
+        /// <summary>Custom flat-design dialog. Better UX. Falls back to Classic on failure.</summary>
+        Modern
+    }
+
+    // ============================================================
     // WIN32 WINDOW WRAPPER
     // ============================================================
 
     /// <summary>
-    /// Wraps an Excel window handle so MessageBox appears on top of Excel.
+    /// Wraps an Excel window handle so dialogs appear on top of Excel.
     /// </summary>
     public class ExcelWindow : IWin32Window
     {
@@ -38,7 +62,12 @@ namespace mbiXaddin.Infrastructure.UI
 
     public static class DialogHelper
     {
-        // Pre-compiled Regex for Arabic detection (avoids re-creation on every call)
+        // ── Developer Switch ──
+        // Change this to toggle between Classic and Modern rendering.
+        // Default: Modern (falls back to Classic automatically on failure).
+        public static DialogMode Mode { get; set; } = DialogMode.Modern;
+
+        // Pre-compiled Regex for Arabic detection
         private static readonly Regex ArabicPattern =
             new Regex(@"\p{IsArabic}", RegexOptions.Compiled);
 
@@ -54,6 +83,9 @@ namespace mbiXaddin.Infrastructure.UI
 
         public static void ShowWarning(string message, string title = "Warning")
             => ShowMessage(message, title, MessageBoxIcon.Warning);
+
+        public static void ShowSuccess(string message, string title = "Success")
+            => ShowMessage(message, title, MessageBoxIcon.Information);
 
         /// <summary>
         /// Shows a confirmation dialog. Default button is Button2 (e.g. "No")
@@ -77,14 +109,67 @@ namespace mbiXaddin.Infrastructure.UI
             MessageBoxButtons buttons = MessageBoxButtons.OK,
             MessageBoxDefaultButton defaultButton = MessageBoxDefaultButton.Button1)
         {
-            // Auto-detect Arabic text and apply RTL layout
-            MessageBoxOptions options = 0;
-            if (IsArabic(message) || IsArabic(title))
+            bool isRtl = IsArabic(message) || IsArabic(title);
+            var owner = GetExcelOwner();
+
+            // ── Route to the active rendering mode ──
+            if (Mode == DialogMode.Modern)
             {
-                options = MessageBoxOptions.RightAlign | MessageBoxOptions.RtlReading;
+                try
+                {
+                    return ShowModern(message, title, icon, buttons, defaultButton, isRtl, owner);
+                }
+                catch
+                {
+                    // Modern dialog failed — fall back to Classic silently.
+                    // This ensures the user ALWAYS sees the message regardless of any rendering issues.
+                    return ShowClassic(message, title, icon, buttons, defaultButton, isRtl, owner);
+                }
             }
 
-            var owner = GetExcelOwner();
+            return ShowClassic(message, title, icon, buttons, defaultButton, isRtl, owner);
+        }
+
+        // ----------------------------------------------------------------
+        // MODERN RENDERER
+        // ----------------------------------------------------------------
+
+        private static DialogResult ShowModern(
+            string message,
+            string title,
+            MessageBoxIcon icon,
+            MessageBoxButtons buttons,
+            MessageBoxDefaultButton defaultButton,
+            bool isRtl,
+            IWin32Window owner)
+        {
+            using (var dialog = new ModernDialog(message, title, icon, buttons, defaultButton, isRtl))
+            {
+                if (owner != null)
+                    dialog.ShowDialog(owner);
+                else
+                    dialog.ShowDialog();
+
+                return dialog.Result;
+            }
+        }
+
+        // ----------------------------------------------------------------
+        // CLASSIC RENDERER (standard MessageBox)
+        // ----------------------------------------------------------------
+
+        private static DialogResult ShowClassic(
+            string message,
+            string title,
+            MessageBoxIcon icon,
+            MessageBoxButtons buttons,
+            MessageBoxDefaultButton defaultButton,
+            bool isRtl,
+            IWin32Window owner)
+        {
+            MessageBoxOptions options = 0;
+            if (isRtl)
+                options = MessageBoxOptions.RightAlign | MessageBoxOptions.RtlReading;
 
             if (owner != null)
                 return MessageBox.Show(owner, message, title, buttons, icon, defaultButton, options);
@@ -92,23 +177,88 @@ namespace mbiXaddin.Infrastructure.UI
                 return MessageBox.Show(message, title, buttons, icon, defaultButton, options);
         }
 
+
+        // ----------------------------------------------------------------
+        // VISUAL TEST (for development — call from any Ribbon button)
+        // ----------------------------------------------------------------
+
+        /// <summary>
+        /// Shows all dialog types sequentially for visual testing.
+        /// Call from any Ribbon button during development:
+        ///   DialogHelper.RunVisualTest();
+        /// </summary>
+        public static void RunVisualTest()
+        {
+            // ── Test 1: Info ──
+            ShowInfo(
+                "Data synchronization completed successfully.\n\n" +
+                "All 42 tables have been updated.",
+                "Sync Complete");
+
+            // ── Test 2: Warning ──
+            ShowWarning(
+                "Internet connection is required to sync data.\n\n" +
+                "Locally cached data will be used if available.",
+                "Connection Offline");
+
+            // ── Test 3: Error ──
+            ShowError(
+                "Data synchronization could not be completed.\n\n" +
+                "Details: Connection timed out after 30 seconds.\n\n" +
+                "Click the sync button to try again.",
+                "Sync Failed");
+
+            // ── Test 4: Confirm (Yes/No) ──
+            var r1 = ShowConfirm(
+                "You have new unsaved workbooks that will be lost if you continue.\n\n" +
+                "Would you like to save them before restarting?",
+                "Unsaved Work Detected");
+            ShowInfo($"You clicked: {r1}", "Confirm Result");
+
+            // ── Test 5: Confirm (OK/Cancel) ──
+            var r2 = ShowMessage(
+                "A new version (2.5.0) is available.\n\n" +
+                "This update contains critical security fixes.\n\n" +
+                "Click OK to install now.",
+                "Critical Update Required",
+                MessageBoxIcon.Warning,
+                MessageBoxButtons.OKCancel);
+            ShowInfo($"You clicked: {r2}", "Update Result");
+
+            // ── Test 6: Arabic RTL ──
+            ShowInfo(
+                "تمت مزامنة البيانات بنجاح.\n\n" +
+                "تم تحديث 42 جدول.",
+                "اكتملت المزامنة");
+
+            // ── Test 7: Long message ──
+            ShowWarning(
+                "The following tables could not be synchronized:\n\n" +
+                "• PRICE_LIST — Connection timeout\n" +
+                "• INVENTORY — Access denied (license required)\n" +
+                "• COST_MATRIX — Schema mismatch detected\n\n" +
+                "All other tables were synced successfully.\n" +
+                "Click the sync button to retry failed tables.",
+                "Partial Sync");
+
+            // ── Test 8: Success ──
+            ShowSuccess(
+                "Your subscription has been activated successfully.\n\n" +
+                "Plan: Professional\n" +
+                "Expires: 28 December 2026",
+                "Subscription Active");
+        }
+
         // ----------------------------------------------------------------
         // PRIVATE HELPERS
         // ----------------------------------------------------------------
 
-        /// <summary>
-        /// Checks if the text contains any Arabic characters.
-        /// </summary>
         private static bool IsArabic(string text)
         {
             if (string.IsNullOrWhiteSpace(text)) return false;
             return ArabicPattern.IsMatch(text);
         }
 
-        /// <summary>
-        /// Safely retrieves the active Excel window handle as IWin32Window.
-        /// Returns null if Excel is closing or running in hidden automation mode.
-        /// </summary>
         private static IWin32Window GetExcelOwner()
         {
             try

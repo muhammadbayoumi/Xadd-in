@@ -287,6 +287,8 @@
     <Compile Include="Core\Validation\Validation.cs" />
     <Compile Include="Core\Validation\ValidationOrchestrator.cs" />
     <Compile Include="DownloadEngine.cs" />
+    <Compile Include="Infrastructure\DialogHelper.cs" />
+    <Compile Include="Infrastructure\ModernDialog.cs" />
     <Compile Include="RibbonMenuBuilder.cs" />
     <Compile Include="Infrastructure\Database\PipelineLogger.cs" />
     <Compile Include="Infrastructure\Exportservice.cs" />
@@ -300,10 +302,9 @@
     <Compile Include="Infrastructure\Database\LocalDbManager.cs" />
     <Compile Include="Infrastructure\Database\SqlBuilderService.cs" />
     <Compile Include="Infrastructure\DataIngestionService.cs" />
-    <Compile Include="Infrastructure\DialogHelper.cs" />
     <Compile Include="Infrastructure\IconService.cs" />
     <Compile Include="Infrastructure\MetadataOrchestrator.cs" />
-    <Compile Include="Infrastructure\ExportViewEntity.cs" />
+    <Compile Include="Core\Entities\ExportViewEntity.cs" />
     <Compile Include="Infrastructure\SyncManager.cs" />
     <Compile Include="Infrastructure\IOleMessageFilter.cs" />
     <Compile Include="UI\TaskPane\Views\ControlPanelView.cs">

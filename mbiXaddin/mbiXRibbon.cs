@@ -565,6 +565,15 @@ namespace mbiXaddin
             }
         }
 
+        private void button3_Click(object sender, RibbonControlEventArgs e)
+        {
+            // اختبار الشكل الحديث
+            DialogHelper.RunVisualTest();
+
+            // للتبديل للكلاسيكي واختباره:
+            // DialogHelper.Mode = DialogMode.Classic;
+            // DialogHelper.RunVisualTest();
+        }
     }
 }
 
