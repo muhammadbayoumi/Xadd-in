@@ -75,6 +75,24 @@ namespace mbiXaddin.Infrastructure.Services
             RenderInternal(sheet, ctx, data);
             return sheet;
         }
+        /// <summary>
+        /// Renders entity data with a specific ExportView.
+        /// Filters columns, applies aliases, footer, and opens linked entities.
+        /// </summary>
+        public Worksheet RenderToSheet(string entityKey, string viewKey = null, bool includeLinked = false)
+        {
+            var ctx = ResolveContext(entityKey);
+            var view = !string.IsNullOrEmpty(viewKey) ? ctx.GetExportView(viewKey) : null;
+            var data = LoadFromSqlite(entityKey, view);
+            var sheet = CreateSheet(ctx, view);
+            RenderInternal(sheet, ctx, data, view);
+
+            // Linked entities
+            if (includeLinked)
+                RenderLinkedEntities(ctx, view);
+
+            return sheet;
+        }
 
         /// <summary>
         /// Renders entity data from SQLite to an EXISTING worksheet.
@@ -136,11 +154,49 @@ namespace mbiXaddin.Infrastructure.Services
             RenderInternal(sheet, ctx, data);
         }
 
+        /// <summary>
+        /// Opens linked entities as additional worksheets.
+        /// Reads from ExportView.LinkedViews or EXPORT_CONFIG.LinkedEntities.
+        /// </summary>
+        private void RenderLinkedEntities(TableMetadataContext ctx, ExportViewEntity view = null)
+        {
+            // Determine linked entities: view overrides entity config
+            var linked = view?.LinkedViews ?? ctx.Definition?.EXPORT_CONFIG?.LinkedEntities;
+            if (linked == null || linked.Count == 0) return;
+
+            foreach (var link in linked)
+            {
+                if (string.IsNullOrEmpty(link.EntityKey)) continue;
+
+                try
+                {
+                    var linkedCtx = _registry.Get(link.EntityKey);
+                    if (linkedCtx == null)
+                    {
+                        _log.LogWarning($"[{ctx.EntityKey}] Linked entity '{link.EntityKey}' not found.", SourceName);
+                        continue;
+                    }
+
+                    var linkedView = link.HasView ? linkedCtx.GetExportView(link.ViewKey) : null;
+                    var linkedData = LoadFromSqlite(link.EntityKey, linkedView);
+                    var linkedSheet = CreateSheet(linkedCtx, linkedView);
+                    RenderInternal(linkedSheet, linkedCtx, linkedData, linkedView);
+
+                    _log.LogInfo($"[{ctx.EntityKey}] Linked entity '{link.EntityKey}' rendered.", SourceName);
+                }
+                catch (Exception ex)
+                {
+                    _log.LogWarning($"[{ctx.EntityKey}] Failed to render linked '{link.EntityKey}': {ex.Message}", SourceName);
+                }
+            }
+        }
+
         // ════════════════════════════════════════════════════════════
         // CORE RENDER PIPELINE
         // ════════════════════════════════════════════════════════════
 
-        private void RenderInternal(Worksheet sheet, TableMetadataContext ctx, UnifiedData data)
+        private void RenderInternal(Worksheet sheet, TableMetadataContext ctx, UnifiedData data, ExportViewEntity view = null)
+
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
             string entityKey = ctx.EntityKey;
@@ -148,7 +204,7 @@ namespace mbiXaddin.Infrastructure.Services
             try
             {
                 // Determine visible columns based on user's license tier
-                var visibleCols = GetVisibleColumns(ctx);
+                var visibleCols = GetVisibleColumns(ctx, view);
 
                 if (visibleCols.Count == 0)
                 {
@@ -172,7 +228,7 @@ namespace mbiXaddin.Infrastructure.Services
                     ApplyTableUxConfig(sheet, ctx);
 
                     // ── Step 3: Headers ──
-                    WriteHeaders(sheet, visibleCols);
+                    WriteHeaders(sheet, visibleCols, view);
 
                     // ── Step 4: Data rows ──
                     int rowsWritten = WriteDataRows(sheet, visibleCols, data);
@@ -184,6 +240,8 @@ namespace mbiXaddin.Infrastructure.Services
                     ApplyAutoFilter(sheet, visibleCols.Count, rowsWritten);
                     ApplyValidation(sheet, visibleCols, rowsWritten);
                     ApplyTableSysConfig(sheet, ctx);
+                    ApplyFreezePanes(sheet, ctx);
+                    ApplyFooter(sheet, ctx, visibleCols.Count, rowsWritten, view);
                     SelectFirstCell(sheet);
 
                     sw.Stop();
@@ -324,7 +382,7 @@ namespace mbiXaddin.Infrastructure.Services
         /// Writes DISPLAY_HEADER for each visible column in row 1.
         /// Applies: bold, background color, borders, alignment.
         /// </summary>
-        private void WriteHeaders(Worksheet sheet, List<SchemaRuleEntity> columns)
+        private void WriteHeaders(Worksheet sheet, List<SchemaRuleEntity> columns, ExportViewEntity view = null)
         {
             for (int i = 0; i < columns.Count; i++)
             {
@@ -332,7 +390,9 @@ namespace mbiXaddin.Infrastructure.Services
                 var cell = (Range)sheet.Cells[1, i + 1];
 
                 // Header text
-                cell.Value2 = col.DISPLAY_HEADER ?? col.ATTRIBUTE_KEY;
+                // Apply alias from ExportView if available, otherwise use DISPLAY_HEADER
+                string header = view != null ? view.GetColumnAlias(col.ATTRIBUTE_KEY) : null;
+                cell.Value2 = header ?? col.DISPLAY_HEADER ?? col.ATTRIBUTE_KEY;
                 cell.Font.Bold = true;
                 cell.Font.Size = 10;
 
@@ -641,7 +701,56 @@ namespace mbiXaddin.Infrastructure.Services
                 _log.LogWarning($"[{ctx.EntityKey}] Failed to freeze panes at '{freeze}': {ex.Message}", SourceName);
             }
         }
+        /// <summary>
+        /// Writes footer text below the data table.
+        /// Source: ExportView.FOOTER_TEXT or EXPORT_CONFIG.FooterText
+        /// </summary>
+        private void ApplyFooter(Worksheet sheet, TableMetadataContext ctx, int colCount, int rowsWritten, ExportViewEntity view = null)
+        {
+            // Determine footer text: view overrides entity
+            string footerText = view?.FOOTER_TEXT ?? ctx.Definition?.EXPORT_CONFIG?.FooterText;
+            if (string.IsNullOrEmpty(footerText)) return;
 
+            string footerStyle = ctx.Definition?.EXPORT_CONFIG?.FooterStyle ?? "Note";
+
+            try
+            {
+                int footerRow = rowsWritten + 3; // skip one blank row after data
+
+                // Merge footer cells across all columns
+                var footerRange = sheet.Range[
+                    (Range)sheet.Cells[footerRow, 1],
+                    (Range)sheet.Cells[footerRow, Math.Max(colCount, 1)]];
+                footerRange.Merge();
+                footerRange.Value2 = footerText;
+                footerRange.Font.Size = 9;
+
+                // Style based on FooterStyle
+                switch (footerStyle.ToUpperInvariant())
+                {
+                    case "NOTE":
+                        footerRange.Font.Italic = true;
+                        footerRange.Font.Color = ColorTranslator.ToOle(Color.Gray);
+                        break;
+                    case "SOURCE":
+                        footerRange.Font.Size = 8;
+                        footerRange.Font.Color = ColorTranslator.ToOle(Color.FromArgb(100, 100, 100));
+                        break;
+                    case "WARNING":
+                        footerRange.Font.Bold = true;
+                        footerRange.Font.Color = ColorTranslator.ToOle(Color.FromArgb(200, 100, 0));
+                        break;
+                    case "MARKETING":
+                        footerRange.Font.Bold = true;
+                        footerRange.Font.Color = ColorTranslator.ToOle(Color.FromArgb(0, 102, 153));
+                        break;
+                }
+            }
+            catch (Exception ex)
+            {
+                _log.LogWarning($"[{ctx.EntityKey}] Failed to write footer: {ex.Message}", SourceName);
+            }
+        }
         /// <summary>
         /// Moves cursor to cell A1 for clean presentation.
         /// </summary>
@@ -664,19 +773,27 @@ namespace mbiXaddin.Infrastructure.Services
         /// IS_VISIBLE=false columns are only shown for Admin tier.
         /// Ordered by ORDINAL_POS.
         /// </summary>
-        private List<SchemaRuleEntity> GetVisibleColumns(TableMetadataContext ctx)
+        private List<SchemaRuleEntity> GetVisibleColumns(TableMetadataContext ctx, ExportViewEntity view = null)
         {
             if (!ctx.HasColumns) return new List<SchemaRuleEntity>();
 
             bool isAdmin = SecurityContext.GetCurrentTier() == LicenseTier.Admin;
 
-            return ctx.Columns
+            var cols = ctx.Columns
                 .Where(c => c.IS_VISIBLE || isAdmin)
-                .Where(c => !c.IS_VIRTUAL) // Virtual columns have no physical data
+                .Where(c => !c.IS_VIRTUAL)
                 .OrderBy(c => c.ORDINAL_POS)
                 .ToList();
-        }
 
+            // Filter by ExportView columns if specified
+            if (view != null && !view.ShowAllColumns && view.ColumnList != null)
+            {
+                var allowed = new HashSet<string>(view.ColumnList, StringComparer.OrdinalIgnoreCase);
+                cols = cols.Where(c => allowed.Contains(c.ATTRIBUTE_KEY)).ToList();
+            }
+
+            return cols;
+        }
         /// <summary>
         /// Resolves entity key to TableMetadataContext.
         /// Throws if not found.
@@ -696,11 +813,21 @@ namespace mbiXaddin.Infrastructure.Services
         /// <summary>
         /// Loads entity data from SQLite.
         /// </summary>
-        private UnifiedData LoadFromSqlite(string entityKey)
+        private UnifiedData LoadFromSqlite(string entityKey, ExportViewEntity view = null)
         {
             try
             {
-                var dt = _db.ExecuteDataTable($"SELECT * FROM [{entityKey}]");
+                var sql = $"SELECT * FROM [{entityKey}]";
+
+                if (view != null)
+                {
+                    if (view.HasFilter)
+                        sql += $" WHERE {view.WHERE_FILTER}";
+                    if (view.HasSortBy)
+                        sql += $" ORDER BY {view.SORT_BY}";
+                }
+
+                var dt = _db.ExecuteDataTable(sql);
                 if (dt == null) return UnifiedData.Empty;
                 return new UnifiedData(dt);
             }
@@ -710,7 +837,6 @@ namespace mbiXaddin.Infrastructure.Services
                 return UnifiedData.Empty;
             }
         }
-
         /// <summary>
         /// Converts external DataTable to UnifiedData, mapping columns by ATTRIBUTE_KEY.
         /// </summary>
@@ -755,12 +881,13 @@ namespace mbiXaddin.Infrastructure.Services
         /// Creates a new worksheet with the entity's display name.
         /// If a sheet with that name exists, generates a unique name.
         /// </summary>
-        private Worksheet CreateSheet(TableMetadataContext ctx)
+        private Worksheet CreateSheet(TableMetadataContext ctx, ExportViewEntity view = null)
+
         {
             var app = Globals.ThisAddIn.Application;
             var wb = app.ActiveWorkbook;
 
-            string baseName = ctx.Definition?.DISPLAY_NAME ?? ctx.EntityKey;
+            string baseName = view?.EffectiveLabel ?? ctx.Definition?.DISPLAY_NAME ?? ctx.EntityKey;
             // Excel sheet names: max 31 chars, no special characters
             baseName = SanitizeSheetName(baseName);
 
