@@ -1,5 +1,5 @@
 ﻿/* ========================================================================================================
- * FILE: EntityMenuBuilder.cs
+ * FILE: RibbonMenuBuilder.cs
  * NAMESPACE: mbiXaddin.UI.Commands
  * --------------------------------------------------------------------------------------------------------
  * Universal RibbonMenu factory — builds dynamic menus from ANY data source.
@@ -9,19 +9,19 @@
  * ═══════════════════════════════════════════════════════════════════════════════════════════════════════
  *
  *   // ── ENTITY MENUS (from MetadataRegistry) ──────────────────────────────────────────────────────
- *   EntityMenuBuilder.Fill(menu, registry, db, ExportEntity);                           // all
- *   EntityMenuBuilder.Fill(menu, registry, db, ExportEntity, EntityFilter.CostTables);  // filtered
- *   EntityMenuBuilder.Fill(menu, registry, db, ExportEntity, EntityFilter.GroupedByDomain); // grouped
- *   EntityMenuBuilder.Fill(menu, registry, db, ExportEntity, EntityFilter.Detailed);    // with sources
+ *   RibbonMenuBuilder.Fill(menu, registry, db, ExportEntity);                           // all
+ *   RibbonMenuBuilder.Fill(menu, registry, db, ExportEntity, EntityFilter.CostTables);  // filtered
+ *   RibbonMenuBuilder.Fill(menu, registry, db, ExportEntity, EntityFilter.GroupedByDomain); // grouped
+ *   RibbonMenuBuilder.Fill(menu, registry, db, ExportEntity, EntityFilter.Detailed);    // with sources
  *
  *   // ── SOURCE MENUS (drill into one entity's sources) ────────────────────────────────────────────
- *   EntityMenuBuilder.FillSources(menu, registry, db, "T_MATERIALS", SyncSource);
+ *   RibbonMenuBuilder.FillSources(menu, registry, db, "T_MATERIALS", SyncSource);
  *
  *   // ── ENTITY → SOURCE dual menu ────────────────────────────────────────────────────────────────
- *   EntityMenuBuilder.FillWithSources(menu, registry, db, (ek, sk) => SyncEntitySource(ek, sk));
+ *   RibbonMenuBuilder.FillWithSources(menu, registry, db, (ek, sk) => SyncEntitySource(ek, sk));
  *
  *   // ── DATABASE TABLE MENU (any SQLite table → menu with grouping) ───────────────────────────────
- *   EntityMenuBuilder.FillFromTable(menu, db, "MBI_Sheet_Library", new QueryMenuConfig
+ *   RibbonMenuBuilder.FillFromTable(menu, db, "MBI_Sheet_Library", new QueryMenuConfig
  *   {
  *       KeyColumn      = "SheetKey",
  *       LabelColumn    = "label",
@@ -36,13 +36,13 @@
  *   }, RouteAction);
  *
  *   // ── RAW SQL MENU ──────────────────────────────────────────────────────────────────────────────
- *   EntityMenuBuilder.FillFromQuery(menu, db,
+ *   RibbonMenuBuilder.FillFromQuery(menu, db,
  *       "SELECT SheetKey, label, screentip, supertip, UI_GROUP FROM MY_TABLE",
  *       new QueryMenuConfig { KeyColumn="SheetKey", LabelColumn="label", GroupCol="UI_GROUP" },
  *       RouteAction);
  *
  *   // ── CUSTOM LIST MENU (any in-memory data) ─────────────────────────────────────────────────────
- *   EntityMenuBuilder.FillCustom(menu, myItems, DoSomething, groupByGroup: true);
+ *   RibbonMenuBuilder.FillCustom(menu, myItems, DoSomething, groupByGroup: true);
  *
  * ═══════════════════════════════════════════════════════════════════════════════════════════════════════
  *
@@ -97,6 +97,11 @@ namespace mbiXaddin.UI.Commands
         public bool ShowSources { get; set; }
         public Func<TableMetadataContext, bool> Custom { get; set; }
         public int MaxItems { get; set; }
+        /// <summary>Expand ExportViews into sub-menus. Default: false.</summary>
+        public bool ExpandViews { get; set; }
+
+        /// <summary>Open linked entities alongside main entity. Default: false.</summary>
+        public bool IncludeLinked { get; set; }
 
         // ── Built-in presets ──
         public static EntityFilter All => new EntityFilter { Title = "All Tables" };
@@ -118,6 +123,8 @@ namespace mbiXaddin.UI.Commands
         public static EntityFilter ByKey(string key) => new EntityFilter { EntityKey = key, ActiveOnly = null };
         public static EntityFilter ByKeys(params string[] keys) => new EntityFilter
         { EntityKeys = new HashSet<string>(keys, StringComparer.OrdinalIgnoreCase) };
+        public static EntityFilter WithViews => new EntityFilter { Title = "With Views", ExpandViews = true };
+        public static EntityFilter FullExport => new EntityFilter { Title = "Full Export", ExpandViews = true, IncludeLinked = true };
     }
 
     public enum GroupBy { None, Type, Domain, Tier, Region }
@@ -170,6 +177,17 @@ namespace mbiXaddin.UI.Commands
 
         /// <summary>Extra columns to SELECT (available via Tag for custom processing).</summary>
         public List<string> ExtraColumns { get; set; }
+        /// <summary>Column for small description text below label.</summary>
+        public string DescriptionCol { get; set; }
+
+        /// <summary>Column for download URL or external link.</summary>
+        public string UrlCol { get; set; }
+
+        /// <summary>Column for visibility (1/true = visible). Null = all visible.</summary>
+        public string VisibleCol { get; set; }
+
+        /// <summary>Column for control size ("Large"/"Regular"). Only for top-level buttons.</summary>
+        public string SizeCol { get; set; }
 
         // ── Helpers ──
         /// <summary>Returns all non-null column names for building SELECT.</summary>
@@ -179,15 +197,18 @@ namespace mbiXaddin.UI.Commands
             if (LabelColumn != null) yield return LabelColumn;
             if (ScreenTipCol != null) yield return ScreenTipCol;
             if (SuperTipCol != null) yield return SuperTipCol;
+            if (DescriptionCol != null) yield return DescriptionCol;
             if (GroupCol != null) yield return GroupCol;
             if (OrderCol != null) yield return OrderCol;
             if (ActionCol != null) yield return ActionCol;
             if (IconCol != null) yield return IconCol;
             if (EnabledCol != null) yield return EnabledCol;
+            if (VisibleCol != null) yield return VisibleCol;
+            if (UrlCol != null) yield return UrlCol;
+            if (SizeCol != null) yield return SizeCol;
             if (ExtraColumns != null)
                 foreach (var c in ExtraColumns) yield return c;
         }
-
         // ── Presets ──
         /// <summary>Config for MBI_Sheet_Library table.</summary>
         public static QueryMenuConfig SheetLibrary => new QueryMenuConfig
@@ -230,7 +251,7 @@ namespace mbiXaddin.UI.Commands
     // ENTITY MENU BUILDER
     // ════════════════════════════════════════════════════════════
 
-    public static class EntityMenuBuilder
+    public static class RibbonMenuBuilder
     {
         // ════════════════════════════════════════════════════════════
         // SECTION 1: PUBLIC API
@@ -547,7 +568,15 @@ namespace mbiXaddin.UI.Commands
                 q = q.Where(c => f.EntityKeys.Contains(c.EntityKey));
             if (f.Custom != null) q = q.Where(f.Custom);
 
-            var list = q.OrderBy(c => c.DisplayName ?? c.EntityKey).ToList();
+            // Filter by IsVisibleInMenu (respects IS_ACTIVE + IS_VISIBLE + RIBBON_CONFIG.IsVisible)
+            q = q.Where(c => c.Definition.IsVisibleInMenu);
+
+            var list = q
+                .OrderBy(c => c.Definition.EffectiveGroup ?? string.Empty)
+                .ThenBy(c => c.Definition.EffectiveOrder)
+                .ThenBy(c => c.Definition.EffectiveLabel)
+                .ToList();
+
 
             if (db != null && (f.RequireData || f.OnlyNeverSynced || f.OnlyWithIssues))
             {
@@ -572,13 +601,45 @@ namespace mbiXaddin.UI.Commands
         // ════════════════════════════════════════════════════════════
 
         private static void BuildFlat(
-            RibbonMenu menu, RibbonFactory factory,
-            List<EntityItem> items, LocalDbManager db,
-            Action<string> action, EntityFilter filter)
+                    RibbonMenu menu, RibbonFactory factory,
+                    List<EntityItem> items, LocalDbManager db,
+                    Action<string> action, EntityFilter filter)
         {
             foreach (var item in items)
             {
-                if (filter.ShowSources && item.Context.Sources != null && item.Context.Sources.Count > 0)
+                // ── ExportViews → sub-menu ──
+                if (filter.ExpandViews && item.Context.HasExportViews)
+                {
+                    var subMenu = factory.CreateRibbonMenu();
+                    subMenu.Label = $"{item.Icon} {item.Label}";
+                    subMenu.ScreenTip = item.Context.EntityKey;
+                    subMenu.SuperTip = item.Tip;
+
+                    // Group views by GROUP_NAME
+                    var views = item.Context.ExportViews;
+                    var grouped = views.Where(v => !string.IsNullOrEmpty(v.GROUP_NAME))
+                        .GroupBy(v => v.GROUP_NAME);
+                    var ungrouped = views.Where(v => string.IsNullOrEmpty(v.GROUP_NAME));
+
+                    foreach (var grp in grouped.OrderBy(g => g.Key))
+                    {
+                        var grpMenu = factory.CreateRibbonMenu();
+                        grpMenu.Label = grp.Key;
+                        foreach (var view in grp.OrderBy(v => v.SORT_ORDER))
+                            grpMenu.Items.Add(CreateViewButton(factory, item.Context.EntityKey, view, action));
+                        subMenu.Items.Add(grpMenu);
+                    }
+
+                    if (grouped.Any() && ungrouped.Any())
+                        subMenu.Items.Add(factory.CreateRibbonSeparator());
+
+                    foreach (var view in ungrouped.OrderBy(v => v.SORT_ORDER))
+                        subMenu.Items.Add(CreateViewButton(factory, item.Context.EntityKey, view, action));
+
+                    menu.Items.Add(subMenu);
+                }
+                // ── ShowSources → sub-menu with sources ──
+                else if (filter.ShowSources && item.Context.Sources != null && item.Context.Sources.Count > 0)
                 {
                     var subMenu = factory.CreateRibbonMenu();
                     subMenu.Label = $"{item.Icon} {item.Label}";
@@ -603,6 +664,7 @@ namespace mbiXaddin.UI.Commands
                     }
                     menu.Items.Add(subMenu);
                 }
+                // ── Default → single button ──
                 else
                 {
                     menu.Items.Add(CreateEntityButton(factory, item, action));
@@ -686,6 +748,24 @@ namespace mbiXaddin.UI.Commands
             return btn;
         }
 
+
+        private static RibbonButton CreateViewButton(
+            RibbonFactory factory, string entityKey, ExportViewEntity view, Action<string> action)
+        {
+            var btn = factory.CreateRibbonButton();
+            btn.Label = view.EffectiveLabel;
+            if (!string.IsNullOrEmpty(view.SCREEN_TIP)) btn.ScreenTip = view.SCREEN_TIP;
+            if (!string.IsNullOrEmpty(view.SUPER_TIP)) btn.SuperTip = view.SUPER_TIP;
+            if (!string.IsNullOrEmpty(view.ICON))
+            {
+                try { btn.OfficeImageId = view.ICON; } catch { }
+            }
+            btn.Tag = $"{entityKey}|{view.VIEW_KEY}";
+            btn.Click += (s, e) => action(((RibbonButton)s).Tag?.ToString());
+            return btn;
+        }
+
+
         // ════════════════════════════════════════════════════════════
         // SECTION 8: RICH SCREENTIPS (Entities + Sources)
         // ════════════════════════════════════════════════════════════
@@ -733,7 +813,7 @@ namespace mbiXaddin.UI.Commands
             {
                 Context = ctx,
                 Icon = icon,
-                Label = ctx.DisplayName ?? ctx.EntityKey,
+                Label = def.EffectiveLabel,
                 Tip = tip.ToString().TrimEnd()
             };
         }
@@ -841,6 +921,10 @@ namespace mbiXaddin.UI.Commands
             IEnumerable<IGrouping<string, EntityItem>> grouped;
             switch (groupBy)
             {
+                case GroupBy.None:
+                    // Group by RIBBON_CONFIG.Group if available
+                    grouped = items.GroupBy(i => i.Context.Definition?.EffectiveGroup ?? "Other");
+                    break;
                 case GroupBy.Type: grouped = items.GroupBy(i => i.Context.Definition?.ENTITY_TYPE?.ToString() ?? "Untyped"); break;
                 case GroupBy.Domain: grouped = items.GroupBy(i => i.Context.Definition?.BUSINESS_DOMAIN?.ToString() ?? "General"); break;
                 case GroupBy.Tier: grouped = items.GroupBy(i => i.Context.Definition?.LICENSE_TIER.ToString() ?? "Free"); break;

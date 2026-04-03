@@ -29,7 +29,7 @@
  * RELATED:
  *   TableDefinitionEntity  → ENTITY_KEY references SYS_DEFINITIONS
  *   LinkedEntityRef        → LINKED_VIEWS JSON uses this class (from DisplayModels.cs)
- *   EntityMenuBuilder      → reads ExportViews to build sub-menus (when ExpandViews=true)
+ *   RibbonMenuBuilder      → reads ExportViews to build sub-menus (when ExpandViews=true)
  *   ExportService          → reads ExportViews to filter columns, apply aliases, and open linked sheets
  * ======================================================================================================== */
 

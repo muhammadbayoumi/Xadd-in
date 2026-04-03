@@ -452,14 +452,14 @@ namespace mbiXaddin
 
 
         // ═══════════════════════════════════════════════════════════
-        // Export Menu (EntityMenuBuilder)
+        // Export Menu (RibbonMenuBuilder)
         // ═══════════════════════════════════════════════════════════
 
         private void mnuExport_ItemsLoading(object sender, RibbonControlEventArgs e)
         {
             var menu = sender as RibbonMenu;
             if (menu == null) return;
-            EntityMenuBuilder.Fill(menu, GetRegistry(), GetDb(), ExportEntity);
+            RibbonMenuBuilder.Fill(menu, GetRegistry(), GetDb(), ExportEntity);
         }
 
         private void ExportEntity(string entityKey)
@@ -497,7 +497,7 @@ namespace mbiXaddin
             menu.Items.Clear();
 
             // استدعاء الدالة باستخدام الإعداد الجاهز الذي كتبته (QueryMenuConfig.SheetLibrary)
-            EntityMenuBuilder.FillFromTable(
+            RibbonMenuBuilder.FillFromTable(
                 menu,
                 GetDb(),
                 "MBI_Sheet_Library",
