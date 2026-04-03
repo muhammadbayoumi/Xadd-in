@@ -10,6 +10,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Excel = Microsoft.Office.Interop.Excel;
+using mbiXaddin.Features.Icons;
 
 namespace mbiXaddin.UI.Commands
 {
@@ -29,6 +30,7 @@ namespace mbiXaddin.UI.Commands
         private readonly IStatusBarService _statusBar;
         private readonly ILoggerService _logger;
         private readonly Excel.Application _excelApp;
+        private readonly IIconService _iconService;
 
         private readonly SynchronizationContext _uiContext;
         private readonly SemaphoreSlim _gate = new SemaphoreSlim(1, 1);
@@ -40,7 +42,8 @@ namespace mbiXaddin.UI.Commands
             IAddinState state,
             IStatusBarService statusBar,
             ILoggerService logger,
-            Excel.Application excelApp)
+            Excel.Application excelApp,
+            IIconService iconService)
         {
             _btn = button ?? throw new ArgumentNullException(nameof(button));
             _updateService = updateService;
@@ -49,6 +52,7 @@ namespace mbiXaddin.UI.Commands
             _statusBar = statusBar;
             _logger = logger;
             _excelApp = excelApp;
+            _iconService = iconService;
 
             _uiContext = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
             _state.Changed += OnStateChanged;
@@ -326,56 +330,50 @@ namespace mbiXaddin.UI.Commands
                 string lastCheck = snap.LastUpdateCheck > DateTime.MinValue
                     ? snap.LastUpdateCheck.ToLocalTime().ToString("dd MMM, hh:mm tt") : "Never";
 
-                // 1. حالة الانشغال (Checking / Installing)
+                // 1. حفظ النصوص القديمة
+                string oldLabel = _btn.Label ?? "";
+                string newLabel = oldLabel;
+                string newScreenTip = _btn.ScreenTip ?? "";
+                string newSuperTip = _btn.SuperTip ?? "";
+
+                // 2. تحديد النصوص الجديدة وتعديل المتغيرات فقط (بدون return)
                 if (snap.IsUpdateBusy)
                 {
-                    _btn.Label = (snap.UpdateState == UpdateStatus.Installing) ? "⏳ Updating..." : "🔄 Version";
-                    _btn.ScreenTip = (snap.UpdateState == UpdateStatus.Installing) ? "Downloading update package" : "Synchronizing with server";
-                    _btn.SuperTip = "Please wait while the system processes your request.\n\nCheck the Excel status bar for detailed progress.";
-                    return;
+                    newLabel = (snap.UpdateState == UpdateStatus.Installing) ? "Updating..." : "Version";
+                    newScreenTip = (snap.UpdateState == UpdateStatus.Installing) ? "Downloading update package" : "Synchronizing with server";
+                    newSuperTip = "Please wait while the system processes your request.\n\nCheck the Excel status bar for detailed progress.";
                 }
-
-                // 2. حالة طلب إعادة التشغيل (Restart Required)
-                if (snap.UpdateState == UpdateStatus.RestartRequired)
+                else if (snap.UpdateState == UpdateStatus.RestartRequired)
                 {
-                    _btn.Label = "⚡ Restart Excel";
-                    _btn.ScreenTip = "Update Ready for Activation";
-                    _btn.SuperTip = "🚀 INSTALLATION READY\n" +
+                    newLabel = "Restart Excel";
+                    newScreenTip = "Update Ready for Activation";
+                    newSuperTip = "🚀 INSTALLATION READY\n" +
                                    "The update has been downloaded and is ready to be activated.\n\n" +
                                    "Click this button to SAVE ALL workbooks and RELAUNCH Excel automatically.";
-                    return;
                 }
-
-                // 3. حالة انقطاع الإنترنت (Offline) 📶🛜📡📡📶🛜 🔍
-                if (!snap.IsOnline)
+                else if (!snap.IsOnline)
                 {
-                    _btn.Label = "🔎 Check for Updates";
-                    _btn.ScreenTip = "Network Connection Required";
-                    _btn.SuperTip = $"The update server is currently unreachable.\n\n" +
+                    newLabel = "Check for Updates";
+                    newScreenTip = "Network Connection Required";
+                    newSuperTip = $"The update server is currently unreachable.\n\n" +
                                    $"You are running v{Identity.Version}.\n\n" +
                                    "Please reconnect and click to retry manually.\n\n" +
                                    $"🕒 Last Checked: {lastCheck}";
-                    return;
                 }
-
-                // 4. حالة وجود خطأ (Error)
-                if (snap.UpdateState == UpdateStatus.Error)
+                else if (snap.UpdateState == UpdateStatus.Error)
                 {
-                    _btn.Label = "⚠️ Update Error";
-                    _btn.ScreenTip = "Sync Cycle Interrupted";
-                    _btn.SuperTip = $"An error occurred: {snap.UpdateError ?? "Unknown error"}\n\nClick to retry.\n\n" +
+                    newLabel = "Update Error";
+                    newScreenTip = "Sync Cycle Interrupted";
+                    newSuperTip = $"An error occurred: {snap.UpdateError ?? "Unknown error"}\n\nClick to retry.\n\n" +
                                    $"🕒 Last Attempt: {lastCheck}";
-                    return;
                 }
-
-                // 5. حالة وجود تحديث متاح (Update Available) 🔧 💾 💻 🆕 ⚙️ 🛠️ ⌬⚛🧪🔬🧬👨🏻‍🔬📌 ⚡🚩🏴‍☠️🚩🏴🏳🏁
-                if (snap.UpdateState == UpdateStatus.UpdateAvailable)
+                else if (snap.UpdateState == UpdateStatus.UpdateAvailable)
                 {
                     if (snap.IsUpdateRequired)
                     {
-                        _btn.Label = "🛠️ Critical Update"; // تغيير النص لتحذير
-                        _btn.ScreenTip = "Action Required: Critical Update";
-                        _btn.SuperTip = $"🚀 MANDATORY VERSION {snap.NewVersion} IS READY.\n" +
+                        newLabel = "Critical Update";
+                        newScreenTip = "Action Required: Critical Update";
+                        newSuperTip = $"🚀 MANDATORY VERSION {snap.NewVersion} IS READY.\n" +
                                        "--------------------------------------------------\n" +
                                        "This update contains critical security or stability fixes.\n\n" +
                                        "Please click to install immediately to ensure the Add-in continues to function correctly.\n\n" +
@@ -383,29 +381,42 @@ namespace mbiXaddin.UI.Commands
                     }
                     else
                     {
-                        _btn.Label = $"📥 v{snap.NewVersion}";
-                        _btn.ScreenTip = "New Version Available!";
-                        _btn.SuperTip = $"🚀 Version {snap.NewVersion} is ready.\n" +
+                        newLabel = "Update Available"; // 💡 نص ثابت ليتعرف عليه الـ JSON
+                        newScreenTip = $"New Version Available: v{snap.NewVersion}"; // وضعنا رقم الإصدار هنا
+                        newSuperTip = $"🚀 Version {snap.NewVersion} is ready.\n" +
                                        $"-----------------------------------\n" +
                                        $"Highlights:\n{snap.UpdateNotes ?? "Stability and performance improvements."}\n" +
                                        $"-----------------------------------\n\n" +
                                        $"Click to start installation now.\n\n" +
                                        $"🕒 Checked at: {lastCheck}";
                     }
-                    return;
+                }
+                else
+                {
+                    // الحالة المثالية (Up to Date)
+                    newLabel = "Up to Date";
+                    newScreenTip = "Add-in Up to Date";
+                    newSuperTip = "You are using the latest stable version.\n\n" +
+                                   $"Current: v{Identity.Version}\n" +
+                                   $"🕒 Last Checked: {lastCheck}";
                 }
 
-                // 6. الحالة المثالية (Up to Date)
-                _btn.Label = $"🎯 Up to Date";
-                _btn.ScreenTip = "Add-in Up to Date ";
-                _btn.SuperTip = "You are using the latest stable version.\n\n" +
-                               $"Current: v{Identity.Version}\n" +
-                               //"Status: Fully synchronized ✅\n\n" +
-                               $"🕒 Last Checked: {lastCheck}";
+                // 3. تطبيق القيم على الزر
+                _btn.Label = newLabel;
+                _btn.ScreenTip = newScreenTip;
+                _btn.SuperTip = newSuperTip;
+
+                // 4. التحديث الموجه للأيقونة عند تغير النص فقط!
+                if (oldLabel != newLabel)
+                {
+                    if (_iconService != null && _iconService.IsManifestLoaded)
+                    {
+                        _iconService.RefreshIconForControl(_btn, _btn.Name);
+                    }
+                }
             }
             catch { _btn.Label = "Update"; }
         }
-
         public void Dispose()
         {
             _state.Changed -= OnStateChanged;

@@ -60,7 +60,6 @@ namespace mbiXaddin.UI.Commands
 
             try
             {
-                // ── Guard: Bootstrapper reconnect might be running ──
                 var snap = _state.Snapshot;
                 if (snap.IsIconBusy)
                 {
@@ -74,7 +73,6 @@ namespace mbiXaddin.UI.Commands
 
                 _logger.LogInfo("Manual icon sync triggered by user.", TraceSource);
 
-
                 // 1. فحص الشبكة أولاً
                 using (var scope = _statusBar.BeginScope("Connectivity"))
                 {
@@ -86,23 +84,19 @@ namespace mbiXaddin.UI.Commands
                 {
                     DialogHelper.ShowWarning("Internet connection is required to sync icons.", "Offline Mode");
                     _state.SetIconSyncStatus(IconSyncStatus.Idle);
-
                     return;
                 }
 
-                // 2. تشغيل المزامنة (الخدمة ستقوم بتحديث الـ State داخلياً)
-                await _iconService.SyncIconsInBackgroundAsync();
-
+                // 2. الحل الجذري لمنع التعليق: تغليف الاستدعاء بـ Task.Run لعزله تماماً عن الـ UI
+                await Task.Run(async () => await _iconService.SyncIconsInBackgroundAsync());
             }
             catch (Exception ex)
             {
                 _logger.LogError("Manual icon sync failed", ex, TraceSource);
                 _state.SetIconSyncStatus(IconSyncStatus.Idle);
-
             }
             finally { _gate.Release(); }
         }
-
         public async Task CheckSilentAsync()
         {
             // فحص صامت في الخلفية (يستخدم عند الإقلاع)
@@ -130,13 +124,11 @@ namespace mbiXaddin.UI.Commands
                 _btn.Enabled = !isBusy;
                 string lastCheck = DateTime.Now.ToLocalTime().ToString("dd MMM, hh:mm tt");
 
-                // 1. حفظ النصوص القديمة
                 string oldLabel = _btn.Label ?? "";
                 string newLabel = oldLabel;
                 string newScreenTip = _btn.ScreenTip ?? "";
                 string newSuperTip = _btn.SuperTip ?? "";
 
-                // 2. تحديد النصوص الجديدة وتعديل المتغيرات فقط (بدون return)
                 if (snap.IconState == IconSyncStatus.Checking)
                 {
                     newLabel = "Icons map";
@@ -149,15 +141,15 @@ namespace mbiXaddin.UI.Commands
                     int done = snap.IconsDownloaded;
                     int percent = total > 0 ? (done * 100) / total : 0;
 
-                    newLabel = "Syncing"; // 💡 نص ثابت ليتعرف عليه الـ JSON
-                    newScreenTip = $"Downloading Assets ({percent}%)"; // النسبة المئوية هنا
+                    newLabel = "Syncing";
+                    newScreenTip = $"Downloading Assets ({percent}%)";
                     newSuperTip = $"Progress: {done} of {total} files downloaded.\n" +
                                    $"[{BuildProgressBar(percent)}] {percent}%\n" +
                                    $"Status: Streaming icons directly to LocalStorage.";
                 }
                 else if (!snap.IsOnline)
                 {
-                    _btn.Enabled = true; // نتركه مفعلاً ليعمل كـ "Retry"
+                    _btn.Enabled = true;
                     newLabel = "Offline";
                     newScreenTip = "Network Connection Required";
                     newSuperTip = "The icon repository is currently unreachable because your system is offline.\n\n" +
@@ -179,14 +171,13 @@ namespace mbiXaddin.UI.Commands
                 {
                     newLabel = "Icons Updated";
                     newScreenTip = "Sync Completed Successfully";
-                    newSuperTip = $"New icons have been downloaded v.{snap.IconVersion}.\n" +
-                                   $"RESTART REQUIRED\n" +
-                                   $"Please restart Excel to apply the new icons to the Ribbon controls.\n\n" +
+                    // 💡 تم تغيير الرسالة هنا لأن الريبون سيتحدث فوراً!
+                    newSuperTip = $"New icons have been downloaded v.{snap.IconVersion}.\n\n" +
+                                   $"✨ All ribbon icons have been refreshed dynamically!\n\n" +
                                    $"Finished at: {lastCheck}";
                 }
                 else
                 {
-                    // --- الحالة 5: الوضع الطبيعي (Idle / Up to Date) ---
                     newLabel = "Icon Library";
                     newScreenTip = $"Icons Metadata: v.{snap.IconVersion}";
                     newSuperTip = $"All icons are synchronized and cached locally.\n" +
@@ -197,23 +188,28 @@ namespace mbiXaddin.UI.Commands
                                $"Last verified: {lastCheck}";
                 }
 
-                // 3. تطبيق القيم على الزر
                 _btn.Label = newLabel;
                 _btn.ScreenTip = newScreenTip;
                 _btn.SuperTip = newSuperTip;
 
-                // 4. التحديث الموجه للأيقونة (يحدث الأيقونة فقط إذا تغير النص)
+                // 4. التحديث الموجه
                 if (oldLabel != newLabel)
                 {
                     if (_iconService != null && _iconService.IsManifestLoaded)
                     {
+                        // 1. تحديث أيقونة الزر نفسه
                         _iconService.RefreshIconForControl(_btn, _btn.Name);
+                        // 2. 🚀 السحر هنا: إذا نجح التحميل، قم بتحديث كل الريبون فوراً!
+                        if (snap.IconState == IconSyncStatus.Succeeded && _btn.Ribbon is RibbonBase myRibbon)
+                        {
+                            _logger?.LogInfo("Triggering global ribbon refresh after successful sync.", TraceSource);
+                            _iconService.ApplyAndAuditIcons(myRibbon);
+                        }
                     }
                 }
             }
             catch { _btn.Label = "Icons"; }
         }
-
         /// <summary> دالة مساعدة لبناء شريط تقدم نصي احترافي داخل الـ SuperTip </summary>
         private string BuildProgressBar(int percent)
         {
