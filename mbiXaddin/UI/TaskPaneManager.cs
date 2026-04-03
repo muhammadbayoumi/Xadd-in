@@ -2,7 +2,7 @@
  * FILE: TaskPaneManager.cs
  * NAMESPACE: mbiXaddin.UI.TaskPane
  * --------------------------------------------------------------------------------------------------------
- * Lazy TaskPane manager — creates the VSTO CustomTaskPane only on first use.
+ * Per-window TaskPane manager — creates a VSTO CustomTaskPane for each Excel window (SDI support).
  * Owns the HostControl lifetime and delegates view switching to it.
  *
  * USAGE (from any Ribbon button):
@@ -11,10 +11,10 @@
  *   _taskPaneManager.Toggle();
  *
  * DESIGN:
- *   - One VSTO CustomTaskPane for the entire add-in lifetime.
+ *   - One VSTO CustomTaskPane per Excel window (SDI-aware).
  *   - HostControl switches between Views (admin, help, etc.) via cache.
  *   - Each View is a standalone UserControl — no coupling between views.
- *   - Lazy initialization: no COM calls at startup.
+ *   - Lazy initialization: pane is created on first Show() per window.
  * ======================================================================================================== */
 
 using mbiXaddin.Infrastructure.Logging;
@@ -31,12 +31,12 @@ namespace mbiXaddin.UI.TaskPane
 
     public interface ITaskPaneManager : IDisposable
     {
-        /// <summary>True if the TaskPane is currently visible in Excel.</summary>
+        /// <summary>True if the TaskPane is currently visible in the active Excel window.</summary>
         bool IsVisible { get; }
 
         /// <summary>
-        /// Shows the TaskPane and navigates to the specified view.
-        /// Creates the VSTO pane on first call (lazy).
+        /// Shows the TaskPane in the active Excel window and navigates to the specified view.
+        /// Creates the VSTO pane on first call per window (lazy).
         /// </summary>
         /// <param name="viewKey">Unique key for the view (e.g. "admin", "help").</param>
         /// <param name="viewFactory">Factory that creates the UserControl if not cached.</param>
@@ -44,12 +44,13 @@ namespace mbiXaddin.UI.TaskPane
         void Show(string viewKey, Func<UserControl> viewFactory, int? width = null);
 
         /// <summary>
-        /// Toggles TaskPane visibility. If a viewKey is provided and the pane
-        /// is currently showing a different view, it switches instead of hiding.
+        /// Toggles TaskPane visibility in the active window.
+        /// If a viewKey is provided and the pane is currently showing a different view,
+        /// it switches instead of hiding.
         /// </summary>
         void Toggle(string viewKey = null, Func<UserControl> viewFactory = null);
 
-        /// <summary>Hides the TaskPane without destroying it.</summary>
+        /// <summary>Hides the TaskPane in the active window without destroying it.</summary>
         void Hide();
 
         /// <summary>
@@ -71,13 +72,8 @@ namespace mbiXaddin.UI.TaskPane
 
         private readonly ILoggerService _logger;
 
-        // VSTO objects — created lazily on first Show()
+        // VSTO pane collection — each window gets its own pane
         private CustomTaskPaneCollection _paneCollection;
-        private CustomTaskPane _pane;
-        private HostControl _host;
-
-        // Track which view is active (to avoid unnecessary switches)
-        private string _activeViewKey;
 
         public TaskPaneManager(ILoggerService logger)
         {
@@ -88,7 +84,11 @@ namespace mbiXaddin.UI.TaskPane
         {
             get
             {
-                try { return _pane?.Visible ?? false; }
+                try
+                {
+                    var pane = GetActiveTaskPane();
+                    return pane?.Visible ?? false;
+                }
                 catch (COMException) { return false; }
             }
         }
@@ -116,21 +116,22 @@ namespace mbiXaddin.UI.TaskPane
 
             try
             {
-                EnsurePaneCreated();
+                var pane = GetOrCreateTaskPaneForActiveWindow();
+                var host = (HostControl)pane.Control;
 
                 // Navigate to the requested view
-                _host.Navigate(viewKey, viewFactory);
-                _activeViewKey = viewKey;
+                host.Navigate(viewKey, viewFactory);
+                host.Tag = viewKey;
 
                 // Set width if specified
                 if (width.HasValue && width.Value > 0)
-                    _pane.Width = width.Value;
+                    pane.Width = width.Value;
 
                 // Show if hidden
-                if (!_pane.Visible)
-                    _pane.Visible = true;
+                if (!pane.Visible)
+                    pane.Visible = true;
 
-                _logger?.LogDebug($"TaskPane shown → view '{viewKey}'.", SourceName);
+                _logger?.LogDebug($"TaskPane shown → view '{viewKey}' in active window.", SourceName);
             }
             catch (COMException ex)
             {
@@ -150,28 +151,32 @@ namespace mbiXaddin.UI.TaskPane
         {
             try
             {
-                // If pane doesn't exist yet and we have a view to show → create and show
-                if (_pane == null && viewKey != null && viewFactory != null)
+                var pane = GetActiveTaskPane();
+
+                // If pane doesn't exist for this window → create and show
+                if (pane == null)
                 {
-                    Show(viewKey, viewFactory);
+                    if (viewKey != null && viewFactory != null)
+                        Show(viewKey, viewFactory);
                     return;
                 }
 
-                if (_pane == null) return;
+                var host = (HostControl)pane.Control;
+                var activeViewKey = host.Tag as string;
 
                 // If visible and showing same view → hide
-                if (_pane.Visible && (viewKey == null || viewKey == _activeViewKey))
+                if (pane.Visible && (viewKey == null || viewKey == activeViewKey))
                 {
-                    _pane.Visible = false;
-                    _logger?.LogDebug("TaskPane hidden.", SourceName);
+                    pane.Visible = false;
+                    _logger?.LogDebug("TaskPane hidden in active window.", SourceName);
                     return;
                 }
 
                 // If visible but different view requested → switch view
-                if (_pane.Visible && viewKey != null && viewFactory != null)
+                if (pane.Visible && viewKey != null && viewFactory != null)
                 {
-                    _host.Navigate(viewKey, viewFactory);
-                    _activeViewKey = viewKey;
+                    host.Navigate(viewKey, viewFactory);
+                    host.Tag = viewKey;
                     _logger?.LogDebug($"TaskPane switched → view '{viewKey}'.", SourceName);
                     return;
                 }
@@ -183,8 +188,8 @@ namespace mbiXaddin.UI.TaskPane
                 }
                 else
                 {
-                    _pane.Visible = true;
-                    _logger?.LogDebug("TaskPane shown (last view).", SourceName);
+                    pane.Visible = true;
+                    _logger?.LogDebug("TaskPane shown (last view) in active window.", SourceName);
                 }
             }
             catch (COMException ex)
@@ -201,10 +206,11 @@ namespace mbiXaddin.UI.TaskPane
         {
             try
             {
-                if (_pane != null && _pane.Visible)
+                var pane = GetActiveTaskPane();
+                if (pane != null && pane.Visible)
                 {
-                    _pane.Visible = false;
-                    _logger?.LogDebug("TaskPane hidden.", SourceName);
+                    pane.Visible = false;
+                    _logger?.LogDebug("TaskPane hidden in active window.", SourceName);
                 }
             }
             catch (COMException ex)
@@ -214,28 +220,62 @@ namespace mbiXaddin.UI.TaskPane
         }
 
         // ============================================================
-        // LAZY INITIALIZATION
+        // PER-WINDOW PANE MANAGEMENT (SDI)
         // ============================================================
 
-        private void EnsurePaneCreated()
+        /// <summary>
+        /// Finds the CustomTaskPane bound to the currently active Excel window.
+        /// Returns null if no pane exists for that window yet.
+        /// </summary>
+        private CustomTaskPane GetActiveTaskPane()
         {
-            if (_pane != null) return;
+            if (_paneCollection == null) return null;
 
+            try
+            {
+                var activeWindow = Globals.ThisAddIn.Application.ActiveWindow;
+                if (activeWindow == null) return null;
+
+                foreach (CustomTaskPane pane in _paneCollection)
+                {
+                    if (pane.Window == activeWindow)
+                        return pane;
+                }
+            }
+            catch (COMException ex)
+            {
+                _logger?.LogWarning($"GetActiveTaskPane failed: {ex.Message}", SourceName);
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// Returns the existing pane for the active window, or creates a new one
+        /// with its own HostControl bound to that specific window.
+        /// </summary>
+        private CustomTaskPane GetOrCreateTaskPaneForActiveWindow()
+        {
             if (_paneCollection == null)
                 throw new InvalidOperationException(
                     "TaskPaneManager.Attach() must be called before Show(). " +
                     "Ensure ThisAddIn_Startup calls Attach(this.CustomTaskPanes).");
 
-            // Create the host control (empty container)
-            _host = new HostControl();
+            var existingPane = GetActiveTaskPane();
+            if (existingPane != null) return existingPane;
 
-            // Register with VSTO — this is the only COM call
-            _pane = _paneCollection.Add(_host, PaneTitle);
-            _pane.Width = DefaultWidth;
-            _pane.DockPosition = Microsoft.Office.Core.MsoCTPDockPosition.msoCTPDockPositionRight;
-            _pane.Visible = false;
+            // Create a new HostControl + pane bound to the active window
+            var host = new HostControl();
+            var activeWindow = Globals.ThisAddIn.Application.ActiveWindow;
 
-            _logger?.LogInfo("TaskPane created (lazy initialization).", SourceName);
+            // Passing the window object binds this pane to that specific window
+            var newPane = _paneCollection.Add(host, PaneTitle, activeWindow);
+            newPane.Width = DefaultWidth;
+            newPane.DockPosition = Microsoft.Office.Core.MsoCTPDockPosition.msoCTPDockPositionRight;
+            newPane.Visible = false;
+
+            _logger?.LogInfo("TaskPane created for a new Excel window.", SourceName);
+            return newPane;
         }
 
         // ============================================================
@@ -246,14 +286,23 @@ namespace mbiXaddin.UI.TaskPane
         {
             try
             {
-                _host?.Dispose();
+                if (_paneCollection != null)
+                {
+                    for (int i = _paneCollection.Count; i > 0; i--)
+                    {
+                        try
+                        {
+                            var pane = _paneCollection[i - 1];
+                            pane.Control?.Dispose();
+                            _paneCollection.Remove(pane);
+                        }
+                        catch { /* best-effort cleanup */ }
+                    }
+                }
             }
             catch { }
 
-            _pane = null;
-            _host = null;
             _paneCollection = null;
-            _activeViewKey = null;
         }
     }
 }

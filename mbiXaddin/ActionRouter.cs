@@ -75,7 +75,19 @@ namespace mbiXaddin.UI.Commands
             try
             {
                 var export = AddinServices.Get<ExportService>();
-                export.RenderToSheet(key);
+
+                // Parse "entityKey|viewKey" format from RibbonMenuBuilder
+                int sep = key.IndexOf('|');
+                if (sep > 0)
+                {
+                    string entityKey = key.Substring(0, sep);
+                    string viewKey = key.Substring(sep + 1);
+                    export.RenderToSheet(entityKey, viewKey: viewKey, includeLinked: true);
+                }
+                else
+                {
+                    export.RenderToSheet(key);
+                }
             }
             catch (Exception ex)
             {
