@@ -64,18 +64,6 @@ namespace mbiXaddin.Infrastructure.Services
         // ════════════════════════════════════════════════════════════
 
         /// <summary>
-        /// Renders entity data from SQLite to a NEW worksheet in the active workbook.
-        /// Creates the sheet with entity's DISPLAY_NAME or ENTITY_KEY.
-        /// </summary>
-        public Worksheet RenderToSheet(string entityKey)
-        {
-            var ctx = ResolveContext(entityKey);
-            var data = LoadFromSqlite(entityKey);
-            var sheet = CreateSheet(ctx);
-            RenderInternal(sheet, ctx, data);
-            return sheet;
-        }
-        /// <summary>
         /// Renders entity data with a specific ExportView.
         /// Filters columns, applies aliases, footer, and opens linked entities.
         /// </summary>
