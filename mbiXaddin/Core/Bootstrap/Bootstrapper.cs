@@ -167,11 +167,19 @@ namespace mbiXaddin.Core.Bootstrap
 
                     if (ct.IsCancellationRequested) return;
 
-                    // ── 3b: Updates + Icons (parallel) ──
+                    // ══════════════════════════════════════════════════════
+                    // ── 3b: Updates + Icons (parallel) ── [معدّل]
+                    // ══════════════════════════════════════════════════════
                     _logger?.LogDebug($"Stage 3b: Updates & Icons sync ({CloudSyncTimeoutMs}ms timeout)...", SourceName);
 
+                    UpdateCheckResult updateCheckResult = null;     // ─── تخزين النتيجة ───
+
                     var updateTask = _updateService != null
-                        ? _updateService.CheckForUpdatesAsync()
+                        ? _updateService.CheckForUpdatesAsync().ContinueWith(t =>
+                        {
+                            if (!t.IsFaulted && t.Result != null)
+                                updateCheckResult = t.Result;
+                        })
                         : Task.CompletedTask;
 
                     var iconSyncTask = _icons != null
@@ -184,15 +192,42 @@ namespace mbiXaddin.Core.Bootstrap
                         _logger?.LogWarning("Cloud sync timed out. Background tasks may still be running.", SourceName);
                     }
 
+                    // ══════════════════════════════════════════════════════
+                    // ─── توجيه التحديث الصامت (Silent Patch Routing) ───
+                    // ══════════════════════════════════════════════════════
+                    // 
+                    // القاعدة:
+                    //   - IsSilentPatch=true  + IsRequired=false  → تحميل خلفي + استبدال عند الإغلاق
+                    //   - IsRequired=true     → يُترك لـ FinalizeStartup ليعرض الشاشة الحمراء
+                    //   - غير ذلك            → تحديث عادي (يظهر زر في الواجهة)
+                    //
+                    if (updateCheckResult != null
+                        && updateCheckResult.IsUpdateAvailable
+                        && updateCheckResult.IsSilentPatch
+                        && !updateCheckResult.IsRequired
+                        && !ct.IsCancellationRequested)
+                    {
+                        _logger?.LogInfo("Silent Patch detected. Triggering background download & staging...", SourceName);
+                        try
+                        {
+                            // نستدعي PrepareSilentUpdateAsync عبر الـ Interface (بدون Cast مباشر)
+                            await _updateService.PrepareSilentUpdateAsync(updateCheckResult).ConfigureAwait(false);
+                        }
+                        catch (Exception spEx)
+                        {
+                            // فشل التحضير الصامت لا يجب أن يوقف الـ Pipeline
+                            _logger?.LogWarning($"Silent patch preparation failed (non-fatal): {spEx.Message}", SourceName);
+                        }
+                    }
 
-                    // ─── الجزء المضاف هنا: مزامنة البيانات التلقائية ───
+
+                    // ─── Stage 4: مزامنة البيانات التلقائية ───
                     if (!ct.IsCancellationRequested)
                     {
                         _logger?.LogInfo("Stage 4: Starting automatic data synchronization...", SourceName);
                         var syncManager = Get<SyncManager>();
                         if (syncManager != null)
                         {
-                            // تشغيل المزامنة الصامتة (بدون forceMetaRefresh)
                             await syncManager.RunAsync(forceMetaRefresh: false, isUserAction: false, ct: ct).ConfigureAwait(false);
                         }
                     }
@@ -208,34 +243,34 @@ namespace mbiXaddin.Core.Bootstrap
             catch (OperationCanceledException)
             {
                 _logger?.LogInfo("Pipeline cancelled by shutdown request.", SourceName);
-                //فى حالة الاغاء اعادة الازرار للعمل مرة اخرى 
-                if (_state?.Snapshot.LicenseCheck.Status == LicenseSyncStatus.Running)
-                    _state.SetLicense(LicenseSyncStatus.Idle);
-                if (_state?.Snapshot.DataSync.Status == DataSyncStatus.Running)
-                    _state.SetDataSync(DataSyncStatus.Idle);
-                if (_state?.Snapshot.UpdateState == UpdateStatus.Checking)
-                    _state.SetUpdateStatus(UpdateStatus.Idle);
-                if (_state?.Snapshot.IconState == IconSyncStatus.Checking)
-                    _state.SetIconSyncStatus(IconSyncStatus.Idle);
+                ResetStuckStates();
             }
             catch (Exception ex)
             {
                 _logger?.LogError("Background pipeline encountered a failure.", ex, SourceName);
-                //فى حالة فشل اعادة الازار للعمل مرة اخرى 
-                if (_state?.Snapshot.LicenseCheck.Status == LicenseSyncStatus.Running)
-                    _state.SetLicense(LicenseSyncStatus.Idle);
-                if (_state?.Snapshot.DataSync.Status == DataSyncStatus.Running)
-                    _state.SetDataSync(DataSyncStatus.Idle);
-                if (_state?.Snapshot.UpdateState == UpdateStatus.Checking)
-                    _state.SetUpdateStatus(UpdateStatus.Idle);
-                if (_state?.Snapshot.IconState == IconSyncStatus.Checking)
-                    _state.SetIconSyncStatus(IconSyncStatus.Idle);
+                ResetStuckStates();
             }
             finally
             {
                 _isPipelineRunning = 0;
             }
         }
+
+        /// <summary>
+        /// إعادة الحالات العالقة إلى Idle (مستخرجة لتجنب التكرار)
+        /// </summary>
+        private static void ResetStuckStates()
+        {
+            if (_state?.Snapshot.LicenseCheck.Status == LicenseSyncStatus.Running)
+                _state.SetLicense(LicenseSyncStatus.Idle);
+            if (_state?.Snapshot.DataSync.Status == DataSyncStatus.Running)
+                _state.SetDataSync(DataSyncStatus.Idle);
+            if (_state?.Snapshot.UpdateState == UpdateStatus.Checking)
+                _state.SetUpdateStatus(UpdateStatus.Idle);
+            if (_state?.Snapshot.IconState == IconSyncStatus.Checking)
+                _state.SetIconSyncStatus(IconSyncStatus.Idle);
+        }
+
         /// <summary>
         /// إنهاء عملية الإقلاع وتنشيط واجهة المستخدم.
         /// </summary>
@@ -257,7 +292,7 @@ namespace mbiXaddin.Core.Bootstrap
                     _state.SetExtra("Boot.Phase", "Ready");
                 }
 
-                // 3. إرسال التليمتري (مرة واحدة عند الإقلاع)
+                // 3. إرسال التليمتري (مرة واحدة عند الإقلاق)
                 var telemetry = Get<ITelemetryService>();
                 if (telemetry != null)
                 {
@@ -282,7 +317,15 @@ namespace mbiXaddin.Core.Bootstrap
             {
                 _logger?.LogInfo("Initiating Bootstrapper shutdown...", SourceName);
 
-                // إلغاء كل المهام الخلفية أولاً
+                // ══════════════════════════════════════════════════════
+                // ─── إطلاق سكربت التحديث الصامت (قبل أي شيء آخر) ───
+                // ══════════════════════════════════════════════════════
+                // يجب أن يكون أول شيء في Shutdown لأنه يُطلق عملية
+                // PowerShell مستقلة تنتظر إغلاق Excel ثم تستبدل الملفات.
+                // إذا وضعناه بعد _cts.Cancel() قد يُلغى التحميل قبل أن يكتمل.
+                UpdateService.ExecuteSilentUpdateOnExitIfPending();
+
+                // إلغاء كل المهام الخلفية
                 if (_cts != null)
                 {
                     _cts.Cancel();
@@ -350,12 +393,6 @@ namespace mbiXaddin.Core.Bootstrap
 
             _logger?.LogInfo("Network recovered. Starting background sync...", SourceName);
 
-            // ── حماية الأزرار: تعطيلها فوراً قبل بدء العمليات ──
-          //_state.SetLicense(LicenseSyncStatus.Running);
-         // _state.SetDataSync(DataSyncStatus.Running);
-         // _state.SetUpdateStatus(UpdateStatus.Checking);      
-          //_state.SetIconSyncStatus(IconSyncStatus.Checking);
-         
             _state.SetNetworkRecovery(true);
             // التقاط الـ token قبل الدخول في Task.Run
             var token = _cts?.Token ?? CancellationToken.None;
@@ -380,7 +417,7 @@ namespace mbiXaddin.Core.Bootstrap
                         _icons.SyncIconsInBackgroundAsync(),
                         syncManager != null ? syncManager.RunAsync(forceMetaRefresh: false, isUserAction: false, token) : Task.CompletedTask
                     );
-                    
+
                     if (await Task.WhenAny(syncTasks, Task.Delay(ReconnectSyncTimeoutMs, token)).ConfigureAwait(false) != syncTasks)
                     {
                         _logger?.LogWarning("Reconnect sync timed out. Some tasks may still be running.", SourceName);
@@ -392,28 +429,12 @@ namespace mbiXaddin.Core.Bootstrap
                 }
                 catch (OperationCanceledException)
                 {
-                    // الإضافة تُغلق — تجاهل بصمت
-                    if (_state.Snapshot.LicenseCheck.Status == LicenseSyncStatus.Running)
-                        _state.SetLicense(LicenseSyncStatus.Idle);
-                    if (_state.Snapshot.DataSync.Status == DataSyncStatus.Running)
-                        _state.SetDataSync(DataSyncStatus.Idle);
-                    if (_state.Snapshot.UpdateState == UpdateStatus.Checking)
-                        _state.SetUpdateStatus(UpdateStatus.Idle);
-                    if (_state.Snapshot.IconState == IconSyncStatus.Checking)
-                        _state.SetIconSyncStatus(IconSyncStatus.Idle);
+                    ResetStuckStates();
                 }
                 catch (Exception ex)
                 {
                     _logger?.LogError("Background sync after reconnect failed.", ex, SourceName);
-                    // ── Safety: ensure states aren't stuck ──
-                    if (_state?.Snapshot.LicenseCheck.Status == LicenseSyncStatus.Running)
-                        _state.SetLicense(LicenseSyncStatus.Idle);
-                    if (_state?.Snapshot.DataSync.Status == DataSyncStatus.Running)
-                        _state.SetDataSync(DataSyncStatus.Idle);
-                    if (_state?.Snapshot.UpdateState == UpdateStatus.Checking)
-                        _state.SetUpdateStatus(UpdateStatus.Idle);
-                    if (_state?.Snapshot.IconState == IconSyncStatus.Checking)
-                        _state.SetIconSyncStatus(IconSyncStatus.Idle);
+                    ResetStuckStates();
                 }
                 finally
                 {

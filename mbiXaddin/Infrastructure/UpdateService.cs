@@ -1,4 +1,5 @@
 ﻿using mbiXaddin.Core;
+using mbiXaddin.Core.Bootstrap;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.UI;
@@ -18,6 +19,10 @@ using System.Windows.Forms;
 
 namespace mbiXaddin.Infrastructure.Update
 {
+    // ═══════════════════════════════════════════════════════════
+    // النماذج (Models)
+    // ═══════════════════════════════════════════════════════════
+
     public class UpdateCheckResult
     {
         public bool IsUpdateAvailable { get; set; }
@@ -26,14 +31,40 @@ namespace mbiXaddin.Infrastructure.Update
         public string ReleaseNotes { get; set; }
         public string Sha256 { get; set; }
         public bool IsRequired { get; set; }
+        public bool IsSilentPatch { get; set; }     // ─── جديد: هل هو تحديث صامت؟ ───
         public string ErrorMessage { get; set; }
     }
+
+    // ═══════════════════════════════════════════════════════════
+    // الواجهة (Interface) — أضفنا PrepareSilentUpdateAsync
+    // ═══════════════════════════════════════════════════════════
 
     public interface IUpdateService
     {
         Task<UpdateCheckResult> CheckForUpdatesAsync();
         Task ExecuteFullInstallAsync(UpdateCheckResult updateInfo, IStatusScope scope);
+        Task PrepareSilentUpdateAsync(UpdateCheckResult updateInfo);   // ─── جديد ───
     }
+
+    // ═══════════════════════════════════════════════════════════
+    // DummyStatusScope — نسخة صامتة من IStatusScope للعمليات الخلفية
+    // ═══════════════════════════════════════════════════════════
+
+    /// <summary>
+    /// تنفيذ صامت لـ IStatusScope يُستخدم في العمليات الخلفية 
+    /// التي لا تحتاج عرض تقدم على الواجهة.
+    /// </summary>
+    internal sealed class SilentStatusScope : IStatusScope
+    {
+        public void Update(string category, string message) { }
+        public void ReportProgress(int percent, string label, string detail) { }
+        public void Complete(string message) { }
+        public void Dispose() { }
+    }
+
+    // ═══════════════════════════════════════════════════════════
+    // الخدمة الرئيسية
+    // ═══════════════════════════════════════════════════════════
 
     public sealed class UpdateService : IUpdateService
     {
@@ -42,6 +73,11 @@ namespace mbiXaddin.Infrastructure.Update
         private readonly ILoggerService _logger;
         private readonly IAddinState _state;
 
+        // ─── متغيرات التحديث الصامت (Static لأنها تُقرأ عند الإغلاق) ───
+        private static string _pendingSilentUpdateTempDir = null;
+        private static string _currentInstallDir = null;
+        private static readonly object _silentLock = new object();
+
         public UpdateService(IHttpClientService http, ILoggerService logger, IAddinState state)
         {
             _http = http;
@@ -49,13 +85,15 @@ namespace mbiXaddin.Infrastructure.Update
             _state = state;
         }
 
+        // ═══════════════════════════════════════════════════════════
+        // 1. فحص التحديثات
+        // ═══════════════════════════════════════════════════════════
+
         public async Task<UpdateCheckResult> CheckForUpdatesAsync()
         {
             try
             {
                 _logger.LogInfo("Initiating update check sequence...", SourceName);
-
-                // ملاحظة: الحالة يتم تعيينها إلى Checking من خلال الـ Command قبل استدعاء هذه الدالة
 
                 // 1. طلب البيانات من السيرفر
                 var response = await _http.GetAsync(Endpoints.VersionCheckUri.ToString());
@@ -63,7 +101,6 @@ namespace mbiXaddin.Infrastructure.Update
                 if (!response.Success)
                 {
                     _logger.LogWarning($"Update server unreachable: {response.ErrorMessage}", SourceName);
-                    // إعادة الحالة إلى Idle لتمكين الزر مرة أخرى
                     _state.SetUpdateStatus(UpdateStatus.Idle);
                     return ApiResponseToResult(response);
                 }
@@ -75,6 +112,13 @@ namespace mbiXaddin.Infrastructure.Update
                     throw new Exception("Server returned invalid or empty version metadata.");
                 }
 
+                // ─── فحص أمان: isRequired و isSilentPatch لا يجتمعان ───
+                if (serverInfo.IsRequired && serverInfo.IsSilentPatch)
+                {
+                    _logger.LogWarning("Server config error: isRequired AND isSilentPatch both true. Treating as Required only.", SourceName);
+                    serverInfo.IsSilentPatch = false;
+                }
+
                 // 3. مقارنة الإصدارات
                 Version.TryParse(Identity.Version, out var vLocal);
                 Version.TryParse(serverInfo.Version, out var vServer);
@@ -83,7 +127,6 @@ namespace mbiXaddin.Infrastructure.Update
 
                 if (isAvailable)
                 {
-                    // حالة وجود تحديث: تحديث الحالة ببيانات النسخة الجديدة
                     _state.SetUpdateResult(
                         serverInfo.Version,
                         serverInfo.Url,
@@ -91,12 +134,10 @@ namespace mbiXaddin.Infrastructure.Update
                         serverInfo.IsRequired,
                         serverInfo.Sha256
                     );
-
-                    _logger.LogInfo($"Update found: Local v{vLocal} -> Server v{vServer}", SourceName);
+                    _logger.LogInfo($"Update found: Local v{vLocal} -> Server v{vServer} (Silent={serverInfo.IsSilentPatch}, Required={serverInfo.IsRequired})", SourceName);
                 }
                 else
                 {
-                    // حالة النظام محدث: إعادة الحالة إلى Idle فوراً ليفك قفل الزر (Enable Button)
                     _state.SetUpdateStatus(UpdateStatus.Idle);
                     _logger.LogInfo($"System is up to date (Current v{vLocal}).", SourceName);
                 }
@@ -109,14 +150,13 @@ namespace mbiXaddin.Infrastructure.Update
                     DownloadUrl = serverInfo.Url,
                     ReleaseNotes = serverInfo.Notes,
                     Sha256 = serverInfo.Sha256,
-                    IsRequired = serverInfo.IsRequired
+                    IsRequired = serverInfo.IsRequired,
+                    IsSilentPatch = serverInfo.IsSilentPatch    // ─── الربط الجديد ───
                 };
             }
             catch (Exception ex)
             {
                 _logger.LogError("Update check pipeline failed exceptionally", ex, SourceName);
-
-                // تأمين الواجهة: إعادة الحالة إلى Idle حتى في حالة الانهيار لضمان عدم بقاء الزر Disable
                 _state.SetUpdateStatus(UpdateStatus.Idle);
                 _state.SetUpdateError(ex.Message);
 
@@ -128,6 +168,300 @@ namespace mbiXaddin.Infrastructure.Update
             }
         }
 
+        // ═══════════════════════════════════════════════════════════
+        // 2. التحضير الصامت (Silent Patch Preparation)
+        //    يُحمّل الملفات ويفك ضغطها ويحفظها جاهزة للاستبدال عند الإغلاق
+        // ═══════════════════════════════════════════════════════════
+
+        public async Task PrepareSilentUpdateAsync(UpdateCheckResult updateInfo)
+        {
+            string sessionTag = Guid.NewGuid().ToString("N").Substring(0, 8);
+            string tempDir = Path.Combine(Paths.LocalRoot, "Updates", "silent_" + sessionTag);
+            string zipPath = Path.Combine(tempDir, "package.zip");
+
+            try
+            {
+                _logger.LogInfo($"[SilentPatch] Starting preparation for v{updateInfo.NewVersion}...", SourceName);
+
+                // 1. تحديد مجلد التثبيت الحالي للإضافة
+                string installDir = ResolveCurrentInstallDir();
+                if (string.IsNullOrEmpty(installDir) || !Directory.Exists(installDir))
+                {
+                    _logger.LogWarning("[SilentPatch] Could not determine current install directory. Aborting.", SourceName);
+                    return;
+                }
+
+                // 2. إنشاء المجلد المؤقت
+                if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);
+                Directory.CreateDirectory(tempDir);
+
+                // 3. تحميل الحزمة
+                _logger.LogInfo("[SilentPatch] Downloading package in background...", SourceName);
+                var silentScope = new SilentStatusScope();
+                await DownloadWithProgressAsync(updateInfo.DownloadUrl, zipPath, silentScope);
+
+                double sizeMB = new FileInfo(zipPath).Length / 1024.0 / 1024.0;
+                _logger.LogInfo($"[SilentPatch] Download complete. Size: {sizeMB:F2} MB", SourceName);
+
+                // 4. فحص الهاش
+                _logger.LogInfo("[SilentPatch] Verifying integrity...", SourceName);
+                VerifyChecksum(zipPath, updateInfo.Sha256);
+
+                // 5. فك الضغط
+                _logger.LogInfo("[SilentPatch] Extracting files...", SourceName);
+                string extractDir = Path.Combine(tempDir, "extracted");
+                Directory.CreateDirectory(extractDir);
+                await ExtractSecurelyAsync(zipPath, extractDir, silentScope);
+
+                // 6. التحقق من وجود ملفات DLL أساسية (فحص سلامة بسيط)
+                var dllFiles = Directory.GetFiles(extractDir, "*.dll", SearchOption.AllDirectories);
+                if (dllFiles.Length == 0)
+                {
+                    _logger.LogWarning("[SilentPatch] No DLL files found in package. Aborting — package may be corrupted.", SourceName);
+                    CleanupDirectory(tempDir);
+                    return;
+                }
+
+                // 7. حذف ملف الـ ZIP لتوفير المساحة (نحتفظ فقط بالملفات المستخرجة)
+                try { File.Delete(zipPath); } catch { }
+
+                // 8. تسجيل المسارات للاستخدام عند الإغلاق (Thread-Safe)
+                lock (_silentLock)
+                {
+                    _pendingSilentUpdateTempDir = extractDir;
+                    _currentInstallDir = installDir;
+                }
+
+                _logger.LogInfo($"[SilentPatch] Preparation complete. Files staged at: {extractDir}", SourceName);
+                _logger.LogInfo($"[SilentPatch] Target install dir: {installDir}", SourceName);
+                _logger.LogInfo($"[SilentPatch] Update will be applied silently when Excel closes.", SourceName);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError("[SilentPatch] Preparation failed. No changes were made.", ex, SourceName);
+
+                // تنظيف في حالة الفشل
+                CleanupDirectory(tempDir);
+
+                // لا نرمي الخطأ للأعلى — فشل التحديث الصامت لا يجب أن يؤثر على عمل الإضافة
+            }
+        }
+
+        /// <summary>
+        /// تحديد مجلد التثبيت الحالي للإضافة بناءً على موقع الـ Assembly
+        /// </summary>
+        private string ResolveCurrentInstallDir()
+        {
+            try
+            {
+                // الطريقة الأساسية: موقع الـ DLL الحالي
+                string assemblyLocation = System.Reflection.Assembly.GetExecutingAssembly().Location;
+                if (!string.IsNullOrEmpty(assemblyLocation))
+                {
+                    string dir = Path.GetDirectoryName(assemblyLocation);
+                    if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir))
+                    {
+                        _logger.LogDebug($"[SilentPatch] Install dir resolved from Assembly: {dir}", SourceName);
+                        return dir;
+                    }
+                }
+
+                // الطريقة البديلة: من الـ Registry (Manifest path)
+                string registryPath = $@"Software\Microsoft\Office\Excel\Addins\{Identity.TechnicalName}";
+                using (var key = Registry.CurrentUser.OpenSubKey(registryPath))
+                {
+                    var manifest = key?.GetValue("Manifest")?.ToString();
+                    if (!string.IsNullOrEmpty(manifest))
+                    {
+                        // المسار يكون بشكل: file:///C:/path/to/addin.vsto|vstolocal
+                        manifest = manifest.Replace("|vstolocal", "");
+                        if (manifest.StartsWith("file:///"))
+                            manifest = new Uri(manifest).LocalPath;
+
+                        string dir = Path.GetDirectoryName(manifest);
+                        if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir))
+                        {
+                            _logger.LogDebug($"[SilentPatch] Install dir resolved from Registry: {dir}", SourceName);
+                            return dir;
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning($"[SilentPatch] Failed to resolve install dir: {ex.Message}", SourceName);
+            }
+
+            return null;
+        }
+
+        // ═══════════════════════════════════════════════════════════
+        // 3. تنفيذ التحديث الصامت عند الإغلاق (PowerShell Watchdog)
+        //    يُستدعى من Bootstrapper.Shutdown()
+        // ═══════════════════════════════════════════════════════════
+
+        /// <summary>
+        /// يُطلق سكربت PowerShell مستقل ينتظر إغلاق Excel ثم يستبدل الملفات.
+        /// يتضمن: نسخ احتياطي، استعادة عند الفشل، وتسجيل أحداث.
+        /// </summary>
+        public static void ExecuteSilentUpdateOnExitIfPending()
+        {
+            string pendingDir, installDir;
+
+            lock (_silentLock)
+            {
+                pendingDir = _pendingSilentUpdateTempDir;
+                installDir = _currentInstallDir;
+            }
+
+            // لا يوجد تحديث مُعلّق
+            if (string.IsNullOrEmpty(pendingDir) || string.IsNullOrEmpty(installDir))
+                return;
+
+            // تأكد أن المجلدات لا تزال موجودة
+            if (!Directory.Exists(pendingDir) || !Directory.Exists(installDir))
+                return;
+
+            try
+            {
+                // مسار ملف السجل (Log) لتتبع ما حدث
+                string logFile = Path.Combine(
+                    Path.GetDirectoryName(installDir) ?? Path.GetTempPath(),
+                    "silent_update_log.txt"
+                );
+
+                // ══════════════════════════════════════════════════
+                // سكربت PowerShell المحصّن (Bulletproof Script)
+                // ══════════════════════════════════════════════════
+                // 
+                // التحسينات عن النسخة الأصلية:
+                // 1. يسجل كل خطوة في ملف log
+                // 2. يتحقق من نجاح النسخ الاحتياطي قبل البدء
+                // 3. يتحقق من عدد الملفات بعد النسخ
+                // 4. Rollback محسّن مع تسجيل السبب
+                // 5. حذف ذاتي للمجلدات المؤقتة حتى في حالة الفشل
+                //
+                string psScript = $@"
+                    $logFile = '{logFile.Replace("'", "''")}'
+                    
+                    function Write-Log($msg) {{
+                        $ts = Get-Date -Format 'yyyy-MM-dd HH:mm:ss'
+                        Add-Content -Path $logFile -Value ""[$ts] $msg"" -ErrorAction SilentlyContinue
+                    }}
+
+                    Write-Log '=== Silent Update Script Started ==='
+
+                    # ── الخطوة 0: انتظار إغلاق Excel (حد أقصى 3 دقائق) ──
+                    $timeout = 180
+                    $elapsed = 0
+                    while ((Get-Process -Name 'EXCEL' -ErrorAction SilentlyContinue) -and ($elapsed -lt $timeout)) {{
+                        Start-Sleep -Seconds 2
+                        $elapsed += 2
+                    }}
+
+                    if ($elapsed -ge $timeout) {{
+                        Write-Log 'TIMEOUT: Excel did not close within 3 minutes. Aborting update.'
+                        exit 1
+                    }}
+                    
+                    Write-Log ""Excel closed after $elapsed seconds. Proceeding...""
+                    
+                    # ── انتظار إضافي لتحرير الملفات (مهم جداً) ──
+                    Start-Sleep -Seconds 3
+
+                    $installDir = '{installDir.Replace("'", "''")}'
+                    $updateDir  = '{pendingDir.Replace("'", "''")}'
+                    $backupDir  = '{installDir.Replace("'", "''")}__Backup'
+
+                    try {{
+                        # ── الخطوة 1: إنشاء النسخة الاحتياطية ──
+                        Write-Log ""Creating backup at: $backupDir""
+                        
+                        if (Test-Path $backupDir) {{ 
+                            Remove-Item -Path $backupDir -Recurse -Force -ErrorAction Stop 
+                        }}
+                        
+                        New-Item -ItemType Directory -Force -Path $backupDir | Out-Null
+                        Copy-Item -Path ""$installDir\*"" -Destination $backupDir -Recurse -Force -ErrorAction Stop
+
+                        # فحص: هل النسخ الاحتياطي نجح فعلاً؟
+                        $backupCount = (Get-ChildItem -Path $backupDir -Recurse -File).Count
+                        if ($backupCount -eq 0) {{
+                            throw ""Backup verification failed: backup directory is empty!""
+                        }}
+                        Write-Log ""Backup created successfully ($backupCount files).""
+
+                        # ── الخطوة 2: تطبيق التحديث (Overwrite) ──
+                        Write-Log 'Applying update files...'
+                        Copy-Item -Path ""$updateDir\*"" -Destination $installDir -Recurse -Force -ErrorAction Stop
+
+                        # فحص بسيط: تأكد أن DLL رئيسي موجود بعد النسخ
+                        $dllCheck = Get-ChildItem -Path $installDir -Filter '*.dll' -Recurse | Select-Object -First 1
+                        if (-not $dllCheck) {{
+                            throw ""Post-update verification failed: No DLL files found after copy!""
+                        }}
+                        Write-Log ""Update applied successfully.""
+
+                        # ── الخطوة 3: تنظيف بعد النجاح ──
+                        Write-Log 'Cleaning up backup and temp files...'
+                        Remove-Item -Path $backupDir -Recurse -Force -ErrorAction SilentlyContinue
+                        Remove-Item -Path $updateDir -Recurse -Force -ErrorAction SilentlyContinue
+                        
+                        # حذف مجلد Updates الأب إذا أصبح فارغاً
+                        $parentDir = Split-Path $updateDir -Parent
+                        if ((Test-Path $parentDir) -and ((Get-ChildItem -Path $parentDir -Recurse -File).Count -eq 0)) {{
+                            Remove-Item -Path $parentDir -Recurse -Force -ErrorAction SilentlyContinue
+                        }}
+
+                        Write-Log '=== Silent Update Completed Successfully ==='
+                    }}
+                    catch {{
+                        Write-Log ""ERROR: $($_.Exception.Message)""
+                        Write-Log 'Initiating ROLLBACK...'
+                        
+                        # ── خطة الطوارئ: استعادة النسخة القديمة ──
+                        if (Test-Path $backupDir) {{
+                            try {{
+                                Copy-Item -Path ""$backupDir\*"" -Destination $installDir -Recurse -Force -ErrorAction Stop
+                                Write-Log 'ROLLBACK completed successfully. Old version restored.'
+                            }}
+                            catch {{
+                                Write-Log ""CRITICAL: Rollback also failed! $($_.Exception.Message)""
+                                Write-Log ""Manual recovery needed from: $backupDir""
+                            }}
+                        }}
+                        else {{
+                            Write-Log 'WARNING: No backup directory found for rollback!'
+                        }}
+                        
+                        # تنظيف مجلد التحديث (حتى لو فشل)
+                        Remove-Item -Path $updateDir -Recurse -Force -ErrorAction SilentlyContinue
+                    }}
+                ";
+
+                var plainTextBytes = Encoding.Unicode.GetBytes(psScript);
+                string encodedScript = Convert.ToBase64String(plainTextBytes);
+
+                var startInfo = new ProcessStartInfo
+                {
+                    FileName = "powershell.exe",
+                    Arguments = $"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand {encodedScript}",
+                    CreateNoWindow = true,
+                    UseShellExecute = false
+                };
+
+                Process.Start(startInfo);
+            }
+            catch
+            {
+                // صمت تام — لا نريد أن نعيق إغلاق Excel
+            }
+        }
+
+        // ═══════════════════════════════════════════════════════════
+        // 4. التثبيت الكامل (Full Install — الكود الأصلي كما هو)
+        // ═══════════════════════════════════════════════════════════
+
         public async Task ExecuteFullInstallAsync(UpdateCheckResult updateInfo, IStatusScope scope)
         {
             // 1. إعداد المسارات
@@ -135,59 +469,47 @@ namespace mbiXaddin.Infrastructure.Update
             string tempDir = Path.Combine(Paths.LocalRoot, "Updates", sessionTag);
             string zipPath = Path.Combine(tempDir, "package.zip");
 
-            // متغير لتتبع هل قمنا بتنظيف النظام أم لا (للمساعدة في قرار الاستعادة)
             bool isSystemCleaned = false;
 
             try
             {
                 _logger.LogInfo($">>> Update Pipeline Started | Version: {updateInfo.NewVersion} | Session: {sessionTag} <<<", SourceName);
-                // الخطوة 1: فحص إكسيل (إذا ألغى المستخدم، نخرج قبل فعل أي شيء)
+
                 if (!CheckForExcelLock())
                 {
                     _state.SetUpdateStatus(UpdateStatus.UpdateAvailable);
                     return;
                 }
 
-                // الخطوة 2: إنشاء المجلد المؤقت
                 if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);
                 Directory.CreateDirectory(tempDir);
 
-                // الخطوة 3: التحميل (Download)
-                // إذا فشل هنا، النسخة القديمة ما زالت تعمل تماماً ولم يتغير شيء
                 _logger.LogInfo("Step 1/5: Downloading package...", SourceName);
                 await DownloadWithProgressAsync(updateInfo.DownloadUrl, zipPath, scope);
 
                 double sizeMB = new FileInfo(zipPath).Length / 1024.0 / 1024.0;
                 _logger.LogInfo($"Step 1/5: Download complete. Size: {sizeMB:F2} MB", SourceName);
 
-                // الخطوة 4: فحص الهاش (النسخة المحسنة التي تقبل SKIP)
                 _logger.LogInfo("Step 2/5: Verifying integrity...", SourceName);
                 VerifyChecksum(zipPath, updateInfo.Sha256);
 
-                // الخطوة 5: فك الضغط (Extraction)
                 _logger.LogInfo("Step 3/5: Extracting files...", SourceName);
                 await ExtractSecurelyAsync(zipPath, tempDir, scope);
 
-                // الخطوة 6: التحقق من وجود ملف الـ VSTO قبل الهدم
-                // (أهم خطوة للأمان: نأكد أن الملف موجود فعلاً في المجلد المؤقت)
                 var vstoFile = Directory.GetFiles(tempDir, "*.vsto", SearchOption.AllDirectories).FirstOrDefault();
                 if (vstoFile == null || !File.Exists(vstoFile))
                 {
                     throw new FileNotFoundException("Fatal: Installer file (.vsto) not found inside the downloaded package.");
                 }
 
-                // الخطوة 7: "نقطة العودة" - التنظيف العميق (Deep Clean)
-                // الآن فقط نقوم بمسح السجل والكاش لأننا نملك البديل الجاهز
                 _logger.LogInfo("Step 4/5: System Purge (Point of No Return)...", SourceName);
                 scope.Update("System", "Preparing for clean installation...");
                 DeepCleanSystem();
-                isSystemCleaned = true; // علامة أننا قمنا بتعديل السجل
+                isSystemCleaned = true;
 
-                // الخطوة 8: إطلاق التثبيت
                 _logger.LogInfo("Step 5/5: Launching installer: " + vstoFile, SourceName);
                 scope.Complete("Update ready to install.");
 
-                // استخدام VSTOInstaller الرسمي لضمان أفضل توافق
                 LaunchVstoInstaller(vstoFile);
 
                 _state.SetUpdateStatus(UpdateStatus.RestartRequired);
@@ -196,18 +518,13 @@ namespace mbiXaddin.Infrastructure.Update
             {
                 _logger.LogError("Update Pipeline Failed", ex, SourceName);
 
-                // منطق الاستعادة والحفاظ على النسخة السابقة:
                 if (!isSystemCleaned)
                 {
-                    // الفشل حدث قبل مسح السجل (أثناء التحميل أو الهاش)
-                    // النسخة القديمة لا تزال سليمة تماماً.
                     _state.SetUpdateStatus(UpdateStatus.UpdateAvailable);
                     _state.SetUpdateError("Download failed. Current version is still intact. Please try again later.");
                 }
                 else
                 {
-                    // الفشل حدث بعد مسح السجل (حالة نادرة جداً)
-                    // هنا النظام "نظيف" ولكن المثبت لم يعمل.
                     _state.SetUpdateError("System cleaned but installer encountered an issue. Please retry the update.");
                 }
 
@@ -215,6 +532,10 @@ namespace mbiXaddin.Infrastructure.Update
                 throw;
             }
         }
+
+        // ═══════════════════════════════════════════════════════════
+        // دوال مساعدة داخلية
+        // ═══════════════════════════════════════════════════════════
 
         private void LaunchVstoInstaller(string vstoPath)
         {
@@ -226,12 +547,10 @@ namespace mbiXaddin.Infrastructure.Update
 
                 if (File.Exists(vstoInstallerPath))
                 {
-                    // تشغيل المثبت بشكل مستقل
                     Process.Start(vstoInstallerPath, $"/Install \"{vstoPath}\"");
                 }
                 else
                 {
-                    // Fallback: تشغيل الملف بالبرنامج الافتراضي إذا لم نجد المسار الرسمي
                     Process.Start(new ProcessStartInfo(vstoPath) { UseShellExecute = true });
                 }
             }
@@ -244,10 +563,7 @@ namespace mbiXaddin.Infrastructure.Update
 
         private async Task DownloadWithProgressAsync(string url, string destination, IStatusScope scope)
         {
-            // نستخدم الـ HttpClient الخاص بـ Infrastructure لضمان وجود الـ Proxy
             using (var response = await new HttpClient().GetAsync(url, HttpCompletionOption.ResponseHeadersRead))
-            //using (var response = await _http.GetRawAsync(url, HttpCompletionOption.ResponseHeadersRead))
-
             {
                 response.EnsureSuccessStatusCode();
                 var totalBytes = response.Content.Headers.ContentLength ?? -1L;
@@ -276,8 +592,6 @@ namespace mbiXaddin.Infrastructure.Update
 
         private void VerifyChecksum(string filePath, string expectedHash)
         {
-            // 1. التعامل مع "تجاهل الفحص" (Developer Escape Hatch)
-            // إذا كان الهاش فارغاً أو كتب المطور كلمة "SKIP" أو "NONE" في ملف الـ JSON
             if (string.IsNullOrWhiteSpace(expectedHash) ||
                 expectedHash.Equals("SKIP", StringComparison.OrdinalIgnoreCase) ||
                 expectedHash.Equals("NONE", StringComparison.OrdinalIgnoreCase))
@@ -286,7 +600,6 @@ namespace mbiXaddin.Infrastructure.Update
                 return;
             }
 
-            // 2. تنظيف الهاش المتوقع من أي مسافات زائدة (Human Error Protection)
             expectedHash = expectedHash.Trim().ToLowerInvariant();
 
             if (!File.Exists(filePath))
@@ -294,18 +607,13 @@ namespace mbiXaddin.Infrastructure.Update
 
             using (var sha256 = SHA256.Create())
             {
-                // استخدام FileShare.Read لضمان عدم حدوث تعارض إذا كان ملف الـ Zip مفتوحاً للقراءة
                 using (var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
                 {
                     var hashBytes = sha256.ComputeHash(stream);
-
-                    // تحويل مصفوفة البايتات إلى نص (Lower Case وبدون فواصل)
                     var actualHash = BitConverter.ToString(hashBytes).Replace("-", "").ToLowerInvariant();
 
-                    // 3. المقارنة الذكية والتبليغ التفصيلي
                     if (actualHash != expectedHash)
                     {
-                        // رسالة خطأ احترافية تخبر المطور بالهاش الصحيح ليقوم بنسخه في ملف الـ JSON
                         string errorMsg = $"SECURITY ALERT: Checksum mismatch! Expected=[{expectedHash}] Actual=[{actualHash}]. " +
                                           "Update the JSON manifest with the correct hash or set it to SKIP to bypass.";
 
@@ -326,28 +634,36 @@ namespace mbiXaddin.Infrastructure.Update
                 {
                     foreach (ZipArchiveEntry entry in archive.Entries)
                     {
-                        // 1. حساب المسار الكامل للملف المستهدف
                         string fullPath = Path.GetFullPath(Path.Combine(targetDir, entry.FullName));
 
-                        // 2. الحماية من Zip Slip (التأكد من أن الملف داخل المجلد المؤقت)
                         if (!fullPath.StartsWith(Path.GetFullPath(targetDir), StringComparison.OrdinalIgnoreCase))
                             throw new InvalidDataException("Security Alert: Malicious zip entry detected (ZipSlip).");
 
-                        // 3. الحل: التأكد من إنشاء المجلد الذي سيحتوي على الملف (مهم جداً للـ SQLite والملفات المتداخلة)
                         string directoryPath = Path.GetDirectoryName(fullPath);
                         if (!string.IsNullOrEmpty(directoryPath) && !Directory.Exists(directoryPath))
                         {
                             Directory.CreateDirectory(directoryPath);
                         }
 
-                        // 4. إذا كان الإدخال مجلداً فارغاً، نتخطاه لأننا أنشأناه بالفعل في الخطوة السابقة
                         if (string.IsNullOrEmpty(entry.Name)) continue;
 
-                        // 5. استخراج الملف مع السماح باستبدال الملفات الموجودة
                         entry.ExtractToFile(fullPath, true);
                     }
                 }
             });
+        }
+
+        /// <summary>
+        /// حذف مجلد بأمان (يُستخدم في التنظيف بعد فشل التحديث الصامت)
+        /// </summary>
+        private static void CleanupDirectory(string path)
+        {
+            try
+            {
+                if (Directory.Exists(path))
+                    Directory.Delete(path, true);
+            }
+            catch { }
         }
 
         private void DeepCleanSystem()
@@ -355,23 +671,11 @@ namespace mbiXaddin.Infrastructure.Update
             try
             {
                 _logger.LogInfo("Starting System Purge to prevent Identity conflicts...", SourceName);
-
-                // 1. المحاولة الرسمية: استخدام VSTOInstaller لعمل Uninstall صامت
-                // هذا يحل مشكلة "Same identity" جذرياً لأنه يخبر ويندوز رسمياً بحذف الهوية
                 RunSilentUninstall();
-
-                // 2. تنظيف كاش ClickOnce (الأمر الشهير)
                 RunClickOnceCacheClean();
-
-                // 3. تنظيف السجل (Registry) لمسار الـ Uninstall التقليدي
                 CleanRegistry();
-
-                // 4. تنظيف مسار VSTA Solutions (المسؤول الأول عن رسالة Already Installed)
                 CleanVstaRegistry();
-
-                // 5. تنظيف مسار تسجيل الإضافة داخل Excel (لمنع تكرار الأيقونات في الـ Ribbon)
                 CleanExcelAddinRegistration();
-
                 _logger.LogInfo("Deep system cleanup completed. Environment is now 'Clean Slate'.", SourceName);
             }
             catch (Exception ex)
@@ -390,9 +694,7 @@ namespace mbiXaddin.Infrastructure.Update
 
                 if (File.Exists(vstoInstallerPath))
                 {
-                    // سنحاول البحث عن الرابط المسجل حالياً في السجل (Registry) لحذفه
                     string currentInstalledUri = GetInstalledVstoUri();
-
                     if (!string.IsNullOrEmpty(currentInstalledUri))
                     {
                         _logger.LogInfo($"Attempting silent uninstall for: {currentInstalledUri}", SourceName);
@@ -409,16 +711,13 @@ namespace mbiXaddin.Infrastructure.Update
             catch (Exception ex) { _logger.LogDebug("Silent uninstall skipped: " + ex.Message); }
         }
 
-        // دالة مساعدة للحصول على الرابط المسجل للإضافة حالياً من ويندوز
         private string GetInstalledVstoUri()
         {
             try
             {
-                // مسار تسجيل إضافات إكسيل
                 string path = $@"Software\Microsoft\Office\Excel\Addins\{Identity.TechnicalName}";
                 using (var key = Registry.CurrentUser.OpenSubKey(path))
                 {
-                    // القيمة "Manifest" هي التي تحتوي على رابط الـ .vsto الذي تم التثبيت منه
                     return key?.GetValue("Manifest")?.ToString().Replace("|vstolocal", "");
                 }
             }
@@ -437,19 +736,17 @@ namespace mbiXaddin.Infrastructure.Update
                 });
                 process?.WaitForExit(5000);
             }
-            catch { /* Ignore cache clean errors */ }
+            catch { }
         }
 
         private void CleanExcelAddinRegistration()
         {
             try
             {
-                // مسار تسجيل إضافات إكسيل في السجل
                 const string excelAddinsPath = @"Software\Microsoft\Office\Excel\Addins";
                 using (var key = Registry.CurrentUser.OpenSubKey(excelAddinsPath, true))
                 {
                     if (key == null) return;
-                    // إذا وجدنا مفتاح يحمل اسم الإضافة، نمسحه
                     if (key.GetSubKeyNames().Any(n => n.Contains(Identity.TechnicalName)))
                     {
                         _logger.LogInfo("Removing Excel Add-in registration from Registry.", SourceName);
@@ -462,21 +759,16 @@ namespace mbiXaddin.Infrastructure.Update
 
         private void CleanRegistry()
         {
-            // المسارات التي يخزن فيها ويندوز معلومات "إلغاء التثبيت"
             string[] uninstallPaths = {
-        @"Software\Microsoft\Windows\CurrentVersion\Uninstall",
-        @"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall" // لمستخدمي 64-بت
-    };
+                @"Software\Microsoft\Windows\CurrentVersion\Uninstall",
+                @"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"
+            };
 
             foreach (var path in uninstallPaths)
             {
                 try
                 {
-                    // نبحث في CurrentUser (أغلب إضافات VSTO تكون هنا)
                     DeleteMatchingSubKeys(Registry.CurrentUser, path, Identity.TechnicalName);
-
-                    // نبحث في LocalMachine (لإصابات التثبيت التي تمت بصلاحيات مسؤول)
-                    // ملاحظة: قد تفشل هذه إذا لم يكن المستخدم مسؤولاً، لذا نستخدم Try-Catch داخلي
                     DeleteMatchingSubKeys(Registry.LocalMachine, path, Identity.TechnicalName);
                 }
                 catch (Exception ex)
@@ -499,11 +791,8 @@ namespace mbiXaddin.Infrastructure.Update
                         using (var subKey = baseKey.OpenSubKey(subKeyName))
                         {
                             if (subKey == null) continue;
-
                             var displayName = subKey.GetValue("DisplayName")?.ToString() ?? "";
 
-                            // الحل المتوافق مع .NET Framework:
-                            // نستخدم IndexOf مع StringComparison.OrdinalIgnoreCase
                             bool nameMatch = subKeyName.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0;
                             bool displayNameMatch = displayName.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0;
                             bool toolNameMatch = displayName.IndexOf(Identity.ToolName, StringComparison.OrdinalIgnoreCase) >= 0;
@@ -523,9 +812,6 @@ namespace mbiXaddin.Infrastructure.Update
             }
         }
 
-        /// <summary>
-        /// هذا المسار هو المسؤول الحقيقي عن ظهور رسالة "Already Installed" في إضافات Office
-        /// </summary>
         private void CleanVstaRegistry()
         {
             try
@@ -538,7 +824,6 @@ namespace mbiXaddin.Infrastructure.Update
                     {
                         using (var subKey = rootKey.OpenSubKey(guid))
                         {
-                            // نبحث عن أي مفتاح يحتوي على اسم الإضافة في مساره
                             var url = subKey?.GetValue("Url")?.ToString();
                             if (url != null && url.Contains(Identity.TechnicalName))
                             {
@@ -562,9 +847,6 @@ namespace mbiXaddin.Infrastructure.Update
             {
                 _logger.LogWarning($"Detected {otherExcels.Count} other Excel instances active.", SourceName);
 
-                // رسالة تخيير للمستخدم
-
-
                 var result = DialogHelper.ShowConfirm(
                     "Microsoft Excel is currently running. To ensure a successful and error-free update, it is recommended to close all Excel instances.\n\n" +
                     "• Click [Yes]: To force close Excel and proceed (Note: Unsaved work will be lost).\n" +
@@ -575,41 +857,34 @@ namespace mbiXaddin.Infrastructure.Update
 
                 if (result == DialogResult.Yes)
                 {
-                    // خيار الإغلاق الإجباري
                     foreach (var proc in otherExcels)
                     {
                         try
                         {
                             proc.Kill();
-                            proc.WaitForExit(3000); // ننتظر قليلاً لضمان تحرر الملفات
+                            proc.WaitForExit(3000);
                         }
-                        catch { /* تجاهل الأخطاء إذا كانت العملية أغلقت بالفعل */ }
+                        catch { }
                     }
                     return true;
                 }
-                else if (result == System.Windows.Forms.DialogResult.No)
+                else if (result == DialogResult.No)
                 {
-                    // المستخدم يريد التجربة رغم التحذير
                     _logger.LogInfo("User chose to proceed without closing Excel. Monitoring for locks...", SourceName);
                     return true;
                 }
                 else
                 {
-                    // المستخدم قرر إلغاء التحديث
                     _logger.LogInfo("Update cancelled by user due to Excel lock.", SourceName);
                     return false;
                 }
             }
 
-            return true; // لا يوجد إكسيل آخر، الطريق مفتوح
+            return true;
         }
-        /// <summary>
-        /// Wrapper بسيط لتمرير HWND كـ IWin32Window
-        /// يضمن ظهور MessageBox فوق نافذة Excel دائماً
-        /// </summary>
+
         private async Task ReportTelemetryAsync(Exception ex, string targetVersion)
         {
-            // كود افتراضي لإرسال الخطأ للسيرفر (Telemetry)
             try
             {
                 var errorData = new
@@ -619,9 +894,8 @@ namespace mbiXaddin.Infrastructure.Update
                     Error = ex.Message,
                     Stack = ex.StackTrace
                 };
-                // await _http.PostAsync(Endpoints.TelemetryUri, JsonConvert.SerializeObject(errorData));
             }
-            catch { /* Ignore telemetry failure */ }
+            catch { }
         }
 
         private UpdateCheckResult ApiResponseToResult(ApiResponse resp)
@@ -630,14 +904,18 @@ namespace mbiXaddin.Infrastructure.Update
             return new UpdateCheckResult { ErrorMessage = resp.ErrorMessage };
         }
 
+        // ═══════════════════════════════════════════════════════════
+        // النموذج الداخلي لبيانات السيرفر
+        // ═══════════════════════════════════════════════════════════
 
         private class UpdateServerInfo
         {
             [JsonProperty("version")] public string Version { get; set; }
             [JsonProperty("url")] public string Url { get; set; }
             [JsonProperty("notes")] public string Notes { get; set; }
-            [JsonProperty("sha256")] public string Sha256 { get; set; } // جديد
-            [JsonProperty("isRequired")] public bool IsRequired { get; set; } // جديد
+            [JsonProperty("sha256")] public string Sha256 { get; set; }
+            [JsonProperty("isRequired")] public bool IsRequired { get; set; }
+            [JsonProperty("isSilentPatch")] public bool IsSilentPatch { get; set; }  // ─── جديد ───
         }
     }
 }
