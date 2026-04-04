@@ -34,6 +34,7 @@ namespace mbiXaddin.Core.Bootstrap
         private static int _isPipelineRunning = 0;
         private static int _isReconnecting = 0;
         private static CancellationTokenSource _cts;
+        private static Task _silentPrepTask;
 
         // ─── سياق واجهة المستخدم ───
         private static SynchronizationContext _capturedContext;
@@ -192,6 +193,21 @@ namespace mbiXaddin.Core.Bootstrap
                         _logger?.LogWarning("Cloud sync timed out. Background tasks may still be running.", SourceName);
                     }
 
+
+                    /*
+                     * ==============================================================================================
+                     * ARCHITECTURAL & ETHICAL NOTE: ZERO-INTERRUPTION UPDATES (SILENT PATCHING)
+                     * ==============================================================================================
+                     * This block implements a "Zero-Interruption" background update routing mechanism, adopting 
+                     * modern UX standards seen in industry leaders like Google Chrome and VS Code. 
+                     * * Ethically and architecturally, interrupting a user's workflow with modal dialogs for 
+                     * minor bug fixes or non-critical patches causes "UI fatigue" and reduces productivity. 
+                     * Since the user has already granted trust by manually installing the add-in initially, 
+                     * we seamlessly deploy stability improvements in the background. Critical or breaking 
+                     * updates (IsRequired = true) will bypass this and still demand explicit user interaction.
+                     * ==============================================================================================
+                     */
+
                     // ══════════════════════════════════════════════════════
                     // ─── توجيه التحديث الصامت (Silent Patch Routing) ───
                     // ══════════════════════════════════════════════════════
@@ -202,24 +218,29 @@ namespace mbiXaddin.Core.Bootstrap
                     //   - غير ذلك            → تحديث عادي (يظهر زر في الواجهة)
                     //
                     if (updateCheckResult != null
-                        && updateCheckResult.IsUpdateAvailable
-                        && updateCheckResult.IsSilentPatch
-                        && !updateCheckResult.IsRequired
-                        && !ct.IsCancellationRequested)
+                                            && updateCheckResult.IsUpdateAvailable
+                                            && updateCheckResult.IsSilentPatch
+                                            && !updateCheckResult.IsRequired
+                                            && !ct.IsCancellationRequested)
                     {
-                        _logger?.LogInfo("Silent Patch detected. Triggering background download & staging...", SourceName);
-                        try
-                        {
-                            // نستدعي PrepareSilentUpdateAsync عبر الـ Interface (بدون Cast مباشر)
-                            await _updateService.PrepareSilentUpdateAsync(updateCheckResult).ConfigureAwait(false);
-                        }
-                        catch (Exception spEx)
-                        {
-                            // فشل التحضير الصامت لا يجب أن يوقف الـ Pipeline
-                            _logger?.LogWarning($"Silent patch preparation failed (non-fatal): {spEx.Message}", SourceName);
-                        }
-                    }
+                        _logger?.LogInfo("Silent Patch detected. Launching background download (fire-and-forget)...", SourceName);
 
+                        var capturedUpdateResult = updateCheckResult;
+                        var capturedService = _updateService;
+
+                        _silentPrepTask = Task.Run(async () =>
+                        {
+                            try
+                            {
+                                await capturedService.PrepareSilentUpdateAsync(capturedUpdateResult).ConfigureAwait(false);
+                                _logger?.LogInfo("Silent Patch preparation finished successfully in background.", SourceName);
+                            }
+                            catch (Exception spEx)
+                            {
+                                _logger?.LogWarning($"Silent patch preparation failed (non-fatal): {spEx.Message}", SourceName);
+                            }
+                        });
+                    }
 
                     // ─── Stage 4: مزامنة البيانات التلقائية ───
                     if (!ct.IsCancellationRequested)
@@ -317,12 +338,12 @@ namespace mbiXaddin.Core.Bootstrap
             {
                 _logger?.LogInfo("Initiating Bootstrapper shutdown...", SourceName);
 
-                // ══════════════════════════════════════════════════════
-                // ─── إطلاق سكربت التحديث الصامت (قبل أي شيء آخر) ───
-                // ══════════════════════════════════════════════════════
-                // يجب أن يكون أول شيء في Shutdown لأنه يُطلق عملية
-                // PowerShell مستقلة تنتظر إغلاق Excel ثم تستبدل الملفات.
-                // إذا وضعناه بعد _cts.Cancel() قد يُلغى التحميل قبل أن يكتمل.
+                if (_silentPrepTask != null && !_silentPrepTask.IsCompleted)
+                {
+                    _logger?.LogInfo("Waiting for silent update preparation to complete (max 10s)...", SourceName);
+                    _silentPrepTask.Wait(TimeSpan.FromSeconds(10));
+                }
+
                 UpdateService.ExecuteSilentUpdateOnExitIfPending();
 
                 // إلغاء كل المهام الخلفية
@@ -358,6 +379,8 @@ namespace mbiXaddin.Core.Bootstrap
                 _icons = null;
                 _capturedContext = null;
                 _isRunning = 0;
+                _silentPrepTask = null;
+
             }
         }
 

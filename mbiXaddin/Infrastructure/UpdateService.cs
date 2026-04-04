@@ -78,6 +78,27 @@ namespace mbiXaddin.Infrastructure.Update
         private static string _currentInstallDir = null;
         private static readonly object _silentLock = new object();
 
+        // ─── مسار ثابت لملف التشخيص (يُكتب من C# و PowerShell) ───
+        private static readonly string _silentLogPath = Path.Combine(Paths.LocalRoot, "silent_update_log.txt");
+
+        /// <summary>
+        /// كتابة سطر تشخيصي مباشرة لملف ثابت — لا يعتمد على _logger أو أي خدمة.
+        /// يعمل حتى أثناء الإغلاق وبعد تدمير كل الخدمات.
+        /// </summary>
+        private static void WriteDiagnostic(string message)
+        {
+            try
+            {
+                string dir = Path.GetDirectoryName(_silentLogPath);
+                if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+                    Directory.CreateDirectory(dir);
+
+                string line = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {message}{Environment.NewLine}";
+                File.AppendAllText(_silentLogPath, line);
+            }
+            catch { /* لا شيء — آخر خط دفاع */ }
+        }
+
         public UpdateService(IHttpClientService http, ILoggerService logger, IAddinState state)
         {
             _http = http;
@@ -179,14 +200,19 @@ namespace mbiXaddin.Infrastructure.Update
             string tempDir = Path.Combine(Paths.LocalRoot, "Updates", "silent_" + sessionTag);
             string zipPath = Path.Combine(tempDir, "package.zip");
 
+            WriteDiagnostic($"=== PrepareSilentUpdate START | Target: v{updateInfo.NewVersion} | Session: {sessionTag} ===");
+
             try
             {
                 _logger.LogInfo($"[SilentPatch] Starting preparation for v{updateInfo.NewVersion}...", SourceName);
 
                 // 1. تحديد مجلد التثبيت الحالي للإضافة
                 string installDir = ResolveCurrentInstallDir();
+                WriteDiagnostic($"STEP 1 - ResolveInstallDir => '{installDir ?? "NULL"}'");
+
                 if (string.IsNullOrEmpty(installDir) || !Directory.Exists(installDir))
                 {
+                    WriteDiagnostic("ABORT: installDir is null/empty or does not exist.");
                     _logger.LogWarning("[SilentPatch] Could not determine current install directory. Aborting.", SourceName);
                     return;
                 }
@@ -194,29 +220,38 @@ namespace mbiXaddin.Infrastructure.Update
                 // 2. إنشاء المجلد المؤقت
                 if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);
                 Directory.CreateDirectory(tempDir);
+                WriteDiagnostic($"STEP 2 - TempDir created: {tempDir}");
 
                 // 3. تحميل الحزمة
                 _logger.LogInfo("[SilentPatch] Downloading package in background...", SourceName);
+                WriteDiagnostic($"STEP 3 - Downloading from: {updateInfo.DownloadUrl}");
+
                 var silentScope = new SilentStatusScope();
                 await DownloadWithProgressAsync(updateInfo.DownloadUrl, zipPath, silentScope);
 
                 double sizeMB = new FileInfo(zipPath).Length / 1024.0 / 1024.0;
                 _logger.LogInfo($"[SilentPatch] Download complete. Size: {sizeMB:F2} MB", SourceName);
+                WriteDiagnostic($"STEP 3 - Download complete. Size: {sizeMB:F2} MB");
 
                 // 4. فحص الهاش
                 _logger.LogInfo("[SilentPatch] Verifying integrity...", SourceName);
                 VerifyChecksum(zipPath, updateInfo.Sha256);
+                WriteDiagnostic("STEP 4 - Checksum verified OK.");
 
                 // 5. فك الضغط
                 _logger.LogInfo("[SilentPatch] Extracting files...", SourceName);
                 string extractDir = Path.Combine(tempDir, "extracted");
                 Directory.CreateDirectory(extractDir);
                 await ExtractSecurelyAsync(zipPath, extractDir, silentScope);
+                WriteDiagnostic($"STEP 5 - Extracted to: {extractDir}");
 
                 // 6. التحقق من وجود ملفات DLL أساسية (فحص سلامة بسيط)
                 var dllFiles = Directory.GetFiles(extractDir, "*.dll", SearchOption.AllDirectories);
+                WriteDiagnostic($"STEP 6 - DLL count in package: {dllFiles.Length}");
+
                 if (dllFiles.Length == 0)
                 {
+                    WriteDiagnostic("ABORT: No DLL files found in package.");
                     _logger.LogWarning("[SilentPatch] No DLL files found in package. Aborting — package may be corrupted.", SourceName);
                     CleanupDirectory(tempDir);
                     return;
@@ -232,12 +267,16 @@ namespace mbiXaddin.Infrastructure.Update
                     _currentInstallDir = installDir;
                 }
 
+                WriteDiagnostic($"STEP 8 - Variables SET => pendingDir='{extractDir}', installDir='{installDir}'");
+                WriteDiagnostic("=== PrepareSilentUpdate COMPLETE — waiting for Excel shutdown ===");
+
                 _logger.LogInfo($"[SilentPatch] Preparation complete. Files staged at: {extractDir}", SourceName);
                 _logger.LogInfo($"[SilentPatch] Target install dir: {installDir}", SourceName);
                 _logger.LogInfo($"[SilentPatch] Update will be applied silently when Excel closes.", SourceName);
             }
             catch (Exception ex)
             {
+                WriteDiagnostic($"EXCEPTION in PrepareSilentUpdate: {ex.GetType().Name}: {ex.Message}");
                 _logger.LogError("[SilentPatch] Preparation failed. No changes were made.", ex, SourceName);
 
                 // تنظيف في حالة الفشل
@@ -314,42 +353,47 @@ namespace mbiXaddin.Infrastructure.Update
                 installDir = _currentInstallDir;
             }
 
+            // ─── تشخيص مبكر: سجّل حتى لو كانت القيم فارغة ───
+            WriteDiagnostic("=== ExecuteSilentUpdateOnExitIfPending CALLED ===");
+            WriteDiagnostic($"  pendingDir = '{pendingDir ?? "NULL"}'");
+            WriteDiagnostic($"  installDir = '{installDir ?? "NULL"}'");
+
             // لا يوجد تحديث مُعلّق
             if (string.IsNullOrEmpty(pendingDir) || string.IsNullOrEmpty(installDir))
+            {
+                WriteDiagnostic("EXIT: No pending update (variables are null/empty).");
                 return;
+            }
 
             // تأكد أن المجلدات لا تزال موجودة
-            if (!Directory.Exists(pendingDir) || !Directory.Exists(installDir))
+            bool pendingExists = Directory.Exists(pendingDir);
+            bool installExists = Directory.Exists(installDir);
+            WriteDiagnostic($"  pendingDir exists = {pendingExists}");
+            WriteDiagnostic($"  installDir exists = {installExists}");
+
+            if (!pendingExists || !installExists)
+            {
+                WriteDiagnostic("EXIT: One or both directories no longer exist.");
                 return;
+            }
 
             try
             {
-                // مسار ملف السجل (Log) لتتبع ما حدث
-                string logFile = Path.Combine(
-                    Path.GetDirectoryName(installDir) ?? Path.GetTempPath(),
-                    "silent_update_log.txt"
-                );
+                // ══════════════════════════════════════════════════
+                // سكربت PowerShell يكتب في نفس ملف الـ Log الثابت
+                // ══════════════════════════════════════════════════
+                string logFile = _silentLogPath;
 
-                // ══════════════════════════════════════════════════
-                // سكربت PowerShell المحصّن (Bulletproof Script)
-                // ══════════════════════════════════════════════════
-                // 
-                // التحسينات عن النسخة الأصلية:
-                // 1. يسجل كل خطوة في ملف log
-                // 2. يتحقق من نجاح النسخ الاحتياطي قبل البدء
-                // 3. يتحقق من عدد الملفات بعد النسخ
-                // 4. Rollback محسّن مع تسجيل السبب
-                // 5. حذف ذاتي للمجلدات المؤقتة حتى في حالة الفشل
-                //
                 string psScript = $@"
                     $logFile = '{logFile.Replace("'", "''")}'
                     
                     function Write-Log($msg) {{
                         $ts = Get-Date -Format 'yyyy-MM-dd HH:mm:ss'
-                        Add-Content -Path $logFile -Value ""[$ts] $msg"" -ErrorAction SilentlyContinue
+                        Add-Content -Path $logFile -Value ""[$ts] [PS] $msg"" -ErrorAction SilentlyContinue
                     }}
 
-                    Write-Log '=== Silent Update Script Started ==='
+                    Write-Log '=== PowerShell Silent Update Script Started ==='
+                    Write-Log ""PID: $PID""
 
                     # ── الخطوة 0: انتظار إغلاق Excel (حد أقصى 3 دقائق) ──
                     $timeout = 180
@@ -372,6 +416,10 @@ namespace mbiXaddin.Infrastructure.Update
                     $installDir = '{installDir.Replace("'", "''")}'
                     $updateDir  = '{pendingDir.Replace("'", "''")}'
                     $backupDir  = '{installDir.Replace("'", "''")}__Backup'
+
+                    Write-Log ""installDir = $installDir""
+                    Write-Log ""updateDir  = $updateDir""
+                    Write-Log ""backupDir  = $backupDir""
 
                     try {{
                         # ── الخطوة 1: إنشاء النسخة الاحتياطية ──
@@ -450,10 +498,13 @@ namespace mbiXaddin.Infrastructure.Update
                     UseShellExecute = false
                 };
 
-                Process.Start(startInfo);
+                WriteDiagnostic("Launching PowerShell process...");
+                var process = Process.Start(startInfo);
+                WriteDiagnostic($"PowerShell launched. PID={process?.Id ?? -1}");
             }
-            catch
+            catch (Exception ex)
             {
+                WriteDiagnostic($"EXCEPTION launching PowerShell: {ex.GetType().Name}: {ex.Message}");
                 // صمت تام — لا نريد أن نعيق إغلاق Excel
             }
         }
