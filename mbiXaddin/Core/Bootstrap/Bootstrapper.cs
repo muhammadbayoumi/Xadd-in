@@ -9,6 +9,7 @@ using mbiXaddin.Infrastructure.UI;
 using mbiXaddin.Infrastructure.Update;
 using System;
 using System.Diagnostics;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using Excel = Microsoft.Office.Interop.Excel;
@@ -124,6 +125,33 @@ namespace mbiXaddin.Core.Bootstrap
 
             try
             {
+                // ── Stage 0: فحص نتيجة التحديث الصامت من الجلسة السابقة ──
+                try
+                {
+                    string silentLog = Path.Combine(Paths.LocalRoot, "silent_update_log.txt");
+                    if (File.Exists(silentLog))
+                    {
+                        string content = File.ReadAllText(silentLog);
+                        if (content.Contains("ROLLBACK"))
+                        {
+                            _logger?.LogWarning("Previous silent update failed and was rolled back.", SourceName);
+                            var telemetry = Get<ITelemetryService>();
+                            telemetry?.TrackEvent("SilentUpdate_Rollback_Detected", "Update", "Failed");
+                        }
+                        else if (content.Contains("Completed Successfully"))
+                        {
+                            _logger?.LogInfo("Previous silent update was applied successfully.", SourceName);
+                        }
+
+                        // الحذف فقط إذا وصلت العملية لحالة نهائية
+                        if (content.Contains("ROLLBACK") || content.Contains("Completed Successfully"))
+                        {
+                            File.Delete(silentLog);
+                        }
+                    }
+                }
+                catch { }
+
                 // ── Stage 1: Network Probe ──
                 if (_network != null)
                 {
@@ -341,7 +369,14 @@ namespace mbiXaddin.Core.Bootstrap
                 if (_silentPrepTask != null && !_silentPrepTask.IsCompleted)
                 {
                     _logger?.LogInfo("Waiting for silent update preparation to complete (max 10s)...", SourceName);
-                    _silentPrepTask.Wait(TimeSpan.FromSeconds(10));
+                    try
+                    {
+                        _silentPrepTask.Wait(TimeSpan.FromSeconds(10));
+                    }
+                    catch (Exception)
+                    {
+                        // الخطأ مسجّل بالفعل داخل الـ Task نفسها — نتابع الإغلاق
+                    }
                 }
 
                 UpdateService.ExecuteSilentUpdateOnExitIfPending();
