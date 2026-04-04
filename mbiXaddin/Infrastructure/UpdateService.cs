@@ -290,7 +290,41 @@ namespace mbiXaddin.Infrastructure.Update
                 {
                     WriteDiagnostic($"STEP 5b - Flat structure: {topFiles.Length} files, {topDirs.Length} folders. No unwrap needed.");
                 }
+                // 5c. التعامل مع هيكل ClickOnce (Application Files + .deploy)
+                string appFilesDir = Path.Combine(extractDir, "Application Files");
+                if (Directory.Exists(appFilesDir))
+                {
+                    // ابحث عن مجلد الإصدار داخل Application Files
+                    var versionDirs = Directory.GetDirectories(appFilesDir);
+                    if (versionDirs.Length == 1)
+                    {
+                        extractDir = versionDirs[0];
+                        WriteDiagnostic($"STEP 5c - ClickOnce structure detected. Using: {Path.GetFileName(extractDir)}");
+                        _logger.LogInfo($"[SilentPatch] ClickOnce layout detected. Using inner dir: {Path.GetFileName(extractDir)}", SourceName);
+                    }
+                }
 
+                // 5d. إزالة امتداد .deploy من جميع الملفات
+                var deployFiles = Directory.GetFiles(extractDir, "*.deploy", SearchOption.AllDirectories);
+                if (deployFiles.Length > 0)
+                {
+                    WriteDiagnostic($"STEP 5d - Stripping .deploy extension from {deployFiles.Length} files...");
+                    foreach (var deployFile in deployFiles)
+                    {
+                        string cleanPath = deployFile.Substring(0, deployFile.Length - ".deploy".Length);
+                        try
+                        {
+                            if (File.Exists(cleanPath)) File.Delete(cleanPath);
+                            File.Move(deployFile, cleanPath);
+                        }
+                        catch (Exception ex)
+                        {
+                            WriteDiagnostic($"  [WARN] Failed to rename: {Path.GetFileName(deployFile)} => {ex.Message}");
+                        }
+                    }
+                    WriteDiagnostic($"STEP 5d - Done. {deployFiles.Length} files renamed.");
+                    _logger.LogInfo($"[SilentPatch] Stripped .deploy from {deployFiles.Length} files.", SourceName);
+                }
                 // 6. التحقق من وجود ملفات DLL أساسية (فحص سلامة بسيط)
                 var dllFiles = Directory.GetFiles(extractDir, "*.dll", SearchOption.AllDirectories);
                 WriteDiagnostic($"STEP 6 - DLL count in package: {dllFiles.Length}");
@@ -666,12 +700,11 @@ namespace mbiXaddin.Infrastructure.Update
                         # ── الخطوة 1: إنشاء النسخة الاحتياطية ──
                         Write-Log ""Creating backup at: $backupDir""
                         
-                        if (Test-Path $backupDir) {{ 
-                            Remove-Item -Path $backupDir -Recurse -Force -ErrorAction Stop 
+                        if (Test-Path -LiteralPath $backupDir) {{ 
+                            Remove-Item -LiteralPath $backupDir -Recurse -Force -ErrorAction Stop 
                         }}
-                        
                         New-Item -ItemType Directory -Force -Path $backupDir | Out-Null
-                        Copy-Item -Path ""$installDir\*"" -Destination $backupDir -Recurse -Force -ErrorAction Stop
+                        Get-ChildItem -LiteralPath $installDir | Copy-Item -Destination $backupDir -Recurse -Force -ErrorAction Stop
 
                         # فحص: هل النسخ الاحتياطي نجح فعلاً؟
                         $backupCount = (Get-ChildItem -Path $backupDir -Recurse -File).Count
@@ -686,7 +719,8 @@ namespace mbiXaddin.Infrastructure.Update
 
                         # ── الخطوة 2: تطبيق التحديث (Overwrite) ──
                         Write-Log 'Applying update files...'
-                        Copy-Item -Path ""$updateDir\*"" -Destination $installDir -Recurse -Force -ErrorAction Stop
+                        Get-ChildItem -LiteralPath $updateDir | Copy-Item -Destination $installDir -Recurse -Force -ErrorAction Stop
+
                         # فحص بسيط: تأكد أن DLL رئيسي موجود بعد النسخ
                         $dllCheck = Get-ChildItem -Path $installDir -Filter '*.dll' -Recurse | Select-Object -First 1
                         if (-not $dllCheck) {{
@@ -714,7 +748,7 @@ namespace mbiXaddin.Infrastructure.Update
                         # ── خطة الطوارئ: استعادة النسخة القديمة ──
                         if (Test-Path $backupDir) {{
                             try {{
-                                Copy-Item -Path ""$backupDir\*"" -Destination $installDir -Recurse -Force -ErrorAction Stop
+                                Get-ChildItem -LiteralPath $backupDir | Copy-Item -Destination $installDir -Recurse -Force -ErrorAction Stop
                                 Write-Log 'ROLLBACK completed successfully. Old version restored.'
                             }}
                             catch {{
@@ -869,7 +903,7 @@ namespace mbiXaddin.Infrastructure.Update
                 File.WriteAllText(psFilePath, selfCleanScript, Encoding.UTF8);
 
                 // 2. حساب وقت التشغيل (بعد 30 ثانية من الآن)
-                string runTime = DateTime.Now.AddMinutes(2).ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+                string runTime = DateTime.Now.AddMinutes(1).ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
 
                 // 3. إنشاء المهمة المجدولة
                 var startInfo = new ProcessStartInfo
@@ -881,21 +915,22 @@ namespace mbiXaddin.Infrastructure.Update
                     RedirectStandardError = true
                 };
 
-                var process = Process.Start(startInfo);
-                process?.WaitForExit(5000);
+                using (var process = Process.Start(startInfo))
+                {
+                    process?.WaitForExit(5000);
 
-                if (process != null && process.ExitCode == 0)
-                {
-                    WriteDiagnostic($"[Method 3] SUCCESS. Task='{taskName}', RunAt={runTime}, Script={psFilePath}");
-                    return true;
-                }
-                else
-                {
-                    string error = process?.StandardError.ReadToEnd() ?? "Unknown";
-                    WriteDiagnostic($"[Method 3] schtasks failed. ExitCode={process?.ExitCode}, Error={error}");
-                    // تنظيف
-                    try { if (File.Exists(psFilePath)) File.Delete(psFilePath); } catch { }
-                    return false;
+                    if (process != null && process.ExitCode == 0)
+                    {
+                        WriteDiagnostic($"[Method 3] SUCCESS. Task='{taskName}', RunAt={runTime}, Script={psFilePath}");
+                        return true;
+                    }
+                    else
+                    {
+                        string error = process?.StandardError.ReadToEnd() ?? "Unknown";
+                        WriteDiagnostic($"[Method 3] schtasks failed. ExitCode={process?.ExitCode}, Error={error}");
+                        try { if (File.Exists(psFilePath)) File.Delete(psFilePath); } catch { }
+                        return false;
+                    }
                 }
             }
             catch (Exception ex)
@@ -1080,11 +1115,15 @@ namespace mbiXaddin.Infrastructure.Update
             {
                 using (ZipArchive archive = ZipFile.OpenRead(zipPath))
                 {
+                    string targetFullPath = Path.GetFullPath(targetDir);
+                    if (!targetFullPath.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal))
+                        targetFullPath += Path.DirectorySeparatorChar;
+
                     foreach (ZipArchiveEntry entry in archive.Entries)
                     {
                         string fullPath = Path.GetFullPath(Path.Combine(targetDir, entry.FullName));
-
-                        if (!fullPath.StartsWith(Path.GetFullPath(targetDir), StringComparison.OrdinalIgnoreCase))
+                        // داخل الـ foreach:
+                        if (!fullPath.StartsWith(targetFullPath, StringComparison.OrdinalIgnoreCase))
                             throw new InvalidDataException("Security Alert: Malicious zip entry detected (ZipSlip).");
 
                         string directoryPath = Path.GetDirectoryName(fullPath);

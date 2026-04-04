@@ -146,7 +146,7 @@ namespace mbiXaddin.Core.Bootstrap
                         // الحذف فقط إذا وصلت العملية لحالة نهائية
                         if (content.Contains("ROLLBACK") || content.Contains("Completed Successfully"))
                         {
-                            File.Delete(silentLog);
+                            try { File.Delete(silentLog); } catch { }
                         }
                     }
                 }
