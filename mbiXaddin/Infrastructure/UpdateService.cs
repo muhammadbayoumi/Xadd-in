@@ -369,51 +369,131 @@ namespace mbiXaddin.Infrastructure.Update
         /// <summary>
         /// تحديد مجلد التثبيت الحالي للإضافة بناءً على موقع الـ Assembly
         /// </summary>
+        /// <summary>
+        /// يحدد المجلد الحقيقي لتثبيت الإضافة، متجاوزاً مجلدات الذاكرة المؤقتة (Shadow Cache / dl3).
+        /// يبحث في الريجستري أولاً (HKCU ثم HKLM، شاملاً مسارات WOW6432Node)، ثم يلجأ لموقع الـ Assembly كحل أخير.
+        /// </summary>
         private string ResolveCurrentInstallDir()
         {
+            _logger?.LogInfo("[SilentPatch] Starting resolution of true installation directory...", SourceName);
+
+            // 1. تعريف جذور الريجستري (المستخدم الحالي، ثم الجهاز بالكامل)
+            var registryRoots = new[] { Registry.CurrentUser, Registry.LocalMachine };
+
+            // 2. تعريف المسارات الفرعية (المسار القياسي + مسار التوافق 32-bit على ويندوز 64-bit)
+            var registrySubPaths = new[]
+            {
+        $@"Software\Microsoft\Office\Excel\Addins\{Identity.TechnicalName}",
+        $@"Software\WOW6432Node\Microsoft\Office\Excel\Addins\{Identity.TechnicalName}"
+    };
+
             try
             {
-                // الطريقة الأساسية: موقع الـ DLL الحالي
-                string assemblyLocation = System.Reflection.Assembly.GetExecutingAssembly().Location;
-                if (!string.IsNullOrEmpty(assemblyLocation))
+                // =================================================================================
+                // المرحلة الأولى: البحث المتقدم في محرر التسجيل (Registry) - المصدر الأوثق
+                // =================================================================================
+                foreach (var root in registryRoots)
                 {
-                    string dir = Path.GetDirectoryName(assemblyLocation);
-                    if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir))
+                    foreach (var subPath in registrySubPaths)
                     {
-                        _logger.LogDebug($"[SilentPatch] Install dir resolved from Assembly: {dir}", SourceName);
-                        return dir;
+                        try
+                        {
+                            using (var key = root.OpenSubKey(subPath))
+                            {
+                                if (key == null) continue; // المفتاح غير موجود هنا، ننتقل للمسار التالي
+
+                                var manifestValue = key.GetValue("Manifest")?.ToString();
+                                if (string.IsNullOrWhiteSpace(manifestValue))
+                                {
+                                    _logger?.LogDebug($"[SilentPatch] Key found at {root.Name}\\{subPath} but 'Manifest' value is empty.", SourceName);
+                                    continue;
+                                }
+
+                                // ── تنظيف ومعالجة المسار المستخرج ──
+                                string cleanPath = manifestValue.Replace("|vstolocal", "").Replace("|VSTOLOCAL", "").Trim(); cleanPath = Environment.ExpandEnvironmentVariables(cleanPath); // تمديد متغيرات مثل %AppData%
+
+                                if (cleanPath.StartsWith("file:///", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    cleanPath = new Uri(cleanPath).LocalPath; // تحويل URI إلى مسار ويندوز طبيعي
+                                }
+
+                                string dir = Path.GetDirectoryName(cleanPath);
+
+                                // ── التحقق من صحة المجلد ──
+                                if (!string.IsNullOrWhiteSpace(dir) && Directory.Exists(dir))
+                                {
+                                    // [أمان حرج]: التأكد من أن الريجستري لا يشير بالخطأ إلى ذاكرة التخزين المؤقت (dl3)
+                                    if (dir.IndexOf(@"\assembly\dl3\", StringComparison.OrdinalIgnoreCase) >= 0)
+                                    {
+                                        _logger?.LogWarning($"[SilentPatch] Registry points to shadow cache (dl3) at {root.Name}. Path: {dir}. Ignoring to prevent false update.", SourceName);
+                                        continue; // نرفض هذا المسار ونكمل البحث
+                                    }
+
+                                    // ── نجاح! وجدنا المسار الحقيقي ──
+                                    string finalPath = Path.GetFullPath(dir); // توحيد وتطهير شكل المسار
+                                    _logger?.LogInfo($"[SilentPatch] SUCCESS: Install dir resolved from Registry ({root.Name}\\{subPath}). Path: {finalPath}", SourceName);
+                                    return finalPath;
+                                }
+                                else
+                                {
+                                    _logger?.LogWarning($"[SilentPatch] Path extracted from registry does not exist on disk: {dir}", SourceName);
+                                }
+                            }
+                        }
+                        catch (UnauthorizedAccessException)
+                        {
+                            // قد يحدث عند محاولة قراءة HKLM بدون صلاحيات مسؤول، نتجاهله بأمان ونكمل
+                            _logger?.LogDebug($"[SilentPatch] Access denied reading registry key: {root.Name}\\{subPath}. Skipping...", SourceName);
+                        }
+                        catch (Exception ex)
+                        {
+                            _logger?.LogWarning($"[SilentPatch] Minor error reading registry key {root.Name}\\{subPath}: {ex.Message}", SourceName);
+                        }
                     }
                 }
 
-                // الطريقة البديلة: من الـ Registry (Manifest path)
-                string registryPath = $@"Software\Microsoft\Office\Excel\Addins\{Identity.TechnicalName}";
-                using (var key = Registry.CurrentUser.OpenSubKey(registryPath))
-                {
-                    var manifest = key?.GetValue("Manifest")?.ToString();
-                    if (!string.IsNullOrEmpty(manifest))
-                    {
-                        // المسار يكون بشكل: file:///C:/path/to/addin.vsto|vstolocal
-                        manifest = manifest.Replace("|vstolocal", "");
-                        if (manifest.StartsWith("file:///"))
-                            manifest = new Uri(manifest).LocalPath;
+                // =================================================================================
+                // المرحلة الثانية: الطريقة البديلة (Assembly Location Fallback)
+                // =================================================================================
+                _logger?.LogInfo("[SilentPatch] Registry resolution yielded no valid paths. Attempting Assembly Location fallback...", SourceName);
 
-                        string dir = Path.GetDirectoryName(manifest);
-                        if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir))
-                        {
-                            _logger.LogDebug($"[SilentPatch] Install dir resolved from Registry: {dir}", SourceName);
-                            return dir;
-                        }
+                string assemblyLocation = System.Reflection.Assembly.GetExecutingAssembly().Location;
+
+                if (string.IsNullOrWhiteSpace(assemblyLocation))
+                {
+                    _logger?.LogWarning("[SilentPatch] Assembly.Location is null or empty.", SourceName);
+                }
+                else if (assemblyLocation.IndexOf(@"\assembly\dl3\", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    // هذا هو السطر الذي ينقذ الإضافة من التلف!
+                    _logger?.LogError($"[SilentPatch] CRITICAL ABORT: Fallback failed. Add-in is currently running from Shadow Cache (dl3): {assemblyLocation}. Applying update here will corrupt the installation.", null, SourceName);
+                }
+                else
+                {
+                    string dir = Path.GetDirectoryName(assemblyLocation);
+                    if (!string.IsNullOrWhiteSpace(dir) && Directory.Exists(dir))
+                    {
+                        string finalPath = Path.GetFullPath(dir);
+                        _logger?.LogInfo($"[SilentPatch] SUCCESS: Install dir resolved from Assembly Fallback. Path: {finalPath}", SourceName);
+                        return finalPath;
+                    }
+                    else
+                    {
+                        _logger?.LogWarning($"[SilentPatch] Assembly directory does not exist: {dir}", SourceName);
                     }
                 }
             }
             catch (Exception ex)
             {
-                _logger.LogWarning($"[SilentPatch] Failed to resolve install dir: {ex.Message}", SourceName);
+                _logger?.LogError("[SilentPatch] Fatal error occurred during directory resolution.", ex, SourceName);
             }
 
+            // =================================================================================
+            // المرحلة النهائية: الفشل
+            // =================================================================================
+            _logger?.LogError("[SilentPatch] RESOLUTION FAILED: Could not determine valid installation directory. Silent update cannot proceed.", null, SourceName);
             return null;
         }
-
         /// <summary>
         /// فحص شامل قبل بدء التحديث الصامت — يتحقق من كل المتطلبات ويسجّلها.
         /// يُرجع true إذا كل شيء جاهز، أو false مع تسجيل السبب.
@@ -1402,7 +1482,7 @@ namespace mbiXaddin.Infrastructure.Update
             [JsonProperty("notes")] public string Notes { get; set; }
             [JsonProperty("sha256")] public string Sha256 { get; set; }
             [JsonProperty("isRequired")] public bool IsRequired { get; set; }
-            [JsonProperty("isSilentPatch")] public bool IsSilentPatch { get; set; }  // ─── جديد ───
+            [JsonProperty("isSilentPatch")] public bool IsSilentPatch { get; set; } 
         }
     }
 }
