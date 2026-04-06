@@ -294,15 +294,13 @@ namespace mbiXaddin.Infrastructure.Update
                 string appFilesDir = Path.Combine(extractDir, "Application Files");
                 if (Directory.Exists(appFilesDir))
                 {
-                    // ابحث عن مجلد الإصدار داخل Application Files
-                    var versionDirs = Directory.GetDirectories(appFilesDir);
-                    if (versionDirs.Length == 1)
-                    {
-                        extractDir = versionDirs[0];
-                        WriteDiagnostic($"STEP 5c - ClickOnce structure detected. Using: {Path.GetFileName(extractDir)}");
-                        _logger.LogInfo($"[SilentPatch] ClickOnce layout detected. Using inner dir: {Path.GetFileName(extractDir)}", SourceName);
-                    }
+                    // لقد اكتشفنا الهيكل المعقد (ClickOnce) بنجاح.
+                    // [مهم جداً]: لن نغير مسار extractDir إلى المستوى الثالث!
+                    // سنحافظ على المجلد الجذر لكي يقوم السكربت بنسخ ملف (mbiXaddin.vsto) بالإضافة إلى مجلد (Application Files) معاً.
+                    WriteDiagnostic($"STEP 5c - ClickOnce structure detected. Keeping root folder to preserve .vsto and relative paths.");
+                    _logger?.LogInfo($"[SilentPatch] ClickOnce layout detected. Root folder preserved.", SourceName);
                 }
+
 
                 // 5d. إزالة امتداد .deploy من جميع الملفات
                 var deployFiles = Directory.GetFiles(extractDir, "*.deploy", SearchOption.AllDirectories);
