@@ -293,17 +293,18 @@ namespace mbiXaddin.Infrastructure.Update
                 {
                     WriteDiagnostic($"STEP 5b - Flat structure: {topFiles.Length} files, {topDirs.Length} folders. No unwrap needed.");
                 }
-                // 5c. التعامل مع هيكل ClickOnce (Application Files + .deploy)
+                // 5c. التعامل مع هيكل ClickOnce — ندخل لمجلد DLLs مباشرة
                 string appFilesDir = Path.Combine(extractDir, "Application Files");
                 if (Directory.Exists(appFilesDir))
                 {
-                    // لقد اكتشفنا الهيكل المعقد (ClickOnce) بنجاح.
-                    // [مهم جداً]: لن نغير مسار extractDir إلى المستوى الثالث!
-                    // سنحافظ على المجلد الجذر لكي يقوم السكربت بنسخ ملف (mbiXaddin.vsto) بالإضافة إلى مجلد (Application Files) معاً.
-                    WriteDiagnostic($"STEP 5c - ClickOnce structure detected. Keeping root folder to preserve .vsto and relative paths.");
-                    _logger?.LogInfo($"[SilentPatch] ClickOnce layout detected. Root folder preserved.", SourceName);
+                    var versionDirs = Directory.GetDirectories(appFilesDir);
+                    if (versionDirs.Length == 1)
+                    {
+                        extractDir = versionDirs[0];
+                        WriteDiagnostic($"STEP 5c - ClickOnce DLL folder: {Path.GetFileName(extractDir)}");
+                        _logger?.LogInfo($"[SilentPatch] Using DLL folder: {Path.GetFileName(extractDir)}", SourceName);
+                    }
                 }
-
 
                 // 5d. إزالة امتداد .deploy من جميع الملفات
                 var deployFiles = Directory.GetFiles(extractDir, "*.deploy", SearchOption.AllDirectories);
@@ -708,55 +709,47 @@ namespace mbiXaddin.Infrastructure.Update
         /// </summary>
         public static void ExecuteSilentUpdateOnExitIfPending()
         {
-            string pendingDir, installDir, targetVer, registryPath;
+            string pendingDir, installDir;
 
             lock (_silentLock)
             {
                 pendingDir = _pendingSilentUpdateTempDir;
                 installDir = _currentInstallDir;
-                targetVer = _targetVersion;
-                registryPath = _resolvedRegistryPath;
             }
 
-            WriteDiagnostic("=== ExecuteSilentUpdateOnExitIfPending CALLED (Pointer-Switch) ===");
+            WriteDiagnostic("=== ExecuteSilentUpdateOnExitIfPending CALLED (DLL-Swap) ===");
             WriteDiagnostic($"  pendingDir = '{pendingDir ?? "NULL"}'");
             WriteDiagnostic($"  installDir = '{installDir ?? "NULL"}'");
-            WriteDiagnostic($"  targetVer  = '{targetVer ?? "NULL"}'");
-            WriteDiagnostic($"  registryPath = '{registryPath ?? "NULL"}'");
 
-            // Fallback إذا لم يتم حفظ مسار الريجستري
-            if (string.IsNullOrEmpty(registryPath))
+            if (string.IsNullOrEmpty(pendingDir) || string.IsNullOrEmpty(installDir))
             {
-                registryPath = $@"HKCU:\Software\Microsoft\Office\Excel\Addins\{Identity.TechnicalName}";
-                WriteDiagnostic($"  registryPath fallback = '{registryPath}'");
-            }
-
-            if (string.IsNullOrEmpty(pendingDir) || string.IsNullOrEmpty(installDir) || string.IsNullOrEmpty(targetVer))
-            {
-                WriteDiagnostic("EXIT: No pending update (variables are null/empty).");
+                WriteDiagnostic("EXIT: No pending update.");
                 return;
             }
 
             if (!Directory.Exists(pendingDir) || !Directory.Exists(installDir))
             {
-                WriteDiagnostic("EXIT: One or both directories no longer exist.");
+                WriteDiagnostic("EXIT: Directories no longer exist.");
                 return;
             }
 
             try
             {
                 string logFile = _silentLogPath;
-                string technicalName = Identity.TechnicalName;
+                string registryPath;
+                lock (_silentLock) { registryPath = _resolvedRegistryPath; }
+                if (string.IsNullOrEmpty(registryPath))
+                    registryPath = $@"HKCU:\Software\Microsoft\Office\Excel\Addins\{Identity.TechnicalName}";
 
                 string psScript = $@"
-                    $logFile = '{logFile.Replace("'", "''")}'
+                $logFile = '{logFile.Replace("'", "''")}'
                     
                     function Write-Log($msg) {{
                         $ts = Get-Date -Format 'yyyy-MM-dd HH:mm:ss'
                         Add-Content -Path $logFile -Value ""[$ts] [PS] $msg"" -ErrorAction SilentlyContinue
                     }}
 
-                    Write-Log '=== PowerShell Pointer-Switch Update Started ==='
+                    Write-Log '=== PowerShell DLL-Swap Update Started ==='
                     Write-Log ""PID: $PID""
 
                     # ── انتظار إغلاق Excel ──
@@ -768,114 +761,193 @@ namespace mbiXaddin.Infrastructure.Update
                     }}
 
                     if ($elapsed -ge $timeout) {{
-                        Write-Log 'TIMEOUT: Excel did not close within 3 minutes. Aborting.'
+                        Write-Log 'TIMEOUT: Excel did not close. Aborting.'
                         exit 1
                     }}
                     Write-Log ""Excel closed after $elapsed seconds.""
                     Start-Sleep -Seconds 3
 
-                    $oldInstallDir = '{installDir.Replace("'", "''")}'
-                    $updateDir     = '{pendingDir.Replace("'", "''")}'
-                    $techName      = '{technicalName.Replace("'", "''")}'
-                    $targetVer     = '{targetVer.Replace("'", "''")}'
-                    $regPath       = '{registryPath.Replace("'", "''")}'
+                    $installDir = '{installDir.Replace("'", "''")}'
+                    $updateDir  = '{pendingDir.Replace("'", "''")}'
 
-                    # ── حساب المسار الجديد بجوار القديم ──
-                    $installParent = Split-Path -Path $oldInstallDir -Parent
-                    $newInstallDir = Join-Path -Path $installParent -ChildPath $targetVer
+                    Write-Log ""installDir = $installDir""
+                    Write-Log ""updateDir  = $updateDir""
 
-                    Write-Log ""oldInstallDir = $oldInstallDir""
-                    Write-Log ""newInstallDir = $newInstallDir""
-                    Write-Log ""updateDir     = $updateDir""
+                    # ══════ تشخيص: حالة النظام قبل التحديث ══════
+                    Write-Log '─── DIAGNOSTIC: Pre-Update System State ───'
+                    
+                    # أ. حالة الريجستري الحالية
+                    $regPath = '{registryPath.Replace("'", "''")}'
+                    Write-Log ""Registry Path: $regPath""
+                    if (Test-Path $regPath) {{
+                        $currentManifest = (Get-ItemProperty -Path $regPath -Name 'Manifest' -ErrorAction SilentlyContinue).Manifest
+                        $currentDesc = (Get-ItemProperty -Path $regPath -Name 'Description' -ErrorAction SilentlyContinue).Description
+                        $currentLoadBehavior = (Get-ItemProperty -Path $regPath -Name 'LoadBehavior' -ErrorAction SilentlyContinue).LoadBehavior
+                        Write-Log ""  [REG] Manifest      = $currentManifest""
+                        Write-Log ""  [REG] Description    = $currentDesc""
+                        Write-Log ""  [REG] LoadBehavior   = $currentLoadBehavior""
+                    }} else {{
+                        Write-Log '  [REG] WARNING: Registry key does NOT exist!'
+                    }}
+
+                    # ب. محتويات مجلد التثبيت الحالي
+                    Write-Log '  [DIR] installDir contents:'
+                    if (Test-Path -LiteralPath $installDir) {{
+                        Get-ChildItem -LiteralPath $installDir -Recurse -File | ForEach-Object {{
+                            Write-Log ""    $($_.FullName.Replace($installDir, '~')) | $($_.Length) bytes | $($_.LastWriteTime)""
+                        }}
+                    }} else {{
+                        Write-Log '    MISSING!'
+                    }}
+
+                    # ج. محتويات مجلد التحديث
+                    Write-Log '  [DIR] updateDir contents:'
+                    if (Test-Path -LiteralPath $updateDir) {{
+                        Get-ChildItem -LiteralPath $updateDir -Recurse -File | ForEach-Object {{
+                            Write-Log ""    $($_.FullName.Replace($updateDir, '~')) | $($_.Length) bytes""
+                        }}
+                    }} else {{
+                        Write-Log '    MISSING!'
+                    }}
+                    Write-Log '─── END DIAGNOSTIC ───'
 
                     try {{
-                        # ── 1. فك الحظر ──
-                        Write-Log 'Unblocking downloaded files...'
+                        # ── 1. البحث عن مجلد Application Files الحالي ──
+                        $appFilesDir = Join-Path -Path $installDir -ChildPath 'Application Files'
+                        $existingSubDir = $null
+
+                        if (Test-Path -LiteralPath $appFilesDir) {{
+                            $existingSubDir = Get-ChildItem -LiteralPath $appFilesDir -Directory | Select-Object -First 1
+                        }}
+
+                        if (-not $existingSubDir) {{
+                            throw ""Cannot find Application Files subfolder in installDir!""
+                        }}
+
+                        $targetDir = $existingSubDir.FullName
+                        Write-Log ""Target DLL folder: $targetDir""
+
+                        # ── 2. النسخ الاحتياطي ──
+                        $backupDir = ""$targetDir`__Backup""
+                        Write-Log ""Creating backup at: $backupDir""
+                        if (Test-Path -LiteralPath $backupDir) {{
+                            Remove-Item -LiteralPath $backupDir -Recurse -Force -ErrorAction Stop
+                        }}
+                        New-Item -ItemType Directory -Force -Path $backupDir | Out-Null
+                        Get-ChildItem -LiteralPath $targetDir | Copy-Item -Destination $backupDir -Recurse -Force -ErrorAction Stop
+                        
+                        $backupCount = (Get-ChildItem -Path $backupDir -Recurse -File).Count
+                        Write-Log ""Backup created ($backupCount files).""
+
+                        # ── 3. فك الحظر ──
+                        Write-Log 'Unblocking new files...'
                         Get-ChildItem -Path $updateDir -Recurse | Unblock-File -ErrorAction SilentlyContinue
 
-                        # ── 2. إنشاء المجلد الجديد ونسخ الملفات (لا يوجد ملفات مقفلة!) ──
-                        Write-Log 'Deploying files to new version folder...'
-                        if (Test-Path -LiteralPath $newInstallDir) {{
-                            Remove-Item -LiteralPath $newInstallDir -Recurse -Force -ErrorAction SilentlyContinue
+                        # ── 4. استبدال DLLs و config فقط (لا نلمس .vsto ولا .manifest) ──
+                        Write-Log 'Swapping DLL files...'
+                        $filesToCopy = Get-ChildItem -LiteralPath $updateDir -File | Where-Object {{ $_.Extension -in '.dll', '.config' }}
+                        foreach ($file in $filesToCopy) {{
+                            Copy-Item -LiteralPath $file.FullName -Destination $targetDir -Force -ErrorAction Stop
                         }}
-                        New-Item -ItemType Directory -Force -Path $newInstallDir | Out-Null
-                        Get-ChildItem -LiteralPath $updateDir | Copy-Item -Destination $newInstallDir -Recurse -Force -ErrorAction Stop
 
-                        # ── 3. فحص: تأكد أن .vsto و DLL موجودين ──
-                        $vstoCheck = Get-ChildItem -Path $newInstallDir -Filter '*.vsto' | Select-Object -First 1
-                        $dllCheck = Get-ChildItem -Path $newInstallDir -Filter '*.dll' -Recurse | Select-Object -First 1
-                        if (-not $vstoCheck) {{ throw ""Post-deploy verification failed: .vsto file not found!"" }}
-                        if (-not $dllCheck)  {{ throw ""Post-deploy verification failed: No DLL files found!"" }}
-                        Write-Log ""Deployment verified: .vsto and DLLs present.""
-
-                        # ── 3.5: تنظيف هوية VSTO القديمة (إزالة التعارض) ──
-                        Write-Log 'Cleaning old VSTO identity to prevent conflict...'
-
-
-                        # ب. مسح كاش ClickOnce
-                        Write-Log 'Clearing ClickOnce cache...'
-                        Start-Process -FilePath 'rundll32.exe' -ArgumentList 'dfshim.dll,CleanOnlineAppCache' -NoNewWindow -Wait -ErrorAction SilentlyContinue
-
-                        # ج. تنظيف مفاتيح VSTA Solutions
-                        Write-Log 'Cleaning VSTA Solutions registry...'
-                        $vstaPath = 'HKCU:\Software\Microsoft\VSTA\Solutions'
-                        if (Test-Path $vstaPath) {{
-                            Get-ChildItem -Path $vstaPath | ForEach-Object {{
-                                $url = (Get-ItemProperty -Path $_.PSPath -Name 'Url' -ErrorAction SilentlyContinue).Url
-                                if ($url -and $url -like ""*$techName*"") {{
-                                    Write-Log ""Removing VSTA key: $($_.PSChildName)""
-                                    Remove-Item -Path $_.PSPath -Recurse -Force -ErrorAction SilentlyContinue
-                                }}
+                        # نسخ المجلدات الفرعية (x64, x86) إذا وجدت
+                        $subDirs = Get-ChildItem -LiteralPath $updateDir -Directory
+                        foreach ($dir in $subDirs) {{
+                            $destSubDir = Join-Path -Path $targetDir -ChildPath $dir.Name
+                            if (-not (Test-Path $destSubDir)) {{ New-Item -ItemType Directory -Path $destSubDir -Force | Out-Null }}
+                            Get-ChildItem -LiteralPath $dir.FullName -File | Where-Object {{ $_.Extension -in '.dll', '.config' }} | ForEach-Object {{
+                                Copy-Item -LiteralPath $_.FullName -Destination $destSubDir -Force -ErrorAction Stop
                             }}
                         }}
 
-                        Write-Log 'VSTO identity cleanup completed.'
+                        # ══════ تشخيص: ما تم نسخه فعلاً ══════
+                        Write-Log '─── DIAGNOSTIC: Post-Swap File Verification ───'
+                        $copiedFiles = Get-ChildItem -LiteralPath $targetDir -Recurse -File
+                        Write-Log ""  Total files in target: $($copiedFiles.Count)""
+                        $copiedFiles | ForEach-Object {{
+                            Write-Log ""    $($_.Name) | $($_.Length) bytes | $($_.LastWriteTime)""
+                        }}
+                        Write-Log '─── END DIAGNOSTIC ───'
 
-                        # ── 4. تحديث الريجستري ──
-                        if (-not (Test-Path $regPath)) {{ New-Item -Path $regPath -Force | Out-Null }}
-                        $vstoFilePath = Join-Path -Path $newInstallDir -ChildPath ""$techName.vsto""
-                        $vstoUri = ""file:///"" + ($vstoFilePath -replace '\\', '/') + ""|vstolocal""
+                        # ── 5. فحص ──
+                        $dllCheck = Get-ChildItem -Path $targetDir -Filter '*.dll' -Recurse | Select-Object -First 1
+                        if (-not $dllCheck) {{ throw ""Post-swap verification failed: No DLLs found!"" }}
+                        Write-Log ""DLL swap completed successfully.""
 
-                        Write-Log ""Updating Registry Manifest to: $vstoUri""
-                        Set-ItemProperty -Path $regPath -Name ""Manifest"" -Value $vstoUri -ErrorAction Stop
-                        # تحديث الوصف ليظهر الإصدار الجديد في واجهة إكسل
-                        Set-ItemProperty -Path $regPath -Name ""Description"" -Value ""$techName - v$targetVer"" -ErrorAction SilentlyContinue
-                        Write-Log ""Registry updated successfully (Manifest & Description).""
-                        # ── 5. تنظيف ──
-                        Write-Log 'Cleaning up temp files...'
+                        # ── 6. تنظيف ──
+                        Write-Log 'Cleaning up...'
+                        Remove-Item -LiteralPath $backupDir -Recurse -Force -ErrorAction SilentlyContinue
                         Remove-Item -Path $updateDir -Recurse -Force -ErrorAction SilentlyContinue
-                        
+
                         $parentDir = Split-Path $updateDir -Parent
                         if ((Test-Path $parentDir) -and ((Get-ChildItem -Path $parentDir -Recurse -File).Count -eq 0)) {{
                             Remove-Item -Path $parentDir -Recurse -Force -ErrorAction SilentlyContinue
                         }}
 
-                        Write-Log '=== Pointer-Switch Update Completed Successfully ==='
+# ══════ تشخيص: حالة النظام بعد التحديث ══════
+                        Write-Log '─── DIAGNOSTIC: Post-Update System State ───'
+                        
+                        if (Test-Path $regPath) {{
+                            $finalManifest = (Get-ItemProperty -Path $regPath -Name 'Manifest' -ErrorAction SilentlyContinue).Manifest
+                            $finalDesc = (Get-ItemProperty -Path $regPath -Name 'Description' -ErrorAction SilentlyContinue).Description
+                            $finalLoadBehavior = (Get-ItemProperty -Path $regPath -Name 'LoadBehavior' -ErrorAction SilentlyContinue).LoadBehavior
+                            Write-Log ""  [REG] Manifest      = $finalManifest""
+                            Write-Log ""  [REG] Description    = $finalDesc""
+                            Write-Log ""  [REG] LoadBehavior   = $finalLoadBehavior""
+                            
+                            # تحقق: هل الـ Manifest يشير لملف موجود فعلاً؟
+                            $manifestClean = $finalManifest -replace '\|vstolocal', ''
+                            if ($manifestClean -match 'file:///(.+)') {{
+                                $vstoOnDisk = $Matches[1] -replace '/', '\'
+                                if (Test-Path -LiteralPath $vstoOnDisk) {{
+                                    Write-Log ""  [CHECK] .vsto file EXISTS on disk: $vstoOnDisk""
+                                }} else {{
+                                    Write-Log ""  [CHECK] WARNING: .vsto file NOT FOUND on disk: $vstoOnDisk""
+                                }}
+                            }}
+                        }} else {{
+                            Write-Log '  [REG] CRITICAL: Registry key GONE after update!'
+                        }}
+
+                        # فحص مجلد التثبيت النهائي
+                        Write-Log '  [DIR] Final installDir contents:'
+                        Get-ChildItem -LiteralPath $installDir -Recurse -File | ForEach-Object {{
+                            Write-Log ""    $($_.FullName.Replace($installDir, '~')) | $($_.Length) bytes | $($_.LastWriteTime)""
+                        }}
+
+                        # فحص VSTA Solutions
+                        $vstaPath = 'HKCU:\Software\Microsoft\VSTA\Solutions'
+                        if (Test-Path $vstaPath) {{
+                            $vstaKeys = Get-ChildItem -Path $vstaPath
+                            Write-Log ""  [VSTA] Solution keys count: $($vstaKeys.Count)""
+                            $vstaKeys | ForEach-Object {{
+                                $url = (Get-ItemProperty -Path $_.PSPath -Name 'Url' -ErrorAction SilentlyContinue).Url
+                                Write-Log ""    Key=$($_.PSChildName) Url=$url""
+                            }}
+                        }}
+
+                        Write-Log '─── END DIAGNOSTIC ───'
+
+                        Write-Log '=== DLL-Swap Update Completed Successfully ==='
+
                     }}
                     catch {{
                         Write-Log ""ERROR: $($_.Exception.Message)""
-                        Write-Log 'Initiating ROLLBACK (restoring registry)...'
+                        Write-Log 'Initiating ROLLBACK...'
 
-                        try {{
-                            # الـ Rollback بسيط: أعد الريجستري للمسار القديم
-                            $oldVstoPath = Join-Path -Path $oldInstallDir -ChildPath ""$techName.vsto""
-                            $oldVstoUri = ""file:///"" + ($oldVstoPath -replace '\\', '/') + ""|vstolocal""
-                            if (-not (Test-Path $regPath)) {{ New-Item -Path $regPath -Force | Out-Null }}
-                            Set-ItemProperty -Path $regPath -Name ""Manifest"" -Value $oldVstoUri -ErrorAction Stop
-                            Write-Log 'ROLLBACK completed. Excel will load the old version safely.'
-                        }}
-                        catch {{
-                            Write-Log ""CRITICAL: Registry rollback failed! $($_.Exception.Message)""
-                        }}
-
-                        # حذف المجلد الجديد الفاشل
-                        if (Test-Path -LiteralPath $newInstallDir) {{
-                            Remove-Item -LiteralPath $newInstallDir -Recurse -Force -ErrorAction SilentlyContinue
+                        if (Test-Path -LiteralPath $backupDir) {{
+                            try {{
+                                Get-ChildItem -LiteralPath $backupDir | Copy-Item -Destination $targetDir -Recurse -Force -ErrorAction Stop
+                                Write-Log 'ROLLBACK completed. Old DLLs restored.'
+                            }}
+                            catch {{
+                                Write-Log ""CRITICAL: Rollback failed! $($_.Exception.Message)""
+                                Write-Log ""Manual recovery from: $backupDir""
+                            }}
                         }}
                     }}
                 ";
 
-                // نظام الإطلاق المتدرج
                 bool launched = TryLaunchViaEncodedCommand(psScript);
 
                 if (!launched)
@@ -885,14 +957,13 @@ namespace mbiXaddin.Infrastructure.Update
                     launched = TryLaunchViaTaskScheduler(psScript, pendingDir);
 
                 if (!launched)
-                    WriteDiagnostic("CRITICAL: All 3 launch methods failed.");
+                    WriteDiagnostic("CRITICAL: All launch methods failed.");
             }
             catch (Exception ex)
             {
-                WriteDiagnostic($"EXCEPTION in ExecuteSilentUpdate: {ex.GetType().Name}: {ex.Message}");
+                WriteDiagnostic($"EXCEPTION: {ex.GetType().Name}: {ex.Message}");
             }
         }
-
 
         // ═══════════════════════════════════════════════════════════
         // طرق إطلاق السكربت (Fallback Chain)
