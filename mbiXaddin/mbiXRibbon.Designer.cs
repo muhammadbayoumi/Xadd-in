@@ -39,17 +39,17 @@
             this.btnSubscription = this.Factory.CreateRibbonButton();
             this.splitbtnData = this.Factory.CreateRibbonSplitButton();
             this.btnETLinspector = this.Factory.CreateRibbonButton();
+            this.splitButton1 = this.Factory.CreateRibbonSplitButton();
+            this.btnUserGuide = this.Factory.CreateRibbonButton();
+            this.btnControlPanel = this.Factory.CreateRibbonButton();
+            this.button2 = this.Factory.CreateRibbonButton();
+            this.button1 = this.Factory.CreateRibbonButton();
             this.group2 = this.Factory.CreateRibbonGroup();
             this.btnCheckUpdates = this.Factory.CreateRibbonButton();
             this.btnSyncIcons = this.Factory.CreateRibbonButton();
             this.mnuExport = this.Factory.CreateRibbonMenu();
             this.group3 = this.Factory.CreateRibbonGroup();
             this.button3 = this.Factory.CreateRibbonButton();
-            this.splitButton1 = this.Factory.CreateRibbonSplitButton();
-            this.btnUserGuide = this.Factory.CreateRibbonButton();
-            this.btnControlPanel = this.Factory.CreateRibbonButton();
-            this.button2 = this.Factory.CreateRibbonButton();
-            this.button1 = this.Factory.CreateRibbonButton();
             this.group4 = this.Factory.CreateRibbonGroup();
             this.menu1 = this.Factory.CreateRibbonMenu();
             this.RateX.SuspendLayout();
@@ -97,6 +97,41 @@
             this.btnETLinspector.ShowImage = true;
             this.btnETLinspector.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnETLinspector_Click);
             // 
+            // splitButton1
+            // 
+            this.splitButton1.Items.Add(this.btnUserGuide);
+            this.splitButton1.Items.Add(this.btnControlPanel);
+            this.splitButton1.Items.Add(this.button2);
+            this.splitButton1.Items.Add(this.button1);
+            this.splitButton1.Label = "splitButton1";
+            this.splitButton1.Name = "splitButton1";
+            // 
+            // btnUserGuide
+            // 
+            this.btnUserGuide.Label = "User Guide";
+            this.btnUserGuide.Name = "btnUserGuide";
+            this.btnUserGuide.ShowImage = true;
+            this.btnUserGuide.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnUserGuide_Click);
+            // 
+            // btnControlPanel
+            // 
+            this.btnControlPanel.Label = "Control Panel";
+            this.btnControlPanel.Name = "btnControlPanel";
+            this.btnControlPanel.ShowImage = true;
+            this.btnControlPanel.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnControlPanel_Click);
+            // 
+            // button2
+            // 
+            this.button2.Label = "button2";
+            this.button2.Name = "button2";
+            this.button2.ShowImage = true;
+            // 
+            // button1
+            // 
+            this.button1.Label = "button1";
+            this.button1.Name = "button1";
+            this.button1.ShowImage = true;
+            // 
             // group2
             // 
             this.group2.Items.Add(this.btnCheckUpdates);
@@ -135,41 +170,6 @@
             this.button3.Label = "button3";
             this.button3.Name = "button3";
             this.button3.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.button3_Click);
-            // 
-            // splitButton1
-            // 
-            this.splitButton1.Items.Add(this.btnUserGuide);
-            this.splitButton1.Items.Add(this.btnControlPanel);
-            this.splitButton1.Items.Add(this.button2);
-            this.splitButton1.Items.Add(this.button1);
-            this.splitButton1.Label = "splitButton1";
-            this.splitButton1.Name = "splitButton1";
-            // 
-            // btnUserGuide
-            // 
-            this.btnUserGuide.Label = "User Guide";
-            this.btnUserGuide.Name = "btnUserGuide";
-            this.btnUserGuide.ShowImage = true;
-            this.btnUserGuide.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnUserGuide_Click);
-            // 
-            // btnControlPanel
-            // 
-            this.btnControlPanel.Label = "Control Panel";
-            this.btnControlPanel.Name = "btnControlPanel";
-            this.btnControlPanel.ShowImage = true;
-            this.btnControlPanel.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnControlPanel_Click);
-            // 
-            // button2
-            // 
-            this.button2.Label = "button2";
-            this.button2.Name = "button2";
-            this.button2.ShowImage = true;
-            // 
-            // button1
-            // 
-            this.button1.Label = "button1";
-            this.button1.Name = "button1";
-            this.button1.ShowImage = true;
             // 
             // group4
             // 
