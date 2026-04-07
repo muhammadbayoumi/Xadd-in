@@ -233,7 +233,7 @@ namespace mbiXaddin.Infrastructure.Update
                 _logger.LogInfo($"[SilentPatch] Starting preparation for v{updateInfo.NewVersion}...", SourceName);
 
                 // 1. تحديد مجلد التثبيت الحالي للإضافة
-                string installDir = ResolveCurrentInstallDir();
+                string installDir = GetStandardInstallDir(updateInfo.NewVersion);
                 WriteDiagnostic($"STEP 1 - ResolveInstallDir => '{installDir ?? "NULL"}'");
 
                 if (string.IsNullOrEmpty(installDir) || !Directory.Exists(installDir))
@@ -366,142 +366,101 @@ namespace mbiXaddin.Infrastructure.Update
         }
 
         /// <summary>
-        /// تحديد مجلد التثبيت الحالي للإضافة بناءً على موقع الـ Assembly
+        /// البديل المعماري الجديد (VstoLocal Hijack Pattern): 
+        /// إنشاء أو استرجاع مسار قياسي ثابت للتحديثات داخل AppData، 
+        /// لتجاوز مشاكل المجلدات المتطايرة (OneDrive) أو الذاكرة المؤقتة (dl3).
         /// </summary>
-        /// <summary>
-        /// يحدد المجلد الحقيقي لتثبيت الإضافة، متجاوزاً مجلدات الذاكرة المؤقتة (Shadow Cache / dl3).
-        /// يبحث في الريجستري أولاً (HKCU ثم HKLM، شاملاً مسارات WOW6432Node)، ثم يلجأ لموقع الـ Assembly كحل أخير.
-        /// </summary>
-        private string ResolveCurrentInstallDir()
+        private string GetStandardInstallDir(string targetVersion)
         {
-            _logger?.LogInfo("[SilentPatch] Starting resolution of true installation directory...", SourceName);
-
-            // 1. تعريف جذور الريجستري (المستخدم الحالي، ثم الجهاز بالكامل)
-            var registryRoots = new[] { Registry.CurrentUser, Registry.LocalMachine };
-
-            // 2. تعريف المسارات الفرعية (المسار القياسي + مسار التوافق 32-bit على ويندوز 64-bit)
-            var registrySubPaths = new[]
-            {
-        $@"Software\Microsoft\Office\Excel\Addins\{Identity.TechnicalName}",
-        $@"Software\WOW6432Node\Microsoft\Office\Excel\Addins\{Identity.TechnicalName}"
-    };
+            _logger?.LogInfo($"[SilentPatch] Starting generation of standard install directory for version: {targetVersion}...", SourceName);
 
             try
             {
                 // =================================================================================
-                // المرحلة الأولى: البحث المتقدم في محرر التسجيل (Registry) - المصدر الأوثق
+                // 1. التحقق من صحة المدخلات (Sanity Check)
                 // =================================================================================
-                foreach (var root in registryRoots)
+                if (string.IsNullOrWhiteSpace(targetVersion))
                 {
-                    foreach (var subPath in registrySubPaths)
-                    {
-                        try
-                        {
-                            using (var key = root.OpenSubKey(subPath))
-                            {
-                                if (key == null) continue; // المفتاح غير موجود هنا، ننتقل للمسار التالي
-
-                                var manifestValue = key.GetValue("Manifest")?.ToString();
-                                if (string.IsNullOrWhiteSpace(manifestValue))
-                                {
-                                    _logger?.LogDebug($"[SilentPatch] Key found at {root.Name}\\{subPath} but 'Manifest' value is empty.", SourceName);
-                                    continue;
-                                }
-
-                                // ── تنظيف ومعالجة المسار المستخرج ──
-                                string cleanPath = manifestValue.Replace("|vstolocal", "").Replace("|VSTOLOCAL", "").Trim(); cleanPath = Environment.ExpandEnvironmentVariables(cleanPath); // تمديد متغيرات مثل %AppData%
-
-                                if (cleanPath.StartsWith("file:///", StringComparison.OrdinalIgnoreCase))
-                                {
-                                    cleanPath = new Uri(cleanPath).LocalPath; // تحويل URI إلى مسار ويندوز طبيعي
-                                }
-
-                                string dir = Path.GetDirectoryName(cleanPath);
-
-                                // ── التحقق من صحة المجلد ──
-                                if (!string.IsNullOrWhiteSpace(dir) && Directory.Exists(dir))
-                                {
-                                    // [أمان حرج]: التأكد من أن الريجستري لا يشير بالخطأ إلى ذاكرة التخزين المؤقت (dl3)
-                                    if (dir.IndexOf(@"\assembly\dl3\", StringComparison.OrdinalIgnoreCase) >= 0)
-                                    {
-                                        _logger?.LogWarning($"[SilentPatch] Registry points to shadow cache (dl3) at {root.Name}. Path: {dir}. Ignoring to prevent false update.", SourceName);
-                                        continue; // نرفض هذا المسار ونكمل البحث
-                                    }
-
-                                    // ── نجاح! وجدنا المسار الحقيقي ──
-                                    string finalPath = Path.GetFullPath(dir);
-
-                                    // حفظ المسار الكامل للريجستري لاستخدامه في PowerShell
-                                    string psRoot = root == Registry.CurrentUser ? "HKCU:" : "HKLM:";
-                                    _resolvedRegistryPath = $@"{psRoot}\{subPath}";
-
-                                    _logger?.LogInfo($"[SilentPatch] SUCCESS: Install dir resolved from Registry ({root.Name}\\{subPath}). Path: {finalPath}", SourceName);
-                                    return finalPath;
-                                }
-                                else
-                                {
-                                    _logger?.LogWarning($"[SilentPatch] Path extracted from registry does not exist on disk: {dir}", SourceName);
-                                }
-                            }
-                        }
-                        catch (UnauthorizedAccessException)
-                        {
-                            // قد يحدث عند محاولة قراءة HKLM بدون صلاحيات مسؤول، نتجاهله بأمان ونكمل
-                            _logger?.LogDebug($"[SilentPatch] Access denied reading registry key: {root.Name}\\{subPath}. Skipping...", SourceName);
-                        }
-                        catch (Exception ex)
-                        {
-                            _logger?.LogWarning($"[SilentPatch] Minor error reading registry key {root.Name}\\{subPath}: {ex.Message}", SourceName);
-                        }
-                    }
+                    _logger?.LogError("[SilentPatch] ABORT: Target version is null or empty. Cannot generate path.", null, SourceName);
+                    return null;
                 }
 
                 // =================================================================================
-                // المرحلة الثانية: الطريقة البديلة (Assembly Location Fallback)
+                // 2. تحديد المسار الأساسي الآمن للمستخدم الحالي (LocalAppData)
                 // =================================================================================
-                _logger?.LogInfo("[SilentPatch] Registry resolution yielded no valid paths. Attempting Assembly Location fallback...", SourceName);
+                string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
 
-                string assemblyLocation = System.Reflection.Assembly.GetExecutingAssembly().Location;
-
-                if (string.IsNullOrWhiteSpace(assemblyLocation))
+                if (string.IsNullOrWhiteSpace(localAppData))
                 {
-                    _logger?.LogWarning("[SilentPatch] Assembly.Location is null or empty.", SourceName);
+                    _logger?.LogError("[SilentPatch] CRITICAL: LocalApplicationData path is unresolved.", null, SourceName);
+                    return null;
                 }
-                else if (assemblyLocation.IndexOf(@"\assembly\dl3\", StringComparison.OrdinalIgnoreCase) >= 0)
+
+                // =================================================================================
+                // 3. بناء المسار القياسي للإضافة
+                // النتيجة: C:\Users\Username\AppData\Local\MBI Corp\mbiXaddin\Versions\1.0.0.45
+                // =================================================================================
+                string companyName = "MBI Corp"; // يمكنك تعديلها لتطابق اسم المجلد الخاص بشركتك
+                string targetDir = Path.Combine(localAppData, companyName, Identity.TechnicalName, "Versions", targetVersion);
+
+                // =================================================================================
+                // 4. التأكد من وجود المجلد أو إنشاؤه بأمان
+                // =================================================================================
+                if (!Directory.Exists(targetDir))
                 {
-                    // هذا هو السطر الذي ينقذ الإضافة من التلف!
-                    _logger?.LogError($"[SilentPatch] CRITICAL ABORT: Fallback failed. Add-in is currently running from Shadow Cache (dl3): {assemblyLocation}. Applying update here will corrupt the installation.", null, SourceName);
+                    _logger?.LogDebug($"[SilentPatch] Target directory does not exist. Attempting to create: {targetDir}", SourceName);
+                    Directory.CreateDirectory(targetDir);
+                }
+
+                // =================================================================================
+                // 5. التحقق النهائي والإعداد لسكربت PowerShell
+                // =================================================================================
+                if (Directory.Exists(targetDir))
+                {
+                    // [خطوة حاسمة]: بما أننا لم نعد نبحث في الريجستري، يجب أن نحدد مسار الريجستري يدوياً
+                    // ليقوم سكربت PowerShell بتعديل قيمة Manifest داخله لاحقاً.
+                    _resolvedRegistryPath = $@"HKCU:\Software\Microsoft\Office\Excel\Addins\{Identity.TechnicalName}";
+
+                    _logger?.LogInfo($"[SilentPatch] SUCCESS: Standard install directory ready at: {targetDir}", SourceName);
+                    return targetDir;
                 }
                 else
                 {
-                    string dir = Path.GetDirectoryName(assemblyLocation);
-                    if (!string.IsNullOrWhiteSpace(dir) && Directory.Exists(dir))
-                    {
-                        string finalPath = Path.GetFullPath(dir);
-                        _logger?.LogInfo($"[SilentPatch] SUCCESS: Install dir resolved from Assembly Fallback. Path: {finalPath}", SourceName);
-                        return finalPath;
-                    }
-                    else
-                    {
-                        _logger?.LogWarning($"[SilentPatch] Assembly directory does not exist: {dir}", SourceName);
-                    }
+                    _logger?.LogError($"[SilentPatch] FAILED: Directory creation silently failed for: {targetDir}", null, SourceName);
+                    return null;
                 }
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                // قد يحدث إذا كان هناك برنامج حماية يمنع الكتابة في AppData
+                _logger?.LogError("[SilentPatch] Access denied while creating standard directory in AppData.", ex, SourceName);
+            }
+            catch (PathTooLongException ex)
+            {
+                // حماية ضد تجاوز مسارات الويندوز الطويلة (260 حرف)
+                _logger?.LogError("[SilentPatch] Standard path exceeded system limits (Path Too Long).", ex, SourceName);
+            }
+            catch (IOException ex)
+            {
+                // خطأ في الإدخال والإخراج (مثل القرص ممتلئ)
+                _logger?.LogError("[SilentPatch] IO Exception occurred during directory creation.", ex, SourceName);
             }
             catch (Exception ex)
             {
-                _logger?.LogError("[SilentPatch] Fatal error occurred during directory resolution.", ex, SourceName);
+                // خطأ عام غير متوقع
+                _logger?.LogError("[SilentPatch] Fatal error occurred during standard directory generation.", ex, SourceName);
             }
 
             // =================================================================================
-            // المرحلة النهائية: الفشل
+            // المرحلة النهائية: الفشل (Fallback)
             // =================================================================================
-            _logger?.LogError("[SilentPatch] RESOLUTION FAILED: Could not determine valid installation directory. Silent update cannot proceed.", null, SourceName);
+            _logger?.LogError("[SilentPatch] RESOLUTION FAILED: Could not generate valid standard directory. Silent update cannot proceed.", null, SourceName);
             return null;
         }
         /// <summary>
-        /// فحص شامل قبل بدء التحديث الصامت — يتحقق من كل المتطلبات ويسجّلها.
-        /// يُرجع true إذا كل شيء جاهز، أو false مع تسجيل السبب.
-        /// </summary>
+                 /// فحص شامل قبل بدء التحديث الصامت — يتحقق من كل المتطلبات ويسجّلها.
+                 /// يُرجع true إذا كل شيء جاهز، أو false مع تسجيل السبب.
+                 /// </summary>
         private bool RunPreFlightChecks(string installDir, string tempDir)
         {
             bool allPassed = true;

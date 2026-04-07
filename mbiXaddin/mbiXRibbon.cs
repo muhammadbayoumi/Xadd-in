@@ -68,7 +68,7 @@ namespace mbiXaddin
                 this.group3.Visible = true;
                 foreach (var item in this.group3.Items)
                 {
-                    item.Enabled = true;
+                    item.Enabled = false;
                 }               
                 //this.group1.Label = $"Welcome, {Environment.UserName}";
 

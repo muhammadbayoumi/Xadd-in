@@ -73,7 +73,6 @@
             // 
             this.group1.Items.Add(this.btnSubscription);
             this.group1.Items.Add(this.splitbtnData);
-            this.group1.Items.Add(this.splitButton1);
             this.group1.Label = "Profile";
             this.group1.Name = "group1";
             // 
@@ -162,6 +161,7 @@
             // group3
             // 
             this.group3.Items.Add(this.button3);
+            this.group3.Items.Add(this.splitButton1);
             this.group3.Label = "Coming soon";
             this.group3.Name = "group3";
             // 
