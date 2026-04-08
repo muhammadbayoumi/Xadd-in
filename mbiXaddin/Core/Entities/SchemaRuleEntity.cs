@@ -16,13 +16,14 @@
  *   JSON Bags  : UX_CONFIG, LOGIC_CONFIG
  * ======================================================================================================== */
 
-using System;
-using System.Collections.Generic;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Converters;
 using mbiXaddin.Core.Constants;
 using mbiXaddin.Core.Licensing;
 using mbiXaddin.Core.Validation;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Converters;
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
 
 namespace mbiXaddin.Core.Entities
 {
@@ -368,6 +369,7 @@ namespace mbiXaddin.Core.Entities
             (UX_CONFIG_RAW != null && UX_CONFIG_RAW.Contains(SystemConstants.ConfigKeys.PresetRef)) ||
             (LOGIC_CONFIG_RAW != null && LOGIC_CONFIG_RAW.Contains(SystemConstants.ConfigKeys.PresetRef));
 
+
         // ============================================================
         // SECTION 7: VALIDATION
         // ============================================================
@@ -572,6 +574,41 @@ namespace mbiXaddin.Core.Entities
         public string DefaultVal { get; set; }
 
         /// <summary>Fills null values from parent/preset config.</summary>
+        /// 
+
+
+        /// <summary>
+        /// Source of dropdown list values.
+        /// Allowed: null (no list) | "Static" | "Distinct"
+        /// Static  = use ListItems comma-separated values
+        /// Distinct = auto-extract unique values from column data
+        /// </summary>
+        public string ListSource { get; set; }
+
+        /// <summary>
+        /// Comma-separated values for Static lists.
+        /// Example: "Approved,Pending,Rejected"
+        /// Ignored when ListSource = "Distinct"
+        /// </summary>
+        public string ListItems { get; set; }
+
+        /// <summary>
+        /// Show error when user enters a value not in the list?
+        /// true  = strict (reject invalid values)
+        /// false = warning only (allow but warn)
+        /// Default: false
+        /// </summary>
+        public bool? ListStrict { get; set; }
+
+        [JsonIgnore]
+        public bool HasList => !string.IsNullOrEmpty(ListSource);
+
+        [JsonIgnore]
+        public bool IsStaticList => string.Equals(ListSource, "Static", StringComparison.OrdinalIgnoreCase);
+
+        [JsonIgnore]
+        public bool IsDistinctList => string.Equals(ListSource, "Distinct", StringComparison.OrdinalIgnoreCase);
+
 
         // ── FUTURE PROPERTIES (add as needed — PresetResolver picks them up automatically) ──
         // public string Regex { get; set; }              // Validation pattern: "^[A-Z]{2}-\\d{3}$"
@@ -593,6 +630,10 @@ namespace mbiXaddin.Core.Entities
             if (Formula == null) Formula = parent.Formula;
             if (LookupRef == null) LookupRef = parent.LookupRef;
             if (DefaultVal == null) DefaultVal = parent.DefaultVal;
+
+            if (ListSource == null) ListSource = parent.ListSource;
+            if (ListItems == null) ListItems = parent.ListItems;
+            if (ListStrict == null) ListStrict = parent.ListStrict;
         }
     }
 }

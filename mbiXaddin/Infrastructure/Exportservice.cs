@@ -10,19 +10,23 @@
  *   OR external       → DataTable / List<Dictionary<string,object>>
  *
  * WRITES TO:
- *   Excel Worksheet   → Headers, Data, Formatting, Tab Color, Direction, Freeze, etc.
+ *   Excel Worksheet   → ListObject (Table), Headers, Data, Formatting, Validation, etc.
  *
- * ARCHITECTURE (6 sections — each independently maintainable):
- *   Section 1: Public API          — RenderToSheet overloads
- *   Section 2: Sheet Setup         — TableUxConfig + TableSysConfig application
- *   Section 3: Header Row          — DISPLAY_HEADER + HeaderColor + styling
- *   Section 4: Data Rows           — Write cell values with type-aware formatting
- *   Section 5: Finishing           — AutoFilter, Validation, Protection, cursor reset
- *   Section 6: Helpers             — Color conversion, alignment, data unification
+ * RENDER PIPELINE (ordered — each step depends on prior steps):
+ *   1. ClearSheet          — Remove old tables, filters, protection, content
+ *   2. ApplyTableUxConfig  — TabColor, Direction, ZoomLevel, ShowGridlines
+ *   3. WriteHeaders        — DISPLAY_HEADER text + alignment (no colors — Table handles it)
+ *   4. WriteDataRows       — Bulk write via 2D array (single interop call)
+ *   5. ApplyListObject     — Create Excel Table (ListObject) with TableStyle
+ *   6. ApplyColumnFormats  — Width, Format, Align, WrapText (AFTER table to avoid override)
+ *   7. ApplyValidation     — Min/Max constraints + List dropdowns (Static/Distinct)
+ *   8. ApplyTableSysConfig — Sheet protection (AllowEdit)
+ *   9. ApplyFreezePanes    — Freeze (LAST — Zoom changes reset it)
+ *  10. ApplyFooter         — Footer text below table
+ *  11. SelectFirstCell     — Cursor to A1
  *
  * VISIBILITY RULE:
  *   Columns with IS_VISIBLE=false are shown ONLY if user has Admin tier.
- *   Otherwise they are silently skipped — no column in Excel, no data written.
  *
  * SECURITY:
  *   SOURCE_URI is never exposed. SYS_CONFIG.AllowEdit controls sheet protection.
@@ -64,8 +68,7 @@ namespace mbiXaddin.Infrastructure.Services
         // ════════════════════════════════════════════════════════════
 
         /// <summary>
-        /// Renders entity data with a specific ExportView.
-        /// Filters columns, applies aliases, footer, and opens linked entities.
+        /// Primary entry point — renders entity data with optional ExportView.
         /// </summary>
         public Worksheet RenderToSheet(string entityKey, string viewKey = null, bool includeLinked = false)
         {
@@ -75,87 +78,118 @@ namespace mbiXaddin.Infrastructure.Services
             var sheet = CreateSheet(ctx, view);
             RenderInternal(sheet, ctx, data, view);
 
-            // Linked entities
             if (includeLinked)
                 RenderLinkedEntities(ctx, view);
 
             return sheet;
         }
 
-        /// <summary>
-        /// Renders entity data from SQLite to an EXISTING worksheet.
-        /// Clears all content and formatting before writing.
-        /// </summary>
+        /// <summary>Renders to an EXISTING worksheet (clears first).</summary>
         public void RenderToSheet(string entityKey, Worksheet sheet)
         {
             if (sheet == null) throw new ArgumentNullException(nameof(sheet));
             var ctx = ResolveContext(entityKey);
-            var data = LoadFromSqlite(entityKey);
-            RenderInternal(sheet, ctx, data);
+            RenderInternal(sheet, ctx, LoadFromSqlite(entityKey));
         }
 
-        /// <summary>
-        /// Renders external DataTable to a worksheet using entity metadata for formatting.
-        /// Useful for preview, calculated results, or data from external sources.
-        /// </summary>
+        /// <summary>Renders external DataTable using entity metadata for formatting.</summary>
         public Worksheet RenderToSheet(string entityKey, System.Data.DataTable externalData)
         {
             var ctx = ResolveContext(entityKey);
-            var data = UnifyFromDataTable(externalData, ctx);
             var sheet = CreateSheet(ctx);
-            RenderInternal(sheet, ctx, data);
+            RenderInternal(sheet, ctx, UnifyFromDataTable(externalData));
             return sheet;
         }
 
-        /// <summary>
-        /// Renders external row data to a worksheet using entity metadata for formatting.
-        /// Useful for CostEngine output, API results, or in-memory computed data.
-        /// </summary>
+        /// <summary>Renders external dictionary rows using entity metadata for formatting.</summary>
         public Worksheet RenderToSheet(string entityKey, List<Dictionary<string, object>> rows)
         {
             var ctx = ResolveContext(entityKey);
-            var data = UnifyFromDictList(rows, ctx);
             var sheet = CreateSheet(ctx);
-            RenderInternal(sheet, ctx, data);
+            RenderInternal(sheet, ctx, UnifyFromDictList(rows));
             return sheet;
         }
 
-        /// <summary>
-        /// Renders to a specific existing sheet with external data.
-        /// </summary>
+        /// <summary>Renders external DataTable to an existing worksheet.</summary>
         public void RenderToSheet(string entityKey, Worksheet sheet, System.Data.DataTable externalData)
         {
             if (sheet == null) throw new ArgumentNullException(nameof(sheet));
-            var ctx = ResolveContext(entityKey);
-            var data = UnifyFromDataTable(externalData, ctx);
-            RenderInternal(sheet, ctx, data);
+            RenderInternal(sheet, ResolveContext(entityKey), UnifyFromDataTable(externalData));
         }
 
-        /// <summary>
-        /// Renders to a specific existing sheet with dictionary data.
-        /// </summary>
+        /// <summary>Renders external dictionary rows to an existing worksheet.</summary>
         public void RenderToSheet(string entityKey, Worksheet sheet, List<Dictionary<string, object>> rows)
         {
             if (sheet == null) throw new ArgumentNullException(nameof(sheet));
-            var ctx = ResolveContext(entityKey);
-            var data = UnifyFromDictList(rows, ctx);
-            RenderInternal(sheet, ctx, data);
+            RenderInternal(sheet, ResolveContext(entityKey), UnifyFromDictList(rows));
         }
 
-        /// <summary>
-        /// Opens linked entities as additional worksheets.
-        /// Reads from ExportView.LinkedViews or EXPORT_CONFIG.LinkedEntities.
-        /// </summary>
+        // ════════════════════════════════════════════════════════════
+        // CORE RENDER PIPELINE
+        // ════════════════════════════════════════════════════════════
+
+        private void RenderInternal(Worksheet sheet, TableMetadataContext ctx, UnifiedData data, ExportViewEntity view = null)
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            string entityKey = ctx.EntityKey;
+
+            try
+            {
+                var visibleCols = GetVisibleColumns(ctx, view);
+                if (visibleCols.Count == 0)
+                {
+                    _log.LogWarning($"[{entityKey}] No visible columns for current user tier.", SourceName);
+                    return;
+                }
+
+                var app = sheet.Application;
+                bool prevScreenUpdating = app.ScreenUpdating;
+                bool prevEnableEvents = app.EnableEvents;
+                app.ScreenUpdating = false;
+                app.EnableEvents = false;
+
+                try
+                {
+                    // ── Pipeline — order matters ──
+                    ClearSheet(sheet);
+                    ApplyTableUxConfig(sheet, ctx);
+                    WriteHeaders(sheet, visibleCols, view);
+                    int rowsWritten = WriteDataRows(sheet, visibleCols, data);
+                    ApplyListObject(sheet, ctx, visibleCols, rowsWritten);
+                    ApplyColumnFormats(sheet, visibleCols, rowsWritten);
+                    ApplyValidation(sheet, visibleCols, rowsWritten, data);
+                    ApplyTableSysConfig(sheet, ctx);
+                    ApplyFreezePanes(sheet, ctx);
+                    ApplyFooter(sheet, ctx, visibleCols.Count, rowsWritten, view);
+                    SelectFirstCell(sheet);
+
+                    sw.Stop();
+                    _log.LogInfo(
+                        $"[{entityKey}] Rendered {rowsWritten} rows × {visibleCols.Count} cols in {sw.ElapsedMilliseconds}ms.",
+                        SourceName);
+                }
+                finally
+                {
+                    app.ScreenUpdating = prevScreenUpdating;
+                    app.EnableEvents = prevEnableEvents;
+                }
+            }
+            catch (Exception ex)
+            {
+                _log.LogError($"[{entityKey}] Render failed.", ex, SourceName);
+                throw;
+            }
+        }
+
+        /// <summary>Renders linked entities as additional worksheets.</summary>
         private void RenderLinkedEntities(TableMetadataContext ctx, ExportViewEntity view = null)
         {
-            // Determine linked entities: view overrides entity config
             var linked = view?.LinkedViews ?? ctx.Definition?.EXPORT_CONFIG?.LinkedEntities;
             if (linked == null || linked.Count == 0) return;
 
             foreach (var link in linked)
             {
                 if (string.IsNullOrEmpty(link.EntityKey)) continue;
-
                 try
                 {
                     var linkedCtx = _registry.Get(link.EntityKey);
@@ -166,10 +200,8 @@ namespace mbiXaddin.Infrastructure.Services
                     }
 
                     var linkedView = link.HasView ? linkedCtx.GetExportView(link.ViewKey) : null;
-                    var linkedData = LoadFromSqlite(link.EntityKey, linkedView);
                     var linkedSheet = CreateSheet(linkedCtx, linkedView);
-                    RenderInternal(linkedSheet, linkedCtx, linkedData, linkedView);
-
+                    RenderInternal(linkedSheet, linkedCtx, LoadFromSqlite(link.EntityKey, linkedView), linkedView);
                     _log.LogInfo($"[{ctx.EntityKey}] Linked entity '{link.EntityKey}' rendered.", SourceName);
                 }
                 catch (Exception ex)
@@ -180,195 +212,85 @@ namespace mbiXaddin.Infrastructure.Services
         }
 
         // ════════════════════════════════════════════════════════════
-        // CORE RENDER PIPELINE
-        // ════════════════════════════════════════════════════════════
-
-        private void RenderInternal(Worksheet sheet, TableMetadataContext ctx, UnifiedData data, ExportViewEntity view = null)
-
-        {
-            var sw = System.Diagnostics.Stopwatch.StartNew();
-            string entityKey = ctx.EntityKey;
-
-            try
-            {
-                // Determine visible columns based on user's license tier
-                var visibleCols = GetVisibleColumns(ctx, view);
-
-                if (visibleCols.Count == 0)
-                {
-                    _log.LogWarning($"[{entityKey}] No visible columns for current user tier.", SourceName);
-                    return;
-                }
-
-                // Disable screen updating for performance
-                var app = sheet.Application;
-                bool screenUpdating = app.ScreenUpdating;
-                bool enableEvents = app.EnableEvents;
-                app.ScreenUpdating = false;
-                app.EnableEvents = false;
-
-                try
-                {
-                    // ── Step 1: Clear ──
-                    ClearSheet(sheet);
-
-                    // ── Step 2: Sheet-level config ──
-                    ApplyTableUxConfig(sheet, ctx);
-
-                    // ── Step 3: Headers ──
-                    WriteHeaders(sheet, visibleCols, view);
-
-                    // ── Step 4: Data rows ──
-                    int rowsWritten = WriteDataRows(sheet, visibleCols, data);
-
-                    // ── Step 5: Column formatting ──
-                    ApplyColumnFormats(sheet, visibleCols, rowsWritten);
-
-                    // ── Step 6: Finishing ──
-                    ApplyAutoFilter(sheet, visibleCols.Count, rowsWritten);
-                    ApplyValidation(sheet, visibleCols, rowsWritten);
-                    ApplyTableSysConfig(sheet, ctx);
-                    ApplyFreezePanes(sheet, ctx);
-                    ApplyFooter(sheet, ctx, visibleCols.Count, rowsWritten, view);
-                    SelectFirstCell(sheet);
-
-                    sw.Stop();
-                    _log.LogInfo(
-                        $"[{entityKey}] Rendered {rowsWritten} rows × {visibleCols.Count} columns " +
-                        $"in {sw.ElapsedMilliseconds}ms.", SourceName);
-                }
-                finally
-                {
-                    app.ScreenUpdating = screenUpdating;
-                    app.EnableEvents = enableEvents;
-                }
-            }
-            catch (Exception ex)
-            {
-                _log.LogError($"[{entityKey}] Render failed.", ex, SourceName);
-                throw;
-            }
-        }
-
-        // ════════════════════════════════════════════════════════════
         // SECTION 2: SHEET SETUP
         // ════════════════════════════════════════════════════════════
 
-        /// <summary>
-        /// Applies TableUxConfig to the worksheet:
-        /// TabColor, Direction, FreezePanes, ZoomLevel, ShowGridlines.
-        /// </summary>
         private void ApplyTableUxConfig(Worksheet sheet, TableMetadataContext ctx)
         {
             var def = ctx.Definition;
-            if (def == null) return;
+            if (def == null || !def.IsUxResolved) return;
+            var ux = def.UX_CONFIG;
 
-            // ── Tab Color ──
-            if (def.IsUxResolved && !string.IsNullOrEmpty(def.UX_CONFIG.TabColor))
-            {
-                try
+            // Tab Color
+            if (!string.IsNullOrEmpty(ux.TabColor))
+                TryApply(ctx.EntityKey, "TabColor", () =>
                 {
-                    var color = HexToColor(def.UX_CONFIG.TabColor);
-                    if (color.HasValue)
-                        sheet.Tab.Color = ColorTranslator.ToOle(color.Value);
-                }
-                catch (Exception ex)
-                {
-                    _log.LogWarning($"[{ctx.EntityKey}] Failed to set TabColor: {ex.Message}", SourceName);
-                }
-            }
+                    var c = HexToColor(ux.TabColor);
+                    if (c.HasValue) sheet.Tab.Color = ColorTranslator.ToOle(c.Value);
+                });
 
-            // ── Direction (RTL/LTR) ──
-            if (def.IsUxResolved && !string.IsNullOrEmpty(def.UX_CONFIG.Direction))
-            {
-                try
-                {
-                    bool isRtl = string.Equals(def.UX_CONFIG.Direction, "RTL", StringComparison.OrdinalIgnoreCase);
-                    sheet.DisplayRightToLeft = isRtl;
-                }
-                catch (Exception ex)
-                {
-                    _log.LogWarning($"[{ctx.EntityKey}] Failed to set Direction: {ex.Message}", SourceName);
-                }
-            }
+            // Direction
+            if (!string.IsNullOrEmpty(ux.Direction))
+                TryApply(ctx.EntityKey, "Direction", () =>
+                    sheet.DisplayRightToLeft = string.Equals(ux.Direction, "RTL", StringComparison.OrdinalIgnoreCase));
 
-            // ── Zoom Level ──
-            if (def.IsUxResolved && def.UX_CONFIG.ZoomLevel.HasValue)
-            {
-                try
-                {
-                    int zoom = Math.Max(10, Math.Min(400, def.UX_CONFIG.ZoomLevel.Value));
-                    // Zoom can only be set on the active sheet
-                    sheet.Activate();
-                    sheet.Application.ActiveWindow.Zoom = zoom;
-                }
-                catch (Exception ex)
-                {
-                    _log.LogWarning($"[{ctx.EntityKey}] Failed to set ZoomLevel: {ex.Message}", SourceName);
-                }
-            }
-
-            // ── Show Gridlines ──
-            if (def.IsUxResolved && def.UX_CONFIG.ShowGridlines.HasValue)
-            {
-                try
+            // Zoom — requires sheet activation
+            if (ux.ZoomLevel.HasValue)
+                TryApply(ctx.EntityKey, "ZoomLevel", () =>
                 {
                     sheet.Activate();
-                    sheet.Application.ActiveWindow.DisplayGridlines = def.UX_CONFIG.ShowGridlines.Value;
-                }
-                catch (Exception ex)
-                {
-                    _log.LogWarning($"[{ctx.EntityKey}] Failed to set Gridlines: {ex.Message}", SourceName);
-                }
-            }
+                    sheet.Application.ActiveWindow.Zoom = Math.Max(10, Math.Min(400, ux.ZoomLevel.Value));
+                });
 
-            // ── Freeze Panes ──
-            // Must be applied AFTER data is written and AFTER Zoom (Excel quirk)
-            // Called separately in finishing step
+            // Gridlines — requires sheet activation
+            if (ux.ShowGridlines.HasValue)
+                TryApply(ctx.EntityKey, "Gridlines", () =>
+                {
+                    sheet.Activate();
+                    sheet.Application.ActiveWindow.DisplayGridlines = ux.ShowGridlines.Value;
+                });
         }
 
-        /// <summary>
-        /// Applies TableSysConfig: sheet protection based on AllowEdit.
-        /// Called after all data and formatting is written.
-        /// </summary>
         private void ApplyTableSysConfig(Worksheet sheet, TableMetadataContext ctx)
         {
             var def = ctx.Definition;
             if (def == null || !def.IsSysResolved) return;
 
-            // ── Protection ──
             if (def.SYS_CONFIG.AllowEdit == false)
             {
-                try
+                TryApply(ctx.EntityKey, "Protection", () =>
                 {
                     sheet.Protect(
-                        Type.Missing,          // password
-                        true,                  // DrawingObjects
-                        true,                  // Contents
-                        Type.Missing,          // Scenarios
-                        Type.Missing,          // UserInterfaceOnly
-                        Type.Missing, Type.Missing, Type.Missing, Type.Missing,
-                        Type.Missing, Type.Missing, Type.Missing, Type.Missing,
-                        true,                  // AllowSorting
-                        true,                  // AllowFiltering
-                        Type.Missing           // AllowUsingPivotTables
-                    );
+                        Password: Type.Missing,
+                        DrawingObjects: true,
+                        Contents: true,
+                        Scenarios: Type.Missing,
+                        UserInterfaceOnly: true,
+                        AllowFormattingCells: Type.Missing,
+                        AllowFormattingColumns: Type.Missing,
+                        AllowFormattingRows: Type.Missing,
+                        AllowInsertingColumns: Type.Missing,
+                        AllowInsertingRows: Type.Missing,
+                        AllowInsertingHyperlinks: Type.Missing,
+                        AllowDeletingColumns: Type.Missing,
+                        AllowDeletingRows: Type.Missing,
+                        AllowSorting: true,
+                        AllowFiltering: true,
+                        AllowUsingPivotTables: true);
+
                     _log.LogDebug($"[{ctx.EntityKey}] Sheet protected (AllowEdit=false).", SourceName);
-                }
-                catch (Exception ex)
-                {
-                    _log.LogWarning($"[{ctx.EntityKey}] Failed to protect sheet: {ex.Message}", SourceName);
-                }
+                });
             }
         }
 
         // ════════════════════════════════════════════════════════════
-        // SECTION 3: HEADER ROW
+        // SECTION 3: HEADERS
         // ════════════════════════════════════════════════════════════
 
         /// <summary>
-        /// Writes DISPLAY_HEADER for each visible column in row 1.
-        /// Applies: bold, background color, borders, alignment.
+        /// Writes header text + alignment only.
+        /// Colors and bold are handled by the ListObject TableStyle.
+        /// Per-column HeaderColor overrides are applied AFTER table creation in ApplyListObject.
         /// </summary>
         private void WriteHeaders(Worksheet sheet, List<SchemaRuleEntity> columns, ExportViewEntity view = null)
         {
@@ -377,45 +299,13 @@ namespace mbiXaddin.Infrastructure.Services
                 var col = columns[i];
                 var cell = (Range)sheet.Cells[1, i + 1];
 
-                // Header text
-                // Apply alias from ExportView if available, otherwise use DISPLAY_HEADER
-                string header = view != null ? view.GetColumnAlias(col.ATTRIBUTE_KEY) : null;
-                cell.Value2 = header ?? col.DISPLAY_HEADER ?? col.ATTRIBUTE_KEY;
-                cell.Font.Bold = true;
-                cell.Font.Size = 10;
+                string alias = view?.GetColumnAlias(col.ATTRIBUTE_KEY);
+                cell.Value2 = alias ?? col.DISPLAY_HEADER ?? col.ATTRIBUTE_KEY;
 
-                // Header background color
-                if (col.IsUxResolved && !string.IsNullOrEmpty(col.UX_CONFIG.HeaderColor))
-                {
-                    var color = HexToColor(col.UX_CONFIG.HeaderColor);
-                    if (color.HasValue)
-                    {
-                        cell.Interior.Color = ColorTranslator.ToOle(color.Value);
-                        // Auto text color: white on dark backgrounds, black on light
-                        int brightness = (color.Value.R + color.Value.G + color.Value.B) / 3;
-                        cell.Font.Color = ColorTranslator.ToOle(brightness < 140 ? Color.White : Color.Black);
-                    }
-                }
-                else
-                {
-                    // Default header style: light gray background
-                    cell.Interior.Color = ColorTranslator.ToOle(Color.FromArgb(242, 242, 242));
-                }
-
-                // Header alignment
+                // Only set alignment if explicitly configured — otherwise let TableStyle handle it
                 if (col.IsUxResolved && !string.IsNullOrEmpty(col.UX_CONFIG.Align))
                     cell.HorizontalAlignment = GetAlignHorizontal(col.UX_CONFIG.Align);
-                else
-                    cell.HorizontalAlignment = XlAlign.xlHAlignCenter;
-
-                // Bottom border
-                cell.Borders[XlBordersIndex.xlEdgeBottom].LineStyle = XlLineStyle.xlContinuous;
-                cell.Borders[XlBordersIndex.xlEdgeBottom].Weight = XlBorderWeight.xlMedium;
-                cell.Borders[XlBordersIndex.xlEdgeBottom].Color = ColorTranslator.ToOle(Color.FromArgb(180, 180, 180));
             }
-
-            // Set row height
-            ((Range)sheet.Rows[1]).RowHeight = 22;
         }
 
         // ════════════════════════════════════════════════════════════
@@ -423,9 +313,8 @@ namespace mbiXaddin.Infrastructure.Services
         // ════════════════════════════════════════════════════════════
 
         /// <summary>
-        /// Writes data rows starting from row 2.
-        /// Uses bulk write via 2D array for performance.
-        /// Returns number of rows written.
+        /// Bulk-writes data via a single interop call (2D array).
+        /// No per-cell formatting — that's handled by ApplyColumnFormats.
         /// </summary>
         private int WriteDataRows(Worksheet sheet, List<SchemaRuleEntity> columns, UnifiedData data)
         {
@@ -433,52 +322,24 @@ namespace mbiXaddin.Infrastructure.Services
 
             int rowCount = data.RowCount;
             int colCount = columns.Count;
-
-            // Build 2D array for bulk write (much faster than cell-by-cell)
             var values = new object[rowCount, colCount];
 
             for (int r = 0; r < rowCount; r++)
-            {
                 for (int c = 0; c < colCount; c++)
-                {
-                    string colKey = columns[c].ATTRIBUTE_KEY;
-                    object val = data.GetValue(r, colKey);
+                    values[r, c] = FormatCellValue(data.GetValue(r, columns[c].ATTRIBUTE_KEY), columns[c]);
 
-                    // Format value for Excel display
-                    values[r, c] = FormatCellValue(val, columns[c]);
-                }
-            }
-
-            // Bulk write to Excel (one interop call)
-            var startCell = (Range)sheet.Cells[2, 1];
-            var endCell = (Range)sheet.Cells[rowCount + 1, colCount];
-            var range = sheet.Range[startCell, endCell];
+            var range = sheet.Range[
+                (Range)sheet.Cells[2, 1],
+                (Range)sheet.Cells[rowCount + 1, colCount]];
             range.Value2 = values;
-
-            // Zebra striping for readability
-            for (int r = 0; r < rowCount; r++)
-            {
-                if (r % 2 == 1)
-                {
-                    var rowRange = sheet.Range[
-                        (Range)sheet.Cells[r + 2, 1],
-                        (Range)sheet.Cells[r + 2, colCount]];
-                    rowRange.Interior.Color = ColorTranslator.ToOle(Color.FromArgb(248, 248, 252));
-                }
-            }
 
             return rowCount;
         }
 
-        /// <summary>
-        /// Formats a value for Excel display based on column data type.
-        /// Returns the value as-is or converted for proper Excel handling.
-        /// </summary>
         private static object FormatCellValue(object val, SchemaRuleEntity col)
         {
             if (val == null || val == DBNull.Value) return null;
 
-            // Boolean → display as readable text
             if (col.DATA_TYPE == ColumnDataType.BOOL)
             {
                 string s = val.ToString().Trim();
@@ -491,128 +352,185 @@ namespace mbiXaddin.Infrastructure.Services
         }
 
         // ════════════════════════════════════════════════════════════
-        // SECTION 5: FINISHING
+        // SECTION 5: LIST OBJECT (Excel Table)
         // ════════════════════════════════════════════════════════════
 
         /// <summary>
-        /// Applies column-level formatting: Width, Format, Align, WrapText.
-        /// Applied to the entire column (header + data) for consistency.
+        /// Creates a ListObject (Excel Table) from the data range.
+        /// TableStyle handles: header colors, bold, banded rows, borders.
+        /// Per-column HeaderColor overrides are applied AFTER table creation.
+        /// Falls back to AutoFilter if ListObject creation fails.
         /// </summary>
-        private void ApplyColumnFormats(Worksheet sheet, List<SchemaRuleEntity> columns, int rowCount)
+        private void ApplyListObject(Worksheet sheet, TableMetadataContext ctx, List<SchemaRuleEntity> columns, int rowCount)
+        {
+            if (rowCount == 0 || columns.Count == 0) return;
+
+            try
+            {
+                var range = sheet.Range[
+                    (Range)sheet.Cells[1, 1],
+                    (Range)sheet.Cells[rowCount + 1, columns.Count]];
+
+                string tableName = SanitizeTableName(ctx.EntityKey);
+
+                var table = sheet.ListObjects.Add(
+                    XlListObjectSourceType.xlSrcRange, range, Type.Missing, XlYesNoGuess.xlYes);
+
+                table.Name = tableName;
+                table.TableStyle = ResolveTableStyle(ctx);
+                table.ShowAutoFilterDropDown = true;
+                table.ShowTotals = false;
+
+                // Apply per-column header color overrides (UX_CONFIG.HeaderColor wins over TableStyle)
+                ApplyHeaderColorOverrides(sheet, columns);
+
+                _log.LogDebug($"[{ctx.EntityKey}] ListObject '{tableName}' created.", SourceName);
+            }
+            catch (Exception ex)
+            {
+                _log.LogWarning($"[{ctx.EntityKey}] ListObject failed, falling back to AutoFilter: {ex.Message}", SourceName);
+                ApplyAutoFilterFallback(sheet, columns.Count, rowCount);
+            }
+        }
+
+        /// <summary>
+        /// Overrides TableStyle header colors for columns that have explicit UX_CONFIG.HeaderColor.
+        /// Must run AFTER ListObject creation so the override wins.
+        /// </summary>
+        private void ApplyHeaderColorOverrides(Worksheet sheet, List<SchemaRuleEntity> columns)
         {
             for (int i = 0; i < columns.Count; i++)
             {
                 var col = columns[i];
+                if (!col.IsUxResolved || string.IsNullOrEmpty(col.UX_CONFIG.HeaderColor)) continue;
+
+                var color = HexToColor(col.UX_CONFIG.HeaderColor);
+                if (!color.HasValue) continue;
+
+                var cell = (Range)sheet.Cells[1, i + 1];
+                cell.Interior.Color = ColorTranslator.ToOle(color.Value);
+                int brightness = (color.Value.R + color.Value.G + color.Value.B) / 3;
+                cell.Font.Color = ColorTranslator.ToOle(brightness < 140 ? Color.White : Color.Black);
+            }
+        }
+
+        private void ApplyAutoFilterFallback(Worksheet sheet, int colCount, int rowCount)
+        {
+            try
+            {
+                var range = sheet.Range[
+                    (Range)sheet.Cells[1, 1],
+                    (Range)sheet.Cells[rowCount + 1, colCount]];
+                range.AutoFilter(1, Type.Missing, XlAutoFilterOperator.xlAnd, Type.Missing, true);
+            }
+            catch { }
+        }
+
+        private static string ResolveTableStyle(TableMetadataContext ctx)
+        {
+            // FUTURE: read from ctx.Definition.UX_CONFIG.TableStyle or SYS_CONFIG.TableStyle
+            // when the property is added to TableUxConfig/TableSysConfig.
+            // For now, use a sensible default.
+            return "TableStyleMedium2";
+        }
+
+        // ════════════════════════════════════════════════════════════
+        // SECTION 6: COLUMN FORMATTING
+        // ════════════════════════════════════════════════════════════
+
+        /// <summary>
+        /// Applies column-level formatting: Width, NumberFormat, Alignment, WrapText.
+        /// Runs AFTER ApplyListObject so user settings override table defaults.
+        /// </summary>
+        private void ApplyColumnFormats(Worksheet sheet, List<SchemaRuleEntity> columns, int rowCount)
+        {
+            if (rowCount == 0) return;
+
+            for (int i = 0; i < columns.Count; i++)
+            {
+                var col = columns[i];
                 int excelCol = i + 1;
-                var colRange = sheet.Range[
+
+                var dataRange = sheet.Range[
                     (Range)sheet.Cells[2, excelCol],
                     (Range)sheet.Cells[rowCount + 1, excelCol]];
 
                 // ── Width ──
-                if (col.IsUxResolved && col.UX_CONFIG.Width.HasValue)
-                    ((Range)sheet.Columns[excelCol]).ColumnWidth = col.UX_CONFIG.Width.Value;
-                else
-                {
-                    // Default widths by data type
-                    switch (col.DATA_TYPE)
-                    {
-                        case ColumnDataType.DECIMAL:
-                        case ColumnDataType.PERCENTAGE:
-                            ((Range)sheet.Columns[excelCol]).ColumnWidth = 14;
-                            break;
-                        case ColumnDataType.INT:
-                            ((Range)sheet.Columns[excelCol]).ColumnWidth = 10;
-                            break;
-                        case ColumnDataType.BOOL:
-                            ((Range)sheet.Columns[excelCol]).ColumnWidth = 8;
-                            break;
-                        case ColumnDataType.DATE:
-                            ((Range)sheet.Columns[excelCol]).ColumnWidth = 12;
-                            break;
-                        default:
-                            ((Range)sheet.Columns[excelCol]).ColumnWidth = 16;
-                            break;
-                    }
-                }
+                double width = col.IsUxResolved && col.UX_CONFIG.Width.HasValue
+                    ? col.UX_CONFIG.Width.Value
+                    : GetDefaultWidth(col.DATA_TYPE);
+                ((Range)sheet.Columns[excelCol]).ColumnWidth = width;
 
-                // ── Format ──
-                if (col.IsUxResolved && !string.IsNullOrEmpty(col.UX_CONFIG.Format))
-                    colRange.NumberFormat = col.UX_CONFIG.Format;
-                else
-                {
-                    // Default formats by data type
-                    switch (col.DATA_TYPE)
-                    {
-                        case ColumnDataType.DECIMAL:
-                            colRange.NumberFormat = "#,##0.00";
-                            break;
-                        case ColumnDataType.PERCENTAGE:
-                            colRange.NumberFormat = "0.00%";
-                            break;
-                        case ColumnDataType.INT:
-                            colRange.NumberFormat = "#,##0";
-                            break;
-                        case ColumnDataType.DATE:
-                            colRange.NumberFormat = "dd/MM/yyyy";
-                            break;
-                        case ColumnDataType.TEXT:
-                            colRange.NumberFormat = "@";
-                            break;
-                    }
-                }
+                // ── Number Format ──
+                string format = col.IsUxResolved && !string.IsNullOrEmpty(col.UX_CONFIG.Format)
+                    ? col.UX_CONFIG.Format
+                    : GetDefaultFormat(col.DATA_TYPE);
+                if (format != null)
+                    dataRange.NumberFormat = format;
 
                 // ── Alignment ──
-                if (col.IsUxResolved && !string.IsNullOrEmpty(col.UX_CONFIG.Align))
-                    colRange.HorizontalAlignment = GetAlignHorizontal(col.UX_CONFIG.Align);
-                else
-                {
-                    // Default alignment by data type
-                    switch (col.DATA_TYPE)
-                    {
-                        case ColumnDataType.DECIMAL:
-                        case ColumnDataType.PERCENTAGE:
-                        case ColumnDataType.INT:
-                            colRange.HorizontalAlignment = XlAlign.xlHAlignRight;
-                            break;
-                        case ColumnDataType.BOOL:
-                            colRange.HorizontalAlignment = XlAlign.xlHAlignCenter;
-                            break;
-                        default:
-                            colRange.HorizontalAlignment = XlAlign.xlHAlignLeft;
-                            break;
-                    }
-                }
+                dataRange.HorizontalAlignment = col.IsUxResolved && !string.IsNullOrEmpty(col.UX_CONFIG.Align)
+                    ? GetAlignHorizontal(col.UX_CONFIG.Align)
+                    : GetDefaultAlignment(col.DATA_TYPE);
 
                 // ── Wrap Text ──
                 if (col.IsUxResolved && col.UX_CONFIG.WrapText == true)
-                    colRange.WrapText = true;
+                    dataRange.WrapText = true;
+
+                // FUTURE: col.UX_CONFIG.FontColor  → dataRange.Font.Color
+                // FUTURE: col.UX_CONFIG.BackColor  → dataRange.Interior.Color
+                // FUTURE: col.UX_CONFIG.Locked     → dataRange.Locked (with Protection)
             }
         }
 
-        /// <summary>
-        /// Applies AutoFilter to the header row.
-        /// </summary>
-        private void ApplyAutoFilter(Worksheet sheet, int colCount, int rowCount)
+        private static double GetDefaultWidth(ColumnDataType type)
         {
-            if (rowCount == 0 || colCount == 0) return;
-
-            try
+            switch (type)
             {
-                var headerRange = sheet.Range[
-                    (Range)sheet.Cells[1, 1],
-                    (Range)sheet.Cells[rowCount + 1, colCount]];
-                headerRange.AutoFilter(1, Type.Missing, XlAutoFilterOperator.xlAnd, Type.Missing, true);
-            }
-            catch (Exception ex)
-            {
-                _log.LogWarning($"Failed to apply AutoFilter: {ex.Message}", SourceName);
+                case ColumnDataType.DECIMAL:
+                case ColumnDataType.PERCENTAGE: return 14;
+                case ColumnDataType.INT: return 10;
+                case ColumnDataType.BOOL: return 8;
+                case ColumnDataType.DATE: return 12;
+                default: return 16;
             }
         }
 
+        private static string GetDefaultFormat(ColumnDataType type)
+        {
+            switch (type)
+            {
+                case ColumnDataType.DECIMAL: return "#,##0.00";
+                case ColumnDataType.PERCENTAGE: return "0.00%";
+                case ColumnDataType.INT: return "#,##0";
+                case ColumnDataType.DATE: return "dd/MM/yyyy";
+                case ColumnDataType.TEXT: return "@";
+                default: return null;
+            }
+        }
+
+        private static XlAlign GetDefaultAlignment(ColumnDataType type)
+        {
+            switch (type)
+            {
+                case ColumnDataType.DECIMAL:
+                case ColumnDataType.PERCENTAGE:
+                case ColumnDataType.INT: return XlAlign.xlHAlignRight;
+                case ColumnDataType.BOOL: return XlAlign.xlHAlignCenter;
+                default: return XlAlign.xlHAlignLeft;
+            }
+        }
+
+        // ════════════════════════════════════════════════════════════
+        // SECTION 7: VALIDATION (Min/Max + List Dropdowns)
+        // ════════════════════════════════════════════════════════════
+
         /// <summary>
-        /// Applies data validation from ColumnLogicConfig: Min/Max constraints, LookupRef dropdowns.
+        /// Applies data validation from ColumnLogicConfig:
+        /// - Min/Max numeric constraints
+        /// - List dropdowns (Static user-defined or Distinct from data)
         /// </summary>
-        private void ApplyValidation(Worksheet sheet, List<SchemaRuleEntity> columns, int rowCount)
+        private void ApplyValidation(Worksheet sheet, List<SchemaRuleEntity> columns, int rowCount, UnifiedData data)
         {
             if (rowCount == 0) return;
 
@@ -621,50 +539,135 @@ namespace mbiXaddin.Infrastructure.Services
                 var col = columns[i];
                 if (!col.IsLogicResolved) continue;
                 var logic = col.LOGIC_CONFIG;
-                int excelCol = i + 1;
 
+                int excelCol = i + 1;
                 var dataRange = sheet.Range[
                     (Range)sheet.Cells[2, excelCol],
                     (Range)sheet.Cells[rowCount + 1, excelCol]];
 
                 // ── Min/Max validation ──
                 if (logic.Min.HasValue || logic.Max.HasValue)
-                {
-                    try
-                    {
-                        decimal min = logic.Min ?? decimal.MinValue;
-                        decimal max = logic.Max ?? decimal.MaxValue;
+                    ApplyMinMaxValidation(dataRange, col, logic);
 
-                        dataRange.Validation.Delete();
-                        dataRange.Validation.Add(
-                            XlDVType.xlValidateDecimal,
-                            XlDVAlertStyle.xlValidAlertWarning,
-                            XlFormatConditionOperator.xlBetween,
-                            min.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                            max.ToString(System.Globalization.CultureInfo.InvariantCulture));
-                        dataRange.Validation.ErrorMessage = $"Value must be between {min} and {max}.";
-                        dataRange.Validation.ErrorTitle = col.ATTRIBUTE_KEY;
-                    }
-                    catch (Exception ex)
-                    {
-                        _log.LogWarning($"Failed to add validation for '{col.ATTRIBUTE_KEY}': {ex.Message}", SourceName);
-                    }
-                }
-
-                // ── LookupRef dropdown ──
-                // Future: when REF tables are loaded, create a dropdown from referenced values
-                // if (!string.IsNullOrEmpty(logic.LookupRef))
-                // {
-                //     var refValues = LoadLookupValues(logic.LookupRef);
-                //     dataRange.Validation.Add(XlDVType.xlValidateList, Formula1: string.Join(",", refValues));
-                // }
+                // ── List dropdown ──
+                if (logic.HasList)
+                    ApplyListDropdown(sheet, dataRange, col, logic, columns.Count, data);
             }
         }
 
+        private void ApplyMinMaxValidation(Range dataRange, SchemaRuleEntity col, ColumnLogicConfig logic)
+        {
+            try
+            {
+                decimal min = logic.Min ?? decimal.MinValue;
+                decimal max = logic.Max ?? decimal.MaxValue;
+                var culture = System.Globalization.CultureInfo.InvariantCulture;
+
+                dataRange.Validation.Delete();
+                dataRange.Validation.Add(
+                    XlDVType.xlValidateDecimal,
+                    XlDVAlertStyle.xlValidAlertWarning,
+                    XlFormatConditionOperator.xlBetween,
+                    min.ToString(culture),
+                    max.ToString(culture));
+                dataRange.Validation.ErrorTitle = col.DISPLAY_HEADER ?? col.ATTRIBUTE_KEY;
+                dataRange.Validation.ErrorMessage = $"Value must be between {min.ToString(culture)} and {max.ToString(culture)}.";
+            }
+            catch (Exception ex)
+            {
+                _log.LogWarning($"Min/Max validation failed for '{col.ATTRIBUTE_KEY}': {ex.Message}", SourceName);
+            }
+        }
+
+        private void ApplyListDropdown(Worksheet sheet, Range dataRange, SchemaRuleEntity col,
+            ColumnLogicConfig logic, int visibleColCount, UnifiedData data)
+        {
+            try
+            {
+                string listFormula = null;
+
+                if (logic.IsStaticList)
+                {
+                    listFormula = logic.ListItems;
+                }
+                else if (logic.IsDistinctList)
+                {
+                    listFormula = BuildDistinctList(data, col.ATTRIBUTE_KEY);
+                }
+
+                if (string.IsNullOrEmpty(listFormula)) return;
+
+                var alertStyle = logic.ListStrict == true
+                    ? XlDVAlertStyle.xlValidAlertStop
+                    : XlDVAlertStyle.xlValidAlertWarning;
+
+                // Excel validation formula limit is ~255 chars for inline lists.
+                // For longer lists, write values to a hidden helper column.
+                if (listFormula.Length <= 255)
+                {
+                    dataRange.Validation.Delete();
+                    dataRange.Validation.Add(XlDVType.xlValidateList, alertStyle, Type.Missing, listFormula);
+                }
+                else
+                {
+                    string refRange = WriteHiddenListColumn(sheet, listFormula, visibleColCount);
+                    dataRange.Validation.Delete();
+                    dataRange.Validation.Add(XlDVType.xlValidateList, alertStyle, Type.Missing, $"={refRange}");
+                }
+
+                dataRange.Validation.InCellDropdown = true;
+                dataRange.Validation.ErrorTitle = col.DISPLAY_HEADER ?? col.ATTRIBUTE_KEY;
+                dataRange.Validation.ErrorMessage = logic.ListStrict == true
+                    ? "Please select a value from the list."
+                    : "Value not in the suggested list.";
+
+                _log.LogDebug($"[{col.ENTITY_KEY}] List validation ({logic.ListSource}) applied to '{col.ATTRIBUTE_KEY}'.", SourceName);
+            }
+            catch (Exception ex)
+            {
+                _log.LogWarning($"List validation failed for '{col.ATTRIBUTE_KEY}': {ex.Message}", SourceName);
+            }
+        }
+
+        /// <summary>Extracts distinct non-empty values from column data, sorted alphabetically.</summary>
+        private static string BuildDistinctList(UnifiedData data, string attributeKey)
+        {
+            var unique = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            for (int r = 0; r < data.RowCount; r++)
+            {
+                var val = data.GetValue(r, attributeKey);
+                if (val == null || val == DBNull.Value) continue;
+                string s = val.ToString().Trim();
+                if (s.Length > 0)
+                    unique.Add(s);
+            }
+
+            return unique.Count > 0 ? string.Join(",", unique) : null;
+        }
+
         /// <summary>
-        /// Applies FreezePanes after all content is written.
-        /// Must be called last because Zoom changes can reset freeze.
+        /// Writes list items to a hidden helper column for long validation lists.
+        /// Returns the absolute range reference (e.g. "$M$1:$M$25").
         /// </summary>
+        private static string WriteHiddenListColumn(Worksheet sheet, string listFormula, int visibleColCount)
+        {
+            var items = listFormula.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
+            int helperCol = visibleColCount + 2; // gap of 1 column
+
+            for (int v = 0; v < items.Length; v++)
+                sheet.Cells[v + 1, helperCol] = items[v].Trim();
+
+            ((Range)sheet.Columns[helperCol]).Hidden = true;
+
+            string colLetter = GetColumnLetter(helperCol);
+            return $"${colLetter}$1:${colLetter}${items.Length}";
+        }
+
+        // ════════════════════════════════════════════════════════════
+        // SECTION 8: FINISHING
+        // ════════════════════════════════════════════════════════════
+
         private void ApplyFreezePanes(Worksheet sheet, TableMetadataContext ctx)
         {
             var def = ctx.Definition;
@@ -673,39 +676,26 @@ namespace mbiXaddin.Infrastructure.Services
             string freeze = def.UX_CONFIG.FreezePanes;
             if (string.IsNullOrEmpty(freeze)) return;
 
-            try
+            TryApply(ctx.EntityKey, "FreezePanes", () =>
             {
                 sheet.Activate();
-                // Unfreeze first
                 sheet.Application.ActiveWindow.FreezePanes = false;
-
-                // Select the freeze cell
-                var freezeCell = (Range)sheet.Range[freeze];
-                freezeCell.Select();
+                ((Range)sheet.Range[freeze]).Select();
                 sheet.Application.ActiveWindow.FreezePanes = true;
-            }
-            catch (Exception ex)
-            {
-                _log.LogWarning($"[{ctx.EntityKey}] Failed to freeze panes at '{freeze}': {ex.Message}", SourceName);
-            }
+            });
         }
-        /// <summary>
-        /// Writes footer text below the data table.
-        /// Source: ExportView.FOOTER_TEXT or EXPORT_CONFIG.FooterText
-        /// </summary>
+
         private void ApplyFooter(Worksheet sheet, TableMetadataContext ctx, int colCount, int rowsWritten, ExportViewEntity view = null)
         {
-            // Determine footer text: view overrides entity
             string footerText = view?.FOOTER_TEXT ?? ctx.Definition?.EXPORT_CONFIG?.FooterText;
             if (string.IsNullOrEmpty(footerText)) return;
 
             string footerStyle = ctx.Definition?.EXPORT_CONFIG?.FooterStyle ?? "Note";
 
-            try
+            TryApply(ctx.EntityKey, "Footer", () =>
             {
-                int footerRow = rowsWritten + 3; // skip one blank row after data
+                int footerRow = rowsWritten + 3;
 
-                // Merge footer cells across all columns
                 var footerRange = sheet.Range[
                     (Range)sheet.Cells[footerRow, 1],
                     (Range)sheet.Cells[footerRow, Math.Max(colCount, 1)]];
@@ -713,7 +703,6 @@ namespace mbiXaddin.Infrastructure.Services
                 footerRange.Value2 = footerText;
                 footerRange.Font.Size = 9;
 
-                // Style based on FooterStyle
                 switch (footerStyle.ToUpperInvariant())
                 {
                     case "NOTE":
@@ -733,15 +722,9 @@ namespace mbiXaddin.Infrastructure.Services
                         footerRange.Font.Color = ColorTranslator.ToOle(Color.FromArgb(0, 102, 153));
                         break;
                 }
-            }
-            catch (Exception ex)
-            {
-                _log.LogWarning($"[{ctx.EntityKey}] Failed to write footer: {ex.Message}", SourceName);
-            }
+            });
         }
-        /// <summary>
-        /// Moves cursor to cell A1 for clean presentation.
-        /// </summary>
+
         private static void SelectFirstCell(Worksheet sheet)
         {
             try
@@ -753,39 +736,11 @@ namespace mbiXaddin.Infrastructure.Services
         }
 
         // ════════════════════════════════════════════════════════════
-        // SECTION 6: HELPERS
+        // SECTION 9: HELPERS
         // ════════════════════════════════════════════════════════════
 
-        /// <summary>
-        /// Gets the visible columns for the current user's license tier.
-        /// IS_VISIBLE=false columns are only shown for Admin tier.
-        /// Ordered by ORDINAL_POS.
-        /// </summary>
-        private List<SchemaRuleEntity> GetVisibleColumns(TableMetadataContext ctx, ExportViewEntity view = null)
-        {
-            if (!ctx.HasColumns) return new List<SchemaRuleEntity>();
+        // ── Context & Data Loading ──
 
-            bool isAdmin = SecurityContext.GetCurrentTier() == LicenseTier.Admin;
-
-            var cols = ctx.Columns
-                .Where(c => c.IS_VISIBLE || isAdmin)
-                .Where(c => !c.IS_VIRTUAL)
-                .OrderBy(c => c.ORDINAL_POS)
-                .ToList();
-
-            // Filter by ExportView columns if specified
-            if (view != null && !view.ShowAllColumns && view.ColumnList != null)
-            {
-                var allowed = new HashSet<string>(view.ColumnList, StringComparer.OrdinalIgnoreCase);
-                cols = cols.Where(c => allowed.Contains(c.ATTRIBUTE_KEY)).ToList();
-            }
-
-            return cols;
-        }
-        /// <summary>
-        /// Resolves entity key to TableMetadataContext.
-        /// Throws if not found.
-        /// </summary>
         private TableMetadataContext ResolveContext(string entityKey)
         {
             if (string.IsNullOrWhiteSpace(entityKey))
@@ -798,93 +753,88 @@ namespace mbiXaddin.Infrastructure.Services
             return ctx;
         }
 
-        /// <summary>
-        /// Loads entity data from SQLite.
-        /// </summary>
+        private List<SchemaRuleEntity> GetVisibleColumns(TableMetadataContext ctx, ExportViewEntity view = null)
+        {
+            if (!ctx.HasColumns) return new List<SchemaRuleEntity>();
+
+            bool isAdmin = SecurityContext.GetCurrentTier() == LicenseTier.Admin;
+
+            var cols = ctx.Columns
+                .Where(c => (c.IS_VISIBLE || isAdmin) && !c.IS_VIRTUAL)
+                .OrderBy(c => c.ORDINAL_POS)
+                .ToList();
+
+            if (view != null && !view.ShowAllColumns && view.ColumnList != null)
+            {
+                var allowed = new HashSet<string>(view.ColumnList, StringComparer.OrdinalIgnoreCase);
+                cols = cols.Where(c => allowed.Contains(c.ATTRIBUTE_KEY)).ToList();
+            }
+
+            return cols;
+        }
+
         private UnifiedData LoadFromSqlite(string entityKey, ExportViewEntity view = null)
         {
             try
             {
                 var sql = $"SELECT * FROM [{entityKey}]";
-
                 if (view != null)
                 {
-                    if (view.HasFilter)
-                        sql += $" WHERE {view.WHERE_FILTER}";
-                    if (view.HasSortBy)
-                        sql += $" ORDER BY {view.SORT_BY}";
+                    if (view.HasFilter) sql += $" WHERE {view.WHERE_FILTER}";
+                    if (view.HasSortBy) sql += $" ORDER BY {view.SORT_BY}";
                 }
 
                 var dt = _db.ExecuteDataTable(sql);
-                if (dt == null) return UnifiedData.Empty;
-                return new UnifiedData(dt);
+                return dt == null ? UnifiedData.Empty : new UnifiedData(dt);
             }
             catch (Exception ex)
             {
-                _log.LogWarning($"[{entityKey}] Failed to load data from SQLite: {ex.Message}", SourceName);
+                _log.LogWarning($"[{entityKey}] Failed to load from SQLite: {ex.Message}", SourceName);
                 return UnifiedData.Empty;
             }
         }
-        /// <summary>
-        /// Converts external DataTable to UnifiedData, mapping columns by ATTRIBUTE_KEY.
-        /// </summary>
-        private static UnifiedData UnifyFromDataTable(System.Data.DataTable dt, TableMetadataContext ctx)
+
+        private static UnifiedData UnifyFromDataTable(System.Data.DataTable dt)
         {
-            if (dt == null || dt.Rows.Count == 0) return UnifiedData.Empty;
-            return new UnifiedData(dt);
+            return dt == null || dt.Rows.Count == 0 ? UnifiedData.Empty : new UnifiedData(dt);
         }
 
-        /// <summary>
-        /// Converts external Dictionary list to UnifiedData.
-        /// </summary>
-        private static UnifiedData UnifyFromDictList(List<Dictionary<string, object>> rows, TableMetadataContext ctx)
+        private static UnifiedData UnifyFromDictList(List<Dictionary<string, object>> rows)
         {
-            if (rows == null || rows.Count == 0) return UnifiedData.Empty;
-            return new UnifiedData(rows);
+            return rows == null || rows.Count == 0 ? UnifiedData.Empty : new UnifiedData(rows);
         }
 
-        /// <summary>
-        /// Clears all content, formatting, and filters from the sheet.
-        /// </summary>
+        // ── Sheet Management ──
+
         private static void ClearSheet(Worksheet sheet)
         {
             try
             {
-                // Remove AutoFilter if active
+                while (sheet.ListObjects.Count > 0)
+                    sheet.ListObjects[1].Delete();
+
                 if (sheet.AutoFilterMode)
                     sheet.AutoFilterMode = false;
 
-                // Remove protection if active
                 try { sheet.Unprotect(); } catch { }
 
-                // Clear all content and formatting
                 sheet.Cells.Clear();
-                sheet.Cells.Interior.ColorIndex = XlColorIndex.xlColorIndexNone;
-                sheet.Cells.Font.Color = ColorTranslator.ToOle(Color.Black);
             }
             catch { }
         }
 
-        /// <summary>
-        /// Creates a new worksheet with the entity's display name.
-        /// If a sheet with that name exists, generates a unique name.
-        /// </summary>
         private Worksheet CreateSheet(TableMetadataContext ctx, ExportViewEntity view = null)
-
         {
-            var app = Globals.ThisAddIn.Application;
-            var wb = app.ActiveWorkbook;
-
-            string baseName = view?.EffectiveLabel ?? ctx.Definition?.DISPLAY_NAME ?? ctx.EntityKey;
-            // Excel sheet names: max 31 chars, no special characters
-            baseName = SanitizeSheetName(baseName);
+            var wb = Globals.ThisAddIn.Application.ActiveWorkbook;
+            string baseName = SanitizeSheetName(
+                view?.EffectiveLabel ?? ctx.Definition?.DISPLAY_NAME ?? ctx.EntityKey);
 
             string name = baseName;
             int suffix = 1;
             while (SheetExists(wb, name))
             {
-                name = baseName.Length > 27 ? baseName.Substring(0, 27) + $" ({suffix})" : $"{baseName} ({suffix})";
-                suffix++;
+                string truncated = baseName.Length > 27 ? baseName.Substring(0, 27) : baseName;
+                name = $"{truncated} ({suffix++})";
             }
 
             var sheet = (Worksheet)wb.Worksheets.Add(After: wb.Sheets[wb.Sheets.Count]);
@@ -892,9 +842,6 @@ namespace mbiXaddin.Infrastructure.Services
             return sheet;
         }
 
-        /// <summary>
-        /// Checks if a sheet with the given name exists.
-        /// </summary>
         private static bool SheetExists(Workbook wb, string name)
         {
             foreach (Worksheet s in wb.Worksheets)
@@ -903,23 +850,29 @@ namespace mbiXaddin.Infrastructure.Services
             return false;
         }
 
-        /// <summary>
-        /// Sanitizes a string for use as an Excel sheet name.
-        /// Removes invalid characters and trims to 31 characters.
-        /// </summary>
+        // ── Sanitizers ──
+
         private static string SanitizeSheetName(string name)
         {
             if (string.IsNullOrWhiteSpace(name)) return "Sheet";
-            char[] invalid = { '\\', '/', '*', '[', ']', ':', '?' };
-            foreach (var c in invalid) name = name.Replace(c, '_');
-            if (name.Length > 31) name = name.Substring(0, 31);
-            return name.Trim();
+            foreach (char c in new[] { '\\', '/', '*', '[', ']', ':', '?' })
+                name = name.Replace(c, '_');
+            return (name.Length > 31 ? name.Substring(0, 31) : name).Trim();
         }
 
-        /// <summary>
-        /// Converts "#RRGGBB" hex string to System.Drawing.Color.
-        /// Returns null if parse fails.
-        /// </summary>
+        private static string SanitizeTableName(string entityKey)
+        {
+            if (string.IsNullOrWhiteSpace(entityKey)) return "Table1";
+            string name = entityKey.Replace(" ", "_").Replace("-", "_");
+            foreach (char c in new[] { '\\', '/', '*', '[', ']', ':', '?', '.', '!', '@', '#' })
+                name = name.Replace(c.ToString(), "");
+            if (name.Length > 0 && char.IsDigit(name[0])) name = "_" + name;
+            if (name.Length > 255) name = name.Substring(0, 255);
+            return string.IsNullOrEmpty(name) ? "Table1" : name;
+        }
+
+        // ── Converters ──
+
         private static Color? HexToColor(string hex)
         {
             if (string.IsNullOrWhiteSpace(hex)) return null;
@@ -928,25 +881,17 @@ namespace mbiXaddin.Infrastructure.Services
 
             try
             {
-                int r = Convert.ToInt32(hex.Substring(0, 2), 16);
-                int g = Convert.ToInt32(hex.Substring(2, 2), 16);
-                int b = Convert.ToInt32(hex.Substring(4, 2), 16);
-                return Color.FromArgb(r, g, b);
+                return Color.FromArgb(
+                    Convert.ToInt32(hex.Substring(0, 2), 16),
+                    Convert.ToInt32(hex.Substring(2, 2), 16),
+                    Convert.ToInt32(hex.Substring(4, 2), 16));
             }
-            catch
-            {
-                return null;
-            }
+            catch { return null; }
         }
 
-        /// <summary>
-        /// Converts alignment string to Excel horizontal alignment.
-        /// </summary>
         private static XlAlign GetAlignHorizontal(string align)
         {
-            if (string.IsNullOrWhiteSpace(align)) return XlAlign.xlHAlignGeneral;
-
-            switch (align.Trim().ToUpperInvariant())
+            switch ((align ?? "").Trim().ToUpperInvariant())
             {
                 case "LEFT": return XlAlign.xlHAlignLeft;
                 case "RIGHT": return XlAlign.xlHAlignRight;
@@ -956,13 +901,35 @@ namespace mbiXaddin.Infrastructure.Services
             }
         }
 
+        private static string GetColumnLetter(int colNum)
+        {
+            string result = "";
+            while (colNum > 0)
+            {
+                colNum--;
+                result = (char)('A' + colNum % 26) + result;
+                colNum /= 26;
+            }
+            return result;
+        }
+
+        // ── Error Wrapper ──
+
+        private void TryApply(string entityKey, string operation, System.Action action)
+        {
+            try { action(); }
+            catch (Exception ex)
+            {
+                _log.LogWarning($"[{entityKey}] Failed to apply {operation}: {ex.Message}", SourceName);
+            }
+        }
+
         // ════════════════════════════════════════════════════════════
-        // UNIFIED DATA — abstraction over multiple data sources
+        // UNIFIED DATA
         // ════════════════════════════════════════════════════════════
 
         /// <summary>
-        /// Abstraction that unifies DataTable and List&lt;Dictionary&gt; access patterns.
-        /// Allows ExportService to work with any data source without caring about format.
+        /// Abstraction over DataTable and List&lt;Dictionary&gt; — provides uniform cell access.
         /// </summary>
         private sealed class UnifiedData
         {
@@ -973,41 +940,24 @@ namespace mbiXaddin.Infrastructure.Services
             public static UnifiedData Empty => new UnifiedData();
 
             private UnifiedData() { }
+            public UnifiedData(System.Data.DataTable dt) { _table = dt ?? throw new ArgumentNullException(nameof(dt)); }
+            public UnifiedData(List<Dictionary<string, object>> rows) { _rows = rows ?? throw new ArgumentNullException(nameof(rows)); }
 
-            public UnifiedData(System.Data.DataTable dt)
-            {
-                _table = dt ?? throw new ArgumentNullException(nameof(dt));
-            }
-
-            public UnifiedData(List<Dictionary<string, object>> rows)
-            {
-                _rows = rows ?? throw new ArgumentNullException(nameof(rows));
-            }
-
-            /// <summary>
-            /// Gets a cell value by row index and column key.
-            /// Returns null if not found.
-            /// </summary>
             public object GetValue(int rowIndex, string columnKey)
             {
                 if (_table != null)
                 {
-                    if (rowIndex >= _table.Rows.Count) return null;
-                    if (!_table.Columns.Contains(columnKey)) return null;
+                    if (rowIndex >= _table.Rows.Count || !_table.Columns.Contains(columnKey)) return null;
                     var val = _table.Rows[rowIndex][columnKey];
                     return val == DBNull.Value ? null : val;
                 }
 
                 if (_rows != null)
                 {
-                    if (rowIndex >= _rows.Count) return null;
-                    var row = _rows[rowIndex];
-                    if (row == null) return null;
-                    // Case-insensitive lookup
-                    foreach (var kv in row)
+                    if (rowIndex >= _rows.Count || _rows[rowIndex] == null) return null;
+                    foreach (var kv in _rows[rowIndex])
                         if (string.Equals(kv.Key, columnKey, StringComparison.OrdinalIgnoreCase))
                             return kv.Value == DBNull.Value ? null : kv.Value;
-                    return null;
                 }
 
                 return null;
@@ -1015,3 +965,41 @@ namespace mbiXaddin.Infrastructure.Services
         }
     }
 }
+
+/* ════════════════════════════════════════════════════════════════════════════════════════════════════
+ * FUTURE ROADMAP — ExportService
+ * ════════════════════════════════════════════════════════════════════════════════════════════════════
+ *
+ * ── TableUxConfig / TableSysConfig — future properties ───────────────────────────────────────────
+ *   TableStyle       (string)  → ResolveTableStyle() reads it. "TableStyleMedium2" etc.
+ *   CreateAsTable    (bool?)   → toggle ListObject vs plain range (currently always ListObject).
+ *   ShowRowNumbers   (bool?)   → insert auto-numbered first column.
+ *   MaxRows          (int?)    → cap rows exported to Excel (prevents slowdown on huge tables).
+ *   AutoRefresh      (bool?)   → re-sync when workbook opens.
+ *
+ * ── ColumnUxConfig — future properties ───────────────────────────────────────────────────────────
+ *   FontColor         (string)  → cell font color "#FF0000" — e.g. negative prices in red.
+ *   BackColor         (string)  → cell background color — highlight columns.
+ *   Locked            (bool?)   → protect specific columns (with AllowEdit=true on table).
+ *   ConditionalFormat (string)  → JSON rules for conditional formatting.
+ *   NumberPrefix      (string)  → text before number: "SAR ".
+ *   NumberSuffix      (string)  → text after number: " /m²".
+ *
+ * ── ColumnLogicConfig — List validation (IMPLEMENTED) ────────────────────────────────────────────
+ *   ListSource  = "Static" | "Distinct"
+ *   ListItems   = comma-separated for Static
+ *   ListStrict  = true (Stop) | false (Warning)
+ *
+ * ── ColumnLogicConfig — future LookupRef ─────────────────────────────────────────────────────────
+ *   LookupRef = "ENTITY_KEY.ATTRIBUTE_KEY" → loads values from another table for dropdown.
+ *   When implemented: load distinct values from referenced table via _db, same pattern as Distinct.
+ *
+ * ── ExportViewEntity.EXPORT_STYLE ────────────────────────────────────────────────────────────────
+ *   Currently ignored. Future values: "Range" | "ListObject" | "Compact" | "PrintReady" | "Dashboard"
+ *   When implemented: RenderInternal checks view.EXPORT_STYLE to switch rendering strategy.
+ *
+ * ── Teaser Marketing ─────────────────────────────────────────────────────────────────────────────
+ *   Locked columns ("🔒") for unlicensed tiers + upgrade banner at bottom.
+ *   Config: data-driven from SYS_CONFIG + LICENSE_TIER per column.
+ *
+ * ════════════════════════════════════════════════════════════════════════════════════════════════════ */

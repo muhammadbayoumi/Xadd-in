@@ -389,6 +389,7 @@
       <DependentUpon>Resources.resx</DependentUpon>
     </Compile>
     <None Include="mbiXaddin_Key.pfx" />
+    <None Include="[Guide] Exportservice.md" />
     <None Include="[Guide] RibbonMenuBuilder.md" />
     <None Include="mbiXaddin_3_TemporaryKey.pfx" />
     <None Include="mbiXaddin_TemporaryKey.pfx" />
