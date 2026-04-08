@@ -388,6 +388,7 @@
       <AutoGen>True</AutoGen>
       <DependentUpon>Resources.resx</DependentUpon>
     </Compile>
+    <None Include="ExportService — Test Checklist.md" />
     <None Include="mbiXaddin_Key.pfx" />
     <None Include="[Guide] Exportservice.md" />
     <None Include="[Guide] RibbonMenuBuilder.md" />
