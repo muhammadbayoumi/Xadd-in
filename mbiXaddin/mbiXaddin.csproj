@@ -342,6 +342,9 @@
     <Compile Include="UI\Commands\IconCommand.cs" />
     <Compile Include="UI\Commands\UpdateCommand.cs" />
     <Compile Include="Infrastructure\UpdateService.cs" />
+    <Compile Include="UI\TaskPane\Views\UpdateRequiredView.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
     <Compile Include="UI\TaskPane\Views\UserGuideView.cs">
       <SubType>UserControl</SubType>
     </Compile>

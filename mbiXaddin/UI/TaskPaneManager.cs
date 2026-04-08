@@ -274,8 +274,15 @@ namespace mbiXaddin.UI.TaskPane
             var hwnd = GetActiveWindowHwnd();
             if (hwnd == 0) return null;
 
-            var host = new HostControl();
             var activeWindow = Globals.ThisAddIn.Application.ActiveWindow;
+            // ── شرط الحماية الجديد ──
+            if (activeWindow == null)
+            {
+                _logger?.LogWarning("Cannot create TaskPane: ActiveWindow is not ready yet.", SourceName);
+                return null; // نمنع الانهيار إذا لم تكن نافذة الإكسيل جاهزة
+            }
+            var host = new HostControl();
+
 
             var newPane = _paneCollection.Add(host, PaneTitle, activeWindow);
             newPane.Width = DefaultWidth;

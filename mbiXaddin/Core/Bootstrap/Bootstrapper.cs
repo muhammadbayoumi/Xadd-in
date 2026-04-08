@@ -7,6 +7,8 @@ using mbiXaddin.Infrastructure.Services;
 using mbiXaddin.Infrastructure.Telemetry;
 using mbiXaddin.Infrastructure.UI;
 using mbiXaddin.Infrastructure.Update;
+using mbiXaddin.UI.Commands;
+using mbiXaddin.UI.TaskPane;
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -315,17 +317,40 @@ namespace mbiXaddin.Core.Bootstrap
                 var snap = _state?.Snapshot;
                 if (snap != null && snap.UpdateState == UpdateStatus.UpdateAvailable)
                 {
+                    //if (snap.IsUpdateRequired)
+                    //{
+                    //    // ── إجباري: رسالة فورية ──
+                    //    DialogHelper.ShowMessage(
+                    //        $"A critical update (v{snap.NewVersion}) is required.\n\n" +
+                    //        $"{snap.UpdateNotes ?? "Security and stability improvements."}\n\n" +
+                    //        "All features are disabled until you install the update.\n" +
+                    //        "Click the 'Install Update' button in the ribbon.",
+                    //        "⚠ Update Required",
+                    //        System.Windows.Forms.MessageBoxIcon.Warning,
+                    //        System.Windows.Forms.MessageBoxButtons.OK);
+                    //}
                     if (snap.IsUpdateRequired)
                     {
-                        // ── إجباري: رسالة فورية ──
-                        DialogHelper.ShowMessage(
-                            $"A critical update (v{snap.NewVersion}) is required.\n\n" +
-                            $"{snap.UpdateNotes ?? "Security and stability improvements."}\n\n" +
-                            "All features are disabled until you install the update.\n" +
-                            "Click the 'Install Update' button in the ribbon.",
-                            "⚠ Update Required",
-                            System.Windows.Forms.MessageBoxIcon.Warning,
-                            System.Windows.Forms.MessageBoxButtons.OK);
+                        _logger?.LogInfo("Required update detected. Opening informational View in TaskPane.", SourceName);
+
+                        var taskPaneManager = Get<ITaskPaneManager>();
+
+                        if (taskPaneManager != null)
+                        {
+                            var updateInfo = new UpdateCheckResult
+                            {
+                                NewVersion = snap.NewVersion,
+                                DownloadUrl = snap.DownloadUrl,
+                                Sha256 = snap.UpdateSha256,
+                                ReleaseNotes = snap.UpdateNotes
+                            };
+
+                            // عرض الواجهة البسيطة العصرية
+                            taskPaneManager.Show("update_required_view", () => new mbiXaddin.UI.TaskPane.Views.SimpleUpdateView(
+                                updateInfo,
+                                _logger
+                            ), width: 350);
+                        }
                     }
                     else if (snap.IsSilentPatchReady)
                     {
@@ -523,12 +548,24 @@ namespace mbiXaddin.Core.Bootstrap
         // ═══════════════════════════════════════════════════════════
 
         /// <summary>
-        /// حفظ سياق UI الأصلي لإكسل بدون التدخل فيه.
+        /// حفظ سياق UI الأصلي لإكسل.
+        /// يتضمن حيلة VSTO لإجبار إنشاء الـ Context إذا كان إكسيل ما زال في طور الإقلاع.
         /// </summary>
         private static void CaptureContext()
         {
+            // خدعة VSTO: إذا كان السياق مفقوداً (يحدث غالباً أثناء إقلاع Add-in)، نجبر النظام على إنشائه
+            if (SynchronizationContext.Current == null)
+            {
+                using (var dummyControl = new System.Windows.Forms.Control())
+                {
+                    // استدعاء Handle يجبر الويندوز على تهيئة مسار الواجهة (UI Thread)
+                    var forceHandleCreation = dummyControl.Handle;
+                }
+            }
+
             _capturedContext = SynchronizationContext.Current;
         }
+
 
         private static T Get<T>() where T : class
         {
