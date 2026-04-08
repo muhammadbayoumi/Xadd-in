@@ -56,6 +56,9 @@ namespace mbiXaddin.UI.TaskPane
         /// </summary>
         public UserControl Navigate(string key, Func<UserControl> viewFactory)
         {
+            // [شرط وقائي] يمنع الخطأ إذا كان الإكسيل يقوم بإغلاق النافذة حالياً
+            if (IsDisposed) return null;
+
             if (InvokeRequired)
                 return (UserControl)Invoke(new Func<UserControl>(() => Navigate(key, viewFactory)));
 
@@ -115,6 +118,9 @@ namespace mbiXaddin.UI.TaskPane
         /// </summary>
         public void RemoveView(string key)
         {
+            // [شرط وقائي]
+            if (IsDisposed) return;
+
             if (InvokeRequired) { Invoke(new Action(() => RemoveView(key))); return; }
 
             if (!_viewCache.TryGetValue(key, out var view)) return;

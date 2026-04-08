@@ -15,11 +15,13 @@
  *   - HostControl switches between Views (admin, help, etc.) via cache.
  *   - Each View is a standalone UserControl — no coupling between views.
  *   - Lazy initialization: pane is created on first Show() per window.
+ *   - Tracks panes internally by HWND — avoids unreliable COM object comparison.
  * ======================================================================================================== */
 
 using mbiXaddin.Infrastructure.Logging;
 using Microsoft.Office.Tools;
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
@@ -31,32 +33,10 @@ namespace mbiXaddin.UI.TaskPane
 
     public interface ITaskPaneManager : IDisposable
     {
-        /// <summary>True if the TaskPane is currently visible in the active Excel window.</summary>
         bool IsVisible { get; }
-
-        /// <summary>
-        /// Shows the TaskPane in the active Excel window and navigates to the specified view.
-        /// Creates the VSTO pane on first call per window (lazy).
-        /// </summary>
-        /// <param name="viewKey">Unique key for the view (e.g. "admin", "help").</param>
-        /// <param name="viewFactory">Factory that creates the UserControl if not cached.</param>
-        /// <param name="width">Optional pane width override.</param>
         void Show(string viewKey, Func<UserControl> viewFactory, int? width = null);
-
-        /// <summary>
-        /// Toggles TaskPane visibility in the active window.
-        /// If a viewKey is provided and the pane is currently showing a different view,
-        /// it switches instead of hiding.
-        /// </summary>
         void Toggle(string viewKey = null, Func<UserControl> viewFactory = null);
-
-        /// <summary>Hides the TaskPane in the active window without destroying it.</summary>
         void Hide();
-
-        /// <summary>
-        /// Provides the CustomTaskPaneCollection from ThisAddIn.
-        /// Must be called once during startup (before any Show/Toggle).
-        /// </summary>
         void Attach(CustomTaskPaneCollection paneCollection);
     }
 
@@ -72,8 +52,11 @@ namespace mbiXaddin.UI.TaskPane
 
         private readonly ILoggerService _logger;
 
-        // VSTO pane collection — each window gets its own pane
         private CustomTaskPaneCollection _paneCollection;
+
+        // ── Track panes by window HWND (avoids COM object comparison) ──
+        private readonly Dictionary<int, CustomTaskPane> _panesByHwnd
+            = new Dictionary<int, CustomTaskPane>();
 
         public TaskPaneManager(ILoggerService logger)
         {
@@ -89,13 +72,12 @@ namespace mbiXaddin.UI.TaskPane
                     var pane = GetActiveTaskPane();
                     return pane?.Visible ?? false;
                 }
-                catch (COMException) { return false; }
-                catch (ObjectDisposedException) { return false; }
+                catch { return false; }
             }
         }
 
         // ============================================================
-        // ATTACH (called once from ThisAddIn_Startup)
+        // ATTACH
         // ============================================================
 
         public void Attach(CustomTaskPaneCollection paneCollection)
@@ -118,46 +100,28 @@ namespace mbiXaddin.UI.TaskPane
             try
             {
                 var pane = GetOrCreateTaskPaneForActiveWindow();
-                var host = (HostControl)pane.Control;
+                if (pane == null) return;
 
-                // Navigate to the requested view
+                var host = (HostControl)pane.Control;
                 host.Navigate(viewKey, viewFactory);
                 host.Tag = viewKey;
 
-                // Set width if specified
                 if (width.HasValue && width.Value > 0)
                     pane.Width = width.Value;
 
-                // Show if hidden
                 if (!pane.Visible)
                     pane.Visible = true;
 
-                _logger?.LogDebug($"TaskPane shown → view '{viewKey}' in active window.", SourceName);
-            }
-            catch (ObjectDisposedException ex)
-            {
-                _logger?.LogWarning($"TaskPane Show: disposed pane detected, recreating. {ex.Message}", SourceName);
-                RemoveDeadPanes();
-                // Retry once after cleanup
-                try
-                {
-                    var pane = GetOrCreateTaskPaneForActiveWindow();
-                    var host = (HostControl)pane.Control;
-                    host.Navigate(viewKey, viewFactory);
-                    host.Tag = viewKey;
-                    if (width.HasValue && width.Value > 0)
-                        pane.Width = width.Value;
-                    if (!pane.Visible)
-                        pane.Visible = true;
-                }
-                catch (Exception retryEx)
-                {
-                    _logger?.LogError("TaskPane Show retry failed.", retryEx, SourceName);
-                }
+                _logger?.LogDebug($"TaskPane shown → view '{viewKey}'.", SourceName);
             }
             catch (COMException ex)
             {
-                _logger?.LogWarning($"TaskPane Show failed (Excel busy): {ex.Message}", SourceName);
+                _logger?.LogWarning($"TaskPane Show failed (COM): {ex.Message}", SourceName);
+            }
+            catch (ObjectDisposedException ex)
+            {
+                _logger?.LogWarning($"TaskPane Show: disposed pane. {ex.Message}", SourceName);
+                HandleDisposedPane();
             }
             catch (Exception ex)
             {
@@ -175,7 +139,6 @@ namespace mbiXaddin.UI.TaskPane
             {
                 var pane = GetActiveTaskPane();
 
-                // If pane doesn't exist for this window → create and show
                 if (pane == null)
                 {
                     if (viewKey != null && viewFactory != null)
@@ -186,15 +149,13 @@ namespace mbiXaddin.UI.TaskPane
                 var host = (HostControl)pane.Control;
                 var activeViewKey = host.Tag as string;
 
-                // If visible and showing same view → hide
                 if (pane.Visible && (viewKey == null || viewKey == activeViewKey))
                 {
                     pane.Visible = false;
-                    _logger?.LogDebug("TaskPane hidden in active window.", SourceName);
+                    _logger?.LogDebug("TaskPane hidden.", SourceName);
                     return;
                 }
 
-                // If visible but different view requested → switch view
                 if (pane.Visible && viewKey != null && viewFactory != null)
                 {
                     host.Navigate(viewKey, viewFactory);
@@ -203,28 +164,23 @@ namespace mbiXaddin.UI.TaskPane
                     return;
                 }
 
-                // If hidden → show
                 if (viewKey != null && viewFactory != null)
-                {
                     Show(viewKey, viewFactory);
-                }
                 else
                 {
                     pane.Visible = true;
-                    _logger?.LogDebug("TaskPane shown (last view) in active window.", SourceName);
+                    _logger?.LogDebug("TaskPane shown (last view).", SourceName);
                 }
             }
-            catch (ObjectDisposedException ex)
+            catch (ObjectDisposedException)
             {
-                _logger?.LogWarning($"TaskPane Toggle: disposed pane, cleaning up. {ex.Message}", SourceName);
-                RemoveDeadPanes();
-                // Retry: create fresh pane
+                HandleDisposedPane();
                 if (viewKey != null && viewFactory != null)
                     Show(viewKey, viewFactory);
             }
             catch (COMException ex)
             {
-                _logger?.LogWarning($"TaskPane Toggle failed (Excel busy): {ex.Message}", SourceName);
+                _logger?.LogWarning($"TaskPane Toggle failed (COM): {ex.Message}", SourceName);
             }
         }
 
@@ -240,131 +196,120 @@ namespace mbiXaddin.UI.TaskPane
                 if (pane != null && pane.Visible)
                 {
                     pane.Visible = false;
-                    _logger?.LogDebug("TaskPane hidden in active window.", SourceName);
+                    _logger?.LogDebug("TaskPane hidden.", SourceName);
                 }
             }
-            catch (ObjectDisposedException)
-            {
-                RemoveDeadPanes();
-            }
+            catch (ObjectDisposedException) { HandleDisposedPane(); }
             catch (COMException ex)
             {
-                _logger?.LogWarning($"TaskPane Hide failed (Excel busy): {ex.Message}", SourceName);
+                _logger?.LogWarning($"TaskPane Hide failed (COM): {ex.Message}", SourceName);
             }
         }
 
         // ============================================================
-        // PER-WINDOW PANE MANAGEMENT (SDI)
+        // PER-WINDOW PANE MANAGEMENT — HWND-based tracking
         // ============================================================
 
-        /// <summary>
-        /// Finds the CustomTaskPane bound to the currently active Excel window.
-        /// Returns null if no pane exists for that window yet.
-        /// Automatically removes disposed/dead panes from the collection.
-        /// </summary>
+        private int GetActiveWindowHwnd()
+        {
+            try
+            {
+                var win = Globals.ThisAddIn.Application.ActiveWindow;
+                return win?.Hwnd ?? 0;
+            }
+            catch { return 0; }
+        }
+
         private CustomTaskPane GetActiveTaskPane()
         {
             if (_paneCollection == null) return null;
 
+            var hwnd = GetActiveWindowHwnd();
+            if (hwnd == 0) return null;
+
+            if (!_panesByHwnd.TryGetValue(hwnd, out var pane))
+                return null;
+
             try
             {
-                var activeWindow = Globals.ThisAddIn.Application.ActiveWindow;
-                if (activeWindow == null) return null;
+                // 1. التأكد من أن كائن الـ COM ما زال يعمل
+                var _ = pane.Visible;
 
-                for (int i = _paneCollection.Count - 1; i >= 0; i--)
+                // 2. [التعديل الأهم] التأكد من أن الـ WinForms Control لم يتم تدميره عند إغلاق النافذة
+                if (pane.Control == null || pane.Control.IsDisposed)
                 {
-                    try
-                    {
-                        var pane = _paneCollection[i];
-                        if (pane.Window == activeWindow)
-                            return pane;
-                    }
-                    catch (ObjectDisposedException)
-                    {
-                        // Pane's control/window was disposed — remove the dead pane
-                        SafeRemovePaneAt(i);
-                        _logger?.LogDebug("Removed disposed TaskPane from collection.", SourceName);
-                    }
-                }
-            }
-            catch (COMException ex)
-            {
-                _logger?.LogWarning($"GetActiveTaskPane failed: {ex.Message}", SourceName);
-            }
+                    _panesByHwnd.Remove(hwnd);
+                    _logger?.LogDebug($"Removed pane with disposed control for HWND {hwnd}.", SourceName);
 
-            return null;
+                    // محاولة تنظيف الكائن الميت من مجموعة VSTO
+                    try { _paneCollection.Remove(pane); } catch { }
+
+                    return null; // إرجاع Null يجبر البرنامج على إنشاء نافذة جديدة نظيفة
+                }
+
+                return pane;
+            }
+            catch (ObjectDisposedException)
+            {
+                _panesByHwnd.Remove(hwnd);
+                _logger?.LogDebug($"Removed dead pane for HWND {hwnd}.", SourceName);
+                return null;
+            }
+            catch (COMException)
+            {
+                _panesByHwnd.Remove(hwnd);
+                return null;
+            }
         }
 
-        /// <summary>
-        /// Returns the existing pane for the active window, or creates a new one
-        /// with its own HostControl bound to that specific window.
-        /// </summary>
         private CustomTaskPane GetOrCreateTaskPaneForActiveWindow()
         {
             if (_paneCollection == null)
                 throw new InvalidOperationException(
-                    "TaskPaneManager.Attach() must be called before Show(). " +
-                    "Ensure ThisAddIn_Startup calls Attach(this.CustomTaskPanes).");
+                    "TaskPaneManager.Attach() must be called before Show().");
 
-            var existingPane = GetActiveTaskPane();
-            if (existingPane != null) return existingPane;
+            var existing = GetActiveTaskPane();
+            if (existing != null) return existing;
 
-            // Create a new HostControl + pane bound to the active window
+            var hwnd = GetActiveWindowHwnd();
+            if (hwnd == 0) return null;
+
             var host = new HostControl();
             var activeWindow = Globals.ThisAddIn.Application.ActiveWindow;
 
-            // Passing the window object binds this pane to that specific window
             var newPane = _paneCollection.Add(host, PaneTitle, activeWindow);
             newPane.Width = DefaultWidth;
             newPane.DockPosition = Microsoft.Office.Core.MsoCTPDockPosition.msoCTPDockPositionRight;
             newPane.Visible = false;
 
-            _logger?.LogInfo("TaskPane created for a new Excel window.", SourceName);
+            _panesByHwnd[hwnd] = newPane;
+
+            _logger?.LogInfo($"TaskPane created for HWND {hwnd}.", SourceName);
             return newPane;
         }
 
         // ============================================================
-        // CLEANUP HELPERS
+        // CLEANUP
         // ============================================================
 
-        /// <summary>
-        /// Scans the entire pane collection and removes any disposed/dead panes.
-        /// </summary>
-        private void RemoveDeadPanes()
+        private void HandleDisposedPane()
         {
-            if (_paneCollection == null) return;
+            var deadKeys = new List<int>();
 
-            for (int i = _paneCollection.Count - 1; i >= 0; i--)
+            foreach (var kvp in _panesByHwnd)
             {
-                try
-                {
-                    // Try to access the pane — if disposed, catch and remove
-                    var pane = _paneCollection[i];
-                    var _ = pane.Window; // Force access to detect disposed state
-                }
-                catch (ObjectDisposedException)
-                {
-                    SafeRemovePaneAt(i);
-                }
-                catch (COMException)
-                {
-                    SafeRemovePaneAt(i);
-                }
+                try { var _ = kvp.Value.Visible; }
+                catch { deadKeys.Add(kvp.Key); }
             }
-        }
 
-        /// <summary>
-        /// Safely removes a pane at the given index, disposing its control.
-        /// </summary>
-        private void SafeRemovePaneAt(int index)
-        {
-            try
+            foreach (var key in deadKeys)
             {
-                var pane = _paneCollection[index];
+                var pane = _panesByHwnd[key];
+                _panesByHwnd.Remove(key);
                 try { pane.Control?.Dispose(); } catch { }
-                _paneCollection.Remove(pane);
+                try { _paneCollection?.Remove(pane); } catch { }
+                _logger?.LogDebug($"Cleaned up dead pane HWND {key}.", SourceName);
             }
-            catch { /* best-effort */ }
         }
 
         // ============================================================
@@ -375,23 +320,19 @@ namespace mbiXaddin.UI.TaskPane
         {
             try
             {
-                if (_paneCollection != null)
+                foreach (var kvp in _panesByHwnd)
                 {
-                    for (int i = _paneCollection.Count; i > 0; i--)
+                    try
                     {
-                        try
-                        {
-                            var pane = _paneCollection[i - 1];
-                            try { pane.Control?.Dispose(); } catch { }
-                            _paneCollection.Remove(pane);
-                        }
-                        catch { }
+                        kvp.Value.Control?.Dispose();
+                        _paneCollection?.Remove(kvp.Value);
                     }
+                    catch { }
                 }
             }
-            catch (ObjectDisposedException) { /* Collection already disposed by Excel */ }
             catch { }
 
+            _panesByHwnd.Clear();
             _paneCollection = null;
         }
     }
