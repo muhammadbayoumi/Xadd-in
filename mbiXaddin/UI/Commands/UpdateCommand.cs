@@ -205,6 +205,7 @@ namespace mbiXaddin.UI.Commands
                 try
                 {
                     await _updateService.ExecuteFullInstallAsync(result, scope);
+                    SilentUpdateTracker.Reset();
                     // لا توجد MessageBox هنا (تظهر حالة التثبيت في شريط الحالة فقط)
                 }
                 catch (Exception ex)
@@ -320,6 +321,7 @@ namespace mbiXaddin.UI.Commands
                 RefreshUi(snap);
         }
 
+
         private void RefreshUi(AddinSnapshot snap)
         {
             if (_btn == null) return;
@@ -374,22 +376,22 @@ namespace mbiXaddin.UI.Commands
                         newLabel = "Critical Update";
                         newScreenTip = "Action Required: Critical Update";
                         newSuperTip = $"🚀 MANDATORY VERSION {snap.NewVersion} IS READY.\n" +
-                                       "--------------------------------------------------\n" +
+                                       $"{snap.UpdateNotes ?? "Security and stability fixes."}\n\n" +
                                        "This update contains critical security or stability fixes.\n\n" +
                                        "Please click to install immediately to ensure the Add-in continues to function correctly.\n\n" +
                                        $"🕒 Checked at: {lastCheck}";
+
                     }
                     else
                     {
                         newLabel = "Update Available"; // 💡 نص ثابت ليتعرف عليه الـ JSON
                         newScreenTip = $"New Version Available: v{snap.NewVersion}"; // وضعنا رقم الإصدار هنا
                         newSuperTip = $"🚀 Version {snap.NewVersion} is ready.\n" +
-                                       $"-----------------------------------\n" +
-                                       $"Highlights:\n{snap.UpdateNotes ?? "Stability and performance improvements."}\n" +
-                                       $"-----------------------------------\n\n" +
+                                       $"{snap.UpdateNotes ?? "Improvements and bug fixes."}\n\n" +
                                        $"Click to start installation now.\n\n" +
                                        $"🕒 Checked at: {lastCheck}";
                     }
+
                 }
                 else
                 {

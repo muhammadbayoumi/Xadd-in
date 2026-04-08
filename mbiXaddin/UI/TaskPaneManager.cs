@@ -90,6 +90,7 @@ namespace mbiXaddin.UI.TaskPane
                     return pane?.Visible ?? false;
                 }
                 catch (COMException) { return false; }
+                catch (ObjectDisposedException) { return false; }
             }
         }
 
@@ -132,6 +133,27 @@ namespace mbiXaddin.UI.TaskPane
                     pane.Visible = true;
 
                 _logger?.LogDebug($"TaskPane shown → view '{viewKey}' in active window.", SourceName);
+            }
+            catch (ObjectDisposedException ex)
+            {
+                _logger?.LogWarning($"TaskPane Show: disposed pane detected, recreating. {ex.Message}", SourceName);
+                RemoveDeadPanes();
+                // Retry once after cleanup
+                try
+                {
+                    var pane = GetOrCreateTaskPaneForActiveWindow();
+                    var host = (HostControl)pane.Control;
+                    host.Navigate(viewKey, viewFactory);
+                    host.Tag = viewKey;
+                    if (width.HasValue && width.Value > 0)
+                        pane.Width = width.Value;
+                    if (!pane.Visible)
+                        pane.Visible = true;
+                }
+                catch (Exception retryEx)
+                {
+                    _logger?.LogError("TaskPane Show retry failed.", retryEx, SourceName);
+                }
             }
             catch (COMException ex)
             {
@@ -192,6 +214,14 @@ namespace mbiXaddin.UI.TaskPane
                     _logger?.LogDebug("TaskPane shown (last view) in active window.", SourceName);
                 }
             }
+            catch (ObjectDisposedException ex)
+            {
+                _logger?.LogWarning($"TaskPane Toggle: disposed pane, cleaning up. {ex.Message}", SourceName);
+                RemoveDeadPanes();
+                // Retry: create fresh pane
+                if (viewKey != null && viewFactory != null)
+                    Show(viewKey, viewFactory);
+            }
             catch (COMException ex)
             {
                 _logger?.LogWarning($"TaskPane Toggle failed (Excel busy): {ex.Message}", SourceName);
@@ -213,6 +243,10 @@ namespace mbiXaddin.UI.TaskPane
                     _logger?.LogDebug("TaskPane hidden in active window.", SourceName);
                 }
             }
+            catch (ObjectDisposedException)
+            {
+                RemoveDeadPanes();
+            }
             catch (COMException ex)
             {
                 _logger?.LogWarning($"TaskPane Hide failed (Excel busy): {ex.Message}", SourceName);
@@ -226,6 +260,7 @@ namespace mbiXaddin.UI.TaskPane
         /// <summary>
         /// Finds the CustomTaskPane bound to the currently active Excel window.
         /// Returns null if no pane exists for that window yet.
+        /// Automatically removes disposed/dead panes from the collection.
         /// </summary>
         private CustomTaskPane GetActiveTaskPane()
         {
@@ -236,10 +271,20 @@ namespace mbiXaddin.UI.TaskPane
                 var activeWindow = Globals.ThisAddIn.Application.ActiveWindow;
                 if (activeWindow == null) return null;
 
-                foreach (CustomTaskPane pane in _paneCollection)
+                for (int i = _paneCollection.Count - 1; i >= 0; i--)
                 {
-                    if (pane.Window == activeWindow)
-                        return pane;
+                    try
+                    {
+                        var pane = _paneCollection[i];
+                        if (pane.Window == activeWindow)
+                            return pane;
+                    }
+                    catch (ObjectDisposedException)
+                    {
+                        // Pane's control/window was disposed — remove the dead pane
+                        SafeRemovePaneAt(i);
+                        _logger?.LogDebug("Removed disposed TaskPane from collection.", SourceName);
+                    }
                 }
             }
             catch (COMException ex)
@@ -279,6 +324,50 @@ namespace mbiXaddin.UI.TaskPane
         }
 
         // ============================================================
+        // CLEANUP HELPERS
+        // ============================================================
+
+        /// <summary>
+        /// Scans the entire pane collection and removes any disposed/dead panes.
+        /// </summary>
+        private void RemoveDeadPanes()
+        {
+            if (_paneCollection == null) return;
+
+            for (int i = _paneCollection.Count - 1; i >= 0; i--)
+            {
+                try
+                {
+                    // Try to access the pane — if disposed, catch and remove
+                    var pane = _paneCollection[i];
+                    var _ = pane.Window; // Force access to detect disposed state
+                }
+                catch (ObjectDisposedException)
+                {
+                    SafeRemovePaneAt(i);
+                }
+                catch (COMException)
+                {
+                    SafeRemovePaneAt(i);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Safely removes a pane at the given index, disposing its control.
+        /// </summary>
+        private void SafeRemovePaneAt(int index)
+        {
+            try
+            {
+                var pane = _paneCollection[index];
+                try { pane.Control?.Dispose(); } catch { }
+                _paneCollection.Remove(pane);
+            }
+            catch { /* best-effort */ }
+        }
+
+        // ============================================================
         // DISPOSE
         // ============================================================
 
@@ -293,13 +382,14 @@ namespace mbiXaddin.UI.TaskPane
                         try
                         {
                             var pane = _paneCollection[i - 1];
-                            pane.Control?.Dispose();
+                            try { pane.Control?.Dispose(); } catch { }
                             _paneCollection.Remove(pane);
                         }
-                        catch { /* best-effort cleanup */ }
+                        catch { }
                     }
                 }
             }
+            catch (ObjectDisposedException) { /* Collection already disposed by Excel */ }
             catch { }
 
             _paneCollection = null;

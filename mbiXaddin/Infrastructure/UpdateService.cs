@@ -1,24 +1,20 @@
 ﻿/*
-* ==============================================================================================
-* ARCHITECTURAL & ETHICAL NOTE: FILE OVERWRITE BYPASS & DISASTER RECOVERY
-* ==============================================================================================
-* Due to the restrictive nature of VSTO and ClickOnce trust models, native silent installations 
-* often fail silently without expensive EV code-signing certificates. To maintain the seamless 
-* UX described in the Bootstrapper, this script performs a direct binary replacement after the 
-* host application (Excel) safely terminates.
-* * ETHICAL & SECURITY COMPLIANCE:
-* 1. Implied Consent: This strictly updates an existing, user-approved installation.
-* 2. Transparency: Every discrete step is logged locally (silent_update_log.txt) for auditability.
-* 3. Do No Harm (Disaster Recovery): A strict backup protocol is enforced. The script copies the 
-* current stable build to a backup directory BEFORE touching any operational files. In the 
-* event of an anomaly (e.g., locked handles, sudden power loss), the Rollback mechanism 
-* instantly restores the original files to guarantee the user's environment is never corrupted.
-* ==============================================================================================
-*/
-
+ * ══════════════════════════════════════════════════════════════════
+ * UpdateService.cs — Centralized Update Management for VSTO Add-in
+ * ══════════════════════════════════════════════════════════════════
+ * Responsibilities:
+ *   1. Check for updates via remote JSON manifest
+ *   2. Download, verify, extract, and install via VSTOInstaller
+ *   3. Provide a no-op PrepareSilentUpdateAsync for interface compat
+ *
+ * Update routing is handled by Bootstrapper + UpdateCommand:
+ *   - Normal:   Ribbon button changes → user clicks → ExecuteFullInstall
+ *   - Silent:   Same flow with gentle prompt via SilentUpdateTracker
+ *   - Required: Ribbon locked → user forced to click Install
+ * ══════════════════════════════════════════════════════════════════
+ */
 
 using mbiXaddin.Core;
-using mbiXaddin.Core.Bootstrap;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.UI;
@@ -31,15 +27,13 @@ using System.IO.Compression;
 using System.Linq;
 using System.Net.Http;
 using System.Security.Cryptography;
-using System.Text;
-using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace mbiXaddin.Infrastructure.Update
 {
     // ═══════════════════════════════════════════════════════════
-    // النماذج (Models)
+    // Models
     // ═══════════════════════════════════════════════════════════
 
     public class UpdateCheckResult
@@ -50,80 +44,32 @@ namespace mbiXaddin.Infrastructure.Update
         public string ReleaseNotes { get; set; }
         public string Sha256 { get; set; }
         public bool IsRequired { get; set; }
-        public bool IsSilentPatch { get; set; }     // ─── جديد: هل هو تحديث صامت؟ ───
+        public bool IsSilentPatch { get; set; }
         public string ErrorMessage { get; set; }
     }
 
     // ═══════════════════════════════════════════════════════════
-    // الواجهة (Interface) — أضفنا PrepareSilentUpdateAsync
+    // Interface
     // ═══════════════════════════════════════════════════════════
 
     public interface IUpdateService
     {
         Task<UpdateCheckResult> CheckForUpdatesAsync();
         Task ExecuteFullInstallAsync(UpdateCheckResult updateInfo, IStatusScope scope);
-        Task PrepareSilentUpdateAsync(UpdateCheckResult updateInfo);   // ─── جديد ───
+        Task PrepareSilentUpdateAsync(UpdateCheckResult updateInfo);
     }
 
     // ═══════════════════════════════════════════════════════════
-    // DummyStatusScope — نسخة صامتة من IStatusScope للعمليات الخلفية
-    // ═══════════════════════════════════════════════════════════
-
-    /// <summary>
-    /// تنفيذ صامت لـ IStatusScope يُستخدم في العمليات الخلفية 
-    /// التي لا تحتاج عرض تقدم على الواجهة.
-    /// </summary>
-    internal sealed class SilentStatusScope : IStatusScope
-    {
-        public void Update(string category, string message) { }
-        public void ReportProgress(int percent, string label, string detail) { }
-        public void Complete(string message) { }
-        public void Dispose() { }
-    }
-
-    // ═══════════════════════════════════════════════════════════
-    // الخدمة الرئيسية
+    // Service
     // ═══════════════════════════════════════════════════════════
 
     public sealed class UpdateService : IUpdateService
     {
-        private const string SourceName = "UpdateService";
+        private const string Source = "UpdateService";
+
         private readonly IHttpClientService _http;
         private readonly ILoggerService _logger;
         private readonly IAddinState _state;
-
-        // ─── متغيرات التحديث الصامت (Static لأنها تُقرأ عند الإغلاق) ───
-        private static string _pendingSilentUpdateTempDir = null;
-        private static string _currentInstallDir = null;
-        private static string _targetVersion = null;
-        private static readonly object _silentLock = new object();
-        private static string _resolvedRegistryPath = null;
-
-        private static readonly object _logLock = new object();
-
-        // ─── مسار ثابت لملف التشخيص (يُكتب من C# و PowerShell) ───
-        private static readonly string _silentLogPath = Path.Combine(Paths.LocalRoot, "silent_update_log.txt");
-
-        /// <summary>
-        /// كتابة سطر تشخيصي مباشرة لملف ثابت — لا يعتمد على _logger أو أي خدمة.
-        /// يعمل حتى أثناء الإغلاق وبعد تدمير كل الخدمات.
-        /// </summary>
-        private static void WriteDiagnostic(string message)
-        {
-            try
-            {
-                string dir = Path.GetDirectoryName(_silentLogPath);
-                if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
-                    Directory.CreateDirectory(dir);
-
-                string line = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {message}{Environment.NewLine}";
-                lock (_logLock)
-                {
-                    File.AppendAllText(_silentLogPath, line);
-                }
-            }
-            catch { /* لا شيء — آخر خط دفاع */ }
-        }
 
         public UpdateService(IHttpClientService http, ILoggerService logger, IAddinState state)
         {
@@ -132,1361 +78,438 @@ namespace mbiXaddin.Infrastructure.Update
             _state = state;
         }
 
-        // ═══════════════════════════════════════════════════════════
-        // 1. فحص التحديثات
-        // ═══════════════════════════════════════════════════════════
+        // ─────────────────────────────────────────────────────
+        // 1. Check
+        // ─────────────────────────────────────────────────────
 
         public async Task<UpdateCheckResult> CheckForUpdatesAsync()
         {
             try
             {
-                _logger.LogInfo("Initiating update check sequence...", SourceName);
+                _logger.LogInfo("Initiating update check...", Source);
 
-                // 1. طلب البيانات من السيرفر
                 var response = await _http.GetAsync(Endpoints.VersionCheckUri.ToString());
-
                 if (!response.Success)
                 {
-                    _logger.LogWarning($"Update server unreachable: {response.ErrorMessage}", SourceName);
+                    _logger.LogWarning($"Update server unreachable: {response.ErrorMessage}", Source);
                     _state.SetUpdateStatus(UpdateStatus.Idle);
-                    return ApiResponseToResult(response);
+                    return FailResult(response.ErrorMessage);
                 }
 
-                // 2. تحليل البيانات (JSON Parsing)
-                var serverInfo = JsonConvert.DeserializeObject<UpdateServerInfo>(response.Data);
-                if (serverInfo == null || string.IsNullOrEmpty(serverInfo.Version))
+                var info = JsonConvert.DeserializeObject<ServerManifest>(response.Data);
+                if (info == null || string.IsNullOrEmpty(info.Version))
+                    throw new Exception("Server returned invalid version metadata.");
+
+                if (info.IsRequired && info.IsSilentPatch)
                 {
-                    throw new Exception("Server returned invalid or empty version metadata.");
+                    _logger.LogWarning("Server config: isRequired AND isSilentPatch both true. Treating as Required.", Source);
+                    info.IsSilentPatch = false;
                 }
 
-                // ─── فحص أمان: isRequired و isSilentPatch لا يجتمعان ───
-                if (serverInfo.IsRequired && serverInfo.IsSilentPatch)
+                Version.TryParse(Identity.Version, out var local);
+                Version.TryParse(info.Version, out var remote);
+                bool available = remote > local;
+
+                if (available)
                 {
-                    _logger.LogWarning("Server config error: isRequired AND isSilentPatch both true. Treating as Required only.", SourceName);
-                    serverInfo.IsSilentPatch = false;
-                }
-
-                // 3. مقارنة الإصدارات
-                Version.TryParse(Identity.Version, out var vLocal);
-                Version.TryParse(serverInfo.Version, out var vServer);
-
-                bool isAvailable = vServer > vLocal;
-
-                if (isAvailable)
-                {
-                    _state.SetUpdateResult(
-                        serverInfo.Version,
-                        serverInfo.Url,
-                        serverInfo.Notes,
-                        serverInfo.IsRequired,
-                        serverInfo.Sha256
-                    );
-                    _logger.LogInfo($"Update found: Local v{vLocal} -> Server v{vServer} (Silent={serverInfo.IsSilentPatch}, Required={serverInfo.IsRequired})", SourceName);
+                    _state.SetUpdateResult(info.Version, info.Url, info.Notes, info.IsRequired, info.Sha256);
+                    _logger.LogInfo($"Update: v{local} → v{remote} (Silent={info.IsSilentPatch}, Required={info.IsRequired})", Source);
                 }
                 else
                 {
                     _state.SetUpdateStatus(UpdateStatus.Idle);
-                    _logger.LogInfo($"System is up to date (Current v{vLocal}).", SourceName);
+                    _logger.LogInfo($"Up to date (v{local}).", Source);
                 }
 
-                // 4. إرجاع النتيجة الكاملة
                 return new UpdateCheckResult
                 {
-                    IsUpdateAvailable = isAvailable,
-                    NewVersion = serverInfo.Version,
-                    DownloadUrl = serverInfo.Url,
-                    ReleaseNotes = serverInfo.Notes,
-                    Sha256 = serverInfo.Sha256,
-                    IsRequired = serverInfo.IsRequired,
-                    IsSilentPatch = serverInfo.IsSilentPatch    // ─── الربط الجديد ───
+                    IsUpdateAvailable = available,
+                    NewVersion = info.Version,
+                    DownloadUrl = info.Url,
+                    ReleaseNotes = info.Notes,
+                    Sha256 = info.Sha256,
+                    IsRequired = info.IsRequired,
+                    IsSilentPatch = info.IsSilentPatch
                 };
             }
             catch (Exception ex)
             {
-                _logger.LogError("Update check pipeline failed exceptionally", ex, SourceName);
+                _logger.LogError("Update check failed", ex, Source);
                 _state.SetUpdateStatus(UpdateStatus.Idle);
                 _state.SetUpdateError(ex.Message);
-
-                return new UpdateCheckResult
-                {
-                    IsUpdateAvailable = false,
-                    ErrorMessage = ex.Message
-                };
+                return FailResult(ex.Message);
             }
         }
 
-        // ═══════════════════════════════════════════════════════════
-        // 2. التحضير الصامت (Silent Patch Preparation)
-        //    يُحمّل الملفات ويفك ضغطها ويحفظها جاهزة للاستبدال عند الإغلاق
-        // ═══════════════════════════════════════════════════════════
+        // ─────────────────────────────────────────────────────
+        // 2. Prepare (interface compat — routing in Bootstrapper)
+        // ─────────────────────────────────────────────────────
 
-        public async Task PrepareSilentUpdateAsync(UpdateCheckResult updateInfo)
+        public Task PrepareSilentUpdateAsync(UpdateCheckResult updateInfo)
         {
-            string sessionTag = Guid.NewGuid().ToString("N").Substring(0, 8);
-            string tempDir = Path.Combine(Paths.LocalRoot, "Updates", "silent_" + sessionTag);
-            string zipPath = Path.Combine(tempDir, "package.zip");
-
-            WriteDiagnostic($"=== PrepareSilentUpdate START | Target: v{updateInfo.NewVersion} | Session: {sessionTag} ===");
-
-            try
-            {
-                _logger.LogInfo($"[SilentPatch] Starting preparation for v{updateInfo.NewVersion}...", SourceName);
-
-                // 1. تحديد مجلد التثبيت الحالي للإضافة
-                string installDir = GetStandardInstallDir(updateInfo.NewVersion);
-                WriteDiagnostic($"STEP 1 - ResolveInstallDir => '{installDir ?? "NULL"}'");
-
-                if (string.IsNullOrEmpty(installDir) || !Directory.Exists(installDir))
-                {
-                    WriteDiagnostic("ABORT: installDir is null/empty or does not exist.");
-                    _logger.LogWarning("[SilentPatch] Could not determine current install directory. Aborting.", SourceName);
-                    return;
-                }
-
-                // 2. إنشاء المجلد المؤقت
-                if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);
-                Directory.CreateDirectory(tempDir);
-                WriteDiagnostic($"STEP 2 - TempDir created: {tempDir}");
-                // ─── فحص ما قبل الطيران ───
-                if (!RunPreFlightChecks(installDir, tempDir))
-                {
-                    WriteDiagnostic("ABORT: Pre-flight checks failed. Skipping silent update.");
-                    _logger.LogWarning("[SilentPatch] Pre-flight failed. Update skipped — will retry next session.", SourceName);
-                    CleanupDirectory(tempDir);
-                    return;
-                }
-                // 3. تحميل الحزمة
-                _logger.LogInfo("[SilentPatch] Downloading package in background...", SourceName);
-                WriteDiagnostic($"STEP 3 - Downloading from: {updateInfo.DownloadUrl}");
-
-                var silentScope = new SilentStatusScope();
-                await DownloadWithProgressAsync(updateInfo.DownloadUrl, zipPath, silentScope);
-
-                double sizeMB = new FileInfo(zipPath).Length / 1024.0 / 1024.0;
-                _logger.LogInfo($"[SilentPatch] Download complete. Size: {sizeMB:F2} MB", SourceName);
-                WriteDiagnostic($"STEP 3 - Download complete. Size: {sizeMB:F2} MB");
-
-                // 4. فحص الهاش
-                _logger.LogInfo("[SilentPatch] Verifying integrity...", SourceName);
-                VerifyChecksum(zipPath, updateInfo.Sha256);
-                WriteDiagnostic("STEP 4 - Checksum verified OK.");
-
-                // 5. فك الضغط
-                _logger.LogInfo("[SilentPatch] Extracting files...", SourceName);
-                string extractDir = Path.Combine(tempDir, "extracted");
-                Directory.CreateDirectory(extractDir);
-                await ExtractSecurelyAsync(zipPath, extractDir, silentScope);
-                WriteDiagnostic($"STEP 5 - Extracted to: {extractDir}");
-                // 5b. كشف مجلد جذر وحيد داخل الـ ZIP (مشكلة شائعة في GitHub Releases)
-                var topDirs = Directory.GetDirectories(extractDir);
-                var topFiles = Directory.GetFiles(extractDir);
-
-                if (topDirs.Length == 1 && topFiles.Length == 0)
-                {
-                    // الـ ZIP يحتوي على مجلد واحد فقط — نستخدم محتوياته مباشرة
-                    string innerDir = topDirs[0];
-                    WriteDiagnostic($"STEP 5b - Single root folder detected: '{Path.GetFileName(innerDir)}'. Unwrapping...");
-                    _logger.LogInfo($"[SilentPatch] Unwrapping single root folder: {Path.GetFileName(innerDir)}", SourceName);
-                    extractDir = innerDir;
-                }
-                else
-                {
-                    WriteDiagnostic($"STEP 5b - Flat structure: {topFiles.Length} files, {topDirs.Length} folders. No unwrap needed.");
-                }
-                // 5c. التعامل مع هيكل ClickOnce — نحافظ على المجلد الجذر (مع .vsto و Application Files)
-                string appFilesDir = Path.Combine(extractDir, "Application Files");
-                if (Directory.Exists(appFilesDir))
-                {
-                    WriteDiagnostic($"STEP 5c - ClickOnce structure detected. Root preserved for Pointer-Switch.");
-                    _logger?.LogInfo($"[SilentPatch] ClickOnce layout detected. Root folder preserved.", SourceName);
-                }
-
-                // 5d. إزالة امتداد .deploy من جميع الملفات
-                var deployFiles = Directory.GetFiles(extractDir, "*.deploy", SearchOption.AllDirectories);
-                if (deployFiles.Length > 0)
-                {
-                    WriteDiagnostic($"STEP 5d - Stripping .deploy extension from {deployFiles.Length} files...");
-                    foreach (var deployFile in deployFiles)
-                    {
-                        string cleanPath = deployFile.Substring(0, deployFile.Length - ".deploy".Length);
-                        try
-                        {
-                            if (File.Exists(cleanPath)) File.Delete(cleanPath);
-                            File.Move(deployFile, cleanPath);
-                        }
-                        catch (Exception ex)
-                        {
-                            WriteDiagnostic($"  [WARN] Failed to rename: {Path.GetFileName(deployFile)} => {ex.Message}");
-                        }
-                    }
-                    WriteDiagnostic($"STEP 5d - Done. {deployFiles.Length} files renamed.");
-                    _logger.LogInfo($"[SilentPatch] Stripped .deploy from {deployFiles.Length} files.", SourceName);
-                }
-                // 6. التحقق من وجود ملفات DLL أساسية (فحص سلامة بسيط)
-                var dllFiles = Directory.GetFiles(extractDir, "*.dll", SearchOption.AllDirectories);
-                WriteDiagnostic($"STEP 6 - DLL count in package: {dllFiles.Length}");
-
-                if (dllFiles.Length == 0)
-                {
-                    WriteDiagnostic("ABORT: No DLL files found in package.");
-                    _logger.LogWarning("[SilentPatch] No DLL files found in package. Aborting — package may be corrupted.", SourceName);
-                    CleanupDirectory(tempDir);
-                    return;
-                }
-
-                // 7. حذف ملف الـ ZIP لتوفير المساحة (نحتفظ فقط بالملفات المستخرجة)
-                try { File.Delete(zipPath); } catch { }
-
-                // 8. تسجيل المسارات للاستخدام عند الإغلاق (Thread-Safe)
-                lock (_silentLock)
-                {
-                    _pendingSilentUpdateTempDir = extractDir;
-                    _currentInstallDir = installDir;
-                    _targetVersion = updateInfo.NewVersion;
-                    // _resolvedRegistryPath تم تعيينه بالفعل في ResolveCurrentInstallDir
-                }
-
-                WriteDiagnostic($"STEP 8 - Variables SET => pendingDir='{extractDir}', installDir='{installDir}'");
-                WriteDiagnostic("=== PrepareSilentUpdate COMPLETE — waiting for Excel shutdown ===");
-
-                _logger.LogInfo($"[SilentPatch] Preparation complete. Files staged at: {extractDir}", SourceName);
-                _logger.LogInfo($"[SilentPatch] Target install dir: {installDir}", SourceName);
-                _logger.LogInfo($"[SilentPatch] Update will be applied silently when Excel closes.", SourceName);
-            }
-            catch (Exception ex)
-            {
-                WriteDiagnostic($"EXCEPTION in PrepareSilentUpdate: {ex.GetType().Name}: {ex.Message}");
-                _logger.LogError("[SilentPatch] Preparation failed. No changes were made.", ex, SourceName);
-
-                // تنظيف في حالة الفشل
-                CleanupDirectory(tempDir);
-
-                // لا نرمي الخطأ للأعلى — فشل التحديث الصامت لا يجب أن يؤثر على عمل الإضافة
-            }
+            _logger.LogInfo($"[SilentPatch] v{updateInfo.NewVersion} flagged. User will be prompted via Ribbon.", Source);
+            return Task.CompletedTask;
         }
 
-        /// <summary>
-        /// البديل المعماري الجديد (VstoLocal Hijack Pattern): 
-        /// إنشاء أو استرجاع مسار قياسي ثابت للتحديثات داخل AppData، 
-        /// لتجاوز مشاكل المجلدات المتطايرة (OneDrive) أو الذاكرة المؤقتة (dl3).
-        /// </summary>
-        private string GetStandardInstallDir(string targetVersion)
-        {
-            _logger?.LogInfo($"[SilentPatch] Starting generation of standard install directory for version: {targetVersion}...", SourceName);
-
-            try
-            {
-                // =================================================================================
-                // 1. التحقق من صحة المدخلات (Sanity Check)
-                // =================================================================================
-                if (string.IsNullOrWhiteSpace(targetVersion))
-                {
-                    _logger?.LogError("[SilentPatch] ABORT: Target version is null or empty. Cannot generate path.", null, SourceName);
-                    return null;
-                }
-
-                // =================================================================================
-                // 2. تحديد المسار الأساسي الآمن للمستخدم الحالي (LocalAppData)
-                // =================================================================================
-                string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-
-                if (string.IsNullOrWhiteSpace(localAppData))
-                {
-                    _logger?.LogError("[SilentPatch] CRITICAL: LocalApplicationData path is unresolved.", null, SourceName);
-                    return null;
-                }
-
-                // =================================================================================
-                // 3. بناء المسار القياسي للإضافة
-                // النتيجة: C:\Users\Username\AppData\Local\MBI Corp\mbiXaddin\Versions\1.0.0.45
-                // =================================================================================
-                string companyName = "MBI Corp"; // يمكنك تعديلها لتطابق اسم المجلد الخاص بشركتك
-                string targetDir = Path.Combine(localAppData, companyName, Identity.TechnicalName, "Versions", targetVersion);
-
-                // =================================================================================
-                // 4. التأكد من وجود المجلد أو إنشاؤه بأمان
-                // =================================================================================
-                if (!Directory.Exists(targetDir))
-                {
-                    _logger?.LogDebug($"[SilentPatch] Target directory does not exist. Attempting to create: {targetDir}", SourceName);
-                    Directory.CreateDirectory(targetDir);
-                }
-
-                // =================================================================================
-                // 5. التحقق النهائي والإعداد لسكربت PowerShell
-                // =================================================================================
-                if (Directory.Exists(targetDir))
-                {
-                    // [خطوة حاسمة]: بما أننا لم نعد نبحث في الريجستري، يجب أن نحدد مسار الريجستري يدوياً
-                    // ليقوم سكربت PowerShell بتعديل قيمة Manifest داخله لاحقاً.
-                    _resolvedRegistryPath = $@"HKCU:\Software\Microsoft\Office\Excel\Addins\{Identity.TechnicalName}";
-
-                    _logger?.LogInfo($"[SilentPatch] SUCCESS: Standard install directory ready at: {targetDir}", SourceName);
-                    return targetDir;
-                }
-                else
-                {
-                    _logger?.LogError($"[SilentPatch] FAILED: Directory creation silently failed for: {targetDir}", null, SourceName);
-                    return null;
-                }
-            }
-            catch (UnauthorizedAccessException ex)
-            {
-                // قد يحدث إذا كان هناك برنامج حماية يمنع الكتابة في AppData
-                _logger?.LogError("[SilentPatch] Access denied while creating standard directory in AppData.", ex, SourceName);
-            }
-            catch (PathTooLongException ex)
-            {
-                // حماية ضد تجاوز مسارات الويندوز الطويلة (260 حرف)
-                _logger?.LogError("[SilentPatch] Standard path exceeded system limits (Path Too Long).", ex, SourceName);
-            }
-            catch (IOException ex)
-            {
-                // خطأ في الإدخال والإخراج (مثل القرص ممتلئ)
-                _logger?.LogError("[SilentPatch] IO Exception occurred during directory creation.", ex, SourceName);
-            }
-            catch (Exception ex)
-            {
-                // خطأ عام غير متوقع
-                _logger?.LogError("[SilentPatch] Fatal error occurred during standard directory generation.", ex, SourceName);
-            }
-
-            // =================================================================================
-            // المرحلة النهائية: الفشل (Fallback)
-            // =================================================================================
-            _logger?.LogError("[SilentPatch] RESOLUTION FAILED: Could not generate valid standard directory. Silent update cannot proceed.", null, SourceName);
-            return null;
-        }
-        /// <summary>
-                 /// فحص شامل قبل بدء التحديث الصامت — يتحقق من كل المتطلبات ويسجّلها.
-                 /// يُرجع true إذا كل شيء جاهز، أو false مع تسجيل السبب.
-                 /// </summary>
-        private bool RunPreFlightChecks(string installDir, string tempDir)
-        {
-            bool allPassed = true;
-
-            WriteDiagnostic("─── PRE-FLIGHT CHECKS START ───");
-
-            // ══════════════════════════════════════════
-            // 1. هل PowerShell موجود أصلاً على الجهاز؟
-            // ══════════════════════════════════════════
-            string psPath = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.System),
-                "WindowsPowerShell", "v1.0", "powershell.exe");
-
-            if (File.Exists(psPath))
-            {
-                WriteDiagnostic($"  [PASS] PowerShell found: {psPath}");
-            }
-            else
-            {
-                WriteDiagnostic($"  [FAIL] PowerShell NOT found at: {psPath}");
-                _logger.LogWarning("[SilentPatch] PowerShell not found. Silent update cannot proceed.", SourceName);
-                allPassed = false;
-            }
-
-            // ══════════════════════════════════════════
-            // 2. صلاحيات الكتابة على مجلد التثبيت
-            // ══════════════════════════════════════════
-            if (TestWriteAccess(installDir))
-            {
-                WriteDiagnostic($"  [PASS] Write access to installDir: {installDir}");
-            }
-            else
-            {
-                WriteDiagnostic($"  [FAIL] NO write access to installDir: {installDir}");
-                _logger.LogWarning("[SilentPatch] No write permission to install directory.", SourceName);
-                allPassed = false;
-            }
-
-            // ══════════════════════════════════════════
-            // 3. صلاحيات الكتابة على مجلد التحميل المؤقت
-            // ══════════════════════════════════════════
-            string tempParent = Path.GetDirectoryName(tempDir);
-            if (TestWriteAccess(tempParent))
-            {
-                WriteDiagnostic($"  [PASS] Write access to tempDir parent: {tempParent}");
-            }
-            else
-            {
-                WriteDiagnostic($"  [FAIL] NO write access to tempDir parent: {tempParent}");
-                _logger.LogWarning("[SilentPatch] No write permission to temp directory.", SourceName);
-                allPassed = false;
-            }
-
-            // ══════════════════════════════════════════
-            // 4. مساحة القرص المتاحة (نحتاج على الأقل 100 MB)
-            // ══════════════════════════════════════════
-            try
-            {
-                string driveLetter = Path.GetPathRoot(installDir);
-                var driveInfo = new DriveInfo(driveLetter);
-                long freeMB = driveInfo.AvailableFreeSpace / (1024 * 1024);
-
-                if (freeMB >= 100)
-                {
-                    WriteDiagnostic($"  [PASS] Disk space: {freeMB} MB free on {driveLetter}");
-                }
-                else
-                {
-                    WriteDiagnostic($"  [FAIL] Low disk space: {freeMB} MB free on {driveLetter} (need 100+ MB)");
-                    _logger.LogWarning($"[SilentPatch] Low disk space: {freeMB} MB.", SourceName);
-                    allPassed = false;
-                }
-            }
-            catch (Exception ex)
-            {
-                WriteDiagnostic($"  [WARN] Could not check disk space: {ex.Message}");
-            }
-
-            // ══════════════════════════════════════════
-            // 5. هل ملفات DLL في مجلد التثبيت مقفلة حالياً؟
-            // ══════════════════════════════════════════
-            int lockedCount = 0;
-            int totalDlls = 0;
-            try
-            {
-                var dlls = Directory.GetFiles(installDir, "*.dll", SearchOption.TopDirectoryOnly);
-                totalDlls = dlls.Length;
-
-                foreach (var dll in dlls)
-                {
-                    if (IsFileLocked(dll))
-                        lockedCount++;
-                }
-
-                if (lockedCount == 0)
-                {
-                    WriteDiagnostic($"  [PASS] No locked DLLs ({totalDlls} checked)");
-                }
-                else
-                {
-                    // ملاحظة: هذا ليس FAIL لأن الملفات ستتحرر عند إغلاق Excel
-                    WriteDiagnostic($"  [WARN] {lockedCount}/{totalDlls} DLLs currently locked (expected — Excel is running)");
-                }
-            }
-            catch (Exception ex)
-            {
-                WriteDiagnostic($"  [WARN] Could not check DLL locks: {ex.Message}");
-            }
-
-            // ══════════════════════════════════════════
-            // 6. محتويات مجلد التثبيت الحالي (للمرجعية)
-            // ══════════════════════════════════════════
-            try
-            {
-                int fileCount = Directory.GetFiles(installDir, "*", SearchOption.AllDirectories).Length;
-                int dirCount = Directory.GetDirectories(installDir, "*", SearchOption.AllDirectories).Length;
-                WriteDiagnostic($"  [INFO] Current install: {fileCount} files, {dirCount} folders");
-            }
-            catch (Exception ex)
-            {
-                WriteDiagnostic($"  [WARN] Could not enumerate install dir: {ex.Message}");
-            }
-
-            // ══════════════════════════════════════════
-            // 7. هل مجلد الـ Backup قابل للإنشاء؟
-            // ══════════════════════════════════════════
-            string backupDir = installDir + "__Backup";
-            if (TestWriteAccess(Path.GetDirectoryName(backupDir)))
-            {
-                WriteDiagnostic($"  [PASS] Backup dir writable: {backupDir}");
-            }
-            else
-            {
-                WriteDiagnostic($"  [FAIL] Cannot create backup dir: {backupDir}");
-                allPassed = false;
-            }
-
-            // ══════════════════════════════════════════
-            // النتيجة النهائية
-            // ══════════════════════════════════════════
-            string verdict = allPassed ? "ALL CHECKS PASSED — update should succeed"
-                                       : "SOME CHECKS FAILED — update will be skipped";
-            WriteDiagnostic($"─── PRE-FLIGHT RESULT: {verdict} ───");
-            _logger.LogInfo($"[SilentPatch] Pre-flight: {verdict}", SourceName);
-
-            return allPassed;
-        }
-
-        /// <summary>
-        /// اختبار صلاحية الكتابة عبر إنشاء ملف مؤقت وحذفه
-        /// </summary>
-        private static bool TestWriteAccess(string directory)
-        {
-            if (string.IsNullOrEmpty(directory) || !Directory.Exists(directory))
-                return false;
-
-            string probe = Path.Combine(directory, ".write_test_" + Guid.NewGuid().ToString("N").Substring(0, 8));
-            try
-            {
-                File.WriteAllText(probe, "ok");
-                File.Delete(probe);
-                return true;
-            }
-            catch
-            {
-                return false;
-            }
-        }
-
-        /// <summary>
-        /// فحص هل الملف مقفل حالياً من عملية أخرى
-        /// </summary>
-        private static bool IsFileLocked(string filePath)
-        {
-            try
-            {
-                using (var fs = new FileStream(filePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
-                {
-                    return false; // تم فتحه بنجاح = غير مقفل
-                }
-            }
-            catch (IOException)
-            {
-                return true; // مقفل
-            }
-            catch
-            {
-                return false;
-            }
-        }
-
-        // ═══════════════════════════════════════════════════════════
-        // 3. تنفيذ التحديث الصامت عند الإغلاق (PowerShell Watchdog)
-        //    يُستدعى من Bootstrapper.Shutdown()
-        // ═══════════════════════════════════════════════════════════
-
-        /// <summary>
-        /// يُطلق سكربت PowerShell مستقل ينتظر إغلاق Excel ثم يستبدل الملفات.
-        /// يتضمن: نسخ احتياطي، استعادة عند الفشل، وتسجيل أحداث.
-        /// </summary>
-        public static void ExecuteSilentUpdateOnExitIfPending()
-        {
-            string pendingDir, installDir, targetVer, registryPath;
-
-            lock (_silentLock)
-            {
-                pendingDir = _pendingSilentUpdateTempDir;
-                installDir = _currentInstallDir;
-                targetVer = _targetVersion;
-                registryPath = _resolvedRegistryPath;
-            }
-
-            WriteDiagnostic("=== ExecuteSilentUpdateOnExitIfPending CALLED (Cert+Pointer-Switch) ===");
-            WriteDiagnostic($"  pendingDir = '{pendingDir ?? "NULL"}'");
-            WriteDiagnostic($"  installDir = '{installDir ?? "NULL"}'");
-            WriteDiagnostic($"  targetVer  = '{targetVer ?? "NULL"}'");
-            WriteDiagnostic($"  registryPath = '{registryPath ?? "NULL"}'");
-
-            if (string.IsNullOrEmpty(registryPath))
-            {
-                registryPath = $@"HKCU:\Software\Microsoft\Office\Excel\Addins\{Identity.TechnicalName}";
-                WriteDiagnostic($"  registryPath fallback = '{registryPath}'");
-            }
-
-            if (string.IsNullOrEmpty(pendingDir) || string.IsNullOrEmpty(installDir) || string.IsNullOrEmpty(targetVer))
-            {
-                WriteDiagnostic("EXIT: No pending update.");
-                return;
-            }
-
-            if (!Directory.Exists(pendingDir) || !Directory.Exists(installDir))
-            {
-                WriteDiagnostic("EXIT: Directories no longer exist.");
-                return;
-            }
-
-            try
-            {
-                string logFile = _silentLogPath;
-                string technicalName = Identity.TechnicalName;
-
-                string psScript = $@"
-                    $logFile = '{logFile.Replace("'", "''")}'
-                    
-                    function Write-Log($msg) {{
-                        $ts = Get-Date -Format 'yyyy-MM-dd HH:mm:ss'
-                        Add-Content -Path $logFile -Value ""[$ts] [PS] $msg"" -ErrorAction SilentlyContinue
-                    }}
-
-                    Write-Log '=== PowerShell Cert+Pointer-Switch Update Started ==='
-                    Write-Log ""PID: $PID""
-
-                    # ── انتظار إغلاق Excel ──
-                    $timeout = 180
-                    $elapsed = 0
-                    while ((Get-Process -Name 'EXCEL' -ErrorAction SilentlyContinue) -and ($elapsed -lt $timeout)) {{
-                        Start-Sleep -Seconds 2
-                        $elapsed += 2
-                    }}
-
-                    if ($elapsed -ge $timeout) {{
-                        Write-Log 'TIMEOUT: Excel did not close. Aborting.'
-                        exit 1
-                    }}
-                    Write-Log ""Excel closed after $elapsed seconds.""
-                    Start-Sleep -Seconds 3
-
-                    $oldInstallDir = '{installDir.Replace("'", "''")}'
-                    $updateDir     = '{pendingDir.Replace("'", "''")}'
-                    $techName      = '{technicalName.Replace("'", "''")}'
-                    $targetVer     = '{targetVer.Replace("'", "''")}'
-                    $regPath       = '{registryPath.Replace("'", "''")}'
-
-                    $installParent = Split-Path -Path $oldInstallDir -Parent
-                    $newInstallDir = Join-Path -Path $installParent -ChildPath $targetVer
-
-                    Write-Log ""oldInstallDir = $oldInstallDir""
-                    Write-Log ""newInstallDir = $newInstallDir""
-                    Write-Log ""updateDir     = $updateDir""
-                    Write-Log ""regPath       = $regPath""
-
-                    # ══════ تشخيص: حالة النظام قبل التحديث ══════
-                    Write-Log '─── DIAGNOSTIC: Pre-Update State ───'
-                    if (Test-Path $regPath) {{
-                        $currentManifest = (Get-ItemProperty -Path $regPath -Name 'Manifest' -ErrorAction SilentlyContinue).Manifest
-                        Write-Log ""  [REG] Manifest = $currentManifest""
-                    }}
-                    Write-Log '─── END ───'
-
-                    try {{
-                        # ── 1. فك الحظر ──
-                        Write-Log 'Unblocking downloaded files...'
-                        Get-ChildItem -Path $updateDir -Recurse | Unblock-File -ErrorAction SilentlyContinue
-
-                        # ── 2. حقن الشهادة (الخطوة السحرية) ──
-                        Write-Log 'Injecting trust certificate...'
-                        $certFiles = Get-ChildItem -Path $updateDir -Filter '*.cer' -Recurse -ErrorAction SilentlyContinue
-                        if ($certFiles) {{
-                            foreach ($cert in $certFiles) {{
-                                Write-Log ""  Found certificate: $($cert.Name)""
-                                $result = & certutil -user -addstore TrustedPublisher $cert.FullName 2>&1
-                                Write-Log ""  certutil result: $($result | Select-Object -First 1)""
-                            }}
-                        }} else {{
-                            Write-Log '  WARNING: No .cer certificate file found in update package!'
-                        }}
-
-                        # ── 3. نسخ الملفات للمجلد الجديد ──
-                        Write-Log 'Deploying files to new version folder...'
-                        if (Test-Path -LiteralPath $newInstallDir) {{
-                            Remove-Item -LiteralPath $newInstallDir -Recurse -Force -ErrorAction SilentlyContinue
-                        }}
-                        New-Item -ItemType Directory -Force -Path $newInstallDir | Out-Null
-                        Get-ChildItem -LiteralPath $updateDir | Copy-Item -Destination $newInstallDir -Recurse -Force -ErrorAction Stop
-
-                        # ── 4. فحص ──
-                        $vstoCheck = Get-ChildItem -Path $newInstallDir -Filter '*.vsto' | Select-Object -First 1
-                        $dllCheck = Get-ChildItem -Path $newInstallDir -Filter '*.dll' -Recurse | Select-Object -First 1
-                        if (-not $vstoCheck) {{ throw "".vsto file not found in new folder!"" }}
-                        if (-not $dllCheck)  {{ throw ""No DLL files found in new folder!"" }}
-                        Write-Log ""Deployment verified: .vsto=$($vstoCheck.Name), DLLs present.""
-
-                        # ── 5. مسح Shadow Cache ──
-                        Write-Log 'Clearing VSTO Shadow Cache...'
-                        $dl3Path = Join-Path -Path $env:LOCALAPPDATA -ChildPath 'assembly\dl3'
-                        if (Test-Path -LiteralPath $dl3Path) {{
-                            Get-ChildItem -LiteralPath $dl3Path -Directory | ForEach-Object {{
-                                $hasMbi = Get-ChildItem -LiteralPath $_.FullName -Filter 'mbiXaddin*' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
-                                if ($hasMbi) {{
-                                    Write-Log ""  Removing: $($_.Name)""
-                                    Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue
-                                }}
-                            }}
-                        }}
-
-                        # ── 6. مسح ClickOnce Cache ──
-                        Write-Log 'Clearing ClickOnce cache...'
-                        Start-Process -FilePath 'rundll32.exe' -ArgumentList 'dfshim.dll,CleanOnlineAppCache' -NoNewWindow -Wait -ErrorAction SilentlyContinue
-
-                        # ── 7. تنظيف VSTA Solutions ──
-                        Write-Log 'Cleaning VSTA Solutions...'
-                        $vstaPath = 'HKCU:\Software\Microsoft\VSTA\Solutions'
-                        if (Test-Path $vstaPath) {{
-                            Get-ChildItem -Path $vstaPath | ForEach-Object {{
-                                $url = (Get-ItemProperty -Path $_.PSPath -Name 'Url' -ErrorAction SilentlyContinue).Url
-                                if ($url -and $url -like ""*$techName*"") {{
-                                    Write-Log ""  Removing VSTA key: $($_.PSChildName)""
-                                    Remove-Item -Path $_.PSPath -Recurse -Force -ErrorAction SilentlyContinue
-                                }}
-                            }}
-                        }}
-
-                        # ── 8. تحديث الريجستري (Pointer-Switch) ──
-                        if (-not (Test-Path $regPath)) {{ New-Item -Path $regPath -Force | Out-Null }}
-
-                        $vstoFilePath = Join-Path -Path $newInstallDir -ChildPath ""$techName.vsto""
-                        $vstoUri = ""file:///"" + ($vstoFilePath -replace '\\', '/') + ""|vstolocal""
-
-                        Write-Log ""Updating Registry Manifest to: $vstoUri""
-                        Set-ItemProperty -Path $regPath -Name ""Manifest"" -Value $vstoUri -ErrorAction Stop
-                        Set-ItemProperty -Path $regPath -Name ""Description"" -Value ""$techName - v$targetVer"" -ErrorAction SilentlyContinue
-                        Write-Log ""Registry updated successfully.""
-
-                        # ── 9. تنظيف ──
-                        Write-Log 'Cleaning up temp files...'
-                        Remove-Item -Path $updateDir -Recurse -Force -ErrorAction SilentlyContinue
-                        $parentDir = Split-Path $updateDir -Parent
-                        if ((Test-Path $parentDir) -and ((Get-ChildItem -Path $parentDir -Recurse -File).Count -eq 0)) {{
-                            Remove-Item -Path $parentDir -Recurse -Force -ErrorAction SilentlyContinue
-                        }}
-
-                        # ══════ تشخيص نهائي ══════
-                        Write-Log '─── DIAGNOSTIC: Post-Update State ───'
-                        if (Test-Path $regPath) {{
-                            $finalManifest = (Get-ItemProperty -Path $regPath -Name 'Manifest' -ErrorAction SilentlyContinue).Manifest
-                            Write-Log ""  [REG] Manifest = $finalManifest""
-                        }}
-                        Write-Log ""  [DIR] newInstallDir exists = $(Test-Path -LiteralPath $newInstallDir)""
-                        $vstoOnDisk = Join-Path -Path $newInstallDir -ChildPath ""$techName.vsto""
-                        Write-Log ""  [CHECK] .vsto exists = $(Test-Path -LiteralPath $vstoOnDisk)""
-
-                        # تحقق من الشهادة
-                        $certCheck = & certutil -user -store TrustedPublisher 2>&1 | Select-String -Pattern 'mbi' -SimpleMatch
-                        if ($certCheck) {{
-                            Write-Log ""  [CERT] Certificate found in TrustedPublisher store""
-                        }} else {{
-                            Write-Log ""  [CERT] WARNING: Certificate NOT found in store""
-                        }}
-                        Write-Log '─── END ───'
-
-                        Write-Log '=== Cert+Pointer-Switch Update Completed Successfully ==='
-                    }}
-                    catch {{
-                        Write-Log ""ERROR: $($_.Exception.Message)""
-                        Write-Log 'Initiating ROLLBACK...'
-                        try {{
-                            if (-not (Test-Path $regPath)) {{ New-Item -Path $regPath -Force | Out-Null }}
-                            $oldVstoPath = Join-Path -Path $oldInstallDir -ChildPath ""$techName.vsto""
-                            $oldVstoUri = ""file:///"" + ($oldVstoPath -replace '\\', '/') + ""|vstolocal""
-                            Set-ItemProperty -Path $regPath -Name ""Manifest"" -Value $oldVstoUri -ErrorAction Stop
-                            Write-Log 'ROLLBACK completed.'
-                        }}
-                        catch {{
-                            Write-Log ""CRITICAL: Rollback failed! $($_.Exception.Message)""
-                        }}
-                        if (Test-Path -LiteralPath $newInstallDir) {{
-                            Remove-Item -LiteralPath $newInstallDir -Recurse -Force -ErrorAction SilentlyContinue
-                        }}
-                    }}
-                ";
-
-                bool launched = TryLaunchViaEncodedCommand(psScript);
-                if (!launched) launched = TryLaunchViaPsFile(psScript, pendingDir);
-                if (!launched) launched = TryLaunchViaTaskScheduler(psScript, pendingDir);
-                if (!launched) WriteDiagnostic("CRITICAL: All launch methods failed.");
-            }
-            catch (Exception ex)
-            {
-                WriteDiagnostic($"EXCEPTION: {ex.GetType().Name}: {ex.Message}");
-            }
-        }
-
-
-        // ═══════════════════════════════════════════════════════════
-        // طرق إطلاق السكربت (Fallback Chain)
-        // ═══════════════════════════════════════════════════════════
-
-        /// <summary>
-        /// المحاولة 1: تمرير السكربت مشفّر بـ Base64 (الطريقة الافتراضية)
-        /// الأسرع — لكن بعض برامج الحماية تحظر EncodedCommand
-        /// </summary>
-        private static bool TryLaunchViaEncodedCommand(string psScript)
-        {
-            try
-            {
-                WriteDiagnostic("[Method 1] Attempting EncodedCommand launch...");
-
-                var plainTextBytes = Encoding.Unicode.GetBytes(psScript);
-                string encodedScript = Convert.ToBase64String(plainTextBytes);
-
-                var startInfo = new ProcessStartInfo
-                {
-                    FileName = "powershell.exe",
-                    Arguments = $"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand {encodedScript}",
-                    CreateNoWindow = true,
-                    UseShellExecute = false
-                };
-
-                var process = Process.Start(startInfo);
-                WriteDiagnostic($"[Method 1] SUCCESS. PID={process?.Id ?? -1}");
-                return true;
-            }
-            catch (Exception ex)
-            {
-                WriteDiagnostic($"[Method 1] FAILED: {ex.Message}");
-                return false;
-            }
-        }
-
-        /// <summary>
-        /// المحاولة 2: كتابة السكربت في ملف .ps1 مؤقت ثم تشغيله
-        /// يتجاوز حظر بعض برامج الحماية لـ EncodedCommand
-        /// </summary>
-        private static bool TryLaunchViaPsFile(string psScript, string tempBaseDir)
-        {
-            string psFilePath = null;
-            try
-            {
-                WriteDiagnostic("[Method 2] Attempting .ps1 file launch...");
-
-                // حفظ السكربت في ملف مؤقت بجوار ملفات التحديث
-                string scriptDir = Path.GetDirectoryName(tempBaseDir) ?? Path.GetTempPath();
-                psFilePath = Path.Combine(scriptDir, "silent_update_" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".ps1");
-
-                // إضافة سطر حذف ذاتي في نهاية السكربت
-                string selfCleanScript = psScript + Environment.NewLine +
-                    $"Remove-Item -Path '{psFilePath.Replace("'", "''")}' -Force -ErrorAction SilentlyContinue";
-
-                File.WriteAllText(psFilePath, selfCleanScript, Encoding.UTF8);
-
-                var startInfo = new ProcessStartInfo
-                {
-                    FileName = "powershell.exe",
-                    Arguments = $"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{psFilePath}\"",
-                    CreateNoWindow = true,
-                    UseShellExecute = false
-                };
-
-                var process = Process.Start(startInfo);
-                WriteDiagnostic($"[Method 2] SUCCESS. PID={process?.Id ?? -1}, Script={psFilePath}");
-                return true;
-            }
-            catch (Exception ex)
-            {
-                WriteDiagnostic($"[Method 2] FAILED: {ex.Message}");
-                // تنظيف ملف السكربت إذا فشل الإطلاق
-                try { if (psFilePath != null && File.Exists(psFilePath)) File.Delete(psFilePath); } catch { }
-                return false;
-            }
-        }
-
-        /// <summary>
-        /// المحاولة 3: إنشاء مهمة مجدولة تعمل مرة واحدة بعد 30 ثانية
-        /// الملاذ الأخير — يعمل حتى لو PowerShell المباشر محظور
-        /// </summary>
-        private static bool TryLaunchViaTaskScheduler(string psScript, string tempBaseDir)
-        {
-            string psFilePath = null;
-            string taskName = null;
-            try
-            {
-                WriteDiagnostic("[Method 3] Attempting Task Scheduler launch...");
-
-                // 1. حفظ السكربت في ملف
-                string scriptDir = Path.GetDirectoryName(tempBaseDir) ?? Path.GetTempPath();
-                psFilePath = Path.Combine(scriptDir, "silent_update_scheduled_" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".ps1");
-
-                // السكربت يحذف نفسه والـ Task المجدول بعد الانتهاء
-                taskName = "MBI_SilentUpdate_" + DateTime.Now.ToString("yyyyMMddHHmmss");
-                string selfCleanScript = psScript + Environment.NewLine +
-                    $"schtasks /Delete /TN '{taskName}' /F 2>$null" + Environment.NewLine +
-                    $"Remove-Item -Path '{psFilePath.Replace("'", "''")}' -Force -ErrorAction SilentlyContinue";
-
-                File.WriteAllText(psFilePath, selfCleanScript, Encoding.UTF8);
-
-                // 2. حساب وقت التشغيل (بعد 30 ثانية من الآن)
-                string runTime = DateTime.Now.AddMinutes(1).ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
-
-                // 3. إنشاء المهمة المجدولة
-                var startInfo = new ProcessStartInfo
-                {
-                    FileName = "schtasks.exe",
-                    Arguments = $"/Create /TN \"{taskName}\" /TR \"powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \\\"{psFilePath}\\\"\" /SC ONCE /ST {runTime} /F",
-                    CreateNoWindow = true,
-                    UseShellExecute = false,
-                    RedirectStandardError = true
-                };
-
-                using (var process = Process.Start(startInfo))
-                {
-                    process?.WaitForExit(5000);
-
-                    if (process != null && process.ExitCode == 0)
-                    {
-                        WriteDiagnostic($"[Method 3] SUCCESS. Task='{taskName}', RunAt={runTime}, Script={psFilePath}");
-                        return true;
-                    }
-                    else
-                    {
-                        string error = process?.StandardError.ReadToEnd() ?? "Unknown";
-                        WriteDiagnostic($"[Method 3] schtasks failed. ExitCode={process?.ExitCode}, Error={error}");
-                        try { if (File.Exists(psFilePath)) File.Delete(psFilePath); } catch { }
-                        return false;
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                WriteDiagnostic($"[Method 3] FAILED: {ex.Message}");
-                try { if (psFilePath != null && File.Exists(psFilePath)) File.Delete(psFilePath); } catch { }
-                return false;
-            }
-        }
-
-        // ═══════════════════════════════════════════════════════════
-        // 4. التثبيت الكامل (Full Install — الكود الأصلي كما هو)
-        // ═══════════════════════════════════════════════════════════
+        // ─────────────────────────────────────────────────────
+        // 3. Install (Full pipeline via VSTOInstaller)
+        // ─────────────────────────────────────────────────────
 
         public async Task ExecuteFullInstallAsync(UpdateCheckResult updateInfo, IStatusScope scope)
         {
-            // 1. إعداد المسارات
-            string sessionTag = Guid.NewGuid().ToString("N").Substring(0, 8);
-            string tempDir = Path.Combine(Paths.LocalRoot, "Updates", sessionTag);
+            string session = Guid.NewGuid().ToString("N").Substring(0, 8);
+            string tempDir = Path.Combine(Paths.LocalRoot, "Updates", session);
             string zipPath = Path.Combine(tempDir, "package.zip");
-
-            bool isSystemCleaned = false;
+            bool purged = false;
 
             try
             {
-                _logger.LogInfo($">>> Update Pipeline Started | Version: {updateInfo.NewVersion} | Session: {sessionTag} <<<", SourceName);
+                _logger.LogInfo($">>> Install Pipeline | v{updateInfo.NewVersion} | Session: {session} <<<", Source);
 
-                if (!CheckForExcelLock())
-                {
-                    _state.SetUpdateStatus(UpdateStatus.UpdateAvailable);
-                    return;
-                }
+                if (!ConfirmExcelState()) { _state.SetUpdateStatus(UpdateStatus.UpdateAvailable); return; }
 
                 if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);
                 Directory.CreateDirectory(tempDir);
 
-                _logger.LogInfo("Step 1/5: Downloading package...", SourceName);
-                await DownloadWithProgressAsync(updateInfo.DownloadUrl, zipPath, scope);
+                _logger.LogInfo("Step 1/5: Downloading...", Source);
+                await DownloadAsync(updateInfo.DownloadUrl, zipPath, scope);
+                _logger.LogInfo($"Step 1/5: Done ({new FileInfo(zipPath).Length / 1048576.0:F2} MB)", Source);
 
-                double sizeMB = new FileInfo(zipPath).Length / 1024.0 / 1024.0;
-                _logger.LogInfo($"Step 1/5: Download complete. Size: {sizeMB:F2} MB", SourceName);
+                _logger.LogInfo("Step 2/5: Verifying...", Source);
+                VerifyHash(zipPath, updateInfo.Sha256);
 
-                _logger.LogInfo("Step 2/5: Verifying integrity...", SourceName);
-                VerifyChecksum(zipPath, updateInfo.Sha256);
-
-                _logger.LogInfo("Step 3/5: Extracting files...", SourceName);
-                await ExtractSecurelyAsync(zipPath, tempDir, scope);
+                _logger.LogInfo("Step 3/5: Extracting...", Source);
+                await ExtractSafeAsync(zipPath, tempDir);
 
                 var vstoFile = Directory.GetFiles(tempDir, "*.vsto", SearchOption.AllDirectories).FirstOrDefault();
-                if (vstoFile == null || !File.Exists(vstoFile))
-                {
-                    throw new FileNotFoundException("Fatal: Installer file (.vsto) not found inside the downloaded package.");
-                }
+                if (vstoFile == null) throw new FileNotFoundException("No .vsto file found in package.");
 
-                _logger.LogInfo("Step 4/5: System Purge (Point of No Return)...", SourceName);
-                scope.Update("System", "Preparing for clean installation...");
-                DeepCleanSystem();
-                isSystemCleaned = true;
+                _logger.LogInfo("Step 4/5: System purge...", Source);
+                scope.Update("System", "Preparing clean installation...");
+                PurgeSystem();
+                purged = true;
 
-                _logger.LogInfo("Step 5/5: Launching installer: " + vstoFile, SourceName);
+                _logger.LogInfo($"Step 5/5: Launching installer: {vstoFile}", Source);
                 scope.Complete("Update ready to install.");
-
-                LaunchVstoInstaller(vstoFile);
+                LaunchInstaller(vstoFile);
 
                 _state.SetUpdateStatus(UpdateStatus.RestartRequired);
             }
             catch (Exception ex)
             {
-                _logger.LogError("Update Pipeline Failed", ex, SourceName);
+                _logger.LogError("Install pipeline failed", ex, Source);
 
-                if (!isSystemCleaned)
+                if (!purged)
                 {
                     _state.SetUpdateStatus(UpdateStatus.UpdateAvailable);
-                    _state.SetUpdateError("Download failed. Current version is still intact. Please try again later.");
+                    _state.SetUpdateError("Download failed. Current version intact.");
                 }
                 else
                 {
-                    _state.SetUpdateError("System cleaned but installer encountered an issue. Please retry the update.");
+                    _state.SetUpdateError("System cleaned but installer failed. Please retry.");
                 }
 
-                await ReportTelemetryAsync(ex, updateInfo.NewVersion);
+                await ReportErrorAsync(ex, updateInfo.NewVersion);
                 throw;
             }
         }
 
         // ═══════════════════════════════════════════════════════════
-        // دوال مساعدة داخلية
+        // Download & Verify
         // ═══════════════════════════════════════════════════════════
 
-        private void LaunchVstoInstaller(string vstoPath)
-        {
-            try
-            {
-                string vstoInstallerPath = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.CommonProgramFiles),
-                    @"Microsoft Shared\VSTO\10.0\VSTOInstaller.exe");
-
-                if (File.Exists(vstoInstallerPath))
-                {
-                    Process.Start(vstoInstallerPath, $"/Install \"{vstoPath}\"");
-                }
-                else
-                {
-                    Process.Start(new ProcessStartInfo(vstoPath) { UseShellExecute = true });
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError("Failed to launch VSTOInstaller", ex);
-                throw;
-            }
-        }
-
-        private async Task DownloadWithProgressAsync(string url, string destination, IStatusScope scope)
+        private async Task DownloadAsync(string url, string dest, IStatusScope scope)
         {
             using (var response = await new HttpClient().GetAsync(url, HttpCompletionOption.ResponseHeadersRead))
             {
                 response.EnsureSuccessStatusCode();
-                var totalBytes = response.Content.Headers.ContentLength ?? -1L;
+                long total = response.Content.Headers.ContentLength ?? -1L;
 
-                using (var fileStream = new FileStream(destination, FileMode.Create, FileAccess.Write, FileShare.None, 8192, true))
-                using (var downloadStream = await response.Content.ReadAsStreamAsync())
+                using (var fs = new FileStream(dest, FileMode.Create, FileAccess.Write, FileShare.None, 8192, true))
+                using (var stream = await response.Content.ReadAsStreamAsync())
                 {
                     var buffer = new byte[8192];
-                    long totalRead = 0;
-                    int bytesRead;
-
-                    while ((bytesRead = await downloadStream.ReadAsync(buffer, 0, buffer.Length)) != 0)
+                    long read = 0;
+                    int n;
+                    while ((n = await stream.ReadAsync(buffer, 0, buffer.Length)) > 0)
                     {
-                        await fileStream.WriteAsync(buffer, 0, bytesRead);
-                        totalRead += bytesRead;
-
-                        if (totalBytes != -1)
-                        {
-                            int percent = (int)((totalRead * 100) / totalBytes);
-                            scope.ReportProgress(percent, "Downloading", $"{(totalRead / 1024.0 / 1024.0):F2} MB");
-                        }
+                        await fs.WriteAsync(buffer, 0, n);
+                        read += n;
+                        if (total > 0) scope.ReportProgress((int)(read * 100 / total), "Downloading", $"{read / 1048576.0:F2} MB");
                     }
                 }
             }
         }
 
-        private void VerifyChecksum(string filePath, string expectedHash)
+        private void VerifyHash(string file, string expected)
         {
-            if (string.IsNullOrWhiteSpace(expectedHash) ||
-                expectedHash.Equals("SKIP", StringComparison.OrdinalIgnoreCase) ||
-                expectedHash.Equals("NONE", StringComparison.OrdinalIgnoreCase))
+            if (string.IsNullOrWhiteSpace(expected) ||
+                expected.Equals("SKIP", StringComparison.OrdinalIgnoreCase) ||
+                expected.Equals("NONE", StringComparison.OrdinalIgnoreCase))
             {
-                _logger.LogWarning("Checksum verification skipped by developer (expectedHash is empty or set to SKIP).", SourceName);
+                _logger.LogWarning("Checksum verification skipped.", Source);
                 return;
             }
 
-            expectedHash = expectedHash.Trim().ToLowerInvariant();
-
-            if (!File.Exists(filePath))
-                throw new FileNotFoundException("Verification failed: Target file not found.", filePath);
-
-            using (var sha256 = SHA256.Create())
+            expected = expected.Trim().ToLowerInvariant();
+            using (var sha = SHA256.Create())
+            using (var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
             {
-                using (var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-                {
-                    var hashBytes = sha256.ComputeHash(stream);
-                    var actualHash = BitConverter.ToString(hashBytes).Replace("-", "").ToLowerInvariant();
-
-                    if (actualHash != expectedHash)
-                    {
-                        string errorMsg = $"SECURITY ALERT: Checksum mismatch! Expected=[{expectedHash}] Actual=[{actualHash}]. " +
-                                          "Update the JSON manifest with the correct hash or set it to SKIP to bypass.";
-
-                        _logger.LogError(errorMsg, null, SourceName);
-                        throw new CryptographicException(errorMsg);
-                    }
-                }
+                string actual = BitConverter.ToString(sha.ComputeHash(fs)).Replace("-", "").ToLowerInvariant();
+                if (actual != expected)
+                    throw new CryptographicException($"Checksum mismatch. Expected={expected}, Actual={actual}");
             }
-
-            _logger.LogInfo("Integrity verified successfully. Checksum matches.", SourceName);
+            _logger.LogInfo("Integrity verified.", Source);
         }
 
-        private async Task ExtractSecurelyAsync(string zipPath, string targetDir, IStatusScope scope)
+        // ═══════════════════════════════════════════════════════════
+        // Extract
+        // ═══════════════════════════════════════════════════════════
+
+        private async Task ExtractSafeAsync(string zipPath, string targetDir)
         {
             await Task.Run(() =>
             {
-                using (ZipArchive archive = ZipFile.OpenRead(zipPath))
+                using (var archive = ZipFile.OpenRead(zipPath))
                 {
-                    string targetFullPath = Path.GetFullPath(targetDir);
-                    if (!targetFullPath.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal))
-                        targetFullPath += Path.DirectorySeparatorChar;
+                    string safePath = Path.GetFullPath(targetDir);
+                    if (!safePath.EndsWith(Path.DirectorySeparatorChar.ToString()))
+                        safePath += Path.DirectorySeparatorChar;
 
-                    foreach (ZipArchiveEntry entry in archive.Entries)
+                    foreach (var entry in archive.Entries)
                     {
-                        string fullPath = Path.GetFullPath(Path.Combine(targetDir, entry.FullName));
-                        // داخل الـ foreach:
-                        if (!fullPath.StartsWith(targetFullPath, StringComparison.OrdinalIgnoreCase))
-                            throw new InvalidDataException("Security Alert: Malicious zip entry detected (ZipSlip).");
+                        string full = Path.GetFullPath(Path.Combine(targetDir, entry.FullName));
+                        if (!full.StartsWith(safePath, StringComparison.OrdinalIgnoreCase))
+                            throw new InvalidDataException("ZipSlip attack detected.");
 
-                        string directoryPath = Path.GetDirectoryName(fullPath);
-                        if (!string.IsNullOrEmpty(directoryPath) && !Directory.Exists(directoryPath))
-                        {
-                            Directory.CreateDirectory(directoryPath);
-                        }
+                        string dir = Path.GetDirectoryName(full);
+                        if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+                            Directory.CreateDirectory(dir);
 
-                        if (string.IsNullOrEmpty(entry.Name)) continue;
-
-                        entry.ExtractToFile(fullPath, true);
+                        if (!string.IsNullOrEmpty(entry.Name))
+                            entry.ExtractToFile(full, true);
                     }
                 }
             });
         }
 
-        /// <summary>
-        /// حذف مجلد بأمان (يُستخدم في التنظيف بعد فشل التحديث الصامت)
-        /// </summary>
-        private static void CleanupDirectory(string path)
+        // ═══════════════════════════════════════════════════════════
+        // System Purge (Deep Clean before fresh install)
+        // ═══════════════════════════════════════════════════════════
+
+        private void PurgeSystem()
         {
-            try
-            {
-                if (Directory.Exists(path))
-                    Directory.Delete(path, true);
-            }
-            catch { }
+            _logger.LogInfo("Starting system purge...", Source);
+            UninstallExisting();
+            ClearClickOnceCache();
+            PurgeUninstallRegistry();
+            PurgeVstaSolutions();
+            RemoveAddinRegistration();
+            _logger.LogInfo("System purge complete.", Source);
         }
 
-        private void DeepCleanSystem()
+        private void UninstallExisting()
         {
             try
             {
-                _logger.LogInfo("Starting System Purge to prevent Identity conflicts...", SourceName);
-                RunSilentUninstall();
-                RunClickOnceCacheClean();
-                CleanRegistry();
-                CleanVstaRegistry();
-                CleanExcelAddinRegistration();
-                _logger.LogInfo("Deep system cleanup completed. Environment is now 'Clean Slate'.", SourceName);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning($"Deep System Purge completed with some skipped steps: {ex.Message}", SourceName);
-            }
-        }
-
-        private void RunSilentUninstall()
-        {
-            try
-            {
-                string vstoInstallerPath = Path.Combine(
+                string installer = Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.CommonProgramFiles),
                     @"Microsoft Shared\VSTO\10.0\VSTOInstaller.exe");
 
-                if (File.Exists(vstoInstallerPath))
+                if (!File.Exists(installer)) return;
+                string uri = GetCurrentManifestUri();
+                if (string.IsNullOrEmpty(uri)) return;
+
+                // تحقق: هل ملف .vsto موجود فعلاً على القرص؟
+                // إذا لم يكن موجوداً، VSTOInstaller سيفشل — نتخطى
+                try
                 {
-                    string currentInstalledUri = GetInstalledVstoUri();
-                    if (!string.IsNullOrEmpty(currentInstalledUri))
+                    string localPath = new Uri(uri).LocalPath;
+                    if (!File.Exists(localPath))
                     {
-                        _logger.LogInfo($"Attempting silent uninstall for: {currentInstalledUri}", SourceName);
-                        var startInfo = new ProcessStartInfo(vstoInstallerPath, $"/Silent /Uninstall \"{currentInstalledUri}\"")
-                        {
-                            CreateNoWindow = true,
-                            UseShellExecute = false
-                        };
-                        var process = Process.Start(startInfo);
-                        process?.WaitForExit(8000);
+                        _logger.LogWarning($"Skipping uninstall — .vsto not on disk: {localPath}", Source);
+                        return;
+                    }
+                }
+                catch { /* URI parsing failed — skip safely */ return; }
+
+                _logger.LogInfo($"Silent uninstall: {uri}", Source);
+                var proc = Process.Start(new ProcessStartInfo(installer, $"/Silent /Uninstall \"{uri}\"")
+                {
+                    CreateNoWindow = true,
+                    UseShellExecute = false,
+                    RedirectStandardError = true
+                });
+
+                if (proc != null)
+                {
+                    proc.WaitForExit(8000);
+                    if (proc.ExitCode != 0)
+                    {
+                        _logger.LogWarning($"VSTOInstaller uninstall returned {proc.ExitCode}. Continuing anyway.", Source);
                     }
                 }
             }
-            catch (Exception ex) { _logger.LogDebug("Silent uninstall skipped: " + ex.Message); }
+            catch (Exception ex) { _logger.LogDebug($"Uninstall skipped: {ex.Message}"); }
         }
-
-        private string GetInstalledVstoUri()
+        private void ClearClickOnceCache()
         {
             try
             {
-                string path = $@"Software\Microsoft\Office\Excel\Addins\{Identity.TechnicalName}";
-                using (var key = Registry.CurrentUser.OpenSubKey(path))
-                {
-                    return key?.GetValue("Manifest")?.ToString().Replace("|vstolocal", "");
-                }
-            }
-            catch { return null; }
-        }
-
-        private void RunClickOnceCacheClean()
-        {
-            try
-            {
-                _logger.LogDebug("Cleaning ClickOnce Online App Cache...", SourceName);
-                var process = Process.Start(new ProcessStartInfo("rundll32.exe", "dfshim.dll,CleanOnlineAppCache")
-                {
-                    CreateNoWindow = true,
-                    UseShellExecute = false
-                });
-                process?.WaitForExit(5000);
+                var proc = Process.Start(new ProcessStartInfo("rundll32.exe", "dfshim.dll,CleanOnlineAppCache")
+                { CreateNoWindow = true, UseShellExecute = false });
+                proc?.WaitForExit(5000);
             }
             catch { }
         }
 
-        private void CleanExcelAddinRegistration()
+        private void RemoveAddinRegistration()
         {
             try
             {
-                const string excelAddinsPath = @"Software\Microsoft\Office\Excel\Addins";
-                using (var key = Registry.CurrentUser.OpenSubKey(excelAddinsPath, true))
+                using (var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Office\Excel\Addins", true))
                 {
-                    if (key == null) return;
-                    if (key.GetSubKeyNames().Any(n => n.Contains(Identity.TechnicalName)))
+                    if (key?.GetSubKeyNames().Any(n => n.Contains(Identity.TechnicalName)) == true)
                     {
-                        _logger.LogInfo("Removing Excel Add-in registration from Registry.", SourceName);
+                        _logger.LogInfo("Removing add-in registration.", Source);
                         key.DeleteSubKeyTree(Identity.TechnicalName, false);
                     }
                 }
             }
-            catch (Exception ex) { _logger.LogDebug("Excel registration clean skipped: " + ex.Message); }
+            catch (Exception ex) { _logger.LogDebug($"Registration cleanup skipped: {ex.Message}"); }
         }
 
-        private void CleanRegistry()
+        private void PurgeUninstallRegistry()
         {
-            string[] uninstallPaths = {
+            string[] paths =
+            {
                 @"Software\Microsoft\Windows\CurrentVersion\Uninstall",
                 @"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"
             };
-
-            foreach (var path in uninstallPaths)
+            foreach (var path in paths)
             {
-                try
-                {
-                    DeleteMatchingSubKeys(Registry.CurrentUser, path, Identity.TechnicalName);
-                    DeleteMatchingSubKeys(Registry.LocalMachine, path, Identity.TechnicalName);
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogDebug($"Registry path {path} skip or no access: {ex.Message}");
-                }
+                try { PurgeMatchingKeys(Registry.CurrentUser, path); } catch { }
+                try { PurgeMatchingKeys(Registry.LocalMachine, path); } catch { }
             }
         }
 
-        private void DeleteMatchingSubKeys(RegistryKey root, string registryPath, string keyword)
+        private void PurgeMatchingKeys(RegistryKey root, string path)
         {
-            using (var baseKey = root.OpenSubKey(registryPath, true))
+            using (var baseKey = root.OpenSubKey(path, true))
             {
                 if (baseKey == null) return;
-
-                foreach (var subKeyName in baseKey.GetSubKeyNames())
+                foreach (var name in baseKey.GetSubKeyNames())
                 {
                     try
                     {
-                        using (var subKey = baseKey.OpenSubKey(subKeyName))
+                        using (var sub = baseKey.OpenSubKey(name))
                         {
-                            if (subKey == null) continue;
-                            var displayName = subKey.GetValue("DisplayName")?.ToString() ?? "";
-
-                            bool nameMatch = subKeyName.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0;
-                            bool displayNameMatch = displayName.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0;
-                            bool toolNameMatch = displayName.IndexOf(Identity.ToolName, StringComparison.OrdinalIgnoreCase) >= 0;
-
-                            if (nameMatch || displayNameMatch || toolNameMatch)
-                            {
-                                _logger.LogInfo($"Registry: Removing orphaned entry [{subKeyName}] DisplayName=[{displayName}]", SourceName);
-                                baseKey.DeleteSubKeyTree(subKeyName, false);
-                            }
+                            if (sub == null) continue;
+                            string display = sub.GetValue("DisplayName")?.ToString() ?? "";
+                            bool match = name.IndexOf(Identity.TechnicalName, StringComparison.OrdinalIgnoreCase) >= 0
+                                      || display.IndexOf(Identity.TechnicalName, StringComparison.OrdinalIgnoreCase) >= 0
+                                      || display.IndexOf(Identity.ToolName, StringComparison.OrdinalIgnoreCase) >= 0;
+                            if (match) baseKey.DeleteSubKeyTree(name, false);
                         }
                     }
-                    catch (Exception ex)
-                    {
-                        _logger.LogDebug($"Could not process registry key {subKeyName}: {ex.Message}");
-                    }
+                    catch { }
                 }
             }
         }
 
-        private void CleanVstaRegistry()
+        private void PurgeVstaSolutions()
         {
             try
             {
-                const string vstaPath = @"Software\Microsoft\VSTA\Solutions";
-                using (var rootKey = Registry.CurrentUser.OpenSubKey(vstaPath, true))
+                using (var root = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\VSTA\Solutions", true))
                 {
-                    if (rootKey == null) return;
-                    foreach (var guid in rootKey.GetSubKeyNames())
+                    if (root == null) return;
+                    foreach (var guid in root.GetSubKeyNames())
                     {
-                        using (var subKey = rootKey.OpenSubKey(guid))
+                        using (var sub = root.OpenSubKey(guid))
                         {
-                            var url = subKey?.GetValue("Url")?.ToString();
-                            if (url != null && url.Contains(Identity.TechnicalName))
-                            {
-                                _logger.LogInfo($"Cleaning VSTA Solution key: {guid}", SourceName);
-                                rootKey.DeleteSubKeyTree(guid, false);
-                            }
+                            if (sub?.GetValue("Url")?.ToString()?.Contains(Identity.TechnicalName) == true)
+                                root.DeleteSubKeyTree(guid, false);
                         }
                     }
                 }
             }
-            catch (Exception ex) { _logger.LogWarning("VSTA Registry cleanup skipped: " + ex.Message); }
+            catch (Exception ex) { _logger.LogWarning($"VSTA cleanup skipped: {ex.Message}"); }
         }
 
-        private bool CheckForExcelLock()
+        // ═══════════════════════════════════════════════════════════
+        // Helpers
+        // ═══════════════════════════════════════════════════════════
+
+        private void LaunchInstaller(string vstoPath)
         {
-            var currentId = Process.GetCurrentProcess().Id;
-            var otherExcels = Process.GetProcessesByName("EXCEL")
-                                     .Where(p => p.Id != currentId).ToList();
+            string installer = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.CommonProgramFiles),
+                @"Microsoft Shared\VSTO\10.0\VSTOInstaller.exe");
 
-            if (otherExcels.Any())
-            {
-                _logger.LogWarning($"Detected {otherExcels.Count} other Excel instances active.", SourceName);
-
-                var result = DialogHelper.ShowConfirm(
-                    "Microsoft Excel is currently running. To ensure a successful and error-free update, it is recommended to close all Excel instances.\n\n" +
-                    "• Click [Yes]: To force close Excel and proceed (Note: Unsaved work will be lost).\n" +
-                    "• Click [No]: To attempt installation without closing (Caution: Update may fail if files are in use).\n" +
-                    "• Click [Cancel]: To abort the update process.",
-                    "Attention: Excel is Running",
-                    MessageBoxButtons.YesNoCancel);
-
-                if (result == DialogResult.Yes)
-                {
-                    foreach (var proc in otherExcels)
-                    {
-                        try
-                        {
-                            proc.Kill();
-                            proc.WaitForExit(3000);
-                        }
-                        catch { }
-                    }
-                    return true;
-                }
-                else if (result == DialogResult.No)
-                {
-                    _logger.LogInfo("User chose to proceed without closing Excel. Monitoring for locks...", SourceName);
-                    return true;
-                }
-                else
-                {
-                    _logger.LogInfo("Update cancelled by user due to Excel lock.", SourceName);
-                    return false;
-                }
-            }
-
-            return true;
+            if (File.Exists(installer))
+                Process.Start(installer, $"/Install \"{vstoPath}\"");
+            else
+                Process.Start(new ProcessStartInfo(vstoPath) { UseShellExecute = true });
         }
 
-        private async Task ReportTelemetryAsync(Exception ex, string targetVersion)
+        private bool ConfirmExcelState()
+        {
+            int pid = Process.GetCurrentProcess().Id;
+            var others = Process.GetProcessesByName("EXCEL").Where(p => p.Id != pid).ToList();
+            if (!others.Any()) return true;
+
+            _logger.LogWarning($"{others.Count} other Excel instances detected.", Source);
+            var choice = DialogHelper.ShowConfirm(
+                "Excel is running. Close all instances for a clean update.\n\n" +
+                "• [Yes] Force close (unsaved work may be lost)\n" +
+                "• [No] Proceed anyway (may fail)\n" +
+                "• [Cancel] Abort",
+                "Excel is Running", MessageBoxButtons.YesNoCancel);
+
+            if (choice == DialogResult.Yes)
+            {
+                foreach (var p in others) { try { p.Kill(); p.WaitForExit(3000); } catch { } }
+                return true;
+            }
+            return choice == DialogResult.No;
+        }
+
+        private string GetCurrentManifestUri()
         {
             try
             {
-                var errorData = new
-                {
-                    Version = Identity.Version,
-                    Target = targetVersion,
-                    Error = ex.Message,
-                    Stack = ex.StackTrace
-                };
+                using (var key = Registry.CurrentUser.OpenSubKey(
+                    $@"Software\Microsoft\Office\Excel\Addins\{Identity.TechnicalName}"))
+                    return key?.GetValue("Manifest")?.ToString().Replace("|vstolocal", "");
             }
-            catch { }
+            catch { return null; }
         }
 
-        private UpdateCheckResult ApiResponseToResult(ApiResponse resp)
+        private UpdateCheckResult FailResult(string error)
         {
-            _state.SetUpdateError(resp.ErrorMessage);
-            return new UpdateCheckResult { ErrorMessage = resp.ErrorMessage };
+            _state.SetUpdateError(error);
+            return new UpdateCheckResult { ErrorMessage = error };
+        }
+
+        private Task ReportErrorAsync(Exception ex, string targetVersion)
+        {
+            // Placeholder for future telemetry
+            return Task.CompletedTask;
         }
 
         // ═══════════════════════════════════════════════════════════
-        // النموذج الداخلي لبيانات السيرفر
+        // Server JSON Model
         // ═══════════════════════════════════════════════════════════
 
-        private class UpdateServerInfo
+        private class ServerManifest
         {
             [JsonProperty("version")] public string Version { get; set; }
             [JsonProperty("url")] public string Url { get; set; }
             [JsonProperty("notes")] public string Notes { get; set; }
             [JsonProperty("sha256")] public string Sha256 { get; set; }
             [JsonProperty("isRequired")] public bool IsRequired { get; set; }
-            [JsonProperty("isSilentPatch")] public bool IsSilentPatch { get; set; } 
+            [JsonProperty("isSilentPatch")] public bool IsSilentPatch { get; set; }
         }
     }
 }

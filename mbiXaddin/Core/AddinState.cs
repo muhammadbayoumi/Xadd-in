@@ -66,7 +66,7 @@ namespace mbiXaddin.Core
         public AddinOrigin Origin { get; set; } = AddinOrigin.Background;
         public ConnectivityStatus Connectivity { get; set; } = ConnectivityStatus.Unknown;
         public BootStatus SystemBootState { get; set; } = BootStatus.Initializing;
-
+        public bool IsSilentPatchReady { get; set; } = false;
         public bool IsRecoveringNetwork { get; set; } = false;
         // ── License ──
         public LicenseSyncState LicenseCheck { get; set; } = LicenseSyncState.NotChecked;
@@ -108,6 +108,7 @@ namespace mbiXaddin.Core
                 Origin = Origin,
                 Connectivity = Connectivity,
                 SystemBootState = SystemBootState,
+                IsSilentPatchReady = IsSilentPatchReady,
                 IsRecoveringNetwork = IsRecoveringNetwork,
                 LicenseCheck = LicenseCheck,
                 User = User,
@@ -150,6 +151,7 @@ namespace mbiXaddin.Core
         public AddinOrigin Origin { get; }
         public ConnectivityStatus Connectivity { get; }
         public BootStatus SystemBootState { get; }
+        public bool IsSilentPatchReady { get; }
         public bool IsRecoveringNetwork { get; }
 
 
@@ -190,6 +192,9 @@ namespace mbiXaddin.Core
         public bool IsLicenseActive => User != null && User.IsActiveNow;
         public bool IsIconBusy => IsBusy || IconState == IconSyncStatus.Checking || IconState == IconSyncStatus.Syncing;
 
+        /// <summary>هل يجب تعطيل كل الواجهة بسبب تحديث إجباري؟</summary>
+        public bool IsBlockedByRequiredUpdate => UpdateState == UpdateStatus.UpdateAvailable && IsUpdateRequired;
+
         /// <summary>
         /// يُبنى فقط من MutableState — لا يوجد constructor عام بـ 22 معامل.
         /// </summary>
@@ -198,6 +203,7 @@ namespace mbiXaddin.Core
             Origin = s.Origin;
             Connectivity = s.Connectivity;
             SystemBootState = s.SystemBootState;
+            IsSilentPatchReady = s.IsSilentPatchReady;
             IsRecoveringNetwork = s.IsRecoveringNetwork;
 
             LicenseCheck = s.LicenseCheck;
@@ -246,6 +252,7 @@ namespace mbiXaddin.Core
         event Action<AddinSnapshot> Changed;
 
         void SetOrigin(AddinOrigin origin);
+        void SetSilentPatchReady(bool ready);
         void SetConnectivity(ConnectivityStatus status, string error = null);
 
         void SetNetworkRecovery(bool active);
@@ -305,6 +312,8 @@ namespace mbiXaddin.Core
 
         public void SetOrigin(AddinOrigin origin)
             => Update(s => s.Origin = origin);
+        public void SetSilentPatchReady(bool ready)
+            => Update(s => s.IsSilentPatchReady = ready);
 
         public void SetConnectivity(ConnectivityStatus status, string error = null)
             => Update(s => s.Connectivity = status);

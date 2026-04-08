@@ -174,19 +174,39 @@ namespace mbiXaddin
 
             try
             {
-                // ── 1. تحديث حالة الأزرار ──
-                this.btnCheckUpdates.Enabled = !snap.IsUpdateBusy && !snap.IsBusy;
-                this.btnSubscription.Enabled = !snap.IsLicenseBusy && !snap.IsBusy;
-                this.btnSyncIcons.Enabled = !snap.IsIconBusy && !snap.IsBusy;
-                this.splitbtnData.Enabled = snap.DataSync.Status != DataSyncStatus.Running && !snap.IsBusy;
+                // ── تعطيل ديناميكي عند التحديث الإجباري ──
+                bool blocked = snap.IsBlockedByRequiredUpdate;
 
-                // ── 2. رسم الأيقونات فور جاهزيتها ──
+                // زر التحديث يبقى فعّالاً دائماً (ليضغط Install)
+                this.btnCheckUpdates.Enabled = !snap.IsUpdateBusy && !snap.IsBusy;
+
+                // كل الأزرار الأخرى تتعطل عند التحديث الإجباري
+                this.btnSubscription.Enabled = !snap.IsLicenseBusy && !snap.IsBusy && !blocked;
+                this.btnSyncIcons.Enabled = !snap.IsIconBusy && !snap.IsBusy && !blocked;
+                this.splitbtnData.Enabled = snap.DataSync.Status != DataSyncStatus.Running && !snap.IsBusy && !blocked;
+
+                // تعطيل كل المجموعات ديناميكياً ما عدا المجموعة التي فيها زر التحديث
+                if (blocked)
+                {
+                    foreach (var tab in this.Tabs)
+                    {
+                        foreach (var group in tab.Groups)
+                        {
+                            foreach (var item in group.Items)
+                            {
+                                // أبقِ زر التحديث فعّالاً
+                                if (item == this.btnCheckUpdates) continue;
+                                item.Enabled = false;
+                            }
+                        }
+                    }
+                }
+
+                // ── رسم الأيقونات ──
                 HandleIconStateTransition(snap);
             }
             catch (COMException comEx) when (comEx.HResult == unchecked((int)0x8001010A))
             {
-                // MessageFilter حاول ولم ينجح — نتجاهل بهدوء
-                // الحالة ستتحدث في المرة القادمة عند أي state change
                 _logger?.LogWarning("Ribbon state update deferred — Excel busy.", SourceName);
             }
             catch (Exception ex)
@@ -194,6 +214,7 @@ namespace mbiXaddin
                 _logger?.LogError("Failed to apply state to Ribbon controls.", ex, SourceName);
             }
         }
+        
         // ── الدالة 3: HandleIconStateTransition ──
         private void HandleIconStateTransition(AddinSnapshot snap)
         {
@@ -576,6 +597,11 @@ namespace mbiXaddin
             // للتبديل للكلاسيكي واختباره:
             // DialogHelper.Mode = DialogMode.Classic;
             // DialogHelper.RunVisualTest();
+        }
+
+        private void splitButton1_Click(object sender, RibbonControlEventArgs e)
+        {
+
         }
     }
 }

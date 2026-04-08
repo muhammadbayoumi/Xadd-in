@@ -35,7 +35,6 @@ namespace mbiXaddin.Core.Bootstrap
         private static int _isPipelineRunning = 0;
         private static int _isReconnecting = 0;
         private static CancellationTokenSource _cts;
-        private static Task _silentPrepTask;
 
         // ─── سياق واجهة المستخدم ───
         private static SynchronizationContext _capturedContext;
@@ -125,32 +124,6 @@ namespace mbiXaddin.Core.Bootstrap
 
             try
             {
-                // ── Stage 0: فحص نتيجة التحديث الصامت من الجلسة السابقة ──
-                try
-                {
-                    string silentLog = Path.Combine(Paths.LocalRoot, "silent_update_log.txt");
-                    if (File.Exists(silentLog))
-                    {
-                        string content = File.ReadAllText(silentLog);
-                        if (content.Contains("ROLLBACK"))
-                        {
-                            _logger?.LogWarning("Previous silent update failed and was rolled back.", SourceName);
-                            var telemetry = Get<ITelemetryService>();
-                            telemetry?.TrackEvent("SilentUpdate_Rollback_Detected", "Update", "Failed");
-                        }
-                        else if (content.Contains("Completed Successfully"))
-                        {
-                            _logger?.LogInfo("Previous silent update was applied successfully.", SourceName);
-                        }
-
-                        // الحذف فقط إذا وصلت العملية لحالة نهائية
-                        if (content.Contains("ROLLBACK") || content.Contains("Completed Successfully"))
-                        {
-                            try { File.Delete(silentLog); } catch { }
-                        }
-                    }
-                }
-                catch { }
 
                 // ── Stage 1: Network Probe ──
                 if (_network != null)
@@ -237,37 +210,26 @@ namespace mbiXaddin.Core.Bootstrap
                      */
 
                     // ══════════════════════════════════════════════════════
-                    // ─── توجيه التحديث الصامت (Silent Patch Routing) ───
+                    // ─── توجيه التحديث حسب النوع ───
                     // ══════════════════════════════════════════════════════
-                    // 
-                    // القاعدة:
-                    //   - IsSilentPatch=true  + IsRequired=false  → تحميل خلفي + استبدال عند الإغلاق
-                    //   - IsRequired=true     → يُترك لـ FinalizeStartup ليعرض الشاشة الحمراء
-                    //   - غير ذلك            → تحديث عادي (يظهر زر في الواجهة)
-                    //
-                    if (updateCheckResult != null
-                                            && updateCheckResult.IsUpdateAvailable
-                                            && updateCheckResult.IsSilentPatch
-                                            && !updateCheckResult.IsRequired
-                                            && !ct.IsCancellationRequested)
+                    if (updateCheckResult != null && updateCheckResult.IsUpdateAvailable && !ct.IsCancellationRequested)
                     {
-                        _logger?.LogInfo("Silent Patch detected. Launching background download (fire-and-forget)...", SourceName);
-
-                        var capturedUpdateResult = updateCheckResult;
-                        var capturedService = _updateService;
-
-                        _silentPrepTask = Task.Run(async () =>
+                        if (updateCheckResult.IsRequired)
                         {
-                            try
-                            {
-                                await capturedService.PrepareSilentUpdateAsync(capturedUpdateResult).ConfigureAwait(false);
-                                _logger?.LogInfo("Silent Patch preparation finished successfully in background.", SourceName);
-                            }
-                            catch (Exception spEx)
-                            {
-                                _logger?.LogWarning($"Silent patch preparation failed (non-fatal): {spEx.Message}", SourceName);
-                            }
-                        });
+                            // ── حالة إجبارية: التنبيه يظهر في FinalizeStartup ──
+                            _logger?.LogInfo("Required update detected. Ribbon will be locked.", SourceName);
+                        }
+                        else if (updateCheckResult.IsSilentPatch)
+                        {
+                            // ── حالة ذكية: تنبيه لطيف مع عدّاد Later ──
+                            _logger?.LogInfo("Silent Patch detected. Will prompt user gently.", SourceName);
+                            _state?.SetSilentPatchReady(true);
+                        }
+                        else
+                        {
+                            // ── حالة عادية: الزر يتغير فقط ──
+                            _logger?.LogInfo("Normal update available. Ribbon button updated.", SourceName);
+                        }
                     }
 
                     // ─── Stage 4: مزامنة البيانات التلقائية ───
@@ -341,12 +303,80 @@ namespace mbiXaddin.Core.Bootstrap
                     _state.SetExtra("Boot.Phase", "Ready");
                 }
 
-                // 3. إرسال التليمتري (مرة واحدة عند الإقلاق)
+                // 3. إرسال التليمتري
                 var telemetry = Get<ITelemetryService>();
                 if (telemetry != null)
                 {
                     telemetry.TrackIdentity();
                     telemetry.TrackEvent("Addin_Startup_Complete", "System", "Success");
+                }
+
+                // 4. تنبيهات التحديث
+                var snap = _state?.Snapshot;
+                if (snap != null && snap.UpdateState == UpdateStatus.UpdateAvailable)
+                {
+                    if (snap.IsUpdateRequired)
+                    {
+                        // ── إجباري: رسالة فورية ──
+                        DialogHelper.ShowMessage(
+                            $"A critical update (v{snap.NewVersion}) is required.\n\n" +
+                            $"{snap.UpdateNotes ?? "Security and stability improvements."}\n\n" +
+                            "All features are disabled until you install the update.\n" +
+                            "Click the 'Install Update' button in the ribbon.",
+                            "⚠ Update Required",
+                            System.Windows.Forms.MessageBoxIcon.Warning,
+                            System.Windows.Forms.MessageBoxButtons.OK);
+                    }
+                    else if (snap.IsSilentPatchReady)
+                    {
+                        // ── ذكي: تنبيه لطيف مرة في اليوم ──
+                        string ver = snap.NewVersion;
+
+                        if (!SilentUpdateTracker.WasPromptedToday(ver))
+                        {
+                            bool exhausted = SilentUpdateTracker.IsLaterExhausted(ver);
+                            int laterCount = SilentUpdateTracker.GetLaterCount(ver);
+
+                            if (exhausted)
+                            {
+                                // بعد 3 مرات Later — يصبح إجباري
+                                _state.SetUpdateResult(
+                                    snap.NewVersion, snap.DownloadUrl, snap.UpdateNotes,
+                                    isRequired: true, snap.UpdateSha256);
+
+                                DialogHelper.ShowMessage(
+                                    $"Update v{ver} has been postponed {laterCount} times.\n\n" +
+                                    "This update is now required to continue using the add-in.\n" +
+                                    "Click 'Install Update' in the ribbon.",
+                                    "⚠ Update Required",
+                                    System.Windows.Forms.MessageBoxIcon.Warning,
+                                    System.Windows.Forms.MessageBoxButtons.OK);
+                            }
+                            else
+                            {
+                                // تنبيه لطيف مع Later
+                                var result = DialogHelper.ShowMessage(
+                                    $"A new version (v{ver}) is ready to install.\n\n" +
+                                    $"{snap.UpdateNotes ?? "Improvements and bug fixes."}\n\n" +
+                                    $"You have used {laterCount} of 3 postponements.",
+                                    "Update Available",
+                                    System.Windows.Forms.MessageBoxIcon.Information,
+                                    System.Windows.Forms.MessageBoxButtons.YesNo);
+
+                                if (result == System.Windows.Forms.DialogResult.Yes)
+                                {
+                                    // المستخدم وافق — نشغّل التثبيت عبر الزر
+                                    // الـ UpdateCommand سيتكفل بالباقي عند الضغط
+                                    SilentUpdateTracker.RecordPromptShown(ver);
+                                }
+                                else
+                                {
+                                    SilentUpdateTracker.RecordLater(ver);
+                                    _logger?.LogInfo($"User postponed update. Later count: {laterCount + 1}/3", SourceName);
+                                }
+                            }
+                        }
+                    }
                 }
 
                 _logger?.LogInfo("Add-in is now fully operational.", SourceName);
@@ -366,20 +396,7 @@ namespace mbiXaddin.Core.Bootstrap
             {
                 _logger?.LogInfo("Initiating Bootstrapper shutdown...", SourceName);
 
-                if (_silentPrepTask != null && !_silentPrepTask.IsCompleted)
-                {
-                    _logger?.LogInfo("Waiting for silent update preparation to complete (max 10s)...", SourceName);
-                    try
-                    {
-                        _silentPrepTask.Wait(TimeSpan.FromSeconds(10));
-                    }
-                    catch (Exception)
-                    {
-                        // الخطأ مسجّل بالفعل داخل الـ Task نفسها — نتابع الإغلاق
-                    }
-                }
 
-                UpdateService.ExecuteSilentUpdateOnExitIfPending();
 
                 // إلغاء كل المهام الخلفية
                 if (_cts != null)
@@ -414,7 +431,6 @@ namespace mbiXaddin.Core.Bootstrap
                 _icons = null;
                 _capturedContext = null;
                 _isRunning = 0;
-                _silentPrepTask = null;
 
             }
         }
