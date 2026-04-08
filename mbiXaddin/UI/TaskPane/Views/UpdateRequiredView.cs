@@ -10,117 +10,149 @@ namespace mbiXaddin.UI.TaskPane.Views
         private readonly UpdateCheckResult _updateInfo;
         private readonly ILoggerService _logger;
 
-        // ─── Modern Minimal Palette ───
-        private readonly Color BrandBlue = Color.FromArgb(0, 120, 212);
+        // ─── Refined Color Palette ───
+        private readonly Color BrandBlue = Color.FromArgb(0, 114, 198);
         private readonly Color SurfaceWhite = Color.White;
-        private readonly Color TextDark = Color.FromArgb(32, 32, 32);
-        private readonly Color TextGray = Color.FromArgb(120, 120, 120);
-        private readonly Color BorderLight = Color.FromArgb(230, 230, 230);
-        private readonly Color AlertBg = Color.FromArgb(255, 248, 240);
+        private readonly Color TextPrimary = Color.FromArgb(51, 51, 51);
+        private readonly Color TextSecondary = Color.FromArgb(102, 102, 102);
+        private readonly Color AlertBg = Color.FromArgb(255, 250, 240);
+        private readonly Color AlertBorder = Color.FromArgb(255, 200, 150);
 
         public SimpleUpdateView(UpdateCheckResult updateInfo, ILoggerService logger)
         {
             _updateInfo = updateInfo;
             _logger = logger;
             this.DoubleBuffered = true;
-            InitializeSimpleUI();
+            InitializeUI();
         }
 
-        private void InitializeSimpleUI()
+        private void InitializeUI()
         {
             this.BackColor = SurfaceWhite;
-            this.Padding = new Padding(20);
+            this.Padding = new Padding(24);
 
-            // Main Layout: Simple vertical stack
-            var mainPanel = new TableLayoutPanel
+            // Container
+            var container = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
-                RowCount = 4,
-                ColumnCount = 1,
+                RowCount = 3,
                 BackColor = SurfaceWhite
             };
 
-            mainPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // Icon
-            mainPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // Title
-            mainPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // Info Box
-            mainPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100F)); // Details
+            container.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            container.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            container.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
-            // 1. Icon
-            var lblIcon = new Label
+            // Header Section
+            var header = new Panel
             {
-                Text = "\uE896", // Download icon
-                Font = new Font("Segoe MDL2 Assets", 32F, FontStyle.Regular),
-                ForeColor = BrandBlue,
-                AutoSize = true,
                 Dock = DockStyle.Top,
-                Margin = new Padding(0, 0, 0, 12)
+                Height = 100,
+                BackColor = SurfaceWhite,
+                Margin = new Padding(0, 0, 0, 20)
             };
 
-            // 2. Title
+            // Centered Icon
+            var iconPanel = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = 48,
+                BackColor = SurfaceWhite
+            };
+
+            var lblIcon = new Label
+            {
+                Text = "\uE896",
+                Font = new Font("Segoe MDL2 Assets", 36F, FontStyle.Regular),
+                ForeColor = BrandBlue,
+                AutoSize = true,
+                Location = new Point((this.Width - 40) / 2, 0)
+            };
+
+            this.Resize += (s, e) =>
+            {
+                lblIcon.Left = (header.Width - lblIcon.Width) / 2;
+            };
+
+            iconPanel.Controls.Add(lblIcon);
+
+            // Title
             var lblTitle = new Label
             {
                 Text = "Update Required",
-                Font = new Font("Segoe UI", 20F, FontStyle.Bold),
-                ForeColor = TextDark,
+                Font = new Font("Segoe UI", 18F, FontStyle.Bold),
+                ForeColor = TextPrimary,
                 AutoSize = true,
-                Dock = DockStyle.Top,
-                Margin = new Padding(0, 0, 0, 16)
+                Dock = DockStyle.Bottom,
+                TextAlign = ContentAlignment.MiddleCenter,
+                Margin = new Padding(0, 16, 0, 0)
             };
 
-            // 3. Alert Box (Simple card)
-            var alertBox = new Panel
+            header.Controls.Add(lblIcon);
+            header.Controls.Add(lblTitle);
+
+            // Alert Card
+            var card = new Panel
             {
                 Dock = DockStyle.Top,
                 BackColor = AlertBg,
                 Padding = new Padding(16),
-                Margin = new Padding(0, 0, 0, 16),
-                Height = 80
+                Margin = new Padding(0, 0, 0, 16)
             };
 
-            var lblAlert = new Label
+            // Rounded corners effect via border
+            card.Paint += (s, e) =>
             {
-                Text = $"Please install v{_updateInfo.NewVersion} via the Ribbon",
-                Font = new Font("Segoe UI", 11F, FontStyle.Regular),
-                ForeColor = TextDark,
-                AutoSize = true,
-                Dock = DockStyle.Fill
+                e.Graphics.DrawRectangle(
+                    new Pen(AlertBorder, 1),
+                    0, 0, card.Width - 1, card.Height - 1
+                );
             };
 
-            // Left blue accent line
-            var accentLine = new Panel
+            var lblVersion = new Label
             {
-                Dock = DockStyle.Left,
-                Width = 3,
-                BackColor = BrandBlue,
-                Margin = new Padding(0, 0, 12, 0)
-            };
-
-            alertBox.Controls.Add(lblAlert);
-            alertBox.Controls.Add(accentLine);
-
-            // 4. Details
-            var lblDetails = new Label
-            {
-                Text = _updateInfo.ReleaseNotes ?? "Critical updates available. All features paused until installation.",
-                Font = new Font("Segoe UI", 10F, FontStyle.Regular),
-                ForeColor = TextGray,
+                Text = $"Version {_updateInfo.NewVersion} is ready",
+                Font = new Font("Segoe UI", 12F, FontStyle.Regular),
+                ForeColor = TextPrimary,
                 AutoSize = true,
                 Dock = DockStyle.Top,
-                MaximumSize = new Size(280, 0)
+                Margin = new Padding(0, 0, 0, 8)
             };
 
-            // Add to layout
-            mainPanel.Controls.Add(lblIcon, 0, 0);
-            mainPanel.Controls.Add(lblTitle, 0, 1);
-            mainPanel.Controls.Add(alertBox, 0, 2);
-            mainPanel.Controls.Add(lblDetails, 0, 3);
+            var lblInstruction = new Label
+            {
+                Text = "Click 'Install Update' in the Ribbon to continue",
+                Font = new Font("Segoe UI", 10F, FontStyle.Regular),
+                ForeColor = TextSecondary,
+                AutoSize = true,
+                Dock = DockStyle.Top
+            };
 
-            this.Controls.Add(mainPanel);
+            card.Controls.Add(lblInstruction);
+            card.Controls.Add(lblVersion);
 
-            // Responsive: adjust text wrap on resize
+            // Details
+            var lblDetails = new Label
+            {
+                Text = _updateInfo.ReleaseNotes ?? "This update includes security improvements and bug fixes. All features are temporarily disabled until the update is installed.",
+                Font = new Font("Segoe UI", 10F, FontStyle.Regular),
+                ForeColor = TextSecondary,
+                AutoSize = true,
+                Dock = DockStyle.Top,
+                MaximumSize = new Size(300, 0),
+            };
+
+            // Assembly
+            container.Controls.Add(header, 0, 0);
+            container.Controls.Add(card, 0, 1);
+            container.Controls.Add(lblDetails, 0, 2);
+
+            this.Controls.Add(container);
+
+            // Responsive
             this.Resize += (s, e) =>
             {
-                lblDetails.MaximumSize = new Size(this.Width - 40, 0);
+                lblDetails.MaximumSize = new Size(this.Width - 48, 0);
             };
         }
 
