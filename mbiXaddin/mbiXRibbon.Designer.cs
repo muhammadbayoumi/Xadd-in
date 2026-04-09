@@ -53,9 +53,9 @@
             this.group4 = this.Factory.CreateRibbonGroup();
             this.menu1 = this.Factory.CreateRibbonMenu();
             this.group5 = this.Factory.CreateRibbonGroup();
-            this.btnDiesel = this.Factory.CreateRibbonButton();
             this.btnLiquidBitumen = this.Factory.CreateRibbonButton();
             this.button5 = this.Factory.CreateRibbonButton();
+            this.btnDiesel = this.Factory.CreateRibbonButton();
             this.group6 = this.Factory.CreateRibbonGroup();
             this.RateX.SuspendLayout();
             this.group1.SuspendLayout();
@@ -143,6 +143,7 @@
             // 
             this.group3.Items.Add(this.button3);
             this.group3.Items.Add(this.splitButton1);
+            this.group3.Items.Add(this.button5);
             this.group3.Label = "Coming soon";
             this.group3.Name = "group3";
             // 
@@ -198,18 +199,9 @@
             // group5
             // 
             this.group5.Items.Add(this.btnLiquidBitumen);
-            this.group5.Items.Add(this.button5);
             this.group5.Items.Add(this.btnDiesel);
             this.group5.Label = "Hydrocarbon and Energy Hub";
             this.group5.Name = "group5";
-            // 
-            // btnDiesel
-            // 
-            this.btnDiesel.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
-            this.btnDiesel.Label = "Diesel";
-            this.btnDiesel.Name = "btnDiesel";
-            this.btnDiesel.ShowImage = true;
-            this.btnDiesel.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnDiesel_Click);
             // 
             // btnLiquidBitumen
             // 
@@ -220,6 +212,14 @@
             // 
             this.button5.Label = "RC - Rapid Curing";
             this.button5.Name = "button5";
+            // 
+            // btnDiesel
+            // 
+            this.btnDiesel.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
+            this.btnDiesel.Label = "Diesel";
+            this.btnDiesel.Name = "btnDiesel";
+            this.btnDiesel.ShowImage = true;
+            this.btnDiesel.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnDiesel_Click);
             // 
             // group6
             // 
