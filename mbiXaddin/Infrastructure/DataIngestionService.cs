@@ -228,10 +228,10 @@ namespace mbiXaddin.Infrastructure.Services
 
                     return IngestionResult.Skip(source.SOURCE_KEY, context.EntityKey, skipReason, why);
                 }
-                // ── SYNCFREQ CHECK: is this source due for sync? ──
-                // Manual sources only sync on user-initiated actions.
-                // Daily/Weekly/Monthly sources check elapsed time since last sync.
-                if (!forceSync)
+                // SyncFreq is only enforced on MANUAL user clicks (isUserAction=true),
+                // not during automatic startup sync. At startup, the DecisionHash check
+                // below is sufficient — it skips unchanged sources efficiently.
+                if (!forceSync && isUserAction)
                 {
                     var freq = source.CONTEXT_PROPS?.SyncFreq ?? SyncFrequency.Manual;
                     if (freq != SyncFrequency.Manual)
@@ -255,20 +255,8 @@ namespace mbiXaddin.Infrastructure.Services
                                     $"Not due ({freq}, next: {nextDue})", SkipReason.Unchanged);
                             }
                         }
-                        // No previous sync → proceed (first time)
-                    }
-                    else
-                    {
-                        // Manual frequency — skip on automatic sync, allow on user action
-                        if (!isUserAction)
-                        {
-                            session.LogSyncSkip($"SyncFreq=Manual: skipped during automatic sync.");
-                            return IngestionResult.Skip(source.SOURCE_KEY, context.EntityKey,
-                                "Manual only", SkipReason.Unchanged);
-                        }
                     }
                 }
-
 
                 // ── DECISION CHECK: has anything changed since last sync? ──
                 string newHash = BuildDecisionHash(context, source);
