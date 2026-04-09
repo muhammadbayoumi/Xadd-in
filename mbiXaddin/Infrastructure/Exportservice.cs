@@ -124,6 +124,35 @@ namespace mbiXaddin.Infrastructure.Services
             RenderInternal(sheet, ResolveContext(entityKey), UnifyFromDictList(rows));
         }
 
+        /// <summary>
+        /// Safe export — ensures Registry is loaded before rendering.
+        /// If Registry is empty, attempts instant local load from SQLite.
+        /// Returns null with user-friendly message if entity unavailable.
+        /// </summary>
+        public Worksheet SafeRenderToSheet(string entityKey, string viewKey = null, bool includeLinked = false)
+        {
+            // Ensure Registry is populated
+            if (_registry.Count == 0)
+            {
+                try
+                {
+                    var metaOrch = Core.Bootstrap.AddinServices.Get<MetadataOrchestrator>();
+                    metaOrch?.LoadFromSqliteAsync().GetAwaiter().GetResult();
+                }
+                catch { }
+            }
+
+            if (_registry.Count == 0)
+                throw new InvalidOperationException(
+                    "Data is still loading. Please wait a moment and try again.");
+
+            if (!_registry.Contains(entityKey))
+                throw new InvalidOperationException(
+                    $"Table '{entityKey}' is not available. Wait for sync to complete or check the entity key.");
+
+            return RenderToSheet(entityKey, viewKey, includeLinked);
+        }
+
         // ════════════════════════════════════════════════════════════
         // CORE RENDER PIPELINE
         // ════════════════════════════════════════════════════════════

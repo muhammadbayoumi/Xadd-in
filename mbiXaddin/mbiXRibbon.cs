@@ -485,26 +485,30 @@ namespace mbiXaddin
             RibbonMenuBuilder.Fill(menu, GetRegistry(), GetDb(), ExportEntity);
         }
 
-        private void ExportEntity(string entityKey)
+        private void ExportEntity(string tag)
         {
             try
             {
                 var export = AddinServices.Get<ExportService>();
-                export.RenderToSheet(entityKey);
+
+                // Support "entityKey|viewKey" format from RibbonMenuBuilder
+                int sep = tag.IndexOf('|');
+                if (sep > 0)
+                    export.RenderToSheet(tag.Substring(0, sep), viewKey: tag.Substring(sep + 1), includeLinked: true);
+                else
+                    export.RenderToSheet(tag);
             }
             catch (Exception ex)
             {
                 DialogHelper.ShowError(
-                    $"Failed to export '{entityKey}' to Excel.\n\n" +
-                    $"Details: {ex.Message}",
+                    $"Failed to export to Excel.\n\nDetails: {ex.Message}",
                     "Export Failed");
             }
         }
-
         // ── Shared helpers (reusable by all menus) ──
         private IMetadataRegistry GetRegistry()
-            => (IMetadataRegistry)AddinServices.Get<IMetadataRegistry>();
-
+            => AddinServices.Get<IMetadataRegistry>();
+        
         private LocalDbManager GetDb()
         {
             try { return AddinServices.Get<LocalDbManager>(); } catch { return null; }
@@ -599,24 +603,23 @@ namespace mbiXaddin
             // DialogHelper.RunVisualTest();
         }
 
-        private void splitButton1_Click(object sender, RibbonControlEventArgs e)
-        {
-
-        }
-
         private void btnDiesel_Click(object sender, RibbonControlEventArgs e)
-        {
-
-            var export = AddinServices.Get<ExportService>();
-            export.RenderToSheet("T_DIESEL");
-        }
+                    => SafeExport("T_DIESEL");
 
         private void btnLiquidBitumen_Click(object sender, RibbonControlEventArgs e)
+            => SafeExport("T_BITUMEN");
+
+        private void SafeExport(string entityKey)
         {
-            var export = AddinServices.Get<ExportService>();
-            export.RenderToSheet("T_BITUMEN");
-
-
+            try
+            {
+                var export = AddinServices.Get<ExportService>();
+                export.SafeRenderToSheet(entityKey);
+            }
+            catch (Exception ex)
+            {
+                DialogHelper.ShowWarning(ex.Message, "Export");
+            }
         }
     }
 }

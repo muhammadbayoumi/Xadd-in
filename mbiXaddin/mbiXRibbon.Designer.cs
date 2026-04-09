@@ -43,13 +43,13 @@
             this.group2 = this.Factory.CreateRibbonGroup();
             this.btnCheckUpdates = this.Factory.CreateRibbonButton();
             this.btnSyncIcons = this.Factory.CreateRibbonButton();
-            this.mnuExport = this.Factory.CreateRibbonMenu();
             this.group3 = this.Factory.CreateRibbonGroup();
             this.button3 = this.Factory.CreateRibbonButton();
             this.splitButton1 = this.Factory.CreateRibbonSplitButton();
             this.btnUserGuide = this.Factory.CreateRibbonButton();
             this.button2 = this.Factory.CreateRibbonButton();
             this.button1 = this.Factory.CreateRibbonButton();
+            this.mnuExport = this.Factory.CreateRibbonMenu();
             this.group4 = this.Factory.CreateRibbonGroup();
             this.menu1 = this.Factory.CreateRibbonMenu();
             this.group5 = this.Factory.CreateRibbonGroup();
@@ -128,13 +128,6 @@
             this.btnSyncIcons.Name = "btnSyncIcons";
             this.btnSyncIcons.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnSyncIcons_Click);
             // 
-            // mnuExport
-            // 
-            this.mnuExport.Dynamic = true;
-            this.mnuExport.Label = "Tables";
-            this.mnuExport.Name = "mnuExport";
-            this.mnuExport.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuExport_ItemsLoading);
-            // 
             // group3
             // 
             this.group3.Items.Add(this.button3);
@@ -156,7 +149,6 @@
             this.splitButton1.Items.Add(this.button1);
             this.splitButton1.Label = "53";
             this.splitButton1.Name = "splitButton1";
-            this.splitButton1.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.splitButton1_Click);
             // 
             // btnUserGuide
             // 
@@ -176,6 +168,13 @@
             this.button1.Label = "button1";
             this.button1.Name = "button1";
             this.button1.ShowImage = true;
+            // 
+            // mnuExport
+            // 
+            this.mnuExport.Dynamic = true;
+            this.mnuExport.Label = "Tables";
+            this.mnuExport.Name = "mnuExport";
+            this.mnuExport.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuExport_ItemsLoading);
             // 
             // group4
             // 

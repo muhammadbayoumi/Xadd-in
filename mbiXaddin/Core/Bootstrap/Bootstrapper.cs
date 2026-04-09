@@ -234,14 +234,34 @@ namespace mbiXaddin.Core.Bootstrap
                         }
                     }
 
-                    // ─── Stage 4: مزامنة البيانات التلقائية ───
+                    // ─── Stage 4: Data synchronization ───
+                    // STRATEGY: Load local data FIRST (instant) so UI is usable immediately,
+                    // then sync from network in the same pipeline to get updates.
                     if (!ct.IsCancellationRequested)
                     {
-                        _logger?.LogInfo("Stage 4: Starting automatic data synchronization...", SourceName);
-                        var syncManager = Get<SyncManager>();
-                        if (syncManager != null)
+                        var metaOrch = Get<MetadataOrchestrator>();
+
+                        // 4a: Instant local load — Registry becomes usable in <1 second
+                        if (metaOrch != null)
                         {
-                            await syncManager.RunAsync(forceMetaRefresh: false, isUserAction: false, ct: ct).ConfigureAwait(false);
+                            _logger?.LogInfo("Stage 4a: Loading local metadata (instant)...", SourceName);
+                            bool hasLocal = await metaOrch.LoadFromSqliteAsync().ConfigureAwait(false);
+
+                            if (hasLocal)
+                                _logger?.LogInfo("Stage 4a: Registry ready from local cache.", SourceName);
+                            else
+                                _logger?.LogInfo("Stage 4a: No local data. First run — will fetch from network.", SourceName);
+                        }
+
+                        // 4b: Network sync — updates metadata + ingests new data
+                        if (!ct.IsCancellationRequested)
+                        {
+                            _logger?.LogInfo("Stage 4b: Starting network sync...", SourceName);
+                            var syncManager = Get<SyncManager>();
+                            if (syncManager != null)
+                            {
+                                await syncManager.RunAsync(forceMetaRefresh: false, isUserAction: false, ct: ct).ConfigureAwait(false);
+                            }
                         }
                     }
                 }
