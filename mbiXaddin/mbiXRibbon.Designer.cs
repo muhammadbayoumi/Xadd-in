@@ -54,6 +54,9 @@
             this.menu1 = this.Factory.CreateRibbonMenu();
             this.group5 = this.Factory.CreateRibbonGroup();
             this.btnDiesel = this.Factory.CreateRibbonButton();
+            this.btnLiquidBitumen = this.Factory.CreateRibbonButton();
+            this.button5 = this.Factory.CreateRibbonButton();
+            this.group6 = this.Factory.CreateRibbonGroup();
             this.RateX.SuspendLayout();
             this.group1.SuspendLayout();
             this.group2.SuspendLayout();
@@ -69,6 +72,7 @@
             this.RateX.Groups.Add(this.group3);
             this.RateX.Groups.Add(this.group4);
             this.RateX.Groups.Add(this.group5);
+            this.RateX.Groups.Add(this.group6);
             this.RateX.Label = "RateX";
             this.RateX.Name = "RateX";
             this.RateX.Position = this.Factory.RibbonPosition.AfterOfficeId("TabHome");
@@ -193,6 +197,8 @@
             // 
             // group5
             // 
+            this.group5.Items.Add(this.btnLiquidBitumen);
+            this.group5.Items.Add(this.button5);
             this.group5.Items.Add(this.btnDiesel);
             this.group5.Label = "Hydrocarbon and Energy Hub";
             this.group5.Name = "group5";
@@ -204,6 +210,21 @@
             this.btnDiesel.Name = "btnDiesel";
             this.btnDiesel.ShowImage = true;
             this.btnDiesel.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnDiesel_Click);
+            // 
+            // btnLiquidBitumen
+            // 
+            this.btnLiquidBitumen.Label = "Liquid Bitumen";
+            this.btnLiquidBitumen.Name = "btnLiquidBitumen";
+            // 
+            // button5
+            // 
+            this.button5.Label = "RC - Rapid Curing";
+            this.button5.Name = "button5";
+            // 
+            // group6
+            // 
+            this.group6.Label = "group6";
+            this.group6.Name = "group6";
             // 
             // mbiXRibbon
             // 
@@ -249,6 +270,9 @@
         internal Microsoft.Office.Tools.Ribbon.RibbonButton button3;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group5;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnDiesel;
+        internal Microsoft.Office.Tools.Ribbon.RibbonButton btnLiquidBitumen;
+        internal Microsoft.Office.Tools.Ribbon.RibbonButton button5;
+        internal Microsoft.Office.Tools.Ribbon.RibbonGroup group6;
     }
 
     partial class ThisRibbonCollection
