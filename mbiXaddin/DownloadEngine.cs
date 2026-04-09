@@ -194,8 +194,8 @@ namespace mbiXaddin.Infrastructure.Services
                         // ── CACHED MODE ──
                         string cachedPath = GetCachePath(sheetKey, name);
 
-                        // Serve from cache if exists and not forced
-                        if (!forceRefresh && File.Exists(cachedPath))
+                        // Serve from cache if exists, not forced, and URL hasn't changed
+                        if (!forceRefresh && File.Exists(cachedPath) && !IsCacheStale(cachedPath, url))
                         {
                             sw.Stop();
                             _log.LogInfo($"[{sheetKey}] Serving from cache: {cachedPath}", SourceName);
@@ -215,6 +215,7 @@ namespace mbiXaddin.Infrastructure.Services
                         scope.Update("Download", "Saving...");
                         EnsureSheetsDir();
                         File.WriteAllBytes(cachedPath, bytes);
+                        SaveCacheMeta(cachedPath, url);
 
                         sw.Stop();
                         _log.LogInfo($"[{sheetKey}] Downloaded and cached: {cachedPath} ({bytes.Length / 1024}KB)", SourceName);
@@ -273,7 +274,7 @@ namespace mbiXaddin.Infrastructure.Services
 
             string cachedPath = GetCachePath(sheetKey, name);
 
-            if (!forceRefresh && File.Exists(cachedPath))
+            if (!forceRefresh && File.Exists(cachedPath) && !IsCacheStale(cachedPath, url))
                 return cachedPath;
 
             var bytes = await DownloadBytesInternal(url, null).ConfigureAwait(false);
@@ -281,6 +282,7 @@ namespace mbiXaddin.Infrastructure.Services
 
             EnsureSheetsDir();
             File.WriteAllBytes(cachedPath, bytes);
+            SaveCacheMeta(cachedPath, url);
             _log.LogInfo($"[{sheetKey}] Saved to {cachedPath} ({bytes.Length / 1024}KB)", SourceName);
             return cachedPath;
         }
@@ -376,6 +378,7 @@ namespace mbiXaddin.Infrastructure.Services
                 if (File.Exists(path))
                 {
                     File.Delete(path);
+                    try { File.Delete(path + ".meta"); } catch { }
                     _log.LogDebug($"[{sheetKey}] Cache cleared: {path}", SourceName);
                 }
             }
@@ -414,6 +417,47 @@ namespace mbiXaddin.Infrastructure.Services
         {
             string fileName = SanitizeFileName(sheetName ?? sheetKey);
             return Path.Combine(Paths.SheetsDir, fileName + ".xlsx");
+        }
+
+        /// <summary>
+        /// Checks if cached file is stale (URL changed since last download).
+        /// Stores URL hash in a .meta sidecar file next to the cached file.
+        /// </summary>
+        private bool IsCacheStale(string cachedPath, string currentUrl)
+        {
+            string metaPath = cachedPath + ".meta";
+            try
+            {
+                if (!File.Exists(metaPath)) return true;  // no meta = assume stale
+                string storedHash = File.ReadAllText(metaPath).Trim();
+                string currentHash = ComputeUrlHash(currentUrl);
+                return storedHash != currentHash;
+            }
+            catch { return true; }
+        }
+
+        /// <summary>
+        /// Saves URL hash to .meta sidecar file after successful download.
+        /// </summary>
+        private static void SaveCacheMeta(string cachedPath, string url)
+        {
+            try
+            {
+                File.WriteAllText(cachedPath + ".meta", ComputeUrlHash(url));
+            }
+            catch { }
+        }
+
+        /// <summary>
+        /// Simple deterministic hash of URL for cache invalidation.
+        /// </summary>
+        private static string ComputeUrlHash(string url)
+        {
+            if (string.IsNullOrEmpty(url)) return "EMPTY";
+            int hash = 0;
+            for (int i = 0; i < url.Length; i++)
+                hash = (hash * 31) + url[i];
+            return hash.ToString("X8");
         }
 
         // ════════════════════════════════════════════════════════════
