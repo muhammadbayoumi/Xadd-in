@@ -50,11 +50,11 @@
             this.btnUserGuide = this.Factory.CreateRibbonButton();
             this.button2 = this.Factory.CreateRibbonButton();
             this.button1 = this.Factory.CreateRibbonButton();
+            this.button5 = this.Factory.CreateRibbonButton();
             this.group4 = this.Factory.CreateRibbonGroup();
             this.menu1 = this.Factory.CreateRibbonMenu();
             this.group5 = this.Factory.CreateRibbonGroup();
             this.btnLiquidBitumen = this.Factory.CreateRibbonButton();
-            this.button5 = this.Factory.CreateRibbonButton();
             this.btnDiesel = this.Factory.CreateRibbonButton();
             this.group6 = this.Factory.CreateRibbonGroup();
             this.RateX.SuspendLayout();
@@ -181,6 +181,11 @@
             this.button1.Name = "button1";
             this.button1.ShowImage = true;
             // 
+            // button5
+            // 
+            this.button5.Label = "RC - Rapid Curing";
+            this.button5.Name = "button5";
+            // 
             // group4
             // 
             this.group4.Items.Add(this.menu1);
@@ -205,13 +210,11 @@
             // 
             // btnLiquidBitumen
             // 
+            this.btnLiquidBitumen.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
             this.btnLiquidBitumen.Label = "Liquid Bitumen";
             this.btnLiquidBitumen.Name = "btnLiquidBitumen";
-            // 
-            // button5
-            // 
-            this.button5.Label = "RC - Rapid Curing";
-            this.button5.Name = "button5";
+            this.btnLiquidBitumen.ShowImage = true;
+            this.btnLiquidBitumen.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnLiquidBitumen_Click);
             // 
             // btnDiesel
             // 

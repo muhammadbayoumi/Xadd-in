@@ -606,8 +606,17 @@ namespace mbiXaddin
 
         private void btnDiesel_Click(object sender, RibbonControlEventArgs e)
         {
+
             var export = AddinServices.Get<ExportService>();
             export.RenderToSheet("T_DIESEL");
+        }
+
+        private void btnLiquidBitumen_Click(object sender, RibbonControlEventArgs e)
+        {
+            var export = AddinServices.Get<ExportService>();
+            export.RenderToSheet("T_BITUMEN");
+
+
         }
     }
 }
