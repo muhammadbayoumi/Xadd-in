@@ -24,11 +24,11 @@ namespace mbiXaddin.Core.Bootstrap
         private const string SourceName = "Bootstrapper";
 
         // ─── حدود زمنية صارمة لكل مرحلة (بالمللي ثانية) ───
-        private const int NetworkProbeTimeoutMs = 5_000;
-        private const int IconManifestTimeoutMs = 5_000;
-        private const int LicenseCheckTimeoutMs = 10_000;
-        private const int CloudSyncTimeoutMs = 15_000;
-        private const int ReconnectDebounceMs = 2_000;
+        private const int NetworkProbeTimeoutMs = 10_000;
+        private const int IconManifestTimeoutMs = 10_000;
+        private const int LicenseCheckTimeoutMs = 30_000;
+        private const int CloudSyncTimeoutMs = 50_000;
+        private const int ReconnectDebounceMs = 3_000;
         private const int ReconnectSyncTimeoutMs = 15_000;
 
 

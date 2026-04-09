@@ -50,13 +50,11 @@
             this.btnUserGuide = this.Factory.CreateRibbonButton();
             this.button2 = this.Factory.CreateRibbonButton();
             this.button1 = this.Factory.CreateRibbonButton();
-            this.button5 = this.Factory.CreateRibbonButton();
             this.group4 = this.Factory.CreateRibbonGroup();
             this.menu1 = this.Factory.CreateRibbonMenu();
             this.group5 = this.Factory.CreateRibbonGroup();
             this.btnLiquidBitumen = this.Factory.CreateRibbonButton();
             this.btnDiesel = this.Factory.CreateRibbonButton();
-            this.group6 = this.Factory.CreateRibbonGroup();
             this.RateX.SuspendLayout();
             this.group1.SuspendLayout();
             this.group2.SuspendLayout();
@@ -72,7 +70,6 @@
             this.RateX.Groups.Add(this.group3);
             this.RateX.Groups.Add(this.group4);
             this.RateX.Groups.Add(this.group5);
-            this.RateX.Groups.Add(this.group6);
             this.RateX.Label = "RateX";
             this.RateX.Name = "RateX";
             this.RateX.Position = this.Factory.RibbonPosition.AfterOfficeId("TabHome");
@@ -116,7 +113,6 @@
             // 
             this.group2.Items.Add(this.btnCheckUpdates);
             this.group2.Items.Add(this.btnSyncIcons);
-            this.group2.Items.Add(this.mnuExport);
             this.group2.Label = "mbiXaddin";
             this.group2.Name = "group2";
             // 
@@ -143,7 +139,7 @@
             // 
             this.group3.Items.Add(this.button3);
             this.group3.Items.Add(this.splitButton1);
-            this.group3.Items.Add(this.button5);
+            this.group3.Items.Add(this.mnuExport);
             this.group3.Label = "Coming soon";
             this.group3.Name = "group3";
             // 
@@ -180,11 +176,6 @@
             this.button1.Label = "button1";
             this.button1.Name = "button1";
             this.button1.ShowImage = true;
-            // 
-            // button5
-            // 
-            this.button5.Label = "RC - Rapid Curing";
-            this.button5.Name = "button5";
             // 
             // group4
             // 
@@ -223,11 +214,6 @@
             this.btnDiesel.Name = "btnDiesel";
             this.btnDiesel.ShowImage = true;
             this.btnDiesel.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnDiesel_Click);
-            // 
-            // group6
-            // 
-            this.group6.Label = "group6";
-            this.group6.Name = "group6";
             // 
             // mbiXRibbon
             // 
@@ -274,8 +260,6 @@
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group5;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnDiesel;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnLiquidBitumen;
-        internal Microsoft.Office.Tools.Ribbon.RibbonButton button5;
-        internal Microsoft.Office.Tools.Ribbon.RibbonGroup group6;
     }
 
     partial class ThisRibbonCollection
