@@ -297,8 +297,12 @@
     <Compile Include="Infrastructure\Exportservice.cs" />
     <Compile Include="Infrastructure\MetadataRegistry.cs" />
     <Compile Include="UI\EtlDashboardBuilder.cs" />
+    <Compile Include="UI\EtlInfoBuilder.cs" />
     <Compile Include="UI\EtlStyles.cs" />
-    <Compile Include="UI\EtlTabStrip.cs" />
+    <Compile Include="UI\EtlSummaryBuilder.cs" />
+    <Compile Include="UI\EtlTabStrip.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
     <Compile Include="UI\TaskPane\HostControl.cs">
       <SubType>UserControl</SubType>
     </Compile>

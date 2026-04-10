@@ -345,7 +345,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
             }
 
             // RIBBON_CONFIG
-            if (def.IsRibbonResolved)
+            if (def.RIBBON_CONFIG != null)
             {
                 var rb = def.RIBBON_CONFIG;
                 var parts = new List<string>();
@@ -359,7 +359,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
             }
 
             // EXPORT_CONFIG
-            if (def.IsExportResolved)
+            if (def.EXPORT_CONFIG != null)
             {
                 var exp = def.EXPORT_CONFIG;
                 var parts = new List<string>();
