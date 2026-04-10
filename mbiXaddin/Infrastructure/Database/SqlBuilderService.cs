@@ -394,6 +394,29 @@ CREATE TABLE IF NOT EXISTS [_SYS_EXPORT_VIEWS] (
     IS_ACTIVE         INTEGER DEFAULT 1,
     LINKED_VIEWS      TEXT
 );
+-- ═══════════════════════════════════════════════════════════
+-- TIER-1: Persistent Alerts (survive across sync sessions)
+-- Stores warnings and errors that must remain visible until
+-- the underlying issue is resolved by the user.
+-- Unlike _SYS_PIPELINE_LOG (which records every event per session),
+-- this table tracks UNRESOLVED issues across multiple syncs.
+-- Used by: DataIngestionService (write), EtlDashboardBuilder (read),
+--          EtlLogBuilder (read), DiagnosticsPanel (read).
+-- ═══════════════════════════════════════════════════════════
+
+CREATE TABLE IF NOT EXISTS [_SYS_PERSISTENT_ALERTS] (
+    ALERT_ID    INTEGER PRIMARY KEY AUTOINCREMENT,
+    ENTITY_KEY  TEXT    NOT NULL,
+    SOURCE_KEY  TEXT,
+    SEVERITY    TEXT    NOT NULL DEFAULT 'WARNING',
+    ALERT_TYPE  TEXT    NOT NULL,
+    MESSAGE     TEXT    NOT NULL,
+    FIRST_SEEN  TEXT    NOT NULL DEFAULT (datetime('now')),
+    LAST_SEEN   TEXT    NOT NULL DEFAULT (datetime('now')),
+    OCCURRENCE  INTEGER NOT NULL DEFAULT 1,
+    IS_RESOLVED INTEGER NOT NULL DEFAULT 0,
+    RESOLVED_AT TEXT
+);
 
 -- Indices for fast lookup and filtering
 CREATE INDEX IF NOT EXISTS [IDX_SCHEMA_ENTITY]  ON [_SYS_SCHEMA_RULES]  (ENTITY_KEY);
@@ -410,6 +433,13 @@ CREATE INDEX IF NOT EXISTS [IDX_PIPELOG_SOURCE]   ON [_SYS_PIPELINE_LOG] (SOURCE
 CREATE INDEX IF NOT EXISTS [IDX_PIPELOG_TYPE]     ON [_SYS_PIPELINE_LOG] (EVENT_TYPE);
 CREATE INDEX IF NOT EXISTS [IDX_PIPELOG_SEVERITY] ON [_SYS_PIPELINE_LOG] (SEVERITY);
 CREATE INDEX IF NOT EXISTS [IDX_PIPELOG_DATE]     ON [_SYS_PIPELINE_LOG] (CREATED_AT);
+
+
+
+--PERSISTENT_ALERTS
+CREATE INDEX IF NOT EXISTS [IDX_ALERTS_ENTITY]   ON [_SYS_PERSISTENT_ALERTS] (ENTITY_KEY);
+CREATE INDEX IF NOT EXISTS [IDX_ALERTS_RESOLVED] ON [_SYS_PERSISTENT_ALERTS] (IS_RESOLVED);
+
 ";
     }
 

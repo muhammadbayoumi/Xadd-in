@@ -118,6 +118,13 @@ namespace mbiXaddin.Infrastructure.Pipeline
         public const string AccessBlocked = "ACCESS_BLOCKED";    // Source blocked by license tier
         public const string AccessTeaser = "ACCESS_TEASER";     // Teaser mode — partial data shown
         public const string RegionBlocked = "REGION_BLOCKED";    // Source blocked by region filter
+
+        // ── Persistent Alert Types ──
+        public const string AlertPkMissing = "PK_MISSING";
+        public const string AlertMandatoryUnmapped = "MANDATORY_UNMAPPED";
+        public const string AlertOrphanMapping = "ORPHAN_MAPPING";
+        public const string AlertKeySpaces = "KEY_SPACES";
+        public const string AlertSchemaChange = "SCHEMA_CHANGED";
     }
 
     /// <summary>
@@ -690,6 +697,225 @@ namespace mbiXaddin.Infrastructure.Pipeline
             catch { return 0; }
         }
 
+
+        // ────────────────────────────────────────────────────────
+        // PERSISTENT ALERTS — survive across sync sessions
+        // ────────────────────────────────────────────────────────
+
+        private const string AlertsTable = "_SYS_PERSISTENT_ALERTS";
+
+        /// <summary>
+        /// Records a persistent alert that remains visible until resolved.
+        /// If the same alert (entity + type + message hash) already exists,
+        /// updates LAST_SEEN and increments OCCURRENCE instead of duplicating.
+        /// </summary>
+        public void LogPersistentAlert(string entityKey, string sourceKey,
+            string severity, string alertType, string message)
+        {
+            if (string.IsNullOrEmpty(entityKey) || string.IsNullOrEmpty(message)) return;
+
+            try
+            {
+                // Check if same alert already exists (unresolved)
+                var existing = _db.ExecuteDataTable(
+                    $"SELECT ALERT_ID, OCCURRENCE FROM [{AlertsTable}] " +
+                    $"WHERE ENTITY_KEY = @entity AND ALERT_TYPE = @type AND IS_RESOLVED = 0 " +
+                    $"AND MESSAGE = @msg LIMIT 1;",
+                    new Dictionary<string, object>
+                    {
+                        ["@entity"] = entityKey,
+                        ["@type"] = alertType,
+                        ["@msg"] = message
+                    });
+
+                if (existing != null && existing.Rows.Count > 0)
+                {
+                    // Update existing: bump occurrence + last_seen
+                    int alertId = Convert.ToInt32(existing.Rows[0]["ALERT_ID"]);
+                    int occ = Convert.ToInt32(existing.Rows[0]["OCCURRENCE"]) + 1;
+
+                    _db.ExecuteNonQuery(
+                        $"UPDATE [{AlertsTable}] SET LAST_SEEN = datetime('now'), " +
+                        $"OCCURRENCE = @occ WHERE ALERT_ID = @id;",
+                        new Dictionary<string, object>
+                        {
+                            ["@occ"] = occ,
+                            ["@id"] = alertId
+                        });
+                }
+                else
+                {
+                    // Insert new alert
+                    _db.BulkInsert(AlertsTable, new List<Dictionary<string, object>>
+                    {
+                        new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase)
+                        {
+                            ["ENTITY_KEY"] = entityKey,
+                            ["SOURCE_KEY"] = (object)sourceKey ?? DBNull.Value,
+                            ["SEVERITY"] = severity ?? PipelineSeverity.Warn,
+                            ["ALERT_TYPE"] = alertType,
+                            ["MESSAGE"] = message.Length > MaxMessageLength
+                                ? message.Substring(0, MaxMessageLength) : message,
+                            ["FIRST_SEEN"] = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss"),
+                            ["LAST_SEEN"] = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss"),
+                            ["OCCURRENCE"] = 1,
+                            ["IS_RESOLVED"] = 0
+                        }
+                    });
+                }
+            }
+            catch (Exception ex)
+            {
+                _log?.LogWarning($"PipelineLogger.LogPersistentAlert failed: {ex.Message}", SourceName);
+            }
+        }
+
+        /// <summary>
+        /// Gets all unresolved alerts, optionally filtered by entity.
+        /// Used by: EtlDashboardBuilder, EtlLogBuilder, DiagnosticsPanel.
+        /// </summary>
+        public DataTable GetPersistentAlerts(string entityKey = null)
+        {
+            try
+            {
+                string sql = $"SELECT * FROM [{AlertsTable}] WHERE IS_RESOLVED = 0";
+
+                Dictionary<string, object> parms = null;
+                if (!string.IsNullOrEmpty(entityKey))
+                {
+                    sql += " AND ENTITY_KEY = @entity";
+                    parms = new Dictionary<string, object> { ["@entity"] = entityKey };
+                }
+
+                sql += " ORDER BY SEVERITY DESC, LAST_SEEN DESC;";
+                return _db.ExecuteDataTable(sql, parms);
+            }
+            catch { return null; }
+        }
+
+        /// <summary>
+        /// Gets count of unresolved alerts per entity.
+        /// Used by: EtlDashboardBuilder grid (Issues column).
+        /// Returns: { "T_DIESEL": 0, "T_LABOR": 3, ... }
+        /// </summary>
+        public Dictionary<string, int> GetAlertCountsByEntity()
+        {
+            var result = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                var dt = _db.ExecuteDataTable(
+                    $"SELECT ENTITY_KEY, COUNT(*) as CNT FROM [{AlertsTable}] " +
+                    $"WHERE IS_RESOLVED = 0 GROUP BY ENTITY_KEY;");
+
+                if (dt != null)
+                    foreach (DataRow row in dt.Rows)
+                        result[row["ENTITY_KEY"].ToString()] = Convert.ToInt32(row["CNT"]);
+            }
+            catch { }
+            return result;
+        }
+
+        /// <summary>
+        /// Gets count of unresolved alerts by severity.
+        /// Used by: EtlDashboardBuilder health summary.
+        /// Returns: { "ERROR": 2, "WARNING": 5 }
+        /// </summary>
+        public Dictionary<string, int> GetAlertCountsBySeverity()
+        {
+            var result = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+            {
+                [PipelineSeverity.Error] = 0,
+                [PipelineSeverity.Warn] = 0
+            };
+
+            try
+            {
+                var dt = _db.ExecuteDataTable(
+                    $"SELECT SEVERITY, COUNT(*) as CNT FROM [{AlertsTable}] " +
+                    $"WHERE IS_RESOLVED = 0 GROUP BY SEVERITY;");
+
+                if (dt != null)
+                    foreach (DataRow row in dt.Rows)
+                        result[row["SEVERITY"].ToString()] = Convert.ToInt32(row["CNT"]);
+            }
+            catch { }
+            return result;
+        }
+
+        /// <summary>
+        /// Resolves all alerts for an entity (marks as resolved).
+        /// Called when sync completes successfully with no new errors.
+        /// Does NOT delete — keeps history for audit.
+        /// </summary>
+        public void ResolvePersistentAlerts(string entityKey)
+        {
+            if (string.IsNullOrEmpty(entityKey)) return;
+
+            try
+            {
+                int resolved = _db.ExecuteNonQuery(
+                    $"UPDATE [{AlertsTable}] SET IS_RESOLVED = 1, " +
+                    $"RESOLVED_AT = datetime('now') " +
+                    $"WHERE ENTITY_KEY = @entity AND IS_RESOLVED = 0;",
+                    new Dictionary<string, object> { ["@entity"] = entityKey });
+
+                if (resolved > 0)
+                    _log?.LogInfo(
+                        $"PipelineLogger: Resolved {resolved} alert(s) for '{entityKey}'.",
+                        SourceName);
+            }
+            catch (Exception ex)
+            {
+                _log?.LogWarning(
+                    $"PipelineLogger.ResolvePersistentAlerts failed: {ex.Message}", SourceName);
+            }
+        }
+
+        /// <summary>
+        /// Resolves alerts of a specific type for an entity.
+        /// Used when a specific issue is fixed (e.g., PK mapping added).
+        /// </summary>
+        public void ResolvePersistentAlert(string entityKey, string alertType)
+        {
+            if (string.IsNullOrEmpty(entityKey) || string.IsNullOrEmpty(alertType)) return;
+
+            try
+            {
+                _db.ExecuteNonQuery(
+                    $"UPDATE [{AlertsTable}] SET IS_RESOLVED = 1, " +
+                    $"RESOLVED_AT = datetime('now') " +
+                    $"WHERE ENTITY_KEY = @entity AND ALERT_TYPE = @type AND IS_RESOLVED = 0;",
+                    new Dictionary<string, object>
+                    {
+                        ["@entity"] = entityKey,
+                        ["@type"] = alertType
+                    });
+            }
+            catch { }
+        }
+
+        /// <summary>
+        /// Purges resolved alerts older than retention period.
+        /// Called alongside PurgeOldRecords.
+        /// </summary>
+        public void PurgeResolvedAlerts(int retentionDays = 90)
+        {
+            try
+            {
+                int deleted = _db.ExecuteNonQuery(
+                    $"DELETE FROM [{AlertsTable}] " +
+                    $"WHERE IS_RESOLVED = 1 AND RESOLVED_AT < datetime('now', '-{retentionDays} days');");
+
+                if (deleted > 0)
+                    _log?.LogInfo(
+                        $"PipelineLogger: Purged {deleted} resolved alert(s) older than {retentionDays} days.",
+                        SourceName);
+            }
+            catch { }
+        }
+
+
+
         // ────────────────────────────────────────────────────────
         // MAINTENANCE — auto-purge old records
         // ────────────────────────────────────────────────────────
@@ -706,14 +932,16 @@ namespace mbiXaddin.Infrastructure.Pipeline
                     $"DELETE FROM [{TableName}] WHERE CREATED_AT < datetime('now', '-{RetentionDays} days');");
 
                 if (deleted > 0)
-                    _log?.LogInfo($"PipelineLogger: Purged {deleted} records older than {RetentionDays} days.", SourceName);
+                    _log?.LogInfo($"PipelineLogger: Purged {deleted} log records older than {RetentionDays} days.", SourceName);
+
+                // Also purge resolved alerts (longer retention — 90 days)
+                PurgeResolvedAlerts(90);
             }
             catch (Exception ex)
             {
                 _log?.LogWarning($"PipelineLogger: Purge failed: {ex.Message}", SourceName);
             }
         }
-
         /// <summary>
         /// Clears ALL pipeline log records. Use with caution.
         /// </summary>

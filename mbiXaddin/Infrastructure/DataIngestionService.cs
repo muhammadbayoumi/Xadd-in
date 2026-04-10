@@ -477,7 +477,7 @@ namespace mbiXaddin.Infrastructure.Services
                 // 0. Sanitize key before lookup
                 string targetKey = SanitizeKey(
                     map.TARGET_ATTRIBUTE_KEY, "TARGET_ATTRIBUTE_KEY",
-                    context.EntityKey, session, _log);
+                    context.EntityKey, session, _log,_pipeLog);
                 map.TARGET_ATTRIBUTE_KEY = targetKey;
 
                 // 1. يجب جلب العمود أولاً
@@ -497,6 +497,8 @@ namespace mbiXaddin.Infrastructure.Services
 
                     _log.LogWarning($"[{context.EntityKey}] Orphan mapping: '{map.TARGET_ATTRIBUTE_KEY}' — not in schema.", SourceName);
                     session?.LogMapFail(map.TARGET_ATTRIBUTE_KEY, map.SOURCE_EXPRESSION ?? "", msg);
+                    _pipeLog.LogPersistentAlert(context.EntityKey, null, PipelineSeverity.Warn,
+                        PipelineEvent.AlertOrphanMapping, $"Orphan mapping: '{map.TARGET_ATTRIBUTE_KEY}' not in schema.");
                     continue;
                 }                // 3. إذا وصلنا هنا، فالعمود موجود ونكمل العمل بأمان
 
@@ -1100,7 +1102,7 @@ namespace mbiXaddin.Infrastructure.Services
         /// Logs a clear warning for each correction so data entry staff can fix the source.
         /// </summary>
         private static string SanitizeKey(string value, string fieldName, string entityKey,
-            PipelineSession session, ILoggerService log)
+            PipelineSession session, ILoggerService log, PipelineLogger pipeLog = null)
         {
             if (string.IsNullOrEmpty(value)) return value;
 
@@ -1174,6 +1176,8 @@ namespace mbiXaddin.Infrastructure.Services
 
                         _log.LogError($"[{ek}] FATAL: PK '{pkCol.ATTRIBUTE_KEY}' not mapped.", null, SourceName);
                         session?.LogError(msg);
+                        _pipeLog.LogPersistentAlert(ek, null, PipelineSeverity.Error,
+                            PipelineEvent.AlertPkMissing, $"PK '{pkCol.ATTRIBUTE_KEY}' not mapped in DataMap.");
                         hasFatalError = true;
                     }
                     else
@@ -1211,6 +1215,8 @@ namespace mbiXaddin.Infrastructure.Services
 
                     _log.LogError($"[{ek}] Mandatory column '{col.ATTRIBUTE_KEY}' has no mapping.", null, SourceName);
                     session?.LogError(msg);
+                    _pipeLog.LogPersistentAlert(ek, null, PipelineSeverity.Error,
+                        PipelineEvent.AlertMandatoryUnmapped, $"Mandatory column '{col.ATTRIBUTE_KEY}' has no mapping.");
                     hasFatalError = true;
                 }
                 else

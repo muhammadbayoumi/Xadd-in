@@ -686,6 +686,9 @@ namespace mbiXaddin.Infrastructure.Services
                     session.SourceKey = null; // Reset to entity-level
 
                     var classified = ClassifyResults(context.EntityKey, results, sw.Elapsed);
+                    // Resolve persistent alerts if sync succeeded without new errors
+                    if (classified.Success && classified.SourcesFailed == 0)
+                        _pipeLog.ResolvePersistentAlerts(context.EntityKey);
 
                     session.LogSyncEnd(classified.Success, classified.RowsIngested,
                         $"Ingestion complete for '{context.EntityKey}': " +
