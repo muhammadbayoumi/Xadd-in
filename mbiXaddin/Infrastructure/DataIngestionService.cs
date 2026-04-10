@@ -352,6 +352,16 @@ namespace mbiXaddin.Infrastructure.Services
                         // ── Step 4: Execution plan ──
                         var plan = BuildExecutionPlan(parsed.Headers, mappings, context, session);
 
+                        // ── Step 4b: Integrity checks ──
+                        bool integrityOk = ValidateMappingCompleteness(context, plan, mappings, session);
+                        if (!integrityOk)
+                        {
+                            session?.LogSyncEnd(false, 0,
+                                $"Aborted: critical mapping issues detected for '{context.EntityKey}'.");
+                            return IngestionResult.Fail(source.SOURCE_KEY, context.EntityKey,
+                                "Critical mapping issues — check PK and mandatory columns.");
+                        }
+
                         // ── Step 5: Map rows ──
                         scope.Update("Sync", $"Mapping {parsed.Rows.Count} rows...");
                         var (mapped, skipped) = await Task.Run(() =>
@@ -464,21 +474,31 @@ namespace mbiXaddin.Infrastructure.Services
 
             foreach (var map in mappings)
             {
+                // 0. Sanitize key before lookup
+                string targetKey = SanitizeKey(
+                    map.TARGET_ATTRIBUTE_KEY, "TARGET_ATTRIBUTE_KEY",
+                    context.EntityKey, session, _log);
+                map.TARGET_ATTRIBUTE_KEY = targetKey;
+
                 // 1. يجب جلب العمود أولاً
-                var col = context.GetColumn(map.TARGET_ATTRIBUTE_KEY);
+                var col = context.GetColumn(targetKey);
 
                 // 2. الآن نفحصه: إذا كان null (غير موجود في SchemaRules) نتخطاه فوراً
                 if (col == null)
                 {
-                    _log.LogWarning(
-                        $"[CONFIG WARNING] Table '{context.EntityKey}': Mapping exists for '{map.TARGET_ATTRIBUTE_KEY}' " +
-                        $"but this column is NOT defined in SchemaRules. Skipping this mapping to prevent DB crash.",
-                        SourceName);
-                    session?.LogMapFail(map.TARGET_ATTRIBUTE_KEY, map.SOURCE_EXPRESSION ?? "",
-                        $"Column '{map.TARGET_ATTRIBUTE_KEY}' not found in SYS_SCHEMA_RULES for entity '{context.EntityKey}'. Mapping ignored.");
+                    string msg =
+                        $"🟡 Warning: The field '{map.TARGET_ATTRIBUTE_KEY}' exists in SYS_DATA_MAP but is not defined in SYS_SCHEMA_RULES.\n" +
+                        $"   It has been automatically ignored to prevent database errors.\n\n" +
+                        $"   Possible Causes:\n" +
+                        $"   • Typo in TARGET_ATTRIBUTE_KEY (ensure it exactly matches the ATTRIBUTE_KEY in SYS_SCHEMA_RULES).\n" +
+                        $"   • The column was removed from SYS_SCHEMA_RULES but not deleted from SYS_DATA_MAP.\n" +
+                        $"   • The column belongs to a different table (incorrect ENTITY_KEY).\n\n" +
+                        $"   Action Required: Verify the exact field name or delete this mapping row from SYS_DATA_MAP.";
+
+                    _log.LogWarning($"[{context.EntityKey}] Orphan mapping: '{map.TARGET_ATTRIBUTE_KEY}' — not in schema.", SourceName);
+                    session?.LogMapFail(map.TARGET_ATTRIBUTE_KEY, map.SOURCE_EXPRESSION ?? "", msg);
                     continue;
-                }
-                // 3. إذا وصلنا هنا، فالعمود موجود ونكمل العمل بأمان
+                }                // 3. إذا وصلنا هنا، فالعمود موجود ونكمل العمل بأمان
 
                 bool masked = col != null &&
                               col.LICENSE_TIER != LicenseTier.Free &&
@@ -1073,6 +1093,147 @@ namespace mbiXaddin.Infrastructure.Services
             public bool IsMasked;
             public bool IsCritical;
             public string DataTypeName = string.Empty;
+        }
+
+        /// <summary>
+        /// Sanitizes all key fields: Trim + replace internal spaces with underscore.
+        /// Logs a clear warning for each correction so data entry staff can fix the source.
+        /// </summary>
+        private static string SanitizeKey(string value, string fieldName, string entityKey,
+            PipelineSession session, ILoggerService log)
+        {
+            if (string.IsNullOrEmpty(value)) return value;
+
+            string original = value;
+            string cleaned = value.Trim();
+
+            // Internal spaces → underscore
+            if (cleaned.Contains(" "))
+            {
+                cleaned = cleaned.Replace(" ", "_");
+                string msg =
+                    $"🟡 Warning: Field '{fieldName}' contains internal spaces.\n" +
+                    $"   Original Value: '{original}'\n" +
+                    $"   Auto-corrected to: '{cleaned}'\n" +
+                    $"   Action Required: Update the value in the Google Sheet to avoid this warning.";
+
+                log?.LogWarning($"[{entityKey}] {msg}", SourceName);
+                session?.LogWarning(msg);
+            }
+            else if (original != cleaned)
+            {
+                // Trailing/leading spaces only
+                string msg =
+                    $"🟡 Warning: Field '{fieldName}' contains leading or trailing spaces.\n" +
+                    $"   Original Value: '{original}' (Length={original.Length})\n" +
+                    $"   Auto-corrected to: '{cleaned}' (Length={cleaned.Length})\n" +
+                    $"   Action Required: Remove extra spaces in the Google Sheet.";
+
+                log?.LogWarning($"[{entityKey}] {msg}", SourceName);
+                session?.LogWarning(msg);
+            }
+
+            return cleaned;
+        }
+
+        /// <summary>
+        /// Post-plan integrity checks — validates mapping completeness and warns about issues.
+        /// All messages are designed for data entry staff, not developers.
+        /// </summary>
+        private bool ValidateMappingCompleteness(
+            TableMetadataContext context,
+            List<MappingAction> plan,
+            IReadOnlyList<DataMapEntity> mappings,
+            PipelineSession session)
+        {
+            string ek = context.EntityKey;
+            bool hasFatalError = false;
+
+            // ── CHECK 1: PK mapped? ──
+            var pkCol = context.PrimaryKeyColumn;
+            if (pkCol != null)
+            {
+                bool pkMapped = plan.Any(a =>
+                    string.Equals(a.Map.TARGET_ATTRIBUTE_KEY, pkCol.ATTRIBUTE_KEY,
+                        StringComparison.OrdinalIgnoreCase) &&
+                    (a.SourceIndex >= 0 || a.Map.SOURCE_TYPE == MapSourceType.Constant));
+
+                if (!pkMapped)
+                {
+                    if (context.Definition.STORAGE_STRATEGY == UpdateStrategy.MergeUpsert)
+                    {
+                        // MergeUpsert without PK is fatal (causes duplicates)
+                        string msg =
+                            $"🔴 Fatal Error: The Primary Key (PK) '{pkCol.ATTRIBUTE_KEY}' is missing from the source data.\n" +
+                            $"   Table '{ek}' uses the MergeUpsert strategy, which requires a PK to prevent duplicates.\n" +
+                            $"   Without a PK, every sync will create duplicate rows.\n\n" +
+                            $"   Action Required:\n" +
+                            $"   1. Open SYS_DATA_MAP in the Google Sheet.\n" +
+                            $"   2. Add a mapping row for the column '{pkCol.ATTRIBUTE_KEY}'.\n" +
+                            $"   3. Ensure SOURCE_EXPRESSION matches the column name in your data file.";
+
+                        _log.LogError($"[{ek}] FATAL: PK '{pkCol.ATTRIBUTE_KEY}' not mapped.", null, SourceName);
+                        session?.LogError(msg);
+                        hasFatalError = true;
+                    }
+                    else
+                    {
+                        // ReplaceAll without PK works but needs a warning
+                        string msg =
+                            $"🟡 Warning: The Primary Key (PK) '{pkCol.ATTRIBUTE_KEY}' is missing from the source data.\n" +
+                            $"   Table '{ek}' uses ReplaceAll, so it will proceed. However, without a PK, specific rows cannot be updated in the future.\n" +
+                            $"   It is recommended to add a mapping for '{pkCol.ATTRIBUTE_KEY}' in SYS_DATA_MAP.";
+
+                        _log.LogWarning($"[{ek}] PK '{pkCol.ATTRIBUTE_KEY}' not mapped (ReplaceAll — non-fatal).", SourceName);
+                        session?.LogWarning(msg);
+                    }
+                }
+            }
+
+            // ── CHECK 2: Mandatory columns without mapping ──
+            var mappedTargets = new HashSet<string>(
+                plan.Select(a => a.Map.TARGET_ATTRIBUTE_KEY),
+                StringComparer.OrdinalIgnoreCase);
+
+            foreach (var col in context.PersistedColumns)
+            {
+                if (mappedTargets.Contains(col.ATTRIBUTE_KEY)) continue;
+
+                if (col.IS_MANDATORY)
+                {
+                    string msg =
+                        $"🔴 Error: The mandatory field '{col.ATTRIBUTE_KEY}' ({col.DISPLAY_HEADER}) is missing from the data file.\n" +
+                        $"   This field is required (IS_MANDATORY=true). Without it, all rows will be rejected.\n\n" +
+                        $"   Action Required:\n" +
+                        $"   1. Open SYS_DATA_MAP in the Google Sheet.\n" +
+                        $"   2. Add a mapping row: TARGET_ATTRIBUTE_KEY='{col.ATTRIBUTE_KEY}'.\n" +
+                        $"   3. Set SOURCE_EXPRESSION to the exact column name in your data file.";
+
+                    _log.LogError($"[{ek}] Mandatory column '{col.ATTRIBUTE_KEY}' has no mapping.", null, SourceName);
+                    session?.LogError(msg);
+                    hasFatalError = true;
+                }
+                else
+                {
+                    string msg =
+                        $"🟡 Warning: The field '{col.ATTRIBUTE_KEY}' ({col.DISPLAY_HEADER}) is missing from the data file.\n" +
+                        $"   It will be left empty (NULL) in the system. This is acceptable if the field is optional.\n" +
+                        $"   If this data is important, please add a mapping in SYS_DATA_MAP.";
+
+                    session?.LogInfo(msg);
+                }
+            }
+
+            // ── CHECK 3: Summary ──
+            int unmapped = context.PersistedColumns.Count() - mappedTargets.Count;
+            if (unmapped > 0)
+            {
+                session?.LogInfo(
+                    $"📊 Coverage Summary: {mappedTargets.Count} out of {context.PersistedColumns.Count()} fields mapped " +
+                    $"({unmapped} fields have no data and will remain empty).");
+            }
+
+            return !hasFatalError;
         }
 
         // ============================================================
