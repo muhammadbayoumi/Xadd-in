@@ -6,22 +6,28 @@
  * Fluent Design System inspired — matches Microsoft's modern UI language.
  *
  * STRUCTURE (each section independently editable):
- *   Section 1: CSS              — BuildCss()
- *   Section 2: Page Wrapper     — WrapPage()
- *   Section 3: Layout           — Card, Section (collapsible), Divider
- *   Section 4: Key-Value        — KvBegin, Kv, KvEnd (table-based)
- *   Section 5: Data Display     — Row, DataTable, Badge, Dot, Swatch
- *   Section 6: Feedback         — Alert, InfoHint, Hint
- *   Section 7: Metrics          — Stat, StatsRow, ProgressBar, ProgressWithLabel
- *   Section 8: Pipeline         — FlowNode, MapRow, MapDetail, TimelineItem
- *   Section 9: Persistent       — PersistentAlert
- *   Section 10: Status          — StatusBadge, EntityStatusDot, EventIcon
- *   Section 11: Text Helpers    — Esc, Tr, FormatNum
+ *   Section 1:  CSS              — BuildCssInternal() [cached via Lazy<T>]
+ *   Section 2:  Page Wrapper     — WrapPage()
+ *   Section 3:  Layout           — Card, Section (collapsible), Divider
+ *   Section 4:  Key-Value        — KvBegin, Kv, KvEnd (table-based)
+ *   Section 5:  Data Display     — Row, DataTable, Badge, Dot, Swatch
+ *   Section 6:  Feedback         — Alert, InfoHint, Hint
+ *   Section 7:  Metrics          — Stat, StatsRow, ProgressBar, ProgressWithLabel
+ *   Section 8:  Pipeline         — FlowNode, MapRow, MapDetail, TimelineItem
+ *   Section 9:  Persistent       — PersistentAlert
+ *   Section 10: Status           — StatusBadge, EntityStatusDot, EntityStatusIcon, EventIcon
+ *   Section 11: Text Helpers     — Esc, Tr, FormatNum
  *
  * DESIGN RULES:
- *   - No emoji anywhere — use Dot(), CSS icons, Unicode symbols only
- *   - All colors defined as CSS variables at top of BuildCss()
+ *   - No emoji — use Dot(), CSS icons, Unicode HTML entities only
+ *   - CSS is cached (Lazy<string>) — built once, reused forever
+ *   - Colors documented at top of CSS as reference (not CSS variables — IE compat)
  *   - Responsive: adapts to TaskPane width changes
+ *
+ * COLOR PALETTE (Fluent Design):
+ *   Primary:  #0078D4    Success: #107C10    Warning: #FFB900    Error: #D13438
+ *   Bg:       #FAFAFA    Card:    #FFFFFF    Border:  #E5E5E5    Muted:  #A0A0A0
+ *   Text:     #242424    Label:   #5C5C5C    Subtle:  #707070
  * ======================================================================================================== */
 
 using System;
@@ -33,10 +39,15 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
     public static class EtlStyles
     {
         // ════════════════════════════════════════════════════════════
-        // SECTION 1: CSS
+        // SECTION 1: CSS (cached — built once via Lazy<T>)
         // ════════════════════════════════════════════════════════════
 
-        public static string BuildCss() => @"
+        private static readonly Lazy<string> _cachedCss = new Lazy<string>(() => BuildCssInternal());
+
+        /// <summary>Returns cached CSS string. Built once on first access.</summary>
+        public static string BuildCss() => _cachedCss.Value;
+
+        private static string BuildCssInternal() => @"
 /* ═══ Reset ═══ */
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -84,6 +95,7 @@ h1 .accent { color: #0078D4; }
 
 /* ═══ Collapsible Sections ═══ */
 .section { margin-bottom: 8px; }
+
 .section-header {
     display: flex;
     align-items: center;
@@ -95,11 +107,12 @@ h1 .accent { color: #0078D4; }
     border: 1px solid #E5E5E5;
     border-radius: 4px 4px 0 0;
 }
+.section-header:hover { background: #EBEBEB; }
+
 .section.collapsed .section-header {
     border-radius: 4px;
 }
 
-.section-header:hover { background: #F5F5F5; }
 .section-toggle {
     width: 16px; height: 16px;
     font-size: 10px; color: #707070;
@@ -108,21 +121,24 @@ h1 .accent { color: #0078D4; }
     flex-shrink: 0;
 }
 .section.collapsed .section-toggle { transform: rotate(-90deg); }
+
 .section-title { font-size: 13px; font-weight: 600; color: #242424; flex: 1; }
 .section-count { font-size: 11px; font-weight: 400; color: #707070; }
+
 .section-body {
     padding: 8px 10px 10px 10px;
     background: #FFFFFF;
     border: 1px solid #E5E5E5;
     border-top: none;
     border-radius: 0 0 4px 4px;
-}.section.collapsed .section-body { display: none; }
+}
+.section.collapsed .section-body { display: none; }
 
 /* ═══ Key-Value Table ═══ */
 .kv-table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
 .kv-table tr { border-bottom: 1px solid #F0F0F0; }
 .kv-table tr:last-child { border-bottom: none; }
-.kv-table td { padding: 5px 0; vertical-align: top; }
+.kv-table td { padding: 5px 0; vertical-align: middle; }
 .kv-table td.k {
     width: 110px;
     color: #5C5C5C;
@@ -165,7 +181,6 @@ h1 .accent { color: #0078D4; }
     letter-spacing: 0.2px;
     line-height: 1.4;
 }
-
 .badge.pk      { background: #0078D4; color: #FFF; }
 .badge.req     { background: #FFB900; color: #3D3200; }
 .badge.engine  { background: #107C10; color: #FFF; }
@@ -397,16 +412,21 @@ h1 .accent { color: #0078D4; }
         // SECTION 2: PAGE WRAPPER
         // ════════════════════════════════════════════════════════════
 
-        public static string WrapPage(string bodyHtml) =>
+        private static readonly Lazy<string> _cachedPageHead = new Lazy<string>(() =>
             "<!DOCTYPE html><html><head>" +
             "<meta http-equiv='X-UA-Compatible' content='IE=edge'>" +
             "<meta charset='utf-8'>" +
             $"<style>{BuildCss()}</style>" +
-            "</head><body>" + bodyHtml +
+            "</head><body>");
+
+        private const string PageFoot =
             "<script>" +
             "function toggleSection(id){var el=document.getElementById('sec_'+id);if(el)el.classList.toggle('collapsed');}" +
             "function sendPrompt(t){window.location.href=t;}" +
             "</script></body></html>";
+
+        public static string WrapPage(string bodyHtml) =>
+            _cachedPageHead.Value + bodyHtml + PageFoot;
 
         // ════════════════════════════════════════════════════════════
         // SECTION 3: LAYOUT — Card, Section, Divider
@@ -426,7 +446,7 @@ h1 .accent { color: #0078D4; }
             $"<div class='card-header'><span class='card-title'>{title}</span>{rightContent}</div>" +
             $"{body}</div>";
 
-        /// <summary>Collapsible section.</summary>
+        /// <summary>Collapsible section with toggle arrow.</summary>
         public static string Section(string id, string title, string body,
             int? count = null, bool collapsed = false)
         {
@@ -483,7 +503,7 @@ h1 .accent { color: #0078D4; }
         /// <summary>Data table from headers + rows.</summary>
         public static string DataTable(string[] headers, List<string[]> rows, bool clickable = false)
         {
-            var sb = new StringBuilder();
+            var sb = new StringBuilder(rows.Count * 100 + 200);
             sb.Append("<table class='data-table'><thead><tr>");
             foreach (var h in headers)
                 sb.Append($"<th>{Esc(h)}</th>");
@@ -503,7 +523,7 @@ h1 .accent { color: #0078D4; }
         // SECTION 6: FEEDBACK — Alert, InfoHint, Hint
         // ════════════════════════════════════════════════════════════
 
-        /// <summary>Alert banner (no emoji). cls: info, success, warning, error.</summary>
+        /// <summary>Alert banner (CSS icon, no emoji). cls: info, success, warning, error.</summary>
         public static string Alert(string cls, string title, string message)
         {
             string iconChar;
@@ -514,7 +534,7 @@ h1 .accent { color: #0078D4; }
                 case "success": iconChar = "&#10003;"; break;
                 default: iconChar = "i"; break;
             }
-            return $"<div class='alert {cls}'>" +
+            return $"<div class='alert {cls}' role='alert'>" +
                    $"<span class='alert-icon'>{iconChar}</span>" +
                    $"<div class='alert-body'><div class='alert-title'>{Esc(title)}</div>{Esc(message)}</div>" +
                    "</div>";
@@ -524,7 +544,7 @@ h1 .accent { color: #0078D4; }
         public static string InfoHint(string text) =>
             $"<div class='info-hint'>{Esc(text)}</div>";
 
-        /// <summary>Legacy hint (used by Dashboard/Summary).</summary>
+        /// <summary>Alias for InfoHint (backward compat).</summary>
         public static string Hint(string text) =>
             $"<div class='info-hint'>{Esc(text)}</div>";
 
@@ -580,7 +600,7 @@ h1 .accent { color: #0078D4; }
         public static string TimelineItem(string cls, string time, string type, string message,
             string extra = null, string rawValue = null, string resolvedValue = null)
         {
-            var sb = new StringBuilder();
+            var sb = new StringBuilder(256);
             sb.Append($"<div class='tl-item {cls}'>");
             sb.Append($"<span class='tl-time'>{Esc(time)}</span>");
             sb.Append($"<span class='tl-type'>{EventIcon(type, cls)} {Esc(type)}");
@@ -605,7 +625,7 @@ h1 .accent { color: #0078D4; }
         // SECTION 9: PERSISTENT ALERTS
         // ════════════════════════════════════════════════════════════
 
-        /// <summary>Persistent alert banner (no emoji — uses CSS dot).</summary>
+        /// <summary>Persistent alert banner (CSS dot, no emoji).</summary>
         public static string PersistentAlert(string cls, string message, string since, int occurrences = 1)
         {
             string countBadge = occurrences > 1 ? $" {Badge("skip", $"x{occurrences}")}" : "";
@@ -635,7 +655,7 @@ h1 .accent { color: #0078D4; }
             }
         }
 
-        /// <summary>Entity status dot (no emoji). Returns HTML dot span.</summary>
+        /// <summary>Entity status dot (CSS only).</summary>
         public static string EntityStatusDot(string status, bool isActive)
         {
             if (!isActive) return Dot("gray");
@@ -651,57 +671,51 @@ h1 .accent { color: #0078D4; }
             }
         }
 
-        /// <summary>
-        /// Entity status icon for grid display.
-        /// Uses Unicode symbols (not emoji) for WebBrowser compatibility.
-        /// </summary>
+        /// <summary>Entity status icon for grid (Unicode, no emoji).</summary>
         public static string EntityStatusIcon(string status, bool isActive)
         {
-            if (!isActive) return "&#9675;";  // ○
+            if (!isActive) return "&#9675;";
             switch (status?.ToUpperInvariant())
             {
-                case "SYNCED": return "<span style='color:#107C10'>&#9679;</span>";   // ● green
-                case "PARTIAL": return "<span style='color:#FFB900'>&#9679;</span>";   // ● amber
-                case "FAILED": return "<span style='color:#D13438'>&#9679;</span>";   // ● red
-                case "TEASER": return "<span style='color:#A0A0A0'>&#9679;</span>";   // ● gray
+                case "SYNCED": return "<span style='color:#107C10'>&#9679;</span>";
+                case "PARTIAL": return "<span style='color:#FFB900'>&#9679;</span>";
+                case "FAILED": return "<span style='color:#D13438'>&#9679;</span>";
+                case "TEASER": return "<span style='color:#A0A0A0'>&#9679;</span>";
                 case null:
-                case "NEVER_SYNCED": return "<span style='color:#0078D4'>&#9675;</span>";   // ○ blue
-                default: return "&#9679;";  // ●
+                case "NEVER_SYNCED": return "<span style='color:#0078D4'>&#9675;</span>";
+                default: return "&#9679;";
             }
         }
 
-        /// <summary>
-        /// Pipeline event icon.
-        /// Uses Unicode symbols (not emoji) for WebBrowser compatibility.
-        /// </summary>
+        /// <summary>Pipeline event icon (Unicode, no emoji).</summary>
         public static string EventIcon(string eventType, string severity = "")
         {
             if (severity == "error" || severity == "ERROR" || severity == "CRITICAL")
-                return "<span style='color:#D13438'>&#10008;</span>";  // ✘
+                return "<span style='color:#D13438'>&#10008;</span>";
             if (severity == "warning" || severity == "WARN")
-                return "<span style='color:#C67F00'>&#9888;</span>";   // ⚠
+                return "<span style='color:#C67F00'>&#9888;</span>";
 
             switch (eventType?.ToUpperInvariant())
             {
-                case "SYNC_START": return "&#9654;";   // ▶
-                case "SYNC_END": return "&#9632;";   // ■
-                case "SYNC_SKIP": return "&#9654;&#9654;";  // ▶▶
-                case "INGEST": return "<span style='color:#107C10'>&#10004;</span>";  // ✔
-                case "MAP_RESOLVE": return "&#8594;";   // →
-                case "MAP_FAIL": return "<span style='color:#D13438'>&#10007;</span>";  // ✗
-                case "MAP_CONSTANT": return "&#9552;";   // ═
-                case "PRESET_OK": return "&#10003;";  // ✓
-                case "SCHEMA_DRIFT": return "&#9889;";   // ⚡
-                case "SCHEMA_CREATE": return "&#43;";     // +
-                case "DEFAULT_USED": return "&#8592;";   // ←
-                case "NULL_STORED": return "&#8709;";   // ∅
-                case "ROW_DROP": return "&#8722;";   // −
-                case "VALIDATE": return "&#9745;";   // ☑
-                case "VALIDATE_FAIL": return "&#9746;";   // ☒
-                case "ACCESS_BLOCKED": return "&#9632;";   // ■
-                case "REGION_BLOCKED": return "&#9679;";   // ●
-                case "TRANSFORM_FAIL": return "&#9881;";   // ⚙
-                default: return "&#8226;";   // •
+                case "SYNC_START": return "&#9654;";
+                case "SYNC_END": return "&#9632;";
+                case "SYNC_SKIP": return "&#9654;&#9654;";
+                case "INGEST": return "<span style='color:#107C10'>&#10004;</span>";
+                case "MAP_RESOLVE": return "&#8594;";
+                case "MAP_FAIL": return "<span style='color:#D13438'>&#10007;</span>";
+                case "MAP_CONSTANT": return "&#9552;";
+                case "PRESET_OK": return "&#10003;";
+                case "SCHEMA_DRIFT": return "&#9889;";
+                case "SCHEMA_CREATE": return "&#43;";
+                case "DEFAULT_USED": return "&#8592;";
+                case "NULL_STORED": return "&#8709;";
+                case "ROW_DROP": return "&#8722;";
+                case "VALIDATE": return "&#9745;";
+                case "VALIDATE_FAIL": return "&#9746;";
+                case "ACCESS_BLOCKED": return "&#9632;";
+                case "REGION_BLOCKED": return "&#9679;";
+                case "TRANSFORM_FAIL": return "&#9881;";
+                default: return "&#8226;";
             }
         }
 
@@ -709,7 +723,7 @@ h1 .accent { color: #0078D4; }
         // SECTION 11: TEXT HELPERS
         // ════════════════════════════════════════════════════════════
 
-        /// <summary>HTML-escape. Returns "—" for null.</summary>
+        /// <summary>HTML-escape. Returns em-dash for null.</summary>
         public static string Esc(string s) =>
             System.Net.WebUtility.HtmlEncode(s ?? "\u2014");
 
