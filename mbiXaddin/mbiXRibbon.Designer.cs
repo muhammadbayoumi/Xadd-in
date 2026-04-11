@@ -55,6 +55,7 @@
             this.group5 = this.Factory.CreateRibbonGroup();
             this.btnLiquidBitumen = this.Factory.CreateRibbonButton();
             this.btnDiesel = this.Factory.CreateRibbonButton();
+            this.btnDataExplorer = this.Factory.CreateRibbonButton();
             this.RateX.SuspendLayout();
             this.group1.SuspendLayout();
             this.group2.SuspendLayout();
@@ -78,7 +79,7 @@
             // 
             this.group1.Items.Add(this.btnSubscription);
             this.group1.Items.Add(this.splitbtnData);
-            this.group1.Items.Add(this.mnuExport);
+            this.group1.Items.Add(this.btnDataExplorer);
             this.group1.Label = "Profile";
             this.group1.Name = "group1";
             // 
@@ -140,6 +141,7 @@
             // 
             this.group3.Items.Add(this.button3);
             this.group3.Items.Add(this.splitButton1);
+            this.group3.Items.Add(this.mnuExport);
             this.group3.Label = "Coming soon";
             this.group3.Name = "group3";
             // 
@@ -214,6 +216,12 @@
             this.btnDiesel.ShowImage = true;
             this.btnDiesel.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnDiesel_Click);
             // 
+            // btnDataExplorer
+            // 
+            this.btnDataExplorer.Label = "Data Explorer";
+            this.btnDataExplorer.Name = "btnDataExplorer";
+            this.btnDataExplorer.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnDataExplorer_Click);
+            // 
             // mbiXRibbon
             // 
             this.Name = "mbiXRibbon";
@@ -259,6 +267,7 @@
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group5;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnDiesel;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnLiquidBitumen;
+        internal Microsoft.Office.Tools.Ribbon.RibbonButton btnDataExplorer;
     }
 
     partial class ThisRibbonCollection

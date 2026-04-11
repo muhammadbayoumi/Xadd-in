@@ -89,28 +89,30 @@ namespace mbiXaddin.UI.TaskPane.Views
             _cmbTable.SelectedIndexChanged += async (s, e) => await LoadTableAsync();
             toolbar.Controls.Add(_cmbTable);
 
-            // Row 2: Info + Export
+            // Row 2: Info (Clean format)
             _lblInfo = new Label
             {
                 Location = new Point(12, 36),
-                Size = new Size(200, 18),
-                Font = new Font(SystemFonts.MessageBoxFont.FontFamily, 8f),
-                ForeColor = SystemColors.GrayText,
+                Size = new Size(350, 18),
+                Font = new Font("Segoe UI", 8.5f), // خط عادي ومريح
+                ForeColor = SystemColors.GrayText, // اللون الرمادي الباهت الأصلي
                 TextAlign = ContentAlignment.MiddleLeft,
-                Text = ""
+                Text = "Select a table to view its data..." // بدون أيقونات
             };
             toolbar.Controls.Add(_lblInfo);
+
 
             _btnExport = new Button
             {
                 Text = "Export to Sheet",
-                Location = new Point(195, 34),
-                Width = 125,
-                Height = 24,
-                FlatStyle = FlatStyle.System,
+                Location = new Point(285, 4), // تم نقله للسطر الأول بجوار القائمة المنسدلة
+                Width = 115,
+                Height = 25,
+                FlatStyle = FlatStyle.Standard,
                 Cursor = Cursors.Hand,
                 Enabled = false
             };
+            
             _btnExport.Click += OnExportClick;
             toolbar.Controls.Add(_btnExport);
 
@@ -264,19 +266,44 @@ namespace mbiXaddin.UI.TaskPane.Views
 
             Action updateUi = () =>
             {
+                // سطر أمان: التأكد من أن البيانات ليست فارغة لمنع انهيار البرنامج
+                if (result.Data == null)
+                {
+                    result.Data = new DataTable();
+                }
+
                 _grid.DataSource = null;
                 _grid.DataSource = result.Data;
 
-                // Auto-size but cap column widths
+                // Auto-size efficiently for large data
                 foreach (DataGridViewColumn col in _grid.Columns)
                 {
-                    col.AutoSizeMode = DataGridViewAutoSizeColumnMode.AllCells;
+                    col.AutoSizeMode = DataGridViewAutoSizeColumnMode.DisplayedCells;
                     if (col.Width > 200) col.Width = 200;
                     col.MinimumWidth = 50;
                 }
 
-                _lblInfo.Text = $"{result.TotalRows:N0} rows  ·  {result.Data.Columns.Count} cols" +
-                    (result.TotalRows > PreviewLimit ? $"  ·  showing first {PreviewLimit}" : "");
+                // نص منظم بدون أيقونات وألوان هادئة
+                if (result.TotalRows == 0)
+                {
+                    _lblInfo.Text = "Table is empty. No data to display.";
+                    _lblInfo.ForeColor = Color.IndianRed;
+                }
+                else
+                {
+                    // التحقق مما إذا كان إجمالي الصفوف أكبر من الصفوف المعروضة (200)
+                    if (result.TotalRows > result.Data.Rows.Count)
+                    {
+                        _lblInfo.Text = $"Total Rows: {result.TotalRows:N0} (Showing first {result.Data.Rows.Count})   |   Columns: {result.Data.Columns.Count}";
+                    }
+                    else
+                    {
+                        // تم إزالة All loaded والاكتفاء بالمعلومات الأساسية
+                        _lblInfo.Text = $"Total Rows: {result.TotalRows:N0}   |   Columns: {result.Data.Columns.Count}";
+                    }
+
+                    _lblInfo.ForeColor = SystemColors.GrayText;
+                }
 
                 _btnExport.Enabled = result.Data.Rows.Count > 0;
                 // Footer info from sync state

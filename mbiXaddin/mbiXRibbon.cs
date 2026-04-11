@@ -621,6 +621,25 @@ namespace mbiXaddin
                 DialogHelper.ShowWarning(ex.Message, "Export");
             }
         }
+
+        private void btnDataExplorer_Click(object sender, RibbonControlEventArgs e)
+        {
+            _taskPaneManager?.Toggle("explorer", () =>
+            {
+                // استدعاء الخدمات المطلوبة
+                var db = AddinServices.Get<LocalDbManager>();
+                var logger = AddinServices.Get<ILoggerService>();
+
+                // تمرير الـ 3 مُعاملات بشكل صحيح بدون أقواس مزدوجة
+                var view = new DataExplorerPanel(
+                    db,
+                    logger,
+                    Globals.ThisAddIn.Application
+                );
+
+                return view;
+            });
+        }
     }
 }
 
