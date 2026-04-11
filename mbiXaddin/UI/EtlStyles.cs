@@ -173,7 +173,7 @@ h1 .accent { color: #0078D4; }
 .badge {
     display: inline-block;
     padding: 2px 8px;
-    border-radius: 10px;
+    border-radius: 3px;
     font-size: 10px;
     font-weight: 600;
     margin: 0 2px;

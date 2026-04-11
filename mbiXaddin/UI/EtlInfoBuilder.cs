@@ -63,8 +63,8 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
 
             // Header — entity name only (context moved to Dashboard)
             sb.Append($"<h1><span class='accent'>{EtlStyles.Esc(ctx.EntityKey)}</span></h1>");
-            sb.Append($"<div class='subtitle'>{EtlStyles.Esc(ctx.DisplayName ?? ctx.EntityKey)}</div>"); sb.Append(BuildDefinition(ctx));
-            sb.Append(BuildConfig(ctx));
+            sb.Append($"<div class='subtitle'>{EtlStyles.Esc(ctx.DisplayName ?? ctx.EntityKey)}</div>"); 
+            sb.Append(BuildDefinition(ctx));
             sb.Append(BuildSources(ctx, db));
             sb.Append(BuildSchema(ctx));
             sb.Append(BuildResolutionMap(ctx));
@@ -139,16 +139,14 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
             var body = new StringBuilder();
             var hints = new StringBuilder();
 
+            // ── Core Properties ──
             body.Append(EtlStyles.KvBegin());
-
             body.Append(EtlStyles.Kv("Entity Key", EtlStyles.Esc(def.ENTITY_KEY)));
             body.Append(EtlStyles.Kv("Display Name", EtlStyles.Esc(def.DISPLAY_NAME ?? "—")));
-
             body.Append(EtlStyles.Kv("Type",
                 def.ENTITY_TYPE != null
                     ? EtlStyles.Badge("type", def.ENTITY_TYPE.ToString())
                     : "Not set", def.ENTITY_TYPE == null ? "muted" : ""));
-
             body.Append(EtlStyles.Kv("Domain",
                 def.BUSINESS_DOMAIN != null
                     ? EtlStyles.Esc(def.BUSINESS_DOMAIN.ToString())
@@ -161,7 +159,6 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                 hints.Append(EtlStyles.InfoHint("ReplaceAll deletes ALL rows before each sync."));
             }
             body.Append(EtlStyles.Kv("Strategy", strategyVal));
-
             body.Append(EtlStyles.Kv("License", FormatTier(def.LICENSE_TIER.ToString())));
 
             if (pk != null)
@@ -174,13 +171,9 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
             }
 
             body.Append(EtlStyles.Kv("Active",
-                def.IS_ACTIVE
-                    ? $"{EtlStyles.Dot("green")} Yes"
-                    : $"{EtlStyles.Dot("red")} No",
+                def.IS_ACTIVE ? $"{EtlStyles.Dot("green")} Yes" : $"{EtlStyles.Dot("red")} No",
                 def.IS_ACTIVE ? "ok" : "err"));
-
-            body.Append(EtlStyles.Kv("Visible",
-                def.IS_VISIBLE ? "Yes" : "Hidden",
+            body.Append(EtlStyles.Kv("Visible", def.IS_VISIBLE ? "Yes" : "Hidden",
                 def.IS_VISIBLE ? "" : "warn"));
 
             if (!string.IsNullOrEmpty(def.PARENT_KEY))
@@ -189,23 +182,24 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                 hints.Append(EtlStyles.InfoHint("Inherits settings from parent. Child values override."));
             }
             else
-            {
                 body.Append(EtlStyles.Kv("Parent", "None (root)", "muted"));
-            }
 
             body.Append(EtlStyles.Kv("View Mode", def.VIEW_MODE.ToString()));
             body.Append(EtlStyles.Kv("Columns", (ctx.HasColumns ? ctx.Columns.Count : 0).ToString()));
             body.Append(EtlStyles.Kv("Sources", (ctx.Sources?.Count ?? 0).ToString()));
-
             if (ctx.HasExportViews)
                 body.Append(EtlStyles.Kv("Export Views", $"{ctx.ExportViews.Count} view(s)", "accent"));
-
             body.Append(EtlStyles.KvEnd());
 
             if (!def.IS_ACTIVE)
                 hints.Append(EtlStyles.InfoHint("Entity is INACTIVE. Hidden from UI and excluded from sync."));
-
             body.Append(hints);
+
+            // ── Configuration (nested inside Definition) ──
+            body.Append(BuildConfigUx(def));
+            body.Append(BuildConfigSys(def));
+            body.Append(BuildConfigRibbon(def));
+            body.Append(BuildConfigExport(def));
 
             return EtlStyles.Section("def", "Definition", body.ToString());
         }
@@ -214,146 +208,155 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
         // C. CONFIGURATION (4 sub-sections)
         // ════════════════════════════════════════════════════════════
 
-        private static string BuildConfig(TableMetadataContext ctx)
-        {
-            var def = ctx.Definition;
-            if (def == null) return "";
-
-            var inner = new StringBuilder();
-            inner.Append(BuildConfigUx(def));
-            inner.Append(BuildConfigSys(def));
-            inner.Append(BuildConfigRibbon(def));
-            inner.Append(BuildConfigExport(def));
-
-            return EtlStyles.Section("cfg", "Configuration", inner.ToString(), collapsed: true);
-        }
-
         private static string BuildConfigUx(TableDefinitionEntity def)
         {
+            var ux = def.IsUxResolved ? def.UX_CONFIG : null;
+
             var body = new StringBuilder();
             body.Append(EtlStyles.KvBegin());
 
-            if (def.IsUxResolved)
-            {
-                var ux = def.UX_CONFIG;
-                if (!string.IsNullOrEmpty(ux.TabColor))
-                    body.Append(EtlStyles.Kv("TabColor",
-                        $"{EtlStyles.Swatch(ux.TabColor)} {EtlStyles.Esc(ux.TabColor)}"));
-                if (!string.IsNullOrEmpty(ux.Direction))
-                    body.Append(EtlStyles.Kv("Direction", EtlStyles.Esc(ux.Direction)));
-                if (!string.IsNullOrEmpty(ux.FreezePanes))
-                    body.Append(EtlStyles.Kv("FreezePanes", EtlStyles.Esc(ux.FreezePanes)));
-                if (ux.ZoomLevel.HasValue)
-                    body.Append(EtlStyles.Kv("ZoomLevel", $"{ux.ZoomLevel}%"));
-                if (ux.ShowGridlines.HasValue)
-                    body.Append(EtlStyles.Kv("ShowGridlines", ux.ShowGridlines.ToString()));
-            }
+            body.Append(ConfigRow("TabColor", ux?.TabColor,
+                ux?.TabColor != null ? $"{EtlStyles.Swatch(ux.TabColor)} {ux.TabColor}" : null,
+                "Sheet tab color (e.g. #4472C4)"));
 
-            if (!string.IsNullOrEmpty(def.UX_CONFIG_RAW))
-                body.Append(EtlStyles.Kv("RAW", EtlStyles.Esc(EtlStyles.Tr(def.UX_CONFIG_RAW, 80)), "code"));
+            body.Append(ConfigRow("Direction", ux?.Direction, ux?.Direction,
+                "RTL or LTR layout direction"));
+
+            body.Append(ConfigRow("FreezePanes", ux?.FreezePanes, ux?.FreezePanes,
+                "Cell address to freeze (e.g. A2)"));
+
+            body.Append(ConfigRow("ZoomLevel",
+                ux?.ZoomLevel.HasValue == true ? ux.ZoomLevel.ToString() : null,
+                ux?.ZoomLevel.HasValue == true ? $"{ux.ZoomLevel}%" : null,
+                "Sheet zoom level (e.g. 85)"));
+
+            body.Append(ConfigRow("ShowGridlines",
+                ux?.ShowGridlines.HasValue == true ? ux.ShowGridlines.ToString() : null,
+                ux?.ShowGridlines.HasValue == true ? ux.ShowGridlines.ToString() : null,
+                "Show or hide Excel gridlines"));
 
             body.Append(EtlStyles.KvEnd());
 
-            if (!def.IsUxResolved)
-                body.Append(EtlStyles.InfoHint("Not configured. Excel defaults will be used."));
+            if (!string.IsNullOrEmpty(def.UX_CONFIG_RAW))
+                body.Append($"<div style='margin-top:4px;font-size:10px;color:#A0A0A0'>RAW: <span style='font-family:Consolas'>{EtlStyles.Esc(EtlStyles.Tr(def.UX_CONFIG_RAW, 60))}</span></div>");
 
             return EtlStyles.Section("cfg_ux",
-                "UX_CONFIG  " + EtlStyles.Badge("type", "Sheet Display"),
+                "UX_CONFIG " + EtlStyles.Badge("type", "Sheet Display"),
                 body.ToString(), collapsed: true);
         }
 
         private static string BuildConfigSys(TableDefinitionEntity def)
         {
+            var sys = def.IsSysResolved ? def.SYS_CONFIG : null;
+
             var body = new StringBuilder();
             body.Append(EtlStyles.KvBegin());
 
-            if (def.IsSysResolved)
-            {
-                var sys = def.SYS_CONFIG;
-                if (sys.AllowEdit.HasValue)
-                    body.Append(EtlStyles.Kv("AllowEdit", sys.AllowEdit.ToString()));
-                if (sys.ExportMode.HasValue)
-                    body.Append(EtlStyles.Kv("ExportMode", sys.ExportMode.ToString()));
-            }
+            body.Append(ConfigRow("AllowEdit",
+                sys?.AllowEdit.HasValue == true ? sys.AllowEdit.ToString() : null,
+                sys?.AllowEdit.HasValue == true ? sys.AllowEdit.ToString() : null,
+                "Allow users to edit cells in exported sheet"));
 
-            if (!string.IsNullOrEmpty(def.SYS_CONFIG_RAW))
-                body.Append(EtlStyles.Kv("RAW", EtlStyles.Esc(EtlStyles.Tr(def.SYS_CONFIG_RAW, 80)), "code"));
+            body.Append(ConfigRow("ExportMode",
+                sys?.ExportMode.HasValue == true ? sys.ExportMode.ToString() : null,
+                sys?.ExportMode.HasValue == true ? sys.ExportMode.ToString() : null,
+                "Export style: ListObject, Compact, PrintReady"));
 
             body.Append(EtlStyles.KvEnd());
 
-            if (!def.IsSysResolved)
-                body.Append(EtlStyles.InfoHint("Not configured. Read-only, no export."));
+            if (!string.IsNullOrEmpty(def.SYS_CONFIG_RAW))
+                body.Append($"<div style='margin-top:4px;font-size:10px;color:#A0A0A0'>RAW: <span style='font-family:Consolas'>{EtlStyles.Esc(EtlStyles.Tr(def.SYS_CONFIG_RAW, 60))}</span></div>");
 
             return EtlStyles.Section("cfg_sys",
-                "SYS_CONFIG  " + EtlStyles.Badge("type", "Behavior"),
+                "SYS_CONFIG " + EtlStyles.Badge("type", "Behavior"),
                 body.ToString(), collapsed: true);
         }
 
         private static string BuildConfigRibbon(TableDefinitionEntity def)
         {
-            if (def.RIBBON_CONFIG == null && string.IsNullOrEmpty(def.RIBBON_CONFIG_RAW))
-                return "";
+            var rb = def.RIBBON_CONFIG;
 
             var body = new StringBuilder();
             body.Append(EtlStyles.KvBegin());
 
-            var rb = def.RIBBON_CONFIG;
-            if (rb != null)
-            {
-                if (!string.IsNullOrEmpty(rb.Label))
-                    body.Append(EtlStyles.Kv("Label", EtlStyles.Esc(rb.Label)));
-                if (!string.IsNullOrEmpty(rb.Group))
-                    body.Append(EtlStyles.Kv("Group", EtlStyles.Esc(rb.Group)));
-                if (rb.Order > 0)
-                    body.Append(EtlStyles.Kv("Order", rb.Order.ToString()));
-                if (!string.IsNullOrEmpty(rb.Icon))
-                    body.Append(EtlStyles.Kv("Icon", EtlStyles.Esc(rb.Icon)));
-                if (!string.IsNullOrEmpty(rb.ScreenTip))
-                    body.Append(EtlStyles.Kv("ScreenTip", EtlStyles.Esc(rb.ScreenTip)));
-            }
-
-            if (!string.IsNullOrEmpty(def.RIBBON_CONFIG_RAW))
-                body.Append(EtlStyles.Kv("RAW", EtlStyles.Esc(EtlStyles.Tr(def.RIBBON_CONFIG_RAW, 80)), "code"));
+            body.Append(ConfigRow("Label", rb?.Label, rb?.Label,
+                "Button label in Ribbon menu"));
+            body.Append(ConfigRow("Group", rb?.Group, rb?.Group,
+                "Menu group name for categorization"));
+            body.Append(ConfigRow("Order",
+                rb != null && rb.Order > 0 ? rb.Order.ToString() : null,
+                rb != null && rb.Order > 0 ? rb.Order.ToString() : null,
+                "Sort order within group (lower = first)"));
+            body.Append(ConfigRow("Icon", rb?.Icon, rb?.Icon,
+                "Icon key from icon manifest"));
+            body.Append(ConfigRow("ScreenTip", rb?.ScreenTip, rb?.ScreenTip,
+                "Tooltip shown on hover"));
 
             body.Append(EtlStyles.KvEnd());
 
+            if (!string.IsNullOrEmpty(def.RIBBON_CONFIG_RAW))
+                body.Append($"<div style='margin-top:4px;font-size:10px;color:#A0A0A0'>RAW: <span style='font-family:Consolas'>{EtlStyles.Esc(EtlStyles.Tr(def.RIBBON_CONFIG_RAW, 60))}</span></div>");
+
             return EtlStyles.Section("cfg_rb",
-                "RIBBON_CONFIG  " + EtlStyles.Badge("type", "Menu Display"),
+                "RIBBON_CONFIG " + EtlStyles.Badge("type", "Menu Display"),
                 body.ToString(), collapsed: true);
         }
 
         private static string BuildConfigExport(TableDefinitionEntity def)
         {
-            if (def.EXPORT_CONFIG == null && string.IsNullOrEmpty(def.EXPORT_CONFIG_RAW))
-                return "";
+            var ex = def.EXPORT_CONFIG;
 
             var body = new StringBuilder();
             body.Append(EtlStyles.KvBegin());
 
-            var ex = def.EXPORT_CONFIG;
-            if (ex != null)
-            {
-                if (!string.IsNullOrEmpty(ex.FooterText))
-                    body.Append(EtlStyles.Kv("FooterText", EtlStyles.Esc(EtlStyles.Tr(ex.FooterText, 60))));
-                if (!string.IsNullOrEmpty(ex.FooterStyle))
-                    body.Append(EtlStyles.Kv("FooterStyle", EtlStyles.Badge("type", ex.FooterStyle)));
-                if (ex.LinkedEntities != null && ex.LinkedEntities.Count > 0)
-                    body.Append(EtlStyles.Kv("Linked",
-                        string.Join(", ", ex.LinkedEntities.Select(l =>
-                            EtlStyles.Badge("info", l.EntityKey) +
-                            (l.HasView ? " > " + EtlStyles.Badge("type", l.ViewKey) : "")))));
-            }
+            body.Append(ConfigRow("FooterText", ex?.FooterText,
+                ex?.FooterText != null ? EtlStyles.Tr(ex.FooterText, 50) : null,
+                "Text displayed below exported table"));
+            body.Append(ConfigRow("FooterStyle", ex?.FooterStyle,
+                ex?.FooterStyle != null ? EtlStyles.Badge("type", ex.FooterStyle) : null,
+                "Footer format: Italic, Bold, Timestamp"));
 
-            if (!string.IsNullOrEmpty(def.EXPORT_CONFIG_RAW))
-                body.Append(EtlStyles.Kv("RAW", EtlStyles.Esc(EtlStyles.Tr(def.EXPORT_CONFIG_RAW, 80)), "code"));
+            // Linked entities
+            string linkedVal = null;
+            string linkedDesc = "Other entities exported together with this one";
+            if (ex?.LinkedEntities != null && ex.LinkedEntities.Count > 0)
+                linkedVal = string.Join(", ", ex.LinkedEntities.Select(l =>
+                    EtlStyles.Badge("info", l.EntityKey) +
+                    (l.HasView ? " > " + EtlStyles.Badge("type", l.ViewKey) : "")));
+            body.Append(ConfigRow("LinkedEntities",
+                ex?.LinkedEntities != null && ex.LinkedEntities.Count > 0 ? "set" : null,
+                linkedVal, linkedDesc));
 
             body.Append(EtlStyles.KvEnd());
 
+            if (!string.IsNullOrEmpty(def.EXPORT_CONFIG_RAW))
+                body.Append($"<div style='margin-top:4px;font-size:10px;color:#A0A0A0'>RAW: <span style='font-family:Consolas'>{EtlStyles.Esc(EtlStyles.Tr(def.EXPORT_CONFIG_RAW, 60))}</span></div>");
+
             return EtlStyles.Section("cfg_ex",
-                "EXPORT_CONFIG  " + EtlStyles.Badge("type", "Export Settings"),
+                "EXPORT_CONFIG " + EtlStyles.Badge("type", "Export Settings"),
                 body.ToString(), collapsed: true);
         }
 
+        /// <summary>
+        /// Renders a config property row showing active/inactive state.
+        /// If rawValue is null → property is inactive (shown in gray with description).
+        /// If rawValue is set → property is active (shown in green with value).
+        /// </summary>
+        private static string ConfigRow(string propName, string rawValue, string displayValue, string description)
+        {
+            if (!string.IsNullOrEmpty(rawValue))
+            {
+                // Active — show value
+                return $"<tr><td class='k'>{EtlStyles.Dot("green")} {EtlStyles.Esc(propName)}</td>" +
+                       $"<td class='v'>{displayValue ?? EtlStyles.Esc(rawValue)}</td></tr>";
+            }
+            else
+            {
+                // Inactive — show description
+                return $"<tr><td class='k'>{EtlStyles.Dot("gray")} <span style='color:#A0A0A0'>{EtlStyles.Esc(propName)}</span></td>" +
+                       $"<td class='v muted'>{EtlStyles.Esc(description)}</td></tr>";
+            }
+        }
         // ════════════════════════════════════════════════════════════
         // D. SOURCES
         // ════════════════════════════════════════════════════════════
@@ -452,14 +455,15 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
 
             foreach (var col in ctx.Columns.OrderBy(c => c.ORDINAL_POS))
             {
-                var flags = new StringBuilder();
-                if (col.IS_PK) flags.Append(EtlStyles.Badge("pk", "PK"));
-                if (col.IS_MANDATORY) flags.Append(EtlStyles.Badge("req", "REQ"));
+                var flagList = new List<string>();
+                if (col.IS_PK) flagList.Add(EtlStyles.Badge("pk", "PK"));
+                if (col.IS_MANDATORY) flagList.Add(EtlStyles.Badge("req", "REQ"));
                 if (col.SEMANTIC_ROLE != SemanticRole.NONE)
-                    flags.Append(EtlStyles.Badge("engine", col.SEMANTIC_ROLE.ToString()));
-                if (col.IS_VIRTUAL) flags.Append(EtlStyles.Badge("virtual", "VIRT"));
-                if (col.IS_DERIVED) flags.Append(EtlStyles.Badge("derived", "DERIV"));
-                if (!col.IS_VISIBLE) flags.Append(EtlStyles.Badge("hidden", "HIDE"));
+                    flagList.Add(EtlStyles.Badge("engine", col.SEMANTIC_ROLE.ToString()));
+                if (col.IS_VIRTUAL) flagList.Add(EtlStyles.Badge("virtual", "VIRT"));
+                if (col.IS_DERIVED) flagList.Add(EtlStyles.Badge("derived", "DERIV"));
+                if (!col.IS_VISIBLE) flagList.Add(EtlStyles.Badge("hidden", "HIDE"));
+                string flags = string.Join("<br/>", flagList);
 
                 var detail = new StringBuilder();
                 detail.Append($"<strong>{EtlStyles.Esc(col.ATTRIBUTE_KEY)}</strong>");
@@ -494,7 +498,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                     col.ORDINAL_POS.ToString(),
                     detail.ToString(),
                     EtlStyles.Badge("type", col.DATA_TYPE.ToString()),
-                    flags.ToString(),
+                    flags,
                     EtlStyles.Esc(col.DISPLAY_HEADER ?? "—"),
                     FormatTier(col.LICENSE_TIER.ToString())
                 });
