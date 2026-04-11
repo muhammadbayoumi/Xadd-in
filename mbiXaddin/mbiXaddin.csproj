@@ -303,6 +303,8 @@
     <Compile Include="UI\EtlTabStrip.cs">
       <SubType>UserControl</SubType>
     </Compile>
+    <Compile Include="UI\TaskPane\EtlFlowBuilder.cs" />
+    <Compile Include="UI\TaskPane\EtlLogBuilder.cs" />
     <Compile Include="UI\TaskPane\HostControl.cs">
       <SubType>UserControl</SubType>
     </Compile>

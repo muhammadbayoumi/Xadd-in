@@ -48,7 +48,7 @@ namespace mbiXaddin.UI.TaskPane.Views
         private readonly LocalDbManager _db;
 
         // ── Controls ──
-        private EtlTabStrip _tabStrip;
+        private TabControl _tabControl;
         private ComboBox _entityDropdown;
         private Panel _headerPanel;
         private WebBrowser _browser;
@@ -85,22 +85,36 @@ namespace mbiXaddin.UI.TaskPane.Views
         {
             SuspendLayout();
 
-            // ── Tab Strip (top) ──
-            _tabStrip = new EtlTabStrip();
-            _tabStrip.AddTab("dashboard", "📊 Dashboard");
-            _tabStrip.AddTab("info", "📋 Info");
-            // TODO Phase 5: _tabStrip.AddTab("flow", "▶ Flow");
-            // TODO Phase 6: _tabStrip.AddTab("log", "📈 Log");
-            _tabStrip.TabChanged += OnTabChanged;
+            // ── Native TabControl ──
+            _tabControl = new TabControl
+            {
+                Dock = DockStyle.Top,
+                Height = 28,
+                Font = new Font("Segoe UI", 9f),
+                Appearance = TabAppearance.FlatButtons,
+                ItemSize = new Size(70, 24),
+                SizeMode = TabSizeMode.Fixed
+            };
 
-            // ── Header Panel (entity dropdown — shown for detail views) ──
+            _tabControl.TabPages.Add("dashboard", "Dashboard");
+            _tabControl.TabPages.Add("info", "Info");
+            _tabControl.TabPages.Add("flow", "Flow");
+            _tabControl.TabPages.Add("log", "Log");
+
+            _tabControl.SelectedIndexChanged += (s, e) =>
+            {
+                string key = _tabControl.SelectedTab?.Name ?? "dashboard";
+                OnTabChanged(key);
+            };
+
+            // ── Header Panel (entity dropdown) ──
             _headerPanel = new Panel
             {
                 Dock = DockStyle.Top,
                 Height = 36,
                 BackColor = Color.FromArgb(250, 250, 250),
                 Padding = new Padding(8, 4, 8, 4),
-                Visible = false  // hidden on dashboard
+                Visible = false
             };
 
             var lblEntity = new Label
@@ -125,7 +139,6 @@ namespace mbiXaddin.UI.TaskPane.Views
             _headerPanel.Controls.Add(lblEntity);
             _headerPanel.Controls.Add(_entityDropdown);
 
-            // Bottom border on header
             var headerBorder = new Panel
             {
                 Dock = DockStyle.Bottom,
@@ -134,7 +147,7 @@ namespace mbiXaddin.UI.TaskPane.Views
             };
             _headerPanel.Controls.Add(headerBorder);
 
-            // ── WebBrowser (content area) ──
+            // ── WebBrowser ──
             _browser = new WebBrowser
             {
                 Dock = DockStyle.Fill,
@@ -144,18 +157,15 @@ namespace mbiXaddin.UI.TaskPane.Views
                 ScrollBarsEnabled = true,
                 WebBrowserShortcutsEnabled = false
             };
-
-            // Handle navigation from HTML buttons
             _browser.Navigating += OnBrowserNavigating;
 
-            // ── Assembly order (bottom → top) ──
+            // Assembly (bottom → top)
             Controls.Add(_browser);
             Controls.Add(_headerPanel);
-            Controls.Add(_tabStrip);
+            Controls.Add(_tabControl);
 
             ResumeLayout(true);
         }
-
         // ════════════════════════════════════════════════════════════
         // VIEW ROUTING
         // ════════════════════════════════════════════════════════════
@@ -188,18 +198,20 @@ namespace mbiXaddin.UI.TaskPane.Views
                         break;
 
                     // TODO Phase 5:
-                    // case "flow":
-                    //     _headerPanel.Visible = true;
-                    //     PopulateDropdown();
-                    //     html = BuildFlow();
-                    //     break;
+                    case "flow":
+                        _headerPanel.Visible = true;
+                        PopulateDropdown();
+                        html = BuildFlow();
+                        break;
+
 
                     // TODO Phase 6:
-                    // case "log":
-                    //     _headerPanel.Visible = true;
-                    //     PopulateDropdown();
-                    //     html = BuildLog();
-                    //     break;
+                    case "log":
+                        _headerPanel.Visible = true;
+                        PopulateDropdown();
+                        html = BuildLog();
+                        break;
+
 
                     default:
                         html = EtlStyles.WrapPage(
@@ -241,21 +253,20 @@ namespace mbiXaddin.UI.TaskPane.Views
         }
 
         // TODO Phase 5:
-        // private string BuildFlow()
-        // {
-        //     var ctx = GetSelectedContext();
-        //     return EtlStyles.WrapPage(
-        //         EtlFlowBuilder.Build(ctx, _db, _pipeLog));
-        // }
+        private string BuildFlow()
+        {
+            var ctx = GetSelectedContext();
+            return EtlStyles.WrapPage(
+                EtlFlowBuilder.Build(ctx, _db, _pipeLog));
+        }
 
         // TODO Phase 6:
-        // private string BuildLog()
-        // {
-        //     var ctx = GetSelectedContext();
-        //     return EtlStyles.WrapPage(
-        //         EtlLogBuilder.Build(ctx, _db, _pipeLog));
-        // }
-
+        private string BuildLog()
+        {
+            var ctx = GetSelectedContext();
+            return EtlStyles.WrapPage(
+                EtlLogBuilder.Build(ctx, _db, _pipeLog));
+        }
         // ════════════════════════════════════════════════════════════
         // EVENT HANDLERS
         // ════════════════════════════════════════════════════════════
@@ -307,17 +318,28 @@ namespace mbiXaddin.UI.TaskPane.Views
                 if (command.StartsWith("view:"))
                 {
                     string view = command.Substring(5);
-                    _tabStrip.SelectTab(view);
+                    SelectTabByName(view);
                 }
                 else if (command.StartsWith("entity:"))
                 {
                     string entityKey = command.Substring(7);
                     _selectedEntityKey = entityKey;
-                    _tabStrip.SelectTab("info");
+                    SelectTabByName("info");
                 }
             }
         }
-
+        private void SelectTabByName(string name)
+        {
+            if (_tabControl == null) return;
+            foreach (TabPage tab in _tabControl.TabPages)
+            {
+                if (string.Equals(tab.Name, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    _tabControl.SelectedTab = tab;
+                    return;
+                }
+            }
+        }
         // ════════════════════════════════════════════════════════════
         // ENTITY DROPDOWN
         // ════════════════════════════════════════════════════════════
@@ -399,11 +421,10 @@ namespace mbiXaddin.UI.TaskPane.Views
                         _browser = null;
                     }
 
-                    if (_tabStrip != null)
+                    if (_tabControl != null)
                     {
-                        _tabStrip.TabChanged -= OnTabChanged;
-                        _tabStrip.Dispose();
-                        _tabStrip = null;
+                        _tabControl.Dispose();
+                        _tabControl = null;
                     }
 
                     if (_entityDropdown != null)
@@ -433,4 +454,7 @@ namespace mbiXaddin.UI.TaskPane.Views
             public override string ToString() => Display;
         }
     }
+
+
+
 }

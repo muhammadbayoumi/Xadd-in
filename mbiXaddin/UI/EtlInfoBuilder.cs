@@ -61,8 +61,9 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
 
             var sb = new StringBuilder(8192);
 
-            sb.Append(BuildHeader(ctx, db));
-            sb.Append(BuildDefinition(ctx));
+            // Header — entity name only (context moved to Dashboard)
+            sb.Append($"<h1><span class='accent'>{EtlStyles.Esc(ctx.EntityKey)}</span></h1>");
+            sb.Append($"<div class='subtitle'>{EtlStyles.Esc(ctx.DisplayName ?? ctx.EntityKey)}</div>"); sb.Append(BuildDefinition(ctx));
             sb.Append(BuildConfig(ctx));
             sb.Append(BuildSources(ctx, db));
             sb.Append(BuildSchema(ctx));

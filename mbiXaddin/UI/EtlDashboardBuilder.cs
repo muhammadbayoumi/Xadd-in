@@ -2,23 +2,25 @@
  * FILE: EtlDashboardBuilder.cs
  * NAMESPACE: mbiXaddin.UI.TaskPane.Views.EtlInspector
  * --------------------------------------------------------------------------------------------------------
- * Builds the Dashboard HTML view — the default landing page of ETL Inspector.
- * Shows all entities in a grid with health summary and persistent alerts.
+ * Builds the Dashboard HTML — the default landing page of ETL Inspector.
+ * Shows all entities in a grid with health summary, persistent alerts, and orphan tables.
  *
- * SECTIONS:
- *   1. Build()           — main entry point, returns complete HTML
- *   2. Health Summary    — stat cards: total, synced, warnings, errors, new
- *   3. Entity Grid       — sortable table with status, rows, sources, issues
- *   4. Persistent Alerts — unresolved warnings/errors that survive across syncs
+ * STRUCTURE (each section = one method):
+ *   Build()                — assembles all sections
+ *   BuildHealthSummary()   — stat cards: total, synced, warnings, errors
+ *   BuildEntityGrid()      — data table with status, rows, sources, issues
+ *   BuildPersistentAlerts() — unresolved warnings/errors across syncs
+ *   BuildOrphanTables()    — tables in DB but not in registry
  *
  * DATA SOURCES:
  *   MetadataRegistry     → entity definitions, columns, sources
- *   LocalDbManager       → sync states, row counts
+ *   LocalDbManager       → sync states, row counts, table list
  *   PipelineLogger       → persistent alerts, alert counts
  *
- * DESIGN:
- *   Fluent Design CSS from EtlStyles.cs
- *   Clickable rows → trigger entity selection in parent view
+ * DESIGN RULES:
+ *   - No emoji — uses Dot(), Badge(), CSS icons
+ *   - Collapsible sections via Section()
+ *   - Clickable grid rows (future: navigate to entity)
  * ======================================================================================================== */
 
 using mbiXaddin.Core.Models;
@@ -33,19 +35,12 @@ using System.Text;
 
 namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
 {
-    /// <summary>
-    /// Builds the Dashboard HTML — grid of all entities + health summary + persistent alerts.
-    /// Pure function: takes data in, returns HTML string out.
-    /// </summary>
     public static class EtlDashboardBuilder
     {
         // ════════════════════════════════════════════════════════════
-        // SECTION 1: MAIN ENTRY POINT
+        // MAIN ENTRY POINT
         // ════════════════════════════════════════════════════════════
 
-        /// <summary>
-        /// Builds the complete Dashboard HTML page.
-        /// </summary>
         public static string Build(
             IMetadataRegistry registry,
             LocalDbManager db,
@@ -63,31 +58,27 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
             var alertCounts = pipeLog?.GetAlertCountsBySeverity()
                 ?? new Dictionary<string, int>();
 
-            // ── Header ──
-            sb.Append("<h1>📊 <span class='accent'>ETL Dashboard</span></h1>");
+            // Header
+            sb.Append("<h1><span class='accent'>ETL Dashboard</span></h1>");
             sb.Append($"<div class='subtitle'>{entities.Count} entities registered</div>");
 
-            // ── Health Summary ──
+            // Health Summary (always visible — not in a section)
             sb.Append(BuildHealthSummary(entities, alertCounts));
 
-            // ── Entity Grid ──
-            sb.Append(EtlStyles.SectionTitle("📋", "Entities", entities.Count));
+            // Entity Grid
             sb.Append(BuildEntityGrid(entities));
 
-            // ── Persistent Alerts ──
-            var alerts = pipeLog?.GetPersistentAlerts();
-            if (alerts != null && alerts.Rows.Count > 0)
-            {
-                sb.Append(EtlStyles.Divider());
-                sb.Append(EtlStyles.SectionTitle("🔔", "Persistent Alerts", alerts.Rows.Count));
-                sb.Append(BuildPersistentAlerts(alerts));
-            }
+            // Persistent Alerts
+            sb.Append(BuildPersistentAlerts(pipeLog));
+
+            // Orphan Tables
+            sb.Append(BuildOrphanTables(registry, db));
 
             return EtlStyles.WrapPage(sb.ToString());
         }
 
         // ════════════════════════════════════════════════════════════
-        // SECTION 2: HEALTH SUMMARY
+        // A. HEALTH SUMMARY
         // ════════════════════════════════════════════════════════════
 
         private static string BuildHealthSummary(List<EntityRow> entities, Dictionary<string, int> alertCounts)
@@ -105,16 +96,16 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
             return EtlStyles.StatsRow(
                 EtlStyles.Stat(total.ToString(), "Total", "blue"),
                 EtlStyles.Stat(synced.ToString(), "Synced", synced > 0 ? "green" : ""),
-                EtlStyles.Stat(never.ToString(), "Never Synced", never > 0 ? "amber" : ""),
+                EtlStyles.Stat(never.ToString(), "Pending", never > 0 ? "amber" : ""),
                 EtlStyles.Stat(failed.ToString(), "Failed", failed > 0 ? "red" : ""),
-                EtlStyles.Stat(teaser.ToString(), "Teaser", teaser > 0 ? "" : ""),
+                EtlStyles.Stat(teaser.ToString(), "Teaser", ""),
                 EtlStyles.Stat(errors.ToString(), "Errors", errors > 0 ? "red" : ""),
                 EtlStyles.Stat(warnings.ToString(), "Warnings", warnings > 0 ? "amber" : "")
             );
         }
 
         // ════════════════════════════════════════════════════════════
-        // SECTION 3: ENTITY GRID
+        // B. ENTITY GRID
         // ════════════════════════════════════════════════════════════
 
         private static string BuildEntityGrid(List<EntityRow> entities)
@@ -126,79 +117,152 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                 .ThenBy(e => e.EntityKey)
                 .Select(e => new[]
                 {
-                    // Icon
+                    // Status dot
                     EtlStyles.EntityStatusIcon(e.Status, e.IsActive),
 
-                    // Entity name (clickable)
+                    // Entity name + key
                     $"<strong>{EtlStyles.Esc(e.DisplayName)}</strong>" +
                     $"<div style='font-size:10px;color:#A0A0A0'>{EtlStyles.Esc(e.EntityKey)}</div>",
 
-                    // Type badge
+                    // Type
                     e.EntityType != null
                         ? EtlStyles.Badge("type", e.EntityType)
-                        : EtlStyles.Badge("skip", "—"),
+                        : EtlStyles.Badge("skip", "--"),
 
-                    // License tier
+                    // Tier
                     FormatTierBadge(e.LicenseTier),
 
-                    // Row count
+                    // Rows
                     EtlStyles.FormatNum(e.RowCount),
 
-                    // Sources: "2/3" format
+                    // Sources
                     FormatSourceCount(e.SourcesSynced, e.SourcesTotal),
 
-                    // Status badge
+                    // Status
                     EtlStyles.StatusBadge(e.Status),
 
-                    // Last sync time
+                    // Last sync
                     FormatLastSync(e.LastSync),
 
-                    // Issues count
+                    // Issues
                     FormatIssueCount(e.AlertCount)
                 })
                 .ToList();
 
-            return EtlStyles.DataTable(headers, rows, clickable: true);
+            var result = new StringBuilder();
+            result.Append($"<h2 style='margin:14px 0 6px 0;font-size:13px;font-weight:600'>Entities <span style='color:#707070;font-weight:400'>({entities.Count})</span></h2>");
+            result.Append(EtlStyles.DataTable(headers, rows, clickable: true));
+            return result.ToString();
         }
 
         // ════════════════════════════════════════════════════════════
-        // SECTION 4: PERSISTENT ALERTS
+        // C. PERSISTENT ALERTS
         // ════════════════════════════════════════════════════════════
 
-        private static string BuildPersistentAlerts(DataTable alerts)
+        private static string BuildPersistentAlerts(PipelineLogger pipeLog)
         {
-            var sb = new StringBuilder();
+            var alerts = pipeLog?.GetPersistentAlerts();
+            if (alerts == null || alerts.Rows.Count == 0) return "";
+
+            var body = new StringBuilder();
 
             foreach (DataRow row in alerts.Rows)
             {
                 string severity = row["SEVERITY"]?.ToString() ?? "WARNING";
                 string entity = row["ENTITY_KEY"]?.ToString() ?? "?";
                 string message = row["MESSAGE"]?.ToString() ?? "";
+                string alertType = row["ALERT_TYPE"] != DBNull.Value ? row["ALERT_TYPE"]?.ToString() : "";
                 string firstSeen = row["FIRST_SEEN"]?.ToString() ?? "";
-                string lastSeen = row["LAST_SEEN"]?.ToString() ?? "";
                 int occurrence = row["OCCURRENCE"] != DBNull.Value
                     ? Convert.ToInt32(row["OCCURRENCE"]) : 1;
 
-                // Format "since" as relative or date
-                string since = FormatAlertDate(firstSeen);
                 string cls = severity == "ERROR" ? "error" : "warning";
+                string since = FormatAlertDate(firstSeen);
 
-                string displayMsg = $"[{EtlStyles.Esc(entity)}] {EtlStyles.Esc(EtlStyles.Tr(message, 120))}";
+                // Type badge
+                string typeBadge = FormatAlertTypeBadge(alertType);
 
-                sb.Append(EtlStyles.PersistentAlert(cls, displayMsg, since, occurrence));
+                string displayMsg = $"[{EtlStyles.Esc(entity)}] {typeBadge} {EtlStyles.Esc(EtlStyles.Tr(message, 100))}";
+
+                body.Append(EtlStyles.PersistentAlert(cls, displayMsg, since, occurrence));
             }
 
-            return sb.ToString();
+            body.Append(EtlStyles.InfoHint(
+                "Persistent alerts remain visible until the underlying issue is resolved. " +
+                "They are not cleared by skipped syncs."));
+
+            return EtlStyles.Section("pa", "Persistent Alerts",
+                body.ToString(), count: alerts.Rows.Count);
         }
 
         // ════════════════════════════════════════════════════════════
-        // SECTION 5: DATA COLLECTION
+        // D. ORPHAN TABLES
         // ════════════════════════════════════════════════════════════
 
-        /// <summary>
-        /// Collects all entity data needed for the dashboard grid.
-        /// Performs one pass through Registry + DB to build all rows.
-        /// </summary>
+        private static string BuildOrphanTables(IMetadataRegistry registry, LocalDbManager db)
+        {
+            if (db == null) return "";
+
+            try
+            {
+                var dbTables = db.GetTableNames()
+                    .Where(t => !t.StartsWith("sqlite_") && !t.StartsWith("_SYS_"))
+                    .ToList();
+
+                if (dbTables.Count == 0) return "";
+
+                var registeredKeys = new HashSet<string>(
+                    registry.GetAll().Select(c => c.EntityKey),
+                    StringComparer.OrdinalIgnoreCase);
+
+                var orphans = dbTables
+                    .Where(t => !registeredKeys.Contains(t))
+                    .OrderBy(t => t)
+                    .ToList();
+
+                if (orphans.Count == 0) return "";
+
+                var body = new StringBuilder();
+
+                var headers = new[] { "", "Table", "Rows", "Status" };
+                var rows = new List<string[]>();
+
+                foreach (var t in orphans)
+                {
+                    long rowCount = 0;
+                    try
+                    {
+                        var obj = db.ExecuteScalar($"SELECT COUNT(*) FROM [{t}];");
+                        rowCount = obj != null ? Convert.ToInt64(obj) : 0;
+                    }
+                    catch { }
+
+                    rows.Add(new[]
+                    {
+                        EtlStyles.Dot("gray"),
+                        $"<strong>{EtlStyles.Esc(t)}</strong>",
+                        EtlStyles.FormatNum(rowCount),
+                        EtlStyles.Badge("skip", "ORPHAN")
+                    });
+                }
+
+                body.Append(EtlStyles.DataTable(headers, rows));
+
+                body.Append(EtlStyles.InfoHint(
+                    "These tables exist in SQLite but have no matching entity in the registry. " +
+                    "They may be from a previous version or manually created. " +
+                    "They use disk space but are never queried."));
+
+                return EtlStyles.Section("orphans", "Orphan Tables",
+                    body.ToString(), count: orphans.Count, collapsed: true);
+            }
+            catch { return ""; }
+        }
+
+        // ════════════════════════════════════════════════════════════
+        // E. DATA COLLECTION
+        // ════════════════════════════════════════════════════════════
+
         private static List<EntityRow> CollectEntityData(
             IMetadataRegistry registry,
             LocalDbManager db,
@@ -226,7 +290,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                 alertCounts.TryGetValue(ctx.EntityKey, out int alerts);
                 row.AlertCount = alerts;
 
-                // Sync state from DB
+                // Sync state
                 if (db != null)
                 {
                     try
@@ -242,7 +306,11 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                             {
                                 row.SourcesSynced = synced.Count(s => s.SyncStatus == "SYNCED");
                                 row.RowCount = synced.Sum(s => s.RowCount);
-                                row.LastSync = synced.Max(s => s.SyncedAt);
+                                // SyncedAt may be null on some records — filter first
+                                var withDates = synced.Where(s => s.SyncedAt.HasValue).ToList();
+                                row.LastSync = withDates.Count > 0
+                                    ? withDates.Max(s => s.SyncedAt)
+                                    : null;
 
                                 if (synced.All(s => s.SyncStatus == "SYNCED"))
                                     row.Status = "SYNCED";
@@ -273,7 +341,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
         }
 
         // ════════════════════════════════════════════════════════════
-        // SECTION 6: FORMATTERS
+        // F. FORMATTERS
         // ════════════════════════════════════════════════════════════
 
         private static string FormatTierBadge(string tier)
@@ -290,12 +358,12 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
 
         private static string FormatSourceCount(int synced, int total)
         {
-            if (total == 0) return "<span style='color:#A0A0A0'>—</span>";
+            if (total == 0) return "<span style='color:#A0A0A0'>--</span>";
 
             string color;
-            if (synced == total) color = "#107C10";        // all synced → green
-            else if (synced == 0) color = "#D13438";       // none → red
-            else color = "#C67F00";                         // partial → amber
+            if (synced == total) color = "#107C10";
+            else if (synced == 0) color = "#D13438";
+            else color = "#C67F00";
 
             return $"<span style='color:{color};font-weight:600'>{synced}/{total}</span>";
         }
@@ -308,7 +376,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
             var elapsed = DateTime.UtcNow - lastSync.Value;
 
             if (elapsed.TotalMinutes < 5)
-                return "<span style='color:#107C10'>Just now</span>";
+                return $"<span style='color:#107C10'>Just now</span>";
             if (elapsed.TotalHours < 1)
                 return $"<span style='color:#107C10'>{(int)elapsed.TotalMinutes}m ago</span>";
             if (elapsed.TotalHours < 24)
@@ -323,30 +391,39 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
         {
             if (count == 0)
                 return "<span style='color:#107C10'>0</span>";
-
             return $"<span style='color:#D13438;font-weight:700'>{count}</span>";
         }
 
         private static string FormatAlertDate(string isoDate)
         {
             if (string.IsNullOrEmpty(isoDate)) return "?";
+            if (!DateTime.TryParse(isoDate, out var dt))
+                return isoDate.Length > 10 ? isoDate.Substring(0, 10) : isoDate;
 
-            if (DateTime.TryParse(isoDate, out var dt))
+            var elapsed = DateTime.UtcNow - dt;
+            if (elapsed.TotalHours < 1) return "< 1h ago";
+            if (elapsed.TotalHours < 24) return $"{(int)elapsed.TotalHours}h ago";
+            if (elapsed.TotalDays < 7) return $"{(int)elapsed.TotalDays}d ago";
+            return dt.ToLocalTime().ToString("dd MMM yyyy");
+        }
+
+        private static string FormatAlertTypeBadge(string alertType)
+        {
+            switch (alertType)
             {
-                var elapsed = DateTime.UtcNow - dt;
-
-                if (elapsed.TotalHours < 1) return "< 1h ago";
-                if (elapsed.TotalHours < 24) return $"{(int)elapsed.TotalHours}h ago";
-                if (elapsed.TotalDays < 7) return $"{(int)elapsed.TotalDays}d ago";
-
-                return dt.ToLocalTime().ToString("dd MMM yyyy");
+                case "PK_MISSING": return EtlStyles.Badge("err", "PK");
+                case "MANDATORY_UNMAPPED": return EtlStyles.Badge("err", "REQ");
+                case "ORPHAN_MAPPING": return EtlStyles.Badge("warn", "ORPHAN");
+                case "KEY_SPACES": return EtlStyles.Badge("warn", "SPACES");
+                case "SCHEMA_CHANGED": return EtlStyles.Badge("warn", "SCHEMA");
+                default:
+                    return !string.IsNullOrEmpty(alertType)
+                                              ? EtlStyles.Badge("skip", alertType) : "";
             }
-
-            return isoDate.Length > 10 ? isoDate.Substring(0, 10) : isoDate;
         }
 
         // ════════════════════════════════════════════════════════════
-        // SECTION 7: DATA MODEL
+        // G. DATA MODEL
         // ════════════════════════════════════════════════════════════
 
         private sealed class EntityRow

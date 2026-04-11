@@ -806,6 +806,9 @@ namespace mbiXaddin.Infrastructure.Database
                             UserRegion = r["USER_REGION"]?.ToString(),
                             SyncStatus = r["SYNC_STATUS"]?.ToString(),
                             RowCount = Convert.ToInt32(r["ROW_COUNT"] ?? 0),
+                            SyncedAt = r["SYNCED_AT"] != DBNull.Value
+                                ? DateTime.TryParse(r["SYNCED_AT"]?.ToString(), out var syncDt) ? syncDt : (DateTime?)null
+                                : null,
                             DecisionHash = r["DECISION_HASH"]?.ToString()
                         });
                     }
