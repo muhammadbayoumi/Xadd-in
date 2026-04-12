@@ -63,7 +63,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
 
             // Header — entity name only (context moved to Dashboard)
             sb.Append($"<h1><span class='accent'>{EtlStyles.Esc(ctx.EntityKey)}</span></h1>");
-            sb.Append($"<div class='subtitle'>{EtlStyles.Esc(ctx.DisplayName ?? ctx.EntityKey)}</div>"); 
+            sb.Append(BuildQuickBar(ctx, db));
             sb.Append(BuildDefinition(ctx));
             sb.Append(BuildSources(ctx, db));
             sb.Append(BuildSchema(ctx));
@@ -378,27 +378,35 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
 
                 body.Append(EtlStyles.KvBegin());
 
+                // ── Identity ──
+                body.Append(KvGroupHeader("Identity"));
                 body.Append(EtlStyles.Kv("Source Key", EtlStyles.Esc(src.SOURCE_KEY)));
+                body.Append(EtlStyles.Kv("Target Entity", EtlStyles.Esc(src.TARGET_ENTITY_KEY)));
                 body.Append(EtlStyles.Kv("Profile", EtlStyles.Esc(ResolveProfileLabel(src, ctx.EntityKey))));
                 body.Append(EtlStyles.Kv("Region",
                     string.IsNullOrEmpty(src.SOURCE_REGION) ? "GLOBAL" : EtlStyles.Esc(src.SOURCE_REGION)));
-                body.Append(EtlStyles.Kv("Version", EtlStyles.Esc(src.VERSION_TAG ?? "—")));
+                body.Append(EtlStyles.Kv("Display Label",
+                    !string.IsNullOrEmpty(src.DISPLAY_LABEL) ? EtlStyles.Esc(src.DISPLAY_LABEL) : "Not set",
+                    string.IsNullOrEmpty(src.DISPLAY_LABEL) ? "muted" : ""));
+
+                // ── Versioning & Access ──
+                body.Append(KvGroupHeader("Versioning & Access"));
+                body.Append(EtlStyles.Kv("Version", EtlStyles.Esc(src.VERSION_TAG ?? "Not set"),
+                    string.IsNullOrEmpty(src.VERSION_TAG) ? "muted" : ""));
                 body.Append(EtlStyles.Kv("License", FormatTier(src.MIN_LICENSE_REQ.ToString())));
+                body.Append(EtlStyles.Kv("Active",
+                    src.IS_ACTIVE
+                        ? $"{EtlStyles.Dot("green")} Yes"
+                        : $"{EtlStyles.Dot("red")} No",
+                    src.IS_ACTIVE ? "ok" : "err"));
 
-                var props = src.CONTEXT_PROPS;
-                if (props != null)
-                {
-                    body.Append(EtlStyles.Kv("Source Type", EtlStyles.Esc(props.SourceType.ToString())));
-                    body.Append(EtlStyles.Kv("Sync Freq", EtlStyles.Esc(props.SyncFreq.ToString())));
-                    if (props.SyncFreq.ToString() != "Manual")
-                        hints.Append(EtlStyles.InfoHint("SyncFreq is defined but only enforced on manual user clicks."));
-                }
+                // ── Sync State ──
+                body.Append(KvGroupHeader("Sync State"));
 
-                // Sync state
                 string statusBadge = EtlStyles.Badge("skip", "NEVER");
                 string lastSync = "Never";
                 int rows = 0;
-                string hash = "—";
+                string hash = "--";
 
                 if (db != null)
                 {
@@ -411,7 +419,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                             rows = st.RowCount;
                             lastSync = st.SyncedAt?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "Never";
                             hash = st.SchemaHash != null && st.SchemaHash.Length >= 8
-                                ? st.SchemaHash.Substring(0, 8) : "—";
+                                ? st.SchemaHash.Substring(0, 8) : "--";
                         }
                     }
                     catch { }
@@ -424,11 +432,21 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
 
                 body.Append(EtlStyles.KvEnd());
 
+                // ── Hints ──
                 if (!src.IS_ACTIVE)
                     hints.Append(EtlStyles.InfoHint("Source is INACTIVE. SyncManager will skip it."));
+                if (string.IsNullOrEmpty(src.DISPLAY_LABEL))
+                    hints.Append(EtlStyles.InfoHint("No DISPLAY_LABEL. Sync logs will show raw SOURCE_KEY."));
 
                 body.Append(hints);
 
+                // ── CONTEXT_PROPS Config (nested — shows all properties) ──
+                body.Append(BuildSourceContextConfig(src));
+
+                // ── RIBBON_CONFIG (nested) ──
+                body.Append(BuildSourceRibbonConfig(src));
+
+                // Source section title
                 string srcTitle = $"{(src.IS_ACTIVE ? EtlStyles.Dot("green") : EtlStyles.Dot("gray"))} " +
                                   EtlStyles.Esc(src.DISPLAY_LABEL ?? src.SOURCE_KEY);
 
@@ -437,6 +455,98 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
             }
 
             return EtlStyles.Section("src", "Sources", inner.ToString(), count: ctx.Sources.Count);
+        }
+
+        // ── Source CONTEXT_PROPS config (all available properties) ──
+
+        private static string BuildSourceContextConfig(DataSourceEntity src)
+        {
+            var props = src.IsContextResolved ? src.CONTEXT_PROPS : null;
+
+            var body = new StringBuilder();
+            body.Append(EtlStyles.KvBegin());
+
+            body.Append(ConfigRow("SourceType",
+                props?.SourceType.ToString(),
+                props?.SourceType != SourceType.GoogleSheetTsv ? props?.SourceType.ToString() : null,
+                "GoogleSheetTsv | LocalCsv | RestApi | LocalSqlite"));
+
+            body.Append(ConfigRow("SyncFreq",
+                props?.SyncFreq.ToString(),
+                props?.SyncFreq != SyncFrequency.Manual ? props?.SyncFreq.ToString() : null,
+                "Manual | Hourly | Daily | Weekly | Monthly"));
+
+            body.Append(ConfigRow("SkipRows",
+                props != null && props.SkipRows > 0 ? props.SkipRows.ToString() : null,
+                props != null && props.SkipRows > 0 ? props.SkipRows.ToString() : null,
+                "Rows to skip at top of source file (default: 0)"));
+
+            body.Append(ConfigRow("Encoding",
+                props?.Encoding,
+                props?.Encoding != "UTF-8" ? props?.Encoding : null,
+                "UTF-8 | windows-1256 | ISO-8859-1"));
+
+            body.Append(ConfigRow("Delimiter",
+                props?.Delimiter,
+                props?.Delimiter != "," ? props?.Delimiter : null,
+                "Column separator for CSV: , | ; | \\t"));
+
+            body.Append(ConfigRow("TimeoutSeconds",
+                props != null && props.TimeoutSeconds != 30 ? props.TimeoutSeconds.ToString() : null,
+                props != null && props.TimeoutSeconds != 30 ? $"{props.TimeoutSeconds}s" : null,
+                "HTTP request timeout (default: 30)"));
+
+            body.Append(ConfigRow("ActionUrl",
+                props?.ActionUrl,
+                props?.ActionUrl != null ? EtlStyles.Tr(props.ActionUrl, 40) : null,
+                "Download URL for DownloadEngine (separate from sync URI)"));
+
+            body.Append(EtlStyles.KvEnd());
+
+            if (!string.IsNullOrEmpty(src.CONTEXT_PROPS_RAW))
+                body.Append($"<div style='margin-top:4px;font-size:10px;color:#A0A0A0'>RAW: <span style='font-family:Consolas'>{EtlStyles.Esc(EtlStyles.Tr(src.CONTEXT_PROPS_RAW, 60))}</span></div>");
+
+            return EtlStyles.Section($"src_ctx_{src.SOURCE_KEY}",
+                "CONTEXT_PROPS " + EtlStyles.Badge("type", "Source Config"),
+                body.ToString(), collapsed: true);
+        }
+
+        // ── Source RIBBON_CONFIG ──
+
+        private static string BuildSourceRibbonConfig(DataSourceEntity src)
+        {
+            var rb = src.RIBBON_CONFIG;
+            bool hasRaw = !string.IsNullOrEmpty(src.RIBBON_CONFIG_RAW);
+
+            // Skip entirely if nothing configured
+            if (rb == null && !hasRaw) return "";
+
+            var body = new StringBuilder();
+            body.Append(EtlStyles.KvBegin());
+
+            body.Append(ConfigRow("Label", rb?.Label, rb?.Label,
+                "Button label in source menu"));
+            body.Append(ConfigRow("Group", rb?.Group, rb?.Group,
+                "Menu group for categorization"));
+            body.Append(ConfigRow("Order",
+                rb != null && rb.Order > 0 ? rb.Order.ToString() : null,
+                rb != null && rb.Order > 0 ? rb.Order.ToString() : null,
+                "Sort order within group"));
+            body.Append(ConfigRow("Icon", rb?.Icon, rb?.Icon,
+                "Icon key from manifest"));
+            body.Append(ConfigRow("ScreenTip", rb?.ScreenTip, rb?.ScreenTip,
+                "Tooltip on hover"));
+            body.Append(ConfigRow("SuperTip", rb?.SuperTip, rb?.SuperTip,
+                "Extended tooltip text"));
+
+            body.Append(EtlStyles.KvEnd());
+
+            if (hasRaw)
+                body.Append($"<div style='margin-top:4px;font-size:10px;color:#A0A0A0'>RAW: <span style='font-family:Consolas'>{EtlStyles.Esc(EtlStyles.Tr(src.RIBBON_CONFIG_RAW, 60))}</span></div>");
+
+            return EtlStyles.Section($"src_rb_{src.SOURCE_KEY}",
+                "RIBBON_CONFIG " + EtlStyles.Badge("type", "Menu Display"),
+                body.ToString(), collapsed: true);
         }
 
         // ════════════════════════════════════════════════════════════
@@ -450,60 +560,59 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                     EtlStyles.Alert("warning", "No Schema", "No columns defined in SYS_SCHEMA_RULES."),
                     count: 0);
 
-            var headers = new[] { "#", "Column", "Type", "Flags", "Header", "Tier" };
+            var content = new StringBuilder();
+
+            // ── Main Table (clean — no flags) ──
+            var headers = new[] { "#", "Column", "Type", "Header", "Tier" };
             var rows = new List<string[]>();
 
             foreach (var col in ctx.Columns.OrderBy(c => c.ORDINAL_POS))
             {
-                var flagList = new List<string>();
-                if (col.IS_PK) flagList.Add(EtlStyles.Badge("pk", "PK"));
-                if (col.IS_MANDATORY) flagList.Add(EtlStyles.Badge("req", "REQ"));
-                if (col.SEMANTIC_ROLE != SemanticRole.NONE)
-                    flagList.Add(EtlStyles.Badge("engine", col.SEMANTIC_ROLE.ToString()));
-                if (col.IS_VIRTUAL) flagList.Add(EtlStyles.Badge("virtual", "VIRT"));
-                if (col.IS_DERIVED) flagList.Add(EtlStyles.Badge("derived", "DERIV"));
-                if (!col.IS_VISIBLE) flagList.Add(EtlStyles.Badge("hidden", "HIDE"));
-                string flags = string.Join("<br/>", flagList);
-
-                var detail = new StringBuilder();
-                detail.Append($"<strong>{EtlStyles.Esc(col.ATTRIBUTE_KEY)}</strong>");
-
-                if (col.IsUxResolved)
-                {
-                    var ux = col.UX_CONFIG;
-                    var p = new List<string>();
-                    if (ux.Width.HasValue) p.Add($"W={ux.Width}");
-                    if (!string.IsNullOrEmpty(ux.Format)) p.Add($"Fmt={ux.Format}");
-                    if (!string.IsNullOrEmpty(ux.Align)) p.Add($"Align={ux.Align}");
-                    if (ux.WrapText == true) p.Add("Wrap");
-                    if (p.Count > 0)
-                        detail.Append($"<div style='font-size:10px;color:#0078D4'>{string.Join(" | ", p)}</div>");
-                }
-
-                if (col.IsLogicResolved)
-                {
-                    var lg = col.LOGIC_CONFIG;
-                    var p = new List<string>();
-                    if (lg.Min.HasValue) p.Add($"Min={lg.Min}");
-                    if (lg.Max.HasValue) p.Add($"Max={lg.Max}");
-                    if (!string.IsNullOrEmpty(lg.Formula)) p.Add($"Fx={EtlStyles.Tr(lg.Formula, 20)}");
-                    if (!string.IsNullOrEmpty(lg.LookupRef)) p.Add($"FK={lg.LookupRef}");
-                    if (!string.IsNullOrEmpty(lg.DefaultVal)) p.Add($"Def={lg.DefaultVal}");
-                    if (p.Count > 0)
-                        detail.Append($"<div style='font-size:10px;color:#707070'>{string.Join(" | ", p)}</div>");
-                }
-
                 rows.Add(new[]
                 {
                     col.ORDINAL_POS.ToString(),
-                    detail.ToString(),
+                    $"<strong>{EtlStyles.Esc(col.ATTRIBUTE_KEY)}</strong>",
                     EtlStyles.Badge("type", col.DATA_TYPE.ToString()),
-                    flags,
-                    EtlStyles.Esc(col.DISPLAY_HEADER ?? "—"),
+                    EtlStyles.Esc(col.DISPLAY_HEADER ?? "--"),
                     FormatTier(col.LICENSE_TIER.ToString())
                 });
             }
 
+            content.Append(EtlStyles.DataTable(headers, rows));
+
+            // ── Per-Column Detail (collapsible for each column) ──
+            foreach (var col in ctx.Columns.OrderBy(c => c.ORDINAL_POS))
+            {
+                var colBody = new StringBuilder();
+
+                // Flags section
+                colBody.Append(BuildColumnFlags(col));
+
+                // UX_CONFIG section
+                colBody.Append(BuildColumnUx(col));
+
+                // LOGIC_CONFIG section
+                colBody.Append(BuildColumnLogic(col));
+
+                // Only show section if there's something interesting
+                string colTitle = $"#{col.ORDINAL_POS} {EtlStyles.Esc(col.ATTRIBUTE_KEY)} " +
+                                  EtlStyles.Badge("type", col.DATA_TYPE.ToString());
+
+                // Add ALL active flag badges to title
+                if (col.IS_PK) colTitle += " " + EtlStyles.Badge("pk", "PK");
+                if (col.IS_MANDATORY) colTitle += " " + EtlStyles.Badge("req", "REQ");
+                if (col.SEMANTIC_ROLE != SemanticRole.NONE)
+                    colTitle += " " + EtlStyles.Badge("engine", col.SEMANTIC_ROLE.ToString());
+                if (!col.IS_VISIBLE) colTitle += " " + EtlStyles.Badge("hidden", "HIDE");
+                if (col.IS_VIRTUAL) colTitle += " " + EtlStyles.Badge("virtual", "VIRT");
+                if (col.IS_DERIVED) colTitle += " " + EtlStyles.Badge("derived", "DERIV");
+
+
+                content.Append(EtlStyles.Section($"col_{col.ATTRIBUTE_KEY}", colTitle,
+                    colBody.ToString(), collapsed: true));
+            }
+
+            // ── Warnings ──
             var warnings = new StringBuilder();
             foreach (var col in ctx.Columns)
             {
@@ -514,11 +623,157 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                 if (col.SEMANTIC_ROLE == SemanticRole.PRICE && col.DATA_TYPE != ColumnDataType.DECIMAL)
                     warnings.Append(EtlStyles.InfoHint($"'{col.ATTRIBUTE_KEY}': PRICE column should be DECIMAL, not {col.DATA_TYPE}."));
             }
+            content.Append(warnings);
 
-            string content = EtlStyles.DataTable(headers, rows) + warnings;
-            return EtlStyles.Section("sch", "Schema", content, count: ctx.Columns.Count);
+            return EtlStyles.Section("sch", "Schema", content.ToString(), count: ctx.Columns.Count);
         }
 
+        // ── Column Flags ──
+
+        private static string BuildColumnFlags(SchemaRuleEntity col)
+        {
+            var body = new StringBuilder();
+            body.Append(EtlStyles.KvBegin());
+
+            body.Append(ConfigRow("IS_PK",
+                col.IS_PK ? "true" : null,
+                col.IS_PK ? "Yes" : null,
+                "Primary key column for MergeUpsert"));
+
+            body.Append(ConfigRow("IS_MANDATORY",
+                col.IS_MANDATORY ? "true" : null,
+                col.IS_MANDATORY ? "Yes" : null,
+                "Required field — NULL values rejected"));
+
+            body.Append(ConfigRow("IS_VISIBLE",
+                col.IS_VISIBLE ? null : "false",  // only highlight when hidden
+                col.IS_VISIBLE ? null : "Hidden",
+                col.IS_VISIBLE ? "Column shown in Excel export" : "Column hidden from Excel export"));
+
+            body.Append(ConfigRow("IS_VIRTUAL",
+                col.IS_VIRTUAL ? "true" : null,
+                col.IS_VIRTUAL ? "Yes" : null,
+                "Not stored in SQLite — computed at export time"));
+
+            body.Append(ConfigRow("IS_DERIVED",
+                col.IS_DERIVED ? "true" : null,
+                col.IS_DERIVED ? "Yes" : null,
+                "Value calculated from Formula in LOGIC_CONFIG"));
+
+            body.Append(ConfigRow("SEMANTIC_ROLE",
+                col.SEMANTIC_ROLE != SemanticRole.NONE ? col.SEMANTIC_ROLE.ToString() : null,
+                col.SEMANTIC_ROLE != SemanticRole.NONE ? EtlStyles.Badge("engine", col.SEMANTIC_ROLE.ToString()) : null,
+                "NONE | PRICE | QTY | CONV_FACTOR | CONV_SOURCE | CONV_TARGET"));
+
+            body.Append(EtlStyles.KvEnd());
+
+            return EtlStyles.Section($"flags_{col.ATTRIBUTE_KEY}",
+                "Flags", body.ToString(), collapsed: true);
+        }
+
+        // ── Column UX_CONFIG ──
+
+        private static string BuildColumnUx(SchemaRuleEntity col)
+        {
+            var ux = col.IsUxResolved ? col.UX_CONFIG : null;
+
+            var body = new StringBuilder();
+            body.Append(EtlStyles.KvBegin());
+
+            body.Append(ConfigRow("Width",
+                ux?.Width.HasValue == true ? ux.Width.ToString() : null,
+                ux?.Width.HasValue == true ? $"{ux.Width}px" : null,
+                "Column width in Excel (pixels)"));
+
+            body.Append(ConfigRow("Format",
+                ux?.Format,
+                ux?.Format,
+                "Number/date format (e.g. #,##0.00 or dd/MM/yyyy)"));
+
+            body.Append(ConfigRow("Align",
+                ux?.Align,
+                ux?.Align,
+                "Cell alignment: Left | Center | Right"));
+
+            body.Append(ConfigRow("WrapText",
+                ux?.WrapText.HasValue == true ? ux.WrapText.ToString() : null,
+                ux?.WrapText.HasValue == true ? ux.WrapText.ToString() : null,
+                "Wrap long text in cell"));
+
+            body.Append(ConfigRow("HeaderColor",
+                ux?.HeaderColor,
+                ux?.HeaderColor != null ? $"{EtlStyles.Swatch(ux.HeaderColor)} {ux.HeaderColor}" : null,
+                "Header cell background color (hex)"));
+
+
+            body.Append(EtlStyles.KvEnd());
+
+            if (!string.IsNullOrEmpty(col.UX_CONFIG_RAW))
+                body.Append($"<div style='margin-top:4px;font-size:10px;color:#A0A0A0'>RAW: <span style='font-family:Consolas'>{EtlStyles.Esc(EtlStyles.Tr(col.UX_CONFIG_RAW, 60))}</span></div>");
+
+            return EtlStyles.Section($"col_ux_{col.ATTRIBUTE_KEY}",
+                "UX_CONFIG " + EtlStyles.Badge("type", "Display"),
+                body.ToString(), collapsed: true);
+        }
+
+        // ── Column LOGIC_CONFIG ──
+
+        private static string BuildColumnLogic(SchemaRuleEntity col)
+        {
+            var lg = col.IsLogicResolved ? col.LOGIC_CONFIG : null;
+
+            var body = new StringBuilder();
+            body.Append(EtlStyles.KvBegin());
+
+            body.Append(ConfigRow("Min",
+                lg?.Min.HasValue == true ? lg.Min.ToString() : null,
+                lg?.Min.HasValue == true ? lg.Min.ToString() : null,
+                "Minimum allowed value"));
+
+            body.Append(ConfigRow("Max",
+                lg?.Max.HasValue == true ? lg.Max.ToString() : null,
+                lg?.Max.HasValue == true ? lg.Max.ToString() : null,
+                "Maximum allowed value"));
+
+            body.Append(ConfigRow("Formula",
+                lg?.Formula,
+                lg?.Formula != null ? $"<span style='font-family:Consolas;font-size:10px'>{EtlStyles.Esc(lg.Formula)}</span>" : null,
+                "Calculation formula (e.g. [RATE]*[QUANTITY])"));
+
+            body.Append(ConfigRow("LookupRef",
+                lg?.LookupRef,
+                lg?.LookupRef,
+                "Foreign key reference to another entity"));
+
+            body.Append(ConfigRow("DefaultVal",
+                lg?.DefaultVal,
+                lg?.DefaultVal,
+                "Default value when source is NULL"));
+
+            body.Append(ConfigRow("ListSource",
+                lg?.ListSource,
+                lg?.ListSource,
+                "Dropdown source: Static | Distinct"));
+
+            body.Append(ConfigRow("ListItems",
+                lg?.ListItems,
+                lg?.ListItems != null ? EtlStyles.Esc(EtlStyles.Tr(lg.ListItems, 40)) : null,
+                "Comma-separated values for Static lists"));
+
+            body.Append(ConfigRow("ListStrict",
+                lg?.ListStrict.HasValue == true ? lg.ListStrict.ToString() : null,
+                lg?.ListStrict.HasValue == true ? lg.ListStrict.ToString() : null,
+                "Reject invalid values (true) or warn only (false)"));
+
+            body.Append(EtlStyles.KvEnd());
+
+            if (!string.IsNullOrEmpty(col.LOGIC_CONFIG_RAW))
+                body.Append($"<div style='margin-top:4px;font-size:10px;color:#A0A0A0'>RAW: <span style='font-family:Consolas'>{EtlStyles.Esc(EtlStyles.Tr(col.LOGIC_CONFIG_RAW, 60))}</span></div>");
+
+            return EtlStyles.Section($"col_lg_{col.ATTRIBUTE_KEY}",
+                "LOGIC_CONFIG " + EtlStyles.Badge("type", "Validation"),
+                body.ToString(), collapsed: true);
+        }
         // ════════════════════════════════════════════════════════════
         // F. RESOLUTION MAP
         // ════════════════════════════════════════════════════════════
@@ -527,6 +782,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
         {
             if (!ctx.HasColumns) return "";
 
+            // Collect mappings
             var mapByTarget = new Dictionary<string, DataMapEntity>(StringComparer.OrdinalIgnoreCase);
             if (ctx.Maps != null)
                 foreach (var kv in ctx.Maps)
@@ -542,10 +798,13 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
             int mapped = ctx.PersistedColumns.Count(c => mapByTarget.ContainsKey(c.ATTRIBUTE_KEY));
             int total = ctx.PersistedColumns.Count();
 
-            var body = new StringBuilder();
-            body.Append(EtlStyles.ProgressWithLabel(mapped, total, "columns mapped"));
-            body.Append("<div style='height:8px'></div>");
+            var content = new StringBuilder();
 
+            // Progress bar
+            content.Append(EtlStyles.ProgressWithLabel(mapped, total, "columns mapped"));
+            content.Append("<div style='height:8px'></div>");
+
+            // ── Summary Table (clean) ──
             var headers = new[] { "#", "Column", "Resolution", "Source", "Transform" };
             var rows = new List<string[]>();
             int idx = 0;
@@ -560,10 +819,10 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                 if (map != null)
                 {
                     resolution = EtlStyles.Badge("ok", "MAPPED");
-                    source = FormatMapSource(map);
+                    source = FormatMapSourceShort(map);
                     transform = !string.IsNullOrEmpty(map.TRANSFORM_CHAIN)
                         ? $"<span style='font-family:Consolas;font-size:10px'>{EtlStyles.Esc(map.TRANSFORM_CHAIN)}</span>"
-                        : "—";
+                        : "--";
                 }
                 else
                 {
@@ -571,41 +830,166 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                         ? EtlStyles.Badge("err", "UNMAPPED")
                         : EtlStyles.Badge("skip", "UNMAPPED");
                     source = col.IS_MANDATORY
-                        ? "<span style='color:#D13438'>Mandatory - all rows will be rejected</span>"
-                        : "<span style='color:#A0A0A0'>Will be NULL</span>";
-                    transform = "—";
+                        ? "<span style='color:#D13438'>Mandatory</span>"
+                        : "<span style='color:#A0A0A0'>NULL</span>";
+                    transform = "--";
                 }
-
-                var cb = new StringBuilder();
-                if (col.IS_PK) cb.Append(EtlStyles.Badge("pk", "PK"));
-                if (col.IS_MANDATORY) cb.Append(EtlStyles.Badge("req", "REQ"));
 
                 rows.Add(new[]
                 {
                     idx.ToString(),
-                    $"<strong>{EtlStyles.Esc(col.ATTRIBUTE_KEY)}</strong> {cb}",
+                    $"<strong>{EtlStyles.Esc(col.ATTRIBUTE_KEY)}</strong>",
                     resolution, source, transform
                 });
             }
 
+            // Orphans in table
             foreach (var key in orphans)
             {
                 idx++;
                 rows.Add(new[]
                 {
-                    "—",
-                    $"<strong style='color:#D13438'>{EtlStyles.Esc(key)}</strong> {EtlStyles.Badge("err", "ORPHAN")}",
-                    EtlStyles.Badge("warn", "IGNORED"),
-                    "<span style='color:#A0A0A0'>Not in SYS_SCHEMA_RULES</span>",
-                    "—"
+                    "--",
+                    $"<strong style='color:#D13438'>{EtlStyles.Esc(key)}</strong>",
+                    EtlStyles.Badge("warn", "ORPHAN"),
+                    "<span style='color:#A0A0A0'>Not in Schema</span>",
+                    "--"
                 });
             }
 
-            body.Append(EtlStyles.DataTable(headers, rows));
+            content.Append(EtlStyles.DataTable(headers, rows));
 
-            return EtlStyles.Section("res", "Column Resolution Map", body.ToString(), count: mapped);
+            // ── Per-Column Detail (collapsible) ──
+            foreach (var col in ctx.PersistedColumns.OrderBy(c => c.ORDINAL_POS))
+            {
+                mapByTarget.TryGetValue(col.ATTRIBUTE_KEY, out DataMapEntity map);
+                if (map == null) continue; // only show detail for mapped columns
+
+                var colBody = new StringBuilder();
+
+                // Mapping detail
+                colBody.Append(BuildMappingDetail(map));
+
+                // Process Config
+                colBody.Append(BuildMappingProcessConfig(map));
+
+                string badge = EtlStyles.Badge("ok", "MAPPED");
+                string title = $"{EtlStyles.Esc(col.ATTRIBUTE_KEY)} {badge}";
+
+                content.Append(EtlStyles.Section($"map_{col.ATTRIBUTE_KEY}", title,
+                    colBody.ToString(), collapsed: true));
+            }
+
+            // Orphan details
+            foreach (var key in orphans)
+            {
+                mapByTarget.TryGetValue(key, out DataMapEntity map);
+                if (map == null) continue;
+
+                var orphanBody = new StringBuilder();
+                orphanBody.Append(BuildMappingDetail(map));
+
+                string title = $"{EtlStyles.Esc(key)} {EtlStyles.Badge("warn", "ORPHAN")}";
+                content.Append(EtlStyles.Section($"map_{key}", title,
+                    orphanBody.ToString(), collapsed: true));
+            }
+
+            return EtlStyles.Section("res", "Column Resolution Map", content.ToString(), count: mapped);
         }
 
+        // ── Mapping Detail (per column) ──
+
+        private static string BuildMappingDetail(DataMapEntity map)
+        {
+            var body = new StringBuilder();
+            body.Append(EtlStyles.KvBegin());
+
+            body.Append(KvGroupHeader("Mapping"));
+
+            body.Append(EtlStyles.Kv("Profile", EtlStyles.Esc(map.PROFILE_KEY)));
+            body.Append(EtlStyles.Kv("Target", EtlStyles.Esc(map.TARGET_ATTRIBUTE_KEY)));
+
+            body.Append(EtlStyles.Kv("Source Type",
+                EtlStyles.Badge("type", map.SOURCE_TYPE.ToString())));
+
+            body.Append(EtlStyles.Kv("Match Mode",
+                map.SOURCE_TYPE == MapSourceType.Header
+                    ? EtlStyles.Badge("info", map.MATCH_MODE.ToString())
+                    : "<span style='color:#A0A0A0'>N/A (not Header type)</span>",
+                map.SOURCE_TYPE != MapSourceType.Header ? "muted" : ""));
+
+            body.Append(EtlStyles.Kv("Expression",
+                $"<span style='font-family:Consolas;font-size:11px'>{EtlStyles.Esc(map.SOURCE_EXPRESSION ?? "--")}</span>"));
+
+            body.Append(KvGroupHeader("Transform"));
+
+            if (!string.IsNullOrEmpty(map.TRANSFORM_CHAIN))
+            {
+                body.Append(EtlStyles.Kv("Chain",
+                    $"<span style='font-family:Consolas;font-size:11px;color:#0078D4'>{EtlStyles.Esc(map.TRANSFORM_CHAIN)}</span>"));
+
+                // Show each step
+                var steps = map.TRANSFORM_CHAIN.Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries);
+                for (int i = 0; i < steps.Length; i++)
+                {
+                    body.Append(EtlStyles.Kv($"  Step {i + 1}",
+                        EtlStyles.Badge("type", steps[i].Trim())));
+                }
+            }
+            else
+            {
+                body.Append(EtlStyles.Kv("Chain", "None (raw value passed through)", "muted"));
+            }
+
+            body.Append(EtlStyles.KvEnd());
+            return body.ToString();
+        }
+
+        // ── Mapping PROCESS_CONFIG ──
+
+        private static string BuildMappingProcessConfig(DataMapEntity map)
+        {
+            var cfg = map.IsProcessResolved ? map.PROCESS_CONFIG : null;
+
+            var body = new StringBuilder();
+            body.Append(EtlStyles.KvBegin());
+
+            body.Append(ConfigRow("NullStrategy",
+                cfg?.NullStrategy,
+                cfg?.NullStrategy != "Skip" ? cfg?.NullStrategy : null,
+                "Skip | UseDefault | Fail (default: Skip)"));
+
+            body.Append(ConfigRow("DefaultValue",
+                cfg?.DefaultValue,
+                cfg?.DefaultValue,
+                "Value used when NullStrategy = UseDefault"));
+
+            body.Append(ConfigRow("ErrorStrategy",
+                cfg?.ErrorStrategy,
+                cfg?.ErrorStrategy != "Skip" ? cfg?.ErrorStrategy : null,
+                "Skip | UseDefault | Fail (default: Skip)"));
+
+            body.Append(ConfigRow("AutoTrim",
+                cfg != null && !cfg.AutoTrim ? "false" : null,
+                cfg != null && !cfg.AutoTrim ? "Disabled" : null,
+                "Trim whitespace before transform (default: true)"));
+
+            body.Append(ConfigRow("RowFilter",
+                cfg?.RowFilter,
+                cfg?.RowFilter != null
+                    ? $"<span style='font-family:Consolas;font-size:10px'>{EtlStyles.Esc(cfg.RowFilter)}</span>"
+                    : null,
+                "EQ:val | NEQ:val | GT:n | NOT_EMPTY | CONTAINS:text"));
+
+            body.Append(EtlStyles.KvEnd());
+
+            if (!string.IsNullOrEmpty(map.PROCESS_CONFIG_RAW))
+                body.Append($"<div style='margin-top:4px;font-size:10px;color:#A0A0A0'>RAW: <span style='font-family:Consolas'>{EtlStyles.Esc(EtlStyles.Tr(map.PROCESS_CONFIG_RAW, 60))}</span></div>");
+
+            return EtlStyles.Section($"map_cfg_{map.TARGET_ATTRIBUTE_KEY}",
+                "PROCESS_CONFIG " + EtlStyles.Badge("type", "Null & Error Handling"),
+                body.ToString(), collapsed: true);
+        }
         // ════════════════════════════════════════════════════════════
         // G. EXPORT VIEWS
         // ════════════════════════════════════════════════════════════
@@ -656,6 +1040,72 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
         // ════════════════════════════════════════════════════════════
         // HELPERS
         // ════════════════════════════════════════════════════════════
+
+        private static string BuildQuickBar(TableMetadataContext ctx, LocalDbManager db)
+        {
+            var parts = new List<string>();
+
+            // Display name
+            parts.Add(EtlStyles.Esc(ctx.DisplayName ?? ctx.EntityKey));
+
+            // Type
+            if (ctx.Definition?.ENTITY_TYPE != null)
+                parts.Add(EtlStyles.Badge("type", ctx.Definition.ENTITY_TYPE.ToString()));
+
+            // Strategy
+            parts.Add(EtlStyles.Badge(
+                ctx.Definition?.STORAGE_STRATEGY.ToString() == "ReplaceAll" ? "warn" : "skip",
+                ctx.Definition?.STORAGE_STRATEGY.ToString() ?? "?"));
+
+            // License
+            parts.Add(FormatTier(ctx.Definition?.LICENSE_TIER.ToString() ?? "Free"));
+
+            // Columns + Sources count
+            int cols = ctx.HasColumns ? ctx.Columns.Count : 0;
+            int srcs = ctx.Sources?.Count ?? 0;
+            parts.Add($"{cols} cols");
+            parts.Add($"{srcs} src");
+
+            // Last sync
+            if (db != null)
+            {
+                try
+                {
+                    var states = db.GetEntitySyncStates(ctx.EntityKey);
+                    if (states != null)
+                    {
+                        var withDates = states
+                            .Where(s => s.SourceKey != "*" && s.SyncedAt.HasValue)
+                            .ToList();
+
+                        if (withDates.Count > 0)
+                        {
+                            var last = withDates.Max(s => s.SyncedAt.Value);
+                            var elapsed = DateTime.UtcNow - last;
+
+                            string syncText;
+                            if (elapsed.TotalMinutes < 5) syncText = "Just now";
+                            else if (elapsed.TotalHours < 1) syncText = $"{(int)elapsed.TotalMinutes}m ago";
+                            else if (elapsed.TotalHours < 24) syncText = $"{(int)elapsed.TotalHours}h ago";
+                            else syncText = last.ToLocalTime().ToString("dd MMM");
+
+                            int totalRows = withDates.Sum(s => s.RowCount);
+                            parts.Add($"{EtlStyles.FormatNum(totalRows)} rows");
+                            parts.Add(syncText);
+                        }
+                        else
+                        {
+                            parts.Add("Never synced");
+                        }
+                    }
+                }
+                catch { }
+            }
+
+            return $"<div style='font-size:11px;color:#707070;margin-bottom:12px;display:flex;flex-wrap:wrap;gap:6px;align-items:center'>" +
+                   string.Join(" <span style='color:#D1D1D1'>|</span> ", parts) +
+                   "</div>";
+        }
 
         private static string FormatTier(string tier)
         {
@@ -730,6 +1180,23 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
             return info;
         }
 
+        private static string FormatMapSourceShort(DataMapEntity map)
+        {
+            switch (map.SOURCE_TYPE)
+            {
+                case MapSourceType.Header:
+                    return $"\"{EtlStyles.Esc(EtlStyles.Tr(map.SOURCE_EXPRESSION, 25))}\"";
+                case MapSourceType.Constant:
+                    return $"=\"{EtlStyles.Esc(EtlStyles.Tr(map.SOURCE_EXPRESSION, 20))}\"";
+                case MapSourceType.Context:
+                    return $"ctx:{EtlStyles.Esc(map.SOURCE_EXPRESSION)}";
+                case MapSourceType.Index:
+                    return $"Index: [{EtlStyles.Esc(map.SOURCE_EXPRESSION)}]";
+                default:
+                    return EtlStyles.Esc(map.SOURCE_TYPE.ToString());
+            }
+        }
+
         private sealed class EntitySyncInfo
         {
             public string Status;
@@ -738,5 +1205,12 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
             public bool HasWarnings;
             public bool HasErrors;
         }
+
+        /// <summary>
+        /// Renders a group header row inside a KV table.
+        /// Used to visually separate groups of related properties.
+        /// </summary>
+        private static string KvGroupHeader(string title) =>
+            $"<tr><td colspan='2' style='padding:8px 0 3px 0;font-weight:600;font-size:11px;color:#0078D4;border-bottom:1px solid #E5E5E5'>{EtlStyles.Esc(title)}</td></tr>";
     }
 }

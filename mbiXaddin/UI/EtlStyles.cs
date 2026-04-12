@@ -136,7 +136,7 @@ h1 .accent { color: #0078D4; }
 
 /* ═══ Key-Value Table ═══ */
 .kv-table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
-.kv-table tr { border-bottom: 1px solid #F0F0F0; }
+.kv-table tr:first-child { border-top: none; }
 .kv-table tr:last-child { border-bottom: none; }
 .kv-table td { padding: 5px 0; vertical-align: middle; }
 .kv-table td.k {

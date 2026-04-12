@@ -3,23 +3,26 @@
  * NAMESPACE: mbiXaddin.UI.TaskPane.Views
  * --------------------------------------------------------------------------------------------------------
  * Main container for the ETL Inspector TaskPane.
- * Manages layout, data collection, and view routing.
+ * Manages layout, tab navigation, entity selection, and view routing.
  *
  * ARCHITECTURE:
- *   EtlInspectorView (this file) — layout + routing + data
- *   ├── EtlTabStrip.cs           — Fluent tab control
+ *   EtlInspectorView (this file) — layout + routing
  *   ├── EtlDashboardBuilder.cs   — Dashboard grid view
  *   ├── EtlSummaryBuilder.cs     — Quick summary on entity click
  *   ├── EtlInfoBuilder.cs        — Full detail info view
- *   ├── EtlFlowBuilder.cs        — Pipeline flow (Phase 5 — TODO)
- *   └── EtlLogBuilder.cs         — Log + persistent alerts (Phase 6 — TODO)
+ *   ├── EtlFlowBuilder.cs        — Pipeline flow visualization
+ *   └── EtlLogBuilder.cs         — Log + persistent alerts + DB health
  *
  * VIEW ROUTING:
- *   "dashboard" → EtlDashboardBuilder.Build()   — default landing page
- *   "summary"   → EtlSummaryBuilder.Build()     — on entity click in grid
- *   "info"      → EtlInfoBuilder.Build()        — full detail
- *   "flow"      → EtlFlowBuilder.Build()        — TODO Phase 5
- *   "log"       → EtlLogBuilder.Build()         — TODO Phase 6
+ *   "dashboard" → EtlDashboardBuilder.Build()
+ *   "info"      → EtlInfoBuilder.Build()
+ *   "flow"      → EtlFlowBuilder.Build()
+ *   "log"       → EtlLogBuilder.Build()
+ *
+ * UI COMPONENTS:
+ *   Tab Bar     — Office 365 style (Label + underline, no TabControl)
+ *   Entity Bar  — ComboBox dropdown (visible on detail views)
+ *   Content     — WebBrowser rendering HTML from builders
  * ======================================================================================================== */
 
 using mbiXaddin.Core.Models;
@@ -34,23 +37,26 @@ using System.Windows.Forms;
 
 namespace mbiXaddin.UI.TaskPane.Views
 {
-    /// <summary>
-    /// ETL Inspector — forensic view of the entire data pipeline.
-    /// Uses WebBrowser for HTML rendering + EtlTabStrip for navigation.
-    /// </summary>
     public sealed class EtlInspectorView : UserControl
     {
-        private const string SourceName = "EtlInspector";
-
         // ── Dependencies ──
         private readonly IMetadataRegistry _registry;
         private readonly PipelineLogger _pipeLog;
         private readonly LocalDbManager _db;
 
-        // ── Controls ──
-        private TabControl _tabControl;
-        private ComboBox _entityDropdown;
+        // ── Tab Bar ──
+        private Panel _tabPanel;
+        private Label[] _tabLabels;
+        private Panel _tabUnderline;
+        private string _activeTabKey = "dashboard";
+        private static readonly string[] TabKeys = { "dashboard", "info", "flow", "log" };
+        private static readonly string[] TabNames = { "Dashboard", "Info", "Flow", "Log" };
+
+        // ── Entity Bar ──
         private Panel _headerPanel;
+        private ComboBox _entityDropdown;
+
+        // ── Content ──
         private WebBrowser _browser;
 
         // ── State ──
@@ -85,29 +91,110 @@ namespace mbiXaddin.UI.TaskPane.Views
         {
             SuspendLayout();
 
-            // ── Native TabControl ──
-            _tabControl = new TabControl
+            // ── Tab Bar (Office 365 style) ──
+            BuildTabBar();
+
+            // ── Entity Bar (dropdown — visible on detail views) ──
+            BuildEntityBar();
+
+            // ── WebBrowser (content area) ──
+            _browser = new WebBrowser
+            {
+                Dock = DockStyle.Fill,
+                IsWebBrowserContextMenuEnabled = false,
+                AllowWebBrowserDrop = false,
+                ScriptErrorsSuppressed = true,
+                ScrollBarsEnabled = true,
+                WebBrowserShortcutsEnabled = false
+            };
+            _browser.Navigating += OnBrowserNavigating;
+
+            // Assembly order (bottom → top)
+            Controls.Add(_browser);
+            Controls.Add(_headerPanel);
+            Controls.Add(_tabPanel);
+
+            ResumeLayout(true);
+        }
+
+        // ── Tab Bar ──
+
+        private void BuildTabBar()
+        {
+            _tabPanel = new Panel
             {
                 Dock = DockStyle.Top,
-                Height = 28,
-                Font = new Font("Segoe UI", 9f),
-                Appearance = TabAppearance.FlatButtons,
-                ItemSize = new Size(70, 24),
-                SizeMode = TabSizeMode.Fixed
+                Height = 34,
+                BackColor = Color.White,
+                Padding = new Padding(4, 0, 4, 0)
             };
 
-            _tabControl.TabPages.Add("dashboard", "Dashboard");
-            _tabControl.TabPages.Add("info", "Info");
-            _tabControl.TabPages.Add("flow", "Flow");
-            _tabControl.TabPages.Add("log", "Log");
-
-            _tabControl.SelectedIndexChanged += (s, e) =>
+            // Bottom border line
+            var tabBorder = new Panel
             {
-                string key = _tabControl.SelectedTab?.Name ?? "dashboard";
-                OnTabChanged(key);
+                Dock = DockStyle.Bottom,
+                Height = 1,
+                BackColor = Color.FromArgb(237, 237, 237)
             };
+            _tabPanel.Controls.Add(tabBorder);
 
-            // ── Header Panel (entity dropdown) ──
+            // Active tab underline
+            _tabUnderline = new Panel
+            {
+                Height = 2,
+                BackColor = Color.FromArgb(0, 120, 212),
+                Visible = false
+            };
+            _tabPanel.Controls.Add(_tabUnderline);
+
+            // Tab labels
+            _tabLabels = new Label[TabKeys.Length];
+            int xPos = 8;
+
+            for (int i = 0; i < TabKeys.Length; i++)
+            {
+                int index = i; // capture for closure
+                var lbl = new Label
+                {
+                    Text = TabNames[i],
+                    AutoSize = true,
+                    Location = new Point(xPos, 9),
+                    Font = new Font("Segoe UI", 9.5f, FontStyle.Regular),
+                    ForeColor = Color.FromArgb(96, 96, 96),
+                    Cursor = Cursors.Hand,
+                    Padding = new Padding(6, 0, 6, 0),
+                    Tag = TabKeys[i]
+                };
+
+                lbl.Click += (s, e) => SelectTab(TabKeys[index]);
+
+                lbl.MouseEnter += (s, e) =>
+                {
+                    if (TabKeys[index] != _activeTabKey)
+                        lbl.ForeColor = Color.FromArgb(50, 50, 50);
+                };
+
+                lbl.MouseLeave += (s, e) =>
+                {
+                    if (TabKeys[index] != _activeTabKey)
+                        lbl.ForeColor = Color.FromArgb(96, 96, 96);
+                };
+
+                _tabLabels[i] = lbl;
+                _tabPanel.Controls.Add(lbl);
+                lbl.BringToFront();
+
+                xPos += lbl.PreferredWidth + 16;
+            }
+
+            // Default selection
+            UpdateTabVisuals("dashboard");
+        }
+
+        // ── Entity Bar ──
+
+        private void BuildEntityBar()
+        {
             _headerPanel = new Panel
             {
                 Dock = DockStyle.Top,
@@ -139,36 +226,69 @@ namespace mbiXaddin.UI.TaskPane.Views
             _headerPanel.Controls.Add(lblEntity);
             _headerPanel.Controls.Add(_entityDropdown);
 
-            var headerBorder = new Panel
+            // Bottom border
+            _headerPanel.Controls.Add(new Panel
             {
                 Dock = DockStyle.Bottom,
                 Height = 1,
                 BackColor = Color.FromArgb(229, 229, 229)
-            };
-            _headerPanel.Controls.Add(headerBorder);
-
-            // ── WebBrowser ──
-            _browser = new WebBrowser
-            {
-                Dock = DockStyle.Fill,
-                IsWebBrowserContextMenuEnabled = false,
-                AllowWebBrowserDrop = false,
-                ScriptErrorsSuppressed = true,
-                ScrollBarsEnabled = true,
-                WebBrowserShortcutsEnabled = false
-            };
-            _browser.Navigating += OnBrowserNavigating;
-
-            // Assembly (bottom → top)
-            Controls.Add(_browser);
-            Controls.Add(_headerPanel);
-            Controls.Add(_tabControl);
-
-            ResumeLayout(true);
+            });
         }
+
+        // ════════════════════════════════════════════════════════════
+        // TAB MANAGEMENT
+        // ════════════════════════════════════════════════════════════
+
+        private void SelectTab(string key)
+        {
+            if (key == _activeTabKey && key == _currentView) return;
+
+            _activeTabKey = key;
+            UpdateTabVisuals(key);
+            OnTabChanged(key);
+        }
+
+        private void UpdateTabVisuals(string activeKey)
+        {
+            for (int i = 0; i < TabKeys.Length; i++)
+            {
+                bool isActive = TabKeys[i] == activeKey;
+
+                _tabLabels[i].Font = new Font("Segoe UI", 9.5f,
+                    isActive ? FontStyle.Bold : FontStyle.Regular);
+                _tabLabels[i].ForeColor = isActive
+                    ? Color.FromArgb(0, 120, 212)
+                    : Color.FromArgb(96, 96, 96);
+
+                if (isActive)
+                {
+                    _tabUnderline.SetBounds(
+                        _tabLabels[i].Left,
+                        _tabPanel.Height - 3,
+                        _tabLabels[i].Width,
+                        2);
+                    _tabUnderline.Visible = true;
+                    _tabUnderline.BringToFront();
+                }
+            }
+        }
+
         // ════════════════════════════════════════════════════════════
         // VIEW ROUTING
         // ════════════════════════════════════════════════════════════
+
+        private void OnTabChanged(string tabKey)
+        {
+            // Auto-select first entity for detail views
+            if (tabKey != "dashboard" && string.IsNullOrEmpty(_selectedEntityKey))
+            {
+                var first = _registry?.GetAll()?.FirstOrDefault();
+                if (first != null)
+                    _selectedEntityKey = first.EntityKey;
+            }
+
+            LoadView(tabKey);
+        }
 
         private void LoadView(string viewKey)
         {
@@ -185,33 +305,23 @@ namespace mbiXaddin.UI.TaskPane.Views
                         html = BuildDashboard();
                         break;
 
-                    case "summary":
-                        _headerPanel.Visible = true;
-                        PopulateDropdown();
-                        html = BuildSummary();
-                        break;
-
                     case "info":
                         _headerPanel.Visible = true;
                         PopulateDropdown();
                         html = BuildInfo();
                         break;
 
-                    // TODO Phase 5:
                     case "flow":
                         _headerPanel.Visible = true;
                         PopulateDropdown();
                         html = BuildFlow();
                         break;
 
-
-                    // TODO Phase 6:
                     case "log":
                         _headerPanel.Visible = true;
                         PopulateDropdown();
                         html = BuildLog();
                         break;
-
 
                     default:
                         html = EtlStyles.WrapPage(
@@ -230,60 +340,33 @@ namespace mbiXaddin.UI.TaskPane.Views
         }
 
         // ════════════════════════════════════════════════════════════
-        // VIEW BUILDERS (delegate to dedicated builder classes)
+        // VIEW BUILDERS
         // ════════════════════════════════════════════════════════════
 
-        private string BuildDashboard()
-        {
-            return EtlDashboardBuilder.Build(_registry, _db, _pipeLog);
-        }
-
-        private string BuildSummary()
-        {
-            var ctx = GetSelectedContext();
-            return EtlStyles.WrapPage(
-                EtlSummaryBuilder.Build(ctx, _db, _pipeLog));
-        }
+        private string BuildDashboard() =>
+            EtlDashboardBuilder.Build(_registry, _db, _pipeLog);
 
         private string BuildInfo()
         {
             var ctx = GetSelectedContext();
-            return EtlStyles.WrapPage(
-                EtlInfoBuilder.Build(ctx, _db, _pipeLog));
+            return EtlStyles.WrapPage(EtlInfoBuilder.Build(ctx, _db, _pipeLog));
         }
 
-        // TODO Phase 5:
         private string BuildFlow()
         {
             var ctx = GetSelectedContext();
-            return EtlStyles.WrapPage(
-                EtlFlowBuilder.Build(ctx, _db, _pipeLog));
+            return EtlStyles.WrapPage(EtlFlowBuilder.Build(ctx, _db, _pipeLog));
         }
 
-        // TODO Phase 6:
         private string BuildLog()
         {
             var ctx = GetSelectedContext();
-            return EtlStyles.WrapPage(
-                EtlLogBuilder.Build(ctx, _db, _pipeLog));
+            return EtlStyles.WrapPage(EtlLogBuilder.Build(ctx, _db, _pipeLog));
         }
+
         // ════════════════════════════════════════════════════════════
         // EVENT HANDLERS
         // ════════════════════════════════════════════════════════════
-
-        private void OnTabChanged(string tabKey)
-        {
-            // If switching to a detail view with no entity selected,
-            // auto-select the first entity
-            if (tabKey != "dashboard" && string.IsNullOrEmpty(_selectedEntityKey))
-            {
-                var first = _registry?.GetAll()?.FirstOrDefault();
-                if (first != null)
-                    _selectedEntityKey = first.EntityKey;
-            }
-
-            LoadView(tabKey);
-        }
 
         private void OnEntitySelected(object sender, EventArgs e)
         {
@@ -294,62 +377,41 @@ namespace mbiXaddin.UI.TaskPane.Views
             LoadView(_currentView);
         }
 
-        /// <summary>
-        /// Intercepts navigation from HTML (sendPrompt-style commands).
-        /// Handles: "view:info", "view:flow", "view:log", "entity:T_DIESEL"
-        /// </summary>
         private void OnBrowserNavigating(object sender, WebBrowserNavigatingEventArgs e)
         {
             string url = e.Url?.ToString() ?? "";
 
-            // Ignore initial page load
             if (url == "about:blank" || url.StartsWith("res://")) return;
 
-            // Handle custom commands
             if (url.Contains("view:") || url.Contains("entity:"))
             {
                 e.Cancel = true;
 
                 string command = url;
-                // Extract command from URL fragments
                 int idx = command.LastIndexOf('/');
                 if (idx >= 0) command = command.Substring(idx + 1);
 
                 if (command.StartsWith("view:"))
                 {
-                    string view = command.Substring(5);
-                    SelectTabByName(view);
+                    SelectTab(command.Substring(5));
                 }
                 else if (command.StartsWith("entity:"))
                 {
-                    string entityKey = command.Substring(7);
-                    _selectedEntityKey = entityKey;
-                    SelectTabByName("info");
+                    _selectedEntityKey = command.Substring(7);
+                    SelectTab("info");
                 }
             }
         }
-        private void SelectTabByName(string name)
-        {
-            if (_tabControl == null) return;
-            foreach (TabPage tab in _tabControl.TabPages)
-            {
-                if (string.Equals(tab.Name, name, StringComparison.OrdinalIgnoreCase))
-                {
-                    _tabControl.SelectedTab = tab;
-                    return;
-                }
-            }
-        }
+
         // ════════════════════════════════════════════════════════════
         // ENTITY DROPDOWN
         // ════════════════════════════════════════════════════════════
 
         private void PopulateDropdown()
         {
-            if (_entityDropdown.Items.Count > 0) return; // already populated
+            if (_entityDropdown.Items.Count > 0) return;
 
             _entityDropdown.Items.Clear();
-
             if (_registry == null || _registry.Count == 0) return;
 
             foreach (var ctx in _registry.GetAll().OrderBy(c => c.DisplayName ?? c.EntityKey))
@@ -357,11 +419,11 @@ namespace mbiXaddin.UI.TaskPane.Views
                 _entityDropdown.Items.Add(new EntityItem
                 {
                     Key = ctx.EntityKey,
-                    Display = $"{(ctx.IsActive ? "●" : "○")} {ctx.DisplayName ?? ctx.EntityKey}"
+                    Display = ctx.DisplayName ?? ctx.EntityKey
                 });
             }
 
-            // Select current entity or first
+            // Select current or first
             if (!string.IsNullOrEmpty(_selectedEntityKey))
             {
                 for (int i = 0; i < _entityDropdown.Items.Count; i++)
@@ -395,13 +457,10 @@ namespace mbiXaddin.UI.TaskPane.Views
         {
             try
             {
-                if (_browser.IsDisposed) return;
+                if (_browser == null || _browser.IsDisposed) return;
                 _browser.DocumentText = html ?? "<!DOCTYPE html><html><body></body></html>";
             }
-            catch
-            {
-                // WebBrowser can throw if Excel is shutting down
-            }
+            catch { }
         }
 
         // ════════════════════════════════════════════════════════════
@@ -421,18 +480,15 @@ namespace mbiXaddin.UI.TaskPane.Views
                         _browser = null;
                     }
 
-                    if (_tabControl != null)
-                    {
-                        _tabControl.Dispose();
-                        _tabControl = null;
-                    }
-
                     if (_entityDropdown != null)
                     {
                         _entityDropdown.SelectedIndexChanged -= OnEntitySelected;
                         _entityDropdown.Dispose();
                         _entityDropdown = null;
                     }
+
+                    _tabPanel?.Dispose();
+                    _tabPanel = null;
 
                     _headerPanel?.Dispose();
                     _headerPanel = null;
@@ -454,7 +510,4 @@ namespace mbiXaddin.UI.TaskPane.Views
             public override string ToString() => Display;
         }
     }
-
-
-
 }
