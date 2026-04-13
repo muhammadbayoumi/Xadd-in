@@ -34,13 +34,39 @@
         /// </summary>
         private void InitializeComponent()
         {
+            // في InitializeComponent():
+            this.grpDynamic = this.Factory.CreateRibbonGroup();
+            this.ddRegion = this.Factory.CreateRibbonDropDown();
+            this.mnuDynamic = this.Factory.CreateRibbonMenu();
+
+            this.grpDynamic.Items.Add(this.ddRegion);
+            this.grpDynamic.Items.Add(this.mnuDynamic);
+            this.grpDynamic.Label = "Data";
+            this.grpDynamic.Name = "grpDynamic";
+
+            this.ddRegion.Label = "Region";
+            this.ddRegion.Name = "ddRegion";
+            this.ddRegion.SizeString = "WWWWWWWWWWW";
+            this.ddRegion.SelectionChanged += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.ddRegion_SelectionChanged);
+
+            this.mnuDynamic.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
+            this.mnuDynamic.Dynamic = true;
+            this.mnuDynamic.Label = "Tables";
+            this.mnuDynamic.Name = "mnuDynamic";
+            this.mnuDynamic.ShowImage = true;
+            this.mnuDynamic.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
+
+            this.RateX.Groups.Add(this.grpDynamic);
+
+
+
             this.RateX = this.Factory.CreateRibbonTab();
             this.group1 = this.Factory.CreateRibbonGroup();
             this.btnSubscription = this.Factory.CreateRibbonButton();
             this.splitbtnData = this.Factory.CreateRibbonSplitButton();
             this.btnETLinspector = this.Factory.CreateRibbonButton();
             this.btnControlPanel = this.Factory.CreateRibbonButton();
-            this.mnuExport = this.Factory.CreateRibbonMenu();
+            this.btnDataExplorer = this.Factory.CreateRibbonButton();
             this.group2 = this.Factory.CreateRibbonGroup();
             this.btnCheckUpdates = this.Factory.CreateRibbonButton();
             this.btnSyncIcons = this.Factory.CreateRibbonButton();
@@ -50,12 +76,12 @@
             this.btnUserGuide = this.Factory.CreateRibbonButton();
             this.button2 = this.Factory.CreateRibbonButton();
             this.button1 = this.Factory.CreateRibbonButton();
+            this.mnuExport = this.Factory.CreateRibbonMenu();
             this.group4 = this.Factory.CreateRibbonGroup();
             this.menu1 = this.Factory.CreateRibbonMenu();
             this.group5 = this.Factory.CreateRibbonGroup();
             this.btnLiquidBitumen = this.Factory.CreateRibbonButton();
             this.btnDiesel = this.Factory.CreateRibbonButton();
-            this.btnDataExplorer = this.Factory.CreateRibbonButton();
             this.RateX.SuspendLayout();
             this.group1.SuspendLayout();
             this.group2.SuspendLayout();
@@ -111,12 +137,11 @@
             this.btnControlPanel.ShowImage = true;
             this.btnControlPanel.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnControlPanel_Click);
             // 
-            // mnuExport
+            // btnDataExplorer
             // 
-            this.mnuExport.Dynamic = true;
-            this.mnuExport.Label = "Tables";
-            this.mnuExport.Name = "mnuExport";
-            this.mnuExport.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuExport_ItemsLoading);
+            this.btnDataExplorer.Label = "Data Explorer";
+            this.btnDataExplorer.Name = "btnDataExplorer";
+            this.btnDataExplorer.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnDataExplorer_Click);
             // 
             // group2
             // 
@@ -178,6 +203,13 @@
             this.button1.Name = "button1";
             this.button1.ShowImage = true;
             // 
+            // mnuExport
+            // 
+            this.mnuExport.Dynamic = true;
+            this.mnuExport.Label = "Tables";
+            this.mnuExport.Name = "mnuExport";
+            this.mnuExport.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuExport_ItemsLoading);
+            // 
             // group4
             // 
             this.group4.Items.Add(this.menu1);
@@ -216,12 +248,6 @@
             this.btnDiesel.ShowImage = true;
             this.btnDiesel.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnDiesel_Click);
             // 
-            // btnDataExplorer
-            // 
-            this.btnDataExplorer.Label = "Data Explorer";
-            this.btnDataExplorer.Name = "btnDataExplorer";
-            this.btnDataExplorer.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnDataExplorer_Click);
-            // 
             // mbiXRibbon
             // 
             this.Name = "mbiXRibbon";
@@ -245,6 +271,12 @@
         }
 
         #endregion
+        // Fields:
+        internal Microsoft.Office.Tools.Ribbon.RibbonGroup grpDynamic;
+        internal Microsoft.Office.Tools.Ribbon.RibbonDropDown ddRegion;
+        internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuDynamic;
+
+
 
         internal Microsoft.Office.Tools.Ribbon.RibbonTab RateX;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group1;

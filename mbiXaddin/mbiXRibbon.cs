@@ -39,6 +39,8 @@ namespace mbiXaddin
         private IAddinState _state;
         private ILoggerService _logger;
         private ITelemetryService _telemetry;
+        private DynamicRibbonService _dynMenu;
+
 
         // ─── الكوماندات ───
         private ISubscriptionCommand _subCommand;
@@ -46,6 +48,7 @@ namespace mbiXaddin
         private IIconCommand _iconCommand;
         private IDataCommand _dataCommand;
         private ITaskPaneManager _taskPaneManager;
+
 
 
 
@@ -108,6 +111,8 @@ namespace mbiXaddin
             _logger = AddinServices.Get<ILoggerService>();
             _telemetry = AddinServices.Get<ITelemetryService>();
             _taskPaneManager = AddinServices.Get<ITaskPaneManager>();
+            _dynMenu = new DynamicRibbonService(GetDb, GetRegistry, _logger);
+
 
         }
 
@@ -295,6 +300,32 @@ namespace mbiXaddin
         }
 
         // ═══════════════════════════════════════════════════════════
+        //  (DynamicRibbonService)
+        // ═══════════════════════════════════════════════════════════
+
+        private void ddRegion_SelectionChanged(object sender, RibbonControlEventArgs e)
+        {
+            var selected = ddRegion.SelectedItem;
+            if (selected == null || _dynMenu == null) return;
+            _dynMenu.CurrentRegion = selected.Tag?.ToString() ?? "ALL";
+        }
+
+        private void mnuDynamic_ItemsLoading(object sender, RibbonControlEventArgs e)
+        {
+            var menu = sender as RibbonMenu;
+            if (menu == null || _dynMenu == null) return;
+
+            // Ensure region dropdown is populated
+            _dynMenu.PopulateRegionDropdown(ddRegion, this.Factory);
+
+            // Build dynamic menu
+            _dynMenu.Fill(menu);
+        }
+
+
+
+
+        // ═══════════════════════════════════════════════════════════
         // أحداث الأزرار (Button Handlers)
         // ═══════════════════════════════════════════════════════════
 
@@ -405,6 +436,7 @@ namespace mbiXaddin
                 _logger = null;
                 _telemetry = null;
                 _taskPaneManager = null;
+                _dynMenu = null;
 
             }
         }
