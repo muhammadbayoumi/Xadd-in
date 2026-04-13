@@ -113,6 +113,10 @@ namespace mbiXaddin
             _taskPaneManager = AddinServices.Get<ITaskPaneManager>();
             _dynMenu = new DynamicRibbonService(GetDb, GetRegistry, _logger);
 
+            // اختياري: لو عندك جدول مرجعي للدول
+
+            //_dynMenu.UseRegionTable("MBI_Country_Reference", "CountryCode", "CountryName");
+
 
         }
 

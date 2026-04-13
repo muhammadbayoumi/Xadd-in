@@ -34,31 +34,9 @@
         /// </summary>
         private void InitializeComponent()
         {
-            // في InitializeComponent():
             this.grpDynamic = this.Factory.CreateRibbonGroup();
             this.ddRegion = this.Factory.CreateRibbonDropDown();
             this.mnuDynamic = this.Factory.CreateRibbonMenu();
-
-            this.grpDynamic.Items.Add(this.ddRegion);
-            this.grpDynamic.Items.Add(this.mnuDynamic);
-            this.grpDynamic.Label = "Data";
-            this.grpDynamic.Name = "grpDynamic";
-
-            this.ddRegion.Label = "Region";
-            this.ddRegion.Name = "ddRegion";
-            this.ddRegion.SizeString = "WWWWWWWWWWW";
-            this.ddRegion.SelectionChanged += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.ddRegion_SelectionChanged);
-
-            this.mnuDynamic.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
-            this.mnuDynamic.Dynamic = true;
-            this.mnuDynamic.Label = "Tables";
-            this.mnuDynamic.Name = "mnuDynamic";
-            this.mnuDynamic.ShowImage = true;
-            this.mnuDynamic.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
-
-
-
-
             this.RateX = this.Factory.CreateRibbonTab();
             this.group1 = this.Factory.CreateRibbonGroup();
             this.btnSubscription = this.Factory.CreateRibbonButton();
@@ -81,6 +59,7 @@
             this.group5 = this.Factory.CreateRibbonGroup();
             this.btnLiquidBitumen = this.Factory.CreateRibbonButton();
             this.btnDiesel = this.Factory.CreateRibbonButton();
+            this.grpDynamic.SuspendLayout();
             this.RateX.SuspendLayout();
             this.group1.SuspendLayout();
             this.group2.SuspendLayout();
@@ -89,14 +68,37 @@
             this.group5.SuspendLayout();
             this.SuspendLayout();
             // 
+            // grpDynamic
+            // 
+            this.grpDynamic.Items.Add(this.ddRegion);
+            this.grpDynamic.Items.Add(this.mnuDynamic);
+            this.grpDynamic.Label = "Data";
+            this.grpDynamic.Name = "grpDynamic";
+            // 
+            // ddRegion
+            // 
+            this.ddRegion.Label = "Region";
+            this.ddRegion.Name = "ddRegion";
+            this.ddRegion.SizeString = "WWWWWWWWWWW";
+            this.ddRegion.SelectionChanged += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.ddRegion_SelectionChanged);
+            // 
+            // mnuDynamic
+            // 
+            this.mnuDynamic.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
+            this.mnuDynamic.Dynamic = true;
+            this.mnuDynamic.Label = "Tables";
+            this.mnuDynamic.Name = "mnuDynamic";
+            this.mnuDynamic.ShowImage = true;
+            this.mnuDynamic.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
+            // 
             // RateX
             // 
-            this.RateX.Groups.Add(this.grpDynamic);
             this.RateX.Groups.Add(this.group1);
             this.RateX.Groups.Add(this.group2);
             this.RateX.Groups.Add(this.group3);
             this.RateX.Groups.Add(this.group4);
             this.RateX.Groups.Add(this.group5);
+            this.RateX.Groups.Add(this.grpDynamic);
             this.RateX.Label = "RateX";
             this.RateX.Name = "RateX";
             this.RateX.Position = this.Factory.RibbonPosition.AfterOfficeId("TabHome");
@@ -254,6 +256,8 @@
             this.RibbonType = "Microsoft.Excel.Workbook";
             this.Tabs.Add(this.RateX);
             this.Load += new Microsoft.Office.Tools.Ribbon.RibbonUIEventHandler(this.mbiXRibbon_Load);
+            this.grpDynamic.ResumeLayout(false);
+            this.grpDynamic.PerformLayout();
             this.RateX.ResumeLayout(false);
             this.RateX.PerformLayout();
             this.group1.ResumeLayout(false);
