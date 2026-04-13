@@ -175,10 +175,8 @@ namespace mbiXaddin.Infrastructure.UI
             {
                 if (e.KeyCode == Keys.Escape) { _result = DialogResult.Cancel; Close(); }
             };
-            // 🌟 هذان هما السطران المفقودان لتشغيل رادار الماوس!
             _clickFilter = new ClickOutsideFilter(this);
             Application.AddMessageFilter(_clickFilter);
-
         }
 
         // ════════════════════════════════════════════════════════════
@@ -220,7 +218,7 @@ namespace mbiXaddin.Infrastructure.UI
         }
 
         // ════════════════════════════════════════════════════════════
-        // BUZZ EFFECT (NATIVE WINDOWS FLASH - NO SHAKING)
+        // BUZZ EFFECT (SHAKE & FLASH)
         // ════════════════════════════════════════════════════════════
 
         public void TriggerBuzzEffect()
@@ -230,40 +228,38 @@ namespace mbiXaddin.Infrastructure.UI
 
             SystemSounds.Beep.Play();
 
+            int originalLeft = Left;
             int step = 0;
-            var timer = new Timer { Interval = 50 }; // سرعة الوميض
-
-            Color inactiveColor = Color.FromArgb(160, 160, 160); // رمادي
+            var timer = new Timer { Interval = 30 };
 
             timer.Tick += (s, e) =>
             {
                 step++;
-                _currentBorderColor = (step % 2 == 1) ? inactiveColor : _accent;
+                Left = originalLeft + (step > 6 ? 0 : step % 2 == 0 ? 8 : -8);
 
+                _currentBorderColor = step % 2 == 0 ? Color.FromArgb(230, 40, 40) : _accent;
                 RebuildBorderPen();
                 InvalidateBorder();
-                this.Update();
 
-                if (step >= 6)
+                if (step >= 8)
                 {
                     timer.Stop();
                     timer.Dispose();
-
+                    Left = originalLeft;
                     _currentBorderColor = _accent;
                     _isBuzzing = false;
-
                     RebuildBorderPen();
                     InvalidateBorder();
-                    this.Update();
                 }
             };
 
             timer.Start();
         }
 
+        // Redraws ONLY the outer border strip — not the full form content
         private void InvalidateBorder()
         {
-            int bw = Scale(4);
+            const int bw = 3;
             Invalidate(new Rectangle(0, 0, ClientSize.Width, bw));
             Invalidate(new Rectangle(0, ClientSize.Height - bw, ClientSize.Width, bw));
             Invalidate(new Rectangle(0, 0, bw, ClientSize.Height));
@@ -271,7 +267,7 @@ namespace mbiXaddin.Infrastructure.UI
         }
 
         // ════════════════════════════════════════════════════════════
-        // CLICK-OUTSIDE FILTER (الكلاس الذي تم نسيانه سابقاً)
+        // CLICK-OUTSIDE FILTER
         // ════════════════════════════════════════════════════════════
 
         private sealed class ClickOutsideFilter : IMessageFilter
@@ -286,14 +282,15 @@ namespace mbiXaddin.Infrastructure.UI
 
                 if ((m.Msg == WM_LBUTTONDOWN || m.Msg == WM_NCLBUTTONDOWN)
                     && _dialog.Visible
-                    && Form.ActiveForm == _dialog
+                    && ActiveForm == _dialog
                     && !_dialog.Bounds.Contains(Cursor.Position))
                 {
-                    _dialog.BeginInvoke(new Action(_dialog.TriggerBuzzEffect));
+                    _dialog.TriggerBuzzEffect();
                 }
-                return false;
+                return false; // Never consume the message
             }
         }
+        
         // ════════════════════════════════════════════════════════════
         // BUILD UI
         // ════════════════════════════════════════════════════════════
@@ -812,6 +809,7 @@ namespace mbiXaddin.Infrastructure.UI
             if (disposing)
             {
                 if (_clickFilter != null) Application.RemoveMessageFilter(_clickFilter);
+                
                 _layoutTitleFont?.Dispose();
                 _layoutBodyFont?.Dispose();
                 _borderPath?.Dispose();
