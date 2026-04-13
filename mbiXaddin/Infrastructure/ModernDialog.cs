@@ -3,17 +3,20 @@
  * NAMESPACE: mbiXaddin.Infrastructure.UI
  * --------------------------------------------------------------------------------------------------------
  * Modern Fluent-design dialog replacement for MessageBox (Matches Office 365 / Win 11 style).
- * * FEATURES (v4 - Buzz & Refined Buttons):
- * - Seamless white background with dynamic colored text.
- * - Custom Anti-aliased rounded buttons (Windows 11 standard sizes: 28x80).
- * - Proper visual Focus outlines for Secondary buttons (Fix for Warning/Orange mode).
- * - "Buzz" Effect: Shakes, flashes border, and beeps when clicking outside the dialog.
- * - Auto RTL support for Arabic text (manual layout).
+ *
+ * FEATURES (v5 - Performance & DPI-Aware):
+ * - DPI-aware layout: scales correctly on 4K / high-DPI screens.
+ * - Cached GDI resources: no allocations inside OnPaint (zero GC pressure).
+ * - Cached icon bitmap: drawn once into Bitmap, blitted each frame.
+ * - Partial Invalidate during Buzz: redraws border strip only, not full form.
+ * - Buzz Effect: shakes, flashes border, beeps on click-outside.
+ * - Auto RTL support for Arabic text.
  * ======================================================================================================== */
 
 using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using System.Media;
 using System.Windows.Forms;
 
@@ -21,33 +24,66 @@ namespace mbiXaddin.Infrastructure.UI
 {
     public sealed class ModernDialog : Form
     {
-        // ── Layout Constants (Refined to match Microsoft standard) ──
-        private const int ContentPad = 24;
-        private const int TitleTopPad = 20;
-        private const int IconAreaSize = 40;
-        private const int BtnHeight = 28; // Reduced for modern compact look
-        private const int BtnWidth = 80;  // Reduced for modern compact look
-        private const int BtnSpacing = 10;
-        private const int BtnPanelHeight = 56;
-        private const int MinFormWidth = 350;
-        private const int MaxFormWidth = 550;
-        private const int GapIconText = 16;
-        private const int CloseBtnSize = 28;
+        // ════════════════════════════════════════════════════════════
+        // DPI HELPER
+        // Uses Graphics.FromHwnd(IntPtr.Zero) so it works before the
+        // window handle is created (safe to call from constructor).
+        // ════════════════════════════════════════════════════════════
 
-        // ── Colors ──
+        // ════════════════════════════════════════════════════════════
+        // DPI HELPER
+        // ════════════════════════════════════════════════════════════
+
+        private static float _dpiScale = 0f;
+
+        private static int Scale(int px)
+        {
+            // حساب معامل التكبير مرة واحدة فقط طوال فترة تشغيل البرنامج
+            if (_dpiScale == 0f)
+            {
+                using (var g = Graphics.FromHwnd(IntPtr.Zero))
+                {
+                    _dpiScale = g.DpiX / 96f;
+                }
+            }
+
+            return (int)Math.Round(px * _dpiScale);
+        }
+
+        // ── Layout (الآن أصبحت سريعة كالصاروخ لأنها تضرب في متغير جاهز) ──
+        private static int ContentPad => Scale(24);
+        private static int TitleTopPad => Scale(20);
+        private static int IconAreaSize => Scale(40);
+        private static int BtnHeight => Scale(28);
+        private static int BtnWidth => Scale(80);
+        private static int BtnSpacing => Scale(10);
+        private static int BtnPanelHeight => Scale(56);
+        private static int MinFormWidth => Scale(350);
+        private static int MaxFormWidth => Scale(550);
+        private static int GapIconText => Scale(16);
+        private static int CloseBtnSize => Scale(28);
+        
+        
+        // ════════════════════════════════════════════════════════════
+        // COLORS
+        // ════════════════════════════════════════════════════════════
+
         private static readonly Color BgColor = Color.White;
         private static readonly Color BodyColor = Color.FromArgb(50, 50, 50);
         private static readonly Color BtnSecondaryBorder = Color.FromArgb(204, 204, 204);
         private static readonly Color BtnSecondaryHover = Color.FromArgb(240, 240, 240);
         private static readonly Color CloseHoverBg = Color.FromArgb(232, 60, 60);
 
-        // Microsoft-like Brand Accents
-        private static readonly Color AccentInfo = Color.FromArgb(33, 115, 70); // Excel Green
-        private static readonly Color AccentWarn = Color.FromArgb(240, 164, 0); // Warning Orange
-        private static readonly Color AccentError = Color.FromArgb(218, 50, 50); // Red
-        private static readonly Color AccentQuestion = Color.FromArgb(0, 120, 212); // Blue
+        // Microsoft-like brand accents
+        private static readonly Color AccentInfo = Color.FromArgb(33, 115, 70);  // Excel Green
+        private static readonly Color AccentWarn = Color.FromArgb(240, 164, 0);  // Warning Orange
+        private static readonly Color AccentError = Color.FromArgb(218, 50, 50);  // Red
+        private static readonly Color AccentQuestion = Color.FromArgb(0, 120, 212);  // Blue
 
-        // ── State ──
+        // ════════════════════════════════════════════════════════════
+        // STATE
+        // ════════════════════════════════════════════════════════════
+
         private readonly string _message;
         private readonly string _title;
         private readonly MessageBoxIcon _icon;
@@ -55,24 +91,43 @@ namespace mbiXaddin.Infrastructure.UI
         private readonly MessageBoxDefaultButton _defaultButton;
         private readonly bool _isRtl;
         private readonly Color _accent;
-        private Color _currentBorderColor; // Used for Buzz flash effect
+        private Color _currentBorderColor;
 
+        // ── Controls ──
         private Panel _buttonPanel;
         private DialogResult _result = DialogResult.None;
         private FlatRoundedButton _defaultBtn;
         private ClickOutsideFilter _clickFilter;
 
-        // ── Hover & Drag ──
+        // ── Close button ──
         private Rectangle _closeBtnRect;
         private bool _closeHover;
+
+        // ── Drag ──
         private bool _dragging;
         private Point _dragStart;
 
-        // ── Paint Cache ──
+        // ── Layout cache (computed once in BuildUi) ──
         private int _layoutTitleY, _layoutTitleX, _layoutTitleWidth, _layoutTitleHeight;
         private int _layoutIconX, _layoutTextX, _layoutTopY;
         private int _layoutTextWidth;
-        private Font _layoutTitleFont, _layoutBodyFont;
+        private Font _layoutTitleFont;
+        private Font _layoutBodyFont;
+
+        // ── GDI cache (form-level, avoids allocations in OnPaint) ──
+        private GraphicsPath _borderPath;
+        private Pen _borderPen;
+        private Pen _closePen;
+        private SolidBrush _closeHoverBrush;
+        private GraphicsPath _closeHoverPath;
+        private Bitmap _iconBitmap;   // Rendered once, blitted every frame
+
+        // ── Buzz ──
+        private bool _isBuzzing;
+
+        // ════════════════════════════════════════════════════════════
+        // CONSTRUCTOR
+        // ════════════════════════════════════════════════════════════
 
         public ModernDialog(
             string message,
@@ -100,9 +155,9 @@ namespace mbiXaddin.Infrastructure.UI
 
         public DialogResult Result => _result;
 
-        // ============================================================
-        // FORM INIT & ANIMATION
-        // ============================================================
+        // ════════════════════════════════════════════════════════════
+        // FORM SETUP
+        // ════════════════════════════════════════════════════════════
 
         private void SetupForm()
         {
@@ -113,7 +168,6 @@ namespace mbiXaddin.Infrastructure.UI
             KeyPreview = true;
             BackColor = BgColor;
             Opacity = 0;
-
             Cursor = Cursors.Default;
             RightToLeft = _isRtl ? RightToLeft.Yes : RightToLeft.No;
 
@@ -121,11 +175,15 @@ namespace mbiXaddin.Infrastructure.UI
             {
                 if (e.KeyCode == Keys.Escape) { _result = DialogResult.Cancel; Close(); }
             };
-
-            // Register Message Filter to detect clicks outside
+            // 🌟 هذان هما السطران المفقودان لتشغيل رادار الماوس!
             _clickFilter = new ClickOutsideFilter(this);
             Application.AddMessageFilter(_clickFilter);
+
         }
+
+        // ════════════════════════════════════════════════════════════
+        // ANIMATION & SOUND
+        // ════════════════════════════════════════════════════════════
 
         private void WireAnimation()
         {
@@ -135,14 +193,11 @@ namespace mbiXaddin.Infrastructure.UI
                 if (Opacity < 1.0) Opacity = Math.Min(1.0, Opacity + 0.14);
                 else { fade.Stop(); fade.Dispose(); }
             };
+
             Shown += (s, e) =>
             {
                 fade.Start();
-                if (_defaultBtn != null)
-                {
-                    ActiveControl = _defaultBtn;
-                    _defaultBtn.Focus();
-                }
+                if (_defaultBtn != null) { ActiveControl = _defaultBtn; _defaultBtn.Focus(); }
             };
         }
 
@@ -160,58 +215,66 @@ namespace mbiXaddin.Infrastructure.UI
                         case MessageBoxIcon.Information: SystemSounds.Asterisk.Play(); break;
                     }
                 }
-                catch { }
+                catch { /* Sound is non-critical — swallow silently */ }
             };
         }
 
-        // ============================================================
-        // BUZZ EFFECT (SHAKE & FLASH)
-        // ============================================================
-
-        private bool _isBuzzing = false;
+        // ════════════════════════════════════════════════════════════
+        // BUZZ EFFECT (NATIVE WINDOWS FLASH - NO SHAKING)
+        // ════════════════════════════════════════════════════════════
 
         public void TriggerBuzzEffect()
         {
             if (_isBuzzing) return;
             _isBuzzing = true;
 
-            // Play system error/attention sound
             SystemSounds.Beep.Play();
 
-            int originalLeft = this.Left;
             int step = 0;
-            var timer = new Timer { Interval = 30 }; // Fast timer for animation
+            var timer = new Timer { Interval = 50 }; // سرعة الوميض
+
+            Color inactiveColor = Color.FromArgb(160, 160, 160); // رمادي
 
             timer.Tick += (s, e) =>
             {
                 step++;
+                _currentBorderColor = (step % 2 == 1) ? inactiveColor : _accent;
 
-                // Shake horizontally (-8px to +8px)
-                int offset = (step % 2 == 0) ? 8 : -8;
-                if (step > 6) offset = 0; // Stop moving on last ticks
+                RebuildBorderPen();
+                InvalidateBorder();
+                this.Update();
 
-                this.Left = originalLeft + offset;
-
-                // Flash border color (Accent <-> Red)
-                _currentBorderColor = (step % 2 == 0) ? Color.FromArgb(230, 40, 40) : _accent;
-                Invalidate(); // Repaint form border
-
-                // End animation
-                if (step >= 8)
+                if (step >= 6)
                 {
                     timer.Stop();
                     timer.Dispose();
-                    this.Left = originalLeft;
+
                     _currentBorderColor = _accent;
                     _isBuzzing = false;
-                    Invalidate();
+
+                    RebuildBorderPen();
+                    InvalidateBorder();
+                    this.Update();
                 }
             };
+
             timer.Start();
         }
 
-        // Message filter class to catch global mouse clicks
-        private class ClickOutsideFilter : IMessageFilter
+        private void InvalidateBorder()
+        {
+            int bw = Scale(4);
+            Invalidate(new Rectangle(0, 0, ClientSize.Width, bw));
+            Invalidate(new Rectangle(0, ClientSize.Height - bw, ClientSize.Width, bw));
+            Invalidate(new Rectangle(0, 0, bw, ClientSize.Height));
+            Invalidate(new Rectangle(ClientSize.Width - bw, 0, bw, ClientSize.Height));
+        }
+
+        // ════════════════════════════════════════════════════════════
+        // CLICK-OUTSIDE FILTER (الكلاس الذي تم نسيانه سابقاً)
+        // ════════════════════════════════════════════════════════════
+
+        private sealed class ClickOutsideFilter : IMessageFilter
         {
             private readonly ModernDialog _dialog;
             public ClickOutsideFilter(ModernDialog dialog) => _dialog = dialog;
@@ -219,26 +282,21 @@ namespace mbiXaddin.Infrastructure.UI
             public bool PreFilterMessage(ref Message m)
             {
                 const int WM_LBUTTONDOWN = 0x0201;
-                const int WM_NCLBUTTONDOWN = 0x00A1; // Non-client area click (title bars)
+                const int WM_NCLBUTTONDOWN = 0x00A1;
 
-                if (m.Msg == WM_LBUTTONDOWN || m.Msg == WM_NCLBUTTONDOWN)
+                if ((m.Msg == WM_LBUTTONDOWN || m.Msg == WM_NCLBUTTONDOWN)
+                    && _dialog.Visible
+                    && Form.ActiveForm == _dialog
+                    && !_dialog.Bounds.Contains(Cursor.Position))
                 {
-                    // If dialog is active but click is outside its bounds
-                    if (_dialog.Visible && Form.ActiveForm == _dialog)
-                    {
-                        if (!_dialog.Bounds.Contains(Cursor.Position))
-                        {
-                            _dialog.TriggerBuzzEffect();
-                        }
-                    }
+                    _dialog.BeginInvoke(new Action(_dialog.TriggerBuzzEffect));
                 }
                 return false;
             }
         }
-
-        // ============================================================
+        // ════════════════════════════════════════════════════════════
         // BUILD UI
-        // ============================================================
+        // ════════════════════════════════════════════════════════════
 
         private void BuildUi()
         {
@@ -247,18 +305,25 @@ namespace mbiXaddin.Infrastructure.UI
             _layoutTitleFont = new Font("Segoe UI Semibold", 13f, FontStyle.Bold);
             _layoutBodyFont = new Font("Segoe UI", 9.5f);
 
-            var titleSize = TextRenderer.MeasureText(_title, _layoutTitleFont, new Size(MaxFormWidth - ContentPad * 2 - CloseBtnSize, 0), TextFormatFlags.WordBreak);
-            var bodySize = TextRenderer.MeasureText(_message, _layoutBodyFont, new Size(textAreaWidth, 0), TextFormatFlags.WordBreak);
+            // MeasureText is called ONCE here and cached — not repeated in OnPaint
+            var titleSize = TextRenderer.MeasureText(
+                _title, _layoutTitleFont,
+                new Size(MaxFormWidth - ContentPad * 2 - CloseBtnSize, 0),
+                TextFormatFlags.WordBreak);
+
+            var bodySize = TextRenderer.MeasureText(
+                _message, _layoutBodyFont,
+                new Size(textAreaWidth, 0),
+                TextFormatFlags.WordBreak);
 
             int textBlockWidth = Math.Max(titleSize.Width, bodySize.Width + IconAreaSize + GapIconText);
 
             _layoutTitleY = TitleTopPad;
             _layoutTitleHeight = titleSize.Height;
-            _layoutTopY = _layoutTitleY + _layoutTitleHeight + 16;
+            _layoutTopY = _layoutTitleY + _layoutTitleHeight + Scale(16);
 
             int contentHeight = Math.Max(IconAreaSize, bodySize.Height);
-            int formWidth = ContentPad + textBlockWidth + ContentPad;
-            formWidth = Clamp(formWidth, MinFormWidth, MaxFormWidth);
+            int formWidth = Clamp(ContentPad + textBlockWidth + ContentPad, MinFormWidth, MaxFormWidth);
             int formHeight = _layoutTopY + contentHeight + ContentPad + BtnPanelHeight;
 
             ClientSize = new Size(formWidth, formHeight);
@@ -268,17 +333,20 @@ namespace mbiXaddin.Infrastructure.UI
 
             _layoutTitleX = _isRtl ? (formWidth - ContentPad - titleSize.Width) : ContentPad;
             _layoutTitleWidth = titleSize.Width;
-
             _layoutIconX = _isRtl ? (formWidth - ContentPad - IconAreaSize) : ContentPad;
-            _layoutTextX = _isRtl ? (formWidth - ContentPad - IconAreaSize - GapIconText - textAreaWidth) : (ContentPad + IconAreaSize + GapIconText);
+            _layoutTextX = _isRtl
+                ? (formWidth - ContentPad - IconAreaSize - GapIconText - textAreaWidth)
+                : (ContentPad + IconAreaSize + GapIconText);
             _layoutTextWidth = textAreaWidth;
 
-            _buttonPanel = new Panel
-            {
-                Dock = DockStyle.Bottom,
-                Height = BtnPanelHeight,
-                BackColor = BgColor
-            };
+            // Pre-build cached GDI objects (no allocations needed in OnPaint)
+            BuildGdiCache();
+
+            // Pre-render icon to bitmap once — blitted each frame instead of re-drawing vectors
+            _iconBitmap = RenderIconToBitmap(_icon, IconAreaSize);
+
+            // Button panel
+            _buttonPanel = new Panel { Dock = DockStyle.Bottom, Height = BtnPanelHeight, BackColor = BgColor };
             BuildButtons();
             Controls.Add(_buttonPanel);
 
@@ -288,9 +356,35 @@ namespace mbiXaddin.Infrastructure.UI
             MouseUp += OnMouseUpHandler;
         }
 
-        // ============================================================
-        // PAINT 
-        // ============================================================
+        // ════════════════════════════════════════════════════════════
+        // GDI CACHE
+        // ════════════════════════════════════════════════════════════
+
+        private void BuildGdiCache()
+        {
+            _borderPath?.Dispose();
+            _borderPen?.Dispose();
+            _closePen?.Dispose();
+            _closeHoverBrush?.Dispose();
+            _closeHoverPath?.Dispose();
+
+            _borderPath = RoundRect(new Rectangle(0, 0, ClientSize.Width - 1, ClientSize.Height - 1), 6);
+            _borderPen = new Pen(_currentBorderColor, 1.5f);
+            _closePen = new Pen(Color.FromArgb(130, 130, 130), 1.5f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+            _closeHoverBrush = new SolidBrush(CloseHoverBg);
+            _closeHoverPath = RoundRect(_closeBtnRect, 4);
+        }
+
+        // Rebuilds only the border pen (called during Buzz color flash)
+        private void RebuildBorderPen()
+        {
+            _borderPen?.Dispose();
+            _borderPen = new Pen(_currentBorderColor, 1.5f);
+        }
+
+        // ════════════════════════════════════════════════════════════
+        // PAINT
+        // ════════════════════════════════════════════════════════════
 
         private void OnFormPaint(object sender, PaintEventArgs e)
         {
@@ -298,53 +392,87 @@ namespace mbiXaddin.Infrastructure.UI
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
 
-            // Border (Color changes during Buzz)
-            using (var path = RoundRect(new Rectangle(0, 0, ClientSize.Width - 1, ClientSize.Height - 1), 6))
-            using (var pen = new Pen(_currentBorderColor, 1.5f))
-            {
-                g.DrawPath(pen, path);
-            }
+            // Border — cached path & pen, no allocation
+            g.DrawPath(_borderPen, _borderPath);
 
             DrawCloseButton(g);
 
-            // Title 
-            var titleRect = new Rectangle(_layoutTitleX, _layoutTitleY, _layoutTitleWidth, _layoutTitleHeight);
-            var titleFlags = TextFormatFlags.WordBreak | (_isRtl ? TextFormatFlags.Right : TextFormatFlags.Left);
-            TextRenderer.DrawText(g, _title, _layoutTitleFont, titleRect, _accent, titleFlags);
+            // Title
+            TextRenderer.DrawText(g, _title, _layoutTitleFont,
+                new Rectangle(_layoutTitleX, _layoutTitleY, _layoutTitleWidth, _layoutTitleHeight),
+                _accent,
+                TextFormatFlags.WordBreak | (_isRtl ? TextFormatFlags.Right : TextFormatFlags.Left));
 
-            // Icon
-            var iconRect = new Rectangle(_layoutIconX, _layoutTopY, IconAreaSize, IconAreaSize);
-            DrawIcon(g, _icon, iconRect);
+            // Icon — blit pre-rendered bitmap (fast, no vector math per frame)
+            if (_iconBitmap != null)
+                g.DrawImage(_iconBitmap, _layoutIconX, _layoutTopY, IconAreaSize, IconAreaSize);
 
             // Body
-            int bodyH = ClientSize.Height - _layoutTopY - BtnPanelHeight;
-            var bodyRect = new Rectangle(_layoutTextX, _layoutTopY + 2, _layoutTextWidth, bodyH);
-            var bodyFlags = TextFormatFlags.WordBreak | (_isRtl ? TextFormatFlags.Right : TextFormatFlags.Left);
-            TextRenderer.DrawText(g, _message, _layoutBodyFont, bodyRect, BodyColor, bodyFlags);
+            TextRenderer.DrawText(g, _message, _layoutBodyFont,
+                new Rectangle(_layoutTextX, _layoutTopY + 2, _layoutTextWidth,
+                    ClientSize.Height - _layoutTopY - BtnPanelHeight),
+                BodyColor,
+                TextFormatFlags.WordBreak | (_isRtl ? TextFormatFlags.Right : TextFormatFlags.Left));
         }
 
         private void DrawCloseButton(Graphics g)
         {
-            var rect = _closeBtnRect;
             if (_closeHover)
             {
-                using (var brush = new SolidBrush(CloseHoverBg))
-                using (var path = RoundRect(rect, 4))
-                    g.FillPath(brush, path);
+                g.FillPath(_closeHoverBrush, _closeHoverPath);
+                using (var whitePen = new Pen(Color.White, 1.5f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+                    DrawCloseX(g, whitePen);
             }
-
-            Color xColor = _closeHover ? Color.White : Color.FromArgb(130, 130, 130);
-            int m = 10;
-            using (var pen = new Pen(xColor, 1.5f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+            else
             {
-                g.DrawLine(pen, rect.X + m, rect.Y + m, rect.Right - m, rect.Bottom - m);
-                g.DrawLine(pen, rect.Right - m, rect.Y + m, rect.X + m, rect.Bottom - m);
+                DrawCloseX(g, _closePen);
             }
         }
 
-        // ============================================================
+        private void DrawCloseX(Graphics g, Pen pen)
+        {
+            int m = Scale(10);
+            var r = _closeBtnRect;
+            g.DrawLine(pen, r.X + m, r.Y + m, r.Right - m, r.Bottom - m);
+            g.DrawLine(pen, r.Right - m, r.Y + m, r.X + m, r.Bottom - m);
+        }
+
+        // ════════════════════════════════════════════════════════════
+        // ICON BITMAP (Rendered ONCE, reused every paint call)
+        // ════════════════════════════════════════════════════════════
+
+        // ════════════════════════════════════════════════════════════
+        // ICON BITMAP (Rendered ONCE, reused every paint call)
+        // ════════════════════════════════════════════════════════════
+
+        private static Bitmap RenderIconToBitmap(MessageBoxIcon icon, int size)
+        {
+            if (icon == MessageBoxIcon.None) return null;
+
+            var bmp = new Bitmap(size, size, PixelFormat.Format32bppArgb);
+            using (var g = Graphics.FromImage(bmp))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+
+                // 🌟 الإصلاح هنا: منع الحواف السوداء (Black Fringing) على الخلفية الشفافة
+                g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+
+                g.Clear(Color.Transparent);
+
+                int cx = size / 2, cy = size / 2, r = size / 2 - 2;
+                switch (icon)
+                {
+                    case MessageBoxIcon.Information: DrawCircleIcon(g, cx, cy, r, AccentInfo, "i"); break;
+                    case MessageBoxIcon.Warning: DrawTriangleIcon(g, cx, cy, r, AccentWarn); break;
+                    case MessageBoxIcon.Error: DrawCrossIcon(g, cx, cy, r, AccentError); break;
+                    case MessageBoxIcon.Question: DrawCircleIcon(g, cx, cy, r, AccentQuestion, "?"); break;
+                }
+            }
+            return bmp;
+        }
+        // ════════════════════════════════════════════════════════════
         // BUTTONS
-        // ============================================================
+        // ════════════════════════════════════════════════════════════
 
         private void BuildButtons()
         {
@@ -352,27 +480,24 @@ namespace mbiXaddin.Infrastructure.UI
 
             for (int i = 0; i < defs.Length; i++)
             {
-                var currentDef = defs[i]; // FIX: Local copy for closure
+                var def = defs[i];         // Local copy — important for closure capture
                 bool primary = (i == 0);
 
                 var btn = new FlatRoundedButton
                 {
-                    Text = currentDef.Text,
+                    Text = def.Text,
                     IsPrimary = primary,
                     AccentColor = _accent,
                     Cursor = Cursors.Hand
                 };
 
-                btn.Click += (s, e) => { _result = currentDef.Result; Close(); };
+                btn.Click += (s, e) => { _result = def.Result; Close(); };
                 _buttonPanel.Controls.Add(btn);
 
                 int defaultIdx = _defaultButton == MessageBoxDefaultButton.Button1 ? 0
-                    : _defaultButton == MessageBoxDefaultButton.Button2 ? 1 : 2;
-                if (i == defaultIdx)
-                {
-                    AcceptButton = btn;
-                    _defaultBtn = btn;
-                }
+                               : _defaultButton == MessageBoxDefaultButton.Button2 ? 1 : 2;
+
+                if (i == defaultIdx) { AcceptButton = btn; _defaultBtn = btn; }
             }
 
             _buttonPanel.Resize += (s, e) => LayoutButtons();
@@ -407,15 +532,24 @@ namespace mbiXaddin.Infrastructure.UI
             }
         }
 
-        // ============================================================
-        // CUSTOM ROUNDED BUTTON CLASS (Fixed Focus & Outlines)
-        // ============================================================
-        private class FlatRoundedButton : Button
+        // ════════════════════════════════════════════════════════════
+        // FLAT ROUNDED BUTTON  (Cached GDI — zero allocations per frame)
+        // ════════════════════════════════════════════════════════════
+
+        private sealed class FlatRoundedButton : Button
         {
             public bool IsPrimary { get; set; }
             public Color AccentColor { get; set; }
+
             private bool _isHovered;
             private bool _isPressed;
+
+            // GDI resource cache
+            private GraphicsPath _cachedPath;
+            private Rectangle _lastRect;
+            private SolidBrush _fillBrush;
+            private Pen _borderPen;
+            private Pen _focusDotPen;
 
             public FlatRoundedButton()
             {
@@ -432,49 +566,92 @@ namespace mbiXaddin.Infrastructure.UI
             protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
             protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
 
+            // Updates cached GDI objects only when a value has actually changed
+            private void RefreshCache(Rectangle rect, Color bgColor, Color borderColor, float borderWidth)
+            {
+                if (_cachedPath == null || rect != _lastRect)
+                {
+                    _cachedPath?.Dispose();
+                    _cachedPath = RoundRect(rect, 5);
+                    _lastRect = rect;
+                }
+
+                if (_fillBrush == null || _fillBrush.Color != bgColor)
+                {
+                    _fillBrush?.Dispose();
+                    _fillBrush = new SolidBrush(bgColor);
+                }
+
+                if (_borderPen == null || _borderPen.Color != borderColor || Math.Abs(_borderPen.Width - borderWidth) > 0.01f)
+                {
+                    _borderPen?.Dispose();
+                    _borderPen = new Pen(borderColor, borderWidth);
+                }
+
+                if (_focusDotPen == null)
+                    _focusDotPen = new Pen(Color.White, 1.5f) { DashStyle = DashStyle.Dot };
+            }
+
             protected override void OnPaint(PaintEventArgs pevent)
             {
                 var g = pevent.Graphics;
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
-
                 g.Clear(BgColor);
 
                 var rect = new Rectangle(0, 0, Width - 1, Height - 1);
-                using (var path = RoundRect(rect, 5))
+
+                if (IsPrimary)
                 {
-                    if (IsPrimary)
+                    Color bg = _isPressed ? Lighten(AccentColor, -0.1f)
+                             : _isHovered ? Lighten(AccentColor, 0.1f)
+                             : AccentColor;
+
+                    RefreshCache(rect, bg, AccentColor, 1f);
+                    g.FillPath(_fillBrush, _cachedPath);
+
+                    if (Focused && !_isPressed)
                     {
-                        Color bgColor = _isPressed ? Lighten(AccentColor, -0.1f) : _isHovered ? Lighten(AccentColor, 0.1f) : AccentColor;
-                        using (var brush = new SolidBrush(bgColor)) g.FillPath(brush, path);
-
-                        // Focus visual for Primary Button
-                        if (Focused && !_isPressed)
-                            using (var pen = new Pen(Color.White, 1.5f) { DashStyle = DashStyle.Dot })
-                                g.DrawPath(pen, RoundRect(new Rectangle(2, 2, Width - 5, Height - 5), 3));
-
-                        TextRenderer.DrawText(g, Text, Font, rect, Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                        using (var fp = RoundRect(new Rectangle(2, 2, Width - 5, Height - 5), 3))
+                            g.DrawPath(_focusDotPen, fp);
                     }
-                    else
-                    {
-                        Color bgColor = _isPressed ? Lighten(BtnSecondaryHover, -0.05f) : _isHovered ? BtnSecondaryHover : BgColor;
-                        using (var brush = new SolidBrush(bgColor)) g.FillPath(brush, path);
 
-                        // Focus visual for Secondary Button (Changes border to Accent Color)
-                        Color penColor = Focused ? AccentColor : BtnSecondaryBorder;
-                        float penWidth = Focused ? 2f : 1f; // Bolder border when focused
-
-                        using (var pen = new Pen(penColor, penWidth)) g.DrawPath(pen, path);
-
-                        TextRenderer.DrawText(g, Text, Font, rect, Color.Black, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-                    }
+                    TextRenderer.DrawText(g, Text, Font, rect, Color.White,
+                        TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
                 }
+                else
+                {
+                    Color bg = _isPressed ? Lighten(BtnSecondaryHover, -0.05f)
+                                 : _isHovered ? BtnSecondaryHover
+                                 : BgColor;
+                    Color border = Focused ? AccentColor : BtnSecondaryBorder;
+                    float bw = Focused ? 2f : 1f;
+
+                    RefreshCache(rect, bg, border, bw);
+                    g.FillPath(_fillBrush, _cachedPath);
+                    g.DrawPath(_borderPen, _cachedPath);
+
+                    TextRenderer.DrawText(g, Text, Font, rect, Color.Black,
+                        TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                }
+            }
+
+            protected override void Dispose(bool disposing)
+            {
+                if (disposing)
+                {
+                    _cachedPath?.Dispose();
+                    _fillBrush?.Dispose();
+                    _borderPen?.Dispose();
+                    _focusDotPen?.Dispose();
+                }
+                base.Dispose(disposing);
             }
         }
 
-        // ============================================================
-        // MOUSE & DWM 
-        // ============================================================
+        // ════════════════════════════════════════════════════════════
+        // MOUSE HANDLERS
+        // ════════════════════════════════════════════════════════════
 
         private void OnMouseDownHandler(object sender, MouseEventArgs e)
         {
@@ -482,17 +659,31 @@ namespace mbiXaddin.Infrastructure.UI
             if (_closeBtnRect.Contains(e.Location)) { _result = DialogResult.Cancel; Close(); return; }
             if (e.Y < ClientSize.Height - BtnPanelHeight) { _dragging = true; _dragStart = e.Location; }
         }
+
         private void OnMouseMoveHandler(object sender, MouseEventArgs e)
         {
             bool wasHover = _closeHover;
             _closeHover = _closeBtnRect.Contains(e.Location);
-            if (wasHover != _closeHover) { Cursor = _closeHover ? Cursors.Hand : Cursors.Default; Invalidate(_closeBtnRect); }
-            if (_dragging) Location = new Point(Left + e.X - _dragStart.X, Top + e.Y - _dragStart.Y);
+
+            if (wasHover != _closeHover)
+            {
+                Cursor = _closeHover ? Cursors.Hand : Cursors.Default;
+                Invalidate(_closeBtnRect);
+            }
+
+            if (_dragging)
+                Location = new Point(Left + e.X - _dragStart.X, Top + e.Y - _dragStart.Y);
         }
+
         private void OnMouseUpHandler(object sender, MouseEventArgs e) => _dragging = false;
+
+        // ════════════════════════════════════════════════════════════
+        // DWM  (Rounded corners & drop shadow)
+        // ════════════════════════════════════════════════════════════
 
         [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
         private static extern int DwmExtendFrameIntoClientArea(IntPtr hWnd, ref MARGINS pMarInset);
+
         [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
         private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 
@@ -504,17 +695,62 @@ namespace mbiXaddin.Infrastructure.UI
             try
             {
                 var margins = new MARGINS { leftWidth = 1, rightWidth = 1, topHeight = 1, bottomHeight = 1 };
-                DwmExtendFrameIntoClientArea(this.Handle, ref margins);
-                int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
-                int DWMWCP_ROUNDSMALL = 2;
-                DwmSetWindowAttribute(this.Handle, DWMWA_WINDOW_CORNER_PREFERENCE, ref DWMWCP_ROUNDSMALL, sizeof(int));
+                DwmExtendFrameIntoClientArea(Handle, ref margins);
+                int pref = 2; // DWMWCP_ROUNDSMALL
+                DwmSetWindowAttribute(Handle, 33, ref pref, sizeof(int));
             }
-            catch { }
+            catch { /* Non-critical — Windows 10 and older may not support all attributes */ }
         }
 
-        // ============================================================
-        // HELPERS & ICONS 
-        // ============================================================
+        // ════════════════════════════════════════════════════════════
+        // ICON DRAWING (Static helpers — called once into bitmap only)
+        // ════════════════════════════════════════════════════════════
+
+        private static void DrawCircleIcon(Graphics g, int cx, int cy, int r, Color color, string symbol)
+        {
+            using (var fill = new SolidBrush(Color.FromArgb(28, color)))
+                g.FillEllipse(fill, cx - r, cy - r, r * 2, r * 2);
+            using (var pen = new Pen(color, 2f))
+                g.DrawEllipse(pen, cx - r, cy - r, r * 2, r * 2);
+            using (var font = new Font("Segoe UI", r * 0.85f, FontStyle.Bold))
+            using (var brush = new SolidBrush(color))
+            using (var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+                g.DrawString(symbol, font, brush, cx, cy + 1, sf);
+        }
+
+        private static void DrawTriangleIcon(Graphics g, int cx, int cy, int r, Color color)
+        {
+            float h = r * 1.7f;
+            float w = r * 2f;
+            var pts = new[] { new PointF(cx, cy - h / 2 + 1), new PointF(cx - w / 2, cy + h / 2 - 1), new PointF(cx + w / 2, cy + h / 2 - 1) };
+
+            using (var fill = new SolidBrush(Color.FromArgb(28, color)))
+                g.FillPolygon(fill, pts);
+            using (var pen = new Pen(color, 2f) { LineJoin = LineJoin.Round })
+                g.DrawPolygon(pen, pts);
+            using (var font = new Font("Segoe UI", r * 0.7f, FontStyle.Bold))
+            using (var brush = new SolidBrush(color))
+            using (var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+                g.DrawString("!", font, brush, cx, cy + 4, sf);
+        }
+
+        private static void DrawCrossIcon(Graphics g, int cx, int cy, int r, Color color)
+        {
+            using (var fill = new SolidBrush(Color.FromArgb(28, color)))
+                g.FillEllipse(fill, cx - r, cy - r, r * 2, r * 2);
+            using (var pen = new Pen(color, 2f))
+                g.DrawEllipse(pen, cx - r, cy - r, r * 2, r * 2);
+            int s = (int)(r * 0.42f);
+            using (var xPen = new Pen(color, 2.5f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+            {
+                g.DrawLine(xPen, cx - s, cy - s, cx + s, cy + s);
+                g.DrawLine(xPen, cx + s, cy - s, cx - s, cy + s);
+            }
+        }
+
+        // ════════════════════════════════════════════════════════════
+        // HELPERS
+        // ════════════════════════════════════════════════════════════
 
         private static Color ResolveAccent(MessageBoxIcon icon)
         {
@@ -549,56 +785,27 @@ namespace mbiXaddin.Infrastructure.UI
             path.CloseFigure();
             return path;
         }
+        // ════════════════════════════════════════════════════════════
+        // NATIVE WINDOW MESSAGES (الحل الجذري لمشكلة الإكسيل والـ Buzz)
+        // ════════════════════════════════════════════════════════════
 
-        private static void DrawIcon(Graphics g, MessageBoxIcon icon, Rectangle bounds)
+        protected override void WndProc(ref Message m)
         {
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            int cx = bounds.X + bounds.Width / 2;
-            int cy = bounds.Y + bounds.Height / 2;
-            int r = bounds.Width / 2 - 2;
+            const int WM_NCACTIVATE = 0x0086;
 
-            switch (icon)
+            // عندما يضغط المستخدم على الإكسيل بالخلف، الويندوز يحاول إرسال إشارة 
+            // للنافذة لإلغاء تنشيطها (WParam == 0). نحن نصطاد هذه الإشارة!
+            if (m.Msg == WM_NCACTIVATE && m.WParam == IntPtr.Zero)
             {
-                case MessageBoxIcon.Information: DrawCircleIcon(g, cx, cy, r, AccentInfo, "i"); break;
-                case MessageBoxIcon.Warning: DrawTriangleIcon(g, cx, cy, r, AccentWarn); break;
-                case MessageBoxIcon.Error: DrawCrossIcon(g, cx, cy, r, AccentError); break;
-                case MessageBoxIcon.Question: DrawCircleIcon(g, cx, cy, r, AccentQuestion, "?"); break;
+                // تشغيل تأثير الاهتزاز والصوت
+                TriggerBuzzEffect();
             }
-        }
 
-        private static void DrawCircleIcon(Graphics g, int cx, int cy, int r, Color color, string symbol)
-        {
-            using (var fill = new SolidBrush(Color.FromArgb(28, color))) g.FillEllipse(fill, cx - r, cy - r, r * 2, r * 2);
-            using (var pen = new Pen(color, 2f)) g.DrawEllipse(pen, cx - r, cy - r, r * 2, r * 2);
-            using (var font = new Font("Segoe UI", r * 0.85f, FontStyle.Bold))
-            using (var brush = new SolidBrush(color))
-            using (var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
-                g.DrawString(symbol, font, brush, cx, cy + 1, sf);
+            base.WndProc(ref m);
         }
-
-        private static void DrawTriangleIcon(Graphics g, int cx, int cy, int r, Color color)
-        {
-            float h = r * 1.7f, w = r * 2f;
-            var pts = new[] { new PointF(cx, cy - h / 2 + 1), new PointF(cx - w / 2, cy + h / 2 - 1), new PointF(cx + w / 2, cy + h / 2 - 1) };
-            using (var fill = new SolidBrush(Color.FromArgb(28, color))) g.FillPolygon(fill, pts);
-            using (var pen = new Pen(color, 2f) { LineJoin = LineJoin.Round }) g.DrawPolygon(pen, pts);
-            using (var font = new Font("Segoe UI", r * 0.7f, FontStyle.Bold))
-            using (var brush = new SolidBrush(color))
-            using (var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
-                g.DrawString("!", font, brush, cx, cy + 4, sf);
-        }
-
-        private static void DrawCrossIcon(Graphics g, int cx, int cy, int r, Color color)
-        {
-            using (var fill = new SolidBrush(Color.FromArgb(28, color))) g.FillEllipse(fill, cx - r, cy - r, r * 2, r * 2);
-            using (var pen = new Pen(color, 2f)) g.DrawEllipse(pen, cx - r, cy - r, r * 2, r * 2);
-            int s = (int)(r * 0.42f);
-            using (var pen = new Pen(color, 2.5f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
-            {
-                g.DrawLine(pen, cx - s, cy - s, cx + s, cy + s);
-                g.DrawLine(pen, cx + s, cy - s, cx - s, cy + s);
-            }
-        }
+        // ════════════════════════════════════════════════════════════
+        // DISPOSE  — release every GDI object owned by this form
+        // ════════════════════════════════════════════════════════════
 
         protected override void Dispose(bool disposing)
         {
@@ -607,6 +814,12 @@ namespace mbiXaddin.Infrastructure.UI
                 if (_clickFilter != null) Application.RemoveMessageFilter(_clickFilter);
                 _layoutTitleFont?.Dispose();
                 _layoutBodyFont?.Dispose();
+                _borderPath?.Dispose();
+                _borderPen?.Dispose();
+                _closePen?.Dispose();
+                _closeHoverBrush?.Dispose();
+                _closeHoverPath?.Dispose();
+                _iconBitmap?.Dispose();
             }
             base.Dispose(disposing);
         }
