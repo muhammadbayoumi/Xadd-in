@@ -56,7 +56,6 @@
             this.mnuDynamic.ShowImage = true;
             this.mnuDynamic.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
 
-            this.RateX.Groups.Add(this.grpDynamic);
 
 
 
@@ -92,6 +91,7 @@
             // 
             // RateX
             // 
+            this.RateX.Groups.Add(this.grpDynamic);
             this.RateX.Groups.Add(this.group1);
             this.RateX.Groups.Add(this.group2);
             this.RateX.Groups.Add(this.group3);

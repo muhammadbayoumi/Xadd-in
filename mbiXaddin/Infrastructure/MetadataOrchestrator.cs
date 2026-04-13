@@ -137,7 +137,7 @@ namespace mbiXaddin.Infrastructure.Services
 
             await RunOnlinePipeline(forceRefresh, parentScope).ConfigureAwait(false);
             // في أي مكان بعد انتهاء SyncMetadataAsync:
-            _dynMenu?.Refresh();
+            //_dynMenu?.Refresh();
         }
         public async Task<bool> LoadFromSqliteAsync()
         {
@@ -169,9 +169,6 @@ namespace mbiXaddin.Infrastructure.Services
                 return false;
             }
         }
-
-        // في أي مكان بعد انتهاء SyncMetadataAsync:
-        _dynMenu?.Refresh();
 
         // ============================================================
         // ONLINE PIPELINE
