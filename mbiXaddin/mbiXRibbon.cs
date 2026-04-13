@@ -676,6 +676,66 @@ namespace mbiXaddin
                 return view;
             });
         }
+        private void RunDialogTests()
+        {
+            // 1. Information Message (Green or Accent Default)
+            using (var dlg1 = new mbiXaddin.Infrastructure.UI.ModernDialog(
+                "Data has been successfully saved to the database. No errors found.",
+                "Operation Successful",
+                MessageBoxIcon.Information,
+                MessageBoxButtons.OK,
+                MessageBoxDefaultButton.Button1,
+                isRtl: false))
+            {
+                dlg1.ShowDialog();
+            }
+
+            // 2. Warning Message (Orange)
+            using (var dlg2 = new mbiXaddin.Infrastructure.UI.ModernDialog(
+                "This sheet will be permanently deleted from the Excel file. Are you sure you want to continue?",
+                "Important Warning",
+                MessageBoxIcon.Warning,
+                MessageBoxButtons.YesNo,
+                MessageBoxDefaultButton.Button2, // Default button is "No" for safety
+                isRtl: false))
+            {
+                dlg2.ShowDialog();
+            }
+
+            // 3. Error Message (Red)
+            using (var dlg3 = new mbiXaddin.Infrastructure.UI.ModernDialog(
+                "Connection to the server failed. Please check your internet connection and try again later.",
+                "System Error",
+                MessageBoxIcon.Error,
+                MessageBoxButtons.RetryCancel,
+                MessageBoxDefaultButton.Button1,
+                isRtl: false))
+            {
+                dlg3.ShowDialog();
+            }
+
+            // 4. Question Message (Blue)
+            using (var dlg4 = new mbiXaddin.Infrastructure.UI.ModernDialog(
+                "Do you want to save changes to the document before closing the application?",
+                "Confirm Save",
+                MessageBoxIcon.Question,
+                MessageBoxButtons.YesNoCancel,
+                MessageBoxDefaultButton.Button1,
+                isRtl: false))
+            {
+                var result = dlg4.ShowDialog();
+
+                // Example of how to read the result
+                if (result == DialogResult.Yes)
+                {
+                    MessageBox.Show("You selected: Yes (Saving changes...)");
+                }
+            }
+        }
+        private void button4_Click(object sender, RibbonControlEventArgs e)
+        {
+            RunDialogTests();
+        }
     }
 }
 

@@ -2,37 +2,13 @@
  * FILE: ModernDialog.cs
  * NAMESPACE: mbiXaddin.Infrastructure.UI
  * --------------------------------------------------------------------------------------------------------
- * Modern flat-design dialog replacement for MessageBox.
- * Called internally by DialogHelper — no external code changes needed.
- *
- * FEATURES:
- *   - Flat modern design (no 3D borders)
- *   - Colored accent strip based on message type
- *   - Icons drawn with GDI+ (no external assets)
- *   - Auto RTL support for Arabic text (manual layout, no RightToLeftLayout)
- *   - Segoe UI typography
- *   - Smooth fade-in animation
- *   - System sounds matching icon type
- *   - Close (X) button in title bar
- *   - Draggable from anywhere in content area
- *   - Proper default button focus
- *   - Drop shadow via CS_DROPSHADOW
- *   - Keyboard: Enter = accept, Escape = cancel/close
- *
- * COMPATIBILITY:
- *   - .NET Framework 4.x
- *   - Windows 7 / 8 / 10 / 11
- *   - Excel 2013 / 2016 / 2019 / 2021 / 365
- *   - High-DPI aware (uses TextRenderer)
- *
- * FIXES (v2):
- *   - FIX-1: Removed RightToLeftLayout to prevent double-flipping with manual RTL
- *   - FIX-2: Added System.Media.SystemSounds for audible feedback
- *   - FIX-3: ActiveControl set on default button for visual focus
- *   - FIX-4: StringFormat wrapped in using blocks (GDI+ leak)
- *   - FIX-5: Cursor set to Default to prevent IBeam on read-only text
- *   - FIX-6: Added close (X) button
- *   - FIX-7: Drag area expanded to entire content region
+ * Modern Fluent-design dialog replacement for MessageBox (Matches Office 365 / Win 11 style).
+ * * FEATURES (v4 - Buzz & Refined Buttons):
+ * - Seamless white background with dynamic colored text.
+ * - Custom Anti-aliased rounded buttons (Windows 11 standard sizes: 28x80).
+ * - Proper visual Focus outlines for Secondary buttons (Fix for Warning/Orange mode).
+ * - "Buzz" Effect: Shakes, flashes border, and beeps when clicking outside the dialog.
+ * - Auto RTL support for Arabic text (manual layout).
  * ======================================================================================================== */
 
 using System;
@@ -45,35 +21,31 @@ namespace mbiXaddin.Infrastructure.UI
 {
     public sealed class ModernDialog : Form
     {
-        // ── Layout Constants ──
-        private const int AccentStripHeight = 4;
-        private const int TitleBarHeight = 36;
-        private const int IconAreaSize = 40;
+        // ── Layout Constants (Refined to match Microsoft standard) ──
         private const int ContentPad = 24;
-        private const int BtnHeight = 36;
-        private const int BtnWidth = 100;
+        private const int TitleTopPad = 20;
+        private const int IconAreaSize = 40;
+        private const int BtnHeight = 28; // Reduced for modern compact look
+        private const int BtnWidth = 80;  // Reduced for modern compact look
         private const int BtnSpacing = 10;
         private const int BtnPanelHeight = 56;
-        private const int MinFormWidth = 380;
-        private const int MaxFormWidth = 520;
+        private const int MinFormWidth = 350;
+        private const int MaxFormWidth = 550;
         private const int GapIconText = 16;
         private const int CloseBtnSize = 28;
 
         // ── Colors ──
-        private static readonly Color BgColor = Color.FromArgb(252, 252, 253);
-        private static readonly Color TitleColor = Color.FromArgb(25, 25, 25);
-        private static readonly Color BodyColor = Color.FromArgb(85, 85, 85);
-        private static readonly Color BorderColor = Color.FromArgb(215, 218, 222);
-        private static readonly Color BtnPanelBg = Color.FromArgb(244, 244, 246);
-        private static readonly Color BtnNormalBg = Color.FromArgb(238, 238, 240);
-        private static readonly Color BtnHoverBg = Color.FromArgb(225, 225, 228);
-        private static readonly Color BtnNormalFg = Color.FromArgb(45, 45, 45);
+        private static readonly Color BgColor = Color.White;
+        private static readonly Color BodyColor = Color.FromArgb(50, 50, 50);
+        private static readonly Color BtnSecondaryBorder = Color.FromArgb(204, 204, 204);
+        private static readonly Color BtnSecondaryHover = Color.FromArgb(240, 240, 240);
         private static readonly Color CloseHoverBg = Color.FromArgb(232, 60, 60);
 
-        private static readonly Color AccentInfo = Color.FromArgb(52, 120, 246);
-        private static readonly Color AccentWarn = Color.FromArgb(240, 164, 0);
-        private static readonly Color AccentError = Color.FromArgb(218, 50, 50);
-        private static readonly Color AccentQuestion = Color.FromArgb(52, 120, 246);
+        // Microsoft-like Brand Accents
+        private static readonly Color AccentInfo = Color.FromArgb(33, 115, 70); // Excel Green
+        private static readonly Color AccentWarn = Color.FromArgb(240, 164, 0); // Warning Orange
+        private static readonly Color AccentError = Color.FromArgb(218, 50, 50); // Red
+        private static readonly Color AccentQuestion = Color.FromArgb(0, 120, 212); // Blue
 
         // ── State ──
         private readonly string _message;
@@ -83,27 +55,24 @@ namespace mbiXaddin.Infrastructure.UI
         private readonly MessageBoxDefaultButton _defaultButton;
         private readonly bool _isRtl;
         private readonly Color _accent;
+        private Color _currentBorderColor; // Used for Buzz flash effect
 
         private Panel _buttonPanel;
         private DialogResult _result = DialogResult.None;
-        private Button _defaultBtn;
+        private FlatRoundedButton _defaultBtn;
+        private ClickOutsideFilter _clickFilter;
 
-        // ── Close button hover tracking ──
+        // ── Hover & Drag ──
         private Rectangle _closeBtnRect;
         private bool _closeHover;
-
-        // ── Drag ──
         private bool _dragging;
         private Point _dragStart;
 
-        // ── Paint-time layout cache ──
+        // ── Paint Cache ──
+        private int _layoutTitleY, _layoutTitleX, _layoutTitleWidth, _layoutTitleHeight;
         private int _layoutIconX, _layoutTextX, _layoutTopY;
-        private int _layoutTitleHeight, _layoutTextWidth;
+        private int _layoutTextWidth;
         private Font _layoutTitleFont, _layoutBodyFont;
-
-        // ============================================================
-        // CONSTRUCTOR
-        // ============================================================
 
         public ModernDialog(
             string message,
@@ -119,7 +88,9 @@ namespace mbiXaddin.Infrastructure.UI
             _buttons = buttons;
             _defaultButton = defaultButton;
             _isRtl = isRtl;
+
             _accent = ResolveAccent(icon);
+            _currentBorderColor = _accent;
 
             SetupForm();
             BuildUi();
@@ -127,11 +98,10 @@ namespace mbiXaddin.Infrastructure.UI
             WireSound();
         }
 
-        /// <summary>The user's chosen button result.</summary>
         public DialogResult Result => _result;
 
         // ============================================================
-        // FORM INIT
+        // FORM INIT & ANIMATION
         // ============================================================
 
         private void SetupForm()
@@ -139,26 +109,22 @@ namespace mbiXaddin.Infrastructure.UI
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.CenterParent;
             ShowInTaskbar = false;
-            MinimizeBox = false;
-            MaximizeBox = false;
             DoubleBuffered = true;
             KeyPreview = true;
             BackColor = BgColor;
             Opacity = 0;
-            Font = new Font("Segoe UI", 9.5f);
 
-            // FIX-5: Prevent IBeam cursor on read-only painted text
             Cursor = Cursors.Default;
-
-            // FIX-1: RTL handled manually in layout calculations.
-            // Do NOT set RightToLeftLayout = true — it mirrors all coordinates
-            // and conflicts with our manual X-position calculations.
             RightToLeft = _isRtl ? RightToLeft.Yes : RightToLeft.No;
 
             KeyDown += (s, e) =>
             {
                 if (e.KeyCode == Keys.Escape) { _result = DialogResult.Cancel; Close(); }
             };
+
+            // Register Message Filter to detect clicks outside
+            _clickFilter = new ClickOutsideFilter(this);
+            Application.AddMessageFilter(_clickFilter);
         }
 
         private void WireAnimation()
@@ -166,15 +132,12 @@ namespace mbiXaddin.Infrastructure.UI
             var fade = new Timer { Interval = 14 };
             fade.Tick += (s, e) =>
             {
-                if (Opacity < 1.0)
-                    Opacity = Math.Min(1.0, Opacity + 0.14);
+                if (Opacity < 1.0) Opacity = Math.Min(1.0, Opacity + 0.14);
                 else { fade.Stop(); fade.Dispose(); }
             };
             Shown += (s, e) =>
             {
                 fade.Start();
-
-                // FIX-3: Set visual focus to the default button after the form is shown
                 if (_defaultBtn != null)
                 {
                     ActiveControl = _defaultBtn;
@@ -183,9 +146,6 @@ namespace mbiXaddin.Infrastructure.UI
             };
         }
 
-        /// <summary>
-        /// FIX-2: Play system sound matching the icon type (like standard MessageBox).
-        /// </summary>
         private void WireSound()
         {
             Shown += (s, e) =>
@@ -194,25 +154,86 @@ namespace mbiXaddin.Infrastructure.UI
                 {
                     switch (_icon)
                     {
-                        case MessageBoxIcon.Error:
-                            SystemSounds.Hand.Play();
-                            break;
-                        case MessageBoxIcon.Warning:
-                            SystemSounds.Exclamation.Play();
-                            break;
-                        case MessageBoxIcon.Question:
-                            SystemSounds.Question.Play();
-                            break;
-                        case MessageBoxIcon.Information:
-                            SystemSounds.Asterisk.Play();
-                            break;
-                        default:
-                            SystemSounds.Beep.Play();
-                            break;
+                        case MessageBoxIcon.Error: SystemSounds.Hand.Play(); break;
+                        case MessageBoxIcon.Warning: SystemSounds.Exclamation.Play(); break;
+                        case MessageBoxIcon.Question: SystemSounds.Question.Play(); break;
+                        case MessageBoxIcon.Information: SystemSounds.Asterisk.Play(); break;
                     }
                 }
-                catch { /* Sound playback is non-critical */ }
+                catch { }
             };
+        }
+
+        // ============================================================
+        // BUZZ EFFECT (SHAKE & FLASH)
+        // ============================================================
+
+        private bool _isBuzzing = false;
+
+        public void TriggerBuzzEffect()
+        {
+            if (_isBuzzing) return;
+            _isBuzzing = true;
+
+            // Play system error/attention sound
+            SystemSounds.Beep.Play();
+
+            int originalLeft = this.Left;
+            int step = 0;
+            var timer = new Timer { Interval = 30 }; // Fast timer for animation
+
+            timer.Tick += (s, e) =>
+            {
+                step++;
+
+                // Shake horizontally (-8px to +8px)
+                int offset = (step % 2 == 0) ? 8 : -8;
+                if (step > 6) offset = 0; // Stop moving on last ticks
+
+                this.Left = originalLeft + offset;
+
+                // Flash border color (Accent <-> Red)
+                _currentBorderColor = (step % 2 == 0) ? Color.FromArgb(230, 40, 40) : _accent;
+                Invalidate(); // Repaint form border
+
+                // End animation
+                if (step >= 8)
+                {
+                    timer.Stop();
+                    timer.Dispose();
+                    this.Left = originalLeft;
+                    _currentBorderColor = _accent;
+                    _isBuzzing = false;
+                    Invalidate();
+                }
+            };
+            timer.Start();
+        }
+
+        // Message filter class to catch global mouse clicks
+        private class ClickOutsideFilter : IMessageFilter
+        {
+            private readonly ModernDialog _dialog;
+            public ClickOutsideFilter(ModernDialog dialog) => _dialog = dialog;
+
+            public bool PreFilterMessage(ref Message m)
+            {
+                const int WM_LBUTTONDOWN = 0x0201;
+                const int WM_NCLBUTTONDOWN = 0x00A1; // Non-client area click (title bars)
+
+                if (m.Msg == WM_LBUTTONDOWN || m.Msg == WM_NCLBUTTONDOWN)
+                {
+                    // If dialog is active but click is outside its bounds
+                    if (_dialog.Visible && Form.ActiveForm == _dialog)
+                    {
+                        if (!_dialog.Bounds.Contains(Cursor.Position))
+                        {
+                            _dialog.TriggerBuzzEffect();
+                        }
+                    }
+                }
+                return false;
+            }
         }
 
         // ============================================================
@@ -221,57 +242,46 @@ namespace mbiXaddin.Infrastructure.UI
 
         private void BuildUi()
         {
-            // ── Measure text ──
             int textAreaWidth = MaxFormWidth - ContentPad * 2 - IconAreaSize - GapIconText;
 
-            _layoutTitleFont = new Font("Segoe UI Semibold", 12f, FontStyle.Bold);
+            _layoutTitleFont = new Font("Segoe UI Semibold", 13f, FontStyle.Bold);
             _layoutBodyFont = new Font("Segoe UI", 9.5f);
 
-            var titleSize = TextRenderer.MeasureText(_title, _layoutTitleFont,
-                new Size(textAreaWidth, 0), TextFormatFlags.WordBreak);
-            var bodySize = TextRenderer.MeasureText(_message, _layoutBodyFont,
-                new Size(textAreaWidth, 0), TextFormatFlags.WordBreak);
+            var titleSize = TextRenderer.MeasureText(_title, _layoutTitleFont, new Size(MaxFormWidth - ContentPad * 2 - CloseBtnSize, 0), TextFormatFlags.WordBreak);
+            var bodySize = TextRenderer.MeasureText(_message, _layoutBodyFont, new Size(textAreaWidth, 0), TextFormatFlags.WordBreak);
 
-            int textBlockWidth = Math.Max(titleSize.Width, bodySize.Width);
-            int textBlockHeight = titleSize.Height + 8 + bodySize.Height;
+            int textBlockWidth = Math.Max(titleSize.Width, bodySize.Width + IconAreaSize + GapIconText);
 
-            // ── Form size ──
-            int contentHeight = Math.Max(IconAreaSize, textBlockHeight);
-            int formWidth = ContentPad + IconAreaSize + GapIconText + textBlockWidth + ContentPad;
+            _layoutTitleY = TitleTopPad;
+            _layoutTitleHeight = titleSize.Height;
+            _layoutTopY = _layoutTitleY + _layoutTitleHeight + 16;
+
+            int contentHeight = Math.Max(IconAreaSize, bodySize.Height);
+            int formWidth = ContentPad + textBlockWidth + ContentPad;
             formWidth = Clamp(formWidth, MinFormWidth, MaxFormWidth);
-
-            int formHeight = AccentStripHeight + TitleBarHeight + ContentPad + contentHeight + ContentPad + BtnPanelHeight;
+            int formHeight = _layoutTopY + contentHeight + ContentPad + BtnPanelHeight;
 
             ClientSize = new Size(formWidth, formHeight);
 
-            // ── Close button position (FIX-6) ──
             int closeX = _isRtl ? 8 : (formWidth - CloseBtnSize - 8);
-            _closeBtnRect = new Rectangle(closeX, AccentStripHeight + 4, CloseBtnSize, CloseBtnSize);
+            _closeBtnRect = new Rectangle(closeX, 8, CloseBtnSize, CloseBtnSize);
 
-            // ── Button panel ──
+            _layoutTitleX = _isRtl ? (formWidth - ContentPad - titleSize.Width) : ContentPad;
+            _layoutTitleWidth = titleSize.Width;
+
+            _layoutIconX = _isRtl ? (formWidth - ContentPad - IconAreaSize) : ContentPad;
+            _layoutTextX = _isRtl ? (formWidth - ContentPad - IconAreaSize - GapIconText - textAreaWidth) : (ContentPad + IconAreaSize + GapIconText);
+            _layoutTextWidth = textAreaWidth;
+
             _buttonPanel = new Panel
             {
                 Dock = DockStyle.Bottom,
                 Height = BtnPanelHeight,
-                BackColor = BtnPanelBg
-            };
-            _buttonPanel.Paint += (s, e) =>
-            {
-                using (var pen = new Pen(BorderColor))
-                    e.Graphics.DrawLine(pen, 0, 0, _buttonPanel.Width, 0);
+                BackColor = BgColor
             };
             BuildButtons();
             Controls.Add(_buttonPanel);
 
-            // ── Layout values for OnPaint ──
-            int contentTopY = AccentStripHeight + TitleBarHeight + ContentPad;
-            _layoutIconX = _isRtl ? (formWidth - ContentPad - IconAreaSize) : ContentPad;
-            _layoutTextX = _isRtl ? ContentPad : (ContentPad + IconAreaSize + GapIconText);
-            _layoutTopY = contentTopY;
-            _layoutTitleHeight = titleSize.Height;
-            _layoutTextWidth = textAreaWidth;
-
-            // ── Events ──
             Paint += OnFormPaint;
             MouseDown += OnMouseDownHandler;
             MouseMove += OnMouseMoveHandler;
@@ -279,7 +289,7 @@ namespace mbiXaddin.Infrastructure.UI
         }
 
         // ============================================================
-        // PAINT
+        // PAINT 
         // ============================================================
 
         private void OnFormPaint(object sender, PaintEventArgs e)
@@ -288,54 +298,27 @@ namespace mbiXaddin.Infrastructure.UI
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
 
-            // ── Border ──
-            using (var pen = new Pen(BorderColor))
+            // Border (Color changes during Buzz)
+            using (var path = RoundRect(new Rectangle(0, 0, ClientSize.Width - 1, ClientSize.Height - 1), 6))
+            using (var pen = new Pen(_currentBorderColor, 1.5f))
             {
-                var r = ClientRectangle;
-                r.Width -= 1; r.Height -= 1;
-                g.DrawRectangle(pen, r);
+                g.DrawPath(pen, path);
             }
 
-            // ── Accent strip ──
-            using (var brush = new SolidBrush(_accent))
-                g.FillRectangle(brush, 0, 0, ClientSize.Width, AccentStripHeight);
-
-            // ── Title bar background ──
-            using (var brush = new SolidBrush(Color.FromArgb(248, 248, 250)))
-                g.FillRectangle(brush, 1, AccentStripHeight, ClientSize.Width - 2, TitleBarHeight);
-
-            // ── Title bar separator ──
-            using (var pen = new Pen(BorderColor))
-                g.DrawLine(pen, 0, AccentStripHeight + TitleBarHeight, ClientSize.Width, AccentStripHeight + TitleBarHeight);
-
-            // ── Close button (FIX-6) ──
             DrawCloseButton(g);
 
-            // ── Dialog title in title bar ──
-            var titleBarFont = new Font("Segoe UI Semibold", 10f, FontStyle.Bold);
-            int titleBarTextX = _isRtl ? (_closeBtnRect.Right + 8) : 12;
-            int titleBarTextMaxW = _isRtl
-                ? (ClientSize.Width - _closeBtnRect.Right - 16)
-                : (_closeBtnRect.Left - 16);
-            var titleBarRect = new Rectangle(titleBarTextX, AccentStripHeight + 2, titleBarTextMaxW, TitleBarHeight - 4);
-            var titleBarFlags = TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine
-                | (_isRtl ? TextFormatFlags.Right : TextFormatFlags.Left);
-            TextRenderer.DrawText(g, _title, titleBarFont, titleBarRect, _accent, titleBarFlags);
-            titleBarFont.Dispose();
+            // Title 
+            var titleRect = new Rectangle(_layoutTitleX, _layoutTitleY, _layoutTitleWidth, _layoutTitleHeight);
+            var titleFlags = TextFormatFlags.WordBreak | (_isRtl ? TextFormatFlags.Right : TextFormatFlags.Left);
+            TextRenderer.DrawText(g, _title, _layoutTitleFont, titleRect, _accent, titleFlags);
 
-            // ── Icon ──
+            // Icon
             var iconRect = new Rectangle(_layoutIconX, _layoutTopY, IconAreaSize, IconAreaSize);
             DrawIcon(g, _icon, iconRect);
 
-            // ── Title ──
-            var titleRect = new Rectangle(_layoutTextX, _layoutTopY, _layoutTextWidth, _layoutTitleHeight);
-            var titleFlags = TextFormatFlags.WordBreak | (_isRtl ? TextFormatFlags.Right : TextFormatFlags.Left);
-            TextRenderer.DrawText(g, _title, _layoutTitleFont, titleRect, TitleColor, titleFlags);
-
-            // ── Body ──
-            int bodyY = _layoutTopY + _layoutTitleHeight + 8;
-            int bodyH = ClientSize.Height - bodyY - BtnPanelHeight - ContentPad;
-            var bodyRect = new Rectangle(_layoutTextX, bodyY, _layoutTextWidth, bodyH);
+            // Body
+            int bodyH = ClientSize.Height - _layoutTopY - BtnPanelHeight;
+            var bodyRect = new Rectangle(_layoutTextX, _layoutTopY + 2, _layoutTextWidth, bodyH);
             var bodyFlags = TextFormatFlags.WordBreak | (_isRtl ? TextFormatFlags.Right : TextFormatFlags.Left);
             TextRenderer.DrawText(g, _message, _layoutBodyFont, bodyRect, BodyColor, bodyFlags);
         }
@@ -343,21 +326,15 @@ namespace mbiXaddin.Infrastructure.UI
         private void DrawCloseButton(Graphics g)
         {
             var rect = _closeBtnRect;
-
-            // Hover background
             if (_closeHover)
             {
                 using (var brush = new SolidBrush(CloseHoverBg))
-                {
-                    var path = RoundRect(rect, 4);
+                using (var path = RoundRect(rect, 4))
                     g.FillPath(brush, path);
-                    path.Dispose();
-                }
             }
 
-            // X mark
             Color xColor = _closeHover ? Color.White : Color.FromArgb(130, 130, 130);
-            int m = 9; // margin inside button
+            int m = 10;
             using (var pen = new Pen(xColor, 1.5f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
             {
                 g.DrawLine(pen, rect.X + m, rect.Y + m, rect.Right - m, rect.Bottom - m);
@@ -375,8 +352,18 @@ namespace mbiXaddin.Infrastructure.UI
 
             for (int i = 0; i < defs.Length; i++)
             {
+                var currentDef = defs[i]; // FIX: Local copy for closure
                 bool primary = (i == 0);
-                var btn = MakeButton(defs[i].Text, defs[i].Result, primary);
+
+                var btn = new FlatRoundedButton
+                {
+                    Text = currentDef.Text,
+                    IsPrimary = primary,
+                    AccentColor = _accent,
+                    Cursor = Cursors.Hand
+                };
+
+                btn.Click += (s, e) => { _result = currentDef.Result; Close(); };
                 _buttonPanel.Controls.Add(btn);
 
                 int defaultIdx = _defaultButton == MessageBoxDefaultButton.Button1 ? 0
@@ -384,7 +371,7 @@ namespace mbiXaddin.Infrastructure.UI
                 if (i == defaultIdx)
                 {
                     AcceptButton = btn;
-                    _defaultBtn = btn; // FIX-3: store reference for focus
+                    _defaultBtn = btn;
                 }
             }
 
@@ -399,7 +386,7 @@ namespace mbiXaddin.Infrastructure.UI
 
             int total = n * BtnWidth + (n - 1) * BtnSpacing;
             int x0 = _isRtl ? ContentPad : (_buttonPanel.Width - ContentPad - total);
-            int y = (_buttonPanel.Height - BtnHeight) / 2;
+            int y = (_buttonPanel.Height - BtnHeight) / 2 - 4;
 
             for (int i = 0; i < n; i++)
             {
@@ -408,214 +395,125 @@ namespace mbiXaddin.Infrastructure.UI
             }
         }
 
-        private Button MakeButton(string text, DialogResult result, bool primary)
-        {
-            var btn = new Button
-            {
-                Text = text,
-                FlatStyle = FlatStyle.Flat,
-                Font = new Font("Segoe UI Semibold", 9.5f),
-                Cursor = Cursors.Hand,
-                BackColor = primary ? _accent : BtnNormalBg,
-                ForeColor = primary ? Color.White : BtnNormalFg
-            };
-
-            btn.FlatAppearance.BorderSize = primary ? 0 : 1;
-            btn.FlatAppearance.BorderColor = BorderColor;
-            btn.FlatAppearance.MouseOverBackColor = primary ? Lighten(_accent, 0.15f) : BtnHoverBg;
-
-            btn.Click += (s, e) => { _result = result; Close(); };
-            return btn;
-        }
-
         private (string Text, DialogResult Result)[] GetButtonDefs()
         {
             switch (_buttons)
             {
-                case MessageBoxButtons.OKCancel:
-                    return new[] { ("OK", DialogResult.OK), ("Cancel", DialogResult.Cancel) };
-                case MessageBoxButtons.YesNo:
-                    return new[] { ("Yes", DialogResult.Yes), ("No", DialogResult.No) };
-                case MessageBoxButtons.YesNoCancel:
-                    return new[] { ("Yes", DialogResult.Yes), ("No", DialogResult.No), ("Cancel", DialogResult.Cancel) };
-                case MessageBoxButtons.RetryCancel:
-                    return new[] { ("Retry", DialogResult.Retry), ("Cancel", DialogResult.Cancel) };
-                default:
-                    return new[] { ("OK", DialogResult.OK) };
+                case MessageBoxButtons.OKCancel: return new[] { ("OK", DialogResult.OK), ("Cancel", DialogResult.Cancel) };
+                case MessageBoxButtons.YesNo: return new[] { ("Yes", DialogResult.Yes), ("No", DialogResult.No) };
+                case MessageBoxButtons.YesNoCancel: return new[] { ("Yes", DialogResult.Yes), ("No", DialogResult.No), ("Cancel", DialogResult.Cancel) };
+                case MessageBoxButtons.RetryCancel: return new[] { ("Retry", DialogResult.Retry), ("Cancel", DialogResult.Cancel) };
+                default: return new[] { ("OK", DialogResult.OK) };
             }
         }
 
         // ============================================================
-        // ICON DRAWING (GDI+)
+        // CUSTOM ROUNDED BUTTON CLASS (Fixed Focus & Outlines)
         // ============================================================
-
-        private static void DrawIcon(Graphics g, MessageBoxIcon icon, Rectangle bounds)
+        private class FlatRoundedButton : Button
         {
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            int cx = bounds.X + bounds.Width / 2;
-            int cy = bounds.Y + bounds.Height / 2;
-            int r = bounds.Width / 2 - 2;
+            public bool IsPrimary { get; set; }
+            public Color AccentColor { get; set; }
+            private bool _isHovered;
+            private bool _isPressed;
 
-            switch (icon)
+            public FlatRoundedButton()
             {
-                case MessageBoxIcon.Information:
-                    DrawCircleIcon(g, cx, cy, r, AccentInfo, "i");
-                    break;
-                case MessageBoxIcon.Warning:
-                    DrawTriangleIcon(g, cx, cy, r, AccentWarn);
-                    break;
-                case MessageBoxIcon.Error:
-                    DrawCrossIcon(g, cx, cy, r, AccentError);
-                    break;
-                case MessageBoxIcon.Question:
-                    DrawCircleIcon(g, cx, cy, r, AccentQuestion, "?");
-                    break;
+                FlatStyle = FlatStyle.Flat;
+                FlatAppearance.BorderSize = 0;
+                Font = new Font("Segoe UI", 9.5f);
+                BackColor = Color.Transparent;
             }
-        }
 
-        // FIX-4: All StringFormat instances wrapped in using blocks
+            protected override void OnMouseEnter(EventArgs e) { _isHovered = true; Invalidate(); base.OnMouseEnter(e); }
+            protected override void OnMouseLeave(EventArgs e) { _isHovered = false; Invalidate(); base.OnMouseLeave(e); }
+            protected override void OnMouseDown(MouseEventArgs e) { _isPressed = true; Invalidate(); base.OnMouseDown(e); }
+            protected override void OnMouseUp(MouseEventArgs e) { _isPressed = false; Invalidate(); base.OnMouseUp(e); }
+            protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
+            protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
 
-        private static void DrawCircleIcon(Graphics g, int cx, int cy, int r, Color color, string symbol)
-        {
-            using (var fill = new SolidBrush(Color.FromArgb(28, color)))
-                g.FillEllipse(fill, cx - r, cy - r, r * 2, r * 2);
-            using (var pen = new Pen(color, 2f))
-                g.DrawEllipse(pen, cx - r, cy - r, r * 2, r * 2);
-
-            using (var font = new Font("Segoe UI", r * 0.85f, FontStyle.Bold))
-            using (var brush = new SolidBrush(color))
-            using (var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+            protected override void OnPaint(PaintEventArgs pevent)
             {
-                g.DrawString(symbol, font, brush, cx, cy + 1, sf);
-            }
-        }
+                var g = pevent.Graphics;
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
 
-        private static void DrawTriangleIcon(Graphics g, int cx, int cy, int r, Color color)
-        {
-            float h = r * 1.7f, w = r * 2f;
-            var pts = new[]
-            {
-                new PointF(cx, cy - h / 2 + 1),
-                new PointF(cx - w / 2, cy + h / 2 - 1),
-                new PointF(cx + w / 2, cy + h / 2 - 1)
-            };
+                g.Clear(BgColor);
 
-            using (var fill = new SolidBrush(Color.FromArgb(28, color)))
-                g.FillPolygon(fill, pts);
-            using (var pen = new Pen(color, 2f) { LineJoin = LineJoin.Round })
-                g.DrawPolygon(pen, pts);
+                var rect = new Rectangle(0, 0, Width - 1, Height - 1);
+                using (var path = RoundRect(rect, 5))
+                {
+                    if (IsPrimary)
+                    {
+                        Color bgColor = _isPressed ? Lighten(AccentColor, -0.1f) : _isHovered ? Lighten(AccentColor, 0.1f) : AccentColor;
+                        using (var brush = new SolidBrush(bgColor)) g.FillPath(brush, path);
 
-            using (var font = new Font("Segoe UI", r * 0.7f, FontStyle.Bold))
-            using (var brush = new SolidBrush(color))
-            using (var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
-            {
-                g.DrawString("!", font, brush, cx, cy + 4, sf);
-            }
-        }
+                        // Focus visual for Primary Button
+                        if (Focused && !_isPressed)
+                            using (var pen = new Pen(Color.White, 1.5f) { DashStyle = DashStyle.Dot })
+                                g.DrawPath(pen, RoundRect(new Rectangle(2, 2, Width - 5, Height - 5), 3));
 
-        private static void DrawCrossIcon(Graphics g, int cx, int cy, int r, Color color)
-        {
-            using (var fill = new SolidBrush(Color.FromArgb(28, color)))
-                g.FillEllipse(fill, cx - r, cy - r, r * 2, r * 2);
-            using (var pen = new Pen(color, 2f))
-                g.DrawEllipse(pen, cx - r, cy - r, r * 2, r * 2);
+                        TextRenderer.DrawText(g, Text, Font, rect, Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                    }
+                    else
+                    {
+                        Color bgColor = _isPressed ? Lighten(BtnSecondaryHover, -0.05f) : _isHovered ? BtnSecondaryHover : BgColor;
+                        using (var brush = new SolidBrush(bgColor)) g.FillPath(brush, path);
 
-            int s = (int)(r * 0.42f);
-            using (var pen = new Pen(color, 2.5f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
-            {
-                g.DrawLine(pen, cx - s, cy - s, cx + s, cy + s);
-                g.DrawLine(pen, cx + s, cy - s, cx - s, cy + s);
+                        // Focus visual for Secondary Button (Changes border to Accent Color)
+                        Color penColor = Focused ? AccentColor : BtnSecondaryBorder;
+                        float penWidth = Focused ? 2f : 1f; // Bolder border when focused
+
+                        using (var pen = new Pen(penColor, penWidth)) g.DrawPath(pen, path);
+
+                        TextRenderer.DrawText(g, Text, Font, rect, Color.Black, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                    }
+                }
             }
         }
 
         // ============================================================
-        // MOUSE HANDLING (Drag + Close button)
+        // MOUSE & DWM 
         // ============================================================
-
-        // FIX-7: Drag works from entire content area (not just top 50px)
-        // Click on close button → close. Click elsewhere above button panel → drag.
 
         private void OnMouseDownHandler(object sender, MouseEventArgs e)
         {
             if (e.Button != MouseButtons.Left) return;
-
-            // Close button click
-            if (_closeBtnRect.Contains(e.Location))
-            {
-                _result = DialogResult.Cancel;
-                Close();
-                return;
-            }
-
-            // Drag from anywhere above the button panel
-            if (e.Y < ClientSize.Height - BtnPanelHeight)
-            {
-                _dragging = true;
-                _dragStart = e.Location;
-            }
+            if (_closeBtnRect.Contains(e.Location)) { _result = DialogResult.Cancel; Close(); return; }
+            if (e.Y < ClientSize.Height - BtnPanelHeight) { _dragging = true; _dragStart = e.Location; }
         }
-
         private void OnMouseMoveHandler(object sender, MouseEventArgs e)
         {
-            // Close button hover effect
             bool wasHover = _closeHover;
             _closeHover = _closeBtnRect.Contains(e.Location);
-            if (wasHover != _closeHover)
-            {
-                Cursor = _closeHover ? Cursors.Hand : Cursors.Default;
-                Invalidate(_closeBtnRect); // repaint only close button area
-            }
-
-            // Drag
-            if (_dragging)
-                Location = new Point(Left + e.X - _dragStart.X, Top + e.Y - _dragStart.Y);
+            if (wasHover != _closeHover) { Cursor = _closeHover ? Cursors.Hand : Cursors.Default; Invalidate(_closeBtnRect); }
+            if (_dragging) Location = new Point(Left + e.X - _dragStart.X, Top + e.Y - _dragStart.Y);
         }
-
         private void OnMouseUpHandler(object sender, MouseEventArgs e) => _dragging = false;
-
-        // ============================================================
-        // NATIVE DROP SHADOW (Modern DWM API)
-        // ============================================================
 
         [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
         private static extern int DwmExtendFrameIntoClientArea(IntPtr hWnd, ref MARGINS pMarInset);
-
         [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
         private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 
-        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
-        private struct MARGINS
-        {
-            public int leftWidth;
-            public int rightWidth;
-            public int topHeight;
-            public int bottomHeight;
-        }
+        private struct MARGINS { public int leftWidth, rightWidth, topHeight, bottomHeight; }
 
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
-
             try
             {
-                // 1. تفعيل الظل الأصلي لنظام الويندوز (لن يختفي عند فقدان التركيز)
                 var margins = new MARGINS { leftWidth = 1, rightWidth = 1, topHeight = 1, bottomHeight = 1 };
                 DwmExtendFrameIntoClientArea(this.Handle, ref margins);
-
-                // 2. إضافة لمسة جمالية (اختيارية): تدوير زوايا النافذة بشكل خفيف 
-                // (هذا السطر سيعمل فقط في ويندوز 11، وسيتم تجاهله بصمت في الأنظمة الأقدم)
                 int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
                 int DWMWCP_ROUNDSMALL = 2;
                 DwmSetWindowAttribute(this.Handle, DWMWA_WINDOW_CORNER_PREFERENCE, ref DWMWCP_ROUNDSMALL, sizeof(int));
             }
-            catch
-            {
-                // تجاهل الأخطاء بصمت في حال كان نظام التشغيل قديماً جداً ولا يدعم الميزة
-            }
+            catch { }
         }
 
         // ============================================================
-        // HELPERS
+        // HELPERS & ICONS 
         // ============================================================
 
         private static Color ResolveAccent(MessageBoxIcon icon)
@@ -632,14 +530,13 @@ namespace mbiXaddin.Infrastructure.UI
 
         private static Color Lighten(Color c, float amount)
         {
-            return Color.FromArgb(
-                Math.Min(255, (int)(c.R + (255 - c.R) * amount)),
-                Math.Min(255, (int)(c.G + (255 - c.G) * amount)),
-                Math.Min(255, (int)(c.B + (255 - c.B) * amount)));
+            int r = (int)(c.R + (amount > 0 ? (255 - c.R) : c.R) * amount);
+            int g = (int)(c.G + (amount > 0 ? (255 - c.G) : c.G) * amount);
+            int b = (int)(c.B + (amount > 0 ? (255 - c.B) : c.B) * amount);
+            return Color.FromArgb(Clamp(r, 0, 255), Clamp(g, 0, 255), Clamp(b, 0, 255));
         }
 
-        private static int Clamp(int val, int min, int max)
-            => val < min ? min : val > max ? max : val;
+        private static int Clamp(int val, int min, int max) => val < min ? min : val > max ? max : val;
 
         private static GraphicsPath RoundRect(Rectangle rect, int radius)
         {
@@ -653,14 +550,61 @@ namespace mbiXaddin.Infrastructure.UI
             return path;
         }
 
-        // ============================================================
-        // DISPOSE
-        // ============================================================
+        private static void DrawIcon(Graphics g, MessageBoxIcon icon, Rectangle bounds)
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            int cx = bounds.X + bounds.Width / 2;
+            int cy = bounds.Y + bounds.Height / 2;
+            int r = bounds.Width / 2 - 2;
+
+            switch (icon)
+            {
+                case MessageBoxIcon.Information: DrawCircleIcon(g, cx, cy, r, AccentInfo, "i"); break;
+                case MessageBoxIcon.Warning: DrawTriangleIcon(g, cx, cy, r, AccentWarn); break;
+                case MessageBoxIcon.Error: DrawCrossIcon(g, cx, cy, r, AccentError); break;
+                case MessageBoxIcon.Question: DrawCircleIcon(g, cx, cy, r, AccentQuestion, "?"); break;
+            }
+        }
+
+        private static void DrawCircleIcon(Graphics g, int cx, int cy, int r, Color color, string symbol)
+        {
+            using (var fill = new SolidBrush(Color.FromArgb(28, color))) g.FillEllipse(fill, cx - r, cy - r, r * 2, r * 2);
+            using (var pen = new Pen(color, 2f)) g.DrawEllipse(pen, cx - r, cy - r, r * 2, r * 2);
+            using (var font = new Font("Segoe UI", r * 0.85f, FontStyle.Bold))
+            using (var brush = new SolidBrush(color))
+            using (var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+                g.DrawString(symbol, font, brush, cx, cy + 1, sf);
+        }
+
+        private static void DrawTriangleIcon(Graphics g, int cx, int cy, int r, Color color)
+        {
+            float h = r * 1.7f, w = r * 2f;
+            var pts = new[] { new PointF(cx, cy - h / 2 + 1), new PointF(cx - w / 2, cy + h / 2 - 1), new PointF(cx + w / 2, cy + h / 2 - 1) };
+            using (var fill = new SolidBrush(Color.FromArgb(28, color))) g.FillPolygon(fill, pts);
+            using (var pen = new Pen(color, 2f) { LineJoin = LineJoin.Round }) g.DrawPolygon(pen, pts);
+            using (var font = new Font("Segoe UI", r * 0.7f, FontStyle.Bold))
+            using (var brush = new SolidBrush(color))
+            using (var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+                g.DrawString("!", font, brush, cx, cy + 4, sf);
+        }
+
+        private static void DrawCrossIcon(Graphics g, int cx, int cy, int r, Color color)
+        {
+            using (var fill = new SolidBrush(Color.FromArgb(28, color))) g.FillEllipse(fill, cx - r, cy - r, r * 2, r * 2);
+            using (var pen = new Pen(color, 2f)) g.DrawEllipse(pen, cx - r, cy - r, r * 2, r * 2);
+            int s = (int)(r * 0.42f);
+            using (var pen = new Pen(color, 2.5f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+            {
+                g.DrawLine(pen, cx - s, cy - s, cx + s, cy + s);
+                g.DrawLine(pen, cx + s, cy - s, cx - s, cy + s);
+            }
+        }
 
         protected override void Dispose(bool disposing)
         {
             if (disposing)
             {
+                if (_clickFilter != null) Application.RemoveMessageFilter(_clickFilter);
                 _layoutTitleFont?.Dispose();
                 _layoutBodyFont?.Dispose();
             }
