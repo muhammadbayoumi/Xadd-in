@@ -289,6 +289,7 @@
     <Compile Include="Core\Validation\ValidationOrchestrator.cs" />
     <Compile Include="DownloadEngine.cs" />
     <Compile Include="Infrastructure\DialogHelper.cs" />
+    <Compile Include="Infrastructure\DynamicRibbonService.cs" />
     <Compile Include="Infrastructure\ModernDialog.cs">
       <SubType>Form</SubType>
     </Compile>
