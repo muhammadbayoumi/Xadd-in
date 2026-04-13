@@ -278,6 +278,7 @@
     <Compile Include="Core\Entities\DataMapEntity.cs" />
     <Compile Include="Core\Entities\DataSourceEntity.cs" />
     <Compile Include="Core\Entities\DisplayModels.cs" />
+    <Compile Include="Core\Entities\RibbonMenuEntity.cs" />
     <Compile Include="Core\Entities\SchemaRuleEntity.cs" />
     <Compile Include="Core\Entities\Tabledefinitionentity.cs" />
     <Compile Include="Core\Models\TableMetadataContext.cs" />
@@ -397,6 +398,7 @@
       <AutoGen>True</AutoGen>
       <DependentUpon>Resources.resx</DependentUpon>
     </Compile>
+    <None Include="Core\Entities\RibbonMenuEntity.md" />
     <None Include="ExportService — Test Checklist.md" />
     <None Include="mbiXaddin_Key.pfx" />
     <None Include="[Guide] Exportservice.md" />

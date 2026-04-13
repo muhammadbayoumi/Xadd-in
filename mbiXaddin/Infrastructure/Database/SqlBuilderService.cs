@@ -434,11 +434,40 @@ CREATE INDEX IF NOT EXISTS [IDX_PIPELOG_TYPE]     ON [_SYS_PIPELINE_LOG] (EVENT_
 CREATE INDEX IF NOT EXISTS [IDX_PIPELOG_SEVERITY] ON [_SYS_PIPELINE_LOG] (SEVERITY);
 CREATE INDEX IF NOT EXISTS [IDX_PIPELOG_DATE]     ON [_SYS_PIPELINE_LOG] (CREATED_AT);
 
+-- ═══════════════════════════════════════════════════════════
+-- TIER-1: Ribbon Menu (dynamic region-aware menu items)
+-- Controls what buttons appear in the Ribbon's dynamic menu.
+-- Buttons change based on the selected region (country).
+-- Supports hierarchy via PARENT_KEY (unlimited nesting).
+-- Labels inherit from SYS_EXPORT_VIEWS or SYS_DEFINITIONS
+-- when left null — no duplication needed.
+-- Used by: RibbonMenuBuilder (read), MetadataOrchestrator (write)
+-- ═══════════════════════════════════════════════════════════
+
+CREATE TABLE IF NOT EXISTS [_SYS_RIBBON_MENU] (
+    ITEM_KEY          TEXT PRIMARY KEY NOT NULL,
+    REGION            TEXT    NOT NULL DEFAULT 'GLOBAL',
+    PARENT_KEY        TEXT,
+    [ORDER]           INTEGER NOT NULL DEFAULT 0,
+    ACTION_CLASS      TEXT    NOT NULL DEFAULT 'ExportEntity',
+    ACTION_TAG        TEXT,
+    LABEL             TEXT,
+    SCREEN_TIP        TEXT,
+    SUPER_TIP         TEXT,
+    ICON              TEXT,
+    IS_ACTIVE         INTEGER NOT NULL DEFAULT 1
+);
+
 
 
 --PERSISTENT_ALERTS
 CREATE INDEX IF NOT EXISTS [IDX_ALERTS_ENTITY]   ON [_SYS_PERSISTENT_ALERTS] (ENTITY_KEY);
 CREATE INDEX IF NOT EXISTS [IDX_ALERTS_RESOLVED] ON [_SYS_PERSISTENT_ALERTS] (IS_RESOLVED);
+
+-- RIBBON_MENU
+CREATE INDEX IF NOT EXISTS [IDX_RIBBON_REGION]  ON [_SYS_RIBBON_MENU] (REGION);
+CREATE INDEX IF NOT EXISTS [IDX_RIBBON_PARENT]  ON [_SYS_RIBBON_MENU] (PARENT_KEY);
+CREATE INDEX IF NOT EXISTS [IDX_RIBBON_ACTIVE]  ON [_SYS_RIBBON_MENU] (IS_ACTIVE);
 
 ";
     }
