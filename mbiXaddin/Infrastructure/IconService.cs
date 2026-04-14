@@ -31,7 +31,15 @@ namespace mbiXaddin.Features.Icons
         [JsonProperty("Version")] public string Version { get; set; }
         [JsonProperty("Icons")] public List<IconMapItem> Icons { get; set; } = new List<IconMapItem>();
         [JsonProperty("ForceRefresh")] public bool ForceRefresh { get; set; }
+
+        /// <summary>
+        /// Extra assets to download regardless of button assignment.
+        /// Used for dynamic menus, shared icons, and pre-caching.
+        /// </summary>
+        [JsonProperty("PreloadAssets")] public List<string> PreloadAssets { get; set; } = new List<string>();
+
     }
+
 
     public sealed class IconMapItem
     {
@@ -203,26 +211,34 @@ namespace mbiXaddin.Features.Icons
                     var allFilesToDownload = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                     var iconsToProcess = new List<IconMapItem>();
 
-                    foreach (var item in remoteConfig.Icons)
-                    {
-                        if (!string.IsNullOrEmpty(item.FileName) && allFilesToDownload.Add(item.FileName))
-                        {
-                            iconsToProcess.Add(new IconMapItem { FileName = item.FileName, ForceRefresh = item.ForceRefresh });
-                        }
+                foreach (var item in remoteConfig.Icons)
+                {
+                    if (!string.IsNullOrEmpty(item.FileName) && allFilesToDownload.Add(item.FileName))
+                        iconsToProcess.Add(new IconMapItem { FileName = item.FileName, ForceRefresh = item.ForceRefresh });
 
-                        if (item.StateIcons != null)
+                    if (item.StateIcons != null)
+                        foreach (var stateFileName in item.StateIcons.Values)
+                            if (!string.IsNullOrEmpty(stateFileName) && allFilesToDownload.Add(stateFileName))
+                                iconsToProcess.Add(new IconMapItem { FileName = stateFileName, ForceRefresh = item.ForceRefresh });
+                }
+
+                // NEW: Add PreloadAssets — icons for dynamic menus, not tied to any button
+                if (remoteConfig.PreloadAssets != null)
+                {
+                    foreach (var assetFile in remoteConfig.PreloadAssets)
+                    {
+                        if (!string.IsNullOrEmpty(assetFile) && allFilesToDownload.Add(assetFile))
                         {
-                            foreach (var stateFileName in item.StateIcons.Values)
-                            {
-                                if (!string.IsNullOrEmpty(stateFileName) && allFilesToDownload.Add(stateFileName))
-                                {
-                                    iconsToProcess.Add(new IconMapItem { FileName = stateFileName, ForceRefresh = item.ForceRefresh });
-                                }
-                            }
+                            iconsToProcess.Add(new IconMapItem { FileName = assetFile, ForceRefresh = remoteConfig.ForceRefresh });
+                            _logger.LogDebug($"PreloadAsset queued: {assetFile}", context);
                         }
                     }
 
-                    var icons = iconsToProcess;
+                    if (remoteConfig.PreloadAssets.Count > 0)
+                        _logger.LogInfo($"PreloadAssets: {remoteConfig.PreloadAssets.Count} extra asset(s) queued for download.", context);
+                }
+
+                var icons = iconsToProcess;
 
                     // icons قد تكون أكبر من remoteConfig.Icons بسبب StateIcons المُضافة
                     int originalFileNames = remoteConfig.Icons
@@ -369,15 +385,14 @@ namespace mbiXaddin.Features.Icons
                 }
 
                 // Normalize separators to support subfolder paths like "toolbar/icon.png"
-                string normalizedFileName = fileName.Replace('/', Path.DirectorySeparatorChar)
-                                                    .Replace('\\', Path.DirectorySeparatorChar);
-                string path = Path.Combine(Paths.IconsDir, normalizedFileName);
-                
-                if (!File.Exists(path))
+                // Search recursively — no need to specify subfolder in JSON
+                string path = FindIconPath(fileName);
+                if (path == null)
                 {
-                    _logger.LogWarning($"Physical Asset Missing: {fileName} at {path}", context);
+                    _logger.LogWarning($"Physical Asset Missing: {fileName} (searched all subfolders)", context);
                     return null;
                 }
+
 
                 Image processedImage;
                 string extension = Path.GetExtension(fileName).ToLowerInvariant();
@@ -616,13 +631,18 @@ namespace mbiXaddin.Features.Icons
         /// </summary>
         private void EvictCachedImages(string fileName)
         {
+            // Evict image RAM cache
             int[] sizes = { 16, 32 };
             foreach (int size in sizes)
             {
                 if (_imageRamCache.TryRemove(GetCacheKey(fileName, size), out Image old))
                     old?.Dispose();
             }
+
+            // Evict path cache — file may have moved to a different subfolder
+            _pathCache.TryRemove(fileName, out _);
         }
+
 
         /// <summary>
         /// Counts icon files on disk that are not referenced in the manifest.
@@ -893,6 +913,30 @@ namespace mbiXaddin.Features.Icons
                 }
             }
         }
+        /// <summary>
+        /// Searches for an icon file by name across all subfolders under IconsDir.
+        /// Returns the full path if found, null otherwise.
+        /// Caches results to avoid repeated disk scans.
+        /// </summary>
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _pathCache
+            = new System.Collections.Concurrent.ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        private string FindIconPath(string fileName)
+        {
+            // Check path cache first
+            if (_pathCache.TryGetValue(fileName, out string cachedPath))
+                return File.Exists(cachedPath) ? cachedPath : null;
+
+            if (!Directory.Exists(Paths.IconsDir)) return null;
+
+            var found = Directory.GetFiles(Paths.IconsDir, fileName, SearchOption.AllDirectories)
+                                 .FirstOrDefault();
+
+            if (found != null)
+                _pathCache[fileName] = found;
+
+            return found;
+        }
         public void Dispose()
         {
             try
@@ -901,6 +945,8 @@ namespace mbiXaddin.Features.Icons
                     kvp.Value?.Dispose();
 
                 _imageRamCache.Clear();
+                _pathCache.Clear();  // ← NEW
+
                 _localConfig = null;  // ← release JSON memory
 
                 _logger?.LogDebug("IconService disposed and GDI+ resources released.", SourceName);
