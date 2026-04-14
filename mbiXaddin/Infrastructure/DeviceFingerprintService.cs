@@ -73,7 +73,7 @@ namespace mbiXaddin.Infrastructure.Security
             var components = new List<string>();
 
             // 1. معرف الويندوز (ثابت ما لم يتم إعادة تثبيت نسخة ويندوز جديدة)
-            components.Add(GetMachineGuid());
+            //components.Add(GetMachineGuid());
 
             // 2. الرقم التسلسلي للوحة الأم (ثابت جداً - Motherboard Serial)
             components.Add(GetMotherboardSerialNumber());
@@ -82,11 +82,11 @@ namespace mbiXaddin.Infrastructure.Security
             components.Add(GetProcessorId());
 
             // 4. الرقم التسلسلي للقرص الصلب (OS Drive Serial)
-            components.Add(GetDiskSerialNumber());
+            //components.Add(GetDiskSerialNumber());
 
             // 5. الماك أدرس الفيزيائي (بدون شرط الاتصال)
-            var macs = GetPhysicalMacAddresses();
-            if (macs.Any()) components.Add(string.Join("|", macs));
+            //var macs = GetPhysicalMacAddresses();
+            //if (macs.Any()) components.Add(string.Join("|", macs));
 
             // دمج كل البيانات بفاصل لضمان عدم التداخل
             return string.Join("::", components);
