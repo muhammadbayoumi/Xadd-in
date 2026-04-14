@@ -583,7 +583,7 @@ namespace mbiXaddin
             RibbonMenuBuilder.FillFromTable(
                 menu,
                 GetDb(),
-                "MBI_Sheet_Library",
+                "mbiXaddin_Sheet_Library",
                 QueryMenuConfig.SheetLibrary, // هذا الإعداد يحتوي على GroupCol و OrderCol و ActionCol
                 ActionRouter.Execute);
         }

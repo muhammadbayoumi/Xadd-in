@@ -121,7 +121,7 @@ namespace mbiXaddin.Infrastructure.Services
     public sealed class DownloadSourceConfig
     {
         /// <summary>SQLite table containing sheet definitions.</summary>
-        public string TableName { get; set; } = "MBI_Sheet_Library";
+        public string TableName { get; set; } = "mbiXaddin_sheet_library";
 
         /// <summary>Column containing the unique key.</summary>
         public string KeyColumn { get; set; } = "SheetKey";
