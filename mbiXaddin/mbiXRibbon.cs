@@ -111,11 +111,6 @@ namespace mbiXaddin
             _logger = AddinServices.Get<ILoggerService>();
             _telemetry = AddinServices.Get<ITelemetryService>();
             _taskPaneManager = AddinServices.Get<ITaskPaneManager>();
-            _dynMenu = new DynamicRibbonService(GetDb, GetRegistry, _logger);
-
-            // اختياري: لو عندك جدول مرجعي للدول
-
-            //_dynMenu.UseRegionTable("MBI_Country_Reference", "CountryCode", "CountryName");
 
 
         }
@@ -127,7 +122,16 @@ namespace mbiXaddin
             _iconCommand = ActivatorUtilities.CreateInstance<IconCommand>(AddinServices.Provider, this.btnSyncIcons);
             _dataCommand = ActivatorUtilities.CreateInstance<DataCommand>(AddinServices.Provider, this.splitbtnData);
 
+            // Dynamic menu
+            _dynMenu = new DynamicRibbonService(GetDb, GetRegistry, _logger);
+            _dynMenu.UseRegionTable("MBI_Country_Reference", "CountryCode", "CountryName");
 
+            // ── Populate region dropdown immediately ──
+            try
+            {
+                _dynMenu.PopulateRegionDropdown(ddRegion, this.Factory);
+            }
+            catch { }
         }
 
         private void ApplyInitialIcons()
@@ -169,6 +173,17 @@ namespace mbiXaddin
                     _uiContext.Post(s => ApplyStateToControls((AddinSnapshot)s), snap);
                 else
                     ApplyStateToControls(snap);
+
+                if (snap.DataSync.Status == DataSyncStatus.Succeeded)
+                {
+                    _dynMenu?.Refresh();
+                    try
+                    {
+                        ddRegion?.Items.Clear();
+                        _dynMenu?.PopulateRegionDropdown(ddRegion, this.Factory);
+                    }
+                    catch { }
+                }
             }
             catch (Exception ex)
             {
@@ -293,6 +308,9 @@ namespace mbiXaddin
                     SubscribeToStateChanges();
                     _isUIReady = true;
                     if (_state != null) ApplyStateToControls(_state.Snapshot);
+                    // Populate region dropdown after deferred init
+                    try { _dynMenu?.PopulateRegionDropdown(ddRegion, this.Factory); } catch { }
+
                     _logger?.LogInfo("Ribbon deferred initialization completed.", SourceName);
                 }
                 catch (Exception ex)
