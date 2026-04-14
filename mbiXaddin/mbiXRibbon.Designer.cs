@@ -90,7 +90,7 @@
             this.ddRegion.Label = "Region";
             this.ddRegion.Name = "ddRegion";
             this.ddRegion.ShowLabel = false;
-            this.ddRegion.SizeString = "WWWWWWWWW";
+            this.ddRegion.SizeString = "WWWWWWWWWWW";
             this.ddRegion.SelectionChanged += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.ddRegion_SelectionChanged);
             // 
             // RateX

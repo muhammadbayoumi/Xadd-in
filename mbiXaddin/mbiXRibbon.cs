@@ -124,7 +124,7 @@ namespace mbiXaddin
 
             // Dynamic menu
             _dynMenu = new DynamicRibbonService(GetDb, GetRegistry, _logger);
-            _dynMenu.UseRegionTable("MBI_Country_Reference", "CountryCode", "CountryName");
+            _dynMenu.UseRegionTable("mbiXaddin_Country_Reference", "CountryCode", "CountryName");
 
             // ── Populate region dropdown immediately ──
             try
