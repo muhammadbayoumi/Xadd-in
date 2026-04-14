@@ -567,12 +567,14 @@ namespace mbiXaddin
         {
             try { return AddinServices.Get<LocalDbManager>(); } catch { return null; }
         }
-
+        private IIconService GetIconService()
+            => AddinServices.Get<IIconService>();
 
 
         private void MyDynamicMenu_ItemsLoading(object sender, RibbonControlEventArgs e)
         {
             RibbonMenu menu = (RibbonMenu)sender;
+
 
             // تأكد من تهيئة قاعدة البيانات الخاصة بك
 
@@ -585,7 +587,7 @@ namespace mbiXaddin
                 GetDb(),
                 "mbiXaddin_Sheet_Library",
                 QueryMenuConfig.SheetLibrary, // هذا الإعداد يحتوي على GroupCol و OrderCol و ActionCol
-                ActionRouter.Execute);
+                ActionRouter.Execute, GetIconService());
         }
         /// <summary>
         /// الدالة التي يتم استدعاؤها عند الضغط على أي زر في القائمة
