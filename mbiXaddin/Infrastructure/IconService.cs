@@ -72,7 +72,7 @@ namespace mbiXaddin.Features.Icons
         private readonly IAddinState _state;
         private readonly IStatusBarService _statusBar;
 
-        private IconConfig _localConfig;
+        private volatile IconConfig _localConfig;
         public bool IsManifestLoaded => _localConfig?.Icons?.Count > 0;
 
         // Reflection cache: stores icon-capable ribbon control fields per ribbon type
@@ -199,7 +199,7 @@ namespace mbiXaddin.Features.Icons
 
                     _state.SetIconSyncStatus(IconSyncStatus.Syncing);
 
-                    // جمع كل أسماء الصور (الافتراضية + صور الحالات المرتبطة بالـ Label) لضمان تحميلها كلها
+                    // Collect all asset filenames: default icons + StateIcons variants
                     var allFilesToDownload = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                     var iconsToProcess = new List<IconMapItem>();
 
@@ -224,8 +224,21 @@ namespace mbiXaddin.Features.Icons
 
                     var icons = iconsToProcess;
 
-                    if (icons.Count != remoteConfig.Icons.Count)
-                        _logger.LogWarning($"Manifest contained {remoteConfig.Icons.Count - icons.Count} duplicate(s). Deduplicated before sync.", context);
+                    // icons قد تكون أكبر من remoteConfig.Icons بسبب StateIcons المُضافة
+                    int originalFileNames = remoteConfig.Icons
+                        .Select(x => x.FileName)
+                        .Where(f => !string.IsNullOrEmpty(f))
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .Count();
+
+                    int duplicatesRemoved = remoteConfig.Icons.Count - originalFileNames;
+
+                    if (duplicatesRemoved > 0)
+                        _logger.LogWarning($"Manifest contained {duplicatesRemoved} duplicate FileName(s). Deduplicated before sync.", context);
+
+                    int stateIconsExpanded = icons.Count - originalFileNames;
+                    if (stateIconsExpanded > 0)
+                        _logger.LogDebug($"StateIcons expanded download list by {stateIconsExpanded} additional asset(s).", context);
 
                     int total = icons.Count;
                     int processedCount = 0;
@@ -266,11 +279,16 @@ namespace mbiXaddin.Features.Icons
 
                                 try
                                 {
-                                    // إضافة وقت عشوائي للرابط تخدع السيرفر وتجبره على جلب أحدث صورة دائماً وتتجاهل الكاش
+                                    // Append cache-busting timestamp to force server bypass of CDN/proxy cache
                                     var fileResponse = await _http.GetBytesAsync(Endpoints.IconsBaseUrl + icon.FileName + "?t=" + DateTime.UtcNow.Ticks);
 
                                     if (fileResponse.Success && fileResponse.Data?.Length > 0)
                                     {
+                                        // Ensure subfolder exists before writing (e.g. Icons/toolbar/)
+                                        string localDir = Path.GetDirectoryName(localPath);
+                                        if (!string.IsNullOrEmpty(localDir) && !Directory.Exists(localDir))
+                                            Directory.CreateDirectory(localDir);
+
                                         await _storage.WriteBytesAsync(localPath, fileResponse.Data).ConfigureAwait(false);
                                         Interlocked.Increment(ref downloadCount);
                                         EvictCachedImages(icon.FileName);
@@ -298,9 +316,12 @@ namespace mbiXaddin.Features.Icons
                     }
 
                     // Atomic commit
-                    _localConfig = remoteConfig;
+                    // Atomic commit — persist to disk first, then swap in-memory reference
                     string mapPath = Path.Combine(Paths.IconsDir, MapFileName);
                     await _storage.WriteTextAsync(mapPath, response.Data);
+
+                    // Volatile write: guarantees other threads see the new reference immediately
+                    _localConfig = remoteConfig;
 
                     _state.SetIconVersion(remoteConfig.Version);
                     _state.SetIconSyncStatus(IconSyncStatus.Succeeded);
@@ -347,7 +368,11 @@ namespace mbiXaddin.Features.Icons
                     return cached;
                 }
 
-                string path = Path.Combine(Paths.IconsDir, fileName);
+                // Normalize separators to support subfolder paths like "toolbar/icon.png"
+                string normalizedFileName = fileName.Replace('/', Path.DirectorySeparatorChar)
+                                                    .Replace('\\', Path.DirectorySeparatorChar);
+                string path = Path.Combine(Paths.IconsDir, normalizedFileName);
+                
                 if (!File.Exists(path))
                 {
                     _logger.LogWarning($"Physical Asset Missing: {fileName} at {path}", context);
@@ -391,9 +416,15 @@ namespace mbiXaddin.Features.Icons
                 }
 
                 if (processedImage != null)
-                    _imageRamCache[cacheKey] = processedImage;
+                {
+                    // If another thread cached the same key first, discard our copy and return theirs
+                    var cachedImage = _imageRamCache.GetOrAdd(cacheKey, processedImage);
+                    if (!ReferenceEquals(cachedImage, processedImage))
+                        processedImage.Dispose();
+                    return cachedImage;
+                }
 
-                return processedImage;
+                return null;
             }
             catch (Exception ex)
             {
@@ -602,15 +633,28 @@ namespace mbiXaddin.Features.Icons
             {
                 if (!Directory.Exists(Paths.IconsDir)) return 0;
 
-                var filesOnDisk = Directory.GetFiles(Paths.IconsDir)
-                    .Select(Path.GetFileName)
+                // Recursive search — covers all subfolders under IconsDir
+                var filesOnDisk = Directory.GetFiles(Paths.IconsDir, "*", SearchOption.AllDirectories)
+                    .Select(f => f.Substring(Paths.IconsDir.Length)
+                                  .TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                                  .Replace(Path.DirectorySeparatorChar, '/'))   // normalize to forward-slash for comparison
                     .Where(f => !f.Equals(MapFileName, StringComparison.OrdinalIgnoreCase));
 
-                var filesInMap = new HashSet<string>(
-                    map.Select(m => m.FileName).Where(f => f != null),
-                    StringComparer.OrdinalIgnoreCase);
+                // Normalize map filenames to forward-slash as well
+                var filesInMap = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var item in map)
+                {
+                    if (!string.IsNullOrEmpty(item.FileName))
+                        filesInMap.Add(item.FileName.Replace('\\', '/'));
+
+                    if (item.StateIcons != null)
+                        foreach (var stateFile in item.StateIcons.Values)
+                            if (!string.IsNullOrEmpty(stateFile))
+                                filesInMap.Add(stateFile.Replace('\\', '/'));
+                }
 
                 return filesOnDisk.Count(f => !filesInMap.Contains(f));
+
             }
             catch (Exception ex)
             {
@@ -734,7 +778,7 @@ namespace mbiXaddin.Features.Icons
                         g.PixelOffsetMode = PixelOffsetMode.HighQuality;
                         g.Clear(Color.Transparent);
 
-                        // إضافة هذا الجزء لمنع نزيف حواف الصورة (Edge Bleeding)
+                        // TileFlipXY wrap mode prevents edge-bleeding artifacts during downscale
                         using (var wrapMode = new System.Drawing.Imaging.ImageAttributes())
                         {
                             wrapMode.SetWrapMode(System.Drawing.Drawing2D.WrapMode.TileFlipXY);

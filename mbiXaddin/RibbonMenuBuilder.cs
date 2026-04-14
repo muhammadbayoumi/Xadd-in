@@ -61,6 +61,7 @@
 using mbiXaddin.Core.Entities;
 using mbiXaddin.Core.Licensing;
 using mbiXaddin.Core.Models;
+using mbiXaddin.Features.Icons;
 using mbiXaddin.Infrastructure.Database;
 using mbiXaddin.Infrastructure.Services;
 using Microsoft.Office.Tools.Ribbon;
@@ -405,7 +406,7 @@ namespace mbiXaddin.UI.Commands
             LocalDbManager db,
             string tableName,
             QueryMenuConfig config,
-            Action<string, string> action)
+            Action<string, string> action, IIconService iconService = null)
         {
             if (menu == null || db == null || config == null || action == null) return;
 
@@ -420,7 +421,7 @@ namespace mbiXaddin.UI.Commands
             else if (!string.IsNullOrEmpty(config.GroupCol))
                 sql += $" ORDER BY [{config.GroupCol}]";
 
-            FillFromQuery(menu, db, sql, config, action);
+            FillFromQuery(menu, db, sql, config, action, iconService);
         }
 
         /// <summary>
@@ -446,7 +447,8 @@ namespace mbiXaddin.UI.Commands
             LocalDbManager db,
             string sql,
             QueryMenuConfig config,
-            Action<string, string> action)
+            Action<string, string> action,
+            IIconService iconService = null)
         {
             if (menu == null || db == null || config == null || action == null) return;
             menu.Items.Clear();
@@ -473,7 +475,7 @@ namespace mbiXaddin.UI.Commands
                         var subMenu = factory.CreateRibbonMenu();
                         subMenu.Label = grp.Key;
                         foreach (var item in grp)
-                            subMenu.Items.Add(CreateQueryButton(factory, item, action));
+                            subMenu.Items.Add(CreateQueryButton(factory, item, action, iconService));  // ← NEW
                         menu.Items.Add(subMenu);
                     }
                 }
@@ -481,7 +483,7 @@ namespace mbiXaddin.UI.Commands
                 {
                     // Flat
                     foreach (var item in items)
-                        menu.Items.Add(CreateQueryButton(factory, item, action));
+                        menu.Items.Add(CreateQueryButton(factory, item, action, iconService));  // ← NEW
                 }
 
                 AddFooter(menu, factory, items.Count);
@@ -515,7 +517,8 @@ namespace mbiXaddin.UI.Commands
             RibbonMenu menu,
             IEnumerable<CustomMenuItem> items,
             Action<string, string> action,
-            bool groupByGroup = false)
+            bool groupByGroup = false,
+            IIconService iconService = null)
         {
             if (menu == null || items == null || action == null) return;
             menu.Items.Clear();
@@ -535,14 +538,14 @@ namespace mbiXaddin.UI.Commands
                     var subMenu = factory.CreateRibbonMenu();
                     subMenu.Label = grp.Key;
                     foreach (var item in grp)
-                        subMenu.Items.Add(CreateCustomButton(factory, item, action));
+                        subMenu.Items.Add(CreateCustomButton(factory, item, action, iconService));  // ← NEW
                     menu.Items.Add(subMenu);
                 }
             }
             else
             {
                 foreach (var item in list)
-                    menu.Items.Add(CreateCustomButton(factory, item, action));
+                    menu.Items.Add(CreateCustomButton(factory, item, action, iconService));     // ← NEW
             }
 
             AddFooter(menu, factory, list.Count);
@@ -702,7 +705,10 @@ namespace mbiXaddin.UI.Commands
             return btn;
         }
 
-        private static RibbonButton CreateQueryButton(RibbonFactory factory, QueryItem item, Action<string, string> action)
+        private static RibbonButton CreateQueryButton(
+            RibbonFactory factory, QueryItem item,
+            Action<string, string> action,
+            IIconService iconService = null)          // ← NEW
         {
             var btn = factory.CreateRibbonButton();
             btn.Label = item.Label ?? item.Key;
@@ -710,10 +716,9 @@ namespace mbiXaddin.UI.Commands
             btn.Tag = $"{item.Action ?? ""}|{item.Key}";
             if (item.ScreenTip != null) btn.ScreenTip = item.ScreenTip;
             if (item.SuperTip != null) btn.SuperTip = item.SuperTip;
-            if (item.Icon != null)
-            {
-                try { btn.OfficeImageId = item.Icon; } catch { }
-            }
+
+            ApplyButtonIcon(btn, item.Icon, iconService);  // ← NEW
+
             btn.Click += (s, e) =>
             {
                 string tag = ((RibbonButton)s).Tag?.ToString() ?? "";
@@ -725,7 +730,10 @@ namespace mbiXaddin.UI.Commands
             return btn;
         }
 
-        private static RibbonButton CreateCustomButton(RibbonFactory factory, CustomMenuItem item, Action<string, string> action)
+        private static RibbonButton CreateCustomButton(
+            RibbonFactory factory, CustomMenuItem item,
+            Action<string, string> action,
+            IIconService iconService = null)          // ← NEW
         {
             var btn = factory.CreateRibbonButton();
             btn.Label = item.Label ?? item.Key;
@@ -733,10 +741,7 @@ namespace mbiXaddin.UI.Commands
             btn.Tag = $"{item.Action ?? ""}|{item.Key}";
             if (item.ScreenTip != null) btn.ScreenTip = item.ScreenTip;
             if (item.SuperTip != null) btn.SuperTip = item.SuperTip;
-            if (item.Icon != null)
-            {
-                try { btn.OfficeImageId = item.Icon; } catch { }
-            }
+            ApplyButtonIcon(btn, item.Icon, iconService);  // ← NEW
             btn.Click += (s, e) =>
             {
                 string tag = ((RibbonButton)s).Tag?.ToString() ?? "";
@@ -942,7 +947,32 @@ namespace mbiXaddin.UI.Commands
         // ════════════════════════════════════════════════════════════
         // SECTION 11: HELPERS
         // ════════════════════════════════════════════════════════════
+        /// <summary>
+        /// Applies an icon to a button — file-based image if fileName contains '.',
+        /// otherwise falls back to MSO OfficeImageId.
+        /// Convention matches IconService: dot = file, no dot = MSO ID.
+        /// </summary>
+        private static void ApplyButtonIcon(RibbonButton btn, string icon, IIconService iconService, bool isLarge = false)
+        {
+            if (string.IsNullOrEmpty(icon)) return;
 
+            bool isFile = icon.Contains('.');
+
+            if (isFile && iconService != null)
+            {
+                var img = iconService.GetIcon(icon, isLarge);
+                if (img != null)
+                {
+                    btn.Image = img;
+                    btn.ShowImage = true;
+                    return;
+                }
+                // Image missing on disk — fall through to MSO silently
+            }
+
+            // MSO OfficeImageId fallback
+            try { btn.OfficeImageId = icon; } catch { /* invalid MSO ID — ignore */ }
+        }
         private static EntityState GetEntityState(LocalDbManager db, string entityKey)
         {
             var state = new EntityState();
