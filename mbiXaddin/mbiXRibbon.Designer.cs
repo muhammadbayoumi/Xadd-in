@@ -37,34 +37,41 @@
             this.grpDynamic = this.Factory.CreateRibbonGroup();
             this.ddRegion = this.Factory.CreateRibbonDropDown();
             this.separator1 = this.Factory.CreateRibbonSeparator();
-            this.mnuDynamic = this.Factory.CreateRibbonMenu();
             this.RateX = this.Factory.CreateRibbonTab();
             this.group1 = this.Factory.CreateRibbonGroup();
+            this.group6 = this.Factory.CreateRibbonGroup();
+            this.group7 = this.Factory.CreateRibbonGroup();
+            this.group5 = this.Factory.CreateRibbonGroup();
+            this.group4 = this.Factory.CreateRibbonGroup();
+            this.group2 = this.Factory.CreateRibbonGroup();
+            this.group3 = this.Factory.CreateRibbonGroup();
             this.btnSubscription = this.Factory.CreateRibbonButton();
             this.splitbtnData = this.Factory.CreateRibbonSplitButton();
             this.btnDataExplorer = this.Factory.CreateRibbonButton();
             this.btnETLinspector = this.Factory.CreateRibbonButton();
             this.btnControlPanel = this.Factory.CreateRibbonButton();
-            this.group6 = this.Factory.CreateRibbonGroup();
-            this.group7 = this.Factory.CreateRibbonGroup();
-            this.group5 = this.Factory.CreateRibbonGroup();
+            this.mnuDynamic = this.Factory.CreateRibbonMenu();
             this.btnLiquidBitumen = this.Factory.CreateRibbonButton();
             this.btnDiesel = this.Factory.CreateRibbonButton();
-            this.group4 = this.Factory.CreateRibbonGroup();
             this.menu1 = this.Factory.CreateRibbonMenu();
-            this.group2 = this.Factory.CreateRibbonGroup();
             this.btnCheckUpdates = this.Factory.CreateRibbonButton();
             this.btnSyncIcons = this.Factory.CreateRibbonButton();
-            this.group3 = this.Factory.CreateRibbonGroup();
             this.button3 = this.Factory.CreateRibbonButton();
             this.splitButton1 = this.Factory.CreateRibbonSplitButton();
             this.btnUserGuide = this.Factory.CreateRibbonButton();
             this.button2 = this.Factory.CreateRibbonButton();
             this.button1 = this.Factory.CreateRibbonButton();
             this.mnuExport = this.Factory.CreateRibbonMenu();
+            this.menu2 = this.Factory.CreateRibbonMenu();
+            this.menu3 = this.Factory.CreateRibbonMenu();
+            this.menu4 = this.Factory.CreateRibbonMenu();
+            this.menu5 = this.Factory.CreateRibbonMenu();
+            this.menu6 = this.Factory.CreateRibbonMenu();
             this.grpDynamic.SuspendLayout();
             this.RateX.SuspendLayout();
             this.group1.SuspendLayout();
+            this.group6.SuspendLayout();
+            this.group7.SuspendLayout();
             this.group5.SuspendLayout();
             this.group4.SuspendLayout();
             this.group2.SuspendLayout();
@@ -73,10 +80,10 @@
             // 
             // grpDynamic
             // 
-            this.grpDynamic.Items.Add(this.ddRegion);
-            this.grpDynamic.Items.Add(this.separator1);
             this.grpDynamic.Items.Add(this.mnuDynamic);
-            this.grpDynamic.Label = "Data";
+            this.grpDynamic.Items.Add(this.menu3);
+            this.grpDynamic.Items.Add(this.menu2);
+            this.grpDynamic.Label = "Resources";
             this.grpDynamic.Name = "grpDynamic";
             // 
             // ddRegion
@@ -90,15 +97,6 @@
             // separator1
             // 
             this.separator1.Name = "separator1";
-            // 
-            // mnuDynamic
-            // 
-            this.mnuDynamic.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
-            this.mnuDynamic.Dynamic = true;
-            this.mnuDynamic.Label = "Tables";
-            this.mnuDynamic.Name = "mnuDynamic";
-            this.mnuDynamic.ShowImage = true;
-            this.mnuDynamic.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
             // 
             // RateX
             // 
@@ -120,6 +118,49 @@
             this.group1.Items.Add(this.splitbtnData);
             this.group1.Label = "Profile";
             this.group1.Name = "group1";
+            // 
+            // group6
+            // 
+            this.group6.Items.Add(this.ddRegion);
+            this.group6.Items.Add(this.separator1);
+            this.group6.Label = "Region";
+            this.group6.Name = "group6";
+            // 
+            // group7
+            // 
+            this.group7.Items.Add(this.menu4);
+            this.group7.Items.Add(this.menu5);
+            this.group7.Items.Add(this.menu6);
+            this.group7.Label = "group7";
+            this.group7.Name = "group7";
+            // 
+            // group5
+            // 
+            this.group5.Items.Add(this.btnLiquidBitumen);
+            this.group5.Items.Add(this.btnDiesel);
+            this.group5.Label = "Hydrocarbon and Energy Hub";
+            this.group5.Name = "group5";
+            // 
+            // group4
+            // 
+            this.group4.Items.Add(this.menu1);
+            this.group4.Label = "Repository";
+            this.group4.Name = "group4";
+            // 
+            // group2
+            // 
+            this.group2.Items.Add(this.btnCheckUpdates);
+            this.group2.Items.Add(this.btnSyncIcons);
+            this.group2.Label = "mbiXaddin";
+            this.group2.Name = "group2";
+            // 
+            // group3
+            // 
+            this.group3.Items.Add(this.button3);
+            this.group3.Items.Add(this.splitButton1);
+            this.group3.Items.Add(this.mnuExport);
+            this.group3.Label = "Coming soon";
+            this.group3.Name = "group3";
             // 
             // btnSubscription
             // 
@@ -157,22 +198,14 @@
             this.btnControlPanel.ShowImage = true;
             this.btnControlPanel.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnControlPanel_Click);
             // 
-            // group6
+            // mnuDynamic
             // 
-            this.group6.Label = "Region";
-            this.group6.Name = "group6";
-            // 
-            // group7
-            // 
-            this.group7.Label = "group7";
-            this.group7.Name = "group7";
-            // 
-            // group5
-            // 
-            this.group5.Items.Add(this.btnLiquidBitumen);
-            this.group5.Items.Add(this.btnDiesel);
-            this.group5.Label = "Hydrocarbon and Energy Hub";
-            this.group5.Name = "group5";
+            this.mnuDynamic.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
+            this.mnuDynamic.Dynamic = true;
+            this.mnuDynamic.Label = "Material";
+            this.mnuDynamic.Name = "mnuDynamic";
+            this.mnuDynamic.ShowImage = true;
+            this.mnuDynamic.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
             // 
             // btnLiquidBitumen
             // 
@@ -190,12 +223,6 @@
             this.btnDiesel.ShowImage = true;
             this.btnDiesel.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnDiesel_Click);
             // 
-            // group4
-            // 
-            this.group4.Items.Add(this.menu1);
-            this.group4.Label = "Repository";
-            this.group4.Name = "group4";
-            // 
             // menu1
             // 
             this.menu1.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
@@ -204,13 +231,6 @@
             this.menu1.Name = "menu1";
             this.menu1.ShowImage = true;
             this.menu1.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.MyDynamicMenu_ItemsLoading);
-            // 
-            // group2
-            // 
-            this.group2.Items.Add(this.btnCheckUpdates);
-            this.group2.Items.Add(this.btnSyncIcons);
-            this.group2.Label = "mbiXaddin";
-            this.group2.Name = "group2";
             // 
             // btnCheckUpdates
             // 
@@ -223,14 +243,6 @@
             this.btnSyncIcons.Label = "Icons";
             this.btnSyncIcons.Name = "btnSyncIcons";
             this.btnSyncIcons.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnSyncIcons_Click);
-            // 
-            // group3
-            // 
-            this.group3.Items.Add(this.button3);
-            this.group3.Items.Add(this.splitButton1);
-            this.group3.Items.Add(this.mnuExport);
-            this.group3.Label = "Coming soon";
-            this.group3.Name = "group3";
             // 
             // button3
             // 
@@ -272,6 +284,48 @@
             this.mnuExport.Name = "mnuExport";
             this.mnuExport.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuExport_ItemsLoading);
             // 
+            // menu2
+            // 
+            this.menu2.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
+            this.menu2.Dynamic = true;
+            this.menu2.Label = "Labor";
+            this.menu2.Name = "menu2";
+            this.menu2.ShowImage = true;
+            this.menu2.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
+            // 
+            // menu3
+            // 
+            this.menu3.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
+            this.menu3.Dynamic = true;
+            this.menu3.Label = "Equipment";
+            this.menu3.Name = "menu3";
+            this.menu3.ShowImage = true;
+            this.menu3.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
+            // 
+            // menu4
+            // 
+            this.menu4.Dynamic = true;
+            this.menu4.Label = "Vendor";
+            this.menu4.Name = "menu4";
+            this.menu4.ShowImage = true;
+            this.menu4.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
+            // 
+            // menu5
+            // 
+            this.menu5.Dynamic = true;
+            this.menu5.Label = "Supplier";
+            this.menu5.Name = "menu5";
+            this.menu5.ShowImage = true;
+            this.menu5.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
+            // 
+            // menu6
+            // 
+            this.menu6.Dynamic = true;
+            this.menu6.Label = "Tender";
+            this.menu6.Name = "menu6";
+            this.menu6.ShowImage = true;
+            this.menu6.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
+            // 
             // mbiXRibbon
             // 
             this.Name = "mbiXRibbon";
@@ -284,6 +338,10 @@
             this.RateX.PerformLayout();
             this.group1.ResumeLayout(false);
             this.group1.PerformLayout();
+            this.group6.ResumeLayout(false);
+            this.group6.PerformLayout();
+            this.group7.ResumeLayout(false);
+            this.group7.PerformLayout();
             this.group5.ResumeLayout(false);
             this.group5.PerformLayout();
             this.group4.ResumeLayout(false);
@@ -329,6 +387,11 @@
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group6;
         internal Microsoft.Office.Tools.Ribbon.RibbonSeparator separator1;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group7;
+        internal Microsoft.Office.Tools.Ribbon.RibbonMenu menu3;
+        internal Microsoft.Office.Tools.Ribbon.RibbonMenu menu2;
+        internal Microsoft.Office.Tools.Ribbon.RibbonMenu menu4;
+        internal Microsoft.Office.Tools.Ribbon.RibbonMenu menu5;
+        internal Microsoft.Office.Tools.Ribbon.RibbonMenu menu6;
     }
 
     partial class ThisRibbonCollection
