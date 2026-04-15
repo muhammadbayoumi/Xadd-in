@@ -124,47 +124,36 @@ namespace mbiXaddin.Infrastructure.Network
         {
             if (string.IsNullOrWhiteSpace(url)) return ApiBytesResponse.Fail("Empty URL");
 
-            string separator = url.Contains("?") ? "&" : "?";
-            url = $"{url}{separator}cb={DateTime.UtcNow.Ticks}&sid={Guid.NewGuid().ToString("N").Substring(0, 4)}";
+            url = AppendCacheBuster(url);
 
-            const int maxRetries = 3;
-            for (int i = 1; i <= maxRetries; i++)
+            for (int i = 1; i <= MaxRetries; i++)
             {
                 try
                 {
-                    using (var request = new HttpRequestMessage(HttpMethod.Get, url))
+                    using (var request = CreateNoCacheRequest(HttpMethod.Get, url))
+                    using (var response = await _client.SendAsync(request, HttpCompletionOption.ResponseContentRead).ConfigureAwait(false))
                     {
-                        request.Headers.CacheControl = new CacheControlHeaderValue { NoCache = true, NoStore = true };
-                        request.Headers.Add("Pragma", "no-cache");
-                        request.Headers.IfModifiedSince = new DateTimeOffset(new DateTime(2000, 1, 1));
-
-                        using (var response = await _client.SendAsync(request, HttpCompletionOption.ResponseContentRead).ConfigureAwait(false))
+                        if (response.IsSuccessStatusCode)
                         {
-                            if (response.IsSuccessStatusCode)
-                            {
-                                byte[] data = await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
-                                return ApiBytesResponse.Ok(data, (int)response.StatusCode);
-                            }
-
-                            if (!IsRetryable(response.StatusCode) || i == maxRetries)
-                                return ApiBytesResponse.Fail($"Server Error ({response.StatusCode})", (int)response.StatusCode);
+                            byte[] data = await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
+                            return ApiBytesResponse.Ok(data, (int)response.StatusCode);
                         }
+
+                        if (!IsRetryable(response.StatusCode) || i == MaxRetries)
+                            return ApiBytesResponse.Fail($"Server Error ({response.StatusCode})", (int)response.StatusCode);
                     }
                 }
                 catch (Exception ex)
                 {
-                    string innerMsg = ex.InnerException != null ? $" | Root Cause: {ex.InnerException.Message}" : "";
-
-                    if (i < maxRetries && IsExceptionRetryable(ex))
+                    if (i < MaxRetries && IsExceptionRetryable(ex))
                     {
-                        _logger?.LogWarning($"Retry {i}/{maxRetries} for bytes download: {url}. Reason: {ex.Message}{innerMsg}");
-                        int delay = (int)Math.Pow(2, i) * 1000 + _jitter.Next(0, 500);
-                        await Task.Delay(delay).ConfigureAwait(false);
+                        _logger?.LogWarning($"Retry {i}/{MaxRetries} for bytes download: {url}. Reason: {FormatError(ex)}");
+                        await Task.Delay(ComputeRetryDelay(i)).ConfigureAwait(false);
                         continue;
                     }
 
                     _logger?.LogError($"Bytes Download Final Failure [{url}]", ex, SourceName);
-                    return ApiBytesResponse.Fail($"Connection Failed: {ex.Message}{innerMsg}");
+                    return ApiBytesResponse.Fail($"Connection Failed: {FormatError(ex)}");
                 }
             }
             return ApiBytesResponse.Fail("Max retries reached");
@@ -175,52 +164,36 @@ namespace mbiXaddin.Infrastructure.Network
             if (string.IsNullOrWhiteSpace(url)) return ApiResponse.Fail("Empty URL");
 
             if (method == HttpMethod.Get)
-            {
-                string separator = url.Contains("?") ? "&" : "?";
-                url = $"{url}{separator}cb={DateTime.UtcNow.Ticks}&sid={Guid.NewGuid().ToString("N").Substring(0, 4)}";
-            }
+                url = AppendCacheBuster(url);
 
-            // [تم إزالة sp.ConnectionLeaseTimeout = 0] السماح بـ Keep-Alive لتسريع النقل
-
-            const int maxRetries = 3;
-            for (int i = 1; i <= maxRetries; i++)
+            for (int i = 1; i <= MaxRetries; i++)
             {
                 try
                 {
-                    using (var request = new HttpRequestMessage(method, url))
+                    using (var request = CreateNoCacheRequest(method, url, payload))
+                    using (var response = await _client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false))
                     {
-                        request.Headers.CacheControl = new CacheControlHeaderValue { NoCache = true, NoStore = true };
-                        request.Headers.Add("Pragma", "no-cache");
-                        request.Headers.IfModifiedSince = new DateTimeOffset(new DateTime(2000, 1, 1));
-
-                        if (!string.IsNullOrEmpty(payload))
-                            request.Content = new StringContent(payload, Encoding.UTF8, "application/json");
-
-                        using (var response = await _client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false))
+                        if (response.IsSuccessStatusCode)
                         {
-                            if (response.IsSuccessStatusCode)
-                            {
-                                string data = await ReadStreamAsync(response.Content, scope).ConfigureAwait(false);
-                                return ApiResponse.Ok(data, (int)response.StatusCode);
-                            }
+                            string data = await ReadStreamAsync(response.Content, scope).ConfigureAwait(false);
+                            return ApiResponse.Ok(data, (int)response.StatusCode);
+                        }
 
-                            if (!IsRetryable(response.StatusCode) || i == maxRetries)
-                            {
-                                string err = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
-                                return ApiResponse.Fail($"Server Error ({response.StatusCode}): {err}", (int)response.StatusCode);
-                            }
+                        if (!IsRetryable(response.StatusCode) || i == MaxRetries)
+                        {
+                            string err = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+                            return ApiResponse.Fail($"Server Error ({response.StatusCode}): {err}", (int)response.StatusCode);
                         }
                     }
                 }
                 catch (Exception ex)
                 {
-                    string innerMsg = ex.InnerException != null ? $" | Root Cause: {ex.InnerException.Message}" : "";
-                    string fullError = $"{ex.Message}{innerMsg}";
+                    string fullError = FormatError(ex);
 
-                    if (i < maxRetries && IsExceptionRetryable(ex))
+                    if (i < MaxRetries && IsExceptionRetryable(ex))
                     {
-                        _logger?.LogWarning($"Retry {i}/{maxRetries} for {url}. Reason: {fullError}");
-                        int delay = (int)Math.Pow(2, i) * 1000 + _jitter.Next(0, 500);
+                        int delay = ComputeRetryDelay(i);
+                        _logger?.LogWarning($"Retry {i}/{MaxRetries} for {url}. Reason: {fullError}");
                         scope?.Update($"Connection weak. Retrying in {delay / 1000}s...");
                         await Task.Delay(delay).ConfigureAwait(false);
                         continue;
@@ -231,6 +204,55 @@ namespace mbiXaddin.Infrastructure.Network
                 }
             }
             return ApiResponse.Fail("Max retries reached");
+        }
+
+        // ════════════════════════════════════════════════════════════
+        // SHARED HELPERS (DRY — used by both GetBytesAsync and ExecuteAsync)
+        // ════════════════════════════════════════════════════════════
+
+        private const int MaxRetries = 3;
+
+        /// <summary>
+        /// Appends cache-busting query parameters to prevent CDN/proxy caching.
+        /// </summary>
+        private static string AppendCacheBuster(string url)
+        {
+            string separator = url.Contains("?") ? "&" : "?";
+            return $"{url}{separator}cb={DateTime.UtcNow.Ticks}&sid={Guid.NewGuid().ToString("N").Substring(0, 4)}";
+        }
+
+        /// <summary>
+        /// Creates an HttpRequestMessage with aggressive no-cache headers.
+        /// </summary>
+        private static HttpRequestMessage CreateNoCacheRequest(HttpMethod method, string url, string payload = null)
+        {
+            var request = new HttpRequestMessage(method, url);
+            request.Headers.CacheControl = new CacheControlHeaderValue { NoCache = true, NoStore = true };
+            request.Headers.Add("Pragma", "no-cache");
+            request.Headers.IfModifiedSince = new DateTimeOffset(new DateTime(2000, 1, 1));
+
+            if (!string.IsNullOrEmpty(payload))
+                request.Content = new StringContent(payload, Encoding.UTF8, "application/json");
+
+            return request;
+        }
+
+        /// <summary>
+        /// Exponential backoff with jitter: 2^attempt seconds ± 500ms random.
+        /// </summary>
+        private static int ComputeRetryDelay(int attempt)
+        {
+            return (int)Math.Pow(2, attempt) * 1000 + _jitter.Next(0, 500);
+        }
+
+        /// <summary>
+        /// Formats exception with inner exception root cause for consistent error messages.
+        /// </summary>
+        private static string FormatError(Exception ex)
+        {
+            return ex.InnerException != null
+                ? $"{ex.Message} | Root Cause: {ex.InnerException.Message}"
+                : ex.Message;
         }
 
         private async Task<string> ReadStreamAsync(HttpContent content, IStatusScope scope)
