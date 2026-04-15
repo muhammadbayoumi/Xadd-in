@@ -2,12 +2,12 @@
 using mbiXaddin.Core.Bootstrap;
 using mbiXaddin.Core.Licensing;
 using mbiXaddin.Core.Models;
+using mbiXaddin.Core.Security;
 using mbiXaddin.Features.Icons;
 using mbiXaddin.Infrastructure.Database;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.Pipeline;
-using mbiXaddin.Core.Security;
 using mbiXaddin.Infrastructure.Security;
 using mbiXaddin.Infrastructure.Services;
 using mbiXaddin.Infrastructure.Telemetry;
@@ -36,22 +36,24 @@ namespace mbiXaddin
     {
         private const string SourceName = "Ribbon";
 
-        // ─── الخدمات ───
+        // ─── الخدمات (resolved once in InitializeServices — single resolution point) ───
         private IAddinState _state;
         private ILoggerService _logger;
         private ITelemetryService _telemetry;
+        private ITaskPaneManager _taskPaneManager;
+        private IIconService _iconService;
+        private IMetadataRegistry _registry;
+        private ISecurityContext _security;
+        private LocalDbManager _db;
+        private PipelineLogger _pipeLog;
+        private ExportService _export;
         private DynamicRibbonService _dynMenu;
-
 
         // ─── الكوماندات ───
         private ISubscriptionCommand _subCommand;
         private IUpdateCommand _updateCommand;
         private IIconCommand _iconCommand;
         private IDataCommand _dataCommand;
-        private ITaskPaneManager _taskPaneManager;
-
-
-
 
         // ─── سياق واجهة المستخدم ───
         private SynchronizationContext _uiContext;
@@ -66,7 +68,6 @@ namespace mbiXaddin
             try
             {
                 _uiContext = SynchronizationContext.Current;
-                //this.group1.Label = $"{Environment.UserName} ({Environment.MachineName})";
                 this.group1.Label = $"{Environment.UserName}";
 
                 this.group3.Visible = false;
@@ -74,7 +75,6 @@ namespace mbiXaddin
                 {
                     item.Enabled = false;
                 }
-                //this.group1.Label = $"Welcome, {Environment.UserName}";
 
                 // ── التحقق من جاهزية النظام ──
                 if (!AddinServices.IsInitialized)
@@ -103,17 +103,33 @@ namespace mbiXaddin
         }
 
         // ═══════════════════════════════════════════════════════════
-        // تهيئة داخلية
+        // تهيئة داخلية — نقطة الحل الوحيدة لكل الخدمات
         // ═══════════════════════════════════════════════════════════
 
+        /// <summary>
+        /// Resolves ALL services the Ribbon needs in a single method.
+        /// This is the ONLY place AddinServices.Get is called.
+        /// VSTO Ribbons don't support constructor injection, so this is the
+        /// closest equivalent: one-time resolution at initialization.
+        /// </summary>
         private void InitializeServices()
         {
+            // ── Core services ──
             _state = AddinServices.Get<IAddinState>();
             _logger = AddinServices.Get<ILoggerService>();
             _telemetry = AddinServices.Get<ITelemetryService>();
             _taskPaneManager = AddinServices.Get<ITaskPaneManager>();
+            _iconService = AddinServices.Get<IIconService>();
+            _registry = AddinServices.Get<IMetadataRegistry>();
+            _security = AddinServices.Get<ISecurityContext>();
+            _export = AddinServices.Get<ExportService>();
 
+            // ── Infrastructure services (may not be ready — safe resolution) ──
+            try { _db = AddinServices.Get<LocalDbManager>(); }
+            catch (Exception ex) { Debug.WriteLine($"[WARN] LocalDbManager unavailable: {ex.Message}"); }
 
+            try { _pipeLog = AddinServices.Get<PipelineLogger>(); }
+            catch (Exception ex) { Debug.WriteLine($"[WARN] PipelineLogger unavailable: {ex.Message}"); }
         }
 
         private void InitializeCommands()
@@ -137,10 +153,9 @@ namespace mbiXaddin
 
         private void ApplyInitialIcons()
         {
-            var iconService = AddinServices.Get<IIconService>();
-            if (iconService?.IsManifestLoaded == true)
+            if (_iconService?.IsManifestLoaded == true)
             {
-                iconService.ApplyAndAuditIcons(this);
+                _iconService.ApplyAndAuditIcons(this);
             }
             else
             {
@@ -162,10 +177,8 @@ namespace mbiXaddin
         // إدارة الحالة (State Management)
         // ═══════════════════════════════════════════════════════════
 
-        // ── الدالة 1: OnGlobalStateChanged ──
         private void OnGlobalStateChanged(AddinSnapshot snap)
         {
-            // تجاهل الأحداث إذا الـ UI لم يكتمل تحميله بعد
             if (!_isUIReady) return;
 
             try
@@ -188,29 +201,23 @@ namespace mbiXaddin
             }
             catch (Exception ex)
             {
-                // التقاط أي خطأ لمنعه من الوصول لـ Excel
                 _logger?.LogWarning($"Background Notify Failure: {ex.Message}", SourceName);
             }
         }
-        // ── الدالة 2: ApplyStateToControls ──
+
         private void ApplyStateToControls(AddinSnapshot snap)
         {
             if (snap == null) return;
 
             try
             {
-                // ── تعطيل ديناميكي عند التحديث الإجباري ──
                 bool blocked = snap.IsBlockedByRequiredUpdate;
 
-                // زر التحديث يبقى فعّالاً دائماً (ليضغط Install)
                 this.btnCheckUpdates.Enabled = !snap.IsUpdateBusy && !snap.IsBusy;
-
-                // كل الأزرار الأخرى تتعطل عند التحديث الإجباري
                 this.btnSubscription.Enabled = !snap.IsLicenseBusy && !snap.IsBusy && !blocked;
                 this.btnSyncIcons.Enabled = !snap.IsIconBusy && !snap.IsBusy && !blocked;
                 this.splitbtnData.Enabled = snap.DataSync.Status != DataSyncStatus.Running && !snap.IsBusy && !blocked;
 
-                // تعطيل كل المجموعات ديناميكياً ما عدا المجموعة التي فيها زر التحديث
                 if (blocked)
                 {
                     foreach (var tab in this.Tabs)
@@ -219,7 +226,6 @@ namespace mbiXaddin
                         {
                             foreach (var item in group.Items)
                             {
-                                // أبقِ زر التحديث فعّالاً
                                 if (item == this.btnCheckUpdates) continue;
                                 item.Enabled = false;
                             }
@@ -227,7 +233,6 @@ namespace mbiXaddin
                     }
                 }
 
-                // ── رسم الأيقونات ──
                 HandleIconStateTransition(snap);
             }
             catch (COMException comEx) when (comEx.HResult == unchecked((int)0x8001010A))
@@ -240,7 +245,6 @@ namespace mbiXaddin
             }
         }
 
-        // ── الدالة 3: HandleIconStateTransition ──
         private void HandleIconStateTransition(AddinSnapshot snap)
         {
             bool iconsAreReady = snap.IconState == IconSyncStatus.Succeeded
@@ -253,18 +257,13 @@ namespace mbiXaddin
             {
                 _lastIconStatus = snap.IconState;
 
-                // حارس ذري: منع إعادة الدخول
                 if (Interlocked.Exchange(ref _isApplyingIcons, 1) == 0)
                 {
                     try
                     {
                         _logger?.LogDebug("Icons ready. Applying to Ribbon...", SourceName);
-                        var iconService = AddinServices.Get<IIconService>();
+                        _iconService?.ApplyAndAuditIcons(this);
 
-                        // ApplyAndAuditIcons محمية داخلياً بـ try-catch لكل زر
-                        iconService?.ApplyAndAuditIcons(this);
-
-                        // Invalidate إضافي — محمي بـ try-catch
                         try
                         {
                             this.RibbonUI?.Invalidate();
@@ -295,7 +294,7 @@ namespace mbiXaddin
             _deferTimer = new System.Windows.Forms.Timer { Interval = 300 };
             _deferTimer.Tick += (s, args) =>
             {
-                if (!AddinServices.IsInitialized) return; // لسّه ما جهز — انتظر
+                if (!AddinServices.IsInitialized) return;
 
                 _deferTimer.Stop();
                 _deferTimer.Dispose();
@@ -309,7 +308,6 @@ namespace mbiXaddin
                     SubscribeToStateChanges();
                     _isUIReady = true;
                     if (_state != null) ApplyStateToControls(_state.Snapshot);
-                    // Populate region dropdown after deferred init
                     try { _dynMenu?.PopulateRegionDropdown(ddRegion, this.Factory); } catch { }
 
                     _logger?.LogInfo("Ribbon deferred initialization completed.", SourceName);
@@ -338,15 +336,9 @@ namespace mbiXaddin
             var menu = sender as RibbonMenu;
             if (menu == null || _dynMenu == null) return;
 
-            // Ensure region dropdown is populated
             _dynMenu.PopulateRegionDropdown(ddRegion, this.Factory);
-
-            // Build dynamic menu
             _dynMenu.Fill(menu);
         }
-
-
-
 
         // ═══════════════════════════════════════════════════════════
         // أحداث الأزرار (Button Handlers)
@@ -366,6 +358,7 @@ namespace mbiXaddin
                 _logger?.LogError("Subscription execution error.", ex, SourceName);
             }
         }
+
         private async void btnCheckUpdates_Click(object sender, RibbonControlEventArgs e)
         {
             if (_updateCommand == null) return;
@@ -384,6 +377,7 @@ namespace mbiXaddin
                     "Update Failed");
             }
         }
+
         private async void btnSyncIcons_Click(object sender, RibbonControlEventArgs e)
         {
             if (_iconCommand == null) return;
@@ -398,6 +392,7 @@ namespace mbiXaddin
                 _logger?.LogError("Icon sync click failed.", ex, SourceName);
             }
         }
+
         private async void splitbtnData_Click(object sender, RibbonControlEventArgs e)
         {
             if (_dataCommand == null) return;
@@ -417,18 +412,16 @@ namespace mbiXaddin
             }
         }
 
-
-
         // ═══════════════════════════════════════════════════════════
         // الإغلاق
         // ═══════════════════════════════════════════════════════════
+
         public void Shutdown()
         {
             _isUIReady = false;
 
             try
             {
-                // تنظيف Timer التأجيل إذا كان لا يزال يعمل
                 if (_deferTimer != null)
                 {
                     _deferTimer.Stop();
@@ -442,7 +435,6 @@ namespace mbiXaddin
                 _updateCommand?.Dispose();
                 _iconCommand?.Dispose();
                 _dataCommand?.Dispose();
-
             }
             catch (Exception ex)
             {
@@ -459,34 +451,36 @@ namespace mbiXaddin
                 _logger = null;
                 _telemetry = null;
                 _taskPaneManager = null;
+                _iconService = null;
+                _registry = null;
+                _security = null;
+                _db = null;
+                _pipeLog = null;
+                _export = null;
                 _dynMenu = null;
-
             }
         }
 
+        // ═══════════════════════════════════════════════════════════
+        // TaskPane Views
+        // ═══════════════════════════════════════════════════════════
 
         private void btnControlPanel_Click(object sender, RibbonControlEventArgs e)
         {
             _taskPaneManager?.Toggle("admin", () =>
             {
-                var state = AddinServices.Get<IAddinState>();
-                var db = AddinServices.Get<LocalDbManager>();
-
                 var view = new ControlPanelView();
-                view.AddTab("license", "License", () => new LicensePanel(state));
-                view.AddTab("data", "Data", () => new DataPanel(state, db));
+                view.AddTab("license", "License", () => new LicensePanel(_state));
+                view.AddTab("data", "Data", () => new DataPanel(_state, _db));
                 view.AddTab("explorer", "Explorer",
-                    () => new DataExplorerPanel(db, AddinServices.Get<ILoggerService>(),
+                    () => new DataExplorerPanel(_db, _logger,
                         Globals.ThisAddIn.Application));
                 view.AddTab("diagnostics", "Diagnostics",
-                    () => new DiagnosticsPanel(
-                        AddinServices.Get<IMetadataRegistry>(),
-                        AddinServices.Get<LocalDbManager>(),
-                        AddinServices.Get<IAddinState>()));
+                    () => new DiagnosticsPanel(_registry, _db, _state));
                 return view;
             });
         }
-        // ── Helper مؤقت للـ placeholder ──
+
         private static UserControl CreatePlaceholder(string title, string desc)
         {
             var uc = new UserControl { Dock = DockStyle.Fill, BackColor = Color.FromArgb(246, 246, 246) };
@@ -507,9 +501,6 @@ namespace mbiXaddin
             {
                 var view = new UserGuideView();
                 view.AddPage("schema", "📋 Schema Reference (System Tables)", () => new SchemaGuidePanel());
-                // Future pages:
-                // view.AddPage("workflow", "🔄 Adding a New Table", () => new WorkflowPanel());
-                // view.AddPage("etl", "⚙ ETL Inspector", () => new EtlInspectorPanel());
                 return view;
             });
         }
@@ -517,42 +508,27 @@ namespace mbiXaddin
         private void btnETLinspector_Click(object sender, RibbonControlEventArgs e)
         {
             _taskPaneManager?.Toggle("etl", () =>
-            {
-                var registry = (IMetadataRegistry)AddinServices.Get<IMetadataRegistry>();
-                var security = AddinServices.Get<ISecurityContext>();
-                PipelineLogger pipeLog = null;
-                LocalDbManager db = null;
-                try { pipeLog = AddinServices.Get<PipelineLogger>(); } catch (Exception ex) { Debug.WriteLine($"[WARN] PipelineLogger unavailable: {ex.Message}"); }
-                try { db = AddinServices.Get<LocalDbManager>(); } catch (Exception ex) { Debug.WriteLine($"[WARN] LocalDbManager unavailable: {ex.Message}"); }
-                return new EtlInspectorView(registry, pipeLog, db, security);
-            });
+                new EtlInspectorView(_registry, _pipeLog, _db, _security));
         }
 
-
-
         // ═══════════════════════════════════════════════════════════
-        // Export Menu (RibbonMenuBuilder)
+        // Export Menu
         // ═══════════════════════════════════════════════════════════
 
         private void mnuExport_ItemsLoading(object sender, RibbonControlEventArgs e)
         {
             var menu = sender as RibbonMenu;
             if (menu == null) return;
-            RibbonMenuBuilder.Fill(menu, GetRegistry(), GetDb(), ExportEntity);
+            menu.Items.Clear();
+
+            RibbonMenuBuilder.Fill(menu, _registry, _db, ExportEntity);
         }
 
-        private void ExportEntity(string tag)
+        private void ExportEntity(string key)
         {
             try
             {
-                var export = AddinServices.Get<ExportService>();
-
-                // Support "entityKey|viewKey" format from RibbonMenuBuilder
-                int sep = tag.IndexOf('|');
-                if (sep > 0)
-                    export.RenderToSheet(tag.Substring(0, sep), viewKey: tag.Substring(sep + 1), includeLinked: true);
-                else
-                    export.RenderToSheet(tag);
+                _export?.RenderToSheet(key);
             }
             catch (Exception ex)
             {
@@ -561,41 +537,26 @@ namespace mbiXaddin
                     "Export Failed");
             }
         }
-        // ── Shared helpers (reusable by all menus) ──
-        private IMetadataRegistry GetRegistry()
-            => AddinServices.Get<IMetadataRegistry>();
 
-        private LocalDbManager GetDb()
-        {
-            try { return AddinServices.Get<LocalDbManager>(); } catch { return null; }
-        }
-        private IIconService GetIconService()
-            => AddinServices.Get<IIconService>();
-
+        // ── Shared helpers (delegate to stored fields — no service locator) ──
+        private IMetadataRegistry GetRegistry() => _registry;
+        private LocalDbManager GetDb() => _db;
+        private IIconService GetIconService() => _iconService;
 
         private void MyDynamicMenu_ItemsLoading(object sender, RibbonControlEventArgs e)
         {
             RibbonMenu menu = (RibbonMenu)sender;
 
-
-            // تأكد من تهيئة قاعدة البيانات الخاصة بك
-
-            // مسح العناصر القديمة إن وجدت لتجنب التكرار
             menu.Items.Clear();
 
-            // استدعاء الدالة باستخدام الإعداد الجاهز الذي كتبته (QueryMenuConfig.SheetLibrary)
             RibbonMenuBuilder.FillFromTable(
                 menu,
-                GetDb(),
+                _db,
                 "mbiXaddin_Sheet_Library",
-                QueryMenuConfig.SheetLibrary, // هذا الإعداد يحتوي على GroupCol و OrderCol و ActionCol
-                ActionRouter.Execute, GetIconService());
+                QueryMenuConfig.SheetLibrary,
+                ActionRouter.Execute, _iconService);
         }
-        /// <summary>
-        /// الدالة التي يتم استدعاؤها عند الضغط على أي زر في القائمة
-        /// </summary>
-        /// <param name="actionClassName">اسم الكلاس القادم من عمود onAction</param>
-        /// <param name="sheetKey">المعرف القادم من عمود SheetKey</param>
+
         private void ExecuteMenuAction(string actionClassName, string sheetKey)
         {
             if (string.IsNullOrWhiteSpace(actionClassName))
@@ -608,18 +569,12 @@ namespace mbiXaddin
 
             try
             {
-                // 1. تحديد مسار الكلاس بالكامل (Namespace + Class Name)
-                // يجب تعديل الـ Namespace ليتطابق مع مكان وجود الكلاسات الخاصة بك
                 string fullClassName = $"mbiXaddin.UI.Commands.{actionClassName}";
                 Type type = Type.GetType(fullClassName);
 
                 if (type != null)
                 {
-                    // 2. إنشاء نسخة من الكلاس
                     object instance = Activator.CreateInstance(type);
-
-                    // 3. استدعاء الدالة المسؤولة عن التنفيذ داخل الكلاس (مثلاً دالة اسمها Execute)
-                    // نفترض أن الكلاسات التي تستدعيها تحتوي على دالة Execute(string sheetKey)
                     var method = type.GetMethod("Execute");
                     if (method != null)
                     {
@@ -631,7 +586,6 @@ namespace mbiXaddin
                             $"The command '{actionClassName}' does not have an Execute method.\n\n" +
                             "Please verify the action configuration.",
                             "Configuration Error");
-
                     }
                 }
                 else
@@ -653,16 +607,11 @@ namespace mbiXaddin
 
         private void button3_Click(object sender, RibbonControlEventArgs e)
         {
-            // اختبار الشكل الحديث
             DialogHelper.RunVisualTest();
-
-            // للتبديل للكلاسيكي واختباره:
-            // DialogHelper.Mode = DialogMode.Classic;
-            // DialogHelper.RunVisualTest();
         }
 
         private void btnDiesel_Click(object sender, RibbonControlEventArgs e)
-                    => SafeExport("T_DIESEL");
+            => SafeExport("T_DIESEL");
 
         private void btnLiquidBitumen_Click(object sender, RibbonControlEventArgs e)
             => SafeExport("T_BITUMEN");
@@ -671,8 +620,7 @@ namespace mbiXaddin
         {
             try
             {
-                var export = AddinServices.Get<ExportService>();
-                export.SafeRenderToSheet(entityKey);
+                _export?.SafeRenderToSheet(entityKey);
             }
             catch (Exception ex)
             {
@@ -683,51 +631,7 @@ namespace mbiXaddin
         private void btnDataExplorer_Click(object sender, RibbonControlEventArgs e)
         {
             _taskPaneManager?.Toggle("explorer", () =>
-            {
-                // استدعاء الخدمات المطلوبة
-                var db = AddinServices.Get<LocalDbManager>();
-                var logger = AddinServices.Get<ILoggerService>();
-
-                // تمرير الـ 3 مُعاملات بشكل صحيح بدون أقواس مزدوجة
-                var view = new DataExplorerPanel(
-                    db,
-                    logger,
-                    Globals.ThisAddIn.Application
-                );
-
-                return view;
-            });
+                new DataExplorerPanel(_db, _logger, Globals.ThisAddIn.Application));
         }
     }
 }
-
-// ==============================================================================
-// 👤 خيارات تسمية الجروب (Group Label) بناءً على بيئة المستخدم والجهاز
-// ==============================================================================
-
-// الخيار 1: اسم المستخدم فقط (UserName)
-// النتيجة المتوقعة: "مرحباً، Muhammad"
-// الاستخدام الأمثل: لإعطاء طابع شخصي وودي للمهندس الذي يستخدم الإضافة.
-// this.groupName.Label = $"مرحباً، {Environment.UserName}";
-
-// الخيار 2: اسم الجهاز فقط (MachineName)
-// النتيجة المتوقعة: "جهاز: DESKTOP-X9Y2Z"
-// الاستخدام الأمثل: لأغراض الدعم الفني، أو إذا كانت الإضافة مرتبطة بترخيص للجهاز نفسه وليس للشخص.
-// this.groupName.Label = $"جهاز: {Environment.MachineName}";
-
-// الخيار 3: دمج اسم المستخدم مع اسم الجهاز معاً (موصى به)
-// النتيجة المتوقعة: "Muhammad (DESKTOP-X9Y2Z)"
-// الاستخدام الأمثل: احترافي جداً، يجمع بين الودية والتقنية (ممتاز لبيئة المكتب الفني).
-//this.groupName.Label = $"{Environment.UserName} ({Environment.MachineName})";
-
-// الخيار 4: دمج اسم المستخدم مع شبكة الشركة (DomainName)
-// النتيجة المتوقعة: "Muhammad @ MYCOMPANY-DOMAIN"
-// الاستخدام الأمثل: إذا كانت الإضافة مخصصة لشركة كبرى تعمل بنظام شبكات (Active Directory).
-// this.groupName.Label = $"{Environment.UserName} @ {Environment.UserDomainName}";
-
-// ==============================================================================
-// 🛠️ متغيرات أخرى ممتازة للـ (Logging) أو شاشة الـ Admin (للعلم فقط):
-// ==============================================================================
-// string osVersion = Environment.OSVersion.ToString(); // مثال: Microsoft Windows NT 10.0.19045
-// bool is64Bit = Environment.Is64BitOperatingSystem;   // لمعرفة هل الويندوز 64 بت أم 32 بت
-// string sysPath = Environment.SystemDirectory;        // مثال: C:\Windows\system32
