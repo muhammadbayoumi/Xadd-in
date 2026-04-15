@@ -34,7 +34,7 @@ using mbiXaddin.Infrastructure.Pipeline;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.UI;
-using SecurityContext = mbiXaddin.Core.Security.SecurityContext;
+using mbiXaddin.Core.Security;
 
 namespace mbiXaddin.Infrastructure.Services
 {
@@ -156,6 +156,7 @@ namespace mbiXaddin.Infrastructure.Services
         private readonly ValidationOrchestrator _validator;
         private readonly LocalDbManager _db;
         private readonly PipelineLogger _pipeLog;
+        private readonly ISecurityContext _security;
 
         private int _isRunning = 0;
 
@@ -169,7 +170,8 @@ namespace mbiXaddin.Infrastructure.Services
             DataIngestionService ingestion,
             ValidationOrchestrator validator,
             LocalDbManager db,
-            PipelineLogger pipeLog)
+            PipelineLogger pipeLog,
+            ISecurityContext security)
         {
             _log = log ?? throw new ArgumentNullException(nameof(log));
             _statusBar = statusBar ?? throw new ArgumentNullException(nameof(statusBar));
@@ -181,6 +183,7 @@ namespace mbiXaddin.Infrastructure.Services
             _validator = validator ?? throw new ArgumentNullException(nameof(validator));
             _db = db ?? throw new ArgumentNullException(nameof(db));
             _pipeLog = pipeLog ?? throw new ArgumentNullException(nameof(pipeLog));
+            _security = security ?? throw new ArgumentNullException(nameof(security));
         }
 
         // ============================================================
@@ -253,7 +256,7 @@ namespace mbiXaddin.Infrastructure.Services
                     ct.ThrowIfCancellationRequested();
 
                     // ── STEP 4: Ingest ──
-                    var tierNow = SecurityContext.GetCurrentTier();
+                    var tierNow = _security.GetCurrentTier();
                     var contexts = _registry.GetVisible(tierNow);
                     int total = contexts.Count;
                     int done = 0;
@@ -353,7 +356,7 @@ namespace mbiXaddin.Infrastructure.Services
             {
                 session.LogSyncStart("Reconciliation engine starting.");
 
-                var tierNow = SecurityContext.GetCurrentTier();
+                var tierNow = _security.GetCurrentTier();
                 string userRegion = GetUserRegion();
 
                 report.OrphansRemoved = CleanOrphanTables() + CleanOrphanStates();
@@ -589,8 +592,8 @@ namespace mbiXaddin.Infrastructure.Services
 
         private static string GetUserRegion()
         {
-            return SecurityContext.IsUserActive
-                ? SecurityContext.GetCurrentRegion()   // ← "EG" أو "SA" أو "GLOBAL"
+            return _security.IsUserActive
+                ? _security.GetCurrentRegion()   // ← "EG" أو "SA" أو "GLOBAL"
                 : "GLOBAL";
         }
         // ============================================================

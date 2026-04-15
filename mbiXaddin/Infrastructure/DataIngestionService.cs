@@ -39,7 +39,7 @@ using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
-using SecurityContext = mbiXaddin.Core.Security.SecurityContext;
+using mbiXaddin.Core.Security;
 
 namespace mbiXaddin.Infrastructure.Services
 {
@@ -105,6 +105,7 @@ namespace mbiXaddin.Infrastructure.Services
         private readonly SqlBuilderService _sql;
         private readonly IStatusBarService _statusBar;
         private readonly PipelineLogger _pipeLog;
+        private readonly ISecurityContext _security;
 
 
         public DataIngestionService(
@@ -113,7 +114,8 @@ namespace mbiXaddin.Infrastructure.Services
             LocalDbManager db,
             SqlBuilderService sql,
             IStatusBarService statusBar,
-            PipelineLogger pipeLog)
+            PipelineLogger pipeLog,
+            ISecurityContext security)
         {
             _log = log ?? throw new ArgumentNullException(nameof(log));
             _http = http ?? throw new ArgumentNullException(nameof(http));
@@ -121,6 +123,7 @@ namespace mbiXaddin.Infrastructure.Services
             _sql = sql ?? throw new ArgumentNullException(nameof(sql));
             _statusBar = statusBar ?? throw new ArgumentNullException(nameof(statusBar));
             _pipeLog = pipeLog ?? throw new ArgumentNullException(nameof(pipeLog));
+            _security = security ?? throw new ArgumentNullException(nameof(security));
 
         }
 
@@ -141,7 +144,7 @@ namespace mbiXaddin.Infrastructure.Services
             // ── GATE 1: Table-level security ──
             bool tableAllowed = context.Definition.LICENSE_TIER == LicenseTier.Free
                 ? context.IsActive
-                : SecurityContext.CanOpenTable(context.Definition.LICENSE_TIER, context.IsActive);
+                : _security.CanOpenTable(context.Definition.LICENSE_TIER, context.IsActive);
 
             if (!tableAllowed)
             {
@@ -209,8 +212,8 @@ namespace mbiXaddin.Infrastructure.Services
             {
                 // ── GATE 2: Source-level security ──
                 bool sourceAllowed = source.MIN_LICENSE_REQ == LicenseTier.Free
-                    ? source.IS_ACTIVE && SecurityContext.IsRegionMatch(source.SOURCE_REGION)
-                    : SecurityContext.CanSyncSource(source.MIN_LICENSE_REQ, source.SOURCE_REGION, source.IS_ACTIVE);
+                    ? source.IS_ACTIVE && _security.IsRegionMatch(source.SOURCE_REGION)
+                    : _security.CanSyncSource(source.MIN_LICENSE_REQ, source.SOURCE_REGION, source.IS_ACTIVE);
                 if (!sourceAllowed)
                 {
                     var (why, skipReason) = ClassifySkipReason(source);
@@ -219,10 +222,10 @@ namespace mbiXaddin.Infrastructure.Services
                     // Log specific block reason to pipeline
                     if (why == SkipReason.LicenseInsufficient)
                         session.LogAccessBlocked(source.SOURCE_KEY,
-                            $"License insufficient. Required={source.MIN_LICENSE_REQ}, Current={SecurityContext.GetCurrentTier()}.");
+                            $"License insufficient. Required={source.MIN_LICENSE_REQ}, Current={_security.GetCurrentTier()}.");
                     else if (why == SkipReason.RegionMismatch)
                         session.LogRegionBlocked(source.SOURCE_KEY,
-                            $"Source region={source.SOURCE_REGION}, User region={SecurityContext.GetCurrentRegion()}.");
+                            $"Source region={source.SOURCE_REGION}, User region={_security.GetCurrentRegion()}.");
                     else if (why == SkipReason.Inactive)
                         session.LogSyncSkip($"Source '{source.SOURCE_KEY}' is inactive (IS_ACTIVE=false).");
 
@@ -477,7 +480,7 @@ namespace mbiXaddin.Infrastructure.Services
                 // 0. Sanitize key before lookup
                 string targetKey = SanitizeKey(
                     map.TARGET_ATTRIBUTE_KEY, "TARGET_ATTRIBUTE_KEY",
-                    context.EntityKey, session, _log,_pipeLog);
+                    context.EntityKey, session, _log, _pipeLog);
                 map.TARGET_ATTRIBUTE_KEY = targetKey;
 
                 // 1. يجب جلب العمود أولاً
@@ -504,7 +507,7 @@ namespace mbiXaddin.Infrastructure.Services
 
                 bool masked = col != null &&
                               col.LICENSE_TIER != LicenseTier.Free &&
-                              !SecurityContext.IsColumnAllowed(col.LICENSE_TIER, col.IS_VISIBLE);
+                              !_security.IsColumnAllowed(col.LICENSE_TIER, col.IS_VISIBLE);
 
                 var action = new MappingAction
                 {
@@ -584,7 +587,8 @@ namespace mbiXaddin.Infrastructure.Services
                 var row = MapRow(cells, plan, entityKey, errBuf, ref errCount, currentLine);
 
                 if (row == null)
-                {   skipped++;
+                {
+                    skipped++;
                     currentLine++;
                     continue;
                 }
@@ -774,7 +778,7 @@ namespace mbiXaddin.Infrastructure.Services
                     EntityKey = context.EntityKey,
                     SourceKey = "TEASER",
                     SchemaHash = SqlBuilderService.BuildSchemaHash(context),
-                    UserTier = SecurityContext.GetCurrentTier().ToString(),
+                    UserTier = _security.GetCurrentTier().ToString(),
                     SyncStatus = "TEASER",
                     RowCount = 1,
                     SyncedAt = DateTime.UtcNow
@@ -921,8 +925,8 @@ namespace mbiXaddin.Infrastructure.Services
                     SourceRegion = source.SOURCE_REGION,
                     SourceActive = source.IS_ACTIVE,
                     MinLicense = source.MIN_LICENSE_REQ.ToString(),
-                    UserTier = SecurityContext.GetCurrentTier().ToString(),
-                    UserRegion = SecurityContext.GetCurrentRegion(),
+                    UserTier = _security.GetCurrentTier().ToString(),
+                    UserRegion = _security.GetCurrentRegion(),
                     SyncStatus = isTeaser ? "TEASER" : "SYNCED",
                     RowCount = rowCount,
                     SyncedAt = DateTime.UtcNow,
@@ -1043,7 +1047,7 @@ namespace mbiXaddin.Infrastructure.Services
                 case "SYNC_DATE":
                 case "SYNCTIMESTAMP": return DateTime.Now.ToString("yyyy-MM-dd");
                 case "SYNCTIME": return DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
-                case "CURRENTTIER": return SecurityContext.GetCurrentTier().ToString();
+                case "CURRENTTIER": return _security.GetCurrentTier().ToString();
                 default: return null;
             }
         }
@@ -1057,7 +1061,7 @@ namespace mbiXaddin.Infrastructure.Services
             if (!source.IS_ACTIVE)
                 return (SkipReason.Inactive, "Source is inactive.");
 
-            if (!SecurityContext.IsRegionMatch(source.SOURCE_REGION))
+            if (!_security.IsRegionMatch(source.SOURCE_REGION))
                 return (SkipReason.RegionMismatch, $"Region mismatch. Source={source.SOURCE_REGION}.");
 
             return (SkipReason.LicenseInsufficient, $"License insufficient. Required={source.MIN_LICENSE_REQ}.");
@@ -1067,7 +1071,7 @@ namespace mbiXaddin.Infrastructure.Services
         // ERROR THROTTLING
         // ============================================================
 
-        private void LogError(StringBuilder errBuf, string colKey, string reason, string entityKey, ref int errCount ,int lineNum)
+        private void LogError(StringBuilder errBuf, string colKey, string reason, string entityKey, ref int errCount, int lineNum)
         {
             errBuf.Append(colKey).Append(':').Append(reason).Append(';');
             errCount++;

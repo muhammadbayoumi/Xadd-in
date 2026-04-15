@@ -36,6 +36,7 @@ namespace mbiXaddin.Core.Security
         bool CanOpenTable(LicenseTier requiredTier, bool isFeatureEnabled);
         bool IsColumnAllowed(LicenseTier requiredTier, bool isColumnVisible);
         bool CanSyncSource(LicenseTier requiredTier, string sourceRegion, bool isSourceActive);
+        bool IsRegionMatch(string sourceRegion);
     }
 
     public sealed class SecurityContextService : ISecurityContext
@@ -55,6 +56,9 @@ namespace mbiXaddin.Core.Security
 
         public bool CanSyncSource(LicenseTier required, string region, bool isSourceActive)
             => SecurityContext.CanSyncSource(required, region, isSourceActive);
+
+        public bool IsRegionMatch(string sourceRegion)
+            => SecurityContext.IsRegionMatch(sourceRegion);
     }
 
     public static class SecurityContext

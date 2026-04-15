@@ -15,8 +15,14 @@
  *   7. Health check           → Ping, GetTableNames, GetDiagnostics
  *
  * THREAD SAFETY:
- *   All public methods are protected by _dbLock.
- *   SQLite is single-writer — the lock prevents concurrent access from UI + background threads.
+ *   All public methods are protected by ReaderWriterLockSlim (_rwLock).
+ *   Read operations (SELECT, TableExists, Ping) use EnterReadLock() — concurrent reads allowed.
+ *   Write operations (INSERT, UPDATE, DELETE, DDL) use EnterWriteLock() — exclusive access.
+ *   This works in harmony with SQLite WAL mode which natively supports concurrent readers.
+ *
+ * DRY PATTERN:
+ *   All lock-try-catch boilerplate is unified via ReadOp<T>() and WriteOp<T>()/WriteOp() helpers.
+ *   Adding retry logic, connection recovery, or metrics collection requires changes in ONE place.
  *
  * DESIGN DECISIONS:
  *   - Single SQLite connection, reused across the session
@@ -31,6 +37,7 @@ using System.Collections.Generic;
 using System.Data;
 using System.Data.SQLite;
 using System.Linq;
+using System.Threading;
 using mbiXaddin.Core;
 using mbiXaddin.Infrastructure.Logging;
 
@@ -87,7 +94,7 @@ namespace mbiXaddin.Infrastructure.Database
 
         private readonly ILoggerService _log;
         private readonly string _dbPath;
-        private readonly object _dbLock = new object();
+        private readonly ReaderWriterLockSlim _rwLock = new ReaderWriterLockSlim();
 
         private SQLiteConnection _connection;
         private SQLiteTransaction _activeTransaction;
@@ -115,12 +122,80 @@ namespace mbiXaddin.Infrastructure.Database
         }
 
         // ============================================================
-        // SECTION 3: CONNECTION MANAGEMENT
+        // SECTION 3: SAFE EXECUTION HELPERS (DRY)
+        // ============================================================
+
+        /// <summary>
+        /// Executes a read operation under ReadLock with standardized error handling.
+        /// Concurrent reads are allowed — UI panels won't block each other or during sync reads.
+        /// </summary>
+        private T ReadOp<T>(Func<T> action, T fallback, string context)
+        {
+            _rwLock.EnterReadLock();
+            try
+            {
+                return action();
+            }
+            catch (Exception ex)
+            {
+                _log.LogError($"{context} failed.", ex, SourceName);
+                return fallback;
+            }
+            finally
+            {
+                _rwLock.ExitReadLock();
+            }
+        }
+
+        /// <summary>
+        /// Executes a write operation under WriteLock with standardized error handling.
+        /// Exclusive access — blocks all readers and writers until complete.
+        /// </summary>
+        private T WriteOp<T>(Func<T> action, T fallback, string context)
+        {
+            _rwLock.EnterWriteLock();
+            try
+            {
+                return action();
+            }
+            catch (Exception ex)
+            {
+                _log.LogError($"{context} failed.", ex, SourceName);
+                return fallback;
+            }
+            finally
+            {
+                _rwLock.ExitWriteLock();
+            }
+        }
+
+        /// <summary>
+        /// Executes a void write operation under WriteLock with standardized error handling.
+        /// </summary>
+        private void WriteOp(Action action, string context)
+        {
+            _rwLock.EnterWriteLock();
+            try
+            {
+                action();
+            }
+            catch (Exception ex)
+            {
+                _log.LogError($"{context} failed.", ex, SourceName);
+            }
+            finally
+            {
+                _rwLock.ExitWriteLock();
+            }
+        }
+
+        // ============================================================
+        // SECTION 4: CONNECTION MANAGEMENT
         // ============================================================
 
         /// <summary>
         /// Gets or opens the SQLite connection (lazy initialization).
-        /// NOT thread-safe on its own — callers must hold _dbLock.
+        /// NOT thread-safe on its own — callers must hold a lock.
         /// </summary>
         private SQLiteConnection Connection
         {
@@ -142,10 +217,9 @@ namespace mbiXaddin.Infrastructure.Database
         {
             get
             {
-                lock (_dbLock)
-                {
-                    return _connection != null && _connection.State == ConnectionState.Open;
-                }
+                return ReadOp(
+                    () => _connection != null && _connection.State == ConnectionState.Open,
+                    false, nameof(IsConnected));
             }
         }
 
@@ -187,153 +261,98 @@ namespace mbiXaddin.Infrastructure.Database
 
         public void CloseConnection()
         {
-            lock (_dbLock)
+            WriteOp(() =>
             {
-                try
+                if (_activeTransaction != null)
                 {
-                    if (_activeTransaction != null)
-                    {
-                        _activeTransaction.Rollback();
-                        _activeTransaction.Dispose();
-                        _activeTransaction = null;
-                    }
+                    _activeTransaction.Rollback();
+                    _activeTransaction.Dispose();
+                    _activeTransaction = null;
+                }
 
-                    if (_connection != null && _connection.State == ConnectionState.Open)
-                    {
-                        _connection.Close();
-                        _log.LogInfo("Connection closed.", SourceName);
-                    }
-                }
-                catch (Exception ex)
+                if (_connection != null && _connection.State == ConnectionState.Open)
                 {
-                    _log.LogError("Error closing connection.", ex, SourceName);
+                    _connection.Close();
+                    _log.LogInfo("Connection closed.", SourceName);
                 }
-            }
+            }, nameof(CloseConnection));
         }
 
         // ============================================================
-        // SECTION 4: DDL OPERATIONS
+        // SECTION 5: DDL OPERATIONS
         // ============================================================
 
         public bool TableExists(string tableName)
         {
-            lock (_dbLock)
+            return ReadOp(() =>
             {
-                try
-                {
-                    const string sql =
-                        "SELECT COUNT(1) FROM sqlite_master WHERE type='table' AND name=@name;";
+                const string sql =
+                    "SELECT COUNT(1) FROM sqlite_master WHERE type='table' AND name=@name;";
 
-                    using (var cmd = BuildCommand(sql, new SQLiteParameter("@name", tableName)))
-                    {
-                        var result = cmd.ExecuteScalar();
-                        return Convert.ToInt32(result) > 0;
-                    }
-                }
-                catch (Exception ex)
+                using (var cmd = BuildCommand(sql, new SQLiteParameter("@name", tableName)))
                 {
-                    _log.LogError($"TableExists failed for '{tableName}'.", ex, SourceName);
-                    return false;
+                    var result = cmd.ExecuteScalar();
+                    return Convert.ToInt32(result) > 0;
                 }
-            }
+            }, false, $"TableExists('{tableName}')");
         }
 
         public bool CreateTable(string createTableSql)
         {
-            lock (_dbLock)
+            return WriteOp(() =>
             {
-                try
-                {
-                    ExecuteNonQueryInternal(createTableSql);
-                    return true;
-                }
-                catch (Exception ex)
-                {
-                    _log.LogError("CreateTable failed.", ex, SourceName);
-                    return false;
-                }
-            }
+                ExecuteNonQueryInternal(createTableSql);
+                return true;
+            }, false, nameof(CreateTable));
         }
 
         public bool DropTable(string tableName)
         {
-            lock (_dbLock)
+            return WriteOp(() =>
             {
-                try
-                {
-                    ExecuteNonQueryInternal($"DROP TABLE IF EXISTS [{tableName}];");
-                    _log.LogInfo($"Table '{tableName}' dropped.", SourceName);
-                    return true;
-                }
-                catch (Exception ex)
-                {
-                    _log.LogError($"DropTable failed for '{tableName}'.", ex, SourceName);
-                    return false;
-                }
-            }
+                ExecuteNonQueryInternal($"DROP TABLE IF EXISTS [{tableName}];");
+                _log.LogInfo($"Table '{tableName}' dropped.", SourceName);
+                return true;
+            }, false, $"DropTable('{tableName}')");
         }
 
         public List<string> GetTableNames()
         {
-            lock (_dbLock)
+            return ReadOp(() =>
             {
                 var tables = new List<string>();
-                try
-                {
-                    const string sql =
-                        "SELECT name FROM sqlite_master " +
-                        "WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name;";
+                const string sql =
+                    "SELECT name FROM sqlite_master " +
+                    "WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name;";
 
-                    using (var cmd = BuildCommand(sql))
-                    using (var reader = cmd.ExecuteReader())
-                    {
-                        while (reader.Read())
-                            tables.Add(reader.GetString(0));
-                    }
-                }
-                catch (Exception ex)
+                using (var cmd = BuildCommand(sql))
+                using (var reader = cmd.ExecuteReader())
                 {
-                    _log.LogError("GetTableNames failed.", ex, SourceName);
+                    while (reader.Read())
+                        tables.Add(reader.GetString(0));
                 }
                 return tables;
-            }
+            }, new List<string>(), nameof(GetTableNames));
         }
 
         // ============================================================
-        // SECTION 5: DML OPERATIONS
+        // SECTION 6: DML OPERATIONS
         // ============================================================
 
         public int ExecuteNonQuery(string sql, params SQLiteParameter[] parameters)
         {
-            lock (_dbLock)
-            {
-                try
-                {
-                    return ExecuteNonQueryInternal(sql, parameters);
-                }
-                catch (Exception ex)
-                {
-                    _log.LogError($"ExecuteNonQuery failed. SQL: {Truncate(sql, 200)}", ex, SourceName);
-                    return -1;
-                }
-            }
+            return WriteOp(
+                () => ExecuteNonQueryInternal(sql, parameters),
+                -1, $"ExecuteNonQuery SQL: {Truncate(sql, 200)}");
         }
 
         public object ExecuteScalar(string sql, params SQLiteParameter[] parameters)
         {
-            lock (_dbLock)
+            return ReadOp(() =>
             {
-                try
-                {
-                    using (var cmd = BuildCommand(sql, parameters))
-                        return cmd.ExecuteScalar();
-                }
-                catch (Exception ex)
-                {
-                    _log.LogError($"ExecuteScalar failed. SQL: {Truncate(sql, 200)}", ex, SourceName);
-                    return null;
-                }
-            }
+                using (var cmd = BuildCommand(sql, parameters))
+                    return cmd.ExecuteScalar();
+            }, null, $"ExecuteScalar SQL: {Truncate(sql, 200)}");
         }
 
         /// <summary>
@@ -342,21 +361,14 @@ namespace mbiXaddin.Infrastructure.Database
         /// </summary>
         public DataTable ExecuteDataTable(string sql, params SQLiteParameter[] parameters)
         {
-            lock (_dbLock)
+            return ReadOp(() =>
             {
                 var table = new DataTable();
-                try
-                {
-                    using (var cmd = BuildCommand(sql, parameters))
-                    using (var adapter = new SQLiteDataAdapter(cmd))
-                        adapter.Fill(table);
-                }
-                catch (Exception ex)
-                {
-                    _log.LogError($"ExecuteDataTable failed. SQL: {Truncate(sql, 200)}", ex, SourceName);
-                }
+                using (var cmd = BuildCommand(sql, parameters))
+                using (var adapter = new SQLiteDataAdapter(cmd))
+                    adapter.Fill(table);
                 return table;
-            }
+            }, new DataTable(), $"ExecuteDataTable SQL: {Truncate(sql, 200)}");
         }
 
         // ── Dictionary-based parameter overloads ──────────────────
@@ -370,19 +382,11 @@ namespace mbiXaddin.Infrastructure.Database
         /// </summary>
         public object ExecuteScalar(string sql, Dictionary<string, object> parameters)
         {
-            lock (_dbLock)
+            return ReadOp(() =>
             {
-                try
-                {
-                    using (var cmd = BuildCommandFromDict(sql, parameters))
-                        return cmd.ExecuteScalar();
-                }
-                catch (Exception ex)
-                {
-                    _log.LogError($"ExecuteScalar(dict) failed. SQL: {Truncate(sql, 200)}", ex, SourceName);
-                    return null;
-                }
-            }
+                using (var cmd = BuildCommandFromDict(sql, parameters))
+                    return cmd.ExecuteScalar();
+            }, null, $"ExecuteScalar(dict) SQL: {Truncate(sql, 200)}");
         }
 
         /// <summary>
@@ -390,21 +394,14 @@ namespace mbiXaddin.Infrastructure.Database
         /// </summary>
         public DataTable ExecuteDataTable(string sql, Dictionary<string, object> parameters)
         {
-            lock (_dbLock)
+            return ReadOp(() =>
             {
                 var table = new DataTable();
-                try
-                {
-                    using (var cmd = BuildCommandFromDict(sql, parameters))
-                    using (var adapter = new SQLiteDataAdapter(cmd))
-                        adapter.Fill(table);
-                }
-                catch (Exception ex)
-                {
-                    _log.LogError($"ExecuteDataTable(dict) failed. SQL: {Truncate(sql, 200)}", ex, SourceName);
-                }
+                using (var cmd = BuildCommandFromDict(sql, parameters))
+                using (var adapter = new SQLiteDataAdapter(cmd))
+                    adapter.Fill(table);
                 return table;
-            }
+            }, new DataTable(), $"ExecuteDataTable(dict) SQL: {Truncate(sql, 200)}");
         }
 
         /// <summary>
@@ -412,77 +409,81 @@ namespace mbiXaddin.Infrastructure.Database
         /// </summary>
         public int ExecuteNonQuery(string sql, Dictionary<string, object> parameters)
         {
-            lock (_dbLock)
+            return WriteOp(() =>
             {
-                try
-                {
-                    using (var cmd = BuildCommandFromDict(sql, parameters))
-                        return cmd.ExecuteNonQuery();
-                }
-                catch (Exception ex)
-                {
-                    _log.LogError($"ExecuteNonQuery(dict) failed. SQL: {Truncate(sql, 200)}", ex, SourceName);
-                    return -1;
-                }
-            }
+                using (var cmd = BuildCommandFromDict(sql, parameters))
+                    return cmd.ExecuteNonQuery();
+            }, -1, $"ExecuteNonQuery(dict) SQL: {Truncate(sql, 200)}");
         }
 
         // ============================================================
-        // SECTION 6: TRANSACTION MANAGEMENT
+        // SECTION 7: TRANSACTION MANAGEMENT
         // ============================================================
+
+        // Note: Transaction methods have unique control flow (early returns, rollback-on-failure)
+        // that benefits from explicit lock management rather than SafeExecute helpers.
 
         public bool BeginTransaction()
         {
-            lock (_dbLock)
+            _rwLock.EnterWriteLock();
+            try
             {
-                try
+                if (_activeTransaction != null)
                 {
-                    if (_activeTransaction != null)
-                    {
-                        _log.LogWarning("BeginTransaction called while transaction already active.", SourceName);
-                        return false;
-                    }
-                    _activeTransaction = Connection.BeginTransaction();
-                    return true;
-                }
-                catch (Exception ex)
-                {
-                    _log.LogError("BeginTransaction failed.", ex, SourceName);
+                    _log.LogWarning("BeginTransaction called while transaction already active.", SourceName);
                     return false;
                 }
+                _activeTransaction = Connection.BeginTransaction();
+                return true;
+            }
+            catch (Exception ex)
+            {
+                _log.LogError("BeginTransaction failed.", ex, SourceName);
+                return false;
+            }
+            finally
+            {
+                _rwLock.ExitWriteLock();
             }
         }
 
         public bool Commit()
         {
-            lock (_dbLock)
+            _rwLock.EnterWriteLock();
+            try
             {
-                try
+                if (_activeTransaction == null)
                 {
-                    if (_activeTransaction == null)
-                    {
-                        _log.LogWarning("Commit called but no active transaction.", SourceName);
-                        return false;
-                    }
-                    _activeTransaction.Commit();
-                    _activeTransaction.Dispose();
-                    _activeTransaction = null;
-                    return true;
-                }
-                catch (Exception ex)
-                {
-                    _log.LogError("Commit failed. Attempting rollback.", ex, SourceName);
-                    RollbackInternal();
+                    _log.LogWarning("Commit called but no active transaction.", SourceName);
                     return false;
                 }
+                _activeTransaction.Commit();
+                _activeTransaction.Dispose();
+                _activeTransaction = null;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                _log.LogError("Commit failed. Attempting rollback.", ex, SourceName);
+                RollbackInternal();
+                return false;
+            }
+            finally
+            {
+                _rwLock.ExitWriteLock();
             }
         }
 
         public bool Rollback()
         {
-            lock (_dbLock)
+            _rwLock.EnterWriteLock();
+            try
             {
                 return RollbackInternal();
+            }
+            finally
+            {
+                _rwLock.ExitWriteLock();
             }
         }
 
@@ -506,8 +507,13 @@ namespace mbiXaddin.Infrastructure.Database
         }
 
         // ============================================================
-        // SECTION 7: BULK INSERT (Prepared Statement — 10x faster)
+        // SECTION 8: BULK INSERT (Prepared Statement — 10x faster)
         // ============================================================
+
+        // Note: BulkInsert has complex transaction management and multi-step logic
+        // that benefits from explicit lock management rather than SafeExecute helpers.
+        // Column discovery and SQL construction are pre-computed outside the lock
+        // to minimize write-lock hold time.
 
         /// <summary>
         /// Inserts rows using a single prepared statement per column-set.
@@ -522,7 +528,25 @@ namespace mbiXaddin.Infrastructure.Database
         {
             if (rows == null || rows.Count == 0) return 0;
 
-            lock (_dbLock)
+            // ── Pre-compute outside the lock to minimize hold time ──
+            var allColumns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var row in rows)
+            {
+                if (row == null) continue;
+                foreach (var key in row.Keys)
+                    allColumns.Add(key);
+            }
+
+            if (allColumns.Count == 0) return 0;
+
+            var columnList = allColumns.ToList();
+            string conflictClause = replaceOnConflict ? "OR REPLACE" : "OR IGNORE";
+            string colPart = string.Join(",", columnList.Select(c => $"[{c}]"));
+            string paramPart = string.Join(",", columnList.Select((_, i) => $"@p{i}"));
+            string sql = $"INSERT {conflictClause} INTO [{tableName}] ({colPart}) VALUES ({paramPart});";
+
+            _rwLock.EnterWriteLock();
+            try
             {
                 int totalInserted = 0;
                 bool ownTransaction = _activeTransaction == null;
@@ -530,30 +554,6 @@ namespace mbiXaddin.Infrastructure.Database
                 try
                 {
                     if (ownTransaction) _activeTransaction = Connection.BeginTransaction();
-
-                    // ── الخطوة 1: اجمع كل أسماء الأعمدة الفريدة ──
-                    var allColumns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                    foreach (var row in rows)
-                    {
-                        if (row == null) continue;
-                        foreach (var key in row.Keys)
-                            allColumns.Add(key);
-                    }
-
-                    if (allColumns.Count == 0)
-                    {
-                        if (ownTransaction) CommitInternal();
-                        return 0;
-                    }
-
-                    var columnList = allColumns.ToList();
-                    string conflictClause = replaceOnConflict ? "OR REPLACE" : "OR IGNORE";
-
-                    // ── الخطوة 2: بناء Prepared Statement واحد ──
-                    string colPart = string.Join(",", columnList.Select(c => $"[{c}]"));
-                    string paramPart = string.Join(",", columnList.Select((_, i) => $"@p{i}"));
-
-                    string sql = $"INSERT {conflictClause} INTO [{tableName}] ({colPart}) VALUES ({paramPart});";
 
                     using (var cmd = Connection.CreateCommand())
                     {
@@ -569,7 +569,7 @@ namespace mbiXaddin.Infrastructure.Database
                             cmd.Parameters.Add(paramArray[i]);
                         }
 
-                        // ── الخطوة 3: ربط القيم وتنفيذ لكل صف ──
+                        // ── ربط القيم وتنفيذ لكل صف ──
                         foreach (var row in rows)
                         {
                             if (row == null || row.Count == 0) continue;
@@ -599,6 +599,10 @@ namespace mbiXaddin.Infrastructure.Database
                     return totalInserted;
                 }
             }
+            finally
+            {
+                _rwLock.ExitWriteLock();
+            }
         }
 
         /// <summary>
@@ -606,25 +610,22 @@ namespace mbiXaddin.Infrastructure.Database
         /// </summary>
         public bool TruncateTable(string tableName)
         {
-            lock (_dbLock)
+            return WriteOp(() =>
             {
-                try
-                {
-                    int result = ExecuteNonQueryInternal($"DELETE FROM [{tableName}];");
-                    _log.LogInfo($"Truncated '{tableName}'.", SourceName);
-                    return result >= 0;
-                }
-                catch (Exception ex)
-                {
-                    _log.LogError($"TruncateTable failed for '{tableName}'.", ex, SourceName);
-                    return false;
-                }
-            }
+                int result = ExecuteNonQueryInternal($"DELETE FROM [{tableName}];");
+                _log.LogInfo($"Truncated '{tableName}'.", SourceName);
+                return result >= 0;
+            }, false, $"TruncateTable('{tableName}')");
         }
 
         // ============================================================
-        // SECTION 8: SYNC STATE (_SYS_SYNC_STATE)
+        // SECTION 9: SYNC STATE (_SYS_SYNC_STATE)
         // ============================================================
+
+        // Note: All sync state methods use WriteLock because EnsureSyncStateTable()
+        // may perform DDL (CREATE TABLE IF NOT EXISTS) on first call.
+        // After _syncStateTableReady=true the DDL is a no-op, but the lock type
+        // stays consistent to avoid UpgradeableReadLock complexity.
 
         /// <summary>
         /// Ensures the sync state table exists. Called once per session.
@@ -661,27 +662,20 @@ namespace mbiXaddin.Infrastructure.Database
         /// </summary>
         public string GetDecisionHash(string entityKey, string sourceKey = "*")
         {
-            lock (_dbLock)
+            return WriteOp(() =>
             {
-                try
-                {
-                    EnsureSyncStateTable();
+                EnsureSyncStateTable();
 
-                    using (var cmd = BuildCommand(
-                        "SELECT DECISION_HASH FROM [_SYS_SYNC_STATE] " +
-                        "WHERE ENTITY_KEY=@e AND SOURCE_KEY=@s;",
-                        new SQLiteParameter("@e", entityKey),
-                        new SQLiteParameter("@s", sourceKey ?? "*")))
-                    {
-                        var result = cmd.ExecuteScalar();
-                        return result as string;
-                    }
-                }
-                catch
+                using (var cmd = BuildCommand(
+                    "SELECT DECISION_HASH FROM [_SYS_SYNC_STATE] " +
+                    "WHERE ENTITY_KEY=@e AND SOURCE_KEY=@s;",
+                    new SQLiteParameter("@e", entityKey),
+                    new SQLiteParameter("@s", sourceKey ?? "*")))
                 {
-                    return null;
+                    var result = cmd.ExecuteScalar();
+                    return result as string;
                 }
-            }
+            }, (string)null, $"GetDecisionHash('{entityKey}/{sourceKey}')");
         }
 
         /// <summary>
@@ -690,45 +684,19 @@ namespace mbiXaddin.Infrastructure.Database
         /// </summary>
         public SyncStateRecord GetSyncState(string entityKey, string sourceKey = "*")
         {
-            lock (_dbLock)
+            return WriteOp(() =>
             {
-                try
-                {
-                    EnsureSyncStateTable();
+                EnsureSyncStateTable();
 
-                    var dt = ExecuteDataTableInternal(
-                        "SELECT * FROM [_SYS_SYNC_STATE] WHERE ENTITY_KEY=@e AND SOURCE_KEY=@s;",
-                        new SQLiteParameter("@e", entityKey),
-                        new SQLiteParameter("@s", sourceKey ?? "*"));
+                var dt = ExecuteDataTableInternal(
+                    "SELECT * FROM [_SYS_SYNC_STATE] WHERE ENTITY_KEY=@e AND SOURCE_KEY=@s;",
+                    new SQLiteParameter("@e", entityKey),
+                    new SQLiteParameter("@s", sourceKey ?? "*"));
 
-                    if (dt == null || dt.Rows.Count == 0) return null;
+                if (dt == null || dt.Rows.Count == 0) return null;
 
-                    var r = dt.Rows[0];
-                    return new SyncStateRecord
-                    {
-                        EntityKey = r["ENTITY_KEY"]?.ToString(),
-                        SourceKey = r["SOURCE_KEY"]?.ToString(),
-                        SchemaHash = r["SCHEMA_HASH"]?.ToString(),
-                        SourceVersion = r["SOURCE_VERSION"]?.ToString(),
-                        SourceRegion = r["SOURCE_REGION"]?.ToString(),
-                        SourceActive = Convert.ToInt32(r["SOURCE_ACTIVE"] ?? 1) == 1,
-                        MinLicense = r["MIN_LICENSE"]?.ToString(),
-                        UserTier = r["USER_TIER"]?.ToString(),
-                        UserRegion = r["USER_REGION"]?.ToString(),
-                        SyncStatus = r["SYNC_STATUS"]?.ToString(),
-                        RowCount = Convert.ToInt32(r["ROW_COUNT"] ?? 0),
-                        SyncedAt = r["SYNCED_AT"] != DBNull.Value
-                            ? DateTime.TryParse(r["SYNCED_AT"]?.ToString(), out var d) ? d : (DateTime?)null
-                            : null,
-                        DecisionHash = r["DECISION_HASH"]?.ToString()
-                    };
-                }
-                catch (Exception ex)
-                {
-                    _log.LogWarning($"GetSyncState failed for '{entityKey}/{sourceKey}': {ex.Message}", SourceName);
-                    return null;
-                }
-            }
+                return MapSyncStateRow(dt.Rows[0]);
+            }, (SyncStateRecord)null, $"GetSyncState('{entityKey}/{sourceKey}')");
         }
 
         /// <summary>
@@ -738,39 +706,32 @@ namespace mbiXaddin.Infrastructure.Database
         {
             if (state == null) return;
 
-            lock (_dbLock)
+            WriteOp(() =>
             {
-                try
-                {
-                    EnsureSyncStateTable();
+                EnsureSyncStateTable();
 
-                    ExecuteNonQueryInternal(
-                        "INSERT OR REPLACE INTO [_SYS_SYNC_STATE] " +
-                        "(ENTITY_KEY, SOURCE_KEY, SCHEMA_HASH, SOURCE_VERSION, SOURCE_REGION, " +
-                        " SOURCE_ACTIVE, MIN_LICENSE, USER_TIER, USER_REGION, " +
-                        " SYNC_STATUS, ROW_COUNT, SYNCED_AT, DECISION_HASH) " +
-                        "VALUES (@e, @s, @sh, @sv, @sr, @sa, @ml, @ut, @ur, @ss, @rc, @at, @dh);",
-                        new SQLiteParameter("@e", state.EntityKey),
-                        new SQLiteParameter("@s", state.SourceKey ?? "*"),
-                        new SQLiteParameter("@sh", (object)state.SchemaHash ?? DBNull.Value),
-                        new SQLiteParameter("@sv", (object)state.SourceVersion ?? DBNull.Value),
-                        new SQLiteParameter("@sr", (object)state.SourceRegion ?? DBNull.Value),
-                        new SQLiteParameter("@sa", state.SourceActive ? 1 : 0),
-                        new SQLiteParameter("@ml", (object)state.MinLicense ?? DBNull.Value),
-                        new SQLiteParameter("@ut", (object)state.UserTier ?? DBNull.Value),
-                        new SQLiteParameter("@ur", (object)state.UserRegion ?? DBNull.Value),
-                        new SQLiteParameter("@ss", state.SyncStatus ?? "PENDING"),
-                        new SQLiteParameter("@rc", state.RowCount),
-                        new SQLiteParameter("@at", state.SyncedAt.HasValue
-                            ? state.SyncedAt.Value.ToString(DateFormat)
-                            : (object)DBNull.Value),
-                        new SQLiteParameter("@dh", (object)state.DecisionHash ?? DBNull.Value));
-                }
-                catch (Exception ex)
-                {
-                    _log.LogWarning($"SetSyncState failed for '{state.EntityKey}/{state.SourceKey}': {ex.Message}", SourceName);
-                }
-            }
+                ExecuteNonQueryInternal(
+                    "INSERT OR REPLACE INTO [_SYS_SYNC_STATE] " +
+                    "(ENTITY_KEY, SOURCE_KEY, SCHEMA_HASH, SOURCE_VERSION, SOURCE_REGION, " +
+                    " SOURCE_ACTIVE, MIN_LICENSE, USER_TIER, USER_REGION, " +
+                    " SYNC_STATUS, ROW_COUNT, SYNCED_AT, DECISION_HASH) " +
+                    "VALUES (@e, @s, @sh, @sv, @sr, @sa, @ml, @ut, @ur, @ss, @rc, @at, @dh);",
+                    new SQLiteParameter("@e", state.EntityKey),
+                    new SQLiteParameter("@s", state.SourceKey ?? "*"),
+                    new SQLiteParameter("@sh", (object)state.SchemaHash ?? DBNull.Value),
+                    new SQLiteParameter("@sv", (object)state.SourceVersion ?? DBNull.Value),
+                    new SQLiteParameter("@sr", (object)state.SourceRegion ?? DBNull.Value),
+                    new SQLiteParameter("@sa", state.SourceActive ? 1 : 0),
+                    new SQLiteParameter("@ml", (object)state.MinLicense ?? DBNull.Value),
+                    new SQLiteParameter("@ut", (object)state.UserTier ?? DBNull.Value),
+                    new SQLiteParameter("@ur", (object)state.UserRegion ?? DBNull.Value),
+                    new SQLiteParameter("@ss", state.SyncStatus ?? "PENDING"),
+                    new SQLiteParameter("@rc", state.RowCount),
+                    new SQLiteParameter("@at", state.SyncedAt.HasValue
+                        ? state.SyncedAt.Value.ToString(DateFormat)
+                        : (object)DBNull.Value),
+                    new SQLiteParameter("@dh", (object)state.DecisionHash ?? DBNull.Value));
+            }, $"SetSyncState('{state.EntityKey}/{state.SourceKey}')");
         }
 
         /// <summary>
@@ -778,47 +739,22 @@ namespace mbiXaddin.Infrastructure.Database
         /// </summary>
         public List<SyncStateRecord> GetEntitySyncStates(string entityKey)
         {
-            lock (_dbLock)
+            return WriteOp(() =>
             {
+                EnsureSyncStateTable();
+
+                var dt = ExecuteDataTableInternal(
+                    "SELECT * FROM [_SYS_SYNC_STATE] WHERE ENTITY_KEY=@e;",
+                    new SQLiteParameter("@e", entityKey));
+
                 var results = new List<SyncStateRecord>();
-                try
-                {
-                    EnsureSyncStateTable();
+                if (dt == null) return results;
 
-                    var dt = ExecuteDataTableInternal(
-                        "SELECT * FROM [_SYS_SYNC_STATE] WHERE ENTITY_KEY=@e;",
-                        new SQLiteParameter("@e", entityKey));
+                foreach (DataRow r in dt.Rows)
+                    results.Add(MapSyncStateRow(r));
 
-                    if (dt == null) return results;
-
-                    foreach (DataRow r in dt.Rows)
-                    {
-                        results.Add(new SyncStateRecord
-                        {
-                            EntityKey = r["ENTITY_KEY"]?.ToString(),
-                            SourceKey = r["SOURCE_KEY"]?.ToString(),
-                            SchemaHash = r["SCHEMA_HASH"]?.ToString(),
-                            SourceVersion = r["SOURCE_VERSION"]?.ToString(),
-                            SourceRegion = r["SOURCE_REGION"]?.ToString(),
-                            SourceActive = Convert.ToInt32(r["SOURCE_ACTIVE"] ?? 1) == 1,
-                            MinLicense = r["MIN_LICENSE"]?.ToString(),
-                            UserTier = r["USER_TIER"]?.ToString(),
-                            UserRegion = r["USER_REGION"]?.ToString(),
-                            SyncStatus = r["SYNC_STATUS"]?.ToString(),
-                            RowCount = Convert.ToInt32(r["ROW_COUNT"] ?? 0),
-                            SyncedAt = r["SYNCED_AT"] != DBNull.Value
-                                ? DateTime.TryParse(r["SYNCED_AT"]?.ToString(), out var syncDt) ? syncDt : (DateTime?)null
-                                : null,
-                            DecisionHash = r["DECISION_HASH"]?.ToString()
-                        });
-                    }
-                }
-                catch (Exception ex)
-                {
-                    _log.LogWarning($"GetEntitySyncStates failed for '{entityKey}': {ex.Message}", SourceName);
-                }
                 return results;
-            }
+            }, new List<SyncStateRecord>(), $"GetEntitySyncStates('{entityKey}')");
         }
 
         /// <summary>
@@ -827,20 +763,13 @@ namespace mbiXaddin.Infrastructure.Database
         /// </summary>
         public void ClearSyncState(string entityKey)
         {
-            lock (_dbLock)
+            WriteOp(() =>
             {
-                try
-                {
-                    EnsureSyncStateTable();
-                    ExecuteNonQueryInternal(
-                        "DELETE FROM [_SYS_SYNC_STATE] WHERE ENTITY_KEY=@e;",
-                        new SQLiteParameter("@e", entityKey));
-                }
-                catch (Exception ex)
-                {
-                    _log.LogWarning($"ClearSyncState failed for '{entityKey}': {ex.Message}", SourceName);
-                }
-            }
+                EnsureSyncStateTable();
+                ExecuteNonQueryInternal(
+                    "DELETE FROM [_SYS_SYNC_STATE] WHERE ENTITY_KEY=@e;",
+                    new SQLiteParameter("@e", entityKey));
+            }, $"ClearSyncState('{entityKey}')");
         }
 
         /// <summary>
@@ -848,18 +777,11 @@ namespace mbiXaddin.Infrastructure.Database
         /// </summary>
         public void ClearAllSyncStates()
         {
-            lock (_dbLock)
+            WriteOp(() =>
             {
-                try
-                {
-                    EnsureSyncStateTable();
-                    ExecuteNonQueryInternal("DELETE FROM [_SYS_SYNC_STATE];");
-                }
-                catch (Exception ex)
-                {
-                    _log.LogWarning($"ClearAllSyncStates failed: {ex.Message}", SourceName);
-                }
-            }
+                EnsureSyncStateTable();
+                ExecuteNonQueryInternal("DELETE FROM [_SYS_SYNC_STATE];");
+            }, nameof(ClearAllSyncStates));
         }
 
         /// <summary>
@@ -868,46 +790,30 @@ namespace mbiXaddin.Infrastructure.Database
         /// </summary>
         public void DeleteSyncState(string entityKey, string sourceKey = "*")
         {
-            lock (_dbLock)
+            WriteOp(() =>
             {
-                try
-                {
-                    EnsureSyncStateTable();
-                    ExecuteNonQueryInternal(
-                        "DELETE FROM [_SYS_SYNC_STATE] WHERE ENTITY_KEY=@e AND SOURCE_KEY=@s;",
-                        new SQLiteParameter("@e", entityKey),
-                        new SQLiteParameter("@s", sourceKey ?? "*"));
-                }
-                catch (Exception ex)
-                {
-                    _log.LogWarning(
-                        $"DeleteSyncState failed for '{entityKey}/{sourceKey}': {ex.Message}",
-                        SourceName);
-                }
-            }
+                EnsureSyncStateTable();
+                ExecuteNonQueryInternal(
+                    "DELETE FROM [_SYS_SYNC_STATE] WHERE ENTITY_KEY=@e AND SOURCE_KEY=@s;",
+                    new SQLiteParameter("@e", entityKey),
+                    new SQLiteParameter("@s", sourceKey ?? "*"));
+            }, $"DeleteSyncState('{entityKey}/{sourceKey}')");
         }
 
         // ============================================================
-        // SECTION 9: HEALTH CHECK
+        // SECTION 10: HEALTH CHECK
         // ============================================================
 
         public bool Ping()
         {
-            lock (_dbLock)
+            return ReadOp(() =>
             {
-                try
+                using (var cmd = BuildCommand("SELECT 1;"))
                 {
-                    using (var cmd = BuildCommand("SELECT 1;"))
-                    {
-                        var result = cmd.ExecuteScalar();
-                        return result != null && Convert.ToInt32(result) == 1;
-                    }
+                    var result = cmd.ExecuteScalar();
+                    return result != null && Convert.ToInt32(result) == 1;
                 }
-                catch
-                {
-                    return false;
-                }
-            }
+            }, false, nameof(Ping));
         }
 
         public string GetDiagnostics()
@@ -924,11 +830,11 @@ namespace mbiXaddin.Infrastructure.Database
         }
 
         // ============================================================
-        // SECTION 10: INTERNAL HELPERS
+        // SECTION 11: INTERNAL HELPERS
         // ============================================================
 
         /// <summary>
-        /// Executes SQL without the outer lock — caller must hold _dbLock.
+        /// Executes SQL without the outer lock — caller must hold a lock.
         /// </summary>
         private int ExecuteNonQueryInternal(string sql, params SQLiteParameter[] parameters)
         {
@@ -937,7 +843,7 @@ namespace mbiXaddin.Infrastructure.Database
         }
 
         /// <summary>
-        /// Executes DataTable query without the outer lock — caller must hold _dbLock.
+        /// Executes DataTable query without the outer lock — caller must hold a lock.
         /// </summary>
         private DataTable ExecuteDataTableInternal(string sql, params SQLiteParameter[] parameters)
         {
@@ -999,6 +905,32 @@ namespace mbiXaddin.Infrastructure.Database
             return cmd;
         }
 
+        /// <summary>
+        /// Maps a DataRow from _SYS_SYNC_STATE to a SyncStateRecord.
+        /// Extracted to avoid duplication between GetSyncState and GetEntitySyncStates.
+        /// </summary>
+        private static SyncStateRecord MapSyncStateRow(DataRow r)
+        {
+            return new SyncStateRecord
+            {
+                EntityKey = r["ENTITY_KEY"]?.ToString(),
+                SourceKey = r["SOURCE_KEY"]?.ToString(),
+                SchemaHash = r["SCHEMA_HASH"]?.ToString(),
+                SourceVersion = r["SOURCE_VERSION"]?.ToString(),
+                SourceRegion = r["SOURCE_REGION"]?.ToString(),
+                SourceActive = Convert.ToInt32(r["SOURCE_ACTIVE"] ?? 1) == 1,
+                MinLicense = r["MIN_LICENSE"]?.ToString(),
+                UserTier = r["USER_TIER"]?.ToString(),
+                UserRegion = r["USER_REGION"]?.ToString(),
+                SyncStatus = r["SYNC_STATUS"]?.ToString(),
+                RowCount = Convert.ToInt32(r["ROW_COUNT"] ?? 0),
+                SyncedAt = r["SYNCED_AT"] != DBNull.Value
+                    ? DateTime.TryParse(r["SYNCED_AT"]?.ToString(), out var d) ? d : (DateTime?)null
+                    : null,
+                DecisionHash = r["DECISION_HASH"]?.ToString()
+            };
+        }
+
         private void EnsureNotDisposed()
         {
             if (_disposed)
@@ -1012,7 +944,7 @@ namespace mbiXaddin.Infrastructure.Database
         }
 
         // ============================================================
-        // SECTION 11: DISPOSE
+        // SECTION 12: DISPOSE
         // ============================================================
 
         public void Dispose()
@@ -1020,7 +952,8 @@ namespace mbiXaddin.Infrastructure.Database
             if (_disposed) return;
             _disposed = true;
 
-            lock (_dbLock)
+            _rwLock.EnterWriteLock();
+            try
             {
                 _activeTransaction?.Dispose();
                 _activeTransaction = null;
@@ -1032,6 +965,11 @@ namespace mbiXaddin.Infrastructure.Database
                     _connection.Dispose();
                     _connection = null;
                 }
+            }
+            finally
+            {
+                _rwLock.ExitWriteLock();
+                _rwLock.Dispose();
             }
         }
     }
