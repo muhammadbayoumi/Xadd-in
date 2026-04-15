@@ -633,5 +633,28 @@ namespace mbiXaddin
             _taskPaneManager?.Toggle("explorer", () =>
                 new DataExplorerPanel(_db, _logger, Globals.ThisAddIn.Application));
         }
+
+        private void tglShowTabRepository_Click(object sender, RibbonControlEventArgs e)
+        {
+            // 1. الحصول على الزر لمعرفة حالته (مضغوط أم لا)
+            Microsoft.Office.Tools.Ribbon.RibbonToggleButton btn = (Microsoft.Office.Tools.Ribbon.RibbonToggleButton)sender;
+
+            // 2. إظهار أو إخفاء التبويب بناءً على حالة الزر
+            this.tabRepository.Visible = btn.Checked;
+
+            // 3. (خطوة اختيارية ممتازة) نقل المستخدم فوراً إلى التبويب الجديد عند فتحه
+            if (btn.Checked)
+            {
+                try
+                {
+                    // يجب أن يكون الـ RibbonUI متاحاً لتتمكن من تفعيل التبويب
+                    this.RibbonUI.ActivateTab("tabRepository");
+                }
+                catch
+                {
+                    // تجاهل الخطأ إذا لم يكن الـ RibbonUI مهيأ بعد
+                }
+            }
+        }
     }
 }
