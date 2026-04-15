@@ -43,7 +43,7 @@ using System.Collections.Generic;
 using System.Data;
 using System.Drawing;
 using System.Linq;
-using SecurityContext = mbiXaddin.Core.Security.SecurityContext;
+using mbiXaddin.Core.Security;
 using XlAlign = Microsoft.Office.Interop.Excel.XlHAlign;
 
 namespace mbiXaddin.Infrastructure.Services
@@ -55,12 +55,14 @@ namespace mbiXaddin.Infrastructure.Services
         private readonly ILoggerService _log;
         private readonly IMetadataRegistry _registry;
         private readonly LocalDbManager _db;
+        private readonly ISecurityContext _security;
 
-        public ExportService(ILoggerService log, IMetadataRegistry registry, LocalDbManager db)
+        public ExportService(ILoggerService log, IMetadataRegistry registry, LocalDbManager db, ISecurityContext security)
         {
             _log = log ?? throw new ArgumentNullException(nameof(log));
             _registry = registry ?? throw new ArgumentNullException(nameof(registry));
             _db = db ?? throw new ArgumentNullException(nameof(db));
+            _security = security ?? throw new ArgumentNullException(nameof(security));
         }
 
         // ════════════════════════════════════════════════════════════
@@ -786,7 +788,7 @@ namespace mbiXaddin.Infrastructure.Services
         {
             if (!ctx.HasColumns) return new List<SchemaRuleEntity>();
 
-            bool isAdmin = SecurityContext.GetCurrentTier() == LicenseTier.Admin;
+            bool isAdmin = _security.GetCurrentTier() == LicenseTier.Admin;
 
             var cols = ctx.Columns
                 .Where(c => (c.IS_VISIBLE || isAdmin) && !c.IS_VIRTUAL)

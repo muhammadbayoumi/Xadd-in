@@ -7,6 +7,7 @@ using mbiXaddin.Infrastructure.Database;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.Pipeline;
+using mbiXaddin.Core.Security;
 using mbiXaddin.Infrastructure.Security;
 using mbiXaddin.Infrastructure.Services;
 using mbiXaddin.Infrastructure.Telemetry;
@@ -72,7 +73,7 @@ namespace mbiXaddin
                 foreach (var item in this.group3.Items)
                 {
                     item.Enabled = false;
-                }               
+                }
                 //this.group1.Label = $"Welcome, {Environment.UserName}";
 
                 // ── التحقق من جاهزية النظام ──
@@ -238,7 +239,7 @@ namespace mbiXaddin
                 _logger?.LogError("Failed to apply state to Ribbon controls.", ex, SourceName);
             }
         }
-        
+
         // ── الدالة 3: HandleIconStateTransition ──
         private void HandleIconStateTransition(AddinSnapshot snap)
         {
@@ -518,11 +519,12 @@ namespace mbiXaddin
             _taskPaneManager?.Toggle("etl", () =>
             {
                 var registry = (IMetadataRegistry)AddinServices.Get<IMetadataRegistry>();
+                var security = AddinServices.Get<ISecurityContext>();
                 PipelineLogger pipeLog = null;
                 LocalDbManager db = null;
                 try { pipeLog = AddinServices.Get<PipelineLogger>(); } catch { }
                 try { db = AddinServices.Get<LocalDbManager>(); } catch { }
-                return new EtlInspectorView(registry, pipeLog, db);
+                return new EtlInspectorView(registry, pipeLog, db, security);
             });
         }
 
@@ -562,7 +564,7 @@ namespace mbiXaddin
         // ── Shared helpers (reusable by all menus) ──
         private IMetadataRegistry GetRegistry()
             => AddinServices.Get<IMetadataRegistry>();
-        
+
         private LocalDbManager GetDb()
         {
             try { return AddinServices.Get<LocalDbManager>(); } catch { return null; }

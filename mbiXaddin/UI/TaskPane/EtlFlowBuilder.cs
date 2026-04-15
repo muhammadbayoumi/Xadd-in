@@ -40,7 +40,7 @@ using System.Collections.Generic;
 using System.Data;
 using System.Linq;
 using System.Text;
-using SecurityContext = mbiXaddin.Core.Security.SecurityContext;
+using mbiXaddin.Core.Security;
 
 namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
 {
@@ -54,6 +54,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
             TableMetadataContext ctx,
             LocalDbManager db,
             PipelineLogger pipeLog,
+            ISecurityContext security,
             string error = null)
         {
             if (!string.IsNullOrEmpty(error))
@@ -79,7 +80,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
             sb.Append("<div class='flow'>");
 
             sb.Append(NodeSources(ctx));
-            sb.Append(NodeSecurity(ctx, evts));
+            sb.Append(NodeSecurity(ctx, evts, security));
             sb.Append(NodeSchema(ctx, evts));
             sb.Append(NodeMapping(ctx, evts));
             sb.Append(NodeIntegrity(ctx, evts));
@@ -169,7 +170,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
         // NODE 2: SECURITY + DECISION
         // ════════════════════════════════════════════════════════════
 
-        private static string NodeSecurity(TableMetadataContext ctx, List<Evt> evts)
+        private static string NodeSecurity(TableMetadataContext ctx, List<Evt> evts, ISecurityContext security)
         {
             var body = new StringBuilder();
             var def = ctx.Definition;
@@ -177,7 +178,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
             // License info
             body.Append($"<div>Table License: {EtlStyles.Badge("type", def?.LICENSE_TIER.ToString() ?? "Free")}</div>");
 
-            string userTier = SecurityContext.GetCurrentTier().ToString();
+            string userTier = security.GetCurrentTier().ToString();
             body.Append($"<div>User Tier: {EtlStyles.Badge("info", userTier)}</div>");
 
             // Security events

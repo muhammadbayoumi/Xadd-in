@@ -590,7 +590,7 @@ namespace mbiXaddin.Infrastructure.Services
             });
         }
 
-        private static string GetUserRegion()
+        private string GetUserRegion()
         {
             return _security.IsUserActive
                 ? _security.GetCurrentRegion()   // ← "EG" أو "SA" أو "GLOBAL"

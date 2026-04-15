@@ -36,7 +36,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
-using SecurityContext = mbiXaddin.Core.Security.SecurityContext;
+using mbiXaddin.Core.Security;
 
 namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
 {
@@ -50,6 +50,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
             TableMetadataContext ctx,
             LocalDbManager db,
             PipelineLogger pipeLog,
+            ISecurityContext security,
             string error = null)
         {
             if (!string.IsNullOrEmpty(error))
@@ -77,7 +78,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
         // A. HEADER + CONTEXT
         // ════════════════════════════════════════════════════════════
 
-        private static string BuildHeader(TableMetadataContext ctx, LocalDbManager db)
+        private static string BuildHeader(TableMetadataContext ctx, LocalDbManager db, ISecurityContext security)
         {
             var def = ctx.Definition;
             var sb = new StringBuilder();
@@ -88,13 +89,13 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
             var body = new StringBuilder();
             body.Append(EtlStyles.KvBegin());
 
-            string userTier = SecurityContext.GetCurrentTier().ToString();
-            string userRegion = SecurityContext.IsUserActive
-                ? SecurityContext.GetCurrentRegion() : "GLOBAL";
+            string userTier = security.GetCurrentTier().ToString();
+            string userRegion = security.IsUserActive
+                ? security.GetCurrentRegion() : "GLOBAL";
             body.Append(EtlStyles.Kv("User Profile",
                 $"Tier: {EtlStyles.Badge("info", userTier)}  Region: {EtlStyles.Badge("type", userRegion)}"));
 
-            bool canAccess = SecurityContext.CanOpenTable(
+            bool canAccess = security.CanOpenTable(
                 def?.LICENSE_TIER ?? Core.Licensing.LicenseTier.Free, ctx.IsActive);
             body.Append(EtlStyles.Kv("Access",
                 canAccess

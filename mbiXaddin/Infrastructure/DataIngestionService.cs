@@ -1016,7 +1016,7 @@ namespace mbiXaddin.Infrastructure.Services
         // RAW VALUE RESOLUTION
         // ============================================================
 
-        private static string ResolveRawValue(string[] cells, MappingAction action)
+        private string ResolveRawValue(string[] cells, MappingAction action)
         {
             switch (action.Map.SOURCE_TYPE)
             {
@@ -1039,7 +1039,7 @@ namespace mbiXaddin.Infrastructure.Services
             }
         }
 
-        private static string ResolveContextKey(string key)
+        private string ResolveContextKey(string key)
         {
             if (string.IsNullOrWhiteSpace(key)) return null;
             switch (key.Trim().ToUpperInvariant())
@@ -1056,7 +1056,7 @@ namespace mbiXaddin.Infrastructure.Services
         // SKIP REASON CLASSIFICATION
         // ============================================================
 
-        private static (SkipReason why, string message) ClassifySkipReason(DataSourceEntity source)
+        private (SkipReason why, string message) ClassifySkipReason(DataSourceEntity source)
         {
             if (!source.IS_ACTIVE)
                 return (SkipReason.Inactive, "Source is inactive.");

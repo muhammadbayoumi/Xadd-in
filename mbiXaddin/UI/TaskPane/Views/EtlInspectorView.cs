@@ -26,6 +26,7 @@
  * ======================================================================================================== */
 
 using mbiXaddin.Core.Models;
+using mbiXaddin.Core.Security;
 using mbiXaddin.Infrastructure.Database;
 using mbiXaddin.Infrastructure.Pipeline;
 using mbiXaddin.Infrastructure.Services;
@@ -43,6 +44,7 @@ namespace mbiXaddin.UI.TaskPane.Views
         private readonly IMetadataRegistry _registry;
         private readonly PipelineLogger _pipeLog;
         private readonly LocalDbManager _db;
+        private readonly ISecurityContext _security;
 
         // ── Tab Bar ──
         private Panel _tabPanel;
@@ -70,11 +72,13 @@ namespace mbiXaddin.UI.TaskPane.Views
         public EtlInspectorView(
             IMetadataRegistry registry,
             PipelineLogger pipeLog,
-            LocalDbManager db)
+            LocalDbManager db,
+            ISecurityContext security)
         {
             _registry = registry;
             _pipeLog = pipeLog;
             _db = db;
+            _security = security;
 
             Dock = DockStyle.Fill;
             BackColor = Color.White;
@@ -349,13 +353,13 @@ namespace mbiXaddin.UI.TaskPane.Views
         private string BuildInfo()
         {
             var ctx = GetSelectedContext();
-            return EtlStyles.WrapPage(EtlInfoBuilder.Build(ctx, _db, _pipeLog));
+            return EtlStyles.WrapPage(EtlInfoBuilder.Build(ctx, _db, _pipeLog, _security));
         }
 
         private string BuildFlow()
         {
             var ctx = GetSelectedContext();
-            return EtlStyles.WrapPage(EtlFlowBuilder.Build(ctx, _db, _pipeLog));
+            return EtlStyles.WrapPage(EtlFlowBuilder.Build(ctx, _db, _pipeLog, _security));
         }
 
         private string BuildLog()

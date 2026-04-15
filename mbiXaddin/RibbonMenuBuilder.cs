@@ -69,7 +69,7 @@ using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Linq;
-using SecurityContext = mbiXaddin.Core.Security.SecurityContext;
+// SecurityContext alias removed — MyTables was dead code and has been deleted
 
 namespace mbiXaddin.UI.Commands
 {
@@ -110,7 +110,6 @@ namespace mbiXaddin.UI.Commands
         public static EntityFilter RefTables => new EntityFilter { Title = "Reference Tables", Type = EntityType.REF };
         public static EntityFilter FreeTables => new EntityFilter { Title = "Free Tables", Tier = LicenseTier.Free };
         public static EntityFilter PremiumTables => new EntityFilter { Title = "Premium", Custom = c => c.Definition.LICENSE_TIER != LicenseTier.Free };
-        public static EntityFilter MyTables => new EntityFilter { Title = "My Tables", Custom = c => (int)c.Definition.LICENSE_TIER <= (int)SecurityContext.GetCurrentTier() };
         public static EntityFilter WithData => new EntityFilter { Title = "With Data", RequireData = true };
         public static EntityFilter Empty => new EntityFilter { Title = "Empty Tables", Custom = c => true };
         public static EntityFilter NeverSynced => new EntityFilter { Title = "Never Synced", OnlyNeverSynced = true };
