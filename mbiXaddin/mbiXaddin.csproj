@@ -402,6 +402,7 @@
     <None Include="Core\Entities\RibbonMenuEntity.md" />
     <None Include="ExportService — Test Checklist.md" />
     <None Include="mbiXaddin_Key.pfx" />
+    <None Include="[Guide] Claude.md" />
     <None Include="[Guide] Exportservice.md" />
     <None Include="[Guide] RibbonMenuBuilder.md" />
     <None Include="mbiXaddin_3_TemporaryKey.pfx" />
