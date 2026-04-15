@@ -242,7 +242,8 @@ namespace mbiXaddin.UI.TaskPane
                     _logger?.LogDebug($"Removed pane with disposed control for HWND {hwnd}.", SourceName);
 
                     // محاولة تنظيف الكائن الميت من مجموعة VSTO
-                    try { _paneCollection.Remove(pane); } catch { }
+                    try { _paneCollection.Remove(pane); } 
+                    catch { }
 
                     return null; // إرجاع Null يجبر البرنامج على إنشاء نافذة جديدة نظيفة
                 }

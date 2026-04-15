@@ -522,8 +522,8 @@ namespace mbiXaddin
                 var security = AddinServices.Get<ISecurityContext>();
                 PipelineLogger pipeLog = null;
                 LocalDbManager db = null;
-                try { pipeLog = AddinServices.Get<PipelineLogger>(); } catch { }
-                try { db = AddinServices.Get<LocalDbManager>(); } catch { }
+                try { pipeLog = AddinServices.Get<PipelineLogger>(); } catch (Exception ex) { Debug.WriteLine($"[WARN] PipelineLogger unavailable: {ex.Message}"); }
+                try { db = AddinServices.Get<LocalDbManager>(); } catch (Exception ex) { Debug.WriteLine($"[WARN] LocalDbManager unavailable: {ex.Message}"); }
                 return new EtlInspectorView(registry, pipeLog, db, security);
             });
         }

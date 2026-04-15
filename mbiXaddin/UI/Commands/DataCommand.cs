@@ -27,6 +27,7 @@ using mbiXaddin.Infrastructure.Services;
 using mbiXaddin.Infrastructure.UI;
 using Microsoft.Office.Tools.Ribbon;
 using System;
+using System.Diagnostics;
 using System.Linq;
 using System.Text;
 using System.Threading;
@@ -509,13 +510,13 @@ namespace mbiXaddin.UI.Commands
         private bool HasLocalData()
         {
             try { return GetDataTableCount() > 0; }
-            catch { return false; }
+            catch (Exception ex) { Debug.WriteLine($"[WARN] DataCommand check failed: {ex.Message}"); return false; }
         }
 
         private int GetDataTableCount()
         {
             try { return _db.GetTableNames().Count(t => !t.StartsWith("_SYS_") && !t.StartsWith("sqlite_")); }
-            catch { return 0; }
+            catch (Exception ex) { Debug.WriteLine($"[WARN] DataCommand count failed: {ex.Message}"); return 0; }
         }
 
         private static string Truncate(string s, int max)

@@ -5,6 +5,7 @@ using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Services;
 using mbiXaddin.Infrastructure.UI;
 using System;
+using System.Threading.Tasks;
 
 namespace mbiXaddin.UI.Commands
 {
@@ -20,13 +21,12 @@ namespace mbiXaddin.UI.Commands
             {
                 case "DOWNLOAD":
                 case "DOWNLOADSERVICE":
-                    ExecuteDownload(key, DownloadMode.Cached);
+                    _ = ExecuteDownloadAsync(key, DownloadMode.Cached);
                     break;
 
                 case "STREAM":
-                    ExecuteDownload(key, DownloadMode.Stream);
+                    _ = ExecuteDownloadAsync(key, DownloadMode.Stream);
                     break;
-
                 case "EXPORTSERVICE":
                 case "EXPORT":
                     ExecuteExport(key);
@@ -51,7 +51,7 @@ namespace mbiXaddin.UI.Commands
             }
         }
 
-        private static async void ExecuteDownload(string key, DownloadMode mode)
+        private static async Task ExecuteDownloadAsync(string key, DownloadMode mode)
         {
             try
             {

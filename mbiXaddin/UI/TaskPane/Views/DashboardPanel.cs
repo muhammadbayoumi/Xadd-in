@@ -18,6 +18,7 @@ using mbiXaddin.Infrastructure.Database;
 using mbiXaddin.Infrastructure.Services;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
@@ -144,7 +145,7 @@ namespace mbiXaddin.UI.TaskPane.Views
                     if (r != null) m.TotalRows += Convert.ToInt64(r);
                 }
             }
-            catch { }
+            catch (Exception ex) { Debug.WriteLine($"[WARN] Dashboard render failed: {ex.Message}"); }
             return m;
         }
 
