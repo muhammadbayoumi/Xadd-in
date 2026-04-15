@@ -49,4 +49,18 @@ Ask if I want one of two options:
 
 FOR EACH STAGE OF REVIEW: output the explanation and pros and cons of each stage’s questions AND your opinionated recommendation and why, and then use AskUserQuestion. Also NUMBER issues and then give LETTERS for options, and when using AskUserQuestion make sure each option clearly labels the issue NUMBER and option LETTER so the user doesn’t get confused. Make the recommended option always the 1st option.
 
+
+
+In addition to the previous recommendations, please consider the following critical technical points due to the sensitive nature of the VSTO environment:
+1.	COM Interop: Properly release COM objects (using Marshal.ReleaseComObject) to prevent Excel ghost processes from hanging in the background.
+2.	UI Thread Affinity: Ensure thread-safe UI updates to avoid cross-thread operation errors and application freezing.
+3.	Memory Limits: Implement data streaming instead of loading full files into memory to prevent OutOfMemory exceptions (crucial for 32-bit Office environments).
+4.	Lifecycle Management: Gracefully handle the add-in shutdown process and ensure pending tasks are safely aborted using CancellationToken.
+5.	Global Exception Handling: Implement global exception catchers to prevent unhandled errors from crashing Excel or causing the add-in to be hard-disabled.
+6.	File Paths & Security: Securely manage database file paths (e.g., storing in AppData) to avoid conflicts with the Office Trust Center or Antivirus restrictions.
+7.	Concurrency: Ensure safe thread synchronization with proper async/await patterns and actively prevent deadlocks.
+8.	Logging Quality: Maintain high-quality observability logs while strictly preventing the leakage of Personally Identifiable Information (PII) or sensitive data.
+9.	Database Limits: Accommodate SQLite-specific constraints (e.g., maximum parameter limits in bulk inserts) and optimize WAL mode usage.
+	
+
 CRITICAL REQUIREMENT: Please provide all your responses, explanations, and interactions exclusively in Arabic.
