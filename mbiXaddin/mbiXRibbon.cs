@@ -648,7 +648,7 @@ namespace mbiXaddin
                 try
                 {
                     // يجب أن يكون الـ RibbonUI متاحاً لتتمكن من تفعيل التبويب
-                    this.RibbonUI.ActivateTab("tabRepository");
+                    //this.RibbonUI.ActivateTab("tabRepository");
                 }
                 catch
                 {
