@@ -6,9 +6,10 @@
  *   2) Timestamp في كل استجابة — حماية من Replay Attacks
  *   3) حقول موقّعة أوسع (hwid|status|plan|expiry|region|timestamp) — حماية أقوى
  *   4) فصل HMAC secret عن signing key — كل طبقة لها مفتاحها
+ *   5) Cache bypass عند الفحص اليدوي — نتيجة فورية للمستخدم الجديد
  *
  * متطلبات الإعداد (مرة واحدة فقط):
- *   1. توليد زوج مفاتيح RSA-2048 (راجع RSA_SETUP_GUIDE.md)
+ *   1. توليد زوج مفاتيح RSA-2048 بصيغة PKCS#8 (راجع RSA_SETUP_GUIDE.md)
  *   2. حفظ Private Key في Script Properties باسم: RSA_PRIVATE_KEY
  *   3. تضمين Public Key في C# LicenseService
  *
@@ -29,7 +30,7 @@ const CONFIG = {
 
   // إعدادات الكاش
   LICENSE_INDEX_CACHE_KEY: "LICENSE_INDEX_V2",
-  LICENSE_INDEX_TTL_SECONDS: 300,  // 5 دقائق (تم تصحيحه من 10 ثواني)
+  LICENSE_INDEX_TTL_SECONDS: 60,  // دقيقة واحدة — توازن بين الأداء والفورية
 
   // حدود زمنية صارمة
   LOCK_TIMEOUT_MS: 10000
@@ -80,7 +81,7 @@ function doPost(e) {
     const hwid = request.hwid || request.HardwareID;
     const hwidClean = normalizeHwid(hwid);
 
-// ── بيانات السجل ──
+    // ── بيانات السجل ──
     const logReq = {
       username: request.user || request.WindowsUser || "Guest",
       machine: request.machine || request.PCName || "Unknown",
@@ -98,7 +99,7 @@ function doPost(e) {
 
     // ── التحقق من الرخصة ──
     const authResult = AuthEngine.verify(hwidClean);
-      logReq.check_result = (authResult.status === "active")
+    logReq.check_result = (authResult.status === "active")
       ? "SUCCESS"
       : "FAIL (" + authResult.status + ")";
 
@@ -263,7 +264,7 @@ const LicenseIndex = {
 const ResponseFactory = {
   success: function(data) {
     try {
-      // ── 1. جلب Private Key من Script Properties ──
+      // ── 1. جلب Private Key من Script Properties (عبر getPrivateKey helper) ──
       const privateKey = getPrivateKey();
 
       if (!privateKey) {
@@ -324,7 +325,7 @@ const ResponseFactory = {
  *   Signature: [base64 string]
  */
 function testRsaSigning() {
-      const privateKey = getPrivateKey();
+  const privateKey = getPrivateKey();
   if (!privateKey) {
     Logger.log("❌ RSA_PRIVATE_KEY not found in Script Properties");
     Logger.log("   Go to Project Settings → Script Properties → Add: " + CONFIG.RSA_KEY_PROPERTY);
@@ -343,7 +344,9 @@ function testRsaSigning() {
   } catch (ex) {
     Logger.log("❌ Signing failed: " + ex.message);
     Logger.log("   Possible causes:");
-    Logger.log("   - Private key not in correct PEM format");
+    Logger.log("   - Private key not in correct PEM format (must be PKCS#8)");
+    Logger.log("   - Key starts with '-----BEGIN RSA PRIVATE KEY-----' (PKCS#1 — needs conversion)");
+    Logger.log("   - Should start with '-----BEGIN PRIVATE KEY-----' (PKCS#8)");
     Logger.log("   - Missing BEGIN/END markers");
     Logger.log("   - Key size not supported (use 2048-bit RSA)");
   }
@@ -351,7 +354,8 @@ function testRsaSigning() {
 
 /**
  * اختبار شامل: محاكاة طلب ترخيص كامل.
- 
+ * يفحص: AuthEngine → ResponseFactory.success → وجود توقيع في الاستجابة.
+ */
 function testFullLicenseFlow() {
   const testHwid = "C6A7BB22FBB4503EA427";
   const authResult = AuthEngine.verify(testHwid);
@@ -369,8 +373,13 @@ function testFullLicenseFlow() {
     Logger.log("❌ Response missing signature");
   }
 }
+
+/**
+ * تشخيص تنسيق Private Key — يُساعد في اكتشاف مشاكل التخزين في Script Properties.
+ * يعرض: طول المفتاح، وجود newlines، عدد الأسطر، شكل أول 3 أسطر.
+ */
 function debugKey() {
-  const key = PropertiesService.getScriptProperties().getProperty("RSA_PRIVATE_KEY");
+  const key = PropertiesService.getScriptProperties().getProperty(CONFIG.RSA_KEY_PROPERTY);
 
   if (!key) {
     Logger.log("❌ Key not found in Script Properties");
@@ -389,16 +398,55 @@ function debugKey() {
   for (let i = 0; i < Math.min(3, lines.length); i++) {
     Logger.log("Line " + i + " (len=" + lines[i].length + "): '" + lines[i] + "'");
   }
+
+  // تحقق من أن المفتاح سيُعاد بناؤه بشكل صحيح
+  const reconstructed = getPrivateKey();
+  Logger.log("---");
+  Logger.log("Reconstructed key line count: " + reconstructed.split("\n").length);
+  Logger.log("Reconstructed first line: " + reconstructed.split("\n")[0]);
 }
 
-*/
+/**
+ * اختبار Cache Bypass — محاكاة طلبين: واحد يستخدم الكاش، والآخر يتجاوزه.
+ */
+function testCacheBypass() {
+  const testHwid = "C6A7BB22FBB4503EA427";
+
+  // ── 1. Normal check (uses cache) ──
+  Logger.log("--- 1. Normal check (uses cache) ---");
+  const cacheBefore = CacheService.getScriptCache().get(CONFIG.LICENSE_INDEX_CACHE_KEY);
+  Logger.log("Cache before: " + (cacheBefore ? "EXISTS" : "EMPTY"));
+  AuthEngine.verify(testHwid);
+  const cacheAfter = CacheService.getScriptCache().get(CONFIG.LICENSE_INDEX_CACHE_KEY);
+  Logger.log("Cache after verify: " + (cacheAfter ? "EXISTS" : "EMPTY"));
+
+  // ── 2. Bypass cache ──
+  Logger.log("--- 2. Bypass cache ---");
+  CacheService.getScriptCache().remove(CONFIG.LICENSE_INDEX_CACHE_KEY);
+  Logger.log("Cache manually cleared");
+  const cacheCleared = CacheService.getScriptCache().get(CONFIG.LICENSE_INDEX_CACHE_KEY);
+  Logger.log("Cache status: " + (cacheCleared ? "EXISTS (BAD)" : "EMPTY (GOOD)"));
+
+  // ── 3. Re-verify (rebuilds cache from Sheet) ──
+  const result = AuthEngine.verify(testHwid);
+  Logger.log("Re-verify result: " + result.status + " (" + result.plan + ")");
+}
+
 // ====================================================================================
 // 7) مساعدات عامة (Helpers)
 // ====================================================================================
 
 /**
  * يقرأ المفتاح من Script Properties ويعيد بناء تنسيق PEM بـ newlines صحيحة.
- * Script Properties تحذف الـ newlines عند الحفظ — لذا نُعيد بناءها هنا.
+ *
+ * المشكلة التي يحلها:
+ *   Script Properties في Apps Script تحذف الـ newlines عند الحفظ — تُخزّن multi-line
+ *   كسطر واحد طويل بمسافات. لكن Utilities.computeRsaSha256Signature تحتاج PEM
+ *   بصيغة صحيحة مع newlines بين السطور.
+ *
+ * الحل:
+ *   1. إذا المفتاح فيه newlines → استخدمه كما هو (حالة مثالية نادرة)
+ *   2. وإلا → استخرج Base64 content، قسّمه كل 64 حرف، وأعد بناء PEM
  */
 function getPrivateKey() {
   const raw = PropertiesService.getScriptProperties()
@@ -415,7 +463,7 @@ function getPrivateKey() {
     .replace("-----END PRIVATE KEY-----", "")
     .replace(/\s+/g, "");  // إزالة كل المسافات والفواصل
 
-  // تقسيم كل 64 حرف بسطر
+  // تقسيم كل 64 حرف بسطر (معيار PEM)
   const lines = base64.match(/.{1,64}/g) || [];
 
   return "-----BEGIN PRIVATE KEY-----\n" +
@@ -423,17 +471,26 @@ function getPrivateKey() {
          "\n-----END PRIVATE KEY-----";
 }
 
-
+/**
+ * توحيد صيغة HWID: إزالة المسافات وتحويل للأحرف الكبيرة.
+ */
 function normalizeHwid(hwid) {
   return String(hwid || "").trim().toUpperCase();
 }
 
+/**
+ * تحليل تاريخ بشكل آمن — يُعيد null عند الفشل بدل Invalid Date.
+ * "Lifetime" تعني رخصة مدى الحياة (بدون تاريخ انتهاء).
+ */
 function safeParseDate(v) {
   if (!v || v === "" || v === "Lifetime") return null;
   const d = new Date(v);
   return isNaN(d.getTime()) ? null : d;
 }
 
+/**
+ * نقطة نهاية GET — فقط لفحص أن السيرفر يعمل.
+ */
 function doGet() {
   return ContentService.createTextOutput(
     "MBI Secure Gateway Operational — RSA-Signed Responses Active"
