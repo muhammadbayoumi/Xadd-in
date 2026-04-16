@@ -1,10 +1,11 @@
 ﻿using mbiXaddin.Core;
+using mbiXaddin.Features.Icons;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.UI;
-using mbiXaddin.Features.Icons;
 using Microsoft.Office.Tools.Ribbon;
 using System;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -92,22 +93,55 @@ namespace mbiXaddin.UI.Commands
 
                 // 2. الحل الجذري لمنع التعليق: تغليف الاستدعاء بـ Task.Run لعزله تماماً عن الـ UI
                 await Task.Run(async () => await _iconService.SyncIconsInBackgroundAsync());
-                // 3. إبلاغ المستخدم بالنتيجة (فقط عند الضغط اليدوي)
-                var postSnap = _state.Snapshot;
-                if (postSnap.IconState == IconSyncStatus.Succeeded)
-                {
-                    DialogHelper.ShowInfo(
-                        $"Icons have been updated to v.{postSnap.IconVersion}.\n\n" +
-                        "All ribbon icons have been refreshed.",
-                        "Icons Updated");
-                }
-                else if (postSnap.IconState != IconSyncStatus.Error)
-                {
-                    DialogHelper.ShowInfo(
-                        $"You are already using the latest icon set (v.{postSnap.IconVersion}).",
-                        "Icons Up to Date");
-                }
 
+
+                // [FIX-UI]: Force ribbon icon refresh on manual sync completion
+                // - Ensured the Ribbon UI refreshes even if the icon state is 'UpToDate'.
+                // - Bypassed the label-change condition in IconCommand.ExecuteAsync.
+                // - Added direct calls to ApplyAndAuditIcons and RibbonUI.Invalidate().
+                // - Updated success and up-to-date dialog messages.
+                // 3. إبلاغ المستخدم بالنتيجة (فقط عند الضغط اليدوي)
+                // 3. إبلاغ المستخدم بالنتيجة وتحديث الواجهة قسرياً
+                ///
+                var postSnap = _state.Snapshot;
+
+                if (postSnap.IconState == IconSyncStatus.Succeeded || postSnap.IconState == IconSyncStatus.UpToDate)
+                {
+                    // 🔥 الإضافة الجديدة: إجبار الريبون على التحديث في الحالتين (نجاح التحميل أو محدث مسبقاً)
+                    if (_btn.Ribbon is RibbonBase myRibbon)
+                    {
+                        _logger.LogInfo("Forcing UI refresh manually from IconCommand.", TraceSource);
+
+                        // تطبيق الأيقونات على الريبون
+                        _iconService.ApplyAndAuditIcons(myRibbon);
+
+                        // إجبار الإكسيل على إعادة رسم الواجهة
+                        try
+                        {
+                            myRibbon.RibbonUI?.Invalidate();
+                        }
+                        catch (COMException comEx) when (comEx.HResult == unchecked((int)0x8001010A))
+                        {
+                            _logger.LogWarning("Manual Ribbon Invalidate deferred — Excel busy.", TraceSource);
+                        }
+                    }
+
+                    // إظهار الرسالة المناسبة للمستخدم
+                    if (postSnap.IconState == IconSyncStatus.Succeeded)
+                    {
+                        DialogHelper.ShowInfo(
+                            $"Icons have been updated to v.{postSnap.IconVersion}.\n\n" +
+                            "All ribbon icons have been refreshed.",
+                            "Icons Updated");
+                    }
+                    else
+                    {
+                        DialogHelper.ShowInfo(
+                            $"You are already using the latest icon set (v.{postSnap.IconVersion}).\n\n" +
+                            "The ribbon interface has been forcefully refreshed.",
+                            "Icons Up to Date");
+                    }
+                }
             }
             catch (Exception ex)
             {
