@@ -1,0 +1,441 @@
+﻿/* ====================================================================================
+ * MBI SECURE SERVER - ENTERPRISE EDITION v2 (RSA-SIGNED RESPONSES)
+ * ------------------------------------------------------------------------------------
+ * الترقيات الأمنية في هذا الإصدار:
+ *   1) RSA-SHA256 Signatures بدلاً من HMAC — مقاومة التزوير حتى لو سُرب Public Key
+ *   2) Timestamp في كل استجابة — حماية من Replay Attacks
+ *   3) حقول موقّعة أوسع (hwid|status|plan|expiry|region|timestamp) — حماية أقوى
+ *   4) فصل HMAC secret عن signing key — كل طبقة لها مفتاحها
+ *
+ * متطلبات الإعداد (مرة واحدة فقط):
+ *   1. توليد زوج مفاتيح RSA-2048 (راجع RSA_SETUP_GUIDE.md)
+ *   2. حفظ Private Key في Script Properties باسم: RSA_PRIVATE_KEY
+ *   3. تضمين Public Key في C# LicenseService
+ *
+ * البنية العامة:
+ *   doPost() → routing → [telemetry | license_check] → signed response
+ * ==================================================================================== */
+
+// --- الإعدادات الأساسية ---
+const CONFIG = {
+  SHEET_LICENSES: "Licenses",
+  SHEET_LOGS: "Logs",
+
+  // Token لمنع الطلبات العشوائية (طبقة حماية أولى — ليس توقيعاً)
+  API_SECRET: "MBI_SECURE_TOKEN_2025",
+
+  // اسم المفتاح في Script Properties
+  RSA_KEY_PROPERTY: "RSA_PRIVATE_KEY",
+
+  // إعدادات الكاش
+  LICENSE_INDEX_CACHE_KEY: "LICENSE_INDEX_V2",
+  LICENSE_INDEX_TTL_SECONDS: 300,  // 5 دقائق (تم تصحيحه من 10 ثواني)
+
+  // حدود زمنية صارمة
+  LOCK_TIMEOUT_MS: 10000
+};
+
+// أعمدة ورقة التراخيص (0 = A, 1 = B...)
+const COLS = {
+  USER: 0,
+  HWID: 1,
+  EXPIRY: 2,
+  PLAN: 3,
+  REGION: 4
+};
+
+// ====================================================================================
+// 1) المعالج الرئيسي (Main Orchestrator)
+// ------------------------------------------------------------------------------------
+// يوجه الطلبات:
+//   - action === "telemetry_*" → TelemetryManager (غير موقّع، لا يحتاج token)
+//   - الافتراضي → License check (يحتاج token + يُوقَّع بـ RSA)
+// ====================================================================================
+function doPost(e) {
+  const lock = LockService.getScriptLock();
+  let locked = false;
+
+  try {
+    // ── منع تضارب الكتابة المتزامنة ──
+    locked = lock.tryLock(CONFIG.LOCK_TIMEOUT_MS);
+    if (!locked) return ResponseFactory.error("Server busy", 429);
+
+    if (!e || !e.postData || !e.postData.contents) {
+      return ResponseFactory.error("Empty Request", 400);
+    }
+
+    const request = JSON.parse(e.postData.contents);
+
+    // ── A. مسارات التليمتري (لا تحتاج توقيع RSA) ──
+    if (request.action === "telemetry_identity")  return TelemetryManager.handleIdentity(request);
+    if (request.action === "telemetry_marketing") return TelemetryManager.handleMarketing(request);
+    if (request.action === "telemetry_error")     return TelemetryManager.handleError(request);
+
+    // ── B. المسار الافتراضي: فحص الرخصة (يحتاج token + RSA signing) ──
+    if (!request.token || String(request.token) !== CONFIG.API_SECRET) {
+      return ResponseFactory.error("Unauthorized Access", 403);
+    }
+
+    // ── استخراج البيانات ──
+    const hwid = request.hwid || request.HardwareID;
+    const hwidClean = normalizeHwid(hwid);
+
+// ── بيانات السجل ──
+    const logReq = {
+      username: request.user || request.WindowsUser || "Guest",
+      machine: request.machine || request.PCName || "Unknown",
+      mac: request.mac || "N/A",
+      hwid: hwidClean || "N/A",
+      addin_version: request.version || "1.0.0"
+    };
+
+    // ── تجاوز الكاش عند الفحص اليدوي (زر Subscription) ──
+    // يُستخدم عندما يضغط المستخدم الزر بعد تسجيله لرؤية النتيجة فوراً
+    if (request.bypass_cache === true) {
+      CacheService.getScriptCache().remove(CONFIG.LICENSE_INDEX_CACHE_KEY);
+      console.log("Cache bypassed for HWID: " + hwidClean);
+    }
+
+    // ── التحقق من الرخصة ──
+    const authResult = AuthEngine.verify(hwidClean);
+      logReq.check_result = (authResult.status === "active")
+      ? "SUCCESS"
+      : "FAIL (" + authResult.status + ")";
+
+    // ── تسجيل المحاولة ──
+    LogEngine.record(logReq, authResult);
+
+    // ── إرجاع نتيجة موقّعة رقمياً ──
+    return ResponseFactory.success(authResult);
+
+  } catch (error) {
+    console.error("Critical Error in doPost: " + error.message);
+    return ResponseFactory.error("Internal Server Error: " + error.message, 500);
+  } finally {
+    if (locked) lock.releaseLock();
+  }
+}
+
+// ====================================================================================
+// 2) محرك التحقق (Auth Engine)
+// ------------------------------------------------------------------------------------
+// يُرجع كائن يحتوي كل الحقول المطلوبة للتوقيع:
+//   { hwid, status, plan, expiry, region, user, timestamp }
+// حقل timestamp حرج — يمنع replay attacks.
+// ====================================================================================
+const AuthEngine = {
+  verify: function(hwidClean) {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    // رخصة مدى الحياة → تنتهي غداً دائماً (يُرَجَّع من السيرفر كتاريخ حقيقي)
+    const tomorrow = new Date();
+    tomorrow.setDate(today.getDate() + 1);
+    tomorrow.setHours(0, 0, 0, 0);
+    const tomorrowStr = Utilities.formatDate(tomorrow, "GMT", "yyyy-MM-dd");
+
+    // ── timestamp للاستجابة (حماية من replay) ──
+    const nowIso = new Date().toISOString();
+
+    const result = {
+      status: "not_found",
+      plan: "Free",
+      expiry: null,
+      region: "Global",
+      user: "Guest User",
+      hwid: hwidClean,
+      timestamp: nowIso
+    };
+
+    if (!hwidClean || hwidClean === "UNKNOWN") return result;
+
+    const index = LicenseIndex.getIndex();
+    const rec = index[hwidClean];
+
+    if (!rec) return result;
+
+    const expiryDate = safeParseDate(rec.expiry);
+
+    result.plan = rec.plan || "Free";
+    result.region = rec.region || "Global";
+    result.user = rec.user || "User";
+
+    if (!expiryDate) {
+      // رخصة مدى الحياة
+      result.expiry = tomorrowStr;
+      result.status = "active";
+    } else {
+      // رخصة محددة بمدة
+      result.expiry = Utilities.formatDate(expiryDate, "GMT", "yyyy-MM-dd");
+      result.status = (today <= expiryDate) ? "active" : "expired";
+    }
+
+    return result;
+  }
+};
+
+// ====================================================================================
+// 3) محرك السجلات (Log Engine)
+// ====================================================================================
+const LogEngine = {
+  record: function(req, auth) {
+    try {
+      const ss = SpreadsheetApp.getActiveSpreadsheet();
+      let sheet = ss.getSheetByName(CONFIG.SHEET_LOGS);
+      if (!sheet) {
+        sheet = ss.insertSheet(CONFIG.SHEET_LOGS);
+        sheet.appendRow([
+          "Timestamp", "User", "Machine", "MAC Address", "HWID",
+          "Plan", "Status", "Region", "Version", "Result"
+        ]);
+      }
+
+      sheet.appendRow([
+        new Date(),
+        req.username,
+        req.machine,
+        req.mac,
+        req.hwid,
+        auth.plan,
+        auth.status,
+        auth.region,
+        req.addin_version,
+        req.check_result
+      ]);
+    } catch (e) {
+      console.error("Logging failed: " + e.message);
+    }
+  }
+};
+
+// ====================================================================================
+// 4) محرك الكاش (License Index)
+// ====================================================================================
+const LicenseIndex = {
+  getIndex: function() {
+    const cache = CacheService.getScriptCache();
+    const cached = cache.get(CONFIG.LICENSE_INDEX_CACHE_KEY);
+    if (cached) return JSON.parse(cached);
+
+    const built = this.buildIndex();
+    cache.put(
+      CONFIG.LICENSE_INDEX_CACHE_KEY,
+      JSON.stringify(built),
+      CONFIG.LICENSE_INDEX_TTL_SECONDS
+    );
+    return built;
+  },
+
+  buildIndex: function() {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const sheet = ss.getSheetByName(CONFIG.SHEET_LICENSES);
+    if (!sheet) return {};
+
+    const values = sheet.getDataRange().getValues();
+    const map = {};
+    for (let i = 1; i < values.length; i++) {
+      const row = values[i];
+      const hwid = normalizeHwid(row[COLS.HWID]);
+      if (!hwid) continue;
+      map[hwid] = {
+        user: row[COLS.USER],
+        expiry: row[COLS.EXPIRY],
+        plan: row[COLS.PLAN],
+        region: row[COLS.REGION]
+      };
+    }
+    return map;
+  }
+};
+
+// ====================================================================================
+// 5) مصنع الاستجابة (Response Factory) — RSA-SIGNED
+// ------------------------------------------------------------------------------------
+// كل استجابة success تُوقَّع بـ RSA-SHA256 باستخدام Private Key المحفوظ في Script Properties.
+//
+// النص المُوقَّع:
+//   hwid|status|plan|expiry|region|timestamp
+//
+// الفصل بـ "|" يمنع "length extension attacks" التي قد تحدث مع concatenation مباشر.
+//
+// Public Key مُضمَّن في C# Client — يتحقق من التوقيع قبل الثقة بأي حقل.
+// ====================================================================================
+const ResponseFactory = {
+  success: function(data) {
+    try {
+      // ── 1. جلب Private Key من Script Properties ──
+      const privateKey = getPrivateKey();
+
+      if (!privateKey) {
+        console.error("CRITICAL: RSA_PRIVATE_KEY not configured in Script Properties");
+        return this.error("Server misconfiguration: missing signing key", 500);
+      }
+
+      // ── 2. بناء النص المُوقَّع (field separator = "|") ──
+      const rawToSign = this._buildSigningPayload(data);
+
+      // ── 3. التوقيع بـ RSA-SHA256 ──
+      const signatureBytes = Utilities.computeRsaSha256Signature(rawToSign, privateKey);
+      data.signature = Utilities.base64Encode(signatureBytes);
+
+      return ContentService.createTextOutput(JSON.stringify(data))
+        .setMimeType(ContentService.MimeType.JSON);
+
+    } catch (ex) {
+      console.error("Signing failed: " + ex.message);
+      return this.error("Failed to sign response: " + ex.message, 500);
+    }
+  },
+
+  /**
+   * بناء نص التوقيع بصيغة قابلة للإعادة 1:1 في C#.
+   * يجب أن يطابق منطق البناء في LicenseService.ValidateResponseSignature.
+   */
+  _buildSigningPayload: function(data) {
+    return [
+      data.hwid || "",
+      data.status || "",
+      data.plan || "",
+      data.expiry || "",
+      data.region || "",
+      data.timestamp || ""
+    ].join("|");
+  },
+
+  error: function(msg, code) {
+    return ContentService.createTextOutput(JSON.stringify({
+      status: "error",
+      message: msg,
+      code: code
+    })).setMimeType(ContentService.MimeType.JSON);
+  }
+};
+
+// ====================================================================================
+// 6) أدوات التشخيص والاختبار (Development Helpers)
+// ------------------------------------------------------------------------------------
+// شغّل هذه الدوال من Apps Script editor للتحقق من الإعداد بدون نشر deployment.
+// ====================================================================================
+
+/**
+ * اختبار توليد توقيع RSA — تشغيل مرة واحدة بعد إعداد Private Key.
+ * Expected output في Logs:
+ *   ✅ Signature generation successful
+ *   Signature: [base64 string]
+ */
+function testRsaSigning() {
+      const privateKey = getPrivateKey();
+  if (!privateKey) {
+    Logger.log("❌ RSA_PRIVATE_KEY not found in Script Properties");
+    Logger.log("   Go to Project Settings → Script Properties → Add: " + CONFIG.RSA_KEY_PROPERTY);
+    return;
+  }
+
+  const testPayload = "TEST123|active|Premium|2025-12-31|Global|2025-01-15T10:00:00.000Z";
+  try {
+    const sigBytes = Utilities.computeRsaSha256Signature(testPayload, privateKey);
+    const sigBase64 = Utilities.base64Encode(sigBytes);
+
+    Logger.log("✅ Signature generation successful");
+    Logger.log("Payload: " + testPayload);
+    Logger.log("Signature (base64): " + sigBase64);
+    Logger.log("Signature length: " + sigBase64.length + " chars");
+  } catch (ex) {
+    Logger.log("❌ Signing failed: " + ex.message);
+    Logger.log("   Possible causes:");
+    Logger.log("   - Private key not in correct PEM format");
+    Logger.log("   - Missing BEGIN/END markers");
+    Logger.log("   - Key size not supported (use 2048-bit RSA)");
+  }
+}
+
+/**
+ * اختبار شامل: محاكاة طلب ترخيص كامل.
+ 
+function testFullLicenseFlow() {
+  const testHwid = "C6A7BB22FBB4503EA427";
+  const authResult = AuthEngine.verify(testHwid);
+  Logger.log("Auth result: " + JSON.stringify(authResult));
+
+  const response = ResponseFactory.success(authResult);
+  const content = response.getContent();
+  Logger.log("Signed response: " + content);
+
+  // تحقق من وجود signature في الاستجابة
+  const parsed = JSON.parse(content);
+  if (parsed.signature) {
+    Logger.log("✅ Response is signed (" + parsed.signature.length + " chars)");
+  } else {
+    Logger.log("❌ Response missing signature");
+  }
+}
+function debugKey() {
+  const key = PropertiesService.getScriptProperties().getProperty("RSA_PRIVATE_KEY");
+
+  if (!key) {
+    Logger.log("❌ Key not found in Script Properties");
+    return;
+  }
+
+  Logger.log("Key length: " + key.length);
+  Logger.log("Starts with: " + key.substring(0, 35));
+  Logger.log("Ends with: " + key.substring(key.length - 35));
+  Logger.log("Contains CR: " + key.includes("\r"));
+  Logger.log("Contains LF: " + key.includes("\n"));
+  Logger.log("Line count: " + key.split("\n").length);
+
+  // أول 3 أسطر
+  const lines = key.split("\n");
+  for (let i = 0; i < Math.min(3, lines.length); i++) {
+    Logger.log("Line " + i + " (len=" + lines[i].length + "): '" + lines[i] + "'");
+  }
+}
+
+*/
+// ====================================================================================
+// 7) مساعدات عامة (Helpers)
+// ====================================================================================
+
+/**
+ * يقرأ المفتاح من Script Properties ويعيد بناء تنسيق PEM بـ newlines صحيحة.
+ * Script Properties تحذف الـ newlines عند الحفظ — لذا نُعيد بناءها هنا.
+ */
+function getPrivateKey() {
+  const raw = PropertiesService.getScriptProperties()
+                .getProperty(CONFIG.RSA_KEY_PROPERTY);
+
+  if (!raw) return null;
+
+  // إذا المفتاح فيه newlines بالفعل، استخدمه كما هو
+  if (raw.includes("\n")) return raw;
+
+  // وإلا، أعد بناءه: استخرج Base64 فقط، ثم أضف newlines كل 64 حرف
+  const base64 = raw
+    .replace("-----BEGIN PRIVATE KEY-----", "")
+    .replace("-----END PRIVATE KEY-----", "")
+    .replace(/\s+/g, "");  // إزالة كل المسافات والفواصل
+
+  // تقسيم كل 64 حرف بسطر
+  const lines = base64.match(/.{1,64}/g) || [];
+
+  return "-----BEGIN PRIVATE KEY-----\n" +
+         lines.join("\n") +
+         "\n-----END PRIVATE KEY-----";
+}
+
+
+function normalizeHwid(hwid) {
+  return String(hwid || "").trim().toUpperCase();
+}
+
+function safeParseDate(v) {
+  if (!v || v === "" || v === "Lifetime") return null;
+  const d = new Date(v);
+  return isNaN(d.getTime()) ? null : d;
+}
+
+function doGet() {
+  return ContentService.createTextOutput(
+    "MBI Secure Gateway Operational — RSA-Signed Responses Active"
+  );
+}

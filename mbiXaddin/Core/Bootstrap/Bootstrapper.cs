@@ -49,6 +49,7 @@ namespace mbiXaddin.Core.Bootstrap
         private static ILicenseService _license;
         private static IUpdateService _updateService;
         private static IIconService _icons;
+        private static UpdatePromptService _updatePrompt;
 
         /// <summary>
         /// نقطة الدخول الرئيسية عند تشغيل الإضافة.
@@ -78,6 +79,8 @@ namespace mbiXaddin.Core.Bootstrap
                 _license = Get<ILicenseService>();
                 _updateService = Get<IUpdateService>();
                 _icons = Get<IIconService>();
+
+                _updatePrompt = new UpdatePromptService(_state, _logger);
 
                 _logger?.LogInfo("Starting Bootstrapper Initialization...", SourceName);
 
@@ -127,10 +130,26 @@ namespace mbiXaddin.Core.Bootstrap
             try
             {
 
-                // ── Stage 1: Network Probe ──
+                // ── Stage 1: Apply Local Icons IMMEDIATELY ──
+                // Icons cached on disk from previous sessions are applied right away
+                // so the Ribbon looks complete within <1 second — ZERO network dependency.
+                // Network sync (checking for NEW icons) happens later in Stage 4.
+                if (_icons != null)
+                {
+                    _logger?.LogDebug($"Stage 1: Applying cached local icons ({IconManifestTimeoutMs}ms timeout)...", SourceName);
+                    var iconInitTask = _icons.InitializeAsync();
+                    if (await Task.WhenAny(iconInitTask, Task.Delay(IconManifestTimeoutMs, ct)).ConfigureAwait(false) != iconInitTask)
+                    {
+                        _logger?.LogWarning("Local icon load timed out. Ribbon will use fallback icons.", SourceName);
+                    }
+                }
+
+                if (ct.IsCancellationRequested) return;
+
+                // ── Stage 2: Network Probe ──
                 if (_network != null)
                 {
-                    _logger?.LogDebug($"Stage 1: Probing Network ({NetworkProbeTimeoutMs}ms timeout)...", SourceName);
+                    _logger?.LogDebug($"Stage 2: Probing Network ({NetworkProbeTimeoutMs}ms timeout)...", SourceName);
                     var probeTask = _network.RequestProbeAsync();
                     if (await Task.WhenAny(probeTask, Task.Delay(NetworkProbeTimeoutMs, ct)).ConfigureAwait(false) != probeTask)
                     {
@@ -140,25 +159,14 @@ namespace mbiXaddin.Core.Bootstrap
 
                 if (ct.IsCancellationRequested) return;
 
-                // ── Stage 2: Local Icon Manifest ──
-                if (_icons != null)
-                {
-                    _logger?.LogDebug($"Stage 2: Loading local icon manifest ({IconManifestTimeoutMs}ms timeout)...", SourceName);
-                    var iconInitTask = _icons.InitializeAsync();
-                    if (await Task.WhenAny(iconInitTask, Task.Delay(IconManifestTimeoutMs, ct)).ConfigureAwait(false) != iconInitTask)
-                    {
-                        _logger?.LogWarning("Icon manifest load timed out. Ribbon will use fallback icons.", SourceName);
-                    }
-                }
-
-                if (ct.IsCancellationRequested) return;
-
-                // ── Stage 3+4: Cloud Services (require network) ──
+                // ── Stages 3–4: Cloud Services (require network) ──
                 if (_state.Snapshot.IsOnline)
                 {
                     _logger?.LogInfo("System is Online. Starting cloud services...", SourceName);
 
-                    // ── 3a: License Check (highest priority) ──
+                    // ── Stage 3: License Check → Data Sync (sequential — data needs license tier) ──
+
+                    // 3a: License Check (must complete before data sync)
                     if (_license != null)
                     {
                         _logger?.LogDebug($"Stage 3a: Validating License ({LicenseCheckTimeoutMs}ms timeout)...", SourceName);
@@ -171,12 +179,41 @@ namespace mbiXaddin.Core.Bootstrap
 
                     if (ct.IsCancellationRequested) return;
 
-                    // ══════════════════════════════════════════════════════
-                    // ── 3b: Updates + Icons (parallel) ── [معدّل]
-                    // ══════════════════════════════════════════════════════
-                    _logger?.LogDebug($"Stage 3b: Updates & Icons sync ({CloudSyncTimeoutMs}ms timeout)...", SourceName);
+                    // 3b: Data Sync (uses license tier for access decisions)
+                    if (!ct.IsCancellationRequested)
+                    {
+                        var metaOrch = Get<MetadataOrchestrator>();
 
-                    UpdateCheckResult updateCheckResult = null;     // ─── تخزين النتيجة ───
+                        // Instant local load — Registry becomes usable in <1 second
+                        if (metaOrch != null)
+                        {
+                            _logger?.LogInfo("Stage 3b: Loading local metadata (instant)...", SourceName);
+                            bool hasLocal = await metaOrch.LoadFromSqliteAsync().ConfigureAwait(false);
+
+                            if (hasLocal)
+                                _logger?.LogInfo("Stage 3b: Registry ready from local cache.", SourceName);
+                            else
+                                _logger?.LogInfo("Stage 3b: No local data. First run — will fetch from network.", SourceName);
+                        }
+
+                        // Network sync — updates metadata + ingests new data
+                        if (!ct.IsCancellationRequested)
+                        {
+                            _logger?.LogInfo("Stage 3c: Starting data sync...", SourceName);
+                            var syncManager = Get<SyncManager>();
+                            if (syncManager != null)
+                            {
+                                await syncManager.RunAsync(forceMetaRefresh: false, isUserAction: false, ct: ct).ConfigureAwait(false);
+                            }
+                        }
+                    }
+
+                    if (ct.IsCancellationRequested) return;
+
+                    // ── Stage 4: Updates + Icon Sync (parallel — independent of data pipeline) ──
+                    _logger?.LogDebug($"Stage 4: Updates & Icons sync ({CloudSyncTimeoutMs}ms timeout)...", SourceName);
+
+                    UpdateCheckResult updateCheckResult = null;
 
                     var updateTask = _updateService != null
                         ? _updateService.CheckForUpdatesAsync().ContinueWith(t =>
@@ -196,74 +233,9 @@ namespace mbiXaddin.Core.Bootstrap
                         _logger?.LogWarning("Cloud sync timed out. Background tasks may still be running.", SourceName);
                     }
 
-
-                    /*
-                     * ==============================================================================================
-                     * ARCHITECTURAL & ETHICAL NOTE: ZERO-INTERRUPTION UPDATES (SILENT PATCHING)
-                     * ==============================================================================================
-                     * This block implements a "Zero-Interruption" background update routing mechanism, adopting 
-                     * modern UX standards seen in industry leaders like Google Chrome and VS Code. 
-                     * * Ethically and architecturally, interrupting a user's workflow with modal dialogs for 
-                     * minor bug fixes or non-critical patches causes "UI fatigue" and reduces productivity. 
-                     * Since the user has already granted trust by manually installing the add-in initially, 
-                     * we seamlessly deploy stability improvements in the background. Critical or breaking 
-                     * updates (IsRequired = true) will bypass this and still demand explicit user interaction.
-                     * ==============================================================================================
-                     */
-
-                    // ══════════════════════════════════════════════════════
-                    // ─── توجيه التحديث حسب النوع ───
-                    // ══════════════════════════════════════════════════════
-                    if (updateCheckResult != null && updateCheckResult.IsUpdateAvailable && !ct.IsCancellationRequested)
-                    {
-                        if (updateCheckResult.IsRequired)
-                        {
-                            // ── حالة إجبارية: التنبيه يظهر في FinalizeStartup ──
-                            _logger?.LogInfo("Required update detected. Ribbon will be locked.", SourceName);
-                        }
-                        else if (updateCheckResult.IsSilentPatch)
-                        {
-                            // ── حالة ذكية: تنبيه لطيف مع عدّاد Later ──
-                            _logger?.LogInfo("Silent Patch detected. Will prompt user gently.", SourceName);
-                            _state?.SetSilentPatchReady(true);
-                        }
-                        else
-                        {
-                            // ── حالة عادية: الزر يتغير فقط ──
-                            _logger?.LogInfo("Normal update available. Ribbon button updated.", SourceName);
-                        }
-                    }
-
-                    // ─── Stage 4: Data synchronization ───
-                    // STRATEGY: Load local data FIRST (instant) so UI is usable immediately,
-                    // then sync from network in the same pipeline to get updates.
+                    // ── Route update result (classify only — no UI here) ──
                     if (!ct.IsCancellationRequested)
-                    {
-                        var metaOrch = Get<MetadataOrchestrator>();
-
-                        // 4a: Instant local load — Registry becomes usable in <1 second
-                        if (metaOrch != null)
-                        {
-                            _logger?.LogInfo("Stage 4a: Loading local metadata (instant)...", SourceName);
-                            bool hasLocal = await metaOrch.LoadFromSqliteAsync().ConfigureAwait(false);
-
-                            if (hasLocal)
-                                _logger?.LogInfo("Stage 4a: Registry ready from local cache.", SourceName);
-                            else
-                                _logger?.LogInfo("Stage 4a: No local data. First run — will fetch from network.", SourceName);
-                        }
-
-                        // 4b: Network sync — updates metadata + ingests new data
-                        if (!ct.IsCancellationRequested)
-                        {
-                            _logger?.LogInfo("Stage 4b: Starting network sync...", SourceName);
-                            var syncManager = Get<SyncManager>();
-                            if (syncManager != null)
-                            {
-                                await syncManager.RunAsync(forceMetaRefresh: false, isUserAction: false, ct: ct).ConfigureAwait(false);
-                            }
-                        }
-                    }
+                        _updatePrompt?.RouteUpdateResult(updateCheckResult);
                 }
                 else
                 {
@@ -333,96 +305,9 @@ namespace mbiXaddin.Core.Bootstrap
                     telemetry.TrackEvent("Addin_Startup_Complete", "System", "Success");
                 }
 
-                // 4. تنبيهات التحديث
-                var snap = _state?.Snapshot;
-                if (snap != null && snap.UpdateState == UpdateStatus.UpdateAvailable)
-                {
-                    //if (snap.IsUpdateRequired)
-                    //{
-                    //    // ── إجباري: رسالة فورية ──
-                    //    DialogHelper.ShowMessage(
-                    //        $"A critical update (v{snap.NewVersion}) is required.\n\n" +
-                    //        $"{snap.UpdateNotes ?? "Security and stability improvements."}\n\n" +
-                    //        "All features are disabled until you install the update.\n" +
-                    //        "Click the 'Install Update' button in the ribbon.",
-                    //        "⚠ Update Required",
-                    //        System.Windows.Forms.MessageBoxIcon.Warning,
-                    //        System.Windows.Forms.MessageBoxButtons.OK);
-                    //}
-                    if (snap.IsUpdateRequired)
-                    {
-                        _logger?.LogInfo("Required update detected. Opening informational View in TaskPane.", SourceName);
-
-                        var taskPaneManager = Get<ITaskPaneManager>();
-
-                        if (taskPaneManager != null)
-                        {
-                            var updateInfo = new UpdateCheckResult
-                            {
-                                NewVersion = snap.NewVersion,
-                                DownloadUrl = snap.DownloadUrl,
-                                Sha256 = snap.UpdateSha256,
-                                ReleaseNotes = snap.UpdateNotes
-                            };
-
-                            // عرض الواجهة البسيطة العصرية
-                            taskPaneManager.Show("update_required_view", () => new mbiXaddin.UI.TaskPane.Views.SimpleUpdateView(
-                                updateInfo,
-                                _logger
-                            ), width: 350);
-                        }
-                    }
-                    else if (snap.IsSilentPatchReady)
-                    {
-                        // ── ذكي: تنبيه لطيف مرة في اليوم ──
-                        string ver = snap.NewVersion;
-
-                        if (!SilentUpdateTracker.WasPromptedToday(ver))
-                        {
-                            bool exhausted = SilentUpdateTracker.IsLaterExhausted(ver);
-                            int laterCount = SilentUpdateTracker.GetLaterCount(ver);
-
-                            if (exhausted)
-                            {
-                                // بعد 3 مرات Later — يصبح إجباري
-                                _state.SetUpdateResult(
-                                    snap.NewVersion, snap.DownloadUrl, snap.UpdateNotes,
-                                    isRequired: true, snap.UpdateSha256);
-
-                                DialogHelper.ShowMessage(
-                                    $"Update v{ver} has been postponed {laterCount} times.\n\n" +
-                                    "This update is now required to continue using the add-in.\n" +
-                                    "Click 'Install Update' in the ribbon.",
-                                    "⚠ Update Required",
-                                    System.Windows.Forms.MessageBoxIcon.Warning,
-                                    System.Windows.Forms.MessageBoxButtons.OK);
-                            }
-                            else
-                            {
-                                // تنبيه لطيف مع Later
-                                var result = DialogHelper.ShowMessage(
-                                    $"A new version (v{ver}) is ready to install.\n\n" +
-                                    $"{snap.UpdateNotes ?? "Improvements and bug fixes."}\n\n" +
-                                    $"You have used {laterCount} of 3 postponements.",
-                                    "Update Available",
-                                    System.Windows.Forms.MessageBoxIcon.Information,
-                                    System.Windows.Forms.MessageBoxButtons.YesNo);
-
-                                if (result == System.Windows.Forms.DialogResult.Yes)
-                                {
-                                    // المستخدم وافق — نشغّل التثبيت عبر الزر
-                                    // الـ UpdateCommand سيتكفل بالباقي عند الضغط
-                                    SilentUpdateTracker.RecordPromptShown(ver);
-                                }
-                                else
-                                {
-                                    SilentUpdateTracker.RecordLater(ver);
-                                    _logger?.LogInfo($"User postponed update. Later count: {laterCount + 1}/3", SourceName);
-                                }
-                            }
-                        }
-                    }
-                }
+                // 4. تنبيهات التحديث (delegated to UpdatePromptService)
+                var taskPaneManager = Get<ITaskPaneManager>();
+                _updatePrompt?.ShowUpdatePromptIfNeeded(taskPaneManager);
 
                 _logger?.LogInfo("Add-in is now fully operational.", SourceName);
             }
@@ -474,6 +359,7 @@ namespace mbiXaddin.Core.Bootstrap
                 _updateService = null;
                 _state = null;
                 _icons = null;
+                _updatePrompt = null;
                 _capturedContext = null;
                 _isRunning = 0;
 
