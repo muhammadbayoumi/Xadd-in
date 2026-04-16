@@ -281,6 +281,7 @@
     <Compile Include="Core\Entities\DataMapEntity.cs" />
     <Compile Include="Core\Entities\DataSourceEntity.cs" />
     <Compile Include="Core\Entities\DisplayModels.cs" />
+    <Compile Include="Core\Entities\RibbonControlEntity.cs" />
     <Compile Include="Core\Entities\RibbonMenuEntity.cs" />
     <Compile Include="Core\Entities\SchemaRuleEntity.cs" />
     <Compile Include="Core\Entities\Tabledefinitionentity.cs" />
@@ -298,6 +299,7 @@
     </Compile>
     <Compile Include="Infrastructure\SilentUpdateTracker.cs" />
     <Compile Include="Infrastructure\UpdatePromptService.cs" />
+    <Compile Include="RibbonControlService.cs" />
     <Compile Include="RibbonMenuBuilder.cs" />
     <Compile Include="Infrastructure\Database\PipelineLogger.cs" />
     <Compile Include="Infrastructure\Exportservice.cs" />

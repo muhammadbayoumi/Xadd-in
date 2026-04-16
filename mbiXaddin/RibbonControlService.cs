@@ -1,0 +1,916 @@
+﻿/* ========================================================================================================
+ * FILE: RibbonControlService.cs
+ * NAMESPACE: mbiXaddin.UI.Commands
+ * --------------------------------------------------------------------------------------------------------
+ * Self-contained service for data-driven Ribbon configuration.
+ * Reads SYS_RIBBON_CONTROLS from SQLite and applies rows to:
+ *   - RibbonMenu controls    → multi-item dropdown menus (hierarchical, region-filtered)
+ *   - RibbonButton controls  → single-action buttons (region-aware label/icon/action)
+ *
+ * RENAMED FROM: DynamicRibbonService (v1) → RibbonControlService (v2)
+ *   Reason: Now handles BOTH menus AND buttons. Old name was menu-specific.
+ *
+ * ARCHITECTURE:
+ *   Section 1:  Public API          — FillMenu, BindButton, RebindAllButtons, Refresh, CurrentRegion
+ *   Section 2:  Data Loading        — LoadFromDb, ParseRow, Group by CONTROL_KEY
+ *   Section 3:  Region Management   — Populate dropdown, load labels from DB
+ *   Section 4:  Menu Construction   — BuildSubMenu, BuildButton (in-menu)
+ *   Section 5:  Button Binding      — ApplySingleRowToButton, region-aware row picker
+ *   Section 6:  Display Resolution  — ResolveDisplay (3-layer inheritance)
+ *   Section 7:  Helpers             — HasAnyButtons, ApplyIcon, click routing
+ *
+ * USAGE IN RIBBON:
+ *   // Construction:
+ *   _ribbon = new RibbonControlService(GetDb, GetRegistry, _logger);
+ *
+ *   // Region dropdown (once):
+ *   _ribbon.PopulateRegionDropdown(ddRegion, Factory);
+ *
+ *   // In ddRegion_SelectionChanged:
+ *   _ribbon.CurrentRegion = ddRegion.SelectedItem.Tag.ToString();
+ *   _ribbon.RebindAllButtons(myButtonList);  // refresh buttons for new region
+ *
+ *   // In menu ItemsLoading handlers:
+ *   _ribbon.FillMenu(menu, menu.Name);
+ *
+ *   // Single button binding (once in Load + after region change):
+ *   _ribbon.BindButton(btnDiesel);
+ *   _ribbon.BindButton(btnBitumen);
+ *
+ * DESIGN RULES:
+ *   - Lazy loading: data loaded on first access, cached until Refresh()
+ *   - No direct DB dependency in constructor (Func<> for lazy resolution)
+ *   - Thread-safe region switching
+ *   - Empty menus hidden automatically
+ *   - All display properties inherit via 3-layer chain
+ *   - Single buttons: region-aware picker (matching row OR GLOBAL fallback OR disabled)
+ *   - Multiple rows on a BUTTON-type control → uses first, logs a warning
+ * ======================================================================================================== */
+
+using mbiXaddin.Core.Entities;
+using mbiXaddin.Core.Models;
+using mbiXaddin.Infrastructure.Database;
+using mbiXaddin.Infrastructure.Logging;
+using mbiXaddin.Infrastructure.Services;
+using Microsoft.Office.Tools.Ribbon;
+using System;
+using System.Collections.Generic;
+using System.Data;
+using System.Linq;
+
+namespace mbiXaddin.UI.Commands
+{
+    public sealed class RibbonControlService
+    {
+        private const string SourceName = "RibbonCtrl";
+
+        // ── Dependencies (lazy — resolved when needed) ──
+        private readonly Func<LocalDbManager> _getDb;
+        private readonly Func<IMetadataRegistry> _getRegistry;
+        private readonly ILoggerService _log;
+
+        // ── State ──
+        private List<RibbonControlEntity> _items;
+        private List<RegionEntry> _regions;
+        private string _currentRegion = "ALL";
+        private readonly object _lock = new object();
+
+        // ── Configuration ──
+        private string _regionTableName;
+        private string _regionCodeColumn;
+        private string _regionLabelColumn;
+
+        // Tracking: which buttons were registered via BindButton (for RebindAllButtons)
+        private readonly Dictionary<string, RibbonButton> _boundButtons =
+            new Dictionary<string, RibbonButton>(StringComparer.OrdinalIgnoreCase);
+
+        // ════════════════════════════════════════════════════════════
+        // CONSTRUCTOR
+        // ════════════════════════════════════════════════════════════
+
+        /// <summary>
+        /// Creates a new RibbonControlService.
+        /// Dependencies are lazy (Func) to avoid initialization order issues.
+        /// </summary>
+        public RibbonControlService(
+            Func<LocalDbManager> getDb,
+            Func<IMetadataRegistry> getRegistry,
+            ILoggerService log = null)
+        {
+            _getDb = getDb ?? throw new ArgumentNullException(nameof(getDb));
+            _getRegistry = getRegistry ?? throw new ArgumentNullException(nameof(getRegistry));
+            _log = log;
+        }
+
+        // ════════════════════════════════════════════════════════════
+        // SECTION 1: PUBLIC API
+        // ════════════════════════════════════════════════════════════
+
+        /// <summary>
+        /// Gets or sets the current region filter.
+        /// Setting this invalidates the cached menu — next FillMenu() rebuilds.
+        /// Does NOT auto-rebind registered buttons — caller must invoke RebindAllButtons().
+        /// </summary>
+        public string CurrentRegion
+        {
+            get => _currentRegion;
+            set
+            {
+                if (string.Equals(_currentRegion, value, StringComparison.OrdinalIgnoreCase))
+                    return;
+                _currentRegion = value ?? "ALL";
+                _log?.LogDebug($"Region changed to: {_currentRegion}", SourceName);
+            }
+        }
+
+        /// <summary>
+        /// Fills a RibbonMenu with dynamic, region-filtered, hierarchical items
+        /// for the given controlKey (XML control name).
+        ///
+        /// Call from the menu's ItemsLoading handler:
+        ///   _ribbon.FillMenu(menu, menu.Name);
+        /// </summary>
+        /// <param name="menu">The RibbonMenu to populate.</param>
+        /// <param name="controlKey">
+        /// The VSTO control's Name (e.g., "mnuDynamic", "menu2").
+        /// Only rows whose CONTROL_KEY matches this value will populate the menu.
+        /// </param>
+        public void FillMenu(RibbonMenu menu, string controlKey)
+        {
+            if (menu == null) return;
+            if (string.IsNullOrWhiteSpace(controlKey))
+            {
+                _log?.LogWarning("FillMenu called with null/empty controlKey.", SourceName);
+                return;
+            }
+
+            menu.Items.Clear();
+
+            var factory = Globals.Factory.GetRibbonFactory();
+
+            try
+            {
+                EnsureLoaded();
+
+                // Filter: only rows targeting this control + active
+                var forThisControl = _items
+                    .Where(x => x.IS_ACTIVE &&
+                                string.Equals(x.EffectiveControlKey, controlKey, StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+
+                if (forThisControl.Count == 0)
+                {
+                    AddDisabled(menu, factory, "No items configured.");
+                    return;
+                }
+
+                // Filter by region
+                var visible = forThisControl
+                    .Where(x => x.IsVisibleInRegion(_currentRegion))
+                    .ToList();
+
+                if (visible.Count == 0)
+                {
+                    AddDisabled(menu, factory, $"No items for region '{_currentRegion}'.");
+                    return;
+                }
+
+                // Build top-level items
+                var topLevel = visible
+                    .Where(x => x.IsTopLevel)
+                    .OrderBy(x => x.ORDER)
+                    .ToList();
+
+                var registry = _getRegistry();
+
+                foreach (var item in topLevel)
+                {
+                    if (item.IsMenuContainer)
+                    {
+                        var sub = BuildSubMenu(factory, item, visible, registry);
+                        if (sub != null) menu.Items.Add(sub);
+                    }
+                    else
+                    {
+                        menu.Items.Add(BuildButton(factory, item, registry));
+                    }
+                }
+
+                // Footer count
+                int count = visible.Count(x => !x.IsMenuContainer);
+                if (count > 5) AddFooter(menu, factory, count);
+            }
+            catch (Exception ex)
+            {
+                _log?.LogWarning($"FillMenu failed for '{controlKey}': {ex.Message}", SourceName);
+                AddDisabled(menu, factory, "Error loading menu.");
+            }
+        }
+
+        /// <summary>
+        /// Binds a single RibbonButton to its configuration row.
+        /// The button's Name must match a CONTROL_KEY in SYS_RIBBON_CONTROLS.
+        ///
+        /// Behavior:
+        ///   - 1 matching row → apply Label/ScreenTip/SuperTip/Icon/Action
+        ///   - Multiple rows (one per region) → pick row matching CurrentRegion, fall back to GLOBAL
+        ///   - No match for current region → button becomes DISABLED (greyed)
+        ///   - No rows at all → button keeps its XML-defined label, disabled
+        ///   - Multiple rows on same CONTROL_KEY+REGION → use first, log warning
+        ///
+        /// The button is remembered — call RebindAllButtons() after region change to refresh all.
+        /// </summary>
+        public void BindButton(RibbonButton button)
+        {
+            if (button == null) return;
+            if (string.IsNullOrWhiteSpace(button.Name))
+            {
+                _log?.LogWarning("BindButton called with null/empty button Name.", SourceName);
+                return;
+            }
+
+            // Remember for later RebindAllButtons() calls
+            _boundButtons[button.Name] = button;
+
+            ApplySingleRowToButton(button);
+        }
+
+        /// <summary>
+        /// Re-applies configuration to ALL previously registered buttons.
+        /// Call this after CurrentRegion changes to refresh button labels/actions per the new region.
+        /// </summary>
+        public void RebindAllButtons()
+        {
+            if (_boundButtons.Count == 0) return;
+
+            foreach (var kvp in _boundButtons)
+            {
+                try
+                {
+                    ApplySingleRowToButton(kvp.Value);
+                }
+                catch (Exception ex)
+                {
+                    _log?.LogWarning(
+                        $"Rebinding button '{kvp.Key}' failed: {ex.Message}", SourceName);
+                }
+            }
+
+            _log?.LogDebug(
+                $"Rebound {_boundButtons.Count} button(s) for region '{_currentRegion}'.", SourceName);
+        }
+
+        /// <summary>
+        /// Populates a RibbonDropDown with available regions.
+        /// Safe to call multiple times: clears items first to prevent duplicates.
+        /// (This is the FIX for the duplicate-regions bug seen after sync.)
+        /// </summary>
+        public void PopulateRegionDropdown(RibbonDropDown dropdown, RibbonFactory factory)
+        {
+            if (dropdown == null || factory == null) return;
+
+            // ALWAYS clear first — prevents duplicates when called after sync/refresh.
+            // Previously the old code had `if (Items.Count > 0) return;` which would leak
+            // duplicates when `_regions` was refreshed but the UI wasn't cleared.
+            dropdown.Items.Clear();
+
+            EnsureLoaded();
+
+            foreach (var region in _regions)
+            {
+                var item = factory.CreateRibbonDropDownItem();
+                item.Label = region.DisplayName;
+                item.Tag = region.Code;
+                dropdown.Items.Add(item);
+            }
+
+            // Select current or first
+            for (int i = 0; i < dropdown.Items.Count; i++)
+            {
+                if (string.Equals(dropdown.Items[i].Tag?.ToString(),
+                    _currentRegion, StringComparison.OrdinalIgnoreCase))
+                {
+                    dropdown.SelectedItemIndex = i;
+                    return;
+                }
+            }
+
+            if (dropdown.Items.Count > 0)
+                dropdown.SelectedItemIndex = 0;
+        }
+
+        /// <summary>
+        /// Clears cached data — forces reload on next FillMenu(), BindButton(), or PopulateRegionDropdown().
+        /// Call after sync completes.
+        /// </summary>
+        public void Refresh()
+        {
+            lock (_lock)
+            {
+                _items = null;
+                _regions = null;
+            }
+            _log?.LogDebug("RibbonControlService cache cleared.", SourceName);
+        }
+
+        /// <summary>
+        /// Configures region labels to be read from a database table.
+        /// If not called, built-in labels are used (GetDefaultRegionLabel).
+        ///
+        /// Example:
+        ///   _ribbon.UseRegionTable("mbiXaddin_Country_Reference", "CountryCode", "CountryName");
+        /// </summary>
+        public void UseRegionTable(string tableName, string codeColumn, string labelColumn)
+        {
+            _regionTableName = tableName;
+            _regionCodeColumn = codeColumn;
+            _regionLabelColumn = labelColumn;
+            _regions = null; // force reload
+        }
+
+        /// <summary>
+        /// Returns the current list of available regions.
+        /// </summary>
+        public IReadOnlyList<RegionEntry> GetRegions()
+        {
+            EnsureLoaded();
+            return _regions.AsReadOnly();
+        }
+
+        // ════════════════════════════════════════════════════════════
+        // SECTION 2: DATA LOADING
+        // ════════════════════════════════════════════════════════════
+
+        private void EnsureLoaded()
+        {
+            if (_items != null && _regions != null) return;
+
+            lock (_lock)
+            {
+                if (_items != null && _regions != null) return;
+
+                LoadMenuItems();
+                LoadRegions();
+            }
+        }
+
+        private void LoadMenuItems()
+        {
+            _items = new List<RibbonControlEntity>();
+
+            try
+            {
+                var db = _getDb();
+                if (db == null || !db.TableExists("_SYS_RIBBON_CONTROLS")) return;
+
+                var dt = db.ExecuteDataTable(
+                    "SELECT * FROM [_SYS_RIBBON_CONTROLS] WHERE IS_ACTIVE = 1 ORDER BY [ORDER];");
+                if (dt == null) return;
+
+                foreach (DataRow row in dt.Rows)
+                {
+                    var item = ParseRow(row);
+                    if (item != null) _items.Add(item);
+                }
+
+                _log?.LogDebug($"Loaded {_items.Count} ribbon control rows.", SourceName);
+            }
+            catch (Exception ex)
+            {
+                _log?.LogWarning($"LoadMenuItems failed: {ex.Message}", SourceName);
+            }
+        }
+
+        private static RibbonControlEntity ParseRow(DataRow row)
+        {
+            string key = row["ITEM_KEY"]?.ToString();
+            if (string.IsNullOrWhiteSpace(key)) return null;
+
+            return new RibbonControlEntity
+            {
+                ITEM_KEY = key.Trim(),
+                CONTROL_KEY = SafeStr(row, "CONTROL_KEY") ?? "mnuDynamic",
+                REGION = SafeStr(row, "REGION") ?? "GLOBAL",
+                PARENT_KEY = SafeStr(row, "PARENT_KEY"),
+                ORDER = SafeInt(row, "ORDER"),
+                ACTION_CLASS = SafeStr(row, "ACTION_CLASS") ?? "ExportEntity",
+                ACTION_TAG = SafeStr(row, "ACTION_TAG"),
+                LABEL = SafeStr(row, "LABEL"),
+                SCREEN_TIP = SafeStr(row, "SCREEN_TIP"),
+                SUPER_TIP = SafeStr(row, "SUPER_TIP"),
+                ICON = SafeStr(row, "ICON"),
+                IS_ACTIVE = true
+            };
+        }
+
+        // ════════════════════════════════════════════════════════════
+        // SECTION 3: REGION MANAGEMENT
+        // ════════════════════════════════════════════════════════════
+
+        private void LoadRegions()
+        {
+            // Extract unique region codes from all rows (HashSet prevents duplicates)
+            var codes = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "ALL" };
+
+            if (_items != null)
+            {
+                foreach (var item in _items)
+                {
+                    if (item.IsGlobal) continue;
+                    foreach (var code in item.REGION.Split(','))
+                    {
+                        string trimmed = code.Trim().ToUpperInvariant();
+                        if (trimmed.Length >= 2 && trimmed != "GLOBAL")
+                            codes.Add(trimmed);
+                    }
+                }
+            }
+
+            // Also extract from SYS_DATA_SOURCES (if available)
+            try
+            {
+                var db = _getDb();
+                if (db != null && db.TableExists("_SYS_DATA_SOURCES"))
+                {
+                    var dt = db.ExecuteDataTable(
+                        "SELECT DISTINCT SOURCE_REGION FROM [_SYS_DATA_SOURCES] " +
+                        "WHERE SOURCE_REGION IS NOT NULL AND SOURCE_REGION != '' AND IS_ACTIVE = 1;");
+
+                    if (dt != null)
+                        foreach (DataRow row in dt.Rows)
+                        {
+                            string r = row[0]?.ToString()?.Trim()?.ToUpperInvariant();
+                            if (!string.IsNullOrEmpty(r) && r != "GLOBAL" && r.Length >= 2)
+                                codes.Add(r);
+                        }
+                }
+            }
+            catch { }
+
+            // Resolve display names
+            var labelMap = LoadRegionLabelsFromDb();
+
+            _regions = codes
+                .OrderBy(c => c == "ALL" ? "" : c)
+                .Select(c => new RegionEntry
+                {
+                    Code = c,
+                    DisplayName = ResolveRegionLabel(c, labelMap)
+                })
+                .ToList();
+
+            _log?.LogDebug(
+                $"Loaded {_regions.Count} regions: {string.Join(", ", _regions.Select(r => r.Code))}",
+                SourceName);
+        }
+
+        private Dictionary<string, string> LoadRegionLabelsFromDb()
+        {
+            var labels = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+            if (string.IsNullOrEmpty(_regionTableName))
+                return labels;
+
+            try
+            {
+                var db = _getDb();
+                if (db == null || !db.TableExists(_regionTableName))
+                    return labels;
+
+                string codeCol = _regionCodeColumn ?? "CountryCode";
+                string labelCol = _regionLabelColumn ?? "CountryName";
+
+                var dt = db.ExecuteDataTable(
+                    $"SELECT [{codeCol}], [{labelCol}] FROM [{_regionTableName}];");
+
+                if (dt == null) return labels;
+
+                foreach (DataRow row in dt.Rows)
+                {
+                    string code = row[codeCol]?.ToString()?.Trim()?.ToUpperInvariant();
+                    string label = row[labelCol]?.ToString()?.Trim();
+                    if (!string.IsNullOrEmpty(code) && !string.IsNullOrEmpty(label))
+                        labels[code] = label;
+                }
+
+                _log?.LogDebug($"Loaded {labels.Count} region labels from {_regionTableName}.", SourceName);
+            }
+            catch (Exception ex)
+            {
+                _log?.LogDebug($"Region labels from DB failed: {ex.Message}", SourceName);
+            }
+
+            return labels;
+        }
+
+        private static string ResolveRegionLabel(string code, Dictionary<string, string> dbLabels)
+        {
+            if (dbLabels != null && dbLabels.TryGetValue(code, out string dbLabel))
+                return dbLabel;
+            return GetDefaultRegionLabel(code);
+        }
+
+        private static string GetDefaultRegionLabel(string code)
+        {
+            switch (code?.ToUpperInvariant())
+            {
+                case "ALL": return "All Regions";
+                case "EG": return "Egypt";
+                case "SA": return "Saudi Arabia";
+                case "AE": return "UAE";
+                case "IQ": return "Iraq";
+                case "LY": return "Libya";
+                case "JO": return "Jordan";
+                case "KW": return "Kuwait";
+                case "QA": return "Qatar";
+                case "BH": return "Bahrain";
+                case "OM": return "Oman";
+                case "YE": return "Yemen";
+                case "SD": return "Sudan";
+                case "TN": return "Tunisia";
+                case "DZ": return "Algeria";
+                case "MA": return "Morocco";
+                case "LB": return "Lebanon";
+                case "SY": return "Syria";
+                case "PS": return "Palestine";
+                default: return code ?? "?";
+            }
+        }
+
+        // ════════════════════════════════════════════════════════════
+        // SECTION 4: MENU CONSTRUCTION (for multi-row CONTROL_KEY entries)
+        // ════════════════════════════════════════════════════════════
+
+        private RibbonMenu BuildSubMenu(
+            RibbonFactory factory,
+            RibbonControlEntity menuItem,
+            List<RibbonControlEntity> allVisible,
+            IMetadataRegistry registry)
+        {
+            // Find children (same CONTROL_KEY + this item as PARENT)
+            var children = allVisible
+                .Where(x => string.Equals(x.PARENT_KEY, menuItem.ITEM_KEY,
+                    StringComparison.OrdinalIgnoreCase))
+                .OrderBy(x => x.ORDER)
+                .ToList();
+
+            if (children.Count == 0) return null;
+
+            // Ensure at least one descendant is a button (not all menus)
+            if (!HasAnyButtons(menuItem.ITEM_KEY, allVisible))
+                return null;
+
+            var sub = factory.CreateRibbonMenu();
+            var display = ResolveDisplay(menuItem, registry);
+
+            sub.Label = display.Label ?? menuItem.ITEM_KEY;
+            if (!string.IsNullOrEmpty(display.ScreenTip)) sub.ScreenTip = display.ScreenTip;
+            if (!string.IsNullOrEmpty(display.SuperTip)) sub.SuperTip = display.SuperTip;
+            ApplyIcon(sub, display.Icon);
+
+            foreach (var child in children)
+            {
+                if (child.IsMenuContainer)
+                {
+                    var nested = BuildSubMenu(factory, child, allVisible, registry);
+                    if (nested != null) sub.Items.Add(nested);
+                }
+                else
+                {
+                    sub.Items.Add(BuildButton(factory, child, registry));
+                }
+            }
+
+            return sub.Items.Count > 0 ? sub : null;
+        }
+
+        private RibbonButton BuildButton(
+            RibbonFactory factory,
+            RibbonControlEntity item,
+            IMetadataRegistry registry)
+        {
+            var display = ResolveDisplay(item, registry);
+            var btn = factory.CreateRibbonButton();
+
+            btn.Label = display.Label ?? item.ITEM_KEY;
+            if (!string.IsNullOrEmpty(display.ScreenTip)) btn.ScreenTip = display.ScreenTip;
+            if (!string.IsNullOrEmpty(display.SuperTip)) btn.SuperTip = display.SuperTip;
+            ApplyIcon(btn, display.Icon);
+
+            string actionClass = item.ACTION_CLASS ?? "ExportEntity";
+            string actionTag = item.ACTION_TAG ?? "";
+            btn.Tag = $"{actionClass}|{actionTag}";
+
+            btn.Click += OnDynamicButtonClick;
+
+            return btn;
+        }
+
+        // ════════════════════════════════════════════════════════════
+        // SECTION 5: BUTTON BINDING (single-row CONTROL_KEY entries)
+        // ────────────────────────────────────────────────────────────
+        // Applies one row's config (label/icon/action) directly to an
+        // existing XML-defined RibbonButton. Supports region-aware row
+        // picking: multiple rows with same CONTROL_KEY but different REGION
+        // allow a single button to display different content per region.
+        // ════════════════════════════════════════════════════════════
+
+        private void ApplySingleRowToButton(RibbonButton button)
+        {
+            try
+            {
+                EnsureLoaded();
+
+                // Find all rows targeting this button (active only)
+                var candidates = _items
+                    .Where(x => x.IS_ACTIVE &&
+                                string.Equals(x.EffectiveControlKey, button.Name,
+                                    StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+
+                if (candidates.Count == 0)
+                {
+                    _log?.LogDebug(
+                        $"No SYS_RIBBON_CONTROLS rows for button '{button.Name}'. " +
+                        $"Button keeps its XML-defined label, disabled.", SourceName);
+                    button.Enabled = false;
+                    return;
+                }
+
+                // Single-button controls must not use ACTION_CLASS="Menu"
+                var menuRows = candidates.Where(c => c.IsMenuContainer).ToList();
+                if (menuRows.Count > 0)
+                {
+                    _log?.LogWarning(
+                        $"Button '{button.Name}' has {menuRows.Count} row(s) with ACTION_CLASS='Menu'. " +
+                        $"Menu containers require a RibbonMenu control, not a RibbonButton. " +
+                        $"These rows will be ignored.", SourceName);
+                    candidates = candidates.Where(c => !c.IsMenuContainer).ToList();
+                    if (candidates.Count == 0)
+                    {
+                        button.Enabled = false;
+                        return;
+                    }
+                }
+
+                // Region-aware picker:
+                //   1. Exact match for current region
+                //   2. GLOBAL fallback
+                //   3. Disabled
+                var pick = PickRowForCurrentRegion(candidates, button.Name);
+
+                if (pick == null)
+                {
+                    _log?.LogDebug(
+                        $"Button '{button.Name}' has no row matching region '{_currentRegion}' or GLOBAL. " +
+                        $"Disabled.", SourceName);
+                    button.Enabled = false;
+                    return;
+                }
+
+                // Apply the row to the button
+                var registry = _getRegistry();
+                var display = ResolveDisplay(pick, registry);
+
+                button.Label = display.Label ?? pick.ITEM_KEY;
+                button.ScreenTip = display.ScreenTip ?? button.ScreenTip;
+                button.SuperTip = display.SuperTip ?? button.SuperTip;
+                ApplyIcon(button, display.Icon);
+
+                // Action via Tag (reuse OnDynamicButtonClick)
+                string actionClass = pick.ACTION_CLASS ?? "ExportEntity";
+                string actionTag = pick.ACTION_TAG ?? "";
+                button.Tag = $"{actionClass}|{actionTag}";
+
+                // Ensure Click handler attached (idempotent — detach first in case BindButton called twice)
+                button.Click -= OnDynamicButtonClick;
+                button.Click += OnDynamicButtonClick;
+
+                button.Enabled = true;
+            }
+            catch (Exception ex)
+            {
+                _log?.LogWarning(
+                    $"ApplySingleRowToButton failed for '{button.Name}': {ex.Message}", SourceName);
+                button.Enabled = false;
+            }
+        }
+
+        /// <summary>
+        /// Picks the best row for a single-button CONTROL_KEY:
+        ///   1. Exact region match
+        ///   2. GLOBAL fallback
+        ///   3. null (→ button disabled)
+        ///
+        /// If multiple rows match the chosen region, takes the first by ORDER
+        /// and logs a warning (single-button controls can hold only one config).
+        /// </summary>
+        private RibbonControlEntity PickRowForCurrentRegion(
+            List<RibbonControlEntity> candidates, string buttonName)
+        {
+            // Step 1: exact region match (or ALL = show everything)
+            var exactMatches = candidates
+                .Where(x => x.IsVisibleInRegion(_currentRegion))
+                .OrderBy(x => x.ORDER)
+                .ToList();
+
+            // Prefer non-GLOBAL (region-specific) over GLOBAL when both available
+            // for example: with region=EG, pick the "EG" row over the "GLOBAL" row
+            var regionSpecific = exactMatches.Where(x => !x.IsGlobal).ToList();
+            var pick = regionSpecific.FirstOrDefault() ?? exactMatches.FirstOrDefault();
+
+            if (pick == null) return null;
+
+            // Warn if multiple region-specific rows exist for this button+region
+            if (regionSpecific.Count > 1)
+            {
+                _log?.LogWarning(
+                    $"Button '{buttonName}' has {regionSpecific.Count} rows matching region " +
+                    $"'{_currentRegion}'. Using first (ORDER={pick.ORDER}, ITEM_KEY='{pick.ITEM_KEY}'). " +
+                    $"Others ignored. Single-button controls support only one config per region.",
+                    SourceName);
+            }
+
+            return pick;
+        }
+
+        // ════════════════════════════════════════════════════════════
+        // SECTION 6: DISPLAY RESOLUTION (3-layer inheritance)
+        // ════════════════════════════════════════════════════════════
+
+        /// <summary>
+        /// Resolves Label, ScreenTip, SuperTip, Icon using inheritance chain:
+        ///   1. SYS_RIBBON_CONTROLS (explicit values)
+        ///   2. SYS_EXPORT_VIEWS (if ACTION_TAG contains "|")
+        ///   3. SYS_DEFINITIONS.RIBBON_CONFIG (fallback)
+        ///   4. SYS_DEFINITIONS.DISPLAY_NAME (last resort for LABEL)
+        /// </summary>
+        private static DisplayInfo ResolveDisplay(RibbonControlEntity item, IMetadataRegistry registry)
+        {
+            var result = new DisplayInfo
+            {
+                Label = item.LABEL,
+                ScreenTip = item.SCREEN_TIP,
+                SuperTip = item.SUPER_TIP,
+                Icon = item.ICON
+            };
+
+            if (result.IsComplete) return result;
+
+            string entityKey = item.EntityKeyFromTag;
+            string viewKey = item.ViewKeyFromTag;
+
+            // Layer 2: ExportView (if tag contains "|")
+            if (viewKey != null && entityKey != null && registry != null)
+            {
+                var ctx = registry.Get(entityKey);
+                var view = ctx?.ExportViews?.FirstOrDefault(v =>
+                    string.Equals(v.VIEW_KEY, viewKey, StringComparison.OrdinalIgnoreCase));
+
+                if (view != null)
+                {
+                    result.Label = result.Label ?? view.LABEL;
+                    result.ScreenTip = result.ScreenTip ?? view.SCREEN_TIP;
+                    result.SuperTip = result.SuperTip ?? view.SUPER_TIP;
+                    result.Icon = result.Icon ?? view.ICON;
+                }
+
+                if (result.IsComplete) return result;
+            }
+
+            // Layer 3: Entity RIBBON_CONFIG + DISPLAY_NAME
+            if (entityKey != null && registry != null)
+            {
+                var ctx = registry.Get(entityKey);
+                if (ctx != null)
+                {
+                    var rb = ctx.Definition?.RIBBON_CONFIG;
+                    result.Label = result.Label ?? rb?.Label ?? ctx.DisplayName;
+                    result.ScreenTip = result.ScreenTip ?? rb?.ScreenTip;
+                    result.SuperTip = result.SuperTip ?? rb?.SuperTip;
+                    result.Icon = result.Icon ?? rb?.Icon;
+                }
+            }
+
+            return result;
+        }
+
+        // ════════════════════════════════════════════════════════════
+        // SECTION 7: HELPERS
+        // ════════════════════════════════════════════════════════════
+
+        /// <summary>Checks recursively if a parent has any non-menu descendants.</summary>
+        private static bool HasAnyButtons(string parentKey, List<RibbonControlEntity> allVisible)
+        {
+            foreach (var child in allVisible.Where(x =>
+                string.Equals(x.PARENT_KEY, parentKey, StringComparison.OrdinalIgnoreCase)))
+            {
+                if (!child.IsMenuContainer) return true;
+                if (HasAnyButtons(child.ITEM_KEY, allVisible)) return true;
+            }
+            return false;
+        }
+
+        private static void ApplyIcon(dynamic control, string icon)
+        {
+            if (string.IsNullOrEmpty(icon)) return;
+            try
+            {
+                if (icon.StartsWith("Mso:", StringComparison.OrdinalIgnoreCase))
+                    control.OfficeImageId = icon.Substring(4);
+                // Note: custom SVG/PNG icons applied via IconService elsewhere
+                // (IconService handles the OfficeImageId/Image assignment for custom files)
+            }
+            catch { }
+        }
+
+        private static void AddDisabled(RibbonMenu menu, RibbonFactory factory, string text)
+        {
+            var btn = factory.CreateRibbonButton();
+            btn.Label = text;
+            btn.Enabled = false;
+            menu.Items.Add(btn);
+        }
+
+        private static void AddFooter(RibbonMenu menu, RibbonFactory factory, int count)
+        {
+            menu.Items.Add(factory.CreateRibbonSeparator());
+            AddDisabled(menu, factory, $"{count} items");
+        }
+
+        /// <summary>
+        /// Handles clicks on dynamic buttons (both menu items and single buttons).
+        /// Extracts ACTION_CLASS and ACTION_TAG from btn.Tag and routes via ActionRouter.
+        /// </summary>
+        private static void OnDynamicButtonClick(object sender, RibbonControlEventArgs e)
+        {
+            var btn = sender as RibbonButton;
+            string tag = btn?.Tag?.ToString() ?? "";
+
+            int sep = tag.IndexOf('|');
+            string actionClass = sep > 0 ? tag.Substring(0, sep) : "ExportEntity";
+            string actionTag = sep >= 0 ? tag.Substring(sep + 1) : tag;
+
+            if (string.IsNullOrEmpty(actionTag))
+            {
+                Infrastructure.UI.DialogHelper.ShowWarning(
+                    "No action configured for this button.", "No Action");
+                return;
+            }
+
+            try
+            {
+                ActionRouter.Execute(actionClass, actionTag);
+            }
+            catch (Exception ex)
+            {
+                Infrastructure.UI.DialogHelper.ShowError(
+                    $"Failed to execute '{actionClass}'.\n\n{ex.Message}",
+                    "Action Failed");
+            }
+        }
+
+        // ── Safe DataRow readers ──
+
+        private static string SafeStr(DataRow row, string col)
+        {
+            if (!row.Table.Columns.Contains(col)) return null;
+            var val = row[col];
+            if (val == null || val == DBNull.Value) return null;
+            string s = val.ToString().Trim();
+            return string.IsNullOrEmpty(s) ? null : s;
+        }
+
+        private static int SafeInt(DataRow row, string col)
+        {
+            string s = SafeStr(row, col);
+            return s != null && int.TryParse(s, out int i) ? i : 0;
+        }
+
+        // ════════════════════════════════════════════════════════════
+        // INNER TYPES
+        // ════════════════════════════════════════════════════════════
+
+        private sealed class DisplayInfo
+        {
+            public string Label;
+            public string ScreenTip;
+            public string SuperTip;
+            public string Icon;
+
+            public bool IsComplete =>
+                Label != null && ScreenTip != null &&
+                SuperTip != null && Icon != null;
+        }
+
+        /// <summary>
+        /// A region entry for the dropdown.
+        /// </summary>
+        public sealed class RegionEntry
+        {
+            public string Code { get; set; }
+            public string DisplayName { get; set; }
+            public override string ToString() => $"{Code} — {DisplayName}";
+        }
+    }
+}
