@@ -194,21 +194,9 @@ namespace mbiXaddin
             try
             {
                 if (_uiContext != null)
-                    _uiContext.Post(s => ApplyStateToControls((AddinSnapshot)s), snap);
+                    _uiContext.Post(_ => HandleStateChange(snap), null);
                 else
-                    ApplyStateToControls(snap);
-
-                if (snap.DataSync.Status == DataSyncStatus.Succeeded)
-                {
-                    _ribbon?.Refresh();
-                    try
-                    {
-                        // PopulateRegionDropdown يمسح Items داخلياً — لا حاجة لـ Clear() يدوي
-                        _ribbon?.PopulateRegionDropdown(ddRegion, this.Factory);
-                        _ribbon?.RebindAllButtons();
-                    }
-                    catch { }
-                }
+                    HandleStateChange(snap);
             }
             catch (Exception ex)
             {
@@ -216,6 +204,37 @@ namespace mbiXaddin
             }
         }
 
+        // أضف field جديد:
+        private DataSyncStatus _lastSyncStatus = DataSyncStatus.Idle;
+
+        private void HandleStateChange(AddinSnapshot snap)
+        {
+            try
+            {
+                ApplyStateToControls(snap);
+
+                // Detect TRANSITION: was not Succeeded → now is Succeeded
+                bool justSucceeded = snap.DataSync.Status == DataSyncStatus.Succeeded
+                                  && _lastSyncStatus != DataSyncStatus.Succeeded;
+
+                _lastSyncStatus = snap.DataSync.Status;
+
+                if (justSucceeded)
+                {
+                    _ribbon?.Refresh();
+                    _ribbon?.PopulateRegionDropdown(ddRegion, this.Factory);
+                    _ribbon?.RebindAllButtons();
+                }
+            }
+            catch (COMException comEx) when (comEx.HResult == unchecked((int)0x8001010A))
+            {
+                _logger?.LogWarning("State update deferred — Excel busy.", SourceName);
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning($"HandleStateChange failed: {ex.Message}", SourceName);
+            }
+        }
         private void ApplyStateToControls(AddinSnapshot snap)
         {
             if (snap == null) return;
