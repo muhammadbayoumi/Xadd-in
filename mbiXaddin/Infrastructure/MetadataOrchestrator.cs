@@ -26,6 +26,7 @@ using mbiXaddin.Core.Entities;
 using mbiXaddin.Core.Licensing;
 using mbiXaddin.Core.Models;
 using mbiXaddin.Core.Utils;
+using mbiXaddin.Core.Validation;
 using mbiXaddin.Infrastructure.Database;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
@@ -755,6 +756,13 @@ namespace mbiXaddin.Infrastructure.Services
         /// <summary>
         /// Reads entities from a SQLite TIER-1 table.
         /// Converts each DataRow → JObject → Entity (respects [JsonProperty] + [JsonConverter]).
+        ///
+        /// Post-deserialization validation (v2):
+        ///   If entity implements IValidatableEntity, Validate() is called after deserialization.
+        ///   - Critical errors → entity REJECTED (not added to results) + logged
+        ///   - Non-critical errors → entity ACCEPTED + warnings logged
+        ///   This catches silent deserialization failures (e.g., column name mismatch,
+        ///   null PKs, invalid enums) that JObject.ToObject swallows silently.
         /// </summary>
         private List<T> ReadEntities<T>(string tableName) where T : class, new()
         {
@@ -763,6 +771,10 @@ namespace mbiXaddin.Infrastructure.Services
             {
                 var dt = _db.ExecuteDataTable($"SELECT * FROM [{tableName}];");
                 if (dt == null || dt.Rows.Count == 0) return results;
+
+                int accepted = 0;
+                int rejected = 0;
+                int warned = 0;
 
                 foreach (DataRow row in dt.Rows)
                 {
@@ -779,13 +791,62 @@ namespace mbiXaddin.Infrastructure.Services
                         }
 
                         var entity = json.ToObject<T>();
-                        if (entity != null) results.Add(entity);
+                        if (entity == null)
+                        {
+                            rejected++;
+                            continue;
+                        }
+
+                        // ── Post-deserialization validation ──
+                        if (entity is IValidatableEntity validatable)
+                        {
+                            var errors = validatable.Validate().ToList();
+                            if (errors.Count > 0)
+                            {
+                                bool hasCritical = errors.Any(e =>
+                                    e.Severity == ValidationSeverity.Critical);
+
+                                if (hasCritical)
+                                {
+                                    // الكيان يحتوي خطأ حرج (مثل PK فارغ) — رفضه
+                                    rejected++;
+                                    _log.LogWarning(
+                                        $"[{tableName}] Row rejected (critical validation error): " +
+                                        string.Join("; ", errors.Where(e =>
+                                            e.Severity == ValidationSeverity.Critical)
+                                            .Select(e => e.Message)),
+                                        SourceName);
+                                    continue;
+                                }
+
+                                // تحذيرات غير حرجة — قبول الكيان مع تسجيل
+                                warned++;
+                                _log.LogDebug(
+                                    $"[{tableName}] Row accepted with {errors.Count} warning(s): " +
+                                    string.Join("; ", errors.Take(3).Select(e => e.Message)) +
+                                    (errors.Count > 3 ? $" (+{errors.Count - 3} more)" : ""),
+                                    SourceName);
+                            }
+                        }
+
+                        results.Add(entity);
+                        accepted++;
                     }
                     catch (Exception ex)
                     {
+                        rejected++;
                         _log.LogWarning(
                             $"Failed to deserialize row from '{tableName}': {ex.Message}", SourceName);
                     }
+                }
+
+                // ── Summary log (only if issues found) ──
+                if (rejected > 0 || warned > 0)
+                {
+                    _log.LogInfo(
+                        $"[{tableName}] ReadEntities complete: {accepted} accepted, " +
+                        $"{rejected} rejected, {warned} with warnings (total rows: {dt.Rows.Count}).",
+                        SourceName);
                 }
             }
             catch (Exception ex)
