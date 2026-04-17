@@ -47,7 +47,7 @@ namespace mbiXaddin
         private LocalDbManager _db;
         private PipelineLogger _pipeLog;
         private ExportService _export;
-        private DynamicRibbonService _dynMenu;
+        private RibbonControlService _ribbon;
 
         // ─── الكوماندات ───
         private ISubscriptionCommand _subCommand;
@@ -139,16 +139,26 @@ namespace mbiXaddin
             _iconCommand = ActivatorUtilities.CreateInstance<IconCommand>(AddinServices.Provider, this.btnSyncIcons);
             _dataCommand = ActivatorUtilities.CreateInstance<DataCommand>(AddinServices.Provider, this.splitbtnData);
 
-            // Dynamic menu
-            _dynMenu = new DynamicRibbonService(GetDb, GetRegistry, _logger);
-            _dynMenu.UseRegionTable("mbiXaddin_Country_Reference", "CountryCode", "CountryName");
+            // Dynamic Ribbon control service (menus + buttons)
+            _ribbon = new RibbonControlService(GetDb, GetRegistry, _logger);
+            _ribbon.UseRegionTable("mbiXaddin_Country_Reference", "CountryCode", "CountryName");
 
             // ── Populate region dropdown immediately ──
             try
             {
-                _dynMenu.PopulateRegionDropdown(ddRegion, this.Factory);
+                _ribbon.PopulateRegionDropdown(ddRegion, this.Factory);
             }
             catch { }
+
+            // ── Bind single-button controls from SYS_RIBBON_CONTROLS ──
+            // كل زر مُعرَّف في الـ XML ومربوط بصفوف في SYS_RIBBON_CONTROLS
+            // يُسجَّل هنا مرة واحدة. عند تغيير region، يُحدَّث تلقائياً عبر RebindAllButtons.
+            //
+            // أضف BindButton لكل زر تريد التحكم فيه عبر الجدول:
+            //   _ribbon.BindButton(this.btnDiesel);
+            //   _ribbon.BindButton(this.btnBitumen);
+            //   _ribbon.BindButton(this.btnLiquidBitumen);
+            // ────────────────────────────────────────────────────────────
         }
 
         private void ApplyInitialIcons()
@@ -190,11 +200,12 @@ namespace mbiXaddin
 
                 if (snap.DataSync.Status == DataSyncStatus.Succeeded)
                 {
-                    _dynMenu?.Refresh();
+                    _ribbon?.Refresh();
                     try
                     {
-                        ddRegion?.Items.Clear();
-                        _dynMenu?.PopulateRegionDropdown(ddRegion, this.Factory);
+                        // PopulateRegionDropdown يمسح Items داخلياً — لا حاجة لـ Clear() يدوي
+                        _ribbon?.PopulateRegionDropdown(ddRegion, this.Factory);
+                        _ribbon?.RebindAllButtons();
                     }
                     catch { }
                 }
@@ -308,7 +319,7 @@ namespace mbiXaddin
                     SubscribeToStateChanges();
                     _isUIReady = true;
                     if (_state != null) ApplyStateToControls(_state.Snapshot);
-                    try { _dynMenu?.PopulateRegionDropdown(ddRegion, this.Factory); } catch { }
+                    try { _ribbon?.PopulateRegionDropdown(ddRegion, this.Factory); } catch { }
 
                     _logger?.LogInfo("Ribbon deferred initialization completed.", SourceName);
                 }
@@ -321,23 +332,26 @@ namespace mbiXaddin
         }
 
         // ═══════════════════════════════════════════════════════════
-        //  (DynamicRibbonService)
+        //  (RibbonControlService)
         // ═══════════════════════════════════════════════════════════
 
         private void ddRegion_SelectionChanged(object sender, RibbonControlEventArgs e)
         {
             var selected = ddRegion.SelectedItem;
-            if (selected == null || _dynMenu == null) return;
-            _dynMenu.CurrentRegion = selected.Tag?.ToString() ?? "ALL";
+            if (selected == null || _ribbon == null) return;
+            _ribbon.CurrentRegion = selected.Tag?.ToString() ?? "ALL";
+            _ribbon.RebindAllButtons();  // تحديث الأزرار المنفردة بالـ region الجديد
         }
 
+        /// <summary>
+        /// Handler مشترك لكل الـ RibbonMenu controls (mnuDynamic, menu2, menu3, ...).
+        /// يستخدم sender.Name لتحديد أي controlKey من SYS_RIBBON_CONTROLS.
+        /// </summary>
         private void mnuDynamic_ItemsLoading(object sender, RibbonControlEventArgs e)
         {
             var menu = sender as RibbonMenu;
-            if (menu == null || _dynMenu == null) return;
-
-            _dynMenu.PopulateRegionDropdown(ddRegion, this.Factory);
-            _dynMenu.Fill(menu);
+            if (menu == null || _ribbon == null) return;
+            _ribbon.FillMenu(menu, menu.Name);
         }
 
         // ═══════════════════════════════════════════════════════════
@@ -457,7 +471,7 @@ namespace mbiXaddin
                 _db = null;
                 _pipeLog = null;
                 _export = null;
-                _dynMenu = null;
+                _ribbon = null;
             }
         }
 
@@ -656,5 +670,6 @@ namespace mbiXaddin
                 }
             }
         }
+
     }
 }

@@ -136,8 +136,6 @@ namespace mbiXaddin.Infrastructure.Services
             }
 
             await RunOnlinePipeline(forceRefresh, parentScope).ConfigureAwait(false);
-            // في أي مكان بعد انتهاء SyncMetadataAsync:
-            //_dynMenu?.Refresh();
         }
         public async Task<bool> LoadFromSqliteAsync()
         {
@@ -196,15 +194,15 @@ namespace mbiXaddin.Infrastructure.Services
                 var tMaps = FetchTsvAsync<DataMapEntity>(Endpoints.SysDataMapUri.AbsoluteUri);
                 var tPresets = FetchTsvAsync<ConfigPresetEntity>(Endpoints.SysConfigPresetUri.AbsoluteUri);
                 var tViews = FetchTsvAsync<ExportViewEntity>(Endpoints.SysExportViewsUri.AbsoluteUri);
-                var tRibbonMenu = FetchTsvAsync<RibbonMenuEntity>(Endpoints.SysRibbonMenuUri.AbsoluteUri);
+                var tRibbonControls = FetchTsvAsync<RibbonControlEntity>(Endpoints.SysRibbonControlsUri.AbsoluteUri);
 
-                await Task.WhenAll(tDef, tSchema, tSources, tMaps, tPresets, tViews, tRibbonMenu).ConfigureAwait(false); var rawDefs = await tDef;
+                await Task.WhenAll(tDef, tSchema, tSources, tMaps, tPresets, tViews, tRibbonControls).ConfigureAwait(false); var rawDefs = await tDef;
                 var rawCols = await tSchema;
                 var rawSources = await tSources;
                 var rawMaps = await tMaps;
                 var rawPresets = await tPresets;
                 var rawViews = await tViews;
-                var rawRibbonMenu = await tRibbonMenu;
+                var rawRibbonControls = await tRibbonControls;
 
                 LogFetchErrors("SYS_DEFINITIONS", rawDefs);
                 LogFetchErrors("SYS_SCHEMA_RULES", rawCols);
@@ -212,7 +210,7 @@ namespace mbiXaddin.Infrastructure.Services
                 LogFetchErrors("SYS_DATA_MAP", rawMaps);
                 LogFetchErrors("SYS_CONFIG_PRESETS", rawPresets);
                 LogFetchErrors("SYS_EXPORT_VIEWS", rawViews);
-                LogFetchErrors("SYS_RIBBON_MENU", rawRibbonMenu);
+                LogFetchErrors("SYS_RIBBON_CONTROLS", rawRibbonControls);
 
 
                 if (rawDefs.Valid.Count == 0)
@@ -220,7 +218,7 @@ namespace mbiXaddin.Infrastructure.Services
 
                 // ═══════════ PHASE 1.5: PERSIST TO SQLite ═══════════
                 scope?.Update("Metadata", "Saving metadata locally...");
-                PersistTier1ToSqlite(rawDefs.Valid, rawCols.Valid, rawSources.Valid, rawMaps.Valid, rawPresets.Valid, rawViews.Valid, rawRibbonMenu.Valid);
+                PersistTier1ToSqlite(rawDefs.Valid, rawCols.Valid, rawSources.Valid, rawMaps.Valid, rawPresets.Valid, rawViews.Valid, rawRibbonControls.Valid);
 
                 // ═══════════ PHASES 2–4: BUILD & REGISTER ═══════════
                 BuildAndRegister(rawDefs.Valid, rawCols.Valid, rawSources.Valid, rawMaps.Valid, rawPresets.Valid, rawViews.Valid, scope);
@@ -553,7 +551,7 @@ namespace mbiXaddin.Infrastructure.Services
         /// Increment this value whenever DDL changes (new columns, new tables, renamed columns).
         /// EnsureTier1Tables compares this with the stored version and rebuilds if different.
         /// </summary>
-        private const int Tier1SchemaVersion = 4;  // v1=original 5 tables, v2=+IS_VISIBLE +RIBBON_CONFIG +EXPORT_CONFIG +SYS_EXPORT_VIEWS // v3=+_SYS_PERSISTENT_ALERTS // v4 SYS_RIBBON_MENU  
+        private const int Tier1SchemaVersion = 5;  // v4=SYS_RIBBON_MENU → v5=SYS_RIBBON_CONTROLS (+CONTROL_KEY column)
 
         /// <summary>
         /// Creates or rebuilds the 6 TIER-1 system tables if schema has changed.
@@ -587,7 +585,7 @@ namespace mbiXaddin.Infrastructure.Services
                                         {
                         "_SYS_DEFINITIONS", "_SYS_SCHEMA_RULES", "_SYS_DATA_SOURCES",
                         "_SYS_DATA_MAP", "_SYS_CONFIG_PRESETS", "_SYS_EXPORT_VIEWS",
-                        "_SYS_RIBBON_MENU"
+                        "_SYS_RIBBON_CONTROLS"
                     };
 
                     foreach (var table in tier1Tables)
@@ -630,7 +628,7 @@ namespace mbiXaddin.Infrastructure.Services
             List<DataMapEntity> maps,
             List<ConfigPresetEntity> presets,
             List<ExportViewEntity> views,
-            List<RibbonMenuEntity> ribbonMenu = null)
+            List<RibbonControlEntity> ribbonControls = null)
         {
             try
             {
@@ -663,16 +661,16 @@ namespace mbiXaddin.Infrastructure.Services
                 if (views.Count > 0)
                     _db.BulkInsert("_SYS_EXPORT_VIEWS", views.Select(e => EntityToRow(e)).ToList());
 
-                if (ribbonMenu != null && ribbonMenu.Count > 0)
+                if (ribbonControls != null && ribbonControls.Count > 0)
                 {
-                    _db.TruncateTable("_SYS_RIBBON_MENU");
-                    _db.BulkInsert("_SYS_RIBBON_MENU", ribbonMenu.Select(e => EntityToRow(e)).ToList());
+                    _db.TruncateTable("_SYS_RIBBON_CONTROLS");
+                    _db.BulkInsert("_SYS_RIBBON_CONTROLS", ribbonControls.Select(e => EntityToRow(e)).ToList());
                 }
 
                 _log.LogInfo(
                                     $"TIER-1 persisted: Defs={defs.Count} Cols={cols.Count} " +
                                     $"Sources={sources.Count} Maps={maps.Count} Presets={presets.Count} " +
-                                    $"Views={views.Count} RibbonMenu={ribbonMenu?.Count ?? 0}", SourceName);
+                                    $"Views={views.Count} RibbonControls={ribbonControls?.Count ?? 0}", SourceName);
 
             }
             catch (Exception ex)

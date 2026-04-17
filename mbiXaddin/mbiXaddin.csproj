@@ -282,7 +282,6 @@
     <Compile Include="Core\Entities\DataSourceEntity.cs" />
     <Compile Include="Core\Entities\DisplayModels.cs" />
     <Compile Include="Core\Entities\RibbonControlEntity.cs" />
-    <Compile Include="Core\Entities\RibbonMenuEntity.cs" />
     <Compile Include="Core\Entities\SchemaRuleEntity.cs" />
     <Compile Include="Core\Entities\Tabledefinitionentity.cs" />
     <Compile Include="Core\Models\TableMetadataContext.cs" />
@@ -293,7 +292,6 @@
     <Compile Include="Core\Validation\ValidationOrchestrator.cs" />
     <Compile Include="DownloadEngine.cs" />
     <Compile Include="Infrastructure\DialogHelper.cs" />
-    <Compile Include="Infrastructure\DynamicRibbonService.cs" />
     <Compile Include="Infrastructure\ModernDialog.cs">
       <SubType>Form</SubType>
     </Compile>
@@ -405,12 +403,11 @@
       <AutoGen>True</AutoGen>
       <DependentUpon>Resources.resx</DependentUpon>
     </Compile>
-    <None Include="Core\Entities\RibbonMenuEntity.md" />
     <None Include="ExportService — Test Checklist.md" />
     <None Include="mbiXaddin_Key.pfx" />
     <None Include="[Guide] Claude.md" />
     <None Include="[Guide] Exportservice.md" />
-    <None Include="[Guide] RibbonMenuBuilder.md" />
+    <None Include="[Guide] RibbonControlService.md" />
     <None Include="mbiXaddin_3_TemporaryKey.pfx" />
     <None Include="mbiXaddin_TemporaryKey.pfx" />
     <None Include="packages.config" />
@@ -445,10 +442,10 @@
     <SignManifests>true</SignManifests>
   </PropertyGroup>
   <PropertyGroup>
-    <ManifestKeyFile>mbiXaddin_Key.pfx</ManifestKeyFile>
+    <ManifestKeyFile>mbiXaddin_TemporaryKey.pfx</ManifestKeyFile>
   </PropertyGroup>
   <PropertyGroup>
-    <ManifestCertificateThumbprint>28BB254EE25047B70BC4D082165AE9D8E965FEA3</ManifestCertificateThumbprint>
+    <ManifestCertificateThumbprint>3D41C5B12836E7D6682098F44DC91FD4F9835B4C</ManifestCertificateThumbprint>
   </PropertyGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
   <!-- Include additional build rules for an Office application add-in. -->

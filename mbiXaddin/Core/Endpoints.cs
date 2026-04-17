@@ -30,7 +30,7 @@ namespace mbiXaddin.Core
         public static readonly Uri SysDataMapUri = BuildSheetUri("2085184385");
         public static readonly Uri SysConfigPresetUri = BuildSheetUri("1019188184");
         public static readonly Uri SysExportViewsUri = BuildSheetUri("756534895");
-        public static readonly Uri SysRibbonMenuUri = BuildSheetUri("1089316777");
+        public static readonly Uri SysRibbonControlsUri = BuildSheetUri("1089316777");
 
 
         // Assets
