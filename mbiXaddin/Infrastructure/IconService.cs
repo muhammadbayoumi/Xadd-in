@@ -622,6 +622,7 @@ namespace mbiXaddin.Features.Icons
                 case RibbonButton btn: return btn.ControlSize;
                 case RibbonSplitButton split: return split.ControlSize;
                 case RibbonToggleButton toggle: return toggle.ControlSize;
+                case RibbonMenu menu: return menu.ControlSize;
                 default: return RibbonControlSize.RibbonControlSizeRegular;
             }
         }
@@ -712,7 +713,10 @@ namespace mbiXaddin.Features.Icons
 
             using (var graphics = Graphics.FromImage(destImage))
             {
-                graphics.CompositingMode = CompositingMode.SourceCopy;
+                // التعديل هنا لتحسين جودة الحواف الشفافة في الـ PNG
+                graphics.CompositingMode = CompositingMode.SourceOver;
+                graphics.Clear(Color.Transparent);
+
                 graphics.CompositingQuality = CompositingQuality.HighQuality;
                 graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
                 graphics.SmoothingMode = SmoothingMode.HighQuality;
