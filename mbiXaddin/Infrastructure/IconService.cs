@@ -1,5 +1,4 @@
 ﻿using mbiXaddin.Core;
-using mbiXaddin.Infrastructure.Icon;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.Storage;
@@ -22,6 +21,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Image = System.Drawing.Image;
+using mbiXaddin.Infrastructure.Interop;
+using mbiXaddin.Features.Icons;
 
 namespace mbiXaddin.Features.Icons
 {
