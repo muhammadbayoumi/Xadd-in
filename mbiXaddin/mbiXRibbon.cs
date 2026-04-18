@@ -649,15 +649,17 @@ namespace mbiXaddin
         private void btnLiquidBitumen_Click(object sender, RibbonControlEventArgs e)
             => SafeExport("T_BITUMEN");
 
-        private void SafeExport(string entityKey)
+        private async void SafeExport(string entityKey)
         {
             try
             {
-                _export?.SafeRenderToSheet(entityKey);
+                if (_export == null) return;
+                await _export.SafeRenderToSheetAsync(entityKey).ConfigureAwait(true);
             }
             catch (Exception ex)
             {
                 DialogHelper.ShowWarning(ex.Message, "Export");
+                _logger?.LogWarning($"Export failed for '{entityKey}': {ex.Message}", SourceName);
             }
         }
 

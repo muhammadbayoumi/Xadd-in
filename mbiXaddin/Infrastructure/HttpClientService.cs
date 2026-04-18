@@ -211,6 +211,7 @@ namespace mbiXaddin.Infrastructure.Network
         // ════════════════════════════════════════════════════════════
 
         private const int MaxRetries = 3;
+        private const int PreSizeCapBytes = 100 * 1024 * 1024;  // 100 MB cap for pre-sizing
 
         /// <summary>
         /// Appends cache-busting query parameters to prevent CDN/proxy caching.
@@ -258,8 +259,23 @@ namespace mbiXaddin.Infrastructure.Network
         private async Task<string> ReadStreamAsync(HttpContent content, IStatusScope scope)
         {
             long? totalSize = content.Headers.ContentLength;
+
+            // Pre-size MemoryStream if Content-Length is known — avoids O(log n) doubling
+            // reallocations. For a 50MB TSV this saves ~6-7 buffer copies (GC pressure).
+            // Capped at 100MB: any server advertising more falls back to default growth,
+            // preventing a hostile Content-Length value from allocating gigabytes at once
+            // (critical on 32-bit Office where address space is ~1.5GB).
+            int initialCapacity = 0;
+            if (totalSize.HasValue && totalSize.Value > 0 && totalSize.Value <= PreSizeCapBytes)
+            {
+                initialCapacity = (int)totalSize.Value;
+                _logger?.LogDebug(
+                    $"Pre-sized response buffer: {initialCapacity / 1024d / 1024d:F1} MB",
+                    SourceName);
+            }
+
             using (var stream = await content.ReadAsStreamAsync().ConfigureAwait(false))
-            using (var ms = new MemoryStream())
+            using (var ms = initialCapacity > 0 ? new MemoryStream(initialCapacity) : new MemoryStream())
             {
                 var buffer = new byte[8192];
                 long totalRead = 0;
@@ -285,7 +301,11 @@ namespace mbiXaddin.Infrastructure.Network
                         lastUpdate = DateTime.Now;
                     }
                 }
-                return Encoding.UTF8.GetString(ms.ToArray());
+
+                // GetBuffer() + Length avoids the full copy that ToArray() makes.
+                // Safe here: MemoryStream is disposed by the using-block immediately after
+                // this call, so no external code can hold a reference to the internal buffer.
+                return Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length);
             }
         }
 

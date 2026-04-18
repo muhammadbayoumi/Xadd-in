@@ -1,5 +1,4 @@
-﻿// ملف جديد: ActionRouter.cs
-
+﻿
 using mbiXaddin.Core.Bootstrap;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Services;
@@ -29,7 +28,7 @@ namespace mbiXaddin.UI.Commands
                     break;
                 case "EXPORTSERVICE":
                 case "EXPORT":
-                    ExecuteExport(key);
+                    _ = ExecuteExportAsync(key);
                     break;
 
                 // ── أضف محركات جديدة هنا ──
@@ -69,11 +68,18 @@ namespace mbiXaddin.UI.Commands
             }
         }
 
-        private static void ExecuteExport(string key)
+        private static async Task ExecuteExportAsync(string key)
         {
             try
             {
                 var export = AddinServices.Get<ExportService>();
+                if (export == null)
+                {
+                    DialogHelper.ShowError(
+                        "Export service is not available. Please restart Excel.",
+                        "Export Failed");
+                    return;
+                }
 
                 // Parse "entityKey|viewKey" format from RibbonMenuBuilder
                 int sep = key.IndexOf('|');
@@ -81,15 +87,19 @@ namespace mbiXaddin.UI.Commands
                 {
                     string entityKey = key.Substring(0, sep);
                     string viewKey = key.Substring(sep + 1);
-                    export.RenderToSheet(entityKey, viewKey: viewKey, includeLinked: true);
+                    await export.SafeRenderToSheetAsync(
+                        entityKey, viewKey: viewKey, includeLinked: true)
+                        .ConfigureAwait(true);
                 }
                 else
                 {
-                    export.RenderToSheet(key);
+                    await export.SafeRenderToSheetAsync(key).ConfigureAwait(true);
                 }
             }
             catch (Exception ex)
             {
+                AddinServices.Get<ILoggerService>()?.LogWarning(
+                    $"Export failed for '{key}': {ex.Message}", "ActionRouter");
                 DialogHelper.ShowError(
                     $"Failed to export '{key}' to Excel.\n\n" +
                     $"Details: {ex.Message}",

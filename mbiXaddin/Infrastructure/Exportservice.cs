@@ -43,6 +43,7 @@ using System.Collections.Generic;
 using System.Data;
 using System.Drawing;
 using System.Linq;
+using System.Threading.Tasks;
 using mbiXaddin.Core.Security;
 using XlAlign = Microsoft.Office.Interop.Excel.XlHAlign;
 
@@ -56,13 +57,20 @@ namespace mbiXaddin.Infrastructure.Services
         private readonly IMetadataRegistry _registry;
         private readonly LocalDbManager _db;
         private readonly ISecurityContext _security;
+        private readonly MetadataOrchestrator _metaOrchestrator;
 
-        public ExportService(ILoggerService log, IMetadataRegistry registry, LocalDbManager db, ISecurityContext security)
+        public ExportService(
+            ILoggerService log,
+            IMetadataRegistry registry,
+            LocalDbManager db,
+            ISecurityContext security,
+            MetadataOrchestrator metaOrchestrator)
         {
             _log = log ?? throw new ArgumentNullException(nameof(log));
             _registry = registry ?? throw new ArgumentNullException(nameof(registry));
             _db = db ?? throw new ArgumentNullException(nameof(db));
             _security = security ?? throw new ArgumentNullException(nameof(security));
+            _metaOrchestrator = metaOrchestrator ?? throw new ArgumentNullException(nameof(metaOrchestrator));
         }
 
         // ════════════════════════════════════════════════════════════
@@ -129,19 +137,34 @@ namespace mbiXaddin.Infrastructure.Services
         /// <summary>
         /// Safe export — ensures Registry is loaded before rendering.
         /// If Registry is empty, attempts instant local load from SQLite.
-        /// Returns null with user-friendly message if entity unavailable.
+        /// Throws InvalidOperationException with a user-friendly message if the entity is unavailable.
         /// </summary>
-        public Worksheet SafeRenderToSheet(string entityKey, string viewKey = null, bool includeLinked = false)
+        /// <remarks>
+        /// Previously used GetAwaiter().GetResult() which risked a UI-thread deadlock
+        /// because callers run on the VSTO UI thread. Full async restores safety.
+        /// ConfigureAwait(true) is intentional: RenderToSheet touches Excel Interop
+        /// and MUST resume on the UI thread after the await.
+        /// </remarks>
+        public async Task<Worksheet> SafeRenderToSheetAsync(
+            string entityKey,
+            string viewKey = null,
+            bool includeLinked = false)
         {
-            // Ensure Registry is populated
+            // Ensure Registry is populated (best-effort local fallback).
             if (_registry.Count == 0)
             {
                 try
                 {
-                    var metaOrch = Core.Bootstrap.AddinServices.Get<MetadataOrchestrator>();
-                    metaOrch?.LoadFromSqliteAsync().GetAwaiter().GetResult();
+                    await _metaOrchestrator.LoadFromSqliteAsync().ConfigureAwait(true);
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    // Not fatal — we fall through to the Count==0 check below.
+                    // This path is hit on first-run or when SQLite is still being initialized.
+                    _log.LogWarning(
+                        $"SafeRenderToSheetAsync: fallback Registry load failed. Reason: {ex.Message}",
+                        SourceName);
+                }
             }
 
             if (_registry.Count == 0)
@@ -152,6 +175,8 @@ namespace mbiXaddin.Infrastructure.Services
                 throw new InvalidOperationException(
                     $"Table '{entityKey}' is not available. Wait for sync to complete or check the entity key.");
 
+            // RenderToSheet touches Excel interop → must remain on UI thread.
+            // ConfigureAwait(true) above guarantees we are back on UI thread here.
             return RenderToSheet(entityKey, viewKey, includeLinked);
         }
 

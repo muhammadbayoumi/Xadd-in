@@ -86,6 +86,14 @@ namespace mbiXaddin.Infrastructure.Services
         private static readonly HashSet<string> SourceExcludeCols =
             new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "SOURCE_URI" };
 
+        // Validation fields to SKIP when reading DataSourceEntity back from SQLite.
+        // MUST stay in sync with SourceExcludeCols: any field we deliberately don't
+        // persist cannot participate in post-load validation — otherwise every row
+        // from SQLite gets rejected for "missing" SOURCE_URI that we ourselves
+        // chose not to save. See the commented invariant in PersistTier1ToSqlite.
+        private static readonly HashSet<string> SourceSkipValidationFields =
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "SOURCE_URI" };
+
         private readonly ILoggerService _log;
         private readonly IMetadataRegistry _registry;
         private readonly IHttpClientService _http;
@@ -132,11 +140,46 @@ namespace mbiXaddin.Infrastructure.Services
             {
                 _log.LogInfo("Metadata is fresh. Loading from SQLite.", SourceName);
                 bool loaded = await LoadFromSqliteAsync().ConfigureAwait(false);
-                if (loaded) return;
+
+                // Safety net: if the offline load succeeded but produced zero usable sources
+                // across every registered entity, the local cache is effectively empty
+                // (possibly due to schema drift, a field-exclusion regression, or a corrupted
+                // TIER-1 table). Don't trust "fresh" — force a network refresh to heal.
+                if (loaded && HasNoUsableSources())
+                {
+                    _log.LogWarning(
+                        "Loaded from SQLite but all entities have zero sources. " +
+                        "Forcing online fetch to recover.", SourceName);
+                    // fall through to RunOnlinePipeline
+                }
+                else if (loaded)
+                {
+                    return;
+                }
                 // Fallthrough to network if SQLite load fails
             }
 
             await RunOnlinePipeline(forceRefresh, parentScope).ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// True when every registered entity has zero sources — a strong signal that
+        /// the SQLite cache is unusable even if LoadFromSqliteAsync reported success.
+        /// </summary>
+        private bool HasNoUsableSources()
+        {
+            try
+            {
+                var all = _registry.GetAll();
+                if (all == null || all.Count == 0) return true;
+                return all.All(ctx => ctx.Sources == null || ctx.Sources.Count == 0);
+            }
+            catch
+            {
+                // Defensive: if we can't determine state, don't force a network fetch —
+                // let the caller proceed as if the cache were valid.
+                return false;
+            }
         }
         public async Task<bool> LoadFromSqliteAsync()
         {
@@ -153,7 +196,11 @@ namespace mbiXaddin.Infrastructure.Services
                 }
 
                 var cols = ReadEntities<SchemaRuleEntity>("_SYS_SCHEMA_RULES");
-                var sources = ReadEntities<DataSourceEntity>("_SYS_DATA_SOURCES");
+                // SOURCE_URI is excluded from persistence for security (see SourceExcludeCols),
+                // so we must skip validating it on readback — otherwise every row gets rejected.
+                var sources = ReadEntities<DataSourceEntity>(
+                    "_SYS_DATA_SOURCES",
+                    skipValidationFields: SourceSkipValidationFields);
                 var maps = ReadEntities<DataMapEntity>("_SYS_DATA_MAP");
                 var presets = ReadEntities<ConfigPresetEntity>("_SYS_CONFIG_PRESETS");
                 var views = ReadEntities<ExportViewEntity>("_SYS_EXPORT_VIEWS");
@@ -763,8 +810,15 @@ namespace mbiXaddin.Infrastructure.Services
         ///   - Non-critical errors → entity ACCEPTED + warnings logged
         ///   This catches silent deserialization failures (e.g., column name mismatch,
         ///   null PKs, invalid enums) that JObject.ToObject swallows silently.
+        ///
+        /// <paramref name="skipValidationFields"/> suppresses validation errors for the
+        /// listed field names. Required for columns that are deliberately excluded from
+        /// persistence (e.g. SOURCE_URI for security) — the entity's Validate() would
+        /// otherwise mark them as Critical on every offline load and cause mass rejection.
         /// </summary>
-        private List<T> ReadEntities<T>(string tableName) where T : class, new()
+        private List<T> ReadEntities<T>(
+            string tableName,
+            HashSet<string> skipValidationFields = null) where T : class, new()
         {
             var results = new List<T>();
             try
@@ -800,7 +854,15 @@ namespace mbiXaddin.Infrastructure.Services
                         // ── Post-deserialization validation ──
                         if (entity is IValidatableEntity validatable)
                         {
-                            var errors = validatable.Validate().ToList();
+                            // Filter out errors for fields that were deliberately not persisted
+                            // (e.g. SOURCE_URI for DataSourceEntity). Without this filter, any
+                            // such field flagged as Critical in Validate() would cause the row
+                            // to be rejected on every offline read.
+                            var errors = validatable.Validate()
+                                .Where(e => skipValidationFields == null ||
+                                            !skipValidationFields.Contains(e.FieldName))
+                                .ToList();
+
                             if (errors.Count > 0)
                             {
                                 bool hasCritical = errors.Any(e =>
