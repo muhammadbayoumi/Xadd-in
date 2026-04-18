@@ -10,15 +10,31 @@ using mbiXaddin.Infrastructure.Logging;
 
 namespace mbiXaddin.Infrastructure.Storage
 {
+    // ════════════════════════════════════════════════════════════════════════════
+    // PHASE 1 CHANGES (Decision 3-A1):
+    //
+    // CancellationToken ct = default added to every async method. Token is
+    // propagated into FileStream.WriteAsync / StreamWriter.WriteAsync and the
+    // retry-loop Task.Delay. Existing call sites work unchanged thanks to
+    // the default value.
+    //
+    // NOTE on the synchronous ReadBytes: intentionally left without a CT.
+    // It's called from IconService.GetIcon on the UI thread with a RAM cache
+    // in front of it; adding async plumbing here is out of Phase 1 scope.
+    // Tracked as a Phase 2 bonus (ReadBytesAsync).
+    // ════════════════════════════════════════════════════════════════════════════
+
     public interface IStorageService
     {
         bool IsOperational { get; }
         void Initialize();
-        Task WriteTextAsync(string path, string content);
-        Task<string> ReadTextAsync(string path);
 
-        Task WriteBytesAsync(string path, byte[] content);
+        Task WriteTextAsync(string path, string content, CancellationToken ct = default);
+        Task<string> ReadTextAsync(string path, CancellationToken ct = default);
+
+        Task WriteBytesAsync(string path, byte[] content, CancellationToken ct = default);
         byte[] ReadBytes(string path);
+
         string GetCacheFilePath(string key, string extension = "json");
         bool FileExists(string path);
         void DeleteFile(string path);
@@ -74,7 +90,7 @@ namespace mbiXaddin.Infrastructure.Storage
             }
         }
 
-        public async Task WriteTextAsync(string path, string content)
+        public async Task WriteTextAsync(string path, string content, CancellationToken ct = default)
         {
             if (!IsOperational || string.IsNullOrWhiteSpace(path) || content == null) return;
 
@@ -83,21 +99,25 @@ namespace mbiXaddin.Infrastructure.Storage
 
             await RetryPolicyAsync(async () =>
             {
+                ct.ThrowIfCancellationRequested();
                 EnsureDirectoryInternal(Path.GetDirectoryName(path));
 
                 try
                 {
-                    using (var fs = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None))
+                    using (var fs = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous))
                     using (var writer = new StreamWriter(fs, Utf8NoBom))
                     {
+                        // StreamWriter.WriteAsync has no CT overload — check before the large write.
+                        ct.ThrowIfCancellationRequested();
                         await writer.WriteAsync(content).ConfigureAwait(false);
                         await writer.FlushAsync().ConfigureAwait(false);
                     }
 
+                    ct.ThrowIfCancellationRequested();
+
                     // حل المشكلة (1): تحسين الـ Atomic Swap باستخدام Backup لزيادة الاعتمادية ضد الأنتي-فيروس
                     if (File.Exists(path))
                     {
-                        // استخدام Backup يقلل من فشل العملية إذا كان الملف الأصلي مغلقاً لحظياً
                         File.Replace(tempPath, path, backupPath, true);
                         TryDelete(backupPath, "Post-swap backup cleanup");
                     }
@@ -109,24 +129,25 @@ namespace mbiXaddin.Infrastructure.Storage
                 }
                 finally { TryDelete(tempPath, "Cleanup of temp write file"); }
 
-            }, "Write:" + Path.GetFileName(path)).ConfigureAwait(false);
+            }, "Write:" + Path.GetFileName(path), ct).ConfigureAwait(false);
         }
 
-        public async Task<string> ReadTextAsync(string path)
+        public async Task<string> ReadTextAsync(string path, CancellationToken ct = default)
         {
             if (!FileExists(path)) return null;
 
             return await RetryPolicyAsync(async () =>
             {
-                using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                ct.ThrowIfCancellationRequested();
+                using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 4096, FileOptions.Asynchronous))
                 using (var reader = new StreamReader(fs, Utf8NoBom, true))
                 {
                     return await reader.ReadToEndAsync().ConfigureAwait(false);
                 }
-            }, "Read:" + Path.GetFileName(path)).ConfigureAwait(false);
+            }, "Read:" + Path.GetFileName(path), ct).ConfigureAwait(false);
         }
 
-        public async Task WriteBytesAsync(string path, byte[] content)
+        public async Task WriteBytesAsync(string path, byte[] content, CancellationToken ct = default)
         {
             if (!IsOperational || string.IsNullOrWhiteSpace(path) || content == null || content.Length == 0) return;
 
@@ -135,16 +156,19 @@ namespace mbiXaddin.Infrastructure.Storage
 
             await RetryPolicyAsync(async () =>
             {
+                ct.ThrowIfCancellationRequested();
                 EnsureDirectoryInternal(Path.GetDirectoryName(path));
 
                 try
                 {
-                    // الإضافة السحرية هنا هي FileOptions.Asynchronous لضمان عدم تجميد الـ Thread
+                    // FileOptions.Asynchronous required for true async I/O with CT support.
                     using (var fs = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous))
                     {
-                        await fs.WriteAsync(content, 0, content.Length).ConfigureAwait(false);
-                        await fs.FlushAsync().ConfigureAwait(false);
+                        await fs.WriteAsync(content, 0, content.Length, ct).ConfigureAwait(false);
+                        await fs.FlushAsync(ct).ConfigureAwait(false);
                     }
+
+                    ct.ThrowIfCancellationRequested();
 
                     // التبديل الذري (Atomic Swap) لحماية الصورة من التلف أثناء التحميل
                     if (File.Exists(path))
@@ -160,7 +184,7 @@ namespace mbiXaddin.Infrastructure.Storage
                 }
                 finally { TryDelete(tempPath, "Cleanup of temp write file"); }
 
-            }, "WriteBytes:" + Path.GetFileName(path)).ConfigureAwait(false);
+            }, "WriteBytes:" + Path.GetFileName(path), ct).ConfigureAwait(false);
         }
 
         public byte[] ReadBytes(string path)
@@ -292,14 +316,20 @@ namespace mbiXaddin.Infrastructure.Storage
             return changed ? new string(chars) : name;
         }
 
-        private async Task<T> RetryPolicyAsync<T>(Func<Task<T>> op, string ctx)
+        private async Task<T> RetryPolicyAsync<T>(Func<Task<T>> op, string ctx, CancellationToken ct)
         {
             int maxRetries = 3;
             for (int i = 1; i <= maxRetries; i++)
             {
+                ct.ThrowIfCancellationRequested();
                 try
                 {
                     return await op().ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    // Shutdown — propagate without retry.
+                    throw;
                 }
                 catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
                 {
@@ -310,7 +340,7 @@ namespace mbiXaddin.Infrastructure.Storage
                     }
 
                     _logger?.LogWarning($"Retry {i} for {ctx} due to: {ex.Message}");
-                    await Task.Delay(150 * i).ConfigureAwait(false);
+                    await Task.Delay(150 * i, ct).ConfigureAwait(false);
                 }
             }
 

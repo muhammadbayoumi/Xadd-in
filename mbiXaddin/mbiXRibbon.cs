@@ -61,6 +61,7 @@ namespace mbiXaddin
         // ─── حراس الحالة ───
         private volatile bool _isUIReady = false;
         private IconSyncStatus _lastIconStatus = IconSyncStatus.Idle;
+        private string _lastAppliedIconVersion;          // ← Phase 3 / Decision 1-A (idempotency guard)
         private int _isApplyingIcons = 0;
 
         private void mbiXRibbon_Load(object sender, RibbonUIEventArgs e)
@@ -148,7 +149,13 @@ namespace mbiXaddin
             {
                 _ribbon.PopulateRegionDropdown(ddRegion, this.Factory);
             }
-            catch { }
+            catch (Exception ex)
+            {
+                // Decision 6-A: no silent swallow. DB may not be ready yet
+                // (first-run before data sync) — dropdown stays empty, that's fine.
+                _logger?.LogDebug($"PopulateRegionDropdown skipped: {ex.Message}", SourceName);
+            }
+
 
             // ── Bind single-button controls from SYS_RIBBON_CONTROLS ──
             // كل زر مُعرَّف في الـ XML ومربوط بصفوف في SYS_RIBBON_CONTROLS
@@ -178,11 +185,18 @@ namespace mbiXaddin
             if (_state == null) return;
 
             _state.Changed += OnGlobalStateChanged;
-            _lastIconStatus = _state.Snapshot.IconState;
+
+            // ── Phase 3 / Decision 1-A ──
+            // Snapshot الحالة الأوّلية وتسجيل النسخة المُطبّقة إن كانت الحالة جاهزة بالفعل.
+            // هذا يمنع إعادة تطبيق الأيقونات فور الاشتراك إذا كانت قد طُبّقت مسبقاً
+            // عبر ApplyInitialIcons أثناء الإقلاع.
+            var snap = _state.Snapshot;
+            _lastIconStatus = snap.IconState;
+            if (IconApplicationPolicy.IsReady(snap.IconState))
+                _lastAppliedIconVersion = snap.IconVersion;
 
             if (_state != null) _state.SetOrigin(AddinOrigin.Background);
         }
-
         // ═══════════════════════════════════════════════════════════
         // إدارة الحالة (State Management)
         // ═══════════════════════════════════════════════════════════
@@ -275,49 +289,64 @@ namespace mbiXaddin
             }
         }
 
+
+
         private void HandleIconStateTransition(AddinSnapshot snap)
         {
-            bool iconsAreReady = snap.IconState == IconSyncStatus.Succeeded
-                              || snap.IconState == IconSyncStatus.UpToDate;
+            // ── Phase 3 / Decision 1-A ──
+            // منطق القرار مُستخرَج إلى IconApplicationPolicy (كلاس نقي قابل للاختبار).
+            // الدالة هنا مسؤولة فقط عن:
+            //   1. سؤال Policy: هل نُطبّق الأيقونات؟
+            //   2. تحديث الحرّاس المحليّة (_lastIconStatus, _lastAppliedIconVersion).
+            //   3. تنفيذ الـ apply على UI thread مع حماية من الاستدعاء المتداخل.
+            var decision = IconApplicationPolicy.Decide(
+                previousTrackedStatus: _lastIconStatus,
+                lastAppliedVersion: _lastAppliedIconVersion,
+                currentStatus: snap.IconState,
+                currentVersion: snap.IconVersion);
 
-            bool wasNotReady = _lastIconStatus != IconSyncStatus.Succeeded
-                            && _lastIconStatus != IconSyncStatus.UpToDate;
-
-            if (iconsAreReady && wasNotReady)
+            // HOTFIX: حدّث الحرّاس فقط عندما Policy تريد ذلك.
+            // NoChange decisions تحمل default(status)/null ولا يجب كتابتها
+            // فوق القيم الفعلية — وإلا ستضيع حالة Succeeded + النسخة المُطبَّقة.
+            if (decision.UpdateTrackedState)
             {
-                _lastIconStatus = snap.IconState;
+                _lastIconStatus = decision.NewTrackedStatus;
+                _lastAppliedIconVersion = decision.NewTrackedVersion;
+            }
 
-                if (Interlocked.Exchange(ref _isApplyingIcons, 1) == 0)
+            if (!decision.ShouldApply)
+            {
+                _logger?.LogDebug($"HandleIconStateTransition: no apply ({decision.Reason}).", SourceName);
+                return;
+            }
+
+            // ── حماية من الاستدعاء المتداخل أثناء apply جارٍ ──
+            // (مثلاً لو تسلسل أحداث Succeeded → UpToDate وصلا بسرعة متقاربة)
+            if (Interlocked.Exchange(ref _isApplyingIcons, 1) != 0)
+            {
+                _logger?.LogDebug("HandleIconStateTransition: apply already in progress — skipped.", SourceName);
+                return;
+            }
+
+            try
+            {
+                _logger?.LogDebug($"Applying icons to Ribbon ({decision.Reason}).", SourceName);
+                _iconService?.ApplyAndAuditIcons(this);
+
+                try
                 {
-                    try
-                    {
-                        _logger?.LogDebug("Icons ready. Applying to Ribbon...", SourceName);
-                        _iconService?.ApplyAndAuditIcons(this);
-
-                        try
-                        {
-                            this.RibbonUI?.Invalidate();
-                        }
-                        catch (COMException comEx) when (comEx.HResult == unchecked((int)0x8001010A))
-                        {
-                            _logger?.LogDebug("Ribbon Invalidate deferred — Excel busy.", SourceName);
-                        }
-                    }
-                    finally
-                    {
-                        _isApplyingIcons = 0;
-                    }
+                    this.RibbonUI?.Invalidate();
+                }
+                catch (COMException comEx) when (comEx.HResult == unchecked((int)0x8001010A))
+                {
+                    _logger?.LogDebug("Ribbon Invalidate deferred — Excel busy.", SourceName);
                 }
             }
-            else if (!iconsAreReady)
+            finally
             {
-                bool wasAlreadyReady = _lastIconStatus == IconSyncStatus.Succeeded
-                                    || _lastIconStatus == IconSyncStatus.UpToDate;
-                if (!wasAlreadyReady)
-                    _lastIconStatus = snap.IconState;
+                _isApplyingIcons = 0;
             }
         }
-
         private System.Windows.Forms.Timer _deferTimer;
         private void DeferInitializationUntilReady()
         {
@@ -338,7 +367,13 @@ namespace mbiXaddin
                     SubscribeToStateChanges();
                     _isUIReady = true;
                     if (_state != null) ApplyStateToControls(_state.Snapshot);
-                    try { _ribbon?.PopulateRegionDropdown(ddRegion, this.Factory); } catch { }
+                    try { _ribbon?.PopulateRegionDropdown(ddRegion, this.Factory); }
+                    catch (Exception ex)
+                    {
+                        // Decision 6-A: no silent swallow (deferred init path).
+                        _logger?.LogDebug($"Deferred PopulateRegionDropdown skipped: {ex.Message}", SourceName);
+                    }
+
 
                     _logger?.LogInfo("Ribbon deferred initialization completed.", SourceName);
                 }
@@ -680,16 +715,16 @@ namespace mbiXaddin
             // 3. (خطوة اختيارية ممتازة) نقل المستخدم فوراً إلى التبويب الجديد عند فتحه
             if (btn.Checked)
             {
-                try
-                {
-                    // يجب أن يكون الـ RibbonUI متاحاً لتتمكن من تفعيل التبويب
-                    //this.RibbonUI.ActivateTab("tabRepository");
-                }
-                catch
-                {
-                    // تجاهل الخطأ إذا لم يكن الـ RibbonUI مهيأ بعد
-                }
+                // NOTE: ActivateTab(...) call is intentionally commented out above.
+                // If re-enabled in the future, wrap it like this:
+                //
+                // try { this.RibbonUI.ActivateTab("tabRepository"); }
+                // catch (Exception ex)
+                // {
+                //     _logger?.LogDebug($"ActivateTab skipped: {ex.Message}", SourceName);
+                // }
             }
+
         }
 
     }

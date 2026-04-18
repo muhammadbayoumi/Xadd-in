@@ -91,57 +91,31 @@ namespace mbiXaddin.UI.Commands
                     return;
                 }
 
-                // 2. الحل الجذري لمنع التعليق: تغليف الاستدعاء بـ Task.Run لعزله تماماً عن الـ UI
-                await Task.Run(async () => await _iconService.SyncIconsInBackgroundAsync());
+                // 2. تشغيل الـ Sync في ThreadPool — SynchronizationContext.Current يبقى null داخل Task.Run
+                //    فلا تعلّق على UI thread حتى لو رفع IconService أحداث state.
+                await Task.Run(async () => await _iconService.SyncIconsInBackgroundAsync()).ConfigureAwait(false);
 
-
-                // [FIX-UI]: Force ribbon icon refresh on manual sync completion
-                // - Ensured the Ribbon UI refreshes even if the icon state is 'UpToDate'.
-                // - Bypassed the label-change condition in IconCommand.ExecuteAsync.
-                // - Added direct calls to ApplyAndAuditIcons and RibbonUI.Invalidate().
-                // - Updated success and up-to-date dialog messages.
-                // 3. إبلاغ المستخدم بالنتيجة (فقط عند الضغط اليدوي)
-                // 3. إبلاغ المستخدم بالنتيجة وتحديث الواجهة قسرياً
-                ///
+                // ── Phase 3 / Decision 2-A ──
+                // IconCommand يُبلّغ المستخدم فقط. لا يُطبّق الأيقونات ولا يُبطل الـ RibbonUI.
+                // مصدر الحقيقة الوحيد لتحديث كل الـ Ribbon هو mbiXRibbon.HandleIconStateTransition
+                // (عبر IconApplicationPolicy بعد القرار 1-A). ازدواجية الاستدعاءات التي كانت
+                // موجودة هنا أُزيلت لمنع double-apply و COM contention.
                 var postSnap = _state.Snapshot;
 
-                if (postSnap.IconState == IconSyncStatus.Succeeded || postSnap.IconState == IconSyncStatus.UpToDate)
+                if (postSnap.IconState == IconSyncStatus.Succeeded)
                 {
-                    // 🔥 الإضافة الجديدة: إجبار الريبون على التحديث في الحالتين (نجاح التحميل أو محدث مسبقاً)
-                    if (_btn.Ribbon is RibbonBase myRibbon)
-                    {
-                        _logger.LogInfo("Forcing UI refresh manually from IconCommand.", TraceSource);
-
-                        // تطبيق الأيقونات على الريبون
-                        _iconService.ApplyAndAuditIcons(myRibbon);
-
-                        // إجبار الإكسيل على إعادة رسم الواجهة
-                        try
-                        {
-                            myRibbon.RibbonUI?.Invalidate();
-                        }
-                        catch (COMException comEx) when (comEx.HResult == unchecked((int)0x8001010A))
-                        {
-                            _logger.LogWarning("Manual Ribbon Invalidate deferred — Excel busy.", TraceSource);
-                        }
-                    }
-
-                    // إظهار الرسالة المناسبة للمستخدم
-                    if (postSnap.IconState == IconSyncStatus.Succeeded)
-                    {
-                        DialogHelper.ShowInfo(
-                            $"Icons have been updated to v.{postSnap.IconVersion}.\n\n" +
-                            "All ribbon icons have been refreshed.",
-                            "Icons Updated");
-                    }
-                    else
-                    {
-                        DialogHelper.ShowInfo(
-                            $"You are already using the latest icon set (v.{postSnap.IconVersion}).\n\n" +
-                            "The ribbon interface has been forcefully refreshed.",
-                            "Icons Up to Date");
-                    }
+                    DialogHelper.ShowInfo(
+                        $"Icons have been updated to v.{postSnap.IconVersion}.\n\n" +
+                        "The ribbon will refresh automatically.",
+                        "Icons Updated");
                 }
+                else if (postSnap.IconState == IconSyncStatus.UpToDate)
+                {
+                    DialogHelper.ShowInfo(
+                        $"You are already using the latest icon set (v.{postSnap.IconVersion}).",
+                        "Icons Up to Date");
+                }
+                // else: Error/Idle — حالة الفشل تُعرَض عبر SyncIconsInBackgroundAsync نفسها.
             }
             catch (Exception ex)
             {
@@ -151,11 +125,9 @@ namespace mbiXaddin.UI.Commands
             finally { _gate.Release(); }
         }
         public async Task CheckSilentAsync()
-        {
-            // فحص صامت في الخلفية (يستخدم عند الإقلاع)
-            await _iconService.SyncIconsInBackgroundAsync();
-        }
-
+         {
+             await _iconService.SyncIconsInBackgroundAsync();
+         }
         private void OnStateChanged(AddinSnapshot snap)
         {
             // العودة لخيط الواجهة لتحديث الزر
@@ -224,9 +196,8 @@ namespace mbiXaddin.UI.Commands
                 {
                     newLabel = "Icons Updated";
                     newScreenTip = "Sync Completed Successfully";
-                    // 💡 تم تغيير الرسالة هنا لأن الريبون سيتحدث فوراً!
-                    newSuperTip = $"New icons have been downloaded v.{snap.IconVersion}.\n\n" +
-                                   $"✨ All ribbon icons have been refreshed dynamically!\n\n" +
+                    newSuperTip = $"New icons have been downloaded (v.{snap.IconVersion}).\n\n" +
+                                   $"The ribbon refreshes automatically.\n\n" +
                                    $"Finished at: {lastCheck}";
                 }
                 else
@@ -245,24 +216,23 @@ namespace mbiXaddin.UI.Commands
                 _btn.ScreenTip = newScreenTip;
                 _btn.SuperTip = newSuperTip;
 
-                // 4. التحديث الموجه
-                if (oldLabel != newLabel)
+                // ── Phase 3 / Decision 2-A ──
+                // عند تغيُّر الـ Label فقط نُحدّث أيقونة هذا الزر الواحد (خفيف).
+                // تحديث كل الـ Ribbon لم يعد مسؤولية IconCommand — mbiXRibbon يتولّاها
+                // عبر IconApplicationPolicy.
+                if (oldLabel != newLabel && _iconService != null && _iconService.IsManifestLoaded)
                 {
-                    if (_iconService != null && _iconService.IsManifestLoaded)
-                    {
-                        // 1. تحديث أيقونة الزر نفسه
-                        _iconService.RefreshIconForControl(_btn, _btn.Name);
-                        // 2. 🚀 السحر هنا: إذا نجح التحميل، قم بتحديث كل الريبون فوراً!
-                        if (snap.IconState == IconSyncStatus.Succeeded && _btn.Ribbon is RibbonBase myRibbon)
-                        {
-                            _logger?.LogInfo("Triggering global ribbon refresh after successful sync.", TraceSource);
-                            _iconService.ApplyAndAuditIcons(myRibbon);
-                        }
-                    }
+                    _iconService.RefreshIconForControl(_btn, _btn.Name);
                 }
             }
-            catch { _btn.Label = "Icons"; }
+            catch (Exception ex)
+            {
+                // ── Decision 6-A: no silent swallow ──
+                _logger?.LogDebug($"RefreshUi failure (non-fatal, button falls back to default label): {ex.Message}", TraceSource);
+                _btn.Label = "Icons";
+            }
         }
+        
         /// <summary> دالة مساعدة لبناء شريط تقدم نصي احترافي داخل الـ SuperTip </summary>
         private string BuildProgressBar(int percent)
         {

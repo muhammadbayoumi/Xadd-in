@@ -7,6 +7,7 @@ using Microsoft.Office.Core;
 using Microsoft.Office.Tools.Ribbon;
 using Newtonsoft.Json;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -23,38 +24,56 @@ using Svg;
 
 namespace mbiXaddin.Features.Icons
 {
-    // ============================================================
-    // Data Models (matching JSON structure)
-    // ============================================================
+    // ════════════════════════════════════════════════════════════════════════════
+    // PHASE 2 CHANGES — IconService internals (NO public API changes).
+    //
+    // 4-A  ─ Three parallel switches (GetControlLabel/GetControlSize/SetControlIcon)
+    //        and the IconCapableTypes array all replaced by RibbonControlAccessor.
+    //        Reflection field discovery now uses RibbonControlAccessor.SupportedTypes.
+    //
+    // 5-A  ─ FindIconPath now reads from a fully prebuilt _pathCache built by
+    //        RebuildPathCache. The cache is rebuilt after InitializeAsync (always),
+    //        and after every successful Sync. Uses atomic swap (Interlocked.Exchange
+    //        of the whole dictionary reference) to avoid exposing an empty cache
+    //        to a concurrent GetIcon call. Filename collisions across subfolders
+    //        are logged as warnings.
+    //
+    // 12-A ─ map.Find(...) replaced with a prebuilt Dictionary<string, IconMapItem>
+    //        keyed by ControlName (case-insensitive). Orphan count computed once
+    //        after rebuild and cached; -1 means "needs recompute".
+    //
+    // 13-A ─ _imageRamCache is now size-capped (MaxImageCacheCount = 300). A
+    //        FIFO queue tracks insertion order; the oldest entries are evicted
+    //        when the cache exceeds the cap. Evicted Image objects are disposed.
+    //
+    // 1-B  ─ IconApplicationPolicy extracted (new file) — consumed by Phase 3.
+    //        Accessor Registry in RibbonControlAccessor (new file).
+    //
+    // Phase 1 guarantees preserved: CT propagation, bypassCache for icon GETs,
+    // linked shutdown token, OperationCanceledException handling.
+    // ════════════════════════════════════════════════════════════════════════════
+
     public sealed class IconConfig
     {
         [JsonProperty("Version")] public string Version { get; set; }
         [JsonProperty("Icons")] public List<IconMapItem> Icons { get; set; } = new List<IconMapItem>();
         [JsonProperty("ForceRefresh")] public bool ForceRefresh { get; set; }
 
-        /// <summary>
-        /// Extra assets to download regardless of button assignment.
-        /// Used for dynamic menus, shared icons, and pre-caching.
-        /// </summary>
         [JsonProperty("PreloadAssets")] public List<string> PreloadAssets { get; set; } = new List<string>();
-
     }
-
 
     public sealed class IconMapItem
     {
         [JsonProperty("ControlName")] public string ControlName { get; set; }
         [JsonProperty("FileName")] public string FileName { get; set; }
         [JsonProperty("ForceRefresh")] public bool ForceRefresh { get; set; }
-
-        // الميزة الجديدة: صور مخصصة اختيارية بناءً على نص الـ Label
         [JsonProperty("StateIcons")] public Dictionary<string, string> StateIcons { get; set; }
     }
 
     public interface IIconService
     {
-        Task InitializeAsync();
-        Task SyncIconsInBackgroundAsync();
+        Task InitializeAsync(CancellationToken ct = default);
+        Task SyncIconsInBackgroundAsync(CancellationToken ct = default);
         Image GetIcon(string fileName, bool isLarge);
         Task<List<IconMapItem>> GetCurrentMapAsync();
         void ApplyAndAuditIcons(RibbonBase ribbon);
@@ -67,12 +86,17 @@ namespace mbiXaddin.Features.Icons
         private const string SourceName = "IconService";
         private const string MapFileName = "icons_map.json";
 
-        // السياقات (Contexts) الخاصة باللوج (Logging)
+        // Logging contexts
         private const string CtxInit = "IconInit";
         private const string CtxSync = "IconSyncEngine";
         private const string CtxEngine = "IconEngine";
         private const string CtxAudit = "RibbonAudit";
         private const string CtxManifest = "LocalManifest";
+
+        // ── Decision 13-A ──
+        // 300 icons × ~50KB average (PNG/SVG post-render) ≈ 15MB upper bound,
+        // safe on 32-bit Office (~1.5GB address space).
+        private const int MaxImageCacheCount = 300;
 
         private readonly IHttpClientService _http;
         private readonly IStorageService _storage;
@@ -80,25 +104,37 @@ namespace mbiXaddin.Features.Icons
         private readonly IAddinState _state;
         private readonly IStatusBarService _statusBar;
 
+        // Phase 1 / Decision 3-A1: service-level CTS cancelled on Dispose().
+        private readonly CancellationTokenSource _shutdownCts = new CancellationTokenSource();
+
         private volatile IconConfig _localConfig;
         public bool IsManifestLoaded => _localConfig?.Icons?.Count > 0;
 
-        // Reflection cache: stores icon-capable ribbon control fields per ribbon type
-        private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, FieldInfo[]> _ribbonControlsCache
-            = new System.Collections.Concurrent.ConcurrentDictionary<Type, FieldInfo[]>();
+        // Reflection cache: icon-capable fields per ribbon type.
+        private static readonly ConcurrentDictionary<Type, FieldInfo[]> _ribbonControlsCache
+            = new ConcurrentDictionary<Type, FieldInfo[]>();
 
-        // In-memory image cache (GDI+ Images are not serializable — cannot use disk-based CacheService)
-        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Image> _imageRamCache
-            = new System.Collections.Concurrent.ConcurrentDictionary<string, Image>();
+        // ── Decision 13-A ──
+        // In-memory image cache + FIFO insertion queue for eviction.
+        private readonly ConcurrentDictionary<string, Image> _imageRamCache
+            = new ConcurrentDictionary<string, Image>();
+        private readonly ConcurrentQueue<string> _imageCacheInsertionOrder
+            = new ConcurrentQueue<string>();
 
-        // All ribbon control types that support Image/OfficeImageId/ShowImage
-        private static readonly Type[] IconCapableTypes =
-        {
-            typeof(RibbonButton),
-            typeof(RibbonSplitButton),
-            typeof(RibbonToggleButton),
-            typeof(RibbonMenu)
-        };
+        // ── Decision 5-A ──
+        // Prebuilt filename → full-path index, rebuilt atomically after each sync.
+        // Volatile read via Interlocked.Exchange: callers never observe a half-built cache.
+        private ConcurrentDictionary<string, string> _pathCache
+            = new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        // ── Decision 12-A ──
+        // Prebuilt ControlName → IconMapItem index. Atomic swap when rebuilt.
+        private Dictionary<string, IconMapItem> _mapByControlName
+            = new Dictionary<string, IconMapItem>(StringComparer.OrdinalIgnoreCase);
+
+        // ── Decision 12-A ──
+        // Orphan count cache. -1 means "needs recompute on next ApplyAndAuditIcons".
+        private int _cachedOrphanCount = -1;
 
         public IconService(
             IHttpClientService http,
@@ -116,262 +152,311 @@ namespace mbiXaddin.Features.Icons
 
         private string GetCacheKey(string fileName, int size) => $"UI_Icon_{fileName}_{size}";
 
+        private CancellationTokenSource LinkWithShutdown(CancellationToken externalCt)
+            => CancellationTokenSource.CreateLinkedTokenSource(_shutdownCts.Token, externalCt);
+
         // ═══════════════════════════════════════════════════════════
-        // Phase 1: Local asset discovery and engine initialization
+        // Initialization: load local manifest + rebuild indices
         // ═══════════════════════════════════════════════════════════
-        public async Task InitializeAsync()
+        public async Task InitializeAsync(CancellationToken ct = default)
         {
-            const string context = "IconInit";
-            _logger.LogInfo(">>> Phase 1: Initiating Local Asset Discovery <<<", context);
+            _logger.LogInfo(">>> Phase 1: Initiating Local Asset Discovery <<<", CtxInit);
 
-            try
+            using (var linked = LinkWithShutdown(ct))
             {
-                _localConfig = await LoadLocalMapAsync();
+                var linkedCt = linked.Token;
 
-                if (_localConfig?.Icons?.Count > 0)
-                {
-                    _state.SetIconVersion(_localConfig.Version);
-                    _state.SetIconSyncStatus(IconSyncStatus.UpToDate);
-                    _logger.LogInfo($"Icon Engine Ready: v{_localConfig.Version} found with {_localConfig.Icons.Count} defined assets.", context);
-                }
-                else
-                {
-                    _logger.LogWarning("Manifest Discovery: No local icons found. Engine will start in 'Standby' mode.", context);
-                    _state.SetIconVersion("0.0");
-                    _state.SetIconSyncStatus(IconSyncStatus.Idle);
-
-                    if (_localConfig == null)
-                        _localConfig = new IconConfig { Version = "0.0", Icons = new List<IconMapItem>() };
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError("Critical failure during Icon Engine initialization.", ex, context);
-                _state.SetIconVersion("0.0");
-                _state.SetIconSyncStatus(IconSyncStatus.Error);
-            }
-            finally
-            {
-                _logger.LogDebug("Phase 1 Complete: Asset Discovery logic finished.", context);
-            }
-        }
-
-        // ═══════════════════════════════════════════════════════════
-        // Phase 2: Background sync with remote server
-        // ═══════════════════════════════════════════════════════════
-        public async Task SyncIconsInBackgroundAsync()
-        {
-            const string context = "IconSyncEngine";
-            _logger.LogInfo(">>> Initiating Global Icon Synchronization Pipeline <<<", context);
-
-            using (var scope = _statusBar.BeginScope("Icon Sync"))
-            {
                 try
                 {
-                    _state.SetIconSyncStatus(IconSyncStatus.Checking);
-                    scope.Update("Server", "Checking for remote updates...");
+                    _localConfig = await LoadLocalMapAsync(linkedCt).ConfigureAwait(false);
 
-                    if (!_state.Snapshot.IsOnline)
+                    if (_localConfig?.Icons?.Count > 0)
                     {
-                        _logger.LogInfo("Sync Skipped: System is offline.", context);
-                        _state.SetIconSyncStatus(IsManifestLoaded ? IconSyncStatus.UpToDate : IconSyncStatus.Idle);
-                        scope.Complete("Offline — using cached icons");
-                        return;
-                    }
-                    var response = await _http.GetAsync(Endpoints.IconsMapUri.ToString());
-                    if (!response.Success)
-                    {
-                        _logger.LogWarning("Sync Aborted: Remote manifest unreachable (Offline).", context);
-                        _state.SetIconSyncStatus(IsManifestLoaded ? IconSyncStatus.UpToDate : IconSyncStatus.Error);
-                        scope.Complete("Sync suspended (Offline mode)");
-                        return;
-                    }
-
-                    var remoteConfig = JsonConvert.DeserializeObject<IconConfig>(response.Data);
-                    if (remoteConfig?.Icons == null)
-                        throw new InvalidOperationException("Incompatible or corrupted remote manifest.");
-
-                    bool versionMismatch = _localConfig == null || remoteConfig.Version != _localConfig.Version;
-                    bool globalForce = remoteConfig.ForceRefresh;
-                    bool hasIndividualForce = remoteConfig.Icons.Any(x => x.ForceRefresh);
-
-                    _logger.LogInfo($"Version Check: Local[{_localConfig?.Version ?? "0"}] -> Remote[{remoteConfig.Version}]", context);
-
-                    if (!versionMismatch && !globalForce && !hasIndividualForce)
-                    {
-                        _logger.LogInfo("Sync Skipped: Versions match and no ForceRefresh flagged.", context);
+                        _state.SetIconVersion(_localConfig.Version);
                         _state.SetIconSyncStatus(IconSyncStatus.UpToDate);
-                        scope.Complete("Up to date");
-                        return;
+                        _logger.LogInfo($"Icon Engine Ready: v{_localConfig.Version} found with {_localConfig.Icons.Count} defined assets.", CtxInit);
                     }
-
-                    _state.SetIconSyncStatus(IconSyncStatus.Syncing);
-
-                    // Collect all asset filenames: default icons + StateIcons variants
-                    var allFilesToDownload = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                    var iconsToProcess = new List<IconMapItem>();
-
-                foreach (var item in remoteConfig.Icons)
-                {
-                    if (!string.IsNullOrEmpty(item.FileName) && allFilesToDownload.Add(item.FileName))
-                        iconsToProcess.Add(new IconMapItem { FileName = item.FileName, ForceRefresh = item.ForceRefresh });
-
-                    if (item.StateIcons != null)
-                        foreach (var stateFileName in item.StateIcons.Values)
-                            if (!string.IsNullOrEmpty(stateFileName) && allFilesToDownload.Add(stateFileName))
-                                iconsToProcess.Add(new IconMapItem { FileName = stateFileName, ForceRefresh = item.ForceRefresh });
-                }
-
-                // NEW: Add PreloadAssets — icons for dynamic menus, not tied to any button
-                if (remoteConfig.PreloadAssets != null)
-                {
-                    foreach (var assetFile in remoteConfig.PreloadAssets)
+                    else
                     {
-                        if (!string.IsNullOrEmpty(assetFile) && allFilesToDownload.Add(assetFile))
-                        {
-                            iconsToProcess.Add(new IconMapItem { FileName = assetFile, ForceRefresh = remoteConfig.ForceRefresh });
-                            _logger.LogDebug($"PreloadAsset queued: {assetFile}", context);
-                        }
+                        _logger.LogWarning("Manifest Discovery: No local icons found. Engine will start in 'Standby' mode.", CtxInit);
+                        _state.SetIconVersion("0.0");
+                        _state.SetIconSyncStatus(IconSyncStatus.Idle);
+
+                        if (_localConfig == null)
+                            _localConfig = new IconConfig { Version = "0.0", Icons = new List<IconMapItem>() };
                     }
 
-                    if (remoteConfig.PreloadAssets.Count > 0)
-                        _logger.LogInfo($"PreloadAssets: {remoteConfig.PreloadAssets.Count} extra asset(s) queued for download.", context);
+                    // ── Decision 5-A tweak (c): unconditional rebuild ──
+                    // Always rebuild the path cache AND the map index, even if the
+                    // manifest load returned null — this ensures both indices are
+                    // consistent with reality on disk (e.g. if the user or antivirus
+                    // wiped the Icons folder manually after manifest download).
+                    RebuildIndices("InitializeAsync");
                 }
-
-                var icons = iconsToProcess;
-
-                    // icons قد تكون أكبر من remoteConfig.Icons بسبب StateIcons المُضافة
-                    int originalFileNames = remoteConfig.Icons
-                        .Select(x => x.FileName)
-                        .Where(f => !string.IsNullOrEmpty(f))
-                        .Distinct(StringComparer.OrdinalIgnoreCase)
-                        .Count();
-
-                    int duplicatesRemoved = remoteConfig.Icons.Count - originalFileNames;
-
-                    if (duplicatesRemoved > 0)
-                        _logger.LogWarning($"Manifest contained {duplicatesRemoved} duplicate FileName(s). Deduplicated before sync.", context);
-
-                    int stateIconsExpanded = icons.Count - originalFileNames;
-                    if (stateIconsExpanded > 0)
-                        _logger.LogDebug($"StateIcons expanded download list by {stateIconsExpanded} additional asset(s).", context);
-
-                    int total = icons.Count;
-                    int processedCount = 0;
-                    int downloadCount = 0;
-                    int failedCount = 0;
-
-                    using (var semaphore = new SemaphoreSlim(4))
-                    {
-                        var tasks = icons.Select(async icon =>
-                        {
-                            await semaphore.WaitAsync();
-                            try
-                            {
-                                Interlocked.Increment(ref processedCount);
-                                int percent = (processedCount * 100) / total;
-                                scope.ReportProgress(percent, "Processing Assets", $"Item: {icon.FileName}");
-
-                                if (string.IsNullOrEmpty(icon.FileName) || !icon.FileName.Contains("."))
-                                    return;
-
-                                if (icon.FileName.Trim() == ".png" || icon.FileName.Trim() == ".ico")
-                                {
-                                    _logger.LogWarning($"Skipping invalid filename: {icon.FileName} for control {icon.ControlName}", context);
-                                    return;
-                                }
-
-                                string localPath = Path.Combine(Paths.IconsDir, icon.FileName);
-                                bool shouldDownload = globalForce || versionMismatch || icon.ForceRefresh || !File.Exists(localPath);
-
-                                if (!shouldDownload) return;
-
-                                string reason = globalForce ? "GlobalForce"
-                                    : icon.ForceRefresh ? "ItemForce"
-                                    : versionMismatch ? "NewVersion"
-                                    : "MissingFile";
-
-                                _logger.LogDebug($"Downloading: {icon.FileName} (Reason: {reason})", context);
-
-                                try
-                                {
-                                    // Append cache-busting timestamp to force server bypass of CDN/proxy cache
-                                    var fileResponse = await _http.GetBytesAsync(Endpoints.IconsBaseUrl + icon.FileName + "?t=" + DateTime.UtcNow.Ticks);
-
-                                    if (fileResponse.Success && fileResponse.Data?.Length > 0)
-                                    {
-                                        // Ensure subfolder exists before writing (e.g. Icons/toolbar/)
-                                        string localDir = Path.GetDirectoryName(localPath);
-                                        if (!string.IsNullOrEmpty(localDir) && !Directory.Exists(localDir))
-                                            Directory.CreateDirectory(localDir);
-
-                                        await _storage.WriteBytesAsync(localPath, fileResponse.Data).ConfigureAwait(false);
-                                        Interlocked.Increment(ref downloadCount);
-                                        EvictCachedImages(icon.FileName);
-                                    }
-                                    else
-                                    {
-                                        Interlocked.Increment(ref failedCount);
-                                        _logger.LogWarning($"Empty or failed response for: {icon.FileName}", context);
-                                    }
-                                }
-                                catch (Exception ex)
-                                {
-                                    Interlocked.Increment(ref failedCount);
-                                    _logger.LogWarning($"Failed to download asset: {icon.FileName}. Error: {ex.Message}", context);
-                                }
-                            }
-                            finally
-                            {
-                                semaphore.Release();
-                                _state.SetIconSyncProgress(total, processedCount);
-                            }
-                        });
-
-                        await Task.WhenAll(tasks);
-                    }
-
-                    // Atomic commit
-                    // Atomic commit — persist to disk first, then swap in-memory reference
-                    string mapPath = Path.Combine(Paths.IconsDir, MapFileName);
-                    await _storage.WriteTextAsync(mapPath, response.Data);
-
-                    // Volatile write: guarantees other threads see the new reference immediately
-                    _localConfig = remoteConfig;
-
-                    _state.SetIconVersion(remoteConfig.Version);
-                    _state.SetIconSyncStatus(IconSyncStatus.Succeeded);
-
-                    _logger.LogInfo($"Sync Finished. Total: {total}, New: {downloadCount}, Failed: {failedCount}", context);
-                    scope.Complete($"Sync Success (v{remoteConfig.Version})");
+                catch (OperationCanceledException)
+                {
+                    _logger.LogInfo("Icon initialization cancelled (shutdown or external).", CtxInit);
+                    throw;
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogError("Critical Failure in Sync Pipeline", ex, context);
+                    _logger.LogError("Critical failure during Icon Engine initialization.", ex, CtxInit);
+                    _state.SetIconVersion("0.0");
                     _state.SetIconSyncStatus(IconSyncStatus.Error);
-
-                    if (_state.Snapshot.Origin == AddinOrigin.UserAction)
-                    {
-                        DialogHelper.ShowMessage(
-                            "Icon synchronization failed. Some icons might not appear correctly.",
-                            "Interface Update",
-                            MessageBoxIcon.Warning);
-                    }
-
-                    scope.Complete("Sync failed.");
+                }
+                finally
+                {
+                    _logger.LogDebug("Phase 1 Complete: Asset Discovery logic finished.", CtxInit);
                 }
             }
         }
 
         // ═══════════════════════════════════════════════════════════
-        // Icon retrieval with file-lock protection
+        // Background sync with remote server
+        // ═══════════════════════════════════════════════════════════
+        public async Task SyncIconsInBackgroundAsync(CancellationToken ct = default)
+        {
+            _logger.LogInfo(">>> Initiating Global Icon Synchronization Pipeline <<<", CtxSync);
+
+            using (var linked = LinkWithShutdown(ct))
+            {
+                var linkedCt = linked.Token;
+
+                using (var scope = _statusBar.BeginScope("Icon Sync"))
+                {
+                    try
+                    {
+                        _state.SetIconSyncStatus(IconSyncStatus.Checking);
+                        scope.Update("Server", "Checking for remote updates...");
+
+                        if (!_state.Snapshot.IsOnline)
+                        {
+                            _logger.LogInfo("Sync Skipped: System is offline.", CtxSync);
+                            _state.SetIconSyncStatus(IsManifestLoaded ? IconSyncStatus.UpToDate : IconSyncStatus.Idle);
+                            scope.Complete("Offline — using cached icons");
+                            return;
+                        }
+
+                        linkedCt.ThrowIfCancellationRequested();
+
+                        var response = await _http.GetAsync(
+                            Endpoints.IconsMapUri.ToString(), bypassCache: true, ct: linkedCt).ConfigureAwait(false);
+
+                        if (!response.Success)
+                        {
+                            _logger.LogWarning("Sync Aborted: Remote manifest unreachable (Offline).", CtxSync);
+                            _state.SetIconSyncStatus(IsManifestLoaded ? IconSyncStatus.UpToDate : IconSyncStatus.Error);
+                            scope.Complete("Sync suspended (Offline mode)");
+                            return;
+                        }
+
+                        var remoteConfig = JsonConvert.DeserializeObject<IconConfig>(response.Data);
+                        if (remoteConfig?.Icons == null)
+                            throw new InvalidOperationException("Incompatible or corrupted remote manifest.");
+
+                        bool versionMismatch = _localConfig == null || remoteConfig.Version != _localConfig.Version;
+                        bool globalForce = remoteConfig.ForceRefresh;
+                        bool hasIndividualForce = remoteConfig.Icons.Any(x => x.ForceRefresh);
+
+                        _logger.LogInfo($"Version Check: Local[{_localConfig?.Version ?? "0"}] -> Remote[{remoteConfig.Version}]", CtxSync);
+
+                        if (!versionMismatch && !globalForce && !hasIndividualForce)
+                        {
+                            _logger.LogInfo("Sync Skipped: Versions match and no ForceRefresh flagged.", CtxSync);
+                            _state.SetIconSyncStatus(IconSyncStatus.UpToDate);
+                            scope.Complete("Up to date");
+                            return;
+                        }
+
+                        _state.SetIconSyncStatus(IconSyncStatus.Syncing);
+
+                        // Build download set: default icons + StateIcons variants + PreloadAssets.
+                        var allFilesToDownload = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                        var iconsToProcess = new List<IconMapItem>();
+
+                        foreach (var item in remoteConfig.Icons)
+                        {
+                            if (!string.IsNullOrEmpty(item.FileName) && allFilesToDownload.Add(item.FileName))
+                                iconsToProcess.Add(new IconMapItem { FileName = item.FileName, ForceRefresh = item.ForceRefresh });
+
+                            if (item.StateIcons != null)
+                                foreach (var stateFileName in item.StateIcons.Values)
+                                    if (!string.IsNullOrEmpty(stateFileName) && allFilesToDownload.Add(stateFileName))
+                                        iconsToProcess.Add(new IconMapItem { FileName = stateFileName, ForceRefresh = item.ForceRefresh });
+                        }
+
+                        if (remoteConfig.PreloadAssets != null)
+                        {
+                            foreach (var assetFile in remoteConfig.PreloadAssets)
+                            {
+                                if (!string.IsNullOrEmpty(assetFile) && allFilesToDownload.Add(assetFile))
+                                {
+                                    iconsToProcess.Add(new IconMapItem { FileName = assetFile, ForceRefresh = remoteConfig.ForceRefresh });
+                                    _logger.LogDebug($"PreloadAsset queued: {assetFile}", CtxSync);
+                                }
+                            }
+
+                            if (remoteConfig.PreloadAssets.Count > 0)
+                                _logger.LogInfo($"PreloadAssets: {remoteConfig.PreloadAssets.Count} extra asset(s) queued for download.", CtxSync);
+                        }
+
+                        var icons = iconsToProcess;
+
+                        // ── Decision 5-A tweak (a): detect filename collisions ──
+                        // When two assets in the manifest share a basename (e.g.
+                        // "toolbar/save.png" and "menu/save.png"), the rebuilt
+                        // path cache can only retain one; the other becomes
+                        // unreachable via FindIconPath. Emit a loud warning.
+                        LogFilenameCollisions(icons);
+
+                        int originalFileNames = remoteConfig.Icons
+                            .Select(x => x.FileName)
+                            .Where(f => !string.IsNullOrEmpty(f))
+                            .Distinct(StringComparer.OrdinalIgnoreCase)
+                            .Count();
+
+                        int duplicatesRemoved = remoteConfig.Icons.Count - originalFileNames;
+                        if (duplicatesRemoved > 0)
+                            _logger.LogWarning($"Manifest contained {duplicatesRemoved} duplicate FileName(s). Deduplicated before sync.", CtxSync);
+
+                        int stateIconsExpanded = icons.Count - originalFileNames;
+                        if (stateIconsExpanded > 0)
+                            _logger.LogDebug($"StateIcons expanded download list by {stateIconsExpanded} additional asset(s).", CtxSync);
+
+                        int total = icons.Count;
+                        int processedCount = 0;
+                        int downloadCount = 0;
+                        int failedCount = 0;
+
+                        using (var semaphore = new SemaphoreSlim(4))
+                        {
+                            var tasks = icons.Select(async icon =>
+                            {
+                                await semaphore.WaitAsync(linkedCt).ConfigureAwait(false);
+                                try
+                                {
+                                    linkedCt.ThrowIfCancellationRequested();
+
+                                    Interlocked.Increment(ref processedCount);
+                                    int percent = (processedCount * 100) / total;
+                                    scope.ReportProgress(percent, "Processing Assets", $"Item: {icon.FileName}");
+
+                                    if (string.IsNullOrEmpty(icon.FileName) || !icon.FileName.Contains("."))
+                                        return;
+
+                                    if (icon.FileName.Trim() == ".png" || icon.FileName.Trim() == ".ico")
+                                    {
+                                        _logger.LogWarning($"Skipping invalid filename: {icon.FileName} for control {icon.ControlName}", CtxSync);
+                                        return;
+                                    }
+
+                                    string localPath = Path.Combine(Paths.IconsDir, icon.FileName);
+                                    bool shouldDownload = globalForce || versionMismatch || icon.ForceRefresh || !File.Exists(localPath);
+
+                                    if (!shouldDownload) return;
+
+                                    string reason = globalForce ? "GlobalForce"
+                                        : icon.ForceRefresh ? "ItemForce"
+                                        : versionMismatch ? "NewVersion"
+                                        : "MissingFile";
+
+                                    _logger.LogDebug($"Downloading: {icon.FileName} (Reason: {reason})", CtxSync);
+
+                                    try
+                                    {
+                                        var fileResponse = await _http.GetBytesAsync(
+                                            Endpoints.IconsBaseUrl + icon.FileName,
+                                            bypassCache: false,
+                                            ct: linkedCt).ConfigureAwait(false);
+
+                                        if (fileResponse.Success && fileResponse.Data?.Length > 0)
+                                        {
+                                            string localDir = Path.GetDirectoryName(localPath);
+                                            if (!string.IsNullOrEmpty(localDir) && !Directory.Exists(localDir))
+                                                Directory.CreateDirectory(localDir);
+
+                                            await _storage.WriteBytesAsync(localPath, fileResponse.Data, linkedCt).ConfigureAwait(false);
+                                            Interlocked.Increment(ref downloadCount);
+                                            EvictCachedImages(icon.FileName);
+                                        }
+                                        else
+                                        {
+                                            Interlocked.Increment(ref failedCount);
+                                            _logger.LogWarning($"Empty or failed response for: {icon.FileName}", CtxSync);
+                                        }
+                                    }
+                                    catch (OperationCanceledException) when (linkedCt.IsCancellationRequested)
+                                    {
+                                        throw;
+                                    }
+                                    catch (Exception ex)
+                                    {
+                                        Interlocked.Increment(ref failedCount);
+                                        _logger.LogWarning($"Failed to download asset: {icon.FileName}. Error: {ex.Message}", CtxSync);
+                                    }
+                                }
+                                finally
+                                {
+                                    semaphore.Release();
+                                    _state.SetIconSyncProgress(total, processedCount);
+                                }
+                            });
+
+                            await Task.WhenAll(tasks).ConfigureAwait(false);
+                        }
+
+                        linkedCt.ThrowIfCancellationRequested();
+
+                        // Atomic commit — persist manifest first, then swap in-memory reference.
+                        string mapPath = Path.Combine(Paths.IconsDir, MapFileName);
+                        await _storage.WriteTextAsync(mapPath, response.Data, linkedCt).ConfigureAwait(false);
+
+                        _localConfig = remoteConfig;
+
+                        // ── Decisions 5-A + 12-A ──
+                        // Rebuild both indices so GetIcon/FindIconPath and ApplyAndAuditIcons
+                        // reflect the newly-synced state. This is the single point where
+                        // downstream callers become eligible to see the new manifest.
+                        RebuildIndices("PostSync");
+
+                        _state.SetIconVersion(remoteConfig.Version);
+                        _state.SetIconSyncStatus(IconSyncStatus.Succeeded);
+
+                        _logger.LogInfo($"Sync Finished. Total: {total}, New: {downloadCount}, Failed: {failedCount}", CtxSync);
+                        scope.Complete($"Sync Success (v{remoteConfig.Version})");
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        _logger.LogInfo("Icon sync cancelled (shutdown or external).", CtxSync);
+                        scope.Complete("Sync cancelled");
+                        throw;
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogError("Critical Failure in Sync Pipeline", ex, CtxSync);
+                        _state.SetIconSyncStatus(IconSyncStatus.Error);
+
+                        if (_state.Snapshot.Origin == AddinOrigin.UserAction)
+                        {
+                            DialogHelper.ShowMessage(
+                                "Icon synchronization failed. Some icons might not appear correctly.",
+                                "Interface Update",
+                                MessageBoxIcon.Warning);
+                        }
+
+                        scope.Complete("Sync failed.");
+                    }
+                }
+            }
+        }
+
+        // ═══════════════════════════════════════════════════════════
+        // Icon retrieval
         // ═══════════════════════════════════════════════════════════
         public Image GetIcon(string fileName, bool isLarge)
         {
-            const string context = "IconEngine";
             if (string.IsNullOrEmpty(fileName)) return null;
 
-            // SVG needs minimum 32px — outline icons are unreadable at 16px
             string ext = Path.GetExtension(fileName).ToLowerInvariant();
             int targetSize = (isLarge || ext == ".svg") ? 32 : 16;
             string cacheKey = GetCacheKey(fileName, targetSize);
@@ -380,19 +465,16 @@ namespace mbiXaddin.Features.Icons
             {
                 if (_imageRamCache.TryGetValue(cacheKey, out Image cached))
                 {
-                    _logger.LogDebug($"Cache Hit: [{fileName}] retrieved from RAM.", context);
+                    _logger.LogDebug($"Cache Hit: [{fileName}] retrieved from RAM.", CtxEngine);
                     return cached;
                 }
 
-                // Normalize separators to support subfolder paths like "toolbar/icon.png"
-                // Search recursively — no need to specify subfolder in JSON
                 string path = FindIconPath(fileName);
                 if (path == null)
                 {
-                    _logger.LogWarning($"Physical Asset Missing: {fileName} (searched all subfolders)", context);
+                    _logger.LogWarning($"Physical Asset Missing: {fileName} (searched all subfolders)", CtxEngine);
                     return null;
                 }
-
 
                 Image processedImage;
                 string extension = Path.GetExtension(fileName).ToLowerInvariant();
@@ -403,7 +485,7 @@ namespace mbiXaddin.Features.Icons
                         using (var tempIcon = new Icon(path, new Size(targetSize, targetSize)))
                         {
                             processedImage = tempIcon.ToBitmap();
-                            _logger.LogDebug($"ICO Extraction: Extracted {targetSize}px layer from {fileName}", context);
+                            _logger.LogDebug($"ICO Extraction: Extracted {targetSize}px layer from {fileName}", CtxEngine);
                         }
                         break;
 
@@ -411,10 +493,10 @@ namespace mbiXaddin.Features.Icons
                         processedImage = RenderSvg(path, targetSize);
                         if (processedImage == null)
                         {
-                            _logger.LogWarning($"SVG render failed: {fileName}", context);
+                            _logger.LogWarning($"SVG render failed: {fileName}", CtxEngine);
                             return null;
                         }
-                        _logger.LogDebug($"SVG Render: Rendered {fileName} to {targetSize}px.", context);
+                        _logger.LogDebug($"SVG Render: Rendered {fileName} to {targetSize}px.", CtxEngine);
                         break;
 
                     default: // .png, .jpg, .bmp, .gif
@@ -425,87 +507,86 @@ namespace mbiXaddin.Features.Icons
                         using (var rawImg = Image.FromStream(ms))
                         {
                             processedImage = ResizeImage(rawImg, targetSize, targetSize);
-                            _logger.LogDebug($"Image Scaling: Resized {fileName} to {targetSize}px with HighBicubic mode.", context);
+                            _logger.LogDebug($"Image Scaling: Resized {fileName} to {targetSize}px with HighBicubic mode.", CtxEngine);
                         }
                         break;
                 }
 
                 if (processedImage != null)
                 {
-                    // If another thread cached the same key first, discard our copy and return theirs
-                    var cachedImage = _imageRamCache.GetOrAdd(cacheKey, processedImage);
-                    if (!ReferenceEquals(cachedImage, processedImage))
-                        processedImage.Dispose();
-                    return cachedImage;
+                    return CacheImage(cacheKey, processedImage);
                 }
 
                 return null;
             }
             catch (Exception ex)
             {
-                _logger.LogError($"Critical failure rendering {fileName}", ex, context);
+                _logger.LogError($"Critical failure rendering {fileName}", ex, CtxEngine);
                 return null;
             }
         }
+
         public async Task<List<IconMapItem>> GetCurrentMapAsync()
         {
             if (_localConfig == null)
             {
                 _logger.LogDebug("Map requested but not loaded. Attempting emergency local load...", SourceName);
-                _localConfig = await LoadLocalMapAsync();
+                _localConfig = await LoadLocalMapAsync(CancellationToken.None).ConfigureAwait(false);
+
+                // Rebuild indices if the emergency load actually produced something.
+                if (_localConfig?.Icons?.Count > 0)
+                    RebuildIndices("EmergencyLoad");
             }
             return _localConfig?.Icons ?? new List<IconMapItem>();
         }
 
         // ═══════════════════════════════════════════════════════════
-        // ApplyAndAuditIcons — supports all icon-capable ribbon types
-        //
-        // MessageFilter is registered globally in ThisAddIn_Startup:
-        // - No need for ComRetryHelper (filter handles retries)
-        // - Each control wrapped in try-catch for fault isolation
+        // ApplyAndAuditIcons — uses prebuilt indices + accessor registry
         // ═══════════════════════════════════════════════════════════
         public void ApplyAndAuditIcons(RibbonBase ribbon)
         {
-            const string context = "RibbonAudit";
-            _logger.LogInfo($">>> Starting Global Icon Audit for ribbon: {ribbon.GetType().Name} <<<", context);
+            _logger.LogInfo($">>> Starting Global Icon Audit for ribbon: {ribbon.GetType().Name} <<<", CtxAudit);
 
             try
             {
                 var map = _localConfig?.Icons;
                 if (map == null)
                 {
-                    _logger.LogWarning("Audit Aborted: No icon manifest (map) is loaded in memory.", context);
+                    _logger.LogWarning("Audit Aborted: No icon manifest (map) is loaded in memory.", CtxAudit);
                     return;
                 }
 
-                // Get all icon-capable fields (cached per ribbon type)
+                // Decision 4-A: discover icon-capable fields using Accessor Registry
+                // instead of the old static IconCapableTypes array.
                 var ribbonType = ribbon.GetType();
                 var fields = _ribbonControlsCache.GetOrAdd(ribbonType, type =>
                     type.GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)
-                        .Where(f => IconCapableTypes.Any(t => t.IsAssignableFrom(f.FieldType)))
+                        .Where(f => RibbonControlAccessor.SupportedTypes.Any(t => t.IsAssignableFrom(f.FieldType)))
                         .ToArray());
 
                 int foundCount = 0;
                 int missingCount = 0;
+
+                // Snapshot the index dictionary reference once. RebuildIndices swaps
+                // the reference atomically, so this local copy is always consistent.
+                var mapIndex = Volatile.Read(ref _mapByControlName);
 
                 foreach (var field in fields)
                 {
                     var control = field.GetValue(ribbon);
                     if (control == null) continue;
 
-                    var iconEntry = map.Find(x =>
-                        string.Equals(x.ControlName, field.Name, StringComparison.OrdinalIgnoreCase));
-
-                    if (iconEntry == null)
+                    // Decision 12-A: O(1) dictionary lookup replaces O(m) map.Find.
+                    if (!mapIndex.TryGetValue(field.Name, out var iconEntry))
                     {
-                        _logger.LogDebug($"No configuration found for control: {field.Name}", context);
+                        _logger.LogDebug($"No configuration found for control: {field.Name}", CtxAudit);
                         missingCount++;
                         continue;
                     }
 
                     try
                     {
-                        bool applied = ApplyIconToControl(control, iconEntry, field.Name, context);
+                        bool applied = ApplyIconToControl(control, iconEntry, field.Name, CtxAudit);
                         if (applied)
                             foundCount++;
                         else
@@ -514,23 +595,50 @@ namespace mbiXaddin.Features.Icons
                     catch (COMException comEx) when (comEx.HResult == unchecked((int)0x8001010A))
                     {
                         missingCount++;
-                        _logger.LogWarning($"   -> Skipped {field.Name}: Excel remained busy after retry timeout.", context);
+                        _logger.LogWarning($"   -> Skipped {field.Name}: Excel remained busy after retry timeout.", CtxAudit);
                     }
                     catch (Exception ex)
                     {
                         missingCount++;
-                        _logger.LogError($"Critical failure applying icon to {field.Name}", ex, context);
+                        _logger.LogError($"Critical failure applying icon to {field.Name}", ex, CtxAudit);
                     }
                 }
 
-                int orphanCount = CountOrphanFiles(map, context);
+                // Decision 12-A: orphan count cached post-rebuild; only recomputed when invalidated.
+                int orphanCount = GetOrComputeOrphanCount(map, CtxAudit);
                 _state.SetIconStats(foundCount, missingCount, orphanCount);
 
-                InvalidateRibbon(ribbon, foundCount, missingCount, orphanCount, context);
+                InvalidateRibbon(ribbon, foundCount, missingCount, orphanCount, CtxAudit);
             }
             catch (Exception ex)
             {
-                _logger.LogError("Global Audit Pipeline Crashed", ex, context);
+                _logger.LogError("Global Audit Pipeline Crashed", ex, CtxAudit);
+            }
+        }
+
+        public void RefreshIconForControl(object control, string controlName)
+        {
+            if (control == null || string.IsNullOrEmpty(controlName)) return;
+
+            var mapIndex = Volatile.Read(ref _mapByControlName);
+            if (!mapIndex.TryGetValue(controlName, out var iconEntry)) return;
+
+            try
+            {
+                ApplyIconToControl(control, iconEntry, controlName, "DirectRefresh");
+
+                if (control is RibbonControl ribbonCtrl && ribbonCtrl.Ribbon != null)
+                {
+                    ribbonCtrl.Ribbon.RibbonUI?.InvalidateControl(controlName);
+                }
+            }
+            catch (COMException comEx) when (comEx.HResult == unchecked((int)0x8001010A))
+            {
+                _logger.LogDebug($"Deferred icon update for {controlName} — Excel is busy.", CtxEngine);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError($"Failed to refresh icon for {controlName}.", ex, CtxEngine);
             }
         }
 
@@ -539,41 +647,49 @@ namespace mbiXaddin.Features.Icons
         // ═══════════════════════════════════════════════════════════
 
         /// <summary>
-        /// Applies icon to any supported ribbon control type.
-        /// Returns true if icon was applied successfully.
+        /// Applies an icon entry to a ribbon control via the Accessor Registry.
+        /// Returns true if an icon was successfully applied.
+        /// Decision 4-A: no more per-method switch statements.
         /// </summary>
         private bool ApplyIconToControl(object control, IconMapItem iconEntry, string fieldName, string context)
         {
-            // 1. الصورة الافتراضية للزر
+            var accessor = RibbonControlAccessor.For(control);
+            if (accessor == null)
+            {
+                _logger.LogDebug($"   -> No accessor registered for {control.GetType().Name} ({fieldName})", context);
+                return false;
+            }
+
+            // 1. Default filename for the control
             string target = iconEntry.FileName;
-            // 2. الميزة الجديدة: محاولة قراءة نص الـ Label للزر الحالي
-            string currentLabel = GetControlLabel(control);
-            // 3. إذا كان الزر يمتلك Label، ويوجد في الـ JSON إعدادات StateIcons لهذا الـ Label
+
+            // 2. StateIcons override based on the control's current Label
+            string currentLabel = accessor.GetLabel(control);
             if (!string.IsNullOrEmpty(currentLabel) &&
                 iconEntry.StateIcons != null &&
                 iconEntry.StateIcons.TryGetValue(currentLabel, out string stateIconFileName))
             {
-                target = stateIconFileName; // استبدال الصورة الافتراضية بصورة الحالة
+                target = stateIconFileName;
                 _logger.LogDebug($"   -> Label Match Found: Using {target} for label '{currentLabel}'", context);
             }
 
-            if (string.IsNullOrEmpty(target)) return false; // حماية إضافية
+            if (string.IsNullOrEmpty(target)) return false;
 
             bool isInternal = !target.Contains(".");
 
             if (isInternal)
             {
-                SetControlIcon(control, officeImageId: target);
+                accessor.SetIcon(control, image: null, officeImageId: target);
                 _logger.LogDebug($"   -> Applied OfficeID: {target} to {fieldName}", context);
                 return true;
             }
 
-            bool isLarge = GetControlSize(control) == RibbonControlSize.RibbonControlSizeLarge;
+            bool isLarge = accessor.GetSize(control) == RibbonControlSize.RibbonControlSizeLarge;
             var processedImage = GetIcon(target, isLarge);
 
             if (processedImage != null)
             {
-                SetControlIcon(control, image: processedImage);
+                accessor.SetIcon(control, image: processedImage, officeImageId: null);
                 return true;
             }
 
@@ -582,86 +698,97 @@ namespace mbiXaddin.Features.Icons
         }
 
         /// <summary>
-        /// Sets Image/OfficeImageId/ShowImage on any supported ribbon control type.
+        /// Decision 13-A: Caches a freshly-rendered image and evicts oldest entries
+        /// (FIFO) when the cache exceeds MaxImageCacheCount. If another thread beat
+        /// us to caching the same key, we discard our copy and return theirs.
         /// </summary>
-        private static void SetControlIcon(object control, Image image = null, string officeImageId = null)
+        private Image CacheImage(string key, Image image)
         {
-            switch (control)
+            var winner = _imageRamCache.GetOrAdd(key, image);
+
+            if (ReferenceEquals(winner, image))
             {
-                case RibbonButton btn:
-                    btn.Image = image;
-                    if (officeImageId != null) btn.OfficeImageId = officeImageId;
-                    btn.ShowImage = true;
-                    break;
+                // We're the first to cache this key — enqueue for FIFO tracking and trim.
+                _imageCacheInsertionOrder.Enqueue(key);
+                TrimCacheIfNeeded();
+            }
+            else
+            {
+                // Someone else cached it first; dispose our duplicate to avoid GDI+ leak.
+                image.Dispose();
+            }
 
-                case RibbonSplitButton split:
-                    split.Image = image;
-                    if (officeImageId != null) split.OfficeImageId = officeImageId;
-                    break;
+            return winner;
+        }
 
-                case RibbonToggleButton toggle:
-                    toggle.Image = image;
-                    if (officeImageId != null) toggle.OfficeImageId = officeImageId;
-                    toggle.ShowImage = true;
-                    break;
-
-                case RibbonMenu menu:
-                    menu.Image = image;
-                    if (officeImageId != null) menu.OfficeImageId = officeImageId;
-                    break;
+        private void TrimCacheIfNeeded()
+        {
+            // Evict oldest entries until we're within the cap.
+            while (_imageRamCache.Count > MaxImageCacheCount &&
+                   _imageCacheInsertionOrder.TryDequeue(out var oldKey))
+            {
+                if (_imageRamCache.TryRemove(oldKey, out var old))
+                {
+                    try { old?.Dispose(); }
+                    catch (Exception ex)
+                    {
+                        _logger?.LogDebug($"Image dispose during eviction failed for {oldKey}: {ex.Message}", CtxEngine);
+                    }
+                }
+                // else: the key was already removed (e.g. by EvictCachedImages during sync) — that's fine.
             }
         }
 
         /// <summary>
-        /// Reads ControlSize from any supported ribbon control type.
-        /// </summary>
-        private static RibbonControlSize GetControlSize(object control)
-        {
-            switch (control)
-            {
-                case RibbonButton btn: return btn.ControlSize;
-                case RibbonSplitButton split: return split.ControlSize;
-                case RibbonToggleButton toggle: return toggle.ControlSize;
-                case RibbonMenu menu: return menu.ControlSize;
-                default: return RibbonControlSize.RibbonControlSizeRegular;
-            }
-        }
-
-        /// <summary>
-        /// Evicts all cached image sizes for a given filename after a fresh download.
+        /// Evicts cached image sizes for a given filename after a fresh download.
+        /// Path cache is intentionally NOT touched here — it's rebuilt atomically
+        /// by RebuildIndices after the sync completes (Decision 5-A).
         /// </summary>
         private void EvictCachedImages(string fileName)
         {
-            // Evict image RAM cache
             int[] sizes = { 16, 32 };
             foreach (int size in sizes)
             {
                 if (_imageRamCache.TryRemove(GetCacheKey(fileName, size), out Image old))
-                    old?.Dispose();
+                {
+                    try { old?.Dispose(); }
+                    catch (Exception ex)
+                    {
+                        _logger?.LogDebug($"Image dispose during post-download evict failed for {fileName}: {ex.Message}", CtxEngine);
+                    }
+                }
             }
-
-            // Evict path cache — file may have moved to a different subfolder
-            _pathCache.TryRemove(fileName, out _);
         }
 
+        /// <summary>
+        /// Decision 12-A: returns the cached orphan count, recomputing only
+        /// when the cache has been invalidated (-1 sentinel).
+        /// </summary>
+        private int GetOrComputeOrphanCount(List<IconMapItem> map, string context)
+        {
+            int cached = Volatile.Read(ref _cachedOrphanCount);
+            if (cached >= 0) return cached;
+
+            int computed = ComputeOrphanFiles(map, context);
+            Volatile.Write(ref _cachedOrphanCount, computed);
+            return computed;
+        }
 
         /// <summary>
-        /// Counts icon files on disk that are not referenced in the manifest.
+        /// Counts icon files on disk that aren't referenced anywhere in the manifest.
         /// </summary>
-        private int CountOrphanFiles(List<IconMapItem> map, string context)
+        private int ComputeOrphanFiles(List<IconMapItem> map, string context)
         {
             try
             {
                 if (!Directory.Exists(Paths.IconsDir)) return 0;
 
-                // Recursive search — covers all subfolders under IconsDir
                 var filesOnDisk = Directory.GetFiles(Paths.IconsDir, "*", SearchOption.AllDirectories)
                     .Select(f => f.Substring(Paths.IconsDir.Length)
                                   .TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
-                                  .Replace(Path.DirectorySeparatorChar, '/'))   // normalize to forward-slash for comparison
+                                  .Replace(Path.DirectorySeparatorChar, '/'))
                     .Where(f => !f.Equals(MapFileName, StringComparison.OrdinalIgnoreCase));
 
-                // Normalize map filenames to forward-slash as well
                 var filesInMap = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 foreach (var item in map)
                 {
@@ -675,7 +802,6 @@ namespace mbiXaddin.Features.Icons
                 }
 
                 return filesOnDisk.Count(f => !filesInMap.Contains(f));
-
             }
             catch (Exception ex)
             {
@@ -684,9 +810,6 @@ namespace mbiXaddin.Features.Icons
             }
         }
 
-        /// <summary>
-        /// Safely invalidates the ribbon UI (must run on UI thread).
-        /// </summary>
         private void InvalidateRibbon(RibbonBase ribbon, int found, int missing, int orphans, string context)
         {
             if (ribbon.RibbonUI == null) return;
@@ -702,9 +825,6 @@ namespace mbiXaddin.Features.Icons
             }
         }
 
-        /// <summary>
-        /// High-quality image resizer with transparency support.
-        /// </summary>
         private Image ResizeImage(Image img, int width, int height)
         {
             var destRect = new Rectangle(0, 0, width, height);
@@ -713,7 +833,6 @@ namespace mbiXaddin.Features.Icons
 
             using (var graphics = Graphics.FromImage(destImage))
             {
-                // التعديل هنا لتحسين جودة الحواف الشفافة في الـ PNG
                 graphics.CompositingMode = CompositingMode.SourceOver;
                 graphics.Clear(Color.Transparent);
 
@@ -733,20 +852,13 @@ namespace mbiXaddin.Features.Icons
             return destImage;
         }
 
-        /// <summary>
-        /// Renders an SVG file to a Bitmap using Supersampling for highest quality at small sizes.
-        /// Handles: currentColor replacement, stroke thickening, viewBox normalization.
-        /// </summary>
         private Image RenderSvg(string path, int targetSize)
         {
             try
             {
                 string svgText = File.ReadAllText(path);
-
-                // Fix currentColor (CSS value unsupported by Svg.NET)
                 svgText = svgText.Replace("currentColor", "#000000");
 
-                // Thicken strokes for small sizes — thin lines vanish at 16-32px
                 if (targetSize <= 32)
                 {
                     svgText = System.Text.RegularExpressions.Regex.Replace(
@@ -772,7 +884,6 @@ namespace mbiXaddin.Features.Icons
 
                 if (svgDoc == null) return null;
 
-                // Ensure viewBox for proper scaling
                 if (svgDoc.ViewBox.Equals(SvgViewBox.Empty))
                 {
                     if (svgDoc.Width.Value > 0 && svgDoc.Height.Value > 0)
@@ -781,7 +892,6 @@ namespace mbiXaddin.Features.Icons
                         svgDoc.ViewBox = new SvgViewBox(0, 0, 24, 24);
                 }
 
-                // Render at 4x then downscale (Supersampling anti-aliasing)
                 int renderSize = targetSize * 4;
                 svgDoc.Width = new SvgUnit(SvgUnitType.Pixel, renderSize);
                 svgDoc.Height = new SvgUnit(SvgUnitType.Pixel, renderSize);
@@ -802,10 +912,9 @@ namespace mbiXaddin.Features.Icons
                         g.PixelOffsetMode = PixelOffsetMode.HighQuality;
                         g.Clear(Color.Transparent);
 
-                        // TileFlipXY wrap mode prevents edge-bleeding artifacts during downscale
-                        using (var wrapMode = new System.Drawing.Imaging.ImageAttributes())
+                        using (var wrapMode = new ImageAttributes())
                         {
-                            wrapMode.SetWrapMode(System.Drawing.Drawing2D.WrapMode.TileFlipXY);
+                            wrapMode.SetWrapMode(WrapMode.TileFlipXY);
 
                             var destRect = new Rectangle(0, 0, targetSize, targetSize);
                             g.DrawImage(largeBitmap, destRect, 0, 0, largeBitmap.Width, largeBitmap.Height, GraphicsUnit.Pixel, wrapMode);
@@ -813,7 +922,7 @@ namespace mbiXaddin.Features.Icons
                     }
                     _logger?.LogDebug($"SVG Render: {Path.GetFileName(path)} → {renderSize}px → {targetSize}px (4x supersample)", "IconEngine");
                     return final;
-                 }
+                }
             }
             catch (Exception ex)
             {
@@ -822,28 +931,23 @@ namespace mbiXaddin.Features.Icons
             }
         }
 
-        /// <summary>
-        /// Loads icon manifest from local storage with self-healing on corruption.
-        /// </summary>
-        private async Task<IconConfig> LoadLocalMapAsync()
+        private async Task<IconConfig> LoadLocalMapAsync(CancellationToken ct)
         {
-            const string context = "LocalManifest";
             string path = Path.Combine(Paths.IconsDir, MapFileName);
 
             try
             {
                 if (!_storage.FileExists(path))
                 {
-                    _logger.LogDebug("Local manifest does not exist (First run or cleared).", context);
+                    _logger.LogDebug("Local manifest does not exist (First run or cleared).", CtxManifest);
                     return null;
                 }
 
-                // استخدام _storage بدلاً من القراءة المباشرة للاستفادة من Retry Policy
-                string json = await _storage.ReadTextAsync(path);
+                string json = await _storage.ReadTextAsync(path, ct).ConfigureAwait(false);
 
                 if (string.IsNullOrWhiteSpace(json))
                 {
-                    _logger.LogWarning("Local manifest is empty. Deleting to trigger fresh sync.", context);
+                    _logger.LogWarning("Local manifest is empty. Deleting to trigger fresh sync.", CtxManifest);
                     _storage.DeleteFile(path);
                     return null;
                 }
@@ -855,103 +959,190 @@ namespace mbiXaddin.Features.Icons
                     if (config?.Icons == null)
                         throw new JsonException("Parsed manifest resulted in a null object.");
 
-                    _logger.LogDebug($"Manifest parsed successfully: v{config.Version} with {config.Icons.Count} definitions.", context);
+                    _logger.LogDebug($"Manifest parsed successfully: v{config.Version} with {config.Icons.Count} definitions.", CtxManifest);
                     return config;
                 }
                 catch (JsonException jex)
                 {
-                    _logger.LogError("Manifest file is corrupted. Wiping file to prevent persistent failures.", jex, context);
+                    _logger.LogError("Manifest file is corrupted. Wiping file to prevent persistent failures.", jex, CtxManifest);
                     _storage.DeleteFile(path);
                     return null;
                 }
             }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
             catch (Exception ex)
             {
-                _logger.LogError("Critical error during local manifest discovery.", ex, context);
+                _logger.LogError("Critical error during local manifest discovery.", ex, CtxManifest);
                 return null;
             }
         }
 
+        // ═══════════════════════════════════════════════════════════
+        // Index rebuild (Decisions 5-A + 12-A)
+        // ═══════════════════════════════════════════════════════════
+
         /// <summary>
-        /// Reads Label from any supported ribbon control type safely.
+        /// Rebuilds ALL derived indices in one shot:
+        ///   • _pathCache      (filename → full path, from disk scan)
+        ///   • _mapByControlName (ControlName → IconMapItem, from _localConfig)
+        ///   • _cachedOrphanCount invalidated (recomputed on next Apply)
+        ///
+        /// Uses atomic Interlocked.Exchange so concurrent GetIcon / ApplyAndAuditIcons
+        /// calls never observe a half-built index. Logs a filename-collision
+        /// warning if two assets on disk share a basename across different subfolders.
         /// </summary>
-        private static string GetControlLabel(object control)
+        private void RebuildIndices(string trigger)
         {
-            switch (control)
-            {
-                case RibbonButton btn: return btn.Label;
-                case RibbonSplitButton split: return split.Label;
-                case RibbonToggleButton toggle: return toggle.Label;
-                case RibbonMenu menu: return menu.Label;
-                default: return null;
-            }
-        }
-        public void RefreshIconForControl(object control, string controlName)
-        {
-            var map = _localConfig?.Icons;
-            if (map == null || control == null || string.IsNullOrEmpty(controlName)) return;
+            // ── Rebuild path cache ──
+            var freshPathCache = new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-            var iconEntry = map.Find(x => string.Equals(x.ControlName, controlName, StringComparison.OrdinalIgnoreCase));
-
-            if (iconEntry != null)
+            if (Directory.Exists(Paths.IconsDir))
             {
-                try
+                var collisions = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+
+                foreach (var file in Directory.GetFiles(Paths.IconsDir, "*", SearchOption.AllDirectories))
                 {
-                    // 1. تطبيق الصورة على الزر
-                    ApplyIconToControl(control, iconEntry, controlName, "DirectRefresh");
+                    string basename = Path.GetFileName(file);
+                    if (string.IsNullOrEmpty(basename)) continue;
 
-                    // 2. إجبار الريبون على التحديث (هنا تكمن الخطورة، وهنا نضع الدرع!)
-                    if (control is RibbonControl ribbonCtrl && ribbonCtrl.Ribbon != null)
+                    // Skip the manifest file itself — it's not an icon asset.
+                    if (string.Equals(basename, MapFileName, StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    if (!freshPathCache.TryAdd(basename, file))
                     {
-                        ribbonCtrl.Ribbon.RibbonUI?.InvalidateControl(controlName);
+                        // Collision — track for a single summary log line.
+                        if (!collisions.TryGetValue(basename, out var paths))
+                        {
+                            paths = new List<string> { freshPathCache[basename] };
+                            collisions[basename] = paths;
+                        }
+                        paths.Add(file);
                     }
                 }
-                catch (COMException comEx) when (comEx.HResult == unchecked((int)0x8001010A))
+
+                if (collisions.Count > 0)
                 {
-                    // تم امتصاص الصدمة بنجاح: الإكسيل مشغول الآن، سنتجاهل التحديث لتجنب الانهيار
-                    _logger.LogDebug($"Deferred icon update for {controlName} — Excel is busy.", "IconEngine");
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError($"Failed to refresh icon for {controlName}.", ex, "IconEngine");
+                    foreach (var kvp in collisions)
+                    {
+                        _logger?.LogWarning(
+                            $"Filename collision: '{kvp.Key}' appears in {kvp.Value.Count} paths on disk: " +
+                            string.Join(" | ", kvp.Value.Select(p => p.Substring(Paths.IconsDir.Length).TrimStart('\\', '/'))) +
+                            ". Only the first entry will be reachable via FindIconPath.",
+                            CtxSync);
+                    }
                 }
             }
-        }
-        /// <summary>
-        /// Searches for an icon file by name across all subfolders under IconsDir.
-        /// Returns the full path if found, null otherwise.
-        /// Caches results to avoid repeated disk scans.
-        /// </summary>
-        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _pathCache
-            = new System.Collections.Concurrent.ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
+            Interlocked.Exchange(ref _pathCache, freshPathCache);
+
+            // ── Rebuild map index ──
+            var freshMapIndex = new Dictionary<string, IconMapItem>(StringComparer.OrdinalIgnoreCase);
+            var icons = _localConfig?.Icons;
+            if (icons != null)
+            {
+                foreach (var item in icons)
+                {
+                    if (!string.IsNullOrEmpty(item.ControlName))
+                    {
+                        // First-wins on ControlName duplicates (matches map.Find() legacy behavior).
+                        if (!freshMapIndex.ContainsKey(item.ControlName))
+                            freshMapIndex.Add(item.ControlName, item);
+                    }
+                }
+            }
+
+            Interlocked.Exchange(ref _mapByControlName, freshMapIndex);
+
+            // ── Invalidate orphan count ──
+            Volatile.Write(ref _cachedOrphanCount, -1);
+
+            _logger?.LogDebug(
+                $"Indices rebuilt ({trigger}): paths={freshPathCache.Count}, controls={freshMapIndex.Count}",
+                CtxEngine);
+        }
+
+        /// <summary>
+        /// Decision 5-A tweak (a): emits a warning for every manifest entry whose
+        /// FileName shares a basename with another entry's FileName (across any
+        /// subfolder). This catches manifest-level collisions before the physical
+        /// disk collision manifests in RebuildIndices.
+        /// </summary>
+        private void LogFilenameCollisions(List<IconMapItem> icons)
+        {
+            var groups = icons
+                .Where(x => !string.IsNullOrEmpty(x.FileName))
+                .GroupBy(x => Path.GetFileName(x.FileName), StringComparer.OrdinalIgnoreCase)
+                .Where(g => g.Count() > 1)
+                .ToList();
+
+            foreach (var g in groups)
+            {
+                _logger?.LogWarning(
+                    $"Manifest filename collision: '{g.Key}' is used by {g.Count()} distinct paths: " +
+                    string.Join(" | ", g.Select(x => x.FileName)) +
+                    ". Icons in this set may overwrite each other in the path cache.",
+                    CtxSync);
+            }
+        }
+
+        /// <summary>
+        /// Fast O(1) lookup of an icon file by its basename. Returns null if not found.
+        /// Decision 5-A: the cache is always fully prebuilt by RebuildIndices; this
+        /// method never performs a filesystem scan itself.
+        /// </summary>
         private string FindIconPath(string fileName)
         {
-            // Check path cache first
-            if (_pathCache.TryGetValue(fileName, out string cachedPath))
+            string basename = Path.GetFileName(fileName);
+            if (string.IsNullOrEmpty(basename)) return null;
+
+            var cache = Volatile.Read(ref _pathCache);
+            if (cache.TryGetValue(basename, out string cachedPath))
                 return File.Exists(cachedPath) ? cachedPath : null;
 
-            if (!Directory.Exists(Paths.IconsDir)) return null;
-
-            var found = Directory.GetFiles(Paths.IconsDir, fileName, SearchOption.AllDirectories)
-                                 .FirstOrDefault();
-
-            if (found != null)
-                _pathCache[fileName] = found;
-
-            return found;
+            return null;
         }
+
         public void Dispose()
         {
             try
             {
+                try
+                {
+                    if (!_shutdownCts.IsCancellationRequested)
+                        _shutdownCts.Cancel();
+                }
+                catch (ObjectDisposedException)
+                {
+                    // Already disposed — expected under race.
+                }
+
                 foreach (var kvp in _imageRamCache)
-                    kvp.Value?.Dispose();
+                {
+                    try { kvp.Value?.Dispose(); }
+                    catch (Exception ex)
+                    {
+                        _logger?.LogDebug($"Image dispose during shutdown failed for {kvp.Key}: {ex.Message}", CtxEngine);
+                    }
+                }
 
                 _imageRamCache.Clear();
-                _pathCache.Clear();  // ← NEW
 
-                _localConfig = null;  // ← release JSON memory
+                while (_imageCacheInsertionOrder.TryDequeue(out _)) { /* drain */ }
+
+                // Swap to empty sentinel dictionaries — safer than clearing in-place
+                // in case some other thread has a stale reference.
+                Interlocked.Exchange(ref _pathCache,
+                    new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase));
+                Interlocked.Exchange(ref _mapByControlName,
+                    new Dictionary<string, IconMapItem>(StringComparer.OrdinalIgnoreCase));
+
+                _localConfig = null;
+
+                _shutdownCts.Dispose();
 
                 _logger?.LogDebug("IconService disposed and GDI+ resources released.", SourceName);
             }

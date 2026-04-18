@@ -223,10 +223,9 @@ namespace mbiXaddin.Core.Bootstrap
                         })
                         : Task.CompletedTask;
 
-                    var iconSyncTask = _icons != null
-                        ? _icons.SyncIconsInBackgroundAsync()
-                        : Task.CompletedTask;
-
+                         var iconSyncTask = _icons != null
+                             ? _icons.SyncIconsInBackgroundAsync(ct)     // ← pass the pipeline token (3-A1)
+                             : Task.CompletedTask;
                     var allCloudTasks = Task.WhenAll(updateTask, iconSyncTask);
                     if (await Task.WhenAny(allCloudTasks, Task.Delay(CloudSyncTimeoutMs, ct)).ConfigureAwait(false) != allCloudTasks)
                     {
@@ -417,12 +416,11 @@ namespace mbiXaddin.Core.Bootstrap
                     _logger?.LogDebug("Reconnect: Triggering background updates and data sync...", SourceName);
 
                     var syncManager = Get<SyncManager>();
-                    var syncTasks = Task.WhenAll(
-                        _updateService.CheckForUpdatesAsync(),
-                        _icons.SyncIconsInBackgroundAsync(),
-                        syncManager != null ? syncManager.RunAsync(forceMetaRefresh: false, isUserAction: false, token) : Task.CompletedTask
-                    );
-
+                         var syncTasks = Task.WhenAll(
+                             _updateService.CheckForUpdatesAsync(),
+                             _icons.SyncIconsInBackgroundAsync(token),   // ← pass the reconnect token
+                             syncManager != null ? syncManager.RunAsync(forceMetaRefresh: false, isUserAction: false, token) : Task.CompletedTask
+                         );
                     if (await Task.WhenAny(syncTasks, Task.Delay(ReconnectSyncTimeoutMs, token)).ConfigureAwait(false) != syncTasks)
                     {
                         _logger?.LogWarning("Reconnect sync timed out. Some tasks may still be running.", SourceName);

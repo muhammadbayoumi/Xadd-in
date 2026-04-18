@@ -5,6 +5,7 @@ using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Security.Authentication;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using mbiXaddin.Core;
 using mbiXaddin.Infrastructure.Logging;
@@ -12,12 +13,43 @@ using mbiXaddin.Infrastructure.UI;
 
 namespace mbiXaddin.Infrastructure.Network
 {
+    // ════════════════════════════════════════════════════════════════════════════
+    // PHASE 1 CHANGES (Decisions 3-A1 + 11-A):
+    //
+    // 3-A1 ─ CancellationToken ct = default added to every async method.
+    //        Token is propagated into SendAsync, stream reads, and retry delays.
+    //        Existing call sites work unchanged because of the default value.
+    //
+    // 11-A ─ bool bypassCache = true added (default preserves current behavior).
+    //        Callers that want CDN/proxy caching to work (e.g. static icons)
+    //        pass bypassCache: false. Cache-busting reduced from {cb,sid} to {cb}
+    //        only (sid was decorative — ticks alone already ensure uniqueness).
+    // ════════════════════════════════════════════════════════════════════════════
+
     public interface IHttpClientService
     {
-        Task<ApiResponse> GetAsync(string url, IStatusScope scope = null);
-        Task<ApiResponse> PostAsync(string url, string jsonPayload, IStatusScope scope = null);
-        Task<string> DownloadStringAsync(string url, IStatusScope scope = null);
-        Task<ApiBytesResponse> GetBytesAsync(string url);
+        Task<ApiResponse> GetAsync(
+            string url,
+            IStatusScope scope = null,
+            bool bypassCache = true,
+            CancellationToken ct = default);
+
+        Task<ApiResponse> PostAsync(
+            string url,
+            string jsonPayload,
+            IStatusScope scope = null,
+            CancellationToken ct = default);
+
+        Task<string> DownloadStringAsync(
+            string url,
+            IStatusScope scope = null,
+            bool bypassCache = true,
+            CancellationToken ct = default);
+
+        Task<ApiBytesResponse> GetBytesAsync(
+            string url,
+            bool bypassCache = true,
+            CancellationToken ct = default);
     }
 
     public sealed class ApiResponse
@@ -87,54 +119,61 @@ namespace mbiXaddin.Infrastructure.Network
 
                 _client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(60) };
 
-                // 2. منع الكاش الافتراضي 
-                _client.DefaultRequestHeaders.CacheControl = new CacheControlHeaderValue
-                {
-                    NoCache = true,
-                    NoStore = true,
-                    MustRevalidate = true,
-                    Private = true,
-                    MaxAge = TimeSpan.Zero
-                };
-
+                // NOTE: default CacheControl headers kept permissive-only here.
+                // Per-request CacheControl is set inside CreateRequest(...) based on bypassCache.
                 _client.DefaultRequestHeaders.Add("MBI-Request-Id", Guid.NewGuid().ToString("N"));
                 var productValue = new ProductInfoHeaderValue(Identity.TechnicalName, Identity.Version);
                 _client.DefaultRequestHeaders.UserAgent.Add(productValue);
                 _client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
             }
-            catch { /* Protection against static init failure */ }
+            catch (Exception ex)
+            {
+                // Static ctor: no logger available yet; Debug.WriteLine instead of bare catch (Decision 6-A).
+                System.Diagnostics.Debug.WriteLine($"[HttpClientService] static init failed: {ex.Message}");
+            }
         }
 
         public HttpClientService(ILoggerService logger) => _logger = logger;
 
-        public Task<ApiResponse> GetAsync(string url, IStatusScope scope = null)
-            => ExecuteAsync(HttpMethod.Get, url, null, scope);
+        public Task<ApiResponse> GetAsync(
+            string url, IStatusScope scope = null, bool bypassCache = true, CancellationToken ct = default)
+            => ExecuteAsync(HttpMethod.Get, url, null, scope, bypassCache, ct);
 
-        public Task<ApiResponse> PostAsync(string url, string payload, IStatusScope scope = null)
-            => ExecuteAsync(HttpMethod.Post, url, payload, scope);
+        public Task<ApiResponse> PostAsync(
+            string url, string payload, IStatusScope scope = null, CancellationToken ct = default)
+            // POST: caching irrelevant; always bypassCache:true (no-op for POST anyway).
+            => ExecuteAsync(HttpMethod.Post, url, payload, scope, bypassCache: true, ct: ct);
 
-        public async Task<string> DownloadStringAsync(string url, IStatusScope scope = null)
+        public async Task<string> DownloadStringAsync(
+            string url, IStatusScope scope = null, bool bypassCache = true, CancellationToken ct = default)
         {
-            var resp = await GetAsync(url, scope).ConfigureAwait(false);
+            var resp = await GetAsync(url, scope, bypassCache, ct).ConfigureAwait(false);
             if (!resp.Success) throw new HttpRequestException(resp.ErrorMessage);
             return resp.Data;
         }
 
-        public async Task<ApiBytesResponse> GetBytesAsync(string url)
+        public async Task<ApiBytesResponse> GetBytesAsync(
+            string url, bool bypassCache = true, CancellationToken ct = default)
         {
             if (string.IsNullOrWhiteSpace(url)) return ApiBytesResponse.Fail("Empty URL");
 
-            url = AppendCacheBuster(url);
+            if (bypassCache)
+                url = AppendCacheBuster(url);
 
             for (int i = 1; i <= MaxRetries; i++)
             {
+                ct.ThrowIfCancellationRequested();
+
                 try
                 {
-                    using (var request = CreateNoCacheRequest(HttpMethod.Get, url))
-                    using (var response = await _client.SendAsync(request, HttpCompletionOption.ResponseContentRead).ConfigureAwait(false))
+                    using (var request = CreateRequest(HttpMethod.Get, url, payload: null, bypassCache: bypassCache))
+                    using (var response = await _client.SendAsync(request, HttpCompletionOption.ResponseContentRead, ct).ConfigureAwait(false))
                     {
                         if (response.IsSuccessStatusCode)
                         {
+                            // NOTE: ReadAsByteArrayAsync() has no CancellationToken overload on .NET Framework 4.8.
+                            // The token is honored on SendAsync above; payload read itself is bounded by the
+                            // 60s HttpClient.Timeout. This is the best available pattern on this TFM.
                             byte[] data = await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
                             return ApiBytesResponse.Ok(data, (int)response.StatusCode);
                         }
@@ -143,12 +182,17 @@ namespace mbiXaddin.Infrastructure.Network
                             return ApiBytesResponse.Fail($"Server Error ({response.StatusCode})", (int)response.StatusCode);
                     }
                 }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    // Shutdown/user cancellation — propagate, don't retry.
+                    throw;
+                }
                 catch (Exception ex)
                 {
                     if (i < MaxRetries && IsExceptionRetryable(ex))
                     {
                         _logger?.LogWarning($"Retry {i}/{MaxRetries} for bytes download: {url}. Reason: {FormatError(ex)}");
-                        await Task.Delay(ComputeRetryDelay(i)).ConfigureAwait(false);
+                        await Task.Delay(ComputeRetryDelay(i), ct).ConfigureAwait(false);
                         continue;
                     }
 
@@ -159,32 +203,40 @@ namespace mbiXaddin.Infrastructure.Network
             return ApiBytesResponse.Fail("Max retries reached");
         }
 
-        private async Task<ApiResponse> ExecuteAsync(HttpMethod method, string url, string payload, IStatusScope scope)
+        private async Task<ApiResponse> ExecuteAsync(
+            HttpMethod method, string url, string payload, IStatusScope scope, bool bypassCache, CancellationToken ct)
         {
             if (string.IsNullOrWhiteSpace(url)) return ApiResponse.Fail("Empty URL");
 
-            if (method == HttpMethod.Get)
+            if (method == HttpMethod.Get && bypassCache)
                 url = AppendCacheBuster(url);
 
             for (int i = 1; i <= MaxRetries; i++)
             {
+                ct.ThrowIfCancellationRequested();
+
                 try
                 {
-                    using (var request = CreateNoCacheRequest(method, url, payload))
-                    using (var response = await _client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false))
+                    using (var request = CreateRequest(method, url, payload, bypassCache))
+                    using (var response = await _client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false))
                     {
                         if (response.IsSuccessStatusCode)
                         {
-                            string data = await ReadStreamAsync(response.Content, scope).ConfigureAwait(false);
+                            string data = await ReadStreamAsync(response.Content, scope, ct).ConfigureAwait(false);
                             return ApiResponse.Ok(data, (int)response.StatusCode);
                         }
 
                         if (!IsRetryable(response.StatusCode) || i == MaxRetries)
                         {
+                            // NOTE: ReadAsStringAsync has no CT overload on .NET FW 4.8 — see GetBytesAsync comment.
                             string err = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
                             return ApiResponse.Fail($"Server Error ({response.StatusCode}): {err}", (int)response.StatusCode);
                         }
                     }
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    throw;
                 }
                 catch (Exception ex)
                 {
@@ -195,7 +247,7 @@ namespace mbiXaddin.Infrastructure.Network
                         int delay = ComputeRetryDelay(i);
                         _logger?.LogWarning($"Retry {i}/{MaxRetries} for {url}. Reason: {fullError}");
                         scope?.Update($"Connection weak. Retrying in {delay / 1000}s...");
-                        await Task.Delay(delay).ConfigureAwait(false);
+                        await Task.Delay(delay, ct).ConfigureAwait(false);
                         continue;
                     }
 
@@ -214,23 +266,32 @@ namespace mbiXaddin.Infrastructure.Network
         private const int PreSizeCapBytes = 100 * 1024 * 1024;  // 100 MB cap for pre-sizing
 
         /// <summary>
-        /// Appends cache-busting query parameters to prevent CDN/proxy caching.
+        /// Appends a cache-busting query parameter to prevent CDN/proxy caching.
+        /// Uses ticks only — the previous 'sid' GUID fragment was decorative
+        /// (ticks alone guarantee uniqueness to 100ns resolution).
         /// </summary>
         private static string AppendCacheBuster(string url)
         {
             string separator = url.Contains("?") ? "&" : "?";
-            return $"{url}{separator}cb={DateTime.UtcNow.Ticks}&sid={Guid.NewGuid().ToString("N").Substring(0, 4)}";
+            return $"{url}{separator}cb={DateTime.UtcNow.Ticks}";
         }
 
         /// <summary>
-        /// Creates an HttpRequestMessage with aggressive no-cache headers.
+        /// Creates an HttpRequestMessage. When bypassCache is true, aggressive
+        /// no-cache headers are attached; when false, the request is cacheable
+        /// (no-cache headers omitted) so upstream CDN/proxy caches can serve it.
         /// </summary>
-        private static HttpRequestMessage CreateNoCacheRequest(HttpMethod method, string url, string payload = null)
+        private static HttpRequestMessage CreateRequest(HttpMethod method, string url, string payload, bool bypassCache)
         {
             var request = new HttpRequestMessage(method, url);
-            request.Headers.CacheControl = new CacheControlHeaderValue { NoCache = true, NoStore = true };
-            request.Headers.Add("Pragma", "no-cache");
-            request.Headers.IfModifiedSince = new DateTimeOffset(new DateTime(2000, 1, 1));
+
+            if (bypassCache)
+            {
+                request.Headers.CacheControl = new CacheControlHeaderValue { NoCache = true, NoStore = true };
+                request.Headers.Add("Pragma", "no-cache");
+                request.Headers.IfModifiedSince = new DateTimeOffset(new DateTime(2000, 1, 1));
+            }
+            // else: no cache headers — let CDN/proxy cache according to server Cache-Control/ETag.
 
             if (!string.IsNullOrEmpty(payload))
                 request.Content = new StringContent(payload, Encoding.UTF8, "application/json");
@@ -256,7 +317,7 @@ namespace mbiXaddin.Infrastructure.Network
                 : ex.Message;
         }
 
-        private async Task<string> ReadStreamAsync(HttpContent content, IStatusScope scope)
+        private async Task<string> ReadStreamAsync(HttpContent content, IStatusScope scope, CancellationToken ct)
         {
             long? totalSize = content.Headers.ContentLength;
 
@@ -282,9 +343,9 @@ namespace mbiXaddin.Infrastructure.Network
                 int bytesRead;
                 var lastUpdate = DateTime.MinValue;
 
-                while ((bytesRead = await stream.ReadAsync(buffer, 0, buffer.Length).ConfigureAwait(false)) > 0)
+                while ((bytesRead = await stream.ReadAsync(buffer, 0, buffer.Length, ct).ConfigureAwait(false)) > 0)
                 {
-                    await ms.WriteAsync(buffer, 0, bytesRead).ConfigureAwait(false);
+                    await ms.WriteAsync(buffer, 0, bytesRead, ct).ConfigureAwait(false);
                     totalRead += bytesRead;
 
                     if (scope != null && (DateTime.Now - lastUpdate).TotalMilliseconds > 200)
