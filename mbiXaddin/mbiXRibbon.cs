@@ -5,6 +5,7 @@ using mbiXaddin.Core.Models;
 using mbiXaddin.Core.Security;
 using mbiXaddin.Features.Icons;
 using mbiXaddin.Infrastructure.Database;
+using mbiXaddin.Infrastructure.Icon;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.Pipeline;
@@ -29,6 +30,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using mbiXaddin.Infrastructure.Interop;
 
 namespace mbiXaddin
 {
@@ -240,7 +242,7 @@ namespace mbiXaddin
                     _ribbon?.RebindAllButtons();
                 }
             }
-            catch (COMException comEx) when (comEx.HResult == unchecked((int)0x8001010A))
+            catch (COMException comEx) when (InteropConstants.IsExcelBusy(comEx))
             {
                 _logger?.LogWarning("State update deferred — Excel busy.", SourceName);
             }
@@ -279,7 +281,7 @@ namespace mbiXaddin
 
                 HandleIconStateTransition(snap);
             }
-            catch (COMException comEx) when (comEx.HResult == unchecked((int)0x8001010A))
+            catch (COMException comEx) when (InteropConstants.IsExcelBusy(comEx))
             {
                 _logger?.LogWarning("Ribbon state update deferred — Excel busy.", SourceName);
             }
@@ -337,7 +339,7 @@ namespace mbiXaddin
                 {
                     this.RibbonUI?.Invalidate();
                 }
-                catch (COMException comEx) when (comEx.HResult == unchecked((int)0x8001010A))
+                catch (COMException comEx) when (InteropConstants.IsExcelBusy(comEx))
                 {
                     _logger?.LogDebug("Ribbon Invalidate deferred — Excel busy.", SourceName);
                 }
@@ -367,6 +369,7 @@ namespace mbiXaddin
                     SubscribeToStateChanges();
                     _isUIReady = true;
                     if (_state != null) ApplyStateToControls(_state.Snapshot);
+
                     try { _ribbon?.PopulateRegionDropdown(ddRegion, this.Factory); }
                     catch (Exception ex)
                     {

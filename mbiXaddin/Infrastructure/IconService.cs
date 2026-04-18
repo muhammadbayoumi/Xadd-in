@@ -1,4 +1,5 @@
 ﻿using mbiXaddin.Core;
+using mbiXaddin.Infrastructure.Icon;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.Storage;
@@ -6,6 +7,7 @@ using mbiXaddin.Infrastructure.UI;
 using Microsoft.Office.Core;
 using Microsoft.Office.Tools.Ribbon;
 using Newtonsoft.Json;
+using Svg;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -20,7 +22,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Image = System.Drawing.Image;
-using Svg;
 
 namespace mbiXaddin.Features.Icons
 {
@@ -97,6 +98,15 @@ namespace mbiXaddin.Features.Icons
         // 300 icons × ~50KB average (PNG/SVG post-render) ≈ 15MB upper bound,
         // safe on 32-bit Office (~1.5GB address space).
         private const int MaxImageCacheCount = 300;
+
+        // ── Phase 4 bonus: compiled regex for SVG stroke-width thickening ──
+        // Compiled once at static-init instead of on every RenderSvg call.
+        // RegexOptions.Compiled is heavier to create but much faster to run —
+        // correct tradeoff since this regex executes for every SVG icon.
+        private static readonly System.Text.RegularExpressions.Regex _svgStrokeWidthRegex =
+            new System.Text.RegularExpressions.Regex(
+                @"stroke-width=""([0-9.]+)""",
+                System.Text.RegularExpressions.RegexOptions.Compiled);
 
         private readonly IHttpClientService _http;
         private readonly IStorageService _storage;
@@ -592,7 +602,7 @@ namespace mbiXaddin.Features.Icons
                         else
                             missingCount++;
                     }
-                    catch (COMException comEx) when (comEx.HResult == unchecked((int)0x8001010A))
+                    catch (COMException comEx) when (InteropConstants.IsExcelBusy(comEx))
                     {
                         missingCount++;
                         _logger.LogWarning($"   -> Skipped {field.Name}: Excel remained busy after retry timeout.", CtxAudit);
@@ -632,7 +642,7 @@ namespace mbiXaddin.Features.Icons
                     ribbonCtrl.Ribbon.RibbonUI?.InvalidateControl(controlName);
                 }
             }
-            catch (COMException comEx) when (comEx.HResult == unchecked((int)0x8001010A))
+            catch (COMException comEx) when (InteropConstants.IsExcelBusy(comEx))
             {
                 _logger.LogDebug($"Deferred icon update for {controlName} — Excel is busy.", CtxEngine);
             }
@@ -819,7 +829,7 @@ namespace mbiXaddin.Features.Icons
                 ribbon.RibbonUI.Invalidate();
                 _logger.LogInfo($"Ribbon Audit Complete. Found: {found}, Missing: {missing}, Orphans: {orphans}", context);
             }
-            catch (COMException comEx) when (comEx.HResult == unchecked((int)0x8001010A))
+            catch (COMException comEx) when (InteropConstants.IsExcelBusy(comEx))
             {
                 _logger.LogWarning($"Ribbon Audit Done (Invalidate deferred — Excel busy). Found: {found}, Missing: {missing}, Orphans: {orphans}", context);
             }
@@ -861,9 +871,9 @@ namespace mbiXaddin.Features.Icons
 
                 if (targetSize <= 32)
                 {
-                    svgText = System.Text.RegularExpressions.Regex.Replace(
+                    // Phase 4 bonus: use the compiled regex (static readonly field above).
+                    svgText = _svgStrokeWidthRegex.Replace(
                         svgText,
-                        @"stroke-width=""([0-9.]+)""",
                         m =>
                         {
                             if (!double.TryParse(m.Groups[1].Value,
