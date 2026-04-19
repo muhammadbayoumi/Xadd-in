@@ -589,7 +589,12 @@ namespace mbiXaddin.Infrastructure.Pipeline
                     ORDER BY LOG_ID;",
                     new Dictionary<string, object> { ["@session"] = sessionId });
             }
-            catch { return null; }
+            catch (Exception ex)
+            {
+                // [CLEANUP] Read query failed — return null so UI falls back to "no data".
+                _log?.LogDebug($"GetLastSessionEvents failed: {ex.Message}", SourceName);
+                return null;
+            }
         }
 
         /// <summary>
@@ -618,7 +623,12 @@ namespace mbiXaddin.Infrastructure.Pipeline
                     ORDER BY LOG_ID;",
                     new Dictionary<string, object> { ["@session"] = sessionId });
             }
-            catch { return null; }
+            catch (Exception ex)
+            {
+                // [CLEANUP] Read query failed — return null so UI falls back to "no data".
+                _log?.LogDebug($"GetLastSourceEvents failed: {ex.Message}", SourceName);
+                return null;
+            }
         }
 
         /// <summary>
@@ -658,8 +668,11 @@ namespace mbiXaddin.Infrastructure.Pipeline
                     foreach (DataRow row in dt.Rows)
                         result[row["SEVERITY"].ToString()] = Convert.ToInt32(row["CNT"]);
             }
-            catch { }
-
+            catch (Exception ex)
+            {
+                // [CLEANUP] Aggregate query failed — return empty dict (callers treat missing keys as 0).
+                _log?.LogDebug($"GetSeverityCounts failed: {ex.Message}", SourceName);
+            }
             return result;
         }
 
@@ -680,7 +693,12 @@ namespace mbiXaddin.Infrastructure.Pipeline
                     ORDER BY CREATED_AT DESC
                     LIMIT {maxRows};");
             }
-            catch { return null; }
+            catch (Exception ex)
+            {
+                // [CLEANUP] DiagnosticsPanel falls back to "no issues" when null is returned.
+                _log?.LogDebug($"GetRecentIssues failed: {ex.Message}", SourceName);
+                return null;
+            }
         }
 
         /// <summary>
@@ -694,7 +712,12 @@ namespace mbiXaddin.Infrastructure.Pipeline
                 var result = _db.ExecuteScalar($"SELECT COUNT(*) FROM [{TableName}];");
                 return result != null ? Convert.ToInt64(result) : 0;
             }
-            catch { return 0; }
+            catch (Exception ex)
+            {
+                // [CLEANUP] Count query failed — return 0 so DataPanel shows "—".
+                _log?.LogDebug($"GetTotalEventCount failed: {ex.Message}", SourceName);
+                return 0;
+            }
         }
 
 
@@ -790,7 +813,12 @@ namespace mbiXaddin.Infrastructure.Pipeline
                 sql += " ORDER BY SEVERITY DESC, LAST_SEEN DESC;";
                 return _db.ExecuteDataTable(sql, parms);
             }
-            catch { return null; }
+            catch (Exception ex)
+            {
+                // [CLEANUP] Alerts read failed — return null so UI falls back to "no alerts".
+                _log?.LogDebug($"GetPersistentAlerts failed: {ex.Message}", SourceName);
+                return null;
+            }
         }
 
         /// <summary>
@@ -811,7 +839,11 @@ namespace mbiXaddin.Infrastructure.Pipeline
                     foreach (DataRow row in dt.Rows)
                         result[row["ENTITY_KEY"].ToString()] = Convert.ToInt32(row["CNT"]);
             }
-            catch { }
+            catch (Exception ex)
+            {
+                // [CLEANUP] Alert aggregation failed — return empty dict (callers treat missing entity as 0).
+                _log?.LogDebug($"GetAlertCountsByEntity failed: {ex.Message}", SourceName);
+            }
             return result;
         }
 
@@ -838,7 +870,11 @@ namespace mbiXaddin.Infrastructure.Pipeline
                     foreach (DataRow row in dt.Rows)
                         result[row["SEVERITY"].ToString()] = Convert.ToInt32(row["CNT"]);
             }
-            catch { }
+            catch (Exception ex)
+            {
+                // [CLEANUP] Alert aggregation failed — return pre-seeded dict with Error=0, Warn=0.
+                _log?.LogDebug($"GetAlertCountsBySeverity failed: {ex.Message}", SourceName);
+            }
             return result;
         }
 
@@ -891,7 +927,11 @@ namespace mbiXaddin.Infrastructure.Pipeline
                         ["@type"] = alertType
                     });
             }
-            catch { }
+            catch (Exception ex)
+            {
+                // [CLEANUP] Alert resolution is non-critical — the alert will simply remain open.
+                _log?.LogDebug($"ResolvePersistentAlert failed for '{entityKey}/{alertType}': {ex.Message}", SourceName);
+            }
         }
 
         /// <summary>
@@ -911,7 +951,11 @@ namespace mbiXaddin.Infrastructure.Pipeline
                         $"PipelineLogger: Purged {deleted} resolved alert(s) older than {retentionDays} days.",
                         SourceName);
             }
-            catch { }
+            catch (Exception ex)
+            {
+                // [CLEANUP] Maintenance failure — matches PurgeOldRecords which uses LogWarning.
+                _log?.LogWarning($"PurgeResolvedAlerts failed: {ex.Message}", SourceName);
+            }
         }
 
 
@@ -972,7 +1016,11 @@ namespace mbiXaddin.Infrastructure.Pipeline
                 // Flush remaining events before shutdown
                 Flush();
             }
-            catch { }
+            catch (Exception ex)
+            {
+                // [CLEANUP] Dispose must never throw — last-chance log via file logger.
+                _log?.LogDebug($"PipelineLogger.Dispose: final flush failed: {ex.Message}", SourceName);
+            }
         }
     }
 }

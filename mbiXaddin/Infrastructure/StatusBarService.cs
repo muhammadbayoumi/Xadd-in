@@ -146,7 +146,7 @@ namespace mbiXaddin.Infrastructure.UI
             _logger?.LogDebug("StatusBar Reset.", TraceSource);
 
             MarshalToUI(new Action(() => {
-                try { if (!_isDisposed) _excelApp.StatusBar = false; } catch { }
+                try { if (!_isDisposed) _excelApp.StatusBar = false; } catch { /* [EXPECTED] Excel COM may reject UI updates while busy — status bar will clear on next tick. */ }
             }));
         }
 
@@ -183,7 +183,7 @@ namespace mbiXaddin.Infrastructure.UI
 
                     _excelApp.StatusBar = finalMessage;
                 }
-                catch { }
+                catch { /* [EXPECTED] Excel COM may reject status-bar writes during modal dialogs or ribbon rebuilds — will retry on next Refresh. */ }
             }));
         }
 
@@ -262,11 +262,14 @@ namespace mbiXaddin.Infrastructure.UI
             {
                 try
                 {
-                    // التحقق من جاهزية إكسيل قبل أي لمس لـ COM
                     if (_excelApp == null || !_excelApp.Ready) return;
                     action();
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    // [CLEANUP] UI marshaling catch-all — prevents COM errors from crashing the ribbon.
+                    _logger?.LogDebug($"MarshalToUI action failed: {ex.Message}", TraceSource);
+                }
             };
 
             if (SynchronizationContext.Current == _uiContext)

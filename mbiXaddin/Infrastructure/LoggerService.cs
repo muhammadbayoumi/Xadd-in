@@ -177,7 +177,7 @@ namespace mbiXaddin.Infrastructure.Logging
                             Timestamp = entry.Timestamp
                         });
                     }
-                    catch { /* تجاهل أخطاء المشتركين */ }
+                    catch { /* [CLEANUP] Subscribers are external code; their failures must not break the log pump. */ }
                 }
             }
             catch (OperationCanceledException) { }
@@ -282,7 +282,7 @@ namespace mbiXaddin.Infrastructure.Logging
                 }
                 return _activeFilePath;
             }
-            catch { return null; }
+            catch { /* [CLEANUP] Path resolution failed; caller skips writing this entry. Cannot log (would recurse). */ return null; }
         }
 
         private void PurgeExpiredLogs()
@@ -298,11 +298,15 @@ namespace mbiXaddin.Infrastructure.Logging
                 {
                     if (File.GetLastWriteTime(file) < limit)
                     {
-                        try { File.Delete(file); } catch { }
+                        try { File.Delete(file); } catch { /* [CLEANUP] Log file may be locked or missing — skip and continue. */ }
                     }
                 }
             }
-            catch { }
+            catch
+            {
+                // [CLEANUP] Directory enumeration failure is non-fatal — logger continues working.
+                // Cannot use LogDebug here (would recurse into the logger itself).
+            }
         }
 
         public void Dispose()
@@ -318,7 +322,10 @@ namespace mbiXaddin.Infrastructure.Logging
                 _workerTask.Wait(TimeSpan.FromMilliseconds(1500));
                 _notifyWorkerTask.Wait(TimeSpan.FromMilliseconds(500));
             }
-            catch { }
+            catch
+            {
+                // [CLEANUP] Dispose must never throw. Worker task errors at shutdown are unavoidable.
+            }
             finally
             {
                 // 3. الآن فقط ألغِ الـ Token وحرر الموارد
