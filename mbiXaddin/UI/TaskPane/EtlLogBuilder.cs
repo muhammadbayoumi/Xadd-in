@@ -355,6 +355,11 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
             var headers = new[] { "Source", "Status", "Rows", "Version", "Last Sync", "Duration" };
             var rows = new List<string[]>();
 
+            // Preload states once — the loop below previously queried SQLite per source.
+            Dictionary<string, SyncStateRecord> statesSnapshot = null;
+            try { statesSnapshot = db.GetAllSyncStates(); }
+            catch { /* leave null → fall back to per-source query inside the loop */ }
+
             foreach (var src in ctx.Sources)
             {
                 string status = EtlStyles.Badge("skip", "NEVER");
@@ -364,7 +369,12 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
 
                 try
                 {
-                    var st = db.GetSyncState(ctx.EntityKey, src.SOURCE_KEY);
+                    SyncStateRecord st = null;
+                    if (statesSnapshot != null)
+                        statesSnapshot.TryGetValue($"{ctx.EntityKey}|{src.SOURCE_KEY}", out st);
+                    else
+                        st = db.GetSyncState(ctx.EntityKey, src.SOURCE_KEY);
+
                     if (st != null)
                     {
                         status = EtlStyles.StatusBadge(st.SyncStatus);

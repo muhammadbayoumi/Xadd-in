@@ -38,6 +38,7 @@ using System.Collections.Generic;
 using System.Data;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Web.UI.WebControls;
 
 namespace mbiXaddin.Infrastructure.Services
 {
@@ -620,8 +621,7 @@ namespace mbiXaddin.Infrastructure.Services
                     if (state?.RowCount != null)
                         storedVersion = state.RowCount;
                 }
-                catch { /* table may not exist yet */ }
-
+                catch { /* [EXPECTED] _SYS_SYNC_STATE table may not exist on first boot → storedVersion=0 triggers full TIER-1 setup. */ }
                 if (storedVersion < Tier1SchemaVersion)
                 {
                     _log.LogInfo(
@@ -638,8 +638,13 @@ namespace mbiXaddin.Infrastructure.Services
 
                     foreach (var table in tier1Tables)
                     {
-                        try { _db.ExecuteNonQuery($"DROP TABLE IF EXISTS [{table}];"); }
-                        catch { /* ignore — table may not exist */ }
+                          try { _db.ExecuteNonQuery($"DROP TABLE IF EXISTS [{table}];"); }
+                          catch (Exception dropEx)
+                          {
+                           // [CLEANUP] IF EXISTS makes "table not found" impossible; any other
+                           // exception (e.g. SQLITE_LOCKED) is logged but does not abort the upgrade.
+                             _log.LogDebug($"DROP TABLE [{table}] failed during schema upgrade: {dropEx.Message}", SourceName);
+                          }
                     }
                 }
 
@@ -1203,14 +1208,14 @@ namespace mbiXaddin.Infrastructure.Services
                     string normalized = NormalizeEnumAlias(raw);
                     return Enum.Parse(underlying, normalized, ignoreCase: true);
                 }
-                catch { return null; }
+                catch { /* [EXPECTED] Unknown enum value → null → caller uses property default (see block comment above). */ return null; }
             }
             // Class types — تُعالج بواسطة PresetResolver
             if (underlying.IsClass)
                 return null;
 
             try { return Convert.ChangeType(raw, underlying); }
-            catch { return null; }
+            catch { /* [EXPECTED] Final fallback for unconvertible TSV values → null → caller uses default. */ return null; }
         }
 
         /// <summary>

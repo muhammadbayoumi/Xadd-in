@@ -479,9 +479,12 @@ namespace mbiXaddin.Infrastructure.Services
                     (Range)sheet.Cells[rowCount + 1, colCount]];
                 range.AutoFilter(1, Type.Missing, XlAutoFilterOperator.xlAnd, Type.Missing, true);
             }
-            catch { }
+            catch (Exception ex)
+            {
+                // [CLEANUP] AutoFilter is cosmetic — failure (e.g. empty range, merged cells) should not block export.
+                _log?.LogDebug($"AutoFilter fallback failed for '{sheet?.Name}': {ex.Message}", SourceName);
+            }
         }
-
         private static string ResolveTableStyle(TableMetadataContext ctx)
         {
             // FUTURE: read from ctx.Definition.UX_CONFIG.TableStyle or SYS_CONFIG.TableStyle
@@ -788,9 +791,8 @@ namespace mbiXaddin.Infrastructure.Services
                 sheet.Activate();
                 ((Range)sheet.Cells[1, 1]).Select();
             }
-            catch { }
+            catch { /* [CLEANUP] Sheet activation/selection is a UI polish step — ignore if Excel is busy or sheet is hidden. */ }
         }
-
         // ════════════════════════════════════════════════════════════
         // SECTION 9: HELPERS
         // ════════════════════════════════════════════════════════════
@@ -872,13 +874,18 @@ namespace mbiXaddin.Infrastructure.Services
                 if (sheet.AutoFilterMode)
                     sheet.AutoFilterMode = false;
 
-                try { sheet.Unprotect(); } catch { }
+                try { sheet.Unprotect(); }
+                catch { /* [EXPECTED] Sheet may already be unprotected, or protected with a password we don't have — Cells.Clear() below handles either case. */ }
 
                 sheet.Cells.Clear();
             }
-            catch { }
+            catch
+            {
+                // [TODO] Clearing failure leaves stale data mixed with new rows after rewrite.
+                // Rethrow so SafeRenderToSheetAsync logs a warning and the user sees the error.
+                throw;
+            }
         }
-
         private Worksheet CreateSheet(TableMetadataContext ctx, ExportViewEntity view = null)
         {
             var wb = Globals.ThisAddIn.Application.ActiveWorkbook;
@@ -942,7 +949,7 @@ namespace mbiXaddin.Infrastructure.Services
                     Convert.ToInt32(hex.Substring(2, 2), 16),
                     Convert.ToInt32(hex.Substring(4, 2), 16));
             }
-            catch { return null; }
+            catch { /* [EXPECTED] Invalid hex characters → null → caller uses default color. */ return null; }
         }
 
         private static XlAlign GetAlignHorizontal(string align)

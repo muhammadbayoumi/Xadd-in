@@ -360,9 +360,12 @@ namespace mbiXaddin.Infrastructure.Update
                 { CreateNoWindow = true, UseShellExecute = false });
                 proc?.WaitForExit(5000);
             }
-            catch { }
+            catch (Exception ex)
+            {
+                // [CLEANUP] rundll32 may fail due to permissions or missing dfshim.dll — non-fatal.
+                _logger.LogDebug($"ClickOnce cache cleanup skipped: {ex.Message}", Source);
+            }
         }
-
         private void RemoveAddinRegistration()
         {
             try
@@ -388,8 +391,18 @@ namespace mbiXaddin.Infrastructure.Update
             };
             foreach (var path in paths)
             {
-                try { PurgeMatchingKeys(Registry.CurrentUser, path); } catch { }
-                try { PurgeMatchingKeys(Registry.LocalMachine, path); } catch { }
+                try { PurgeMatchingKeys(Registry.CurrentUser, path); }
+                catch (Exception ex)
+                {
+                    // [CLEANUP] HKCU uninstall key purge is best-effort.
+                    _logger.LogDebug($"HKCU purge skipped for '{path}': {ex.Message}", Source);
+                }
+                try { PurgeMatchingKeys(Registry.LocalMachine, path); }
+                catch (Exception ex)
+                {
+                    // [CLEANUP] HKLM requires admin rights — failure is expected in standard user mode.
+                    _logger.LogDebug($"HKLM purge skipped for '{path}': {ex.Message}", Source);
+                }
             }
         }
 
@@ -412,7 +425,11 @@ namespace mbiXaddin.Infrastructure.Update
                             if (match) baseKey.DeleteSubKeyTree(name, false);
                         }
                     }
-                    catch { }
+                    catch (Exception ex)
+                    {
+                        // [CLEANUP] Individual subkey delete may fail if protected or locked — continue loop.
+                        _logger.LogDebug($"Purge of subkey '{name}' skipped: {ex.Message}", Source);
+                    }
                 }
             }
         }
@@ -469,7 +486,15 @@ namespace mbiXaddin.Infrastructure.Update
 
             if (choice == DialogResult.Yes)
             {
-                foreach (var p in others) { try { p.Kill(); p.WaitForExit(3000); } catch { } }
+                foreach (var p in others)
+                {
+                    try { p.Kill(); p.WaitForExit(3000); }
+                    catch (Exception ex)
+                    {
+                        // [CLEANUP] Process may already have exited, or access denied — not critical for the update flow.
+                        _logger.LogDebug($"Failed to kill Excel PID {p.Id}: {ex.Message}", Source);
+                    }
+                }
                 return true;
             }
             return choice == DialogResult.No;
@@ -483,7 +508,7 @@ namespace mbiXaddin.Infrastructure.Update
                     $@"Software\Microsoft\Office\Excel\Addins\{Identity.TechnicalName}"))
                     return key?.GetValue("Manifest")?.ToString().Replace("|vstolocal", "");
             }
-            catch { return null; }
+            catch { /* [EXPECTED] Add-in not yet registered → null → caller falls back to default manifest. */ return null; }
         }
 
         private UpdateCheckResult FailResult(string error)

@@ -312,9 +312,13 @@ namespace mbiXaddin.UI.Commands
                 return;
             }
 
+            // Preload sync states once to avoid N queries inside the loop below.
+            // db==null is a valid scenario (tests, degraded mode); keep snapshot null then.
+            var statesSnapshot = db?.GetAllSyncStates();
+
             foreach (var src in ctx.Sources.OrderBy(s => s.SOURCE_KEY))
             {
-                var info = GetSourceInfo(db, entityKey, src);
+                var info = GetSourceInfo(db, entityKey, src, statesSnapshot);
                 var btn = factory.CreateRibbonButton();
                 btn.Label = $"{info.Icon} {src.DISPLAY_LABEL ?? src.SOURCE_KEY}";
                 btn.ScreenTip = src.SOURCE_KEY;
@@ -349,6 +353,10 @@ namespace mbiXaddin.UI.Commands
                 return;
             }
 
+            // Preload sync states once — the nested loop below could have caused
+            // ~N*M queries (entities × sources) on every menu rebuild.
+            var statesSnapshot = db?.GetAllSyncStates();
+
             foreach (var item in entities)
             {
                 var ctx = item.Context;
@@ -361,7 +369,7 @@ namespace mbiXaddin.UI.Commands
 
                 foreach (var src in ctx.Sources.OrderBy(s => s.SOURCE_KEY))
                 {
-                    var srcInfo = GetSourceInfo(db, ctx.EntityKey, src);
+                    var srcInfo = GetSourceInfo(db, ctx.EntityKey, src, statesSnapshot);
                     var srcBtn = factory.CreateRibbonButton();
                     srcBtn.Label = $"{srcInfo.Icon} {src.DISPLAY_LABEL ?? src.SOURCE_KEY}";
                     srcBtn.ScreenTip = src.SOURCE_KEY;
@@ -582,9 +590,13 @@ namespace mbiXaddin.UI.Commands
 
             if (db != null && (f.RequireData || f.OnlyNeverSynced || f.OnlyWithIssues))
             {
+                // Preload states once — the Where-lambda runs per entity, and the
+                // original code queried DB inside it (N queries for N entities).
+                var statesSnapshot = db.GetAllSyncStates();
+
                 list = list.Where(c =>
                 {
-                    var state = GetEntityState(db, c.EntityKey);
+                    var state = GetEntityState(db, c.EntityKey, statesSnapshot);
                     if (f.RequireData && state.Rows <= 0) return false;
                     if (f.OnlyNeverSynced && state.Status != null && state.Status != "NEVER_SYNCED") return false;
                     if (f.OnlyWithIssues && !state.HasIssues) return false;
@@ -607,6 +619,10 @@ namespace mbiXaddin.UI.Commands
                     List<EntityItem> items, LocalDbManager db,
                     Action<string> action, EntityFilter filter)
         {
+            // Preload sync states once for the entire grouped-export menu build.
+            // The inner ShowSources branch below reads many src states in a loop.
+            var statesSnapshot = db?.GetAllSyncStates();
+
             foreach (var item in items)
             {
                 // ── ExportViews → sub-menu ──
@@ -657,7 +673,7 @@ namespace mbiXaddin.UI.Commands
 
                     foreach (var src in item.Context.Sources.OrderBy(s => s.SOURCE_KEY))
                     {
-                        var srcInfo = GetSourceInfo(db, item.Context.EntityKey, src);
+                        var srcInfo = GetSourceInfo(db, item.Context.EntityKey, src, statesSnapshot);
                         var srcBtn = factory.CreateRibbonButton();
                         srcBtn.Label = $"{srcInfo.Icon} {src.DISPLAY_LABEL ?? src.SOURCE_KEY}";
                         srcBtn.ScreenTip = src.SOURCE_KEY;
@@ -822,24 +838,41 @@ namespace mbiXaddin.UI.Commands
             };
         }
 
-        private static SourceInfo GetSourceInfo(LocalDbManager db, string entityKey, DataSourceEntity src)
+        private static SourceInfo GetSourceInfo(
+            LocalDbManager db,
+            string entityKey,
+            DataSourceEntity src,
+            IReadOnlyDictionary<string, SyncStateRecord> preloadedStates = null)
         {
             var info = new SourceInfo { Icon = src.IS_ACTIVE ? "\u25cf" : "\u25cb" };
-            if (db != null)
+
+            // Prefer the pre-loaded snapshot (one DB hit for the whole menu rebuild).
+            // Fall back to a direct query if the caller didn't provide it.
+            SyncStateRecord st = null;
+            if (preloadedStates != null)
             {
-                try
-                {
-                    var st = db.GetSyncState(entityKey, src.SOURCE_KEY);
-                    if (st != null)
-                    {
-                        info.Icon = st.SyncStatus == "SYNCED" ? "\u2705" : "\u25cf";
-                        info.Status = st.SyncStatus;
-                        info.Rows = st.RowCount;
-                        info.LastSync = st.SyncedAt?.ToString("yyyy-MM-dd HH:mm");
-                    }
-                    else { info.Icon = "\u23f3"; info.Status = "NEVER"; }
-                }
-                catch { }
+                preloadedStates.TryGetValue($"{entityKey}|{src.SOURCE_KEY}", out st);
+            }
+            else if (db != null)
+            {
+                try { st = db.GetSyncState(entityKey, src.SOURCE_KEY); }
+                catch { /* fall through — st stays null, UI shows NEVER */ }
+            }
+
+            if (st != null)
+            {
+                info.Icon = st.SyncStatus == "SYNCED" ? "\u2705" : "\u25cf";
+                info.Status = st.SyncStatus;
+                info.Rows = st.RowCount;
+                info.LastSync = st.SyncedAt?.ToString("yyyy-MM-dd HH:mm");
+            }
+            else if (db != null || preloadedStates != null)
+            {
+                // Preserve legacy behaviour: show NEVER only when the caller wanted
+                // state info (by passing db or a snapshot). If both are null the
+                // caller doesn't care, so we leave the default icon from above.
+                info.Icon = "\u23f3";
+                info.Status = "NEVER";
             }
 
             // Profile resolution
@@ -972,12 +1005,29 @@ namespace mbiXaddin.UI.Commands
             // MSO OfficeImageId fallback
             try { btn.OfficeImageId = icon; } catch { /* invalid MSO ID — ignore */ }
         }
-        private static EntityState GetEntityState(LocalDbManager db, string entityKey)
+        private static EntityState GetEntityState(
+            LocalDbManager db,
+            string entityKey,
+            IReadOnlyDictionary<string, SyncStateRecord> preloadedStates = null)
         {
             var state = new EntityState();
             try
             {
-                var sources = db.GetEntitySyncStates(entityKey);
+                List<SyncStateRecord> sources;
+
+                if (preloadedStates != null)
+                {
+                    // Filter the pre-loaded snapshot by entity — one pass over the dict.
+                    sources = preloadedStates.Values
+                        .Where(s => string.Equals(s.EntityKey, entityKey,
+                            StringComparison.OrdinalIgnoreCase))
+                        .ToList();
+                }
+                else
+                {
+                    sources = db?.GetEntitySyncStates(entityKey);
+                }
+
                 if (sources != null)
                 {
                     var synced = sources.Where(s => s.SourceKey != "*").ToList();

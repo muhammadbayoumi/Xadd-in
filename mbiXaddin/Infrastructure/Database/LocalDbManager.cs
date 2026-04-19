@@ -758,6 +758,41 @@ namespace mbiXaddin.Infrastructure.Database
         }
 
         /// <summary>
+        /// Returns ALL sync state records keyed by "{ENTITY_KEY}|{SOURCE_KEY}".
+        /// Use this when you need to query states for many entities/sources at once
+        /// (e.g. UI menus, Reconcile loops) — a single SQL round-trip replaces N queries.
+        /// Keys are case-insensitive; the returned dictionary uses OrdinalIgnoreCase.
+        /// The returned snapshot is a point-in-time read; callers must refresh it if
+        /// they need to observe writes that happen after the call.
+        /// </summary>
+        public Dictionary<string, SyncStateRecord> GetAllSyncStates()
+        {
+            return WriteOp(() =>
+            {
+                EnsureSyncStateTable();
+
+                var dt = ExecuteDataTableInternal(
+                    "SELECT * FROM [_SYS_SYNC_STATE];");
+
+                var results = new Dictionary<string, SyncStateRecord>(
+                    StringComparer.OrdinalIgnoreCase);
+                if (dt == null) return results;
+
+                foreach (DataRow r in dt.Rows)
+                {
+                    var rec = MapSyncStateRow(r);
+                    // Mirror SyncManager.FormatPair format: "Entity|Source".
+                    // "*" sentinel is used for entity-level records (no source).
+                    string key = $"{rec.EntityKey}|{rec.SourceKey ?? "*"}";
+                    results[key] = rec;
+                }
+
+                return results;
+            }, new Dictionary<string, SyncStateRecord>(StringComparer.OrdinalIgnoreCase),
+            "GetAllSyncStates()");
+        }
+
+        /// <summary>
         /// Clears all sync state records for an entity.
         /// Call after DropTable or license purge to force full re-sync.
         /// </summary>

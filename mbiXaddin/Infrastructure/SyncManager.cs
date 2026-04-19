@@ -359,9 +359,14 @@ namespace mbiXaddin.Infrastructure.Services
                 var tierNow = _security.GetCurrentTier();
                 string userRegion = GetUserRegion();
 
-                report.OrphansRemoved = CleanOrphanTables() + CleanOrphanStates();
+                // Load all sync states ONCE — avoids N+1 queries in the loops below.
+                // Pre-loaded snapshot is safe here because Reconcile runs on a single
+                // thread and no other sync operation can modify state during this method.
+                var allStates = _db.GetAllSyncStates();
+
+                report.OrphansRemoved = CleanOrphanTables() + CleanOrphanStates(allStates);
                 report.LicensePurged = EnforceLicense(tierNow);
-                report.RegionPurged = EnforceRegion(userRegion);
+                report.RegionPurged = EnforceRegion(userRegion, allStates);
 
                 SaveUserContext(tierNow, userRegion);
 
@@ -414,7 +419,7 @@ namespace mbiXaddin.Infrastructure.Services
 
         // ── 3b: ORPHAN SOURCE STATES ──────────────────────────────
 
-        private int CleanOrphanStates()
+        private int CleanOrphanStates(Dictionary<string, SyncStateRecord> allStates)
         {
             // Build valid (entity, source) pairs from Registry
             var validPairs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -431,22 +436,17 @@ namespace mbiXaddin.Infrastructure.Services
             validPairs.Add(FormatPair(RegionStateKey, "*"));
             validPairs.Add(FormatPair("_METADATA_SYNC", "*"));
 
-            // Check each entity's source states
+            // Iterate the pre-loaded snapshot instead of querying per entity (N+1 → 1).
             int removed = 0;
-            foreach (var ctx in _registry.GetAll())
+            foreach (var kvp in allStates)
             {
-                var states = _db.GetEntitySyncStates(ctx.EntityKey);
-                if (states == null) continue;
-
-                foreach (var state in states)
+                var state = kvp.Value;
+                if (!validPairs.Contains(FormatPair(state.EntityKey, state.SourceKey)))
                 {
-                    if (!validPairs.Contains(FormatPair(state.EntityKey, state.SourceKey)))
-                    {
-                        _db.DeleteSyncState(state.EntityKey, state.SourceKey);
-                        _log.LogDebug(
-                            $"Orphan state deleted: {state.EntityKey}/{state.SourceKey}.", SourceName);
-                        removed++;
-                    }
+                    _db.DeleteSyncState(state.EntityKey, state.SourceKey);
+                    _log.LogDebug(
+                        $"Orphan state deleted: {state.EntityKey}/{state.SourceKey}.", SourceName);
+                    removed++;
                 }
             }
 
@@ -513,7 +513,8 @@ namespace mbiXaddin.Infrastructure.Services
 
         // ── 3d: REGION ENFORCEMENT ────────────────────────────────
 
-        private int EnforceRegion(string currentRegion)
+        private int EnforceRegion(string currentRegion,
+            Dictionary<string, SyncStateRecord> allStates)
         {
             try
             {
@@ -529,8 +530,10 @@ namespace mbiXaddin.Infrastructure.Services
                 int purged = 0;
                 foreach (var ctx in _registry.GetAll())
                 {
-                    // Check if any synced source has a region the user can no longer access
-                    var states = _db.GetEntitySyncStates(ctx.EntityKey)
+                    // Filter the pre-loaded snapshot instead of re-querying per entity.
+                    var states = allStates.Values
+                        .Where(s => string.Equals(s.EntityKey, ctx.EntityKey,
+                            StringComparison.OrdinalIgnoreCase))
                         .Where(s => s.SourceKey != "*" && s.SyncStatus == "SYNCED")
                         .ToList();
 
