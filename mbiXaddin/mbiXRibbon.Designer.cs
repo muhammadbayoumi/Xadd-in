@@ -36,7 +36,7 @@
         {
             this.grpDynamic = this.Factory.CreateRibbonGroup();
             this.ddRegion = this.Factory.CreateRibbonDropDown();
-            this.RateX = this.Factory.CreateRibbonTab();
+            this.tabRateX = this.Factory.CreateRibbonTab();
             this.group1 = this.Factory.CreateRibbonGroup();
             this.group6 = this.Factory.CreateRibbonGroup();
             this.separator1 = this.Factory.CreateRibbonSeparator();
@@ -75,8 +75,9 @@
             this.label2 = this.Factory.CreateRibbonLabel();
             this.label3 = this.Factory.CreateRibbonLabel();
             this.label4 = this.Factory.CreateRibbonLabel();
+            this.btnLog = this.Factory.CreateRibbonButton();
             this.grpDynamic.SuspendLayout();
-            this.RateX.SuspendLayout();
+            this.tabRateX.SuspendLayout();
             this.group1.SuspendLayout();
             this.group6.SuspendLayout();
             this.group5.SuspendLayout();
@@ -104,19 +105,19 @@
             this.ddRegion.SizeString = "WWWWWWWWWWW";
             this.ddRegion.SelectionChanged += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.ddRegion_SelectionChanged);
             // 
-            // RateX
+            // tabRateX
             // 
-            this.RateX.Groups.Add(this.group1);
-            this.RateX.Groups.Add(this.group6);
-            this.RateX.Groups.Add(this.grpDynamic);
-            this.RateX.Groups.Add(this.group9);
-            this.RateX.Groups.Add(this.group4);
-            this.RateX.Groups.Add(this.group5);
-            this.RateX.Groups.Add(this.group2);
-            this.RateX.Groups.Add(this.group3);
-            this.RateX.Label = "RateX";
-            this.RateX.Name = "RateX";
-            this.RateX.Position = this.Factory.RibbonPosition.AfterOfficeId("TabHome");
+            this.tabRateX.Groups.Add(this.group1);
+            this.tabRateX.Groups.Add(this.group6);
+            this.tabRateX.Groups.Add(this.grpDynamic);
+            this.tabRateX.Groups.Add(this.group9);
+            this.tabRateX.Groups.Add(this.group4);
+            this.tabRateX.Groups.Add(this.group5);
+            this.tabRateX.Groups.Add(this.group2);
+            this.tabRateX.Groups.Add(this.group3);
+            this.tabRateX.Label = "RateX";
+            this.tabRateX.Name = "tabRateX";
+            this.tabRateX.Position = this.Factory.RibbonPosition.AfterOfficeId("TabHome");
             // 
             // group1
             // 
@@ -149,6 +150,7 @@
             // 
             this.group2.Items.Add(this.btnCheckUpdates);
             this.group2.Items.Add(this.btnSyncIcons);
+            this.group2.Items.Add(this.btnLog);
             this.group2.Label = "mbiXaddin";
             this.group2.Name = "group2";
             // 
@@ -382,17 +384,23 @@
             this.label4.Label = "Supply Chain";
             this.label4.Name = "label4";
             // 
+            // btnLog
+            // 
+            this.btnLog.Label = "Log";
+            this.btnLog.Name = "btnLog";
+            this.btnLog.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnLog_Click);
+            // 
             // mbiXRibbon
             // 
             this.Name = "mbiXRibbon";
             this.RibbonType = "Microsoft.Excel.Workbook";
-            this.Tabs.Add(this.RateX);
+            this.Tabs.Add(this.tabRateX);
             this.Tabs.Add(this.tabRepository);
             this.Load += new Microsoft.Office.Tools.Ribbon.RibbonUIEventHandler(this.mbiXRibbon_Load);
             this.grpDynamic.ResumeLayout(false);
             this.grpDynamic.PerformLayout();
-            this.RateX.ResumeLayout(false);
-            this.RateX.PerformLayout();
+            this.tabRateX.ResumeLayout(false);
+            this.tabRateX.PerformLayout();
             this.group1.ResumeLayout(false);
             this.group1.PerformLayout();
             this.group6.ResumeLayout(false);
@@ -423,7 +431,7 @@
 
 
 
-        internal Microsoft.Office.Tools.Ribbon.RibbonTab RateX;
+        internal Microsoft.Office.Tools.Ribbon.RibbonTab tabRateX;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group1;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnSubscription;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnCheckUpdates;
@@ -461,6 +469,7 @@
         internal Microsoft.Office.Tools.Ribbon.RibbonLabel label3;
         internal Microsoft.Office.Tools.Ribbon.RibbonLabel label2;
         internal Microsoft.Office.Tools.Ribbon.RibbonLabel label4;
+        internal Microsoft.Office.Tools.Ribbon.RibbonButton btnLog;
     }
 
     partial class ThisRibbonCollection

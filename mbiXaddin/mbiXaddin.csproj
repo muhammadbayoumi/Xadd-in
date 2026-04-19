@@ -300,6 +300,7 @@
     </Compile>
     <Compile Include="Infrastructure\SilentUpdateTracker.cs" />
     <Compile Include="Infrastructure\UpdatePromptService.cs" />
+    <Compile Include="LogViewerPanel.cs" />
     <Compile Include="RibbonControlService.cs" />
     <Compile Include="RibbonMenuBuilder.cs" />
     <Compile Include="Infrastructure\Database\PipelineLogger.cs" />

@@ -218,6 +218,7 @@ namespace mbiXaddin.Infrastructure.Services
                     ApplyFreezePanes(sheet, ctx);
                     ApplyFooter(sheet, ctx, visibleCols.Count, rowsWritten, view);
                     SelectFirstCell(sheet);
+                    //ActivateTab();
 
                     sw.Stop();
                     _log.LogInfo(
@@ -434,7 +435,7 @@ namespace mbiXaddin.Infrastructure.Services
 
                 table.Name = tableName;
                 table.TableStyle = ResolveTableStyle(ctx);
-                table.ShowAutoFilterDropDown = true;
+                table.ShowAutoFilterDropDown = false;
                 table.ShowTotals = false;
 
                 // Apply per-column header color overrides (UX_CONFIG.HeaderColor wins over TableStyle)
@@ -789,7 +790,7 @@ namespace mbiXaddin.Infrastructure.Services
             try
             {
                 sheet.Activate();
-                ((Range)sheet.Cells[1, 1]).Select();
+                //((Range)sheet.Cells[1, 1]).Select();
             }
             catch { /* [CLEANUP] Sheet activation/selection is a UI polish step — ignore if Excel is busy or sheet is hidden. */ }
         }
@@ -984,6 +985,23 @@ namespace mbiXaddin.Infrastructure.Services
             catch (Exception ex)
             {
                 _log.LogWarning($"[{entityKey}] Failed to apply {operation}: {ex.Message}", SourceName);
+            }
+        }
+
+        private void ActivateTab()
+        {
+            try
+            {
+                // إذا كنت تستخدم مصمم الـ Ribbon الافتراضي في Visual Studio (Ribbon Designer)
+                // استبدل "Ribbon1" باسم كلاس الـ Ribbon لديك، و "tabRatex" بالـ Control ID الخاص بالتبويب
+                Globals.Ribbons.mbiXRibbon.RibbonUI.ActivateTab("tabRateX");
+
+                _log.LogDebug("Switched back to RATEX ribbon tab.", SourceName);
+            }
+            catch (Exception ex)
+            {
+                // تجاهل الخطأ بصمت إذا لم يتمكن من العثور على التبويب، فهو مجرد تحسين لواجهة المستخدم
+                _log.LogDebug($"Failed to switch to RATEX tab: {ex.Message}", SourceName);
             }
         }
 

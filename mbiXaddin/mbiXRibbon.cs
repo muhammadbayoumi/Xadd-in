@@ -743,5 +743,9 @@ namespace mbiXaddin
 
         }
 
+        private void btnLog_Click(object sender, RibbonControlEventArgs e)
+        {
+            LogViewerPanel.ShowWindow();
+        }
     }
 }
