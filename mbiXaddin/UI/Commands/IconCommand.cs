@@ -31,6 +31,21 @@ namespace mbiXaddin.UI.Commands
         private readonly SynchronizationContext _uiContext;
         private readonly SemaphoreSlim _gate = new SemaphoreSlim(1, 1);
 
+        // ─── Local tracking for richer tooltips ──────────────────────────────
+        // These are not part of AddinState because they are purely UI
+        // presentation data — bookkeeping for "what to show the user".
+        //
+        // _lastSuccessfulSync: timestamp of the last time IconState reached
+        //   Succeeded or UpToDate. null = never verified this session.
+        // _lastSyncOutcome: short label describing the last terminal result
+        //   ("Updated", "Up-to-date", "Failed"). null = not terminated yet.
+        // _hasEverSucceeded: once the icons have been applied at least once
+        //   during this session, even a transient Offline state can note
+        //   "cached icons remain available".
+        private DateTime? _lastSuccessfulSync;
+        private string _lastSyncOutcome;
+        private bool _hasEverSucceeded;
+
         public IconCommand(
             RibbonButton button,
             IIconService iconService,
@@ -124,10 +139,12 @@ namespace mbiXaddin.UI.Commands
             }
             finally { _gate.Release(); }
         }
+
         public async Task CheckSilentAsync()
-         {
-             await _iconService.SyncIconsInBackgroundAsync();
-         }
+        {
+            await _iconService.SyncIconsInBackgroundAsync();
+        }
+
         private void OnStateChanged(AddinSnapshot snap)
         {
             // العودة لخيط الواجهة لتحديث الزر
@@ -136,80 +153,70 @@ namespace mbiXaddin.UI.Commands
             else
                 RefreshUi(snap);
         }
+
+        // ════════════════════════════════════════════════════════════════════
+        // RefreshUi — الإصدار الجديد (post-hotfix3)
+        //
+        // التغييرات الرئيسية:
+        //   • تتبُّع _lastSuccessfulSync + _lastSyncOutcome + _hasEverSucceeded
+        //     للحصول على tooltips أدقّ عبر دورة حياة الجلسة.
+        //   • تمييز "أول sync في الجلسة" عن "re-check لنفس النسخة".
+        //   • Offline الآن يُخبر بـ "cached v.X available" بدل رسالة عامة.
+        //   • Succeeded/UpToDate يعرضان إحصائيات النظام (Linked/Missing/Extras)
+        //     بدل أن تكون في فرع واحد افتراضي فقط.
+        //   • Idle (قبل أي sync) يُميَّز بوضوح: "Not Verified Yet".
+        // ════════════════════════════════════════════════════════════════════
         private void RefreshUi(AddinSnapshot snap)
         {
             if (_btn == null) return;
 
             try
             {
+                // تتبُّع آخر sync ناجح وذاكرة الجلسة
+                TrackTerminalOutcome(snap.IconState);
+
                 bool isBusy = snap.IsBusy || snap.IsIconBusy ||
                               snap.IconState == IconSyncStatus.Checking ||
                               snap.IconState == IconSyncStatus.Syncing;
 
                 _btn.Enabled = !isBusy;
-                string lastCheck = DateTime.Now.ToLocalTime().ToString("dd MMM, hh:mm tt");
 
                 string oldLabel = _btn.Label ?? "";
-                string newLabel = oldLabel;
-                string newScreenTip = _btn.ScreenTip ?? "";
-                string newSuperTip = _btn.SuperTip ?? "";
+                string newLabel;
+                string newScreenTip;
+                string newSuperTip;
 
+                // ترتيب الشروط: الأعلى أولويةً أولاً.
+                // Busy states → Offline → Error → Ready (Succeeded/UpToDate) → Idle
                 if (snap.IconState == IconSyncStatus.Checking)
                 {
-                    newLabel = "Icons map";
-                    newScreenTip = "Synchronizing Icons";
-                    newSuperTip = "Checking GitHub for new icon assets...\n\nPlease wait.";
+                    (newLabel, newScreenTip, newSuperTip) = BuildChecking(snap);
                 }
                 else if (snap.IconState == IconSyncStatus.Syncing)
                 {
-                    int total = snap.IconsTotal;
-                    int done = snap.IconsDownloaded;
-                    int percent = total > 0 ? (done * 100) / total : 0;
-
-                    newLabel = "Syncing";
-                    newScreenTip = $"Downloading Assets ({percent}%)";
-                    newSuperTip = $"Progress: {done} of {total} files downloaded.\n" +
-                                   $"[{BuildProgressBar(percent)}] {percent}%\n" +
-                                   $"Status: Streaming icons directly to LocalStorage.";
+                    (newLabel, newScreenTip, newSuperTip) = BuildSyncing(snap);
                 }
                 else if (!snap.IsOnline)
                 {
-                    _btn.Enabled = true;
-                    newLabel = "Offline";
-                    newScreenTip = "Network Connection Required";
-                    newSuperTip = "The icon repository is currently unreachable because your system is offline.\n\n" +
-                                   "• Please check your Wi-Fi or Ethernet connection.\n" +
-                                   "• Click this button to manually re-scan for connectivity.\n\n" +
-                                   $"Last Verified: {lastCheck}";
+                    _btn.Enabled = true;   // Offline: allow user to click to re-probe
+                    (newLabel, newScreenTip, newSuperTip) = BuildOffline(snap);
                 }
                 else if (snap.IconState == IconSyncStatus.Error)
                 {
-                    newLabel = "Icons Error";
-                    newScreenTip = "Sync Interrupted";
-                    newSuperTip = "An error occurred during the last icon synchronization.\n\n" +
-                                   "Common causes:\n" +
-                                   "• Firewall blocking raw.githubusercontent.com\n" +
-                                   "• Storage access permission denied\n\n" +
-                                   "Click to retry manual synchronization.";
+                    (newLabel, newScreenTip, newSuperTip) = BuildError(snap);
                 }
                 else if (snap.IconState == IconSyncStatus.Succeeded)
                 {
-                    newLabel = "Icons Updated";
-                    newScreenTip = "Sync Completed Successfully";
-                    newSuperTip = $"New icons have been downloaded (v.{snap.IconVersion}).\n\n" +
-                                   $"The ribbon refreshes automatically.\n\n" +
-                                   $"Finished at: {lastCheck}";
+                    (newLabel, newScreenTip, newSuperTip) = BuildSucceeded(snap);
+                }
+                else if (snap.IconState == IconSyncStatus.UpToDate)
+                {
+                    (newLabel, newScreenTip, newSuperTip) = BuildUpToDate(snap);
                 }
                 else
                 {
-                    newLabel = "Icon Library";
-                    newScreenTip = $"Icons Metadata: v.{snap.IconVersion}";
-                    newSuperTip = $"All icons are synchronized and cached locally.\n" +
-                               $"SYSTEM INTEGRITY:\n" +
-                               $"   •   Buttons Linked: {snap.IconsFound}\n" +
-                               $"   •   Buttons Missing: {snap.IconsMissing}\n" +
-                               $"   •   Extra Icons: {snap.IconsOrphan}\n" +
-                               $"Last verified: {lastCheck}";
+                    // Idle — nothing has happened yet this session
+                    (newLabel, newScreenTip, newSuperTip) = BuildIdle(snap);
                 }
 
                 _btn.Label = newLabel;
@@ -232,11 +239,188 @@ namespace mbiXaddin.UI.Commands
                 _btn.Label = "Icons";
             }
         }
-        
+
+        // ════════════════════════════════════════════════════════════════════
+        // Builders — كل حالة في دالة خاصة لسهولة القراءة والصيانة
+        // ترجع (Label, ScreenTip, SuperTip)
+        // ════════════════════════════════════════════════════════════════════
+
+        private (string Label, string ScreenTip, string SuperTip) BuildChecking(AddinSnapshot snap)
+        {
+            string label = "Checking";
+            string tip = "Checking for Icon Updates";
+            string superTip =
+                "Contacting the icon repository to compare versions...\n\n" +
+                $"Current local version: v.{DisplayVersion(snap.IconVersion)}\n" +
+                "This usually takes 1–3 seconds.";
+            return (label, tip, superTip);
+        }
+
+        private (string Label, string ScreenTip, string SuperTip) BuildSyncing(AddinSnapshot snap)
+        {
+            int total = snap.IconsTotal;
+            int done = snap.IconsDownloaded;
+            int percent = total > 0 ? (done * 100) / total : 0;
+
+            string label = "Syncing";
+            string tip = $"Downloading Icons — {percent}%";
+            string superTip =
+                $"Progress: {done} of {total} files\n" +
+                $"[{BuildProgressBar(percent)}] {percent}%\n\n" +
+                $"Target version: v.{DisplayVersion(snap.IconVersion)}\n" +
+                "Streaming directly to local storage — please wait.";
+            return (label, tip, superTip);
+        }
+
+        private (string Label, string ScreenTip, string SuperTip) BuildOffline(AddinSnapshot snap)
+        {
+            string label = "Offline";
+            string tip = "Network Connection Required";
+
+            // If we've already applied icons this session, the cached
+            // icons keep working even offline — tell the user that.
+            string cachedNote = _hasEverSucceeded
+                ? $"✓ Cached icons from v.{DisplayVersion(snap.IconVersion)} remain visible on the ribbon.\n\n"
+                : "⚠ No icons have been synchronized yet this session.\n\n";
+
+            string superTip =
+                "The icon repository is currently unreachable.\n\n" +
+                cachedNote +
+                "• Check your Wi-Fi / Ethernet connection.\n" +
+                "• Click this button to re-scan for connectivity.\n\n" +
+                FormatLastCheck();
+
+            return (label, tip, superTip);
+        }
+
+        private (string Label, string ScreenTip, string SuperTip) BuildError(AddinSnapshot snap)
+        {
+            string label = "Retry Sync";
+            string tip = "Last Sync Interrupted";
+            string superTip =
+                "An error occurred during the last icon synchronization.\n\n" +
+                "Common causes:\n" +
+                "• Firewall blocking raw.githubusercontent.com\n" +
+                "• Storage access denied (%AppData%\\mbiXaddin\\Icons)\n" +
+                "• Partial download from poor connectivity\n\n" +
+                (_hasEverSucceeded
+                    ? $"✓ Cached icons from v.{DisplayVersion(snap.IconVersion)} remain active.\n\n"
+                    : "") +
+                FormatLastCheck() +
+                "\nClick to retry manual synchronization.";
+            return (label, tip, superTip);
+        }
+
+        private (string Label, string ScreenTip, string SuperTip) BuildSucceeded(AddinSnapshot snap)
+        {
+            string label = "Icons Updated";
+            string tip = $"New Icons Applied — v.{DisplayVersion(snap.IconVersion)}";
+            string superTip =
+                $"Latest sync downloaded a new icon set.\n\n" +
+                $"Version: v.{DisplayVersion(snap.IconVersion)}\n" +
+                BuildIntegritySection(snap) +
+                $"\n{FormatLastCheck()}";
+            return (label, tip, superTip);
+        }
+
+        private (string Label, string ScreenTip, string SuperTip) BuildUpToDate(AddinSnapshot snap)
+        {
+            string label = "Icon Library";
+            string tip = $"Icons Synchronized — v.{DisplayVersion(snap.IconVersion)}";
+            string superTip =
+                $"All icons are cached locally and applied to the ribbon.\n\n" +
+                $"Version: v.{DisplayVersion(snap.IconVersion)}\n" +
+                BuildIntegritySection(snap) +
+                $"\n{FormatLastCheck()}\n\n" +
+                "Click to check the repository for a newer icon set.";
+            return (label, tip, superTip);
+        }
+
+        private (string Label, string ScreenTip, string SuperTip) BuildIdle(AddinSnapshot snap)
+        {
+            string label = "Sync Icons";
+            string tip = "Icons Not Verified Yet";
+            string superTip =
+                "No icon synchronization has run in this session.\n\n" +
+                $"Current local version: v.{DisplayVersion(snap.IconVersion)}\n\n" +
+                "Click to check for updated icons now.";
+            return (label, tip, superTip);
+        }
+
+        // ════════════════════════════════════════════════════════════════════
+        // Helpers
+        // ════════════════════════════════════════════════════════════════════
+
+        /// <summary>
+        /// Updates session-local trackers when the icon state reaches a
+        /// terminal outcome (Succeeded / UpToDate / Error).
+        /// </summary>
+        private void TrackTerminalOutcome(IconSyncStatus state)
+        {
+            if (state == IconSyncStatus.Succeeded)
+            {
+                _lastSuccessfulSync = DateTime.Now;
+                _lastSyncOutcome = "Updated";
+                _hasEverSucceeded = true;
+            }
+            else if (state == IconSyncStatus.UpToDate)
+            {
+                _lastSuccessfulSync = DateTime.Now;
+                _lastSyncOutcome = "Up-to-date";
+                _hasEverSucceeded = true;
+            }
+            else if (state == IconSyncStatus.Error)
+            {
+                // Don't touch _lastSuccessfulSync — we want to report the
+                // *last successful* one, not the failed attempt.
+                _lastSyncOutcome = "Failed";
+            }
+        }
+
+        /// <summary>
+        /// Builds the 3-line "System integrity" block:
+        ///   Linked: 16   Missing: 13   Extras: 2
+        /// </summary>
+        private string BuildIntegritySection(AddinSnapshot snap)
+        {
+            return
+                "System integrity:\n" +
+                $"   •   Buttons linked: {snap.IconsFound}\n" +
+                $"   •   Buttons missing: {snap.IconsMissing}\n" +
+                $"   •   Extra icons: {snap.IconsOrphan}\n";
+        }
+
+        /// <summary>
+        /// Formats the "Last verified" line. Uses session tracker when
+        /// available; otherwise falls back to "never".
+        /// </summary>
+        private string FormatLastCheck()
+        {
+            if (_lastSuccessfulSync.HasValue)
+            {
+                string outcome = _lastSyncOutcome ?? "Verified";
+                return $"Last {outcome.ToLower()}: {_lastSuccessfulSync.Value:dd MMM, hh:mm tt}";
+            }
+            return "Last verified: not yet this session";
+        }
+
+        /// <summary>
+        /// Prettier version display — hides the "0.0" sentinel when the
+        /// engine has not loaded a manifest yet.
+        /// </summary>
+        private static string DisplayVersion(string version)
+        {
+            if (string.IsNullOrWhiteSpace(version) || version == "0.0")
+                return "unknown";
+            return version;
+        }
+
         /// <summary> دالة مساعدة لبناء شريط تقدم نصي احترافي داخل الـ SuperTip </summary>
-        private string BuildProgressBar(int percent)
+        private static string BuildProgressBar(int percent)
         {
             int bars = percent / 10;
+            if (bars < 0) bars = 0;
+            if (bars > 10) bars = 10;
             return new string('■', bars) + new string('□', 10 - bars);
         }
 

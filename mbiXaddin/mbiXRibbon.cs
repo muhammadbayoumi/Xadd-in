@@ -5,7 +5,6 @@ using mbiXaddin.Core.Models;
 using mbiXaddin.Core.Security;
 using mbiXaddin.Features.Icons;
 using mbiXaddin.Infrastructure.Database;
-using mbiXaddin.Features.Icons;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.Pipeline;

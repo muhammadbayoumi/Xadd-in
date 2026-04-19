@@ -3,13 +3,19 @@
 namespace mbiXaddin.Features.Icons
 {
     // ════════════════════════════════════════════════════════════════════════════
-    // PHASE 2 — NEW FILE (Decision 1-B) — HOTFIX APPLIED
+    // PHASE 2 — NEW FILE (Decision 1-B) — FINAL VERSION (hotfix2 + hotfix3)
     //
-    // HOTFIX (post-test): NoChange decisions used to carry default/null tracked
-    // state, which HandleIconStateTransition unconditionally wrote to its guards
-    // → clobbered the real Succeeded/UpToDate + version, causing spurious re-applies
-    // on the next event. Added UpdateTrackedState flag; NoChange now explicitly
-    // says "don't update the guards".
+    // HOTFIX 2 (post-test): NoChange decisions used to carry default/null tracked
+    //          state, which HandleIconStateTransition unconditionally wrote to its
+    //          guards → clobbered the real Succeeded/UpToDate + version, causing
+    //          spurious re-applies on the next event. Added UpdateTrackedState
+    //          flag; NoChange now explicitly says "don't update the guards".
+    //
+    // HOTFIX 3 (post-test): UpToDate → Checking → UpToDate (same version) used to
+    //          trigger a full re-apply because wasReady dropped false during the
+    //          intermediate state. Now: if we're returning to UpToDate with the
+    //          exact version we already applied, it's a no-op — eliminates the
+    //          3 redundant audits per manual-sync-that-finds-nothing.
     // ════════════════════════════════════════════════════════════════════════════
 
     public readonly struct IconApplyDecision
@@ -105,11 +111,16 @@ namespace mbiXaddin.Features.Icons
                             : "New version downloaded");
 
                 // ── UpToDate: reported either on boot (cached) or post-check ─
-                // Apply only on the initial transition into Ready — never re-apply
-                // UpToDate on subsequent duplicate events.
                 case IconSyncStatus.UpToDate:
                     if (wasReady)
                         return IconApplyDecision.NoChange("Already ready; UpToDate is a no-op");
+
+                    // HOTFIX 3: if we came back from an intermediate state (Checking/Syncing)
+                    // with the exact same version already applied, nothing changed on disk —
+                    // no need to re-audit the ribbon. Common case: manual sync that ends in
+                    // "Versions match, no ForceRefresh flagged".
+                    if (sameVersion)
+                        return IconApplyDecision.NoChange("UpToDate with same version — no changes to apply");
 
                     return new IconApplyDecision(
                         shouldApply: true,
