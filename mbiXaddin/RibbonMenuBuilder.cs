@@ -268,7 +268,8 @@ namespace mbiXaddin.UI.Commands
             IMetadataRegistry registry,
             LocalDbManager db,
             Action<string> action,
-            EntityFilter filter = null)
+            EntityFilter filter = null,
+            IIconService iconService = null)
         {
             if (menu == null || registry == null || action == null) return;
             filter = filter ?? EntityFilter.All;
@@ -283,9 +284,9 @@ namespace mbiXaddin.UI.Commands
             }
 
             if (filter.GroupBy != GroupBy.None)
-                BuildGrouped(menu, factory, entities, db, action, filter);
+                BuildGrouped(menu, factory, entities, db, action, filter, iconService);
             else
-                BuildFlat(menu, factory, entities, db, action, filter);
+                BuildFlat(menu, factory, entities, db, action, filter, iconService);
 
             AddFooter(menu, factory, entities.Count);
         }
@@ -299,7 +300,8 @@ namespace mbiXaddin.UI.Commands
             IMetadataRegistry registry,
             LocalDbManager db,
             string entityKey,
-            Action<string> action)
+            Action<string> action,
+            IIconService iconService = null)
         {
             if (menu == null || registry == null || action == null) return;
             menu.Items.Clear();
@@ -615,9 +617,10 @@ namespace mbiXaddin.UI.Commands
         // ════════════════════════════════════════════════════════════
 
         private static void BuildFlat(
-                    RibbonMenu menu, RibbonFactory factory,
-                    List<EntityItem> items, LocalDbManager db,
-                    Action<string> action, EntityFilter filter)
+                            RibbonMenu menu, RibbonFactory factory,
+                            List<EntityItem> items, LocalDbManager db,
+                            Action<string> action, EntityFilter filter,
+                            IIconService iconService = null)                  // ← NEW
         {
             // Preload sync states once for the entire grouped-export menu build.
             // The inner ShowSources branch below reads many src states in a loop.
@@ -632,6 +635,9 @@ namespace mbiXaddin.UI.Commands
                     subMenu.Label = $"{item.Icon} {item.Label}";
                     subMenu.ScreenTip = item.Context.EntityKey;
                     subMenu.SuperTip = item.Tip;
+
+                    // NEW: real icon on the sub-menu too
+                    ApplySubMenuIcon(subMenu, item, iconService);     // ← NEW
 
                     // Group views by GROUP_NAME
                     var views = item.Context.ExportViews;
@@ -664,6 +670,9 @@ namespace mbiXaddin.UI.Commands
                     subMenu.ScreenTip = item.Context.EntityKey;
                     subMenu.SuperTip = item.Tip;
 
+                    // NEW: real icon on the sub-menu.
+                    ApplySubMenuIcon(subMenu, item, iconService);    // ← NEW
+
                     var allBtn = factory.CreateRibbonButton();
                     allBtn.Label = $"\u25b6 Export All";
                     allBtn.Tag = item.Context.EntityKey;
@@ -685,7 +694,7 @@ namespace mbiXaddin.UI.Commands
                 // ── Default → single button ──
                 else
                 {
-                    menu.Items.Add(CreateEntityButton(factory, item, action));
+                    menu.Items.Add(CreateEntityButton(factory, item, action, iconService));   // ← pass through
                 }
             }
         }
@@ -693,14 +702,15 @@ namespace mbiXaddin.UI.Commands
         private static void BuildGrouped(
             RibbonMenu menu, RibbonFactory factory,
             List<EntityItem> items, LocalDbManager db,
-            Action<string> action, EntityFilter filter)
+            Action<string> action, EntityFilter filter,
+            IIconService iconService = null)
         {
             foreach (var grp in GroupItems(items, filter.GroupBy))
             {
                 var subMenu = factory.CreateRibbonMenu();
                 subMenu.Label = $"{grp.Key} ({grp.Items.Count})";
                 foreach (var item in grp.Items)
-                    subMenu.Items.Add(CreateEntityButton(factory, item, action));
+                    subMenu.Items.Add(CreateEntityButton(factory, item, action, iconService));
                 menu.Items.Add(subMenu);
             }
         }
@@ -709,17 +719,34 @@ namespace mbiXaddin.UI.Commands
         // SECTION 7: BUTTON FACTORIES
         // ════════════════════════════════════════════════════════════
 
-        private static RibbonButton CreateEntityButton(RibbonFactory factory, EntityItem item, Action<string> action)
+        private static RibbonButton CreateEntityButton(
+            RibbonFactory factory,
+            EntityItem item,
+            Action<string> action,
+            IIconService iconService = null)   // ← NEW (optional for backward-compat within MenuBuilder)
         {
             var btn = factory.CreateRibbonButton();
+
+            // Label retains the status emoji (✓ ⚠ ⏳ 🔒) since it conveys sync state;
+            // the entity's visual icon (PNG/SVG) is applied separately on top.
             btn.Label = $"{item.Icon} {item.Label}";
             btn.ScreenTip = item.Context.EntityKey;
             btn.SuperTip = item.Tip;
             btn.Tag = item.Context.EntityKey;
             btn.Click += (s, e) => action(((RibbonButton)s).Tag?.ToString());
+
+            // Apply the real icon from RIBBON_CONFIG (distinct from status emoji).
+            // ControlSize decides 16px vs 32px.
+            string fileIcon = item.Context?.Definition?.RIBBON_CONFIG?.Icon;
+            if (!string.IsNullOrEmpty(fileIcon))
+            {
+                bool isLarge = btn.ControlSize ==
+                    Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
+                ApplyButtonIcon(btn, fileIcon, iconService, isLarge);
+            }
+
             return btn;
         }
-
         private static RibbonButton CreateQueryButton(
             RibbonFactory factory, QueryItem item,
             Action<string, string> action,
@@ -984,12 +1011,26 @@ namespace mbiXaddin.UI.Commands
         /// otherwise falls back to MSO OfficeImageId.
         /// Convention matches IconService: dot = file, no dot = MSO ID.
         /// </summary>
+        /// <summary>
+        /// Applies an icon to a button. Resolution order:
+        ///   1. "Mso:XXX" prefix → strip, set as OfficeImageId
+        ///   2. contains "."     → file via IconService (with isLarge respected)
+        ///   3. otherwise        → treat as bare OfficeImageId (Office built-in)
+        /// Convention aligned with RibbonControlService.ApplyIcon for consistency.
+        /// </summary>
         private static void ApplyButtonIcon(RibbonButton btn, string icon, IIconService iconService, bool isLarge = false)
         {
             if (string.IsNullOrEmpty(icon)) return;
 
-            bool isFile = icon.Contains('.');
+            // (1) Explicit Mso: prefix
+            if (icon.StartsWith("Mso:", StringComparison.OrdinalIgnoreCase))
+            {
+                try { btn.OfficeImageId = icon.Substring(4); } catch { /* invalid MSO ID */ }
+                return;
+            }
 
+            // (2) File reference
+            bool isFile = icon.Contains(".");
             if (isFile && iconService != null)
             {
                 var img = iconService.GetIcon(icon, isLarge);
@@ -999,12 +1040,42 @@ namespace mbiXaddin.UI.Commands
                     btn.ShowImage = true;
                     return;
                 }
-                // Image missing on disk — fall through to MSO silently
+                // Image missing on disk — fall through to OfficeImageId silently.
             }
 
-            // MSO OfficeImageId fallback
+            // (3) Bare Office built-in
             try { btn.OfficeImageId = icon; } catch { /* invalid MSO ID — ignore */ }
         }
+
+        /// <summary>
+        /// Applies the entity's RIBBON_CONFIG icon to a sub-menu (used when an
+        /// entity has ExportViews or ShowSources).
+        /// Silently no-ops if the entity has no Icon or iconService is unavailable.
+        /// </summary>
+        private static void ApplySubMenuIcon(RibbonMenu subMenu, EntityItem item, IIconService iconService)
+        {
+            string fileIcon = item?.Context?.Definition?.RIBBON_CONFIG?.Icon;
+            if (string.IsNullOrEmpty(fileIcon) || iconService == null) return;
+
+            if (fileIcon.StartsWith("Mso:", StringComparison.OrdinalIgnoreCase))
+            {
+                try { subMenu.OfficeImageId = fileIcon.Substring(4); } catch { }
+                return;
+            }
+
+            if (fileIcon.Contains("."))
+            {
+                var img = iconService.GetIcon(fileIcon, isLarge: false);
+                if (img != null)
+                {
+                    subMenu.Image = img;
+                    return;
+                }
+            }
+
+            try { subMenu.OfficeImageId = fileIcon; } catch { }
+        }
+
         private static EntityState GetEntityState(
             LocalDbManager db,
             string entityKey,

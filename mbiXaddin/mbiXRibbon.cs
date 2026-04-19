@@ -142,7 +142,7 @@ namespace mbiXaddin
             _dataCommand = ActivatorUtilities.CreateInstance<DataCommand>(AddinServices.Provider, this.splitbtnData);
 
             // Dynamic Ribbon control service (menus + buttons)
-            _ribbon = new RibbonControlService(GetDb, GetRegistry, _logger);
+            _ribbon = new RibbonControlService(GetDb, GetRegistry, _iconService, _logger);
             _ribbon.UseRegionTable("mbiXaddin_Country_Reference", "CountryCode", "CountryName");
 
             // ── Populate region dropdown immediately ──
@@ -604,7 +604,8 @@ namespace mbiXaddin
             if (menu == null) return;
             menu.Items.Clear();
 
-            RibbonMenuBuilder.Fill(menu, _registry, _db, ExportEntity);
+            RibbonMenuBuilder.Fill(menu, _registry, _db, ExportEntity, iconService: _iconService);
+
         }
 
         private void ExportEntity(string key)

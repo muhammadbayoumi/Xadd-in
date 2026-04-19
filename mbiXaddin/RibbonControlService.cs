@@ -57,6 +57,8 @@ using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Linq;
+using mbiXaddin.Features.Icons;   // ← جديد: للـ IIconService
+using Microsoft.Office.Core;      // ← جديد: للـ RibbonControlSize (لو لم يكن موجوداً)
 
 namespace mbiXaddin.UI.Commands
 {
@@ -64,9 +66,14 @@ namespace mbiXaddin.UI.Commands
     {
         private const string SourceName = "RibbonCtrl";
 
-        // ── Dependencies (lazy — resolved when needed) ──
+        // ── Dependencies ──
+        // Lazy Func<> for db and registry to survive startup ordering issues.
+        // IIconService is eager (non-Func) because it's a resolved DI singleton
+        // that must exist before this service is constructed — mandatory per
+        // design decision (icons are a core concern, not an optional feature).
         private readonly Func<LocalDbManager> _getDb;
         private readonly Func<IMetadataRegistry> _getRegistry;
+        private readonly IIconService _iconService;
         private readonly ILoggerService _log;
 
         // ── State ──
@@ -92,13 +99,16 @@ namespace mbiXaddin.UI.Commands
         /// Creates a new RibbonControlService.
         /// Dependencies are lazy (Func) to avoid initialization order issues.
         /// </summary>
+
         public RibbonControlService(
             Func<LocalDbManager> getDb,
             Func<IMetadataRegistry> getRegistry,
+            IIconService iconService,
             ILoggerService log = null)
         {
             _getDb = getDb ?? throw new ArgumentNullException(nameof(getDb));
             _getRegistry = getRegistry ?? throw new ArgumentNullException(nameof(getRegistry));
+            _iconService = iconService ?? throw new ArgumentNullException(nameof(iconService));
             _log = log;
         }
 
@@ -811,17 +821,105 @@ namespace mbiXaddin.UI.Commands
             return false;
         }
 
-        private static void ApplyIcon(dynamic control, string icon)
+        /// <summary>
+        /// Applies an icon to a ribbon control (button, menu, split button, etc.).
+        ///
+        /// Resolution order:
+        ///   1. Contains "." -> file reference; load via IIconService.
+        ///   2. No "."       -> assume bare OfficeImageId (Office built-in). 
+        ///                      Automatically strips "Mso:" if present.
+        /// </summary>
+        private void ApplyIcon(object control, string icon)
         {
-            if (string.IsNullOrEmpty(icon)) return;
+            if (string.IsNullOrWhiteSpace(icon) || control == null) return;
+
+            // (1) التعامل مع الملفات: إذا كان النص يحتوي على نقطة
+            if (icon.Contains("."))
+            {
+                try
+                {
+                    bool isLarge = IsLargeControl(control);
+                    var img = _iconService.GetIcon(icon, isLarge);
+
+                    if (img != null)
+                    {
+                        ApplyImageToControl(control, img);
+                        return; // تم تعيين الصورة بنجاح
+                    }
+
+                    _log?.LogDebug($"ApplyIcon: Image file '{icon}' not found.", SourceName);
+                }
+                catch (Exception ex)
+                {
+                    _log?.LogDebug($"ApplyIcon: Error loading image file '{icon}': {ex.Message}", SourceName);
+                }
+
+                return; // التوقف هنا لأن النص عبارة عن امتداد ملف
+            }
+
+            // (2) التعامل كأيقونة MSO
+            string msoId = icon.StartsWith("Mso:", StringComparison.OrdinalIgnoreCase)
+                           ? icon.Substring(4)
+                           : icon;
+
+            ApplyMsoToControl(control, msoId);
+        }
+
+        // ─── دوال مساعدة بديلة لـ dynamic لتجنب RuntimeBinderException ───
+
+        private void ApplyImageToControl(object control, System.Drawing.Image img)
+        {
+            if (control is RibbonButton btn)
+            {
+                btn.Image = img;
+                btn.ShowImage = true;
+            }
+            else if (control is RibbonMenu menu)
+            {
+                menu.Image = img;
+                // RibbonMenu لا يمتلك خاصية ShowImage لذلك نتجاهلها
+            }
+            else if (control is RibbonSplitButton split)
+            {
+                split.Image = img;
+            }
+            else if (control is RibbonToggleButton toggle)
+            {
+                toggle.Image = img;
+                toggle.ShowImage = true;
+            }
+        }
+
+        private void ApplyMsoToControl(object control, string msoId)
+        {
             try
             {
-                if (icon.StartsWith("Mso:", StringComparison.OrdinalIgnoreCase))
-                    control.OfficeImageId = icon.Substring(4);
-                // Note: custom SVG/PNG icons applied via IconService elsewhere
-                // (IconService handles the OfficeImageId/Image assignment for custom files)
+                if (control is RibbonButton btn) btn.OfficeImageId = msoId;
+                else if (control is RibbonMenu menu) menu.OfficeImageId = msoId;
+                else if (control is RibbonSplitButton split) split.OfficeImageId = msoId;
+                else if (control is RibbonToggleButton toggle) toggle.OfficeImageId = msoId;
             }
-            catch { }
+            catch (Exception ex)
+            {
+                _log?.LogDebug($"ApplyMsoToControl: invalid OfficeImageId '{msoId}': {ex.Message}", SourceName);
+            }
+        }
+
+        private static bool IsLargeControl(object control)
+        {
+            if (control is RibbonButton btn)
+                return btn.ControlSize == Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
+
+            if (control is RibbonMenu menu)
+                return menu.ControlSize == Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
+
+            if (control is RibbonSplitButton split)
+                return split.ControlSize == Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
+
+            if (control is RibbonToggleButton toggle)
+                return toggle.ControlSize == Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
+
+            return false;
         }
 
         private static void AddDisabled(RibbonMenu menu, RibbonFactory factory, string text)
