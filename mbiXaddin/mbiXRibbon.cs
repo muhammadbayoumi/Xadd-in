@@ -409,6 +409,19 @@ namespace mbiXaddin
             if (menu == null || _ribbon == null) return;
             _ribbon.FillMenu(menu, menu.Name);
         }
+        private void mnuBOQ_ItemsLoading(object sender, RibbonControlEventArgs e)
+        {
+            var menu = sender as RibbonMenu;
+            if (menu == null || _ribbon == null) return;
+            _ribbon.FillMenu(menu, menu.Name);
+        }
+        private void mnuMaterial_ItemsLoading(object sender, RibbonControlEventArgs e)
+        {
+            var menu = sender as RibbonMenu;
+            if (menu == null || _ribbon == null) return;
+            _ribbon.FillMenu(menu, menu.Name);
+        }
+
 
         // ═══════════════════════════════════════════════════════════
         // أحداث الأزرار (Button Handlers)
