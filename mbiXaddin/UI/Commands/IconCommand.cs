@@ -429,7 +429,7 @@ namespace mbiXaddin.UI.Commands
                 : "⚠ No icons have been synchronized yet this session.\n\n";
 
             return (
-                "Offline",
+                "Cached Icons",
                 "Network Connection Required",
                 "The icon repository is currently unreachable.\n\n" +
                 cachedNote +
@@ -446,7 +446,7 @@ namespace mbiXaddin.UI.Commands
                 : "";
 
             return (
-                "Retry Sync",
+                "Icons Error",
                 "Last Sync Interrupted",
                 "An error occurred during the last icon synchronization.\n\n" +
                 "Common causes:\n" +
