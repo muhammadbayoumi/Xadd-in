@@ -122,7 +122,6 @@
             // group6
             // 
             this.group6.Items.Add(this.ddRegion);
-            this.group6.Items.Add(this.mnuDynamic);
             this.group6.Items.Add(this.separator1);
             this.group6.Items.Add(this.mnuBOQ);
             this.group6.Label = "Region";
@@ -158,6 +157,7 @@
             // 
             this.group3.Items.Add(this.mnuExport);
             this.group3.Items.Add(this.splitButton1);
+            this.group3.Items.Add(this.mnuDynamic);
             this.group3.Label = "Coming soon";
             this.group3.Name = "group3";
             // 
