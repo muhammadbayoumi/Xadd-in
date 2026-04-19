@@ -242,8 +242,12 @@ namespace mbiXaddin.UI.TaskPane
                     _logger?.LogDebug($"Removed pane with disposed control for HWND {hwnd}.", SourceName);
 
                     // محاولة تنظيف الكائن الميت من مجموعة VSTO
-                    try { _paneCollection.Remove(pane); } 
-                    catch { }
+                    try { _paneCollection.Remove(pane); }
+                    catch (Exception ex)
+                    {
+                        // [CLEANUP] VSTO pane collection may reject removal of already-disposed panes — non-fatal.
+                        _logger?.LogDebug($"Failed to remove disposed pane for HWND {hwnd}: {ex.Message}", SourceName);
+                    }
 
                     return null; // إرجاع Null يجبر البرنامج على إنشاء نافذة جديدة نظيفة
                 }
@@ -314,8 +318,10 @@ namespace mbiXaddin.UI.TaskPane
             {
                 var pane = _panesByHwnd[key];
                 _panesByHwnd.Remove(key);
-                try { pane.Control?.Dispose(); } catch { }
-                try { _paneCollection?.Remove(pane); } catch { }
+                try { pane.Control?.Dispose(); }
+                catch (Exception ex) { /* [CLEANUP] Control dispose errors are routine during abrupt shutdown. */ _logger?.LogDebug($"Dispose control failed for HWND {key}: {ex.Message}", SourceName); }
+                try { _paneCollection?.Remove(pane); }
+                catch (Exception ex) { /* [CLEANUP] Pane collection removal may race with VSTO teardown. */ _logger?.LogDebug($"Remove pane failed for HWND {key}: {ex.Message}", SourceName); }
                 _logger?.LogDebug($"Cleaned up dead pane HWND {key}.", SourceName);
             }
         }
@@ -335,10 +341,14 @@ namespace mbiXaddin.UI.TaskPane
                         kvp.Value.Control?.Dispose();
                         _paneCollection?.Remove(kvp.Value);
                     }
-                    catch { }
+                    catch (Exception ex)
+                    {
+                        // [CLEANUP] Individual pane disposal failure during shutdown — continue with others.
+                        _logger?.LogDebug($"Dispose pane HWND {kvp.Key} failed: {ex.Message}", SourceName);
+                    }
                 }
             }
-            catch { }
+            catch { /* [CLEANUP] Dispose must never throw. */ }
 
             _panesByHwnd.Clear();
             _paneCollection = null;

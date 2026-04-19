@@ -382,8 +382,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                         lastSync = st.SyncedAt?.ToLocalTime().ToString("dd MMM HH:mm") ?? "--";
                     }
                 }
-                catch { }
-
+                catch { /* [CLEANUP] State read failure for one source should not break the comparison table — show NEVER for this row. */ }
                 string dot = src.IS_ACTIVE ? EtlStyles.Dot("green") : EtlStyles.Dot("gray");
                 string name = $"{dot} <strong>{EtlStyles.Esc(src.DISPLAY_LABEL ?? src.SOURCE_KEY)}</strong>";
 
@@ -591,8 +590,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                         body.Append($"<div>{EtlStyles.Dot("green")} Column structure matches metadata perfectly.</div>");
                 }
             }
-            catch { }
-
+            catch { /* [CLEANUP] Column-compare diagnostic is best-effort — missing section is acceptable. */ }
             // ── Check 2: NULL values in mandatory columns ──
             if (ctx.HasColumns)
             {
@@ -651,7 +649,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                         }
                     }
                 }
-                catch { }
+                catch { /* [CLEANUP] Mandatory-null check is diagnostic — skip silently if SQL fails (table may be empty). */ }
             }
 
             // ── Check 3: Row count sanity ──
@@ -668,7 +666,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                     warnings++;
                 }
             }
-            catch { }
+            catch { /* [CLEANUP] Row-count check is diagnostic — skip silently if query fails. */ }
 
             // ── Summary ──
             if (critical == 0 && warnings == 0 && info == 0)
@@ -721,8 +719,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                     });
                 }
             }
-            catch { }
-
+            catch { /* [CLEANUP] Event list read failure returns whatever was accumulated — UI handles empty list gracefully. */ }
             return result;
         }
 

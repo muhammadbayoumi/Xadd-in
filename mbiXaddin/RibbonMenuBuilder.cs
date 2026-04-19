@@ -778,7 +778,7 @@ namespace mbiXaddin.UI.Commands
             if (!string.IsNullOrEmpty(view.SUPER_TIP)) btn.SuperTip = view.SUPER_TIP;
             if (!string.IsNullOrEmpty(view.ICON))
             {
-                try { btn.OfficeImageId = view.ICON; } catch { }
+                try { btn.OfficeImageId = view.ICON; } catch { /* [EXPECTED] Invalid MSO ID — ignore, button works without icon. */ }
             }
             btn.Tag = $"{entityKey}|{view.VIEW_KEY}";
             btn.Click += (s, e) => action(((RibbonButton)s).Tag?.ToString());
@@ -1043,7 +1043,7 @@ namespace mbiXaddin.UI.Commands
                     }
                 }
             }
-            catch { }
+            catch { /* [CLEANUP] State aggregation is best-effort — return default (NEVER) state on any failure. */ }
             return state;
         }
 
