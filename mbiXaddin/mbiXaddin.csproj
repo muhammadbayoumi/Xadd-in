@@ -411,6 +411,7 @@
       <DependentUpon>Resources.resx</DependentUpon>
     </Compile>
     <None Include="ExportService — Test Checklist.md" />
+    <None Include="Bugs.md" />
     <None Include="mbiXaddin_Key.pfx" />
     <None Include="[Guide] Claude.md" />
     <None Include="[Guide] Exportservice.md" />
