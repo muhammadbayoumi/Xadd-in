@@ -64,18 +64,6 @@ namespace mbiXaddin.Core.Bootstrap
 
             try
             {
-#if DEBUG
-                // السطر ده هيشتغل بس لو أنت عامل Build على وضع الـ Debug
-                Debug.WriteLine("🛠️ [SYSTEM LOG]: Currently running in DEBUG mode.");
-
-                // لو بتستخدم الـ Logger الخاص بمشروعك (زي ما واضح في كودك السابق):
-                 _logger?.LogInfo("Currently running in DEBUG mode.", "SystemConfig");
-#else
-                // السطر ده هيشتغل بس لو أنت عامل Build على وضع الـ Release
-                Debug.WriteLine("🚀 [SYSTEM LOG]: Currently running in RELEASE mode.");
-    
-                 _logger?.LogInfo("Currently running in RELEASE mode.", "SystemConfig");
-#endif
 
 
                 // 1. حفظ سياق إكسل الأصلي (بدون إنشاء واحد جديد قد يتعارض معه)
@@ -296,6 +284,20 @@ namespace mbiXaddin.Core.Bootstrap
         {
             try
             {
+#if DEBUG
+                // السطر ده هيشتغل بس لو أنت عامل Build على وضع الـ Debug
+                Debug.WriteLine("🛠️ [SYSTEM LOG]: Currently running in DEBUG mode.");
+
+                // لو بتستخدم الـ Logger الخاص بمشروعك (زي ما واضح في كودك السابق):
+                _logger?.LogWarning("Currently running in DEBUG mode.", SourceName);
+#else
+                // السطر ده هيشتغل بس لو أنت عامل Build على وضع الـ Release
+                Debug.WriteLine("🚀 [SYSTEM LOG]: Currently running in RELEASE mode.");
+    
+                 _logger?.LogInfo("Currently running in RELEASE mode.", SourceName);
+#endif
+
+
                 // 1. تفعيل شريط الحالة
                 if (_statusBar != null)
                 {
