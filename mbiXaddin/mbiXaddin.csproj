@@ -275,7 +275,7 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <PublishState>Include</PublishState>
     </Content>
-    <Compile Include="ActionRouter.cs" />
+    <Compile Include="UI\Commands\ActionRouter.cs" />
     <Compile Include="Core\Constants\SystemConstants.cs" />
     <Compile Include="Core\Entities\ConfigPresetEntity.cs" />
     <Compile Include="Core\Entities\DataMapEntity.cs" />
@@ -290,31 +290,30 @@
     <Compile Include="Core\Utils\SmartConverter.cs" />
     <Compile Include="Core\Validation\Validation.cs" />
     <Compile Include="Core\Validation\ValidationOrchestrator.cs" />
-    <Compile Include="DownloadEngine.cs" />
+    <Compile Include="UI\Commands\DownloadEngine.cs" />
     <Compile Include="Infrastructure\DialogHelper.cs" />
     <Compile Include="Infrastructure\Icon\IconApplicationPolicy.cs" />
     <Compile Include="Infrastructure\Icon\InteropConstants.cs" />
-    <Compile Include="Infrastructure\Icon\LogFormatter.cs" />
     <Compile Include="Infrastructure\Icon\RibbonControlAccessor.cs" />
     <Compile Include="Infrastructure\ModernDialog.cs">
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="Infrastructure\SilentUpdateTracker.cs" />
     <Compile Include="Infrastructure\UpdatePromptService.cs" />
-    <Compile Include="LogViewerPanel.cs" />
-    <Compile Include="PipelineLogViewer.cs">
+    <Compile Include="UI\TaskPane\Views\LogViewerPanel.cs" />
+    <Compile Include="UI\TaskPane\PipelineLogViewer.cs">
       <SubType>UserControl</SubType>
     </Compile>
-    <Compile Include="RibbonControlService.cs" />
-    <Compile Include="RibbonMenuBuilder.cs" />
+    <Compile Include="UI\Commands\RibbonControlService.cs" />
+    <Compile Include="UI\Commands\RibbonMenuBuilder.cs" />
     <Compile Include="Infrastructure\Database\PipelineLogger.cs" />
     <Compile Include="Infrastructure\Exportservice.cs" />
     <Compile Include="Infrastructure\MetadataRegistry.cs" />
-    <Compile Include="UI\EtlDashboardBuilder.cs" />
-    <Compile Include="UI\EtlInfoBuilder.cs" />
-    <Compile Include="UI\EtlStyles.cs" />
-    <Compile Include="UI\EtlSummaryBuilder.cs" />
-    <Compile Include="UI\EtlTabStrip.cs">
+    <Compile Include="UI\TaskPane\EtlDashboardBuilder.cs" />
+    <Compile Include="UI\TaskPane\EtlInfoBuilder.cs" />
+    <Compile Include="UI\TaskPane\EtlStyles.cs" />
+    <Compile Include="UI\TaskPane\EtlSummaryBuilder.cs" />
+    <Compile Include="UI\TaskPane\EtlTabStrip.cs">
       <SubType>UserControl</SubType>
     </Compile>
     <Compile Include="UI\TaskPane\EtlFlowBuilder.cs" />
@@ -360,7 +359,7 @@
     <Compile Include="UI\TaskPane\Views\SyncLogPanel.cs">
       <SubType>UserControl</SubType>
     </Compile>
-    <Compile Include="UI\TaskPaneManager.cs" />
+    <Compile Include="UI\TaskPane\TaskPaneManager.cs" />
     <Compile Include="UI\Commands\DataCommand.cs" />
     <Compile Include="UI\Commands\IconCommand.cs" />
     <Compile Include="UI\Commands\UpdateCommand.cs" />
