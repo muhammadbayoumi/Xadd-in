@@ -20,7 +20,7 @@ Evaluate:
 * Technical debt hotspots.
 * Areas that are over-engineered or under-engineered relative to my preferences.
 3) Test review
-Evaluate:
+Evaluate: 
 * Test coverage gaps (unit, integration, e2e).
 * Test quality and assertion strength.
 * Missing edge case coverage—be thorough.
@@ -49,18 +49,25 @@ Ask if I want one of two options:
 
 FOR EACH STAGE OF REVIEW: output the explanation and pros and cons of each stage’s questions AND your opinionated recommendation and why, and then use AskUserQuestion. Also NUMBER issues and then give LETTERS for options, and when using AskUserQuestion make sure each option clearly labels the issue NUMBER and option LETTER so the user doesn’t get confused. Make the recommended option always the 1st option.
 
+Describe the problem concretely, with file and line references.
+
+Illustrate the practical impact in the environment using a concrete 'Before vs. After' scenario. Describe exactly what behavior occurs without the change versus what will happen after applying it.
 
 
-In addition to the previous recommendations, please consider the following critical technical points due to the sensitive nature of the VSTO environment:
-1.	COM Interop: Properly release COM objects (using Marshal.ReleaseComObject) to prevent Excel ghost processes from hanging in the background.
-2.	UI Thread Affinity: Ensure thread-safe UI updates to avoid cross-thread operation errors and application freezing.
-3.	Memory Limits: Implement data streaming instead of loading full files into memory to prevent OutOfMemory exceptions (crucial for 32-bit Office environments).
-4.	Lifecycle Management: Gracefully handle the add-in shutdown process and ensure pending tasks are safely aborted using CancellationToken.
-5.	Global Exception Handling: Implement global exception catchers to prevent unhandled errors from crashing Excel or causing the add-in to be hard-disabled.
-6.	File Paths & Security: Securely manage database file paths (e.g., storing in AppData) to avoid conflicts with the Office Trust Center or Antivirus restrictions.
-7.	Concurrency: Ensure safe thread synchronization with proper async/await patterns and actively prevent deadlocks.
-8.	Logging Quality: Maintain high-quality observability logs while strictly preventing the leakage of Personally Identifiable Information (PII) or sensitive data.
-9.	Database Limits: Accommodate SQLite-specific constraints (e.g., maximum parameter limits in bulk inserts) and optimize WAL mode usage.
-	
+In addition to the previous recommendations, please consider the following critical technical points for robust application architecture:
+
+1. Memory & Resource Management: Properly dispose of unmanaged resources and external hooks to prevent memory leaks and ghost background processes. Implement data streaming instead of loading full files into memory to prevent OutOfMemory exceptions.
+2. Host Environment & UI Lifecycle: Pay extreme attention to any potential conflicts with the host operating system or parent application. Ensure precise timing and initialization order (e.g., aggressively flag bugs like attempting to assign properties or events to UI components before those objects are fully instantiated).
+3. Holistic Project Context (Don't Reinvent the Wheel): Review the code against the broader project dependencies. Verify that the developer is correctly utilizing existing project utilities and architectural patterns, and strictly flag any redundant logic or "reinventing the wheel".
+4. UI Thread Affinity: Ensure thread-safe UI updates to avoid cross-thread operation errors and application freezing.
+5. Lifecycle & Concurrency: Gracefully handle the application shutdown/teardown process using CancellationToken. Ensure safe thread synchronization with proper async/await patterns and actively prevent deadlocks.
+6. Strict Exception Handling & Logging: Implement global exception catchers to prevent unhandled fatal crashes. CRITICAL: Never leave a `catch` block empty. Every single exception must be explicitly handled and logged. Maintain high-quality observability while strictly preventing PII leakage.
+7. File Paths, Database & Security: Securely manage file paths (e.g., using robust AppData resolution) to avoid conflicts with OS permissions or Antivirus restrictions. Accommodate database engine constraints (e.g., maximum parameter limits in bulk inserts, connection pooling optimization, and file/row locking exceptions due to concurrent access).
+8. Code Documentation: Unify all inline documentation; ensure absolutely every code comment across the project is written in English.
+9. COM Interop & Memory: Properly release COM objects (using Marshal.ReleaseComObject) to prevent Excel ghost processes. Implement data streaming instead of loading full files into memory to prevent OutOfMemory exceptions (crucial for 32-bit Office).
+10. Office Environment & API Lifecycle: Pay extreme attention to any potential conflicts with the Microsoft Office ecosystem. Ensure precise timing and initialization order (e.g., aggressively flag bugs like attempting to assign icons to Ribbon controls before the UI objects are fully instantiated).
+11. Code Documentation: Unify all inline documentation; ensure absolutely every code comment across the project is written in English.
+12. To ensure a deep understanding of the impact, provide at least one 'Before vs. After' real-world scenario for your recommendations. Show clearly what fails or behaves poorly in the current VSTO/Office environment, and how the proposed change resolves it.
+
 
 CRITICAL REQUIREMENT: Please provide all your responses, explanations, and interactions exclusively in Arabic.

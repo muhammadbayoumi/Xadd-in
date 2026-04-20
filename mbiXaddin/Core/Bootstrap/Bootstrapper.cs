@@ -284,6 +284,25 @@ namespace mbiXaddin.Core.Bootstrap
         {
             try
             {
+
+                try
+                {
+                    // 1. مسار الملف الفعلي الذي يتم تشغيله الآن (هذا هو الأهم، سيفضح مكان النسخة العالقة)
+                    string assemblyLocation = System.Reflection.Assembly.GetExecutingAssembly().Location;
+                    _logger?.LogWarning($"[Diagnostic] Executing Assembly Path: {assemblyLocation}", SourceName);
+
+                    // 2. رقم الإصدار الفعلي المحمل في الذاكرة
+                    string version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString();
+                    _logger?.LogWarning($"[Diagnostic] Loaded Assembly Version: {version}", SourceName);
+
+                    // 3. مسار بيئة العمل الحالية
+                    string appDomain = AppDomain.CurrentDomain.BaseDirectory;
+                    _logger?.LogWarning($"[Diagnostic] AppDomain Base: {appDomain}", SourceName);
+                }
+                catch (Exception ex)
+                {
+                    _logger?.LogError("Diagnostic info failed.", ex, SourceName);
+                }
 #if DEBUG
                 // السطر ده هيشتغل بس لو أنت عامل Build على وضع الـ Debug
                 Debug.WriteLine("🛠️ [SYSTEM LOG]: Currently running in DEBUG mode.");
