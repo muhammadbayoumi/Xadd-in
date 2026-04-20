@@ -9,3 +9,16 @@ IconService, SilentUpdateTracker, UpdateService, DownloadEngine, LogViewerPanel 
 
 
 لكل خدمة افحص (الملف + كل مستخدميه + الفجوات) ثم قدم المشاكل
+
+
+Q: #1 UpdateService يتجاوز IHttpClientService
+A: 1A (موصى): استخدام IHttpClientService.GetBytesAsync
+
+Q: #2 ComputeHash مكرر في 4 ملفات
+A: ما رائيك فى حذف CacheService.cs
+
+Q: #3 Network monitor يتوقف عند Online
+A: المراقب يستطيع استشكاف الشبكة وكان هذا السطر لتجنب الفحص المتكرر نتيجة ضعف الشبكة (راجع الجزء مرة اخرى )
+
+Q: #4 Network يملك HttpClient خاص
+A: 4A (موصى): NetworkMonitor يستخدم IHttpClientService

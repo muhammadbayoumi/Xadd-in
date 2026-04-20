@@ -59,7 +59,6 @@ namespace mbiXaddin.UI.Commands
         private readonly IIconService _iconService;
 
         // ── Internal State ──
-        private readonly SynchronizationContext _uiContext;
         private readonly SemaphoreSlim _gate = new SemaphoreSlim(1, 1);
         private CancellationTokenSource _cts;
 
@@ -87,10 +86,8 @@ namespace mbiXaddin.UI.Commands
             _state = state ?? throw new ArgumentNullException(nameof(state));
             _statusBar = statusBar ?? throw new ArgumentNullException(nameof(statusBar));
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-            _iconService = iconService ?? throw new ArgumentNullException(nameof(iconService)); 
+            _iconService = iconService ?? throw new ArgumentNullException(nameof(iconService));
 
-
-            _uiContext = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
             // Wire events
             _state.Changed += OnStateChanged;
             // Initial render
@@ -235,10 +232,8 @@ namespace mbiXaddin.UI.Commands
             // ── Detect transitions that trigger auto-sync ──
 
             // ── Update UI ──
-            if (_uiContext != null)
-                _uiContext.Post(s => RefreshUi((AddinSnapshot)s), snap);
-            else
-                RefreshUi(snap);
+            // لا حاجة لـ Post — AddinState.Notify يضمن التنفيذ على UI Thread
+            RefreshUi(snap);
         }
 
 

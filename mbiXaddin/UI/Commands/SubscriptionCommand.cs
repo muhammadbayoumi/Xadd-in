@@ -30,7 +30,6 @@ namespace mbiXaddin.UI.Commands
         private readonly ILoggerService _logger;
         private readonly IIconService _iconService;
 
-        private readonly SynchronizationContext _uiContext;
         private readonly SemaphoreSlim _gate = new SemaphoreSlim(1, 1);
         private readonly string _hwid;
         private readonly string _pcName;
@@ -53,7 +52,6 @@ namespace mbiXaddin.UI.Commands
             _logger = logger;
             _iconService = iconService ?? throw new ArgumentNullException(nameof(iconService)); // ← السطر الجديد هنا
 
-            _uiContext = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
             _hwid = (device != null) ? device.GetDeviceID() : "N/A";
             _pcName = Environment.MachineName;
 
@@ -168,7 +166,8 @@ namespace mbiXaddin.UI.Commands
 
         private void OnStateChanged(AddinSnapshot snap)
         {
-            _uiContext.Post(state => RefreshUi((AddinSnapshot)state), snap);
+            // لا حاجة لـ Post — AddinState.Notify يضمن التنفيذ على UI Thread
+            RefreshUi(snap);
         }
 
         private void RefreshUi(AddinSnapshot snap)
@@ -200,7 +199,7 @@ namespace mbiXaddin.UI.Commands
                 }
                 else if (snap.IsLicenseActive)
                 {
-                    newLabel = user.Tier.ToString(); 
+                    newLabel = user.Tier.ToString();
                     newScreenTip = "Licensed: " + user.RegisteredName;
                 }
                 else if (user.Status == LicenseStatus.Expired)

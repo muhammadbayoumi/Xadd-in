@@ -56,9 +56,6 @@ namespace mbiXaddin
         private IIconCommand _iconCommand;
         private IDataCommand _dataCommand;
 
-        // ─── سياق واجهة المستخدم ───
-        private SynchronizationContext _uiContext;
-
         // ─── حراس الحالة ───
         private volatile bool _isUIReady = false;
         private IconSyncStatus _lastIconStatus = IconSyncStatus.Idle;
@@ -69,7 +66,6 @@ namespace mbiXaddin
         {
             try
             {
-                _uiContext = SynchronizationContext.Current;
                 this.group1.Label = $"{Environment.UserName}";
 
                 this.group3.Visible = false;
@@ -208,14 +204,12 @@ namespace mbiXaddin
 
             try
             {
-                if (_uiContext != null)
-                    _uiContext.Post(_ => HandleStateChange(snap), null);
-                else
-                    HandleStateChange(snap);
+                // لا حاجة لـ Post — AddinState.Notify يضمن التنفيذ على UI Thread
+                HandleStateChange(snap);
             }
             catch (Exception ex)
             {
-                _logger?.LogWarning($"Background Notify Failure: {ex.Message}", SourceName);
+                _logger?.LogWarning($"State change handling failed: {ex.Message}", SourceName);
             }
         }
 

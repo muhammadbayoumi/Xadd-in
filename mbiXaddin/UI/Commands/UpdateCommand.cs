@@ -32,7 +32,6 @@ namespace mbiXaddin.UI.Commands
         private readonly Excel.Application _excelApp;
         private readonly IIconService _iconService;
 
-        private readonly SynchronizationContext _uiContext;
         private readonly SemaphoreSlim _gate = new SemaphoreSlim(1, 1);
 
         public UpdateCommand(
@@ -54,7 +53,6 @@ namespace mbiXaddin.UI.Commands
             _excelApp = excelApp;
             _iconService = iconService;
 
-            _uiContext = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
             _state.Changed += OnStateChanged;
             RefreshUi(_state.Snapshot);
         }
@@ -315,10 +313,8 @@ namespace mbiXaddin.UI.Commands
 
         private void OnStateChanged(AddinSnapshot snap)
         {
-            if (_uiContext != null)
-                _uiContext.Post(s => RefreshUi((AddinSnapshot)s), snap);
-            else
-                RefreshUi(snap);
+            // لا حاجة لـ Post — AddinState.Notify يضمن التنفيذ على UI Thread
+            RefreshUi(snap);
         }
 
 

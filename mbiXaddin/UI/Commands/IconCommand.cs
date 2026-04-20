@@ -48,8 +48,6 @@ namespace mbiXaddin.UI.Commands
         private readonly IStatusBarService _statusBar;
         private readonly ILoggerService _logger;
 
-        private readonly SynchronizationContext _uiContext;
-
         // ─── Sync lifecycle guard (replaces SemaphoreSlim + _isSyncing) ──────
         // State machine: 0 = Idle, 1 = Running
         // Enters Running in ExecuteAsync; exits only after terminal state event
@@ -88,8 +86,6 @@ namespace mbiXaddin.UI.Commands
             _state = state;
             _statusBar = statusBar;
             _logger = logger;
-
-            _uiContext = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
 
             // الاشتراك في تغييرات الحالة المركزية
             _state.Changed += OnStateChanged;
@@ -268,10 +264,8 @@ namespace mbiXaddin.UI.Commands
         // ════════════════════════════════════════════════════════════════════
         private void OnStateChanged(AddinSnapshot snap)
         {
-            if (_uiContext != null)
-                _uiContext.Post(s => RefreshUi((AddinSnapshot)s), snap);
-            else
-                RefreshUi(snap);
+            // لا حاجة لـ Post — AddinState.Notify يضمن التنفيذ على UI Thread
+            RefreshUi(snap);
         }
 
         private void RefreshUi(AddinSnapshot snap)
