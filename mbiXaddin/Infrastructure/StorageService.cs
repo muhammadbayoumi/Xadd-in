@@ -1,6 +1,5 @@
-﻿//code2
-using System;
-using System.Collections.Generic;
+﻿using System;
+using System.Collections.Concurrent;
 using System.IO;
 using System.Text;
 using System.Threading;
@@ -10,24 +9,16 @@ using mbiXaddin.Infrastructure.Logging;
 
 namespace mbiXaddin.Infrastructure.Storage
 {
-    // ════════════════════════════════════════════════════════════════════════════
-    // PHASE 1 CHANGES (Decision 3-A1):
-    //
-    // CancellationToken ct = default added to every async method. Token is
-    // propagated into FileStream.WriteAsync / StreamWriter.WriteAsync and the
-    // retry-loop Task.Delay. Existing call sites work unchanged thanks to
-    // the default value.
-    //
-    // NOTE on the synchronous ReadBytes: intentionally left without a CT.
-    // It's called from IconService.GetIcon on the UI thread with a RAM cache
-    // in front of it; adding async plumbing here is out of Phase 1 scope.
-    // Tracked as a Phase 2 bonus (ReadBytesAsync).
-    // ════════════════════════════════════════════════════════════════════════════
-
     public interface IStorageService
     {
         bool IsOperational { get; }
-        void Initialize();
+
+        /// <summary>
+        /// تهيئة نظام التخزين.
+        /// يستقبل نتيجة <see cref="Paths.Initialize"/> لتجنب تكرار إنشاء المجلدات.
+        /// إذا لم تُمرَّر (null)، يُنشئ المجلدات بنفسه كـ fallback.
+        /// </summary>
+        void Initialize(PathsInitResult pathsResult = null);
 
         Task WriteTextAsync(string path, string content, CancellationToken ct = default);
         Task<string> ReadTextAsync(string path, CancellationToken ct = default);
@@ -44,91 +35,93 @@ namespace mbiXaddin.Infrastructure.Storage
     {
         private readonly ILoggerService _logger;
 
-        // حل المشكلة (2): جعل الكاش والقفل static لضمان المزامنة عبر كافة النسخ
-        private static readonly HashSet<string> VerifiedDirectories = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // ── إصلاح #2: ConcurrentDictionary بدل HashSet لسلامة الخيوط ──
+        // HashSet ليس thread-safe للقراءة أثناء الكتابة — ConcurrentDictionary يحل هذا.
+        private static readonly ConcurrentDictionary<string, bool> VerifiedDirectories
+            = new ConcurrentDictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+
         private static readonly object DirLock = new object();
-
         private static readonly Encoding Utf8NoBom = new UTF8Encoding(false);
-        private static readonly HashSet<char> InvalidChars = new HashSet<char>(Path.GetInvalidFileNameChars());
+        private static readonly char[] InvalidChars = Path.GetInvalidFileNameChars();
 
-        // حل المشكلة (5): حالة التشغيل (Graceful Failure)
-        public bool IsOperational { get; private set; } = false;
+        public bool IsOperational { get; private set; }
 
         public StorageService(ILoggerService logger) => _logger = logger;
 
-        public void Initialize()
+        // ══════════════════════════════════════════════════════════════
+        // إصلاح #1: التهيئة تستقبل PathsInitResult — لا تكرار لإنشاء المجلدات
+        // ══════════════════════════════════════════════════════════════
+
+        public void Initialize(PathsInitResult pathsResult = null)
         {
             try
             {
-                // إنشاء المجلدات الأساسية
-                string[] coreDirs = {
-                    Paths.RoamingRoot, Paths.DatabaseDir,
-                    Paths.LocalRoot, Paths.LogsDir,
-                    Paths.CacheDir, Paths.IconsDir, Paths.SheetsDir
-                };
-
-                foreach (var dir in coreDirs)
+                // 1. إذا لم تُمرّر نتيجة Paths، أنشئها كـ fallback
+                //    (يحدث فقط لو أحد استدعى Initialize بدون تمرير — حماية defensively)
+                if (pathsResult == null)
                 {
-                    if (!EnsureDirectoryInternal(dir))
-                    {
-                        _logger?.LogWarning("Non-critical directory access restricted: " + dir);
-                    }
+                    pathsResult = Paths.Initialize();
                 }
 
-                // حل المشكلة (4): التحقق من الصلاحيات بأسلوب آمن (Write-test)
+                // 2. فحص نتيجة المجلدات الحرجة
+                if (!pathsResult.CriticalOk)
+                {
+                    foreach (var failure in pathsResult.Failures)
+                    {
+                        _logger?.LogCritical($"Directory failure: {failure}", null, "Storage");
+                    }
+
+                    _logger?.LogCritical(
+                        "Critical directories failed to initialize. Storage system disabled.", null, "Storage");
+                    IsOperational = false;
+                    return;
+                }
+
+                // 3. تسجيل أي فشل اختياري (غير حرج)
+                foreach (var failure in pathsResult.Failures)
+                {
+                    _logger?.LogWarning($"Non-critical directory issue: {failure}", "Storage");
+                }
+
+                // 4. التحقق من صلاحيات الكتابة (Write-test)
                 VerifyAccess(Paths.LocalRoot);
                 VerifyAccess(Paths.RoamingRoot);
 
                 IsOperational = true;
-                _logger?.LogInfo("Storage system initialized successfully.");
+                _logger?.LogInfo("Storage system initialized successfully.", "Storage");
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                _logger?.LogCritical(
+                    "Storage directories are not writable. Add-in functionality will be limited.", ex, "Storage");
+                IsOperational = false;
             }
             catch (Exception ex)
             {
-                // حل المشكلة (5): تسجيل الخطأ دون تفجير التطبيق (Fail Soft)
-                _logger?.LogCritical("Storage system failed to start. Add-in functionality will be limited.", ex);
+                _logger?.LogCritical(
+                    "Storage system failed to start. Add-in functionality will be limited.", ex, "Storage");
                 IsOperational = false;
             }
         }
+
+        // ══════════════════════════════════════════════════════════════
+        // Public API
+        // ══════════════════════════════════════════════════════════════
 
         public async Task WriteTextAsync(string path, string content, CancellationToken ct = default)
         {
             if (!IsOperational || string.IsNullOrWhiteSpace(path) || content == null) return;
 
-            string tempPath = path + ".tmp";
-            string backupPath = path + ".bak";
-
-            await RetryPolicyAsync(async () =>
+            await AtomicWriteAsync(path, async (tempPath, token) =>
             {
-                ct.ThrowIfCancellationRequested();
-                EnsureDirectoryInternal(Path.GetDirectoryName(path));
-
-                try
+                using (var fs = new FileStream(tempPath, FileMode.Create, FileAccess.Write,
+                    FileShare.None, 4096, FileOptions.Asynchronous))
+                using (var writer = new StreamWriter(fs, Utf8NoBom))
                 {
-                    using (var fs = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous))
-                    using (var writer = new StreamWriter(fs, Utf8NoBom))
-                    {
-                        // StreamWriter.WriteAsync has no CT overload — check before the large write.
-                        ct.ThrowIfCancellationRequested();
-                        await writer.WriteAsync(content).ConfigureAwait(false);
-                        await writer.FlushAsync().ConfigureAwait(false);
-                    }
-
-                    ct.ThrowIfCancellationRequested();
-
-                    // حل المشكلة (1): تحسين الـ Atomic Swap باستخدام Backup لزيادة الاعتمادية ضد الأنتي-فيروس
-                    if (File.Exists(path))
-                    {
-                        File.Replace(tempPath, path, backupPath, true);
-                        TryDelete(backupPath, "Post-swap backup cleanup");
-                    }
-                    else
-                    {
-                        File.Move(tempPath, path);
-                    }
-                    return true;
+                    token.ThrowIfCancellationRequested();
+                    await writer.WriteAsync(content).ConfigureAwait(false);
+                    await writer.FlushAsync().ConfigureAwait(false);
                 }
-                finally { TryDelete(tempPath, "Cleanup of temp write file"); }
-
             }, "Write:" + Path.GetFileName(path), ct).ConfigureAwait(false);
         }
 
@@ -139,7 +132,8 @@ namespace mbiXaddin.Infrastructure.Storage
             return await RetryPolicyAsync(async () =>
             {
                 ct.ThrowIfCancellationRequested();
-                using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 4096, FileOptions.Asynchronous))
+                using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read,
+                    FileShare.ReadWrite, 4096, FileOptions.Asynchronous))
                 using (var reader = new StreamReader(fs, Utf8NoBom, true))
                 {
                     return await reader.ReadToEndAsync().ConfigureAwait(false);
@@ -151,39 +145,14 @@ namespace mbiXaddin.Infrastructure.Storage
         {
             if (!IsOperational || string.IsNullOrWhiteSpace(path) || content == null || content.Length == 0) return;
 
-            string tempPath = path + ".tmp";
-            string backupPath = path + ".bak";
-
-            await RetryPolicyAsync(async () =>
+            await AtomicWriteAsync(path, async (tempPath, token) =>
             {
-                ct.ThrowIfCancellationRequested();
-                EnsureDirectoryInternal(Path.GetDirectoryName(path));
-
-                try
+                using (var fs = new FileStream(tempPath, FileMode.Create, FileAccess.Write,
+                    FileShare.None, 4096, FileOptions.Asynchronous))
                 {
-                    // FileOptions.Asynchronous required for true async I/O with CT support.
-                    using (var fs = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous))
-                    {
-                        await fs.WriteAsync(content, 0, content.Length, ct).ConfigureAwait(false);
-                        await fs.FlushAsync(ct).ConfigureAwait(false);
-                    }
-
-                    ct.ThrowIfCancellationRequested();
-
-                    // التبديل الذري (Atomic Swap) لحماية الصورة من التلف أثناء التحميل
-                    if (File.Exists(path))
-                    {
-                        File.Replace(tempPath, path, backupPath, true);
-                        TryDelete(backupPath, "Post-swap backup cleanup");
-                    }
-                    else
-                    {
-                        File.Move(tempPath, path);
-                    }
-                    return true;
+                    await fs.WriteAsync(content, 0, content.Length, token).ConfigureAwait(false);
+                    await fs.FlushAsync(token).ConfigureAwait(false);
                 }
-                finally { TryDelete(tempPath, "Cleanup of temp write file"); }
-
             }, "WriteBytes:" + Path.GetFileName(path), ct).ConfigureAwait(false);
         }
 
@@ -195,8 +164,7 @@ namespace mbiXaddin.Infrastructure.Storage
             {
                 try
                 {
-                    using (var fs = new FileStream(path, FileMode.Open,
-                        FileAccess.Read, FileShare.Read))
+                    using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
                     using (var ms = new MemoryStream())
                     {
                         fs.CopyTo(ms);
@@ -209,7 +177,7 @@ namespace mbiXaddin.Infrastructure.Storage
                 }
                 catch (Exception ex)
                 {
-                    _logger?.LogWarning($"ReadBytes failed for {Path.GetFileName(path)}: {ex.Message}");
+                    _logger?.LogWarning($"ReadBytes failed for {Path.GetFileName(path)}: {ex.Message}", "Storage");
                     return null;
                 }
             }
@@ -230,37 +198,95 @@ namespace mbiXaddin.Infrastructure.Storage
             if (FileExists(path)) TryDelete(path, "Manual file deletion");
         }
 
-        // --------------------------------------------------------------------------------
-        // HELPERS
-        // --------------------------------------------------------------------------------
+        // ══════════════════════════════════════════════════════════════
+        // إصلاح #3: Atomic Write — نمط واحد بدل تكرار في WriteText و WriteBytes
+        // ══════════════════════════════════════════════════════════════
 
+        /// <summary>
+        /// كتابة ذرّية (Atomic Write): يكتب في ملف مؤقت ثم يبدّله مع الأصلي.
+        /// يحمي من فقدان البيانات عند انقطاع الكهرباء أو تدخل الأنتي-فيروس.
+        /// </summary>
+        /// <param name="targetPath">المسار النهائي للملف.</param>
+        /// <param name="writeAction">دالة تكتب المحتوى في المسار المؤقت.</param>
+        /// <param name="context">وصف العملية للوج.</param>
+        /// <param name="ct">رمز الإلغاء.</param>
+        private async Task AtomicWriteAsync(
+            string targetPath,
+            Func<string, CancellationToken, Task> writeAction,
+            string context,
+            CancellationToken ct)
+        {
+            string tempPath = targetPath + ".tmp";
+            string backupPath = targetPath + ".bak";
+
+            await RetryPolicyAsync(async () =>
+            {
+                ct.ThrowIfCancellationRequested();
+                EnsureDirectoryInternal(Path.GetDirectoryName(targetPath));
+
+                try
+                {
+                    // 1. كتابة المحتوى في ملف مؤقت
+                    await writeAction(tempPath, ct).ConfigureAwait(false);
+
+                    ct.ThrowIfCancellationRequested();
+
+                    // 2. التبديل الذري (Atomic Swap)
+                    if (File.Exists(targetPath))
+                    {
+                        File.Replace(tempPath, targetPath, backupPath, true);
+                        TryDelete(backupPath, "Post-swap backup cleanup");
+                    }
+                    else
+                    {
+                        File.Move(tempPath, targetPath);
+                    }
+                    return true;
+                }
+                finally
+                {
+                    TryDelete(tempPath, "Cleanup of temp write file");
+                }
+            }, context, ct).ConfigureAwait(false);
+        }
+
+        // ══════════════════════════════════════════════════════════════
+        // Helpers
+        // ══════════════════════════════════════════════════════════════
+
+        /// <summary>
+        /// إصلاح #2: ConcurrentDictionary يسمح بالقراءة الآمنة خارج القفل.
+        /// القفل لا يزال مطلوب لعملية الإنشاء الفعلية (Directory.CreateDirectory).
+        /// </summary>
         private bool EnsureDirectoryInternal(string path)
         {
             if (string.IsNullOrWhiteSpace(path)) return false;
 
-            string fullPath = Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            string fullPath = Path.GetFullPath(path)
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
 
-            // التحقق الأول السريع (خارج القفل) - يمنع عنق الزجاجة تماماً لـ 99.9% من الطلبات
-            // قراءة الـ HashSet آمنة نسبياً إذا لم يتم التعديل عليها في نفس اللحظة
-            if (VerifiedDirectories.Contains(fullPath)) return true;
+            // قراءة آمنة — ConcurrentDictionary.ContainsKey هو thread-safe
+            if (VerifiedDirectories.ContainsKey(fullPath)) return true;
 
             lock (DirLock)
             {
-                // التحقق الثاني (Double-Checked Locking) في حال قام خيط آخر بإضافته أثناء الانتظار
-                if (VerifiedDirectories.Contains(fullPath)) return true;
+                // Double-Checked Locking — آمن الآن مع ConcurrentDictionary
+                if (VerifiedDirectories.ContainsKey(fullPath)) return true;
 
                 try
                 {
-                    if (!Directory.Exists(fullPath)) Directory.CreateDirectory(fullPath);
+                    if (!Directory.Exists(fullPath))
+                        Directory.CreateDirectory(fullPath);
 
+                    // حد أعلى لمنع تسرب الذاكرة في حالات شاذة
                     if (VerifiedDirectories.Count < 100)
-                        VerifiedDirectories.Add(fullPath);
+                        VerifiedDirectories.TryAdd(fullPath, true);
 
                     return true;
                 }
                 catch (Exception ex)
                 {
-                    _logger?.LogError("Failed to ensure directory: " + fullPath, ex);
+                    _logger?.LogError("Failed to ensure directory: " + fullPath, ex, "Storage");
                     return false;
                 }
             }
@@ -268,12 +294,14 @@ namespace mbiXaddin.Infrastructure.Storage
 
         private void VerifyAccess(string folder)
         {
-            if (!Directory.Exists(folder)) throw new DirectoryNotFoundException(folder);
+            if (!Directory.Exists(folder))
+                throw new DirectoryNotFoundException("Required directory missing: " + folder);
 
             string probe = Path.Combine(folder, ".probe_" + Guid.NewGuid().ToString("N"));
             try
             {
-                using (var fs = new FileStream(probe, FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.DeleteOnClose))
+                using (var fs = new FileStream(probe, FileMode.Create, FileAccess.Write,
+                    FileShare.None, 4096, FileOptions.DeleteOnClose))
                 {
                     byte[] data = Encoding.ASCII.GetBytes("ok");
                     fs.Write(data, 0, data.Length);
@@ -293,7 +321,7 @@ namespace mbiXaddin.Infrastructure.Storage
             }
             catch (Exception ex)
             {
-                _logger?.LogWarning("Silent failure: " + reason + " for " + path + ". Error: " + ex.Message);
+                _logger?.LogWarning($"Silent failure: {reason} for {path}. Error: {ex.Message}", "Storage");
             }
         }
 
@@ -305,14 +333,13 @@ namespace mbiXaddin.Infrastructure.Storage
 
             for (int i = 0; i < chars.Length; i++)
             {
-                if (InvalidChars.Contains(chars[i]))
+                if (Array.IndexOf(InvalidChars, chars[i]) >= 0)
                 {
                     chars[i] = '_';
                     changed = true;
                 }
             }
 
-            // تحسين أداء دقيق: لا تنشئ نصاً جديداً في الذاكرة إذا لم يتم تغيير أي حرف
             return changed ? new string(chars) : name;
         }
 
@@ -328,23 +355,20 @@ namespace mbiXaddin.Infrastructure.Storage
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested)
                 {
-                    // Shutdown — propagate without retry.
                     throw;
                 }
                 catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
                 {
                     if (i == maxRetries)
                     {
-                        // في المحاولة الأخيرة، نرمي خطأ مخصص ونغلف الخطأ الأصلي داخله
                         throw new IOException($"Storage operation failed after {maxRetries} retries: {ctx}", ex);
                     }
 
-                    _logger?.LogWarning($"Retry {i} for {ctx} due to: {ex.Message}");
+                    _logger?.LogWarning($"Retry {i} for {ctx} due to: {ex.Message}", "Storage");
                     await Task.Delay(150 * i, ct).ConfigureAwait(false);
                 }
             }
 
-            // هذا السطر لن يتم الوصول إليه أبداً، لكنه مطلوب لكي يترجم الكومبايلر الدالة بشكل صحيح
             return default(T);
         }
     }

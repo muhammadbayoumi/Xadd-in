@@ -1,9 +1,25 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Diagnostics;
 
 namespace mbiXaddin.Core
 {
+    /// <summary>
+    /// نتيجة تهيئة المجلدات — تُبلّغ المستدعي بأي فشل بدلاً من إخفائه.
+    /// </summary>
+    public sealed class PathsInitResult
+    {
+        public bool CriticalOk { get; }
+        public IReadOnlyList<string> Failures { get; }
+
+        public PathsInitResult(bool criticalOk, List<string> failures)
+        {
+            CriticalOk = criticalOk;
+            Failures = failures?.AsReadOnly() ?? (IReadOnlyList<string>)Array.Empty<string>();
+        }
+    }
+
     public static class Paths
     {
         private static readonly string TechnicalName = Identity.TechnicalName;
@@ -24,29 +40,80 @@ namespace mbiXaddin.Core
         public static readonly string DatabaseFullPath =
             Path.Combine(DatabaseDir, $"{Identity.ProductCode}_Local.db");
 
+        // ─── تصنيف المجلدات حسب الأهمية ───
+        // حرجة: فشلها يعني إن الـ Add-in لن يعمل بشكل صحيح
+        private static readonly string[] CriticalDirs = { DatabaseDir, LogsDir };
+
+        // اختيارية: فشلها مقبول — الخدمة المعنية ستتعامل مع الغياب
+        private static readonly string[] OptionalDirs = { CacheDir, IconsDir, SheetsDir };
+
         /// <summary>
         /// Ensures all required application directories exist.
         /// Call this during Add-in startup.
         /// </summary>
-        public static void Initialize()
+        /// <returns>
+        /// نتيجة تحتوي على:
+        /// - <see cref="PathsInitResult.CriticalOk"/>: هل كل المجلدات الحرجة تم إنشاؤها بنجاح؟
+        /// - <see cref="PathsInitResult.Failures"/>: قائمة بالمجلدات التي فشل إنشاؤها (إن وُجدت).
+        /// </returns>
+        public static PathsInitResult Initialize()
         {
+            bool criticalOk = true;
+            var failures = new List<string>();
+
+            // 1. المجلدات الحرجة — فشلها يُبلَّغ كحالة حرجة
+            foreach (var dir in CriticalDirs)
+            {
+                if (!TryEnsureDirectory(dir, out string error))
+                {
+                    criticalOk = false;
+                    failures.Add($"[CRITICAL] {dir} — {error}");
+                }
+            }
+
+            // 2. المجلدات الاختيارية — فشلها يُسجّل فقط
+            foreach (var dir in OptionalDirs)
+            {
+                if (!TryEnsureDirectory(dir, out string error))
+                {
+                    failures.Add($"[OPTIONAL] {dir} — {error}");
+                }
+            }
+
+            return new PathsInitResult(criticalOk, failures);
+        }
+
+        /// <summary>
+        /// محاولة إنشاء مجلد مع التقاط أي خطأ.
+        /// </summary>
+        private static bool TryEnsureDirectory(string path, out string error)
+        {
+            error = null;
             try
             {
-                // قائمة بالمجلدات التي يجب التأكد من وجودها
-                string[] dirs = { DatabaseDir, CacheDir, LogsDir, IconsDir, SheetsDir };
-
-                foreach (var dir in dirs)
+                if (!Directory.Exists(path))
                 {
-                    if (!Directory.Exists(dir))
-                    {
-                        Directory.CreateDirectory(dir);
-                    }
+                    Directory.CreateDirectory(path);
                 }
+                return true;
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                error = $"Access denied: {ex.Message}";
+                Debug.WriteLine($"[Paths] {error}");
+                return false;
+            }
+            catch (IOException ex)
+            {
+                error = $"IO error: {ex.Message}";
+                Debug.WriteLine($"[Paths] {error}");
+                return false;
             }
             catch (Exception ex)
             {
-                //  (Fail Safe)
-                Debug.WriteLine($"Failed to create directories: {ex.Message}");
+                error = $"Unexpected: {ex.Message}";
+                Debug.WriteLine($"[Paths] {error}");
+                return false;
             }
         }
     }

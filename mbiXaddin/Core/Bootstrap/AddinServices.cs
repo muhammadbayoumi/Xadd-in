@@ -132,12 +132,16 @@ namespace mbiXaddin.Core.Bootstrap
             {
                 logger?.LogInfo(">>> Core Orchestration: Starting <<<", SourceName);
 
-                // ── 1. Storage ──────────────────────────────────────────
+                // ── 1. Paths + Storage ────────────────────────────────────
+                // Paths.Initialize() ينشئ المجلدات ويصنّف الفشل (حرج/اختياري).
+                // StorageService يستقبل النتيجة ويتفرغ لفحص الصلاحيات فقط — لا تكرار.
+                var pathsResult = Paths.Initialize();
+
                 var storage = SafeGet<IStorageService>();
                 if (storage == null)
                     logger?.LogError("CRITICAL: StorageService is NULL — Add-in may not function.", null, SourceName);
                 else
-                    storage.Initialize();
+                    storage.Initialize(pathsResult);
 
                 // ── 2. COM Cleanup ──────────────────────────────────────
                 var cleanup = SafeGet<IComCleanupService>();

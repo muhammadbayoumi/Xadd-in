@@ -53,7 +53,7 @@ namespace mbiXaddin.Core
         {
             Status = status;
             Error = error;
-            LastReport = report; 
+            LastReport = report;
         }
     }
     // ==============================================================================
@@ -185,7 +185,7 @@ namespace mbiXaddin.Core
         public IReadOnlyDictionary<string, string> Extra { get; }
 
         // ── Computed Properties ──
-        public bool IsBusy => SystemBootState == BootStatus.Initializing || Connectivity == ConnectivityStatus.Checking ||IsRecoveringNetwork;
+        public bool IsBusy => SystemBootState == BootStatus.Initializing || Connectivity == ConnectivityStatus.Checking || IsRecoveringNetwork;
         public bool IsUpdateBusy => IsBusy || UpdateState == UpdateStatus.Checking || UpdateState == UpdateStatus.Installing;
         public bool IsLicenseBusy => IsBusy || LicenseCheck.Status == LicenseSyncStatus.Running;
         public bool IsOnline => Connectivity == ConnectivityStatus.Online;
@@ -278,6 +278,7 @@ namespace mbiXaddin.Core
     {
         private readonly ILoggerService _logger;
         private readonly object _stateLock = new object();
+        private readonly SynchronizationContext _uiContext;
         private MutableState _state;
         private AddinSnapshot _currentSnapshot;
 
@@ -290,6 +291,10 @@ namespace mbiXaddin.Core
             _logger = logger;
             _state = new MutableState();
             _currentSnapshot = _state.ToSnapshot();
+
+            // التقاط سياق UI عند الإنشاء — AddinStateService يُنشأ على UI Thread
+            // عبر DI Container في AddinServices.Initialize (الذي يُستدعى من ThisAddIn_Startup).
+            _uiContext = SynchronizationContext.Current;
         }
 
         // ─── نمط التحديث المركزي: عدّل خاصية واحدة فقط ───
@@ -402,23 +407,31 @@ namespace mbiXaddin.Core
 
         // ── Notification ──────────────────────────────────────────
 
+        /// <summary>
+        /// إرسال إشعار التغيير للمشتركين.
+        /// يستخدم SynchronizationContext.Post لضمان تنفيذ المشتركين على UI Thread
+        /// بغض النظر عن أي thread استدعى Update().
+        /// Post (async) بدل Send (sync) لمنع deadlock مع الـ lock.
+        /// </summary>
         private void Notify(AddinSnapshot snap)
         {
             var handler = Changed;
             if (handler == null) return;
 
-            if (SynchronizationContext.Current is System.Windows.Forms.WindowsFormsSynchronizationContext)
+            if (_uiContext != null)
             {
-                try { handler.Invoke(snap); }
-                catch (Exception ex) { _logger?.LogError("UI Notify Failure", ex); }
+                // إرسال للـ UI Thread — آمن لتحديث Controls و Ribbon و StatusBar
+                _uiContext.Post(_ =>
+                {
+                    try { handler.Invoke(snap); }
+                    catch (Exception ex) { _logger?.LogError("UI Notify Failure", ex, "State"); }
+                }, null);
             }
             else
             {
-                ThreadPool.QueueUserWorkItem(_ =>
-                {
-                    try { handler.Invoke(snap); }
-                    catch (Exception ex) { _logger?.LogError("Background Notify Failure", ex); }
-                });
+                // Fallback — لا يوجد UI context (unit tests أو إنشاء مبكر جداً)
+                try { handler.Invoke(snap); }
+                catch (Exception ex) { _logger?.LogError("Notify Failure (no UI context)", ex, "State"); }
             }
         }
 

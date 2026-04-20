@@ -419,10 +419,17 @@ namespace mbiXaddin.Core.Constants
         {
             public const string Trace = "TRACE";
             public const string Debug = "DEBUG";
-            public const string Info = "INFO ";
-            public const string Warning = "WARN ";
+            public const string Info = "INFO";
+            public const string Warning = "WARN";
             public const string Error = "ERROR";
             public const string Critical = "FATAL";
+
+            /// <summary>
+            /// عرض ثابت لمحاذاة مستوى اللوج في ملفات السجل.
+            /// استخدمه مع PadRight عند تنسيق السطر:
+            /// <c>level.PadRight(LogLevels.PaddedWidth)</c>
+            /// </summary>
+            public const int PaddedWidth = 5;
         }
     }
 }

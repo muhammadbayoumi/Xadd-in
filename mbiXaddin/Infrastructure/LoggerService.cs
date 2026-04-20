@@ -47,8 +47,8 @@ namespace mbiXaddin.Infrastructure.Logging
         {
             { "TRACE", 0 },
             { "DEBUG", 1 },
-            { "INFO ", 2 },
-            { "WARN ", 3 },
+            { "INFO",  2 },
+            { "WARN",  3 },
             { "ERROR", 4 },
             { "FATAL", 5 }
         };
@@ -98,20 +98,20 @@ namespace mbiXaddin.Infrastructure.Logging
         }
         public void LogTrace(string msg, string src = null)
         {
-        #if DEBUG || TRACE
+#if DEBUG || TRACE
             // Show TRACE in both DEBUG and TRACE builds
             // This makes ValidateContext field details visible during development
             TryEnqueue("TRACE", msg, src ?? DefaultSource);
-        #endif
+#endif
         }
         public void LogDebug(string msg, string src = null)
         {
-        #if DEBUG
+#if DEBUG
             TryEnqueue("DEBUG", msg, src ?? DefaultSource);
-        #endif
+#endif
         }
-        public void LogInfo(string msg, string src = null) => TryEnqueue("INFO ", msg, src ?? DefaultSource);
-        public void LogWarning(string msg, string src = null) => TryEnqueue("WARN ", msg, src ?? DefaultSource);
+        public void LogInfo(string msg, string src = null) => TryEnqueue("INFO", msg, src ?? DefaultSource);
+        public void LogWarning(string msg, string src = null) => TryEnqueue("WARN", msg, src ?? DefaultSource);
         public void LogError(string msg, Exception ex = null, string src = null) => TryEnqueue("ERROR", msg, src ?? DefaultSource, ex);
         public void LogCritical(string msg, Exception ex = null, string src = null) => TryEnqueue("FATAL", msg, src ?? DefaultSource, ex, true);
 
@@ -127,14 +127,14 @@ namespace mbiXaddin.Infrastructure.Logging
             int dropped = Interlocked.Exchange(ref _droppedLogsCount, 0);
             if (dropped > 0)
             {
-                _logQueue.TryAdd(new LogEntry("WARN ", $"Dropped {dropped} logs due to full queue.", "Logger", null));
+                _logQueue.TryAdd(new LogEntry("WARN", $"Dropped {dropped} logs due to full queue.", "Logger", null));
             }
 
             var entry = new LogEntry(level, msg, src, ex);
 
             // 2. إطلاق الحدث للسجلات الهامة (WARN, ERROR, FATAL)
             // نتحقق من المستوى قبل إطلاق الحدث لضمان عدم إزعاج المشتركين ببيانات غير مهمة
-            if (level.Trim() == "WARN" || level.Trim() == "ERROR" || level.Trim() == "FATAL")
+            if (level == "WARN" || level == "ERROR" || level == "FATAL")
             {
                 NotifySignificantLog(entry);
             }
@@ -170,7 +170,7 @@ namespace mbiXaddin.Infrastructure.Logging
                     {
                         OnSignificantLog?.Invoke(this, new SignificantLogArgs
                         {
-                            Level = entry.Level.Trim(),
+                            Level = entry.Level,
                             Message = entry.Message,
                             Source = entry.Source,
                             Exception = entry.Exception,
@@ -224,15 +224,16 @@ namespace mbiXaddin.Infrastructure.Logging
 
         private void FormatLog(StringBuilder sb, LogEntry entry)
         {
+            // المحاذاة تتم هنا فقط — مكان واحد بدلاً من تلويث الثوابت بمسافات
             sb.Append("[" + entry.Timestamp.ToString("HH:mm:ss.fff") + "] ");
-            sb.Append("[" + entry.Level + "] ");
+            sb.Append("[" + entry.Level.PadRight(5) + "] ");
             sb.Append("[" + entry.Source + "] ");
             sb.Append(entry.Message);
 
             if (entry.Exception != null)
             {
                 sb.Append(" | EX: " + entry.Exception.GetType().Name + ": " + entry.Exception.Message);
-                if (entry.Level.Trim() == "ERROR" || entry.Level.Trim() == "FATAL")
+                if (entry.Level == "ERROR" || entry.Level == "FATAL")
                 {
                     sb.AppendLine().Append("\t[Stack]: ").Append(entry.Exception.StackTrace);
                 }
