@@ -527,7 +527,7 @@ namespace mbiXaddin.UI.Commands
                 case "ALL": return "All Regions";
                 case "EG": return "Egypt";
                 case "SA": return "Saudi Arabia";
-                case "AE": return "UAE";
+                case "AE": return "United Arab Emirates";
                 case "IQ": return "Iraq";
                 case "LY": return "Libya";
                 case "JO": return "Jordan";
