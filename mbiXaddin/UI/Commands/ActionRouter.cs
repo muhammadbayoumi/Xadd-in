@@ -81,7 +81,7 @@ namespace mbiXaddin.UI.Commands
                     return;
                 }
 
-                // Parse "entityKey|viewKey" format from RibbonMenuBuilder
+                // Parse "entityKey|viewKey" format from RibbonContentBuilder
                 int sep = key.IndexOf('|');
                 if (sep > 0)
                 {

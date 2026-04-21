@@ -212,12 +212,19 @@ namespace mbiXaddin.UI.TaskPane
 
         private int GetActiveWindowHwnd()
         {
+            object win = null;
             try
             {
-                var win = Globals.ThisAddIn.Application.ActiveWindow;
-                return win?.Hwnd ?? 0;
+                win = Globals.ThisAddIn.Application.ActiveWindow;
+                return ((dynamic)win)?.Hwnd ?? 0;
             }
             catch { return 0; }
+            finally
+            {
+                // تحرير RCW — كل استدعاء لـ ActiveWindow ينشئ wrapper جديد
+                if (win != null && Marshal.IsComObject(win))
+                    Marshal.ReleaseComObject(win);
+            }
         }
 
         private CustomTaskPane GetActiveTaskPane()
@@ -279,25 +286,34 @@ namespace mbiXaddin.UI.TaskPane
             var hwnd = GetActiveWindowHwnd();
             if (hwnd == 0) return null;
 
-            var activeWindow = Globals.ThisAddIn.Application.ActiveWindow;
-            // ── شرط الحماية الجديد ──
-            if (activeWindow == null)
+            object activeWindow = null;
+            try
             {
-                _logger?.LogWarning("Cannot create TaskPane: ActiveWindow is not ready yet.", SourceName);
-                return null; // نمنع الانهيار إذا لم تكن نافذة الإكسيل جاهزة
+                activeWindow = Globals.ThisAddIn.Application.ActiveWindow;
+                // ── شرط الحماية ──
+                if (activeWindow == null)
+                {
+                    _logger?.LogWarning("Cannot create TaskPane: ActiveWindow is not ready yet.", SourceName);
+                    return null;
+                }
+
+                var host = new HostControl();
+                var newPane = _paneCollection.Add(host, PaneTitle, activeWindow);
+                newPane.Width = DefaultWidth;
+                newPane.DockPosition = Microsoft.Office.Core.MsoCTPDockPosition.msoCTPDockPositionRight;
+                newPane.Visible = false;
+
+                _panesByHwnd[hwnd] = newPane;
+
+                _logger?.LogInfo($"TaskPane created for HWND {hwnd}.", SourceName);
+                return newPane;
             }
-            var host = new HostControl();
-
-
-            var newPane = _paneCollection.Add(host, PaneTitle, activeWindow);
-            newPane.Width = DefaultWidth;
-            newPane.DockPosition = Microsoft.Office.Core.MsoCTPDockPosition.msoCTPDockPositionRight;
-            newPane.Visible = false;
-
-            _panesByHwnd[hwnd] = newPane;
-
-            _logger?.LogInfo($"TaskPane created for HWND {hwnd}.", SourceName);
-            return newPane;
+            finally
+            {
+                // تحرير RCW بعد الاستخدام — يمنع تراكم COM wrappers
+                if (activeWindow != null && Marshal.IsComObject(activeWindow))
+                    Marshal.ReleaseComObject(activeWindow);
+            }
         }
 
         // ============================================================

@@ -1,5 +1,5 @@
 ﻿/* ========================================================================================================
- * FILE: RibbonMenuBuilder.cs
+ * FILE: RibbonContentBuilder.cs
  * NAMESPACE: mbiXaddin.UI.Commands
  * --------------------------------------------------------------------------------------------------------
  * Universal RibbonMenu factory — builds dynamic menus from ANY data source.
@@ -9,19 +9,19 @@
  * ═══════════════════════════════════════════════════════════════════════════════════════════════════════
  *
  *   // ── ENTITY MENUS (from MetadataRegistry) ──────────────────────────────────────────────────────
- *   RibbonMenuBuilder.Fill(menu, registry, db, ExportEntity);                           // all
- *   RibbonMenuBuilder.Fill(menu, registry, db, ExportEntity, EntityFilter.CostTables);  // filtered
- *   RibbonMenuBuilder.Fill(menu, registry, db, ExportEntity, EntityFilter.GroupedByDomain); // grouped
- *   RibbonMenuBuilder.Fill(menu, registry, db, ExportEntity, EntityFilter.Detailed);    // with sources
+ *   RibbonContentBuilder.Fill(menu, registry, db, ExportEntity);                           // all
+ *   RibbonContentBuilder.Fill(menu, registry, db, ExportEntity, EntityFilter.CostTables);  // filtered
+ *   RibbonContentBuilder.Fill(menu, registry, db, ExportEntity, EntityFilter.GroupedByDomain); // grouped
+ *   RibbonContentBuilder.Fill(menu, registry, db, ExportEntity, EntityFilter.Detailed);    // with sources
  *
  *   // ── SOURCE MENUS (drill into one entity's sources) ────────────────────────────────────────────
- *   RibbonMenuBuilder.FillSources(menu, registry, db, "T_MATERIALS", SyncSource);
+ *   RibbonContentBuilder.FillSources(menu, registry, db, "T_MATERIALS", SyncSource);
  *
  *   // ── ENTITY → SOURCE dual menu ────────────────────────────────────────────────────────────────
- *   RibbonMenuBuilder.FillWithSources(menu, registry, db, (ek, sk) => SyncEntitySource(ek, sk));
+ *   RibbonContentBuilder.FillWithSources(menu, registry, db, (ek, sk) => SyncEntitySource(ek, sk));
  *
  *   // ── DATABASE TABLE MENU (any SQLite table → menu with grouping) ───────────────────────────────
- *   RibbonMenuBuilder.FillFromTable(menu, db, "MBI_Sheet_Library", new QueryMenuConfig
+ *   RibbonContentBuilder.FillFromTable(menu, db, "MBI_Sheet_Library", new QueryMenuConfig
  *   {
  *       KeyColumn      = "SheetKey",
  *       LabelColumn    = "label",
@@ -36,13 +36,13 @@
  *   }, RouteAction);
  *
  *   // ── RAW SQL MENU ──────────────────────────────────────────────────────────────────────────────
- *   RibbonMenuBuilder.FillFromQuery(menu, db,
+ *   RibbonContentBuilder.FillFromQuery(menu, db,
  *       "SELECT SheetKey, label, screentip, supertip, UI_GROUP FROM MY_TABLE",
  *       new QueryMenuConfig { KeyColumn="SheetKey", LabelColumn="label", GroupCol="UI_GROUP" },
  *       RouteAction);
  *
  *   // ── CUSTOM LIST MENU (any in-memory data) ─────────────────────────────────────────────────────
- *   RibbonMenuBuilder.FillCustom(menu, myItems, DoSomething, groupByGroup: true);
+ *   RibbonContentBuilder.FillCustom(menu, myItems, DoSomething, groupByGroup: true);
  *
  * ═══════════════════════════════════════════════════════════════════════════════════════════════════════
  *
@@ -231,9 +231,27 @@ namespace mbiXaddin.UI.Commands
     // ════════════════════════════════════════════════════════════
 
     /// <summary>
+    /// واصف عنصر Ribbon ديناميكي — يصف أي محتوى يُضاف للقوائم أو الأزرار.
+    /// المحتوى قد يكون: جدول، صف في جدول، زر، منيو، أو منيو داخل منيو.
+    /// الـ Action يحدد السلوك: export, download, stream, open, أو أي أمر مخصص.
+    /// 
+    /// أي model جديد ينفذ هذا الـ interface يعمل تلقائياً مع CreateRibbonItem.
+    /// </summary>
+    public interface IRibbonItemDescriptor
+    {
+        string Key { get; }
+        string Label { get; }
+        string ScreenTip { get; }
+        string SuperTip { get; }
+        string Action { get; }
+        string Icon { get; }
+        bool Enabled { get; }
+    }
+
+    /// <summary>
     /// A simple data item for building menus from any in-memory source.
     /// </summary>
-    public sealed class CustomMenuItem
+    public sealed class CustomMenuItem : IRibbonItemDescriptor
     {
         public string Key { get; set; }
         public string Label { get; set; }
@@ -251,7 +269,7 @@ namespace mbiXaddin.UI.Commands
     // ENTITY MENU BUILDER
     // ════════════════════════════════════════════════════════════
 
-    public static class RibbonMenuBuilder
+    public static class RibbonContentBuilder
     {
         // ════════════════════════════════════════════════════════════
         // SECTION 1: PUBLIC API
@@ -484,7 +502,7 @@ namespace mbiXaddin.UI.Commands
                         var subMenu = factory.CreateRibbonMenu();
                         subMenu.Label = grp.Key;
                         foreach (var item in grp)
-                            subMenu.Items.Add(CreateQueryButton(factory, item, action, iconService));  // ← NEW
+                            subMenu.Items.Add(CreateRibbonItem(factory, item, action, iconService));  // ← NEW
                         menu.Items.Add(subMenu);
                     }
                 }
@@ -492,7 +510,7 @@ namespace mbiXaddin.UI.Commands
                 {
                     // Flat
                     foreach (var item in items)
-                        menu.Items.Add(CreateQueryButton(factory, item, action, iconService));  // ← NEW
+                        menu.Items.Add(CreateRibbonItem(factory, item, action, iconService));  // ← NEW
                 }
 
                 AddFooter(menu, factory, items.Count);
@@ -547,14 +565,14 @@ namespace mbiXaddin.UI.Commands
                     var subMenu = factory.CreateRibbonMenu();
                     subMenu.Label = grp.Key;
                     foreach (var item in grp)
-                        subMenu.Items.Add(CreateCustomButton(factory, item, action, iconService));  // ← NEW
+                        subMenu.Items.Add(CreateRibbonItem(factory, item, action, iconService));  // ← NEW
                     menu.Items.Add(subMenu);
                 }
             }
             else
             {
                 foreach (var item in list)
-                    menu.Items.Add(CreateCustomButton(factory, item, action, iconService));     // ← NEW
+                    menu.Items.Add(CreateRibbonItem(factory, item, action, iconService));     // ← NEW
             }
 
             AddFooter(menu, factory, list.Count);
@@ -747,10 +765,15 @@ namespace mbiXaddin.UI.Commands
 
             return btn;
         }
-        private static RibbonButton CreateQueryButton(
-            RibbonFactory factory, QueryItem item,
+        /// <summary>
+        /// ينشئ عنصر Ribbon بنمط Action(actionName, key).
+        /// يعمل مع أي model ينفذ IRibbonItemDescriptor:
+        /// QueryItem, CustomMenuItem, أو أي نوع مستقبلي.
+        /// </summary>
+        private static RibbonButton CreateRibbonItem(
+            RibbonFactory factory, IRibbonItemDescriptor item,
             Action<string, string> action,
-            IIconService iconService = null)          // ← NEW
+            IIconService iconService = null)
         {
             var btn = factory.CreateRibbonButton();
             btn.Label = item.Label ?? item.Key;
@@ -759,31 +782,8 @@ namespace mbiXaddin.UI.Commands
             if (item.ScreenTip != null) btn.ScreenTip = item.ScreenTip;
             if (item.SuperTip != null) btn.SuperTip = item.SuperTip;
 
-            ApplyButtonIcon(btn, item.Icon, iconService);  // ← NEW
+            ApplyButtonIcon(btn, item.Icon, iconService);
 
-            btn.Click += (s, e) =>
-            {
-                string tag = ((RibbonButton)s).Tag?.ToString() ?? "";
-                int sep = tag.IndexOf('|');
-                string actName = sep > 0 ? tag.Substring(0, sep) : "";
-                string key = sep >= 0 ? tag.Substring(sep + 1) : tag;
-                action(actName, key);
-            };
-            return btn;
-        }
-
-        private static RibbonButton CreateCustomButton(
-            RibbonFactory factory, CustomMenuItem item,
-            Action<string, string> action,
-            IIconService iconService = null)          // ← NEW
-        {
-            var btn = factory.CreateRibbonButton();
-            btn.Label = item.Label ?? item.Key;
-            btn.Enabled = item.Enabled;
-            btn.Tag = $"{item.Action ?? ""}|{item.Key}";
-            if (item.ScreenTip != null) btn.ScreenTip = item.ScreenTip;
-            if (item.SuperTip != null) btn.SuperTip = item.SuperTip;
-            ApplyButtonIcon(btn, item.Icon, iconService);  // ← NEW
             btn.Click += (s, e) =>
             {
                 string tag = ((RibbonButton)s).Tag?.ToString() ?? "";
@@ -1140,6 +1140,17 @@ namespace mbiXaddin.UI.Commands
         private sealed class MenuGroup { public string Key; public List<EntityItem> Items; }
         private sealed class EntityState { public string Status, LastSync; public int Rows; public bool HasIssues; }
         private sealed class SourceInfo { public string Icon, Tip, Status; public int Rows; public string LastSync; }
-        private sealed class QueryItem { public string Key, Label, ScreenTip, SuperTip, Group, Action, Icon; public int Order; public bool Enabled; }
+        private sealed class QueryItem : IRibbonItemDescriptor
+        {
+            public string Key { get; set; }
+            public string Label { get; set; }
+            public string ScreenTip { get; set; }
+            public string SuperTip { get; set; }
+            public string Group { get; set; }
+            public string Action { get; set; }
+            public string Icon { get; set; }
+            public int Order { get; set; }
+            public bool Enabled { get; set; }
+        }
     }
 }

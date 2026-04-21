@@ -647,7 +647,7 @@ private void btnExport_Click(object sender, RibbonControlEventArgs e)
 ```csharp
 private void mnuExport_ItemsLoading(object sender, RibbonControlEventArgs e)
 {
-    RibbonMenuBuilder.Fill(
+    RibbonContentBuilder.Fill(
         (RibbonMenu)sender,
         AddinServices.Get<IMetadataRegistry>(),
         AddinServices.Get<LocalDbManager>(),

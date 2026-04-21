@@ -18,7 +18,7 @@
 9. [Display Resolution — 3-Layer Inheritance](#9-display-resolution)
 10. [Google Sheet Layout](#10-google-sheet-layout)
 11. [Integration with mbiXRibbon](#11-integration-with-mbixribbon)
-12. [Integration with RibbonMenuBuilder](#12-integration-with-ribbonmenubuilder)
+12. [Integration with RibbonContentBuilder](#12-integration-with-RibbonContentBuilder)
 13. [Action Routing](#13-action-routing)
 14. [Real-World Examples](#14-real-world-examples)
 15. [Troubleshooting](#15-troubleshooting)
@@ -52,11 +52,11 @@ them to VSTO Ribbon controls at runtime. One table controls your entire Ribbon:
 | Entity class | `RibbonMenuEntity` | `RibbonControlEntity` |
 | DB table | `_SYS_RIBBON_MENU` | `_SYS_RIBBON_CONTROLS` |
 
-### Relationship to RibbonMenuBuilder
+### Relationship to RibbonContentBuilder
 
-`RibbonControlService` and `RibbonMenuBuilder` serve **different purposes**:
+`RibbonControlService` and `RibbonContentBuilder` serve **different purposes**:
 
-| Aspect | RibbonControlService | RibbonMenuBuilder |
+| Aspect | RibbonControlService | RibbonContentBuilder |
 |---|---|---|
 | **Data source** | `SYS_RIBBON_CONTROLS` table | MetadataRegistry, SQLite, SQL, in-memory |
 | **Purpose** | Config-driven (what appears where) | Code-driven (build menus from data) |
@@ -66,7 +66,7 @@ them to VSTO Ribbon controls at runtime. One table controls your entire Ribbon:
 | **When to use** | "I want to control Ribbon layout from Google Sheet" | "I want to build a menu from entity metadata" |
 
 They can coexist — use `RibbonControlService` for region-aware menus and standalone buttons,
-and `RibbonMenuBuilder` for complex entity/source/query-based menus.
+and `RibbonContentBuilder` for complex entity/source/query-based menus.
 
 ---
 
@@ -544,9 +544,9 @@ public partial class mbiXRibbon
 
 ---
 
-## 12. Integration with RibbonMenuBuilder
+## 12. Integration with RibbonContentBuilder
 
-`RibbonControlService` and `RibbonMenuBuilder` can work **side by side**.
+`RibbonControlService` and `RibbonContentBuilder` can work **side by side**.
 Use the right tool for each menu:
 
 ```csharp
@@ -559,7 +559,7 @@ private void mnuDynamic_ItemsLoading(object sender, RibbonControlEventArgs e)
 // Menu 2: Entity export menu (from MetadataRegistry)
 private void mnuExport_ItemsLoading(object sender, RibbonControlEventArgs e)
 {
-    RibbonMenuBuilder.Fill((RibbonMenu)sender, _registry, _db,
+    RibbonContentBuilder.Fill((RibbonMenu)sender, _registry, _db,
         tag => ActionRouter.Execute("EXPORT", tag),
         EntityFilter.WithViews);
 }
@@ -567,7 +567,7 @@ private void mnuExport_ItemsLoading(object sender, RibbonControlEventArgs e)
 // Menu 3: Sheet library (from custom SQLite table)
 private void MyDynamicMenu_ItemsLoading(object sender, RibbonControlEventArgs e)
 {
-    RibbonMenuBuilder.FillFromTable((RibbonMenu)sender, _db,
+    RibbonContentBuilder.FillFromTable((RibbonMenu)sender, _db,
         "mbiXaddin_Sheet_Library", QueryMenuConfig.SheetLibrary,
         ActionRouter.Execute, _iconService);
 }
@@ -579,10 +579,10 @@ private void MyDynamicMenu_ItemsLoading(object sender, RibbonControlEventArgs e)
 |---|---|
 | Buttons controlled from Google Sheet | `RibbonControlService.BindButton()` |
 | Menu controlled from Google Sheet with regions | `RibbonControlService.FillMenu()` |
-| Menu showing all entities from MetadataRegistry | `RibbonMenuBuilder.Fill()` |
-| Menu from a custom SQLite table | `RibbonMenuBuilder.FillFromTable()` |
-| Menu from raw SQL query | `RibbonMenuBuilder.FillFromQuery()` |
-| Menu from in-memory list | `RibbonMenuBuilder.FillCustom()` |
+| Menu showing all entities from MetadataRegistry | `RibbonContentBuilder.Fill()` |
+| Menu from a custom SQLite table | `RibbonContentBuilder.FillFromTable()` |
+| Menu from raw SQL query | `RibbonContentBuilder.FillFromQuery()` |
+| Menu from in-memory list | `RibbonContentBuilder.FillCustom()` |
 
 ---
 

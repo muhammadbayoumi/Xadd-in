@@ -206,7 +206,7 @@ namespace mbiXaddin.Core.Entities
 
         /// <summary>
         /// Raw JSON for Ribbon button display settings when this source appears in menus.
-        /// Used by RibbonMenuBuilder.FillSources() to customize button appearance.
+        /// Used by RibbonContentBuilder.FillSources() to customize button appearance.
         /// Example: {"Label":"Egypt BOQ 2024","ScreenTip":"Official format","Icon":"file.svg"}
         /// </summary>
         [JsonProperty("RIBBON_CONFIG")]

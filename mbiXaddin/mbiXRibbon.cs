@@ -421,72 +421,65 @@ namespace mbiXaddin
         // أحداث الأزرار (Button Handlers)
         // ═══════════════════════════════════════════════════════════
 
-        private async void btnSubscription_Click(object sender, RibbonControlEventArgs e)
+        // ── نمط موحد لتنفيذ أوامر الأزرار بأمان ──
+        // يضمن: telemetry + logging + حماية من الاستثناءات غير المتوقعة
+        private async void SafeExecuteAsync(
+            Func<Task> command,
+            string telemetryName,
+            string telemetryDetail,
+            string errorContext,
+            string userErrorMessage = null)
+        {
+            _telemetry?.TrackEvent(telemetryName, SourceName, telemetryDetail);
+            try
+            {
+                await command().ConfigureAwait(true);
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogError($"{errorContext} failed.", ex, SourceName);
+                if (userErrorMessage != null)
+                {
+                    DialogHelper.ShowError(userErrorMessage, errorContext);
+                }
+            }
+        }
+
+        private void btnSubscription_Click(object sender, RibbonControlEventArgs e)
         {
             if (_subCommand == null) return;
-            _telemetry?.TrackEvent("Subscription_Click", "Ribbon", "User viewed subscription status");
-
-            try
-            {
-                await _subCommand.ExecuteAsync();
-            }
-            catch (Exception ex)
-            {
-                _logger?.LogError("Subscription execution error.", ex, SourceName);
-            }
+            SafeExecuteAsync(
+                () => _subCommand.ExecuteAsync(),
+                "Subscription_Click", "User viewed subscription status",
+                "Subscription");
         }
 
-        private async void btnCheckUpdates_Click(object sender, RibbonControlEventArgs e)
+        private void btnCheckUpdates_Click(object sender, RibbonControlEventArgs e)
         {
             if (_updateCommand == null) return;
-            _telemetry?.TrackEvent("UpdateCheck_Manual_Click", "Ribbon", "User started manual update check");
-
-            try
-            {
-                await _updateCommand.ExecuteAsync();
-            }
-            catch (Exception ex)
-            {
-                _logger?.LogError("Critical error in Update Click.", ex, SourceName);
-                DialogHelper.ShowError(
-                    "An unexpected error occurred while checking for updates.\n\n" +
-                    "Please try again later.",
-                    "Update Failed");
-            }
+            SafeExecuteAsync(
+                () => _updateCommand.ExecuteAsync(),
+                "UpdateCheck_Manual_Click", "User started manual update check",
+                "Update Check",
+                "An unexpected error occurred while checking for updates.\n\nPlease try again later.");
         }
 
-        private async void btnSyncIcons_Click(object sender, RibbonControlEventArgs e)
+        private void btnSyncIcons_Click(object sender, RibbonControlEventArgs e)
         {
             if (_iconCommand == null) return;
-            _telemetry?.TrackEvent("SyncIcons_Click", SourceName, "User triggered icon sync");
-
-            try
-            {
-                await _iconCommand.ExecuteAsync();
-            }
-            catch (Exception ex)
-            {
-                _logger?.LogError("Icon sync click failed.", ex, SourceName);
-            }
+            SafeExecuteAsync(
+                () => _iconCommand.ExecuteAsync(),
+                "SyncIcons_Click", "User triggered icon sync",
+                "Icon Sync");
         }
 
-        private async void splitbtnData_Click(object sender, RibbonControlEventArgs e)
+        private void splitbtnData_Click(object sender, RibbonControlEventArgs e)
         {
             if (_dataCommand == null) return;
-            _telemetry?.TrackEvent("SyncData_Click", SourceName, "User triggered data sync");
-
-            try
-            {
-                await _dataCommand.ExecuteAsync();
-            }
-            catch (ThreadAbortException)
-            {
-                Thread.ResetAbort();
-            }
-            catch (Exception ex)
-            {
-                _logger?.LogError("Data sync click failed.", ex, SourceName);
-            }
+            SafeExecuteAsync(
+                () => _dataCommand.ExecuteAsync(),
+                "SyncData_Click", "User triggered data sync",
+                "Data Sync");
         }
 
         // ═══════════════════════════════════════════════════════════
@@ -598,7 +591,7 @@ namespace mbiXaddin
             if (menu == null) return;
             menu.Items.Clear();
 
-            RibbonMenuBuilder.Fill(menu, _registry, _db, ExportEntity, iconService: _iconService);
+            RibbonContentBuilder.Fill(menu, _registry, _db, ExportEntity, iconService: _iconService);
 
         }
 
@@ -627,7 +620,7 @@ namespace mbiXaddin
 
             menu.Items.Clear();
 
-            RibbonMenuBuilder.FillFromTable(
+            RibbonContentBuilder.FillFromTable(
                 menu,
                 _db,
                 "mbiXaddin_Sheet_Library",
@@ -683,10 +676,6 @@ namespace mbiXaddin
             }
         }
 
-        private void button3_Click(object sender, RibbonControlEventArgs e)
-        {
-            DialogHelper.RunVisualTest();
-        }
 
         private void btnDiesel_Click(object sender, RibbonControlEventArgs e)
             => SafeExport("T_DIESEL");

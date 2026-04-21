@@ -306,7 +306,7 @@
       <SubType>UserControl</SubType>
     </Compile>
     <Compile Include="UI\Commands\RibbonControlService.cs" />
-    <Compile Include="UI\Commands\RibbonMenuBuilder.cs" />
+    <Compile Include="UI\Commands\RibbonContentBuilder.cs" />
     <Compile Include="Infrastructure\Database\PipelineLogger.cs" />
     <Compile Include="Infrastructure\Exportservice.cs" />
     <Compile Include="Infrastructure\MetadataRegistry.cs" />

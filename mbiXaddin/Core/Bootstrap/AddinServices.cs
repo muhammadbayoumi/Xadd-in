@@ -2,7 +2,6 @@
 using mbiXaddin.Core.Security;
 using mbiXaddin.Core.Validation;
 using mbiXaddin.Features.Icons;
-//using mbiXaddin.Infrastructure.Caching;
 using mbiXaddin.Infrastructure.Database;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
@@ -39,9 +38,6 @@ namespace mbiXaddin.Core.Bootstrap
         private static volatile bool _isInitialized;
         private static IServiceProvider _provider;
 
-        // حقل مؤقت لتمرير excelApp من داخل الـ lock إلى PerformOrchestration خارجه
-        private static Excel.Application _pendingOrchestrationApp;
-
         public static bool IsInitialized => _isInitialized && _provider != null;
         public static IServiceProvider Provider => _provider;
 
@@ -67,10 +63,9 @@ namespace mbiXaddin.Core.Bootstrap
                 // 2. البنية التحتية الأساسية
                 services.AddSingleton<ILoggerService, LoggerService>();
                 services.AddSingleton<IStorageService, StorageService>();
-                //services.AddSingleton<ICacheService, CacheService>(); //Exculded for now, may reintroduce later with a more robust implementation.
+                services.AddSingleton<IHttpClientService, HttpClientService>();
                 services.AddSingleton<INetworkMonitor, NetworkMonitor>();
 
-                services.AddSingleton<IHttpClientService, HttpClientService>();
                 services.AddSingleton<IIconService, IconService>();
 
                 services.AddSingleton<IDeviceFingerprintService, DeviceFingerprintService>();
@@ -111,14 +106,12 @@ namespace mbiXaddin.Core.Bootstrap
 
                 _provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = false });
                 _isInitialized = true;
-
-                _pendingOrchestrationApp = excelApp;
             }
 
             // ─── Orchestration خارج الـ lock تماماً ───
+            // excelApp متغير محلي من المعامل — آمن بدون حاجة لحقل static وسيط.
             // لو أي خدمة علّقت هنا، الـ lock محرر والخيوط الأخرى تقدر تصل لـ Get<T>()
-            PerformOrchestration(_pendingOrchestrationApp);
-            _pendingOrchestrationApp = null;
+            PerformOrchestration(excelApp);
         }
 
         /// <summary>

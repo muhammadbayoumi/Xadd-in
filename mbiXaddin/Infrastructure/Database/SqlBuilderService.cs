@@ -373,7 +373,7 @@ CREATE TABLE IF NOT EXISTS [_SYS_PIPELINE_LOG] (
 -- TIER-1: Export Views (multiple views per entity)
 -- Enables one entity to appear as multiple menu items,
 -- each showing different columns with custom aliases.
--- Used by: RibbonMenuBuilder (menu), ExportService (render)
+-- Used by: RibbonContentBuilder (menu), ExportService (render)
 -- ═══════════════════════════════════════════════════════════
 
 CREATE TABLE IF NOT EXISTS [_SYS_EXPORT_VIEWS] (
@@ -441,7 +441,7 @@ CREATE INDEX IF NOT EXISTS [IDX_PIPELOG_DATE]     ON [_SYS_PIPELINE_LOG] (CREATE
 -- Supports hierarchy via PARENT_KEY (unlimited nesting).
 -- Labels inherit from SYS_EXPORT_VIEWS or SYS_DEFINITIONS
 -- when left null — no duplication needed.
--- Used by: RibbonMenuBuilder (read), MetadataOrchestrator (write)
+-- Used by: RibbonContentBuilder (read), MetadataOrchestrator (write)
 -- ═══════════════════════════════════════════════════════════
 
 CREATE TABLE IF NOT EXISTS [_SYS_RIBBON_CONTROLS] (
