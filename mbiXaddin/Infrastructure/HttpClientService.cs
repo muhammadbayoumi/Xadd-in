@@ -160,6 +160,7 @@ namespace mbiXaddin.Infrastructure.Network
             if (bypassCache)
                 url = AppendCacheBuster(url);
 
+            LogProxyDiagnostic(url);
             for (int i = 1; i <= MaxRetries; i++)
             {
                 ct.ThrowIfCancellationRequested();
@@ -223,6 +224,8 @@ namespace mbiXaddin.Infrastructure.Network
 
             if (method == HttpMethod.Get && bypassCache)
                 url = AppendCacheBuster(url);
+
+            LogProxyDiagnostic(url);
 
             for (int i = 1; i <= MaxRetries; i++)
             {
@@ -321,6 +324,32 @@ namespace mbiXaddin.Infrastructure.Network
                 request.Content = new StringContent(payload, Encoding.UTF8, "application/json");
 
             return request;
+        }
+
+        private void LogProxyDiagnostic(string url)
+        {
+            try
+            {
+                // محاولة جلب إعدادات البروكسي من الويندوز للرابط المحدد
+                var systemProxy = WebRequest.GetSystemWebProxy();
+                Uri targetUri = new Uri(url);
+                Uri proxyUri = systemProxy.GetProxy(targetUri);
+
+                // إذا كان الرابط المرجع مختلفاً عن الرابط الأصلي، فهذا يعني أنه وجد بروكسي
+                if (proxyUri != null && proxyUri != targetUri)
+                {
+                    _logger?.LogDebug($"[Proxy Diagnostic] SUCCESS: System proxy resolved -> {proxyUri} for {targetUri.Host}", SourceName);
+                }
+                else
+                {
+                    _logger?.LogDebug($"[Proxy Diagnostic] SUCCESS: Direct connection (No Proxy) resolved for {targetUri.Host}", SourceName);
+                }
+            }
+            catch (Exception ex)
+            {
+                // إذا فشل الويندوز في تحديد البروكسي (مثل تعليق الـ WPAD)
+                _logger?.LogError($"[Proxy Diagnostic] FAILED: Could not resolve system proxy settings for {url}", ex, SourceName);
+            }
         }
 
         /// <summary>
