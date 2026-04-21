@@ -195,6 +195,9 @@ namespace mbiXaddin.Infrastructure.Network
                     string timeoutMsg = "TIMEOUT ERROR: Server did not respond within the allocated time (60s). Possible Proxy or Firewall block.";
 
                     _logger?.LogError($"[{timeoutMsg}] URL: {url}", ex, SourceName);
+
+                    // تشغيل الفحص العميق وتسجيل النتيجة في اللوج
+                    await RunDeepNetworkDiagnosticsAsync(url).ConfigureAwait(false);
                     return ApiBytesResponse.Fail($"Connection Timeout: {timeoutMsg}");
                 }
                 catch (Exception ex)
@@ -262,6 +265,7 @@ namespace mbiXaddin.Infrastructure.Network
                     string timeoutMsg = "TIMEOUT ERROR: Server did not respond within the allocated time (60s). Possible Proxy or Firewall block.";
 
                     _logger?.LogError($"[{timeoutMsg}] URL: {url}", ex, SourceName);
+                    await RunDeepNetworkDiagnosticsAsync(url).ConfigureAwait(false);
                     return ApiResponse.Fail($"Connection Timeout: {timeoutMsg}");
                 }
                 catch (Exception ex)
@@ -422,7 +426,73 @@ namespace mbiXaddin.Infrastructure.Network
                 return Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length);
             }
         }
+        /// <summary>
+        /// دالة الفحص العميق: تعمل فقط عند حدوث فشل للاتصال لتقصي المشكلة الحقيقية
+        /// </summary>
+        private async Task RunDeepNetworkDiagnosticsAsync(string url)
+        {
+            _logger?.LogWarning($"[DIAGNOSTIC] Starting deep network diagnostics for: {url}", SourceName);
 
+            try
+            {
+                Uri targetUri = new Uri(url);
+                string host = targetUri.Host;
+                int port = targetUri.Port;
+
+                // 1. فحص البروكسي (Proxy Check)
+                try
+                {
+                    var systemProxy = WebRequest.GetSystemWebProxy();
+                    Uri proxyUri = systemProxy.GetProxy(targetUri);
+                    if (proxyUri != null && proxyUri != targetUri)
+                        _logger?.LogDebug($"[DIAGNOSTIC] PROXY: System uses proxy -> {proxyUri}", SourceName);
+                    else
+                        _logger?.LogDebug($"[DIAGNOSTIC] PROXY: Direct connection (No Proxy).", SourceName);
+                }
+                catch (Exception ex)
+                {
+                    _logger?.LogError($"[DIAGNOSTIC] PROXY: WPAD/Proxy resolution completely failed.", ex, SourceName);
+                }
+
+                // 2. فحص محول الأسماء (DNS Resolution Check)
+                try
+                {
+                    var ips = await Dns.GetHostAddressesAsync(host).ConfigureAwait(false);
+                    _logger?.LogDebug($"[DIAGNOSTIC] DNS: Successfully resolved {host} to IP: {ips[0]}", SourceName);
+                }
+                catch (Exception ex)
+                {
+                    _logger?.LogError($"[DIAGNOSTIC] DNS: FAILED to resolve {host}. This indicates no internet connection, or a Pi-Hole/Corporate DNS blocking the domain.", ex, SourceName);
+                    return; // لا داعي لفحص الجدار الناري إذا كان الـ DNS معطلاً
+                }
+
+                // 3. فحص الجدار الناري والاتصال الفعلي (TCP / Firewall Check)
+                try
+                {
+                    using (var tcpClient = new System.Net.Sockets.TcpClient())
+                    {
+                        // نعطيه 3 ثوانٍ فقط للمحاولة، إذا لم يرد فهناك جدار ناري (Firewall) يبتلع الطلب
+                        var connectTask = tcpClient.ConnectAsync(host, port);
+                        if (await Task.WhenAny(connectTask, Task.Delay(3000)).ConfigureAwait(false) == connectTask)
+                        {
+                            _logger?.LogDebug($"[DIAGNOSTIC] TCP/FIREWALL: Connection to {host}:{port} is OPEN and permitted.", SourceName);
+                        }
+                        else
+                        {
+                            _logger?.LogError($"[DIAGNOSTIC] TCP/FIREWALL: FAILED (Timeout). Port {port} is blocked by a Firewall or Antivirus.", null, SourceName);
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger?.LogError($"[DIAGNOSTIC] TCP/FIREWALL: Connection ACTIVELY REFUSED by the server or local proxy.", ex, SourceName);
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogError($"[DIAGNOSTIC] Diagnostic engine encountered an unexpected error.", ex, SourceName);
+            }
+        }
         private bool IsRetryable(HttpStatusCode code)
             => (int)code == 408 || (int)code == 429 || (int)code >= 500;
 
