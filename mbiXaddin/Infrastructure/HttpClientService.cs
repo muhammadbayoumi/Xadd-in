@@ -184,20 +184,33 @@ namespace mbiXaddin.Infrastructure.Network
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested)
                 {
-                    // Shutdown/user cancellation — propagate, don't retry.
+                    // 1. Occurs if the operation was manually canceled by the system or user
+                    _logger?.LogWarning($"[CANCELLED] Bytes download was cancelled by the system/user. [{url}]");
                     throw;
+                }
+                catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
+                {
+                    // 2. Occurs when HttpClient times out. Often indicates a proxy/firewall block in corporate networks.
+                    string timeoutMsg = "TIMEOUT ERROR: Server did not respond within the allocated time (60s). Possible Proxy or Firewall block.";
+
+                    _logger?.LogError($"[{timeoutMsg}] URL: {url}", ex, SourceName);
+                    return ApiBytesResponse.Fail($"Connection Timeout: {timeoutMsg}");
                 }
                 catch (Exception ex)
                 {
+                    // 3. General network errors
+                    string fullError = FormatError(ex);
+
                     if (i < MaxRetries && IsExceptionRetryable(ex))
                     {
-                        _logger?.LogWarning($"Retry {i}/{MaxRetries} for bytes download: {url}. Reason: {FormatError(ex)}");
-                        await Task.Delay(ComputeRetryDelay(i), ct).ConfigureAwait(false);
+                        int delay = ComputeRetryDelay(i);
+                        _logger?.LogWarning($"Retry {i}/{MaxRetries} for bytes download: {url}. Reason: {fullError}");
+                        await Task.Delay(delay, ct).ConfigureAwait(false);
                         continue;
                     }
 
                     _logger?.LogError($"Bytes Download Final Failure [{url}]", ex, SourceName);
-                    return ApiBytesResponse.Fail($"Connection Failed: {FormatError(ex)}");
+                    return ApiBytesResponse.Fail($"Connection Failed: {fullError}");
                 }
             }
             return ApiBytesResponse.Fail("Max retries reached");
@@ -236,10 +249,21 @@ namespace mbiXaddin.Infrastructure.Network
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested)
                 {
+                    // 1. Occurs if the operation was manually canceled by the system or user
+                    _logger?.LogWarning($"[CANCELLED] Request was cancelled by the system/user. [{url}]");
                     throw;
+                }
+                catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
+                {
+                    // 2. Occurs when HttpClient times out. Often indicates a proxy/firewall block in corporate networks.
+                    string timeoutMsg = "TIMEOUT ERROR: Server did not respond within the allocated time (60s). Possible Proxy or Firewall block.";
+
+                    _logger?.LogError($"[{timeoutMsg}] URL: {url}", ex, SourceName);
+                    return ApiResponse.Fail($"Connection Timeout: {timeoutMsg}");
                 }
                 catch (Exception ex)
                 {
+                    // 3. General network errors
                     string fullError = FormatError(ex);
 
                     if (i < MaxRetries && IsExceptionRetryable(ex))

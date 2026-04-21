@@ -48,6 +48,8 @@
             this.btnControlPanel = this.Factory.CreateRibbonButton();
             this.tglShowTabRepository = this.Factory.CreateRibbonToggleButton();
             this.group6 = this.Factory.CreateRibbonGroup();
+            this.button3 = this.Factory.CreateRibbonButton();
+            this.button4 = this.Factory.CreateRibbonButton();
             this.separator1 = this.Factory.CreateRibbonSeparator();
             this.mnuBOQ = this.Factory.CreateRibbonMenu();
             this.group9 = this.Factory.CreateRibbonGroup();
@@ -76,8 +78,6 @@
             this.tabRepository = this.Factory.CreateRibbonTab();
             this.group8 = this.Factory.CreateRibbonGroup();
             this.menu1 = this.Factory.CreateRibbonMenu();
-            this.button3 = this.Factory.CreateRibbonButton();
-            this.button4 = this.Factory.CreateRibbonButton();
             this.grpDynamic.SuspendLayout();
             this.tabRateX.SuspendLayout();
             this.group1.SuspendLayout();
@@ -207,6 +207,16 @@
             this.group6.Items.Add(this.mnuBOQ);
             this.group6.Label = "Region";
             this.group6.Name = "group6";
+            // 
+            // button3
+            // 
+            this.button3.Label = "button3";
+            this.button3.Name = "button3";
+            // 
+            // button4
+            // 
+            this.button4.Label = "button4";
+            this.button4.Name = "button4";
             // 
             // separator1
             // 
@@ -398,16 +408,6 @@
             this.menu1.Name = "menu1";
             this.menu1.ShowImage = true;
             this.menu1.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.MyDynamicMenu_ItemsLoading);
-            // 
-            // button3
-            // 
-            this.button3.Label = "button3";
-            this.button3.Name = "button3";
-            // 
-            // button4
-            // 
-            this.button4.Label = "button4";
-            this.button4.Name = "button4";
             // 
             // mbiXRibbon
             // 
