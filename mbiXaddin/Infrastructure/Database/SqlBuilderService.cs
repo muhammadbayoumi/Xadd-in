@@ -17,8 +17,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Security.Cryptography;
 using System.Text;
+using mbiXaddin.Core;
 using mbiXaddin.Core.Entities;
 using mbiXaddin.Core.Models;
 
@@ -523,16 +523,9 @@ CREATE INDEX IF NOT EXISTS [IDX_RIBBON_ACTIVE]  ON [_SYS_RIBBON_CONTROLS] (IS_AC
                 sb.Append("TIER:").Append(col.LICENSE_TIER).Append(';');
             }
 
-            // SHA256 → 64-char hex string
-            using (var sha = SHA256.Create())
-            {
-                byte[] bytes = sha.ComputeHash(Encoding.UTF8.GetBytes(sb.ToString()));
-                // Use first 16 bytes (32 hex chars) — enough for collision avoidance
-                var hex = new StringBuilder(32);
-                for (int i = 0; i < 16; i++)
-                    hex.Append(bytes[i].ToString("x2"));
-                return hex.ToString();
-            }
+            // SHA256 → أول 32 حرف hex (16 بايت) — كافي لمنع التصادم
+            string fullHash = HashUtility.Sha256Hex(sb.ToString());
+            return fullHash.Substring(0, Math.Min(32, fullHash.Length));
         }
 
         /// <summary>

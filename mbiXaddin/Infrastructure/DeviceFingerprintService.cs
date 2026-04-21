@@ -1,10 +1,9 @@
 ﻿using System;
 using System.Linq;
-using System.Security.Cryptography;
-using System.Text;
 using System.Net.NetworkInformation;
 using Microsoft.Win32;
 using System.Management; // تأكد من إضافة مرجع System.Management في المشروع
+using mbiXaddin.Core;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.UI;
 using System.Collections.Generic;
@@ -49,8 +48,8 @@ namespace mbiXaddin.Infrastructure.Security
                     // تجميع البيانات الصلبة (Hard-Anchors)
                     string rawData = BuildImmutableRawData();
 
-                    // التشفير باستخدام SHA256
-                    string fullHash = ComputeHash(rawData).ToUpperInvariant();
+                    // التشفير باستخدام SHA256 — عبر HashUtility الموحد
+                    string fullHash = HashUtility.Sha256Hex(rawData).ToUpperInvariant();
 
                     // تقليص الطول
                     _cachedId = fullHash.Substring(0, Math.Min(fullHash.Length, FingerprintLength));
@@ -177,14 +176,10 @@ namespace mbiXaddin.Infrastructure.Security
 
         public string GetMacAddress() => GetPhysicalMacAddresses().FirstOrDefault() ?? "NO_MAC";
 
-        public string ComputeHash(string input)
-        {
-            if (string.IsNullOrEmpty(input)) return string.Empty;
-            using (var sha = SHA256.Create())
-            {
-                byte[] bytes = sha.ComputeHash(Encoding.UTF8.GetBytes(input));
-                return BitConverter.ToString(bytes).Replace("-", "").ToLower();
-            }
-        }
+        /// <summary>
+        /// يُفوّض لـ HashUtility.Sha256Hex — مصدر حقيقة واحد.
+        /// موجود في الـ interface للتوافق العكسي فقط.
+        /// </summary>
+        public string ComputeHash(string input) => HashUtility.Sha256Hex(input);
     }
 }

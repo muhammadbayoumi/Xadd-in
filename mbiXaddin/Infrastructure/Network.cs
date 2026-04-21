@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Net;
-using System.Net.Http;
 using System.Net.NetworkInformation;
 using System.Threading;
 using System.Threading.Tasks;
@@ -43,7 +42,7 @@ namespace mbiXaddin.Infrastructure.Network
         private readonly ILoggerService _logger;
         private readonly IAddinState _state;
         private readonly IStatusBarService _statusBar;
-        private readonly HttpClient _httpClient;
+        private readonly IHttpClientService _http;
 
         private NetworkSnapshot _current = NetworkSnapshot.Unknown;
         private Timer _timer;
@@ -62,11 +61,12 @@ namespace mbiXaddin.Infrastructure.Network
 
         public NetworkSnapshot Current => _current;
 
-        public NetworkMonitor(ILoggerService logger, IAddinState state, IStatusBarService statusBar)
+        public NetworkMonitor(ILoggerService logger, IAddinState state, IStatusBarService statusBar, IHttpClientService http)
         {
             _logger = logger;
             _state = state;
             _statusBar = statusBar;
+            _http = http;
 
             _networkHandler = new NetworkAvailabilityChangedEventHandler((s, e) =>
             {
@@ -78,13 +78,6 @@ namespace mbiXaddin.Infrastructure.Network
                 Interlocked.Exchange(ref _lastNetworkEventTick, now);
                 _ = RequestProbeAsync();
             });
-
-            _httpClient = new HttpClient(new HttpClientHandler
-            {
-                UseProxy = true,
-                UseDefaultCredentials = true
-            })
-            { Timeout = TimeSpan.FromSeconds(10) };
         }
 
         public void Start()
@@ -201,20 +194,24 @@ namespace mbiXaddin.Infrastructure.Network
             scope?.Update("Network", "Establishing gateway handshake...");
             try
             {
-                using (var resp = await _httpClient.GetAsync(Endpoints.VersionCheckUri, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false))
-                {
-                    if (resp.IsSuccessStatusCode)
-                        return new NetworkSnapshot(ConnectivityLevel.HttpOk, DateTime.UtcNow, "Online");
+                // استخدام IHttpClientService الموحد بدل HttpClient خاص.
+                // يستفيد من: TLS12, proxy config, compression, retry.
+                // ملاحظة: timeout أصبح 60s (HttpClientService) بدل 10s —
+                // مقبول لأن version.json صغير جداً والاستجابة عادةً < 2 ثانية.
+                var resp = await _http.GetAsync(
+                    Endpoints.VersionCheckUri.ToString(),
+                    scope: null,
+                    bypassCache: true).ConfigureAwait(false);
 
-                    return new NetworkSnapshot(ConnectivityLevel.DnsOk, DateTime.UtcNow, $"Server unavailable: {(int)resp.StatusCode}");
-                }
+                if (resp.Success)
+                    return new NetworkSnapshot(ConnectivityLevel.HttpOk, DateTime.UtcNow, "Online");
+
+                return new NetworkSnapshot(ConnectivityLevel.DnsOk, DateTime.UtcNow,
+                    $"Server unavailable: {resp.StatusCode}");
             }
             catch (TaskCanceledException)
             {
-                // HttpClient.Timeout expired — server took too long to respond.
-                // This is NOT a user cancellation — it's a timeout disguised as TaskCanceledException
-                // (known .NET behavior: HttpClient throws TaskCanceledException on timeout, not TimeoutException).
-                return new NetworkSnapshot(ConnectivityLevel.DnsOk, DateTime.UtcNow, "Server timeout (10s).");
+                return new NetworkSnapshot(ConnectivityLevel.DnsOk, DateTime.UtcNow, "Server timeout.");
             }
             catch (Exception ex)
             {
@@ -269,7 +266,6 @@ namespace mbiXaddin.Infrastructure.Network
             _isDisposed = true;
             Stop();
             _timer?.Dispose();
-            _httpClient?.Dispose();
             _probeLock?.Dispose();
         }
     }

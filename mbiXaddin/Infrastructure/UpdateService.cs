@@ -220,25 +220,23 @@ namespace mbiXaddin.Infrastructure.Update
 
         private async Task DownloadAsync(string url, string dest, IStatusScope scope)
         {
-            using (var response = await new HttpClient().GetAsync(url, HttpCompletionOption.ResponseHeadersRead))
-            {
-                response.EnsureSuccessStatusCode();
-                long total = response.Content.Headers.ContentLength ?? -1L;
+            scope?.Update("Update", "Downloading update package...");
 
-                using (var fs = new FileStream(dest, FileMode.Create, FileAccess.Write, FileShare.None, 8192, true))
-                using (var stream = await response.Content.ReadAsStreamAsync())
-                {
-                    var buffer = new byte[8192];
-                    long read = 0;
-                    int n;
-                    while ((n = await stream.ReadAsync(buffer, 0, buffer.Length)) > 0)
-                    {
-                        await fs.WriteAsync(buffer, 0, n);
-                        read += n;
-                        if (total > 0) scope.ReportProgress((int)(read * 100 / total), "Downloading", $"{read / 1048576.0:F2} MB");
-                    }
-                }
+            var response = await _http.GetBytesAsync(url, bypassCache: true).ConfigureAwait(false);
+            if (!response.Success)
+                throw new HttpRequestException($"Download failed: {response.ErrorMessage} (HTTP {response.StatusCode})");
+
+            if (response.Data == null || response.Data.Length == 0)
+                throw new InvalidOperationException("Downloaded update package is empty.");
+
+            // كتابة الملف للقرص
+            using (var fs = new FileStream(dest, FileMode.Create, FileAccess.Write, FileShare.None, 8192, true))
+            {
+                await fs.WriteAsync(response.Data, 0, response.Data.Length).ConfigureAwait(false);
             }
+
+            scope?.Update("Update", $"Downloaded {response.Data.Length / 1048576.0:F2} MB");
+            _logger.LogInfo($"Update package downloaded: {response.Data.Length} bytes", Source);
         }
 
         private void VerifyHash(string file, string expected)
@@ -252,10 +250,9 @@ namespace mbiXaddin.Infrastructure.Update
             }
 
             expected = expected.Trim().ToLowerInvariant();
-            using (var sha = SHA256.Create())
             using (var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
             {
-                string actual = BitConverter.ToString(sha.ComputeHash(fs)).Replace("-", "").ToLowerInvariant();
+                string actual = HashUtility.Sha256Hex(fs);
                 if (actual != expected)
                     throw new CryptographicException($"Checksum mismatch. Expected={expected}, Actual={actual}");
             }

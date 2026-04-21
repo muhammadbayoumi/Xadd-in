@@ -275,6 +275,7 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <PublishState>Include</PublishState>
     </Content>
+    <Compile Include="Core\HashUtility.cs" />
     <Compile Include="UI\Commands\ActionRouter.cs" />
     <Compile Include="Core\Constants\SystemConstants.cs" />
     <Compile Include="Core\Entities\ConfigPresetEntity.cs" />
@@ -375,7 +376,6 @@
     <Compile Include="Core\AddinState.cs" />
     <Compile Include="IdentityIntelligence.Core.cs" />
     <Compile Include="IdentityIntelligence.Engines.cs" />
-    <Compile Include="Infrastructure\CacheService.cs" />
     <Compile Include="Core\Bootstrap\Bootstrapper.cs" />
     <Compile Include="Infrastructure\DeviceFingerprintService.cs" />
     <Compile Include="Core\Endpoints.cs" />

@@ -2,7 +2,7 @@
 using mbiXaddin.Core.Security;
 using mbiXaddin.Core.Validation;
 using mbiXaddin.Features.Icons;
-using mbiXaddin.Infrastructure.Caching;
+//using mbiXaddin.Infrastructure.Caching;
 using mbiXaddin.Infrastructure.Database;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
@@ -67,7 +67,7 @@ namespace mbiXaddin.Core.Bootstrap
                 // 2. البنية التحتية الأساسية
                 services.AddSingleton<ILoggerService, LoggerService>();
                 services.AddSingleton<IStorageService, StorageService>();
-                services.AddSingleton<ICacheService, CacheService>();
+                //services.AddSingleton<ICacheService, CacheService>(); //Exculded for now, may reintroduce later with a more robust implementation.
                 services.AddSingleton<INetworkMonitor, NetworkMonitor>();
 
                 services.AddSingleton<IHttpClientService, HttpClientService>();
