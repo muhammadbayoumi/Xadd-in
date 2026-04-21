@@ -76,6 +76,8 @@
             this.tabRepository = this.Factory.CreateRibbonTab();
             this.group8 = this.Factory.CreateRibbonGroup();
             this.menu1 = this.Factory.CreateRibbonMenu();
+            this.button3 = this.Factory.CreateRibbonButton();
+            this.button4 = this.Factory.CreateRibbonButton();
             this.grpDynamic.SuspendLayout();
             this.tabRateX.SuspendLayout();
             this.group1.SuspendLayout();
@@ -113,6 +115,7 @@
             this.mnuLabor.Label = "Labor";
             this.mnuLabor.Name = "mnuLabor";
             this.mnuLabor.ShowImage = true;
+            this.mnuLabor.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuLabor_ItemsLoading);
             // 
             // mnuEquipment
             // 
@@ -121,6 +124,7 @@
             this.mnuEquipment.Label = "Equipment";
             this.mnuEquipment.Name = "mnuEquipment";
             this.mnuEquipment.ShowImage = true;
+            this.mnuEquipment.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuEquipment_ItemsLoading);
             // 
             // ddRegion
             // 
@@ -197,6 +201,8 @@
             // group6
             // 
             this.group6.Items.Add(this.ddRegion);
+            this.group6.Items.Add(this.button3);
+            this.group6.Items.Add(this.button4);
             this.group6.Items.Add(this.separator1);
             this.group6.Items.Add(this.mnuBOQ);
             this.group6.Label = "Region";
@@ -226,11 +232,13 @@
             // 
             this.mnuVendor.Label = "Vendor";
             this.mnuVendor.Name = "mnuVendor";
+            this.mnuVendor.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuVendor_ItemsLoading);
             // 
             // mnuSupplier
             // 
             this.mnuSupplier.Label = "Supplier";
             this.mnuSupplier.Name = "mnuSupplier";
+            this.mnuSupplier.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuSupplier_ItemsLoading);
             // 
             // group4
             // 
@@ -242,6 +250,7 @@
             // 
             this.mnuSubContractor.Label = "Sub-Contractor";
             this.mnuSubContractor.Name = "mnuSubContractor";
+            this.mnuSubContractor.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuSubContractor_ItemsLoading);
             // 
             // group5
             // 
@@ -390,6 +399,16 @@
             this.menu1.ShowImage = true;
             this.menu1.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.MyDynamicMenu_ItemsLoading);
             // 
+            // button3
+            // 
+            this.button3.Label = "button3";
+            this.button3.Name = "button3";
+            // 
+            // button4
+            // 
+            this.button4.Label = "button4";
+            this.button4.Name = "button4";
+            // 
             // mbiXRibbon
             // 
             this.Name = "mbiXRibbon";
@@ -470,6 +489,8 @@
         internal Microsoft.Office.Tools.Ribbon.RibbonLabel label2;
         internal Microsoft.Office.Tools.Ribbon.RibbonLabel label4;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnLog;
+        internal Microsoft.Office.Tools.Ribbon.RibbonButton button3;
+        internal Microsoft.Office.Tools.Ribbon.RibbonButton button4;
     }
 
     partial class ThisRibbonCollection

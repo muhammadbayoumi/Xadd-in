@@ -415,6 +415,37 @@ namespace mbiXaddin
             if (menu == null || _ribbon == null) return;
             _ribbon.FillMenu(menu, menu.Name);
         }
+        private void mnuLabor_ItemsLoading(object sender, RibbonControlEventArgs e)
+        {
+            var menu = sender as RibbonMenu;
+            if (menu == null || _ribbon == null) return;
+            _ribbon.FillMenu(menu, menu.Name);
+        }
+        private void mnuEquipment_ItemsLoading(object sender, RibbonControlEventArgs e)
+        {
+            var menu = sender as RibbonMenu;
+            if (menu == null || _ribbon == null) return;
+            _ribbon.FillMenu(menu, menu.Name);
+        }
+        private void mnuVendor_ItemsLoading(object sender, RibbonControlEventArgs e)
+        {
+            var menu = sender as RibbonMenu;
+            if (menu == null || _ribbon == null) return;
+            _ribbon.FillMenu(menu, menu.Name);
+        }
+        private void mnuSupplier_ItemsLoading(object sender, RibbonControlEventArgs e)
+        {
+            var menu = sender as RibbonMenu;
+            if (menu == null || _ribbon == null) return;
+            _ribbon.FillMenu(menu, menu.Name);
+        }
+        private void mnuSubContractor_ItemsLoading(object sender, RibbonControlEventArgs e)
+        {
+            var menu = sender as RibbonMenu;
+            if (menu == null || _ribbon == null) return;
+            _ribbon.FillMenu(menu, menu.Name);
+        }
+
 
 
         // ═══════════════════════════════════════════════════════════
