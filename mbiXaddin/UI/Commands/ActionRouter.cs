@@ -93,7 +93,8 @@ namespace mbiXaddin.UI.Commands
                 }
                 else
                 {
-                    await export.SafeRenderToSheetAsync(key).ConfigureAwait(true);
+                    //await export.SafeRenderToSheetAsync(key).ConfigureAwait(true);
+                    await export.SafeRenderToSheetAsync(key, includeLinked: true).ConfigureAwait(true);
                 }
             }
             catch (Exception ex)

@@ -724,24 +724,11 @@ namespace mbiXaddin
 
 
         private void btnDiesel_Click(object sender, RibbonControlEventArgs e)
-            => SafeExport("T_DIESEL");
+            => ActionRouter.Execute("ExportService", "T_DIESEL");
 
         private void btnLiquidBitumen_Click(object sender, RibbonControlEventArgs e)
-            => SafeExport("T_BITUMEN");
+            => ActionRouter.Execute("ExportService", "T_BITUMEN");
 
-        private async void SafeExport(string entityKey)
-        {
-            try
-            {
-                if (_export == null) return;
-                await _export.SafeRenderToSheetAsync(entityKey).ConfigureAwait(true);
-            }
-            catch (Exception ex)
-            {
-                DialogHelper.ShowWarning(ex.Message, "Export");
-                _logger?.LogWarning($"Export failed for '{entityKey}': {ex.Message}", SourceName);
-            }
-        }
 
         private void btnDataExplorer_Click(object sender, RibbonControlEventArgs e)
         {
