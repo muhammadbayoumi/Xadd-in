@@ -415,6 +415,7 @@
     <None Include="mbiXaddin_Key.pfx" />
     <None Include="[Guide] Claude.md" />
     <None Include="[Guide] Exportservice.md" />
+    <None Include="[GUIDE] RibbonContentBuilder.md" />
     <None Include="[Guide] RibbonControlService.md" />
     <None Include="mbiXaddin_3_TemporaryKey.pfx" />
     <None Include="mbiXaddin_TemporaryKey.pfx" />

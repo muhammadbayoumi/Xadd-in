@@ -526,15 +526,13 @@ public partial class mbiXRibbon
     }
 
     // ── After data sync → refresh everything ──
+    // Note: No _uiContext.Post needed — AddinState.Notify guarantees UI Thread.
     private void OnGlobalStateChanged(AddinSnapshot snap)
     {
-        if (snap.DataSync.Status == DataSyncStatus.Succeeded)
-        {
-            _ribbon?.Refresh();
-            _ribbon?.PopulateRegionDropdown(ddRegion, this.Factory);
-            _ribbon?.RebindAllButtons();
-        }
+        // HandleStateChange detects transitions and refreshes accordingly
+        HandleStateChange(snap);
     }
+
 
     // ── Shutdown ──
     // In finally block:
