@@ -446,7 +446,21 @@ namespace mbiXaddin
             _ribbon.FillMenu(menu, menu.Name);
         }
 
+        private void mnuGARBBOQ_ItemsLoading(object sender, RibbonControlEventArgs e)
+        {
+            var menu = sender as RibbonMenu;
+            if (menu == null) return;
 
+            // استخدام RibbonContentBuilder مع تفعيل الفلتر للتمدد التلقائي
+            RibbonContentBuilder.Fill(
+                menu,
+                _registry,
+                _db,
+                ExportEntity,
+                new EntityFilter { EntityKey = "T_EG_GARB_BOQ", ExpandViews = true },
+                _iconService
+            );
+        }
 
         // ═══════════════════════════════════════════════════════════
         // أحداث الأزرار (Button Handlers)
@@ -630,7 +644,8 @@ namespace mbiXaddin
         {
             try
             {
-                _export?.RenderToSheet(key);
+                ActionRouter.Execute("ExportService", key);
+                //_export?.RenderToSheet(key);
             }
             catch (Exception ex)
             {
