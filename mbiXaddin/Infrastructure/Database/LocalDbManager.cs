@@ -98,7 +98,7 @@ namespace mbiXaddin.Infrastructure.Database
 
         private SQLiteConnection _connection;
         private SQLiteTransaction _activeTransaction;
-        private bool _disposed;
+        private volatile bool _disposed;
         private bool _syncStateTableReady;
 
         // SQLite pragmas applied on every new connection
@@ -249,7 +249,7 @@ namespace mbiXaddin.Infrastructure.Database
                         cmd.ExecuteNonQuery();
                     }
 
-                    _log.LogInfo($"Connected → {_dbPath}", SourceName);
+                    _log.LogInfo($"Connected → {Paths.SanitizePath(_dbPath)}", SourceName);
                 }
             }
             catch (Exception ex)
@@ -856,7 +856,7 @@ namespace mbiXaddin.Infrastructure.Database
             try
             {
                 var tables = GetTableNames();
-                return $"Path={_dbPath} | Connected={IsConnected} | Tables={tables.Count}";
+                return $"Path={Paths.SanitizePath(_dbPath)} | Connected={IsConnected} | Tables={tables.Count}";
             }
             catch (Exception ex)
             {

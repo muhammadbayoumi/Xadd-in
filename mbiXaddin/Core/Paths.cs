@@ -116,5 +116,26 @@ namespace mbiXaddin.Core
                 return false;
             }
         }
+
+        /// <summary>
+        /// يخفي مسار المستخدم من النصوص قبل تسجيلها في اللوج.
+        /// يمنع تسريب PII — اسم المستخدم مضمّن في مسار AppData.
+        /// 
+        /// مثال:
+        ///   "C:\Users\محمد\AppData\..." → "%USERPROFILE%\AppData\..."
+        /// </summary>
+        public static string SanitizePath(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return path;
+
+            string userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            if (!string.IsNullOrEmpty(userProfile) &&
+                path.StartsWith(userProfile, StringComparison.OrdinalIgnoreCase))
+            {
+                return "%USERPROFILE%" + path.Substring(userProfile.Length);
+            }
+
+            return path;
+        }
     }
 }
