@@ -410,15 +410,18 @@
       <AutoGen>True</AutoGen>
       <DependentUpon>Resources.resx</DependentUpon>
     </Compile>
-    <None Include="ExportService — Test Checklist.md" />
-    <None Include="Bugs.md" />
+    <None Include="Country\countriesV2.json" />
+    <None Include="Country\countriesV3.1.json" />
+    <None Include="Country\countriesV3.json" />
+    <None Include="Country\countriesV4.json" />
+    <None Include="GUIDE\ExportService — Test Checklist.md" />
+    <None Include="GUIDE\Bugs.md" />
     <None Include="mbiXaddin_Key.pfx" />
-    <None Include="[Guide] Claude.md" />
-    <None Include="[GUIDE] Conventions &amp; Coding Rules.md" />
-    <None Include="[Guide] Exportservice.md" />
-    <None Include="[GUIDE] RibbonContentBuilder.md" />
-    <None Include="[Guide] RibbonControlService.md" />
-    <None Include="mbiXaddin_3_TemporaryKey.pfx" />
+    <None Include="GUIDE\[Guide] Claude.md" />
+    <None Include="GUIDE\[GUIDE] Conventions &amp; Coding Rules.md" />
+    <None Include="GUIDE\[Guide] Exportservice.md" />
+    <None Include="GUIDE\[GUIDE] RibbonContentBuilder.md" />
+    <None Include="GUIDE\[Guide] RibbonControlService.md" />
     <None Include="mbiXaddin_TemporaryKey.pfx" />
     <None Include="packages.config" />
     <None Include="Properties\Settings.settings">
@@ -441,7 +444,7 @@
       <DependentUpon>ThisAddIn.Designer.xml</DependentUpon>
     </Compile>
     <AppDesigner Include="Properties\" />
-    <None Include="[Guide] RSALicenseVerificationSetupGuide.md" />
+    <None Include="GUIDE\[Guide] RSALicenseVerificationSetupGuide.md" />
   </ItemGroup>
   <PropertyGroup>
     <VisualStudioVersion Condition="'$(VisualStudioVersion)' == ''">10.0</VisualStudioVersion>
