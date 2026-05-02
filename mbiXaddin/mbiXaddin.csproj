@@ -414,6 +414,7 @@
     <None Include="Bugs.md" />
     <None Include="mbiXaddin_Key.pfx" />
     <None Include="[Guide] Claude.md" />
+    <None Include="[GUIDE] Conventions &amp; Coding Rules.md" />
     <None Include="[Guide] Exportservice.md" />
     <None Include="[GUIDE] RibbonContentBuilder.md" />
     <None Include="[Guide] RibbonControlService.md" />
