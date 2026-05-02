@@ -3,6 +3,7 @@ using mbiXaddin.Core.Bootstrap;
 using System;
 using System.Diagnostics;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using Excel = Microsoft.Office.Interop.Excel;
 using mbiXaddin.Infrastructure.UI;
@@ -21,8 +22,14 @@ namespace mbiXaddin
         /// </summary>
         private void ThisAddIn_Startup(object sender, EventArgs e)
         {
-
             Debug.WriteLine("[TRACE] ThisAddIn_Startup fired by Excel.");
+
+            // ── Global Safety Nets — MUST be first before any other code ──
+            // يمنع Excel من تعطيل الـ Add-in تلقائياً (hard-disable) عند أي استثناء غير ملتقط.
+            // بدون هذا: أي Task.Run بدون try/catch = الـ Add-in يختفي من الـ Ribbon.
+            AppDomain.CurrentDomain.UnhandledException += OnUnhandledException;
+            TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
+
             try
             {
                 MessageFilter.Register();
@@ -68,11 +75,54 @@ namespace mbiXaddin
 
                 // 3. إزالة فلتر COM (آخر شيء)
                 MessageFilter.Revoke();
+
+                // 4. فك ربط الـ global handlers
+                AppDomain.CurrentDomain.UnhandledException -= OnUnhandledException;
+                TaskScheduler.UnobservedTaskException -= OnUnobservedTaskException;
             }
             catch (Exception ex)
             {
                 Debug.WriteLine("Shutdown Error: " + ex.Message);
             }
+        }
+
+        // ═══════════════════════════════════════════════════════════
+        // Global Exception Safety Nets
+        // ═══════════════════════════════════════════════════════════
+
+        /// <summary>
+        /// يلتقط أي استثناء غير ملتقط في أي خيط.
+        /// بدون هذا: الاستثناء يصل لإكسل → الـ Add-in يُعطَّل تلقائياً (hard-disabled).
+        /// </summary>
+        private static void OnUnhandledException(object sender, UnhandledExceptionEventArgs args)
+        {
+            var ex = args.ExceptionObject as Exception;
+            Debug.WriteLine($"[FATAL] Unhandled exception: {ex?.Message}");
+            try
+            {
+                if (AddinServices.IsInitialized)
+                    AddinServices.Get<Infrastructure.Logging.ILoggerService>()
+                        ?.LogCritical("Unhandled domain exception caught by global handler.", ex, "GlobalHandler");
+            }
+            catch { /* Logger may be dead — swallow to protect Excel */ }
+        }
+
+        /// <summary>
+        /// يلتقط أي Task فشل بدون await أو ContinueWith.
+        /// SetObserved() يمنع الـ crash في .NET 4.x (ThrowUnobservedTaskExceptions).
+        /// </summary>
+        private static void OnUnobservedTaskException(object sender, UnobservedTaskExceptionEventArgs args)
+        {
+            args.SetObserved(); // ← حرج: يمنع crash كامل للعملية
+            Debug.WriteLine($"[WARN] Unobserved task exception: {args.Exception?.InnerException?.Message}");
+            try
+            {
+                if (AddinServices.IsInitialized)
+                    AddinServices.Get<Infrastructure.Logging.ILoggerService>()
+                        ?.LogError("Unobserved task exception caught by global handler.",
+                            args.Exception?.InnerException ?? args.Exception, "GlobalHandler");
+            }
+            catch { /* Logger may be dead */ }
         }
 
         /// <summary>

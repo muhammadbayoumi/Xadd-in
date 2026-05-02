@@ -64,8 +64,6 @@ namespace mbiXaddin.Core.Bootstrap
 
             try
             {
-
-
                 // 1. حفظ سياق إكسل الأصلي (بدون إنشاء واحد جديد قد يتعارض معه)
                 CaptureContext();
                 _cts = new CancellationTokenSource();
@@ -100,7 +98,15 @@ namespace mbiXaddin.Core.Bootstrap
                     : TaskScheduler.Default;
 
                 Task.Run(async () => await RunEnginePipelineAsync(token), token)
-                    .ContinueWith(_ => FinalizeStartup(), uiScheduler);
+                    .ContinueWith(task =>
+                    {
+                        if (task.IsFaulted)
+                        {
+                            _logger?.LogError("Pipeline failed — starting in degraded mode.",
+                                task.Exception?.InnerException, SourceName);
+                        }
+                        FinalizeStartup(pipelineOk: !task.IsFaulted && !task.IsCanceled);
+                    }, uiScheduler);
 
                 _logger?.LogInfo("Bootstrapper sequence launched in background successfully.", SourceName);
             }
@@ -225,9 +231,9 @@ namespace mbiXaddin.Core.Bootstrap
                         })
                         : Task.CompletedTask;
 
-                         var iconSyncTask = _icons != null
-                             ? _icons.SyncIconsInBackgroundAsync(ct)     // ← pass the pipeline token (3-A1)
-                             : Task.CompletedTask;
+                    var iconSyncTask = _icons != null
+                        ? _icons.SyncIconsInBackgroundAsync(ct)     // ← pass the pipeline token (3-A1)
+                        : Task.CompletedTask;
                     var allCloudTasks = Task.WhenAll(updateTask, iconSyncTask);
                     if (await Task.WhenAny(allCloudTasks, Task.Delay(CloudSyncTimeoutMs, ct)).ConfigureAwait(false) != allCloudTasks)
                     {
@@ -273,77 +279,54 @@ namespace mbiXaddin.Core.Bootstrap
                 _state.SetDataSync(DataSyncStatus.Idle);
             if (_state?.Snapshot.UpdateState == UpdateStatus.Checking)
                 _state.SetUpdateStatus(UpdateStatus.Idle);
-            if (_state?.Snapshot.IconState == IconSyncStatus.Checking)
+
+            // Syncing هي المرحلة الأطول (تحميل ملفات) — الأكثر عرضة للإلغاء
+            var iconState = _state?.Snapshot.IconState;
+            if (iconState == IconSyncStatus.Checking || iconState == IconSyncStatus.Syncing)
                 _state.SetIconSyncStatus(IconSyncStatus.Idle);
         }
 
         /// <summary>
         /// إنهاء عملية الإقلاع وتنشيط واجهة المستخدم.
+        /// يُنفَّذ دائماً — حتى لو Pipeline فشل — لأن المستخدم لازم يقدر يستخدم الـ Add-in.
+        /// الفرق: Telemetry و Update Prompt لا يُنفّذان في degraded mode.
         /// </summary>
-        private static void FinalizeStartup()
+        private static void FinalizeStartup(bool pipelineOk = true)
         {
             try
             {
-
-                try
-                {
-                    // 1. مسار الملف الفعلي الذي يتم تشغيله الآن (هذا هو الأهم، سيفضح مكان النسخة العالقة)
-                    string assemblyLocation = System.Reflection.Assembly.GetExecutingAssembly().Location;
-                    _logger?.LogWarning($"[Diagnostic] Executing Assembly Path: {assemblyLocation}", SourceName);
-
-                    // 2. رقم الإصدار الفعلي المحمل في الذاكرة
-                    string version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString();
-                    _logger?.LogWarning($"[Diagnostic] Loaded Assembly Version: {version}", SourceName);
-
-                    // 3. مسار بيئة العمل الحالية
-                    string appDomain = AppDomain.CurrentDomain.BaseDirectory;
-                    _logger?.LogWarning($"[Diagnostic] AppDomain Base: {appDomain}", SourceName);
-                }
-                catch (Exception ex)
-                {
-                    _logger?.LogError("Diagnostic info failed.", ex, SourceName);
-                }
-#if DEBUG
-                // السطر ده هيشتغل بس لو أنت عامل Build على وضع الـ Debug
-                Debug.WriteLine("🛠️ [SYSTEM LOG]: Currently running in DEBUG mode.");
-
-                // لو بتستخدم الـ Logger الخاص بمشروعك (زي ما واضح في كودك السابق):
-                _logger?.LogWarning("Currently running in DEBUG mode.", SourceName);
-#else
-                // السطر ده هيشتغل بس لو أنت عامل Build على وضع الـ Release
-                Debug.WriteLine("🚀 [SYSTEM LOG]: Currently running in RELEASE mode.");
-    
-                 _logger?.LogInfo("Currently running in RELEASE mode.", SourceName);
-#endif
-
-
-                // 1. تفعيل شريط الحالة
+                // 1. تفعيل شريط الحالة — دائماً
                 if (_statusBar != null)
                 {
                     _statusBar.IsSilent = false;
                     _statusBar.Clear();
                 }
 
-                // 2. إعلام النظام بالجاهزية
+                // 2. إعلام النظام بالجاهزية — دائماً (المستخدم لا يُحبس)
                 if (_state != null)
                 {
                     _state.SetBootStatus(BootStatus.Ready);
-                    _state.SetExtra("Boot.Phase", "Ready");
+                    _state.SetExtra("Boot.Phase", pipelineOk ? "Ready" : "Degraded");
                 }
 
-                // 3. إرسال التليمتري
-                var telemetry = Get<ITelemetryService>();
-                if (telemetry != null)
+                // 3. Telemetry + Update Prompt — فقط لو Pipeline نجح
+                if (pipelineOk)
                 {
-                    telemetry.TrackIdentity();
-                    telemetry.TrackEvent("Addin_Startup_Complete", "System", "Success");
+                    var telemetry = Get<ITelemetryService>();
+                    if (telemetry != null)
+                    {
+                        telemetry.TrackIdentity();
+                        telemetry.TrackEvent("Addin_Startup_Complete", "System", "Success");
+                    }
+
+                    var taskPaneManager = Get<ITaskPaneManager>();
+                    _updatePrompt?.ShowUpdatePromptIfNeeded(taskPaneManager);
                 }
 
-                // 4. تنبيهات التحديث (delegated to UpdatePromptService)
-                var taskPaneManager = Get<ITaskPaneManager>();
-                _updatePrompt?.ShowUpdatePromptIfNeeded(taskPaneManager);
-
-                _logger?.LogInfo("Add-in is now fully operational.", SourceName);
+                _logger?.LogInfo(pipelineOk
+                    ? "Add-in is now fully operational."
+                    : "Add-in started in degraded mode (pipeline failed). Local data may be available.",
+                    SourceName);
             }
             catch (Exception ex)
             {
@@ -451,11 +434,11 @@ namespace mbiXaddin.Core.Bootstrap
                     _logger?.LogDebug("Reconnect: Triggering background updates and data sync...", SourceName);
 
                     var syncManager = Get<SyncManager>();
-                         var syncTasks = Task.WhenAll(
-                             _updateService.CheckForUpdatesAsync(),
-                             _icons.SyncIconsInBackgroundAsync(token),   // ← pass the reconnect token
-                             syncManager != null ? syncManager.RunAsync(forceMetaRefresh: false, isUserAction: false, token) : Task.CompletedTask
-                         );
+                    var syncTasks = Task.WhenAll(
+                        _updateService.CheckForUpdatesAsync(),
+                        _icons.SyncIconsInBackgroundAsync(token),   // ← pass the reconnect token
+                        syncManager != null ? syncManager.RunAsync(forceMetaRefresh: false, isUserAction: false, token) : Task.CompletedTask
+                    );
                     if (await Task.WhenAny(syncTasks, Task.Delay(ReconnectSyncTimeoutMs, token)).ConfigureAwait(false) != syncTasks)
                     {
                         _logger?.LogWarning("Reconnect sync timed out. Some tasks may still be running.", SourceName);
