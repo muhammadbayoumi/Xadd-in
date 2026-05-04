@@ -674,55 +674,6 @@ namespace mbiXaddin
                 ActionRouter.Execute, _iconService);
         }
 
-        private void ExecuteMenuAction(string actionClassName, string sheetKey)
-        {
-            if (string.IsNullOrWhiteSpace(actionClassName))
-            {
-                DialogHelper.ShowWarning(
-                    "No action is linked to this button.",
-                    "No Action");
-                return;
-            }
-
-            try
-            {
-                string fullClassName = $"mbiXaddin.UI.Commands.{actionClassName}";
-                Type type = Type.GetType(fullClassName);
-
-                if (type != null)
-                {
-                    object instance = Activator.CreateInstance(type);
-                    var method = type.GetMethod("Execute");
-                    if (method != null)
-                    {
-                        method.Invoke(instance, new object[] { sheetKey });
-                    }
-                    else
-                    {
-                        DialogHelper.ShowError(
-                            $"The command '{actionClassName}' does not have an Execute method.\n\n" +
-                            "Please verify the action configuration.",
-                            "Configuration Error");
-                    }
-                }
-                else
-                {
-                    DialogHelper.ShowError(
-                        $"Command class '{actionClassName}' was not found.\n\n" +
-                        "Ensure it exists in the mbiXaddin.UI.Commands namespace.",
-                        "Configuration Error");
-                }
-            }
-            catch (Exception ex)
-            {
-                DialogHelper.ShowError(
-                    $"An error occurred while executing '{actionClassName}'.\n\n" +
-                    $"Details: {ex.Message}",
-                    "Action Failed");
-            }
-        }
-
-
         private void btnDiesel_Click(object sender, RibbonControlEventArgs e)
             => ActionRouter.Execute("ExportService", "T_DIESEL");
 
@@ -750,11 +701,11 @@ namespace mbiXaddin
                 // NOTE: ActivateTab(...) call is intentionally commented out above.
                 // If re-enabled in the future, wrap it like this:
                 //
-                // try { this.RibbonUI.ActivateTab("tabRepository"); }
-                // catch (Exception ex)
-                // {
-                //     _logger?.LogDebug($"ActivateTab skipped: {ex.Message}", SourceName);
-                // }
+                 try { this.RibbonUI.ActivateTab("tabRepository"); }
+                 catch (Exception ex)
+                 {
+                     _logger?.LogDebug($"ActivateTab skipped: {ex.Message}", SourceName);
+                 }
             }
 
         }
