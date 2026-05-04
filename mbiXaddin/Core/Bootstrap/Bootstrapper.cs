@@ -170,74 +170,111 @@ namespace mbiXaddin.Core.Bootstrap
                 // ── Stages 3–4: Cloud Services (require network) ──
                 if (_state.Snapshot.IsOnline)
                 {
-                    _logger?.LogInfo("System is Online. Starting cloud services...", SourceName);
+                    _logger?.LogInfo("System is Online. Starting cloud services in parallel...", SourceName);
 
-                    // ── Stage 3: License Check → Data Sync (sequential — data needs license tier) ──
-
-                    // 3a: License Check (must complete before data sync)
-                    if (_license != null)
-                    {
-                        _logger?.LogDebug($"Stage 3a: Validating License ({LicenseCheckTimeoutMs}ms timeout)...", SourceName);
-                        var licenseTask = _license.CheckLicenseAsync();
-                        if (await Task.WhenAny(licenseTask, Task.Delay(LicenseCheckTimeoutMs, ct)).ConfigureAwait(false) != licenseTask)
-                        {
-                            _logger?.LogWarning("License check timed out. Continuing with cached state.", SourceName);
-                        }
-                    }
-
-                    if (ct.IsCancellationRequested) return;
-
-                    // 3b: Data Sync (uses license tier for access decisions)
-                    if (!ct.IsCancellationRequested)
-                    {
-                        var metaOrch = Get<MetadataOrchestrator>();
-
-                        // Instant local load — Registry becomes usable in <1 second
-                        if (metaOrch != null)
-                        {
-                            _logger?.LogInfo("Stage 3b: Loading local metadata (instant)...", SourceName);
-                            bool hasLocal = await metaOrch.LoadFromSqliteAsync().ConfigureAwait(false);
-
-                            if (hasLocal)
-                                _logger?.LogInfo("Stage 3b: Registry ready from local cache.", SourceName);
-                            else
-                                _logger?.LogInfo("Stage 3b: No local data. First run — will fetch from network.", SourceName);
-                        }
-
-                        // Network sync — updates metadata + ingests new data
-                        if (!ct.IsCancellationRequested)
-                        {
-                            _logger?.LogInfo("Stage 3c: Starting data sync...", SourceName);
-                            var syncManager = Get<SyncManager>();
-                            if (syncManager != null)
-                            {
-                                await syncManager.RunAsync(forceMetaRefresh: false, isUserAction: false, ct: ct).ConfigureAwait(false);
-                            }
-                        }
-                    }
-
-                    if (ct.IsCancellationRequested) return;
-
-                    // ── Stage 4: Updates + Icon Sync (parallel — independent of data pipeline) ──
-                    _logger?.LogDebug($"Stage 4: Updates & Icons sync ({CloudSyncTimeoutMs}ms timeout)...", SourceName);
+                    // ──────────────────────────────────────────────────────────────────
+                    // PARALLEL EXECUTION — fault-tolerant
+                    // ──────────────────────────────────────────────────────────────────
+                    // Lane A (sequential):  License → Data Sync (Sync needs License tier)
+                    // Lane B (independent): Update Check
+                    // Lane C (independent): Icon Sync
+                    //
+                    // كل lane يلتقط أخطاءه بنفسه — فشل واحد لا يوقف الباقي.
+                    // النتيجة: وقت إقلاع أقصر + degraded mode حقيقي.
+                    // ──────────────────────────────────────────────────────────────────
 
                     UpdateCheckResult updateCheckResult = null;
 
-                    var updateTask = _updateService != null
-                        ? _updateService.CheckForUpdatesAsync().ContinueWith(t =>
-                        {
-                            if (!t.IsFaulted && t.Result != null)
-                                updateCheckResult = t.Result;
-                        })
-                        : Task.CompletedTask;
-
-                    var iconSyncTask = _icons != null
-                        ? _icons.SyncIconsInBackgroundAsync(ct)     // ← pass the pipeline token (3-A1)
-                        : Task.CompletedTask;
-                    var allCloudTasks = Task.WhenAll(updateTask, iconSyncTask);
-                    if (await Task.WhenAny(allCloudTasks, Task.Delay(CloudSyncTimeoutMs, ct)).ConfigureAwait(false) != allCloudTasks)
+                    // ── Lane A: License → Data Sync (sequential, internally) ──
+                    var licenseAndSyncTask = Task.Run(async () =>
                     {
-                        _logger?.LogWarning("Cloud sync timed out. Background tasks may still be running.", SourceName);
+                        try
+                        {
+                            // 3a: License Check (must complete before data sync)
+                            if (_license != null)
+                            {
+                                _logger?.LogDebug($"[Lane A] License check ({LicenseCheckTimeoutMs}ms timeout)...", SourceName);
+                                var licenseTask = _license.CheckLicenseAsync();
+                                if (await Task.WhenAny(licenseTask, Task.Delay(LicenseCheckTimeoutMs, ct)).ConfigureAwait(false) != licenseTask)
+                                {
+                                    _logger?.LogWarning("[Lane A] License check timed out. Continuing with cached state.", SourceName);
+                                }
+                            }
+
+                            if (ct.IsCancellationRequested) return;
+
+                            // 3b: Local metadata load (instant — Registry usable in <1s)
+                            var metaOrch = Get<MetadataOrchestrator>();
+                            if (metaOrch != null)
+                            {
+                                _logger?.LogInfo("[Lane A] Loading local metadata...", SourceName);
+                                bool hasLocal = await metaOrch.LoadFromSqliteAsync().ConfigureAwait(false);
+                                _logger?.LogInfo(hasLocal
+                                    ? "[Lane A] Registry ready from local cache."
+                                    : "[Lane A] No local data. Will fetch from network.", SourceName);
+                            }
+
+                            // 3c: Network sync (updates metadata + ingests data)
+                            if (!ct.IsCancellationRequested)
+                            {
+                                _logger?.LogInfo("[Lane A] Starting data sync...", SourceName);
+                                var syncManager = Get<SyncManager>();
+                                if (syncManager != null)
+                                {
+                                    await syncManager.RunAsync(forceMetaRefresh: false, isUserAction: false, ct: ct).ConfigureAwait(false);
+                                }
+                            }
+                        }
+                        catch (OperationCanceledException) { throw; }
+                        catch (Exception ex)
+                        {
+                            // Lane A فشل — لا يجب أن يوقف Lane B أو C
+                            _logger?.LogError("[Lane A] License/Sync failed.", ex, SourceName);
+                        }
+                    }, ct);
+
+                    // ── Lane B: Update Check (independent) ──
+                    var updateTask = Task.Run(async () =>
+                    {
+                        try
+                        {
+                            if (_updateService != null)
+                            {
+                                _logger?.LogDebug("[Lane B] Checking for updates...", SourceName);
+                                var result = await _updateService.CheckForUpdatesAsync().ConfigureAwait(false);
+                                if (result != null) updateCheckResult = result;
+                            }
+                        }
+                        catch (OperationCanceledException) { throw; }
+                        catch (Exception ex)
+                        {
+                            _logger?.LogError("[Lane B] Update check failed.", ex, SourceName);
+                        }
+                    }, ct);
+
+                    // ── Lane C: Icon Sync (independent) ──
+                    var iconSyncTask = Task.Run(async () =>
+                    {
+                        try
+                        {
+                            if (_icons != null)
+                            {
+                                _logger?.LogDebug("[Lane C] Syncing icons...", SourceName);
+                                await _icons.SyncIconsInBackgroundAsync(ct).ConfigureAwait(false);
+                            }
+                        }
+                        catch (OperationCanceledException) { throw; }
+                        catch (Exception ex)
+                        {
+                            _logger?.LogError("[Lane C] Icon sync failed.", ex, SourceName);
+                        }
+                    }, ct);
+
+                    // ── Wait for all 3 lanes (with global timeout) ──
+                    var allLanes = Task.WhenAll(licenseAndSyncTask, updateTask, iconSyncTask);
+                    if (await Task.WhenAny(allLanes, Task.Delay(CloudSyncTimeoutMs, ct)).ConfigureAwait(false) != allLanes)
+                    {
+                        _logger?.LogWarning("Cloud pipeline timed out. Some lanes may still be running.", SourceName);
                     }
 
                     // ── Route update result (classify only — no UI here) ──
