@@ -46,6 +46,7 @@
             this.btnDataExplorer = this.Factory.CreateRibbonButton();
             this.btnETLinspector = this.Factory.CreateRibbonButton();
             this.btnControlPanel = this.Factory.CreateRibbonButton();
+            this.tglShowTabRepository = this.Factory.CreateRibbonToggleButton();
             this.group6 = this.Factory.CreateRibbonGroup();
             this.group7 = this.Factory.CreateRibbonGroup();
             this.mnuBOQ = this.Factory.CreateRibbonMenu();
@@ -60,7 +61,6 @@
             this.group2 = this.Factory.CreateRibbonGroup();
             this.btnCheckUpdates = this.Factory.CreateRibbonButton();
             this.btnSyncIcons = this.Factory.CreateRibbonButton();
-            this.tglShowTabRepository = this.Factory.CreateRibbonToggleButton();
             this.group3 = this.Factory.CreateRibbonGroup();
             this.splitButton1 = this.Factory.CreateRibbonSplitButton();
             this.btnUserGuide = this.Factory.CreateRibbonButton();
@@ -76,9 +76,16 @@
             this.button3 = this.Factory.CreateRibbonButton();
             this.label1 = this.Factory.CreateRibbonLabel();
             this.label4 = this.Factory.CreateRibbonLabel();
+            this.group10 = this.Factory.CreateRibbonGroup();
+            this.btnLinkedin = this.Factory.CreateRibbonButton();
+            this.btnGithub = this.Factory.CreateRibbonButton();
+            this.btnWebsite = this.Factory.CreateRibbonButton();
+            this.btnEmail = this.Factory.CreateRibbonButton();
+            this.btnWhatsapp = this.Factory.CreateRibbonButton();
             this.tabRepository = this.Factory.CreateRibbonTab();
             this.group8 = this.Factory.CreateRibbonGroup();
             this.menu1 = this.Factory.CreateRibbonMenu();
+            this.btnYouTube = this.Factory.CreateRibbonButton();
             this.grpDynamic.SuspendLayout();
             this.tabRateX.SuspendLayout();
             this.group1.SuspendLayout();
@@ -89,6 +96,7 @@
             this.group5.SuspendLayout();
             this.group2.SuspendLayout();
             this.group3.SuspendLayout();
+            this.group10.SuspendLayout();
             this.tabRepository.SuspendLayout();
             this.group8.SuspendLayout();
             this.SuspendLayout();
@@ -147,6 +155,7 @@
             this.tabRateX.Groups.Add(this.group5);
             this.tabRateX.Groups.Add(this.group2);
             this.tabRateX.Groups.Add(this.group3);
+            this.tabRateX.Groups.Add(this.group10);
             this.tabRateX.Label = "RateX";
             this.tabRateX.Name = "tabRateX";
             this.tabRateX.Position = this.Factory.RibbonPosition.AfterOfficeId("TabHome");
@@ -155,6 +164,7 @@
             // 
             this.group1.Items.Add(this.btnSubscription);
             this.group1.Items.Add(this.splitbtnData);
+            this.group1.Items.Add(this.tglShowTabRepository);
             this.group1.Label = "Profile";
             this.group1.Name = "group1";
             // 
@@ -193,6 +203,12 @@
             this.btnControlPanel.Name = "btnControlPanel";
             this.btnControlPanel.ShowImage = true;
             this.btnControlPanel.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnControlPanel_Click);
+            // 
+            // tglShowTabRepository
+            // 
+            this.tglShowTabRepository.Label = "Repository";
+            this.tglShowTabRepository.Name = "tglShowTabRepository";
+            this.tglShowTabRepository.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.tglShowTabRepository_Click);
             // 
             // group6
             // 
@@ -273,7 +289,6 @@
             // 
             this.group2.Items.Add(this.btnCheckUpdates);
             this.group2.Items.Add(this.btnSyncIcons);
-            this.group2.Items.Add(this.tglShowTabRepository);
             this.group2.Label = "mbiXaddin";
             this.group2.Name = "group2";
             // 
@@ -288,12 +303,6 @@
             this.btnSyncIcons.Label = "icon Version";
             this.btnSyncIcons.Name = "btnSyncIcons";
             this.btnSyncIcons.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnSyncIcons_Click);
-            // 
-            // tglShowTabRepository
-            // 
-            this.tglShowTabRepository.Label = "Repository";
-            this.tglShowTabRepository.Name = "tglShowTabRepository";
-            this.tglShowTabRepository.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.tglShowTabRepository_Click);
             // 
             // group3
             // 
@@ -397,6 +406,47 @@
             this.label4.Label = "Supply Chain";
             this.label4.Name = "label4";
             // 
+            // group10
+            // 
+            this.group10.Items.Add(this.btnLinkedin);
+            this.group10.Items.Add(this.btnGithub);
+            this.group10.Items.Add(this.btnWebsite);
+            this.group10.Items.Add(this.btnEmail);
+            this.group10.Items.Add(this.btnWhatsapp);
+            this.group10.Items.Add(this.btnYouTube);
+            this.group10.Label = "Connect";
+            this.group10.Name = "group10";
+            // 
+            // btnLinkedin
+            // 
+            this.btnLinkedin.Label = "Linkedin";
+            this.btnLinkedin.Name = "btnLinkedin";
+            this.btnLinkedin.ShowLabel = false;
+            // 
+            // btnGithub
+            // 
+            this.btnGithub.Label = "Github";
+            this.btnGithub.Name = "btnGithub";
+            this.btnGithub.ShowLabel = false;
+            // 
+            // btnWebsite
+            // 
+            this.btnWebsite.Label = "Website";
+            this.btnWebsite.Name = "btnWebsite";
+            this.btnWebsite.ShowLabel = false;
+            // 
+            // btnEmail
+            // 
+            this.btnEmail.Label = "Email";
+            this.btnEmail.Name = "btnEmail";
+            this.btnEmail.ShowLabel = false;
+            // 
+            // btnWhatsapp
+            // 
+            this.btnWhatsapp.Label = "Whatsapp";
+            this.btnWhatsapp.Name = "btnWhatsapp";
+            this.btnWhatsapp.ShowLabel = false;
+            // 
             // tabRepository
             // 
             this.tabRepository.Groups.Add(this.group8);
@@ -419,6 +469,13 @@
             this.menu1.Name = "menu1";
             this.menu1.ShowImage = true;
             this.menu1.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.MyDynamicMenu_ItemsLoading);
+            // 
+            // btnYouTube
+            // 
+            this.btnYouTube.Label = "YouTube";
+            this.btnYouTube.Name = "btnYouTube";
+            this.btnYouTube.ShowLabel = false;
+
             // 
             // mbiXRibbon
             // 
@@ -447,6 +504,8 @@
             this.group2.PerformLayout();
             this.group3.ResumeLayout(false);
             this.group3.PerformLayout();
+            this.group10.ResumeLayout(false);
+            this.group10.PerformLayout();
             this.tabRepository.ResumeLayout(false);
             this.tabRepository.PerformLayout();
             this.group8.ResumeLayout(false);
@@ -505,6 +564,13 @@
         internal Microsoft.Office.Tools.Ribbon.RibbonButton button4;
         internal Microsoft.Office.Tools.Ribbon.RibbonMenu menu2;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group7;
+        internal Microsoft.Office.Tools.Ribbon.RibbonGroup group10;
+        internal Microsoft.Office.Tools.Ribbon.RibbonButton btnLinkedin;
+        internal Microsoft.Office.Tools.Ribbon.RibbonButton btnGithub;
+        internal Microsoft.Office.Tools.Ribbon.RibbonButton btnWebsite;
+        internal Microsoft.Office.Tools.Ribbon.RibbonButton btnEmail;
+        internal Microsoft.Office.Tools.Ribbon.RibbonButton btnWhatsapp;
+        internal Microsoft.Office.Tools.Ribbon.RibbonButton btnYouTube;
     }
 
     partial class ThisRibbonCollection
