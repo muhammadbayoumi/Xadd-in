@@ -251,11 +251,20 @@ namespace mbiXaddin
             try
             {
                 bool blocked = snap.IsBlockedByRequiredUpdate;
+                bool dataReady = snap.SystemBootState == BootStatus.Ready;   // ← أضف
+
+                // System actions — متاحة دائماً (لا تتأثر بـ dataReady)
 
                 this.btnCheckUpdates.Enabled = !snap.IsUpdateBusy && !snap.IsBusy;
                 this.btnSubscription.Enabled = !snap.IsLicenseBusy && !snap.IsBusy && !blocked;
                 this.btnSyncIcons.Enabled = !snap.IsIconBusy && !snap.IsBusy && !blocked;
+
+                // Data actions — تتطلب اكتمال الإقلاع (visual feedback)
+
                 this.splitbtnData.Enabled = snap.DataSync.Status != DataSyncStatus.Running && !snap.IsBusy && !blocked;
+
+                this.btnDiesel.Enabled = dataReady && !snap.IsBusy && !blocked;          // ← أضف
+                this.btnLiquidBitumen.Enabled = dataReady && !snap.IsBusy && !blocked;   // ← أضف
 
                 if (blocked)
                 {
@@ -387,6 +396,8 @@ namespace mbiXaddin
 
         private void ddRegion_SelectionChanged(object sender, RibbonControlEventArgs e)
         {
+            if (_state?.Snapshot.SystemBootState != BootStatus.Ready) return;   // ← أضف
+
             var selected = ddRegion.SelectedItem;
             if (selected == null || _ribbon == null) return;
             _ribbon.CurrentRegion = selected.Tag?.ToString() ?? "ALL";
