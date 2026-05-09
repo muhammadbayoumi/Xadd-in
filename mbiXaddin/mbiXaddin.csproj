@@ -277,6 +277,8 @@
     </Content>
     <Compile Include="Core\HashUtility.cs" />
     <None Include="GUIDE\mbiXaddin — Startup Lifecycle Guide.md" />
+    <Compile Include="Infrastructure\AlertCatalog.cs" />
+    <Compile Include="Infrastructure\SeverityMapper.cs" />
     <Compile Include="UI\Commands\ActionRouter.cs" />
     <Compile Include="Core\Constants\SystemConstants.cs" />
     <Compile Include="Core\Entities\ConfigPresetEntity.cs" />
@@ -418,6 +420,7 @@
     <None Include="GUIDE\ExportService — Test Checklist.md" />
     <None Include="GUIDE\Bugs.md" />
     <None Include="GUIDE\mbiXaddin — AddinState &amp; Notify Pattern Guide.md" />
+    <None Include="GUIDE\[GUIDE] Logging system.md" />
     <None Include="mbiXaddin_Key.pfx" />
     <None Include="GUIDE\[Guide] Claude.md" />
     <None Include="GUIDE\mbiXaddin — Conventions &amp; Coding Rules.md" />

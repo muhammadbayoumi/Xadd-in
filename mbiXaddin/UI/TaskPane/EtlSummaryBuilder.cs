@@ -278,16 +278,24 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                 int occurrence = row["OCCURRENCE"] != DBNull.Value
                     ? Convert.ToInt32(row["OCCURRENCE"]) : 1;
 
-                string cls = severity == "ERROR" ? "error" : "warning";
+                // SeverityMapper handles WARN/WARNING/CRITICAL variations
+                // uniformly; the previous string compare would have mis-bucketed
+                // CRITICAL alerts as warnings.
+                string cls = SeverityMapper.ToCssClass(severity);
                 string since = FormatRelativeDate(firstSeen);
 
                 body.Append(EtlStyles.PersistentAlert(cls,
                     EtlStyles.Tr(message, 100), since, occurrence));
             }
 
+            // Header severity: error if ANY row is error-level (Error or
+            // Critical), else warning. SeverityMapper.IsErrorLevel handles
+            // every variation uniformly.
+            bool anyError = alerts.Rows.Cast<DataRow>()
+                .Any(r => SeverityMapper.IsErrorLevel(r["SEVERITY"]?.ToString()));
+
             return EtlStyles.CardWithHeader(
-                alerts.Rows.Cast<DataRow>().Any(r => r["SEVERITY"]?.ToString() == "ERROR")
-                    ? "error" : "warning",
+                anyError ? "error" : "warning",
                 $"Alerts ({alerts.Rows.Count})", "", body.ToString());
         }
 

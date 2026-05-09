@@ -56,7 +56,7 @@ namespace mbiXaddin.Core.Entities
         AUDIT,
         /// <summary>Assembly table — execution methods for compound items.</summary>
         ASSEMBLY,
-        
+
 
         SYSTEM
     }
@@ -308,8 +308,34 @@ namespace mbiXaddin.Core.Entities
             {
                 if (_ribbonConfig == null && !string.IsNullOrEmpty(RIBBON_CONFIG_RAW))
                 {
-                    try { _ribbonConfig = JsonConvert.DeserializeObject<RibbonDisplayConfig>(RIBBON_CONFIG_RAW); }
-                    catch { _ribbonConfig = new RibbonDisplayConfig(); }
+                    try
+                    {
+                        _ribbonConfig = JsonConvert.DeserializeObject<RibbonDisplayConfig>(RIBBON_CONFIG_RAW);
+                    }
+                    catch (JsonException ex)
+                    {
+                        // Defense-in-depth: malformed JSON should never crash the getter.
+                        // Validation in MetadataOrchestrator catches this earlier and surfaces
+                        // it as an INVALID_JSON persistent alert in the ETL Inspector. The
+                        // Debug.WriteLine here helps developers diagnose during local runs.
+                        // Truncate the raw value to avoid flooding the Output window when
+                        // a multi-KB blob is malformed.
+                        string preview = RIBBON_CONFIG_RAW.Length > 80
+                            ? RIBBON_CONFIG_RAW.Substring(0, 80) + "..."
+                            : RIBBON_CONFIG_RAW;
+                        System.Diagnostics.Debug.WriteLine(
+                            $"[TableDefinitionEntity] RIBBON_CONFIG parse failed for ENTITY_KEY='{ENTITY_KEY}'. " +
+                            $"Preview: '{preview}'. Error: {ex.Message}");
+                        _ribbonConfig = new RibbonDisplayConfig();
+                    }
+                    catch (Exception ex)
+                    {
+                        // Catch-all so an unexpected exception type (e.g., from a custom
+                        // converter) cannot bubble up and break the entire registry.
+                        System.Diagnostics.Debug.WriteLine(
+                            $"[TableDefinitionEntity] Unexpected error parsing RIBBON_CONFIG for ENTITY_KEY='{ENTITY_KEY}': {ex.Message}");
+                        _ribbonConfig = new RibbonDisplayConfig();
+                    }
                 }
                 return _ribbonConfig ?? (_ribbonConfig = new RibbonDisplayConfig());
             }
@@ -337,8 +363,32 @@ namespace mbiXaddin.Core.Entities
             {
                 if (_exportConfig == null && !string.IsNullOrEmpty(EXPORT_CONFIG_RAW))
                 {
-                    try { _exportConfig = JsonConvert.DeserializeObject<ExportConfig>(EXPORT_CONFIG_RAW); }
-                    catch { _exportConfig = new ExportConfig(); }
+                    try
+                    {
+                        _exportConfig = JsonConvert.DeserializeObject<ExportConfig>(EXPORT_CONFIG_RAW);
+                    }
+                    catch (JsonException ex)
+                    {
+                        // Defense-in-depth: malformed JSON should never crash the getter.
+                        // Common cause: user wrote an array `[...]` in the Sheet instead of
+                        // an object `{"LinkedEntities":[...]}`. Validation in MetadataOrchestrator
+                        // catches this earlier and surfaces it as an INVALID_JSON persistent alert.
+                        // The Debug.WriteLine here helps developers diagnose during local runs.
+                        string preview = EXPORT_CONFIG_RAW.Length > 80
+                            ? EXPORT_CONFIG_RAW.Substring(0, 80) + "..."
+                            : EXPORT_CONFIG_RAW;
+                        System.Diagnostics.Debug.WriteLine(
+                            $"[TableDefinitionEntity] EXPORT_CONFIG parse failed for ENTITY_KEY='{ENTITY_KEY}'. " +
+                            $"Preview: '{preview}'. Error: {ex.Message}");
+                        _exportConfig = new ExportConfig();
+                    }
+                    catch (Exception ex)
+                    {
+                        // Catch-all so an unexpected exception type cannot bubble up.
+                        System.Diagnostics.Debug.WriteLine(
+                            $"[TableDefinitionEntity] Unexpected error parsing EXPORT_CONFIG for ENTITY_KEY='{ENTITY_KEY}': {ex.Message}");
+                        _exportConfig = new ExportConfig();
+                    }
                 }
                 return _exportConfig ?? (_exportConfig = new ExportConfig());
             }

@@ -104,6 +104,12 @@ namespace mbiXaddin.Infrastructure.Services
 
         private bool _tier1TablesReady;
         private readonly PipelineLogger _pipeLog;
+        // Validation across all 7 entity types is performed up-front (right
+        // after TSV fetch). This is the single place where SchemaRule, DataMap,
+        // DataSource, ConfigPreset, ExportView and RibbonControl entities have
+        // their Validate() methods invoked at sync time. Without this, 55 of
+        // the 60 declared validation rules would remain dormant.
+        private readonly ValidationOrchestrator _validator;
 
         // --------------------------------------------------------
         // CONSTRUCTOR
@@ -116,7 +122,8 @@ namespace mbiXaddin.Infrastructure.Services
             LocalDbManager db,
             SqlBuilderService sqlBuilder,
             IStatusBarService statusBar,
-            PipelineLogger pipeLog)
+            PipelineLogger pipeLog,
+            ValidationOrchestrator validator)
         {
             _log = log ?? throw new ArgumentNullException(nameof(log));
             _registry = registry ?? throw new ArgumentNullException(nameof(registry));
@@ -125,6 +132,10 @@ namespace mbiXaddin.Infrastructure.Services
             _sqlBuilder = sqlBuilder ?? throw new ArgumentNullException(nameof(sqlBuilder));
             _statusBar = statusBar ?? throw new ArgumentNullException(nameof(statusBar));
             _pipeLog = pipeLog;  // nullable — may not be available during early boot
+            // Validator is required: the orchestrator is responsible for
+            // surfacing user-data issues to the ETL Inspector, and that
+            // pipeline goes through the validator.
+            _validator = validator ?? throw new ArgumentNullException(nameof(validator));
 
         }
 
@@ -264,6 +275,23 @@ namespace mbiXaddin.Infrastructure.Services
 
                 if (rawDefs.Valid.Count == 0)
                     throw new InvalidOperationException("SYS_DEFINITIONS is empty. Cannot build metadata.");
+
+                // ═══════════ PHASE 1.25: ENTITY VALIDATION ═══════════
+                // Run each entity's own Validate() method (declared via
+                // IValidatableEntity) and surface failures as persistent
+                // alerts in the ETL Inspector. Without this phase, 55 of
+                // the 60 declared validation rules would never execute at
+                // sync time — only TableDefinitionEntity rules ran via
+                // SyncManager's per-entity validation, the other 6 entity
+                // types had their Validate() methods written but never called.
+                scope?.Update("Metadata", "Validating metadata...");
+                ValidateAndAlertBatch(rawDefs.Valid, "SYS_DEFINITIONS");
+                ValidateAndAlertBatch(rawCols.Valid, "SYS_SCHEMA_RULES");
+                ValidateAndAlertBatch(rawSources.Valid, "SYS_DATA_SOURCES");
+                ValidateAndAlertBatch(rawMaps.Valid, "SYS_DATA_MAP");
+                ValidateAndAlertBatch(rawPresets.Valid, "SYS_CONFIG_PRESETS");
+                ValidateAndAlertBatch(rawViews.Valid, "SYS_EXPORT_VIEWS");
+                ValidateAndAlertBatch(rawRibbonControls.Valid, "SYS_RIBBON_CONTROLS");
 
                 // ═══════════ PHASE 1.5: PERSIST TO SQLite ═══════════
                 scope?.Update("Metadata", "Saving metadata locally...");
@@ -638,13 +666,13 @@ namespace mbiXaddin.Infrastructure.Services
 
                     foreach (var table in tier1Tables)
                     {
-                          try { _db.ExecuteNonQuery($"DROP TABLE IF EXISTS [{table}];"); }
-                          catch (Exception dropEx)
-                          {
-                           // [CLEANUP] IF EXISTS makes "table not found" impossible; any other
-                           // exception (e.g. SQLITE_LOCKED) is logged but does not abort the upgrade.
-                             _log.LogDebug($"DROP TABLE [{table}] failed during schema upgrade: {dropEx.Message}", SourceName);
-                          }
+                        try { _db.ExecuteNonQuery($"DROP TABLE IF EXISTS [{table}];"); }
+                        catch (Exception dropEx)
+                        {
+                            // [CLEANUP] IF EXISTS makes "table not found" impossible; any other
+                            // exception (e.g. SQLITE_LOCKED) is logged but does not abort the upgrade.
+                            _log.LogDebug($"DROP TABLE [{table}] failed during schema upgrade: {dropEx.Message}", SourceName);
+                        }
                     }
                 }
 
@@ -1020,6 +1048,107 @@ namespace mbiXaddin.Infrastructure.Services
 
             _log.LogInfo(
                 $"[{label}] Valid={result.Valid.Count} | Errors={result.Errors.Count}", SourceName);
+        }
+
+        // ============================================================
+        // VALIDATION HELPER — bridges ValidationOrchestrator to alerts
+        // ============================================================
+
+        /// <summary>
+        /// Runs ValidateBatch on a collection of entities and converts every
+        /// failed result into a persistent alert visible in ETL Inspector.
+        /// </summary>
+        /// <typeparam name="T">Entity type implementing IValidatableEntity.</typeparam>
+        /// <param name="entities">Entities just read from TSV — unfiltered.</param>
+        /// <param name="sourceTable">Logical source table name (e.g. "SYS_DATA_SOURCES").
+        /// Stored in alert's SOURCE_KEY so the ETL Inspector can group by sheet.</param>
+        /// <remarks>
+        /// SAFETY:
+        ///   - Never throws. Validation failures are non-fatal at this stage —
+        ///     they surface as alerts, but the sync continues. Hard validation
+        ///     happens later in SyncManager (per-entity, with rejection).
+        ///   - _pipeLog is nullable during early boot. We tolerate that and
+        ///     fall back to writing only to the regular log.
+        /// 
+        /// SEVERITY MAPPING:
+        ///   Critical / Error in Validation → AlertCatalog.ValidationFail (ERROR)
+        ///   Warning                         → AlertCatalog.ValidationWarn (WARN)
+        ///   Info                            → not surfaced (too noisy)
+        /// </remarks>
+        private void ValidateAndAlertBatch<T>(IEnumerable<T> entities, string sourceTable)
+            where T : IValidatableEntity
+        {
+            if (entities == null) return;
+
+            try
+            {
+                var summary = _validator.ValidateBatch(entities);
+
+                if (summary == null || summary.Failed == 0)
+                {
+                    // No failures — log a single info line so the operator
+                    // can see in the log that validation actually ran.
+                    _log.LogInfo(
+                        $"[VALIDATE/{sourceTable}] {summary?.Total ?? 0} entities validated, all passed.",
+                        SourceName);
+                    return;
+                }
+
+                _log.LogWarning(
+                    $"[VALIDATE/{sourceTable}] {summary.Failed}/{summary.Total} entities failed validation. " +
+                    $"Surfacing as persistent alerts.",
+                    SourceName);
+
+                if (_pipeLog == null) return;  // boot path — alerts will flow on next sync
+
+                foreach (var report in summary.FailedReports)
+                {
+                    if (report == null || report.Results == null) continue;
+
+                    // OperationName carries the entity key (set by
+                    // ValidationOrchestrator.ExtractEntityKey when the
+                    // report was created). Fallback if it's empty.
+                    string entityKey = string.IsNullOrWhiteSpace(report.OperationName)
+                        ? "UNKNOWN"
+                        : report.OperationName;
+
+                    foreach (var result in report.Results)
+                    {
+                        // Skip Info-level results — they aren't problems and
+                        // would clutter the alerts panel.
+                        if (result.Severity == ValidationSeverity.Info) continue;
+
+                        // Pick the alert descriptor based on the result's
+                        // severity. Critical and Error both use ValidationFail
+                        // (blocking-style red badge); Warning uses ValidationWarn.
+                        var descriptor = SeverityMapper.IsBlocking(result.Severity)
+                            ? AlertCatalog.ValidationFail
+                            : AlertCatalog.ValidationWarn;
+
+                        // Build a message that names the offending field so
+                        // the user can find it in their Sheet quickly.
+                        string field = string.IsNullOrWhiteSpace(result.FieldName)
+                            ? "<entity>"
+                            : result.FieldName;
+                        string msg = $"[{field}] {result.Message}";
+
+                        _pipeLog.RaiseAlert(
+                            entityKey: entityKey,
+                            descriptor: descriptor,
+                            message: msg,
+                            sourceKey: sourceTable,
+                            severityOverride: SeverityMapper.FromValidation(result.Severity));
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                // Validation must never crash the sync. Log and swallow.
+                _log.LogWarning(
+                    $"[VALIDATE/{sourceTable}] Batch validation failed unexpectedly: {ex.Message}. " +
+                    "Sync will continue without alerts for this batch.",
+                    SourceName);
+            }
         }
     }
 

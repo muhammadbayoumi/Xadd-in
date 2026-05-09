@@ -148,20 +148,26 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                 int occurrence = row["OCCURRENCE"] != DBNull.Value
                     ? Convert.ToInt32(row["OCCURRENCE"]) : 1;
 
-                string cls = severity == "ERROR" ? "error" : "warning";
+                // Use SeverityMapper so CRITICAL is correctly classified as
+                // an error (the previous direct comparison `severity == "ERROR"`
+                // mis-bucketed CRITICAL alerts as warnings).
+                string cls = SeverityMapper.ToCssClass(severity);
                 string since = FormatRelativeDate(firstSeen);
 
-                // Type badge
-                string typeBadge = "";
-                switch (alertType)
-                {
-                    case "PK_MISSING": typeBadge = EtlStyles.Badge("err", "PK"); break;
-                    case "MANDATORY_UNMAPPED": typeBadge = EtlStyles.Badge("err", "REQ"); break;
-                    case "ORPHAN_MAPPING": typeBadge = EtlStyles.Badge("warn", "ORPHAN"); break;
-                    case "KEY_SPACES": typeBadge = EtlStyles.Badge("warn", "SPACES"); break;
-                    case "SCHEMA_CHANGED": typeBadge = EtlStyles.Badge("warn", "SCHEMA"); break;
-                    default: typeBadge = EtlStyles.Badge("skip", alertType); break;
-                }
+                // Type badge — look up the descriptor in AlertCatalog instead
+                // of switching on string. Adding a new alert type now only
+                // requires adding it to AlertCatalog (single source of truth);
+                // this builder picks it up automatically.
+                //
+                // For unknown alert types (legacy rows from before AlertCatalog
+                // existed, or producers that bypass the catalog), fall back to
+                // a skip-styled badge displaying the raw alertType string —
+                // this matches the original switch's default behavior and
+                // gives developers visibility into what was logged.
+                AlertDescriptor descriptor = AlertCatalog.GetByType(alertType);
+                string typeBadge = descriptor != null
+                    ? EtlStyles.Badge(descriptor.BadgeStyle, descriptor.BadgeText)
+                    : EtlStyles.Badge("skip", alertType);
 
                 body.Append($"<div class='persistent-alert {cls}'>");
                 body.Append($"<span class='pa-dot'></span> {typeBadge} {EtlStyles.Esc(EtlStyles.Tr(message, 100))}");
@@ -170,7 +176,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                 body.Append($"<span class='since'>Since {EtlStyles.Esc(since)}</span>");
                 body.Append("</div>");
 
-                if (severity == "ERROR") errors++; else warnings++;
+                if (SeverityMapper.IsErrorLevel(severity)) errors++; else warnings++;
             }
 
             // Summary line

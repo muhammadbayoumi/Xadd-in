@@ -613,6 +613,21 @@ namespace mbiXaddin.Infrastructure.Services
             {
                 // ── Validation ──
                 var report = _validator.ValidateContext(context);
+
+                // ── Bridge: surface validation results as persistent alerts ──
+                // Without this bridge, validation results live only in the
+                // current PipelineSession (transient). After the session ends
+                // they disappear from the ETL Inspector's "Issues" tab. The
+                // bridge promotes errors and warnings to _SYS_PERSISTENT_ALERTS
+                // so they stay visible until the underlying data is fixed.
+                //
+                // Note: this duplicates the alert path from PHASE 1.25 in
+                // MetadataOrchestrator (which validates entities at fetch time)
+                // for the case where ValidateContext finds CROSS-entity issues
+                // that single-entity Validate() cannot detect (e.g. a column
+                // mapping referencing a missing data source).
+                BridgeValidationToAlerts(report, context.EntityKey);
+
                 if (!report.IsValid)
                 {
                     session.LogValidate(false, report.ErrorCount, report.WarningCount,
@@ -777,6 +792,70 @@ namespace mbiXaddin.Infrastructure.Services
         // ============================================================
         // HELPERS
         // ============================================================
+
+        /// <summary>
+        /// Translates a per-entity ValidationReport (produced by
+        /// ValidationOrchestrator.ValidateContext during sync) into
+        /// persistent alerts that survive across sessions.
+        /// </summary>
+        /// <remarks>
+        /// WHY THIS EXISTS:
+        ///   ValidateContext is invoked once per entity during sync. Its
+        ///   results are written to the active PipelineSession (transient).
+        ///   When the session ends those events are still in the DB log,
+        ///   but they no longer appear in the ETL Inspector's "Issues" tab
+        ///   which only shows the CURRENT session.
+        ///
+        ///   By forwarding errors and warnings to LogPersistentAlert, we
+        ///   ensure they keep showing up in the ETL Inspector until the
+        ///   underlying data is fixed and the next sync produces a clean
+        ///   report (the dedup logic in LogPersistentAlert handles repeats).
+        ///
+        /// SAFETY:
+        ///   - Never throws — pipeline correctness must not depend on this.
+        ///   - Empty-report short-circuits early.
+        ///   - _pipeLog is non-null in this path (constructor enforces it).
+        /// </remarks>
+        private void BridgeValidationToAlerts(ValidationReport report, string entityKey)
+        {
+            if (report == null || report.Results == null || report.Results.Count == 0) return;
+            if (string.IsNullOrWhiteSpace(entityKey)) return;
+
+            try
+            {
+                foreach (var result in report.Results)
+                {
+                    // Skip Info — too noisy for the persistent-alerts panel.
+                    // Also skip valid (non-failed) Warning results would still
+                    // be raised because Warning.IsValid == true; that's intentional.
+                    if (result.Severity == ValidationSeverity.Info) continue;
+
+                    // Critical / Error → ValidationFail (red badge, blocking).
+                    // Warning           → ValidationWarn (orange badge, advisory).
+                    var descriptor = SeverityMapper.IsBlocking(result.Severity)
+                        ? AlertCatalog.ValidationFail
+                        : AlertCatalog.ValidationWarn;
+
+                    string field = string.IsNullOrWhiteSpace(result.FieldName)
+                        ? "<entity>"
+                        : result.FieldName;
+
+                    _pipeLog.RaiseAlert(
+                        entityKey: entityKey,
+                        descriptor: descriptor,
+                        message: $"[{field}] {result.Message}",
+                        sourceKey: null,
+                        severityOverride: SeverityMapper.FromValidation(result.Severity));
+                }
+            }
+            catch (Exception ex)
+            {
+                _log.LogWarning(
+                    $"BridgeValidationToAlerts failed for entity '{entityKey}': {ex.Message}. " +
+                    "Validation results remain in the session log only.",
+                    SourceName);
+            }
+        }
 
         private static string FormatPair(string entity, string source)
             => $"{entity}|{source}";
