@@ -176,7 +176,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                 int occurrence = row["OCCURRENCE"] != DBNull.Value
                     ? Convert.ToInt32(row["OCCURRENCE"]) : 1;
 
-                string cls = severity == "ERROR" ? "error" : "warning";
+                string cls = SeverityMapper.ToCssClass(severity);
                 string since = FormatAlertDate(firstSeen);
 
                 // Type badge
@@ -407,19 +407,26 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
             return dt.ToLocalTime().ToString("dd MMM yyyy");
         }
 
+        /// <summary>
+        /// Looks up the visual badge for an alert type. Replaces the previous
+        /// switch statement — adding a new alert type to AlertCatalog now
+        /// flows through here automatically without any code change.
+        /// </summary>
+        /// <remarks>
+        /// Returns empty string for null/blank alertType (legacy rows).
+        /// Unknown alert types fall back to a skip-styled badge displaying the
+        /// raw alertType string — preserves the original switch default which
+        /// showed the producer-supplied string verbatim. Visually obvious so
+        /// developers notice producers that bypass the catalog.
+        /// </remarks>
         private static string FormatAlertTypeBadge(string alertType)
         {
-            switch (alertType)
-            {
-                case "PK_MISSING": return EtlStyles.Badge("err", "PK");
-                case "MANDATORY_UNMAPPED": return EtlStyles.Badge("err", "REQ");
-                case "ORPHAN_MAPPING": return EtlStyles.Badge("warn", "ORPHAN");
-                case "KEY_SPACES": return EtlStyles.Badge("warn", "SPACES");
-                case "SCHEMA_CHANGED": return EtlStyles.Badge("warn", "SCHEMA");
-                default:
-                    return !string.IsNullOrEmpty(alertType)
-                                              ? EtlStyles.Badge("skip", alertType) : "";
-            }
+            if (string.IsNullOrEmpty(alertType)) return "";
+
+            AlertDescriptor descriptor = AlertCatalog.GetByType(alertType);
+            return descriptor != null
+                ? EtlStyles.Badge(descriptor.BadgeStyle, descriptor.BadgeText)
+                : EtlStyles.Badge("skip", alertType);
         }
 
         // ════════════════════════════════════════════════════════════

@@ -17,8 +17,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
-using mbiXaddin.Core;
 using mbiXaddin.Core.Entities;
 using mbiXaddin.Core.Models;
 
@@ -464,6 +464,13 @@ CREATE TABLE IF NOT EXISTS [_SYS_RIBBON_CONTROLS] (
 --PERSISTENT_ALERTS
 CREATE INDEX IF NOT EXISTS [IDX_ALERTS_ENTITY]   ON [_SYS_PERSISTENT_ALERTS] (ENTITY_KEY);
 CREATE INDEX IF NOT EXISTS [IDX_ALERTS_RESOLVED] ON [_SYS_PERSISTENT_ALERTS] (IS_RESOLVED);
+-- Composite index optimized for the LogPersistentAlert deduplication query
+-- (SELECT ... WHERE ENTITY_KEY=? AND ALERT_TYPE=? AND IS_RESOLVED=0 AND MESSAGE=?).
+-- With this index SQLite can index-seek directly to the candidate rows and
+-- only string-compare MESSAGE on the 1-3 matching rows instead of scanning.
+-- Note: IDX_ALERTS_ENTITY above becomes partially redundant; SQLite's query
+-- planner picks the better one — keeping both costs ~minimal storage.
+CREATE INDEX IF NOT EXISTS [IDX_ALERTS_DEDUP]    ON [_SYS_PERSISTENT_ALERTS] (ENTITY_KEY, ALERT_TYPE, IS_RESOLVED);
 
 -- RIBBON_CONTROLS
 CREATE INDEX IF NOT EXISTS [IDX_RIBBON_CONTROL] ON [_SYS_RIBBON_CONTROLS] (CONTROL_KEY);
@@ -523,9 +530,16 @@ CREATE INDEX IF NOT EXISTS [IDX_RIBBON_ACTIVE]  ON [_SYS_RIBBON_CONTROLS] (IS_AC
                 sb.Append("TIER:").Append(col.LICENSE_TIER).Append(';');
             }
 
-            // SHA256 → أول 32 حرف hex (16 بايت) — كافي لمنع التصادم
-            string fullHash = HashUtility.Sha256Hex(sb.ToString());
-            return fullHash.Substring(0, Math.Min(32, fullHash.Length));
+            // SHA256 → 64-char hex string
+            using (var sha = SHA256.Create())
+            {
+                byte[] bytes = sha.ComputeHash(Encoding.UTF8.GetBytes(sb.ToString()));
+                // Use first 16 bytes (32 hex chars) — enough for collision avoidance
+                var hex = new StringBuilder(32);
+                for (int i = 0; i < 16; i++)
+                    hex.Append(bytes[i].ToString("x2"));
+                return hex.ToString();
+            }
         }
 
         /// <summary>

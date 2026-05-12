@@ -21,6 +21,7 @@
 
 using mbiXaddin.Core.Constants;
 using mbiXaddin.Core.Licensing;
+using mbiXaddin.Core.Utils;
 using mbiXaddin.Core.Validation;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Converters;
@@ -56,7 +57,7 @@ namespace mbiXaddin.Core.Entities
         AUDIT,
         /// <summary>Assembly table — execution methods for compound items.</summary>
         ASSEMBLY,
-        
+
 
         SYSTEM
     }
@@ -306,12 +307,17 @@ namespace mbiXaddin.Core.Entities
         {
             get
             {
-                if (_ribbonConfig == null && !string.IsNullOrEmpty(RIBBON_CONFIG_RAW))
+                // Use centralized JsonSafeParser so the failure-handling
+                // policy (logging, preview length, fallback strategy) lives
+                // in one place. Validation in MetadataOrchestrator catches
+                // malformed JSON earlier and surfaces it as INVALID_JSON
+                // alert in ETL Inspector — this is defense-in-depth.
+                if (_ribbonConfig == null)
                 {
-                    try { _ribbonConfig = JsonConvert.DeserializeObject<RibbonDisplayConfig>(RIBBON_CONFIG_RAW); }
-                    catch { _ribbonConfig = new RibbonDisplayConfig(); }
+                    _ribbonConfig = JsonSafeParser.TryParse<RibbonDisplayConfig>(
+                        RIBBON_CONFIG_RAW, ENTITY_KEY, "RIBBON_CONFIG");
                 }
-                return _ribbonConfig ?? (_ribbonConfig = new RibbonDisplayConfig());
+                return _ribbonConfig;
             }
             set => _ribbonConfig = value;
         }
@@ -335,12 +341,18 @@ namespace mbiXaddin.Core.Entities
         {
             get
             {
-                if (_exportConfig == null && !string.IsNullOrEmpty(EXPORT_CONFIG_RAW))
+                // Use centralized JsonSafeParser. Common malformation cause:
+                // user wrote an array `[...]` in the Sheet instead of an
+                // object `{"LinkedEntities":[...]}`. Validation in
+                // MetadataOrchestrator catches this earlier and surfaces it
+                // as INVALID_JSON alert; this fallback prevents the getter
+                // from ever crashing downstream code (Export, ETL builders).
+                if (_exportConfig == null)
                 {
-                    try { _exportConfig = JsonConvert.DeserializeObject<ExportConfig>(EXPORT_CONFIG_RAW); }
-                    catch { _exportConfig = new ExportConfig(); }
+                    _exportConfig = JsonSafeParser.TryParse<ExportConfig>(
+                        EXPORT_CONFIG_RAW, ENTITY_KEY, "EXPORT_CONFIG");
                 }
-                return _exportConfig ?? (_exportConfig = new ExportConfig());
+                return _exportConfig;
             }
             set => _exportConfig = value;
         }

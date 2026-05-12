@@ -119,12 +119,22 @@ namespace mbiXaddin.Infrastructure.Pipeline
         public const string AccessTeaser = "ACCESS_TEASER";     // Teaser mode — partial data shown
         public const string RegionBlocked = "REGION_BLOCKED";    // Source blocked by region filter
 
-        // ── Persistent Alert Types ──
-        public const string AlertPkMissing = "PK_MISSING";
-        public const string AlertMandatoryUnmapped = "MANDATORY_UNMAPPED";
-        public const string AlertOrphanMapping = "ORPHAN_MAPPING";
-        public const string AlertKeySpaces = "KEY_SPACES";
-        public const string AlertSchemaChange = "SCHEMA_CHANGED";
+        // ── Persistent Alert Types ──────────────────────────────────────
+        // These constants are now aliases that delegate to AlertCatalog —
+        // the single source of truth for alert metadata (badge style,
+        // category, severity, description). Existing call sites continue
+        // to work unchanged because the underlying string values are
+        // preserved (PK_MISSING, MANDATORY_UNMAPPED, etc.).
+        //
+        // For NEW code, prefer calling _pipeLog.RaiseAlert(entity,
+        // AlertCatalog.X, message) instead of LogPersistentAlert with
+        // these raw strings — the helper handles severity mapping for you.
+        // ───────────────────────────────────────────────────────────────
+        public static readonly string AlertPkMissing = AlertCatalog.PkMissing.Type;
+        public static readonly string AlertMandatoryUnmapped = AlertCatalog.MandatoryUnmapped.Type;
+        public static readonly string AlertOrphanMapping = AlertCatalog.OrphanMapping.Type;
+        public static readonly string AlertKeySpaces = AlertCatalog.KeySpaces.Type;
+        public static readonly string AlertSchemaChange = AlertCatalog.SchemaChanged.Type;
     }
 
     /// <summary>
@@ -393,10 +403,27 @@ namespace mbiXaddin.Infrastructure.Pipeline
         private const int MaxMessageLength = 2000;       // Truncate long messages
         private const string SourceName = "PipelineLog";
 
+        // ── Retry tuning for SQLite Busy/Locked under contention ──
+        // Antivirus scans, OS backup, and concurrent writers can briefly
+        // hold the DB lock. Retrying with exponential backoff prevents
+        // events from being silently dropped during these windows.
+        private const int SqliteMaxRetries = 3;
+        private const int SqliteRetryBaseDelayMs = 50;
+        // Default page size for GetPersistentAlerts — keeps memory bounded
+        // even if the DB accumulates thousands of unresolved alerts.
+        private const int DefaultAlertsPageSize = 500;
+
         private readonly LocalDbManager _db;
         private readonly ILoggerService _log;
         private readonly ConcurrentQueue<PipelineLogEntry> _queue = new ConcurrentQueue<PipelineLogEntry>();
         private readonly object _flushLock = new object();
+        // Serializes the SELECT-then-INSERT/UPDATE pattern in LogPersistentAlert.
+        // Without this, parallel callers (Task.WhenAll in ProcessAllSourcesAsync,
+        // multiple BeginSession scopes, etc.) can both miss the existing-row
+        // check and produce duplicate alert rows for the same logical issue.
+        // Static so all PipelineLogger instances share it — but we only have
+        // one instance via DI; static is just a defensive belt-and-braces.
+        private static readonly object _alertLock = new object();
         private int _isFlushing = 0;
         private bool _disposed = false;
         private bool _purged = false;
@@ -524,16 +551,84 @@ namespace mbiXaddin.Infrastructure.Pipeline
             }
         }
 
+        /// <summary>
+        /// Writes a batch of pipeline events to the DB. Retries on SQLite
+        /// Busy/Locked errors which can occur during antivirus scans, OS
+        /// backups, or brief contention with another writer.
+        /// </summary>
+        /// <remarks>
+        /// Detection of Busy/Locked is done by message inspection because
+        /// LocalDbManager wraps SQLiteException in generic Exception (its
+        /// public API does not expose typed exceptions). The fallback for
+        /// any non-recoverable error is to log a warning and drop the batch
+        /// — pipeline correctness must never depend on logging succeeding.
+        /// </remarks>
         private void WriteBatch(List<Dictionary<string, object>> batch)
         {
-            try
+            if (batch == null || batch.Count == 0) return;
+
+            for (int attempt = 1; attempt <= SqliteMaxRetries; attempt++)
             {
-                _db.BulkInsert(TableName, batch);
+                try
+                {
+                    _db.BulkInsert(TableName, batch);
+                    return;
+                }
+                catch (Exception ex) when (
+                    attempt < SqliteMaxRetries &&
+                    IsTransientSqliteError(ex))
+                {
+                    // Exponential-ish backoff: 50ms, 100ms, 150ms.
+                    // Keeps the total wait under 300ms even if all retries
+                    // fail — short enough to not stall the UI thread if
+                    // the flush happens to run there.
+                    // Log at Debug level so we can correlate retries with
+                    // antivirus / backup timestamps when investigating.
+                    _log?.LogDebug(
+                        $"PipelineLogger.WriteBatch attempt {attempt}/{SqliteMaxRetries} " +
+                        $"hit transient SQLite error, retrying: {ex.Message}",
+                        SourceName);
+                    Thread.Sleep(SqliteRetryBaseDelayMs * attempt);
+                }
+                catch (Exception ex)
+                {
+                    // Final attempt failed OR non-transient error — give up
+                    // cleanly. The events are dropped from this batch but
+                    // the queue has already advanced past them, so there
+                    // is no double-flush risk.
+                    _log?.LogWarning(
+                        $"PipelineLogger.WriteBatch failed after {attempt} attempt(s) " +
+                        $"({batch.Count} events): {ex.Message}",
+                        SourceName);
+                    return;
+                }
             }
-            catch (Exception ex)
+        }
+
+        /// <summary>
+        /// Returns true when the exception text indicates a transient SQLite
+        /// lock condition that is worth retrying. Matched on substring rather
+        /// than exception type because LocalDbManager wraps the inner SQLite
+        /// exception, hiding its concrete type from this layer.
+        /// </summary>
+        private static bool IsTransientSqliteError(Exception ex)
+        {
+            if (ex == null) return false;
+
+            // Check the whole inner-exception chain — LocalDbManager may wrap.
+            for (var current = ex; current != null; current = current.InnerException)
             {
-                _log?.LogWarning($"PipelineLogger.WriteBatch failed ({batch.Count} events): {ex.Message}", SourceName);
+                string msg = current.Message ?? string.Empty;
+                if (msg.IndexOf("database is locked", StringComparison.OrdinalIgnoreCase) >= 0)
+                    return true;
+                if (msg.IndexOf("database is busy", StringComparison.OrdinalIgnoreCase) >= 0)
+                    return true;
+                if (msg.IndexOf("SQLITE_BUSY", StringComparison.OrdinalIgnoreCase) >= 0)
+                    return true;
+                if (msg.IndexOf("SQLITE_LOCKED", StringComparison.OrdinalIgnoreCase) >= 0)
+                    return true;
             }
+            return false;
         }
 
 
@@ -729,79 +824,147 @@ namespace mbiXaddin.Infrastructure.Pipeline
 
         /// <summary>
         /// Records a persistent alert that remains visible until resolved.
-        /// If the same alert (entity + type + message hash) already exists,
+        /// If the same alert (entity + type + message) already exists,
         /// updates LAST_SEEN and increments OCCURRENCE instead of duplicating.
         /// </summary>
+        /// <remarks>
+        /// THREAD SAFETY: This method runs the SELECT-then-INSERT/UPDATE
+        /// pattern under <see cref="_alertLock"/> so concurrent callers
+        /// (e.g. parallel source processing in DataIngestionService) cannot
+        /// produce duplicate rows for the same logical alert. Without the
+        /// lock, two threads could both miss the existing-row check and
+        /// each insert a fresh OCCURRENCE=1 row.
+        /// </remarks>
         public void LogPersistentAlert(string entityKey, string sourceKey,
             string severity, string alertType, string message)
         {
             if (string.IsNullOrEmpty(entityKey) || string.IsNullOrEmpty(message)) return;
 
-            try
+            // Truncate once outside the lock — string ops are safe and this
+            // shortens the critical section.
+            string truncated = message.Length > MaxMessageLength
+                ? message.Substring(0, MaxMessageLength)
+                : message;
+
+            lock (_alertLock)
             {
-                // Check if same alert already exists (unresolved)
-                var existing = _db.ExecuteDataTable(
-                    $"SELECT ALERT_ID, OCCURRENCE FROM [{AlertsTable}] " +
-                    $"WHERE ENTITY_KEY = @entity AND ALERT_TYPE = @type AND IS_RESOLVED = 0 " +
-                    $"AND MESSAGE = @msg LIMIT 1;",
-                    new Dictionary<string, object>
-                    {
-                        ["@entity"] = entityKey,
-                        ["@type"] = alertType,
-                        ["@msg"] = message
-                    });
-
-                if (existing != null && existing.Rows.Count > 0)
+                try
                 {
-                    // Update existing: bump occurrence + last_seen
-                    int alertId = Convert.ToInt32(existing.Rows[0]["ALERT_ID"]);
-                    int occ = Convert.ToInt32(existing.Rows[0]["OCCURRENCE"]) + 1;
-
-                    _db.ExecuteNonQuery(
-                        $"UPDATE [{AlertsTable}] SET LAST_SEEN = datetime('now'), " +
-                        $"OCCURRENCE = @occ WHERE ALERT_ID = @id;",
+                    // Check if same alert already exists (unresolved).
+                    var existing = _db.ExecuteDataTable(
+                        $"SELECT ALERT_ID, OCCURRENCE FROM [{AlertsTable}] " +
+                        $"WHERE ENTITY_KEY = @entity AND ALERT_TYPE = @type AND IS_RESOLVED = 0 " +
+                        $"AND MESSAGE = @msg LIMIT 1;",
                         new Dictionary<string, object>
                         {
-                            ["@occ"] = occ,
-                            ["@id"] = alertId
+                            ["@entity"] = entityKey,
+                            ["@type"] = alertType,
+                            ["@msg"] = truncated
                         });
-                }
-                else
-                {
-                    // Insert new alert
-                    _db.BulkInsert(AlertsTable, new List<Dictionary<string, object>>
+
+                    if (existing != null && existing.Rows.Count > 0)
                     {
-                        new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase)
+                        // Update existing: bump occurrence + last_seen.
+                        int alertId = Convert.ToInt32(existing.Rows[0]["ALERT_ID"]);
+                        int occ = Convert.ToInt32(existing.Rows[0]["OCCURRENCE"]) + 1;
+
+                        _db.ExecuteNonQuery(
+                            $"UPDATE [{AlertsTable}] SET LAST_SEEN = datetime('now'), " +
+                            $"OCCURRENCE = @occ WHERE ALERT_ID = @id;",
+                            new Dictionary<string, object>
+                            {
+                                ["@occ"] = occ,
+                                ["@id"] = alertId
+                            });
+                    }
+                    else
+                    {
+                        // Insert new alert.
+                        _db.BulkInsert(AlertsTable, new List<Dictionary<string, object>>
                         {
-                            ["ENTITY_KEY"] = entityKey,
-                            ["SOURCE_KEY"] = (object)sourceKey ?? DBNull.Value,
-                            ["SEVERITY"] = severity ?? PipelineSeverity.Warn,
-                            ["ALERT_TYPE"] = alertType,
-                            ["MESSAGE"] = message.Length > MaxMessageLength
-                                ? message.Substring(0, MaxMessageLength) : message,
-                            ["FIRST_SEEN"] = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss"),
-                            ["LAST_SEEN"] = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss"),
-                            ["OCCURRENCE"] = 1,
-                            ["IS_RESOLVED"] = 0
-                        }
-                    });
+                            new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase)
+                            {
+                                ["ENTITY_KEY"] = entityKey,
+                                ["SOURCE_KEY"] = (object)sourceKey ?? DBNull.Value,
+                                ["SEVERITY"] = severity ?? PipelineSeverity.Warn,
+                                ["ALERT_TYPE"] = alertType,
+                                ["MESSAGE"] = truncated,
+                                ["FIRST_SEEN"] = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss"),
+                                ["LAST_SEEN"] = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss"),
+                                ["OCCURRENCE"] = 1,
+                                ["IS_RESOLVED"] = 0
+                            }
+                        });
+                    }
                 }
-            }
-            catch (Exception ex)
-            {
-                _log?.LogWarning($"PipelineLogger.LogPersistentAlert failed: {ex.Message}", SourceName);
+                catch (Exception ex)
+                {
+                    _log?.LogWarning($"PipelineLogger.LogPersistentAlert failed: {ex.Message}", SourceName);
+                }
             }
         }
 
         /// <summary>
-        /// Gets all unresolved alerts, optionally filtered by entity.
-        /// Used by: EtlDashboardBuilder, EtlLogBuilder, DiagnosticsPanel.
+        /// Convenience overload that takes an <see cref="AlertDescriptor"/>
+        /// from <see cref="AlertCatalog"/>. Severity is taken from the
+        /// descriptor's <see cref="AlertDescriptor.DefaultSeverity"/> unless
+        /// explicitly overridden via <paramref name="severityOverride"/>.
         /// </summary>
-        public DataTable GetPersistentAlerts(string entityKey = null)
+        /// <remarks>
+        /// PREFERRED entry point for new code. Eliminates the bug class where
+        /// callers passed an alert type string that did not exist in the
+        /// catalog (resulting in an "UNKNOWN" badge in ETL Inspector).
+        /// </remarks>
+        public void RaiseAlert(
+            string entityKey,
+            AlertDescriptor descriptor,
+            string message,
+            string sourceKey = null,
+            string severityOverride = null)
         {
+            if (descriptor == null)
+            {
+                _log?.LogWarning(
+                    $"PipelineLogger.RaiseAlert called with null descriptor for entity '{entityKey}'. " +
+                    "Use AlertCatalog.X to obtain a valid descriptor.",
+                    SourceName);
+                return;
+            }
+
+            LogPersistentAlert(
+                entityKey: entityKey,
+                sourceKey: sourceKey,
+                severity: severityOverride ?? descriptor.DefaultSeverity,
+                alertType: descriptor.Type,
+                message: message);
+        }
+
+        /// <summary>
+        /// Gets unresolved alerts, optionally filtered by entity.
+        /// Used by: EtlDashboardBuilder, EtlLogBuilder, EtlSummaryBuilder,
+        /// DiagnosticsPanel.
+        /// </summary>
+        /// <param name="entityKey">Optional filter — null returns all entities.</param>
+        /// <param name="limit">Maximum rows to return (defensive cap to keep
+        /// memory bounded when the DB has many unresolved alerts).</param>
+        /// <returns>DataTable with explicit columns matching what callers
+        /// actually consume (ALERT_ID, ENTITY_KEY, SOURCE_KEY, SEVERITY,
+        /// ALERT_TYPE, MESSAGE, FIRST_SEEN, LAST_SEEN, OCCURRENCE).</returns>
+        public DataTable GetPersistentAlerts(string entityKey = null, int limit = DefaultAlertsPageSize)
+        {
+            // Defensive: guard against pathological negative/zero values
+            // without throwing — falls back to the configured default.
+            if (limit <= 0) limit = DefaultAlertsPageSize;
+
             try
             {
-                string sql = $"SELECT * FROM [{AlertsTable}] WHERE IS_RESOLVED = 0";
+                // Explicit columns instead of SELECT * — drops 2 columns
+                // (IS_RESOLVED always 0 in this query, RESOLVED_AT always
+                // NULL) and gives a stable contract that callers can rely on.
+                string sql =
+                    $"SELECT ALERT_ID, ENTITY_KEY, SOURCE_KEY, SEVERITY, ALERT_TYPE, " +
+                    $"       MESSAGE, FIRST_SEEN, LAST_SEEN, OCCURRENCE " +
+                    $"FROM [{AlertsTable}] WHERE IS_RESOLVED = 0";
 
                 Dictionary<string, object> parms = null;
                 if (!string.IsNullOrEmpty(entityKey))
@@ -810,7 +973,9 @@ namespace mbiXaddin.Infrastructure.Pipeline
                     parms = new Dictionary<string, object> { ["@entity"] = entityKey };
                 }
 
-                sql += " ORDER BY SEVERITY DESC, LAST_SEEN DESC;";
+                // ORDER BY then LIMIT — SQLite applies LIMIT after ORDER BY
+                // so the most severe / most recent alerts are kept.
+                sql += $" ORDER BY SEVERITY DESC, LAST_SEEN DESC LIMIT {limit};";
                 return _db.ExecuteDataTable(sql, parms);
             }
             catch (Exception ex)
@@ -850,8 +1015,17 @@ namespace mbiXaddin.Infrastructure.Pipeline
         /// <summary>
         /// Gets count of unresolved alerts by severity.
         /// Used by: EtlDashboardBuilder health summary.
-        /// Returns: { "ERROR": 2, "WARNING": 5 }
+        /// Returns: { "ERROR": 2, "WARN": 5, "INFO": 0, "CRITICAL": 0 }
         /// </summary>
+        /// <remarks>
+        /// IMPORTANT: Severities are NORMALIZED via SeverityMapper.Normalize
+        /// before being placed in the dictionary. This means rows stored with
+        /// the legacy default 'WARNING' (from older _SYS_PERSISTENT_ALERTS
+        /// schema) are merged into the canonical PipelineSeverity.Warn key.
+        /// Without this, the same logical warning in a mix of new and old DB
+        /// rows would appear in two separate dictionary entries and the
+        /// dashboard would under-report its count.
+        /// </remarks>
         public Dictionary<string, int> GetAlertCountsBySeverity()
         {
             var result = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
@@ -867,8 +1041,24 @@ namespace mbiXaddin.Infrastructure.Pipeline
                     $"WHERE IS_RESOLVED = 0 GROUP BY SEVERITY;");
 
                 if (dt != null)
+                {
                     foreach (DataRow row in dt.Rows)
-                        result[row["SEVERITY"].ToString()] = Convert.ToInt32(row["CNT"]);
+                    {
+                        // Normalize so 'WARNING' (legacy default) and 'WARN'
+                        // (current code) collapse into the same canonical key.
+                        // Same for ERROR/CRITICAL distinctions if needed.
+                        string canonical = SeverityMapper.Normalize(
+                            row["SEVERITY"]?.ToString());
+                        int count = Convert.ToInt32(row["CNT"]);
+
+                        // Aggregate: same canonical key may appear twice
+                        // (once for "WARN" rows, once for "WARNING" rows).
+                        if (result.ContainsKey(canonical))
+                            result[canonical] += count;
+                        else
+                            result[canonical] = count;
+                    }
+                }
             }
             catch (Exception ex)
             {

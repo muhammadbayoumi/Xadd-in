@@ -34,6 +34,7 @@
 
 using mbiXaddin.Core.Entities;
 using mbiXaddin.Core.Models;
+using mbiXaddin.Core.Utils;
 using mbiXaddin.Infrastructure.Logging;  // ILoggerService — passed as optional param
 using mbiXaddin.Infrastructure.Pipeline;
 using Newtonsoft.Json;
@@ -178,7 +179,7 @@ namespace mbiXaddin.Core.Configuration
                     $"Unexpected error resolving {typeName}: {ex.Message}.");
                 return new T();
             }
-        
+
         }
         // ============================================================
         // SECTION 2: BATCH RESOLVE — ALL ENTITIES IN A CONTEXT
@@ -346,15 +347,17 @@ namespace mbiXaddin.Core.Configuration
                     string trimStr = strVal.Trim();
                     if (trimStr.StartsWith("{") || trimStr.StartsWith("["))
                     {
-                        try
+                        // TryParseToken returns null on parse failure — caller
+                        // intentionally probes whether the string IS JSON, so
+                        // a failure here is "not a logged error" but a normal
+                        // fallback path to treating it as plain text.
+                        var parsedToken = JsonSafeParser.TryParseToken(trimStr);
+                        if (parsedToken != null)
                         {
-                            obj[prop.PROP_KEY] = JToken.Parse(trimStr);
+                            obj[prop.PROP_KEY] = parsedToken;
                             continue;
                         }
-                        catch
-                        {
-                            // Not valid JSON — treat as plain string
-                        }
+                        // Fall through — treat as plain string below.
                     }
                     obj[prop.PROP_KEY] = strVal;
                 }
@@ -372,38 +375,23 @@ namespace mbiXaddin.Core.Configuration
         }
 
         /// <summary>
-        /// Safely deserializes a JObject to T.
-        /// Logs the failure with context if logger is provided.
-        /// Returns new T() on any error — never throws.
+        /// Safely deserializes a JObject to T. Delegates to
+        /// <see cref="JsonSafeParser.TryDeserialize{T}"/> so the failure-handling
+        /// policy (logging format, fallback strategy) lives in one place.
+        /// Kept as a private member of this class for backward compatibility
+        /// with existing callers.
         /// </summary>
+        /// <remarks>
+        /// Returns new T() on any error — never throws.
+        /// </remarks>
         private static T SafeDeserialize<T>(
             JObject obj,
             ILoggerService logger = null,
             string context = "",
             string targetBag = "") where T : class, new()
         {
-            if (obj == null || !obj.HasValues)
-                return new T();
-
-            try
-            {
-                return obj.ToObject<T>() ?? new T();
-            }
-            catch (Exception ex)
-            {
-                // This usually means a PROP_KEY in SYS_CONFIG_PRESETS does not match
-                // any property name in the target C# class — a data entry mistake.
-                logger?.LogWarning(
-                    $"[PresetResolver] [ERR_FORMAT] Failed to deserialize JObject into {typeof(T).Name} " +
-                    (string.IsNullOrEmpty(context) ? "" : $"(context='{context}') ") +
-                    (string.IsNullOrEmpty(targetBag) ? "" : $"(bag='{targetBag}') ") +
-                    $"— {ex.Message}. " +
-                    $"Check that PROP_KEY values in SYS_CONFIG_PRESETS exactly match " +
-                    $"the C# property names of {typeof(T).Name}. " +
-                    $"Falling back to default {typeof(T).Name}.",
-                    "PresetResolver");
-                return new T();
-            }
+            return JsonSafeParser.TryDeserialize<T>(
+                obj, context: context, targetBag: targetBag, logger: logger);
         }
 
         // ─────────────────────────────────────────────────────────────────────────────

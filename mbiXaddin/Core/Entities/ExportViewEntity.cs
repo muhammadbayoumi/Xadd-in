@@ -29,11 +29,12 @@
  * RELATED:
  *   TableDefinitionEntity  → ENTITY_KEY references SYS_DEFINITIONS
  *   LinkedEntityRef        → LINKED_VIEWS JSON uses this class (from DisplayModels.cs)
- *   RibbonContentBuilder      → reads ExportViews to build sub-menus (when ExpandViews=true)
+ *   RibbonContentBuilder   → reads ExportViews to build sub-menus (when ExpandViews=true)
  *   ExportService          → reads ExportViews to filter columns, apply aliases, and open linked sheets
  * ======================================================================================================== */
 
 using mbiXaddin.Core.Constants;
+using mbiXaddin.Core.Utils;
 using mbiXaddin.Core.Validation;
 using Newtonsoft.Json;
 using System;
@@ -227,6 +228,9 @@ namespace mbiXaddin.Core.Entities
         /// Parsed alias dictionary from ALIASES_RAW JSON.
         /// Key: ATTRIBUTE_KEY, Value: display name.
         /// null = no aliases (use original DISPLAY_HEADER).
+        /// <summary>
+        /// Parsed dictionary of column aliases from ALIASES_RAW JSON.
+        /// null = no aliases.
         /// Cached after first access.
         /// </summary>
         [JsonIgnore]
@@ -234,16 +238,22 @@ namespace mbiXaddin.Core.Entities
         {
             get
             {
-                if (_aliases == null && !string.IsNullOrEmpty(ALIASES_RAW))
+                // Use centralized JsonSafeParser. Failures get logged once
+                // (deduplicated via the entity-validation phase, which raises
+                // an INVALID_JSON persistent alert for the user).
+                if (_aliases == null)
                 {
-                    try { _aliases = JsonConvert.DeserializeObject<Dictionary<string, string>>(ALIASES_RAW); }
-                    catch { _aliases = new Dictionary<string, string>(); }
+                    _aliases = JsonSafeParser.TryParse<Dictionary<string, string>>(
+                        ALIASES_RAW, VIEW_KEY, "ALIASES_RAW");
                 }
                 return _aliases;
             }
         }
         private Dictionary<string, string> _aliases;
 
+        /// <summary>
+        /// Parsed list of linked entity references from LINKED_VIEWS_RAW JSON.
+        /// null = no linked entities.
         /// <summary>
         /// Parsed list of linked entity references from LINKED_VIEWS_RAW JSON.
         /// null = no linked entities.
@@ -254,10 +264,14 @@ namespace mbiXaddin.Core.Entities
         {
             get
             {
-                if (_linkedViews == null && !string.IsNullOrEmpty(LINKED_VIEWS_RAW))
+                // Use centralized JsonSafeParser. Common malformation: user
+                // wrote an object `{...}` instead of an array `[{...}]` in
+                // the LINKED_VIEWS cell — the failure is surfaced via the
+                // INVALID_JSON / VALIDATION_FAIL alerts.
+                if (_linkedViews == null)
                 {
-                    try { _linkedViews = JsonConvert.DeserializeObject<List<LinkedEntityRef>>(LINKED_VIEWS_RAW); }
-                    catch { _linkedViews = new List<LinkedEntityRef>(); }
+                    _linkedViews = JsonSafeParser.TryParse<List<LinkedEntityRef>>(
+                        LINKED_VIEWS_RAW, VIEW_KEY, "LINKED_VIEWS_RAW");
                 }
                 return _linkedViews;
             }
@@ -348,26 +362,22 @@ namespace mbiXaddin.Core.Entities
             // 5. ALIASES_RAW — validate JSON if present
             if (!string.IsNullOrEmpty(ALIASES_RAW))
             {
-                bool aliasesValid = true;
-                try { JsonConvert.DeserializeObject<Dictionary<string, string>>(ALIASES_RAW); }
-                catch { aliasesValid = false; }
-                if (!aliasesValid)
+                if (!JsonSafeParser.IsValidJson<Dictionary<string, string>>(
+                        ALIASES_RAW, out string aliasesError))
                     yield return ValidationResult.Warn(
                         nameof(ALIASES_RAW),
-                        $"ExportView '{VIEW_KEY}' has invalid ALIASES JSON. Aliases will be ignored.",
+                        $"ExportView '{VIEW_KEY}' has invalid ALIASES JSON ({aliasesError}). Aliases will be ignored.",
                         SystemConstants.ErrorCodes.InvalidFormat);
             }
 
             // 6. LINKED_VIEWS_RAW — validate JSON if present
             if (!string.IsNullOrEmpty(LINKED_VIEWS_RAW))
             {
-                bool linkedValid = true;
-                try { JsonConvert.DeserializeObject<List<LinkedEntityRef>>(LINKED_VIEWS_RAW); }
-                catch { linkedValid = false; }
-                if (!linkedValid)
+                if (!JsonSafeParser.IsValidJson<List<LinkedEntityRef>>(
+                        LINKED_VIEWS_RAW, out string linkedError))
                     yield return ValidationResult.Warn(
                         nameof(LINKED_VIEWS_RAW),
-                        $"ExportView '{VIEW_KEY}' has invalid LINKED_VIEWS JSON. Linked entities will be ignored.",
+                        $"ExportView '{VIEW_KEY}' has invalid LINKED_VIEWS JSON ({linkedError}). Linked entities will be ignored.",
                         SystemConstants.ErrorCodes.InvalidFormat);
             }
         }

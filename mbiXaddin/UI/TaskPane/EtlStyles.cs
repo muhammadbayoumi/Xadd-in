@@ -709,10 +709,37 @@ h1 .accent { color: #0078D4; }
         /// <summary>Pipeline event icon (Unicode, no emoji).</summary>
         public static string EventIcon(string eventType, string severity = "")
         {
-            if (severity == "error" || severity == "ERROR" || severity == "CRITICAL")
-                return "<span style='color:#D13438'>&#10008;</span>";
-            if (severity == "warning" || severity == "WARN")
-                return "<span style='color:#C67F00'>&#9888;</span>";
+            // The 'severity' param is loosely typed: callers pass either a
+            // severity string (ERROR/WARN/INFO/CRITICAL) or a CSS class name
+            // (error/warning/ok/skip/""). Only react to values that explicitly
+            // mean error or warning — everything else (ok/skip/empty/info)
+            // falls through to the event-type switch below.
+            //
+            // Previously, inline string compares missed CRITICAL when passed
+            // in lowercase and missed WARNING with the long form. The explicit
+            // check below covers all common variants without going through
+            // SeverityMapper (which would mis-bucket "ok"/"skip" as warnings
+            // because Normalize defaults unknown values to WARN).
+            if (!string.IsNullOrEmpty(severity))
+            {
+                string s = severity.Trim();
+                bool isError =
+                    string.Equals(s, "error", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(s, "ERROR", StringComparison.Ordinal) ||
+                    string.Equals(s, "CRITICAL", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(s, "FATAL", StringComparison.OrdinalIgnoreCase);
+                if (isError)
+                    return "<span style='color:#D13438'>&#10008;</span>";
+
+                bool isWarning =
+                    string.Equals(s, "warning", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(s, "WARN", StringComparison.Ordinal);
+                if (isWarning)
+                    return "<span style='color:#C67F00'>&#9888;</span>";
+                // For anything else (ok / skip / info / empty / unknown CSS
+                // class), fall through to the event-type switch — the caller
+                // is signalling "neutral, pick by event type".
+            }
 
             switch (eventType?.ToUpperInvariant())
             {

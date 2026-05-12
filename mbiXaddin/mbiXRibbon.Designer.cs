@@ -82,10 +82,10 @@
             this.btnWebsite = this.Factory.CreateRibbonButton();
             this.btnEmail = this.Factory.CreateRibbonButton();
             this.btnWhatsapp = this.Factory.CreateRibbonButton();
+            this.btnYouTube = this.Factory.CreateRibbonButton();
             this.tabRepository = this.Factory.CreateRibbonTab();
             this.group8 = this.Factory.CreateRibbonGroup();
             this.menu1 = this.Factory.CreateRibbonMenu();
-            this.btnYouTube = this.Factory.CreateRibbonButton();
             this.grpDynamic.SuspendLayout();
             this.tabRateX.SuspendLayout();
             this.group1.SuspendLayout();
@@ -447,6 +447,12 @@
             this.btnWhatsapp.Name = "btnWhatsapp";
             this.btnWhatsapp.ShowLabel = false;
             // 
+            // btnYouTube
+            // 
+            this.btnYouTube.Label = "YouTube";
+            this.btnYouTube.Name = "btnYouTube";
+            this.btnYouTube.ShowLabel = false;
+            // 
             // tabRepository
             // 
             this.tabRepository.Groups.Add(this.group8);
@@ -469,13 +475,6 @@
             this.menu1.Name = "menu1";
             this.menu1.ShowImage = true;
             this.menu1.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.MyDynamicMenu_ItemsLoading);
-            // 
-            // btnYouTube
-            // 
-            this.btnYouTube.Label = "YouTube";
-            this.btnYouTube.Name = "btnYouTube";
-            this.btnYouTube.ShowLabel = false;
-
             // 
             // mbiXRibbon
             // 
@@ -574,7 +573,8 @@
     }
 
     partial class ThisRibbonCollection
-    {        internal mbiXRibbon mbiXRibbon
+    {
+        internal mbiXRibbon mbiXRibbon
         {
             get { return this.GetRibbon<mbiXRibbon>(); }
         }

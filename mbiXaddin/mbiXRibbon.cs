@@ -712,11 +712,11 @@ namespace mbiXaddin
                 // NOTE: ActivateTab(...) call is intentionally commented out above.
                 // If re-enabled in the future, wrap it like this:
                 //
-                 try { this.RibbonUI.ActivateTab("tabRepository"); }
-                 catch (Exception ex)
-                 {
-                     _logger?.LogDebug($"ActivateTab skipped: {ex.Message}", SourceName);
-                 }
+                try { this.RibbonUI.ActivateTab("tabRepository"); }
+                catch (Exception ex)
+                {
+                    _logger?.LogDebug($"ActivateTab skipped: {ex.Message}", SourceName);
+                }
             }
 
         }

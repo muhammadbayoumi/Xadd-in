@@ -30,6 +30,7 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Converters;
 using mbiXaddin.Core.Constants;
 using mbiXaddin.Core.Licensing;
+using mbiXaddin.Core.Utils;
 using mbiXaddin.Core.Validation;
 
 namespace mbiXaddin.Core.Entities
@@ -221,12 +222,17 @@ namespace mbiXaddin.Core.Entities
         {
             get
             {
-                if (_ribbonConfig == null && !string.IsNullOrEmpty(RIBBON_CONFIG_RAW))
+                // Use centralized JsonSafeParser. Failures are logged once
+                // and surfaced via INVALID_JSON / VALIDATION_FAIL alerts in
+                // ETL Inspector. Source key (SOURCE_KEY) is used as the
+                // entity identifier here since DataSourceEntity is keyed
+                // by SOURCE_KEY rather than ENTITY_KEY.
+                if (_ribbonConfig == null)
                 {
-                    try { _ribbonConfig = JsonConvert.DeserializeObject<RibbonDisplayConfig>(RIBBON_CONFIG_RAW); }
-                    catch { _ribbonConfig = new RibbonDisplayConfig(); }
+                    _ribbonConfig = JsonSafeParser.TryParse<RibbonDisplayConfig>(
+                        RIBBON_CONFIG_RAW, SOURCE_KEY, "RIBBON_CONFIG");
                 }
-                return _ribbonConfig ?? (_ribbonConfig = new RibbonDisplayConfig());
+                return _ribbonConfig;
             }
             set => _ribbonConfig = value;
         }
