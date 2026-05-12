@@ -277,6 +277,9 @@
     </Content>
     <Compile Include="Core\HashUtility.cs" />
     <None Include="GUIDE\mbiXaddin — Startup Lifecycle Guide.md" />
+    <Compile Include="Core\Utils\JsonSafeParser.cs" />
+    <Compile Include="Infrastructure\AlertCatalog.cs" />
+    <Compile Include="Infrastructure\SeverityMapper.cs" />
     <Compile Include="UI\Commands\ActionRouter.cs" />
     <Compile Include="Core\Constants\SystemConstants.cs" />
     <Compile Include="Core\Entities\ConfigPresetEntity.cs" />
