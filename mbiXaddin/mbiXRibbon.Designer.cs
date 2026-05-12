@@ -96,7 +96,6 @@
             this.group5.SuspendLayout();
             this.group2.SuspendLayout();
             this.group3.SuspendLayout();
-            this.group10.SuspendLayout();
             this.tabRepository.SuspendLayout();
             this.group8.SuspendLayout();
             this.SuspendLayout();
@@ -253,6 +252,7 @@
             // group4
             // 
             this.group4.Items.Add(this.mnuSubContractor);
+            this.group4.Items.Add(this.mnuExport);
             this.group4.Label = "Third Parties";
             this.group4.Name = "group4";
             // 
@@ -289,6 +289,7 @@
             // 
             this.group2.Items.Add(this.btnCheckUpdates);
             this.group2.Items.Add(this.btnSyncIcons);
+            this.group2.Items.Add(this.btnLog);
             this.group2.Label = "mbiXaddin";
             this.group2.Name = "group2";
             // 
@@ -310,13 +311,17 @@
             this.group3.Items.Add(this.label3);
             this.group3.Items.Add(this.label2);
             this.group3.Items.Add(this.mnuDynamic);
-            this.group3.Items.Add(this.mnuExport);
             this.group3.Items.Add(this.menu2);
             this.group3.Items.Add(this.button4);
-            this.group3.Items.Add(this.btnLog);
             this.group3.Items.Add(this.button3);
             this.group3.Items.Add(this.label1);
             this.group3.Items.Add(this.label4);
+            this.group3.Items.Add(this.btnLinkedin);
+            this.group3.Items.Add(this.btnWhatsapp);
+            this.group3.Items.Add(this.btnYouTube);
+            this.group3.Items.Add(this.btnEmail);
+            this.group3.Items.Add(this.btnGithub);
+            this.group3.Items.Add(this.btnWebsite);
             this.group3.Label = "Coming soon";
             this.group3.Name = "group3";
             // 
@@ -408,12 +413,6 @@
             // 
             // group10
             // 
-            this.group10.Items.Add(this.btnLinkedin);
-            this.group10.Items.Add(this.btnGithub);
-            this.group10.Items.Add(this.btnWebsite);
-            this.group10.Items.Add(this.btnEmail);
-            this.group10.Items.Add(this.btnWhatsapp);
-            this.group10.Items.Add(this.btnYouTube);
             this.group10.Label = "Connect";
             this.group10.Name = "group10";
             // 
@@ -503,8 +502,6 @@
             this.group2.PerformLayout();
             this.group3.ResumeLayout(false);
             this.group3.PerformLayout();
-            this.group10.ResumeLayout(false);
-            this.group10.PerformLayout();
             this.tabRepository.ResumeLayout(false);
             this.tabRepository.PerformLayout();
             this.group8.ResumeLayout(false);
