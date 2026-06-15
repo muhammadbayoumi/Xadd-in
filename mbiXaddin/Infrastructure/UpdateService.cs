@@ -222,21 +222,19 @@ namespace mbiXaddin.Infrastructure.Update
         {
             scope?.Update("Update", "Downloading update package...");
 
-            var response = await _http.GetBytesAsync(url, bypassCache: true).ConfigureAwait(false);
+            // 10-A: stream the package straight to disk — never buffer the (potentially
+            // large) installer in memory, which risks OutOfMemoryException on 32-bit Office.
+            // VerifyHash reads the resulting file, so SHA-256 integrity checking is unaffected.
+            var response = await _http.DownloadToFileAsync(url, dest, scope, bypassCache: true).ConfigureAwait(false);
             if (!response.Success)
                 throw new HttpRequestException($"Download failed: {response.ErrorMessage} (HTTP {response.StatusCode})");
 
-            if (response.Data == null || response.Data.Length == 0)
+            var info = new FileInfo(dest);
+            if (!info.Exists || info.Length == 0)
                 throw new InvalidOperationException("Downloaded update package is empty.");
 
-            // كتابة الملف للقرص
-            using (var fs = new FileStream(dest, FileMode.Create, FileAccess.Write, FileShare.None, 8192, true))
-            {
-                await fs.WriteAsync(response.Data, 0, response.Data.Length).ConfigureAwait(false);
-            }
-
-            scope?.Update("Update", $"Downloaded {response.Data.Length / 1048576.0:F2} MB");
-            _logger.LogInfo($"Update package downloaded: {response.Data.Length} bytes", Source);
+            scope?.Update("Update", $"Downloaded {info.Length / 1048576.0:F2} MB");
+            _logger.LogInfo($"Update package downloaded: {info.Length} bytes", Source);
         }
 
         private void VerifyHash(string file, string expected)

@@ -205,47 +205,50 @@ namespace mbiXaddin.Infrastructure.Services
                                 new FileInfo(cachedPath).Length, true, sw.Elapsed);
                         }
 
-                        // Download to file
+                        // Stream to disk (10-A: no full in-memory buffer)
                         scope.Update("Download", $"Downloading {name ?? sheetKey}...");
-                        var bytes = await DownloadBytesInternal(url, scope).ConfigureAwait(false);
-                        if (bytes == null || bytes.Length == 0)
+                        EnsureSheetsDir();
+                        if (!await StreamToDiskAsync(url, cachedPath, scope).ConfigureAwait(false))
+                            return DownloadResult.Fail(sheetKey, "Download failed.");
+
+                        long cachedSize = new FileInfo(cachedPath).Length;
+                        if (cachedSize == 0)
                             return DownloadResult.Fail(sheetKey, "Empty response from server.");
 
-                        // Save to disk
-                        scope.Update("Download", "Saving...");
-                        EnsureSheetsDir();
-                        File.WriteAllBytes(cachedPath, bytes);
                         SaveCacheMeta(cachedPath, url);
 
                         sw.Stop();
-                        _log.LogInfo($"[{sheetKey}] Downloaded and cached: {cachedPath} ({bytes.Length / 1024}KB)", SourceName);
+                        _log.LogInfo($"[{sheetKey}] Downloaded and cached: {cachedPath} ({cachedSize / 1024}KB)", SourceName);
 
                         // Open in Excel
                         OpenInExcel(cachedPath);
                         scope.Complete($"Downloaded {name ?? sheetKey}");
-                        return DownloadResult.Ok(sheetKey, cachedPath, name, bytes.Length, false, sw.Elapsed);
+                        return DownloadResult.Ok(sheetKey, cachedPath, name, cachedSize, false, sw.Elapsed);
                     }
                     else
                     {
                         // ── STREAM MODE ──
                         scope.Update("Download", $"Downloading {name ?? sheetKey}...");
-                        var bytes = await DownloadBytesInternal(url, scope).ConfigureAwait(false);
-                        if (bytes == null || bytes.Length == 0)
-                            return DownloadResult.Fail(sheetKey, "Empty response from server.");
 
-                        // Save to temp file (auto-deleted by OS)
+                        // Temp file (auto-cleaned by OS); streamed to disk, not buffered (10-A).
                         string tempPath = Path.Combine(Path.GetTempPath(),
                             SanitizeFileName(name ?? sheetKey) + "_" + Guid.NewGuid().ToString("N").Substring(0, 6) +
                             GuessExtension(url));
-                        File.WriteAllBytes(tempPath, bytes);
+
+                        if (!await StreamToDiskAsync(url, tempPath, scope).ConfigureAwait(false))
+                            return DownloadResult.Fail(sheetKey, "Download failed.");
+
+                        long streamSize = new FileInfo(tempPath).Length;
+                        if (streamSize == 0)
+                            return DownloadResult.Fail(sheetKey, "Empty response from server.");
 
                         sw.Stop();
-                        _log.LogInfo($"[{sheetKey}] Stream download: {tempPath} ({bytes.Length / 1024}KB)", SourceName);
+                        _log.LogInfo($"[{sheetKey}] Stream download: {tempPath} ({streamSize / 1024}KB)", SourceName);
 
                         // Open in Excel (from temp)
                         OpenInExcel(tempPath);
                         scope.Complete($"Opened {name ?? sheetKey}");
-                        return DownloadResult.Ok(sheetKey, tempPath, name, bytes.Length, false, sw.Elapsed);
+                        return DownloadResult.Ok(sheetKey, tempPath, name, streamSize, false, sw.Elapsed);
                     }
                 }
                 catch (Exception ex)
@@ -277,13 +280,15 @@ namespace mbiXaddin.Infrastructure.Services
             if (!forceRefresh && File.Exists(cachedPath) && !IsCacheStale(cachedPath, url))
                 return cachedPath;
 
-            var bytes = await DownloadBytesInternal(url, null).ConfigureAwait(false);
-            if (bytes == null || bytes.Length == 0) return null;
-
             EnsureSheetsDir();
-            File.WriteAllBytes(cachedPath, bytes);
+            if (!await StreamToDiskAsync(url, cachedPath, null).ConfigureAwait(false))
+                return null;
+
+            long size = new FileInfo(cachedPath).Length;
+            if (size == 0) return null;
+
             SaveCacheMeta(cachedPath, url);
-            _log.LogInfo($"[{sheetKey}] Saved to {cachedPath} ({bytes.Length / 1024}KB)", SourceName);
+            _log.LogInfo($"[{sheetKey}] Saved to {cachedPath} ({size / 1024}KB)", SourceName);
             return cachedPath;
         }
 
@@ -322,28 +327,31 @@ namespace mbiXaddin.Infrastructure.Services
                 try
                 {
                     scope.Update("Download", $"Downloading {name}...");
-                    var bytes = await DownloadBytesInternal(url, scope).ConfigureAwait(false);
-                    if (bytes == null || bytes.Length == 0)
-                        return DownloadResult.Fail("DIRECT", "Empty response.");
 
                     string path;
                     if (mode == DownloadMode.Cached)
                     {
                         path = Path.Combine(Paths.SheetsDir, SanitizeFileName(name) + GuessExtension(url));
                         EnsureSheetsDir();
-                        File.WriteAllBytes(path, bytes);
                     }
                     else
                     {
                         path = Path.Combine(Path.GetTempPath(),
                             SanitizeFileName(name) + "_" + Guid.NewGuid().ToString("N").Substring(0, 6) + GuessExtension(url));
-                        File.WriteAllBytes(path, bytes);
                     }
+
+                    // Stream to disk (10-A) instead of buffering the whole file in memory.
+                    if (!await StreamToDiskAsync(url, path, scope).ConfigureAwait(false))
+                        return DownloadResult.Fail("DIRECT", "Download failed.");
+
+                    long size = new FileInfo(path).Length;
+                    if (size == 0)
+                        return DownloadResult.Fail("DIRECT", "Empty response.");
 
                     sw.Stop();
                     OpenInExcel(path);
                     scope.Complete($"Opened {name}");
-                    return DownloadResult.Ok("DIRECT", path, name, bytes.Length, false, sw.Elapsed);
+                    return DownloadResult.Ok("DIRECT", path, name, size, false, sw.Elapsed);
                 }
                 catch (Exception ex)
                 {
@@ -378,7 +386,9 @@ namespace mbiXaddin.Infrastructure.Services
                 if (File.Exists(path))
                 {
                     File.Delete(path);
-                    try { File.Delete(path + ".meta"); } catch { }
+                    try { File.Delete(path + ".meta"); }
+                    catch { /* [EXPECTED] best-effort sidecar delete; non-fatal. */ }
+
                     _log.LogDebug($"[{sheetKey}] Cache cleared: {path}", SourceName);
                 }
             }
@@ -399,7 +409,8 @@ namespace mbiXaddin.Infrastructure.Services
                 {
                     foreach (var file in Directory.GetFiles(Paths.SheetsDir))
                     {
-                        try { File.Delete(file); } catch { }
+                        try { File.Delete(file); }
+                        catch { /* [EXPECTED] best-effort delete; file may be locked. */ }
                     }
                     _log.LogInfo("All cached sheets cleared.", SourceName);
                 }
@@ -445,8 +456,13 @@ namespace mbiXaddin.Infrastructure.Services
             {
                 File.WriteAllText(cachedPath + ".meta", ComputeUrlHash(url));
             }
-            catch { }
+            catch
+            {
+                // [EXPECTED] The .meta sidecar only optimizes cache-staleness checks; failing
+                // to write it just forces a re-download next time. Non-fatal.
+            }
         }
+        
 
         /// <summary>
         /// Simple deterministic hash of URL for cache invalidation.
@@ -528,6 +544,52 @@ namespace mbiXaddin.Infrastructure.Services
             {
                 _log.LogError("Download bytes failed.", ex, SourceName);
                 return null;
+            }
+        }
+
+        /// <summary>
+        /// 10-A: streams a URL straight to <paramref name="destPath"/> via the shared
+        /// HttpClientService streaming API (no full in-memory byte[]). Writes to a ".part"
+        /// sidecar first and renames on success, so a failed/partial download never replaces
+        /// a good cache file. Returns true on success.
+        /// </summary>
+        private async Task<bool> StreamToDiskAsync(string url, string destPath, IStatusScope scope)
+        {
+            string partPath = destPath + ".part";
+            try
+            {
+                TryDelete(partPath);
+
+                var result = await _http.DownloadToFileAsync(url, partPath, scope).ConfigureAwait(false);
+                if (!result.Success)
+                {
+                    _log.LogWarning($"Download failed: {result.ErrorMessage} (HTTP {result.StatusCode})", SourceName);
+                    TryDelete(partPath);
+                    return false;
+                }
+
+                if (File.Exists(destPath)) File.Delete(destPath);
+                File.Move(partPath, destPath);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                _log.LogError($"Streamed download to '{destPath}' failed.", ex, SourceName);
+                TryDelete(partPath);
+                return false;
+            }
+        }
+
+        /// <summary>Best-effort file delete — logs at debug level, never throws.</summary>
+        private void TryDelete(string path)
+        {
+            try
+            {
+                if (!string.IsNullOrEmpty(path) && File.Exists(path)) File.Delete(path);
+            }
+            catch (Exception ex)
+            {
+                _log.LogDebug($"Could not delete '{path}': {ex.Message}", SourceName);
             }
         }
 

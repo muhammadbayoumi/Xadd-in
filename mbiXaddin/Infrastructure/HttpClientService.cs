@@ -50,8 +50,20 @@ namespace mbiXaddin.Infrastructure.Network
             string url,
             bool bypassCache = true,
             CancellationToken ct = default);
-    }
 
+        /// <summary>
+        /// Streams a URL's response body straight to a file on disk WITHOUT buffering the
+        /// whole payload in memory. Use for large downloads (e.g. update packages, cached
+        /// sheets) to avoid OutOfMemoryException on 32-bit Office. The caller decides the
+        /// destination path; on failure the partial file is removed.
+        /// </summary>
+        Task<ApiResponse> DownloadToFileAsync(
+            string url,
+            string destinationPath,
+            IStatusScope scope = null,
+            bool bypassCache = true,
+            CancellationToken ct = default);
+    }
     public sealed class ApiResponse
     {
         public bool Success { get; }
@@ -219,6 +231,77 @@ namespace mbiXaddin.Infrastructure.Network
             }
             return ApiBytesResponse.Fail("Max retries reached");
         }
+
+        public async Task<ApiResponse> DownloadToFileAsync(
+    string url, string destinationPath, IStatusScope scope = null,
+    bool bypassCache = true, CancellationToken ct = default)
+        {
+            if (string.IsNullOrWhiteSpace(url)) return ApiResponse.Fail("Empty URL");
+            if (string.IsNullOrWhiteSpace(destinationPath)) return ApiResponse.Fail("Empty destination path");
+
+            if (bypassCache) url = AppendCacheBuster(url);
+
+            LogProxyDiagnostic(url);
+            for (int i = 1; i <= MaxRetries; i++)
+            {
+                ct.ThrowIfCancellationRequested();
+
+                try
+                {
+                    // ResponseHeadersRead → we start streaming the body before it is fully
+                    // received, so the payload is written to disk chunk-by-chunk and never
+                    // held in memory in its entirety.
+                    using (var request = CreateRequest(HttpMethod.Get, url, payload: null, bypassCache: bypassCache))
+                    using (var response = await _client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false))
+                    {
+                        if (response.IsSuccessStatusCode)
+                        {
+                            long written = await StreamToFileAsync(response.Content, destinationPath, scope, ct).ConfigureAwait(false);
+                            _logger?.LogInfo($"Streamed {written / 1048576.0:F2} MB to disk.", SourceName);
+                            return ApiResponse.Ok(string.Empty, (int)response.StatusCode);
+                        }
+
+                        if (!IsRetryable(response.StatusCode) || i == MaxRetries)
+                            return ApiResponse.Fail($"Server Error ({response.StatusCode})", (int)response.StatusCode);
+                    }
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    TryDeletePartialFile(destinationPath);
+                    _logger?.LogWarning($"[CANCELLED] File download was cancelled by the system/user. [{url}]");
+                    throw;
+                }
+                catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
+                {
+                    TryDeletePartialFile(destinationPath);
+                    string timeoutMsg = "TIMEOUT ERROR: Server did not respond within the allocated time (60s). Possible Proxy or Firewall block.";
+                    _logger?.LogError($"[{timeoutMsg}] URL: {url}", ex, SourceName);
+                    await RunDeepNetworkDiagnosticsAsync(url).ConfigureAwait(false);
+                    return ApiResponse.Fail($"Connection Timeout: {timeoutMsg}");
+                }
+                catch (Exception ex)
+                {
+                    // Remove the partial file before a retry or final return so a failed
+                    // download never leaves a truncated artifact behind.
+                    TryDeletePartialFile(destinationPath);
+                    string fullError = FormatError(ex);
+
+                    if (i < MaxRetries && IsExceptionRetryable(ex))
+                    {
+                        int delay = ComputeRetryDelay(i);
+                        _logger?.LogWarning($"Retry {i}/{MaxRetries} for file download: {url}. Reason: {fullError}");
+                        scope?.Update($"Connection weak. Retrying in {delay / 1000}s...");
+                        await Task.Delay(delay, ct).ConfigureAwait(false);
+                        continue;
+                    }
+
+                    _logger?.LogError($"File Download Final Failure [{url}]", ex, SourceName);
+                    return ApiResponse.Fail($"Connection Failed: {fullError}");
+                }
+            }
+            return ApiResponse.Fail("Max retries reached");
+        }
+
 
         private async Task<ApiResponse> ExecuteAsync(
             HttpMethod method, string url, string payload, IStatusScope scope, bool bypassCache, CancellationToken ct)
@@ -426,6 +509,66 @@ namespace mbiXaddin.Infrastructure.Network
                 return Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length);
             }
         }
+
+        /// <summary>
+        /// Copies an HTTP response body to a file in fixed-size chunks. Peak memory is the
+        /// 8 KB buffer regardless of payload size — the antidote to ReadAsByteArrayAsync's
+        /// full-payload allocation on 32-bit Office. Honors the cancellation token and
+        /// reports progress through the optional status scope.
+        /// </summary>
+        private async Task<long> StreamToFileAsync(
+            HttpContent content, string destinationPath, IStatusScope scope, CancellationToken ct)
+        {
+            long? totalSize = content.Headers.ContentLength;
+            long totalRead = 0;
+            var lastUpdate = DateTime.MinValue;
+            var buffer = new byte[8192];
+
+            using (var stream = await content.ReadAsStreamAsync().ConfigureAwait(false))
+            using (var fs = new FileStream(destinationPath, FileMode.Create, FileAccess.Write,
+                       FileShare.None, 8192, useAsync: true))
+            {
+                int bytesRead;
+                while ((bytesRead = await stream.ReadAsync(buffer, 0, buffer.Length, ct).ConfigureAwait(false)) > 0)
+                {
+                    await fs.WriteAsync(buffer, 0, bytesRead, ct).ConfigureAwait(false);
+                    totalRead += bytesRead;
+
+                    if (scope != null && (DateTime.Now - lastUpdate).TotalMilliseconds > 200)
+                    {
+                        if (totalSize.HasValue && totalSize.Value > 0)
+                        {
+                            int percent = (int)((totalRead * 100) / totalSize.Value);
+                            scope.ReportProgress(percent, "Receiving data", $"{(totalRead / 1048576.0):F2} MB");
+                        }
+                        else
+                        {
+                            scope.Update("Receiving data", $"{(totalRead / 1048576.0):F2} MB...");
+                        }
+                        lastUpdate = DateTime.Now;
+                    }
+                }
+            }
+
+            return totalRead;
+        }
+
+        /// <summary>
+        /// Best-effort removal of a partially written download so a failed/cancelled
+        /// transfer never leaves a truncated file behind. Never throws.
+        /// </summary>
+        private void TryDeletePartialFile(string path)
+        {
+            try
+            {
+                if (!string.IsNullOrEmpty(path) && File.Exists(path)) File.Delete(path);
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogDebug($"Could not delete partial download '{path}': {ex.Message}", SourceName);
+            }
+        }
+
         /// <summary>
         /// دالة الفحص العميق: تعمل فقط عند حدوث فشل للاتصال لتقصي المشكلة الحقيقية
         /// </summary>
