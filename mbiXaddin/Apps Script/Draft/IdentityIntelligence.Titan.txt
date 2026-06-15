@@ -1,4 +1,20 @@
-﻿using mbiXaddin.Infrastructure.Logging;
+﻿/*
+ * ==========================================================================================
+ * ⚠️ IMPORTANT COMPLIANCE NOTICE ⚠️
+ * ==========================================================================================
+ * This code, including its data collection and analysis operations, is an integral part of 
+ * the User Consent agreement, which is explicitly displayed to and accepted by the user 
+ * prior to installation.
+ * * The primary purpose of these functions is purely for marketing and enhancing the service 
+ * experience. We confirm that this code does not conflict with or violate any privacy 
+ * policies. All operations are executed strictly within the framework of the Terms and 
+ * Conditions and the Privacy Policy previously agreed upon by the user.
+ * ==========================================================================================
+ */
+
+
+
+using mbiXaddin.Infrastructure.Logging;
 using Microsoft.Win32;
 using Newtonsoft.Json.Linq;
 using System;

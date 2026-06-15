@@ -101,14 +101,16 @@ namespace mbiXaddin.Infrastructure.Services
         private const int TeaserPkInt = 1;
 
         // ── Parallel HTTP download limit ──────────────────────────────
-        // يحكم عدد المصادر التي تُحمَّل بالتوازي داخل ProcessAllSourcesAsync.
-        // القيمة 3 توازن بين:
-        //   - تسريع الـ sync لجداول متعددة المصادر (5-10x أسرع من التسلسل)
-        //   - عدم إغراق السيرفر بطلبات متزامنة (rate limiting protection)
-        //   - استخدام ذاكرة معقول (3 × حجم أكبر TSV)
-        // يُستخدم في PrepareSourceAsync عبر _httpSemaphore.
-        private const int MaxParallelDownloads = 3;
-
+        // Caps how many sources download in parallel inside IngestEntityAsync. Balances:
+        //   - faster sync for multi-source tables (5-10x vs sequential)
+        //   - not flooding the server with concurrent requests (rate-limit protection)
+        //   - bounded memory: each in-flight download holds ~1x the largest TSV, so peak
+        //     memory ≈ MaxParallelDownloads × largest TSV.
+        // 11-A: that memory multiplier is the real risk on 32-bit Office (~1.5 GB address
+        // space), so throttle to 2 there and keep 3 on 64-bit.
+        // Used by PrepareSourceAsync via _httpSemaphore.
+        private static readonly int MaxParallelDownloads = Environment.Is64BitProcess ? 3 : 2;
+        
         private readonly ILoggerService _log;
         private readonly IHttpClientService _http;
         private readonly LocalDbManager _db;
