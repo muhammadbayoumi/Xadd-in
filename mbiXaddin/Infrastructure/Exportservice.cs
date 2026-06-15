@@ -44,6 +44,7 @@ using System.Data;
 using System.Drawing;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Runtime.InteropServices;
 using mbiXaddin.Core.Security;
 using XlAlign = Microsoft.Office.Interop.Excel.XlHAlign;
 
@@ -291,20 +292,31 @@ namespace mbiXaddin.Infrastructure.Services
                 TryApply(ctx.EntityKey, "Direction", () =>
                     sheet.DisplayRightToLeft = string.Equals(ux.Direction, "RTL", StringComparison.OrdinalIgnoreCase));
 
-            // Zoom — requires sheet activation
-            if (ux.ZoomLevel.HasValue)
-                TryApply(ctx.EntityKey, "ZoomLevel", () =>
+            // Zoom + Gridlines — both need the active Window. Acquire it ONCE, break the
+            // sheet.Application.ActiveWindow chain into locals, and release both interop RCWs
+            // afterwards (9-A). Only the locally-obtained proxies are released — never the
+            // VSTO-owned Application root.
+            if (ux.ZoomLevel.HasValue || ux.ShowGridlines.HasValue)
+                TryApply(ctx.EntityKey, "WindowView", () =>
                 {
                     sheet.Activate();
-                    sheet.Application.ActiveWindow.Zoom = Math.Max(10, Math.Min(400, ux.ZoomLevel.Value));
-                });
+                    Application app = null;
+                    Window win = null;
+                    try
+                    {
+                        app = sheet.Application;
+                        win = app.ActiveWindow;
 
-            // Gridlines — requires sheet activation
-            if (ux.ShowGridlines.HasValue)
-                TryApply(ctx.EntityKey, "Gridlines", () =>
-                {
-                    sheet.Activate();
-                    sheet.Application.ActiveWindow.DisplayGridlines = ux.ShowGridlines.Value;
+                        if (ux.ZoomLevel.HasValue)
+                            win.Zoom = Math.Max(10, Math.Min(400, ux.ZoomLevel.Value));
+                        if (ux.ShowGridlines.HasValue)
+                            win.DisplayGridlines = ux.ShowGridlines.Value;
+                    }
+                    finally
+                    {
+                        ReleaseCom(win);
+                        ReleaseCom(app);
+                    }
                 });
         }
 
@@ -345,23 +357,76 @@ namespace mbiXaddin.Infrastructure.Services
         // ════════════════════════════════════════════════════════════
 
         /// <summary>
+        /// 9-A: releases a single COM RCW obtained locally (e.g. a Range or Window returned
+        /// by a property/indexer call) so Excel interop objects do not accumulate and leave
+        /// a ghost Excel.exe after the workbook closes. Only pass objects WE created here —
+        /// never the VSTO-owned roots (Globals.ThisAddIn.Application, the passed-in sheet).
+        /// </summary>
+        private static void ReleaseCom(object comObject)
+        {
+            try
+            {
+                if (comObject != null && Marshal.IsComObject(comObject))
+                    Marshal.ReleaseComObject(comObject);
+            }
+            catch
+            {
+                // [EXPECTED] Releasing an already-released or disconnected RCW is harmless.
+            }
+        }
+
+        /// <summary>
         /// Writes header text + alignment only.
         /// Colors and bold are handled by the ListObject TableStyle.
         /// Per-column HeaderColor overrides are applied AFTER table creation in ApplyListObject.
         /// </summary>
         private void WriteHeaders(Worksheet sheet, List<SchemaRuleEntity> columns, ExportViewEntity view = null)
         {
-            for (int i = 0; i < columns.Count; i++)
+            int colCount = columns.Count;
+            if (colCount == 0) return;
+
+            // Bulk-write all header text in a SINGLE interop call (one Range) instead of one
+            // Range per cell — fewer COM round-trips and zero leaked per-cell RCWs (9-A).
+            var headerValues = new object[1, colCount];
+            for (int i = 0; i < colCount; i++)
             {
                 var col = columns[i];
-                var cell = (Range)sheet.Cells[1, i + 1];
-
                 string alias = view?.GetColumnAlias(col.ATTRIBUTE_KEY);
-                cell.Value2 = alias ?? col.DISPLAY_HEADER ?? col.ATTRIBUTE_KEY;
+                headerValues[0, i] = alias ?? col.DISPLAY_HEADER ?? col.ATTRIBUTE_KEY;
+            }
 
-                // Only set alignment if explicitly configured — otherwise let TableStyle handle it
-                if (col.IsUxResolved && !string.IsNullOrEmpty(col.UX_CONFIG.Align))
+            Range firstCell = null, lastCell = null, headerRange = null;
+            try
+            {
+                firstCell = (Range)sheet.Cells[1, 1];
+                lastCell = (Range)sheet.Cells[1, colCount];
+                headerRange = sheet.Range[firstCell, lastCell];
+                headerRange.Value2 = headerValues;
+            }
+            finally
+            {
+                ReleaseCom(headerRange);
+                ReleaseCom(lastCell);
+                ReleaseCom(firstCell);
+            }
+
+            // Per-column alignment (only when explicitly configured) — each header-cell RCW
+            // is released immediately after use so the loop leaves nothing behind.
+            for (int i = 0; i < colCount; i++)
+            {
+                var col = columns[i];
+                if (!col.IsUxResolved || string.IsNullOrEmpty(col.UX_CONFIG.Align)) continue;
+
+                Range cell = null;
+                try
+                {
+                    cell = (Range)sheet.Cells[1, i + 1];
                     cell.HorizontalAlignment = GetAlignHorizontal(col.UX_CONFIG.Align);
+                }
+                finally
+                {
+                    ReleaseCom(cell);
+                }
             }
         }
 
