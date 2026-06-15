@@ -435,12 +435,24 @@ namespace mbiXaddin.Infrastructure.Services
             validPairs.Add(FormatPair(LicenseStateKey, "*"));
             validPairs.Add(FormatPair(RegionStateKey, "*"));
             validPairs.Add(FormatPair("_METADATA_SYNC", "*"));
+            validPairs.Add(FormatPair("_TIER1_SCHEMA", "*"));   // schema version — must NEVER be cleaned
 
             // Iterate the pre-loaded snapshot instead of querying per entity (N+1 → 1).
             int removed = 0;
             foreach (var kvp in allStates)
             {
                 var state = kvp.Value;
+
+                // Internal bookkeeping records use a leading-underscore EntityKey
+                // (e.g. _TIER1_SCHEMA, _METADATA_SYNC, _LICENSE_TIER, _USER_REGION).
+                // These are NEVER orphan operational data and must never be cleaned.
+                // BUG GUARD: deleting _TIER1_SCHEMA resets the stored schema version to 0,
+                // which makes EnsureTier1Tables perform a DESTRUCTIVE TIER-1 rebuild (DROP
+                // TABLE) on the next startup — silently wiping all cached data. Offline can
+                // never recover from that. Skipping every "_"-prefixed key future-proofs this.
+                if (!string.IsNullOrEmpty(state.EntityKey) && state.EntityKey.StartsWith("_"))
+                    continue;
+
                 if (!validPairs.Contains(FormatPair(state.EntityKey, state.SourceKey)))
                 {
                     _db.DeleteSyncState(state.EntityKey, state.SourceKey);
@@ -449,7 +461,6 @@ namespace mbiXaddin.Infrastructure.Services
                     removed++;
                 }
             }
-
             return removed;
         }
 

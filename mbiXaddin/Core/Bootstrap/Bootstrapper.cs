@@ -116,15 +116,15 @@ namespace mbiXaddin.Core.Bootstrap
                 }
 
                 Task.Run(async () => await RunEnginePipelineAsync(token), token)
-                .ContinueWith(task =>
-                {
-                    if (task.IsFaulted)
+                    .ContinueWith(task =>
                     {
-                        _logger?.LogError("Pipeline failed — starting in degraded mode.",
-                            task.Exception?.InnerException, SourceName);
-                    }
-                    FinalizeStartup(pipelineOk: !task.IsFaulted && !task.IsCanceled);
-                }, uiScheduler);
+                        if (task.IsFaulted)
+                        {
+                            _logger?.LogError("Pipeline failed — starting in degraded mode.",
+                                task.Exception?.InnerException, SourceName);
+                        }
+                        FinalizeStartup(pipelineOk: !task.IsFaulted && !task.IsCanceled);
+                    }, uiScheduler);
 
                 _logger?.LogInfo("Bootstrapper sequence launched in background successfully.", SourceName);
             }
@@ -155,6 +155,26 @@ namespace mbiXaddin.Core.Bootstrap
 
             try
             {
+                // ── Stage 0: Prime metadata Registry from local cache (5-A) ──
+                // FIRST — this is a fast LOCAL operation that needs NO network: it creates the
+                // TIER-1 tables (via EnsureTier1Tables) and loads the registry from the SQLite
+                // cache. Running it before the icon/probe stages guarantees the tables exist and
+                // the dynamic ribbon works within the first second, even if the user interacts
+                // (or closes Excel) before the slower network stages finish. When online, the
+                // sync pipeline below refreshes the registry on top of this baseline.
+                // LoadFromSqliteAsync also raises IMetadataRegistry.OnRegistryRebuilt, which the
+                // Ribbon listens to in order to repopulate its dynamic content.
+                var metaOrchPrime = Get<MetadataOrchestrator>();
+                if (metaOrchPrime != null)
+                {
+                    bool primed = await metaOrchPrime.LoadFromSqliteAsync().ConfigureAwait(false);
+                    _logger?.LogInfo(primed
+                        ? "Registry primed from local cache — UI usable immediately."
+                        : "No local cache to prime — registry will populate after first sync.",
+                        SourceName);
+                }
+
+                if (ct.IsCancellationRequested) return;
 
                 // ── Stage 1: Apply Local Icons IMMEDIATELY ──
                 // Icons cached on disk from previous sessions are applied right away
@@ -181,26 +201,6 @@ namespace mbiXaddin.Core.Bootstrap
                     {
                         _logger?.LogWarning("Network probe timed out. Proceeding with current connectivity state.", SourceName);
                     }
-                }
-
-                if (ct.IsCancellationRequested) return;
-
-                // ── Stage 2.5: Prime metadata Registry from local cache (5-A) ──
-                // The local SQLite cache is the PRIMARY source for a usable UI: the
-                // registry-driven export menus and label resolution all read it. Priming
-                // here — BEFORE the connectivity branch — guarantees the add-in works on
-                // "frozen" local data even when offline. When online, the sync pipeline
-                // below refreshes the registry on top of this baseline. LoadFromSqliteAsync
-                // also raises IMetadataRegistry.OnRegistryRebuilt, which the Ribbon listens
-                // to in order to repopulate its dynamic content.
-                var metaOrchPrime = Get<MetadataOrchestrator>();
-                if (metaOrchPrime != null)
-                {
-                    bool primed = await metaOrchPrime.LoadFromSqliteAsync().ConfigureAwait(false);
-                    _logger?.LogInfo(primed
-                        ? "Registry primed from local cache — UI usable immediately."
-                        : "No local cache to prime — registry will populate after first sync.",
-                        SourceName);
                 }
 
                 if (ct.IsCancellationRequested) return;
@@ -241,7 +241,7 @@ namespace mbiXaddin.Core.Bootstrap
 
                             if (ct.IsCancellationRequested) return;
 
-                            // 3b: Local metadata was already primed in Stage 2.5. We deliberately
+                            // 3b: Local metadata was already primed in Stage 0. We deliberately
                             //     do NOT reload from SQLite here — that would clear and rebuild the
                             //     registry a second time. The network sync below refreshes it.
 
@@ -314,12 +314,13 @@ namespace mbiXaddin.Core.Bootstrap
                 }
                 else
                 {
-                    // The registry was already primed from the local cache in Stage 2.5,
+                    // The registry was already primed from the local cache in Stage 0,
                     // so the add-in is fully functional on cached data until the network returns.
                     _logger?.LogWarning(
                         "System is Offline. Running on locally cached data until the network returns.",
                         SourceName);
                 }
+
                 watch.Stop();
                 _logger?.LogInfo($"Background Pipeline: Completed in {watch.ElapsedMilliseconds}ms.", SourceName);
             }
@@ -559,6 +560,8 @@ namespace mbiXaddin.Core.Bootstrap
 
             _capturedContext = SynchronizationContext.Current;
         }
+
+
         /// <summary>
         /// 2-B: Awaits a group of fault-tolerant background tasks with a single global
         /// timeout. Shared by the startup pipeline and the network-reconnect handler so the

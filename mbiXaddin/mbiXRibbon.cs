@@ -62,6 +62,11 @@ namespace mbiXaddin
         private string _lastAppliedIconVersion;          // ← Phase 3 / Decision 1-A (idempotency guard)
         private int _isApplyingIcons = 0;
 
+        // 5-A: captured UI SynchronizationContext, used to marshal
+        // IMetadataRegistry.OnRegistryRebuilt (raised on a background thread) back onto the
+        // UI thread before touching any Ribbon/COM object.
+        private SynchronizationContext _uiContext;
+
         private void mbiXRibbon_Load(object sender, RibbonUIEventArgs e)
         {
             try
@@ -92,6 +97,10 @@ namespace mbiXaddin
 
                 // ── التحديث الأولي ──
                 if (_state != null) ApplyStateToControls(_state.Snapshot);
+
+                // 5-A: if the registry was primed before the UI was ready, reflect it now
+                // (we may have missed the OnRegistryRebuilt event raised during priming).
+                if (_registry != null && _registry.Count > 0) RefreshDynamicRibbon();
             }
             catch (Exception ex)
             {
@@ -179,10 +188,19 @@ namespace mbiXaddin
 
         private void SubscribeToStateChanges()
         {
+            // 5-A: capture the UI context now (we are on the UI thread during Ribbon load)
+            // so HandleRegistryRebuilt — raised on a background thread — can marshal back safely.
+            _uiContext = SynchronizationContext.Current;
+
+            // 5-A: refresh dynamic ribbon content whenever the metadata registry is (re)built.
+            // Fires after BOTH an online sync and offline cache priming — unlike the old
+            // DataSync.Succeeded trigger, which never fired offline and left the ribbon empty
+            // on cached-only ("frozen") data.
+            if (_registry != null) _registry.OnRegistryRebuilt += HandleRegistryRebuilt;
+
             if (_state == null) return;
 
             _state.Changed += OnGlobalStateChanged;
-
             // ── Phase 3 / Decision 1-A ──
             // Snapshot الحالة الأوّلية وتسجيل النسخة المُطبّقة إن كانت الحالة جاهزة بالفعل.
             // هذا يمنع إعادة تطبيق الأيقونات فور الاشتراك إذا كانت قد طُبّقت مسبقاً
@@ -213,27 +231,17 @@ namespace mbiXaddin
             }
         }
 
-        // أضف field جديد:
-        private DataSyncStatus _lastSyncStatus = DataSyncStatus.Idle;
-
         private void HandleStateChange(AddinSnapshot snap)
         {
             try
             {
                 ApplyStateToControls(snap);
 
-                // Detect TRANSITION: was not Succeeded → now is Succeeded
-                bool justSucceeded = snap.DataSync.Status == DataSyncStatus.Succeeded
-                                  && _lastSyncStatus != DataSyncStatus.Succeeded;
-
-                _lastSyncStatus = snap.DataSync.Status;
-
-                if (justSucceeded)
-                {
-                    _ribbon?.Refresh();
-                    _ribbon?.PopulateRegionDropdown(ddRegion, this.Factory);
-                    _ribbon?.RebindAllButtons();
-                }
+                // NOTE (5-A): dynamic ribbon content (menus, region dropdown, bound buttons)
+                // is refreshed via IMetadataRegistry.OnRegistryRebuilt → RefreshDynamicRibbon,
+                // which fires after BOTH an online sync and an offline cache load. It is no
+                // longer driven from DataSync.Succeeded here, because that transition never
+                // occurs offline and left the ribbon empty on cached-only ("frozen") data.
             }
             catch (COMException comEx) when (InteropConstants.IsExcelBusy(comEx))
             {
@@ -244,6 +252,49 @@ namespace mbiXaddin
                 _logger?.LogWarning($"HandleStateChange failed: {ex.Message}", SourceName);
             }
         }
+
+        // ═══════════════════════════════════════════════════════════
+        // Dynamic Ribbon refresh (5-A) — driven by registry rebuild
+        // ═══════════════════════════════════════════════════════════
+
+        /// <summary>
+        /// Raised by IMetadataRegistry when the registry is (re)built — after an online sync
+        /// OR an offline load from the local cache. The event fires on a background thread,
+        /// so we marshal to the UI thread before touching any Ribbon/COM object.
+        /// </summary>
+        private void HandleRegistryRebuilt()
+        {
+            var ctx = _uiContext;
+            if (ctx != null)
+                ctx.Post(_ => RefreshDynamicRibbon(), null);
+            else
+                RefreshDynamicRibbon(); // no captured context (very early init) — best effort
+        }
+
+        /// <summary>
+        /// Re-reads the (now populated) registry/cache into the dynamic Ribbon controls.
+        /// Safe to call repeatedly — every underlying call clears before it fills.
+        /// </summary>
+        private void RefreshDynamicRibbon()
+        {
+            if (!_isUIReady || _ribbon == null) return;
+
+            try
+            {
+                _ribbon.Refresh();                                  // invalidate cached rows
+                _ribbon.PopulateRegionDropdown(ddRegion, this.Factory);
+                _ribbon.RebindAllButtons();
+            }
+            catch (COMException comEx) when (InteropConstants.IsExcelBusy(comEx))
+            {
+                _logger?.LogWarning("Dynamic ribbon refresh deferred — Excel busy.", SourceName);
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning($"Dynamic ribbon refresh failed: {ex.Message}", SourceName);
+            }
+        }
+
         private void ApplyStateToControls(AddinSnapshot snap)
         {
             if (snap == null) return;
@@ -379,8 +430,11 @@ namespace mbiXaddin
                         _logger?.LogDebug($"Deferred PopulateRegionDropdown skipped: {ex.Message}", SourceName);
                     }
 
+                    // 5-A: reflect an already-primed registry (in case we subscribed after priming).
+                    if (_registry != null && _registry.Count > 0) RefreshDynamicRibbon();
 
                     _logger?.LogInfo("Ribbon deferred initialization completed.", SourceName);
+
                 }
                 catch (Exception ex)
                 {
@@ -405,8 +459,12 @@ namespace mbiXaddin
         }
 
         /// <summary>
-        /// Handler مشترك لكل الـ RibbonMenu controls (mnuDynamic, menu2, menu3, ...).
-        /// يستخدم sender.Name لتحديد أي controlKey من SYS_RIBBON_CONTROLS.
+        /// Shared handler for ALL data-driven RibbonMenu controls (mnuDynamic, mnuBOQ,
+        /// mnuMaterial, mnuLabor, mnuEquipment, mnuVendor, mnuSupplier, mnuSubContractor).
+        /// Uses sender.Name to resolve which controlKey to load from SYS_RIBBON_CONTROLS, so
+        /// every such menu is wired to THIS one handler in the designer (6-A) — no per-menu
+        /// duplicate methods. Menus with different fill logic (mnuExport, mnuGARBBOQ,
+        /// MyDynamicMenu) keep their own handlers.
         /// </summary>
         private void mnuDynamic_ItemsLoading(object sender, RibbonControlEventArgs e)
         {
@@ -414,49 +472,6 @@ namespace mbiXaddin
             if (menu == null || _ribbon == null) return;
             _ribbon.FillMenu(menu, menu.Name);
         }
-        private void mnuBOQ_ItemsLoading(object sender, RibbonControlEventArgs e)
-        {
-            var menu = sender as RibbonMenu;
-            if (menu == null || _ribbon == null) return;
-            _ribbon.FillMenu(menu, menu.Name);
-        }
-        private void mnuMaterial_ItemsLoading(object sender, RibbonControlEventArgs e)
-        {
-            var menu = sender as RibbonMenu;
-            if (menu == null || _ribbon == null) return;
-            _ribbon.FillMenu(menu, menu.Name);
-        }
-        private void mnuLabor_ItemsLoading(object sender, RibbonControlEventArgs e)
-        {
-            var menu = sender as RibbonMenu;
-            if (menu == null || _ribbon == null) return;
-            _ribbon.FillMenu(menu, menu.Name);
-        }
-        private void mnuEquipment_ItemsLoading(object sender, RibbonControlEventArgs e)
-        {
-            var menu = sender as RibbonMenu;
-            if (menu == null || _ribbon == null) return;
-            _ribbon.FillMenu(menu, menu.Name);
-        }
-        private void mnuVendor_ItemsLoading(object sender, RibbonControlEventArgs e)
-        {
-            var menu = sender as RibbonMenu;
-            if (menu == null || _ribbon == null) return;
-            _ribbon.FillMenu(menu, menu.Name);
-        }
-        private void mnuSupplier_ItemsLoading(object sender, RibbonControlEventArgs e)
-        {
-            var menu = sender as RibbonMenu;
-            if (menu == null || _ribbon == null) return;
-            _ribbon.FillMenu(menu, menu.Name);
-        }
-        private void mnuSubContractor_ItemsLoading(object sender, RibbonControlEventArgs e)
-        {
-            var menu = sender as RibbonMenu;
-            if (menu == null || _ribbon == null) return;
-            _ribbon.FillMenu(menu, menu.Name);
-        }
-
         private void mnuGARBBOQ_ItemsLoading(object sender, RibbonControlEventArgs e)
         {
             var menu = sender as RibbonMenu;
@@ -556,6 +571,7 @@ namespace mbiXaddin
                 }
 
                 if (_state != null) _state.Changed -= OnGlobalStateChanged;
+                if (_registry != null) _registry.OnRegistryRebuilt -= HandleRegistryRebuilt;   // 5-A
 
                 _subCommand?.Dispose();
                 _updateCommand?.Dispose();

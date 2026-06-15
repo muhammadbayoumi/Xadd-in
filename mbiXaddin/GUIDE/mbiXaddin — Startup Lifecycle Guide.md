@@ -222,7 +222,7 @@ public static void Initialize(Excel.Application app)
         TaskScheduler uiScheduler = _capturedContext != null
             ? TaskScheduler.FromCurrentSynchronizationContext()
             : TaskScheduler.Default;
-            Task.Run(async () => await RunEnginePipelineAsync(token), token)
+        Task.Run(async () => await RunEnginePipelineAsync(token), token)
             .ContinueWith(task =>
             {
                 if (task.IsFaulted)
@@ -410,15 +410,16 @@ This runs **outside the lock** — see `_Guide__AddinState.md` for why. Quick su
                     │  Pre-stages (sequential)             │
                     │  Stage 1: Local icon manifest load   │
                     │  Stage 2: Network probe              │
+                    │  Stage 2.5: Prime Registry (cache)   │
                     └─────────────────┬────────────────────┘
                                       │
                                       ▼
-            ┌──────────────────────────────────────────────────┐
-            │  Cloud stages — 3 parallel lanes                 │
-            ├──────────────────────────────────────────────────┤
+            ┌─────────────────────────────────────────────────┐
+            │  Cloud stages — 3 parallel lanes                │
+            ├─────────────────────────────────────────────────┤
             │                                                  │
             │  Lane A: License ──→ Sync                        │
-            │          (LocalLoad moved to Stage 2.5 pre-stage)│
+            │           (LocalLoad moved to Stage 2.5)         │
             │                                                  │
             │  Lane B: Update Check                            │
             │           (independent)                          │
@@ -432,7 +433,7 @@ This runs **outside the lock** — see `_Guide__AddinState.md` for why. Quick su
             │                                                  │
             │  Task.WhenAll waits for all 3 with global timeout│
             │                                                  │
-            └──────────────────────────────────────────────────┘
+            └─────────────────────────────────────────────────┘
                                       │
                                       ▼
                         Route update result → FinalizeStartup
@@ -488,7 +489,7 @@ private static async Task RunEnginePipelineAsync(CancellationToken ct)
         {
             UpdateCheckResult updateCheckResult = null;
 
-            // Lane A: License → LocalLoad → Sync (sequential, internally)
+            // Lane A: License → Sync (sequential, internally)
             var licenseAndSyncTask = Task.Run(async () =>
             {
                 try
