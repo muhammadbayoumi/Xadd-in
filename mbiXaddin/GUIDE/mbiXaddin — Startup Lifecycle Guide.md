@@ -217,8 +217,12 @@ public static void Initialize(Excel.Application app)
 
         // 5. Background pipeline + UI continuation
         var token = _cts.Token;
-        var uiScheduler = TaskScheduler.FromCurrentSynchronizationContext();
-        Task.Run(async () => await RunEnginePipelineAsync(token), token)
+        // 3-A: if the captured context is missing we cannot marshal FinalizeStartup to the
+        // UI thread; log it (LogCritical) and fall back to Default rather than fail silently.
+        TaskScheduler uiScheduler = _capturedContext != null
+            ? TaskScheduler.FromCurrentSynchronizationContext()
+            : TaskScheduler.Default;
+            Task.Run(async () => await RunEnginePipelineAsync(token), token)
             .ContinueWith(task =>
             {
                 if (task.IsFaulted)
@@ -409,12 +413,12 @@ This runs **outside the lock** — see `_Guide__AddinState.md` for why. Quick su
                     └─────────────────┬────────────────────┘
                                       │
                                       ▼
-            ┌─────────────────────────────────────────────────┐
-            │  Cloud stages — 3 parallel lanes                │
-            ├─────────────────────────────────────────────────┤
+            ┌──────────────────────────────────────────────────┐
+            │  Cloud stages — 3 parallel lanes                 │
+            ├──────────────────────────────────────────────────┤
             │                                                  │
-            │  Lane A: License ──→ LocalLoad ──→ Sync          │
-            │           (sequential — Sync needs License tier) │
+            │  Lane A: License ──→ Sync                        │
+            │          (LocalLoad moved to Stage 2.5 pre-stage)│
             │                                                  │
             │  Lane B: Update Check                            │
             │           (independent)                          │
@@ -428,7 +432,7 @@ This runs **outside the lock** — see `_Guide__AddinState.md` for why. Quick su
             │                                                  │
             │  Task.WhenAll waits for all 3 with global timeout│
             │                                                  │
-            └─────────────────────────────────────────────────┘
+            └──────────────────────────────────────────────────┘
                                       │
                                       ▼
                         Route update result → FinalizeStartup
@@ -471,6 +475,14 @@ private static async Task RunEnginePipelineAsync(CancellationToken ct)
         }
         if (ct.IsCancellationRequested) return;
 
+        // Stage 2.5: Prime the metadata Registry from the local SQLite cache BEFORE the
+        // connectivity branch, so the dynamic ribbon/menus work on "frozen" data even when
+        // offline. Raises IMetadataRegistry.OnRegistryRebuilt → the Ribbon repopulates.
+        var metaOrchPrime = Get<MetadataOrchestrator>();
+        if (metaOrchPrime != null)
+            await metaOrchPrime.LoadFromSqliteAsync().ConfigureAwait(false);
+        if (ct.IsCancellationRequested) return;
+
         // ── Cloud stages — 3 parallel lanes ──
         if (_state.Snapshot.IsOnline)
         {
@@ -488,10 +500,8 @@ private static async Task RunEnginePipelineAsync(CancellationToken ct)
                     }
                     if (ct.IsCancellationRequested) return;
 
-                    var metaOrch = Get<MetadataOrchestrator>();
-                    if (metaOrch != null)
-                        await metaOrch.LoadFromSqliteAsync().ConfigureAwait(false);
-
+                    // NOTE: local metadata is primed earlier in Stage 2.5, not here, to avoid
+                    // rebuilding the registry twice. This lane only runs the network sync.
                     if (!ct.IsCancellationRequested)
                     {
                         var syncManager = Get<SyncManager>();
@@ -566,7 +576,7 @@ private static async Task RunEnginePipelineAsync(CancellationToken ct)
 
 | Lane | Stages | Why Sequential Internally |
 |------|--------|--------------------------|
-| **A** | License → LocalLoad → Sync | Sync queries respect license tier; LocalLoad needs DB ready |
+| **A** | License → Sync | Sync queries respect license tier (local cache primed in Stage 2.5) |
 | **B** | Update Check | Self-contained — version comparison only |
 | **C** | Icon Sync | Self-contained — manifest fetch + downloads |
 

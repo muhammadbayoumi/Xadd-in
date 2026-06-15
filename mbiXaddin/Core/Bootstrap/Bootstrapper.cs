@@ -93,20 +93,38 @@ namespace mbiXaddin.Core.Bootstrap
 
                 // 6. تشغيل Pipeline في الخلفية — UI Thread حر تماماً
                 var token = _cts.Token;
-                var uiScheduler = _capturedContext != null
-                    ? TaskScheduler.FromCurrentSynchronizationContext()
-                    : TaskScheduler.Default;
+
+                // 3-A: FinalizeStartup touches Excel COM (StatusBar) and the TaskPane, so it
+                // MUST resume on the UI thread. CaptureContext() above forces the VSTO UI
+                // SynchronizationContext to exist; if it is STILL missing we cannot marshal
+                // safely. Instead of silently scheduling UI/COM work on a thread-pool thread
+                // (a cross-thread call with no trace), log it loudly and fall back to Default
+                // so startup at least completes in degraded mode.
+                TaskScheduler uiScheduler;
+                if (_capturedContext != null)
+                {
+                    uiScheduler = TaskScheduler.FromCurrentSynchronizationContext();
+                }
+                else
+                {
+                    uiScheduler = TaskScheduler.Default;
+                    _logger?.LogCritical(
+                        "UI SynchronizationContext unavailable after CaptureContext(). Startup " +
+                        "finalization will run off the UI thread; Excel COM/UI updates may fail. " +
+                        "This usually means the add-in loaded before Excel's UI thread was ready.",
+                        null, SourceName);
+                }
 
                 Task.Run(async () => await RunEnginePipelineAsync(token), token)
-                    .ContinueWith(task =>
+                .ContinueWith(task =>
+                {
+                    if (task.IsFaulted)
                     {
-                        if (task.IsFaulted)
-                        {
-                            _logger?.LogError("Pipeline failed — starting in degraded mode.",
-                                task.Exception?.InnerException, SourceName);
-                        }
-                        FinalizeStartup(pipelineOk: !task.IsFaulted && !task.IsCanceled);
-                    }, uiScheduler);
+                        _logger?.LogError("Pipeline failed — starting in degraded mode.",
+                            task.Exception?.InnerException, SourceName);
+                    }
+                    FinalizeStartup(pipelineOk: !task.IsFaulted && !task.IsCanceled);
+                }, uiScheduler);
 
                 _logger?.LogInfo("Bootstrapper sequence launched in background successfully.", SourceName);
             }
@@ -167,6 +185,26 @@ namespace mbiXaddin.Core.Bootstrap
 
                 if (ct.IsCancellationRequested) return;
 
+                // ── Stage 2.5: Prime metadata Registry from local cache (5-A) ──
+                // The local SQLite cache is the PRIMARY source for a usable UI: the
+                // registry-driven export menus and label resolution all read it. Priming
+                // here — BEFORE the connectivity branch — guarantees the add-in works on
+                // "frozen" local data even when offline. When online, the sync pipeline
+                // below refreshes the registry on top of this baseline. LoadFromSqliteAsync
+                // also raises IMetadataRegistry.OnRegistryRebuilt, which the Ribbon listens
+                // to in order to repopulate its dynamic content.
+                var metaOrchPrime = Get<MetadataOrchestrator>();
+                if (metaOrchPrime != null)
+                {
+                    bool primed = await metaOrchPrime.LoadFromSqliteAsync().ConfigureAwait(false);
+                    _logger?.LogInfo(primed
+                        ? "Registry primed from local cache — UI usable immediately."
+                        : "No local cache to prime — registry will populate after first sync.",
+                        SourceName);
+                }
+
+                if (ct.IsCancellationRequested) return;
+
                 // ── Stages 3–4: Cloud Services (require network) ──
                 if (_state.Snapshot.IsOnline)
                 {
@@ -203,16 +241,9 @@ namespace mbiXaddin.Core.Bootstrap
 
                             if (ct.IsCancellationRequested) return;
 
-                            // 3b: Local metadata load (instant — Registry usable in <1s)
-                            var metaOrch = Get<MetadataOrchestrator>();
-                            if (metaOrch != null)
-                            {
-                                _logger?.LogInfo("[Lane A] Loading local metadata...", SourceName);
-                                bool hasLocal = await metaOrch.LoadFromSqliteAsync().ConfigureAwait(false);
-                                _logger?.LogInfo(hasLocal
-                                    ? "[Lane A] Registry ready from local cache."
-                                    : "[Lane A] No local data. Will fetch from network.", SourceName);
-                            }
+                            // 3b: Local metadata was already primed in Stage 2.5. We deliberately
+                            //     do NOT reload from SQLite here — that would clear and rebuild the
+                            //     registry a second time. The network sync below refreshes it.
 
                             // 3c: Network sync (updates metadata + ingests data)
                             if (!ct.IsCancellationRequested)
@@ -270,9 +301,9 @@ namespace mbiXaddin.Core.Bootstrap
                         }
                     }, ct);
 
-                    // ── Wait for all 3 lanes (with global timeout) ──
+                    // ── Wait for all 3 lanes (with global timeout) — shared policy (2-B) ──
                     var allLanes = Task.WhenAll(licenseAndSyncTask, updateTask, iconSyncTask);
-                    if (await Task.WhenAny(allLanes, Task.Delay(CloudSyncTimeoutMs, ct)).ConfigureAwait(false) != allLanes)
+                    if (!await AwaitAllOrTimeoutAsync(allLanes, CloudSyncTimeoutMs, ct).ConfigureAwait(false))
                     {
                         _logger?.LogWarning("Cloud pipeline timed out. Some lanes may still be running.", SourceName);
                     }
@@ -283,9 +314,12 @@ namespace mbiXaddin.Core.Bootstrap
                 }
                 else
                 {
-                    _logger?.LogWarning("System is Offline. Using local cache only.", SourceName);
+                    // The registry was already primed from the local cache in Stage 2.5,
+                    // so the add-in is fully functional on cached data until the network returns.
+                    _logger?.LogWarning(
+                        "System is Offline. Running on locally cached data until the network returns.",
+                        SourceName);
                 }
-
                 watch.Stop();
                 _logger?.LogInfo($"Background Pipeline: Completed in {watch.ElapsedMilliseconds}ms.", SourceName);
             }
@@ -476,13 +510,14 @@ namespace mbiXaddin.Core.Bootstrap
                         _icons.SyncIconsInBackgroundAsync(token),   // ← pass the reconnect token
                         syncManager != null ? syncManager.RunAsync(forceMetaRefresh: false, isUserAction: false, token) : Task.CompletedTask
                     );
-                    if (await Task.WhenAny(syncTasks, Task.Delay(ReconnectSyncTimeoutMs, token)).ConfigureAwait(false) != syncTasks)
+                    // Shared wait-all-or-timeout policy (2-B).
+                    if (await AwaitAllOrTimeoutAsync(syncTasks, ReconnectSyncTimeoutMs, token).ConfigureAwait(false))
                     {
-                        _logger?.LogWarning("Reconnect sync timed out. Some tasks may still be running.", SourceName);
+                        _logger?.LogInfo("Background sync after reconnect completed.", SourceName);
                     }
                     else
                     {
-                        _logger?.LogInfo("Background sync after reconnect completed.", SourceName);
+                        _logger?.LogWarning("Reconnect sync timed out. Some tasks may still be running.", SourceName);
                     }
                 }
                 catch (OperationCanceledException)
@@ -524,7 +559,16 @@ namespace mbiXaddin.Core.Bootstrap
 
             _capturedContext = SynchronizationContext.Current;
         }
-
+        /// <summary>
+        /// 2-B: Awaits a group of fault-tolerant background tasks with a single global
+        /// timeout. Shared by the startup pipeline and the network-reconnect handler so the
+        /// "wait-all-or-timeout" policy lives in exactly one place. Returns true if the work
+        /// completed before the timeout elapsed, false otherwise.
+        /// </summary>
+        private static async Task<bool> AwaitAllOrTimeoutAsync(Task work, int timeoutMs, CancellationToken ct)
+        {
+            return await Task.WhenAny(work, Task.Delay(timeoutMs, ct)).ConfigureAwait(false) == work;
+        }
 
         private static T Get<T>() where T : class
         {
