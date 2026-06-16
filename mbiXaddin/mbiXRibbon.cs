@@ -88,26 +88,37 @@ namespace mbiXaddin
                     return;
                 }
 
-                InitializeServices();
-                InitializeCommands();
-                ApplyInitialIcons();
-                SubscribeToStateChanges();
-
-                // ── الآن الـ UI جاهز لاستقبال الأحداث ──
-                _isUIReady = true;
-
-                // ── التحديث الأولي ──
-                if (_state != null) ApplyStateToControls(_state.Snapshot);
-
-                // 5-A: if the registry was primed before the UI was ready, reflect it now
-                // (we may have missed the OnRegistryRebuilt event raised during priming).
-                if (_registry != null && _registry.Count > 0) RefreshDynamicRibbon();
+                InitializeRibbonCore();
             }
             catch (Exception ex)
             {
                 _logger?.LogError("Ribbon initialization failed.", ex, SourceName);
                 _telemetry?.TrackException(ex, "Ribbon initialization failed");
             }
+        }
+
+        /// <summary>
+        /// Canonical Ribbon initialization sequence, shared by the normal load path and the
+        /// deferred (services-not-ready-yet) path so the two never drift (CQ3-A). Runs on the
+        /// UI thread. PopulateRegionDropdown is intentionally NOT repeated here — InitializeCommands
+        /// already performs it.
+        /// </summary>
+        private void InitializeRibbonCore()
+        {
+            InitializeServices();
+            InitializeCommands();
+            ApplyInitialIcons();
+            SubscribeToStateChanges();
+
+            // The UI is now ready to receive events.
+            _isUIReady = true;
+
+            // Initial state push.
+            if (_state != null) ApplyStateToControls(_state.Snapshot);
+
+            // 5-A: if the registry was primed before the UI was ready, reflect it now
+            // (we may have missed the OnRegistryRebuilt event raised during priming).
+            if (_registry != null && _registry.Count > 0) RefreshDynamicRibbon();
         }
 
         // ═══════════════════════════════════════════════════════════
@@ -434,25 +445,8 @@ namespace mbiXaddin
 
                 try
                 {
-                    InitializeServices();
-                    InitializeCommands();
-                    ApplyInitialIcons();
-                    SubscribeToStateChanges();
-                    _isUIReady = true;
-                    if (_state != null) ApplyStateToControls(_state.Snapshot);
-
-                    try { _ribbon?.PopulateRegionDropdown(ddRegion, this.Factory); }
-                    catch (Exception ex)
-                    {
-                        // Decision 6-A: no silent swallow (deferred init path).
-                        _logger?.LogDebug($"Deferred PopulateRegionDropdown skipped: {ex.Message}", SourceName);
-                    }
-
-                    // 5-A: reflect an already-primed registry (in case we subscribed after priming).
-                    if (_registry != null && _registry.Count > 0) RefreshDynamicRibbon();
-
+                    InitializeRibbonCore();
                     _logger?.LogInfo("Ribbon deferred initialization completed.", SourceName);
-
                 }
                 catch (Exception ex)
                 {
