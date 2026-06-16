@@ -455,7 +455,8 @@ namespace mbiXaddin.UI.TaskPane.Views
                 _excelApp.DisplayAlerts = true;
 
                 ws = (Excel.Worksheet)wb.Worksheets.Add();
-                try { ws.Name = safeName; } catch { }
+                try { ws.Name = safeName; }
+                catch { /* intentional: sheet-name collisions/invalid chars are expected — Excel keeps the auto name */ }
 
                 _excelApp.ScreenUpdating = false;
 
@@ -514,8 +515,8 @@ namespace mbiXaddin.UI.TaskPane.Views
             }
             catch
             {
-                try { _excelApp.ScreenUpdating = true; } catch { }
-                try { _excelApp.DisplayAlerts = true; } catch { }
+                try { _excelApp.ScreenUpdating = true; } catch { /* intentional: best-effort restore of Excel UI state before rethrow */ }
+                try { _excelApp.DisplayAlerts = true; } catch { /* intentional: best-effort restore of Excel UI state before rethrow */ }
                 throw;
             }
         }

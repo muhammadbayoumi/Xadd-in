@@ -658,7 +658,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                     });
                 }
             }
-            catch { }
+            catch { /* intentional: a malformed pipeline-log row is skipped; return what parsed */ }
 
             return result;
         }

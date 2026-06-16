@@ -321,7 +321,7 @@ namespace mbiXaddin.UI.TaskPane.Views
                 }
                 if (current != null) result.Entries.Add(current);
             }
-            catch { }
+            catch { /* intentional: a malformed log line ends parsing; return entries collected so far */ }
             return result;
         }
 

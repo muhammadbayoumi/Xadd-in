@@ -1059,7 +1059,8 @@ namespace mbiXaddin.UI.Commands
 
             if (fileIcon.StartsWith("Mso:", StringComparison.OrdinalIgnoreCase))
             {
-                try { subMenu.OfficeImageId = fileIcon.Substring(4); } catch { }
+                try { subMenu.OfficeImageId = fileIcon.Substring(4); }
+                catch { /* intentional: an unknown built-in Mso image id is non-fatal — leave the default icon */ }
                 return;
             }
 
@@ -1073,7 +1074,8 @@ namespace mbiXaddin.UI.Commands
                 }
             }
 
-            try { subMenu.OfficeImageId = fileIcon; } catch { }
+            try { subMenu.OfficeImageId = fileIcon; }
+            catch { /* intentional: an unknown built-in Mso image id is non-fatal — leave the default icon */ }
         }
 
         private static EntityState GetEntityState(

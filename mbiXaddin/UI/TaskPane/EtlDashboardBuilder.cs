@@ -235,7 +235,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                         var obj = db.ExecuteScalar($"SELECT COUNT(*) FROM [{t}];");
                         rowCount = obj != null ? Convert.ToInt64(obj) : 0;
                     }
-                    catch { }
+                    catch { /* intentional: a per-table COUNT failure leaves rowCount=0 — non-fatal for the dashboard */ }
 
                     rows.Add(new[]
                     {
@@ -326,7 +326,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                             }
                         }
                     }
-                    catch { }
+                    catch { /* intentional: per-row status derivation is best-effort; leaves the default status */ }
                 }
 
                 // Sort priority: errors first, then warnings, then OK

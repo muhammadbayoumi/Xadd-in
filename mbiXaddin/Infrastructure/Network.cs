@@ -124,7 +124,7 @@ namespace mbiXaddin.Infrastructure.Network
                     _logger?.LogDebug($"Circuit Breaker: Network offline after 3 attempts. Next probe in {nextDelay / 1000}s");
                     _timer?.Change(nextDelay, Timeout.Infinite);
                 }
-                catch (ObjectDisposedException) { }
+                catch (ObjectDisposedException) { /* intentional: the timer can be disposed mid-probe during shutdown */ }
             }, TaskScheduler.Default);
         }
 

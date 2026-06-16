@@ -207,7 +207,8 @@ namespace mbiXaddin.Core.Bootstrap
                 var watch = Stopwatch.StartNew();
                 logger?.LogInfo("Initiating system shutdown...", SourceName);
 
-                try { SafeGet<INetworkMonitor>()?.Stop(); } catch { }
+                try { SafeGet<INetworkMonitor>()?.Stop(); }
+                catch { /* intentional: stopping the network monitor during shutdown is best-effort */ }
 
                 if (_provider is IDisposable d) d.Dispose();
 

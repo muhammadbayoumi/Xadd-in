@@ -464,7 +464,7 @@ namespace mbiXaddin.UI.TaskPane.Views
                 if (_browser == null || _browser.IsDisposed) return;
                 _browser.DocumentText = html ?? "<!DOCTYPE html><html><body></body></html>";
             }
-            catch { }
+            catch { /* intentional: setting browser content can fail transiently during navigation — non-fatal */ }
         }
 
         // ════════════════════════════════════════════════════════════
@@ -497,7 +497,7 @@ namespace mbiXaddin.UI.TaskPane.Views
                     _headerPanel?.Dispose();
                     _headerPanel = null;
                 }
-                catch { }
+                catch { /* intentional: Dispose must never throw */ }
             }
 
             base.Dispose(disposing);

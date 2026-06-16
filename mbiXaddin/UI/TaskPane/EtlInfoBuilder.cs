@@ -437,7 +437,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                                 ? st.SchemaHash.Substring(0, 8) : "--";
                         }
                     }
-                    catch { }
+                    catch { /* intentional: per-source state read is best-effort; row keeps its placeholder values */ }
                 }
 
                 body.Append(EtlStyles.Kv("Status", statusBadge));
@@ -1114,7 +1114,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                         }
                     }
                 }
-                catch { }
+                catch { /* intentional: best-effort header summary; skip on malformed state */ }
             }
 
             return $"<div style='font-size:11px;color:#707070;margin-bottom:12px;display:flex;flex-wrap:wrap;gap:6px;align-items:center'>" +
@@ -1190,7 +1190,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                 info.HasErrors = synced.Any(s =>
                     s.SyncStatus == "FAILED" || s.SyncStatus == "ERROR");
             }
-            catch { }
+            catch { /* intentional: best-effort status aggregation; return partial info */ }
 
             return info;
         }

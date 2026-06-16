@@ -180,7 +180,7 @@ namespace mbiXaddin.Infrastructure.Logging
                     catch { /* [CLEANUP] Subscribers are external code; their failures must not break the log pump. */ }
                 }
             }
-            catch (OperationCanceledException) { }
+            catch (OperationCanceledException) { /* intentional: expected when the log pump is cancelled on shutdown */ }
         }
         private void ProcessLogQueue()
         {

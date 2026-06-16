@@ -149,7 +149,7 @@ namespace mbiXaddin.UI.TaskPane.Views
                         var r = _db.ExecuteScalar($"SELECT COUNT(*) FROM [{t}];");
                         if (r != null) rows = Convert.ToInt64(r);
                     }
-                    catch { }
+                    catch { /* intentional: a per-table COUNT failure leaves rows=0 — non-fatal for the panel */ }
 
                     // Get sync state for this table
                     var syncState = _db.GetSyncState(t);
@@ -165,7 +165,7 @@ namespace mbiXaddin.UI.TaskPane.Views
                     m.TotalRows += rows;
                 }
             }
-            catch { }
+            catch { /* intentional: metrics gathering is best-effort; return whatever was collected */ }
             return m;
         }
 

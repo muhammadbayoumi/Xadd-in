@@ -408,7 +408,7 @@ namespace mbiXaddin.UI.TaskPane.Views
                     }
                 }
             }
-            catch { }
+            catch { /* intentional: an orphan-column probe failure just omits that diagnostic */ }
 
             // ── Empty Table ──
             try
@@ -427,7 +427,7 @@ namespace mbiXaddin.UI.TaskPane.Views
                         "• License/region filter excluded all data"));
                 }
             }
-            catch { }
+            catch { /* intentional: an empty-table probe failure just omits that diagnostic */ }
 
             // ── Data Quality: NULLs in mandatory columns ──
             if (ctx.HasColumns)
@@ -478,7 +478,7 @@ namespace mbiXaddin.UI.TaskPane.Views
                         }
                     }
                 }
-                catch { }
+                catch { /* intentional: a mandatory-null probe failure just omits that diagnostic */ }
             }
 
             // ── Sync State ──
@@ -501,7 +501,7 @@ namespace mbiXaddin.UI.TaskPane.Views
                         "The table may contain stale or incomplete data."));
                 }
             }
-            catch { }
+            catch { /* intentional: a sync-state probe failure just omits that diagnostic */ }
         }
 
         // ════════════════════════════════════════════════════════════

@@ -458,7 +458,7 @@ namespace mbiXaddin.UI.Commands
                         }
                 }
             }
-            catch { }
+            catch { /* intentional: region discovery is best-effort; an empty list disables region filtering */ }
 
             // Resolve display names
             var labelMap = LoadRegionLabelsFromDb();

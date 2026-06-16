@@ -66,7 +66,8 @@ namespace mbiXaddin.Infrastructure.Update
         /// <summary>مسح البيانات بعد تثبيت ناجح</summary>
         public static void Reset()
         {
-            try { if (File.Exists(_filePath)) File.Delete(_filePath); } catch { }
+            try { if (File.Exists(_filePath)) File.Delete(_filePath); }
+            catch { /* intentional: best-effort reset; a locked/absent file is non-fatal */ }
         }
 
         /// <summary>هل تجاوز الحد المسموح (3 مرات Later)؟</summary>
@@ -85,7 +86,7 @@ namespace mbiXaddin.Infrastructure.Update
                     return JsonConvert.DeserializeObject<TrackerData>(json) ?? new TrackerData();
                 }
             }
-            catch { }
+            catch { /* intentional: a corrupt/locked tracker file falls back to defaults */ }
             return new TrackerData();
         }
 
@@ -97,7 +98,7 @@ namespace mbiXaddin.Infrastructure.Update
                 if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
                 File.WriteAllText(_filePath, JsonConvert.SerializeObject(data));
             }
-            catch { }
+            catch { /* intentional: tracker persistence is best-effort; failure only loses prompt-throttle state */ }
         }
     }
 }

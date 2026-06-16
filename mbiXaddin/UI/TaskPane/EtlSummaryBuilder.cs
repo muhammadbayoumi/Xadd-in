@@ -449,7 +449,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                         }
                     }
                 }
-                catch { }
+                catch { /* intentional: best-effort status icon; fall through to the pending glyph */ }
             }
 
             return "⏳";
@@ -500,7 +500,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                 // Duration from last SYNC_END event
                 info.DurationText = "—";
             }
-            catch { }
+            catch { /* intentional: best-effort summary; return partial info */ }
 
             return info;
         }

@@ -65,7 +65,8 @@ namespace mbiXaddin.UI.Commands
         public void Initialize()
         {
             Task.Run(async () => {
-                try { await _license.CheckLicenseAsync().ConfigureAwait(false); } catch { }
+                try { await _license.CheckLicenseAsync().ConfigureAwait(false); }
+                catch (Exception ex) { _logger?.LogDebug($"Background license refresh failed: {ex.Message}", "Subscription"); }
             });
         }
 
@@ -282,7 +283,8 @@ namespace mbiXaddin.UI.Commands
         private void CopyHwidToClipboard()
         {
             var t = new Thread(() => {
-                try { Clipboard.SetText(_hwid); } catch { }
+                try { Clipboard.SetText(_hwid); }
+                catch { /* intentional: clipboard can be locked by another app — copy is best-effort */ }
             });
             t.SetApartmentState(ApartmentState.STA);
             t.Start();
