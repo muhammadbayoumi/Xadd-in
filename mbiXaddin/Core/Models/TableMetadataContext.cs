@@ -100,6 +100,13 @@ namespace mbiXaddin.Core.Models
         /// </summary>
         public IReadOnlyList<ExportViewEntity> ExportViews { get; }
 
+        /// <summary>
+        /// Memoized physical-schema hash (P4-A). Computed once on first request by
+        /// SqlBuilderService.BuildSchemaHash(context) and reused — the context is immutable, so
+        /// the hash never changes for its lifetime. Internal: only the SQL builder fills it.
+        /// </summary>
+        internal string CachedSchemaHash { get; set; }
+
         // ============================================================
         // CONSTRUCTOR
         // ============================================================

@@ -19,6 +19,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using mbiXaddin.Core;
 using mbiXaddin.Core.Entities;
 using mbiXaddin.Core.Models;
 
@@ -530,16 +531,10 @@ CREATE INDEX IF NOT EXISTS [IDX_RIBBON_ACTIVE]  ON [_SYS_RIBBON_CONTROLS] (IS_AC
                 sb.Append("TIER:").Append(col.LICENSE_TIER).Append(';');
             }
 
-            // SHA256 → 64-char hex string
-            using (var sha = SHA256.Create())
-            {
-                byte[] bytes = sha.ComputeHash(Encoding.UTF8.GetBytes(sb.ToString()));
-                // Use first 16 bytes (32 hex chars) — enough for collision avoidance
-                var hex = new StringBuilder(32);
-                for (int i = 0; i < 16; i++)
-                    hex.Append(bytes[i].ToString("x2"));
-                return hex.ToString();
-            }
+            // SHA256 via HashUtility (Conventions Rule 2). Keep the first 32 hex chars (16 bytes)
+            // — IDENTICAL to the previous output, so existing stored SchemaHash values still match
+            // (no false schema-drift rebuild on upgrade).
+            return HashUtility.Sha256Hex(sb.ToString()).Substring(0, 32);
         }
 
         /// <summary>
@@ -549,7 +544,10 @@ CREATE INDEX IF NOT EXISTS [IDX_RIBBON_ACTIVE]  ON [_SYS_RIBBON_CONTROLS] (IS_AC
         public static string BuildSchemaHash(TableMetadataContext context)
         {
             if (context == null) return string.Empty;
-            return BuildSchemaHash(context.Columns);
+            // P4-A: memoize on the (immutable) context so a sync that touches many sources
+            // computes the schema hash once instead of 2N+ times. The benign race (two threads
+            // both computing) yields the same deterministic value, so no lock is needed.
+            return context.CachedSchemaHash ?? (context.CachedSchemaHash = BuildSchemaHash(context.Columns));
         }
 
         // ============================================================

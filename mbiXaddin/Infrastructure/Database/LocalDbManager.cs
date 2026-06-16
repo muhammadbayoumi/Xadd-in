@@ -107,7 +107,7 @@ namespace mbiXaddin.Infrastructure.Database
         private SQLiteConnection _readConnection;   // read-only queries (WAL snapshot reads)
         private SQLiteTransaction _activeTransaction;
         private volatile bool _disposed;
-        private bool _syncStateTableReady;
+        private volatile bool _syncStateTableReady;
 
         // SQLite pragmas applied on every new connection
         private const string PragmaScript =
@@ -649,33 +649,58 @@ namespace mbiXaddin.Infrastructure.Database
         // After _syncStateTableReady=true the DDL is a no-op, but the lock type
         // stays consistent to avoid UpgradeableReadLock complexity.
 
+        private const string SyncStateDdl =
+            "CREATE TABLE IF NOT EXISTS [_SYS_SYNC_STATE] (" +
+            "  ENTITY_KEY      TEXT NOT NULL," +
+            "  SOURCE_KEY      TEXT NOT NULL DEFAULT '*'," +
+            "  SCHEMA_HASH     TEXT," +
+            "  SOURCE_VERSION  TEXT," +
+            "  SOURCE_REGION   TEXT," +
+            "  SOURCE_ACTIVE   INTEGER NOT NULL DEFAULT 1," +
+            "  MIN_LICENSE     TEXT," +
+            "  USER_TIER       TEXT," +
+            "  USER_REGION     TEXT," +
+            "  SYNC_STATUS     TEXT NOT NULL DEFAULT 'PENDING'," +
+            "  ROW_COUNT       INTEGER NOT NULL DEFAULT 0," +
+            "  SYNCED_AT       TEXT," +
+            "  DECISION_HASH   TEXT," +
+            "  PRIMARY KEY (ENTITY_KEY, SOURCE_KEY)" +
+            ");";
+
         /// <summary>
-        /// Ensures the sync state table exists. Called once per session.
+        /// Ensures the sync state table exists. Caller already holds the write lock
+        /// (called from inside a WriteOp).
         /// </summary>
         private void EnsureSyncStateTable()
         {
             if (_syncStateTableReady) return;
-
-            const string sql =
-                "CREATE TABLE IF NOT EXISTS [_SYS_SYNC_STATE] (" +
-                "  ENTITY_KEY      TEXT NOT NULL," +
-                "  SOURCE_KEY      TEXT NOT NULL DEFAULT '*'," +
-                "  SCHEMA_HASH     TEXT," +
-                "  SOURCE_VERSION  TEXT," +
-                "  SOURCE_REGION   TEXT," +
-                "  SOURCE_ACTIVE   INTEGER NOT NULL DEFAULT 1," +
-                "  MIN_LICENSE     TEXT," +
-                "  USER_TIER       TEXT," +
-                "  USER_REGION     TEXT," +
-                "  SYNC_STATUS     TEXT NOT NULL DEFAULT 'PENDING'," +
-                "  ROW_COUNT       INTEGER NOT NULL DEFAULT 0," +
-                "  SYNCED_AT       TEXT," +
-                "  DECISION_HASH   TEXT," +
-                "  PRIMARY KEY (ENTITY_KEY, SOURCE_KEY)" +
-                ");";
-
-            ExecuteNonQueryInternal(sql);
+            ExecuteNonQueryInternal(SyncStateDdl);
             _syncStateTableReady = true;
+        }
+
+        /// <summary>
+        /// P2-A: ensures the sync state table from a READ path. The one-time DDL runs under the
+        /// write lock; afterwards this is a cheap volatile check, so the sync-state getters run as
+        /// ReadOp (read connection) and no longer block on the write lock.
+        /// </summary>
+        private void EnsureSyncStateTableReady()
+        {
+            if (_syncStateTableReady) return;
+            lock (_writeLock)
+            {
+                if (_syncStateTableReady) return;
+                try
+                {
+                    ExecuteNonQueryInternal(SyncStateDdl);
+                    _syncStateTableReady = true;
+                }
+                catch (Exception ex)
+                {
+                    // Logged, not swallowed: if the table cannot be created the read below just
+                    // returns its empty fallback (a fresh DB legitimately has no sync state yet).
+                    _log.LogError("Failed to ensure _SYS_SYNC_STATE table.", ex, SourceName);
+                }
+            }
         }
 
         /// <summary>
@@ -684,20 +709,14 @@ namespace mbiXaddin.Infrastructure.Database
         /// </summary>
         public string GetDecisionHash(string entityKey, string sourceKey = "*")
         {
-            return WriteOp(() =>
-            {
-                EnsureSyncStateTable();
-
-                using (var cmd = BuildCommand(
-                    "SELECT DECISION_HASH FROM [_SYS_SYNC_STATE] " +
-                    "WHERE ENTITY_KEY=@e AND SOURCE_KEY=@s;",
-                    new SQLiteParameter("@e", entityKey),
-                    new SQLiteParameter("@s", sourceKey ?? "*")))
-                {
-                    var result = cmd.ExecuteScalar();
-                    return result as string;
-                }
-            }, (string)null, $"GetDecisionHash('{entityKey}/{sourceKey}')");
+            // P2-A: read path — ensure the table once, then run as a concurrent ReadOp.
+            EnsureSyncStateTableReady();
+            var result = ExecuteScalar(
+                "SELECT DECISION_HASH FROM [_SYS_SYNC_STATE] " +
+                "WHERE ENTITY_KEY=@e AND SOURCE_KEY=@s;",
+                new SQLiteParameter("@e", entityKey),
+                new SQLiteParameter("@s", sourceKey ?? "*"));
+            return result as string;
         }
 
         /// <summary>
@@ -706,19 +725,16 @@ namespace mbiXaddin.Infrastructure.Database
         /// </summary>
         public SyncStateRecord GetSyncState(string entityKey, string sourceKey = "*")
         {
-            return WriteOp(() =>
-            {
-                EnsureSyncStateTable();
+            // P2-A: read path — ensure the table once, then run as a concurrent ReadOp.
+            EnsureSyncStateTableReady();
+            var dt = ExecuteDataTable(
+                "SELECT * FROM [_SYS_SYNC_STATE] WHERE ENTITY_KEY=@e AND SOURCE_KEY=@s;",
+                new SQLiteParameter("@e", entityKey),
+                new SQLiteParameter("@s", sourceKey ?? "*"));
 
-                var dt = ExecuteDataTableInternal(
-                    "SELECT * FROM [_SYS_SYNC_STATE] WHERE ENTITY_KEY=@e AND SOURCE_KEY=@s;",
-                    new SQLiteParameter("@e", entityKey),
-                    new SQLiteParameter("@s", sourceKey ?? "*"));
+            if (dt == null || dt.Rows.Count == 0) return null;
 
-                if (dt == null || dt.Rows.Count == 0) return null;
-
-                return MapSyncStateRow(dt.Rows[0]);
-            }, (SyncStateRecord)null, $"GetSyncState('{entityKey}/{sourceKey}')");
+            return MapSyncStateRow(dt.Rows[0]);
         }
 
         /// <summary>
@@ -761,22 +777,19 @@ namespace mbiXaddin.Infrastructure.Database
         /// </summary>
         public List<SyncStateRecord> GetEntitySyncStates(string entityKey)
         {
-            return WriteOp(() =>
-            {
-                EnsureSyncStateTable();
+            // P2-A: read path — ensure the table once, then run as a concurrent ReadOp.
+            EnsureSyncStateTableReady();
+            var dt = ExecuteDataTable(
+                "SELECT * FROM [_SYS_SYNC_STATE] WHERE ENTITY_KEY=@e;",
+                new SQLiteParameter("@e", entityKey));
 
-                var dt = ExecuteDataTableInternal(
-                    "SELECT * FROM [_SYS_SYNC_STATE] WHERE ENTITY_KEY=@e;",
-                    new SQLiteParameter("@e", entityKey));
+            var results = new List<SyncStateRecord>();
+            if (dt == null) return results;
 
-                var results = new List<SyncStateRecord>();
-                if (dt == null) return results;
+            foreach (DataRow r in dt.Rows)
+                results.Add(MapSyncStateRow(r));
 
-                foreach (DataRow r in dt.Rows)
-                    results.Add(MapSyncStateRow(r));
-
-                return results;
-            }, new List<SyncStateRecord>(), $"GetEntitySyncStates('{entityKey}')");
+            return results;
         }
 
         /// <summary>
@@ -789,29 +802,24 @@ namespace mbiXaddin.Infrastructure.Database
         /// </summary>
         public Dictionary<string, SyncStateRecord> GetAllSyncStates()
         {
-            return WriteOp(() =>
+            // P2-A: read path — ensure the table once, then run as a concurrent ReadOp.
+            EnsureSyncStateTableReady();
+            var dt = ExecuteDataTable("SELECT * FROM [_SYS_SYNC_STATE];");
+
+            var results = new Dictionary<string, SyncStateRecord>(
+                StringComparer.OrdinalIgnoreCase);
+            if (dt == null) return results;
+
+            foreach (DataRow r in dt.Rows)
             {
-                EnsureSyncStateTable();
+                var rec = MapSyncStateRow(r);
+                // Mirror SyncManager.FormatPair format: "Entity|Source".
+                // "*" sentinel is used for entity-level records (no source).
+                string key = $"{rec.EntityKey}|{rec.SourceKey ?? "*"}";
+                results[key] = rec;
+            }
 
-                var dt = ExecuteDataTableInternal(
-                    "SELECT * FROM [_SYS_SYNC_STATE];");
-
-                var results = new Dictionary<string, SyncStateRecord>(
-                    StringComparer.OrdinalIgnoreCase);
-                if (dt == null) return results;
-
-                foreach (DataRow r in dt.Rows)
-                {
-                    var rec = MapSyncStateRow(r);
-                    // Mirror SyncManager.FormatPair format: "Entity|Source".
-                    // "*" sentinel is used for entity-level records (no source).
-                    string key = $"{rec.EntityKey}|{rec.SourceKey ?? "*"}";
-                    results[key] = rec;
-                }
-
-                return results;
-            }, new Dictionary<string, SyncStateRecord>(StringComparer.OrdinalIgnoreCase),
-            "GetAllSyncStates()");
+            return results;
         }
 
         /// <summary>
@@ -897,18 +905,6 @@ namespace mbiXaddin.Infrastructure.Database
         {
             using (var cmd = BuildCommand(sql, parameters))
                 return cmd.ExecuteNonQuery();
-        }
-
-        /// <summary>
-        /// Executes DataTable query without the outer lock — caller must hold a lock.
-        /// </summary>
-        private DataTable ExecuteDataTableInternal(string sql, params SQLiteParameter[] parameters)
-        {
-            var table = new DataTable();
-            using (var cmd = BuildCommand(sql, parameters))
-            using (var adapter = new SQLiteDataAdapter(cmd))
-                adapter.Fill(table);
-            return table;
         }
 
         /// <summary>

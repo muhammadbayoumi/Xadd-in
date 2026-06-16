@@ -246,6 +246,9 @@ namespace mbiXaddin.UI.TaskPane.Views
 
                 var registeredTables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
+                // P3'-A: one batched sync-state read shared by all per-table checks.
+                var syncStates = _db.GetAllSyncStates();
+
                 foreach (var ctx in contexts)
                 {
                     if (ctx == null || ctx.Definition == null) continue;
@@ -279,7 +282,7 @@ namespace mbiXaddin.UI.TaskPane.Views
                             if (!string.IsNullOrEmpty(src.PROFILE_KEY) && dbTables.Contains(src.PROFILE_KEY))
                             {
                                 existsInDb = true;
-                                CheckSingleTable(issues, ctx, src.PROFILE_KEY, dbTables);
+                                CheckSingleTable(issues, ctx, src.PROFILE_KEY, dbTables, syncStates);
                             }
                         }
                     }
@@ -287,7 +290,7 @@ namespace mbiXaddin.UI.TaskPane.Views
                     if (!existsInDb && dbTables.Contains(entityKey))
                     {
                         existsInDb = true;
-                        CheckSingleTable(issues, ctx, entityKey, dbTables);
+                        CheckSingleTable(issues, ctx, entityKey, dbTables, syncStates);
                     }
 
                     if (!existsInDb)
@@ -361,7 +364,8 @@ namespace mbiXaddin.UI.TaskPane.Views
             List<DiagIssue> issues,
             TableMetadataContext ctx,
             string tableName,
-            HashSet<string> dbTables)
+            HashSet<string> dbTables,
+            IReadOnlyDictionary<string, SyncStateRecord> syncStates)
         {
             string entityKey = ctx.EntityKey;
 
@@ -484,7 +488,8 @@ namespace mbiXaddin.UI.TaskPane.Views
             // ── Sync State ──
             try
             {
-                var syncState = _db.GetSyncState(tableName);
+                // P3'-A: entity-level state from the batched snapshot (SOURCE_KEY = "*").
+                syncStates.TryGetValue($"{tableName}|*", out var syncState);
                 if (syncState == null)
                 {
                     issues.Add(DiagIssue.Info(tableName, "No Sync Record",

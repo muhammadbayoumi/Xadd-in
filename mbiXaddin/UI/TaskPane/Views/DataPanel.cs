@@ -141,6 +141,9 @@ namespace mbiXaddin.UI.TaskPane.Views
                     .Where(t => !t.StartsWith("_SYS_") && !t.StartsWith("sqlite_"))
                     .ToList();
 
+                // P3'-A: one batched sync-state read instead of one query per table.
+                var syncStates = _db.GetAllSyncStates();
+
                 foreach (var t in dataTables)
                 {
                     long rows = 0;
@@ -151,8 +154,8 @@ namespace mbiXaddin.UI.TaskPane.Views
                     }
                     catch { /* intentional: a per-table COUNT failure leaves rows=0 — non-fatal for the panel */ }
 
-                    // Get sync state for this table
-                    var syncState = _db.GetSyncState(t);
+                    // Entity-level sync state for this table (SOURCE_KEY = "*").
+                    syncStates.TryGetValue($"{t}|*", out var syncState);
 
                     m.Tables.Add(new TableInfo
                     {
