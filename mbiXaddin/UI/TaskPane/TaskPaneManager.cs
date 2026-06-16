@@ -18,6 +18,7 @@
  *   - Tracks panes internally by HWND — avoids unreliable COM object comparison.
  * ======================================================================================================== */
 
+using mbiXaddin.Infrastructure.Interop;
 using mbiXaddin.Infrastructure.Logging;
 using Microsoft.Office.Tools;
 using System;
@@ -221,9 +222,8 @@ namespace mbiXaddin.UI.TaskPane
             catch { return 0; }
             finally
             {
-                // تحرير RCW — كل استدعاء لـ ActiveWindow ينشئ wrapper جديد
-                if (win != null && Marshal.IsComObject(win))
-                    Marshal.ReleaseComObject(win);
+                // Release the RCW — every ActiveWindow access creates a new wrapper.
+                ComInterop.Release(win);
             }
         }
 
@@ -310,9 +310,8 @@ namespace mbiXaddin.UI.TaskPane
             }
             finally
             {
-                // تحرير RCW بعد الاستخدام — يمنع تراكم COM wrappers
-                if (activeWindow != null && Marshal.IsComObject(activeWindow))
-                    Marshal.ReleaseComObject(activeWindow);
+                // Release the RCW after use — prevents COM wrapper accumulation.
+                ComInterop.Release(activeWindow);
             }
         }
 

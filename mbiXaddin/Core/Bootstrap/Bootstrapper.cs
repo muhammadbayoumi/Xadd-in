@@ -365,25 +365,35 @@ namespace mbiXaddin.Core.Bootstrap
         /// </summary>
         private static void FinalizeStartup(bool pipelineOk = true)
         {
+            // 3-B: when CaptureContext() failed, this method runs on a thread-pool thread
+            // (uiScheduler fell back to TaskScheduler.Default). StatusBar and the TaskPane are
+            // Excel COM / WinForms objects with UI-thread affinity, so touching them here would
+            // be an unsafe cross-thread call. State updates are safe — AddinStateService marshals
+            // its own notifications — so we ALWAYS announce readiness, but gate the UI/COM work on
+            // having a real UI context and log loudly when we must skip it.
+            bool onUiThread = _capturedContext != null;
+
             try
             {
-                // 1. تفعيل شريط الحالة — دائماً
-                if (_statusBar != null)
+                // 1. Activate the status bar — UI/COM, only when we are on the UI thread.
+                if (onUiThread && _statusBar != null)
                 {
                     _statusBar.IsSilent = false;
                     _statusBar.Clear();
                 }
 
-                // 2. إعلام النظام بالجاهزية — دائماً (المستخدم لا يُحبس)
+                // 2. Announce readiness — ALWAYS (state marshals to the UI thread internally,
+                //    so the user is never blocked, even in a degraded startup).
                 if (_state != null)
                 {
                     _state.SetBootStatus(BootStatus.Ready);
                     _state.SetExtra("Boot.Phase", pipelineOk ? "Ready" : "Degraded");
                 }
 
-                // 3. Telemetry + Update Prompt — فقط لو Pipeline نجح
+                // 3. Telemetry + Update Prompt — only if the pipeline succeeded.
                 if (pipelineOk)
                 {
+                    // Telemetry is background/network work — safe off the UI thread.
                     var telemetry = Get<ITelemetryService>();
                     if (telemetry != null)
                     {
@@ -391,12 +401,25 @@ namespace mbiXaddin.Core.Bootstrap
                         telemetry.TrackEvent("Addin_Startup_Complete", "System", "Success");
                     }
 
-                    var taskPaneManager = Get<ITaskPaneManager>();
-                    _updatePrompt?.ShowUpdatePromptIfNeeded(taskPaneManager);
+                    // The update prompt builds a TaskPane (UI/COM) — only safe on the UI thread.
+                    if (onUiThread)
+                    {
+                        var taskPaneManager = Get<ITaskPaneManager>();
+                        _updatePrompt?.ShowUpdatePromptIfNeeded(taskPaneManager);
+                    }
+                    else
+                    {
+                        _logger?.LogWarning(
+                            "Update prompt skipped — no UI context (degraded startup). " +
+                            "It will surface on the next network reconnect or manual check.",
+                            SourceName);
+                    }
                 }
 
                 _logger?.LogInfo(pipelineOk
-                    ? "Add-in is now fully operational."
+                    ? (onUiThread
+                        ? "Add-in is now fully operational."
+                        : "Add-in is operational, but UI finalization was skipped (no UI context).")
                     : "Add-in started in degraded mode (pipeline failed). Local data may be available.",
                     SourceName);
             }

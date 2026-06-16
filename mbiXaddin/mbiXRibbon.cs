@@ -49,6 +49,7 @@ namespace mbiXaddin
         private PipelineLogger _pipeLog;
         private ExportService _export;
         private RibbonControlService _ribbon;
+        private IActionRouter _actionRouter;
 
         // ─── الكوماندات ───
         private ISubscriptionCommand _subCommand;
@@ -130,6 +131,7 @@ namespace mbiXaddin
             _registry = AddinServices.Get<IMetadataRegistry>();
             _security = AddinServices.Get<ISecurityContext>();
             _export = AddinServices.Get<ExportService>();
+            _actionRouter = AddinServices.Get<IActionRouter>();
 
             // ── Infrastructure services (may not be ready — safe resolution) ──
             try { _db = AddinServices.Get<LocalDbManager>(); }
@@ -147,7 +149,7 @@ namespace mbiXaddin
             _dataCommand = ActivatorUtilities.CreateInstance<DataCommand>(AddinServices.Provider, this.splitbtnData);
 
             // Dynamic Ribbon control service (menus + buttons)
-            _ribbon = new RibbonControlService(GetDb, GetRegistry, _iconService, _logger);
+            _ribbon = new RibbonControlService(GetDb, GetRegistry, _iconService, _actionRouter, _logger);
             _ribbon.UseRegionTable("mbiXaddin_Country_Reference", "CountryCode", "CountryName");
 
             // ── Populate region dropdown immediately ──
@@ -403,16 +405,32 @@ namespace mbiXaddin
             }
         }
         private System.Windows.Forms.Timer _deferTimer;
+        private int _deferAttempts;
+
+        // 3-B: cap the readiness poll so a container that never initializes (e.g. a crash in
+        // Bootstrapper.Initialize) does not leave a 300ms timer ticking forever. 300ms x 100 =
+        // ~30s of grace, far beyond a normal cold start.
+        private const int MaxDeferAttempts = 100;
+
         private void DeferInitializationUntilReady()
         {
+            _deferAttempts = 0;
             _deferTimer = new System.Windows.Forms.Timer { Interval = 300 };
             _deferTimer.Tick += (s, args) =>
             {
-                if (!AddinServices.IsInitialized) return;
+                if (!AddinServices.IsInitialized)
+                {
+                    if (++_deferAttempts < MaxDeferAttempts) return;
 
-                _deferTimer.Stop();
-                _deferTimer.Dispose();
-                _deferTimer = null;
+                    // Give up — services never came up. Stop polling and surface it loudly.
+                    StopDeferTimer();
+                    Debug.WriteLine(
+                        $"[ERROR] Ribbon deferred init aborted after {MaxDeferAttempts} attempts (~30s): " +
+                        "AddinServices never initialized. Ribbon stays in its safe disabled state.");
+                    return;
+                }
+
+                StopDeferTimer();
 
                 try
                 {
@@ -442,6 +460,15 @@ namespace mbiXaddin
                 }
             };
             _deferTimer.Start();
+        }
+
+        /// <summary>Stops and disposes the deferred-initialization poll timer (idempotent).</summary>
+        private void StopDeferTimer()
+        {
+            if (_deferTimer == null) return;
+            _deferTimer.Stop();
+            _deferTimer.Dispose();
+            _deferTimer = null;
         }
 
         // ═══════════════════════════════════════════════════════════
@@ -563,12 +590,7 @@ namespace mbiXaddin
 
             try
             {
-                if (_deferTimer != null)
-                {
-                    _deferTimer.Stop();
-                    _deferTimer.Dispose();
-                    _deferTimer = null;
-                }
+                StopDeferTimer();
 
                 if (_state != null) _state.Changed -= OnGlobalStateChanged;
                 if (_registry != null) _registry.OnRegistryRebuilt -= HandleRegistryRebuilt;   // 5-A
@@ -599,6 +621,7 @@ namespace mbiXaddin
                 _db = null;
                 _pipeLog = null;
                 _export = null;
+                _actionRouter = null;
                 _ribbon = null;
             }
         }
@@ -671,7 +694,7 @@ namespace mbiXaddin
         {
             try
             {
-                ActionRouter.Execute("ExportService", key);
+                _actionRouter?.Execute("ExportService", key);
                 //_export?.RenderToSheet(key);
             }
             catch (Exception ex)
@@ -692,20 +715,21 @@ namespace mbiXaddin
             RibbonMenu menu = (RibbonMenu)sender;
 
             menu.Items.Clear();
+            if (_actionRouter == null) return;
 
             RibbonContentBuilder.FillFromTable(
                 menu,
                 _db,
                 "mbiXaddin_Sheet_Library",
                 QueryMenuConfig.SheetLibrary,
-                ActionRouter.Execute, _iconService);
+                _actionRouter.Execute, _iconService);
         }
 
         private void btnDiesel_Click(object sender, RibbonControlEventArgs e)
-            => ActionRouter.Execute("ExportService", "T_DIESEL");
+            => _actionRouter?.Execute("ExportService", "T_DIESEL");
 
         private void btnLiquidBitumen_Click(object sender, RibbonControlEventArgs e)
-            => ActionRouter.Execute("ExportService", "T_BITUMEN");
+            => _actionRouter?.Execute("ExportService", "T_BITUMEN");
 
 
         private void btnDataExplorer_Click(object sender, RibbonControlEventArgs e)

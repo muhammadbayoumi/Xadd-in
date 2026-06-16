@@ -14,11 +14,15 @@
  *   6. Sync state tracking    → _SYS_SYNC_STATE table (decision snapshot system)
  *   7. Health check           → Ping, GetTableNames, GetDiagnostics
  *
- * THREAD SAFETY:
- *   All public methods are protected by ReaderWriterLockSlim (_rwLock).
- *   Read operations (SELECT, TableExists, Ping) use EnterReadLock() — concurrent reads allowed.
- *   Write operations (INSERT, UPDATE, DELETE, DDL) use EnterWriteLock() — exclusive access.
- *   This works in harmony with SQLite WAL mode which natively supports concurrent readers.
+ * THREAD SAFETY (5-A):
+ *   Reads and writes use SEPARATE connections guarded by SEPARATE locks:
+ *     - Writes (INSERT/UPDATE/DELETE/DDL/transactions) → _connection, serialized by _writeLock.
+ *     - Reads (SELECT/TableExists/Ping)               → _readConnection, serialized by _readLock.
+ *   Because the locks are independent, a long write (e.g. a bulk insert) no longer blocks UI
+ *   reads — WAL mode lets the read connection observe the last committed snapshot while the
+ *   write connection is mid-transaction. Each connection is single-threaded (its own lock); a
+ *   single SQLite connection is NOT safe for concurrent command execution, which the old
+ *   shared-connection + ReaderWriterLockSlim design risked.
  *
  * DRY PATTERN:
  *   All lock-try-catch boilerplate is unified via ReadOp<T>() and WriteOp<T>()/WriteOp() helpers.
@@ -94,9 +98,13 @@ namespace mbiXaddin.Infrastructure.Database
 
         private readonly ILoggerService _log;
         private readonly string _dbPath;
-        private readonly ReaderWriterLockSlim _rwLock = new ReaderWriterLockSlim();
 
-        private SQLiteConnection _connection;
+        // 5-A: separate locks so reads and writes can proceed concurrently (see header).
+        private readonly object _writeLock = new object();
+        private readonly object _readLock = new object();
+
+        private SQLiteConnection _connection;       // write / DDL / transactions
+        private SQLiteConnection _readConnection;   // read-only queries (WAL snapshot reads)
         private SQLiteTransaction _activeTransaction;
         private volatile bool _disposed;
         private bool _syncStateTableReady;
@@ -131,19 +139,17 @@ namespace mbiXaddin.Infrastructure.Database
         /// </summary>
         private T ReadOp<T>(Func<T> action, T fallback, string context)
         {
-            _rwLock.EnterReadLock();
-            try
+            lock (_readLock)
             {
-                return action();
-            }
-            catch (Exception ex)
-            {
-                _log.LogError($"{context} failed.", ex, SourceName);
-                return fallback;
-            }
-            finally
-            {
-                _rwLock.ExitReadLock();
+                try
+                {
+                    return action();
+                }
+                catch (Exception ex)
+                {
+                    _log.LogError($"{context} failed.", ex, SourceName);
+                    return fallback;
+                }
             }
         }
 
@@ -153,19 +159,17 @@ namespace mbiXaddin.Infrastructure.Database
         /// </summary>
         private T WriteOp<T>(Func<T> action, T fallback, string context)
         {
-            _rwLock.EnterWriteLock();
-            try
+            lock (_writeLock)
             {
-                return action();
-            }
-            catch (Exception ex)
-            {
-                _log.LogError($"{context} failed.", ex, SourceName);
-                return fallback;
-            }
-            finally
-            {
-                _rwLock.ExitWriteLock();
+                try
+                {
+                    return action();
+                }
+                catch (Exception ex)
+                {
+                    _log.LogError($"{context} failed.", ex, SourceName);
+                    return fallback;
+                }
             }
         }
 
@@ -174,18 +178,16 @@ namespace mbiXaddin.Infrastructure.Database
         /// </summary>
         private void WriteOp(Action action, string context)
         {
-            _rwLock.EnterWriteLock();
-            try
+            lock (_writeLock)
             {
-                action();
-            }
-            catch (Exception ex)
-            {
-                _log.LogError($"{context} failed.", ex, SourceName);
-            }
-            finally
-            {
-                _rwLock.ExitWriteLock();
+                try
+                {
+                    action();
+                }
+                catch (Exception ex)
+                {
+                    _log.LogError($"{context} failed.", ex, SourceName);
+                }
             }
         }
 
@@ -206,10 +208,30 @@ namespace mbiXaddin.Infrastructure.Database
                 if (_connection == null || _connection.State == ConnectionState.Closed ||
                     _connection.State == ConnectionState.Broken)
                 {
-                    OpenConnectionInternal();
+                    EnsureOpen(ref _connection, "write");
                 }
 
                 return _connection;
+            }
+        }
+
+        /// <summary>
+        /// Gets or opens the dedicated read connection (5-A). Used only by read operations so
+        /// reads never wait on the write lock. NOT thread-safe on its own — callers hold _readLock.
+        /// </summary>
+        private SQLiteConnection ReadConnection
+        {
+            get
+            {
+                EnsureNotDisposed();
+
+                if (_readConnection == null || _readConnection.State == ConnectionState.Closed ||
+                    _readConnection.State == ConnectionState.Broken)
+                {
+                    EnsureOpen(ref _readConnection, "read");
+                }
+
+                return _readConnection;
             }
         }
 
@@ -223,11 +245,15 @@ namespace mbiXaddin.Infrastructure.Database
             }
         }
 
-        private void OpenConnectionInternal()
+        /// <summary>
+        /// Opens (or reopens) the given connection with the shared connection string + pragmas.
+        /// Used for both the write and read connections (5-A). Caller holds the matching lock.
+        /// </summary>
+        private void EnsureOpen(ref SQLiteConnection conn, string label)
         {
             try
             {
-                if (_connection == null)
+                if (conn == null)
                 {
                     var builder = new SQLiteConnectionStringBuilder
                     {
@@ -236,25 +262,25 @@ namespace mbiXaddin.Infrastructure.Database
                         FailIfMissing = false,
                         Pooling = false
                     };
-                    _connection = new SQLiteConnection(builder.ToString());
+                    conn = new SQLiteConnection(builder.ToString());
                 }
 
-                if (_connection.State != ConnectionState.Open)
+                if (conn.State != ConnectionState.Open)
                 {
-                    _connection.Open();
+                    conn.Open();
 
-                    using (var cmd = _connection.CreateCommand())
+                    using (var cmd = conn.CreateCommand())
                     {
                         cmd.CommandText = PragmaScript;
                         cmd.ExecuteNonQuery();
                     }
 
-                    _log.LogInfo($"Connected → {Paths.SanitizePath(_dbPath)}", SourceName);
+                    _log.LogInfo($"Connected ({label}) → {Paths.SanitizePath(_dbPath)}", SourceName);
                 }
             }
             catch (Exception ex)
             {
-                _log.LogError("Failed to open connection.", ex, SourceName);
+                _log.LogError($"Failed to open {label} connection.", ex, SourceName);
                 throw;
             }
         }
@@ -273,9 +299,19 @@ namespace mbiXaddin.Infrastructure.Database
                 if (_connection != null && _connection.State == ConnectionState.Open)
                 {
                     _connection.Close();
-                    _log.LogInfo("Connection closed.", SourceName);
+                    _log.LogInfo("Write connection closed.", SourceName);
                 }
             }, nameof(CloseConnection));
+
+            // 5-A: the read connection lives under its own lock.
+            lock (_readLock)
+            {
+                if (_readConnection != null && _readConnection.State == ConnectionState.Open)
+                {
+                    _readConnection.Close();
+                    _log.LogInfo("Read connection closed.", SourceName);
+                }
+            }
         }
 
         // ============================================================
@@ -289,7 +325,7 @@ namespace mbiXaddin.Infrastructure.Database
                 const string sql =
                     "SELECT COUNT(1) FROM sqlite_master WHERE type='table' AND name=@name;";
 
-                using (var cmd = BuildCommand(sql, new SQLiteParameter("@name", tableName)))
+                using (var cmd = BuildReadCommand(sql, new SQLiteParameter("@name", tableName)))
                 {
                     var result = cmd.ExecuteScalar();
                     return Convert.ToInt32(result) > 0;
@@ -325,7 +361,7 @@ namespace mbiXaddin.Infrastructure.Database
                     "SELECT name FROM sqlite_master " +
                     "WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name;";
 
-                using (var cmd = BuildCommand(sql))
+                using (var cmd = BuildReadCommand(sql))
                 using (var reader = cmd.ExecuteReader())
                 {
                     while (reader.Read())
@@ -350,7 +386,7 @@ namespace mbiXaddin.Infrastructure.Database
         {
             return ReadOp(() =>
             {
-                using (var cmd = BuildCommand(sql, parameters))
+                using (var cmd = BuildReadCommand(sql, parameters))
                     return cmd.ExecuteScalar();
             }, null, $"ExecuteScalar SQL: {Truncate(sql, 200)}");
         }
@@ -364,7 +400,7 @@ namespace mbiXaddin.Infrastructure.Database
             return ReadOp(() =>
             {
                 var table = new DataTable();
-                using (var cmd = BuildCommand(sql, parameters))
+                using (var cmd = BuildReadCommand(sql, parameters))
                 using (var adapter = new SQLiteDataAdapter(cmd))
                     adapter.Fill(table);
                 return table;
@@ -384,7 +420,7 @@ namespace mbiXaddin.Infrastructure.Database
         {
             return ReadOp(() =>
             {
-                using (var cmd = BuildCommandFromDict(sql, parameters))
+                using (var cmd = BuildReadCommandFromDict(sql, parameters))
                     return cmd.ExecuteScalar();
             }, null, $"ExecuteScalar(dict) SQL: {Truncate(sql, 200)}");
         }
@@ -397,7 +433,7 @@ namespace mbiXaddin.Infrastructure.Database
             return ReadOp(() =>
             {
                 var table = new DataTable();
-                using (var cmd = BuildCommandFromDict(sql, parameters))
+                using (var cmd = BuildReadCommandFromDict(sql, parameters))
                 using (var adapter = new SQLiteDataAdapter(cmd))
                     adapter.Fill(table);
                 return table;
@@ -425,65 +461,56 @@ namespace mbiXaddin.Infrastructure.Database
 
         public bool BeginTransaction()
         {
-            _rwLock.EnterWriteLock();
-            try
+            lock (_writeLock)
             {
-                if (_activeTransaction != null)
+                try
                 {
-                    _log.LogWarning("BeginTransaction called while transaction already active.", SourceName);
+                    if (_activeTransaction != null)
+                    {
+                        _log.LogWarning("BeginTransaction called while transaction already active.", SourceName);
+                        return false;
+                    }
+                    _activeTransaction = Connection.BeginTransaction();
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    _log.LogError("BeginTransaction failed.", ex, SourceName);
                     return false;
                 }
-                _activeTransaction = Connection.BeginTransaction();
-                return true;
-            }
-            catch (Exception ex)
-            {
-                _log.LogError("BeginTransaction failed.", ex, SourceName);
-                return false;
-            }
-            finally
-            {
-                _rwLock.ExitWriteLock();
             }
         }
 
         public bool Commit()
         {
-            _rwLock.EnterWriteLock();
-            try
+            lock (_writeLock)
             {
-                if (_activeTransaction == null)
+                try
                 {
-                    _log.LogWarning("Commit called but no active transaction.", SourceName);
+                    if (_activeTransaction == null)
+                    {
+                        _log.LogWarning("Commit called but no active transaction.", SourceName);
+                        return false;
+                    }
+                    _activeTransaction.Commit();
+                    _activeTransaction.Dispose();
+                    _activeTransaction = null;
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    _log.LogError("Commit failed. Attempting rollback.", ex, SourceName);
+                    RollbackInternal();
                     return false;
                 }
-                _activeTransaction.Commit();
-                _activeTransaction.Dispose();
-                _activeTransaction = null;
-                return true;
-            }
-            catch (Exception ex)
-            {
-                _log.LogError("Commit failed. Attempting rollback.", ex, SourceName);
-                RollbackInternal();
-                return false;
-            }
-            finally
-            {
-                _rwLock.ExitWriteLock();
             }
         }
 
         public bool Rollback()
         {
-            _rwLock.EnterWriteLock();
-            try
+            lock (_writeLock)
             {
                 return RollbackInternal();
-            }
-            finally
-            {
-                _rwLock.ExitWriteLock();
             }
         }
 
@@ -545,8 +572,7 @@ namespace mbiXaddin.Infrastructure.Database
             string paramPart = string.Join(",", columnList.Select((_, i) => $"@p{i}"));
             string sql = $"INSERT {conflictClause} INTO [{tableName}] ({colPart}) VALUES ({paramPart});";
 
-            _rwLock.EnterWriteLock();
-            try
+            lock (_writeLock)
             {
                 int totalInserted = 0;
                 bool ownTransaction = _activeTransaction == null;
@@ -598,10 +624,6 @@ namespace mbiXaddin.Infrastructure.Database
                     if (ownTransaction) RollbackInternal();
                     return totalInserted;
                 }
-            }
-            finally
-            {
-                _rwLock.ExitWriteLock();
             }
         }
 
@@ -843,7 +865,7 @@ namespace mbiXaddin.Infrastructure.Database
         {
             return ReadOp(() =>
             {
-                using (var cmd = BuildCommand("SELECT 1;"))
+                using (var cmd = BuildReadCommand("SELECT 1;"))
                 {
                     var result = cmd.ExecuteScalar();
                     return result != null && Convert.ToInt32(result) == 1;
@@ -940,6 +962,39 @@ namespace mbiXaddin.Infrastructure.Database
             return cmd;
         }
 
+        // ── 5-A: read-connection command builders ─────────────────
+        // Build commands on the dedicated READ connection and never attach a transaction
+        // (transactions live on the write connection). Callers run inside ReadOp → _readLock.
+
+        private SQLiteCommand BuildReadCommand(string sql, params SQLiteParameter[] parameters)
+        {
+            var cmd = ReadConnection.CreateCommand();
+            cmd.CommandText = sql;
+
+            if (parameters != null)
+                foreach (var p in parameters)
+                    if (p != null) cmd.Parameters.Add(p);
+
+            return cmd;
+        }
+
+        private SQLiteCommand BuildReadCommandFromDict(string sql, Dictionary<string, object> parameters)
+        {
+            var cmd = ReadConnection.CreateCommand();
+            cmd.CommandText = sql;
+
+            if (parameters != null)
+            {
+                foreach (var kvp in parameters)
+                {
+                    string name = kvp.Key.StartsWith("@") ? kvp.Key : "@" + kvp.Key;
+                    cmd.Parameters.AddWithValue(name, kvp.Value ?? DBNull.Value);
+                }
+            }
+
+            return cmd;
+        }
+
         /// <summary>
         /// Maps a DataRow from _SYS_SYNC_STATE to a SyncStateRecord.
         /// Extracted to avoid duplication between GetSyncState and GetEntitySyncStates.
@@ -987,8 +1042,8 @@ namespace mbiXaddin.Infrastructure.Database
             if (_disposed) return;
             _disposed = true;
 
-            _rwLock.EnterWriteLock();
-            try
+            // 5-A: tear down both connections under their respective locks.
+            lock (_writeLock)
             {
                 _activeTransaction?.Dispose();
                 _activeTransaction = null;
@@ -1001,10 +1056,16 @@ namespace mbiXaddin.Infrastructure.Database
                     _connection = null;
                 }
             }
-            finally
+
+            lock (_readLock)
             {
-                _rwLock.ExitWriteLock();
-                _rwLock.Dispose();
+                if (_readConnection != null)
+                {
+                    if (_readConnection.State == ConnectionState.Open)
+                        _readConnection.Close();
+                    _readConnection.Dispose();
+                    _readConnection = null;
+                }
             }
         }
     }

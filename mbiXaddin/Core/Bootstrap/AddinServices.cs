@@ -11,6 +11,7 @@ using mbiXaddin.Infrastructure.Pipeline;
 using mbiXaddin.Infrastructure.Storage;
 using mbiXaddin.Infrastructure.Telemetry;
 using mbiXaddin.Infrastructure.UI;
+using mbiXaddin.UI.Commands;
 using mbiXaddin.UI.TaskPane;
 using mbiXaddin.Infrastructure.Update;
 using Microsoft.Extensions.DependencyInjection;
@@ -20,14 +21,6 @@ using Excel = Microsoft.Office.Interop.Excel;
 
 namespace mbiXaddin.Core.Bootstrap
 {
-    public interface IAddinServices
-    {
-        bool IsInitialized { get; }
-        T Get<T>();
-        IServiceProvider Provider { get; }
-        void Shutdown();
-    }
-
     /// <summary>
     /// المحرك المركزي لإدارة الخدمات والاعتماديات (Dependency Injection) للإضافة.
     /// </summary>
@@ -88,10 +81,7 @@ namespace mbiXaddin.Core.Bootstrap
                 services.AddSingleton<ITaskPaneManager, TaskPaneManager>();
                 services.AddSingleton<ExportService>();
                 services.AddSingleton<DownloadEngine>();
-
-
-                // إضافة خدمة تنظيف كائنات COM المسؤولة عن تحرير موارد إكسل
-                services.AddSingleton<IComCleanupService, ComCleanupService>();
+                services.AddSingleton<IActionRouter, ActionRouter>();
 
                 //services.AddSingleton<IIdentityIntelligence, IdentityIntelligence>();
                 services.AddSingleton<ITelemetryService, TelemetryService>();
@@ -136,33 +126,26 @@ namespace mbiXaddin.Core.Bootstrap
                 else
                     storage.Initialize(pathsResult);
 
-                // ── 2. COM Cleanup ──────────────────────────────────────
-                var cleanup = SafeGet<IComCleanupService>();
-                if (cleanup == null)
-                    logger?.LogWarning("ComCleanupService unavailable — Excel.exe may not close properly.", SourceName);
-                else
-                    cleanup.Track(excelApp);
-
-                // ── 3. Network Monitor ──────────────────────────────────
+                // ── 2. Network Monitor ──────────────────────────────────
                 var network = SafeGet<INetworkMonitor>();
                 if (network == null)
                     logger?.LogError("CRITICAL: NetworkMonitor is NULL — All cloud services will fail.", null, SourceName);
                 else
                     network.Start();
 
-                // ── 4. Security Context ─────────────────────────────────
+                // ── 3. Security Context ─────────────────────────────────
                 var security = SafeGet<ISecurityContext>();
                 if (security == null)
                     logger?.LogWarning("SecurityContext unavailable — Hardware fingerprint will not be generated.", SourceName);
 
-                // ── 5. Telemetry ────────────────────────────────────────
+                // ── 4. Telemetry ────────────────────────────────────────
                 var telemetry = SafeGet<ITelemetryService>();
                 if (telemetry == null)
                     logger?.LogWarning("TelemetryService unavailable — Usage analytics disabled.", SourceName);
                 else
                     telemetry.TrackEvent("Addin_Startup", "System", "Initialization Successful");
 
-                // ── 6. تحقق من الخدمات الحرجة ──────────────────────────
+                // ── 5. Critical-service verification ────────────────────
                 var criticalServices = new (string Name, object Instance)[]
                 {
                     ("IAddinState",       SafeGet<IAddinState>()),
@@ -243,11 +226,4 @@ namespace mbiXaddin.Core.Bootstrap
         }
     }
 
-    public sealed class AddinServicesHost : IAddinServices
-    {
-        public bool IsInitialized => AddinServices.IsInitialized;
-        public IServiceProvider Provider => AddinServices.Provider;
-        public T Get<T>() => AddinServices.Get<T>();
-        public void Shutdown() => AddinServices.Shutdown();
-    }
 }

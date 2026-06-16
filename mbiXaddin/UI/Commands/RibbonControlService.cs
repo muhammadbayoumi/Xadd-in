@@ -74,6 +74,7 @@ namespace mbiXaddin.UI.Commands
         private readonly Func<LocalDbManager> _getDb;
         private readonly Func<IMetadataRegistry> _getRegistry;
         private readonly IIconService _iconService;
+        private readonly IActionRouter _router;
         private readonly ILoggerService _log;
 
         // ── State ──
@@ -104,11 +105,13 @@ namespace mbiXaddin.UI.Commands
             Func<LocalDbManager> getDb,
             Func<IMetadataRegistry> getRegistry,
             IIconService iconService,
+            IActionRouter router,
             ILoggerService log = null)
         {
             _getDb = getDb ?? throw new ArgumentNullException(nameof(getDb));
             _getRegistry = getRegistry ?? throw new ArgumentNullException(nameof(getRegistry));
             _iconService = iconService ?? throw new ArgumentNullException(nameof(iconService));
+            _router = router ?? throw new ArgumentNullException(nameof(router));
             _log = log;
         }
 
@@ -940,7 +943,7 @@ namespace mbiXaddin.UI.Commands
         /// Handles clicks on dynamic buttons (both menu items and single buttons).
         /// Extracts ACTION_CLASS and ACTION_TAG from btn.Tag and routes via ActionRouter.
         /// </summary>
-        private static void OnDynamicButtonClick(object sender, RibbonControlEventArgs e)
+        private void OnDynamicButtonClick(object sender, RibbonControlEventArgs e)
         {
             var btn = sender as RibbonButton;
             string tag = btn?.Tag?.ToString() ?? "";
@@ -958,7 +961,7 @@ namespace mbiXaddin.UI.Commands
 
             try
             {
-                ActionRouter.Execute(actionClass, actionTag);
+                _router.Execute(actionClass, actionTag);
             }
             catch (Exception ex)
             {

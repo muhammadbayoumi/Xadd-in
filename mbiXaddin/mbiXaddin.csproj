@@ -375,7 +375,7 @@
     <Compile Include="UI\TaskPane\Views\UserGuideView.cs">
       <SubType>UserControl</SubType>
     </Compile>
-    <Compile Include="Infrastructure\ComCleanupService.cs" />
+    <Compile Include="Infrastructure\Interop\ComInterop.cs" />
     <Compile Include="Core\Bootstrap\AddinServices.cs" />
     <Compile Include="Core\AddinState.cs" />
     <Compile Include="Core\Bootstrap\Bootstrapper.cs" />

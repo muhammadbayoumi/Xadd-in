@@ -363,17 +363,7 @@ namespace mbiXaddin.Infrastructure.Services
         /// never the VSTO-owned roots (Globals.ThisAddIn.Application, the passed-in sheet).
         /// </summary>
         private static void ReleaseCom(object comObject)
-        {
-            try
-            {
-                if (comObject != null && Marshal.IsComObject(comObject))
-                    Marshal.ReleaseComObject(comObject);
-            }
-            catch
-            {
-                // [EXPECTED] Releasing an already-released or disconnected RCW is harmless.
-            }
-        }
+            => mbiXaddin.Infrastructure.Interop.ComInterop.Release(comObject);
 
         /// <summary>
         /// Writes header text + alignment only.
