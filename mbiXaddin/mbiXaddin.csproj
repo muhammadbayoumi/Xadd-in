@@ -378,8 +378,6 @@
     <Compile Include="Infrastructure\ComCleanupService.cs" />
     <Compile Include="Core\Bootstrap\AddinServices.cs" />
     <Compile Include="Core\AddinState.cs" />
-    <Compile Include="IdentityIntelligence.Core.cs" />
-    <Compile Include="IdentityIntelligence.Engines.cs" />
     <Compile Include="Core\Bootstrap\Bootstrapper.cs" />
     <Compile Include="Infrastructure\DeviceFingerprintService.cs" />
     <Compile Include="Core\Endpoints.cs" />

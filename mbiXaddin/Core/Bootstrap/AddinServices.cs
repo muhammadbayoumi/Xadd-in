@@ -93,7 +93,7 @@ namespace mbiXaddin.Core.Bootstrap
                 // إضافة خدمة تنظيف كائنات COM المسؤولة عن تحرير موارد إكسل
                 services.AddSingleton<IComCleanupService, ComCleanupService>();
 
-                services.AddSingleton<IIdentityIntelligence, IdentityIntelligence>();
+                //services.AddSingleton<IIdentityIntelligence, IdentityIntelligence>();
                 services.AddSingleton<ITelemetryService, TelemetryService>();
 
                 // 3. خدمات واجهة المستخدم (StatusBar)

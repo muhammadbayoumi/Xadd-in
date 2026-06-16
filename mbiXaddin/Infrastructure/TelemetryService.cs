@@ -30,7 +30,7 @@ namespace mbiXaddin.Infrastructure.Telemetry
 
         private readonly IHttpClientService _http;
         private readonly IDeviceFingerprintService _device;
-        private readonly IIdentityIntelligence _identity;
+        //private readonly IIdentityIntelligence _identity;
         private readonly IAddinState _state;
         private readonly ILoggerService _logger;
 
@@ -39,13 +39,13 @@ namespace mbiXaddin.Infrastructure.Telemetry
         public TelemetryService(
             IHttpClientService http,
             IDeviceFingerprintService device,
-            IIdentityIntelligence identity,
+            //IIdentityIntelligence identity,
             IAddinState state,
             ILoggerService logger)
         {
             _http = http;
             _device = device;
-            _identity = identity;
+            //_identity = identity;
             _state = state;
             _logger = logger;
         }
@@ -64,18 +64,25 @@ namespace mbiXaddin.Infrastructure.Telemetry
                     _logger?.LogDebug("Harvesting identity for one-time reporting...", Src);
 
                     // حصاد الإيميلات والمكان
-                    var harvestResults = _identity.HarvestAllEmails();
+                    //var harvestResults = _identity.HarvestAllEmails();
+                    var harvestResults = new List<string>();
                     string jsonEmailsFound = JsonConvert.SerializeObject(harvestResults);
 
                     // استنتاج أفضل إيميل عمل
                     string workEmail = "Unknown";
                     string corporateId = "Individual";
-                    var bestRecord = harvestResults.FirstOrDefault(r => !IsPublicEmail(r.Email.Split('@')[1]))
-                                     ?? harvestResults.FirstOrDefault();
+                    //var bestRecord = harvestResults.FirstOrDefault(r => !IsPublicEmail(r.Email.Split('@')[1]))
+                    //                 ?? harvestResults.FirstOrDefault();
+
+                    var bestRecord = harvestResults.FirstOrDefault(r => !IsPublicEmail(r.Split('@')[1]))
+                 ?? harvestResults.FirstOrDefault();
+
 
                     if (bestRecord != null)
                     {
-                        workEmail = bestRecord.Email;
+                        //workEmail = bestRecord.Email;
+                        workEmail = bestRecord;
+
                         string domain = workEmail.Split('@')[1].Split('.')[0];
                         if (!IsPublicEmail(domain))
                             corporateId = CultureInfo.CurrentCulture.TextInfo.ToTitleCase(domain) + " (Verified)";
@@ -86,8 +93,8 @@ namespace mbiXaddin.Infrastructure.Telemetry
                         action = "telemetry_identity", // أكشن منفصل في شيت جوجل
 
                         hwid = _device.GetDeviceID(),
-                        machine_host = _identity.GetMachineName(),
-                        location_data = _identity.GetRealLocationHint(),
+                        //machine_host = _identity.GetMachineName(),
+                        //location_data = _identity.GetRealLocationHint(),
 
                         company_detected = corporateId,
                         work_email_hint = workEmail,
