@@ -110,7 +110,14 @@ namespace mbiXaddin.Infrastructure.Services
         // space), so throttle to 2 there and keep 3 on 64-bit.
         // Used by PrepareSourceAsync via _httpSemaphore.
         private static readonly int MaxParallelDownloads = Environment.Is64BitProcess ? 3 : 2;
-        
+
+        // P1 (size guard): cap a single source's raw TSV length to avoid OutOfMemory during
+        // parse+map, which amplify the text ~3-4x. Critical on 32-bit Office (~1.5 GB address
+        // space; the text is a UTF-16 string at ~2 bytes/char). Sources legitimately stay far
+        // below these limits; exceeding one means a misconfiguration, so we fail gracefully
+        // instead of crashing.
+        private static readonly int MaxSourceChars = Environment.Is64BitProcess ? 200_000_000 : 40_000_000;
+
         private readonly ILoggerService _log;
         private readonly IHttpClientService _http;
         private readonly LocalDbManager _db;
@@ -421,6 +428,23 @@ namespace mbiXaddin.Infrastructure.Services
                     prep.Session.LogError($"Source '{source.SOURCE_KEY}' returned empty response from server.");
                     prep.Session.LogSyncEnd(false, 0, "Aborted: empty response.");
                     prep.EarlyResult = IngestionResult.Fail(source.SOURCE_KEY, context.EntityKey, "Empty response.");
+                    return prep;
+                }
+
+                // ── Size guard (P1): abort before parse if the source is pathologically large ──
+                // Parse+map amplify the text ~3-4x, so a too-large source would OOM (esp. 32-bit).
+                if (rawTsv.Length > MaxSourceChars)
+                {
+                    string sizeMsg =
+                        $"Source '{source.SOURCE_KEY}' is too large " +
+                        $"({rawTsv.Length / 1_000_000.0:F0}M chars; limit {MaxSourceChars / 1_000_000}M). " +
+                        "Aborting before parse to avoid OutOfMemory (critical on 32-bit Office). " +
+                        "Split the source into smaller files or raise MaxSourceChars.";
+                    _log.LogError($"[SIZE GUARD] {sizeMsg}", null, SourceName);
+                    prep.Session.LogError(sizeMsg);
+                    prep.Session.LogSyncEnd(false, 0, "Aborted: source exceeds size guard.");
+                    rawTsv = null; // release the large string for GC immediately
+                    prep.EarlyResult = IngestionResult.Fail(source.SOURCE_KEY, context.EntityKey, "Source exceeds size limit.");
                     return prep;
                 }
 
