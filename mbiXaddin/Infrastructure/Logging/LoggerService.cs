@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -12,7 +13,7 @@ using System.Threading.Tasks;
 namespace mbiXaddin.Infrastructure.Logging
 {
     /// <summary>
-    /// كلاس لنقل بيانات السجلات الهامة عبر الأحداث
+    /// Carries significant-log data to subscribers via events.
     /// </summary>
     public class SignificantLogArgs : EventArgs
     {
@@ -25,10 +26,10 @@ namespace mbiXaddin.Infrastructure.Logging
 
     public interface ILoggerService : IDisposable
     {
-        // الحدث الذي ستشترك فيه خدمة التليميتري (أو أي خدمة أخرى)
+        // Subscribed to by the telemetry service (or any other service).
         event EventHandler<SignificantLogArgs> OnSignificantLog;
 
-        void LogTrace(string message, string source = null); // السطر الجديد
+        void LogTrace(string message, string source = null); // new level
         void LogDebug(string message, string source = null);
         void LogInfo(string message, string source = null);
         void LogWarning(string message, string source = null);
@@ -42,6 +43,17 @@ namespace mbiXaddin.Infrastructure.Logging
         private const int MaxQueueSize = 5000;
         private const int LogRetentionDays = 7;
         private static readonly Encoding Utf8Encoding = new UTF8Encoding(false);
+
+        // Central PII scrub (L1-A): the user-profile path embeds the Windows account name. We strip
+        // it from every logged message + stack trace so shared logs never leak it — defense in depth
+        // on top of Paths.SanitizePath at call sites. Computed once; the regex runs only when the
+        // path is actually present (cheap IndexOf guard).
+        private static readonly string UserProfilePath =
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        private static readonly Regex UserProfileRegex =
+            string.IsNullOrEmpty(UserProfilePath)
+                ? null
+                : new Regex(Regex.Escape(UserProfilePath), RegexOptions.Compiled | RegexOptions.IgnoreCase);
         private static readonly int _minimumLevel;
         private static readonly Dictionary<string, int> _levelOrder = new Dictionary<string, int>
         {
@@ -56,13 +68,13 @@ namespace mbiXaddin.Infrastructure.Logging
         static LoggerService()
         {
 #if DEBUG
-            _minimumLevel = 1; // DEBUG فأعلى في بيئة التطوير
+            _minimumLevel = 1; // DEBUG and above in development
 #else
-    _minimumLevel = 2; // INFO فأعلى فقط في Release/Publish
+    _minimumLevel = 2; // INFO and above only in Release/Publish
 #endif
         }
 
-        // تعريف الحدث
+        // Event declaration.
         public event EventHandler<SignificantLogArgs> OnSignificantLog;
 
         private readonly BlockingCollection<LogEntry> _logQueue;
@@ -87,7 +99,7 @@ namespace mbiXaddin.Infrastructure.Logging
                 TaskCreationOptions.LongRunning,
                 TaskScheduler.Default);
 
-            // خيط واحد ثابت للإشعارات بدل Task لكل حدث
+            // One dedicated thread for notifications instead of a Task per event.
             _notifyWorkerTask = Task.Factory.StartNew(
                 ProcessNotifyQueue,
                 _cts.Token,
@@ -119,11 +131,11 @@ namespace mbiXaddin.Infrastructure.Logging
         {
             if (_logQueue.IsAddingCompleted) return;
 
-            // فلتر المستوى — يمنع DEBUG/TRACE من الوصول للملف في Release
+            // Level filter — keeps DEBUG/TRACE out of the file in Release.
             if (_levelOrder.TryGetValue(level, out int lvl) && lvl < _minimumLevel)
                 return;
 
-            // 1. التعامل مع السجلات التي سقطت بسبب امتلاء الطابور
+            // 1. Account for logs dropped because the queue was full.
             int dropped = Interlocked.Exchange(ref _droppedLogsCount, 0);
             if (dropped > 0)
             {
@@ -132,14 +144,14 @@ namespace mbiXaddin.Infrastructure.Logging
 
             var entry = new LogEntry(level, msg, src, ex);
 
-            // 2. إطلاق الحدث للسجلات الهامة (WARN, ERROR, FATAL)
-            // نتحقق من المستوى قبل إطلاق الحدث لضمان عدم إزعاج المشتركين ببيانات غير مهمة
+            // 2. Raise the event for significant logs (WARN, ERROR, FATAL).
+            // Gate on level first so subscribers aren't bothered with unimportant data.
             if (level == "WARN" || level == "ERROR" || level == "FATAL")
             {
                 NotifySignificantLog(entry);
             }
 
-            // 3. إضافة السجل للطابور للكتابة في الملف المحلي
+            // 3. Enqueue for writing to the local file.
             if (!_logQueue.TryAdd(entry))
             {
                 Interlocked.Increment(ref _droppedLogsCount);
@@ -152,11 +164,11 @@ namespace mbiXaddin.Infrastructure.Logging
         }
 
         /// <summary>
-        /// دالة مساعدة لإطلاق الحدث بشكل آمن
+        /// Helper that raises the event safely (enqueue only).
         /// </summary>
         private void NotifySignificantLog(LogEntry entry)
         {
-            // أضف للطابور فقط — خيط واحد ثابت يعالج الكل بالترتيب
+            // Enqueue only — one dedicated thread processes all entries in order.
             _significantQueue.TryAdd(entry);
         }
 
@@ -222,20 +234,31 @@ namespace mbiXaddin.Infrastructure.Logging
             if (sb.Length > 0) WriteToFile(sb.ToString());
         }
 
+        /// <summary>
+        /// Central PII scrub (L1-A): replaces the user-profile path within the given text so the
+        /// Windows account name never reaches the log file. Fast-paths out when the path is absent.
+        /// </summary>
+        private static string ScrubPii(string text)
+        {
+            if (string.IsNullOrEmpty(text) || UserProfileRegex == null) return text;
+            if (text.IndexOf(UserProfilePath, StringComparison.OrdinalIgnoreCase) < 0) return text;
+            return UserProfileRegex.Replace(text, "%USERPROFILE%");
+        }
+
         private void FormatLog(StringBuilder sb, LogEntry entry)
         {
-            // المحاذاة تتم هنا فقط — مكان واحد بدلاً من تلويث الثوابت بمسافات
+            // Alignment happens here only — one place instead of padding the level constants.
             sb.Append("[" + entry.Timestamp.ToString("HH:mm:ss.fff") + "] ");
             sb.Append("[" + entry.Level.PadRight(5) + "] ");
             sb.Append("[" + entry.Source + "] ");
-            sb.Append(entry.Message);
+            sb.Append(ScrubPii(entry.Message));
 
             if (entry.Exception != null)
             {
-                sb.Append(" | EX: " + entry.Exception.GetType().Name + ": " + entry.Exception.Message);
+                sb.Append(" | EX: " + entry.Exception.GetType().Name + ": " + ScrubPii(entry.Exception.Message));
                 if (entry.Level == "ERROR" || entry.Level == "FATAL")
                 {
-                    sb.AppendLine().Append("\t[Stack]: ").Append(entry.Exception.StackTrace);
+                    sb.AppendLine().Append("\t[Stack]: ").Append(ScrubPii(entry.Exception.StackTrace));
                 }
             }
             sb.AppendLine();
@@ -314,12 +337,11 @@ namespace mbiXaddin.Infrastructure.Logging
         {
             try
             {
-                // 1. أوقف استقبال سجلات جديدة في الطابورين
+                // 1. Stop accepting new logs in both queues.
                 _logQueue.CompleteAdding();
                 _significantQueue.CompleteAdding();
 
-                // 2. انتظر الخيطين حتى يُنهيا ما في الطابور بشكل طبيعي
-                //    قبل إلغاء الـ Token
+                // 2. Wait for both workers to drain the queues naturally before cancelling the token.
                 _workerTask.Wait(TimeSpan.FromMilliseconds(1500));
                 _notifyWorkerTask.Wait(TimeSpan.FromMilliseconds(500));
             }
@@ -329,7 +351,7 @@ namespace mbiXaddin.Infrastructure.Logging
             }
             finally
             {
-                // 3. الآن فقط ألغِ الـ Token وحرر الموارد
+                // 3. Only now cancel the token and release resources.
                 _cts.Cancel();
                 _cts.Dispose();
                 _logQueue.Dispose();
