@@ -7,6 +7,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Text.RegularExpressions;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace mbiXaddin.Infrastructure.Telemetry
 {
@@ -50,7 +51,12 @@ namespace mbiXaddin.Infrastructure.Telemetry
             new ConcurrentDictionary<string, DateTime>();
         private readonly ConcurrentDictionary<string, int> _pendingCounts =
             new ConcurrentDictionary<string, int>();
+        private readonly ConcurrentDictionary<string, SignificantLogArgs> _pendingSample =
+            new ConcurrentDictionary<string, SignificantLogArgs>();
+        private readonly ConcurrentDictionary<string, byte> _scheduled =
+            new ConcurrentDictionary<string, byte>();
         private static readonly TimeSpan DedupWindow = TimeSpan.FromMinutes(5);
+        private const int DebounceMs = 4000;   // accumulate a burst, then send ONE report with the count
         private const int MaxAutoErrorsPerSession = 50;
         private int _autoErrorsSent;
         private static readonly Regex NormDigits = new Regex(@"\d+", RegexOptions.Compiled);
@@ -108,29 +114,65 @@ namespace mbiXaddin.Infrastructure.Telemetry
                 if (string.Equals(e.Source, "Telemetry", StringComparison.OrdinalIgnoreCase)) return;
                 if (string.Equals(e.Source, "GlobalHandler", StringComparison.OrdinalIgnoreCase)) return;
 
-                // Count every occurrence; the value is carried on the next non-suppressed send.
                 string fingerprint = Fingerprint(e);
-                int occurrences = _pendingCounts.AddOrUpdate(fingerprint, 1, (k, v) => v + 1);
 
-                // Dedup — suppress the same fingerprint within the window (count keeps accruing).
-                DateTime now = DateTime.UtcNow;
-                if (_recentErrors.TryGetValue(fingerprint, out var last) && (now - last) < DedupWindow)
+                // Already reported within the dedup window → drop (don't re-report or re-count).
+                if (_recentErrors.TryGetValue(fingerprint, out var last)
+                    && (DateTime.UtcNow - last) < DedupWindow)
                     return;
 
-                // Per-session cap — protects the free Apps Script quota.
-                if (Volatile.Read(ref _autoErrorsSent) >= MaxAutoErrorsPerSession) return;
+                // Accumulate the burst; keep the latest sample for the payload.
+                _pendingCounts.AddOrUpdate(fingerprint, 1, (k, v) => v + 1);
+                _pendingSample[fingerprint] = e;
 
-                _recentErrors[fingerprint] = now;
-                _pendingCounts[fingerprint] = 0;   // reset — we are sending 'occurrences' now
-                PruneDedup(now);
-
-                Interlocked.Increment(ref _autoErrorsSent);
-                _error.Track(e.Exception, e.Source, e.Level, e.Message, occurrences);
+                // Schedule ONE debounced flush per fingerprint, so a tight burst collapses into a
+                // single report carrying the true occurrence count.
+                if (_scheduled.TryAdd(fingerprint, 1))
+                {
+                    Task.Run(async () =>
+                    {
+                        try { await Task.Delay(DebounceMs).ConfigureAwait(false); }
+                        finally { FlushFingerprint(fingerprint); }
+                    });
+                }
             }
             catch
             {
                 // The bridge must never throw back into the log pump.
             }
+        }
+
+        // Sends one accumulated report for a fingerprint (the debounced burst). Never throws.
+        private void FlushFingerprint(string fingerprint)
+        {
+            try
+            {
+                _scheduled.TryRemove(fingerprint, out _);
+
+                int count;
+                _pendingCounts.TryRemove(fingerprint, out count);
+                _pendingSample.TryRemove(fingerprint, out var e);
+                if (count <= 0 || e == null) return;
+
+                // Per-session cap — protects the free Apps Script quota.
+                if (Volatile.Read(ref _autoErrorsSent) >= MaxAutoErrorsPerSession) return;
+
+                DateTime now = DateTime.UtcNow;
+                _recentErrors[fingerprint] = now;
+                PruneDedup(now);
+
+                Interlocked.Increment(ref _autoErrorsSent);
+                _error.Track(e.Exception, e.Source, e.Level, e.Message, count);
+            }
+            catch { /* telemetry must never throw */ }
+        }
+
+        // On shutdown, flush anything still inside its debounce window so it isn't lost on close
+        // (it persists synchronously to the outbox and is sent on the next launch).
+        private void FlushAllPending()
+        {
+            foreach (var fp in _scheduled.Keys)
+                FlushFingerprint(fp);
         }
 
         private static string Fingerprint(SignificantLogArgs e)
@@ -157,6 +199,7 @@ namespace mbiXaddin.Infrastructure.Telemetry
         {
             if (_logger != null) _logger.OnSignificantLog -= OnSignificantLog;
             if (_state != null) _state.Changed -= OnStateChanged;
+            FlushAllPending();   // persist debounced reports before teardown
         }
     }
 }

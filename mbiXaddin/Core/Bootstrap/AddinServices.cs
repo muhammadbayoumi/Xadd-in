@@ -42,9 +42,11 @@ namespace mbiXaddin.Core.Bootstrap
             if (excelApp == null) throw new ArgumentNullException(nameof(excelApp));
             if (_isInitialized) return;
 
-            // Capture the Office version once here (UI thread, Excel available) for error telemetry.
-            try { RuntimeInfo.OfficeVersion = excelApp.Version; }
-            catch { /* intentional: Application.Version can throw mid-teardown — keep "Unknown" */ }
+            // Capture the Office version + build once here (UI thread, Excel available) for error
+            // telemetry. Build distinguishes 2016/2019/2021/365 (all report Version "16.0"), and the
+            // extra dot keeps Sheets from parsing it as a number (so the ".0" is no longer dropped).
+            try { RuntimeInfo.OfficeVersion = excelApp.Version + "." + excelApp.Build; }
+            catch { /* intentional: Application.Version/Build can throw mid-teardown — keep "Unknown" */ }
 
             lock (_lock)
             {
