@@ -34,7 +34,7 @@ namespace mbiXaddin.Infrastructure.Telemetry
                 app_version = Identity.Version,
                 os_version = Environment.OSVersion.VersionString,
                 timestamp = DateTime.UtcNow
-            }, "Identity telemetry failed");
+            }, "Identity telemetry");
         }
 
         // ── Retained for the (disabled) email-harvest path; see class remarks ──

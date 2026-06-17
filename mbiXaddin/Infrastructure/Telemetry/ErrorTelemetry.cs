@@ -34,7 +34,7 @@ namespace mbiXaddin.Infrastructure.Telemetry
                 app_version = Identity.Version,
                 os_version = Environment.OSVersion.VersionString,
                 timestamp = DateTime.UtcNow
-            }, "Error telemetry failed");
+            }, "Error telemetry");
         }
 
         private static string Truncate(string value, int max)

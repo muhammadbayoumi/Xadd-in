@@ -43,20 +43,31 @@ namespace mbiXaddin.Infrastructure.Telemetry
 
         /// <summary>
         /// Fire-and-forget POST of a payload object. No-ops when offline. Never propagates an
-        /// exception to the caller — failures are logged.
+        /// exception to the caller. The send OUTCOME is logged so it is verifiable:
+        ///   - success           → Debug ("... sent OK (HTTP n)")
+        ///   - server rejection  → Warning (non-2xx; PostAsync returns Fail, it does NOT throw)
+        ///   - transport failure → Warning (exception)
         /// </summary>
-        public void Post(object payload, string failContext)
+        public void Post(object payload, string label)
         {
             if (!IsOnline) return;
             Task.Run(async () =>
             {
                 try
                 {
-                    await _http.PostAsync(_endpointUrl, JsonConvert.SerializeObject(payload)).ConfigureAwait(false);
+                    var resp = await _http.PostAsync(_endpointUrl, JsonConvert.SerializeObject(payload))
+                        .ConfigureAwait(false);
+
+                    if (resp != null && resp.Success)
+                        _logger?.LogDebug($"{label}: sent OK (HTTP {resp.StatusCode}).", Src);
+                    else
+                        _logger?.LogWarning(
+                            $"{label}: server rejected the report (HTTP {resp?.StatusCode}): {resp?.ErrorMessage}",
+                            Src);
                 }
                 catch (Exception ex)
                 {
-                    _logger?.LogWarning($"{failContext}: {ex.Message}", Src);
+                    _logger?.LogWarning($"{label}: send failed: {ex.Message}", Src);
                 }
             });
         }

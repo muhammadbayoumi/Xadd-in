@@ -24,7 +24,7 @@ namespace mbiXaddin.Infrastructure.Telemetry
                 detail = detail ?? "N/A",
                 app_version = Identity.Version,
                 timestamp = DateTime.UtcNow
-            }, $"Usage telemetry failed [{eventName}]");
+            }, $"Usage telemetry [{eventName}]");
         }
     }
 }
