@@ -92,8 +92,8 @@ namespace mbiXaddin
             }
             catch (Exception ex)
             {
+                // Single funnel: LogError auto-forwards to telemetry via the OnSignificantLog bridge.
                 _logger?.LogError("Ribbon initialization failed.", ex, SourceName);
-                _telemetry?.TrackException(ex, "Ribbon initialization failed");
             }
         }
 
@@ -596,7 +596,8 @@ namespace mbiXaddin
             }
             catch (Exception ex)
             {
-                _telemetry?.TrackException(ex, "Ribbon Shutdown error");
+                // Single funnel: LogError auto-forwards to telemetry via the OnSignificantLog bridge.
+                _logger?.LogError("Ribbon shutdown error.", ex, SourceName);
             }
             finally
             {

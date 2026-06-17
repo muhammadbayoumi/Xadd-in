@@ -3,6 +3,9 @@ using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.Security;
 using System;
+using System.Collections.Concurrent;
+using System.Text.RegularExpressions;
+using System.Threading;
 
 namespace mbiXaddin.Infrastructure.Telemetry
 {
@@ -27,11 +30,24 @@ namespace mbiXaddin.Infrastructure.Telemetry
     ///   - ErrorTelemetry    — Channel 3, scrubbed error reporting.
     /// All three share one TelemetryClient (online gate + POST transport).
     /// </summary>
-    public sealed class TelemetryService : ITelemetryService
+    public sealed class TelemetryService : ITelemetryService, IDisposable
     {
         private readonly IdentityTelemetry _identity;
         private readonly UsageTelemetry _usage;
         private readonly ErrorTelemetry _error;
+
+        // ── Single-funnel bridge ──
+        // Every ERROR/FATAL written through ILoggerService is auto-forwarded to the error
+        // channel, so developers only ever call _logger.LogError(...) — they never also call
+        // TrackException. Guarded by dedup + a per-session cap to protect the free Apps Script
+        // quota and avoid flooding the backend with repeats.
+        private readonly ILoggerService _logger;
+        private readonly ConcurrentDictionary<string, DateTime> _recentErrors =
+            new ConcurrentDictionary<string, DateTime>();
+        private static readonly TimeSpan DedupWindow = TimeSpan.FromMinutes(5);
+        private const int MaxAutoErrorsPerSession = 50;
+        private int _autoErrorsSent;
+        private static readonly Regex NormDigits = new Regex(@"\d+", RegexOptions.Compiled);
 
         public TelemetryService(
             IHttpClientService http,
@@ -43,6 +59,9 @@ namespace mbiXaddin.Infrastructure.Telemetry
             _identity = new IdentityTelemetry(client);
             _usage = new UsageTelemetry(client);
             _error = new ErrorTelemetry(client);
+
+            _logger = logger;
+            if (_logger != null) _logger.OnSignificantLog += OnSignificantLog;
         }
 
         public void TrackIdentity() => _identity.Track();
@@ -52,5 +71,57 @@ namespace mbiXaddin.Infrastructure.Telemetry
 
         public void TrackException(Exception ex, string context, string severity = "WARNING")
             => _error.Track(ex, context, severity);
+
+        // ── Bridge handler — runs on the logger's notify thread; must never throw ──
+        private void OnSignificantLog(object sender, SignificantLogArgs e)
+        {
+            try
+            {
+                // Forward real errors only — not WARN (too noisy), and never the telemetry
+                // channel's own warnings (prevents a send-failure feedback loop).
+                if (e == null) return;
+                if (e.Level != "ERROR" && e.Level != "FATAL") return;
+                if (string.Equals(e.Source, "Telemetry", StringComparison.OrdinalIgnoreCase)) return;
+
+                // Per-session cap — protects the free Apps Script quota.
+                if (Volatile.Read(ref _autoErrorsSent) >= MaxAutoErrorsPerSession) return;
+
+                // Dedup — suppress the same fingerprint within the window.
+                string fingerprint = Fingerprint(e);
+                DateTime now = DateTime.UtcNow;
+                if (_recentErrors.TryGetValue(fingerprint, out var last) && (now - last) < DedupWindow)
+                    return;
+                _recentErrors[fingerprint] = now;
+                PruneDedup(now);
+
+                Interlocked.Increment(ref _autoErrorsSent);
+                _error.Track(e.Exception, e.Source, e.Level, e.Message);
+            }
+            catch
+            {
+                // The bridge must never throw back into the log pump.
+            }
+        }
+
+        private static string Fingerprint(SignificantLogArgs e)
+        {
+            string type = e.Exception?.GetType().Name ?? "";
+            string msg = NormDigits.Replace(e.Message ?? "", "#");
+            if (msg.Length > 120) msg = msg.Substring(0, 120);
+            return e.Level + "|" + e.Source + "|" + type + "|" + msg;
+        }
+
+        private void PruneDedup(DateTime now)
+        {
+            if (_recentErrors.Count < 200) return;
+            foreach (var kv in _recentErrors)
+                if (now - kv.Value > DedupWindow)
+                    _recentErrors.TryRemove(kv.Key, out _);
+        }
+
+        public void Dispose()
+        {
+            if (_logger != null) _logger.OnSignificantLog -= OnSignificantLog;
+        }
     }
 }

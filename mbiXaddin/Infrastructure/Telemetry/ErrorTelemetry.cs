@@ -17,9 +17,17 @@ namespace mbiXaddin.Infrastructure.Telemetry
         private readonly TelemetryClient _client;
         public ErrorTelemetry(TelemetryClient client) => _client = client;
 
-        public void Track(Exception ex, string context, string severity)
+        public void Track(Exception ex, string context, string severity, string logMessage = null)
         {
-            string message = PiiScrubber.Scrub(Truncate(ex?.Message ?? "No Message", MaxMessageLength));
+            // Prefer the human-readable log message when present (the funnel bridge passes it);
+            // append the exception message for technical detail. Falls back to the exception
+            // message, then a placeholder, when no log text is available.
+            string rawMessage =
+                !string.IsNullOrEmpty(logMessage) && ex != null ? logMessage + " | " + ex.Message :
+                !string.IsNullOrEmpty(logMessage) ? logMessage :
+                ex?.Message ?? "No Message";
+
+            string message = PiiScrubber.Scrub(Truncate(rawMessage, MaxMessageLength));
             string stack = PiiScrubber.Scrub(Truncate(ex?.StackTrace ?? "No Stack", MaxStackLength));
 
             _client.Post(new
