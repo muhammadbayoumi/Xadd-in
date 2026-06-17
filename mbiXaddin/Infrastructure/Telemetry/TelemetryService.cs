@@ -48,6 +48,7 @@ namespace mbiXaddin.Infrastructure.Telemetry
         private const int MaxAutoErrorsPerSession = 50;
         private int _autoErrorsSent;
         private static readonly Regex NormDigits = new Regex(@"\d+", RegexOptions.Compiled);
+        private static readonly Regex NormQuoted = new Regex(@"'[^']*'|""[^""]*""", RegexOptions.Compiled);
 
         public TelemetryService(
             IHttpClientService http,
@@ -105,8 +106,12 @@ namespace mbiXaddin.Infrastructure.Telemetry
 
         private static string Fingerprint(SignificantLogArgs e)
         {
+            // Normalize variable parts (quoted names, then digits) so that e.g.
+            // "Source 'SRC_A' is missing PROFILE_KEY" and "Source 'SRC_B' ..." collapse to ONE
+            // fingerprint and are sent once per window instead of one row per source.
             string type = e.Exception?.GetType().Name ?? "";
-            string msg = NormDigits.Replace(e.Message ?? "", "#");
+            string msg = NormQuoted.Replace(e.Message ?? "", "'*'");
+            msg = NormDigits.Replace(msg, "#");
             if (msg.Length > 120) msg = msg.Substring(0, 120);
             return e.Level + "|" + e.Source + "|" + type + "|" + msg;
         }
