@@ -44,6 +44,9 @@ namespace mbiXaddin.Infrastructure.Telemetry
         /// <summary>Current license tier as a string, or "Unknown".</summary>
         public string Tier => _state?.Snapshot?.User?.Tier.ToString() ?? "Unknown";
 
+        /// <summary>Recent log lines (breadcrumb trail) for attaching to an error report.</summary>
+        public string Breadcrumbs => _logger?.GetBreadcrumbs() ?? string.Empty;
+
         /// <summary>
         /// Fire-and-forget POST of a payload object. No-ops when offline. Never propagates an
         /// exception to the caller. The send OUTCOME is logged so it is verifiable:

@@ -13,6 +13,7 @@ namespace mbiXaddin.Infrastructure.Telemetry
     {
         private const int MaxMessageLength = 500;
         private const int MaxStackLength = 2000;
+        private const int MaxBreadcrumbLength = 1500;
 
         private readonly TelemetryClient _client;
         public ErrorTelemetry(TelemetryClient client) => _client = client;
@@ -29,6 +30,7 @@ namespace mbiXaddin.Infrastructure.Telemetry
 
             string message = PiiScrubber.Scrub(Truncate(rawMessage, MaxMessageLength));
             string stack = PiiScrubber.Scrub(Truncate(ex?.StackTrace ?? "No Stack", MaxStackLength));
+            string breadcrumbs = PiiScrubber.Scrub(Truncate(_client.Breadcrumbs, MaxBreadcrumbLength));
 
             _client.PostDurable(new
             {
@@ -38,6 +40,7 @@ namespace mbiXaddin.Infrastructure.Telemetry
                 error_type = ex?.GetType().Name ?? "GenericError",
                 message = message,
                 stack_trace = stack,
+                breadcrumbs = breadcrumbs,
                 hwid = _client.DeviceId,
                 app_version = Identity.Version,
                 os_version = Environment.OSVersion.VersionString,

@@ -34,6 +34,9 @@ namespace mbiXaddin.Infrastructure.Logging
         void LogWarning(string message, string source = null);
         void LogError(string message, Exception ex = null, string source = null);
         void LogCritical(string message, Exception ex = null, string source = null);
+
+        /// <summary>Recent log lines (oldest→newest) to attach as breadcrumbs to an error report.</summary>
+        string GetBreadcrumbs();
     }
 
     public sealed class LoggerService : ILoggerService
@@ -74,6 +77,10 @@ namespace mbiXaddin.Infrastructure.Logging
         private int _droppedLogsCount;
         private readonly BlockingCollection<LogEntry> _significantQueue;
         private readonly Task _notifyWorkerTask;
+
+        // Breadcrumb ring — the last few entries, attached to error reports for context (step 3).
+        private const int BreadcrumbCount = 25;
+        private readonly ConcurrentQueue<string> _breadcrumbs = new ConcurrentQueue<string>();
 
         public LoggerService()
         {
@@ -122,6 +129,8 @@ namespace mbiXaddin.Infrastructure.Logging
             // Level filter — keeps DEBUG/TRACE out of the file in Release.
             if (_levelOrder.TryGetValue(level, out int lvl) && lvl < _minimumLevel)
                 return;
+
+            AddBreadcrumb(level, msg, src);
 
             // 1. Account for logs dropped because the queue was full.
             int dropped = Interlocked.Exchange(ref _droppedLogsCount, 0);
@@ -310,6 +319,19 @@ namespace mbiXaddin.Infrastructure.Logging
                 // Cannot use LogDebug here (would recurse into the logger itself).
             }
         }
+
+        // ── Breadcrumbs (step 3) ──
+        // Keep a compact rolling trail of recent entries. Attached to error telemetry so a report
+        // arrives with the activity that led up to the failure. Thread-safe and allocation-light.
+        private void AddBreadcrumb(string level, string msg, string src)
+        {
+            string line = DateTime.Now.ToString("HH:mm:ss") + " [" + level + "] [" + src + "] " +
+                          (msg != null && msg.Length > 150 ? msg.Substring(0, 150) : msg);
+            _breadcrumbs.Enqueue(line);
+            while (_breadcrumbs.Count > BreadcrumbCount && _breadcrumbs.TryDequeue(out _)) { }
+        }
+
+        public string GetBreadcrumbs() => string.Join("\n", _breadcrumbs.ToArray());
 
         public void Dispose()
         {
