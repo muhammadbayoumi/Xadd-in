@@ -381,7 +381,7 @@
     <Compile Include="Core\Bootstrap\Bootstrapper.cs" />
     <Compile Include="Infrastructure\DeviceFingerprintService.cs" />
     <Compile Include="Core\Endpoints.cs" />
-    <Compile Include="Infrastructure\HttpClientService.cs" />
+    <Compile Include="Infrastructure\Network\HttpClientService.cs" />
     <Compile Include="Core\Identity.cs" />
     <Compile Include="Infrastructure\LicenseService.cs" />
     <Compile Include="Infrastructure\LoggerService.cs" />
@@ -391,7 +391,7 @@
     <Compile Include="mbiXRibbon.Designer.cs">
       <DependentUpon>mbiXRibbon.cs</DependentUpon>
     </Compile>
-    <Compile Include="Infrastructure\Network.cs" />
+    <Compile Include="Infrastructure\Network\NetworkMonitor.cs" />
     <Compile Include="Core\Paths.cs" />
     <Compile Include="Properties\AssemblyInfo.cs">
       <SubType>Code</SubType>

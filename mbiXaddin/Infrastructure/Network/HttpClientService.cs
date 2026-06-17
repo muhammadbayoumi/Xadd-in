@@ -107,17 +107,21 @@ namespace mbiXaddin.Infrastructure.Network
         private const string SourceName = "HttpClientService";
         private static readonly HttpClient _client;
         private readonly ILoggerService _logger;
-        private static readonly Random _jitter = new Random();
+        // N3-A: Random is not thread-safe; parallel downloads call it concurrently. A per-thread
+        // instance (seeded per thread) keeps jitter correct without a lock.
+        [ThreadStatic] private static Random _jitter;
+        private static Random Jitter =>
+            _jitter ?? (_jitter = new Random(unchecked(Environment.TickCount * 31 + Thread.CurrentThread.ManagedThreadId)));
 
         static HttpClientService()
         {
             try
             {
-                // 1. بروتوكولات الأمان الحديثة وتجهيز الاتصال (بدون إغلاق عشوائي)
+                // 1. Modern security protocols + connection setup.
                 ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12 | (SecurityProtocolType)12288;
                 ServicePointManager.Expect100Continue = true;
-                ServicePointManager.DefaultConnectionLimit = 50; // رفع الحد للاستفادة من الـ Parallel Sync
-                ServicePointManager.DnsRefreshTimeout = 60000; // تحديث DNS كل دقيقة آمن تماماً
+                ServicePointManager.DefaultConnectionLimit = 50; // raise the limit for parallel sync
+                ServicePointManager.DnsRefreshTimeout = 60000; // refresh DNS every minute
 
                 var handler = new HttpClientHandler
                 {
@@ -208,7 +212,7 @@ namespace mbiXaddin.Infrastructure.Network
 
                     _logger?.LogError($"[{timeoutMsg}] URL: {url}", ex, SourceName);
 
-                    // تشغيل الفحص العميق وتسجيل النتيجة في اللوج
+                    // Run the deep diagnostic and log the result.
                     await RunDeepNetworkDiagnosticsAsync(url).ConfigureAwait(false);
                     return ApiBytesResponse.Fail($"Connection Timeout: {timeoutMsg}");
                 }
@@ -417,12 +421,12 @@ namespace mbiXaddin.Infrastructure.Network
         {
             try
             {
-                // محاولة جلب إعدادات البروكسي من الويندوز للرابط المحدد
+                // Try to read the Windows proxy settings for the given URL.
                 var systemProxy = WebRequest.GetSystemWebProxy();
                 Uri targetUri = new Uri(url);
                 Uri proxyUri = systemProxy.GetProxy(targetUri);
 
-                // إذا كان الرابط المرجع مختلفاً عن الرابط الأصلي، فهذا يعني أنه وجد بروكسي
+                // If the resolved proxy differs from the target, a proxy is in use.
                 if (proxyUri != null && proxyUri != targetUri)
                 {
                     _logger?.LogDebug($"[Proxy Diagnostic] SUCCESS: System proxy resolved -> {proxyUri} for {targetUri.Host}", SourceName);
@@ -434,7 +438,7 @@ namespace mbiXaddin.Infrastructure.Network
             }
             catch (Exception ex)
             {
-                // إذا فشل الويندوز في تحديد البروكسي (مثل تعليق الـ WPAD)
+                // Windows failed to resolve the proxy (e.g. a hung WPAD lookup).
                 _logger?.LogError($"[Proxy Diagnostic] FAILED: Could not resolve system proxy settings for {url}", ex, SourceName);
             }
         }
@@ -444,7 +448,7 @@ namespace mbiXaddin.Infrastructure.Network
         /// </summary>
         private static int ComputeRetryDelay(int attempt)
         {
-            return (int)Math.Pow(2, attempt) * 1000 + _jitter.Next(0, 500);
+            return (int)Math.Pow(2, attempt) * 1000 + Jitter.Next(0, 500);
         }
 
         /// <summary>
@@ -570,7 +574,7 @@ namespace mbiXaddin.Infrastructure.Network
         }
 
         /// <summary>
-        /// دالة الفحص العميق: تعمل فقط عند حدوث فشل للاتصال لتقصي المشكلة الحقيقية
+        /// Deep diagnostic: runs only on a connection failure to pinpoint the real cause.
         /// </summary>
         private async Task RunDeepNetworkDiagnosticsAsync(string url)
         {
@@ -582,7 +586,7 @@ namespace mbiXaddin.Infrastructure.Network
                 string host = targetUri.Host;
                 int port = targetUri.Port;
 
-                // 1. فحص البروكسي (Proxy Check)
+                // 1. Proxy check.
                 try
                 {
                     var systemProxy = WebRequest.GetSystemWebProxy();
@@ -597,7 +601,7 @@ namespace mbiXaddin.Infrastructure.Network
                     _logger?.LogError($"[DIAGNOSTIC] PROXY: WPAD/Proxy resolution completely failed.", ex, SourceName);
                 }
 
-                // 2. فحص محول الأسماء (DNS Resolution Check)
+                // 2. DNS resolution check.
                 try
                 {
                     var ips = await Dns.GetHostAddressesAsync(host).ConfigureAwait(false);
@@ -606,15 +610,15 @@ namespace mbiXaddin.Infrastructure.Network
                 catch (Exception ex)
                 {
                     _logger?.LogError($"[DIAGNOSTIC] DNS: FAILED to resolve {host}. This indicates no internet connection, or a Pi-Hole/Corporate DNS blocking the domain.", ex, SourceName);
-                    return; // لا داعي لفحص الجدار الناري إذا كان الـ DNS معطلاً
+                    return; // no point checking the firewall if DNS is down
                 }
 
-                // 3. فحص الجدار الناري والاتصال الفعلي (TCP / Firewall Check)
+                // 3. TCP / firewall check (actual connectivity).
                 try
                 {
                     using (var tcpClient = new System.Net.Sockets.TcpClient())
                     {
-                        // نعطيه 3 ثوانٍ فقط للمحاولة، إذا لم يرد فهناك جدار ناري (Firewall) يبتلع الطلب
+                        // Allow only 3s; if it doesn't respond, a firewall is likely swallowing the request.
                         var connectTask = tcpClient.ConnectAsync(host, port);
                         if (await Task.WhenAny(connectTask, Task.Delay(3000)).ConfigureAwait(false) == connectTask)
                         {

@@ -4,21 +4,24 @@ namespace mbiXaddin.Core
 {
     /// <summary>
     /// Central remote endpoints (URIs).
-    /// 
-    /// ─── فصل البيئات ───
-    /// DEBUG  → فرع dev  + رابط Script للاختبار (إن وُجد)
-    /// RELEASE → فرع main + رابط Script الإنتاج
-    /// 
-    /// ─── ملاحظة أمنية ───
-    /// الروابط الحالية هي Google Sheets (public) و Google Apps Script (exec URL).
-    /// رابط الـ Script هو الأكثر حساسية لأنه يتحكم في التحقق من الرخص.
-    /// TODO: عند توفر بنية تحتية أفضل، انقل GoogleScriptExecUrl لتشفير خفيف
-    ///       باستخدام SecurityContext.Deobfuscate() لتقليل مخاطر الـ decompilation.
+    ///
+    /// ─── Environment separation ───
+    /// DEBUG  → dev branch  + test Script URL (if any)
+    /// RELEASE → main branch + production Script URL
+    /// (Currently both resolve to 'main' — see GitBranch below.)
+    ///
+    /// ─── Security note (N2-A) ───
+    /// These URLs are a public Google Sheet and a Google Apps Script (exec URL). The Script URL
+    /// is the most sensitive because it gates license verification. It is embedded in plaintext
+    /// and is trivially extractable by decompiling the assembly, so the REAL protection must live
+    /// on the SERVER: the Apps Script must authenticate callers (shared secret / signed request)
+    /// and rate-limit — it must NOT rely on URL secrecy. Client-side obfuscation
+    /// (SecurityContext.Deobfuscate) would only raise the bar slightly and is optional.
     /// </summary>
     public static class Endpoints
     {
         // ═══════════════════════════════════════════════════════════
-        // فصل البيئات — DEBUG يضرب dev، RELEASE يضرب main
+        // Environment separation — DEBUG hits dev, RELEASE hits main
         // ═══════════════════════════════════════════════════════════
 
 #if DEBUG
@@ -33,8 +36,9 @@ namespace mbiXaddin.Core
         private const string GoogleSheetBase =
             "https://docs.google.com/spreadsheets/d/e/2PACX-1vTg9_7sw453ZaaHA-56WxQKIXwmpOkryauPiz9dUK688dXhXIXskHzsadUoCy86kkikrFPdwybHYNf0/pub";
 
-        // ─── Google Apps Script — نقطة الأكثر حساسية ───
-        // TODO: استبدل بـ SecurityContext.Deobfuscate() عند جاهزية Obfuscation
+        // ─── Google Apps Script — most sensitive endpoint (gates licensing) ───
+        // Real hardening is server-side (auth + rate-limit on the Script). Optional client-side
+        // obfuscation via SecurityContext.Deobfuscate() can be added later as defense-in-depth.
 #if DEBUG
         private const string GoogleScriptExecUrl =
             "https://script.google.com/macros/s/AKfycbwSHFaDzHCNYUVnDxTuNGbjCjx-_3wX1oXCsx9aRnuT76CiT7K2sB8f-Abx2-x1leo/exec";

@@ -44,7 +44,7 @@ namespace mbiXaddin.Infrastructure.Network
         private readonly IStatusBarService _statusBar;
         private readonly IHttpClientService _http;
 
-        private NetworkSnapshot _current = NetworkSnapshot.Unknown;
+        private volatile NetworkSnapshot _current = NetworkSnapshot.Unknown;
         private Timer _timer;
         private readonly SemaphoreSlim _probeLock = new SemaphoreSlim(1, 1);
         private readonly NetworkAvailabilityChangedEventHandler _networkHandler;
@@ -53,8 +53,11 @@ namespace mbiXaddin.Infrastructure.Network
         private int _failureCount = 0;
         private long _lastNetworkEventTick = 0;
 
-        private bool _isRunning;
-        private bool _isDisposed;
+        // N1-A: cross-thread flags — the timer callback (thread-pool) and the network-availability
+        // event run concurrently with Start/Stop/Dispose, so these must be volatile (Conventions
+        // Rule 10) to guarantee the background work observes Stop/Dispose promptly.
+        private volatile bool _isRunning;
+        private volatile bool _isDisposed;
 
         public event Action<NetworkSnapshot> Changed;
         public event Action<NetworkSnapshot> Reconnected;
@@ -158,7 +161,7 @@ namespace mbiXaddin.Infrastructure.Network
                 _current = next;
                 SyncState(next);
 
-                // الاستدعاء الآمن للأحداث (يحمي النظام من انهيار الـ Ribbon أو غيره)
+                // Safe event dispatch — shields the monitor from a crashing Ribbon or other subscriber.
                 if (prev.Level != next.Level) SafeInvoke(Changed, next, "Changed");
                 if (!prev.IsOnline && next.IsOnline) SafeInvoke(Reconnected, next, "Reconnected");
 
@@ -178,14 +181,18 @@ namespace mbiXaddin.Infrastructure.Network
                 return new NetworkSnapshot(ConnectivityLevel.Offline, DateTime.UtcNow, "No active adapter.");
 
             scope?.Update("Network", "Resolving secure endpoints...");
+            // N4-A: check the DNS result directly instead of throwing to reach a catch, and log
+            // the real failure cause for diagnostics.
             try
             {
                 string host = Endpoints.LicenseApiUri.Host;
                 var addresses = await Dns.GetHostAddressesAsync(host).ConfigureAwait(false);
-                if (addresses == null || addresses.Length == 0) throw new Exception();
+                if (addresses == null || addresses.Length == 0)
+                    return new NetworkSnapshot(ConnectivityLevel.AdapterOk, DateTime.UtcNow, "DNS returned no addresses.");
             }
-            catch
+            catch (Exception ex)
             {
+                _logger?.LogDebug($"DNS resolution failed: {ex.Message}");
                 return new NetworkSnapshot(ConnectivityLevel.AdapterOk, DateTime.UtcNow, "DNS resolution failed.");
             }
 
@@ -194,10 +201,10 @@ namespace mbiXaddin.Infrastructure.Network
             scope?.Update("Network", "Establishing gateway handshake...");
             try
             {
-                // استخدام IHttpClientService الموحد بدل HttpClient خاص.
-                // يستفيد من: TLS12, proxy config, compression, retry.
-                // ملاحظة: timeout أصبح 60s (HttpClientService) بدل 10s —
-                // مقبول لأن version.json صغير جداً والاستجابة عادةً < 2 ثانية.
+                // Use the unified IHttpClientService instead of a private HttpClient.
+                // Benefits: TLS 1.2, proxy config, compression, retry.
+                // NOTE: the timeout is now 60s (HttpClientService) instead of 10s — acceptable
+                // because version.json is tiny and the response is usually < 2 seconds.
                 var resp = await _http.GetAsync(
                     Endpoints.VersionCheckUri.ToString(),
                     scope: null,
@@ -236,7 +243,7 @@ namespace mbiXaddin.Infrastructure.Network
             _state.SetExtra("Net.LastCheck", snap.CheckedAtUtc.ToLocalTime().ToString("HH:mm:ss"));
         }
 
-        // دالة مساعدة لحماية المهام الخلفية من أخطاء الـ Event Subscribers
+        // Helper that shields background tasks from exceptions thrown by event subscribers.
         private void SafeInvoke(Action<NetworkSnapshot> action, NetworkSnapshot snap, string eventName)
         {
             if (action == null) return;
