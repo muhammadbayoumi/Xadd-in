@@ -41,10 +41,10 @@ namespace mbiXaddin.Core
         // obfuscation via SecurityContext.Deobfuscate() can be added later as defense-in-depth.
 #if DEBUG
         private const string GoogleScriptExecUrl =
-            "https://script.google.com/macros/s/AKfycbwSHFaDzHCNYUVnDxTuNGbjCjx-_3wX1oXCsx9aRnuT76CiT7K2sB8f-Abx2-x1leo/exec";
+            "https://script.google.com/macros/s/AKfycbw_21RKtbSCbWFK-5exIQYfFm9tKV0vTTFqg3JE_-Jrs2TmxKLwlA-CWqA8tR7ro7g/exec";
 #else
         private const string GoogleScriptExecUrl =
-            "https://script.google.com/macros/s/AKfycbwSHFaDzHCNYUVnDxTuNGbjCjx-_3wX1oXCsx9aRnuT76CiT7K2sB8f-Abx2-x1leo/exec";
+            "https://script.google.com/macros/s/AKfycbw_21RKtbSCbWFK-5exIQYfFm9tKV0vTTFqg3JE_-Jrs2TmxKLwlA-CWqA8tR7ro7g/exec";
 #endif
 
         // ═══════════════════════════════════════════════════════════
