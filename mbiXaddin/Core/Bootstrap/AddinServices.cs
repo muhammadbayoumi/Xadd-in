@@ -42,6 +42,10 @@ namespace mbiXaddin.Core.Bootstrap
             if (excelApp == null) throw new ArgumentNullException(nameof(excelApp));
             if (_isInitialized) return;
 
+            // Capture the Office version once here (UI thread, Excel available) for error telemetry.
+            try { RuntimeInfo.OfficeVersion = excelApp.Version; }
+            catch { /* intentional: Application.Version can throw mid-teardown — keep "Unknown" */ }
+
             lock (_lock)
             {
                 if (_isInitialized) return;

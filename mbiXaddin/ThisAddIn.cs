@@ -91,8 +91,8 @@ namespace mbiXaddin
         // ═══════════════════════════════════════════════════════════
 
         /// <summary>
-        /// يلتقط أي استثناء غير ملتقط في أي خيط.
-        /// بدون هذا: الاستثناء يصل لإكسل → الـ Add-in يُعطَّل تلقائياً (hard-disabled).
+        /// Catches any unhandled exception on any thread.
+        /// Without this, the exception reaches Excel and the add-in is hard-disabled.
         /// </summary>
         private static void OnUnhandledException(object sender, UnhandledExceptionEventArgs args)
         {
@@ -101,28 +101,42 @@ namespace mbiXaddin
             try
             {
                 if (AddinServices.IsInitialized)
+                {
                     AddinServices.Get<Infrastructure.Logging.ILoggerService>()
                         ?.LogCritical("Unhandled domain exception caught by global handler.", ex, "GlobalHandler");
+
+                    // Persist SYNCHRONOUSLY to the telemetry outbox: the funnel bridge is async and
+                    // would not survive the imminent process termination, so report it directly here
+                    // (the outbox INSERT is synchronous; the row is sent on the next launch).
+                    AddinServices.Get<Infrastructure.Telemetry.ITelemetryService>()
+                        ?.TrackException(ex, "GlobalHandler (unhandled)", "FATAL");
+                }
             }
-            catch { /* Logger may be dead — swallow to protect Excel */ }
+            catch { /* Logger/telemetry may be dead — swallow to protect Excel */ }
         }
 
         /// <summary>
-        /// يلتقط أي Task فشل بدون await أو ContinueWith.
-        /// SetObserved() يمنع الـ crash في .NET 4.x (ThrowUnobservedTaskExceptions).
+        /// Catches any Task that faulted without an await/ContinueWith.
+        /// SetObserved() prevents a process crash on .NET 4.x (ThrowUnobservedTaskExceptions).
         /// </summary>
         private static void OnUnobservedTaskException(object sender, UnobservedTaskExceptionEventArgs args)
         {
-            args.SetObserved(); // ← حرج: يمنع crash كامل للعملية
+            args.SetObserved(); // critical: prevents a full process crash
             Debug.WriteLine($"[WARN] Unobserved task exception: {args.Exception?.InnerException?.Message}");
+            var ex = args.Exception?.InnerException ?? args.Exception;
             try
             {
                 if (AddinServices.IsInitialized)
+                {
                     AddinServices.Get<Infrastructure.Logging.ILoggerService>()
-                        ?.LogError("Unobserved task exception caught by global handler.",
-                            args.Exception?.InnerException ?? args.Exception, "GlobalHandler");
+                        ?.LogError("Unobserved task exception caught by global handler.", ex, "GlobalHandler");
+
+                    // Persist synchronously to the telemetry outbox (see OnUnhandledException).
+                    AddinServices.Get<Infrastructure.Telemetry.ITelemetryService>()
+                        ?.TrackException(ex, "GlobalHandler (unobserved task)", "ERROR");
+                }
             }
-            catch { /* Logger may be dead */ }
+            catch { /* Logger/telemetry may be dead */ }
         }
 
         /// <summary>

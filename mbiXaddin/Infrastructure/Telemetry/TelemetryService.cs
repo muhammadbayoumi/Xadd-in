@@ -48,6 +48,8 @@ namespace mbiXaddin.Infrastructure.Telemetry
         private bool _wasOnline;
         private readonly ConcurrentDictionary<string, DateTime> _recentErrors =
             new ConcurrentDictionary<string, DateTime>();
+        private readonly ConcurrentDictionary<string, int> _pendingCounts =
+            new ConcurrentDictionary<string, int>();
         private static readonly TimeSpan DedupWindow = TimeSpan.FromMinutes(5);
         private const int MaxAutoErrorsPerSession = 50;
         private int _autoErrorsSent;
@@ -101,21 +103,29 @@ namespace mbiXaddin.Infrastructure.Telemetry
                 // channel's own warnings (prevents a send-failure feedback loop).
                 if (e == null) return;
                 if (e.Level != "ERROR" && e.Level != "FATAL") return;
+                // Skip the telemetry channel's own warnings (feedback loop) and the global crash
+                // handler (it persists its own report synchronously — see ThisAddIn).
                 if (string.Equals(e.Source, "Telemetry", StringComparison.OrdinalIgnoreCase)) return;
+                if (string.Equals(e.Source, "GlobalHandler", StringComparison.OrdinalIgnoreCase)) return;
+
+                // Count every occurrence; the value is carried on the next non-suppressed send.
+                string fingerprint = Fingerprint(e);
+                int occurrences = _pendingCounts.AddOrUpdate(fingerprint, 1, (k, v) => v + 1);
+
+                // Dedup — suppress the same fingerprint within the window (count keeps accruing).
+                DateTime now = DateTime.UtcNow;
+                if (_recentErrors.TryGetValue(fingerprint, out var last) && (now - last) < DedupWindow)
+                    return;
 
                 // Per-session cap — protects the free Apps Script quota.
                 if (Volatile.Read(ref _autoErrorsSent) >= MaxAutoErrorsPerSession) return;
 
-                // Dedup — suppress the same fingerprint within the window.
-                string fingerprint = Fingerprint(e);
-                DateTime now = DateTime.UtcNow;
-                if (_recentErrors.TryGetValue(fingerprint, out var last) && (now - last) < DedupWindow)
-                    return;
                 _recentErrors[fingerprint] = now;
+                _pendingCounts[fingerprint] = 0;   // reset — we are sending 'occurrences' now
                 PruneDedup(now);
 
                 Interlocked.Increment(ref _autoErrorsSent);
-                _error.Track(e.Exception, e.Source, e.Level, e.Message);
+                _error.Track(e.Exception, e.Source, e.Level, e.Message, occurrences);
             }
             catch
             {

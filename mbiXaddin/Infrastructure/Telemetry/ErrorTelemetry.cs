@@ -18,7 +18,7 @@ namespace mbiXaddin.Infrastructure.Telemetry
         private readonly TelemetryClient _client;
         public ErrorTelemetry(TelemetryClient client) => _client = client;
 
-        public void Track(Exception ex, string context, string severity, string logMessage = null)
+        public void Track(Exception ex, string context, string severity, string logMessage = null, int occurrences = 1)
         {
             // Prefer the human-readable log message when present (the funnel bridge passes it);
             // append the exception message for technical detail. Falls back to the exception
@@ -32,6 +32,9 @@ namespace mbiXaddin.Infrastructure.Telemetry
             string stack = PiiScrubber.Scrub(Truncate(ex?.StackTrace ?? "No Stack", MaxStackLength));
             string breadcrumbs = PiiScrubber.Scrub(Truncate(_client.Breadcrumbs, MaxBreadcrumbLength));
 
+            // Inner exception often holds the real root cause (.NET wraps it).
+            Exception inner = ex?.InnerException;
+
             _client.PostDurable(new
             {
                 action = "telemetry_error",
@@ -41,8 +44,15 @@ namespace mbiXaddin.Infrastructure.Telemetry
                 message = message,
                 stack_trace = stack,
                 breadcrumbs = breadcrumbs,
+                inner_type = inner?.GetType().Name,
+                inner_message = inner == null ? null : PiiScrubber.Scrub(Truncate(inner.Message, MaxMessageLength)),
+                occurrences = occurrences,
+                session_id = RuntimeInfo.SessionId,
+                tier = _client.Tier,
                 hwid = _client.DeviceId,
                 app_version = Identity.Version,
+                office_version = RuntimeInfo.OfficeVersion,
+                is_64bit = RuntimeInfo.Is64BitProcess,
                 os_version = Environment.OSVersion.VersionString,
                 timestamp = DateTime.UtcNow
             });
