@@ -400,6 +400,7 @@
     <Compile Include="Core\SecurityContext.cs" />
     <Compile Include="Infrastructure\Telemetry\TelemetryService.cs" />
     <Compile Include="Infrastructure\Telemetry\TelemetryClient.cs" />
+    <Compile Include="Infrastructure\Telemetry\TelemetryOutbox.cs" />
     <Compile Include="Infrastructure\Telemetry\UsageTelemetry.cs" />
     <Compile Include="Infrastructure\Telemetry\ErrorTelemetry.cs" />
     <Compile Include="Infrastructure\Telemetry\IdentityTelemetry.cs" />

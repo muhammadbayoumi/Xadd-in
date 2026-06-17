@@ -30,7 +30,7 @@ namespace mbiXaddin.Infrastructure.Telemetry
             string message = PiiScrubber.Scrub(Truncate(rawMessage, MaxMessageLength));
             string stack = PiiScrubber.Scrub(Truncate(ex?.StackTrace ?? "No Stack", MaxStackLength));
 
-            _client.Post(new
+            _client.PostDurable(new
             {
                 action = "telemetry_error",
                 severity = (severity ?? "WARNING").ToUpperInvariant(),
@@ -42,7 +42,7 @@ namespace mbiXaddin.Infrastructure.Telemetry
                 app_version = Identity.Version,
                 os_version = Environment.OSVersion.VersionString,
                 timestamp = DateTime.UtcNow
-            }, "Error telemetry");
+            });
         }
 
         private static string Truncate(string value, int max)

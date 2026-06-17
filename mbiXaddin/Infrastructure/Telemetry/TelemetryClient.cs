@@ -1,4 +1,5 @@
 using mbiXaddin.Core;
+using mbiXaddin.Infrastructure.Database;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.Security;
@@ -22,14 +23,16 @@ namespace mbiXaddin.Infrastructure.Telemetry
         private readonly IAddinState _state;
         private readonly ILoggerService _logger;
         private readonly string _endpointUrl = Endpoints.LicenseApiUri.AbsoluteUri;
+        private readonly TelemetryOutbox _outbox;
 
         public TelemetryClient(IHttpClientService http, IDeviceFingerprintService device,
-            IAddinState state, ILoggerService logger)
+            IAddinState state, ILoggerService logger, LocalDbManager db)
         {
             _http = http;
             _device = device;
             _state = state;
             _logger = logger;
+            _outbox = new TelemetryOutbox(db, http, state, logger, _endpointUrl);
         }
 
         /// <summary>True only when the add-in has confirmed connectivity.</summary>
@@ -71,5 +74,19 @@ namespace mbiXaddin.Infrastructure.Telemetry
                 }
             });
         }
+
+        /// <summary>
+        /// Durable send (step 2): persists the payload to the SQLite outbox first, then drains it in
+        /// the background. Used by the error channel so a report survives offline/crash and is sent
+        /// on a later run. The send outcome is logged per row by the outbox.
+        /// </summary>
+        public void PostDurable(object payload)
+        {
+            if (payload == null) return;
+            _outbox.Enqueue(JsonConvert.SerializeObject(payload));
+        }
+
+        /// <summary>Kicks a background drain of the outbox (e.g. when connectivity returns).</summary>
+        public void FlushOutbox() => _outbox.TriggerDrain();
     }
 }

@@ -1,5 +1,6 @@
 using mbiXaddin.Core;
 using mbiXaddin.Infrastructure.Logging;
+using mbiXaddin.Infrastructure.Database;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.Security;
 using System;
@@ -42,6 +43,9 @@ namespace mbiXaddin.Infrastructure.Telemetry
         // TrackException. Guarded by dedup + a per-session cap to protect the free Apps Script
         // quota and avoid flooding the backend with repeats.
         private readonly ILoggerService _logger;
+        private readonly IAddinState _state;
+        private readonly TelemetryClient _client;
+        private bool _wasOnline;
         private readonly ConcurrentDictionary<string, DateTime> _recentErrors =
             new ConcurrentDictionary<string, DateTime>();
         private static readonly TimeSpan DedupWindow = TimeSpan.FromMinutes(5);
@@ -54,15 +58,30 @@ namespace mbiXaddin.Infrastructure.Telemetry
             IHttpClientService http,
             IDeviceFingerprintService device,
             IAddinState state,
-            ILoggerService logger)
+            ILoggerService logger,
+            LocalDbManager db)
         {
-            var client = new TelemetryClient(http, device, state, logger);
-            _identity = new IdentityTelemetry(client);
-            _usage = new UsageTelemetry(client);
-            _error = new ErrorTelemetry(client);
+            _client = new TelemetryClient(http, device, state, logger, db);
+            _identity = new IdentityTelemetry(_client);
+            _usage = new UsageTelemetry(_client);
+            _error = new ErrorTelemetry(_client);
 
             _logger = logger;
+            _state = state;
             if (_logger != null) _logger.OnSignificantLog += OnSignificantLog;
+            if (_state != null)
+            {
+                _wasOnline = _state.Snapshot?.IsOnline == true;
+                _state.Changed += OnStateChanged;
+            }
+        }
+
+        // Flush the durable outbox when connectivity is (re)gained — sends anything queued offline.
+        private void OnStateChanged(AddinSnapshot snap)
+        {
+            bool online = snap != null && snap.IsOnline;
+            if (online && !_wasOnline) _client.FlushOutbox();
+            _wasOnline = online;
         }
 
         public void TrackIdentity() => _identity.Track();
@@ -127,6 +146,7 @@ namespace mbiXaddin.Infrastructure.Telemetry
         public void Dispose()
         {
             if (_logger != null) _logger.OnSignificantLog -= OnSignificantLog;
+            if (_state != null) _state.Changed -= OnStateChanged;
         }
     }
 }
