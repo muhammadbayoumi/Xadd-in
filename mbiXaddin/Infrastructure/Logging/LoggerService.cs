@@ -5,7 +5,6 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
-using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -43,17 +42,6 @@ namespace mbiXaddin.Infrastructure.Logging
         private const int MaxQueueSize = 5000;
         private const int LogRetentionDays = 7;
         private static readonly Encoding Utf8Encoding = new UTF8Encoding(false);
-
-        // Central PII scrub (L1-A): the user-profile path embeds the Windows account name. We strip
-        // it from every logged message + stack trace so shared logs never leak it — defense in depth
-        // on top of Paths.SanitizePath at call sites. Computed once; the regex runs only when the
-        // path is actually present (cheap IndexOf guard).
-        private static readonly string UserProfilePath =
-            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        private static readonly Regex UserProfileRegex =
-            string.IsNullOrEmpty(UserProfilePath)
-                ? null
-                : new Regex(Regex.Escape(UserProfilePath), RegexOptions.Compiled | RegexOptions.IgnoreCase);
         private static readonly int _minimumLevel;
         private static readonly Dictionary<string, int> _levelOrder = new Dictionary<string, int>
         {
@@ -234,31 +222,21 @@ namespace mbiXaddin.Infrastructure.Logging
             if (sb.Length > 0) WriteToFile(sb.ToString());
         }
 
-        /// <summary>
-        /// Central PII scrub (L1-A): replaces the user-profile path within the given text so the
-        /// Windows account name never reaches the log file. Fast-paths out when the path is absent.
-        /// </summary>
-        private static string ScrubPii(string text)
-        {
-            if (string.IsNullOrEmpty(text) || UserProfileRegex == null) return text;
-            if (text.IndexOf(UserProfilePath, StringComparison.OrdinalIgnoreCase) < 0) return text;
-            return UserProfileRegex.Replace(text, "%USERPROFILE%");
-        }
-
         private void FormatLog(StringBuilder sb, LogEntry entry)
         {
             // Alignment happens here only — one place instead of padding the level constants.
+            // PII scrub (L1-A) runs through the shared PiiScrubber so logs never leak the account name.
             sb.Append("[" + entry.Timestamp.ToString("HH:mm:ss.fff") + "] ");
             sb.Append("[" + entry.Level.PadRight(5) + "] ");
             sb.Append("[" + entry.Source + "] ");
-            sb.Append(ScrubPii(entry.Message));
+            sb.Append(PiiScrubber.Scrub(entry.Message));
 
             if (entry.Exception != null)
             {
-                sb.Append(" | EX: " + entry.Exception.GetType().Name + ": " + ScrubPii(entry.Exception.Message));
+                sb.Append(" | EX: " + entry.Exception.GetType().Name + ": " + PiiScrubber.Scrub(entry.Exception.Message));
                 if (entry.Level == "ERROR" || entry.Level == "FATAL")
                 {
-                    sb.AppendLine().Append("\t[Stack]: ").Append(ScrubPii(entry.Exception.StackTrace));
+                    sb.AppendLine().Append("\t[Stack]: ").Append(PiiScrubber.Scrub(entry.Exception.StackTrace));
                 }
             }
             sb.AppendLine();

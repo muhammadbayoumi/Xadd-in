@@ -278,8 +278,8 @@
     <Compile Include="Core\HashUtility.cs" />
     <None Include="GUIDE\mbiXaddin — Startup Lifecycle Guide.md" />
     <Compile Include="Core\Utils\JsonSafeParser.cs" />
-    <Compile Include="Infrastructure\AlertCatalog.cs" />
-    <Compile Include="Infrastructure\SeverityMapper.cs" />
+    <Compile Include="Infrastructure\Pipeline\AlertCatalog.cs" />
+    <Compile Include="Infrastructure\Pipeline\SeverityMapper.cs" />
     <Compile Include="UI\Commands\ActionRouter.cs" />
     <Compile Include="Core\Constants\SystemConstants.cs" />
     <Compile Include="Core\Entities\ConfigPresetEntity.cs" />
@@ -311,7 +311,7 @@
     </Compile>
     <Compile Include="UI\Commands\RibbonControlService.cs" />
     <Compile Include="UI\Commands\RibbonContentBuilder.cs" />
-    <Compile Include="Infrastructure\Database\PipelineLogger.cs" />
+    <Compile Include="Infrastructure\Pipeline\PipelineLogger.cs" />
     <Compile Include="Infrastructure\Exportservice.cs" />
     <Compile Include="Infrastructure\MetadataRegistry.cs" />
     <Compile Include="UI\TaskPane\EtlDashboardBuilder.cs" />
@@ -393,11 +393,16 @@
     </Compile>
     <Compile Include="Infrastructure\Network\NetworkMonitor.cs" />
     <Compile Include="Core\Paths.cs" />
+    <Compile Include="Core\PiiScrubber.cs" />
     <Compile Include="Properties\AssemblyInfo.cs">
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="Core\SecurityContext.cs" />
-    <Compile Include="Infrastructure\TelemetryService.cs" />
+    <Compile Include="Infrastructure\Telemetry\TelemetryService.cs" />
+    <Compile Include="Infrastructure\Telemetry\TelemetryClient.cs" />
+    <Compile Include="Infrastructure\Telemetry\UsageTelemetry.cs" />
+    <Compile Include="Infrastructure\Telemetry\ErrorTelemetry.cs" />
+    <Compile Include="Infrastructure\Telemetry\IdentityTelemetry.cs" />
     <Compile Include="UI\Commands\SubscriptionCommand.cs" />
     <Compile Include="Core\Entities\UserProfile.cs" />
     <EmbeddedResource Include="mbiXRibbon.resx">
