@@ -341,9 +341,12 @@ namespace mbiXaddin.Infrastructure.Logging
                 _logQueue.CompleteAdding();
                 _significantQueue.CompleteAdding();
 
-                // 2. Wait for both workers to drain the queues naturally before cancelling the token.
-                _workerTask.Wait(TimeSpan.FromMilliseconds(1500));
-                _notifyWorkerTask.Wait(TimeSpan.FromMilliseconds(500));
+                // 2. Wait (briefly) for both workers to drain the queues before cancelling the token.
+                // 2-A: bounded tightly so Excel shutdown is never blocked for long on the UI thread —
+                // a slow log file (e.g. antivirus lock) must not delay closing the host. Any entries
+                // still queued past these windows are flushed by DrainRemainingLogs on cancellation.
+                _workerTask.Wait(TimeSpan.FromMilliseconds(500));
+                _notifyWorkerTask.Wait(TimeSpan.FromMilliseconds(250));
             }
             catch
             {

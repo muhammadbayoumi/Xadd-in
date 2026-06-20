@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- ConnectivityLedger is dependency-free (System + System.Threading only), so we compile the
+         production source directly under net8.0 instead of referencing the net48 VSTO assembly. -->
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Network\ConnectivityLedger.cs" Link="ConnectivityLedger.cs" />
+  </ItemGroup>
+
+</Project>

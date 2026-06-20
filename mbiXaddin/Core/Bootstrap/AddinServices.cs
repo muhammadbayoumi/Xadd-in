@@ -62,6 +62,9 @@ namespace mbiXaddin.Core.Bootstrap
                 // 2. البنية التحتية الأساسية
                 services.AddSingleton<ILoggerService, LoggerService>();
                 services.AddSingleton<IStorageService, StorageService>();
+                // ODC: neutral connectivity source of truth shared by HttpClientService (writer)
+                // and NetworkMonitor (observer) — registered first to avoid a resolution cycle.
+                services.AddSingleton<ConnectivityLedger>();
                 services.AddSingleton<IHttpClientService, HttpClientService>();
                 services.AddSingleton<INetworkMonitor, NetworkMonitor>();
 
@@ -143,6 +146,20 @@ namespace mbiXaddin.Core.Bootstrap
                 var security = SafeGet<ISecurityContext>();
                 if (security == null)
                     logger?.LogWarning("SecurityContext unavailable — Hardware fingerprint will not be generated.", SourceName);
+
+                // ── 3b. Warm the hardware fingerprint OFF the UI thread (1-A) ──
+                // DeviceFingerprintService.GetDeviceID() runs WMI queries (Win32_BaseBoard/Processor)
+                // that can take seconds on some machines. Computing it lazily on the UI thread later
+                // (e.g. via TrackIdentity during FinalizeStartup, or the telemetry shutdown flush)
+                // would jank the ribbon. Pre-compute it on a background thread so every consumer —
+                // license check, telemetry, shutdown — hits the cache. Failures fall back internally.
+                var fingerprint = SafeGet<IDeviceFingerprintService>();
+                if (fingerprint != null)
+                    System.Threading.Tasks.Task.Run(() =>
+                    {
+                        try { fingerprint.GetDeviceID(); }
+                        catch (Exception ex) { logger?.LogDebug($"Fingerprint prewarm skipped: {ex.Message}", SourceName); }
+                    });
 
                 // ── 4. Telemetry ────────────────────────────────────────
                 var telemetry = SafeGet<ITelemetryService>();

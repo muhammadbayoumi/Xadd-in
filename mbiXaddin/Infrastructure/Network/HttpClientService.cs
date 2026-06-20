@@ -63,6 +63,14 @@ namespace mbiXaddin.Infrastructure.Network
             IStatusScope scope = null,
             bool bypassCache = true,
             CancellationToken ct = default);
+
+        /// <summary>
+        /// Drops idle pooled keep-alive connections to the known endpoints so the NEXT request
+        /// re-resolves DNS and establishes a fresh connection. Called when the OS reports a network
+        /// change, to recover immediately from a stale connection (the root cause of the
+        /// "works only after a restart" connectivity bug) instead of waiting for the lease to expire.
+        /// </summary>
+        void DropPooledConnections();
     }
     public sealed class ApiResponse
     {
@@ -107,6 +115,9 @@ namespace mbiXaddin.Infrastructure.Network
         private const string SourceName = "HttpClientService";
         private static readonly HttpClient _client;
         private readonly ILoggerService _logger;
+        // ODC: every request outcome is reported here so connectivity is derived from real traffic
+        // instead of a brittle synthetic DNS probe. May be null in tests / very early construction.
+        private readonly ConnectivityLedger _ledger;
         // N3-A: Random is not thread-safe; parallel downloads call it concurrently. A per-thread
         // instance (seeded per thread) keeps jitter correct without a lock.
         [ThreadStatic] private static Random _jitter;
@@ -122,6 +133,15 @@ namespace mbiXaddin.Infrastructure.Network
                 ServicePointManager.Expect100Continue = true;
                 ServicePointManager.DefaultConnectionLimit = 50; // raise the limit for parallel sync
                 ServicePointManager.DnsRefreshTimeout = 60000; // refresh DNS every minute
+
+                // Recycle pooled keep-alive connections at least once a minute so a DNS/route change
+                // is picked up WITHOUT a process restart. DnsRefreshTimeout alone is NOT enough: it
+                // only affects NEW connections, while an established keep-alive connection is otherwise
+                // reused indefinitely toward a now-dead path — the classic singleton-HttpClient
+                // staleness that left this add-in offline until the machine was restarted.
+                ApplyConnectionLease(Endpoints.LicenseApiUri);     // script.google.com
+                ApplyConnectionLease(Endpoints.VersionCheckUri);   // raw.githubusercontent.com
+                ApplyConnectionLease(Endpoints.SysDefinitionsUri); // docs.google.com
 
                 var handler = new HttpClientHandler
                 {
@@ -149,7 +169,36 @@ namespace mbiXaddin.Infrastructure.Network
             }
         }
 
-        public HttpClientService(ILoggerService logger) => _logger = logger;
+        public HttpClientService(ILoggerService logger, ConnectivityLedger ledger)
+        {
+            _logger = logger;
+            _ledger = ledger;
+        }
+
+        /// <summary>Sets a 60s connection lease on an endpoint's ServicePoint (see static ctor).</summary>
+        private static void ApplyConnectionLease(Uri uri)
+        {
+            try { ServicePointManager.FindServicePoint(uri).ConnectionLeaseTimeout = 60000; }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[HttpClientService] lease setup failed for {uri?.Host}: {ex.Message}");
+            }
+        }
+
+        /// <inheritdoc/>
+        public void DropPooledConnections()
+        {
+            // CloseConnectionGroup(string.Empty) closes the default (unnamed) connection group's
+            // sockets for that ServicePoint, forcing fresh DNS + TCP on the next request.
+            foreach (var uri in new[] { Endpoints.LicenseApiUri, Endpoints.VersionCheckUri, Endpoints.SysDefinitionsUri })
+            {
+                try { ServicePointManager.FindServicePoint(uri).CloseConnectionGroup(string.Empty); }
+                catch (Exception ex)
+                {
+                    _logger?.LogDebug($"DropPooledConnections({uri?.Host}) skipped: {ex.Message}", SourceName);
+                }
+            }
+        }
 
         public Task<ApiResponse> GetAsync(
             string url, IStatusScope scope = null, bool bypassCache = true, CancellationToken ct = default)
@@ -186,6 +235,9 @@ namespace mbiXaddin.Infrastructure.Network
                     using (var request = CreateRequest(HttpMethod.Get, url, payload: null, bypassCache: bypassCache))
                     using (var response = await _client.SendAsync(request, HttpCompletionOption.ResponseContentRead, ct).ConfigureAwait(false))
                     {
+                        // ODC: a response (any status, even 4xx/5xx) means the server was REACHED.
+                        _ledger?.ReportReachable();
+
                         if (response.IsSuccessStatusCode)
                         {
                             // NOTE: ReadAsByteArrayAsync() has no CancellationToken overload on .NET Framework 4.8.
@@ -211,6 +263,7 @@ namespace mbiXaddin.Infrastructure.Network
                     string timeoutMsg = "TIMEOUT ERROR: Server did not respond within the allocated time (60s). Possible Proxy or Firewall block.";
 
                     _logger?.LogError($"[{timeoutMsg}] URL: {url}", ex, SourceName);
+                    _ledger?.ReportTransportFailure();
 
                     // Run the deep diagnostic and log the result.
                     await RunDeepNetworkDiagnosticsAsync(url).ConfigureAwait(false);
@@ -230,6 +283,7 @@ namespace mbiXaddin.Infrastructure.Network
                     }
 
                     _logger?.LogError($"Bytes Download Final Failure [{url}]", ex, SourceName);
+                    _ledger?.ReportTransportFailure();
                     return ApiBytesResponse.Fail($"Connection Failed: {fullError}");
                 }
             }
@@ -258,6 +312,9 @@ namespace mbiXaddin.Infrastructure.Network
                     using (var request = CreateRequest(HttpMethod.Get, url, payload: null, bypassCache: bypassCache))
                     using (var response = await _client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false))
                     {
+                        // ODC: a response (any status, even 4xx/5xx) means the server was REACHED.
+                        _ledger?.ReportReachable();
+
                         if (response.IsSuccessStatusCode)
                         {
                             long written = await StreamToFileAsync(response.Content, destinationPath, scope, ct).ConfigureAwait(false);
@@ -280,6 +337,7 @@ namespace mbiXaddin.Infrastructure.Network
                     TryDeletePartialFile(destinationPath);
                     string timeoutMsg = "TIMEOUT ERROR: Server did not respond within the allocated time (60s). Possible Proxy or Firewall block.";
                     _logger?.LogError($"[{timeoutMsg}] URL: {url}", ex, SourceName);
+                    _ledger?.ReportTransportFailure();
                     await RunDeepNetworkDiagnosticsAsync(url).ConfigureAwait(false);
                     return ApiResponse.Fail($"Connection Timeout: {timeoutMsg}");
                 }
@@ -300,6 +358,7 @@ namespace mbiXaddin.Infrastructure.Network
                     }
 
                     _logger?.LogError($"File Download Final Failure [{url}]", ex, SourceName);
+                    _ledger?.ReportTransportFailure();
                     return ApiResponse.Fail($"Connection Failed: {fullError}");
                 }
             }
@@ -326,6 +385,9 @@ namespace mbiXaddin.Infrastructure.Network
                     using (var request = CreateRequest(method, url, payload, bypassCache))
                     using (var response = await _client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false))
                     {
+                        // ODC: a response (any status, even 4xx/5xx) means the server was REACHED.
+                        _ledger?.ReportReachable();
+
                         if (response.IsSuccessStatusCode)
                         {
                             string data = await ReadStreamAsync(response.Content, scope, ct).ConfigureAwait(false);
@@ -352,6 +414,7 @@ namespace mbiXaddin.Infrastructure.Network
                     string timeoutMsg = "TIMEOUT ERROR: Server did not respond within the allocated time (60s). Possible Proxy or Firewall block.";
 
                     _logger?.LogError($"[{timeoutMsg}] URL: {url}", ex, SourceName);
+                    _ledger?.ReportTransportFailure();
                     await RunDeepNetworkDiagnosticsAsync(url).ConfigureAwait(false);
                     return ApiResponse.Fail($"Connection Timeout: {timeoutMsg}");
                 }
@@ -370,6 +433,7 @@ namespace mbiXaddin.Infrastructure.Network
                     }
 
                     _logger?.LogError($"HTTP Request Final Failure [{url}]", ex, SourceName);
+                    _ledger?.ReportTransportFailure();
                     return ApiResponse.Fail($"Connection Failed: {fullError}");
                 }
             }
@@ -576,8 +640,17 @@ namespace mbiXaddin.Infrastructure.Network
         /// <summary>
         /// Deep diagnostic: runs only on a connection failure to pinpoint the real cause.
         /// </summary>
+        // Throttle the (heavy: proxy + DNS + TCP-connect) deep diagnostic so a burst of failures on
+        // a bad network doesn't pile extra probes onto an already-struggling connection.
+        private static long _lastDeepDiagUtcTicks;
+
         private async Task RunDeepNetworkDiagnosticsAsync(string url)
         {
+            long now = DateTime.UtcNow.Ticks;
+            long last = Interlocked.Read(ref _lastDeepDiagUtcTicks);
+            if (now - last < TimeSpan.FromMinutes(5).Ticks) return;
+            Interlocked.Exchange(ref _lastDeepDiagUtcTicks, now);
+
             _logger?.LogWarning($"[DIAGNOSTIC] Starting deep network diagnostics for: {url}", SourceName);
 
             try

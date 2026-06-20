@@ -203,6 +203,10 @@ namespace mbiXaddin.Features.Icons
                     // consistent with reality on disk (e.g. if the user or antivirus
                     // wiped the Icons folder manually after manifest download).
                     RebuildIndices("InitializeAsync");
+
+                    // 1-A: warm the RAM image cache off the UI thread so the Ribbon's
+                    // ApplyAndAuditIcons (UI thread) hits the cache instead of rendering on screen.
+                    Task.Run((Action)PrewarmIconCache);
                 }
                 catch (OperationCanceledException)
                 {
@@ -429,6 +433,9 @@ namespace mbiXaddin.Features.Icons
                         // reflect the newly-synced state. This is the single point where
                         // downstream callers become eligible to see the new manifest.
                         RebuildIndices("PostSync");
+
+                        // 1-A: warm the RAM image cache off the UI thread after a sync, too.
+                        Task.Run((Action)PrewarmIconCache);
 
                         _state.SetIconVersion(remoteConfig.Version);
                         _state.SetIconSyncStatus(IconSyncStatus.Succeeded);
@@ -700,7 +707,15 @@ namespace mbiXaddin.Features.Icons
 
             if (processedImage != null)
             {
-                accessor.SetIcon(control, image: processedImage, officeImageId: null);
+                // 2-A: give the control its OWN copy. GetIcon returns the SHARED cached instance, which
+                // the FIFO cache (MaxImageCacheCount) may later evict and Dispose(); if a live Ribbon
+                // control held that same instance it would then render a disposed image (GDI+
+                // ArgumentException). Cloning — a cheap pixel copy, far cheaper than a render —
+                // decouples the control's image lifetime from the cache's.
+                Image controlImage;
+                try { controlImage = (Image)processedImage.Clone(); }
+                catch { controlImage = processedImage; } // clone failed — fall back to the shared instance
+                accessor.SetIcon(control, image: controlImage, officeImageId: null);
                 return true;
             }
 
@@ -1074,6 +1089,38 @@ namespace mbiXaddin.Features.Icons
             _logger?.LogDebug(
                 $"Indices rebuilt ({trigger}): paths={freshPathCache.Count}, controls={freshMapIndex.Count}",
                 CtxEngine);
+        }
+
+        /// <summary>
+        /// 1-A: pre-renders the bindable icons (those carrying a ControlName) into the RAM cache on a
+        /// background thread, so the UI-thread ApplyAndAuditIcons hits the cache and never renders
+        /// SVG/PNG synchronously while the Ribbon is on screen. The bindable set is small (only the
+        /// ribbon controls), well under MaxImageCacheCount, so warming both sizes cannot thrash the
+        /// FIFO cache. Best-effort and cancellation-aware.
+        /// </summary>
+        private void PrewarmIconCache()
+        {
+            try
+            {
+                var icons = _localConfig?.Icons;
+                if (icons == null) return;
+
+                foreach (var item in icons)
+                {
+                    if (_shutdownCts.IsCancellationRequested) return;
+                    if (string.IsNullOrEmpty(item.ControlName) || string.IsNullOrEmpty(item.FileName)) continue;
+                    if (!item.FileName.Contains(".")) continue; // internal Office image id — nothing to render
+
+                    // Both sizes: the control's size (16 vs 32) is only known on the UI thread, so we
+                    // warm both to guarantee a cache hit there regardless of which one it asks for.
+                    GetIcon(item.FileName, isLarge: true);
+                    GetIcon(item.FileName, isLarge: false);
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogDebug($"Icon cache prewarm skipped: {ex.Message}", CtxEngine);
+            }
         }
 
         /// <summary>

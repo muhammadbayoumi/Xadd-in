@@ -391,6 +391,7 @@
     <Compile Include="mbiXRibbon.Designer.cs">
       <DependentUpon>mbiXRibbon.cs</DependentUpon>
     </Compile>
+    <Compile Include="Infrastructure\Network\ConnectivityLedger.cs" />
     <Compile Include="Infrastructure\Network\NetworkMonitor.cs" />
     <Compile Include="Core\Paths.cs" />
     <Compile Include="Core\PiiScrubber.cs" />

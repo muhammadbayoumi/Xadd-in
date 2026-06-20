@@ -1,5 +1,4 @@
-﻿using System;
-using System.Net;
+using System;
 using System.Net.NetworkInformation;
 using System.Threading;
 using System.Threading.Tasks;
@@ -37,50 +36,57 @@ namespace mbiXaddin.Infrastructure.Network
         Task RequestProbeAsync(bool userInvoked = false);
     }
 
+    /// <summary>
+    /// Outcome-Driven Connectivity (ODC). Connectivity state is no longer produced by a synthetic
+    /// polling probe with a brittle DNS pre-check; instead it is DERIVED from the outcome of the
+    /// real HTTP requests the add-in already makes, via <see cref="ConnectivityLedger"/>. This
+    /// monitor only:
+    ///   • translates ledger state changes into the existing snapshot / AddinState / event contract,
+    ///   • listens to OS network-change events (availability AND address) to drop stale pooled
+    ///     connections and revalidate immediately — the fix for "works only after a restart",
+    ///   • exposes <see cref="RequestProbeAsync"/> for startup and manual/user-triggered validation.
+    /// There is NO background timer: zero work while idle; recovery is event- and request-driven.
+    /// </summary>
     public sealed class NetworkMonitor : INetworkMonitor
     {
         private readonly ILoggerService _logger;
         private readonly IAddinState _state;
         private readonly IStatusBarService _statusBar;
         private readonly IHttpClientService _http;
+        private readonly ConnectivityLedger _ledger;
 
         private volatile NetworkSnapshot _current = NetworkSnapshot.Unknown;
-        private Timer _timer;
         private readonly SemaphoreSlim _probeLock = new SemaphoreSlim(1, 1);
-        private readonly NetworkAvailabilityChangedEventHandler _networkHandler;
 
-        private int _tickCounter = 0;
-        private int _failureCount = 0;
-        private long _lastNetworkEventTick = 0;
+        private readonly NetworkAvailabilityChangedEventHandler _availabilityHandler;
+        private readonly NetworkAddressChangedEventHandler _addressHandler;
 
-        // N1-A: cross-thread flags — the timer callback (thread-pool) and the network-availability
-        // event run concurrently with Start/Stop/Dispose, so these must be volatile (Conventions
-        // Rule 10) to guarantee the background work observes Stop/Dispose promptly.
+        // N1-A: cross-thread flags — OS events and probes run concurrently with Start/Stop/Dispose,
+        // so these must be volatile to guarantee prompt observation of teardown.
         private volatile bool _isRunning;
         private volatile bool _isDisposed;
+        private volatile bool _lastOnline;
+
+        private long _lastNetworkEventTick;
 
         public event Action<NetworkSnapshot> Changed;
         public event Action<NetworkSnapshot> Reconnected;
 
         public NetworkSnapshot Current => _current;
 
-        public NetworkMonitor(ILoggerService logger, IAddinState state, IStatusBarService statusBar, IHttpClientService http)
+        public NetworkMonitor(ILoggerService logger, IAddinState state, IStatusBarService statusBar,
+            IHttpClientService http, ConnectivityLedger ledger)
         {
             _logger = logger;
             _state = state;
             _statusBar = statusBar;
             _http = http;
+            _ledger = ledger;
 
-            _networkHandler = new NetworkAvailabilityChangedEventHandler((s, e) =>
-            {
-                long now = DateTime.UtcNow.Ticks;
-                long last = Interlocked.Read(ref _lastNetworkEventTick);
+            _availabilityHandler = (s, e) => OnOsNetworkChanged("AvailabilityChanged");
+            _addressHandler = (s, e) => OnOsNetworkChanged("AddressChanged");
 
-                if (now - last < TimeSpan.FromSeconds(3).Ticks) return;
-
-                Interlocked.Exchange(ref _lastNetworkEventTick, now);
-                _ = RequestProbeAsync();
-            });
+            _ledger.StateChanged += OnLedgerStateChanged;
         }
 
         public void Start()
@@ -88,54 +94,91 @@ namespace mbiXaddin.Infrastructure.Network
             if (_isDisposed || _isRunning) return;
             _isRunning = true;
 
-            NetworkChange.NetworkAvailabilityChanged += _networkHandler;
-            _timer = new Timer(TimerTick, null, 1000, Timeout.Infinite);
-            _logger?.LogDebug("Network monitor engine started.");
+            // Both events: availability covers adapter up/down; address covers IP/DHCP/VPN changes
+            // (the case that silently breaks a long-lived HttpClient and previously needed a restart).
+            NetworkChange.NetworkAvailabilityChanged += _availabilityHandler;
+            NetworkChange.NetworkAddressChanged += _addressHandler;
+
+            _logger?.LogDebug("Network monitor started (outcome-driven, no polling).");
         }
 
-        private void TimerTick(object state)
+        public void Stop()
         {
-            if (_current.IsOnline)
-            {
-                _timer?.Change(Timeout.Infinite, Timeout.Infinite);
-                return;
-            }
-
-            _ = RequestProbeAsync().ContinueWith(t =>
-            {
-                if (!_isRunning || _isDisposed) return;
-                try
-                {
-                    if (_current.IsOnline)
-                    {
-                        Interlocked.Exchange(ref _failureCount, 0);
-                        _timer?.Change(Timeout.Infinite, Timeout.Infinite);
-                        _logger?.LogDebug("Network: Online — Timer paused. Waiting for adapter event or service call.");
-                        return;
-                    }
-
-                    int currentFailures = Interlocked.Increment(ref _failureCount);
-
-                    if (currentFailures < 3)
-                    {
-                        _logger?.LogDebug($"Network probe failed ({currentFailures}/3). Retrying soon...");
-                        _timer?.Change(5000, Timeout.Infinite);
-                        return;
-                    }
-
-                    int nextDelay = (int)Math.Min(600000, 30000 * Math.Pow(2, Math.Min(currentFailures - 3, 5)));
-                    _logger?.LogDebug($"Circuit Breaker: Network offline after 3 attempts. Next probe in {nextDelay / 1000}s");
-                    _timer?.Change(nextDelay, Timeout.Infinite);
-                }
-                catch (ObjectDisposedException) { /* intentional: the timer can be disposed mid-probe during shutdown */ }
-            }, TaskScheduler.Default);
+            _isRunning = false;
+            NetworkChange.NetworkAvailabilityChanged -= _availabilityHandler;
+            NetworkChange.NetworkAddressChanged -= _addressHandler;
         }
 
-        public async Task RequestProbeAsync(bool userInvoked = false)
+        // ─────────────────────────────────────────────────────────────
+        // OS network change → drop stale connections + revalidate
+        // ─────────────────────────────────────────────────────────────
+        private void OnOsNetworkChanged(string reason)
         {
             if (!_isRunning || _isDisposed) return;
 
-            Interlocked.Exchange(ref _lastNetworkEventTick, DateTime.UtcNow.Ticks);
+            // Debounce bursts: NetworkAddressChanged can fire several times for one real change.
+            long now = DateTime.UtcNow.Ticks;
+            long last = Interlocked.Read(ref _lastNetworkEventTick);
+            if (now - last < TimeSpan.FromSeconds(3).Ticks) return;
+            Interlocked.Exchange(ref _lastNetworkEventTick, now);
+
+            // No active adapter (cable unplugged / Wi-Fi off) is a DEFINITIVE offline signal from the
+            // OS — reflect it INSTANTLY instead of waiting for HTTP requests to fail. This restores
+            // the near-instant disconnect detection the synthetic probe used to provide, and it is
+            // free (a local OS state read, only on an event that already fires — no polling).
+            if (!NetworkInterface.GetIsNetworkAvailable())
+            {
+                _logger?.LogDebug($"Network change ({reason}) — no active adapter; going offline.");
+                _ledger.ReportNetworkDown();
+                return;
+            }
+
+            _logger?.LogDebug($"Network change ({reason}) — adapter up; dropping stale connections and revalidating.");
+
+            // Adapter is up but the network changed (reconnect, IP/VPN change): force fresh DNS + TCP
+            // on the next request instead of reusing a now-dead pooled connection, then revalidate.
+            try { _http.DropPooledConnections(); }
+            catch (Exception ex) { _logger?.LogDebug($"DropPooledConnections failed: {ex.Message}"); }
+
+            _ = RequestProbeAsync();
+        }
+
+        // ─────────────────────────────────────────────────────────────
+        // Ledger state → snapshot + AddinState + events
+        // ─────────────────────────────────────────────────────────────
+        private void OnLedgerStateChanged(Reachability reachability)
+        {
+            NetworkSnapshot next;
+            switch (reachability)
+            {
+                case Reachability.Online:
+                    next = new NetworkSnapshot(ConnectivityLevel.HttpOk, DateTime.UtcNow, "Online");
+                    break;
+                case Reachability.Offline:
+                    next = new NetworkSnapshot(ConnectivityLevel.Offline, DateTime.UtcNow, "No connectivity to server.");
+                    break;
+                default:
+                    return; // Unknown is the optimistic initial state — nothing to broadcast.
+            }
+
+            var prev = _current;
+            _current = next;
+            SyncState(next);
+
+            // Safe event dispatch — shields the monitor from a crashing subscriber (e.g. the Ribbon).
+            if (prev.Level != next.Level) SafeInvoke(Changed, next, "Changed");
+
+            bool online = next.IsOnline;
+            if (online && !_lastOnline) SafeInvoke(Reconnected, next, "Reconnected");
+            _lastOnline = online;
+        }
+
+        // ─────────────────────────────────────────────────────────────
+        // Validation probe — a real request whose OUTCOME drives the ledger
+        // ─────────────────────────────────────────────────────────────
+        public async Task RequestProbeAsync(bool userInvoked = false)
+        {
+            if (!_isRunning || _isDisposed) return;
 
             if (userInvoked) await _probeLock.WaitAsync().ConfigureAwait(false);
             else if (!await _probeLock.WaitAsync(0).ConfigureAwait(false)) return;
@@ -146,83 +189,35 @@ namespace mbiXaddin.Infrastructure.Network
                 if (userInvoked || (_state.Snapshot != null && _state.Snapshot.Origin == AddinOrigin.UserAction))
                     scope = _statusBar.BeginScope("Connectivity");
 
-                var prev = _current;
-                _tickCounter++;
+                // Fast path: if the OS says there is no adapter, go offline instantly and skip a
+                // doomed HTTP attempt (also speeds up an offline startup — no wasted request).
+                if (!NetworkInterface.GetIsNetworkAvailable())
+                {
+                    scope?.Update("Network", "No connection.");
+                    _ledger.ReportNetworkDown();
+                    return;
+                }
 
-                bool forceHttp = userInvoked
-                    || _tickCounter % 4 == 0
-                    || !prev.IsOnline
-                    || prev.Level == ConnectivityLevel.Unknown;
+                scope?.Update("Network", "Validating connection...");
 
-                if (scope != null) scope.Update("Network", "Validating infrastructure...");
+                // A lightweight request to a tiny endpoint. We do NOT interpret the result here
+                // (no brittle DNS pre-check): HttpClientService reports the outcome to the ledger,
+                // which is the single source of truth, and OnLedgerStateChanged reflects it.
+                var resp = await _http.GetAsync(
+                    Endpoints.VersionCheckUri.ToString(), scope: null, bypassCache: true)
+                    .ConfigureAwait(false);
 
-                var next = await PerformProbeInternalAsync(forceHttp, scope).ConfigureAwait(false);
-
-                _current = next;
-                SyncState(next);
-
-                // Safe event dispatch — shields the monitor from a crashing Ribbon or other subscriber.
-                if (prev.Level != next.Level) SafeInvoke(Changed, next, "Changed");
-                if (!prev.IsOnline && next.IsOnline) SafeInvoke(Reconnected, next, "Reconnected");
-
-                if (next.IsOnline && scope != null) scope.Update("Network", "Connection established.");
+                if (scope != null)
+                    scope.Update("Network", resp != null && resp.Success ? "Connection established." : "No connection.");
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogDebug($"Connectivity probe error: {ex.Message}");
             }
             finally
             {
-                if (scope != null) scope.Dispose();
+                scope?.Dispose();
                 _probeLock.Release();
-            }
-        }
-
-        private async Task<NetworkSnapshot> PerformProbeInternalAsync(bool checkHttp, IStatusScope scope)
-        {
-            scope?.Update("Network", "Detecting active adapters...");
-            if (!NetworkInterface.GetIsNetworkAvailable())
-                return new NetworkSnapshot(ConnectivityLevel.Offline, DateTime.UtcNow, "No active adapter.");
-
-            scope?.Update("Network", "Resolving secure endpoints...");
-            // N4-A: check the DNS result directly instead of throwing to reach a catch, and log
-            // the real failure cause for diagnostics.
-            try
-            {
-                string host = Endpoints.LicenseApiUri.Host;
-                var addresses = await Dns.GetHostAddressesAsync(host).ConfigureAwait(false);
-                if (addresses == null || addresses.Length == 0)
-                    return new NetworkSnapshot(ConnectivityLevel.AdapterOk, DateTime.UtcNow, "DNS returned no addresses.");
-            }
-            catch (Exception ex)
-            {
-                _logger?.LogDebug($"DNS resolution failed: {ex.Message}");
-                return new NetworkSnapshot(ConnectivityLevel.AdapterOk, DateTime.UtcNow, "DNS resolution failed.");
-            }
-
-            if (!checkHttp) return new NetworkSnapshot(ConnectivityLevel.DnsOk, DateTime.UtcNow, "DNS OK.");
-
-            scope?.Update("Network", "Establishing gateway handshake...");
-            try
-            {
-                // Use the unified IHttpClientService instead of a private HttpClient.
-                // Benefits: TLS 1.2, proxy config, compression, retry.
-                // NOTE: the timeout is now 60s (HttpClientService) instead of 10s — acceptable
-                // because version.json is tiny and the response is usually < 2 seconds.
-                var resp = await _http.GetAsync(
-                    Endpoints.VersionCheckUri.ToString(),
-                    scope: null,
-                    bypassCache: true).ConfigureAwait(false);
-
-                if (resp.Success)
-                    return new NetworkSnapshot(ConnectivityLevel.HttpOk, DateTime.UtcNow, "Online");
-
-                return new NetworkSnapshot(ConnectivityLevel.DnsOk, DateTime.UtcNow,
-                    $"Server unavailable: {resp.StatusCode}");
-            }
-            catch (TaskCanceledException)
-            {
-                return new NetworkSnapshot(ConnectivityLevel.DnsOk, DateTime.UtcNow, "Server timeout.");
-            }
-            catch (Exception ex)
-            {
-                return new NetworkSnapshot(ConnectivityLevel.DnsOk, DateTime.UtcNow, $"Unreachable: {ex.Message}");
             }
         }
 
@@ -230,13 +225,10 @@ namespace mbiXaddin.Infrastructure.Network
         {
             if (_state == null) return;
 
-            ConnectivityStatus status;
-            if (snap.Level >= ConnectivityLevel.HttpOk)
-                status = ConnectivityStatus.Online;
-            else if (snap.Level <= ConnectivityLevel.AdapterOk)
-                status = ConnectivityStatus.Offline;
-            else
-                return;
+            // ODC produces only HttpOk (online) or Offline; the legacy DnsOk middle tier is gone.
+            ConnectivityStatus status = snap.Level >= ConnectivityLevel.HttpOk
+                ? ConnectivityStatus.Online
+                : ConnectivityStatus.Offline;
 
             _state.SetConnectivity(status, status == ConnectivityStatus.Online ? null : snap.Details);
             _state.SetExtra("Net.Level", snap.Level.ToString());
@@ -260,19 +252,15 @@ namespace mbiXaddin.Infrastructure.Network
             }
         }
 
-        public void Stop()
-        {
-            _isRunning = false;
-            _timer?.Change(Timeout.Infinite, Timeout.Infinite);
-            NetworkChange.NetworkAvailabilityChanged -= _networkHandler;
-        }
-
         public void Dispose()
         {
             if (_isDisposed) return;
             _isDisposed = true;
+
+            try { _ledger.StateChanged -= OnLedgerStateChanged; }
+            catch { /* intentional: unsubscribing during teardown is best-effort */ }
+
             Stop();
-            _timer?.Dispose();
             _probeLock?.Dispose();
         }
     }
