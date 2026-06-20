@@ -36,7 +36,7 @@
     <PublishUrl>publish\1.0.1.7\</PublishUrl>
     <InstallUrl />
     <TargetCulture>en</TargetCulture>
-    <ApplicationVersion>1.0.1.7</ApplicationVersion>
+    <ApplicationVersion>1.0.1.41</ApplicationVersion>
     <AutoIncrementApplicationRevision>false</AutoIncrementApplicationRevision>
     <UpdateEnabled>true</UpdateEnabled>
     <UpdateInterval>7</UpdateInterval>
