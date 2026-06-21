@@ -189,13 +189,17 @@ namespace mbiXaddin
 
         private void ApplyInitialIcons()
         {
-            if (_iconService?.IsManifestLoaded == true)
+            // Gate on AreIconsReady (NOT just IsManifestLoaded): only apply once the background prewarm
+            // has rendered every bindable icon into the cache, so this UI-thread apply is a pure cache
+            // hit (assignment only) and never renders — icons can't stall Excel. If not ready yet, the
+            // post-prewarm IconSyncStatus event drives the (warm) apply via HandleIconStateTransition.
+            if (_iconService?.AreIconsReady == true)
             {
                 _iconService.ApplyAndAuditIcons(this);
             }
             else
             {
-                _logger?.LogDebug("Manifest not ready yet. Icons will apply after Pipeline.", SourceName);
+                _logger?.LogDebug("Icons not pre-rendered yet — will apply after prewarm (state event).", SourceName);
             }
         }
 

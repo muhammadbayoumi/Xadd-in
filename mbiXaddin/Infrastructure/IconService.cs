@@ -83,6 +83,12 @@ namespace mbiXaddin.Features.Icons
         void ApplyAndAuditIcons(RibbonBase ribbon);
         void RefreshIconForControl(object control, string controlName);
         bool IsManifestLoaded { get; }
+
+        /// <summary>
+        /// True once the bindable icons have been pre-rendered into the cache, so a Ribbon apply is a
+        /// pure cache hit (no rendering on the UI thread). The Ribbon gates its initial apply on this.
+        /// </summary>
+        bool AreIconsReady { get; }
     }
 
     public sealed class IconService : IIconService, IDisposable
@@ -126,6 +132,12 @@ namespace mbiXaddin.Features.Icons
 
         private volatile IconConfig _localConfig;
         public bool IsManifestLoaded => _localConfig?.Icons?.Count > 0;
+
+        // True only AFTER the bindable icons (default + state variants, both sizes) have been rendered
+        // into the cache. The Ribbon waits for this before applying, so the UI-thread apply is always
+        // a pure cache hit (assignment only) and never renders — the hard no-hang guarantee.
+        private volatile bool _iconsReady;
+        public bool AreIconsReady => _iconsReady;
 
         // Reflection cache: icon-capable fields per ribbon type.
         private static readonly ConcurrentDictionary<Type, FieldInfo[]> _ribbonControlsCache
@@ -191,9 +203,19 @@ namespace mbiXaddin.Features.Icons
 
                 try
                 {
-                    _localConfig = await LoadLocalMapAsync(linkedCt).ConfigureAwait(false);
+                    _localConfig = await LoadLocalMapAsync(linkedCt).ConfigureAwait(false)
+                                   ?? new IconConfig { Version = "0.0", Icons = new List<IconMapItem>() };
 
-                    if (_localConfig?.Icons?.Count > 0)
+                    // ── Decision 5-A tweak (c): unconditional rebuild ──
+                    // Rebuild the path + map indices to match reality on disk, THEN warm the RAM
+                    // image cache INLINE (this runs on the background pipeline thread, never the UI
+                    // thread). Doing it BEFORE we raise the readiness state below guarantees the
+                    // UI-thread apply that the state event triggers only ever ASSIGNS cached images —
+                    // it never renders on the UI thread, so icons can never stall/hang Excel.
+                    RebuildIndices("InitializeAsync");
+                    PrewarmIconCache();
+
+                    if (_localConfig.Icons.Count > 0)
                     {
                         _state.SetIconVersion(_localConfig.Version);
                         _state.SetIconSyncStatus(IconSyncStatus.UpToDate);
@@ -204,21 +226,7 @@ namespace mbiXaddin.Features.Icons
                         _logger.LogWarning("Manifest Discovery: No local icons found. Engine will start in 'Standby' mode.", CtxInit);
                         _state.SetIconVersion("0.0");
                         _state.SetIconSyncStatus(IconSyncStatus.Idle);
-
-                        if (_localConfig == null)
-                            _localConfig = new IconConfig { Version = "0.0", Icons = new List<IconMapItem>() };
                     }
-
-                    // ── Decision 5-A tweak (c): unconditional rebuild ──
-                    // Always rebuild the path cache AND the map index, even if the
-                    // manifest load returned null — this ensures both indices are
-                    // consistent with reality on disk (e.g. if the user or antivirus
-                    // wiped the Icons folder manually after manifest download).
-                    RebuildIndices("InitializeAsync");
-
-                    // 1-A: warm the RAM image cache off the UI thread so the Ribbon's
-                    // ApplyAndAuditIcons (UI thread) hits the cache instead of rendering on screen.
-                    Task.Run((Action)PrewarmIconCache);
                 }
                 catch (OperationCanceledException)
                 {
@@ -446,8 +454,10 @@ namespace mbiXaddin.Features.Icons
                         // downstream callers become eligible to see the new manifest.
                         RebuildIndices("PostSync");
 
-                        // 1-A: warm the RAM image cache off the UI thread after a sync, too.
-                        Task.Run((Action)PrewarmIconCache);
+                        // Warm the RAM image cache INLINE (we are on the background sync thread) BEFORE
+                        // signaling Succeeded, so the UI-thread apply triggered by that state event only
+                        // ASSIGNS cached images and never renders on the UI thread.
+                        PrewarmIconCache();
 
                         _state.SetIconVersion(remoteConfig.Version);
                         _state.SetIconSyncStatus(IconSyncStatus.Succeeded);
@@ -483,7 +493,14 @@ namespace mbiXaddin.Features.Icons
         // ═══════════════════════════════════════════════════════════
         // Icon retrieval
         // ═══════════════════════════════════════════════════════════
-        public Image GetIcon(string fileName, bool isLarge)
+        public Image GetIcon(string fileName, bool isLarge) => GetIcon(fileName, isLarge, cacheOnly: false);
+
+        /// <param name="cacheOnly">
+        /// When true, a cache MISS returns null WITHOUT rendering. The UI-thread apply path uses this
+        /// so it can only ever ASSIGN already-rendered images — all rendering is done by the
+        /// background prewarm. This is the hard guarantee that icon work never blocks the UI thread.
+        /// </param>
+        private Image GetIcon(string fileName, bool isLarge, bool cacheOnly)
         {
             if (string.IsNullOrEmpty(fileName)) return null;
 
@@ -495,6 +512,10 @@ namespace mbiXaddin.Features.Icons
             // dispose it (the cache owns every master and frees them once, on shutdown).
             if (_imageRamCache.TryGetValue(cacheKey, out Image hit))
                 return hit;
+
+            // UI apply path: never render here. The icon will be rendered by the prewarm and applied
+            // by the post-prewarm apply pass instead.
+            if (cacheOnly) return null;
 
             string path = FindIconPath(fileName);
             if (path == null)
@@ -627,7 +648,9 @@ namespace mbiXaddin.Features.Icons
 
                     try
                     {
-                        bool applied = ApplyIconToControl(control, iconEntry, field.Name, CtxAudit);
+                        // cacheOnly: the bulk apply runs on the UI thread, so it may ONLY assign
+                        // already-rendered images — never render here (prewarm did all rendering).
+                        bool applied = ApplyIconToControl(control, iconEntry, field.Name, CtxAudit, cacheOnly: true);
                         if (applied)
                             foundCount++;
                         else
@@ -702,7 +725,7 @@ namespace mbiXaddin.Features.Icons
         /// Returns true if an icon was successfully applied.
         /// Decision 4-A: no more per-method switch statements.
         /// </summary>
-        private bool ApplyIconToControl(object control, IconMapItem iconEntry, string fieldName, string context)
+        private bool ApplyIconToControl(object control, IconMapItem iconEntry, string fieldName, string context, bool cacheOnly = false)
         {
             var accessor = RibbonControlAccessor.For(control);
             if (accessor == null)
@@ -736,7 +759,7 @@ namespace mbiXaddin.Features.Icons
             }
 
             bool isLarge = accessor.GetSize(control) == RibbonControlSize.RibbonControlSizeLarge;
-            var processedImage = GetIcon(target, isLarge);
+            var processedImage = GetIcon(target, isLarge, cacheOnly);
 
             if (processedImage != null)
             {
@@ -747,6 +770,10 @@ namespace mbiXaddin.Features.Icons
                 accessor.SetIcon(control, image: processedImage, officeImageId: null);
                 return true;
             }
+
+            // cacheOnly miss = not rendered yet (the post-prewarm apply pass will pick it up) — this
+            // is NOT a missing asset, so don't warn.
+            if (cacheOnly) return false;
 
             _logger.LogWarning($"   -> Missing Asset File: {target} for {fieldName}", context);
             return false;
@@ -1093,19 +1120,33 @@ namespace mbiXaddin.Features.Icons
                 foreach (var item in icons)
                 {
                     if (_shutdownCts.IsCancellationRequested) return;
-                    if (string.IsNullOrEmpty(item.ControlName) || string.IsNullOrEmpty(item.FileName)) continue;
-                    if (!item.FileName.Contains(".")) continue; // internal Office image id — nothing to render
+                    if (string.IsNullOrEmpty(item.ControlName)) continue;
 
-                    // Both sizes: the control's size (16 vs 32) is only known on the UI thread, so we
-                    // warm both to guarantee a cache hit there regardless of which one it asks for.
-                    GetIcon(item.FileName, isLarge: true);
-                    GetIcon(item.FileName, isLarge: false);
+                    // Warm the default icon AND every state-variant (Online/Offline/Premium/…), at BOTH
+                    // sizes, so whatever the UI-thread apply asks for is already cached. The control's
+                    // size and current label are only known on the UI thread, so we cover all of them.
+                    WarmOne(item.FileName);
+                    if (item.StateIcons != null)
+                        foreach (var stateFile in item.StateIcons.Values)
+                            WarmOne(stateFile);
                 }
+
+                // Signal readiness only when there is actually something cached to apply.
+                if (_localConfig?.Icons?.Count > 0)
+                    _iconsReady = true;
             }
             catch (Exception ex)
             {
                 _logger?.LogDebug($"Icon cache prewarm skipped: {ex.Message}", CtxEngine);
             }
+        }
+
+        /// <summary>Renders one icon file at both sizes into the cache (skips internal Office ids).</summary>
+        private void WarmOne(string fileName)
+        {
+            if (string.IsNullOrEmpty(fileName) || !fileName.Contains(".")) return; // internal id — nothing to render
+            GetIcon(fileName, isLarge: true);
+            GetIcon(fileName, isLarge: false);
         }
 
         /// <summary>
