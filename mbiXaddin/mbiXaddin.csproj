@@ -383,6 +383,7 @@
     <Compile Include="Core\Endpoints.cs" />
     <Compile Include="Infrastructure\Network\HttpClientService.cs" />
     <Compile Include="Core\Diagnostics\Severity.cs" />
+    <Compile Include="Core\Diagnostics\LogRecord.cs" />
     <Compile Include="Core\Identity.cs" />
     <Compile Include="Infrastructure\LicenseService.cs" />
     <Compile Include="Infrastructure\Logging\LogMode.cs" />

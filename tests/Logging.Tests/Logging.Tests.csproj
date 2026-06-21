@@ -18,8 +18,9 @@
     <!-- Logging-roadmap test project. The logging core is being made unit-testable one piece at a
          time; each dependency-free production source is compiled directly under net8.0 (the same
          pattern as Network.Tests) instead of referencing the net48 VSTO assembly.
-         A.1: the canonical Severity enum.  B.1: the LogMode resolver. -->
+         A.1: Severity enum.  B.1: LogMode resolver.  C.1: structured LogRecord. -->
     <Compile Include="..\..\mbiXaddin\Core\Diagnostics\Severity.cs" Link="Severity.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\Diagnostics\LogRecord.cs" Link="LogRecord.cs" />
     <Compile Include="..\..\mbiXaddin\Infrastructure\Logging\LogMode.cs" Link="LogMode.cs" />
   </ItemGroup>
 
