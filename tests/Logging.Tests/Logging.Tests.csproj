@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Logging-roadmap test project. The logging core is being made unit-testable one piece at a
+         time; each dependency-free production source is compiled directly under net8.0 (the same
+         pattern as Network.Tests) instead of referencing the net48 VSTO assembly.
+         A.1: the canonical Severity enum. -->
+    <Compile Include="..\..\mbiXaddin\Core\Diagnostics\Severity.cs" Link="Severity.cs" />
+  </ItemGroup>
+
+</Project>
