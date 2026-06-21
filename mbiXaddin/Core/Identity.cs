@@ -9,7 +9,7 @@ namespace mbiXaddin.Core
     public static class Identity
     {
         // Public display name
-        public const string ToolName = "MBI Add-in";
+        public const string ToolName = "mbiX add-in";
 
         // Internal name for paths, registry, and cache
         public const string TechnicalName = "mbiXaddin";
