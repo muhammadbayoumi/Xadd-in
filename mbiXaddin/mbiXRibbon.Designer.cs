@@ -115,7 +115,8 @@
             this.mnuMaterial.Label = "Material";
             this.mnuMaterial.Name = "mnuMaterial";
             this.mnuMaterial.ShowImage = true;
-            this.mnuMaterial.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);            // 
+            this.mnuMaterial.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
+            // 
             // mnuLabor
             // 
             this.mnuLabor.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
@@ -123,7 +124,8 @@
             this.mnuLabor.Label = "Labor";
             this.mnuLabor.Name = "mnuLabor";
             this.mnuLabor.ShowImage = true;
-            this.mnuLabor.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);            // 
+            this.mnuLabor.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
+            // 
             // mnuEquipment
             // 
             this.mnuEquipment.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
@@ -131,7 +133,8 @@
             this.mnuEquipment.Label = "Equipment";
             this.mnuEquipment.Name = "mnuEquipment";
             this.mnuEquipment.ShowImage = true;
-            this.mnuEquipment.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);            // 
+            this.mnuEquipment.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
+            // 
             // ddRegion
             // 
             this.ddRegion.Label = "Region";
@@ -225,7 +228,8 @@
             this.mnuBOQ.Label = "Standard BOQ";
             this.mnuBOQ.Name = "mnuBOQ";
             this.mnuBOQ.ShowImage = true;
-            this.mnuBOQ.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);            // 
+            this.mnuBOQ.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
+            // 
             // group9
             // 
             this.group9.Items.Add(this.mnuVendor);
@@ -237,12 +241,14 @@
             // 
             this.mnuVendor.Label = "Vendor";
             this.mnuVendor.Name = "mnuVendor";
-            this.mnuVendor.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);            // 
+            this.mnuVendor.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
+            // 
             // mnuSupplier
             // 
             this.mnuSupplier.Label = "Supplier";
             this.mnuSupplier.Name = "mnuSupplier";
-            this.mnuSupplier.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);            // 
+            this.mnuSupplier.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
+            // 
             // group4
             // 
             this.group4.Items.Add(this.mnuSubContractor);
@@ -254,7 +260,8 @@
             // 
             this.mnuSubContractor.Label = "Sub-Contractor";
             this.mnuSubContractor.Name = "mnuSubContractor";
-            this.mnuSubContractor.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);            // 
+            this.mnuSubContractor.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
+            // 
             // mnuExport
             // 
             this.mnuExport.Dynamic = true;
@@ -289,7 +296,6 @@
             // 
             this.group2.Items.Add(this.btnCheckUpdates);
             this.group2.Items.Add(this.btnSyncIcons);
-            this.group2.Items.Add(this.btnLog);
             this.group2.Label = "mbiXaddin";
             this.group2.Name = "group2";
             // 
@@ -322,6 +328,7 @@
             this.group3.Items.Add(this.button3);
             this.group3.Items.Add(this.label1);
             this.group3.Items.Add(this.label4);
+            this.group3.Items.Add(this.btnLog);
             this.group3.Items.Add(this.btnLinkedin);
             this.group3.Items.Add(this.btnWhatsapp);
             this.group3.Items.Add(this.btnYouTube);
