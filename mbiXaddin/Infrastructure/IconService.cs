@@ -44,9 +44,11 @@ namespace mbiXaddin.Features.Icons
     //        keyed by ControlName (case-insensitive). Orphan count computed once
     //        after rebuild and cached; -1 means "needs recompute".
     //
-    // 13-A ─ _imageRamCache is now size-capped (MaxImageCacheCount = 300). A
-    //        FIFO queue tracks insertion order; the oldest entries are evicted
-    //        when the cache exceeds the cap. Evicted Image objects are disposed.
+    // 13-A ─ (superseded) Image-lifetime redesign: the cache holds MASTER images that callers
+    //        BORROW (ribbon buttons AND dynamic menu items). Masters are never disposed mid-session
+    //        (that races a live control), so FIFO-evict-and-Dispose was removed. A miss renders under
+    //        _renderGate (GDI+ never touched concurrently); a re-download RETIRES the old master
+    //        (freed on shutdown). MaxCachedImages is only a defensive cap that stops caching.
     //
     // 1-B  ─ IconApplicationPolicy extracted (new file) — consumed by Phase 3.
     //        Accessor Registry in RibbonControlAccessor (new file).
@@ -95,10 +97,14 @@ namespace mbiXaddin.Features.Icons
         private const string CtxAudit = "RibbonAudit";
         private const string CtxManifest = "LocalManifest";
 
-        // ── Decision 13-A ──
-        // 300 icons × ~50KB average (PNG/SVG post-render) ≈ 15MB upper bound,
-        // safe on 32-bit Office (~1.5GB address space).
-        private const int MaxImageCacheCount = 300;
+        // ── Image-lifetime model (redesign) ──
+        // The cache holds rendered MASTER images that callers BORROW (ribbon buttons AND dynamic
+        // menu items all assign the shared instance to control.Image). Masters are therefore NEVER
+        // disposed mid-session — disposing one while a live control/menu still shows it would crash
+        // GDI+ (the root cause of the old FIFO-evict-and-Dispose hazard). The real icon set is small
+        // (~50–150 files); this cap is only a defensive valve: beyond it we stop CACHING new masters
+        // (render uncached) rather than evicting live ones. Everything is disposed once, on shutdown.
+        private const int MaxCachedImages = 1000;
 
         // ── Phase 4 bonus: compiled regex for SVG stroke-width thickening ──
         // Compiled once at static-init instead of on every RenderSvg call.
@@ -125,12 +131,18 @@ namespace mbiXaddin.Features.Icons
         private static readonly ConcurrentDictionary<Type, FieldInfo[]> _ribbonControlsCache
             = new ConcurrentDictionary<Type, FieldInfo[]>();
 
-        // ── Decision 13-A ──
-        // In-memory image cache + FIFO insertion queue for eviction.
+        // In-memory MASTER image cache. Lock-free reads (the hot path is a cache hit); a cache MISS
+        // takes _renderGate so all GDI+ rendering is serialized (never touched from two threads at
+        // once — e.g. the background prewarm vs. the UI-thread apply).
         private readonly ConcurrentDictionary<string, Image> _imageRamCache
             = new ConcurrentDictionary<string, Image>();
-        private readonly ConcurrentQueue<string> _imageCacheInsertionOrder
-            = new ConcurrentQueue<string>();
+        private readonly object _renderGate = new object();
+
+        // Masters replaced by a re-download (new icon version) are RETIRED here instead of being
+        // disposed immediately — a control may still be displaying the old one until the post-sync
+        // re-apply swaps it. The retired set is disposed once, on shutdown.
+        private readonly System.Collections.Generic.List<Image> _retiredImages
+            = new System.Collections.Generic.List<Image>();
 
         // ── Decision 5-A ──
         // Prebuilt filename → full-path index, rebuilt atomically after each sync.
@@ -479,68 +491,77 @@ namespace mbiXaddin.Features.Icons
             int targetSize = (isLarge || ext == ".svg") ? 32 : 16;
             string cacheKey = GetCacheKey(fileName, targetSize);
 
-            try
-            {
-                if (_imageRamCache.TryGetValue(cacheKey, out Image cached))
-                {
-                    _logger.LogDebug($"Cache Hit: [{fileName}] retrieved from RAM.", CtxEngine);
-                    return cached;
-                }
+            // Hot path: lock-free cache hit. The caller BORROWS this shared master — it must NOT
+            // dispose it (the cache owns every master and frees them once, on shutdown).
+            if (_imageRamCache.TryGetValue(cacheKey, out Image hit))
+                return hit;
 
-                string path = FindIconPath(fileName);
-                if (path == null)
+            string path = FindIconPath(fileName);
+            if (path == null)
+            {
+                _logger.LogWarning($"Physical Asset Missing: {fileName} (searched all subfolders)", CtxEngine);
+                return null;
+            }
+
+            // Miss: serialize rendering under _renderGate so GDI+ is never touched from two threads
+            // at once (background prewarm vs. UI-thread apply). Double-check inside the lock.
+            lock (_renderGate)
+            {
+                if (_imageRamCache.TryGetValue(cacheKey, out Image hit2))
+                    return hit2;
+
+                Image processedImage = null;
+                try
                 {
-                    _logger.LogWarning($"Physical Asset Missing: {fileName} (searched all subfolders)", CtxEngine);
+                    switch (ext)
+                    {
+                        case ".ico":
+                            using (var tempIcon = new Icon(path, new Size(targetSize, targetSize)))
+                                processedImage = tempIcon.ToBitmap();
+                            break;
+
+                        case ".svg":
+                            processedImage = RenderSvg(path, targetSize);
+                            if (processedImage == null)
+                            {
+                                _logger.LogWarning($"SVG render failed: {fileName}", CtxEngine);
+                                return null;
+                            }
+                            break;
+
+                        default: // .png, .jpg, .bmp, .gif
+                            byte[] fileBytes = _storage.ReadBytes(path);
+                            if (fileBytes == null || fileBytes.Length == 0) return null;
+
+                            using (var ms = new MemoryStream(fileBytes))
+                            using (var rawImg = Image.FromStream(ms))
+                                processedImage = ResizeImage(rawImg, targetSize, targetSize);
+                            break;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError($"Critical failure rendering {fileName}", ex, CtxEngine);
                     return null;
                 }
 
-                Image processedImage;
-                string extension = Path.GetExtension(fileName).ToLowerInvariant();
+                if (processedImage == null) return null;
 
-                switch (extension)
+                // Cache the master unless the defensive cap is hit — we never evict/dispose a live
+                // master (a control or open menu may be displaying it). Over the cap we serve it
+                // uncached rather than risk disposing something in use.
+                if (_imageRamCache.Count < MaxCachedImages)
                 {
-                    case ".ico":
-                        using (var tempIcon = new Icon(path, new Size(targetSize, targetSize)))
-                        {
-                            processedImage = tempIcon.ToBitmap();
-                            _logger.LogDebug($"ICO Extraction: Extracted {targetSize}px layer from {fileName}", CtxEngine);
-                        }
-                        break;
-
-                    case ".svg":
-                        processedImage = RenderSvg(path, targetSize);
-                        if (processedImage == null)
-                        {
-                            _logger.LogWarning($"SVG render failed: {fileName}", CtxEngine);
-                            return null;
-                        }
-                        _logger.LogDebug($"SVG Render: Rendered {fileName} to {targetSize}px.", CtxEngine);
-                        break;
-
-                    default: // .png, .jpg, .bmp, .gif
-                        byte[] fileBytes = _storage.ReadBytes(path);
-                        if (fileBytes == null || fileBytes.Length == 0) return null;
-
-                        using (var ms = new MemoryStream(fileBytes))
-                        using (var rawImg = Image.FromStream(ms))
-                        {
-                            processedImage = ResizeImage(rawImg, targetSize, targetSize);
-                            _logger.LogDebug($"Image Scaling: Resized {fileName} to {targetSize}px with HighBicubic mode.", CtxEngine);
-                        }
-                        break;
+                    _imageRamCache[cacheKey] = processedImage;
+                    _logger.LogDebug($"Rendered + cached: [{fileName}] @ {targetSize}px.", CtxEngine);
+                }
+                else
+                {
+                    _logger.LogWarning(
+                        $"Image cache cap ({MaxCachedImages}) reached — serving [{fileName}] uncached.", CtxEngine);
                 }
 
-                if (processedImage != null)
-                {
-                    return CacheImage(cacheKey, processedImage);
-                }
-
-                return null;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError($"Critical failure rendering {fileName}", ex, CtxEngine);
-                return null;
+                return processedImage;
             }
         }
 
@@ -583,7 +604,8 @@ namespace mbiXaddin.Features.Icons
                         .ToArray());
 
                 int foundCount = 0;
-                int missingCount = 0;
+                int brokenCount = 0;                      // configured but the file is absent / failed to render — the real problem
+                var unconfigured = new List<string>();    // controls with NO manifest entry — usually intentional
 
                 // Snapshot the index dictionary reference once. RebuildIndices swaps
                 // the reference atomically, so this local copy is always consistent.
@@ -594,11 +616,12 @@ namespace mbiXaddin.Features.Icons
                     var control = field.GetValue(ribbon);
                     if (control == null) continue;
 
-                    // Decision 12-A: O(1) dictionary lookup replaces O(m) map.Find.
+                    // 3-A: a control with NO manifest entry is "unconfigured" (it simply carries no
+                    // custom icon — usually deliberate), NOT "missing". Only a CONFIGURED icon whose
+                    // file is absent is broken. Conflating the two produced the alarming "Missing: 12".
                     if (!mapIndex.TryGetValue(field.Name, out var iconEntry))
                     {
-                        _logger.LogDebug($"No configuration found for control: {field.Name}", CtxAudit);
-                        missingCount++;
+                        unconfigured.Add(field.Name);
                         continue;
                     }
 
@@ -608,25 +631,35 @@ namespace mbiXaddin.Features.Icons
                         if (applied)
                             foundCount++;
                         else
-                            missingCount++;
+                            brokenCount++;
                     }
                     catch (COMException comEx) when (InteropConstants.IsExcelBusy(comEx))
                     {
-                        missingCount++;
+                        brokenCount++;
                         _logger.LogWarning($"   -> Skipped {field.Name}: Excel remained busy after retry timeout.", CtxAudit);
                     }
                     catch (Exception ex)
                     {
-                        missingCount++;
+                        brokenCount++;
                         _logger.LogError($"Critical failure applying icon to {field.Name}", ex, CtxAudit);
                     }
                 }
 
+                // 3-A: list the unconfigured controls ONCE so it is clear whether the count is a real
+                // gap or just controls that intentionally have no custom icon.
+                if (unconfigured.Count > 0)
+                    _logger.LogDebug(
+                        $"Controls without an icon config ({unconfigured.Count}): {string.Join(", ", unconfigured)}",
+                        CtxAudit);
+
                 // Decision 12-A: orphan count cached post-rebuild; only recomputed when invalidated.
                 int orphanCount = GetOrComputeOrphanCount(map, CtxAudit);
-                _state.SetIconStats(foundCount, missingCount, orphanCount);
 
-                InvalidateRibbon(ribbon, foundCount, missingCount, orphanCount, CtxAudit);
+                // "Missing" reported to the UI now means BROKEN (configured but file absent) — the
+                // actionable number — not "no config".
+                _state.SetIconStats(foundCount, brokenCount, orphanCount);
+
+                InvalidateRibbon(ribbon, foundCount, brokenCount, orphanCount, CtxAudit);
             }
             catch (Exception ex)
             {
@@ -707,15 +740,11 @@ namespace mbiXaddin.Features.Icons
 
             if (processedImage != null)
             {
-                // 2-A: give the control its OWN copy. GetIcon returns the SHARED cached instance, which
-                // the FIFO cache (MaxImageCacheCount) may later evict and Dispose(); if a live Ribbon
-                // control held that same instance it would then render a disposed image (GDI+
-                // ArgumentException). Cloning — a cheap pixel copy, far cheaper than a render —
-                // decouples the control's image lifetime from the cache's.
-                Image controlImage;
-                try { controlImage = (Image)processedImage.Clone(); }
-                catch { controlImage = processedImage; } // clone failed — fall back to the shared instance
-                accessor.SetIcon(control, image: controlImage, officeImageId: null);
+                // Borrow the shared master (no clone). The cache never disposes a master mid-session,
+                // so a control safely holds it; reassigning to a different master leaks nothing (the
+                // old master stays owned by the cache). This is the SAME model dynamic menu items use
+                // — one consistent, race-free ownership rule across the whole icon system.
+                accessor.SetIcon(control, image: processedImage, officeImageId: null);
                 return true;
             }
 
@@ -724,64 +753,20 @@ namespace mbiXaddin.Features.Icons
         }
 
         /// <summary>
-        /// Decision 13-A: Caches a freshly-rendered image and evicts oldest entries
-        /// (FIFO) when the cache exceeds MaxImageCacheCount. If another thread beat
-        /// us to caching the same key, we discard our copy and return theirs.
-        /// </summary>
-        private Image CacheImage(string key, Image image)
-        {
-            var winner = _imageRamCache.GetOrAdd(key, image);
-
-            if (ReferenceEquals(winner, image))
-            {
-                // We're the first to cache this key — enqueue for FIFO tracking and trim.
-                _imageCacheInsertionOrder.Enqueue(key);
-                TrimCacheIfNeeded();
-            }
-            else
-            {
-                // Someone else cached it first; dispose our duplicate to avoid GDI+ leak.
-                image.Dispose();
-            }
-
-            return winner;
-        }
-
-        private void TrimCacheIfNeeded()
-        {
-            // Evict oldest entries until we're within the cap.
-            while (_imageRamCache.Count > MaxImageCacheCount &&
-                   _imageCacheInsertionOrder.TryDequeue(out var oldKey))
-            {
-                if (_imageRamCache.TryRemove(oldKey, out var old))
-                {
-                    try { old?.Dispose(); }
-                    catch (Exception ex)
-                    {
-                        _logger?.LogDebug($"Image dispose during eviction failed for {oldKey}: {ex.Message}", CtxEngine);
-                    }
-                }
-                // else: the key was already removed (e.g. by EvictCachedImages during sync) — that's fine.
-            }
-        }
-
-        /// <summary>
-        /// Evicts cached image sizes for a given filename after a fresh download.
-        /// Path cache is intentionally NOT touched here — it's rebuilt atomically
-        /// by RebuildIndices after the sync completes (Decision 5-A).
+        /// Invalidates the cached renders for a filename after a fresh download (new icon version),
+        /// so the next GetIcon re-renders from the new file. The old master is NOT disposed here — a
+        /// control may still be displaying it until the post-sync re-apply swaps it — it is RETIRED
+        /// and freed once, on shutdown. Path cache is rebuilt separately by RebuildIndices (5-A).
         /// </summary>
         private void EvictCachedImages(string fileName)
         {
             int[] sizes = { 16, 32 };
-            foreach (int size in sizes)
+            lock (_renderGate)
             {
-                if (_imageRamCache.TryRemove(GetCacheKey(fileName, size), out Image old))
+                foreach (int size in sizes)
                 {
-                    try { old?.Dispose(); }
-                    catch (Exception ex)
-                    {
-                        _logger?.LogDebug($"Image dispose during post-download evict failed for {fileName}: {ex.Message}", CtxEngine);
-                    }
+                    if (_imageRamCache.TryRemove(GetCacheKey(fileName, size), out Image old) && old != null)
+                        _retiredImages.Add(old);
                 }
             }
         }
@@ -1095,8 +1080,8 @@ namespace mbiXaddin.Features.Icons
         /// 1-A: pre-renders the bindable icons (those carrying a ControlName) into the RAM cache on a
         /// background thread, so the UI-thread ApplyAndAuditIcons hits the cache and never renders
         /// SVG/PNG synchronously while the Ribbon is on screen. The bindable set is small (only the
-        /// ribbon controls), well under MaxImageCacheCount, so warming both sizes cannot thrash the
-        /// FIFO cache. Best-effort and cancellation-aware.
+        /// ribbon controls), well under the cache cap, so warming both sizes is safe. Best-effort and
+        /// cancellation-aware. Rendering is serialized with the UI thread via _renderGate (GetIcon).
         /// </summary>
         private void PrewarmIconCache()
         {
@@ -1178,18 +1163,30 @@ namespace mbiXaddin.Features.Icons
                     // Already disposed — expected under race.
                 }
 
-                foreach (var kvp in _imageRamCache)
+                // Free every master AND every retired (replaced-by-resync) image. Masters are never
+                // disposed mid-session, so shutdown is the single place they are released.
+                lock (_renderGate)
                 {
-                    try { kvp.Value?.Dispose(); }
-                    catch (Exception ex)
+                    foreach (var kvp in _imageRamCache)
                     {
-                        _logger?.LogDebug($"Image dispose during shutdown failed for {kvp.Key}: {ex.Message}", CtxEngine);
+                        try { kvp.Value?.Dispose(); }
+                        catch (Exception ex)
+                        {
+                            _logger?.LogDebug($"Image dispose during shutdown failed for {kvp.Key}: {ex.Message}", CtxEngine);
+                        }
                     }
+                    _imageRamCache.Clear();
+
+                    foreach (var retired in _retiredImages)
+                    {
+                        try { retired?.Dispose(); }
+                        catch (Exception ex)
+                        {
+                            _logger?.LogDebug($"Retired image dispose failed: {ex.Message}", CtxEngine);
+                        }
+                    }
+                    _retiredImages.Clear();
                 }
-
-                _imageRamCache.Clear();
-
-                while (_imageCacheInsertionOrder.TryDequeue(out _)) { /* drain */ }
 
                 // Swap to empty sentinel dictionaries — safer than clearing in-place
                 // in case some other thread has a stale reference.
