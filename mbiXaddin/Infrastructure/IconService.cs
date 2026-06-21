@@ -187,6 +187,10 @@ namespace mbiXaddin.Features.Icons
         // Orphan count cache. -1 means "needs recompute on next ApplyAndAuditIcons".
         private int _cachedOrphanCount = -1;
 
+        // Binding validation: manifest version last checked for "ControlName → no such control" drift,
+        // so the warning is logged once per version (set on the UI thread inside ApplyAndAuditIcons).
+        private string _validatedBindingVersion;
+
         public IconService(
             IHttpClientService http,
             IStorageService storage,
@@ -697,6 +701,10 @@ namespace mbiXaddin.Features.Icons
                         $"Controls without an icon config ({unconfigured.Count}): {string.Join(", ", unconfigured)}",
                         CtxAudit);
 
+                // Binding validation: surface manifest entries that target a control which does NOT
+                // exist / is not icon-capable (silent name drift). Logged once per manifest version.
+                ValidateBindingsOnce(map, fields);
+
                 // Decision 12-A: orphan count cached post-rebuild; only recomputed when invalidated.
                 int orphanCount = GetOrComputeOrphanCount(map, CtxAudit);
 
@@ -710,6 +718,39 @@ namespace mbiXaddin.Features.Icons
             {
                 _logger.LogError("Global Audit Pipeline Crashed", ex, CtxAudit);
             }
+        }
+
+        /// <summary>
+        /// Flags manifest icon bindings whose ControlName matches NO icon-capable ribbon control —
+        /// i.e. a control that was renamed/removed in the designer, or a typo. Such bindings are
+        /// otherwise silently ignored (the apply loop only visits existing controls). Runs once per
+        /// manifest version to avoid log spam. The inverse checks already exist: unconfigured controls
+        /// (control with no binding) and orphan files (file not referenced by the manifest).
+        /// </summary>
+        private void ValidateBindingsOnce(List<IconMapItem> map, FieldInfo[] fields)
+        {
+            if (map == null || fields == null) return;
+
+            string version = _localConfig?.Version ?? "";
+            if (string.Equals(version, _validatedBindingVersion, StringComparison.Ordinal)) return;
+            _validatedBindingVersion = version;
+
+            var controlNames = new HashSet<string>(fields.Select(f => f.Name), StringComparer.OrdinalIgnoreCase);
+
+            var orphanBindings = map
+                .Where(i => !string.IsNullOrEmpty(i.ControlName) && !controlNames.Contains(i.ControlName))
+                .Select(i => i.ControlName)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            if (orphanBindings.Count > 0)
+                _logger.LogWarning(
+                    $"Manifest binding drift: {orphanBindings.Count} icon binding(s) target a ribbon control " +
+                    $"that does not exist or is not icon-capable (renamed, removed, or a typo) — these icons " +
+                    $"will never apply: {string.Join(", ", orphanBindings)}",
+                    CtxAudit);
+            else
+                _logger.LogDebug("Binding validation: every manifest icon binding maps to a ribbon control.", CtxAudit);
         }
 
         public void RefreshIconForControl(object control, string controlName)
