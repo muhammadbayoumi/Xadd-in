@@ -121,6 +121,22 @@ namespace mbiXaddin.Features.Icons
                 @"stroke-width=""([0-9.]+)""",
                 System.Text.RegularExpressions.RegexOptions.Compiled);
 
+        // 4-B: display scale (1.0 at 100%, 1.5 at 150%, ...) captured once. Icons are rendered at
+        // logicalSize * scale PIXELS with DPI = 96*scale, so the LOGICAL ribbon size stays 16/32 while
+        // the physical pixels match the screen — crisp on high-DPI instead of Office upscaling a 16px
+        // bitmap. At 100% (scale = 1) this is a pure no-op: 16/32 px @ 96 DPI, exactly as before.
+        private static readonly float _dpiScale = ComputeDpiScale();
+
+        private static float ComputeDpiScale()
+        {
+            try
+            {
+                using (var g = Graphics.FromHwnd(IntPtr.Zero))
+                    return Math.Min(4f, Math.Max(1f, g.DpiX / 96f));
+            }
+            catch { return 1f; }
+        }
+
         private readonly IHttpClientService _http;
         private readonly IStorageService _storage;
         private readonly ILoggerService _logger;
@@ -537,8 +553,14 @@ namespace mbiXaddin.Features.Icons
                     switch (ext)
                     {
                         case ".ico":
-                            using (var tempIcon = new Icon(path, new Size(targetSize, targetSize)))
-                                processedImage = tempIcon.ToBitmap();
+                            // 4-B/2-A: extract at physical pixels, then stamp a consistent DPI.
+                            int icoPx = Math.Max(1, (int)Math.Round(targetSize * _dpiScale));
+                            using (var tempIcon = new Icon(path, new Size(icoPx, icoPx)))
+                            {
+                                var icoBmp = tempIcon.ToBitmap();
+                                icoBmp.SetResolution(96f * _dpiScale, 96f * _dpiScale);
+                                processedImage = icoBmp;
+                            }
                             break;
 
                         case ".svg":
@@ -556,7 +578,7 @@ namespace mbiXaddin.Features.Icons
 
                             using (var ms = new MemoryStream(fileBytes))
                             using (var rawImg = Image.FromStream(ms))
-                                processedImage = ResizeImage(rawImg, targetSize, targetSize);
+                                processedImage = ResizeImage(rawImg, targetSize);
                             break;
                     }
                 }
@@ -863,31 +885,76 @@ namespace mbiXaddin.Features.Icons
             }
         }
 
-        private Image ResizeImage(Image img, int width, int height)
+        /// <summary>
+        /// Renders a source image into a square icon of the given LOGICAL size (16/32), applying:
+        ///   1-A  progressive high-quality downscale (halve repeatedly) — sharp small icons from huge
+        ///        sources (e.g. 512→16) instead of a soft single-pass bicubic;
+        ///   2-A  a fixed output DPI (96 * scale) so inconsistent source DPI (72/90/768) can't skew
+        ///        the rendered size;
+        ///   3-A  aspect-ratio preservation — non-square sources are fit + centered + transparently
+        ///        padded instead of stretched;
+        ///   4-B  DPI-aware physical pixels (logicalSize * scale) so icons stay crisp on scaled
+        ///        displays. At 100% scale this is identical to a plain 16/32 px @ 96 DPI render.
+        /// </summary>
+        private Image ResizeImage(Image img, int logicalSize)
         {
-            var destRect = new Rectangle(0, 0, width, height);
-            var destImage = new Bitmap(width, height, PixelFormat.Format32bppPArgb);
-            destImage.SetResolution(img.HorizontalResolution, img.VerticalResolution);
+            int renderPx = Math.Max(1, (int)Math.Round(logicalSize * _dpiScale));
 
-            using (var graphics = Graphics.FromImage(destImage))
+            // 3-A: fit the source inside the square canvas, centered.
+            double ratio = Math.Min((double)renderPx / img.Width, (double)renderPx / img.Height);
+            int fitW = Math.Max(1, (int)Math.Round(img.Width * ratio));
+            int fitH = Math.Max(1, (int)Math.Round(img.Height * ratio));
+            int offX = (renderPx - fitW) / 2;
+            int offY = (renderPx - fitH) / 2;
+
+            // 1-A: progressively halve until within ~2x of the fit size before the final draw.
+            Image working = img;
+            bool ownWorking = false;
+            try
             {
-                graphics.CompositingMode = CompositingMode.SourceOver;
-                graphics.Clear(Color.Transparent);
-
-                graphics.CompositingQuality = CompositingQuality.HighQuality;
-                graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                graphics.SmoothingMode = SmoothingMode.HighQuality;
-                graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
-
-                using (var wrapMode = new ImageAttributes())
+                while (working.Width / 2 >= fitW && working.Height / 2 >= fitH)
                 {
-                    wrapMode.SetWrapMode(WrapMode.TileFlipXY);
-                    graphics.DrawImage(img, destRect, 0, 0, img.Width, img.Height, GraphicsUnit.Pixel, wrapMode);
+                    int hw = working.Width / 2, hh = working.Height / 2;
+                    var half = new Bitmap(hw, hh, PixelFormat.Format32bppPArgb);
+                    using (var hg = Graphics.FromImage(half))
+                    {
+                        hg.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                        hg.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                        hg.DrawImage(working, 0, 0, hw, hh);
+                    }
+                    if (ownWorking) working.Dispose();
+                    working = half;
+                    ownWorking = true;
                 }
-            }
 
-            _logger.LogDebug($"Resize Complete: Targeted {width}x{height}", "ImageEngine");
-            return destImage;
+                var destImage = new Bitmap(renderPx, renderPx, PixelFormat.Format32bppPArgb);
+                destImage.SetResolution(96f * _dpiScale, 96f * _dpiScale); // 2-A + 4-B: logical size stays 16/32
+
+                using (var graphics = Graphics.FromImage(destImage))
+                {
+                    graphics.CompositingMode = CompositingMode.SourceOver;
+                    graphics.Clear(Color.Transparent);
+
+                    graphics.CompositingQuality = CompositingQuality.HighQuality;
+                    graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    graphics.SmoothingMode = SmoothingMode.HighQuality;
+                    graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
+
+                    using (var wrapMode = new ImageAttributes())
+                    {
+                        wrapMode.SetWrapMode(WrapMode.TileFlipXY);
+                        graphics.DrawImage(working, new Rectangle(offX, offY, fitW, fitH),
+                            0, 0, working.Width, working.Height, GraphicsUnit.Pixel, wrapMode);
+                    }
+                }
+
+                _logger.LogDebug($"Resize Complete: logical {logicalSize}px → {renderPx}px @ {_dpiScale:0.##}x (fit {fitW}x{fitH})", "ImageEngine");
+                return destImage;
+            }
+            finally
+            {
+                if (ownWorking) working.Dispose();
+            }
         }
 
         private Image RenderSvg(string path, int targetSize)
@@ -930,16 +997,19 @@ namespace mbiXaddin.Features.Icons
                         svgDoc.ViewBox = new SvgViewBox(0, 0, 24, 24);
                 }
 
-                int renderSize = targetSize * 4;
-                svgDoc.Width = new SvgUnit(SvgUnitType.Pixel, renderSize);
-                svgDoc.Height = new SvgUnit(SvgUnitType.Pixel, renderSize);
+                // 4-B: render at physical pixels (logical * scale) and 4x supersample of THAT, so a
+                // vector icon is crisp on high-DPI; the output DPI keeps the logical size at 16/32.
+                int renderPx = Math.Max(1, (int)Math.Round(targetSize * _dpiScale));
+                int superSize = renderPx * 4;
+                svgDoc.Width = new SvgUnit(SvgUnitType.Pixel, superSize);
+                svgDoc.Height = new SvgUnit(SvgUnitType.Pixel, superSize);
 
-                using (var largeBitmap = svgDoc.Draw(renderSize, renderSize))
+                using (var largeBitmap = svgDoc.Draw(superSize, superSize))
                 {
                     if (largeBitmap == null) return null;
 
-                    var final = new Bitmap(targetSize, targetSize, PixelFormat.Format32bppPArgb);
-                    final.SetResolution(96, 96);
+                    var final = new Bitmap(renderPx, renderPx, PixelFormat.Format32bppPArgb);
+                    final.SetResolution(96f * _dpiScale, 96f * _dpiScale);
 
                     using (var g = Graphics.FromImage(final))
                     {
@@ -954,11 +1024,11 @@ namespace mbiXaddin.Features.Icons
                         {
                             wrapMode.SetWrapMode(WrapMode.TileFlipXY);
 
-                            var destRect = new Rectangle(0, 0, targetSize, targetSize);
+                            var destRect = new Rectangle(0, 0, renderPx, renderPx);
                             g.DrawImage(largeBitmap, destRect, 0, 0, largeBitmap.Width, largeBitmap.Height, GraphicsUnit.Pixel, wrapMode);
                         }
                     }
-                    _logger?.LogDebug($"SVG Render: {Path.GetFileName(path)} → {renderSize}px → {targetSize}px (4x supersample)", "IconEngine");
+                    _logger?.LogDebug($"SVG Render: {Path.GetFileName(path)} → {superSize}px → {renderPx}px @ {_dpiScale:0.##}x", "IconEngine");
                     return final;
                 }
             }
