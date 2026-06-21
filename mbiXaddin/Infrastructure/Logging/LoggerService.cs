@@ -1,4 +1,5 @@
 ﻿using mbiXaddin.Core;
+using mbiXaddin.Core.Diagnostics;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -45,7 +46,16 @@ namespace mbiXaddin.Infrastructure.Logging
         private const int MaxQueueSize = 5000;
         private const int LogRetentionDays = 7;
         private static readonly Encoding Utf8Encoding = new UTF8Encoding(false);
-        private static readonly int _minimumLevel;
+
+        // Two gates (logging roadmap B.3):
+        //   _fileMinLevel       — what is WRITTEN TO THE LOCAL FILE (mode-based via LogMode:
+        //                         Developer = Debug+, User/"people" build = Error+ only).
+        //   _processingMinLevel — what is captured for breadcrumbs + forwarded to the telemetry
+        //                         funnel. Kept at Debug+ in BOTH modes, so error telemetry from a
+        //                         User-mode build still carries the surrounding context.
+        private static readonly int _fileMinLevel;
+        private static readonly int _processingMinLevel;
+
         private static readonly Dictionary<string, int> _levelOrder = new Dictionary<string, int>
         {
             { "TRACE", 0 },
@@ -58,11 +68,13 @@ namespace mbiXaddin.Infrastructure.Logging
 
         static LoggerService()
         {
-#if DEBUG
-            _minimumLevel = 1; // DEBUG and above in development
-#else
-    _minimumLevel = 2; // INFO and above only in Release/Publish
-#endif
+            // The Severity ordinals (Trace=0 .. Critical=5) line up 1:1 with _levelOrder, so a cast
+            // IS the level int. Developer → write Debug+; User ("people" build) → write Error+ only.
+            _fileMinLevel = (int)LogMode.FileMinSeverity(LogMode.Current);
+
+            // Always capture Debug+ for breadcrumbs / telemetry context, even when the FILE is
+            // errors-only — so an error reported from a user's machine still has its lead-up context.
+            _processingMinLevel = (int)Severity.Debug;
         }
 
         // Event declaration.
@@ -111,12 +123,9 @@ namespace mbiXaddin.Infrastructure.Logging
             TryEnqueue("TRACE", msg, src ?? DefaultSource);
 #endif
         }
-        public void LogDebug(string msg, string src = null)
-        {
-#if DEBUG
-            TryEnqueue("DEBUG", msg, src ?? DefaultSource);
-#endif
-        }
+        // Roadmap B.3: no longer compiled out in Release — DEBUG is gated at RUNTIME by the mode, so a
+        // diagnostic build (LogMode switch on) shows DEBUG while the people build drops it from the file.
+        public void LogDebug(string msg, string src = null) => TryEnqueue("DEBUG", msg, src ?? DefaultSource);
         public void LogInfo(string msg, string src = null) => TryEnqueue("INFO", msg, src ?? DefaultSource);
         public void LogWarning(string msg, string src = null) => TryEnqueue("WARN", msg, src ?? DefaultSource);
         public void LogError(string msg, Exception ex = null, string src = null) => TryEnqueue("ERROR", msg, src ?? DefaultSource, ex);
@@ -126,29 +135,37 @@ namespace mbiXaddin.Infrastructure.Logging
         {
             if (_logQueue.IsAddingCompleted) return;
 
-            // Level filter — keeps DEBUG/TRACE out of the file in Release.
-            if (_levelOrder.TryGetValue(level, out int lvl) && lvl < _minimumLevel)
-                return;
+            int lvl = _levelOrder.TryGetValue(level, out int v) ? v : (int)Severity.Info; // unknown → INFO
+
+            // ── PROCESSING gate ──
+            // Below this the event is ignored entirely. Kept low (Debug+) so breadcrumbs and the
+            // telemetry funnel keep context even in User mode, where the FILE records errors only.
+            if (lvl < _processingMinLevel) return;
 
             AddBreadcrumb(level, msg, src);
 
-            // 1. Account for logs dropped because the queue was full.
+            var entry = new LogEntry(level, msg, src, ex);
+
+            // Significant logs (WARN/ERROR/FATAL) always reach the telemetry funnel, regardless of
+            // mode — this is how errors are reported from every user's machine.
+            if (level == "WARN" || level == "ERROR" || level == "FATAL")
+            {
+                NotifySignificantLog(entry);
+            }
+
+            // ── FILE gate ──
+            // Below this the event is NOT written to the local file (User mode drops Debug/Info/Warn;
+            // Developer mode keeps everything).
+            if (lvl < _fileMinLevel) return;
+
+            // Account for logs dropped because the file queue was full.
             int dropped = Interlocked.Exchange(ref _droppedLogsCount, 0);
             if (dropped > 0)
             {
                 _logQueue.TryAdd(new LogEntry("WARN", $"Dropped {dropped} logs due to full queue.", "Logger", null));
             }
 
-            var entry = new LogEntry(level, msg, src, ex);
-
-            // 2. Raise the event for significant logs (WARN, ERROR, FATAL).
-            // Gate on level first so subscribers aren't bothered with unimportant data.
-            if (level == "WARN" || level == "ERROR" || level == "FATAL")
-            {
-                NotifySignificantLog(entry);
-            }
-
-            // 3. Enqueue for writing to the local file.
+            // Enqueue for writing to the local file.
             if (!_logQueue.TryAdd(entry))
             {
                 Interlocked.Increment(ref _droppedLogsCount);

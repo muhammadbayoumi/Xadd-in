@@ -1,3 +1,4 @@
+using mbiXaddin.Core.Diagnostics;
 using mbiXaddin.Infrastructure.Logging;
 using Xunit;
 
@@ -28,6 +29,14 @@ namespace Logging.Tests
             // to everyone records errors only locally (telemetry still reports them).
             Assert.False(LogMode.EnableDiagnosticLogging);
             Assert.Equal(RuntimeMode.User, LogMode.Resolve(LogMode.EnableDiagnosticLogging, isDebugBuild: false));
+        }
+
+        [Theory]
+        [InlineData(RuntimeMode.Developer, Severity.Debug)]  // diagnostic build: verbose file
+        [InlineData(RuntimeMode.User,      Severity.Error)]  // people build: errors only in the file
+        public void FileMinSeverity_VerboseForDeveloper_ErrorsOnlyForUser(RuntimeMode mode, Severity expected)
+        {
+            Assert.Equal(expected, LogMode.FileMinSeverity(mode));
         }
     }
 }

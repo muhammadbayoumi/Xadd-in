@@ -1,3 +1,5 @@
+using mbiXaddin.Core.Diagnostics;
+
 namespace mbiXaddin.Infrastructure.Logging
 {
     /// <summary>
@@ -42,6 +44,16 @@ namespace mbiXaddin.Infrastructure.Logging
         /// </summary>
         public static RuntimeMode Resolve(bool diagnosticSwitch, bool isDebugBuild)
             => diagnosticSwitch || isDebugBuild ? RuntimeMode.Developer : RuntimeMode.User;
+
+        /// <summary>
+        /// Minimum severity WRITTEN TO THE LOCAL FILE for a mode (roadmap B.3):
+        ///   • Developer → <see cref="Severity.Debug"/> (verbose — everything Debug and above).
+        ///   • User      → <see cref="Severity.Error"/> (the "people" build records errors only).
+        /// Pure and unit-testable. NOTE: breadcrumbs and the telemetry funnel keep richer context
+        /// (Debug+) in BOTH modes — that lower gate lives in LoggerService, not here.
+        /// </summary>
+        public static Severity FileMinSeverity(RuntimeMode mode)
+            => mode == RuntimeMode.Developer ? Severity.Debug : Severity.Error;
 
         private static bool IsDebugBuild
         {
