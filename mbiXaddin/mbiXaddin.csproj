@@ -385,6 +385,7 @@
     <Compile Include="Core\Diagnostics\Severity.cs" />
     <Compile Include="Core\Identity.cs" />
     <Compile Include="Infrastructure\LicenseService.cs" />
+    <Compile Include="Infrastructure\Logging\LogMode.cs" />
     <Compile Include="Infrastructure\Logging\LoggerService.cs" />
     <Compile Include="mbiXRibbon.cs">
       <SubType>Component</SubType>
