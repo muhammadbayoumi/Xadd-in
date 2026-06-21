@@ -16,6 +16,13 @@ namespace mbiXaddin.UI.Commands
     {
         Task ExecuteAsync();
         Task CheckSilentAsync(CancellationToken ct = default);
+
+        /// <summary>
+        /// Raised after a MANUAL check completes (whether new icons were found or the set was already
+        /// up to date), so the Ribbon can force a re-apply of icons on user demand. May be raised on a
+        /// background thread — subscribers must marshal to the UI thread before touching the Ribbon.
+        /// </summary>
+        event Action RefreshRequested;
     }
 
     /// <summary>
@@ -71,6 +78,9 @@ namespace mbiXaddin.UI.Commands
         private string _lastSyncOutcome;
         private bool _hasEverSucceeded;
         private IconSyncStatus _lastObservedState = IconSyncStatus.Idle;   // [#5]
+
+        /// <inheritdoc/>
+        public event Action RefreshRequested;
 
         public IconCommand(
             RibbonButton button,
@@ -186,6 +196,13 @@ namespace mbiXaddin.UI.Commands
                         "Icons Up to Date");
                 }
                 // else: Error/Idle — حالة الفشل تُعرَض عبر SyncIconsInBackgroundAsync نفسها.
+
+                // Feature: a MANUAL check always ends with a force re-apply of icons to the ribbon —
+                // whether new icons were downloaded (Succeeded) or the set was already current
+                // (UpToDate). This lets the user click the button to redraw icons on demand (e.g. if
+                // one glitched), even when the IconApplicationPolicy would otherwise skip a no-change
+                // event. Raised here (after the network check ran); the ribbon marshals to the UI thread.
+                RefreshRequested?.Invoke();
             }
             catch (OperationCanceledException)
             {
@@ -551,6 +568,7 @@ namespace mbiXaddin.UI.Commands
             try
             {
                 if (_state != null) _state.Changed -= OnStateChanged;
+                RefreshRequested = null;
             }
             catch (Exception ex)
             {

@@ -159,6 +159,10 @@ namespace mbiXaddin
             _iconCommand = ActivatorUtilities.CreateInstance<IconCommand>(AddinServices.Provider, this.btnSyncIcons);
             _dataCommand = ActivatorUtilities.CreateInstance<DataCommand>(AddinServices.Provider, this.splitbtnData);
 
+            // Force a ribbon icon re-apply after every MANUAL icon check (feature), even when the
+            // check found nothing new and the policy would otherwise skip it.
+            if (_iconCommand != null) _iconCommand.RefreshRequested += OnIconRefreshRequested;
+
             // Dynamic Ribbon control service (menus + buttons)
             _ribbon = new RibbonControlService(GetDb, GetRegistry, _iconService, _actionRouter, _logger);
             _ribbon.UseRegionTable("mbiXaddin_Country_Reference", "CountryCode", "CountryName");
@@ -392,18 +396,31 @@ namespace mbiXaddin
                 return;
             }
 
+            // Apply via the shared, re-entrancy-guarded helper (also used by the manual force refresh).
+            ApplyIconsGuarded(decision.Reason);
+        }
+
+        /// <summary>
+        /// Re-applies icons to the ribbon and invalidates it, guarded against re-entrancy. Shared by
+        /// the automatic state-driven path (HandleIconStateTransition) and the user-initiated manual
+        /// force refresh (OnIconRefreshRequested). The apply itself is a pure cache hit (IconService
+        /// renders nothing on the UI thread), so this never blocks Excel.
+        /// </summary>
+        private void ApplyIconsGuarded(string reason)
+        {
+            if (!_isUIReady || _iconService == null) return;
+
             // ── حماية من الاستدعاء المتداخل أثناء apply جارٍ ──
-            // (مثلاً لو تسلسل أحداث Succeeded → UpToDate وصلا بسرعة متقاربة)
             if (Interlocked.Exchange(ref _isApplyingIcons, 1) != 0)
             {
-                _logger?.LogDebug("HandleIconStateTransition: apply already in progress — skipped.", SourceName);
+                _logger?.LogDebug($"Apply icons skipped ({reason}) — apply already in progress.", SourceName);
                 return;
             }
 
             try
             {
-                _logger?.LogDebug($"Applying icons to Ribbon ({decision.Reason}).", SourceName);
-                _iconService?.ApplyAndAuditIcons(this);
+                _logger?.LogDebug($"Applying icons to Ribbon ({reason}).", SourceName);
+                _iconService.ApplyAndAuditIcons(this);
 
                 try
                 {
@@ -418,6 +435,20 @@ namespace mbiXaddin
             {
                 _isApplyingIcons = 0;
             }
+        }
+
+        /// <summary>
+        /// Handles IIconCommand.RefreshRequested — raised after a MANUAL icon check. Marshals to the
+        /// UI thread (the event may fire on a background thread) and force-re-applies icons regardless
+        /// of the IconApplicationPolicy, because the user explicitly asked for a refresh.
+        /// </summary>
+        private void OnIconRefreshRequested()
+        {
+            var ctx = _uiContext;
+            if (ctx != null)
+                ctx.Post(_ => ApplyIconsGuarded("User-requested manual refresh"), null);
+            else
+                ApplyIconsGuarded("User-requested manual refresh");
         }
         private System.Windows.Forms.Timer _deferTimer;
         private int _deferAttempts;
@@ -592,6 +623,7 @@ namespace mbiXaddin
 
                 if (_state != null) _state.Changed -= OnGlobalStateChanged;
                 if (_registry != null) _registry.OnRegistryRebuilt -= HandleRegistryRebuilt;   // 5-A
+                if (_iconCommand != null) _iconCommand.RefreshRequested -= OnIconRefreshRequested;
 
                 _subCommand?.Dispose();
                 _updateCommand?.Dispose();
