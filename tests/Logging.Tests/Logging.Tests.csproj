@@ -27,6 +27,12 @@
     <!-- C.3/C.4: the sinks are dependency-free (deps injected), so they link here too. -->
     <Compile Include="..\..\mbiXaddin\Infrastructure\Logging\FileLogSink.cs" Link="FileLogSink.cs" />
     <Compile Include="..\..\mbiXaddin\Infrastructure\Logging\TelemetryLogSink.cs" Link="TelemetryLogSink.cs" />
+    <!-- Pipeline-observability roadmap P1.1b: ValidationSeverity<->Severity bridge. The converter
+         needs the ValidationSeverity enum (in Validation.cs), which in turn needs SystemConstants;
+         both are dependency-free C# and link cleanly under net8. -->
+    <Compile Include="..\..\mbiXaddin\Core\Constants\SystemConstants.cs" Link="SystemConstants.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\Validation\Validation.cs" Link="Validation.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\Validation\ValidationSeverityConvert.cs" Link="ValidationSeverityConvert.cs" />
   </ItemGroup>
 
 </Project>

@@ -294,6 +294,7 @@
     <Compile Include="Core\Utils\DataSanitizer.cs" />
     <Compile Include="Core\Utils\SmartConverter.cs" />
     <Compile Include="Core\Validation\Validation.cs" />
+    <Compile Include="Core\Validation\ValidationSeverityConvert.cs" />
     <Compile Include="Core\Validation\ValidationOrchestrator.cs" />
     <Compile Include="UI\Commands\DownloadEngine.cs" />
     <Compile Include="Infrastructure\DialogHelper.cs" />
