@@ -23,6 +23,8 @@
     <Compile Include="..\..\mbiXaddin\Core\Diagnostics\LogRecord.cs" Link="LogRecord.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Diagnostics\ILogSink.cs" Link="ILogSink.cs" />
     <Compile Include="..\..\mbiXaddin\Infrastructure\Logging\LogMode.cs" Link="LogMode.cs" />
+    <!-- C.3: FileLogSink is dependency-free (deps injected), so it links here too. -->
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Logging\FileLogSink.cs" Link="FileLogSink.cs" />
   </ItemGroup>
 
 </Project>
