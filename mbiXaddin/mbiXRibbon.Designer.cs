@@ -297,6 +297,7 @@
             // 
             this.group2.Items.Add(this.btnCheckUpdates);
             this.group2.Items.Add(this.btnSyncIcons);
+            this.group2.Items.Add(this.btnLog);
             this.group2.Label = "mbiXaddin";
             this.group2.Name = "group2";
             // 
@@ -323,7 +324,6 @@
             this.group3.Items.Add(this.button3);
             this.group3.Items.Add(this.label1);
             this.group3.Items.Add(this.label4);
-            this.group3.Items.Add(this.btnLog);
             this.group3.Items.Add(this.btnLinkedin);
             this.group3.Items.Add(this.btnWhatsapp);
             this.group3.Items.Add(this.btnYouTube);
