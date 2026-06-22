@@ -317,7 +317,6 @@
     <Compile Include="UI\TaskPane\EtlDashboardBuilder.cs" />
     <Compile Include="UI\TaskPane\EtlInfoBuilder.cs" />
     <Compile Include="UI\TaskPane\EtlStyles.cs" />
-    <Compile Include="UI\TaskPane\EtlSummaryBuilder.cs" />
     <Compile Include="UI\TaskPane\EtlTabStrip.cs">
       <SubType>UserControl</SubType>
     </Compile>
@@ -391,9 +390,7 @@
     <Compile Include="Infrastructure\Logging\FileLogSink.cs" />
     <Compile Include="Infrastructure\Logging\TelemetryLogSink.cs" />
     <Compile Include="Infrastructure\Logging\LoggerService.cs" />
-    <Compile Include="mbiXRibbon.cs">
-      <SubType>Component</SubType>
-    </Compile>
+    <Compile Include="mbiXRibbon.cs" />
     <Compile Include="mbiXRibbon.Designer.cs">
       <DependentUpon>mbiXRibbon.cs</DependentUpon>
     </Compile>

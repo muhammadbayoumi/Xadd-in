@@ -74,7 +74,7 @@ namespace mbiXaddin.Infrastructure.Pipeline
         // ─────────────────────────────────────────────────────────────────
         // SECTION 2: Severity → ETL CSS class
         //
-        // EtlLogBuilder/EtlSummaryBuilder/EtlDashboardBuilder all need to
+        // EtlLogBuilder/EtlDashboardBuilder all need to
         // pick a CSS class based on the SEVERITY string read from the DB.
         // Previously each builder had its own inline if/else — now they
         // share this single mapping.

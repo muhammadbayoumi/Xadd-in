@@ -8,7 +8,6 @@
  * ARCHITECTURE:
  *   EtlInspectorView (this file) — layout + routing
  *   ├── EtlDashboardBuilder.cs   — Dashboard grid view
- *   ├── EtlSummaryBuilder.cs     — Quick summary on entity click
  *   ├── EtlInfoBuilder.cs        — Full detail info view
  *   ├── EtlFlowBuilder.cs        — Pipeline flow visualization
  *   └── EtlLogBuilder.cs         — Log + persistent alerts + DB health

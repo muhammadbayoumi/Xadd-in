@@ -941,8 +941,7 @@ namespace mbiXaddin.Infrastructure.Pipeline
 
         /// <summary>
         /// Gets unresolved alerts, optionally filtered by entity.
-        /// Used by: EtlDashboardBuilder, EtlLogBuilder, EtlSummaryBuilder,
-        /// DiagnosticsPanel.
+        /// Used by: EtlDashboardBuilder, EtlLogBuilder, DiagnosticsPanel.
         /// </summary>
         /// <param name="entityKey">Optional filter — null returns all entities.</param>
         /// <param name="limit">Maximum rows to return (defensive cap to keep
