@@ -382,6 +382,7 @@
     <Compile Include="Core\Endpoints.cs" />
     <Compile Include="Infrastructure\Network\HttpClientService.cs" />
     <Compile Include="Core\Diagnostics\Severity.cs" />
+    <Compile Include="Core\Diagnostics\SeverityConvert.cs" />
     <Compile Include="Core\Diagnostics\LogRecord.cs" />
     <Compile Include="Core\Diagnostics\ILogSink.cs" />
     <Compile Include="Core\Identity.cs" />
