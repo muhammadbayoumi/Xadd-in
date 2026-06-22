@@ -628,7 +628,7 @@ namespace mbiXaddin.Infrastructure.Services
         /// Increment this value whenever DDL changes (new columns, new tables, renamed columns).
         /// EnsureTier1Tables compares this with the stored version and rebuilds if different.
         /// </summary>
-        private const int Tier1SchemaVersion = 5;  // v4=SYS_RIBBON_MENU → v5=SYS_RIBBON_CONTROLS (+CONTROL_KEY column)
+        private const int Tier1SchemaVersion = 6;  // v4→v5 SYS_RIBBON_CONTROLS; v5→v6 _SYS_PERSISTENT_ALERTS +COLUMN_KEY/CODE (P4.1)
 
         /// <summary>
         /// Creates or rebuilds the 6 TIER-1 system tables if schema has changed.
@@ -680,6 +680,10 @@ namespace mbiXaddin.Infrastructure.Services
                 string ddl = SqlBuilderService.BuildTier1Setup();
                 _db.ExecuteNonQuery(ddl);
 
+                // _SYS_PERSISTENT_ALERTS is NOT in the drop list above (it holds accumulated alerts),
+                // so CREATE IF NOT EXISTS cannot add new columns to an existing one — migrate by ALTER.
+                EnsureAlertColumns();
+
                 // Save schema version
                 _db.SetSyncState(new SyncStateRecord
                 {
@@ -695,6 +699,35 @@ namespace mbiXaddin.Infrastructure.Services
             catch (Exception ex)
             {
                 _log.LogError("Failed to create TIER-1 tables.", ex, SourceName);
+            }
+        }
+
+        /// <summary>
+        /// Idempotently adds the P4 structured-identity columns (COLUMN_KEY, CODE) to
+        /// _SYS_PERSISTENT_ALERTS on existing databases — the table is never dropped on schema upgrade,
+        /// so ALTER is the only way. No-op when the columns already exist (fresh DBs get them from
+        /// BuildTier1Setup). Never throws — a failed migration must not block startup.
+        /// </summary>
+        private void EnsureAlertColumns()
+        {
+            try
+            {
+                var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var info = _db.ExecuteDataTable("PRAGMA table_info([_SYS_PERSISTENT_ALERTS]);");
+                if (info != null)
+                    foreach (System.Data.DataRow r in info.Rows)
+                        existing.Add(r["name"].ToString());
+
+                if (existing.Count == 0) return; // table absent (fresh DB already handled by CREATE)
+
+                if (!existing.Contains("COLUMN_KEY"))
+                    _db.ExecuteNonQuery("ALTER TABLE [_SYS_PERSISTENT_ALERTS] ADD COLUMN COLUMN_KEY TEXT;");
+                if (!existing.Contains("CODE"))
+                    _db.ExecuteNonQuery("ALTER TABLE [_SYS_PERSISTENT_ALERTS] ADD COLUMN CODE TEXT;");
+            }
+            catch (Exception ex)
+            {
+                _log.LogWarning($"Alert column migration skipped: {ex.Message}", SourceName);
             }
         }
 
