@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+    <!-- Real (in-memory) SQLite so the alert dedup/upsert SQL is exercised, not just string-asserted.
+         The bundle meta-package ships the native engine, so it runs on Windows/CI without extra setup. -->
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.10" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Pipeline-observability roadmap P4: AlertSql is a dependency-free SQL string builder, exercised
+         here against a temp SQLite to prove the dedup + partial unique index behave correctly. -->
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Pipeline\AlertSql.cs" Link="AlertSql.cs" />
+  </ItemGroup>
+
+</Project>
