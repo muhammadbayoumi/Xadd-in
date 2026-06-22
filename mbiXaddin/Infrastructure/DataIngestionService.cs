@@ -764,7 +764,7 @@ namespace mbiXaddin.Infrastructure.Services
                 }
 
                 errBuf.Clear();
-                var row = MapRow(cells, plan, entityKey, errBuf, ref errCount, currentLine);
+                var row = MapRow(cells, plan, entityKey, errBuf, ref errCount, currentLine, session);
 
                 if (row == null)
                 {
@@ -818,7 +818,8 @@ namespace mbiXaddin.Infrastructure.Services
             string entityKey,
             StringBuilder errBuf,
             ref int errCount,
-            int lineNum)
+            int lineNum,
+            PipelineSession session = null)
         {
             var row = new Dictionary<string, object>(plan.Count, StringComparer.OrdinalIgnoreCase);
 
@@ -849,7 +850,7 @@ namespace mbiXaddin.Infrastructure.Services
                         case "Fail":
                             if (action.IsCritical)
                             {
-                                LogError(errBuf, colKey, "NULL_CRITICAL", entityKey, ref errCount, lineNum);
+                                LogError(errBuf, colKey, "NULL_CRITICAL", entityKey, ref errCount, lineNum, session);
                                 return null;
                             }
                             break;
@@ -873,7 +874,7 @@ namespace mbiXaddin.Infrastructure.Services
                         {
                             case "UseDefault": value = cfg.DefaultValue; break;
                             case "Fail":
-                                LogError(errBuf, colKey, "TRANSFORM_FAIL", entityKey, ref errCount, lineNum);
+                                LogError(errBuf, colKey, "TRANSFORM_FAIL", entityKey, ref errCount, lineNum, session);
                                 return null;
                         }
                     }
@@ -890,7 +891,7 @@ namespace mbiXaddin.Infrastructure.Services
                 {
                     if (!EvaluateRowFilter(value, cfg.RowFilter))
                     {
-                        LogError(errBuf, colKey, "FILTERED", entityKey, ref errCount, lineNum);
+                        LogError(errBuf, colKey, "FILTERED", entityKey, ref errCount, lineNum, session);
                         return null;  // ← entire row dropped
                     }
                 }
@@ -899,14 +900,19 @@ namespace mbiXaddin.Infrastructure.Services
                 // ── Critical null check ──
                 if (value == null && action.IsCritical)
                 {
-                    LogError(errBuf, colKey, "NULL_CRITICAL_FINAL", entityKey, ref errCount, lineNum);
+                    LogError(errBuf, colKey, "NULL_CRITICAL_FINAL", entityKey, ref errCount, lineNum, session);
                     return null;
                 }
 
                 row[colKey] = value;
             }
 
-            return row.Count > 0 ? row : null;
+            if (row.Count > 0) return row;
+
+            // No column produced a value (all masked/empty/filtered away) — record the drop too,
+            // routed through the same capped logger so it reaches both the dev log and the trace.
+            LogError(errBuf, "(row)", "NO_VALUES_PRODUCED", entityKey, ref errCount, lineNum, session);
+            return null;
         }
 
         // ============================================================
@@ -1251,15 +1257,24 @@ namespace mbiXaddin.Infrastructure.Services
         // ERROR THROTTLING
         // ============================================================
 
-        private void LogError(StringBuilder errBuf, string colKey, string reason, string entityKey, ref int errCount, int lineNum)
+        private void LogError(StringBuilder errBuf, string colKey, string reason, string entityKey, ref int errCount, int lineNum, PipelineSession session = null)
         {
             errBuf.Append(colKey).Append(':').Append(reason).Append(';');
             errCount++;
 
+            // Capped to MaxErrorLogs per sync so a fully-broken source cannot flood either sink.
             if (errCount <= MaxErrorLogs)
+            {
                 _log.LogWarning($"Row {lineNum} dropped [{entityKey}]: {errBuf}", SourceName);
+                // P5.4: also record the drop as a STRUCTURED data-lineage event in the pipeline trace
+                // (previously a dropped row reached only the add-in dev log, never _SYS_PIPELINE_LOG).
+                session?.LogRowDrop(lineNum, $"column '{colKey}' — {reason}");
+            }
             else if (errCount == MaxErrorLogs + 1)
+            {
                 _log.LogWarning($"[{entityKey}] Error logging suppressed after {MaxErrorLogs} entries.", SourceName);
+                session?.LogRowDrop(lineNum, $"further drops suppressed after {MaxErrorLogs} entries");
+            }
         }
 
         // ============================================================
