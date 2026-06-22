@@ -747,6 +747,7 @@ namespace mbiXaddin.Infrastructure.Services
             int skipped = 0;
             int errCount = 0;
             var errBuf = new StringBuilder();
+            var diag = new MapDiagnostics();
 
 
             // حساب رقم أول سطر بيانات في شيت جوجل:
@@ -764,7 +765,7 @@ namespace mbiXaddin.Infrastructure.Services
                 }
 
                 errBuf.Clear();
-                var row = MapRow(cells, plan, entityKey, errBuf, ref errCount, currentLine, session);
+                var row = MapRow(cells, plan, entityKey, errBuf, ref errCount, currentLine, session, diag);
 
                 if (row == null)
                 {
@@ -782,6 +783,13 @@ namespace mbiXaddin.Infrastructure.Services
                 session?.LogWarning(
                     $"{skipped} row(s) dropped during mapping. {results.Count} valid row(s) produced from {rows.Count} source rows.");
             }
+
+            // P5.5: surface configured-default substitutions as data-lineage events, aggregated per
+            // column so the trace volume stays bounded by column count, not row count.
+            if (session != null)
+                foreach (var kv in diag.DefaultUsed)
+                    session.LogDefaultUsed(kv.Key, diag.DefaultValue[kv.Key], kv.Value);
+
             return (results, skipped);
         }
 
@@ -819,7 +827,8 @@ namespace mbiXaddin.Infrastructure.Services
             StringBuilder errBuf,
             ref int errCount,
             int lineNum,
-            PipelineSession session = null)
+            PipelineSession session = null,
+            MapDiagnostics diag = null)
         {
             var row = new Dictionary<string, object>(plan.Count, StringComparer.OrdinalIgnoreCase);
 
@@ -846,7 +855,10 @@ namespace mbiXaddin.Infrastructure.Services
                 {
                     switch (cfg.NullStrategy)
                     {
-                        case "UseDefault": raw = cfg.DefaultValue; break;
+                        case "UseDefault":
+                            raw = cfg.DefaultValue;
+                            if (!string.IsNullOrEmpty(raw)) diag?.RecordDefault(colKey, raw);
+                            break;
                         case "Fail":
                             if (action.IsCritical)
                             {
@@ -872,7 +884,10 @@ namespace mbiXaddin.Infrastructure.Services
                     {
                         switch (cfg.ErrorStrategy)
                         {
-                            case "UseDefault": value = cfg.DefaultValue; break;
+                            case "UseDefault":
+                                value = cfg.DefaultValue;
+                                if (!string.IsNullOrEmpty(cfg.DefaultValue)) diag?.RecordDefault(colKey, cfg.DefaultValue);
+                                break;
                             case "Fail":
                                 LogError(errBuf, colKey, "TRANSFORM_FAIL", entityKey, ref errCount, lineNum, session);
                                 return null;
@@ -1280,6 +1295,26 @@ namespace mbiXaddin.Infrastructure.Services
         // ============================================================
         // INNER TYPES
         // ============================================================
+
+        /// <summary>
+        /// Per-mapping-run accumulator for column-level lineage reported as AGGREGATES (one pipeline
+        /// event per column, not one per cell) — keeping trace volume bounded by column count, not row
+        /// count. Currently tracks configured-default substitutions (P5.5).
+        /// </summary>
+        private sealed class MapDiagnostics
+        {
+            public readonly Dictionary<string, int> DefaultUsed =
+                new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            public readonly Dictionary<string, string> DefaultValue =
+                new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+            public void RecordDefault(string column, string value)
+            {
+                DefaultUsed.TryGetValue(column, out int n);
+                DefaultUsed[column] = n + 1;
+                DefaultValue[column] = value;
+            }
+        }
 
         private sealed class ReplaceAllState
         {
