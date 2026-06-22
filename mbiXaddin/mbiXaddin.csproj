@@ -279,6 +279,7 @@
     <None Include="GUIDE\mbiXaddin — Startup Lifecycle Guide.md" />
     <Compile Include="Core\Utils\JsonSafeParser.cs" />
     <Compile Include="Infrastructure\Pipeline\AlertCatalog.cs" />
+    <Compile Include="Infrastructure\Pipeline\PipelineEventType.cs" />
     <Compile Include="Infrastructure\Pipeline\SeverityMapper.cs" />
     <Compile Include="UI\Commands\ActionRouter.cs" />
     <Compile Include="Core\Constants\SystemConstants.cs" />

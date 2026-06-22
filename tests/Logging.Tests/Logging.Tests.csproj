@@ -33,6 +33,8 @@
     <Compile Include="..\..\mbiXaddin\Core\Constants\SystemConstants.cs" Link="SystemConstants.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Validation\Validation.cs" Link="Validation.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Validation\ValidationSeverityConvert.cs" Link="ValidationSeverityConvert.cs" />
+    <!-- P2.1: pipeline event taxonomy (dependency-free enum + token bridge). -->
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Pipeline\PipelineEventType.cs" Link="PipelineEventType.cs" />
   </ItemGroup>
 
 </Project>
