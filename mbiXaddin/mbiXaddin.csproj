@@ -389,6 +389,7 @@
     <Compile Include="Infrastructure\LicenseService.cs" />
     <Compile Include="Infrastructure\Logging\LogMode.cs" />
     <Compile Include="Infrastructure\Logging\FileLogSink.cs" />
+    <Compile Include="Infrastructure\Logging\TelemetryLogSink.cs" />
     <Compile Include="Infrastructure\Logging\LoggerService.cs" />
     <Compile Include="mbiXRibbon.cs">
       <SubType>Component</SubType>
