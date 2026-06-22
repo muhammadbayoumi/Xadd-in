@@ -784,11 +784,21 @@ namespace mbiXaddin.Infrastructure.Services
                     $"{skipped} row(s) dropped during mapping. {results.Count} valid row(s) produced from {rows.Count} source rows.");
             }
 
-            // P5.5: surface configured-default substitutions as data-lineage events, aggregated per
-            // column so the trace volume stays bounded by column count, not row count.
+            // P5.5 / P5.2 / P5.3: surface column-level lineage as events, aggregated per column so the
+            // trace volume stays bounded by column count, not row count.
             if (session != null)
+            {
                 foreach (var kv in diag.DefaultUsed)
                     session.LogDefaultUsed(kv.Key, diag.DefaultValue[kv.Key], kv.Value);
+
+                foreach (var kv in diag.TransformFailed)
+                    session.LogTransformFail(kv.Key, kv.Value.SampleInfo, kv.Value.SampleRaw,
+                        $"{kv.Value.Count} row(s) failed; e.g. {kv.Value.SampleError}");
+
+                foreach (var kv in diag.ConvertFailed)
+                    session.LogTypeConvertFail(kv.Key, kv.Value.SampleRaw, kv.Value.SampleInfo,
+                        $"{kv.Value.Count} row(s) could not be parsed; cell(s) stored as NULL");
+            }
 
             return (results, skipped);
         }
@@ -880,8 +890,11 @@ namespace mbiXaddin.Infrastructure.Services
                             action.Map.TRANSFORM_CHAIN,
                             logWarning: msg => _log.LogWarning(msg, SourceName));
                     }
-                    catch
+                    catch (Exception ex)
                     {
+                        // P5.3: record the transform failure as lineage (aggregated per column below),
+                        // independent of the error strategy applied next.
+                        diag?.RecordTransformFail(colKey, action.Map.TRANSFORM_CHAIN, raw, ex.Message);
                         switch (cfg.ErrorStrategy)
                         {
                             case "UseDefault":
@@ -898,7 +911,12 @@ namespace mbiXaddin.Infrastructure.Services
                 // ── Type cast ──
                 if (value != null && !string.IsNullOrEmpty(action.DataTypeName))
                 {
-                    value = SmartConverter.ParseToDbValue(value.ToString(), action.DataTypeName);
+                    string beforeCast = value.ToString();
+                    value = SmartConverter.ParseToDbValue(beforeCast, action.DataTypeName);
+                    // P5.2: a non-empty value that parses to null is a type-conversion failure
+                    // (the cell is stored as NULL). Aggregated per column below.
+                    if (value == null && !string.IsNullOrEmpty(beforeCast))
+                        diag?.RecordConvertFail(colKey, beforeCast, action.DataTypeName);
                 }
 
                 // ── ROW FILTER (config-driven row exclusion) ──
@@ -1308,11 +1326,46 @@ namespace mbiXaddin.Infrastructure.Services
             public readonly Dictionary<string, string> DefaultValue =
                 new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
+            // Per-column failure tallies with a first-occurrence sample (count + sample, so one
+            // aggregated pipeline event per column instead of one per failing cell).
+            public readonly Dictionary<string, ColFailure> TransformFailed =
+                new Dictionary<string, ColFailure>(StringComparer.OrdinalIgnoreCase);
+            public readonly Dictionary<string, ColFailure> ConvertFailed =
+                new Dictionary<string, ColFailure>(StringComparer.OrdinalIgnoreCase);
+
             public void RecordDefault(string column, string value)
             {
                 DefaultUsed.TryGetValue(column, out int n);
                 DefaultUsed[column] = n + 1;
                 DefaultValue[column] = value;
+            }
+
+            public void RecordTransformFail(string column, string chain, string raw, string error)
+            {
+                var f = GetOrAdd(TransformFailed, column);
+                if (f.Count == 0) { f.SampleInfo = chain; f.SampleRaw = raw; f.SampleError = error; }
+                f.Count++;
+            }
+
+            public void RecordConvertFail(string column, string raw, string targetType)
+            {
+                var f = GetOrAdd(ConvertFailed, column);
+                if (f.Count == 0) { f.SampleInfo = targetType; f.SampleRaw = raw; }
+                f.Count++;
+            }
+
+            private static ColFailure GetOrAdd(Dictionary<string, ColFailure> map, string column)
+            {
+                if (!map.TryGetValue(column, out var f)) { f = new ColFailure(); map[column] = f; }
+                return f;
+            }
+
+            public sealed class ColFailure
+            {
+                public int Count;
+                public string SampleRaw;
+                public string SampleInfo;    // transform chain, or target data type
+                public string SampleError;   // transform exception message (null for convert)
             }
         }
 
