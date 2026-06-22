@@ -62,7 +62,6 @@
             this.group2 = this.Factory.CreateRibbonGroup();
             this.btnCheckUpdates = this.Factory.CreateRibbonButton();
             this.btnSyncIcons = this.Factory.CreateRibbonButton();
-            this.btnLog = this.Factory.CreateRibbonButton();
             this.group3 = this.Factory.CreateRibbonGroup();
             this.splitButton1 = this.Factory.CreateRibbonSplitButton();
             this.btnUserGuide = this.Factory.CreateRibbonButton();
@@ -76,6 +75,7 @@
             this.button3 = this.Factory.CreateRibbonButton();
             this.label1 = this.Factory.CreateRibbonLabel();
             this.label4 = this.Factory.CreateRibbonLabel();
+            this.btnLog = this.Factory.CreateRibbonButton();
             this.btnLinkedin = this.Factory.CreateRibbonButton();
             this.btnWhatsapp = this.Factory.CreateRibbonButton();
             this.btnYouTube = this.Factory.CreateRibbonButton();
@@ -245,6 +245,7 @@
             // 
             // mnuSupplier
             // 
+            this.mnuSupplier.Dynamic = true;
             this.mnuSupplier.Label = "Supplier";
             this.mnuSupplier.Name = "mnuSupplier";
             this.mnuSupplier.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
@@ -310,12 +311,6 @@
             this.btnSyncIcons.Label = "icon Version";
             this.btnSyncIcons.Name = "btnSyncIcons";
             this.btnSyncIcons.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnSyncIcons_Click);
-            // 
-            // btnLog
-            // 
-            this.btnLog.Label = "Log";
-            this.btnLog.Name = "btnLog";
-            this.btnLog.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnLog_Click);
             // 
             // group3
             // 
@@ -410,6 +405,12 @@
             // 
             this.label4.Label = "Supply Chain";
             this.label4.Name = "label4";
+            // 
+            // btnLog
+            // 
+            this.btnLog.Label = "Log";
+            this.btnLog.Name = "btnLog";
+            this.btnLog.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnLog_Click);
             // 
             // btnLinkedin
             // 
