@@ -162,5 +162,84 @@ CREATE TABLE [_SYS_PERSISTENT_ALERTS] (
                 Assert.Equal(3, Scalar(c, "SELECT OCCURRENCE FROM [_SYS_PERSISTENT_ALERTS];"));
             }
         }
+
+        // ── P4.3: atomic upsert (INSERT … ON CONFLICT) ──
+
+        private static void Upsert(SqliteConnection c, string entity, string source, string type,
+            string message, string column = null, string code = null, string severity = "WARN")
+        {
+            using (var cmd = c.CreateCommand())
+            {
+                cmd.CommandText = AlertSql.UpsertSql();
+                cmd.Parameters.AddWithValue("@entity", entity);
+                cmd.Parameters.AddWithValue("@source", (object)source ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@severity", severity);
+                cmd.Parameters.AddWithValue("@type", type);
+                cmd.Parameters.AddWithValue("@msg", message);
+                cmd.Parameters.AddWithValue("@column", (object)column ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@code", (object)code ?? DBNull.Value);
+                cmd.ExecuteNonQuery();
+            }
+        }
+
+        [Fact]
+        public void Upsert_SameIdentity_BumpsOccurrence_KeepsLatestMessage()
+        {
+            using (var c = NewDb())
+            {
+                Exec(c, AlertSql.DedupAndIndexSql()); // create the partial index on the empty table
+                Upsert(c, "T_X", "SRC", "VALIDATION_FAIL", "first");
+                Upsert(c, "T_X", "SRC", "VALIDATION_FAIL", "second"); // same identity, different message
+
+                Assert.Equal(1, Count(c));
+                Assert.Equal(2, Scalar(c, "SELECT OCCURRENCE FROM [_SYS_PERSISTENT_ALERTS];"));
+                Assert.Equal("second", ScalarStr(c, "SELECT MESSAGE FROM [_SYS_PERSISTENT_ALERTS];"));
+            }
+        }
+
+        [Fact]
+        public void Upsert_DistinctColumnOrCode_InsertsSeparateRows()
+        {
+            using (var c = NewDb())
+            {
+                Exec(c, AlertSql.DedupAndIndexSql());
+                Upsert(c, "T_X", "SRC", "VALIDATION_FAIL", "m", column: "PRICE", code: "ERR_FORMAT");
+                Upsert(c, "T_X", "SRC", "VALIDATION_FAIL", "m", column: "QTY", code: "ERR_FORMAT");
+                Upsert(c, "T_X", "SRC", "VALIDATION_FAIL", "m", column: "PRICE", code: "ERR_NULL");
+                Upsert(c, "T_X", "SRC", "VALIDATION_FAIL", "m", column: "PRICE", code: "ERR_FORMAT"); // dup of #1
+
+                Assert.Equal(3, Count(c));
+                Assert.Equal(2, Scalar(c,
+                    "SELECT OCCURRENCE FROM [_SYS_PERSISTENT_ALERTS] WHERE COLUMN_KEY='PRICE' AND CODE='ERR_FORMAT';"));
+            }
+        }
+
+        [Fact]
+        public void Upsert_NullSourceCoalesced_DedupsTogether()
+        {
+            using (var c = NewDb())
+            {
+                Exec(c, AlertSql.DedupAndIndexSql());
+                Upsert(c, "T_X", null, "PK_MISSING", "no pk a");
+                Upsert(c, "T_X", null, "PK_MISSING", "no pk b"); // same identity (null source coalesced to '')
+
+                Assert.Equal(1, Count(c));
+                Assert.Equal(2, Scalar(c, "SELECT OCCURRENCE FROM [_SYS_PERSISTENT_ALERTS];"));
+            }
+        }
+
+        [Fact]
+        public void Upsert_ResolvedRow_DoesNotBlockNewUnresolved()
+        {
+            using (var c = NewDb())
+            {
+                Exec(c, AlertSql.DedupAndIndexSql());
+                Insert(c, "T_X", "SRC", "VALIDATION_FAIL", "old, resolved", resolved: 1);
+                Upsert(c, "T_X", "SRC", "VALIDATION_FAIL", "new, unresolved"); // partial index → no conflict
+
+                Assert.Equal(2, Count(c));
+                Assert.Equal(1, Count(c, "IS_RESOLVED=0"));
+            }
+        }
     }
 }

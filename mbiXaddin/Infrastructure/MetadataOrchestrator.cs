@@ -684,6 +684,14 @@ namespace mbiXaddin.Infrastructure.Services
                 // so CREATE IF NOT EXISTS cannot add new columns to an existing one — migrate by ALTER.
                 EnsureAlertColumns();
 
+                // P4.2/P4.3: dedupe existing unresolved alerts then create the partial UNIQUE index the
+                // atomic upsert (LogPersistentAlert) relies on. Guarded — must not block startup.
+                try { _db.ExecuteNonQuery(AlertSql.DedupAndIndexSql()); }
+                catch (Exception alertEx)
+                {
+                    _log.LogWarning($"Alert dedup/index migration skipped: {alertEx.Message}", SourceName);
+                }
+
                 // Save schema version
                 _db.SetSyncState(new SyncStateRecord
                 {

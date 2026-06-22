@@ -417,13 +417,6 @@ namespace mbiXaddin.Infrastructure.Pipeline
         private readonly ILoggerService _log;
         private readonly ConcurrentQueue<PipelineLogEntry> _queue = new ConcurrentQueue<PipelineLogEntry>();
         private readonly object _flushLock = new object();
-        // Serializes the SELECT-then-INSERT/UPDATE pattern in LogPersistentAlert.
-        // Without this, parallel callers (Task.WhenAll in ProcessAllSourcesAsync,
-        // multiple BeginSession scopes, etc.) can both miss the existing-row
-        // check and produce duplicate alert rows for the same logical issue.
-        // Static so all PipelineLogger instances share it — but we only have
-        // one instance via DI; static is just a defensive belt-and-braces.
-        private static readonly object _alertLock = new object();
         private int _isFlushing = 0;
         private bool _disposed = false;
         private bool _purged = false;
@@ -823,84 +816,45 @@ namespace mbiXaddin.Infrastructure.Pipeline
         private const string AlertsTable = "_SYS_PERSISTENT_ALERTS";
 
         /// <summary>
-        /// Records a persistent alert that remains visible until resolved.
-        /// If the same alert (entity + type + message) already exists,
-        /// updates LAST_SEEN and increments OCCURRENCE instead of duplicating.
+        /// Records a persistent alert that remains visible until resolved. If the same alert (by its
+        /// structured identity — entity + source + type + column + code) already exists unresolved,
+        /// bumps OCCURRENCE + LAST_SEEN and refreshes the stored message instead of duplicating.
         /// </summary>
         /// <remarks>
-        /// THREAD SAFETY: This method runs the SELECT-then-INSERT/UPDATE
-        /// pattern under <see cref="_alertLock"/> so concurrent callers
-        /// (e.g. parallel source processing in DataIngestionService) cannot
-        /// produce duplicate rows for the same logical alert. Without the
-        /// lock, two threads could both miss the existing-row check and
-        /// each insert a fresh OCCURRENCE=1 row.
+        /// THREAD SAFETY: a single ATOMIC INSERT … ON CONFLICT (roadmap P4.3) — the DB's partial UNIQUE
+        /// index resolves concurrent callers, so no application-level lock is needed. The dedup identity
+        /// excludes MESSAGE (the original fragmentation defect). See <see cref="AlertSql"/>.
         /// </remarks>
         public void LogPersistentAlert(string entityKey, string sourceKey,
             string severity, string alertType, string message)
         {
             if (string.IsNullOrEmpty(entityKey) || string.IsNullOrEmpty(message)) return;
 
-            // Truncate once outside the lock — string ops are safe and this
-            // shortens the critical section.
             string truncated = message.Length > MaxMessageLength
                 ? message.Substring(0, MaxMessageLength)
                 : message;
 
-            lock (_alertLock)
+            // P4.3: one ATOMIC INSERT … ON CONFLICT, resolved by the partial UNIQUE index (AlertSql).
+            // This replaces the old SELECT-then-INSERT/UPDATE that needed a process-wide lock and
+            // deduped on MESSAGE — so the static _alertLock is gone, and dedup is now on the structured
+            // identity (entity + source + type + column + code), never the message text.
+            // (COLUMN_KEY / CODE are populated by the validation bridge in P4.4; null/empty for now.)
+            try
             {
-                try
+                _db.ExecuteNonQuery(AlertSql.UpsertSql(), new Dictionary<string, object>
                 {
-                    // Check if same alert already exists (unresolved).
-                    var existing = _db.ExecuteDataTable(
-                        $"SELECT ALERT_ID, OCCURRENCE FROM [{AlertsTable}] " +
-                        $"WHERE ENTITY_KEY = @entity AND ALERT_TYPE = @type AND IS_RESOLVED = 0 " +
-                        $"AND MESSAGE = @msg LIMIT 1;",
-                        new Dictionary<string, object>
-                        {
-                            ["@entity"] = entityKey,
-                            ["@type"] = alertType,
-                            ["@msg"] = truncated
-                        });
-
-                    if (existing != null && existing.Rows.Count > 0)
-                    {
-                        // Update existing: bump occurrence + last_seen.
-                        int alertId = Convert.ToInt32(existing.Rows[0]["ALERT_ID"]);
-                        int occ = Convert.ToInt32(existing.Rows[0]["OCCURRENCE"]) + 1;
-
-                        _db.ExecuteNonQuery(
-                            $"UPDATE [{AlertsTable}] SET LAST_SEEN = datetime('now'), " +
-                            $"OCCURRENCE = @occ WHERE ALERT_ID = @id;",
-                            new Dictionary<string, object>
-                            {
-                                ["@occ"] = occ,
-                                ["@id"] = alertId
-                            });
-                    }
-                    else
-                    {
-                        // Insert new alert.
-                        _db.BulkInsert(AlertsTable, new List<Dictionary<string, object>>
-                        {
-                            new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase)
-                            {
-                                ["ENTITY_KEY"] = entityKey,
-                                ["SOURCE_KEY"] = (object)sourceKey ?? DBNull.Value,
-                                ["SEVERITY"] = severity ?? PipelineSeverity.Warn,
-                                ["ALERT_TYPE"] = alertType,
-                                ["MESSAGE"] = truncated,
-                                ["FIRST_SEEN"] = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss"),
-                                ["LAST_SEEN"] = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss"),
-                                ["OCCURRENCE"] = 1,
-                                ["IS_RESOLVED"] = 0
-                            }
-                        });
-                    }
-                }
-                catch (Exception ex)
-                {
-                    _log?.LogWarning($"PipelineLogger.LogPersistentAlert failed: {ex.Message}", SourceName);
-                }
+                    ["@entity"] = entityKey,
+                    ["@source"] = (object)sourceKey ?? DBNull.Value,
+                    ["@severity"] = severity ?? PipelineSeverity.Warn,
+                    ["@type"] = (object)alertType ?? DBNull.Value,
+                    ["@msg"] = truncated,
+                    ["@column"] = DBNull.Value,
+                    ["@code"] = DBNull.Value
+                });
+            }
+            catch (Exception ex)
+            {
+                _log?.LogWarning($"PipelineLogger.LogPersistentAlert failed: {ex.Message}", SourceName);
             }
         }
 

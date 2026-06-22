@@ -55,5 +55,24 @@ DELETE FROM [{Table}]
 CREATE UNIQUE INDEX IF NOT EXISTS [{IndexName}]
     ON [{Table}] ({IdentityCols})
  WHERE IS_RESOLVED = 0;";
+
+        /// <summary>
+        /// Atomic record-or-bump for an unresolved alert (P4.3): one INSERT … ON CONFLICT that the DB
+        /// resolves against the partial UNIQUE index — replacing the old SELECT-then-INSERT/UPDATE that
+        /// needed a process-wide lock and deduped on MESSAGE. On a same-identity conflict it bumps
+        /// OCCURRENCE, refreshes LAST_SEEN, and stores the LATEST message/severity. Parameters:
+        /// @entity, @source, @severity, @type, @msg, @column, @code.
+        /// </summary>
+        public static string UpsertSql() =>
+$@"INSERT INTO [{Table}]
+    (ENTITY_KEY, SOURCE_KEY, SEVERITY, ALERT_TYPE, MESSAGE, COLUMN_KEY, CODE,
+     FIRST_SEEN, LAST_SEEN, OCCURRENCE, IS_RESOLVED)
+VALUES (@entity, @source, @severity, @type, @msg, @column, @code,
+        datetime('now'), datetime('now'), 1, 0)
+ON CONFLICT ({IdentityCols}) WHERE IS_RESOLVED = 0
+DO UPDATE SET OCCURRENCE = OCCURRENCE + 1,
+              LAST_SEEN  = datetime('now'),
+              MESSAGE    = excluded.MESSAGE,
+              SEVERITY   = excluded.SEVERITY;";
     }
 }
