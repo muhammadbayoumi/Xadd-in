@@ -1,4 +1,5 @@
 using mbiXaddin.Core;
+using mbiXaddin.Core.Diagnostics;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Database;
 using mbiXaddin.Infrastructure.Network;
@@ -41,9 +42,11 @@ namespace mbiXaddin.Infrastructure.Telemetry
         // ── Single-funnel bridge ──
         // Every ERROR/FATAL written through ILoggerService is auto-forwarded to the error
         // channel, so developers only ever call _logger.LogError(...) — they never also call
-        // TrackException. Guarded by dedup + a per-session cap to protect the free Apps Script
-        // quota and avoid flooding the backend with repeats.
+        // TrackException. Wired via a TelemetryLogSink registered on the logger (roadmap C.5b,
+        // replaced the OnSignificantLog event). Guarded by dedup + a per-session cap to protect the
+        // free Apps Script quota and avoid flooding the backend with repeats.
         private readonly ILoggerService _logger;
+        private readonly TelemetryLogSink _telemetrySink;
         private readonly IAddinState _state;
         private readonly TelemetryClient _client;
         private bool _wasOnline;
@@ -51,8 +54,8 @@ namespace mbiXaddin.Infrastructure.Telemetry
             new ConcurrentDictionary<string, DateTime>();
         private readonly ConcurrentDictionary<string, int> _pendingCounts =
             new ConcurrentDictionary<string, int>();
-        private readonly ConcurrentDictionary<string, SignificantLogArgs> _pendingSample =
-            new ConcurrentDictionary<string, SignificantLogArgs>();
+        private readonly ConcurrentDictionary<string, LogRecord> _pendingSample =
+            new ConcurrentDictionary<string, LogRecord>();
         private readonly ConcurrentDictionary<string, byte> _scheduled =
             new ConcurrentDictionary<string, byte>();
         private static readonly TimeSpan DedupWindow = TimeSpan.FromMinutes(5);
@@ -76,7 +79,14 @@ namespace mbiXaddin.Infrastructure.Telemetry
 
             _logger = logger;
             _state = state;
-            if (_logger != null) _logger.OnSignificantLog += OnSignificantLog;
+            if (_logger != null)
+            {
+                // Funnel: the logger fans every significant record into this sink, which forwards it
+                // (off its own worker thread) to OnSignificantRecord. Replaces the OnSignificantLog
+                // event (roadmap C.5b). We own the sink — detached + disposed in Dispose.
+                _telemetrySink = new TelemetryLogSink(OnSignificantRecord);
+                _logger.AddSink(_telemetrySink);
+            }
             if (_state != null)
             {
                 _wasOnline = _state.Snapshot?.IsOnline == true;
@@ -100,15 +110,15 @@ namespace mbiXaddin.Infrastructure.Telemetry
         public void TrackException(Exception ex, string context, string severity = "WARNING")
             => _error.Track(ex, context, severity);
 
-        // ── Bridge handler — runs on the logger's notify thread; must never throw ──
-        private void OnSignificantLog(object sender, SignificantLogArgs e)
+        // ── Bridge handler — runs on the telemetry sink's worker thread; must never throw ──
+        private void OnSignificantRecord(LogRecord e)
         {
             try
             {
                 // Forward real errors only — not WARN (too noisy), and never the telemetry
                 // channel's own warnings (prevents a send-failure feedback loop).
                 if (e == null) return;
-                if (e.Level != "ERROR" && e.Level != "FATAL") return;
+                if (e.Severity != Severity.Error && e.Severity != Severity.Critical) return;
                 // Skip the telemetry channel's own warnings (feedback loop) and the global crash
                 // handler (it persists its own report synchronously — see ThisAddIn).
                 if (string.Equals(e.Source, "Telemetry", StringComparison.OrdinalIgnoreCase)) return;
@@ -162,7 +172,7 @@ namespace mbiXaddin.Infrastructure.Telemetry
                 PruneDedup(now);
 
                 Interlocked.Increment(ref _autoErrorsSent);
-                _error.Track(e.Exception, e.Source, e.Level, e.Message, count);
+                _error.Track(e.Exception, e.Source, SeverityText(e.Severity), e.Message, count);
             }
             catch { /* telemetry must never throw */ }
         }
@@ -175,7 +185,7 @@ namespace mbiXaddin.Infrastructure.Telemetry
                 FlushFingerprint(fp);
         }
 
-        private static string Fingerprint(SignificantLogArgs e)
+        private static string Fingerprint(LogRecord e)
         {
             // Normalize variable parts (quoted names, then digits) so that e.g.
             // "Source 'SRC_A' is missing PROFILE_KEY" and "Source 'SRC_B' ..." collapse to ONE
@@ -184,8 +194,12 @@ namespace mbiXaddin.Infrastructure.Telemetry
             string msg = NormQuoted.Replace(e.Message ?? "", "'*'");
             msg = NormDigits.Replace(msg, "#");
             if (msg.Length > 120) msg = msg.Substring(0, 120);
-            return e.Level + "|" + e.Source + "|" + type + "|" + msg;
+            return SeverityText(e.Severity) + "|" + e.Source + "|" + type + "|" + msg;
         }
+
+        /// <summary>The severity word the funnel reports (matches the old log levels). Only ERROR/FATAL
+        /// reach the funnel, so anything else is reported as ERROR.</summary>
+        private static string SeverityText(Severity s) => s == Severity.Critical ? "FATAL" : "ERROR";
 
         private void PruneDedup(DateTime now)
         {
@@ -197,7 +211,14 @@ namespace mbiXaddin.Infrastructure.Telemetry
 
         public void Dispose()
         {
-            if (_logger != null) _logger.OnSignificantLog -= OnSignificantLog;
+            // Detach + stop the funnel sink first (no more records arrive), draining any queued
+            // records through OnSignificantRecord into _scheduled; then force-flush those so nothing
+            // still inside its debounce window is lost on close. We own the sink, so we dispose it.
+            if (_logger != null && _telemetrySink != null)
+            {
+                _logger.RemoveSink(_telemetrySink);
+                _telemetrySink.Dispose();
+            }
             if (_state != null) _state.Changed -= OnStateChanged;
             FlushAllPending();   // persist debounced reports before teardown
         }
