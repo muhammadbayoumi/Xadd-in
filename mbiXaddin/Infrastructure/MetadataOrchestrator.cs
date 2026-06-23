@@ -1153,35 +1153,9 @@ namespace mbiXaddin.Infrastructure.Services
                         ? "UNKNOWN"
                         : report.OperationName;
 
+                    // One mapping ValidationResult → alert, shared with SyncManager's bridge.
                     foreach (var result in report.Results)
-                    {
-                        // Skip Info-level results — they aren't problems and
-                        // would clutter the alerts panel.
-                        if (result.Severity == ValidationSeverity.Info) continue;
-
-                        // Pick the alert descriptor based on the result's
-                        // severity. Critical and Error both use ValidationFail
-                        // (blocking-style red badge); Warning uses ValidationWarn.
-                        var descriptor = SeverityMapper.IsBlocking(result.Severity)
-                            ? AlertCatalog.ValidationFail
-                            : AlertCatalog.ValidationWarn;
-
-                        // Build a message that names the offending field so
-                        // the user can find it in their Sheet quickly.
-                        string field = string.IsNullOrWhiteSpace(result.FieldName)
-                            ? "<entity>"
-                            : result.FieldName;
-                        string msg = $"[{field}] {result.Message}";
-
-                        _pipeLog.RaiseAlert(
-                            entityKey: entityKey,
-                            descriptor: descriptor,
-                            message: msg,
-                            sourceKey: sourceTable,
-                            severityOverride: SeverityMapper.FromValidation(result.Severity),
-                            columnKey: result.FieldName,   // structured identity — was only flattened into msg
-                            code: result.ErrorCode);       // was discarded entirely
-                    }
+                        ValidationAlertBridge.Raise(_pipeLog, entityKey, sourceTable, result);
                 }
             }
             catch (Exception ex)

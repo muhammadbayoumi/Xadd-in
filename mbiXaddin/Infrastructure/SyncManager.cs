@@ -834,32 +834,9 @@ namespace mbiXaddin.Infrastructure.Services
 
             try
             {
+                // One mapping ValidationResult → alert, shared with MetadataOrchestrator's bridge.
                 foreach (var result in report.Results)
-                {
-                    // Skip Info — too noisy for the persistent-alerts panel.
-                    // Also skip valid (non-failed) Warning results would still
-                    // be raised because Warning.IsValid == true; that's intentional.
-                    if (result.Severity == ValidationSeverity.Info) continue;
-
-                    // Critical / Error → ValidationFail (red badge, blocking).
-                    // Warning           → ValidationWarn (orange badge, advisory).
-                    var descriptor = SeverityMapper.IsBlocking(result.Severity)
-                        ? AlertCatalog.ValidationFail
-                        : AlertCatalog.ValidationWarn;
-
-                    string field = string.IsNullOrWhiteSpace(result.FieldName)
-                        ? "<entity>"
-                        : result.FieldName;
-
-                    _pipeLog.RaiseAlert(
-                        entityKey: entityKey,
-                        descriptor: descriptor,
-                        message: $"[{field}] {result.Message}",
-                        sourceKey: null,
-                        severityOverride: SeverityMapper.FromValidation(result.Severity),
-                        columnKey: result.FieldName,   // structured identity — was only flattened into msg
-                        code: result.ErrorCode);       // was discarded entirely
-                }
+                    ValidationAlertBridge.Raise(_pipeLog, entityKey, null, result);
             }
             catch (Exception ex)
             {
