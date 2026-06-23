@@ -826,7 +826,8 @@ namespace mbiXaddin.Infrastructure.Pipeline
         /// excludes MESSAGE (the original fragmentation defect). See <see cref="AlertSql"/>.
         /// </remarks>
         public void LogPersistentAlert(string entityKey, string sourceKey,
-            string severity, string alertType, string message)
+            string severity, string alertType, string message,
+            string columnKey = null, string code = null)
         {
             if (string.IsNullOrEmpty(entityKey) || string.IsNullOrEmpty(message)) return;
 
@@ -848,8 +849,8 @@ namespace mbiXaddin.Infrastructure.Pipeline
                     ["@severity"] = severity ?? PipelineSeverity.Warn,
                     ["@type"] = (object)alertType ?? DBNull.Value,
                     ["@msg"] = truncated,
-                    ["@column"] = DBNull.Value,
-                    ["@code"] = DBNull.Value
+                    ["@column"] = string.IsNullOrEmpty(columnKey) ? (object)DBNull.Value : columnKey,
+                    ["@code"] = string.IsNullOrEmpty(code) ? (object)DBNull.Value : code
                 });
             }
             catch (Exception ex)
@@ -874,7 +875,9 @@ namespace mbiXaddin.Infrastructure.Pipeline
             AlertDescriptor descriptor,
             string message,
             string sourceKey = null,
-            string severityOverride = null)
+            string severityOverride = null,
+            string columnKey = null,
+            string code = null)
         {
             if (descriptor == null)
             {
@@ -890,7 +893,9 @@ namespace mbiXaddin.Infrastructure.Pipeline
                 sourceKey: sourceKey,
                 severity: severityOverride ?? descriptor.DefaultSeverity,
                 alertType: descriptor.Type,
-                message: message);
+                message: message,
+                columnKey: columnKey,
+                code: code);
         }
 
         /// <summary>

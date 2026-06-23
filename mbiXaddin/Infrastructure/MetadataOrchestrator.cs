@@ -1178,7 +1178,9 @@ namespace mbiXaddin.Infrastructure.Services
                             descriptor: descriptor,
                             message: msg,
                             sourceKey: sourceTable,
-                            severityOverride: SeverityMapper.FromValidation(result.Severity));
+                            severityOverride: SeverityMapper.FromValidation(result.Severity),
+                            columnKey: result.FieldName,   // structured identity — was only flattened into msg
+                            code: result.ErrorCode);       // was discarded entirely
                     }
                 }
             }
