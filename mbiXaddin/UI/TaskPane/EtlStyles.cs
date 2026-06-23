@@ -788,6 +788,34 @@ h1 .accent { color: #0078D4; }
         public static string FormatNum(long? value) =>
             value.HasValue ? value.Value.ToString("N0") : "\u2014";
 
+        /// <summary>Human-friendly "time ago" for an ISO date string. Empty \u2192 "?"; unparseable \u2192 the
+        /// raw input. Consolidated from the per-builder copies (Log/Dashboard) \u2014 one formatter (DRY).</summary>
+        public static string RelativeDate(string isoDate)
+        {
+            if (string.IsNullOrEmpty(isoDate)) return "?";
+            if (!DateTime.TryParse(isoDate, out var dt)) return isoDate;
+
+            var elapsed = DateTime.UtcNow - dt;
+            if (elapsed.TotalHours < 1) return "< 1h ago";
+            if (elapsed.TotalHours < 24) return $"{(int)elapsed.TotalHours}h ago";
+            if (elapsed.TotalDays < 7) return $"{(int)elapsed.TotalDays}d ago";
+            return dt.ToLocalTime().ToString("dd MMM yyyy");
+        }
+
+        /// <summary>License-tier badge (Free/Standard/Premium/Admin). Consolidated from the
+        /// EtlInfoBuilder/EtlDashboardBuilder copies \u2014 one mapping (DRY).</summary>
+        public static string TierBadge(string tier)
+        {
+            switch (tier?.ToUpperInvariant())
+            {
+                case "FREE": return Badge("ok", "Free");
+                case "STANDARD": return Badge("info", "Standard");
+                case "PREMIUM": return Badge("warn", "Premium");
+                case "ADMIN": return Badge("pk", "Admin");
+                default: return Badge("skip", tier ?? "?");
+            }
+        }
+
         /// <summary>Section title (legacy — prefer Section() instead).</summary>
         public static string SectionTitle(string icon, string title, int? count = null) =>
             $"<h2>{icon} {Esc(title)}" +

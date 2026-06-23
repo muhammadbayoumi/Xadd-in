@@ -160,7 +160,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                 hints.Append(EtlStyles.InfoHint("ReplaceAll deletes ALL rows before each sync."));
             }
             body.Append(EtlStyles.Kv("Strategy", strategyVal));
-            body.Append(EtlStyles.Kv("License", FormatTier(def.LICENSE_TIER.ToString())));
+            body.Append(EtlStyles.Kv("License", EtlStyles.TierBadge(def.LICENSE_TIER.ToString())));
 
             if (pk != null)
                 body.Append(EtlStyles.Kv("Primary Key",
@@ -403,7 +403,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                 body.Append(KvGroupHeader("Versioning & Access"));
                 body.Append(EtlStyles.Kv("Version", EtlStyles.Esc(src.VERSION_TAG ?? "Not set"),
                     string.IsNullOrEmpty(src.VERSION_TAG) ? "muted" : ""));
-                body.Append(EtlStyles.Kv("License", FormatTier(src.MIN_LICENSE_REQ.ToString())));
+                body.Append(EtlStyles.Kv("License", EtlStyles.TierBadge(src.MIN_LICENSE_REQ.ToString())));
                 body.Append(EtlStyles.Kv("Active",
                     src.IS_ACTIVE
                         ? $"{EtlStyles.Dot("green")} Yes"
@@ -589,7 +589,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                     $"<strong>{EtlStyles.Esc(col.ATTRIBUTE_KEY)}</strong>",
                     EtlStyles.Badge("type", col.DATA_TYPE.ToString()),
                     EtlStyles.Esc(col.DISPLAY_HEADER ?? "--"),
-                    FormatTier(col.LICENSE_TIER.ToString())
+                    EtlStyles.TierBadge(col.LICENSE_TIER.ToString())
                 });
             }
 
@@ -1073,7 +1073,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                 ctx.Definition?.STORAGE_STRATEGY.ToString() ?? "?"));
 
             // License
-            parts.Add(FormatTier(ctx.Definition?.LICENSE_TIER.ToString() ?? "Free"));
+            parts.Add(EtlStyles.TierBadge(ctx.Definition?.LICENSE_TIER.ToString() ?? "Free"));
 
             // Columns + Sources count
             int cols = ctx.HasColumns ? ctx.Columns.Count : 0;
@@ -1120,18 +1120,6 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
             return $"<div style='font-size:11px;color:#707070;margin-bottom:12px;display:flex;flex-wrap:wrap;gap:6px;align-items:center'>" +
                    string.Join(" <span style='color:#D1D1D1'>|</span> ", parts) +
                    "</div>";
-        }
-
-        private static string FormatTier(string tier)
-        {
-            switch (tier?.ToUpperInvariant())
-            {
-                case "FREE": return EtlStyles.Badge("ok", "Free");
-                case "STANDARD": return EtlStyles.Badge("info", "Standard");
-                case "PREMIUM": return EtlStyles.Badge("warn", "Premium");
-                case "ADMIN": return EtlStyles.Badge("pk", "Admin");
-                default: return EtlStyles.Badge("skip", tier ?? "Free");
-            }
         }
 
         private static string FormatMapSource(DataMapEntity map)

@@ -130,7 +130,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                         : EtlStyles.Badge("skip", "--"),
 
                     // Tier
-                    FormatTierBadge(e.LicenseTier),
+                    EtlStyles.TierBadge(e.LicenseTier),
 
                     // Rows
                     EtlStyles.FormatNum(e.RowCount),
@@ -177,7 +177,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                     ? Convert.ToInt32(row["OCCURRENCE"]) : 1;
 
                 string cls = SeverityMapper.ToCssClass(severity);
-                string since = FormatAlertDate(firstSeen);
+                string since = EtlStyles.RelativeDate(firstSeen);
 
                 // Type badge
                 string typeBadge = FormatAlertTypeBadge(alertType);
@@ -344,18 +344,6 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
         // F. FORMATTERS
         // ════════════════════════════════════════════════════════════
 
-        private static string FormatTierBadge(string tier)
-        {
-            switch (tier?.ToUpperInvariant())
-            {
-                case "FREE": return EtlStyles.Badge("ok", "Free");
-                case "STANDARD": return EtlStyles.Badge("info", "Standard");
-                case "PREMIUM": return EtlStyles.Badge("warn", "Premium");
-                case "ADMIN": return EtlStyles.Badge("pk", "Admin");
-                default: return EtlStyles.Badge("skip", tier ?? "?");
-            }
-        }
-
         private static string FormatSourceCount(int synced, int total)
         {
             if (total == 0) return "<span style='color:#A0A0A0'>--</span>";
@@ -392,19 +380,6 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
             if (count == 0)
                 return "<span style='color:#107C10'>0</span>";
             return $"<span style='color:#D13438;font-weight:700'>{count}</span>";
-        }
-
-        private static string FormatAlertDate(string isoDate)
-        {
-            if (string.IsNullOrEmpty(isoDate)) return "?";
-            if (!DateTime.TryParse(isoDate, out var dt))
-                return isoDate.Length > 10 ? isoDate.Substring(0, 10) : isoDate;
-
-            var elapsed = DateTime.UtcNow - dt;
-            if (elapsed.TotalHours < 1) return "< 1h ago";
-            if (elapsed.TotalHours < 24) return $"{(int)elapsed.TotalHours}h ago";
-            if (elapsed.TotalDays < 7) return $"{(int)elapsed.TotalDays}d ago";
-            return dt.ToLocalTime().ToString("dd MMM yyyy");
         }
 
         /// <summary>

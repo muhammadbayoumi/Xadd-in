@@ -152,7 +152,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                 // an error (the previous direct comparison `severity == "ERROR"`
                 // mis-bucketed CRITICAL alerts as warnings).
                 string cls = SeverityMapper.ToCssClass(severity);
-                string since = FormatRelativeDate(firstSeen);
+                string since = EtlStyles.RelativeDate(firstSeen);
 
                 // Type badge — look up the descriptor in AlertCatalog instead
                 // of switching on string. Adding a new alert type now only
@@ -735,18 +735,6 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
 
         private static int GetCount(Dictionary<string, int> summary, string key) =>
             summary != null && summary.ContainsKey(key) ? summary[key] : 0;
-
-        private static string FormatRelativeDate(string isoDate)
-        {
-            if (string.IsNullOrEmpty(isoDate)) return "?";
-            if (!DateTime.TryParse(isoDate, out var dt)) return isoDate;
-
-            var elapsed = DateTime.UtcNow - dt;
-            if (elapsed.TotalHours < 1) return "< 1h ago";
-            if (elapsed.TotalHours < 24) return $"{(int)elapsed.TotalHours}h ago";
-            if (elapsed.TotalDays < 7) return $"{(int)elapsed.TotalDays}d ago";
-            return dt.ToLocalTime().ToString("dd MMM yyyy");
-        }
 
         private static string FormatMapSourceShort(DataMapEntity map)
         {
