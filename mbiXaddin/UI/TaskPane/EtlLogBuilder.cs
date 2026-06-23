@@ -557,6 +557,10 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
         // H. DIAGNOSTICS (deep per-entity checks)
         // ════════════════════════════════════════════════════════════
 
+        // The mandatory-value check is a full-table scan; skip it (with a note) above this row count
+        // so a huge table cannot freeze the UI thread while the Diagnostics section renders.
+        private const int MaxDiagnosticScanRows = 100000;
+
         private static string BuildDiagnostics(TableMetadataContext ctx, LocalDbManager db)
         {
             if (db == null || !db.TableExists(ctx.EntityKey)) return "";
@@ -564,135 +568,141 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
             var body = new StringBuilder();
             int critical = 0, warnings = 0, info = 0;
 
-            // ── Check 1: Column-level schema drift (PRAGMA) ──
+            // Acquire the physical column set and the row count ONCE — Check 1 and the mandatory-null
+            // check both used to PRAGMA the table separately, and the row count was a third query.
+            var dbCols = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             try
             {
-                var dt = db.ExecuteDataTable($"PRAGMA table_info([{ctx.EntityKey}]);");
-                if (dt != null && ctx.HasColumns)
-                {
-                    var dbCols = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                    foreach (DataRow r in dt.Rows)
-                        dbCols.Add(r["name"].ToString());
-
-                    // Missing in DB (metadata has it, DB doesn't)
-                    var missing = ctx.PersistedColumns
-                        .Where(c => !dbCols.Contains(c.ATTRIBUTE_KEY))
-                        .Select(c => c.ATTRIBUTE_KEY)
-                        .ToList();
-
-                    if (missing.Count > 0)
-                    {
-                        var item = new StringBuilder();
-                        item.Append($"{EtlStyles.Badge("err", $"{missing.Count} MISSING")} ");
-                        item.Append("Columns defined in metadata but missing in SQLite:");
-                        item.Append("<div style='margin:4px 0 4px 12px;font-size:11px'>");
-                        foreach (var col in missing)
-                            item.Append($"{EtlStyles.Dot("red")} {EtlStyles.Esc(col)}<br/>");
-                        item.Append("</div>");
-                        body.Append(EtlStyles.Card("error", item.ToString()));
-                        critical++;
-                    }
-
-                    // Extra in DB (DB has it, metadata doesn't)
-                    var metaKeys = new HashSet<string>(
-                        ctx.Columns.Select(c => c.ATTRIBUTE_KEY),
-                        StringComparer.OrdinalIgnoreCase);
-
-                    var extra = dbCols.Where(c => !metaKeys.Contains(c)).ToList();
-                    if (extra.Count > 0)
-                    {
-                        var item = new StringBuilder();
-                        item.Append($"{EtlStyles.Badge("skip", $"{extra.Count} EXTRA")} ");
-                        item.Append("Columns in SQLite but not in current metadata:");
-                        item.Append("<div style='margin:4px 0 4px 12px;font-size:11px'>");
-                        foreach (var col in extra)
-                            item.Append($"{EtlStyles.Dot("gray")} {EtlStyles.Esc(col)}<br/>");
-                        item.Append("</div>");
-                        body.Append(EtlStyles.Card("muted", item.ToString()));
-                        info++;
-                    }
-
-                    if (missing.Count == 0 && extra.Count == 0)
-                        body.Append($"<div>{EtlStyles.Dot("green")} Column structure matches metadata perfectly.</div>");
-                }
+                var pragma = db.ExecuteDataTable($"PRAGMA table_info([{ctx.EntityKey}]);");
+                if (pragma != null)
+                    foreach (DataRow r in pragma.Rows) dbCols.Add(r["name"].ToString());
             }
-            catch { /* [CLEANUP] Column-compare diagnostic is best-effort — missing section is acceptable. */ }
-            // ── Check 2: NULL values in mandatory columns ──
-            if (ctx.HasColumns)
-            {
-                try
-                {
-                    var dt = db.ExecuteDataTable($"PRAGMA table_info([{ctx.EntityKey}]);");
-                    var dbCols = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                    if (dt != null)
-                        foreach (DataRow r in dt.Rows)
-                            dbCols.Add(r["name"].ToString());
+            catch { /* [CLEANUP] best-effort — the checks below degrade gracefully on an empty set. */ }
 
-                    var mandatoryCols = ctx.Columns
-                        .Where(c => c.IS_MANDATORY && dbCols.Contains(c.ATTRIBUTE_KEY))
-                        .ToList();
-
-                    if (mandatoryCols.Count > 0)
-                    {
-                        var checks = mandatoryCols.Select(c =>
-                            $"SUM(CASE WHEN [{c.ATTRIBUTE_KEY}] IS NULL " +
-                            $"OR CAST([{c.ATTRIBUTE_KEY}] AS TEXT) = '' THEN 1 ELSE 0 END) AS [{c.ATTRIBUTE_KEY}]");
-
-                        string sql = $"SELECT {string.Join(", ", checks)} FROM [{ctx.EntityKey}];";
-                        var result = db.ExecuteDataTable(sql);
-
-                        if (result != null && result.Rows.Count > 0)
-                        {
-                            var row = result.Rows[0];
-                            var violations = new List<string>();
-
-                            foreach (var col in mandatoryCols)
-                            {
-                                if (!result.Columns.Contains(col.ATTRIBUTE_KEY)) continue;
-                                var val = row[col.ATTRIBUTE_KEY];
-                                long nullCount = val == DBNull.Value ? 0 : Convert.ToInt64(val);
-                                if (nullCount > 0)
-                                    violations.Add(
-                                        $"<tr><td class='k'>{EtlStyles.Esc(col.ATTRIBUTE_KEY)}</td>" +
-                                        $"<td class='v err'>{nullCount} empty row(s)</td></tr>");
-                            }
-
-                            if (violations.Count > 0)
-                            {
-                                var item = new StringBuilder();
-                                item.Append($"{EtlStyles.Badge("err", "DATA QUALITY")} ");
-                                item.Append("Mandatory columns with empty values:");
-                                item.Append("<table class='kv-table' style='margin-top:4px'>");
-                                foreach (var v in violations) item.Append(v);
-                                item.Append("</table>");
-                                body.Append(EtlStyles.Card("error", item.ToString()));
-                                critical++;
-                            }
-                            else
-                            {
-                                body.Append($"<div>{EtlStyles.Dot("green")} All mandatory columns have values in every row.</div>");
-                            }
-                        }
-                    }
-                }
-                catch { /* [CLEANUP] Mandatory-null check is diagnostic — skip silently if SQL fails (table may be empty). */ }
-            }
-
-            // ── Check 3: Row count sanity ──
+            long rowCount = -1;
             try
             {
                 var countObj = db.ExecuteScalar($"SELECT COUNT(*) FROM [{ctx.EntityKey}];");
-                long rowCount = countObj != null ? Convert.ToInt64(countObj) : 0;
+                rowCount = countObj != null ? Convert.ToInt64(countObj) : 0;
+            }
+            catch { /* leave -1 = unknown */ }
 
-                if (rowCount == 0)
+            // ── Check 1: Column-level schema drift ──
+            if (dbCols.Count > 0 && ctx.HasColumns)
+            {
+                // Missing in DB (metadata has it, DB doesn't)
+                var missing = ctx.PersistedColumns
+                    .Where(c => !dbCols.Contains(c.ATTRIBUTE_KEY))
+                    .Select(c => c.ATTRIBUTE_KEY)
+                    .ToList();
+
+                if (missing.Count > 0)
                 {
-                    body.Append(EtlStyles.Card("warning",
-                        $"{EtlStyles.Badge("warn", "EMPTY")} Table exists but contains 0 rows. " +
-                        "Check source data, validation rules, and license/region filters."));
-                    warnings++;
+                    var item = new StringBuilder();
+                    item.Append($"{EtlStyles.Badge("err", $"{missing.Count} MISSING")} ");
+                    item.Append("Columns defined in metadata but missing in SQLite:");
+                    item.Append("<div style='margin:4px 0 4px 12px;font-size:11px'>");
+                    foreach (var col in missing)
+                        item.Append($"{EtlStyles.Dot("red")} {EtlStyles.Esc(col)}<br/>");
+                    item.Append("</div>");
+                    body.Append(EtlStyles.Card("error", item.ToString()));
+                    critical++;
+                }
+
+                // Extra in DB (DB has it, metadata doesn't)
+                var metaKeys = new HashSet<string>(
+                    ctx.Columns.Select(c => c.ATTRIBUTE_KEY),
+                    StringComparer.OrdinalIgnoreCase);
+
+                var extra = dbCols.Where(c => !metaKeys.Contains(c)).ToList();
+                if (extra.Count > 0)
+                {
+                    var item = new StringBuilder();
+                    item.Append($"{EtlStyles.Badge("skip", $"{extra.Count} EXTRA")} ");
+                    item.Append("Columns in SQLite but not in current metadata:");
+                    item.Append("<div style='margin:4px 0 4px 12px;font-size:11px'>");
+                    foreach (var col in extra)
+                        item.Append($"{EtlStyles.Dot("gray")} {EtlStyles.Esc(col)}<br/>");
+                    item.Append("</div>");
+                    body.Append(EtlStyles.Card("muted", item.ToString()));
+                    info++;
+                }
+
+                if (missing.Count == 0 && extra.Count == 0)
+                    body.Append($"<div>{EtlStyles.Dot("green")} Column structure matches metadata perfectly.</div>");
+            }
+
+            // ── Check 2: Empty table ──
+            if (rowCount == 0)
+            {
+                body.Append(EtlStyles.Card("warning",
+                    $"{EtlStyles.Badge("warn", "EMPTY")} Table exists but contains 0 rows. " +
+                    "Check source data, validation rules, and license/region filters."));
+                warnings++;
+            }
+
+            // ── Check 3: NULL values in mandatory columns (full-table scan — guarded for big tables) ──
+            if (ctx.HasColumns && dbCols.Count > 0 && rowCount > 0)
+            {
+                if (rowCount > MaxDiagnosticScanRows)
+                {
+                    body.Append(EtlStyles.InfoHint(
+                        $"Mandatory-value scan skipped for performance ({rowCount:N0} rows > {MaxDiagnosticScanRows:N0})."));
+                }
+                else
+                {
+                    try
+                    {
+                        var mandatoryCols = ctx.Columns
+                            .Where(c => c.IS_MANDATORY && dbCols.Contains(c.ATTRIBUTE_KEY))
+                            .ToList();
+
+                        if (mandatoryCols.Count > 0)
+                        {
+                            var checks = mandatoryCols.Select(c =>
+                                $"SUM(CASE WHEN [{c.ATTRIBUTE_KEY}] IS NULL " +
+                                $"OR CAST([{c.ATTRIBUTE_KEY}] AS TEXT) = '' THEN 1 ELSE 0 END) AS [{c.ATTRIBUTE_KEY}]");
+
+                            string sql = $"SELECT {string.Join(", ", checks)} FROM [{ctx.EntityKey}];";
+                            var result = db.ExecuteDataTable(sql);
+
+                            if (result != null && result.Rows.Count > 0)
+                            {
+                                var row = result.Rows[0];
+                                var violations = new List<string>();
+
+                                foreach (var col in mandatoryCols)
+                                {
+                                    if (!result.Columns.Contains(col.ATTRIBUTE_KEY)) continue;
+                                    var val = row[col.ATTRIBUTE_KEY];
+                                    long nullCount = val == DBNull.Value ? 0 : Convert.ToInt64(val);
+                                    if (nullCount > 0)
+                                        violations.Add(
+                                            $"<tr><td class='k'>{EtlStyles.Esc(col.ATTRIBUTE_KEY)}</td>" +
+                                            $"<td class='v err'>{nullCount} empty row(s)</td></tr>");
+                                }
+
+                                if (violations.Count > 0)
+                                {
+                                    var item = new StringBuilder();
+                                    item.Append($"{EtlStyles.Badge("err", "DATA QUALITY")} ");
+                                    item.Append("Mandatory columns with empty values:");
+                                    item.Append("<table class='kv-table' style='margin-top:4px'>");
+                                    foreach (var v in violations) item.Append(v);
+                                    item.Append("</table>");
+                                    body.Append(EtlStyles.Card("error", item.ToString()));
+                                    critical++;
+                                }
+                                else
+                                {
+                                    body.Append($"<div>{EtlStyles.Dot("green")} All mandatory columns have values in every row.</div>");
+                                }
+                            }
+                        }
+                    }
+                    catch { /* [CLEANUP] Mandatory-null check is diagnostic — skip silently if SQL fails. */ }
                 }
             }
-            catch { /* [CLEANUP] Row-count check is diagnostic — skip silently if query fails. */ }
 
             // ── Summary ──
             if (critical == 0 && warnings == 0 && info == 0)
