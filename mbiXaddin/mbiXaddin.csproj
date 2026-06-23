@@ -323,6 +323,7 @@
     <Compile Include="UI\TaskPane\EtlStyles.cs" />
     <Compile Include="UI\TaskPane\EtlFlowBuilder.cs" />
     <Compile Include="UI\TaskPane\EtlLogBuilder.cs" />
+    <Compile Include="UI\TaskPane\EtlRunBuilder.cs" />
     <Compile Include="UI\TaskPane\HostControl.cs">
       <SubType>UserControl</SubType>
     </Compile>

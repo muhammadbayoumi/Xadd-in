@@ -9,14 +9,13 @@
  *   EtlInspectorView (this file) — layout + routing
  *   ├── EtlDashboardBuilder.cs   — Dashboard grid view
  *   ├── EtlInfoBuilder.cs        — Full detail info view
- *   ├── EtlFlowBuilder.cs        — Pipeline flow visualization
- *   └── EtlLogBuilder.cs         — Log + persistent alerts + DB health
+ *   └── EtlRunBuilder.cs         — Sync Run: pipeline flow + report (merges Flow + Log;
+ *                                  composes EtlFlowBuilder.BuildBody + EtlLogBuilder.BuildBody)
  *
  * VIEW ROUTING:
  *   "dashboard" → EtlDashboardBuilder.Build()
  *   "info"      → EtlInfoBuilder.Build()
- *   "flow"      → EtlFlowBuilder.Build()
- *   "log"       → EtlLogBuilder.Build()
+ *   "run"       → EtlRunBuilder.Build()
  *
  * UI COMPONENTS:
  *   Tab Bar     — Office 365 style (Label + underline, no TabControl)
@@ -50,8 +49,8 @@ namespace mbiXaddin.UI.TaskPane.Views
         private Label[] _tabLabels;
         private Panel _tabUnderline;
         private string _activeTabKey = "dashboard";
-        private static readonly string[] TabKeys = { "dashboard", "info", "flow", "log" };
-        private static readonly string[] TabNames = { "Dashboard", "Info", "Flow", "Log" };
+        private static readonly string[] TabKeys = { "dashboard", "info", "run" };
+        private static readonly string[] TabNames = { "Dashboard", "Info", "Run" };
 
         // ── Entity Bar ──
         private Panel _headerPanel;
@@ -314,16 +313,10 @@ namespace mbiXaddin.UI.TaskPane.Views
                         html = BuildInfo();
                         break;
 
-                    case "flow":
+                    case "run":
                         _headerPanel.Visible = true;
                         PopulateDropdown();
-                        html = BuildFlow();
-                        break;
-
-                    case "log":
-                        _headerPanel.Visible = true;
-                        PopulateDropdown();
-                        html = BuildLog();
+                        html = BuildRun();
                         break;
 
                     default:
@@ -355,16 +348,10 @@ namespace mbiXaddin.UI.TaskPane.Views
             return EtlStyles.WrapPage(EtlInfoBuilder.Build(ctx, _db, _pipeLog, _security));
         }
 
-        private string BuildFlow()
+        private string BuildRun()
         {
             var ctx = GetSelectedContext();
-            return EtlStyles.WrapPage(EtlFlowBuilder.Build(ctx, _db, _pipeLog, _security));
-        }
-
-        private string BuildLog()
-        {
-            var ctx = GetSelectedContext();
-            return EtlStyles.WrapPage(EtlLogBuilder.Build(ctx, _db, _pipeLog));
+            return EtlStyles.WrapPage(EtlRunBuilder.Build(ctx, _db, _pipeLog, _security));
         }
 
         // ════════════════════════════════════════════════════════════

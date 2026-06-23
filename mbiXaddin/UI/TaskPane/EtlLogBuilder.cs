@@ -57,19 +57,38 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                 return EtlStyles.Alert("warning", "No Entity",
                     "Select an entity to view its logs.");
 
-            // Collect data
-            var evts = LoadEvents(ctx.EntityKey, pipeLog);
-            var summary = pipeLog?.GetLastSessionSummary(ctx.EntityKey)
-                ?? new Dictionary<string, int>();
-
             var sb = new StringBuilder(4096);
 
             // Header
             sb.Append($"<h1><span class='accent'>{EtlStyles.Esc(ctx.EntityKey)}</span></h1>");
             sb.Append($"<div class='subtitle'>Sync Report &mdash; {EtlStyles.Esc(ctx.DisplayName ?? ctx.EntityKey)}</div>");
 
+            sb.Append(BuildBody(ctx, db, pipeLog, includeStats: true));
+
+            return sb.ToString();
+        }
+
+        /// <summary>
+        /// The Sync-Report content WITHOUT the page header. <paramref name="includeStats"/> lets the
+        /// merged Run view (P8.2) drop the duplicate stats row (the Flow body already leads with stats).
+        /// </summary>
+        public static string BuildBody(
+            TableMetadataContext ctx,
+            LocalDbManager db,
+            PipelineLogger pipeLog,
+            bool includeStats = true)
+        {
+            var evts = LoadEvents(ctx.EntityKey, pipeLog);
+
+            var sb = new StringBuilder(4096);
+
             // Stats
-            sb.Append(BuildStats(evts, summary));
+            if (includeStats)
+            {
+                var summary = pipeLog?.GetLastSessionSummary(ctx.EntityKey)
+                    ?? new Dictionary<string, int>();
+                sb.Append(BuildStats(evts, summary));
+            }
 
             // Persistent Alerts (always visible — not collapsed)
             sb.Append(BuildPersistentAlerts(ctx.EntityKey, pipeLog));

@@ -64,14 +64,30 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                 return EtlStyles.Alert("warning", "No Entity",
                     "Select an entity to view its pipeline flow.");
 
-            // Collect pipeline events
-            var evts = LoadEvents(ctx.EntityKey, pipeLog);
-
             var sb = new StringBuilder(4096);
 
             // Header
             sb.Append($"<h1><span class='accent'>{EtlStyles.Esc(ctx.EntityKey)}</span></h1>");
             sb.Append($"<div class='subtitle'>Pipeline Flow &mdash; {EtlStyles.Esc(ctx.DisplayName ?? ctx.EntityKey)}</div>");
+
+            sb.Append(BuildBody(ctx, db, pipeLog, security));
+
+            return sb.ToString();
+        }
+
+        /// <summary>
+        /// The Flow content WITHOUT the page header (quick stats + the pipeline-flow nodes). Exposed so
+        /// the merged Run view (P8.2) can embed the flow narrative under one shared header.
+        /// </summary>
+        public static string BuildBody(
+            TableMetadataContext ctx,
+            LocalDbManager db,
+            PipelineLogger pipeLog,
+            ISecurityContext security)
+        {
+            var evts = LoadEvents(ctx.EntityKey, pipeLog);
+
+            var sb = new StringBuilder(4096);
 
             // Quick stats
             sb.Append(BuildStats(ctx, evts));
