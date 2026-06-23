@@ -76,9 +76,10 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
             TableMetadataContext ctx,
             LocalDbManager db,
             PipelineLogger pipeLog,
-            bool includeStats = true)
+            bool includeStats = true,
+            DataTable preloadedEvents = null)
         {
-            var evts = LoadEvents(ctx.EntityKey, pipeLog);
+            var evts = LoadEvents(ctx.EntityKey, pipeLog, preloadedEvents);
 
             var sb = new StringBuilder(4096);
 
@@ -718,14 +719,13 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
         // DATA LOADING
         // ════════════════════════════════════════════════════════════
 
-        private static List<Evt> LoadEvents(string entityKey, PipelineLogger pipeLog)
+        private static List<Evt> LoadEvents(string entityKey, PipelineLogger pipeLog, DataTable preloaded = null)
         {
             var result = new List<Evt>();
-            if (pipeLog == null) return result;
 
             try
             {
-                var dt = pipeLog.GetLastSessionEvents(entityKey);
+                var dt = preloaded ?? pipeLog?.GetLastSessionEvents(entityKey);
                 if (dt == null) return result;
 
                 foreach (DataRow row in dt.Rows)

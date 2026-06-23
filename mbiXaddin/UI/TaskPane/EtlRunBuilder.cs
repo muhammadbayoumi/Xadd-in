@@ -17,6 +17,7 @@ using mbiXaddin.Core.Models;
 using mbiXaddin.Core.Security;
 using mbiXaddin.Infrastructure.Database;
 using mbiXaddin.Infrastructure.Pipeline;
+using System.Data;
 using System.Text;
 
 namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
@@ -42,11 +43,16 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
             sb.Append($"<h1><span class='accent'>{EtlStyles.Esc(ctx.EntityKey)}</span></h1>");
             sb.Append($"<div class='subtitle'>Sync Run &mdash; {EtlStyles.Esc(ctx.DisplayName ?? ctx.EntityKey)}</div>");
 
+            // Perf: load this entity's last-session events ONCE and share them with both bodies
+            // (each builder used to query GetLastSessionEvents independently — a double DB round-trip
+            // per Run render).
+            DataTable sessionEvents = pipeLog?.GetLastSessionEvents(ctx.EntityKey);
+
             // Flow narrative (leads with the quick stats), then the detailed report with its stats row
             // suppressed so the page shows a single stats row.
-            sb.Append(EtlFlowBuilder.BuildBody(ctx, db, pipeLog, security));
+            sb.Append(EtlFlowBuilder.BuildBody(ctx, db, pipeLog, security, sessionEvents));
             sb.Append(EtlStyles.Divider());
-            sb.Append(EtlLogBuilder.BuildBody(ctx, db, pipeLog, includeStats: false));
+            sb.Append(EtlLogBuilder.BuildBody(ctx, db, pipeLog, includeStats: false, preloadedEvents: sessionEvents));
 
             return sb.ToString();
         }
