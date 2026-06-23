@@ -9,13 +9,15 @@
  *   EtlInspectorView (this file) — layout + routing
  *   ├── EtlDashboardBuilder.cs   — Dashboard grid view
  *   ├── EtlInfoBuilder.cs        — Full detail info view
- *   └── EtlRunBuilder.cs         — Sync Run: pipeline flow + report (merges Flow + Log;
- *                                  composes EtlFlowBuilder.BuildBody + EtlLogBuilder.BuildBody)
+ *   ├── EtlRunBuilder.cs         — Sync Run: pipeline flow + report (merges Flow + Log;
+ *   │                              composes EtlFlowBuilder.BuildBody + EtlLogBuilder.BuildBody)
+ *   └── EtlRawLogBuilder.cs      — Raw Log: filterable grid over _SYS_PIPELINE_LOG
  *
  * VIEW ROUTING:
  *   "dashboard" → EtlDashboardBuilder.Build()
  *   "info"      → EtlInfoBuilder.Build()
  *   "run"       → EtlRunBuilder.Build()
+ *   "rawlog"    → EtlRawLogBuilder.Build()
  *
  * UI COMPONENTS:
  *   Tab Bar     — Office 365 style (Label + underline, no TabControl)
@@ -49,8 +51,8 @@ namespace mbiXaddin.UI.TaskPane.Views
         private Label[] _tabLabels;
         private Panel _tabUnderline;
         private string _activeTabKey = "dashboard";
-        private static readonly string[] TabKeys = { "dashboard", "info", "run" };
-        private static readonly string[] TabNames = { "Dashboard", "Info", "Run" };
+        private static readonly string[] TabKeys = { "dashboard", "info", "run", "rawlog" };
+        private static readonly string[] TabNames = { "Dashboard", "Info", "Run", "Raw Log" };
 
         // ── Entity Bar ──
         private Panel _headerPanel;
@@ -319,6 +321,12 @@ namespace mbiXaddin.UI.TaskPane.Views
                         html = BuildRun();
                         break;
 
+                    case "rawlog":
+                        _headerPanel.Visible = true;
+                        PopulateDropdown();
+                        html = BuildRawLog();
+                        break;
+
                     default:
                         html = EtlStyles.WrapPage(
                             EtlStyles.Alert("info", "Coming Soon",
@@ -352,6 +360,12 @@ namespace mbiXaddin.UI.TaskPane.Views
         {
             var ctx = GetSelectedContext();
             return EtlStyles.WrapPage(EtlRunBuilder.Build(ctx, _db, _pipeLog, _security));
+        }
+
+        private string BuildRawLog()
+        {
+            var ctx = GetSelectedContext();
+            return EtlStyles.WrapPage(EtlRawLogBuilder.Build(ctx, _pipeLog));
         }
 
         // ════════════════════════════════════════════════════════════

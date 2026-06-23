@@ -720,6 +720,32 @@ namespace mbiXaddin.Infrastructure.Pipeline
         }
 
         /// <summary>
+        /// Gets the most-recent raw pipeline-log rows (newest first), optionally filtered by entity —
+        /// backs the ETL Inspector "Raw Log" tab (P8.3). Cross-session; a defensive LIMIT keeps it bounded.
+        /// </summary>
+        public DataTable GetRecentLog(string entityKey = null, int limit = 500)
+        {
+            try
+            {
+                bool byEntity = !string.IsNullOrEmpty(entityKey);
+                var p = new Dictionary<string, object>();
+                if (byEntity) p["@entity"] = entityKey;
+
+                return _db.ExecuteDataTable($@"
+                    SELECT CREATED_AT, ENTITY_KEY, SOURCE_KEY, EVENT_TYPE, SEVERITY, COLUMN_KEY, MESSAGE
+                    FROM [{TableName}]
+                    {(byEntity ? "WHERE ENTITY_KEY = @entity" : "")}
+                    ORDER BY LOG_ID DESC
+                    LIMIT {(limit > 0 ? limit : 500)};", p);
+            }
+            catch (Exception ex)
+            {
+                _log?.LogDebug($"GetRecentLog failed: {ex.Message}", SourceName);
+                return null;
+            }
+        }
+
+        /// <summary>
         /// Gets summary counts by severity for a specific entity's latest session.
         /// Used by: DiagnosticsPanel → quick health check.
         /// Returns: { "INFO": 12, "WARN": 3, "ERROR": 0 }
