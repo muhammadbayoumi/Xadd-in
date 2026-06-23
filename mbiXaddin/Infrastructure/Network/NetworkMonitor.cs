@@ -163,6 +163,11 @@ namespace mbiXaddin.Infrastructure.Network
 
             var prev = _current;
             _current = next;
+
+            // DEBUG trail: pinpoints exactly WHEN connectivity flips and recovers, to correlate an
+            // Offline blip with the HttpClientService transport-failure that triggered it.
+            _logger?.LogDebug($"Connectivity state changed: {prev.Level} → {next.Level} ({next.Details}).");
+
             SyncState(next);
 
             // Safe event dispatch — shields the monitor from a crashing subscriber (e.g. the Ribbon).

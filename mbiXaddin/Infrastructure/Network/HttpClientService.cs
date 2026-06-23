@@ -1,5 +1,6 @@
 ﻿using System;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -674,45 +675,67 @@ namespace mbiXaddin.Infrastructure.Network
                     _logger?.LogError($"[DIAGNOSTIC] PROXY: WPAD/Proxy resolution completely failed.", ex, SourceName);
                 }
 
-                // 2. DNS resolution check.
+                // 2. DNS resolution — log EVERY address + family. The add-in's HttpClient may prefer
+                //    IPv6; a dead IPv6 path is the classic "TCP SYN looks fine but the HTTPS GET hangs
+                //    the full 60s timeout" symptom seen in the logs.
+                System.Net.IPAddress[] ips;
                 try
                 {
-                    var ips = await Dns.GetHostAddressesAsync(host).ConfigureAwait(false);
-                    _logger?.LogDebug($"[DIAGNOSTIC] DNS: Successfully resolved {host} to IP: {ips[0]}", SourceName);
+                    ips = await Dns.GetHostAddressesAsync(host).ConfigureAwait(false);
+                    _logger?.LogDebug(
+                        $"[DIAGNOSTIC] DNS: {host} → {ips.Length} address(es): " +
+                        string.Join(", ", ips.Select(ip => $"{ip} ({ip.AddressFamily})")),
+                        SourceName);
                 }
                 catch (Exception ex)
                 {
-                    _logger?.LogError($"[DIAGNOSTIC] DNS: FAILED to resolve {host}. This indicates no internet connection, or a Pi-Hole/Corporate DNS blocking the domain.", ex, SourceName);
-                    return; // no point checking the firewall if DNS is down
+                    _logger?.LogError($"[DIAGNOSTIC] DNS: FAILED to resolve {host}. No internet, or DNS blocking the domain.", ex, SourceName);
+                    return; // no point checking connectivity if DNS is down
                 }
 
-                // 3. TCP / firewall check (actual connectivity).
-                try
-                {
-                    using (var tcpClient = new System.Net.Sockets.TcpClient())
-                    {
-                        // Allow only 3s; if it doesn't respond, a firewall is likely swallowing the request.
-                        var connectTask = tcpClient.ConnectAsync(host, port);
-                        if (await Task.WhenAny(connectTask, Task.Delay(3000)).ConfigureAwait(false) == connectTask)
-                        {
-                            _logger?.LogDebug($"[DIAGNOSTIC] TCP/FIREWALL: Connection to {host}:{port} is OPEN and permitted.", SourceName);
-                        }
-                        else
-                        {
-                            _logger?.LogError($"[DIAGNOSTIC] TCP/FIREWALL: FAILED (Timeout). Port {port} is blocked by a Firewall or Antivirus.", null, SourceName);
-                        }
-                    }
-                }
-                catch (Exception ex)
-                {
-                    _logger?.LogError($"[DIAGNOSTIC] TCP/FIREWALL: Connection ACTIVELY REFUSED by the server or local proxy.", ex, SourceName);
-                }
+                // 3. TCP connect test PER ADDRESS FAMILY — pinpoints an IPv6 address that accepts the SYN
+                //    but cannot carry TLS/data (prime suspect for the 60s hang). IPv4 and IPv6 are tested
+                //    separately so the next recurrence states exactly which path stalls.
+                await ProbeAddressAsync(ips.FirstOrDefault(a => a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork), port, "IPv4").ConfigureAwait(false);
+                await ProbeAddressAsync(ips.FirstOrDefault(a => a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6), port, "IPv6").ConfigureAwait(false);
             }
             catch (Exception ex)
             {
                 _logger?.LogError($"[DIAGNOSTIC] Diagnostic engine encountered an unexpected error.", ex, SourceName);
             }
         }
+        /// <summary>
+        /// DEBUG diagnostic: TCP-connect to ONE specific resolved address (3s budget) and log the
+        /// result, so a recurrence shows whether IPv4 connects while IPv6 stalls (or vice-versa).
+        /// Never throws — diagnostics must not affect the request path.
+        /// </summary>
+        private async Task ProbeAddressAsync(System.Net.IPAddress ip, int port, string label)
+        {
+            if (ip == null)
+            {
+                _logger?.LogDebug($"[DIAGNOSTIC] TCP {label}: no {label} address resolved.", SourceName);
+                return;
+            }
+            try
+            {
+                using (var tcp = new System.Net.Sockets.TcpClient(ip.AddressFamily))
+                {
+                    var connect = tcp.ConnectAsync(ip, port);
+                    if (await Task.WhenAny(connect, Task.Delay(3000)).ConfigureAwait(false) != connect)
+                    {
+                        _logger?.LogError($"[DIAGNOSTIC] TCP {label}: TIMEOUT (3s) connecting to {ip}:{port} — this path likely causes the 60s HTTPS hang.", null, SourceName);
+                        return;
+                    }
+                    await connect.ConfigureAwait(false);   // observe success / surface a faulted connect
+                    _logger?.LogDebug($"[DIAGNOSTIC] TCP {label}: connected to {ip}:{port} OK.", SourceName);
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogError($"[DIAGNOSTIC] TCP {label}: connect to {ip}:{port} FAILED.", ex, SourceName);
+            }
+        }
+
         private bool IsRetryable(HttpStatusCode code)
             => (int)code == 408 || (int)code == 429 || (int)code >= 500;
 
