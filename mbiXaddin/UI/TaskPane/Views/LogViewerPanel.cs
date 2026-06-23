@@ -533,7 +533,7 @@ namespace mbiXaddin.UI.TaskPane.Views
     {
         // ── UI handles ──
         private ComboBox _cmbFile;
-        private Button _btnOpenFolder, _btnRefresh, _btnExport, _btnPipeline;
+        private Button _btnOpenFolder, _btnRefresh, _btnExport;
 
         // Stats
         private Label _statTotal, _statFile;
@@ -659,25 +659,13 @@ namespace mbiXaddin.UI.TaskPane.Views
             _btnExport = MakeButton("Export…", 518, 11, 90);
             _btnExport.Click += (s, e) => ExportCurrentView();
 
-            // Opens the separate PipelineLogViewer window (reads _SYS_PIPELINE_LOG from DB).
-            // Independent file, independent window — the two viewers can be open side by side.
-            _btnPipeline = MakeButton("Pipeline Logs…", 614, 11, 130);
-            _btnPipeline.Click += (s, e) =>
-            {
-                try { PipelineLogViewer.ShowWindow(); }
-                catch (Exception ex)
-                {
-                    MessageBox.Show("Cannot open Pipeline Log Viewer:\n" + ex.Message,
-                        "Pipeline Logs", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                }
-            };
+            // Pipeline logs now live in the ETL Inspector "Raw Log" tab (P8.3) — no separate window.
 
             bar.Controls.Add(lblFile);
             bar.Controls.Add(_cmbFile);
             bar.Controls.Add(_btnOpenFolder);
             bar.Controls.Add(_btnRefresh);
             bar.Controls.Add(_btnExport);
-            bar.Controls.Add(_btnPipeline);
             return bar;
         }
 

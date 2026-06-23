@@ -310,9 +310,6 @@
     <Compile Include="Infrastructure\SilentUpdateTracker.cs" />
     <Compile Include="Infrastructure\UpdatePromptService.cs" />
     <Compile Include="UI\TaskPane\Views\LogViewerPanel.cs" />
-    <Compile Include="UI\TaskPane\PipelineLogViewer.cs">
-      <SubType>UserControl</SubType>
-    </Compile>
     <Compile Include="UI\Commands\RibbonControlService.cs" />
     <Compile Include="UI\Commands\RibbonContentBuilder.cs" />
     <Compile Include="Infrastructure\Pipeline\PipelineLogger.cs" />
