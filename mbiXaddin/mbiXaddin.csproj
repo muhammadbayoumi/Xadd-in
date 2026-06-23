@@ -321,9 +321,6 @@
     <Compile Include="UI\TaskPane\EtlDashboardBuilder.cs" />
     <Compile Include="UI\TaskPane\EtlInfoBuilder.cs" />
     <Compile Include="UI\TaskPane\EtlStyles.cs" />
-    <Compile Include="UI\TaskPane\EtlTabStrip.cs">
-      <SubType>UserControl</SubType>
-    </Compile>
     <Compile Include="UI\TaskPane\EtlFlowBuilder.cs" />
     <Compile Include="UI\TaskPane\EtlLogBuilder.cs" />
     <Compile Include="UI\TaskPane\HostControl.cs">
@@ -343,9 +340,6 @@
     <Compile Include="UI\TaskPane\Views\ControlPanelView.cs">
       <SubType>UserControl</SubType>
     </Compile>
-    <Compile Include="UI\TaskPane\Views\DashboardPanel.cs">
-      <SubType>UserControl</SubType>
-    </Compile>
     <Compile Include="UI\TaskPane\Views\DataExplorerPanel.cs">
       <SubType>UserControl</SubType>
     </Compile>
@@ -362,9 +356,6 @@
       <SubType>UserControl</SubType>
     </Compile>
     <Compile Include="UI\TaskPane\Views\SchemaGuidePanel.cs">
-      <SubType>UserControl</SubType>
-    </Compile>
-    <Compile Include="UI\TaskPane\Views\SyncLogPanel.cs">
       <SubType>UserControl</SubType>
     </Compile>
     <Compile Include="UI\TaskPane\TaskPaneManager.cs" />
