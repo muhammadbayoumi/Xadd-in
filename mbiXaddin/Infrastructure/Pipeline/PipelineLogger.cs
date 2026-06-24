@@ -174,6 +174,33 @@ namespace mbiXaddin.Infrastructure.Pipeline
     }
 
     // ════════════════════════════════════════════════════════════
+    // PIPELINE RUN INFO — one row per run, for the run-history strip
+    // ════════════════════════════════════════════════════════════
+
+    /// <summary>
+    /// Read-model for one pipeline run (one SESSION_ID), produced by
+    /// <see cref="PipelineLogger.GetSessionHistory"/> for the run-history strip and run selection /
+    /// comparison in the observability rebuild. Counts are per-run severity tallies.
+    /// </summary>
+    public sealed class PipelineRunInfo
+    {
+        public string SessionId { get; set; }
+        public DateTime? StartedAtUtc { get; set; }
+        public int? DurationMs { get; set; }
+        public int? RowCount { get; set; }
+        public int InfoCount { get; set; }
+        public int WarnCount { get; set; }
+        public int ErrorCount { get; set; }
+        public int TotalCount { get; set; }
+
+        /// <summary>True if the run logged a SyncEnd (completed); false if it crashed mid-run.</summary>
+        public bool Ended { get; set; }
+
+        /// <summary>True if any error/critical-severity event was recorded in the run.</summary>
+        public bool HasErrors => ErrorCount > 0;
+    }
+
+    // ════════════════════════════════════════════════════════════
     // PIPELINE SESSION — groups events for one sync run
     // ════════════════════════════════════════════════════════════
 
@@ -796,6 +823,51 @@ namespace mbiXaddin.Infrastructure.Pipeline
                 return NewSeverityCounts();
             }
         }
+
+        /// <summary>
+        /// One <see cref="PipelineRunInfo"/> per recent run of an entity (newest first), for the
+        /// run-history strip and run selection / comparison. Aggregated in a single grouped query;
+        /// never throws (returns whatever parsed).
+        /// </summary>
+        public List<PipelineRunInfo> GetSessionHistory(string entityKey, int limit = 20)
+        {
+            var list = new List<PipelineRunInfo>();
+            if (string.IsNullOrEmpty(entityKey)) return list;
+            if (limit <= 0) limit = 20;
+            try
+            {
+                var dt = _db.ExecuteDataTable(PipelineQuerySql.SessionHistorySql(limit),
+                    new Dictionary<string, object> { ["@key"] = entityKey });
+                if (dt != null)
+                    foreach (DataRow r in dt.Rows)
+                        list.Add(new PipelineRunInfo
+                        {
+                            SessionId = r["SESSION_ID"]?.ToString(),
+                            StartedAtUtc = ParseDbDateUtc(r["STARTED_AT"]?.ToString()),
+                            DurationMs = AsIntOrNull(r["DURATION_MS"]),
+                            RowCount = AsIntOrNull(r["ROW_COUNT"]),
+                            InfoCount = AsIntOrNull(r["INFO_CNT"]) ?? 0,
+                            WarnCount = AsIntOrNull(r["WARN_CNT"]) ?? 0,
+                            ErrorCount = AsIntOrNull(r["ERROR_CNT"]) ?? 0,
+                            TotalCount = AsIntOrNull(r["TOTAL_CNT"]) ?? 0,
+                            Ended = (AsIntOrNull(r["ENDED"]) ?? 0) == 1
+                        });
+            }
+            catch (Exception ex)
+            {
+                _log?.LogDebug($"GetSessionHistory failed: {ex.Message}", SourceName);
+            }
+            return list;
+        }
+
+        private static int? AsIntOrNull(object v) =>
+            v == null || v == DBNull.Value ? (int?)null : Convert.ToInt32(v);
+
+        private static DateTime? ParseDbDateUtc(string s) =>
+            DateTime.TryParse(s, System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.AssumeUniversal |
+                System.Globalization.DateTimeStyles.AdjustToUniversal, out var dt)
+                ? dt : (DateTime?)null;
 
         /// <summary>
         /// Gets all warnings and errors across all entities from recent syncs.

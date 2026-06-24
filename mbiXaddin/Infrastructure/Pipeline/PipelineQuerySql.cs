@@ -19,6 +19,11 @@ namespace mbiXaddin.Infrastructure.Pipeline
         private static readonly string SyncStartToken =
             PipelineEventTypes.ToToken(PipelineEventType.SyncStart);
 
+        /// <summary>The success-completion marker (a run that ended cleanly logs one SyncEnd; a crashed
+        /// run logs an Error instead). Used by the history aggregate to flag completed runs.</summary>
+        private static readonly string SyncEndToken =
+            PipelineEventTypes.ToToken(PipelineEventType.SyncEnd);
+
         /// <summary>Which scope the latest-session lookup filters on. Constrained to the two legitimate
         /// scopes so the column name is never caller-controlled (no injection surface).</summary>
         public enum Scope { Entity, Source }
@@ -46,5 +51,28 @@ $@"SELECT EVENT_TYPE, SEVERITY, MESSAGE, COLUMN_KEY, RAW_VALUE,
 $@"SELECT SEVERITY, COUNT(*) AS CNT FROM [{Table}]
   WHERE SESSION_ID = @session
   GROUP BY SEVERITY;";
+
+        /// <summary>
+        /// One row per run for an entity (newest first), for the run-history strip + run selection: start
+        /// time, run duration, row count, severity tallies, total events, and whether it completed. The
+        /// severity tokens are the stored _SYS_PIPELINE_LOG vocabulary (INFO/WARN/ERROR/CRITICAL = the
+        /// PipelineSeverity constants); embedded as SQL literals to keep this builder dependency-free.
+        /// Parameter: <c>@key</c> (ENTITY_KEY). <paramref name="limit"/> is an int (no injection surface).
+        /// </summary>
+        public static string SessionHistorySql(int limit) =>
+$@"SELECT SESSION_ID,
+        MIN(CREATED_AT)  AS STARTED_AT,
+        MAX(DURATION_MS) AS DURATION_MS,
+        MAX(ROW_COUNT)   AS ROW_COUNT,
+        SUM(CASE WHEN SEVERITY = 'INFO' THEN 1 ELSE 0 END) AS INFO_CNT,
+        SUM(CASE WHEN SEVERITY = 'WARN' THEN 1 ELSE 0 END) AS WARN_CNT,
+        SUM(CASE WHEN SEVERITY IN ('ERROR','CRITICAL') THEN 1 ELSE 0 END) AS ERROR_CNT,
+        COUNT(*) AS TOTAL_CNT,
+        MAX(CASE WHEN EVENT_TYPE = '{SyncEndToken}' THEN 1 ELSE 0 END) AS ENDED
+   FROM [{Table}]
+  WHERE ENTITY_KEY = @key
+  GROUP BY SESSION_ID
+  ORDER BY STARTED_AT DESC
+  LIMIT {(limit > 0 ? limit : 20)};";
     }
 }

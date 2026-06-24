@@ -42,24 +42,48 @@ CREATE TABLE [_SYS_PIPELINE_LOG] (
         }
 
         private static void Insert(SqliteConnection c, string session, string entity, string source,
-            string type, string createdAt, string severity = "INFO", string message = "m")
+            string type, string createdAt, string severity = "INFO", string message = "m",
+            int? rowCount = null, int? durationMs = null)
         {
             using (var cmd = c.CreateCommand())
             {
                 cmd.CommandText =
                     "INSERT INTO [_SYS_PIPELINE_LOG] " +
-                    "(SESSION_ID,ENTITY_KEY,SOURCE_KEY,EVENT_TYPE,SEVERITY,MESSAGE,CREATED_AT) " +
-                    "VALUES ($s,$e,$src,$t,$sev,$m,$ca);";
+                    "(SESSION_ID,ENTITY_KEY,SOURCE_KEY,EVENT_TYPE,SEVERITY,MESSAGE,ROW_COUNT,DURATION_MS,CREATED_AT) " +
+                    "VALUES ($s,$e,$src,$t,$sev,$m,$rc,$dur,$ca);";
                 cmd.Parameters.AddWithValue("$s", session);
                 cmd.Parameters.AddWithValue("$e", entity);
                 cmd.Parameters.AddWithValue("$src", (object)source ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("$t", type);
                 cmd.Parameters.AddWithValue("$sev", severity);
                 cmd.Parameters.AddWithValue("$m", message);
+                cmd.Parameters.AddWithValue("$rc", (object)rowCount ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("$dur", (object)durationMs ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("$ca", createdAt);
                 cmd.ExecuteNonQuery();
             }
         }
+
+        private static List<Dictionary<string, object>> RunHistory(SqliteConnection c, string entity, int limit)
+        {
+            var rows = new List<Dictionary<string, object>>();
+            using (var cmd = c.CreateCommand())
+            {
+                cmd.CommandText = PipelineQuerySql.SessionHistorySql(limit);
+                cmd.Parameters.AddWithValue("@key", entity);
+                using (var r = cmd.ExecuteReader())
+                    while (r.Read())
+                    {
+                        var d = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+                        for (int i = 0; i < r.FieldCount; i++)
+                            d[r.GetName(i)] = r.IsDBNull(i) ? null : r.GetValue(i);
+                        rows.Add(d);
+                    }
+            }
+            return rows;
+        }
+
+        private static long L(object o) => Convert.ToInt64(o);
 
         private static string LatestSessionId(SqliteConnection c, PipelineQuerySql.Scope scope, string key)
         {
@@ -179,6 +203,61 @@ CREATE TABLE [_SYS_PIPELINE_LOG] (
                 Assert.Equal(1, sum["WARN"]);
                 Assert.Equal(1, sum["ERROR"]);
                 Assert.False(sum.ContainsKey("CRITICAL"));
+            }
+        }
+
+        [Fact]
+        public void SessionHistory_AggregatesPerSession_NewestFirst_ExcludesOtherEntities()
+        {
+            using (var c = NewDb())
+            {
+                // S1: a clean completed run (started 10:00).
+                Insert(c, "S1", "T_X", "SRC", "SYNC_START", "2026-01-01 10:00:00", "INFO");
+                Insert(c, "S1", "T_X", "SRC", "MAP_FAIL", "2026-01-01 10:00:01", "WARN");
+                Insert(c, "S1", "T_X", "SRC", "INGEST", "2026-01-01 10:00:02", "INFO", rowCount: 7, durationMs: 100);
+                Insert(c, "S1", "T_X", "SRC", "SYNC_END", "2026-01-01 10:00:03", "INFO", rowCount: 7, durationMs: 1500);
+                // S2: a later, failed run (no SYNC_END; an ERROR carries the duration).
+                Insert(c, "S2", "T_X", "SRC", "SYNC_START", "2026-01-01 11:00:00", "INFO");
+                Insert(c, "S2", "T_X", "SRC", "ERROR", "2026-01-01 11:00:01", "ERROR", durationMs: 400);
+                // Another entity must be excluded.
+                Insert(c, "SY", "T_Y", "SRC", "SYNC_START", "2026-01-01 09:00:00", "INFO");
+
+                var h = RunHistory(c, "T_X", 20);
+
+                Assert.Equal(2, h.Count);
+                Assert.Equal("S2", h[0]["SESSION_ID"]); // newest first
+                Assert.Equal("S1", h[1]["SESSION_ID"]);
+
+                // S2 — failed run
+                Assert.Equal(1, L(h[0]["ERROR_CNT"]));
+                Assert.Equal(0, L(h[0]["ENDED"]));
+                Assert.Equal(400, L(h[0]["DURATION_MS"]));
+                Assert.Equal(2, L(h[0]["TOTAL_CNT"]));
+
+                // S1 — completed run, run-total duration + rows from the largest values
+                Assert.Equal(0, L(h[1]["ERROR_CNT"]));
+                Assert.Equal(1, L(h[1]["WARN_CNT"]));
+                Assert.Equal(3, L(h[1]["INFO_CNT"]));
+                Assert.Equal(1, L(h[1]["ENDED"]));
+                Assert.Equal(7, L(h[1]["ROW_COUNT"]));
+                Assert.Equal(1500, L(h[1]["DURATION_MS"]));
+                Assert.Equal(4, L(h[1]["TOTAL_CNT"]));
+            }
+        }
+
+        [Fact]
+        public void SessionHistory_RespectsLimit()
+        {
+            using (var c = NewDb())
+            {
+                Insert(c, "S1", "T_X", "SRC", "SYNC_START", "2026-01-01 10:00:00", "INFO");
+                Insert(c, "S2", "T_X", "SRC", "SYNC_START", "2026-01-01 11:00:00", "INFO");
+                Insert(c, "S3", "T_X", "SRC", "SYNC_START", "2026-01-01 12:00:00", "INFO");
+
+                var h = RunHistory(c, "T_X", 1);
+
+                Assert.Single(h);
+                Assert.Equal("S3", h[0]["SESSION_ID"]); // newest kept under the limit
             }
         }
     }
