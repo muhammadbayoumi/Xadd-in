@@ -313,6 +313,7 @@
     <Compile Include="UI\Commands\RibbonControlService.cs" />
     <Compile Include="UI\Commands\RibbonContentBuilder.cs" />
     <Compile Include="Infrastructure\Pipeline\PipelineLogger.cs" />
+    <Compile Include="Infrastructure\Pipeline\PipelineQuerySql.cs" />
     <Compile Include="Infrastructure\Exportservice.cs" />
     <Compile Include="Infrastructure\MetadataRegistry.cs" />
     <Compile Include="UI\TaskPane\EtlDashboardBuilder.cs" />

@@ -21,6 +21,11 @@
     <!-- Pipeline-observability roadmap P4: AlertSql is a dependency-free SQL string builder, exercised
          here against a temp SQLite to prove the dedup + partial unique index behave correctly. -->
     <Compile Include="..\..\mbiXaddin\Infrastructure\Pipeline\AlertSql.cs" Link="AlertSql.cs" />
+    <!-- Observability rebuild phase R: PipelineQuerySql is the dependency-free read-query builder,
+         exercised here against a temp SQLite. It consumes the canonical PipelineEventType taxonomy
+         (also dependency-free), so both are linked in. -->
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Pipeline\PipelineQuerySql.cs" Link="PipelineQuerySql.cs" />
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Pipeline\PipelineEventType.cs" Link="PipelineEventType.cs" />
   </ItemGroup>
 
 </Project>

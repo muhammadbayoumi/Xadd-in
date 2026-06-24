@@ -651,6 +651,36 @@ namespace mbiXaddin.Infrastructure.Pipeline
         // ────────────────────────────────────────────────────────
 
         /// <summary>
+        /// Resolves the latest SESSION_ID for an entity or source (the newest SyncStart row), or null.
+        /// Shared by the "last session" readers; private so run-selection can reuse the same resolution.
+        /// </summary>
+        private string ResolveLatestSessionId(PipelineQuerySql.Scope scope, string key)
+        {
+            if (string.IsNullOrEmpty(key)) return null;
+            return _db.ExecuteScalar(PipelineQuerySql.LatestSessionIdSql(scope),
+                new Dictionary<string, object> { ["@key"] = key })?.ToString();
+        }
+
+        /// <summary>
+        /// Gets all events of a SPECIFIC session by id (any run — not only the latest). Backs run
+        /// selection and run-vs-run comparison in the observability rebuild. Returns null on failure.
+        /// </summary>
+        public DataTable GetSessionEvents(string sessionId)
+        {
+            if (string.IsNullOrEmpty(sessionId)) return null;
+            try
+            {
+                return _db.ExecuteDataTable(PipelineQuerySql.SessionEventsSql(),
+                    new Dictionary<string, object> { ["@session"] = sessionId });
+            }
+            catch (Exception ex)
+            {
+                _log?.LogDebug($"GetSessionEvents failed: {ex.Message}", SourceName);
+                return null;
+            }
+        }
+
+        /// <summary>
         /// Gets all events for the latest sync session of a specific entity.
         /// Used by: EtlInspectorView → "Last Sync Report" section.
         /// </summary>
@@ -658,24 +688,8 @@ namespace mbiXaddin.Infrastructure.Pipeline
         {
             try
             {
-                // Find latest session ID for this entity
-                string sessionSql = $@"
-                    SELECT SESSION_ID FROM [{TableName}]
-                    WHERE ENTITY_KEY = @entity AND EVENT_TYPE = '{PipelineEvent.SyncStart}'
-                    ORDER BY CREATED_AT DESC LIMIT 1;";
-
-                var sessionId = _db.ExecuteScalar(sessionSql,
-                    new Dictionary<string, object> { ["@entity"] = entityKey })?.ToString();
-
-                if (string.IsNullOrEmpty(sessionId)) return null;
-
-                return _db.ExecuteDataTable($@"
-                    SELECT EVENT_TYPE, SEVERITY, MESSAGE, COLUMN_KEY, RAW_VALUE,
-                           RESOLVED_VALUE, ROW_COUNT, DURATION_MS, CREATED_AT
-                    FROM [{TableName}]
-                    WHERE SESSION_ID = @session
-                    ORDER BY LOG_ID;",
-                    new Dictionary<string, object> { ["@session"] = sessionId });
+                var sessionId = ResolveLatestSessionId(PipelineQuerySql.Scope.Entity, entityKey);
+                return string.IsNullOrEmpty(sessionId) ? null : GetSessionEvents(sessionId);
             }
             catch (Exception ex)
             {
@@ -686,30 +700,15 @@ namespace mbiXaddin.Infrastructure.Pipeline
         }
 
         /// <summary>
-        /// Gets all events for a specific source in the latest session.
-        /// Used by: future PipelineReportPanel → per-source detail.
+        /// Gets all events for a specific source in its latest session.
+        /// Used by: the Console entity view (per-source detail for multi-source entities).
         /// </summary>
         public DataTable GetLastSourceEvents(string sourceKey)
         {
             try
             {
-                string sessionSql = $@"
-                    SELECT SESSION_ID FROM [{TableName}]
-                    WHERE SOURCE_KEY = @source AND EVENT_TYPE = '{PipelineEvent.SyncStart}'
-                    ORDER BY CREATED_AT DESC LIMIT 1;";
-
-                var sessionId = _db.ExecuteScalar(sessionSql,
-                    new Dictionary<string, object> { ["@source"] = sourceKey })?.ToString();
-
-                if (string.IsNullOrEmpty(sessionId)) return null;
-
-                return _db.ExecuteDataTable($@"
-                    SELECT EVENT_TYPE, SEVERITY, MESSAGE, COLUMN_KEY, RAW_VALUE,
-                           RESOLVED_VALUE, ROW_COUNT, DURATION_MS, CREATED_AT
-                    FROM [{TableName}]
-                    WHERE SESSION_ID = @session
-                    ORDER BY LOG_ID;",
-                    new Dictionary<string, object> { ["@session"] = sessionId });
+                var sessionId = ResolveLatestSessionId(PipelineQuerySql.Scope.Source, sourceKey);
+                return string.IsNullOrEmpty(sessionId) ? null : GetSessionEvents(sessionId);
             }
             catch (Exception ex)
             {
@@ -745,14 +744,9 @@ namespace mbiXaddin.Infrastructure.Pipeline
             }
         }
 
-        /// <summary>
-        /// Gets summary counts by severity for a specific entity's latest session.
-        /// Used by: DiagnosticsPanel → quick health check.
-        /// Returns: { "INFO": 12, "WARN": 3, "ERROR": 0 }
-        /// </summary>
-        public Dictionary<string, int> GetLastSessionSummary(string entityKey)
-        {
-            var result = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+        /// <summary>Fresh zero-seeded severity-count dictionary (INFO/WARN/ERROR/CRITICAL).</summary>
+        private static Dictionary<string, int> NewSeverityCounts() =>
+            new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
             {
                 [PipelineSeverity.Info] = 0,
                 [PipelineSeverity.Warn] = 0,
@@ -760,34 +754,47 @@ namespace mbiXaddin.Infrastructure.Pipeline
                 [PipelineSeverity.Critical] = 0
             };
 
+        /// <summary>
+        /// Severity → count for a SPECIFIC session by id (zero-seeded; null/empty id → all zeros).
+        /// Backs run selection / comparison in the observability rebuild. Never throws.
+        /// </summary>
+        public Dictionary<string, int> GetSessionSummary(string sessionId)
+        {
+            var result = NewSeverityCounts();
+            if (string.IsNullOrEmpty(sessionId)) return result;
             try
             {
-                string sessionSql = $@"
-                    SELECT SESSION_ID FROM [{TableName}]
-                    WHERE ENTITY_KEY = @entity AND EVENT_TYPE = '{PipelineEvent.SyncStart}'
-                    ORDER BY CREATED_AT DESC LIMIT 1;";
-
-                var sessionId = _db.ExecuteScalar(sessionSql,
-                    new Dictionary<string, object> { ["@entity"] = entityKey })?.ToString();
-
-                if (string.IsNullOrEmpty(sessionId)) return result;
-
-                var dt = _db.ExecuteDataTable($@"
-                    SELECT SEVERITY, COUNT(*) as CNT FROM [{TableName}]
-                    WHERE SESSION_ID = @session
-                    GROUP BY SEVERITY;",
+                var dt = _db.ExecuteDataTable(PipelineQuerySql.SessionSummarySql(),
                     new Dictionary<string, object> { ["@session"] = sessionId });
-
                 if (dt != null)
                     foreach (DataRow row in dt.Rows)
                         result[row["SEVERITY"].ToString()] = Convert.ToInt32(row["CNT"]);
             }
             catch (Exception ex)
             {
-                // [CLEANUP] Aggregate query failed — return empty dict (callers treat missing keys as 0).
-                _log?.LogDebug($"GetSeverityCounts failed: {ex.Message}", SourceName);
+                _log?.LogDebug($"GetSessionSummary failed: {ex.Message}", SourceName);
             }
             return result;
+        }
+
+        /// <summary>
+        /// Gets summary counts by severity for a specific entity's latest session.
+        /// Used by: DiagnosticsPanel → quick health check.
+        /// Returns: { "INFO": 12, "WARN": 3, "ERROR": 0 }
+        /// </summary>
+        public Dictionary<string, int> GetLastSessionSummary(string entityKey)
+        {
+            try
+            {
+                var sessionId = ResolveLatestSessionId(PipelineQuerySql.Scope.Entity, entityKey);
+                return GetSessionSummary(sessionId);
+            }
+            catch (Exception ex)
+            {
+                // [CLEANUP] Aggregate query failed — return zero-seeded dict (callers treat missing keys as 0).
+                _log?.LogDebug($"GetLastSessionSummary failed: {ex.Message}", SourceName);
+                return NewSeverityCounts();
+            }
         }
 
         /// <summary>
