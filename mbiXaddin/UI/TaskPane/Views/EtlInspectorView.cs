@@ -50,9 +50,9 @@ namespace mbiXaddin.UI.TaskPane.Views
         private Panel _tabPanel;
         private Label[] _tabLabels;
         private Panel _tabUnderline;
-        private string _activeTabKey = "dashboard";
-        private static readonly string[] TabKeys = { "dashboard", "info", "run", "rawlog" };
-        private static readonly string[] TabNames = { "Dashboard", "Info", "Run", "Raw Log" };
+        private string _activeTabKey = "console";
+        private static readonly string[] TabKeys = { "console", "dashboard", "info", "run", "rawlog" };
+        private static readonly string[] TabNames = { "Console", "Dashboard", "Info", "Run", "Raw Log" };
 
         // ── Entity Bar ──
         private Panel _headerPanel;
@@ -62,8 +62,9 @@ namespace mbiXaddin.UI.TaskPane.Views
         private WebBrowser _browser;
 
         // ── State ──
-        private string _currentView = "dashboard";
+        private string _currentView = "console";
         private string _selectedEntityKey;
+        private bool _suppressEntityEvent;   // guards programmatic dropdown population
 
         // ════════════════════════════════════════════════════════════
         // CONSTRUCTOR
@@ -84,7 +85,7 @@ namespace mbiXaddin.UI.TaskPane.Views
             BackColor = Color.White;
 
             BuildLayout();
-            LoadView("dashboard");
+            LoadView("console");
         }
 
         // ════════════════════════════════════════════════════════════
@@ -192,7 +193,7 @@ namespace mbiXaddin.UI.TaskPane.Views
             }
 
             // Default selection
-            UpdateTabVisuals("dashboard");
+            UpdateTabVisuals("console");
         }
 
         // ── Entity Bar ──
@@ -283,8 +284,10 @@ namespace mbiXaddin.UI.TaskPane.Views
 
         private void OnTabChanged(string tabKey)
         {
-            // Auto-select first entity for detail views
-            if (tabKey != "dashboard" && string.IsNullOrEmpty(_selectedEntityKey))
+            // Auto-select the first entity only for per-entity detail views. Console defaults to its
+            // fleet view (null = "All entities") and Dashboard ignores entity selection — neither
+            // should force a specific entity.
+            if (tabKey != "dashboard" && tabKey != "console" && string.IsNullOrEmpty(_selectedEntityKey))
             {
                 var first = _registry?.GetAll()?.FirstOrDefault();
                 if (first != null)
@@ -304,6 +307,12 @@ namespace mbiXaddin.UI.TaskPane.Views
 
                 switch (viewKey)
                 {
+                    case "console":
+                        _headerPanel.Visible = true;
+                        PopulateDropdown();
+                        html = BuildConsole();
+                        break;
+
                     case "dashboard":
                         _headerPanel.Visible = false;
                         html = BuildDashboard();
@@ -347,6 +356,9 @@ namespace mbiXaddin.UI.TaskPane.Views
         // VIEW BUILDERS
         // ════════════════════════════════════════════════════════════
 
+        private string BuildConsole() =>
+            EtlStyles.WrapPage(EtlConsoleBuilder.Build(_registry, _db, _pipeLog, _security, _selectedEntityKey));
+
         private string BuildDashboard() =>
             EtlDashboardBuilder.Build(_registry, _db, _pipeLog);
 
@@ -374,10 +386,12 @@ namespace mbiXaddin.UI.TaskPane.Views
 
         private void OnEntitySelected(object sender, EventArgs e)
         {
+            if (_suppressEntityEvent) return;   // programmatic population, not a user pick
+
             var item = _entityDropdown.SelectedItem as EntityItem;
             if (item == null || item.Key == _selectedEntityKey) return;
 
-            _selectedEntityKey = item.Key;
+            _selectedEntityKey = item.Key;   // null = "All entities" (Console fleet view)
             LoadView(_currentView);
         }
 
@@ -414,37 +428,35 @@ namespace mbiXaddin.UI.TaskPane.Views
         private void PopulateDropdown()
         {
             if (_entityDropdown.Items.Count > 0) return;
-
-            _entityDropdown.Items.Clear();
             if (_registry == null || _registry.Count == 0) return;
 
-            foreach (var ctx in _registry.GetAll().OrderBy(c => c.DisplayName ?? c.EntityKey))
+            // Programmatic population fires SelectedIndexChanged; suppress it so it isn't mistaken
+            // for a user pick (which would re-render mid-build).
+            _suppressEntityEvent = true;
+            try
             {
-                _entityDropdown.Items.Add(new EntityItem
-                {
-                    Key = ctx.EntityKey,
-                    Display = ctx.DisplayName ?? ctx.EntityKey
-                });
-            }
+                _entityDropdown.Items.Clear();
 
-            // Select current or first
-            if (!string.IsNullOrEmpty(_selectedEntityKey))
-            {
-                for (int i = 0; i < _entityDropdown.Items.Count; i++)
-                {
-                    if (((EntityItem)_entityDropdown.Items[i]).Key == _selectedEntityKey)
+                // "All entities" sentinel (Key = null) — drives the Console fleet view.
+                _entityDropdown.Items.Add(new EntityItem { Key = null, Display = "All entities" });
+
+                foreach (var ctx in _registry.GetAll().OrderBy(c => c.DisplayName ?? c.EntityKey))
+                    _entityDropdown.Items.Add(new EntityItem
                     {
-                        _entityDropdown.SelectedIndex = i;
-                        return;
-                    }
-                }
-            }
+                        Key = ctx.EntityKey,
+                        Display = ctx.DisplayName ?? ctx.EntityKey
+                    });
 
-            if (_entityDropdown.Items.Count > 0)
-            {
-                _entityDropdown.SelectedIndex = 0;
-                _selectedEntityKey = ((EntityItem)_entityDropdown.Items[0]).Key;
+                // Restore the current selection; default to "All entities" (index 0) when none.
+                int idx = 0;
+                if (!string.IsNullOrEmpty(_selectedEntityKey))
+                    for (int i = 0; i < _entityDropdown.Items.Count; i++)
+                        if (((EntityItem)_entityDropdown.Items[i]).Key == _selectedEntityKey) { idx = i; break; }
+
+                _entityDropdown.SelectedIndex = idx;
+                _selectedEntityKey = ((EntityItem)_entityDropdown.Items[idx]).Key;
             }
+            finally { _suppressEntityEvent = false; }
         }
 
         private TableMetadataContext GetSelectedContext()

@@ -33,6 +33,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using mbiXaddin.Core.Diagnostics;
 
 namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
 {
@@ -763,6 +764,23 @@ h1 .accent { color: #0078D4; }
                 case "TRANSFORM_FAIL": return "&#9881;";
                 default: return "&#8226;";
             }
+        }
+
+        /// <summary>Canonical severity word → semantic CSS class (error/warning/info), via the canonical
+        /// <see cref="SeverityConvert"/> — the replacement for SeverityMapper.ToCssClass in new builders.
+        /// Unknown words surface as "warning" so nothing silently renders as benign info.</summary>
+        public static string SevCss(string severity)
+        {
+            var s = SeverityConvert.FromText(severity, Severity.Warn);
+            return s >= Severity.Error ? "error" : s == Severity.Warn ? "warning" : "info";
+        }
+
+        /// <summary>Canonical severity word → Badge style token ("err"/"warn"/"info"), via
+        /// <see cref="SeverityConvert"/>. Unknown words surface as "warn".</summary>
+        public static string SevBadgeStyle(string severity)
+        {
+            var s = SeverityConvert.FromText(severity, Severity.Warn);
+            return s >= Severity.Error ? "err" : s == Severity.Warn ? "warn" : "info";
         }
 
         // ════════════════════════════════════════════════════════════

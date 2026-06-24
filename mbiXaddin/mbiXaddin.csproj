@@ -316,6 +316,7 @@
     <Compile Include="Infrastructure\Pipeline\PipelineQuerySql.cs" />
     <Compile Include="Infrastructure\Exportservice.cs" />
     <Compile Include="Infrastructure\MetadataRegistry.cs" />
+    <Compile Include="UI\TaskPane\EtlConsoleBuilder.cs" />
     <Compile Include="UI\TaskPane\EtlDashboardBuilder.cs" />
     <Compile Include="UI\TaskPane\EtlInfoBuilder.cs" />
     <Compile Include="UI\TaskPane\EtlStyles.cs" />
