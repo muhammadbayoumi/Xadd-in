@@ -276,6 +276,7 @@
       <PublishState>Include</PublishState>
     </Content>
     <Compile Include="Core\HashUtility.cs" />
+    <None Include="GUIDE\MASTER INSTRUCTION.md" />
     <None Include="GUIDE\mbiXaddin — Startup Lifecycle Guide.md" />
     <Compile Include="Core\Utils\JsonSafeParser.cs" />
     <Compile Include="Infrastructure\Pipeline\AlertCatalog.cs" />
