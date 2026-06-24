@@ -674,19 +674,8 @@ namespace mbiXaddin.Infrastructure.Pipeline
         }
 
         // ────────────────────────────────────────────────────────
-        // READ — query methods for UI panels
+        // READ — query methods for the Console + Log explorer
         // ────────────────────────────────────────────────────────
-
-        /// <summary>
-        /// Resolves the latest SESSION_ID for an entity or source (the newest SyncStart row), or null.
-        /// Shared by the "last session" readers; private so run-selection can reuse the same resolution.
-        /// </summary>
-        private string ResolveLatestSessionId(PipelineQuerySql.Scope scope, string key)
-        {
-            if (string.IsNullOrEmpty(key)) return null;
-            return _db.ExecuteScalar(PipelineQuerySql.LatestSessionIdSql(scope),
-                new Dictionary<string, object> { ["@key"] = key })?.ToString();
-        }
 
         /// <summary>
         /// Gets all events of a SPECIFIC session by id (any run — not only the latest). Backs run
@@ -703,70 +692,6 @@ namespace mbiXaddin.Infrastructure.Pipeline
             catch (Exception ex)
             {
                 _log?.LogDebug($"GetSessionEvents failed: {ex.Message}", SourceName);
-                return null;
-            }
-        }
-
-        /// <summary>
-        /// Gets all events for the latest sync session of a specific entity.
-        /// Used by: EtlInspectorView → "Last Sync Report" section.
-        /// </summary>
-        public DataTable GetLastSessionEvents(string entityKey)
-        {
-            try
-            {
-                var sessionId = ResolveLatestSessionId(PipelineQuerySql.Scope.Entity, entityKey);
-                return string.IsNullOrEmpty(sessionId) ? null : GetSessionEvents(sessionId);
-            }
-            catch (Exception ex)
-            {
-                // [CLEANUP] Read query failed — return null so UI falls back to "no data".
-                _log?.LogDebug($"GetLastSessionEvents failed: {ex.Message}", SourceName);
-                return null;
-            }
-        }
-
-        /// <summary>
-        /// Gets all events for a specific source in its latest session.
-        /// Used by: the Console entity view (per-source detail for multi-source entities).
-        /// </summary>
-        public DataTable GetLastSourceEvents(string sourceKey)
-        {
-            try
-            {
-                var sessionId = ResolveLatestSessionId(PipelineQuerySql.Scope.Source, sourceKey);
-                return string.IsNullOrEmpty(sessionId) ? null : GetSessionEvents(sessionId);
-            }
-            catch (Exception ex)
-            {
-                // [CLEANUP] Read query failed — return null so UI falls back to "no data".
-                _log?.LogDebug($"GetLastSourceEvents failed: {ex.Message}", SourceName);
-                return null;
-            }
-        }
-
-        /// <summary>
-        /// Gets the most-recent raw pipeline-log rows (newest first), optionally filtered by entity —
-        /// backs the ETL Inspector "Raw Log" tab (P8.3). Cross-session; a defensive LIMIT keeps it bounded.
-        /// </summary>
-        public DataTable GetRecentLog(string entityKey = null, int limit = 500)
-        {
-            try
-            {
-                bool byEntity = !string.IsNullOrEmpty(entityKey);
-                var p = new Dictionary<string, object>();
-                if (byEntity) p["@entity"] = entityKey;
-
-                return _db.ExecuteDataTable($@"
-                    SELECT CREATED_AT, ENTITY_KEY, SOURCE_KEY, EVENT_TYPE, SEVERITY, COLUMN_KEY, MESSAGE
-                    FROM [{TableName}]
-                    {(byEntity ? "WHERE ENTITY_KEY = @entity" : "")}
-                    ORDER BY LOG_ID DESC
-                    LIMIT {(limit > 0 ? limit : 500)};", p);
-            }
-            catch (Exception ex)
-            {
-                _log?.LogDebug($"GetRecentLog failed: {ex.Message}", SourceName);
                 return null;
             }
         }
@@ -802,26 +727,6 @@ namespace mbiXaddin.Infrastructure.Pipeline
                 _log?.LogDebug($"GetSessionSummary failed: {ex.Message}", SourceName);
             }
             return result;
-        }
-
-        /// <summary>
-        /// Gets summary counts by severity for a specific entity's latest session.
-        /// Used by: DiagnosticsPanel → quick health check.
-        /// Returns: { "INFO": 12, "WARN": 3, "ERROR": 0 }
-        /// </summary>
-        public Dictionary<string, int> GetLastSessionSummary(string entityKey)
-        {
-            try
-            {
-                var sessionId = ResolveLatestSessionId(PipelineQuerySql.Scope.Entity, entityKey);
-                return GetSessionSummary(sessionId);
-            }
-            catch (Exception ex)
-            {
-                // [CLEANUP] Aggregate query failed — return zero-seeded dict (callers treat missing keys as 0).
-                _log?.LogDebug($"GetLastSessionSummary failed: {ex.Message}", SourceName);
-                return NewSeverityCounts();
-            }
         }
 
         /// <summary>
@@ -1355,11 +1260,12 @@ namespace mbiXaddin.Infrastructure.Pipeline
  *   }
  *   // ← Dispose auto-flushes to DB
  *
- * ── In EtlInspectorView (reading): ──────────────────────────────────────────────────────────────
+ * ── In the ETL Console (reading): ───────────────────────────────────────────────────────────────
  *
  *   var pipeLog = AddinServices.Get<PipelineLogger>();
- *   var events = pipeLog.GetLastSessionEvents("T_MATERIALS");
- *   var summary = pipeLog.GetLastSessionSummary("T_MATERIALS");
+ *   var history = pipeLog.GetSessionHistory("T_MATERIALS");        // run-history strip
+ *   var events  = pipeLog.GetSessionEvents(history[0].SessionId);  // selected run's events
+ *   var summary = pipeLog.GetSessionSummary(history[0].SessionId);
  *   // summary = { "INFO": 12, "WARN": 3, "ERROR": 0, "CRITICAL": 0 }
  *
  * ── In DiagnosticsPanel (reading): ──────────────────────────────────────────────────────────────
