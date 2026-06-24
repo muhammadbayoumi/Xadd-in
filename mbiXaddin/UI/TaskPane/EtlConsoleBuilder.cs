@@ -269,6 +269,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                 // Load the selected run's events ONCE; share with the stage trace and column lineage.
                 var events = LoadRunEvents(pipeLog, history[0].SessionId);
                 sb.Append(BuildRunSummary(history[0]));
+                sb.Append(BuildRunComparison(history));
                 sb.Append(BuildStageTrace(events));
                 sb.Append(BuildColumnLineage(events));
                 sb.Append(BuildRunHistory(history));
@@ -330,6 +331,56 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
             }
             return EtlStyles.Section("runhist", "Run History",
                 EtlStyles.DataTable(headers, rows), count: history.Count, collapsed: history.Count > 8);
+        }
+
+        /// <summary>Latest-vs-previous run delta (C5): rows, duration, errors, warnings. Errors/warnings/
+        /// duration are colored (down = better, green); rows are neutral. Needs ≥ 2 runs.</summary>
+        private static string BuildRunComparison(List<PipelineRunInfo> history)
+        {
+            if (history == null || history.Count < 2) return "";
+            var cur = history[0];
+            var prev = history[1];
+
+            var headers = new[] { "Metric", "Previous", "Latest", "Change" };
+            var rows = new List<string[]>
+            {
+                Cmp("Rows", prev.RowCount, cur.RowCount, neutral: true),
+                Cmp("Duration (ms)", prev.DurationMs, cur.DurationMs, neutral: false),
+                Cmp("Errors", prev.ErrorCount, cur.ErrorCount, neutral: false),
+                Cmp("Warnings", prev.WarnCount, cur.WarnCount, neutral: false)
+            };
+            return EtlStyles.Section("runcmp", "Latest vs Previous Run",
+                EtlStyles.DataTable(headers, rows), collapsed: true);
+        }
+
+        /// <summary>One comparison row. For non-neutral metrics a decrease is "better" (green) and an
+        /// increase is "worse" (red); neutral metrics (rows) just show the signed delta in grey.</summary>
+        private static string[] Cmp(string metric, int? prev, int? cur, bool neutral)
+        {
+            string p = prev?.ToString() ?? "--";
+            string c = cur?.ToString() ?? "--";
+            string change;
+
+            if (!prev.HasValue || !cur.HasValue)
+            {
+                change = "--";
+            }
+            else
+            {
+                int d = cur.Value - prev.Value;
+                if (d == 0)
+                {
+                    change = "<span style='color:#707070'>0</span>";
+                }
+                else
+                {
+                    string arrow = d > 0 ? "&#9650;" : "&#9660;"; // up / down triangle
+                    string sign = d > 0 ? "+" : "";
+                    string color = neutral ? "#707070" : (d < 0 ? "#107C10" : "#D13438");
+                    change = $"<span style='color:{color};font-weight:600'>{arrow} {sign}{d}</span>";
+                }
+            }
+            return new[] { metric, p, c, change };
         }
 
         /// <summary>This entity's open persistent alerts (flat — the entity is implicit).</summary>
