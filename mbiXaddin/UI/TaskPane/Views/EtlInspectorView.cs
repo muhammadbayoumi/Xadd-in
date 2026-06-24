@@ -51,8 +51,8 @@ namespace mbiXaddin.UI.TaskPane.Views
         private Label[] _tabLabels;
         private Panel _tabUnderline;
         private string _activeTabKey = "console";
-        private static readonly string[] TabKeys = { "console", "dashboard", "info", "run", "rawlog" };
-        private static readonly string[] TabNames = { "Console", "Dashboard", "Info", "Run", "Raw Log" };
+        private static readonly string[] TabKeys = { "console", "dashboard", "info", "run", "rawlog", "log" };
+        private static readonly string[] TabNames = { "Console", "Dashboard", "Info", "Run", "Raw Log", "Log" };
 
         // ── Entity Bar ──
         private Panel _headerPanel;
@@ -336,6 +336,12 @@ namespace mbiXaddin.UI.TaskPane.Views
                         html = BuildRawLog();
                         break;
 
+                    case "log":
+                        _headerPanel.Visible = true;
+                        PopulateDropdown();
+                        html = BuildLogExplorer();
+                        break;
+
                     default:
                         html = EtlStyles.WrapPage(
                             EtlStyles.Alert("info", "Coming Soon",
@@ -378,6 +384,12 @@ namespace mbiXaddin.UI.TaskPane.Views
         {
             var ctx = GetSelectedContext();
             return EtlStyles.WrapPage(EtlRawLogBuilder.Build(ctx, _pipeLog));
+        }
+
+        private string BuildLogExplorer()
+        {
+            var ctx = GetSelectedContext();   // null = "All entities" → explorer shows all
+            return EtlStyles.WrapPage(EtlLogExplorerBuilder.Build(ctx, _pipeLog));
         }
 
         // ════════════════════════════════════════════════════════════
