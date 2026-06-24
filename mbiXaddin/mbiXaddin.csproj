@@ -318,13 +318,8 @@
     <Compile Include="Infrastructure\MetadataRegistry.cs" />
     <Compile Include="UI\TaskPane\EtlConsoleBuilder.cs" />
     <Compile Include="UI\TaskPane\EtlLogExplorerBuilder.cs" />
-    <Compile Include="UI\TaskPane\EtlDashboardBuilder.cs" />
     <Compile Include="UI\TaskPane\EtlInfoBuilder.cs" />
     <Compile Include="UI\TaskPane\EtlStyles.cs" />
-    <Compile Include="UI\TaskPane\EtlFlowBuilder.cs" />
-    <Compile Include="UI\TaskPane\EtlLogBuilder.cs" />
-    <Compile Include="UI\TaskPane\EtlRunBuilder.cs" />
-    <Compile Include="UI\TaskPane\EtlRawLogBuilder.cs" />
     <Compile Include="UI\TaskPane\HostControl.cs">
       <SubType>UserControl</SubType>
     </Compile>
