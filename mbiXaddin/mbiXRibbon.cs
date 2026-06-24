@@ -671,8 +671,6 @@ namespace mbiXaddin
                 view.AddTab("explorer", "Explorer",
                     () => new DataExplorerPanel(_db, _logger,
                         Globals.ThisAddIn.Application));
-                view.AddTab("diagnostics", "Diagnostics",
-                    () => new DiagnosticsPanel(_registry, _db, _state));
                 return view;
             });
         }

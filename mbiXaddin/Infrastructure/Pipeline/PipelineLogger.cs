@@ -12,7 +12,7 @@
  *   3. SESSION-BASED — each sync run gets a unique SESSION_ID that links all its events.
  *   4. THREAD-SAFE — concurrent writes from multiple services are safe.
  *   5. AUTO-PURGE — old records are deleted automatically (configurable retention).
- *   6. QUERY-READY — built-in methods to read logs for ETL Inspector and DiagnosticsPanel.
+ *   6. QUERY-READY — built-in methods to read logs for the ETL Inspector.
  *
  * WHO WRITES:
  *   SyncManager           → SYNC_START, SYNC_END, SYNC_SKIP
@@ -25,7 +25,6 @@
  *
  * WHO READS:
  *   EtlInspectorView      → last sync report per entity/source
- *   DiagnosticsPanel      → warnings and errors summary
  *   Future: PipelineReportPanel → full interactive report
  *
  * TABLE: _SYS_PIPELINE_LOG (created by SqlBuilderService.BuildTier1Setup)
@@ -810,31 +809,6 @@ namespace mbiXaddin.Infrastructure.Pipeline
         }
 
         /// <summary>
-        /// Gets all warnings and errors across all entities from recent syncs.
-        /// Used by: DiagnosticsPanel → "Pipeline Issues" section.
-        /// </summary>
-        public DataTable GetRecentIssues(int maxDays = 7, int maxRows = 100)
-        {
-            try
-            {
-                return _db.ExecuteDataTable($@"
-                    SELECT ENTITY_KEY, SOURCE_KEY, EVENT_TYPE, SEVERITY, MESSAGE,
-                           COLUMN_KEY, CREATED_AT
-                    FROM [{TableName}]
-                    WHERE SEVERITY IN ('{PipelineSeverity.Warn}', '{PipelineSeverity.Error}', '{PipelineSeverity.Critical}')
-                      AND CREATED_AT >= datetime('now', '-{maxDays} days')
-                    ORDER BY CREATED_AT DESC
-                    LIMIT {maxRows};");
-            }
-            catch (Exception ex)
-            {
-                // [CLEANUP] DiagnosticsPanel falls back to "no issues" when null is returned.
-                _log?.LogDebug($"GetRecentIssues failed: {ex.Message}", SourceName);
-                return null;
-            }
-        }
-
-        /// <summary>
         /// Gets the total event count in the log table.
         /// Used by: DataPanel → storage info.
         /// </summary>
@@ -1267,11 +1241,6 @@ namespace mbiXaddin.Infrastructure.Pipeline
  *   var events  = pipeLog.GetSessionEvents(history[0].SessionId);  // selected run's events
  *   var summary = pipeLog.GetSessionSummary(history[0].SessionId);
  *   // summary = { "INFO": 12, "WARN": 3, "ERROR": 0, "CRITICAL": 0 }
- *
- * ── In DiagnosticsPanel (reading): ──────────────────────────────────────────────────────────────
- *
- *   var issues = pipeLog.GetRecentIssues(maxDays: 7, maxRows: 50);
- *   // Returns DataTable with all WARN/ERROR/CRITICAL from last 7 days
  *
  * ════════════════════════════════════════════════════════════════════════════════════════════════════
  * FUTURE ROADMAP
