@@ -46,7 +46,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
             // null/empty selection == "All entities" → fleet overview.
             return string.IsNullOrEmpty(selectedEntityKey)
                 ? BuildFleet(registry, db, pipeLog)
-                : BuildEntityStub(registry, selectedEntityKey);
+                : BuildEntity(registry, db, pipeLog, selectedEntityKey);
         }
 
         // ════════════════════════════════════════════════════════════
@@ -125,25 +125,36 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
 
             var body = new StringBuilder();
             foreach (var r in rows)
-            {
-                string sev = r["SEVERITY"]?.ToString();
-                string entity = r["ENTITY_KEY"]?.ToString();
-                string type = r["ALERT_TYPE"]?.ToString();
-                string msg = r["MESSAGE"]?.ToString();
-                string since = EtlStyles.RelativeDate(r["FIRST_SEEN"]?.ToString());
-                int occ = r["OCCURRENCE"] != DBNull.Value ? Convert.ToInt32(r["OCCURRENCE"]) : 1;
-                var d = AlertCatalog.GetByTypeOrUnknown(type);
-
-                body.Append($"<div class='persistent-alert {EtlStyles.SevCss(sev)}'>");
-                body.Append("<span class='pa-dot'></span> ");
-                body.Append($"<strong>{EtlStyles.Esc(entity)}</strong> ");
-                body.Append(EtlStyles.Badge(d.BadgeStyle, d.BadgeText));
-                body.Append($" {EtlStyles.Esc(EtlStyles.Tr(msg, 90))}");
-                if (occ > 1) body.Append($" {EtlStyles.Badge("skip", $"x{occ}")}");
-                body.Append($"<span class='since'>Since {EtlStyles.Esc(since)}</span>");
-                body.Append("</div>");
-            }
+                body.Append(RenderAlertRow(r, includeEntity: true));   // fleet → show + link the entity
             return EtlStyles.Section(id, title, body.ToString(), count: rows.Count);
+        }
+
+        /// <summary>Renders one persistent-alert row. Shared by the fleet "needs attention" groups
+        /// (with a clickable entity link) and the per-entity "open alerts" section (entity implicit).</summary>
+        private static string RenderAlertRow(DataRow r, bool includeEntity)
+        {
+            string sev = r["SEVERITY"]?.ToString();
+            string type = r["ALERT_TYPE"]?.ToString();
+            string msg = r["MESSAGE"]?.ToString();
+            string since = EtlStyles.RelativeDate(r["FIRST_SEEN"]?.ToString());
+            int occ = r["OCCURRENCE"] != DBNull.Value ? Convert.ToInt32(r["OCCURRENCE"]) : 1;
+            var d = AlertCatalog.GetByTypeOrUnknown(type);
+
+            var sb = new StringBuilder();
+            sb.Append($"<div class='persistent-alert {EtlStyles.SevCss(sev)}'>");
+            sb.Append("<span class='pa-dot'></span> ");
+            if (includeEntity)
+            {
+                string entity = r["ENTITY_KEY"]?.ToString();
+                sb.Append($"<a href='entity:{EtlStyles.Esc(entity)}' " +
+                          $"style='color:inherit;text-decoration:none;font-weight:700'>{EtlStyles.Esc(entity)}</a> ");
+            }
+            sb.Append(EtlStyles.Badge(d.BadgeStyle, d.BadgeText));
+            sb.Append($" {EtlStyles.Esc(EtlStyles.Tr(msg, includeEntity ? 90 : 110))}");
+            if (occ > 1) sb.Append($" {EtlStyles.Badge("skip", $"x{occ}")}");
+            sb.Append($"<span class='since'>Since {EtlStyles.Esc(since)}</span>");
+            sb.Append("</div>");
+            return sb.ToString();
         }
 
         private static string BuildEntityGrid(List<Row> entities)
@@ -155,8 +166,9 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                 .Select(e => new[]
                 {
                     EtlStyles.EntityStatusIcon(e.Status, e.IsActive),
-                    $"<strong>{EtlStyles.Esc(e.DisplayName)}</strong>" +
-                        $"<div style='font-size:10px;color:#A0A0A0'>{EtlStyles.Esc(e.EntityKey)}</div>",
+                    $"<a href='entity:{EtlStyles.Esc(e.EntityKey)}' style='color:inherit;text-decoration:none'>" +
+                        $"<strong>{EtlStyles.Esc(e.DisplayName)}</strong>" +
+                        $"<div style='font-size:10px;color:#A0A0A0'>{EtlStyles.Esc(e.EntityKey)}</div></a>",
                     e.EntityType != null ? EtlStyles.Badge("type", e.EntityType) : EtlStyles.Badge("skip", "--"),
                     EtlStyles.TierBadge(e.LicenseTier),
                     EtlStyles.FormatNum(e.RowCount),
@@ -230,19 +242,105 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
         }
 
         // ════════════════════════════════════════════════════════════
-        // ENTITY MODE (stub — fleshed out in C2+)
+        // ENTITY MODE  (C2: run summary + run history + open alerts;
+        //               C3/C4 add stage trace + column lineage)
         // ════════════════════════════════════════════════════════════
 
-        private static string BuildEntityStub(IMetadataRegistry registry, string entityKey)
+        private static string BuildEntity(IMetadataRegistry registry, LocalDbManager db,
+            PipelineLogger pipeLog, string entityKey)
         {
             var ctx = registry.Get(entityKey);
-            var sb = new StringBuilder();
+
+            var sb = new StringBuilder(8192);
             sb.Append($"<h1><span class='accent'>{EtlStyles.Esc(entityKey)}</span></h1>");
             sb.Append($"<div class='subtitle'>Entity console &mdash; {EtlStyles.Esc(ctx?.DisplayName ?? entityKey)}</div>");
-            sb.Append(EtlStyles.Alert("info", "Coming next",
-                "The per-entity Console (run summary, run history, stage trace, column lineage) is being built. " +
-                "Pick \"All entities\" for the fleet overview, or use the Run tab meanwhile."));
+
+            var history = pipeLog?.GetSessionHistory(entityKey, 15) ?? new List<PipelineRunInfo>();
+
+            if (history.Count == 0)
+            {
+                // C6 replaces this with a real static pre-flight check from metadata.
+                sb.Append(EtlStyles.Alert("info", "No runs yet",
+                    "This entity has not been synced yet, so there is no recorded run to show. " +
+                    "(A static pre-flight check will appear here in a later piece.)"));
+            }
+            else
+            {
+                sb.Append(BuildRunSummary(history[0]));
+                sb.Append(BuildRunHistory(history));
+            }
+
+            sb.Append(BuildEntityAlerts(entityKey, pipeLog));
+
+            // Stage trace + column lineage for the selected run land in C3/C4.
+            sb.Append(EtlStyles.InfoHint("Stage trace and column lineage for the selected run are coming next."));
             return sb.ToString();
+        }
+
+        /// <summary>Headline card + stat row for one run, built from its <see cref="PipelineRunInfo"/>.</summary>
+        private static string BuildRunSummary(PipelineRunInfo r)
+        {
+            string dot = r.HasErrors ? EtlStyles.Dot("red")
+                       : r.WarnCount > 0 ? EtlStyles.Dot("amber") : EtlStyles.Dot("green");
+            string result = r.HasErrors ? "Failed"
+                          : !r.Ended ? "Incomplete"
+                          : r.WarnCount > 0 ? "Completed with warnings" : "Succeeded";
+            string cls = r.HasErrors ? "error" : r.WarnCount > 0 ? "warning" : "success";
+            string when = r.StartedAtUtc.HasValue
+                ? EtlStyles.RelativeDate(r.StartedAtUtc.Value.ToString("yyyy-MM-dd HH:mm:ss")) : "?";
+
+            var sb = new StringBuilder();
+            sb.Append(EtlStyles.Card(cls,
+                $"{dot} <strong>Last run: {EtlStyles.Esc(result)}</strong> " +
+                $"<span style='color:#707070'>&middot; {EtlStyles.Esc(when)}</span>"));
+            sb.Append(EtlStyles.StatsRow(
+                EtlStyles.Stat(r.RowCount?.ToString() ?? "--", "Rows", (r.RowCount ?? 0) > 0 ? "green" : ""),
+                EtlStyles.Stat(r.DurationMs.HasValue ? $"{r.DurationMs}ms" : "--", "Duration", ""),
+                EtlStyles.Stat(r.InfoCount.ToString(), "Info", ""),
+                EtlStyles.Stat(r.WarnCount.ToString(), "Warn", r.WarnCount > 0 ? "amber" : ""),
+                EtlStyles.Stat(r.ErrorCount.ToString(), "Error", r.ErrorCount > 0 ? "red" : "")
+            ));
+            return sb.ToString();
+        }
+
+        /// <summary>The run-history table (newest first) — start, duration, rows, event count, result.</summary>
+        private static string BuildRunHistory(List<PipelineRunInfo> history)
+        {
+            var headers = new[] { "", "When", "Duration", "Rows", "Events", "Result" };
+            var rows = new List<string[]>();
+            foreach (var r in history)
+            {
+                string dot = r.HasErrors ? EtlStyles.Dot("red")
+                           : r.WarnCount > 0 ? EtlStyles.Dot("amber") : EtlStyles.Dot("green");
+                string when = r.StartedAtUtc.HasValue
+                    ? EtlStyles.RelativeDate(r.StartedAtUtc.Value.ToString("yyyy-MM-dd HH:mm:ss")) : "?";
+                string result = r.HasErrors ? EtlStyles.Badge("err", "FAIL")
+                              : r.WarnCount > 0 ? EtlStyles.Badge("warn", "WARN")
+                              : r.Ended ? EtlStyles.Badge("ok", "OK") : EtlStyles.Badge("skip", "INCOMPLETE");
+                rows.Add(new[]
+                {
+                    dot,
+                    EtlStyles.Esc(when),
+                    r.DurationMs.HasValue ? $"{r.DurationMs}ms" : "--",
+                    EtlStyles.FormatNum(r.RowCount),
+                    r.TotalCount.ToString(),
+                    result
+                });
+            }
+            return EtlStyles.Section("runhist", "Run History",
+                EtlStyles.DataTable(headers, rows), count: history.Count, collapsed: history.Count > 8);
+        }
+
+        /// <summary>This entity's open persistent alerts (flat — the entity is implicit).</summary>
+        private static string BuildEntityAlerts(string entityKey, PipelineLogger pipeLog)
+        {
+            var alerts = pipeLog?.GetPersistentAlerts(entityKey);
+            if (alerts == null || alerts.Rows.Count == 0) return "";
+
+            var body = new StringBuilder();
+            foreach (DataRow r in alerts.Rows)
+                body.Append(RenderAlertRow(r, includeEntity: false));
+            return EtlStyles.Section("entalerts", "Open Alerts", body.ToString(), count: alerts.Rows.Count);
         }
 
         // ════════════════════════════════════════════════════════════

@@ -415,8 +415,13 @@ namespace mbiXaddin.UI.TaskPane.Views
                 }
                 else if (command.StartsWith("entity:"))
                 {
+                    // Drill from the fleet view into one entity's Console. Sync the dropdown to match,
+                    // then (re)render Console — calling LoadView directly because SelectTab is a no-op
+                    // when Console is already the active tab.
                     _selectedEntityKey = command.Substring(7);
-                    SelectTab("info");
+                    SelectEntityInDropdown(_selectedEntityKey);
+                    if (_activeTabKey != "console") SelectTab("console");
+                    else LoadView("console");
                 }
             }
         }
@@ -463,6 +468,24 @@ namespace mbiXaddin.UI.TaskPane.Views
         {
             if (string.IsNullOrEmpty(_selectedEntityKey)) return null;
             return _registry?.Get(_selectedEntityKey);
+        }
+
+        /// <summary>Sets the entity dropdown's selection to match <paramref name="key"/> without firing
+        /// the user-pick handler. Used when navigation (an entity link) changes the selection in code.</summary>
+        private void SelectEntityInDropdown(string key)
+        {
+            if (_entityDropdown == null || _entityDropdown.Items.Count == 0) return;
+            _suppressEntityEvent = true;
+            try
+            {
+                for (int i = 0; i < _entityDropdown.Items.Count; i++)
+                    if (((EntityItem)_entityDropdown.Items[i]).Key == key)
+                    {
+                        _entityDropdown.SelectedIndex = i;
+                        break;
+                    }
+            }
+            finally { _suppressEntityEvent = false; }
         }
 
         // ════════════════════════════════════════════════════════════
