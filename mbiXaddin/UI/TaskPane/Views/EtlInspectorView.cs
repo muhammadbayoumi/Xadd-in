@@ -5,23 +5,22 @@
  * Main container for the ETL Inspector TaskPane.
  * Manages layout, tab navigation, entity selection, and view routing.
  *
- * ARCHITECTURE:
+ * ARCHITECTURE (observability rebuild — phases C/L/X):
  *   EtlInspectorView (this file) — layout + routing
- *   ├── EtlDashboardBuilder.cs   — Dashboard grid view
- *   ├── EtlInfoBuilder.cs        — Full detail info view
- *   ├── EtlRunBuilder.cs         — Sync Run: pipeline flow + report (merges Flow + Log;
- *   │                              composes EtlFlowBuilder.BuildBody + EtlLogBuilder.BuildBody)
- *   └── EtlRawLogBuilder.cs      — Raw Log: filterable grid over _SYS_PIPELINE_LOG
+ *   ├── EtlConsoleBuilder.cs      — Console: fleet overview (All entities) + per-entity run console
+ *   │                               (run summary, run-vs-run, stage trace, column lineage, history,
+ *   │                               open alerts, pre-flight) — reads RECORDED events only
+ *   ├── EtlInfoBuilder.cs         — Info: full static configuration view (kept as-is)
+ *   └── EtlLogExplorerBuilder.cs  — Log: faceted forensic explorer over _SYS_PIPELINE_LOG
  *
  * VIEW ROUTING:
- *   "dashboard" → EtlDashboardBuilder.Build()
- *   "info"      → EtlInfoBuilder.Build()
- *   "run"       → EtlRunBuilder.Build()
- *   "rawlog"    → EtlRawLogBuilder.Build()
+ *   "console" → EtlConsoleBuilder.Build()   (default landing; dropdown "All entities" = fleet)
+ *   "info"    → EtlInfoBuilder.Build()
+ *   "log"     → EtlLogExplorerBuilder.Build()
  *
  * UI COMPONENTS:
  *   Tab Bar     — Office 365 style (Label + underline, no TabControl)
- *   Entity Bar  — ComboBox dropdown (visible on detail views)
+ *   Entity Bar  — ComboBox dropdown ("All entities" + each entity)
  *   Content     — WebBrowser rendering HTML from builders
  * ======================================================================================================== */
 
@@ -51,8 +50,8 @@ namespace mbiXaddin.UI.TaskPane.Views
         private Label[] _tabLabels;
         private Panel _tabUnderline;
         private string _activeTabKey = "console";
-        private static readonly string[] TabKeys = { "console", "dashboard", "info", "run", "rawlog", "log" };
-        private static readonly string[] TabNames = { "Console", "Dashboard", "Info", "Run", "Raw Log", "Log" };
+        private static readonly string[] TabKeys = { "console", "info", "log" };
+        private static readonly string[] TabNames = { "Console", "Info", "Log" };
 
         // ── Entity Bar ──
         private Panel _headerPanel;
@@ -284,10 +283,9 @@ namespace mbiXaddin.UI.TaskPane.Views
 
         private void OnTabChanged(string tabKey)
         {
-            // Auto-select the first entity only for per-entity detail views. Console defaults to its
-            // fleet view (null = "All entities") and Dashboard ignores entity selection — neither
-            // should force a specific entity.
-            if (tabKey != "dashboard" && tabKey != "console" && string.IsNullOrEmpty(_selectedEntityKey))
+            // Only Info requires a specific entity, so auto-select the first one there. Console and Log
+            // both default to "All entities" (null) and must not be forced onto a specific entity.
+            if (tabKey == "info" && string.IsNullOrEmpty(_selectedEntityKey))
             {
                 var first = _registry?.GetAll()?.FirstOrDefault();
                 if (first != null)
@@ -313,27 +311,10 @@ namespace mbiXaddin.UI.TaskPane.Views
                         html = BuildConsole();
                         break;
 
-                    case "dashboard":
-                        _headerPanel.Visible = false;
-                        html = BuildDashboard();
-                        break;
-
                     case "info":
                         _headerPanel.Visible = true;
                         PopulateDropdown();
                         html = BuildInfo();
-                        break;
-
-                    case "run":
-                        _headerPanel.Visible = true;
-                        PopulateDropdown();
-                        html = BuildRun();
-                        break;
-
-                    case "rawlog":
-                        _headerPanel.Visible = true;
-                        PopulateDropdown();
-                        html = BuildRawLog();
                         break;
 
                     case "log":
@@ -365,25 +346,10 @@ namespace mbiXaddin.UI.TaskPane.Views
         private string BuildConsole() =>
             EtlStyles.WrapPage(EtlConsoleBuilder.Build(_registry, _db, _pipeLog, _security, _selectedEntityKey));
 
-        private string BuildDashboard() =>
-            EtlDashboardBuilder.Build(_registry, _db, _pipeLog);
-
         private string BuildInfo()
         {
             var ctx = GetSelectedContext();
             return EtlStyles.WrapPage(EtlInfoBuilder.Build(ctx, _db, _pipeLog, _security));
-        }
-
-        private string BuildRun()
-        {
-            var ctx = GetSelectedContext();
-            return EtlStyles.WrapPage(EtlRunBuilder.Build(ctx, _db, _pipeLog, _security));
-        }
-
-        private string BuildRawLog()
-        {
-            var ctx = GetSelectedContext();
-            return EtlStyles.WrapPage(EtlRawLogBuilder.Build(ctx, _pipeLog));
         }
 
         private string BuildLogExplorer()
