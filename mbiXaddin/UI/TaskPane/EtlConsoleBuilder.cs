@@ -266,15 +266,15 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
             }
             else
             {
+                // Load the selected run's events ONCE; share with the stage trace and column lineage.
+                var events = LoadRunEvents(pipeLog, history[0].SessionId);
                 sb.Append(BuildRunSummary(history[0]));
-                sb.Append(BuildStageTrace(pipeLog, history[0].SessionId));
+                sb.Append(BuildStageTrace(events));
+                sb.Append(BuildColumnLineage(events));
                 sb.Append(BuildRunHistory(history));
             }
 
             sb.Append(BuildEntityAlerts(entityKey, pipeLog));
-
-            // Column lineage for the selected run lands in C4.
-            sb.Append(EtlStyles.InfoHint("Column lineage for the selected run is coming next."));
             return sb.ToString();
         }
 
@@ -410,12 +410,13 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
             }),
         };
 
-        private static string BuildStageTrace(PipelineLogger pipeLog, string sessionId)
+        /// <summary>Loads + parses the selected run's events once, shared by the stage trace and the
+        /// column lineage (one DB round-trip).</summary>
+        private static List<Evt> LoadRunEvents(PipelineLogger pipeLog, string sessionId)
         {
-            var dt = pipeLog?.GetSessionEvents(sessionId);
-            if (dt == null || dt.Rows.Count == 0) return "";
-
             var evts = new List<Evt>();
+            var dt = pipeLog?.GetSessionEvents(sessionId);
+            if (dt == null) return evts;
             foreach (DataRow r in dt.Rows)
                 evts.Add(new Evt
                 {
@@ -426,8 +427,16 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                     ColumnKey = Col(r, "COLUMN_KEY"),
                     RawValue = Col(r, "RAW_VALUE"),
                     ResolvedValue = Col(r, "RESOLVED_VALUE"),
-                    Details = Col(r, "DETAILS_JSON")
+                    Details = Col(r, "DETAILS_JSON"),
+                    RowCount = r.Table.Columns.Contains("ROW_COUNT") && r["ROW_COUNT"] != DBNull.Value
+                        ? Convert.ToInt32(r["ROW_COUNT"]) : (int?)null
                 });
+            return evts;
+        }
+
+        private static string BuildStageTrace(List<Evt> evts)
+        {
+            if (evts == null || evts.Count == 0) return "";
 
             var sb = new StringBuilder();
             sb.Append("<h2 style='margin:14px 0 6px 0;font-size:13px;font-weight:600'>Stage Trace " +
@@ -479,6 +488,93 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
         private static string Col(DataRow r, string name) =>
             r.Table.Columns.Contains(name) && r[name] != DBNull.Value ? r[name].ToString() : null;
 
+        // ════════════════════════════════════════════════════════════
+        // COLUMN LINEAGE (C4) — per-column story of the selected run,
+        // aggregated from the SAME events (by COLUMN_KEY). Reads events
+        // only; no metadata re-derivation.
+        // ════════════════════════════════════════════════════════════
+
+        private sealed class ColLineage
+        {
+            public string Column;
+            public bool Mapped;
+            public bool MapFailed;
+            public string MappedFrom;
+            public bool Transformed;
+            public int TransformFails;
+            public int Defaults;
+            public int Issues;     // warn/error events touching this column
+        }
+
+        private static string BuildColumnLineage(List<Evt> events)
+        {
+            var map = new Dictionary<string, ColLineage>(StringComparer.OrdinalIgnoreCase);
+            foreach (var e in events)
+            {
+                if (string.IsNullOrEmpty(e.ColumnKey)) continue;
+                if (!map.TryGetValue(e.ColumnKey, out var c))
+                {
+                    c = new ColLineage { Column = e.ColumnKey };
+                    map[e.ColumnKey] = c;
+                }
+
+                switch (e.Type)
+                {
+                    case PipelineEventType.MapResolve:
+                    case PipelineEventType.MapContext:
+                    case PipelineEventType.MapFormula:
+                        c.Mapped = true;
+                        if (c.MappedFrom == null) c.MappedFrom = e.ResolvedValue ?? e.RawValue;
+                        break;
+                    case PipelineEventType.MapConstant:
+                        c.Mapped = true;
+                        if (c.MappedFrom == null) c.MappedFrom = "=" + (e.ResolvedValue ?? "");
+                        break;
+                    case PipelineEventType.MapFail: c.MapFailed = true; break;
+                    case PipelineEventType.Transform: c.Transformed = true; break;
+                    case PipelineEventType.TransformFail: c.TransformFails++; break;
+                    case PipelineEventType.DefaultUsed: c.Defaults += e.RowCount ?? 1; break;
+                }
+
+                string css = EtlStyles.SevCss(e.Severity);
+                if (css == "error" || css == "warning") c.Issues++;
+            }
+
+            if (map.Count == 0) return "";
+
+            var headers = new[] { "Column", "Source", "Transform", "Defaults", "Issues" };
+            var rows = new List<string[]>();
+            foreach (var c in map.Values.OrderBy(x => x.Column))
+            {
+                string source = c.Mapped
+                    ? EtlStyles.Esc(EtlStyles.Tr(c.MappedFrom ?? "mapped", 28))
+                    : c.MapFailed ? EtlStyles.Badge("warn", "UNMAPPED") : "--";
+
+                string tx = c.Transformed
+                    ? (c.TransformFails > 0 ? EtlStyles.Badge("warn", $"{c.TransformFails} fail")
+                                            : EtlStyles.Badge("ok", "applied"))
+                    : (c.TransformFails > 0 ? EtlStyles.Badge("warn", $"{c.TransformFails} fail") : "--");
+
+                // c.Issues already counts every warn/error event on the column (incl. transform /
+                // type-convert / map fails) — don't re-add the typed tallies or it double-counts.
+                string issues = c.Issues > 0
+                    ? EtlStyles.Badge("err", c.Issues.ToString())
+                    : "<span style='color:#107C10'>0</span>";
+
+                rows.Add(new[]
+                {
+                    $"<strong>{EtlStyles.Esc(c.Column)}</strong>",
+                    source,
+                    tx,
+                    c.Defaults > 0 ? c.Defaults.ToString() : "--",
+                    issues
+                });
+            }
+
+            return EtlStyles.Section("lineage", "Column Lineage",
+                EtlStyles.DataTable(headers, rows), count: map.Count, collapsed: true);
+        }
+
         private sealed class Evt
         {
             public PipelineEventType Type;
@@ -489,6 +585,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
             public string RawValue;
             public string ResolvedValue;
             public string Details;
+            public int? RowCount;
         }
 
         // ════════════════════════════════════════════════════════════
