@@ -34,6 +34,7 @@
  *   services.AddSingleton<PipelineLogger>();  // in AddinServices.cs
  * ======================================================================================================== */
 
+using mbiXaddin.Core.Diagnostics;
 using mbiXaddin.Infrastructure.Database;
 using mbiXaddin.Infrastructure.Logging;
 using System;
@@ -1020,13 +1021,12 @@ namespace mbiXaddin.Infrastructure.Pipeline
         /// Returns: { "ERROR": 2, "WARN": 5, "INFO": 0, "CRITICAL": 0 }
         /// </summary>
         /// <remarks>
-        /// IMPORTANT: Severities are NORMALIZED via SeverityMapper.Normalize
-        /// before being placed in the dictionary. This means rows stored with
-        /// the legacy default 'WARNING' (from older _SYS_PERSISTENT_ALERTS
-        /// schema) are merged into the canonical PipelineSeverity.Warn key.
-        /// Without this, the same logical warning in a mix of new and old DB
-        /// rows would appear in two separate dictionary entries and the
-        /// dashboard would under-report its count.
+        /// IMPORTANT: Severities are NORMALIZED via the canonical SeverityConvert
+        /// (FromText→ToText) before being placed in the dictionary. This means rows
+        /// stored with the legacy default 'WARNING' (from older _SYS_PERSISTENT_ALERTS
+        /// schema) are merged into the canonical 'WARN' key. Without this, the same
+        /// logical warning in a mix of new and old DB rows would appear in two separate
+        /// dictionary entries and the dashboard would under-report its count.
         /// </remarks>
         public Dictionary<string, int> GetAlertCountsBySeverity()
         {
@@ -1049,8 +1049,8 @@ namespace mbiXaddin.Infrastructure.Pipeline
                         // Normalize so 'WARNING' (legacy default) and 'WARN'
                         // (current code) collapse into the same canonical key.
                         // Same for ERROR/CRITICAL distinctions if needed.
-                        string canonical = SeverityMapper.Normalize(
-                            row["SEVERITY"]?.ToString());
+                        string canonical = SeverityConvert.ToText(
+                            SeverityConvert.FromText(row["SEVERITY"]?.ToString(), Severity.Warn));
                         int count = Convert.ToInt32(row["CNT"]);
 
                         // Aggregate: same canonical key may appear twice

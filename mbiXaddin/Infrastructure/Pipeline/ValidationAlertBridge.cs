@@ -1,3 +1,4 @@
+using mbiXaddin.Core.Diagnostics;
 using mbiXaddin.Core.Validation;
 
 namespace mbiXaddin.Infrastructure.Pipeline
@@ -21,7 +22,9 @@ namespace mbiXaddin.Infrastructure.Pipeline
             if (pipeLog == null) return;
             if (result.Severity == ValidationSeverity.Info) return;   // not surfaced — too noisy
 
-            AlertDescriptor descriptor = SeverityMapper.IsBlocking(result.Severity)
+            // Canonical severity once: drives both the descriptor (blocking?) and the stored token.
+            Severity canonical = ValidationSeverityConvert.ToCanonical(result.Severity);
+            AlertDescriptor descriptor = SeverityConvert.IsErrorLevel(canonical)
                 ? AlertCatalog.ValidationFail    // Critical / Error — blocking, red badge
                 : AlertCatalog.ValidationWarn;   // Warning — advisory, orange badge
 
@@ -32,7 +35,7 @@ namespace mbiXaddin.Infrastructure.Pipeline
                 descriptor: descriptor,
                 message: $"[{field}] {result.Message}",
                 sourceKey: sourceKey,
-                severityOverride: SeverityMapper.FromValidation(result.Severity),
+                severityOverride: SeverityConvert.ToText(canonical),
                 columnKey: result.FieldName,
                 code: result.ErrorCode);
         }
