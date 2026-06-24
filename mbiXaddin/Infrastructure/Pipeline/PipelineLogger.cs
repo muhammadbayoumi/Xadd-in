@@ -870,6 +870,40 @@ namespace mbiXaddin.Infrastructure.Pipeline
                 ? dt : (DateTime?)null;
 
         /// <summary>
+        /// Faceted forensic query over the whole trace for the Log explorer (observability rebuild,
+        /// phase L). Any combination of entity / source / event-type / severity / time-window; null or
+        /// empty facets are omitted. Returns the full forensic column set (incl. RAW/RESOLVED +
+        /// DETAILS_JSON) for row-detail drill-in. Generalizes GetRecentLog / GetRecentIssues. Never throws.
+        /// </summary>
+        public DataTable QueryLog(string entityKey = null, string sourceKey = null,
+            string eventType = null, string severity = null, int sinceDays = 0, int limit = 500)
+        {
+            if (limit <= 0) limit = 500;
+            try
+            {
+                bool byEntity = !string.IsNullOrEmpty(entityKey);
+                bool bySource = !string.IsNullOrEmpty(sourceKey);
+                bool byType = !string.IsNullOrEmpty(eventType);
+                bool bySeverity = !string.IsNullOrEmpty(severity);
+
+                var p = new Dictionary<string, object>();
+                if (byEntity) p["@entity"] = entityKey;
+                if (bySource) p["@source"] = sourceKey;
+                if (byType) p["@type"] = eventType;
+                if (bySeverity) p["@severity"] = severity;
+
+                return _db.ExecuteDataTable(
+                    PipelineQuerySql.QueryLogSql(byEntity, bySource, byType, bySeverity, sinceDays, limit),
+                    p.Count > 0 ? p : null);
+            }
+            catch (Exception ex)
+            {
+                _log?.LogDebug($"QueryLog failed: {ex.Message}", SourceName);
+                return null;
+            }
+        }
+
+        /// <summary>
         /// Gets all warnings and errors across all entities from recent syncs.
         /// Used by: DiagnosticsPanel → "Pipeline Issues" section.
         /// </summary>

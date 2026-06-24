@@ -260,5 +260,135 @@ CREATE TABLE [_SYS_PIPELINE_LOG] (
                 Assert.Equal("S3", h[0]["SESSION_ID"]); // newest kept under the limit
             }
         }
+
+        // ── R3: faceted explorer query ──
+
+        private static List<Dictionary<string, object>> QueryLog(SqliteConnection c,
+            string entity = null, string source = null, string type = null, string severity = null,
+            int sinceDays = 0, int limit = 500)
+        {
+            bool be = entity != null, bs = source != null, bt = type != null, bsev = severity != null;
+            var rows = new List<Dictionary<string, object>>();
+            using (var cmd = c.CreateCommand())
+            {
+                cmd.CommandText = PipelineQuerySql.QueryLogSql(be, bs, bt, bsev, sinceDays, limit);
+                if (be) cmd.Parameters.AddWithValue("@entity", entity);
+                if (bs) cmd.Parameters.AddWithValue("@source", source);
+                if (bt) cmd.Parameters.AddWithValue("@type", type);
+                if (bsev) cmd.Parameters.AddWithValue("@severity", severity);
+                using (var r = cmd.ExecuteReader())
+                    while (r.Read())
+                    {
+                        var d = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+                        for (int i = 0; i < r.FieldCount; i++)
+                            d[r.GetName(i)] = r.IsDBNull(i) ? null : r.GetValue(i);
+                        rows.Add(d);
+                    }
+            }
+            return rows;
+        }
+
+        [Fact]
+        public void QueryLog_NoFilters_NewestFirst_RespectsLimit()
+        {
+            using (var c = NewDb())
+            {
+                Insert(c, "S1", "T_X", "SRC", "E1", "2026-01-01 10:00:00");
+                Insert(c, "S1", "T_X", "SRC", "E2", "2026-01-01 10:00:01");
+                Insert(c, "S1", "T_X", "SRC", "E3", "2026-01-01 10:00:02");
+
+                var rows = QueryLog(c, limit: 2);
+
+                Assert.Equal(2, rows.Count);
+                Assert.Equal("E3", rows[0]["EVENT_TYPE"]); // LOG_ID DESC → last inserted first
+                Assert.Equal("E2", rows[1]["EVENT_TYPE"]);
+            }
+        }
+
+        [Fact]
+        public void QueryLog_FiltersByEntity()
+        {
+            using (var c = NewDb())
+            {
+                Insert(c, "S1", "T_X", "SRC", "E1", "t");
+                Insert(c, "S1", "T_X", "SRC", "E2", "t");
+                Insert(c, "S2", "T_Y", "SRC", "E3", "t");
+
+                var rows = QueryLog(c, entity: "T_X");
+                Assert.Equal(2, rows.Count);
+                Assert.All(rows, r => Assert.Equal("T_X", r["ENTITY_KEY"]));
+            }
+        }
+
+        [Fact]
+        public void QueryLog_FiltersBySource()
+        {
+            using (var c = NewDb())
+            {
+                Insert(c, "S1", "T_X", "SRC_A", "E1", "t");
+                Insert(c, "S1", "T_X", "SRC_B", "E2", "t");
+
+                var rows = QueryLog(c, source: "SRC_B");
+                Assert.Single(rows);
+                Assert.Equal("E2", rows[0]["EVENT_TYPE"]);
+            }
+        }
+
+        [Fact]
+        public void QueryLog_FiltersByEventType()
+        {
+            using (var c = NewDb())
+            {
+                Insert(c, "S1", "T_X", "SRC", "MAP_FAIL", "t");
+                Insert(c, "S1", "T_X", "SRC", "INGEST", "t");
+
+                var rows = QueryLog(c, type: "MAP_FAIL");
+                Assert.Single(rows);
+            }
+        }
+
+        [Fact]
+        public void QueryLog_FiltersBySeverity()
+        {
+            using (var c = NewDb())
+            {
+                Insert(c, "S1", "T_X", "SRC", "E1", "t", severity: "INFO");
+                Insert(c, "S1", "T_X", "SRC", "E2", "t", severity: "WARN");
+                Insert(c, "S1", "T_X", "SRC", "E3", "t", severity: "ERROR");
+
+                var rows = QueryLog(c, severity: "WARN");
+                Assert.Single(rows);
+                Assert.Equal("E2", rows[0]["EVENT_TYPE"]);
+            }
+        }
+
+        [Fact]
+        public void QueryLog_CombinesFacets_EntityAndSeverity()
+        {
+            using (var c = NewDb())
+            {
+                Insert(c, "S1", "T_X", "SRC", "E1", "t", severity: "WARN");
+                Insert(c, "S1", "T_X", "SRC", "E2", "t", severity: "INFO");
+                Insert(c, "S2", "T_Y", "SRC", "E3", "t", severity: "WARN");
+
+                var rows = QueryLog(c, entity: "T_X", severity: "WARN");
+                Assert.Single(rows);
+                Assert.Equal("E1", rows[0]["EVENT_TYPE"]);
+            }
+        }
+
+        [Fact]
+        public void QueryLog_SinceDays_ExcludesOldRows()
+        {
+            using (var c = NewDb())
+            {
+                Insert(c, "S1", "T_X", "SRC", "OLD", "2000-01-01 00:00:00");
+                Insert(c, "S1", "T_X", "SRC", "NEW", DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss"));
+
+                var rows = QueryLog(c, sinceDays: 7);
+                Assert.Single(rows);
+                Assert.Equal("NEW", rows[0]["EVENT_TYPE"]);
+            }
+        }
     }
 }

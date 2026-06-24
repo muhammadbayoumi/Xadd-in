@@ -74,5 +74,38 @@ $@"SELECT SESSION_ID,
   GROUP BY SESSION_ID
   ORDER BY STARTED_AT DESC
   LIMIT {(limit > 0 ? limit : 20)};";
+
+        /// <summary>The full forensic column set returned by the faceted explorer query — a superset of
+        /// what the old GetRecentLog returned, adding RAW/RESOLVED + DETAILS_JSON for row-detail drill-in.
+        /// Kept as a named constant so the projection is a single contract.</summary>
+        public const string LogColumns =
+            "LOG_ID, CREATED_AT, ENTITY_KEY, SOURCE_KEY, EVENT_TYPE, SEVERITY, " +
+            "COLUMN_KEY, MESSAGE, RAW_VALUE, RESOLVED_VALUE, DETAILS_JSON, ROW_COUNT, DURATION_MS";
+
+        /// <summary>
+        /// Faceted forensic query over the whole trace for the Log explorer — generalizes the old
+        /// GetRecentLog / GetRecentIssues. Each facet flag adds an AND on its parameter (so the column
+        /// names are never caller-controlled); only the bound values come from the user. Parameters
+        /// (bound only when the matching flag is true): <c>@entity, @source, @type, @severity</c>.
+        /// <paramref name="sinceDays"/> and <paramref name="limit"/> are ints (no injection surface);
+        /// sinceDays &lt;= 0 means no time window. Newest first.
+        /// </summary>
+        public static string QueryLogSql(bool byEntity, bool bySource, bool byType, bool bySeverity,
+            int sinceDays, int limit)
+        {
+            var where = new System.Text.StringBuilder("1=1");
+            if (byEntity)   where.Append(" AND ENTITY_KEY = @entity");
+            if (bySource)   where.Append(" AND SOURCE_KEY = @source");
+            if (byType)     where.Append(" AND EVENT_TYPE = @type");
+            if (bySeverity) where.Append(" AND SEVERITY = @severity");
+            if (sinceDays > 0) where.Append($" AND CREATED_AT >= datetime('now', '-{sinceDays} days')");
+
+            return
+$@"SELECT {LogColumns}
+   FROM [{Table}]
+  WHERE {where}
+  ORDER BY LOG_ID DESC
+  LIMIT {(limit > 0 ? limit : 500)};";
+        }
     }
 }
