@@ -259,10 +259,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
 
             if (history.Count == 0)
             {
-                // C6 replaces this with a real static pre-flight check from metadata.
-                sb.Append(EtlStyles.Alert("info", "No runs yet",
-                    "This entity has not been synced yet, so there is no recorded run to show. " +
-                    "(A static pre-flight check will appear here in a later piece.)"));
+                sb.Append(BuildPreflight(ctx));
             }
             else
             {
@@ -393,6 +390,91 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
             foreach (DataRow r in alerts.Rows)
                 body.Append(RenderAlertRow(r, includeEntity: false));
             return EtlStyles.Section("entalerts", "Open Alerts", body.ToString(), count: alerts.Rows.Count);
+        }
+
+        // ════════════════════════════════════════════════════════════
+        // PRE-FLIGHT (C6) — the ONLY place re-detection is allowed: when
+        // an entity has NO recorded run, predict a sync from metadata,
+        // clearly labelled as static (not a run).
+        // ════════════════════════════════════════════════════════════
+
+        private static string BuildPreflight(TableMetadataContext ctx)
+        {
+            var sb = new StringBuilder();
+            sb.Append(EtlStyles.Alert("info", "Pre-flight (no run yet)",
+                "This entity has not been synced, so the checks below are a STATIC read of the metadata " +
+                "(not a recorded run) — they predict what a sync would do."));
+
+            if (ctx == null) return sb.ToString();
+
+            // Mapped target columns (from DataMap).
+            var mapped = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (ctx.Maps != null)
+                foreach (var kv in ctx.Maps)
+                    if (kv.Value != null)
+                        foreach (var m in kv.Value) mapped.Add(m.TARGET_ATTRIBUTE_KEY);
+
+            var body = new StringBuilder();
+            int issues = 0;
+
+            // Primary key present + mapped.
+            var pk = ctx.PrimaryKeyColumn;
+            if (pk == null)
+            {
+                body.Append($"<div>{EtlStyles.Badge("warn", "PK")} No primary key defined.</div>");
+                issues++;
+            }
+            else if (!mapped.Contains(pk.ATTRIBUTE_KEY))
+            {
+                body.Append($"<div>{EtlStyles.Badge("err", "PK")} Primary key " +
+                            $"'{EtlStyles.Esc(pk.ATTRIBUTE_KEY)}' has no mapping in DataMap.</div>");
+                issues++;
+            }
+            else
+            {
+                body.Append($"<div>{EtlStyles.Dot("green")} Primary key " +
+                            $"'{EtlStyles.Esc(pk.ATTRIBUTE_KEY)}' is mapped.</div>");
+            }
+
+            if (ctx.HasColumns)
+            {
+                // Mandatory columns must be mapped.
+                foreach (var col in ctx.PersistedColumns)
+                    if (col.IS_MANDATORY && !mapped.Contains(col.ATTRIBUTE_KEY))
+                    {
+                        body.Append($"<div>{EtlStyles.Badge("err", "REQ")} Mandatory column " +
+                                    $"'{EtlStyles.Esc(col.ATTRIBUTE_KEY)}' has no mapping.</div>");
+                        issues++;
+                    }
+
+                // Orphan mappings: DataMap target with no schema column.
+                var schema = new HashSet<string>(
+                    ctx.Columns.Select(c => c.ATTRIBUTE_KEY), StringComparer.OrdinalIgnoreCase);
+                foreach (var k in mapped)
+                    if (!schema.Contains(k))
+                    {
+                        body.Append($"<div>{EtlStyles.Badge("warn", "ORPHAN")} Mapping " +
+                                    $"'{EtlStyles.Esc(k)}' has no matching schema column.</div>");
+                        issues++;
+                    }
+            }
+            else
+            {
+                body.Append($"<div>{EtlStyles.Badge("err", "EMPTY")} No columns defined in schema.</div>");
+                issues++;
+            }
+
+            if (issues == 0)
+                body.Append($"<div>{EtlStyles.Dot("green")} All static checks passed. Ready to sync.</div>");
+
+            body.Append(EtlStyles.KvBegin());
+            body.Append(EtlStyles.Kv("Sources", (ctx.Sources?.Count ?? 0).ToString()));
+            body.Append(EtlStyles.Kv("Columns", (ctx.HasColumns ? ctx.Columns.Count : 0).ToString()));
+            body.Append(EtlStyles.Kv("Mappings", mapped.Count.ToString()));
+            body.Append(EtlStyles.KvEnd());
+
+            sb.Append(EtlStyles.Section("preflight", "Pre-flight Checks", body.ToString(), count: issues));
+            return sb.ToString();
         }
 
         // ════════════════════════════════════════════════════════════
