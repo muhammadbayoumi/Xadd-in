@@ -794,52 +794,7 @@ namespace mbiXaddin
 
         private void btnLog_Click(object sender, RibbonControlEventArgs e)
         {
-            RunTelemetryErrorDrill();   // ⚠️ TEMP — remove after verifying telemetry
             LogViewerPanel.ShowWindow();
         }
-
-        // ════════════════ TEMP TELEMETRY DRILL — delete after verifying ════════════════
-        // Fires a variety of errors through _logger (which now funnels to the telemetry server).
-        // Expected on the server: ~6 telemetry_error rows exercising every new field.
-        private void RunTelemetryErrorDrill()
-        {
-            const string SRC = "TelemetryDrill";
-
-            // 1) Simple ERROR with a real exception (no inner).
-            try { throw new InvalidOperationException("Drill #1: simple invalid operation."); }
-            catch (Exception ex) { _logger?.LogError("Drill #1 — simple error.", ex, SRC); }
-
-            // 2) ERROR with an INNER exception → verifies inner_type / inner_message.
-            try
-            {
-                try { throw new FormatException("Drill #2 inner: bad number format."); }
-                catch (Exception inner) { throw new ApplicationException("Drill #2: wrapper over inner.", inner); }
-            }
-            catch (Exception ex) { _logger?.LogError("Drill #2 — wrapped error.", ex, SRC); }
-
-            // 3) FATAL via LogCritical → verifies the highest-severity path (severity = FATAL).
-            try { throw new AccessViolationException("Drill #3: simulated fatal."); }
-            catch (Exception ex) { _logger?.LogCritical("Drill #3 — critical error.", ex, SRC); }
-
-            // 4) DATA/file error carrying a real path → re-verifies PII scrub (→ %USERPROFILE%).
-            try
-            {
-                System.IO.File.ReadAllText(System.IO.Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                    "mbi_telemetry_drill_missing.txt"));
-            }
-            catch (Exception ex) { _logger?.LogError("Drill #4 — data/file error.", ex, SRC); }
-
-            // 5) DUPLICATE error ×3 → verifies dedup + 'occurrences' (expect ONE row, occurrences ≥ 3).
-            for (int i = 0; i < 3; i++)
-            {
-                try { throw new TimeoutException("Drill #5: repeated identical error."); }
-                catch (Exception ex) { _logger?.LogError("Drill #5 — repeated error.", ex, SRC); }
-            }
-
-            // 6) Message-only ERROR (no exception object) → error_type = GenericError.
-            _logger?.LogError("Drill #6 — message-only error (no exception).", null, SRC);
-        }
-        // ════════════════ END TEMP DRILL ════════════════
     }
 }
