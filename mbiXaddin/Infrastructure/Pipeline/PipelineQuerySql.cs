@@ -38,10 +38,11 @@ $@"SELECT SESSION_ID FROM [{Table}]
  ORDER BY CREATED_AT DESC LIMIT 1;";
 
         /// <summary>All events of one session, in insertion order. Parameter: <c>@session</c>.
-        /// Column list matches what the display readers consume (kept stable as a contract).</summary>
+        /// Includes DETAILS_JSON (row index / transform chain / error detail) for the stage-trace
+        /// drill-in; existing readers access columns by name, so the extra column is harmless.</summary>
         public static string SessionEventsSql() =>
 $@"SELECT EVENT_TYPE, SEVERITY, MESSAGE, COLUMN_KEY, RAW_VALUE,
-        RESOLVED_VALUE, ROW_COUNT, DURATION_MS, CREATED_AT
+        RESOLVED_VALUE, DETAILS_JSON, ROW_COUNT, DURATION_MS, CREATED_AT
    FROM [{Table}]
   WHERE SESSION_ID = @session
   ORDER BY LOG_ID;";

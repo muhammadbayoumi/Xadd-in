@@ -267,13 +267,14 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
             else
             {
                 sb.Append(BuildRunSummary(history[0]));
+                sb.Append(BuildStageTrace(pipeLog, history[0].SessionId));
                 sb.Append(BuildRunHistory(history));
             }
 
             sb.Append(BuildEntityAlerts(entityKey, pipeLog));
 
-            // Stage trace + column lineage for the selected run land in C3/C4.
-            sb.Append(EtlStyles.InfoHint("Stage trace and column lineage for the selected run are coming next."));
+            // Column lineage for the selected run lands in C4.
+            sb.Append(EtlStyles.InfoHint("Column lineage for the selected run is coming next."));
             return sb.ToString();
         }
 
@@ -341,6 +342,153 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
             foreach (DataRow r in alerts.Rows)
                 body.Append(RenderAlertRow(r, includeEntity: false));
             return EtlStyles.Section("entalerts", "Open Alerts", body.ToString(), count: alerts.Rows.Count);
+        }
+
+        // ════════════════════════════════════════════════════════════
+        // STAGE TRACE (C3) — the selected run's recorded events, grouped
+        // into logical pipeline stages, each expandable to its events.
+        // Reads events ONLY (no re-detection); event type via the canonical
+        // PipelineEventType taxonomy.
+        // ════════════════════════════════════════════════════════════
+
+        private sealed class Stage
+        {
+            public readonly string Title;
+            public readonly string Id;
+            public readonly PipelineEventType[] Types;
+            public Stage(string title, string id, PipelineEventType[] types)
+            { Title = title; Id = id; Types = types; }
+        }
+
+        // Ordered by pipeline flow. Every PipelineEventType (except Unknown) belongs to exactly one stage.
+        private static readonly Stage[] Stages =
+        {
+            new Stage("Source & Access", "st_src", new[]
+            {
+                PipelineEventType.SyncStart, PipelineEventType.SyncSkip,
+                PipelineEventType.AccessBlocked, PipelineEventType.AccessTeaser, PipelineEventType.RegionBlocked
+            }),
+            new Stage("Schema", "st_schema", new[]
+            {
+                PipelineEventType.SchemaDrift, PipelineEventType.SchemaCreate, PipelineEventType.SchemaDrop
+            }),
+            new Stage("Mapping", "st_map", new[]
+            {
+                PipelineEventType.MapResolve, PipelineEventType.MapFail, PipelineEventType.MapConstant,
+                PipelineEventType.MapContext, PipelineEventType.MapFormula
+            }),
+            new Stage("Transform", "st_tx", new[]
+            {
+                PipelineEventType.Transform, PipelineEventType.TransformFail, PipelineEventType.TransformStep
+            }),
+            new Stage("Type Conversion", "st_type", new[]
+            {
+                PipelineEventType.TypeConvert, PipelineEventType.TypeConvertFail
+            }),
+            new Stage("Null Handling & Drops", "st_null", new[]
+            {
+                PipelineEventType.DefaultUsed, PipelineEventType.NullStored,
+                PipelineEventType.RowDrop, PipelineEventType.RowSkip
+            }),
+            new Stage("Presets", "st_preset", new[]
+            {
+                PipelineEventType.PresetOk, PipelineEventType.PresetFail, PipelineEventType.PresetMissing
+            }),
+            new Stage("Validation", "st_valid", new[]
+            {
+                PipelineEventType.Validate, PipelineEventType.ValidateWarn, PipelineEventType.ValidateFail
+            }),
+            new Stage("Cross-reference", "st_xref", new[]
+            {
+                PipelineEventType.OrphanColumn, PipelineEventType.OrphanSource,
+                PipelineEventType.NoMapping, PipelineEventType.DuplicateKey
+            }),
+            new Stage("Ingest & Finish", "st_ingest", new[]
+            {
+                PipelineEventType.Ingest, PipelineEventType.SyncEnd,
+                PipelineEventType.Error, PipelineEventType.Warning, PipelineEventType.Info
+            }),
+        };
+
+        private static string BuildStageTrace(PipelineLogger pipeLog, string sessionId)
+        {
+            var dt = pipeLog?.GetSessionEvents(sessionId);
+            if (dt == null || dt.Rows.Count == 0) return "";
+
+            var evts = new List<Evt>();
+            foreach (DataRow r in dt.Rows)
+                evts.Add(new Evt
+                {
+                    Type = PipelineEventTypes.FromToken(r["EVENT_TYPE"]?.ToString()),
+                    TypeToken = r["EVENT_TYPE"]?.ToString() ?? "",
+                    Severity = Col(r, "SEVERITY"),
+                    Message = Col(r, "MESSAGE"),
+                    ColumnKey = Col(r, "COLUMN_KEY"),
+                    RawValue = Col(r, "RAW_VALUE"),
+                    ResolvedValue = Col(r, "RESOLVED_VALUE"),
+                    Details = Col(r, "DETAILS_JSON")
+                });
+
+            var sb = new StringBuilder();
+            sb.Append("<h2 style='margin:14px 0 6px 0;font-size:13px;font-weight:600'>Stage Trace " +
+                      $"<span style='color:#707070;font-weight:400'>({evts.Count} events)</span></h2>");
+
+            foreach (var stage in Stages)
+            {
+                var stageEvts = evts.Where(e => Array.IndexOf(stage.Types, e.Type) >= 0).ToList();
+                if (stageEvts.Count == 0) continue;
+
+                bool hasErr = stageEvts.Any(e => EtlStyles.SevCss(e.Severity) == "error");
+                bool hasWarn = stageEvts.Any(e => EtlStyles.SevCss(e.Severity) == "warning");
+                string flag = hasErr ? " " + EtlStyles.Badge("err", "!")
+                            : hasWarn ? " " + EtlStyles.Badge("warn", "!") : "";
+
+                var body = new StringBuilder();
+                foreach (var e in stageEvts) body.Append(RenderEventRow(e));
+
+                // Collapse clean stages; expand any stage that recorded a warning/error.
+                sb.Append(EtlStyles.Section(stage.Id, stage.Title + flag, body.ToString(),
+                    count: stageEvts.Count, collapsed: !(hasErr || hasWarn)));
+            }
+            return sb.ToString();
+        }
+
+        private static string RenderEventRow(Evt e)
+        {
+            var sb = new StringBuilder();
+            sb.Append("<div style='padding:4px 0;border-bottom:1px solid #F0F0F0'>");
+            sb.Append(EtlStyles.Badge(EtlStyles.SevBadgeStyle(e.Severity), e.TypeToken));
+            if (!string.IsNullOrEmpty(e.ColumnKey)) sb.Append(" " + EtlStyles.Badge("type", e.ColumnKey));
+            sb.Append($" {EtlStyles.Esc(EtlStyles.Tr(e.Message, 160))}");
+
+            if (!string.IsNullOrEmpty(e.RawValue) || !string.IsNullOrEmpty(e.ResolvedValue))
+            {
+                sb.Append("<div style='font-family:Consolas,monospace;font-size:10px;color:#0078D4;margin-left:4px'>");
+                if (!string.IsNullOrEmpty(e.RawValue)) sb.Append($"\"{EtlStyles.Esc(EtlStyles.Tr(e.RawValue, 60))}\"");
+                if (!string.IsNullOrEmpty(e.ResolvedValue)) sb.Append($" &#8594; \"{EtlStyles.Esc(EtlStyles.Tr(e.ResolvedValue, 60))}\"");
+                sb.Append("</div>");
+            }
+            if (!string.IsNullOrEmpty(e.Details))
+                sb.Append($"<div style='font-family:Consolas,monospace;font-size:10px;color:#909090;margin-left:4px'>" +
+                          $"{EtlStyles.Esc(EtlStyles.Tr(e.Details, 160))}</div>");
+
+            sb.Append("</div>");
+            return sb.ToString();
+        }
+
+        private static string Col(DataRow r, string name) =>
+            r.Table.Columns.Contains(name) && r[name] != DBNull.Value ? r[name].ToString() : null;
+
+        private sealed class Evt
+        {
+            public PipelineEventType Type;
+            public string TypeToken;
+            public string Severity;
+            public string Message;
+            public string ColumnKey;
+            public string RawValue;
+            public string ResolvedValue;
+            public string Details;
         }
 
         // ════════════════════════════════════════════════════════════
