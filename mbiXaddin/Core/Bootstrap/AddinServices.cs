@@ -1,4 +1,7 @@
-﻿using mbiXaddin.Core;
+﻿// AddinServices.cs — DI composition root: registers every service in the container and exposes
+// typed resolution (Get<T> / SafeGet<T>) used across the add-in.
+
+using mbiXaddin.Core;
 using mbiXaddin.Core.Security;
 using mbiXaddin.Core.Validation;
 using mbiXaddin.Features.Icons;

@@ -1,3 +1,6 @@
+// FileLogSink.cs — ILogSink that writes records to a daily local file on a background thread.
+// Async batched writes, IOException retry, retention purge; logs dir / prefix / PII scrubber are injected.
+
 using System;
 using System.Collections.Concurrent;
 using System.IO;

@@ -1,3 +1,6 @@
+// ILogSink.cs — contract for a structured log destination (file, telemetry, ...).
+// The logging core fans each LogRecord out to its registered sinks; Emit must never throw.
+
 using System;
 
 namespace mbiXaddin.Core.Diagnostics

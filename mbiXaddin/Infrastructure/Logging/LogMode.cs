@@ -1,3 +1,6 @@
+// LogMode.cs — runtime logging mode (Developer vs User) via a build-time switch.
+// Decides the local-file minimum severity; error capture and telemetry stay on in both modes.
+
 using mbiXaddin.Core.Diagnostics;
 
 namespace mbiXaddin.Infrastructure.Logging

@@ -1,5 +1,8 @@
 using mbiXaddin.Core;
 using mbiXaddin.Core.Diagnostics;
+// LoggerService.cs — central logger and DI-registered ILoggerService: applies the processing gate,
+// keeps the breadcrumb trail, and fans each LogRecord out to every registered ILogSink (file + telemetry).
+
 using System;
 using System.Collections.Concurrent;
 

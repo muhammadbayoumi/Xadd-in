@@ -1,4 +1,7 @@
-﻿using mbiXaddin.Core;
+﻿// Bootstrapper.cs — Core startup/shutdown orchestrator: resolves services from the DI container
+// and runs the add-in boot sequence in order.
+
+using mbiXaddin.Core;
 using mbiXaddin.Features.Icons;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;

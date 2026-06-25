@@ -1,3 +1,6 @@
+// Severity.cs — the single canonical severity scale (Trace..Critical) for the whole add-in.
+// Logging, pipeline, and validation severities converge here; SeverityConvert bridges legacy strings.
+
 namespace mbiXaddin.Core.Diagnostics
 {
     /// <summary>

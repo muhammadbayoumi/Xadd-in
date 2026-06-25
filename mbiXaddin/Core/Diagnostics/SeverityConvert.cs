@@ -1,3 +1,6 @@
+// SeverityConvert.cs — pure, culture-invariant conversion between legacy severity strings and the canonical Severity enum.
+// Bridges PipelineSeverity, the DB SEVERITY column, and logger level words onto one scale.
+
 namespace mbiXaddin.Core.Diagnostics
 {
     /// <summary>

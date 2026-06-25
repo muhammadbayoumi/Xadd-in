@@ -1,4 +1,7 @@
-﻿using mbiXaddin.Core.Licensing;
+﻿// AddinState.cs — shared add-in lifecycle state: connectivity/sync/update status enums plus the
+// observable state service (notify pattern) that UI and services subscribe to.
+
+using mbiXaddin.Core.Licensing;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Services;
 using System;

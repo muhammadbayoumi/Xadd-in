@@ -1,3 +1,6 @@
+// LogRecord.cs — one immutable, structured log event (timestamp, severity, source, message, exception).
+// The typed record the logging core produces and hands to its sinks; formatting is a sink concern.
+
 using System;
 
 namespace mbiXaddin.Core.Diagnostics

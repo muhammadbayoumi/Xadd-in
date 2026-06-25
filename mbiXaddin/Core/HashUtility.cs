@@ -1,4 +1,7 @@
-﻿using System;
+﻿// HashUtility.cs — single source of truth for hashing (SHA-256 to lowercase hex) across the add-in.
+// Replaces duplicated SHA256.Create() in DeviceFingerprintService, SqlBuilderService, and UpdateService.
+
+using System;
 using System.Security.Cryptography;
 using System.Text;
 

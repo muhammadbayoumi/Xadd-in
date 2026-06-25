@@ -1,4 +1,7 @@
-﻿using System;
+﻿// Endpoints.cs — central remote endpoint URIs (public Google Sheet + Apps Script), resolved per build.
+// The Script URL gates license verification; it is extractable from the assembly, so real protection lives server-side.
+
+using System;
 
 namespace mbiXaddin.Core
 {

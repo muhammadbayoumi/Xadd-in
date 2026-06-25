@@ -1,3 +1,6 @@
+// PiiScrubber.cs — central scrubber that removes PII (the Windows user-profile path) from text before
+// it is logged or sent as telemetry. Single source so the file logger and telemetry scrub identically.
+
 using System;
 using System.Text.RegularExpressions;
 

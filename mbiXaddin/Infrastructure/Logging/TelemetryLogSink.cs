@@ -1,3 +1,6 @@
+// TelemetryLogSink.cs — ILogSink that forwards significant (Warn+) records to telemetry off-thread.
+// The actual send is an injected delegate; wired onto LoggerService by TelemetryService.
+
 using System;
 using System.Collections.Concurrent;
 using System.Threading;
