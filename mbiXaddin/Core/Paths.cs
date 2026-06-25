@@ -22,14 +22,14 @@ namespace mbiXaddin.Core
 
     public static class Paths
     {
-        private static readonly string TechnicalName = Identity.TechnicalName;
-        private static readonly string Company = Identity.CompanyName;
+        private static readonly string Storage = Identity.StorageKey;
+        private static readonly string Vendor = Identity.VendorKey;
 
         public static readonly string RoamingRoot =
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), Company, TechnicalName);
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), Vendor, Storage);
 
         public static readonly string LocalRoot =
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Company, TechnicalName);
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Vendor, Storage);
 
         public static readonly string DatabaseDir = Path.Combine(RoamingRoot, "Data");
         public static readonly string CacheDir = Path.Combine(LocalRoot, "Cache");
@@ -38,7 +38,7 @@ namespace mbiXaddin.Core
         public static readonly string SheetsDir = Path.Combine(LocalRoot, "Sheets");
 
         public static readonly string DatabaseFullPath =
-            Path.Combine(DatabaseDir, $"{Identity.ProductCode}_Local.db");
+            Path.Combine(DatabaseDir, $"{Identity.StorageKey}_Local.db");
 
         // ─── تصنيف المجلدات حسب الأهمية ───
         // حرجة: فشلها يعني إن الـ Add-in لن يعمل بشكل صحيح

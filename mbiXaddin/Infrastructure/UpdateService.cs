@@ -108,6 +108,16 @@ namespace mbiXaddin.Infrastructure.Update
 
                 Version.TryParse(Identity.Version, out var local);
                 Version.TryParse(info.Version, out var remote);
+
+                // A zeroed local version is the Identity.UnknownVersion sentinel (resolution failed).
+                // Treat it as "unknown" instead of "very old", which would force a spurious update.
+                if (local == new Version(0, 0, 0, 0))
+                {
+                    _logger.LogWarning("Local version unresolved; skipping update comparison.", Source);
+                    _state.SetUpdateStatus(UpdateStatus.Idle);
+                    return FailResult("Local version unresolved.");
+                }
+
                 bool available = remote > local;
 
                 if (available)
@@ -367,10 +377,10 @@ namespace mbiXaddin.Infrastructure.Update
             {
                 using (var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Office\Excel\Addins", true))
                 {
-                    if (key?.GetSubKeyNames().Any(n => n.Contains(Identity.TechnicalName)) == true)
+                    if (key?.GetSubKeyNames().Any(n => n.Contains(Identity.StorageKey)) == true)
                     {
                         _logger.LogInfo("Removing add-in registration.", Source);
-                        key.DeleteSubKeyTree(Identity.TechnicalName, false);
+                        key.DeleteSubKeyTree(Identity.StorageKey, false);
                     }
                 }
             }
@@ -414,9 +424,9 @@ namespace mbiXaddin.Infrastructure.Update
                         {
                             if (sub == null) continue;
                             string display = sub.GetValue("DisplayName")?.ToString() ?? "";
-                            bool match = name.IndexOf(Identity.TechnicalName, StringComparison.OrdinalIgnoreCase) >= 0
-                                      || display.IndexOf(Identity.TechnicalName, StringComparison.OrdinalIgnoreCase) >= 0
-                                      || display.IndexOf(Identity.ToolName, StringComparison.OrdinalIgnoreCase) >= 0;
+                            bool match = name.IndexOf(Identity.StorageKey, StringComparison.OrdinalIgnoreCase) >= 0
+                                      || display.IndexOf(Identity.StorageKey, StringComparison.OrdinalIgnoreCase) >= 0
+                                      || display.IndexOf(Identity.Product, StringComparison.OrdinalIgnoreCase) >= 0;
                             if (match) baseKey.DeleteSubKeyTree(name, false);
                         }
                     }
@@ -440,7 +450,7 @@ namespace mbiXaddin.Infrastructure.Update
                     {
                         using (var sub = root.OpenSubKey(guid))
                         {
-                            if (sub?.GetValue("Url")?.ToString()?.Contains(Identity.TechnicalName) == true)
+                            if (sub?.GetValue("Url")?.ToString()?.Contains(Identity.StorageKey) == true)
                                 root.DeleteSubKeyTree(guid, false);
                         }
                     }
@@ -500,7 +510,7 @@ namespace mbiXaddin.Infrastructure.Update
             try
             {
                 using (var key = Registry.CurrentUser.OpenSubKey(
-                    $@"Software\Microsoft\Office\Excel\Addins\{Identity.TechnicalName}"))
+                    $@"Software\Microsoft\Office\Excel\Addins\{Identity.StorageKey}"))
                     return key?.GetValue("Manifest")?.ToString().Replace("|vstolocal", "");
             }
             catch { /* [EXPECTED] Add-in not yet registered → null → caller falls back to default manifest. */ return null; }

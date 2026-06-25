@@ -6,22 +6,22 @@ using System.Security;
 // General Information about an assembly is controlled through the following 
 // set of attributes. Change these attribute values to modify the information
 // associated with an assembly.
-[assembly: AssemblyTitle("mbiXaddin")]
-[assembly: AssemblyDescription("Excel addin")]
+[assembly: AssemblyTitle(mbiXaddin.Core.Identity.StorageKey)]
+[assembly: AssemblyDescription(mbiXaddin.Core.Identity.Description)]
 [assembly: AssemblyConfiguration("")]
-[assembly: AssemblyCompany("MBI Corp")]
-[assembly: AssemblyProduct("mbiXaddin")]
-[assembly: AssemblyCopyright("Copyright ©  2026")]
-[assembly: AssemblyTrademark("")]
+[assembly: AssemblyCompany(mbiXaddin.Core.Identity.Company)]
+[assembly: AssemblyProduct(mbiXaddin.Core.Identity.Product)]
+[assembly: AssemblyCopyright(mbiXaddin.Core.Identity.Copyright)]
+[assembly: AssemblyTrademark(mbiXaddin.Core.Identity.Trademark)]
 [assembly: AssemblyCulture("")]
 
 // Setting ComVisible to false makes the types in this assembly not visible 
 // to COM components.  If you need to access a type in this assembly from 
 // COM, set the ComVisible attribute to true on that type.
-[assembly: ComVisible(false)]
+[assembly: ComVisible(mbiXaddin.Core.Identity.ComVisible)]
 
 // The following GUID is for the ID of the typelib if this project is exposed to COM
-[assembly: Guid("3eec5af9-d3fe-4650-a403-1ae41149e7c6")]
+[assembly: Guid(mbiXaddin.Core.Identity.TypeLibGuid)]
 
 // Version information for an assembly consists of the following four values:
 //

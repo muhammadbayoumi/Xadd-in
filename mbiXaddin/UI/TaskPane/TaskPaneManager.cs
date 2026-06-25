@@ -18,6 +18,7 @@
  *   - Tracks panes internally by HWND — avoids unreliable COM object comparison.
  * ======================================================================================================== */
 
+using mbiXaddin.Core;
 using mbiXaddin.Infrastructure.Interop;
 using mbiXaddin.Infrastructure.Logging;
 using Microsoft.Office.Tools;
@@ -48,7 +49,7 @@ namespace mbiXaddin.UI.TaskPane
     public sealed class TaskPaneManager : ITaskPaneManager
     {
         private const string SourceName = "TaskPaneManager";
-        private const string PaneTitle = "MBI";
+        private const string PaneTitle = Identity.Product;
         private const int DefaultWidth = 420;
 
         private readonly ILoggerService _logger;

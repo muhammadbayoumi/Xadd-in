@@ -42,12 +42,12 @@ namespace mbiXaddin
             {
                 // التقاط كل شيء — إذا وصلنا هنا فالنظام في حالة سيئة
                 // لكن الأهم: لا نسمح للاستثناء بالوصول لإكسل أبداً
-                Debug.WriteLine($"[CRITICAL] {Identity.TechnicalName} failed to start: {ex}");
+                Debug.WriteLine($"[CRITICAL] {Identity.StorageKey} failed to start: {ex}");
 #if DEBUG
                 try
                 {
                     System.Windows.Forms.MessageBox.Show(
-                        Identity.ToolName + " Initialization Error:\n" + ex.Message,
+                        Identity.Product + " Initialization Error:\n" + ex.Message,
                         "Startup Error",
                         System.Windows.Forms.MessageBoxButtons.OK,
                         System.Windows.Forms.MessageBoxIcon.Error);

@@ -159,7 +159,7 @@ namespace mbiXaddin.Infrastructure.Network
                 // NOTE: default CacheControl headers kept permissive-only here.
                 // Per-request CacheControl is set inside CreateRequest(...) based on bypassCache.
                 _client.DefaultRequestHeaders.Add("MBI-Request-Id", Guid.NewGuid().ToString("N"));
-                var productValue = new ProductInfoHeaderValue(Identity.TechnicalName, Identity.Version);
+                var productValue = new ProductInfoHeaderValue(Identity.StorageKey, Identity.Version);
                 _client.DefaultRequestHeaders.UserAgent.Add(productValue);
                 _client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
             }

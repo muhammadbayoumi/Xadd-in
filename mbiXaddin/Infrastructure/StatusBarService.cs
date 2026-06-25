@@ -194,7 +194,7 @@ namespace mbiXaddin.Infrastructure.UI
                 // لا نعرض شيئاً إذا لم يكن هناك Scope نشط أو حالة انتهاء
                 if (_scopeStack.Count == 0 && !_isShowingDoneState) return null;
 
-                string root = Identity.ToolName;
+                string root = Identity.Product;
 
                 // 1. تحديد اسم الـ Scope (الحالي أو المحفوظ من حالة الانتهاء)
                 string activeScope = string.Empty;

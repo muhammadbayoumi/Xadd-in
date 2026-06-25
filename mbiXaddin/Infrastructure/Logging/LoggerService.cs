@@ -78,11 +78,11 @@ namespace mbiXaddin.Infrastructure.Logging
         {
             // The file gate is mode-based: Developer → Debug+, User ("people" build) → Error+ only.
             // Directory / filename prefix / PII scrubber are injected, exactly matching the previous
-            // inline behavior ({Paths.LogsDir}\{Identity.ProductCode}_yyyyMMdd.log, 7-day retention).
+            // inline behavior ({Paths.LogsDir}\{Identity.StorageKey}_yyyyMMdd.log, 7-day retention).
             _fileSink = new FileLogSink(
                 LogMode.FileMinSeverity(LogMode.Current),
                 Paths.LogsDir,
-                Identity.ProductCode,
+                Identity.StorageKey,
                 PiiScrubber.Scrub);
 
             // The file sink is always present; external sinks (e.g. the telemetry funnel) join later
