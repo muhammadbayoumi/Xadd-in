@@ -821,7 +821,7 @@ h1 .accent { color: #0078D4; }
         }
 
         /// <summary>License-tier badge (Free/Standard/Premium/Admin). Consolidated from the
-        /// EtlInfoBuilder/EtlDashboardBuilder copies \u2014 one mapping (DRY).</summary>
+        /// EtlInfoBuilder/EtlConsoleBuilder copies \u2014 one mapping (DRY).</summary>
         public static string TierBadge(string tier)
         {
             switch (tier?.ToUpperInvariant())

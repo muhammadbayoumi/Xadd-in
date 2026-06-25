@@ -919,7 +919,7 @@ namespace mbiXaddin.Infrastructure.Pipeline
 
         /// <summary>
         /// Gets unresolved alerts, optionally filtered by entity.
-        /// Used by: EtlDashboardBuilder, EtlLogBuilder, DiagnosticsPanel.
+        /// Used by: EtlConsoleBuilder.
         /// </summary>
         /// <param name="entityKey">Optional filter — null returns all entities.</param>
         /// <param name="limit">Maximum rows to return (defensive cap to keep
@@ -965,7 +965,7 @@ namespace mbiXaddin.Infrastructure.Pipeline
 
         /// <summary>
         /// Gets count of unresolved alerts per entity.
-        /// Used by: EtlDashboardBuilder grid (Issues column).
+        /// Used by: EtlConsoleBuilder (entity Issues column).
         /// Returns: { "T_DIESEL": 0, "T_LABOR": 3, ... }
         /// </summary>
         public Dictionary<string, int> GetAlertCountsByEntity()
@@ -991,7 +991,7 @@ namespace mbiXaddin.Infrastructure.Pipeline
 
         /// <summary>
         /// Gets count of unresolved alerts by severity.
-        /// Used by: EtlDashboardBuilder health summary.
+        /// Used by: EtlConsoleBuilder (health summary).
         /// Returns: { "ERROR": 2, "WARN": 5, "INFO": 0, "CRITICAL": 0 }
         /// </summary>
         /// <remarks>

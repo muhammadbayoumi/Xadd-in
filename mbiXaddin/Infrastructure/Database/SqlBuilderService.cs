@@ -401,8 +401,7 @@ CREATE TABLE IF NOT EXISTS [_SYS_EXPORT_VIEWS] (
 -- the underlying issue is resolved by the user.
 -- Unlike _SYS_PIPELINE_LOG (which records every event per session),
 -- this table tracks UNRESOLVED issues across multiple syncs.
--- Used by: DataIngestionService (write), EtlDashboardBuilder (read),
---          EtlLogBuilder (read), DiagnosticsPanel (read).
+-- Used by: DataIngestionService (write), EtlConsoleBuilder (read).
 -- ═══════════════════════════════════════════════════════════
 
 CREATE TABLE IF NOT EXISTS [_SYS_PERSISTENT_ALERTS] (

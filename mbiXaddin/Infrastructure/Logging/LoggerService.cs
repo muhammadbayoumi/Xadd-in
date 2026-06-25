@@ -2,7 +2,6 @@ using mbiXaddin.Core;
 using mbiXaddin.Core.Diagnostics;
 using System;
 using System.Collections.Concurrent;
-using System.Collections.Generic;
 
 
 namespace mbiXaddin.Infrastructure.Logging
@@ -47,17 +46,7 @@ namespace mbiXaddin.Infrastructure.Logging
         // PROCESSING gate (roadmap B.3): entries below this severity are dropped entirely. Kept at
         // Debug+ in BOTH modes so breadcrumbs and the telemetry funnel keep their lead-up context even
         // when the FILE is errors-only (each sink applies its own destination gate downstream).
-        private static readonly int _processingMinLevel = (int)Severity.Debug;
-
-        private static readonly Dictionary<string, int> _levelOrder = new Dictionary<string, int>
-        {
-            { "TRACE", 0 },
-            { "DEBUG", 1 },
-            { "INFO",  2 },
-            { "WARN",  3 },
-            { "ERROR", 4 },
-            { "FATAL", 5 }
-        };
+        private static readonly Severity _processingMinLevel = Severity.Debug;
 
         // C.5a: the local-file destination. Owns its own queue, worker, batching, IOException retry and
         // retention purge — and applies the mode-based FILE gate. Created and disposed by the logger.
@@ -124,34 +113,31 @@ namespace mbiXaddin.Infrastructure.Logging
 #if DEBUG || TRACE
             // Show TRACE in both DEBUG and TRACE builds
             // This makes ValidateContext field details visible during development
-            TryEnqueue("TRACE", msg, src ?? DefaultSource);
+            TryEnqueue(Severity.Trace, msg, src ?? DefaultSource);
 #endif
         }
         // Roadmap B.3: no longer compiled out in Release — DEBUG is gated at RUNTIME by the mode, so a
         // diagnostic build (LogMode switch on) shows DEBUG while the people build drops it from the file.
-        public void LogDebug(string msg, string src = null) => TryEnqueue("DEBUG", msg, src ?? DefaultSource);
-        public void LogInfo(string msg, string src = null) => TryEnqueue("INFO", msg, src ?? DefaultSource);
-        public void LogWarning(string msg, string src = null) => TryEnqueue("WARN", msg, src ?? DefaultSource);
-        public void LogError(string msg, Exception ex = null, string src = null) => TryEnqueue("ERROR", msg, src ?? DefaultSource, ex);
-        public void LogCritical(string msg, Exception ex = null, string src = null) => TryEnqueue("FATAL", msg, src ?? DefaultSource, ex);
+        public void LogDebug(string msg, string src = null) => TryEnqueue(Severity.Debug, msg, src ?? DefaultSource);
+        public void LogInfo(string msg, string src = null) => TryEnqueue(Severity.Info, msg, src ?? DefaultSource);
+        public void LogWarning(string msg, string src = null) => TryEnqueue(Severity.Warn, msg, src ?? DefaultSource);
+        public void LogError(string msg, Exception ex = null, string src = null) => TryEnqueue(Severity.Error, msg, src ?? DefaultSource, ex);
+        public void LogCritical(string msg, Exception ex = null, string src = null) => TryEnqueue(Severity.Critical, msg, src ?? DefaultSource, ex);
 
-        private void TryEnqueue(string level, string msg, string src, Exception ex = null)
+        private void TryEnqueue(Severity severity, string msg, string src, Exception ex = null)
         {
             if (_disposed) return;
-
-            int lvl = _levelOrder.TryGetValue(level, out int v) ? v : (int)Severity.Info; // unknown → INFO
 
             // ── PROCESSING gate ──
             // Below this the entry is ignored entirely. Kept low (Debug+) so breadcrumbs and the
             // telemetry funnel keep context even in User mode, where the FILE records errors only.
-            if (lvl < _processingMinLevel) return;
+            if (severity < _processingMinLevel) return;
 
-            AddBreadcrumb(level, msg, src);
+            AddBreadcrumb(severity, msg, src);
 
-            // Fan the structured record out to every destination. The Severity ordinals line up 1:1
-            // with _levelOrder, so the cast IS the level. Each sink applies its OWN gate (file:
+            // Fan the structured record out to every destination. Each sink applies its OWN gate (file:
             // mode-based; telemetry: significant-only) and pumps off-thread, so logging never blocks.
-            var record = new LogRecord(DateTime.Now, (Severity)lvl, src, msg, ex);
+            var record = new LogRecord(DateTime.Now, severity, src, msg, ex);
             var sinks = _sinks;   // volatile snapshot
             for (int i = 0; i < sinks.Length; i++)
             {
@@ -163,9 +149,9 @@ namespace mbiXaddin.Infrastructure.Logging
         // ── Breadcrumbs (step 3) ──
         // Keep a compact rolling trail of recent entries. Attached to error telemetry so a report
         // arrives with the activity that led up to the failure. Thread-safe and allocation-light.
-        private void AddBreadcrumb(string level, string msg, string src)
+        private void AddBreadcrumb(Severity severity, string msg, string src)
         {
-            string line = DateTime.Now.ToString("HH:mm:ss") + " [" + level + "] [" + src + "] " +
+            string line = DateTime.Now.ToString("HH:mm:ss") + " [" + SeverityConvert.ToText(severity) + "] [" + src + "] " +
                           (msg != null && msg.Length > 150 ? msg.Substring(0, 150) : msg);
             _breadcrumbs.Enqueue(line);
             while (_breadcrumbs.Count > BreadcrumbCount && _breadcrumbs.TryDequeue(out _)) { }
