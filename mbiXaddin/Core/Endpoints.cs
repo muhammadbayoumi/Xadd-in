@@ -63,7 +63,6 @@ namespace mbiXaddin.Core
         public static readonly Uri SysSchemaRulesUri = BuildSheetUri("1666369555");
         public static readonly Uri SysDataSourcesUri = BuildSheetUri("434807667");
         public static readonly Uri SysDataMapUri = BuildSheetUri("2085184385");
-        public static readonly Uri SysConfigPresetUri = BuildSheetUri("1019188184");
         public static readonly Uri SysExportViewsUri = BuildSheetUri("756534895");
         public static readonly Uri SysRibbonControlsUri = BuildSheetUri("1089316777");
 

@@ -797,14 +797,6 @@ namespace mbiXaddin.Core.Validation
                 return ((DataMapEntity)entity).FullKey
                        ?? "UNKNOWN_MAP";
 
-            if (entity is ConfigPresetEntity)
-            {
-                var cp = (ConfigPresetEntity)entity;
-                return string.Format("{0}.{1}",
-                    cp.PRESET_KEY ?? "?",
-                    cp.PROP_KEY ?? "?");
-            }
-
             if (entity is ExportViewEntity)
             {
                 var ev = (ExportViewEntity)entity;

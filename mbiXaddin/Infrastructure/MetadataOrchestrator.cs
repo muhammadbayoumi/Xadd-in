@@ -638,7 +638,7 @@ namespace mbiXaddin.Infrastructure.Services
                     var tier1Tables = new[]
                                         {
                         "_SYS_DEFINITIONS", "_SYS_SCHEMA_RULES", "_SYS_DATA_SOURCES",
-                        "_SYS_DATA_MAP", "_SYS_CONFIG_PRESETS", "_SYS_EXPORT_VIEWS",
+                        "_SYS_DATA_MAP", "_SYS_EXPORT_VIEWS",
                         "_SYS_RIBBON_CONTROLS"
                     };
 

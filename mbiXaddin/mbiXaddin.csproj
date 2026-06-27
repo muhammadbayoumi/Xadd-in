@@ -285,7 +285,6 @@
     <Compile Include="Infrastructure\Pipeline\ValidationAlertBridge.cs" />
     <Compile Include="UI\Commands\ActionRouter.cs" />
     <Compile Include="Core\Constants\SystemConstants.cs" />
-    <Compile Include="Core\Entities\ConfigPresetEntity.cs" />
     <Compile Include="Core\Entities\DataMapEntity.cs" />
     <Compile Include="Core\Entities\DataSourceEntity.cs" />
     <Compile Include="Core\Entities\DisplayModels.cs" />

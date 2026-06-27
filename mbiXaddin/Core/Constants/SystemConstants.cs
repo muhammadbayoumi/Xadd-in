@@ -52,9 +52,6 @@ namespace mbiXaddin.Core.Constants
 
             /// <summary>نموذج العلاقات — يحدد كيفية ربط الجداول وحساب النتائج.</summary>
             public const string DataModel = "SYS_DATA_MODEL";
-
-            /// <summary>مستودع القوالب الجاهزة — لإعادة استخدام إعدادات JSON.</summary>
-            public const string ConfigPresets = "SYS_CONFIG_PRESETS";
         }
 
         // ============================================================
