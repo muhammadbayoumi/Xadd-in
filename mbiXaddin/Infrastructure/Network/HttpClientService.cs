@@ -206,16 +206,20 @@ namespace mbiXaddin.Infrastructure.Network
         /// makes HttpWebRequest skip straight to IPv4, so the request connects immediately.
         /// </summary>
         /// <remarks>
-        /// Mechanism (the canonical .NET Framework idiom): throwing aborts the current address attempt
-        /// and makes HttpWebRequest move to the NEXT resolved address; for an IPv4 attempt we return the
-        /// default local bind. All three endpoints (script.google.com, raw.githubusercontent.com,
-        /// docs.google.com) publish IPv4, so this never strands a reachable host. Tiny risk only on a
-        /// genuinely IPv6-ONLY network, which a desktop Office host effectively never is.
+        /// Mechanism: the bind callback can only SKIP an address by failing, so for an IPv6 remote we
+        /// throw a <see cref="SocketException"/> with AddressFamilyNotSupported — the connect loop treats
+        /// it like a per-address bind failure and moves to the NEXT resolved address (the IPv4 one); for
+        /// an IPv4 attempt we return the default local bind. We use SocketException rather than a generic
+        /// exception because (a) it is exactly the "this address can't be used" signal the connect loop
+        /// expects, and (b) Visual Studio does not first-chance-break on it by default (network code
+        /// throws it routinely), so it is invisible at runtime. All three endpoints publish IPv4, so this
+        /// never strands a reachable host; the only risk is a genuinely IPv6-ONLY network, which a desktop
+        /// Office host effectively never is.
         /// </remarks>
         private static IPEndPoint PreferIPv4(ServicePoint servicePoint, IPEndPoint remoteEndPoint, int retryCount)
         {
             if (remoteEndPoint.AddressFamily == AddressFamily.InterNetworkV6)
-                throw new InvalidOperationException("IPv6 disabled for this endpoint; failing over to IPv4.");
+                throw new SocketException((int)SocketError.AddressFamilyNotSupported);
             return new IPEndPoint(IPAddress.Any, 0);   // IPv4 → default local bind
         }
 
