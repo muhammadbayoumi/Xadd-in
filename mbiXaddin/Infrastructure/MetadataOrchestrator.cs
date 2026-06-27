@@ -332,17 +332,10 @@ namespace mbiXaddin.Infrastructure.Services
             List<ExportViewEntity> views,
             IStatusScope scope = null)
         {
-            // ═══════════ PHASE 2: BUILD PRESET GROUPS ═══════════
-            scope?.Update("Metadata", "Building presets...");
-
-            // F2.1: the $preset mechanism (SYS_CONFIG_PRESETS) is being retired — presets are unused.
-            // An empty group set keeps inline _RAW JSON resolution working; any '$preset' ref no-ops.
-            var presetGroups = new Dictionary<string, PresetGroup>(StringComparer.OrdinalIgnoreCase);
-
-            // ═══════════ PHASE 3: GRAPH CONSTRUCTION ═══════════
+            // ═══════════ PHASE 2: GRAPH CONSTRUCTION ═══════════
             scope?.Update("Metadata", "Building metadata graph...");
 
-            var contexts = BuildContextGraph(defs, cols, sources, maps, presetGroups, views);
+            var contexts = BuildContextGraph(defs, cols, sources, maps, views);
 
             // ═══════════ PHASE 4: SQLITE SETUP + REGISTRY ═══════════
             scope?.Update("Metadata", $"Setting up {contexts.Count} tables...");
@@ -354,7 +347,7 @@ namespace mbiXaddin.Infrastructure.Services
             _registry.RegisterRange(contexts);
 
             _log.LogInfo(
-                $"Registered {contexts.Count} contexts, {presetGroups.Count} presets.", SourceName);
+                $"Registered {contexts.Count} contexts.", SourceName);
         }
 
         // ============================================================
@@ -366,7 +359,6 @@ namespace mbiXaddin.Infrastructure.Services
             IEnumerable<SchemaRuleEntity> allColumns,
             IEnumerable<DataSourceEntity> allSources,
             IEnumerable<DataMapEntity> allMaps,
-            Dictionary<string, PresetGroup> presetGroups,
             List<ExportViewEntity> allViews)
         {
 
@@ -558,21 +550,17 @@ namespace mbiXaddin.Infrastructure.Services
                     }
                 }
 
-                // ── 5. RESOLVE PRESETS (Phase 2.5) ──
-                // Pass _log so PresetResolver can report missing presets, broken JSON,
-                // and successful resolutions — all silent before this fix.
-                // Create a pipeline session for preset resolution per entity
+                // ── 5. RESOLVE inline _RAW JSON bags (Phase 2.5) ──
+                // Pass _log so PresetResolver can report broken JSON and successful resolutions.
                 using (var presetSession = _pipeLog?.BeginSession(def.ENTITY_KEY))
                 {
-                    PresetResolver.ResolveAll(def, resolvedCols.Values, mySources, myMaps, presetGroups, _log, presetSession);
+                    PresetResolver.ResolveAll(def, resolvedCols.Values, mySources, myMaps, _log, presetSession);
                 }
-                // ── 6. Collect preset groups for context ──
-                var myPresets = CollectPresets(def, resolvedCols.Values, mySources, myMaps, presetGroups);
 
-                // ── 7. Build context ──
+                // ── 6. Build context ──
                 var myViews = viewsByEntity[def.ENTITY_KEY].ToList();
                 var ctx = new TableMetadataContext(
-                    def, resolvedCols.Values, mySources, myMaps, myPresets, myViews);
+                    def, resolvedCols.Values, mySources, myMaps, myViews);
 
                 // ── 8. Validate (log only) ──
                 var report = ctx.ValidateCompleteness();
@@ -980,64 +968,6 @@ namespace mbiXaddin.Infrastructure.Services
         // ============================================================
         // HELPERS
         // ============================================================
-
-        private static List<PresetGroup> CollectPresets(
-            TableDefinitionEntity def,
-            IEnumerable<SchemaRuleEntity> cols,
-            IEnumerable<DataSourceEntity> sources,
-            IEnumerable<DataMapEntity> maps,
-            Dictionary<string, PresetGroup> allPresets)
-        {
-            var needed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-            ExtractPresetKey(def.UX_CONFIG_RAW, needed);
-            ExtractPresetKey(def.SYS_CONFIG_RAW, needed);
-            ExtractPresetKey(def.RIBBON_CONFIG_RAW, needed);
-            ExtractPresetKey(def.EXPORT_CONFIG_RAW, needed);
-
-            foreach (var col in cols)
-            {
-                ExtractPresetKey(col.UX_CONFIG_RAW, needed);
-                ExtractPresetKey(col.LOGIC_CONFIG_RAW, needed);
-            }
-
-            foreach (var src in sources)
-            {
-                ExtractPresetKey(src.CONTEXT_PROPS_RAW, needed);
-                ExtractPresetKey(src.RIBBON_CONFIG_RAW, needed);
-            }
-            foreach (var map in maps)
-                ExtractPresetKey(map.PROCESS_CONFIG_RAW, needed);
-
-            var result = new List<PresetGroup>(needed.Count);
-            foreach (var key in needed)
-                if (allPresets.TryGetValue(key, out var pg))
-                    result.Add(pg);
-
-            return result;
-        }
-
-        private static void ExtractPresetKey(string rawJson, HashSet<string> target)
-        {
-            if (string.IsNullOrWhiteSpace(rawJson)) return;
-            if (!rawJson.Contains("$preset")) return;
-
-            int idx = rawJson.IndexOf("$preset", StringComparison.Ordinal);
-            if (idx < 0) return;
-
-            int colon = rawJson.IndexOf(':', idx);
-            if (colon < 0) return;
-
-            int q1 = rawJson.IndexOf('"', colon + 1);
-            if (q1 < 0) return;
-
-            int q2 = rawJson.IndexOf('"', q1 + 1);
-            if (q2 < 0) return;
-
-            string key = rawJson.Substring(q1 + 1, q2 - q1 - 1).Trim();
-            if (!string.IsNullOrWhiteSpace(key))
-                target.Add(key);
-        }
 
         // ============================================================
         // NETWORK FETCH

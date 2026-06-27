@@ -65,12 +65,6 @@ namespace mbiXaddin.Core.Models
         /// </summary>
         public IReadOnlyDictionary<string, IReadOnlyList<DataMapEntity>> Maps { get; }
 
-        /// <summary>
-        /// Resolved preset groups referenced by any JSON bag in this context.
-        /// Key: PRESET_KEY  Value: PresetGroup
-        /// </summary>
-        public IReadOnlyDictionary<string, PresetGroup> Presets { get; }
-
         // ============================================================
         // SECTION 2: FAST LOOKUPS (built once at construction)
         // ============================================================
@@ -120,7 +114,6 @@ namespace mbiXaddin.Core.Models
             IEnumerable<SchemaRuleEntity> columns,
             IEnumerable<DataSourceEntity> sources,
             IEnumerable<DataMapEntity> maps,
-            IEnumerable<PresetGroup> presets = null,
             IEnumerable<ExportViewEntity> views = null)
         {
             Definition = definition
@@ -153,13 +146,6 @@ namespace mbiXaddin.Core.Models
             foreach (var kv in mapsBuild)
                 mapsDict[kv.Key] = kv.Value.AsReadOnly();
             Maps = mapsDict;
-
-            // Presets
-            var presetsDict = new Dictionary<string, PresetGroup>(
-                StringComparer.OrdinalIgnoreCase);
-            foreach (var p in presets ?? Enumerable.Empty<PresetGroup>())
-                presetsDict[p.PresetKey] = p;
-            Presets = presetsDict;
 
             // --- Build fast lookups ---
 
@@ -317,17 +303,6 @@ namespace mbiXaddin.Core.Models
             if (string.IsNullOrWhiteSpace(profileKey)) return null;
             SourceByProfile.TryGetValue(profileKey, out var src);
             return src;
-        }
-
-        /// <summary>
-        /// Get a resolved preset group by PRESET_KEY.
-        /// Returns null if not found.
-        /// </summary>
-        public PresetGroup GetPreset(string presetKey)
-        {
-            if (string.IsNullOrWhiteSpace(presetKey)) return null;
-            Presets.TryGetValue(presetKey, out var preset);
-            return preset;
         }
 
         // ============================================================

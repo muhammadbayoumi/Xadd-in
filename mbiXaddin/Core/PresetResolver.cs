@@ -59,7 +59,6 @@ namespace mbiXaddin.Core.Configuration
         /// <param name="logger">Optional — pass from MetadataOrchestrator for full traceability.</param>
         public static T Resolve<T>(
             string rawJson,
-            IReadOnlyDictionary<string, PresetGroup> presets,
             string targetBag = null,
             ILoggerService logger = null,
             PipelineSession session = null) where T : class, new()
@@ -109,54 +108,7 @@ namespace mbiXaddin.Core.Configuration
                         $"Content: '{Truncate(trimmed, 80)}'. Error: {parseEx.Message}.");
                     return new T();
                 }
-                // ── Check for $preset reference ───────────────────────────────────────
-                string presetKey = localObj.Value<string>("$preset");
-
-                if (!string.IsNullOrWhiteSpace(presetKey) && presets != null)
-                {
-                    // Warn if preset is referenced but not found in SYS_CONFIG_PRESETS
-                    if (!presets.ContainsKey(presetKey))
-                    {
-                        logger?.LogWarning(
-                            $"[PresetResolver] [ERR_PRESET] Preset '{presetKey}' not found in " +
-                            $"SYS_CONFIG_PRESETS (bag='{targetBag ?? "any"}', target={typeName}). " +
-                            $"Check the PRESET_KEY spelling in the Google Sheet. " +
-                            $"Falling back to default {typeName}.",
-                            "PresetResolver");
-                        session?.LogPresetMissing(presetKey,
-                            $"{typeName}.{targetBag ?? "unknown"}");
-                        return new T();
-                    }
-                    var baseObj = BuildPresetJson(presetKey, presets, targetBag);
-                    localObj.Remove("$preset");
-
-                    // Apply local overrides on top of preset values
-                    if (localObj.Count > 0)
-                    {
-                        baseObj.Merge(localObj, new JsonMergeSettings
-                        {
-                            MergeArrayHandling = MergeArrayHandling.Replace,
-                            MergeNullValueHandling = MergeNullValueHandling.Ignore
-                        });
-                    }
-
-                    var result = SafeDeserialize<T>(baseObj, logger, presetKey, targetBag);
-
-                    logger?.LogTrace(
-                                            $"[PresetResolver] Preset '{presetKey}' → {typeName} resolved. " +
-                                            $"Properties applied: {baseObj.Count}" +
-                                            (localObj.Count > 0
-                                                ? $" + {localObj.Count} local override(s)"
-                                                : string.Empty),
-                                            "PresetResolver");
-
-                    session?.LogPresetOk(presetKey, targetBag ?? "unknown",
-                        baseObj.Count + localObj.Count);
-
-                    return result;
-                }
-
-                // ── No preset → direct JSON ───────────────────────────────────────────
+                // ── Direct JSON → typed config (the $preset mechanism was retired) ────
                 var directResult = SafeDeserialize<T>(localObj, logger, "direct-json", targetBag);
 
                 logger?.LogTrace(
@@ -187,71 +139,51 @@ namespace mbiXaddin.Core.Configuration
 
         public static void ResolveDefinition(
                             TableDefinitionEntity def,
-                            IReadOnlyDictionary<string, PresetGroup> presets,
                             ILoggerService logger = null,
                             PipelineSession session = null)
         {
             if (def == null) return;
 
             def.UX_CONFIG = Resolve<TableUxConfig>(
-                def.UX_CONFIG_RAW, presets, "UX_CONFIG", logger, session);
+                def.UX_CONFIG_RAW, "UX_CONFIG", logger, session);
 
             def.SYS_CONFIG = Resolve<TableSysConfig>(
-                def.SYS_CONFIG_RAW, presets, "SYS_CONFIG", logger, session);
-
-            // RIBBON_CONFIG — supports presets for shared button styles
-            if (!string.IsNullOrEmpty(def.RIBBON_CONFIG_RAW) &&
-                def.RIBBON_CONFIG_RAW.Contains("$preset"))
-            {
-                def.RIBBON_CONFIG = Resolve<RibbonDisplayConfig>(
-                    def.RIBBON_CONFIG_RAW, presets, "RIBBON_CONFIG", logger, session);
-            }
-
-            // EXPORT_CONFIG — supports presets for shared footer/linked patterns
-            if (!string.IsNullOrEmpty(def.EXPORT_CONFIG_RAW) &&
-                def.EXPORT_CONFIG_RAW.Contains("$preset"))
-            {
-                def.EXPORT_CONFIG = Resolve<ExportConfig>(
-                    def.EXPORT_CONFIG_RAW, presets, "EXPORT_CONFIG", logger, session);
-            }
+                def.SYS_CONFIG_RAW, "SYS_CONFIG", logger, session);
         }
         public static void ResolveColumn(
                     SchemaRuleEntity col,
-                    IReadOnlyDictionary<string, PresetGroup> presets,
                     ILoggerService logger = null,
                     PipelineSession session = null)
         {
             if (col == null) return;
 
             col.UX_CONFIG = Resolve<ColumnUxConfig>(
-                            col.UX_CONFIG_RAW, presets, "UX_CONFIG", logger, session);
+                            col.UX_CONFIG_RAW, "UX_CONFIG", logger, session);
 
             col.LOGIC_CONFIG = Resolve<ColumnLogicConfig>(
-                col.LOGIC_CONFIG_RAW, presets, "LOGIC_CONFIG", logger, session);
+                col.LOGIC_CONFIG_RAW, "LOGIC_CONFIG", logger, session);
         }
 
         public static void ResolveSource(
                     DataSourceEntity source,
-                    IReadOnlyDictionary<string, PresetGroup> presets,
                     ILoggerService logger = null,
                     PipelineSession session = null)
         {
             if (source == null) return;
 
             source.CONTEXT_PROPS = Resolve<SourceContextProps>(
-                            source.CONTEXT_PROPS_RAW, presets, "CONTEXT_PROPS", logger, session);
+                            source.CONTEXT_PROPS_RAW, "CONTEXT_PROPS", logger, session);
         }
 
         public static void ResolveMap(
                     DataMapEntity map,
-                    IReadOnlyDictionary<string, PresetGroup> presets,
                     ILoggerService logger = null,
                     PipelineSession session = null)
         {
             if (map == null) return;
 
             map.PROCESS_CONFIG = Resolve<MapProcessConfig>(
-                            map.PROCESS_CONFIG_RAW, presets, "PROCESS_CONFIG", logger, session);
+                            map.PROCESS_CONFIG_RAW, "PROCESS_CONFIG", logger, session);
         }
         /// <summary>
         /// Resolves ALL _RAW bags for all entities in a context.
@@ -263,116 +195,40 @@ namespace mbiXaddin.Core.Configuration
                     IEnumerable<SchemaRuleEntity> columns,
                     IEnumerable<DataSourceEntity> sources,
                     IEnumerable<DataMapEntity> maps,
-                    IReadOnlyDictionary<string, PresetGroup> presets,
                     ILoggerService logger = null,
                     PipelineSession session = null)
         {
             string entityKey = definition?.ENTITY_KEY ?? "UNKNOWN";
-
-            // ── Preset availability check ─────────────────────────────────────────────
-            if (presets == null || presets.Count == 0)
-            {
-                logger?.LogWarning(
-                    $"[PresetResolver] ResolveAll for '{entityKey}': " +
-                    $"no presets available (SYS_CONFIG_PRESETS may be empty or not yet loaded). " +
-                    $"Direct JSON bags will still be resolved. " +
-                    $"Any '$preset' references will fall back to default config.",
-                    "PresetResolver");
-                presets = new Dictionary<string, PresetGroup>();
-            }
 
             var colList = columns?.ToList();
             var srcList = sources?.ToList();
             var mapList = maps?.ToList();
 
             // ── Resolve each entity type ──────────────────────────────────────────────
-            ResolveDefinition(definition, presets, logger, session);
+            ResolveDefinition(definition, logger, session);
 
             if (colList != null)
                 foreach (var col in colList)
-                    ResolveColumn(col, presets, logger, session);
+                    ResolveColumn(col, logger, session);
 
             if (srcList != null)
                 foreach (var src in srcList)
-                    ResolveSource(src, presets, logger, session);
+                    ResolveSource(src, logger, session);
 
             if (mapList != null)
                 foreach (var map in mapList)
-                    ResolveMap(map, presets, logger, session);
+                    ResolveMap(map, logger, session);
             // ── Summary ───────────────────────────────────────────────────────────────
             logger?.LogTrace(
                 $"[PresetResolver] ResolveAll complete for '{entityKey}' — " +
                 $"Columns={colList?.Count ?? 0}  " +
                 $"Sources={srcList?.Count ?? 0}  " +
-                $"Maps={mapList?.Count ?? 0}  " +
-                $"AvailablePresets={presets.Count}",
+                $"Maps={mapList?.Count ?? 0}",
                 "PresetResolver");
         }
         // ============================================================
         // SECTION 3: HELPERS
         // ============================================================
-
-        /// <summary>
-        /// Builds a JObject from a PresetGroup's properties.
-        /// Each ConfigPresetEntity becomes a key-value pair using TypedValue.
-        /// </summary>
-        private static JObject BuildPresetJson(
-            string presetKey,
-            IReadOnlyDictionary<string, PresetGroup> presets,
-            string targetBag)
-        {
-            var obj = new JObject();
-
-            PresetGroup group;
-            if (!presets.TryGetValue(presetKey, out group))
-                return obj;
-
-            foreach (var prop in group.Properties.Values)
-            {
-                // Filter by TARGET_BAG if specified
-                if (!string.IsNullOrWhiteSpace(targetBag) &&
-                    !string.IsNullOrWhiteSpace(prop.TARGET_BAG) &&
-                    !string.Equals(prop.TARGET_BAG, targetBag, StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
-
-                object typedValue = prop.TypedValue;
-                if (typedValue == null) continue;
-
-                // Convert to appropriate JToken
-                if (typedValue is string strVal)
-                {
-                    // Check if it's a nested JSON string
-                    string trimStr = strVal.Trim();
-                    if (trimStr.StartsWith("{") || trimStr.StartsWith("["))
-                    {
-                        // TryParseToken returns null on parse failure — caller
-                        // intentionally probes whether the string IS JSON, so
-                        // a failure here is "not a logged error" but a normal
-                        // fallback path to treating it as plain text.
-                        var parsedToken = JsonSafeParser.TryParseToken(trimStr);
-                        if (parsedToken != null)
-                        {
-                            obj[prop.PROP_KEY] = parsedToken;
-                            continue;
-                        }
-                        // Fall through — treat as plain string below.
-                    }
-                    obj[prop.PROP_KEY] = strVal;
-                }
-                else if (typedValue is bool boolVal)
-                    obj[prop.PROP_KEY] = boolVal;
-                else if (typedValue is int intVal)
-                    obj[prop.PROP_KEY] = intVal;
-                else if (typedValue is decimal decVal)
-                    obj[prop.PROP_KEY] = decVal;
-                else
-                    obj[prop.PROP_KEY] = JToken.FromObject(typedValue);
-            }
-
-            return obj;
-        }
 
         /// <summary>
         /// Safely deserializes a JObject to T. Delegates to
