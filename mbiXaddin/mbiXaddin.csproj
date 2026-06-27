@@ -299,22 +299,22 @@
     <Compile Include="Core\Validation\ValidationSeverityConvert.cs" />
     <Compile Include="Core\Validation\ValidationOrchestrator.cs" />
     <Compile Include="UI\Commands\DownloadEngine.cs" />
-    <Compile Include="Infrastructure\DialogHelper.cs" />
+    <Compile Include="Infrastructure\UI\DialogHelper.cs" />
     <Compile Include="Infrastructure\Icon\IconApplicationPolicy.cs" />
     <Compile Include="Infrastructure\Icon\InteropConstants.cs" />
     <Compile Include="Infrastructure\Icon\RibbonControlAccessor.cs" />
-    <Compile Include="Infrastructure\ModernDialog.cs">
+    <Compile Include="Infrastructure\UI\ModernDialog.cs">
       <SubType>Form</SubType>
     </Compile>
-    <Compile Include="Infrastructure\SilentUpdateTracker.cs" />
-    <Compile Include="Infrastructure\UpdatePromptService.cs" />
+    <Compile Include="Infrastructure\Update\SilentUpdateTracker.cs" />
+    <Compile Include="Infrastructure\Update\UpdatePromptService.cs" />
     <Compile Include="UI\TaskPane\Views\LogViewerPanel.cs" />
     <Compile Include="UI\Commands\RibbonControlService.cs" />
     <Compile Include="UI\Commands\RibbonContentBuilder.cs" />
     <Compile Include="Infrastructure\Pipeline\PipelineLogger.cs" />
     <Compile Include="Infrastructure\Pipeline\PipelineQuerySql.cs" />
-    <Compile Include="Infrastructure\Exportservice.cs" />
-    <Compile Include="Infrastructure\MetadataRegistry.cs" />
+    <Compile Include="Infrastructure\Services\Exportservice.cs" />
+    <Compile Include="Infrastructure\Services\MetadataRegistry.cs" />
     <Compile Include="UI\TaskPane\EtlConsoleBuilder.cs" />
     <Compile Include="UI\TaskPane\EtlLogExplorerBuilder.cs" />
     <Compile Include="UI\TaskPane\EtlInfoBuilder.cs" />
@@ -327,12 +327,12 @@
     </Compile>
     <Compile Include="Infrastructure\Database\LocalDbManager.cs" />
     <Compile Include="Infrastructure\Database\SqlBuilderService.cs" />
-    <Compile Include="Infrastructure\DataIngestionService.cs" />
-    <Compile Include="Infrastructure\IconService.cs" />
-    <Compile Include="Infrastructure\MetadataOrchestrator.cs" />
+    <Compile Include="Infrastructure\Services\DataIngestionService.cs" />
+    <Compile Include="Infrastructure\Icon\IconService.cs" />
+    <Compile Include="Infrastructure\Services\MetadataOrchestrator.cs" />
     <Compile Include="Core\Entities\ExportViewEntity.cs" />
-    <Compile Include="Infrastructure\SyncManager.cs" />
-    <Compile Include="Infrastructure\IOleMessageFilter.cs" />
+    <Compile Include="Infrastructure\Services\SyncManager.cs" />
+    <Compile Include="Infrastructure\UI\IOleMessageFilter.cs" />
     <Compile Include="UI\TaskPane\Views\ControlPanelView.cs">
       <SubType>UserControl</SubType>
     </Compile>
@@ -355,7 +355,7 @@
     <Compile Include="UI\Commands\DataCommand.cs" />
     <Compile Include="UI\Commands\IconCommand.cs" />
     <Compile Include="UI\Commands\UpdateCommand.cs" />
-    <Compile Include="Infrastructure\UpdateService.cs" />
+    <Compile Include="Infrastructure\Update\UpdateService.cs" />
     <Compile Include="UI\TaskPane\Views\UpdateRequiredView.cs">
       <SubType>UserControl</SubType>
     </Compile>
@@ -366,7 +366,7 @@
     <Compile Include="Core\Bootstrap\AddinServices.cs" />
     <Compile Include="Core\AddinState.cs" />
     <Compile Include="Core\Bootstrap\Bootstrapper.cs" />
-    <Compile Include="Infrastructure\DeviceFingerprintService.cs" />
+    <Compile Include="Infrastructure\Security\DeviceFingerprintService.cs" />
     <Compile Include="Core\Endpoints.cs" />
     <Compile Include="Infrastructure\Network\HttpClientService.cs" />
     <Compile Include="Core\Diagnostics\Severity.cs" />
@@ -374,7 +374,7 @@
     <Compile Include="Core\Diagnostics\LogRecord.cs" />
     <Compile Include="Core\Diagnostics\ILogSink.cs" />
     <Compile Include="Core\Identity.cs" />
-    <Compile Include="Infrastructure\LicenseService.cs" />
+    <Compile Include="Infrastructure\Security\LicenseService.cs" />
     <Compile Include="Infrastructure\Logging\LogMode.cs" />
     <Compile Include="Infrastructure\Logging\FileLogSink.cs" />
     <Compile Include="Infrastructure\Logging\TelemetryLogSink.cs" />
@@ -438,8 +438,8 @@
       <AutoGen>True</AutoGen>
       <DependentUpon>Settings.settings</DependentUpon>
     </Compile>
-    <Compile Include="Infrastructure\StatusBarService.cs" />
-    <Compile Include="Infrastructure\StorageService.cs" />
+    <Compile Include="Infrastructure\UI\StatusBarService.cs" />
+    <Compile Include="Infrastructure\Storage\StorageService.cs" />
     <Compile Include="ThisAddIn.cs">
       <SubType>Code</SubType>
     </Compile>
