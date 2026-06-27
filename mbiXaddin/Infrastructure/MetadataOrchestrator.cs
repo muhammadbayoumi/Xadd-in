@@ -341,13 +341,9 @@ namespace mbiXaddin.Infrastructure.Services
             // ═══════════ PHASE 2: BUILD PRESET GROUPS ═══════════
             scope?.Update("Metadata", "Building presets...");
 
-            var presetGroups = presets
-                .Where(p => !string.IsNullOrWhiteSpace(p.PRESET_KEY))
-                .GroupBy(p => p.PRESET_KEY, StringComparer.OrdinalIgnoreCase)
-                .ToDictionary(
-                    g => g.Key,
-                    g => new PresetGroup(g.Key, g),
-                    StringComparer.OrdinalIgnoreCase);
+            // F2.1: the $preset mechanism (SYS_CONFIG_PRESETS) is being retired — presets are unused.
+            // An empty group set keeps inline _RAW JSON resolution working; any '$preset' ref no-ops.
+            var presetGroups = new Dictionary<string, PresetGroup>(StringComparer.OrdinalIgnoreCase);
 
             // ═══════════ PHASE 3: GRAPH CONSTRUCTION ═══════════
             scope?.Update("Metadata", "Building metadata graph...");
@@ -761,7 +757,6 @@ namespace mbiXaddin.Infrastructure.Services
                 _db.TruncateTable("_SYS_SCHEMA_RULES");
                 _db.TruncateTable("_SYS_DATA_SOURCES");
                 _db.TruncateTable("_SYS_DATA_MAP");
-                _db.TruncateTable("_SYS_CONFIG_PRESETS");
                 _db.TruncateTable("_SYS_EXPORT_VIEWS");
 
                 if (defs.Count > 0)
@@ -777,9 +772,6 @@ namespace mbiXaddin.Infrastructure.Services
                 if (maps.Count > 0)
                     _db.BulkInsert("_SYS_DATA_MAP", maps.Select(e => EntityToRow(e)).ToList());
 
-                if (presets.Count > 0)
-                    _db.BulkInsert("_SYS_CONFIG_PRESETS", presets.Select(e => EntityToRow(e)).ToList());
-
                 if (views.Count > 0)
                     _db.BulkInsert("_SYS_EXPORT_VIEWS", views.Select(e => EntityToRow(e)).ToList());
 
@@ -791,7 +783,7 @@ namespace mbiXaddin.Infrastructure.Services
 
                 _log.LogInfo(
                                     $"TIER-1 persisted: Defs={defs.Count} Cols={cols.Count} " +
-                                    $"Sources={sources.Count} Maps={maps.Count} Presets={presets.Count} " +
+                                    $"Sources={sources.Count} Maps={maps.Count} " +
                                     $"Views={views.Count} RibbonControls={ribbonControls?.Count ?? 0}", SourceName);
 
             }
