@@ -618,6 +618,9 @@ namespace mbiXaddin.Infrastructure.Services
                     TableMetadataContext context, IStatusScope scope, bool isUserAction = false)
         {
             var sw = Stopwatch.StartNew();
+            // F0: capture the run start as the cutoff for the stale-alert sweep below — a clean sync
+            // then clears only alerts NOT re-raised this run, keeping fresh findings open.
+            DateTime syncStartedUtc = DateTime.UtcNow;
 
             // ── Pipeline session — tracks every event for this entity's sync ──
             using (var session = _pipeLog.BeginSession(context.EntityKey))
@@ -718,9 +721,10 @@ namespace mbiXaddin.Infrastructure.Services
                     session.SourceKey = null; // Reset to entity-level
 
                     var classified = ClassifyResults(context.EntityKey, results, sw.Elapsed);
-                    // Resolve persistent alerts if sync succeeded without new errors
+                    // Resolve only STALE alerts (not re-raised this run) when the sync succeeded, so
+                    // per-row data-quality findings just raised stay open until the source is fixed.
                     if (classified.Success && classified.SourcesFailed == 0)
-                        _pipeLog.ResolvePersistentAlerts(context.EntityKey);
+                        _pipeLog.ResolvePersistentAlerts(context.EntityKey, syncStartedUtc);
 
                     session.LogSyncEnd(classified.Success, classified.RowsIngested,
                         $"Ingestion complete for '{context.EntityKey}': " +

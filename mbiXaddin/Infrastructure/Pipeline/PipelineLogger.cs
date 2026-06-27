@@ -1045,25 +1045,34 @@ namespace mbiXaddin.Infrastructure.Pipeline
         }
 
         /// <summary>
-        /// Resolves all alerts for an entity (marks as resolved).
-        /// Called when sync completes successfully with no new errors.
-        /// Does NOT delete — keeps history for audit.
+        /// Resolves an entity's unresolved alerts (marks resolved; never deletes — keeps history).
+        /// When <paramref name="staleBefore"/> is given, only alerts whose LAST_SEEN is OLDER than it
+        /// are swept — i.e. alerts NOT re-raised by the current run. This keeps findings the run just
+        /// produced (config OR per-row data-quality) open until the underlying data/config is fixed,
+        /// while still clearing lingering alerts from a previous run. Null = resolve all (legacy).
         /// </summary>
-        public void ResolvePersistentAlerts(string entityKey)
+        public void ResolvePersistentAlerts(string entityKey, DateTime? staleBefore = null)
         {
             if (string.IsNullOrEmpty(entityKey)) return;
 
             try
             {
+                string where = "ENTITY_KEY = @entity AND IS_RESOLVED = 0";
+                var args = new Dictionary<string, object> { ["@entity"] = entityKey };
+                if (staleBefore.HasValue)
+                {
+                    where += " AND LAST_SEEN < @cutoff";
+                    args["@cutoff"] = staleBefore.Value.ToString(
+                        "yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
+                }
+
                 int resolved = _db.ExecuteNonQuery(
-                    $"UPDATE [{AlertsTable}] SET IS_RESOLVED = 1, " +
-                    $"RESOLVED_AT = datetime('now') " +
-                    $"WHERE ENTITY_KEY = @entity AND IS_RESOLVED = 0;",
-                    new Dictionary<string, object> { ["@entity"] = entityKey });
+                    $"UPDATE [{AlertsTable}] SET IS_RESOLVED = 1, RESOLVED_AT = datetime('now') WHERE {where};",
+                    args);
 
                 if (resolved > 0)
                     _log?.LogInfo(
-                        $"PipelineLogger: Resolved {resolved} alert(s) for '{entityKey}'.",
+                        $"PipelineLogger: Resolved {resolved} stale alert(s) for '{entityKey}'.",
                         SourceName);
             }
             catch (Exception ex)
