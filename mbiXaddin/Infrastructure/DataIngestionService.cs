@@ -27,6 +27,7 @@ using mbiXaddin.Core.Licensing;
 using mbiXaddin.Core.Models;
 using mbiXaddin.Core.Security;
 using mbiXaddin.Core.Utils;
+using mbiXaddin.Core.Validation;
 using mbiXaddin.Infrastructure.Database;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
@@ -96,6 +97,12 @@ namespace mbiXaddin.Infrastructure.Services
     {
         private const string SourceName = "Ingestion";
         private const int MaxErrorLogs = 50;
+
+        // Sampled raw-row validation: cap how many rows per source get the full per-cell
+        // ValidateRawRow pass, so the hot-path cost stays flat regardless of row count. The
+        // all-rows failure picture is already captured by MapRow's per-column diagnostics;
+        // this sample adds the structured per-cell findings (ErrorCode + mandatory-empty).
+        private const int MaxValidateSampleRows = 50;
         private const string TeaserText = "Upgrade Required";
         private const string TeaserPkText = "DEMO-001";
         private const int TeaserPkInt = 1;
@@ -125,6 +132,7 @@ namespace mbiXaddin.Infrastructure.Services
         private readonly IStatusBarService _statusBar;
         private readonly PipelineLogger _pipeLog;
         private readonly ISecurityContext _security;
+        private readonly ValidationOrchestrator _validator;
 
         // Shared semaphore — throttles parallel HTTP downloads across ALL IngestEntityAsync calls.
         // مشاركة هذا الـ semaphore بين كل الـ entities يضمن أن الحد الأقصى للطلبات المتزامنة
@@ -140,7 +148,8 @@ namespace mbiXaddin.Infrastructure.Services
             SqlBuilderService sql,
             IStatusBarService statusBar,
             PipelineLogger pipeLog,
-            ISecurityContext security)
+            ISecurityContext security,
+            ValidationOrchestrator validator)
         {
             _log = log ?? throw new ArgumentNullException(nameof(log));
             _http = http ?? throw new ArgumentNullException(nameof(http));
@@ -149,7 +158,7 @@ namespace mbiXaddin.Infrastructure.Services
             _statusBar = statusBar ?? throw new ArgumentNullException(nameof(statusBar));
             _pipeLog = pipeLog ?? throw new ArgumentNullException(nameof(pipeLog));
             _security = security ?? throw new ArgumentNullException(nameof(security));
-
+            _validator = validator ?? throw new ArgumentNullException(nameof(validator));
         }
 
         // ============================================================
@@ -503,7 +512,8 @@ namespace mbiXaddin.Infrastructure.Services
                 // ── Step 5: Map rows ──
                 prep.Scope.Update("Sync", $"Mapping {parsed.Rows.Count} rows...");
                 var (mapped, skipped) = await Task.Run(() =>
-                    ExecuteMapping(parsed.Rows, plan, context.EntityKey, skipRows, prep.Session)
+                    ExecuteMapping(parsed.Rows, plan, context.EntityKey, context.Columns,
+                        source.SOURCE_KEY, skipRows, prep.Session)
                 ).ConfigureAwait(false);
 
                 if (mapped.Count == 0)
@@ -740,6 +750,8 @@ namespace mbiXaddin.Infrastructure.Services
             List<string[]> rows,
             List<MappingAction> plan,
             string entityKey,
+            IReadOnlyList<SchemaRuleEntity> schema,
+            string sourceKey,
             int skipRows,
             PipelineSession session = null)
         {
@@ -749,6 +761,18 @@ namespace mbiXaddin.Infrastructure.Services
             var errBuf = new StringBuilder();
             var diag = new MapDiagnostics();
 
+            // Source-scoped schema for the sampled raw-row validation: only the columns THIS
+            // source actually maps, so a column owned by another source is never wrongly flagged
+            // as a missing mandatory value.
+            List<SchemaRuleEntity> validateSchema = null;
+            int validatedRows = 0;
+            if (schema != null && schema.Count > 0)
+            {
+                var mappedKeys = new HashSet<string>(
+                    plan.Select(a => a.Map.TARGET_ATTRIBUTE_KEY), StringComparer.OrdinalIgnoreCase);
+                var scoped = schema.Where(c => mappedKeys.Contains(c.ATTRIBUTE_KEY)).ToList();
+                validateSchema = scoped.Count > 0 ? scoped : null;
+            }
 
             // حساب رقم أول سطر بيانات في شيت جوجل:
             // +1 للهيدر، +1 لأن العداد يبدأ من 1 وليس 0
@@ -762,6 +786,14 @@ namespace mbiXaddin.Infrastructure.Services
                     skipped++;
                     currentLine++;
                     continue;
+                }
+
+                // T3: sampled per-cell raw-row validation — the richest human-data-entry detector.
+                // Findings flow to the pipeline trace/alerts via ValidationAlertBridge, not the dev log.
+                if (validateSchema != null && validatedRows < MaxValidateSampleRows)
+                {
+                    ValidateRawSample(cells, plan, validateSchema, entityKey, sourceKey, currentLine);
+                    validatedRows++;
                 }
 
                 errBuf.Clear();
@@ -801,6 +833,36 @@ namespace mbiXaddin.Infrastructure.Services
             }
 
             return (results, skipped);
+        }
+
+        /// <summary>
+        /// T3 — runs the full per-cell ValidateRawRow on one raw source row (sampled by the caller) and
+        /// routes every non-Info finding to the pipeline via the shared ValidationAlertBridge, so the
+        /// column + code structured identity and dedup are preserved. Observability must never break
+        /// ingestion, so all failures are swallowed.
+        /// </summary>
+        private void ValidateRawSample(
+            string[] cells,
+            List<MappingAction> plan,
+            List<SchemaRuleEntity> schema,
+            string entityKey,
+            string sourceKey,
+            int lineNum)
+        {
+            try
+            {
+                var rawRow = new Dictionary<string, string>(plan.Count, StringComparer.OrdinalIgnoreCase);
+                foreach (var action in plan)
+                    rawRow[action.Map.TARGET_ATTRIBUTE_KEY] = ResolveRawValue(cells, action);
+
+                var report = _validator.ValidateRawRow(entityKey, rawRow, schema, lineNum);
+                foreach (var result in report.Results)
+                    ValidationAlertBridge.Raise(_pipeLog, entityKey, sourceKey, result);
+            }
+            catch (Exception ex)
+            {
+                _log.LogDebug($"ValidateRawSample failed at line {lineNum}: {ex.Message}", SourceName);
+            }
         }
 
         /// <summary>
