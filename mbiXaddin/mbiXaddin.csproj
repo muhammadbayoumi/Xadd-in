@@ -292,7 +292,7 @@
     <Compile Include="Core\Entities\SchemaRuleEntity.cs" />
     <Compile Include="Core\Entities\Tabledefinitionentity.cs" />
     <Compile Include="Core\Models\TableMetadataContext.cs" />
-    <Compile Include="Core\PresetResolver.cs" />
+    <Compile Include="Core\Configuration\PresetResolver.cs" />
     <Compile Include="Core\Utils\DataSanitizer.cs" />
     <Compile Include="Core\Utils\SmartConverter.cs" />
     <Compile Include="Core\Validation\Validation.cs" />
@@ -301,7 +301,7 @@
     <Compile Include="UI\Commands\DownloadEngine.cs" />
     <Compile Include="Infrastructure\UI\DialogHelper.cs" />
     <Compile Include="Infrastructure\Icon\IconApplicationPolicy.cs" />
-    <Compile Include="Infrastructure\Icon\InteropConstants.cs" />
+    <Compile Include="Infrastructure\Interop\InteropConstants.cs" />
     <Compile Include="Infrastructure\Icon\RibbonControlAccessor.cs" />
     <Compile Include="Infrastructure\UI\ModernDialog.cs">
       <SubType>Form</SubType>
@@ -392,7 +392,7 @@
     <Compile Include="Properties\AssemblyInfo.cs">
       <SubType>Code</SubType>
     </Compile>
-    <Compile Include="Core\SecurityContext.cs" />
+    <Compile Include="Core\Security\SecurityContext.cs" />
     <Compile Include="Infrastructure\Telemetry\TelemetryService.cs" />
     <Compile Include="Infrastructure\Telemetry\TelemetryClient.cs" />
     <Compile Include="Infrastructure\Telemetry\TelemetryOutbox.cs" />
@@ -401,7 +401,7 @@
     <Compile Include="Infrastructure\Telemetry\ErrorTelemetry.cs" />
     <Compile Include="Infrastructure\Telemetry\IdentityTelemetry.cs" />
     <Compile Include="UI\Commands\SubscriptionCommand.cs" />
-    <Compile Include="Core\Entities\UserProfile.cs" />
+    <Compile Include="Core\Licensing\UserProfile.cs" />
     <EmbeddedResource Include="mbiXRibbon.resx">
       <DependentUpon>mbiXRibbon.cs</DependentUpon>
     </EmbeddedResource>
