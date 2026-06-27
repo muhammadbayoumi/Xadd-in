@@ -4,6 +4,7 @@ using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Net.Sockets;
 using System.Security.Authentication;
 using System.Text;
 using System.Threading;
@@ -140,9 +141,9 @@ namespace mbiXaddin.Infrastructure.Network
                 // only affects NEW connections, while an established keep-alive connection is otherwise
                 // reused indefinitely toward a now-dead path — the classic singleton-HttpClient
                 // staleness that left this add-in offline until the machine was restarted.
-                ApplyConnectionLease(Endpoints.LicenseApiUri);     // script.google.com
-                ApplyConnectionLease(Endpoints.VersionCheckUri);   // raw.githubusercontent.com
-                ApplyConnectionLease(Endpoints.SysDefinitionsUri); // docs.google.com
+                ConfigureEndpoint(Endpoints.LicenseApiUri);     // script.google.com
+                ConfigureEndpoint(Endpoints.VersionCheckUri);   // raw.githubusercontent.com
+                ConfigureEndpoint(Endpoints.SysDefinitionsUri); // docs.google.com
 
                 var handler = new HttpClientHandler
                 {
@@ -176,14 +177,46 @@ namespace mbiXaddin.Infrastructure.Network
             _ledger = ledger;
         }
 
-        /// <summary>Sets a 60s connection lease on an endpoint's ServicePoint (see static ctor).</summary>
-        private static void ApplyConnectionLease(Uri uri)
+        /// <summary>
+        /// Configures an endpoint's ServicePoint: a 60s connection lease (so DNS/route changes are
+        /// picked up without a restart) AND an IPv4 preference (see <see cref="PreferIPv4"/>).
+        /// </summary>
+        private static void ConfigureEndpoint(Uri uri)
         {
-            try { ServicePointManager.FindServicePoint(uri).ConnectionLeaseTimeout = 60000; }
+            try
+            {
+                var sp = ServicePointManager.FindServicePoint(uri);
+                sp.ConnectionLeaseTimeout = 60000;
+                sp.BindIPEndPointDelegate = PreferIPv4;
+            }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"[HttpClientService] lease setup failed for {uri?.Host}: {ex.Message}");
+                System.Diagnostics.Debug.WriteLine($"[HttpClientService] endpoint setup failed for {uri?.Host}: {ex.Message}");
             }
+        }
+
+        /// <summary>
+        /// Forces requests to these endpoints onto IPv4. ROOT-CAUSE FIX for the intermittent
+        /// "internet works but the add-in is stuck Offline" bug: on networks that ADVERTISE IPv6 but
+        /// can't carry it (the SYN is accepted, no data flows — proven in the deep diagnostics: IPv4
+        /// connects in ~100ms while IPv6 times out), .NET Framework's HttpWebRequest tries the IPv6
+        /// address FIRST and hangs for the full 60s request timeout before failing over to the working
+        /// IPv4 address. Those 60s timeouts silently flipped the whole add-in Offline (the connectivity
+        /// probe itself hits one of these endpoints). Rejecting the IPv6 address in the bind callback
+        /// makes HttpWebRequest skip straight to IPv4, so the request connects immediately.
+        /// </summary>
+        /// <remarks>
+        /// Mechanism (the canonical .NET Framework idiom): throwing aborts the current address attempt
+        /// and makes HttpWebRequest move to the NEXT resolved address; for an IPv4 attempt we return the
+        /// default local bind. All three endpoints (script.google.com, raw.githubusercontent.com,
+        /// docs.google.com) publish IPv4, so this never strands a reachable host. Tiny risk only on a
+        /// genuinely IPv6-ONLY network, which a desktop Office host effectively never is.
+        /// </remarks>
+        private static IPEndPoint PreferIPv4(ServicePoint servicePoint, IPEndPoint remoteEndPoint, int retryCount)
+        {
+            if (remoteEndPoint.AddressFamily == AddressFamily.InterNetworkV6)
+                throw new InvalidOperationException("IPv6 disabled for this endpoint; failing over to IPv4.");
+            return new IPEndPoint(IPAddress.Any, 0);   // IPv4 → default local bind
         }
 
         /// <inheritdoc/>
