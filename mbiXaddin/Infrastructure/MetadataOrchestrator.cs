@@ -214,10 +214,9 @@ namespace mbiXaddin.Infrastructure.Services
                     "_SYS_DATA_SOURCES",
                     skipValidationFields: SourceSkipValidationFields);
                 var maps = ReadEntities<DataMapEntity>("_SYS_DATA_MAP");
-                var presets = ReadEntities<ConfigPresetEntity>("_SYS_CONFIG_PRESETS");
                 var views = ReadEntities<ExportViewEntity>("_SYS_EXPORT_VIEWS");
 
-                BuildAndRegister(defs, cols, sources, maps, presets, views);
+                BuildAndRegister(defs, cols, sources, maps, views);
                 _log.LogInfo($"Offline load complete. Entities={defs.Count}", SourceName);
                 return true;
             }
@@ -252,15 +251,13 @@ namespace mbiXaddin.Infrastructure.Services
                 var tSchema = FetchTsvAsync<SchemaRuleEntity>(Endpoints.SysSchemaRulesUri.AbsoluteUri);
                 var tSources = FetchTsvAsync<DataSourceEntity>(Endpoints.SysDataSourcesUri.AbsoluteUri);
                 var tMaps = FetchTsvAsync<DataMapEntity>(Endpoints.SysDataMapUri.AbsoluteUri);
-                var tPresets = FetchTsvAsync<ConfigPresetEntity>(Endpoints.SysConfigPresetUri.AbsoluteUri);
                 var tViews = FetchTsvAsync<ExportViewEntity>(Endpoints.SysExportViewsUri.AbsoluteUri);
                 var tRibbonControls = FetchTsvAsync<RibbonControlEntity>(Endpoints.SysRibbonControlsUri.AbsoluteUri);
 
-                await Task.WhenAll(tDef, tSchema, tSources, tMaps, tPresets, tViews, tRibbonControls).ConfigureAwait(false); var rawDefs = await tDef;
+                await Task.WhenAll(tDef, tSchema, tSources, tMaps, tViews, tRibbonControls).ConfigureAwait(false); var rawDefs = await tDef;
                 var rawCols = await tSchema;
                 var rawSources = await tSources;
                 var rawMaps = await tMaps;
-                var rawPresets = await tPresets;
                 var rawViews = await tViews;
                 var rawRibbonControls = await tRibbonControls;
 
@@ -268,7 +265,6 @@ namespace mbiXaddin.Infrastructure.Services
                 LogFetchErrors("SYS_SCHEMA_RULES", rawCols);
                 LogFetchErrors("SYS_DATA_SOURCES", rawSources);
                 LogFetchErrors("SYS_DATA_MAP", rawMaps);
-                LogFetchErrors("SYS_CONFIG_PRESETS", rawPresets);
                 LogFetchErrors("SYS_EXPORT_VIEWS", rawViews);
                 LogFetchErrors("SYS_RIBBON_CONTROLS", rawRibbonControls);
 
@@ -289,16 +285,15 @@ namespace mbiXaddin.Infrastructure.Services
                 ValidateAndAlertBatch(rawCols.Valid, "SYS_SCHEMA_RULES");
                 ValidateAndAlertBatch(rawSources.Valid, "SYS_DATA_SOURCES");
                 ValidateAndAlertBatch(rawMaps.Valid, "SYS_DATA_MAP");
-                ValidateAndAlertBatch(rawPresets.Valid, "SYS_CONFIG_PRESETS");
                 ValidateAndAlertBatch(rawViews.Valid, "SYS_EXPORT_VIEWS");
                 ValidateAndAlertBatch(rawRibbonControls.Valid, "SYS_RIBBON_CONTROLS");
 
                 // ═══════════ PHASE 1.5: PERSIST TO SQLite ═══════════
                 scope?.Update("Metadata", "Saving metadata locally...");
-                PersistTier1ToSqlite(rawDefs.Valid, rawCols.Valid, rawSources.Valid, rawMaps.Valid, rawPresets.Valid, rawViews.Valid, rawRibbonControls.Valid);
+                PersistTier1ToSqlite(rawDefs.Valid, rawCols.Valid, rawSources.Valid, rawMaps.Valid, rawViews.Valid, rawRibbonControls.Valid);
 
                 // ═══════════ PHASES 2–4: BUILD & REGISTER ═══════════
-                BuildAndRegister(rawDefs.Valid, rawCols.Valid, rawSources.Valid, rawMaps.Valid, rawPresets.Valid, rawViews.Valid, scope);
+                BuildAndRegister(rawDefs.Valid, rawCols.Valid, rawSources.Valid, rawMaps.Valid, rawViews.Valid, scope);
 
                 // ═══════════ MARK SYNC TIME ═══════════
                 _db.SetSyncState(new SyncStateRecord
@@ -334,7 +329,6 @@ namespace mbiXaddin.Infrastructure.Services
             List<SchemaRuleEntity> cols,
             List<DataSourceEntity> sources,
             List<DataMapEntity> maps,
-            List<ConfigPresetEntity> presets,
             List<ExportViewEntity> views,
             IStatusScope scope = null)
         {
@@ -744,7 +738,6 @@ namespace mbiXaddin.Infrastructure.Services
             List<SchemaRuleEntity> cols,
             List<DataSourceEntity> sources,
             List<DataMapEntity> maps,
-            List<ConfigPresetEntity> presets,
             List<ExportViewEntity> views,
             List<RibbonControlEntity> ribbonControls = null)
         {
