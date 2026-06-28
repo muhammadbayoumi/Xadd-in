@@ -228,11 +228,13 @@ namespace mbiXaddin.Infrastructure.Network
 
                 scope?.Update("Network", "Validating connection...");
 
-                // A lightweight request to a tiny endpoint. We do NOT interpret the result here
-                // (no brittle DNS pre-check): HttpClientService reports the outcome to the ledger,
-                // which is the single source of truth, and OnLedgerStateChanged reflects it.
+                // Probe the depended-on backend (Google), NOT the non-critical GitHub version-check —
+                // connectivity must reflect the endpoint the add-in actually needs (the GitHub path can
+                // stall while Google is fine, per the logs). A GET to the definitions sheet is a proven,
+                // side-effect-free request to docs.google.com. We do NOT interpret the result here:
+                // HttpClientService reports the outcome to the ledger, the single source of truth.
                 var resp = await _http.GetAsync(
-                    Endpoints.VersionCheckUri.ToString(), scope: null, bypassCache: true, timeout: ProbeTimeout)
+                    Endpoints.SysDefinitionsUri.ToString(), scope: null, bypassCache: true, timeout: ProbeTimeout)
                     .ConfigureAwait(false);
 
                 if (scope != null)

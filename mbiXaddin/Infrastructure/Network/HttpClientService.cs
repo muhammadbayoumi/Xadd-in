@@ -275,7 +275,7 @@ namespace mbiXaddin.Infrastructure.Network
                     using (var response = await _client.SendAsync(request, HttpCompletionOption.ResponseContentRead, ct).ConfigureAwait(false))
                     {
                         // ODC: a response (any status, even 4xx/5xx) means the server was REACHED.
-                        _ledger?.ReportReachable();
+                        ReportReachableIfCritical(url);
 
                         if (response.IsSuccessStatusCode)
                         {
@@ -349,7 +349,7 @@ namespace mbiXaddin.Infrastructure.Network
                     using (var response = await _client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false))
                     {
                         // ODC: a response (any status, even 4xx/5xx) means the server was REACHED.
-                        _ledger?.ReportReachable();
+                        ReportReachableIfCritical(url);
 
                         if (response.IsSuccessStatusCode)
                         {
@@ -440,7 +440,7 @@ namespace mbiXaddin.Infrastructure.Network
                         using (var response = await _client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, opToken).ConfigureAwait(false))
                         {
                             // ODC: a response (any status, even 4xx/5xx) means the server was REACHED.
-                            _ledger?.ReportReachable();
+                            ReportReachableIfCritical(url);
 
                             if (response.IsSuccessStatusCode)
                             {
@@ -698,19 +698,49 @@ namespace mbiXaddin.Infrastructure.Network
         }
 
         /// <summary>
+        /// True only for the data/license backend (Google) — the endpoints the add-in actually depends
+        /// on. Connectivity is derived ONLY from these: a failure/stall on the non-critical GitHub
+        /// endpoints (version-check, icon/sheet assets) must NOT condemn the whole add-in Offline — they
+        /// routinely fail independently of the backend (2026-06-27/28 logs: the GitHub version-check
+        /// timed out while Google data ops kept succeeding).
+        /// </summary>
+        private static bool ReportsConnectivity(string url)
+        {
+            try { return new Uri(url).Host.EndsWith("google.com", StringComparison.OrdinalIgnoreCase); }
+            catch { return true; }   // unparseable → fail safe toward the old "report everything" behavior
+        }
+
+        /// <summary>
+        /// ODC: a received response (any status, even 4xx/5xx) means the server was REACHED. Reported to
+        /// the ledger ONLY for the critical backend, so reaching a non-critical GitHub asset does not by
+        /// itself mark the add-in Online (connectivity must reflect the backend we depend on).
+        /// </summary>
+        private void ReportReachableIfCritical(string url)
+        {
+            if (ReportsConnectivity(url)) _ledger?.ReportReachable();
+        }
+
+        /// <summary>
         /// Single funnel for a confirmed transport failure: records it on the ledger, logs the building
         /// consecutive-failure streak, and runs the (throttled) deep network diagnostic. Called from
         /// EVERY final-failure path — the 60s timeout AND a general exception — so any route that can
-        /// drive the add-in Offline captures the same per-family DNS/TCP picture. Previously only the
-        /// timeout path ran the deep diagnostic, so a FAST failure (forced-IPv4 rejecting an IPv6-only
-        /// DNS answer, a TLS error, a connection reset) could flip the add-in Offline with NO diagnostic.
+        /// drive the add-in Offline captures the same per-family DNS/TCP picture. Only the critical
+        /// backend counts toward Offline (see <see cref="ReportsConnectivity"/>); a non-critical GitHub
+        /// failure still runs the diagnostic (useful) but does NOT flip the verdict.
         /// </summary>
         private async Task ReportTransportFailureAsync(string url)
         {
-            int streak = _ledger?.ReportTransportFailure() ?? 0;
-            _logger?.LogDebug(
-                $"Transport failure streak {streak}/{ConnectivityLedger.OfflineThreshold} (Offline declared at {ConnectivityLedger.OfflineThreshold}).",
-                SourceName);
+            if (ReportsConnectivity(url))
+            {
+                int streak = _ledger?.ReportTransportFailure() ?? 0;
+                _logger?.LogDebug(
+                    $"Transport failure streak {streak}/{ConnectivityLedger.OfflineThreshold} (Offline declared at {ConnectivityLedger.OfflineThreshold}).",
+                    SourceName);
+            }
+            else
+            {
+                _logger?.LogDebug($"Transport failure on non-critical endpoint — not counted toward Offline. [{url}]", SourceName);
+            }
             await RunDeepNetworkDiagnosticsAsync(url).ConfigureAwait(false);
         }
 
