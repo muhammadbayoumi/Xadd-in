@@ -57,7 +57,7 @@ using System.IO;
 using System.Threading.Tasks;
 using Excel = Microsoft.Office.Interop.Excel;
 
-namespace mbiXaddin.Infrastructure.Services
+namespace mbiXaddin.Infrastructure.Engines
 {
     // ════════════════════════════════════════════════════════════
     // ENUMS
