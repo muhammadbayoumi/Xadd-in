@@ -10,6 +10,7 @@ using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.Pipeline;
 using mbiXaddin.Infrastructure.Security;
 using mbiXaddin.Infrastructure.Services;
+using mbiXaddin.Infrastructure.Engines;
 using mbiXaddin.Infrastructure.Telemetry;
 using mbiXaddin.Infrastructure.UI;
 using mbiXaddin.Infrastructure.Update;
@@ -47,7 +48,7 @@ namespace mbiXaddin
         private ISecurityContext _security;
         private LocalDbManager _db;
         private PipelineLogger _pipeLog;
-        private ExportService _export;
+        private ExportEngine _export;
         private RibbonControlService _ribbon;
         private IActionRouter _actionRouter;
 
@@ -141,7 +142,7 @@ namespace mbiXaddin
             _iconService = AddinServices.Get<IIconService>();
             _registry = AddinServices.Get<IMetadataRegistry>();
             _security = AddinServices.Get<ISecurityContext>();
-            _export = AddinServices.Get<ExportService>();
+            _export = AddinServices.Get<ExportEngine>();
             _actionRouter = AddinServices.Get<IActionRouter>();
 
             // ── Infrastructure services (may not be ready — safe resolution) ──

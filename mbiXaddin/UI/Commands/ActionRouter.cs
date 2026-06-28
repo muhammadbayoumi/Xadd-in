@@ -33,13 +33,13 @@ namespace mbiXaddin.UI.Commands
     {
         private const string SourceName = "ActionRouter";
 
-        private readonly ExportService _export;
+        private readonly ExportEngine _export;
         private readonly DownloadEngine _download;
         private readonly IAddinState _state;
         private readonly ILoggerService _logger;
 
         public ActionRouter(
-            ExportService export,
+            ExportEngine export,
             DownloadEngine download,
             IAddinState state,
             ILoggerService logger)

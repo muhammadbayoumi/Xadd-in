@@ -92,7 +92,7 @@ namespace mbiXaddin.Core.Bootstrap
                 services.AddSingleton<PipelineLogger>();
 
                 services.AddSingleton<ITaskPaneManager, TaskPaneManager>();
-                services.AddSingleton<ExportService>();
+                services.AddSingleton<ExportEngine>();
                 services.AddSingleton<DownloadEngine>();
                 services.AddSingleton<IActionRouter, ActionRouter>();
 

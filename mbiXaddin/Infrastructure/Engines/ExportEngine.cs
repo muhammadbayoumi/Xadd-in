@@ -1,5 +1,5 @@
 ﻿/* ========================================================================================================
- * FILE: ExportService.cs
+ * FILE: ExportEngine.cs
  * NAMESPACE: mbiXaddin.Infrastructure.Services
  * --------------------------------------------------------------------------------------------------------
  * Renders entity data to Excel with full metadata-driven formatting.
@@ -36,6 +36,7 @@ using mbiXaddin.Core.Entities;
 using mbiXaddin.Core.Licensing;
 using mbiXaddin.Core.Models;
 using mbiXaddin.Infrastructure.Database;
+using mbiXaddin.Infrastructure.Services;
 using mbiXaddin.Infrastructure.Logging;
 using Microsoft.Office.Interop.Excel;
 using System;
@@ -48,11 +49,11 @@ using System.Runtime.InteropServices;
 using mbiXaddin.Core.Security;
 using XlAlign = Microsoft.Office.Interop.Excel.XlHAlign;
 
-namespace mbiXaddin.Infrastructure.Services
+namespace mbiXaddin.Infrastructure.Engines
 {
-    public class ExportService
+    public class ExportEngine
     {
-        private const string SourceName = "ExportService";
+        private const string SourceName = "ExportEngine";
 
         private readonly ILoggerService _log;
         private readonly IMetadataRegistry _registry;
@@ -60,7 +61,7 @@ namespace mbiXaddin.Infrastructure.Services
         private readonly ISecurityContext _security;
         private readonly MetadataOrchestrator _metaOrchestrator;
 
-        public ExportService(
+        public ExportEngine(
             ILoggerService log,
             IMetadataRegistry registry,
             LocalDbManager db,
@@ -1103,7 +1104,7 @@ namespace mbiXaddin.Infrastructure.Services
 }
 
 /* ════════════════════════════════════════════════════════════════════════════════════════════════════
- * FUTURE ROADMAP — ExportService
+ * FUTURE ROADMAP — ExportEngine
  * ════════════════════════════════════════════════════════════════════════════════════════════════════
  *
  * ── TableUxConfig / TableSysConfig — future properties ───────────────────────────────────────────
