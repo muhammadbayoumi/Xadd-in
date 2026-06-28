@@ -149,13 +149,13 @@ namespace mbiXaddin.Infrastructure.Network
                 // only affects NEW connections, while an established keep-alive connection is otherwise
                 // reused indefinitely toward a now-dead path — the classic singleton-HttpClient
                 // staleness that left this add-in offline until the machine was restarted.
-                // Force-IPv4 ONLY for GitHub/Fastly (raw.githubusercontent.com), whose IPv6 path is
-                // black-holed on the affected networks. Google (script/docs) is proven healthy over IPv6
-                // (startup self-test: TCP+TLS OK ~100ms/~250ms), so it keeps its natural dual-stack path —
-                // no needless PreferIPv4 first-chance noise on the endpoints we depend on most.
-                ConfigureEndpoint(Endpoints.LicenseApiUri,     forceIPv4: false); // script.google.com — IPv6 OK
-                ConfigureEndpoint(Endpoints.VersionCheckUri,   forceIPv4: true);  // raw.githubusercontent.com — IPv6 flaky
-                ConfigureEndpoint(Endpoints.SysDefinitionsUri, forceIPv4: false); // docs.google.com — IPv6 OK
+                // 60s connection lease on each endpoint so a DNS/route change is picked up without a
+                // restart. No IPv4 forcing: the self-tests proved this network's IPv6 is only INTERMITTENT
+                // (Google healthy; the Fastly range recovered on its own), and P1 (short timeout) + P2
+                // (verdict from Google only) handle any stall — see ConfigureEndpoint remarks.
+                ConfigureEndpoint(Endpoints.LicenseApiUri);     // script.google.com
+                ConfigureEndpoint(Endpoints.VersionCheckUri);   // raw.githubusercontent.com
+                ConfigureEndpoint(Endpoints.SysDefinitionsUri); // docs.google.com
 
                 var handler = new HttpClientHandler
                 {
@@ -190,61 +190,30 @@ namespace mbiXaddin.Infrastructure.Network
         }
 
         /// <summary>
-        /// Configures an endpoint's ServicePoint: a 60s connection lease (so DNS/route changes are picked
-        /// up without a restart) and, when <paramref name="forceIPv4"/> is set, an IPv4 preference (see
-        /// <see cref="PreferIPv4"/>). Forcing is applied ONLY to hosts with a proven-broken IPv6 path
-        /// (GitHub/Fastly); healthy dual-stack hosts (Google) are left alone to avoid pointless noise.
+        /// Configures an endpoint's ServicePoint with a 60s connection lease, so a DNS/route change is
+        /// picked up WITHOUT a process restart (DnsRefreshTimeout alone only affects NEW connections,
+        /// while an established keep-alive socket would otherwise be reused toward a now-dead path).
         /// </summary>
-        private static void ConfigureEndpoint(Uri uri, bool forceIPv4)
+        /// <remarks>
+        /// NO IPv4 forcing (removed 2026-06-28). An earlier build pinned IPv4 via a BindIPEndPointDelegate
+        /// to dodge a black-holed IPv6 path, but the startup self-tests proved this network's IPv6 is
+        /// merely INTERMITTENT (Google healthy throughout; even the Fastly range that stalled on 06-27
+        /// later connected in ~100ms), and forcing didn't reliably help GitHub anyway (it failed over IPv4
+        /// too). The forcing's purpose — stopping a 60s stall from flipping the add-in Offline — is now
+        /// served properly by the short per-request timeout (probe 8s) and by deriving the verdict only
+        /// from the depended-on Google backend, so the band-aid (and its first-chance-exception noise) is
+        /// gone. <see cref="RunStartupConnectivitySelfTestAsync"/> stays as the monitor if IPv6 regresses.
+        /// </remarks>
+        private static void ConfigureEndpoint(Uri uri)
         {
             try
             {
-                var sp = ServicePointManager.FindServicePoint(uri);
-                sp.ConnectionLeaseTimeout = 60000;
-                if (forceIPv4) sp.BindIPEndPointDelegate = PreferIPv4;
+                ServicePointManager.FindServicePoint(uri).ConnectionLeaseTimeout = 60000;
             }
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"[HttpClientService] endpoint setup failed for {uri?.Host}: {ex.Message}");
             }
-        }
-
-        /// <summary>
-        /// Forces requests to the GitHub/Fastly endpoint (raw.githubusercontent.com) onto IPv4. ROOT-CAUSE FIX for the intermittent
-        /// "internet works but the add-in is stuck Offline" bug: on networks that ADVERTISE IPv6 but
-        /// can't carry it (the SYN is accepted, no data flows — proven in the deep diagnostics: IPv4
-        /// connects in ~100ms while IPv6 times out), .NET Framework's HttpWebRequest tries the IPv6
-        /// address FIRST and hangs for the full 60s request timeout before failing over to the working
-        /// IPv4 address. Those 60s timeouts silently flipped the whole add-in Offline (the connectivity
-        /// probe itself hits one of these endpoints). Rejecting the IPv6 address in the bind callback
-        /// makes HttpWebRequest skip straight to IPv4, so the request connects immediately.
-        /// </summary>
-        /// <remarks>
-        /// Mechanism: the bind callback can only SKIP an address by failing, so for an IPv6 remote we
-        /// throw a <see cref="SocketException"/> with AddressFamilyNotSupported — the connect loop treats
-        /// it like a per-address bind failure and moves to the NEXT resolved address (the IPv4 one); for
-        /// an IPv4 attempt we return the default local bind. We use SocketException rather than a generic
-        /// exception because it is exactly the "this address can't be used" signal the connect loop expects.
-        /// It is a FIRST-CHANCE exception that .NET's connect loop catches internally — it is never logged,
-        /// telemetered, or surfaced as a failure, and the request still succeeds over IPv4.
-        ///
-        /// EXPECTED DEBUGGER NOISE: while debugging you WILL see this printed in the VS Output window once
-        /// per resolved IPv6 address per NEW connection (a host with 4 IPv6 records ⇒ 4 prints before it
-        /// reaches the IPv4 record). That is harmless and does not occur in the shipped (no-debugger)
-        /// runtime. To silence it: Debug ▸ Windows ▸ Exception Settings ▸ uncheck
-        /// System.Net.Sockets.SocketException, or Tools ▸ Options ▸ Debugging ▸ Output Window ▸ uncheck
-        /// "Exception Messages". It is load-bearing on a black-holed-IPv6 network (this one), so it stays.
-        ///
-        /// Applied SELECTIVELY: only to GitHub/Fastly, whose IPv6 is black-holed here; Google (script/docs)
-        /// is proven healthy over IPv6 (startup self-test) and keeps its natural dual-stack path, so the
-        /// bulk of this noise is gone. The forced host publishes IPv4, so this never strands a reachable
-        /// host; the only risk is a genuinely IPv6-ONLY network, which a desktop Office host effectively never is.
-        /// </remarks>
-        private static IPEndPoint PreferIPv4(ServicePoint servicePoint, IPEndPoint remoteEndPoint, int retryCount)
-        {
-            if (remoteEndPoint.AddressFamily == AddressFamily.InterNetworkV6)
-                throw new SocketException((int)SocketError.AddressFamilyNotSupported);
-            return new IPEndPoint(IPAddress.Any, 0);   // IPv4 → default local bind
         }
 
         /// <inheritdoc/>
@@ -879,7 +848,7 @@ namespace mbiXaddin.Infrastructure.Network
         /// budget, logging the per-layer result. The TLS layer is decisive: a black-holed path often
         /// ACCEPTS the SYN (TCP "OK") yet stalls the TLS handshake, which is exactly what hangs the real
         /// HTTPS request — a TCP-only probe MISLEADS ("connected OK") while the GET dies. Uses a RAW socket
-        /// (not the add-in's HttpClient), so it bypasses PreferIPv4 and tests the family as it really is.
+        /// (not the add-in's HttpClient), so it tests the requested family directly and as it really is.
         /// Never throws — diagnostics must not affect the request path.
         /// </summary>
         private async Task ProbeAddressAsync(System.Net.IPAddress ip, int port, string host, string label)
