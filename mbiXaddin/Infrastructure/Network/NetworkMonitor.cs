@@ -58,6 +58,10 @@ namespace mbiXaddin.Infrastructure.Network
         private volatile NetworkSnapshot _current = NetworkSnapshot.Unknown;
         private readonly SemaphoreSlim _probeLock = new SemaphoreSlim(1, 1);
 
+        // A connectivity probe must fail FAST — it must never inherit the shared 60s HttpClient timeout,
+        // or a single cold-start stall keeps the whole add-in "Offline" for a full minute.
+        private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(8);
+
         private readonly NetworkAvailabilityChangedEventHandler _availabilityHandler;
         private readonly NetworkAddressChangedEventHandler _addressHandler;
 
@@ -165,8 +169,27 @@ namespace mbiXaddin.Infrastructure.Network
             _current = next;
 
             // DEBUG trail: pinpoints exactly WHEN connectivity flips and recovers, to correlate an
-            // Offline blip with the HttpClientService transport-failure that triggered it.
-            _logger?.LogDebug($"Connectivity state changed: {prev.Level} → {next.Level} ({next.Details}).");
+            // Offline blip with the HttpClientService transport-failure that triggered it. The extra
+            // context answers "how long was it stuck / when did it last work" straight from the line:
+            //   • Offline → the last confirmed reach and how long ago (or "never since start");
+            //   • Online  → if recovering from Offline, how long the outage lasted.
+            string context;
+            if (next.Level == ConnectivityLevel.Offline)
+            {
+                DateTime lastReach = _ledger.LastReachableUtc;
+                context = lastReach == DateTime.MinValue
+                    ? "last reachable: never since start"
+                    : $"last reachable {lastReach.ToLocalTime():HH:mm:ss} ({(DateTime.UtcNow - lastReach).TotalSeconds:F0}s ago)";
+            }
+            else if (prev.Level == ConnectivityLevel.Offline && prev.CheckedAtUtc != DateTime.MinValue)
+            {
+                context = $"recovered after {(DateTime.UtcNow - prev.CheckedAtUtc).TotalSeconds:F0}s offline";
+            }
+            else
+            {
+                context = "initial online";
+            }
+            _logger?.LogDebug($"Connectivity state changed: {prev.Level} → {next.Level} ({next.Details}). {context}");
 
             SyncState(next);
 
@@ -209,7 +232,7 @@ namespace mbiXaddin.Infrastructure.Network
                 // (no brittle DNS pre-check): HttpClientService reports the outcome to the ledger,
                 // which is the single source of truth, and OnLedgerStateChanged reflects it.
                 var resp = await _http.GetAsync(
-                    Endpoints.VersionCheckUri.ToString(), scope: null, bypassCache: true)
+                    Endpoints.VersionCheckUri.ToString(), scope: null, bypassCache: true, timeout: ProbeTimeout)
                     .ConfigureAwait(false);
 
                 if (scope != null)

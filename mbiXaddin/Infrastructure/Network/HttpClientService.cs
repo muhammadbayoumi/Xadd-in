@@ -34,7 +34,8 @@ namespace mbiXaddin.Infrastructure.Network
             string url,
             IStatusScope scope = null,
             bool bypassCache = true,
-            CancellationToken ct = default);
+            CancellationToken ct = default,
+            TimeSpan? timeout = null);
 
         Task<ApiResponse> PostAsync(
             string url,
@@ -239,13 +240,13 @@ namespace mbiXaddin.Infrastructure.Network
         }
 
         public Task<ApiResponse> GetAsync(
-            string url, IStatusScope scope = null, bool bypassCache = true, CancellationToken ct = default)
-            => ExecuteAsync(HttpMethod.Get, url, null, scope, bypassCache, ct);
+            string url, IStatusScope scope = null, bool bypassCache = true, CancellationToken ct = default, TimeSpan? timeout = null)
+            => ExecuteAsync(HttpMethod.Get, url, null, scope, bypassCache, ct, timeout);
 
         public Task<ApiResponse> PostAsync(
             string url, string payload, IStatusScope scope = null, CancellationToken ct = default)
             // POST: caching irrelevant; always bypassCache:true (no-op for POST anyway).
-            => ExecuteAsync(HttpMethod.Post, url, payload, scope, bypassCache: true, ct: ct);
+            => ExecuteAsync(HttpMethod.Post, url, payload, scope, bypassCache: true, ct: ct, timeout: null);
 
         public async Task<string> DownloadStringAsync(
             string url, IStatusScope scope = null, bool bypassCache = true, CancellationToken ct = default)
@@ -301,10 +302,7 @@ namespace mbiXaddin.Infrastructure.Network
                     string timeoutMsg = "TIMEOUT ERROR: Server did not respond within the allocated time (60s). Possible Proxy or Firewall block.";
 
                     _logger?.LogError($"[{timeoutMsg}] URL: {url}", ex, SourceName);
-                    _ledger?.ReportTransportFailure();
-
-                    // Run the deep diagnostic and log the result.
-                    await RunDeepNetworkDiagnosticsAsync(url).ConfigureAwait(false);
+                    await ReportTransportFailureAsync(url).ConfigureAwait(false);
                     return ApiBytesResponse.Fail($"Connection Timeout: {timeoutMsg}");
                 }
                 catch (Exception ex)
@@ -321,7 +319,7 @@ namespace mbiXaddin.Infrastructure.Network
                     }
 
                     _logger?.LogError($"Bytes Download Final Failure [{url}]", ex, SourceName);
-                    _ledger?.ReportTransportFailure();
+                    await ReportTransportFailureAsync(url).ConfigureAwait(false);
                     return ApiBytesResponse.Fail($"Connection Failed: {fullError}");
                 }
             }
@@ -375,8 +373,7 @@ namespace mbiXaddin.Infrastructure.Network
                     TryDeletePartialFile(destinationPath);
                     string timeoutMsg = "TIMEOUT ERROR: Server did not respond within the allocated time (60s). Possible Proxy or Firewall block.";
                     _logger?.LogError($"[{timeoutMsg}] URL: {url}", ex, SourceName);
-                    _ledger?.ReportTransportFailure();
-                    await RunDeepNetworkDiagnosticsAsync(url).ConfigureAwait(false);
+                    await ReportTransportFailureAsync(url).ConfigureAwait(false);
                     return ApiResponse.Fail($"Connection Timeout: {timeoutMsg}");
                 }
                 catch (Exception ex)
@@ -396,7 +393,7 @@ namespace mbiXaddin.Infrastructure.Network
                     }
 
                     _logger?.LogError($"File Download Final Failure [{url}]", ex, SourceName);
-                    _ledger?.ReportTransportFailure();
+                    await ReportTransportFailureAsync(url).ConfigureAwait(false);
                     return ApiResponse.Fail($"Connection Failed: {fullError}");
                 }
             }
@@ -405,7 +402,8 @@ namespace mbiXaddin.Infrastructure.Network
 
 
         private async Task<ApiResponse> ExecuteAsync(
-            HttpMethod method, string url, string payload, IStatusScope scope, bool bypassCache, CancellationToken ct)
+            HttpMethod method, string url, string payload, IStatusScope scope, bool bypassCache,
+            CancellationToken ct, TimeSpan? timeout)
         {
             if (string.IsNullOrWhiteSpace(url)) return ApiResponse.Fail("Empty URL");
 
@@ -414,68 +412,92 @@ namespace mbiXaddin.Infrastructure.Network
 
             LogProxyDiagnostic(url);
 
-            for (int i = 1; i <= MaxRetries; i++)
+            // Per-request timeout: a connectivity probe / version-check must fail FAST instead of
+            // inheriting the shared 60s HttpClient.Timeout — a single cold-start stall otherwise hangs
+            // the full minute and flips the whole add-in Offline (see the 2026-06-28 cold-start race).
+            // A LINKED CTS still honors the caller's ct; when ONLY this timeout fires the caller's ct
+            // stays un-cancelled, so the catch routes it to the timeout (transport-failure) branch, not
+            // the "caller cancelled → rethrow" branch. Task.Delay backoff stays on the caller's ct so a
+            // retry wait isn't aborted mid-flight; the next SendAsync on opToken then fails fast.
+            CancellationTokenSource timeoutCts = null;
+            CancellationToken opToken = ct;
+            if (timeout.HasValue)
             {
-                ct.ThrowIfCancellationRequested();
-
-                try
-                {
-                    using (var request = CreateRequest(method, url, payload, bypassCache))
-                    using (var response = await _client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false))
-                    {
-                        // ODC: a response (any status, even 4xx/5xx) means the server was REACHED.
-                        _ledger?.ReportReachable();
-
-                        if (response.IsSuccessStatusCode)
-                        {
-                            string data = await ReadStreamAsync(response.Content, scope, ct).ConfigureAwait(false);
-                            return ApiResponse.Ok(data, (int)response.StatusCode);
-                        }
-
-                        if (!IsRetryable(response.StatusCode) || i == MaxRetries)
-                        {
-                            // NOTE: ReadAsStringAsync has no CT overload on .NET FW 4.8 — see GetBytesAsync comment.
-                            string err = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
-                            return ApiResponse.Fail($"Server Error ({response.StatusCode}): {err}", (int)response.StatusCode);
-                        }
-                    }
-                }
-                catch (OperationCanceledException) when (ct.IsCancellationRequested)
-                {
-                    // 1. Occurs if the operation was manually canceled by the system or user
-                    _logger?.LogWarning($"[CANCELLED] Request was cancelled by the system/user. [{url}]");
-                    throw;
-                }
-                catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
-                {
-                    // 2. Occurs when HttpClient times out. Often indicates a proxy/firewall block in corporate networks.
-                    string timeoutMsg = "TIMEOUT ERROR: Server did not respond within the allocated time (60s). Possible Proxy or Firewall block.";
-
-                    _logger?.LogError($"[{timeoutMsg}] URL: {url}", ex, SourceName);
-                    _ledger?.ReportTransportFailure();
-                    await RunDeepNetworkDiagnosticsAsync(url).ConfigureAwait(false);
-                    return ApiResponse.Fail($"Connection Timeout: {timeoutMsg}");
-                }
-                catch (Exception ex)
-                {
-                    // 3. General network errors
-                    string fullError = FormatError(ex);
-
-                    if (i < MaxRetries && IsExceptionRetryable(ex))
-                    {
-                        int delay = ComputeRetryDelay(i);
-                        _logger?.LogWarning($"Retry {i}/{MaxRetries} for {url}. Reason: {fullError}");
-                        scope?.Update($"Connection weak. Retrying in {delay / 1000}s...");
-                        await Task.Delay(delay, ct).ConfigureAwait(false);
-                        continue;
-                    }
-
-                    _logger?.LogError($"HTTP Request Final Failure [{url}]", ex, SourceName);
-                    _ledger?.ReportTransportFailure();
-                    return ApiResponse.Fail($"Connection Failed: {fullError}");
-                }
+                timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                timeoutCts.CancelAfter(timeout.Value);
+                opToken = timeoutCts.Token;
             }
-            return ApiResponse.Fail("Max retries reached");
+
+            try
+            {
+                for (int i = 1; i <= MaxRetries; i++)
+                {
+                    ct.ThrowIfCancellationRequested();
+
+                    try
+                    {
+                        using (var request = CreateRequest(method, url, payload, bypassCache))
+                        using (var response = await _client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, opToken).ConfigureAwait(false))
+                        {
+                            // ODC: a response (any status, even 4xx/5xx) means the server was REACHED.
+                            _ledger?.ReportReachable();
+
+                            if (response.IsSuccessStatusCode)
+                            {
+                                string data = await ReadStreamAsync(response.Content, scope, opToken).ConfigureAwait(false);
+                                return ApiResponse.Ok(data, (int)response.StatusCode);
+                            }
+
+                            if (!IsRetryable(response.StatusCode) || i == MaxRetries)
+                            {
+                                // NOTE: ReadAsStringAsync has no CT overload on .NET FW 4.8 — see GetBytesAsync comment.
+                                string err = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+                                return ApiResponse.Fail($"Server Error ({response.StatusCode}): {err}", (int)response.StatusCode);
+                            }
+                        }
+                    }
+                    catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                    {
+                        // 1. Occurs if the operation was manually canceled by the system or user
+                        _logger?.LogWarning($"[CANCELLED] Request was cancelled by the system/user. [{url}]");
+                        throw;
+                    }
+                    catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
+                    {
+                        // 2. Timed out — the short per-request timeout OR the shared 60s client timeout.
+                        //    Often a proxy/firewall block on corporate networks, or a cold-start stall.
+                        int secs = (int)(timeout?.TotalSeconds ?? _client.Timeout.TotalSeconds);
+                        string timeoutMsg = $"TIMEOUT ERROR: no response within {secs}s. Possible Proxy or Firewall block.";
+
+                        _logger?.LogError($"[{timeoutMsg}] URL: {url}", ex, SourceName);
+                        await ReportTransportFailureAsync(url).ConfigureAwait(false);
+                        return ApiResponse.Fail($"Connection Timeout: {timeoutMsg}");
+                    }
+                    catch (Exception ex)
+                    {
+                        // 3. General network errors
+                        string fullError = FormatError(ex);
+
+                        if (i < MaxRetries && IsExceptionRetryable(ex))
+                        {
+                            int delay = ComputeRetryDelay(i);
+                            _logger?.LogWarning($"Retry {i}/{MaxRetries} for {url}. Reason: {fullError}");
+                            scope?.Update($"Connection weak. Retrying in {delay / 1000}s...");
+                            await Task.Delay(delay, ct).ConfigureAwait(false);
+                            continue;
+                        }
+
+                        _logger?.LogError($"HTTP Request Final Failure [{url}]", ex, SourceName);
+                        await ReportTransportFailureAsync(url).ConfigureAwait(false);
+                        return ApiResponse.Fail($"Connection Failed: {fullError}");
+                    }
+                }
+                return ApiResponse.Fail("Max retries reached");
+            }
+            finally
+            {
+                timeoutCts?.Dispose();
+            }
         }
 
         // ════════════════════════════════════════════════════════════
@@ -673,6 +695,23 @@ namespace mbiXaddin.Infrastructure.Network
             {
                 _logger?.LogDebug($"Could not delete partial download '{path}': {ex.Message}", SourceName);
             }
+        }
+
+        /// <summary>
+        /// Single funnel for a confirmed transport failure: records it on the ledger, logs the building
+        /// consecutive-failure streak, and runs the (throttled) deep network diagnostic. Called from
+        /// EVERY final-failure path — the 60s timeout AND a general exception — so any route that can
+        /// drive the add-in Offline captures the same per-family DNS/TCP picture. Previously only the
+        /// timeout path ran the deep diagnostic, so a FAST failure (forced-IPv4 rejecting an IPv6-only
+        /// DNS answer, a TLS error, a connection reset) could flip the add-in Offline with NO diagnostic.
+        /// </summary>
+        private async Task ReportTransportFailureAsync(string url)
+        {
+            int streak = _ledger?.ReportTransportFailure() ?? 0;
+            _logger?.LogDebug(
+                $"Transport failure streak {streak}/{ConnectivityLedger.OfflineThreshold} (Offline declared at {ConnectivityLedger.OfflineThreshold}).",
+                SourceName);
+            await RunDeepNetworkDiagnosticsAsync(url).ConfigureAwait(false);
         }
 
         /// <summary>

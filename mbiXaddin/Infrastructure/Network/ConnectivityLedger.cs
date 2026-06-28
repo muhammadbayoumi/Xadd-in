@@ -25,7 +25,7 @@ namespace mbiXaddin.Infrastructure.Network
     public sealed class ConnectivityLedger
     {
         /// <summary>Consecutive transport failures required before declaring Offline.</summary>
-        private const int OfflineThreshold = 3;
+        public const int OfflineThreshold = 3;
 
         private readonly object _gate = new object();
         private int _consecutiveFailures;
@@ -75,12 +75,15 @@ namespace mbiXaddin.Infrastructure.Network
         /// A request failed at the transport layer (DNS / socket / timeout) — the server could not
         /// be reached. Declares Offline only once the consecutive-failure threshold is crossed.
         /// </summary>
-        public void ReportTransportFailure()
+        /// <returns>The consecutive-failure streak AFTER counting this failure — surfaced purely for
+        /// diagnostic logging; Offline is declared once it reaches <see cref="OfflineThreshold"/>.</returns>
+        public int ReportTransportFailure()
         {
             bool changed = false;
+            int streak;
             lock (_gate)
             {
-                _consecutiveFailures++;
+                streak = ++_consecutiveFailures;
                 if (_consecutiveFailures >= OfflineThreshold && _state != Reachability.Offline)
                 {
                     _state = Reachability.Offline;
@@ -88,6 +91,7 @@ namespace mbiXaddin.Infrastructure.Network
                 }
             }
             if (changed) Raise(Reachability.Offline);
+            return streak;
         }
 
         /// <summary>

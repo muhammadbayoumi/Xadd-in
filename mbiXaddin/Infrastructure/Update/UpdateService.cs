@@ -71,6 +71,10 @@ namespace mbiXaddin.Infrastructure.Update
         private readonly ILoggerService _logger;
         private readonly IAddinState _state;
 
+        // The version-check is non-critical: cap it so a stalled GitHub fetch can't hang for the full
+        // 60s client timeout (it must not stall the startup update check).
+        private static readonly TimeSpan VersionCheckTimeout = TimeSpan.FromSeconds(10);
+
         public UpdateService(IHttpClientService http, ILoggerService logger, IAddinState state)
         {
             _http = http;
@@ -88,7 +92,7 @@ namespace mbiXaddin.Infrastructure.Update
             {
                 _logger.LogInfo("Initiating update check...", Source);
 
-                var response = await _http.GetAsync(Endpoints.VersionCheckUri.ToString());
+                var response = await _http.GetAsync(Endpoints.VersionCheckUri.ToString(), timeout: VersionCheckTimeout);
                 if (!response.Success)
                 {
                     _logger.LogWarning($"Update server unreachable: {response.ErrorMessage}", Source);
