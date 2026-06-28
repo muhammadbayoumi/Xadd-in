@@ -15,8 +15,7 @@
  *   7. SourceTypes        → أنواع مصادر البيانات في SYS_DATA_MAP
  *   8. MatchModes         → أوضاع المطابقة في SYS_DATA_MAP
  *   9. RelationTypes      → أنواع العلاقات في SYS_DATA_MODEL
- *  10. TargetBags         → حقائب JSON في SYS_CONFIG_PRESETS
- *  11. ConfigKeys         → مفاتيح موحدة داخل حقائب JSON
+ *  10. ConfigKeys         → مفاتيح موحدة داخل حقائب JSON
  *  12. Transforms         → أوامر تنظيف البيانات في DataSanitizer
  *  13. Formats            → تنسيقات التاريخ والأرقام الموحدة
  *  14. ErrorCodes         → أكواد الأخطاء لنظام التحقق
@@ -238,24 +237,7 @@ namespace mbiXaddin.Core.Constants
         }
 
         // ============================================================
-        // SECTION 10: حقائب JSON (TargetBag في SYS_CONFIG_PRESETS)
-        // ============================================================
-
-        /// <summary>
-        /// يحدد أي حقل JSON في الكيان الهدف يذهب إليه هذا الـ Preset.
-        /// مثال: {"$preset": "COL_PRICE"} في UX_CONFIG لعمود سعر.
-        /// </summary>
-        public static class TargetBags
-        {
-            public const string UxConfig = "UX_CONFIG";
-            public const string SysConfig = "SYS_CONFIG";
-            public const string LogicConfig = "LOGIC_CONFIG";
-            public const string ContextProps = "CONTEXT_PROPS";
-            public const string ProcessConfig = "PROCESS_CONFIG";
-        }
-
-        // ============================================================
-        // SECTION 11: مفاتيح JSON الموحدة (ConfigKeys)
+        // SECTION 10: مفاتيح JSON الموحدة (ConfigKeys)
         // ============================================================
 
         /// <summary>أسماء الخصائص داخل حقائب JSON — يمنع تعارض الأسماء.</summary>
@@ -390,7 +372,6 @@ namespace mbiXaddin.Core.Constants
             public const string InvalidPreset = "ERR_PRESET";
             public const string InvalidFormula = "ERR_FORMULA";
             public const string UnknownTransform = "ERR_TRANSFORM";
-            public const string InvalidTargetBag = "ERR_TARGET_BAG";
 
             // أخطاء قاعدة البيانات
             public const string DbWriteFailed = "ERR_DB_WRITE";
