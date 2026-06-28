@@ -61,7 +61,7 @@
 using mbiXaddin.Core.Entities;
 using mbiXaddin.Core.Licensing;
 using mbiXaddin.Core.Models;
-using mbiXaddin.Features.Icons;
+using mbiXaddin.Infrastructure.Icon;
 using mbiXaddin.Infrastructure.Database;
 using mbiXaddin.Infrastructure.Services;
 using Microsoft.Office.Tools.Ribbon;

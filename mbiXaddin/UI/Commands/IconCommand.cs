@@ -1,5 +1,5 @@
 ﻿using mbiXaddin.Core;
-using mbiXaddin.Features.Icons;
+using mbiXaddin.Infrastructure.Icon;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.UI;

@@ -3,7 +3,7 @@ using mbiXaddin.Core.Bootstrap;
 using mbiXaddin.Core.Licensing;
 using mbiXaddin.Core.Models;
 using mbiXaddin.Core.Security;
-using mbiXaddin.Features.Icons;
+using mbiXaddin.Infrastructure.Icon;
 using mbiXaddin.Infrastructure.Database;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;

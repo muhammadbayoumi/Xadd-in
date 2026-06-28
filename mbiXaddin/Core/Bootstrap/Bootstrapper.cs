@@ -2,7 +2,7 @@
 // and runs the add-in boot sequence in order.
 
 using mbiXaddin.Core;
-using mbiXaddin.Features.Icons;
+using mbiXaddin.Infrastructure.Icon;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.Security;

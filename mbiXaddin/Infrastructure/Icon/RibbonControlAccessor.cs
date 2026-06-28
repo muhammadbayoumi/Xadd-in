@@ -5,7 +5,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
 
-namespace mbiXaddin.Features.Icons
+namespace mbiXaddin.Infrastructure.Icon
 {
     // ════════════════════════════════════════════════════════════════════════════
     // PHASE 2 — NEW FILE (Decision 4-A)

@@ -1,6 +1,6 @@
 ﻿using mbiXaddin.Core;
 
-namespace mbiXaddin.Features.Icons
+namespace mbiXaddin.Infrastructure.Icon
 {
     // ════════════════════════════════════════════════════════════════════════════
     // PHASE 2 — NEW FILE (Decision 1-B) — FINAL VERSION (hotfix2 + hotfix3)

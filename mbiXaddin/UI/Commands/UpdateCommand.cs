@@ -10,7 +10,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Excel = Microsoft.Office.Interop.Excel;
-using mbiXaddin.Features.Icons;
+using mbiXaddin.Infrastructure.Icon;
 
 namespace mbiXaddin.UI.Commands
 {

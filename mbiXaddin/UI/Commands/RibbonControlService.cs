@@ -57,7 +57,7 @@ using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Linq;
-using mbiXaddin.Features.Icons;   // ← جديد: للـ IIconService
+using mbiXaddin.Infrastructure.Icon;   // ← جديد: للـ IIconService
 using Microsoft.Office.Core;      // ← جديد: للـ RibbonControlSize (لو لم يكن موجوداً)
 
 namespace mbiXaddin.UI.Commands

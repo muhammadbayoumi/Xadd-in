@@ -4,7 +4,7 @@
 using mbiXaddin.Core;
 using mbiXaddin.Core.Security;
 using mbiXaddin.Core.Validation;
-using mbiXaddin.Features.Icons;
+using mbiXaddin.Infrastructure.Icon;
 using mbiXaddin.Infrastructure.Database;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;

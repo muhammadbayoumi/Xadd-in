@@ -22,9 +22,9 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using Image = System.Drawing.Image;
 using mbiXaddin.Infrastructure.Interop;
-using mbiXaddin.Features.Icons;
+using mbiXaddin.Infrastructure.Icon;
 
-namespace mbiXaddin.Features.Icons
+namespace mbiXaddin.Infrastructure.Icon
 {
     // ════════════════════════════════════════════════════════════════════════════
     // PHASE 2 CHANGES — IconService internals (NO public API changes).
@@ -559,7 +559,7 @@ namespace mbiXaddin.Features.Icons
                         case ".ico":
                             // 4-B/2-A: extract at physical pixels, then stamp a consistent DPI.
                             int icoPx = Math.Max(1, (int)Math.Round(targetSize * _dpiScale));
-                            using (var tempIcon = new Icon(path, new Size(icoPx, icoPx)))
+                            using (var tempIcon = new System.Drawing.Icon(path, new Size(icoPx, icoPx)))
                             {
                                 var icoBmp = tempIcon.ToBitmap();
                                 icoBmp.SetResolution(96f * _dpiScale, 96f * _dpiScale);
