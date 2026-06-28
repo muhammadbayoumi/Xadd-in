@@ -211,11 +211,19 @@ namespace mbiXaddin.Infrastructure.Network
         /// throw a <see cref="SocketException"/> with AddressFamilyNotSupported — the connect loop treats
         /// it like a per-address bind failure and moves to the NEXT resolved address (the IPv4 one); for
         /// an IPv4 attempt we return the default local bind. We use SocketException rather than a generic
-        /// exception because (a) it is exactly the "this address can't be used" signal the connect loop
-        /// expects, and (b) Visual Studio does not first-chance-break on it by default (network code
-        /// throws it routinely), so it is invisible at runtime. All three endpoints publish IPv4, so this
-        /// never strands a reachable host; the only risk is a genuinely IPv6-ONLY network, which a desktop
-        /// Office host effectively never is.
+        /// exception because it is exactly the "this address can't be used" signal the connect loop expects.
+        /// It is a FIRST-CHANCE exception that .NET's connect loop catches internally — it is never logged,
+        /// telemetered, or surfaced as a failure, and the request still succeeds over IPv4.
+        ///
+        /// EXPECTED DEBUGGER NOISE: while debugging you WILL see this printed in the VS Output window once
+        /// per resolved IPv6 address per NEW connection (a host with 4 IPv6 records ⇒ 4 prints before it
+        /// reaches the IPv4 record). That is harmless and does not occur in the shipped (no-debugger)
+        /// runtime. To silence it: Debug ▸ Windows ▸ Exception Settings ▸ uncheck
+        /// System.Net.Sockets.SocketException, or Tools ▸ Options ▸ Debugging ▸ Output Window ▸ uncheck
+        /// "Exception Messages". It is load-bearing on a black-holed-IPv6 network (this one), so it stays.
+        ///
+        /// All three endpoints publish IPv4, so this never strands a reachable host; the only risk is a
+        /// genuinely IPv6-ONLY network, which a desktop Office host effectively never is.
         /// </remarks>
         private static IPEndPoint PreferIPv4(ServicePoint servicePoint, IPEndPoint remoteEndPoint, int retryCount)
         {
