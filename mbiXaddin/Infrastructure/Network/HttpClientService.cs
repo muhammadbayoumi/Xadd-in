@@ -149,9 +149,13 @@ namespace mbiXaddin.Infrastructure.Network
                 // only affects NEW connections, while an established keep-alive connection is otherwise
                 // reused indefinitely toward a now-dead path — the classic singleton-HttpClient
                 // staleness that left this add-in offline until the machine was restarted.
-                ConfigureEndpoint(Endpoints.LicenseApiUri);     // script.google.com
-                ConfigureEndpoint(Endpoints.VersionCheckUri);   // raw.githubusercontent.com
-                ConfigureEndpoint(Endpoints.SysDefinitionsUri); // docs.google.com
+                // Force-IPv4 ONLY for GitHub/Fastly (raw.githubusercontent.com), whose IPv6 path is
+                // black-holed on the affected networks. Google (script/docs) is proven healthy over IPv6
+                // (startup self-test: TCP+TLS OK ~100ms/~250ms), so it keeps its natural dual-stack path —
+                // no needless PreferIPv4 first-chance noise on the endpoints we depend on most.
+                ConfigureEndpoint(Endpoints.LicenseApiUri,     forceIPv4: false); // script.google.com — IPv6 OK
+                ConfigureEndpoint(Endpoints.VersionCheckUri,   forceIPv4: true);  // raw.githubusercontent.com — IPv6 flaky
+                ConfigureEndpoint(Endpoints.SysDefinitionsUri, forceIPv4: false); // docs.google.com — IPv6 OK
 
                 var handler = new HttpClientHandler
                 {
@@ -186,16 +190,18 @@ namespace mbiXaddin.Infrastructure.Network
         }
 
         /// <summary>
-        /// Configures an endpoint's ServicePoint: a 60s connection lease (so DNS/route changes are
-        /// picked up without a restart) AND an IPv4 preference (see <see cref="PreferIPv4"/>).
+        /// Configures an endpoint's ServicePoint: a 60s connection lease (so DNS/route changes are picked
+        /// up without a restart) and, when <paramref name="forceIPv4"/> is set, an IPv4 preference (see
+        /// <see cref="PreferIPv4"/>). Forcing is applied ONLY to hosts with a proven-broken IPv6 path
+        /// (GitHub/Fastly); healthy dual-stack hosts (Google) are left alone to avoid pointless noise.
         /// </summary>
-        private static void ConfigureEndpoint(Uri uri)
+        private static void ConfigureEndpoint(Uri uri, bool forceIPv4)
         {
             try
             {
                 var sp = ServicePointManager.FindServicePoint(uri);
                 sp.ConnectionLeaseTimeout = 60000;
-                sp.BindIPEndPointDelegate = PreferIPv4;
+                if (forceIPv4) sp.BindIPEndPointDelegate = PreferIPv4;
             }
             catch (Exception ex)
             {
@@ -204,7 +210,7 @@ namespace mbiXaddin.Infrastructure.Network
         }
 
         /// <summary>
-        /// Forces requests to these endpoints onto IPv4. ROOT-CAUSE FIX for the intermittent
+        /// Forces requests to the GitHub/Fastly endpoint (raw.githubusercontent.com) onto IPv4. ROOT-CAUSE FIX for the intermittent
         /// "internet works but the add-in is stuck Offline" bug: on networks that ADVERTISE IPv6 but
         /// can't carry it (the SYN is accepted, no data flows — proven in the deep diagnostics: IPv4
         /// connects in ~100ms while IPv6 times out), .NET Framework's HttpWebRequest tries the IPv6
@@ -229,8 +235,10 @@ namespace mbiXaddin.Infrastructure.Network
         /// System.Net.Sockets.SocketException, or Tools ▸ Options ▸ Debugging ▸ Output Window ▸ uncheck
         /// "Exception Messages". It is load-bearing on a black-holed-IPv6 network (this one), so it stays.
         ///
-        /// All three endpoints publish IPv4, so this never strands a reachable host; the only risk is a
-        /// genuinely IPv6-ONLY network, which a desktop Office host effectively never is.
+        /// Applied SELECTIVELY: only to GitHub/Fastly, whose IPv6 is black-holed here; Google (script/docs)
+        /// is proven healthy over IPv6 (startup self-test) and keeps its natural dual-stack path, so the
+        /// bulk of this noise is gone. The forced host publishes IPv4, so this never strands a reachable
+        /// host; the only risk is a genuinely IPv6-ONLY network, which a desktop Office host effectively never is.
         /// </remarks>
         private static IPEndPoint PreferIPv4(ServicePoint servicePoint, IPEndPoint remoteEndPoint, int retryCount)
         {
@@ -900,7 +908,9 @@ namespace mbiXaddin.Infrastructure.Network
                     // a real path completes the handshake; a black-holed one stalls and we time it out.
                     using (var ssl = new SslStream(tcp.GetStream(), leaveInnerStreamOpen: true))
                     {
-                        var tls = ssl.AuthenticateAsClientAsync(host);
+                        // Match the app's TLS (1.2/1.3) so the probe reflects the REAL request, not a
+                        // default-protocol artifact (a default suite some CDNs reject → misleading "SSPI failed").
+                        var tls = ssl.AuthenticateAsClientAsync(host, null, SslProtocols.Tls12 | (SslProtocols)12288, false);
                         if (await Task.WhenAny(tls, Task.Delay(5000)).ConfigureAwait(false) != tls)
                         {
                             _logger?.LogError($"[DIAGNOSTIC] {label}: TCP {tcpMs}ms OK but TLS TIMEOUT (5s) to {ip} — SYN accepted, TLS stalls (the 60s-hang pattern).", null, SourceName);
@@ -913,7 +923,7 @@ namespace mbiXaddin.Infrastructure.Network
             }
             catch (Exception ex)
             {
-                _logger?.LogError($"[DIAGNOSTIC] {label}: connect/TLS to {ip}:{port} FAILED.", ex, SourceName);
+                _logger?.LogError($"[DIAGNOSTIC] {label}: connect/TLS to {ip}:{port} FAILED — {FormatError(ex)}", ex, SourceName);
             }
         }
 
