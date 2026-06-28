@@ -104,6 +104,12 @@ namespace mbiXaddin.Infrastructure.Network
             NetworkChange.NetworkAddressChanged += _addressHandler;
 
             _logger?.LogDebug("Network monitor started (outcome-driven, no polling).");
+
+            // One-shot startup self-test (diagnostic builds only): pinpoints WHERE IPv6 breaks (TCP vs
+            // TLS, per host) so we can decide on evidence whether forcing IPv4 is still needed. No polling,
+            // no behavior change; fire-and-forget so it never delays startup.
+            if (LogMode.Current == RuntimeMode.Developer)
+                _ = _http.RunStartupConnectivitySelfTestAsync();
         }
 
         public void Stop()

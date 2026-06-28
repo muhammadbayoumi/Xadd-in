@@ -4,6 +4,7 @@ using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Net.Security;
 using System.Net.Sockets;
 using System.Security.Authentication;
 using System.Text;
@@ -74,6 +75,12 @@ namespace mbiXaddin.Infrastructure.Network
         /// "works only after a restart" connectivity bug) instead of waiting for the lease to expire.
         /// </summary>
         void DropPooledConnections();
+
+        /// <summary>
+        /// One-shot startup diagnostic (no polling, no behavior change): logs IPv4-vs-IPv6 TCP+TLS
+        /// reachability per critical host, to pinpoint exactly where IPv6 breaks. Diagnostic builds only.
+        /// </summary>
+        Task RunStartupConnectivitySelfTestAsync();
     }
     public sealed class ApiResponse
     {
@@ -810,8 +817,8 @@ namespace mbiXaddin.Infrastructure.Network
                 // 3. TCP connect test PER ADDRESS FAMILY — pinpoints an IPv6 address that accepts the SYN
                 //    but cannot carry TLS/data (prime suspect for the 60s hang). IPv4 and IPv6 are tested
                 //    separately so the next recurrence states exactly which path stalls.
-                await ProbeAddressAsync(ips.FirstOrDefault(a => a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork), port, "IPv4").ConfigureAwait(false);
-                await ProbeAddressAsync(ips.FirstOrDefault(a => a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6), port, "IPv6").ConfigureAwait(false);
+                await ProbeAddressAsync(ips.FirstOrDefault(a => a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork), port, host, "IPv4").ConfigureAwait(false);
+                await ProbeAddressAsync(ips.FirstOrDefault(a => a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6), port, host, "IPv6").ConfigureAwait(false);
             }
             catch (Exception ex)
             {
@@ -819,34 +826,94 @@ namespace mbiXaddin.Infrastructure.Network
             }
         }
         /// <summary>
-        /// DEBUG diagnostic: TCP-connect to ONE specific resolved address (3s budget) and log the
-        /// result, so a recurrence shows whether IPv4 connects while IPv6 stalls (or vice-versa).
+        /// One-shot startup self-test (NOT polling, NO behavior change): for each critical host it
+        /// resolves DNS and probes IPv4 vs IPv6 at the TCP AND TLS layers, logging a per-host/per-family
+        /// verdict. Purpose: pinpoint EXACTLY where IPv6 breaks — for the Google backend, or only for
+        /// GitHub — so the decision to keep or drop forcing-IPv4 rests on evidence, not assumption. Runs
+        /// once at startup in diagnostic builds only; fire-and-forget.
+        /// </summary>
+        public async Task RunStartupConnectivitySelfTestAsync()
+        {
+            try
+            {
+                _logger?.LogDebug("[SELFTEST] Startup IPv4-vs-IPv6 reachability (TCP+TLS) — diagnostic only, no behavior change.", SourceName);
+                foreach (var probe in new[]
+                {
+                    new { Label = "Google-data",    Uri = Endpoints.SysDefinitionsUri },
+                    new { Label = "Google-license", Uri = Endpoints.LicenseApiUri },
+                    new { Label = "GitHub",         Uri = Endpoints.VersionCheckUri },
+                })
+                {
+                    try
+                    {
+                        var ips = await Dns.GetHostAddressesAsync(probe.Uri.Host).ConfigureAwait(false);
+                        var v4 = ips.FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork);
+                        var v6 = ips.FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetworkV6);
+                        _logger?.LogDebug($"[SELFTEST] {probe.Label} ({probe.Uri.Host}): IPv4={(v4 == null ? "none" : v4.ToString())}, IPv6={(v6 == null ? "none" : v6.ToString())}", SourceName);
+                        await ProbeAddressAsync(v4, 443, probe.Uri.Host, $"SELFTEST {probe.Label} IPv4").ConfigureAwait(false);
+                        await ProbeAddressAsync(v6, 443, probe.Uri.Host, $"SELFTEST {probe.Label} IPv6").ConfigureAwait(false);
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger?.LogError($"[SELFTEST] {probe.Label} ({probe.Uri.Host}): DNS failed.", ex, SourceName);
+                    }
+                }
+                _logger?.LogDebug("[SELFTEST] Done. If Google IPv6 is OK (TCP+TLS), forcing-IPv4 may be removable; if it TIMEOUTs, forcing stays justified.", SourceName);
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogError("[SELFTEST] self-test engine error.", ex, SourceName);
+            }
+        }
+
+        /// <summary>
+        /// Probes ONE resolved address at TWO layers — TCP connect, then the TLS handshake — each on a 5s
+        /// budget, logging the per-layer result. The TLS layer is decisive: a black-holed path often
+        /// ACCEPTS the SYN (TCP "OK") yet stalls the TLS handshake, which is exactly what hangs the real
+        /// HTTPS request — a TCP-only probe MISLEADS ("connected OK") while the GET dies. Uses a RAW socket
+        /// (not the add-in's HttpClient), so it bypasses PreferIPv4 and tests the family as it really is.
         /// Never throws — diagnostics must not affect the request path.
         /// </summary>
-        private async Task ProbeAddressAsync(System.Net.IPAddress ip, int port, string label)
+        private async Task ProbeAddressAsync(System.Net.IPAddress ip, int port, string host, string label)
         {
             if (ip == null)
             {
-                _logger?.LogDebug($"[DIAGNOSTIC] TCP {label}: no {label} address resolved.", SourceName);
+                _logger?.LogDebug($"[DIAGNOSTIC] {label}: no address resolved.", SourceName);
                 return;
             }
+            var sw = System.Diagnostics.Stopwatch.StartNew();
             try
             {
                 using (var tcp = new System.Net.Sockets.TcpClient(ip.AddressFamily))
                 {
                     var connect = tcp.ConnectAsync(ip, port);
-                    if (await Task.WhenAny(connect, Task.Delay(3000)).ConfigureAwait(false) != connect)
+                    if (await Task.WhenAny(connect, Task.Delay(5000)).ConfigureAwait(false) != connect)
                     {
-                        _logger?.LogError($"[DIAGNOSTIC] TCP {label}: TIMEOUT (3s) connecting to {ip}:{port} — this path likely causes the 60s HTTPS hang.", null, SourceName);
+                        _logger?.LogError($"[DIAGNOSTIC] {label}: TCP TIMEOUT (5s) to {ip}:{port} — path black-holed (likely the request-hang cause).", null, SourceName);
                         return;
                     }
                     await connect.ConfigureAwait(false);   // observe success / surface a faulted connect
-                    _logger?.LogDebug($"[DIAGNOSTIC] TCP {label}: connected to {ip}:{port} OK.", SourceName);
+                    long tcpMs = sw.ElapsedMilliseconds;
+
+                    // TLS handshake over the connected socket. leaveInnerStreamOpen:true → the TcpClient
+                    // using-block owns the socket's disposal (no double-dispose). Default cert validation:
+                    // a real path completes the handshake; a black-holed one stalls and we time it out.
+                    using (var ssl = new SslStream(tcp.GetStream(), leaveInnerStreamOpen: true))
+                    {
+                        var tls = ssl.AuthenticateAsClientAsync(host);
+                        if (await Task.WhenAny(tls, Task.Delay(5000)).ConfigureAwait(false) != tls)
+                        {
+                            _logger?.LogError($"[DIAGNOSTIC] {label}: TCP {tcpMs}ms OK but TLS TIMEOUT (5s) to {ip} — SYN accepted, TLS stalls (the 60s-hang pattern).", null, SourceName);
+                            return;
+                        }
+                        await tls.ConfigureAwait(false);   // observe success / surface a faulted handshake
+                        _logger?.LogDebug($"[DIAGNOSTIC] {label}: OK to {ip}:{port} (TCP {tcpMs}ms, TLS {sw.ElapsedMilliseconds - tcpMs}ms).", SourceName);
+                    }
                 }
             }
             catch (Exception ex)
             {
-                _logger?.LogError($"[DIAGNOSTIC] TCP {label}: connect to {ip}:{port} FAILED.", ex, SourceName);
+                _logger?.LogError($"[DIAGNOSTIC] {label}: connect/TLS to {ip}:{port} FAILED.", ex, SourceName);
             }
         }
 
