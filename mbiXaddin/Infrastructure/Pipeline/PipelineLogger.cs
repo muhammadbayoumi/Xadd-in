@@ -327,16 +327,6 @@ namespace mbiXaddin.Infrastructure.Pipeline
                 columnKey: column, rawValue: Truncate(rawValue, 100),
                 detailsJson: $"{{\"row\":{rowIndex},\"targetType\":\"{targetType}\",\"error\":\"{Escape(error)}\"}}");
 
-        public void LogPresetOk(string presetKey, string targetBag, int propertyCount)
-            => Log(PipelineEvent.PresetOk, PipelineSeverity.Info,
-                $"Preset '{presetKey}' resolved successfully → {targetBag} ({propertyCount} properties).",
-                detailsJson: $"{{\"preset\":\"{presetKey}\",\"bag\":\"{targetBag}\",\"props\":{propertyCount}}}");
-
-        public void LogPresetMissing(string presetKey, string referencedFrom)
-            => Log(PipelineEvent.PresetMissing, PipelineSeverity.Warn,
-                $"Preset '{presetKey}' not found in SYS_CONFIG_PRESETS. Referenced from {referencedFrom}. Default values will be used.",
-                detailsJson: $"{{\"preset\":\"{presetKey}\",\"from\":\"{referencedFrom}\"}}");
-
         public void LogPresetFail(string presetKey, string error)
             => Log(PipelineEvent.PresetFail, PipelineSeverity.Error,
                 $"Preset '{presetKey}' failed to resolve: {error}.",
@@ -1234,10 +1224,6 @@ namespace mbiXaddin.Infrastructure.Pipeline
  *
  *       // ... ingestion ...
  *       session.LogIngest(7, 0, 7, 1400);
- *
- *       // ... presets ...
- *       session.LogPresetOk("COL_PRICE", "UX_CONFIG", 4);
- *       session.LogPresetMissing("COL_OLD", "T_MATERIALS.UNIT_PRICE.UX_CONFIG");
  *
  *       session.LogSyncEnd(true, 7);
  *   }
