@@ -430,6 +430,7 @@
     <None Include="GUIDE\[GUIDE] RibbonContentBuilder.md" />
     <None Include="GUIDE\[Guide] RibbonControlService.md" />
     <None Include="mbiXaddin_TemporaryKey.pfx" />
+    <None Include="mbiXaddin_ٍSapac-C_TemporaryKey.pfx" />
     <None Include="packages.config" />
     <None Include="Properties\Settings.settings">
       <Generator>SettingsSingleFileGenerator</Generator>
@@ -464,10 +465,10 @@
     <SignManifests>true</SignManifests>
   </PropertyGroup>
   <PropertyGroup>
-    <ManifestKeyFile>mbiXaddin_Key.pfx</ManifestKeyFile>
+    <ManifestKeyFile>mbiXaddin_ٍSapac-C_TemporaryKey.pfx</ManifestKeyFile>
   </PropertyGroup>
   <PropertyGroup>
-    <ManifestCertificateThumbprint>28BB254EE25047B70BC4D082165AE9D8E965FEA3</ManifestCertificateThumbprint>
+    <ManifestCertificateThumbprint>15A703F2B594D07759F9CCC285FE3ADFDE8183E7</ManifestCertificateThumbprint>
   </PropertyGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
   <!-- Include additional build rules for an Office application add-in. -->
