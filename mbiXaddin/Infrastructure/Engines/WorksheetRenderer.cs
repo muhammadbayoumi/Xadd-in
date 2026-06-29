@@ -330,12 +330,13 @@ namespace mbiXaddin.Infrastructure.Engines
         /// Creates an Excel Table (ListObject) over [1,1]:[totalRows,colCount]. Falls back to a plain
         /// AutoFilter if ListObject creation fails. <paramref name="totalRows"/> includes the header row.
         /// </summary>
-        public static void CreateTable(
+        public static bool CreateTable(
             Excel.Worksheet sheet, int totalRows, int colCount, string tableName, string tableStyle,
             bool showAutoFilterDropdown, ILoggerService log = null)
         {
-            if (sheet == null || totalRows <= 0 || colCount <= 0) return;
+            if (sheet == null || totalRows <= 0 || colCount <= 0) return false;
 
+            bool created = false;
             try
             {
                 WithRange(sheet, 1, 1, totalRows, colCount, range =>
@@ -356,6 +357,7 @@ namespace mbiXaddin.Infrastructure.Engines
                         if (!string.IsNullOrEmpty(tableStyle)) table.TableStyle = tableStyle;
                         table.ShowAutoFilterDropDown = showAutoFilterDropdown;
                         table.ShowTotals = false;
+                        created = true;
                     }
                     finally
                     {
@@ -368,7 +370,9 @@ namespace mbiXaddin.Infrastructure.Engines
             {
                 log?.LogWarning($"ListObject creation failed, falling back to AutoFilter: {ex.Message}", SourceName);
                 ApplyAutoFilterFallback(sheet, colCount, totalRows, log);
+                return false;
             }
+            return created;
         }
 
         private static void ApplyAutoFilterFallback(Excel.Worksheet sheet, int colCount, int totalRows, ILoggerService log)

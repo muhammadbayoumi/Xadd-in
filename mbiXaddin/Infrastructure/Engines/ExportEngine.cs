@@ -208,24 +208,33 @@ namespace mbiXaddin.Infrastructure.Engines
 
                 try
                 {
-                    // ── Pipeline — order matters ──
-                    ClearSheet(sheet);
-                    ApplyTableUxConfig(sheet, ctx);
-                    WriteHeaders(sheet, visibleCols, view);
-                    int rowsWritten = WriteDataRows(sheet, visibleCols, data);
-                    ApplyListObject(sheet, ctx, visibleCols, rowsWritten);
-                    ApplyColumnFormats(sheet, visibleCols, rowsWritten);
-                    ApplyValidation(sheet, visibleCols, rowsWritten, data);
-                    ApplyTableSysConfig(sheet, ctx);
-                    ApplyFreezePanes(sheet, ctx);
-                    ApplyFooter(sheet, ctx, visibleCols.Count, rowsWritten, view);
-                    SelectFirstCell(sheet);
-                    //ActivateTab();
+                    // ── Pipeline — order matters. Each step is timed (Issue 16) so the per-phase
+                    // breakdown in the log pinpoints the bottleneck instead of only a total. ──
+                    var phase = System.Diagnostics.Stopwatch.StartNew();
+                    var breakdown = new System.Text.StringBuilder();
+                    void Mark(string name)
+                    {
+                        breakdown.Append($" {name}={phase.ElapsedMilliseconds}ms");
+                        phase.Restart();
+                    }
+
+                    ClearSheet(sheet); Mark("Clear");
+                    ApplyTableUxConfig(sheet, ctx); Mark("UxConfig");
+                    WriteHeaders(sheet, visibleCols, view); Mark("Headers");
+                    int rowsWritten = WriteDataRows(sheet, visibleCols, data); Mark("Data");
+                    ApplyListObject(sheet, ctx, visibleCols, rowsWritten); Mark("Table");
+                    ApplyColumnFormats(sheet, visibleCols, rowsWritten); Mark("Formats");
+                    ApplyValidation(sheet, visibleCols, rowsWritten, data); Mark("Validation");
+                    ApplyTableSysConfig(sheet, ctx); Mark("Protect");
+                    ApplyFreezePanes(sheet, ctx); Mark("Freeze");
+                    ApplyFooter(sheet, ctx, visibleCols.Count, rowsWritten, view); Mark("Footer");
+                    SelectFirstCell(sheet); Mark("Select");
 
                     sw.Stop();
                     _log.LogInfo(
                         $"[{entityKey}] Rendered {rowsWritten} rows × {visibleCols.Count} cols in {sw.ElapsedMilliseconds}ms.",
                         SourceName);
+                    _log.LogInfo($"[{entityKey}] Phase breakdown:{breakdown}", SourceName);
                 }
                 finally
                 {
@@ -376,48 +385,25 @@ namespace mbiXaddin.Infrastructure.Engines
             int colCount = columns.Count;
             if (colCount == 0) return;
 
-            // Bulk-write all header text in a SINGLE interop call (one Range) instead of one
-            // Range per cell — fewer COM round-trips and zero leaked per-cell RCWs (9-A).
-            var headerValues = new object[1, colCount];
+            // Bulk-write all header text in a SINGLE interop call via the shared renderer.
+            var headers = new string[colCount];
             for (int i = 0; i < colCount; i++)
             {
                 var col = columns[i];
                 string alias = view?.GetColumnAlias(col.ATTRIBUTE_KEY);
-                headerValues[0, i] = alias ?? col.DISPLAY_HEADER ?? col.ATTRIBUTE_KEY;
+                headers[i] = alias ?? col.DISPLAY_HEADER ?? col.ATTRIBUTE_KEY;
             }
+            WorksheetRenderer.WriteHeaderRow(sheet, headers);
 
-            Range firstCell = null, lastCell = null, headerRange = null;
-            try
-            {
-                firstCell = (Range)sheet.Cells[1, 1];
-                lastCell = (Range)sheet.Cells[1, colCount];
-                headerRange = sheet.Range[firstCell, lastCell];
-                headerRange.Value2 = headerValues;
-            }
-            finally
-            {
-                ReleaseCom(headerRange);
-                ReleaseCom(lastCell);
-                ReleaseCom(firstCell);
-            }
-
-            // Per-column alignment (only when explicitly configured) — each header-cell RCW
-            // is released immediately after use so the loop leaves nothing behind.
+            // Per-column alignment (only when explicitly configured) — the shared COM-safe helper
+            // acquires and releases each header-cell RCW so the loop leaves nothing behind.
             for (int i = 0; i < colCount; i++)
             {
                 var col = columns[i];
                 if (!col.IsUxResolved || string.IsNullOrEmpty(col.UX_CONFIG.Align)) continue;
 
-                Range cell = null;
-                try
-                {
-                    cell = (Range)sheet.Cells[1, i + 1];
-                    cell.HorizontalAlignment = GetAlignHorizontal(col.UX_CONFIG.Align);
-                }
-                finally
-                {
-                    ReleaseCom(cell);
-                }
+                WorksheetRenderer.WithCell(sheet, 1, i + 1,
+                    cell => cell.HorizontalAlignment = GetAlignHorizontal(col.UX_CONFIG.Align));
             }
         }
 
@@ -441,10 +427,8 @@ namespace mbiXaddin.Infrastructure.Engines
                 for (int c = 0; c < colCount; c++)
                     values[r, c] = FormatCellValue(data.GetValue(r, columns[c].ATTRIBUTE_KEY), columns[c]);
 
-            var range = sheet.Range[
-                (Range)sheet.Cells[2, 1],
-                (Range)sheet.Cells[rowCount + 1, colCount]];
-            range.Value2 = values;
+            // Bulk-write via the shared renderer (single interop call, COM-safe).
+            WorksheetRenderer.WriteDataBlock(sheet, 2, values);
 
             return rowCount;
         }
@@ -478,32 +462,18 @@ namespace mbiXaddin.Infrastructure.Engines
         {
             if (rowCount == 0 || columns.Count == 0) return;
 
-            try
-            {
-                var range = sheet.Range[
-                    (Range)sheet.Cells[1, 1],
-                    (Range)sheet.Cells[rowCount + 1, columns.Count]];
+            string tableName = WorksheetRenderer.SanitizeTableName(ctx.EntityKey);
 
-                string tableName = SanitizeTableName(ctx.EntityKey);
+            // Table creation + AutoFilter fallback now live in the shared renderer (COM-safe).
+            bool created = WorksheetRenderer.CreateTable(
+                sheet, rowCount + 1, columns.Count, tableName, ResolveTableStyle(ctx),
+                showAutoFilterDropdown: false, log: _log);
 
-                var table = sheet.ListObjects.Add(
-                    XlListObjectSourceType.xlSrcRange, range, Type.Missing, XlYesNoGuess.xlYes);
+            // Per-column header color overrides (UX_CONFIG.HeaderColor wins over the TableStyle).
+            ApplyHeaderColorOverrides(sheet, columns);
 
-                table.Name = tableName;
-                table.TableStyle = ResolveTableStyle(ctx);
-                table.ShowAutoFilterDropDown = false;
-                table.ShowTotals = false;
-
-                // Apply per-column header color overrides (UX_CONFIG.HeaderColor wins over TableStyle)
-                ApplyHeaderColorOverrides(sheet, columns);
-
+            if (created)
                 _log.LogDebug($"[{ctx.EntityKey}] ListObject '{tableName}' created.", SourceName);
-            }
-            catch (Exception ex)
-            {
-                _log.LogWarning($"[{ctx.EntityKey}] ListObject failed, falling back to AutoFilter: {ex.Message}", SourceName);
-                ApplyAutoFilterFallback(sheet, columns.Count, rowCount);
-            }
         }
 
         /// <summary>
@@ -520,28 +490,15 @@ namespace mbiXaddin.Infrastructure.Engines
                 var color = HexToColor(col.UX_CONFIG.HeaderColor);
                 if (!color.HasValue) continue;
 
-                var cell = (Range)sheet.Cells[1, i + 1];
-                cell.Interior.Color = ColorTranslator.ToOle(color.Value);
-                int brightness = (color.Value.R + color.Value.G + color.Value.B) / 3;
-                cell.Font.Color = ColorTranslator.ToOle(brightness < 140 ? Color.White : Color.Black);
+                WorksheetRenderer.WithCell(sheet, 1, i + 1, cell =>
+                {
+                    cell.Interior.Color = ColorTranslator.ToOle(color.Value);
+                    int brightness = (color.Value.R + color.Value.G + color.Value.B) / 3;
+                    cell.Font.Color = ColorTranslator.ToOle(brightness < 140 ? Color.White : Color.Black);
+                });
             }
         }
 
-        private void ApplyAutoFilterFallback(Worksheet sheet, int colCount, int rowCount)
-        {
-            try
-            {
-                var range = sheet.Range[
-                    (Range)sheet.Cells[1, 1],
-                    (Range)sheet.Cells[rowCount + 1, colCount]];
-                range.AutoFilter(1, Type.Missing, XlAutoFilterOperator.xlAnd, Type.Missing, true);
-            }
-            catch (Exception ex)
-            {
-                // [CLEANUP] AutoFilter is cosmetic — failure (e.g. empty range, merged cells) should not block export.
-                _log?.LogDebug($"AutoFilter fallback failed for '{sheet?.Name}': {ex.Message}", SourceName);
-            }
-        }
         private static string ResolveTableStyle(TableMetadataContext ctx)
         {
             // FUTURE: read from ctx.Definition.UX_CONFIG.TableStyle or SYS_CONFIG.TableStyle
@@ -567,31 +524,27 @@ namespace mbiXaddin.Infrastructure.Engines
                 var col = columns[i];
                 int excelCol = i + 1;
 
-                var dataRange = sheet.Range[
-                    (Range)sheet.Cells[2, excelCol],
-                    (Range)sheet.Cells[rowCount + 1, excelCol]];
-
-                // ── Width ──
+                // ── Width (whole column) ──
                 double width = col.IsUxResolved && col.UX_CONFIG.Width.HasValue
                     ? col.UX_CONFIG.Width.Value
                     : GetDefaultWidth(col.DATA_TYPE);
-                ((Range)sheet.Columns[excelCol]).ColumnWidth = width;
+                WorksheetRenderer.WithColumn(sheet, excelCol, column => column.ColumnWidth = width);
 
-                // ── Number Format ──
+                // ── Number format / alignment / wrap (data range) ──
                 string format = col.IsUxResolved && !string.IsNullOrEmpty(col.UX_CONFIG.Format)
                     ? col.UX_CONFIG.Format
                     : GetDefaultFormat(col.DATA_TYPE);
-                if (format != null)
-                    dataRange.NumberFormat = format;
-
-                // ── Alignment ──
-                dataRange.HorizontalAlignment = col.IsUxResolved && !string.IsNullOrEmpty(col.UX_CONFIG.Align)
+                XlAlign align = col.IsUxResolved && !string.IsNullOrEmpty(col.UX_CONFIG.Align)
                     ? GetAlignHorizontal(col.UX_CONFIG.Align)
                     : GetDefaultAlignment(col.DATA_TYPE);
+                bool wrap = col.IsUxResolved && col.UX_CONFIG.WrapText == true;
 
-                // ── Wrap Text ──
-                if (col.IsUxResolved && col.UX_CONFIG.WrapText == true)
-                    dataRange.WrapText = true;
+                WorksheetRenderer.WithRange(sheet, 2, excelCol, rowCount + 1, excelCol, dataRange =>
+                {
+                    if (format != null) dataRange.NumberFormat = format;
+                    dataRange.HorizontalAlignment = align;
+                    if (wrap) dataRange.WrapText = true;
+                });
 
                 // FUTURE: col.UX_CONFIG.FontColor  → dataRange.Font.Color
                 // FUTURE: col.UX_CONFIG.BackColor  → dataRange.Interior.Color
@@ -656,18 +609,20 @@ namespace mbiXaddin.Infrastructure.Engines
                 if (!col.IsLogicResolved) continue;
                 var logic = col.LOGIC_CONFIG;
 
+                bool needsMinMax = logic.Min.HasValue || logic.Max.HasValue;
+                if (!needsMinMax && !logic.HasList) continue;
+
                 int excelCol = i + 1;
-                var dataRange = sheet.Range[
-                    (Range)sheet.Cells[2, excelCol],
-                    (Range)sheet.Cells[rowCount + 1, excelCol]];
+                WorksheetRenderer.WithRange(sheet, 2, excelCol, rowCount + 1, excelCol, dataRange =>
+                {
+                    // ── Min/Max validation ──
+                    if (needsMinMax)
+                        ApplyMinMaxValidation(dataRange, col, logic);
 
-                // ── Min/Max validation ──
-                if (logic.Min.HasValue || logic.Max.HasValue)
-                    ApplyMinMaxValidation(dataRange, col, logic);
-
-                // ── List dropdown ──
-                if (logic.HasList)
-                    ApplyListDropdown(sheet, dataRange, col, logic, columns.Count, data);
+                    // ── List dropdown ──
+                    if (logic.HasList)
+                        ApplyListDropdown(sheet, dataRange, col, logic, columns.Count, data);
+                });
             }
         }
 
@@ -768,13 +723,15 @@ namespace mbiXaddin.Infrastructure.Engines
         /// </summary>
         private static string WriteHiddenListColumn(Worksheet sheet, string listFormula, int visibleColCount)
         {
-            var items = listFormula.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
+            var rawItems = listFormula.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
+            var items = new string[rawItems.Length];
+            for (int v = 0; v < rawItems.Length; v++) items[v] = rawItems[v].Trim();
+
             int helperCol = visibleColCount + 2; // gap of 1 column
 
-            for (int v = 0; v < items.Length; v++)
-                sheet.Cells[v + 1, helperCol] = items[v].Trim();
-
-            ((Range)sheet.Columns[helperCol]).Hidden = true;
+            // Bulk-write the list in a single interop call (Issue 15) instead of one write per cell.
+            WorksheetRenderer.WriteColumnValues(sheet, helperCol, items);
+            WorksheetRenderer.WithColumn(sheet, helperCol, column => column.Hidden = true);
 
             string colLetter = GetColumnLetter(helperCol);
             return $"${colLetter}$1:${colLetter}${items.Length}";
@@ -792,13 +749,7 @@ namespace mbiXaddin.Infrastructure.Engines
             string freeze = def.UX_CONFIG.FreezePanes;
             if (string.IsNullOrEmpty(freeze)) return;
 
-            TryApply(ctx.EntityKey, "FreezePanes", () =>
-            {
-                sheet.Activate();
-                sheet.Application.ActiveWindow.FreezePanes = false;
-                ((Range)sheet.Range[freeze]).Select();
-                sheet.Application.ActiveWindow.FreezePanes = true;
-            });
+            TryApply(ctx.EntityKey, "FreezePanes", () => WorksheetRenderer.FreezePanesAt(sheet, freeze));
         }
 
         private void ApplyFooter(Worksheet sheet, TableMetadataContext ctx, int colCount, int rowsWritten, ExportViewEntity view = null)
@@ -811,33 +762,34 @@ namespace mbiXaddin.Infrastructure.Engines
             TryApply(ctx.EntityKey, "Footer", () =>
             {
                 int footerRow = rowsWritten + 3;
+                int lastCol = Math.Max(colCount, 1);
 
-                var footerRange = sheet.Range[
-                    (Range)sheet.Cells[footerRow, 1],
-                    (Range)sheet.Cells[footerRow, Math.Max(colCount, 1)]];
-                footerRange.Merge();
-                footerRange.Value2 = footerText;
-                footerRange.Font.Size = 9;
-
-                switch (footerStyle.ToUpperInvariant())
+                WorksheetRenderer.WithRange(sheet, footerRow, 1, footerRow, lastCol, footerRange =>
                 {
-                    case "NOTE":
-                        footerRange.Font.Italic = true;
-                        footerRange.Font.Color = ColorTranslator.ToOle(Color.Gray);
-                        break;
-                    case "SOURCE":
-                        footerRange.Font.Size = 8;
-                        footerRange.Font.Color = ColorTranslator.ToOle(Color.FromArgb(100, 100, 100));
-                        break;
-                    case "WARNING":
-                        footerRange.Font.Bold = true;
-                        footerRange.Font.Color = ColorTranslator.ToOle(Color.FromArgb(200, 100, 0));
-                        break;
-                    case "MARKETING":
-                        footerRange.Font.Bold = true;
-                        footerRange.Font.Color = ColorTranslator.ToOle(Color.FromArgb(0, 102, 153));
-                        break;
-                }
+                    footerRange.Merge();
+                    footerRange.Value2 = footerText;
+                    footerRange.Font.Size = 9;
+
+                    switch (footerStyle.ToUpperInvariant())
+                    {
+                        case "NOTE":
+                            footerRange.Font.Italic = true;
+                            footerRange.Font.Color = ColorTranslator.ToOle(Color.Gray);
+                            break;
+                        case "SOURCE":
+                            footerRange.Font.Size = 8;
+                            footerRange.Font.Color = ColorTranslator.ToOle(Color.FromArgb(100, 100, 100));
+                            break;
+                        case "WARNING":
+                            footerRange.Font.Bold = true;
+                            footerRange.Font.Color = ColorTranslator.ToOle(Color.FromArgb(200, 100, 0));
+                            break;
+                        case "MARKETING":
+                            footerRange.Font.Bold = true;
+                            footerRange.Font.Color = ColorTranslator.ToOle(Color.FromArgb(0, 102, 153));
+                            break;
+                    }
+                });
             });
         }
 
@@ -921,74 +873,15 @@ namespace mbiXaddin.Infrastructure.Engines
 
         // ── Sheet Management ──
 
-        private static void ClearSheet(Worksheet sheet)
-        {
-            try
-            {
-                while (sheet.ListObjects.Count > 0)
-                    sheet.ListObjects[1].Delete();
+        private static void ClearSheet(Worksheet sheet) => WorksheetRenderer.ClearSheet(sheet);
 
-                if (sheet.AutoFilterMode)
-                    sheet.AutoFilterMode = false;
-
-                try { sheet.Unprotect(); }
-                catch { /* [EXPECTED] Sheet may already be unprotected, or protected with a password we don't have — Cells.Clear() below handles either case. */ }
-
-                sheet.Cells.Clear();
-            }
-            catch
-            {
-                // [TODO] Clearing failure leaves stale data mixed with new rows after rewrite.
-                // Rethrow so SafeRenderToSheetAsync logs a warning and the user sees the error.
-                throw;
-            }
-        }
         private Worksheet CreateSheet(TableMetadataContext ctx, ExportViewEntity view = null)
         {
             var wb = Globals.ThisAddIn.Application.ActiveWorkbook;
-            string baseName = SanitizeSheetName(
-                view?.EffectiveLabel ?? ctx.Definition?.DISPLAY_NAME ?? ctx.EntityKey);
+            string baseName = view?.EffectiveLabel ?? ctx.Definition?.DISPLAY_NAME ?? ctx.EntityKey;
 
-            string name = baseName;
-            int suffix = 1;
-            while (SheetExists(wb, name))
-            {
-                string truncated = baseName.Length > 27 ? baseName.Substring(0, 27) : baseName;
-                name = $"{truncated} ({suffix++})";
-            }
-
-            var sheet = (Worksheet)wb.Worksheets.Add(After: wb.Sheets[wb.Sheets.Count]);
-            sheet.Name = name;
-            return sheet;
-        }
-
-        private static bool SheetExists(Workbook wb, string name)
-        {
-            foreach (Worksheet s in wb.Worksheets)
-                if (string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase))
-                    return true;
-            return false;
-        }
-
-        // ── Sanitizers ──
-
-        private static string SanitizeSheetName(string name)
-        {
-            if (string.IsNullOrWhiteSpace(name)) return "Sheet";
-            foreach (char c in new[] { '\\', '/', '*', '[', ']', ':', '?' })
-                name = name.Replace(c, '_');
-            return (name.Length > 31 ? name.Substring(0, 31) : name).Trim();
-        }
-
-        private static string SanitizeTableName(string entityKey)
-        {
-            if (string.IsNullOrWhiteSpace(entityKey)) return "Table1";
-            string name = entityKey.Replace(" ", "_").Replace("-", "_");
-            foreach (char c in new[] { '\\', '/', '*', '[', ']', ':', '?', '.', '!', '@', '#' })
-                name = name.Replace(c.ToString(), "");
-            if (name.Length > 0 && char.IsDigit(name[0])) name = "_" + name;
-            if (name.Length > 255) name = name.Substring(0, 255);
-            return string.IsNullOrEmpty(name) ? "Table1" : name;
+            // Append semantics — a " (n)" suffix is added on name collision — via the shared renderer.
+            return WorksheetRenderer.PrepareSheet(wb, baseName, replaceExisting: false);
         }
 
         // ── Converters ──
