@@ -672,6 +672,9 @@ namespace mbiXaddin.Infrastructure.Engines
                 case ColumnDataType.INT: return 10;
                 case ColumnDataType.BOOL: return 8;
                 case ColumnDataType.DATE: return 12;
+                case ColumnDataType.DATETIME: return 18;
+                case ColumnDataType.GUID: return 22;
+                case ColumnDataType.JSON: return 30;
                 default: return 16;
             }
         }
@@ -684,6 +687,9 @@ namespace mbiXaddin.Infrastructure.Engines
                 case ColumnDataType.PERCENTAGE: return "0.00%";
                 case ColumnDataType.INT: return "#,##0";
                 case ColumnDataType.DATE: return "dd/MM/yyyy";
+                case ColumnDataType.DATETIME: return "dd/MM/yyyy HH:mm";
+                case ColumnDataType.GUID:
+                case ColumnDataType.JSON:
                 case ColumnDataType.TEXT: return "@";
                 default: return null;
             }
@@ -909,7 +915,6 @@ namespace mbiXaddin.Infrastructure.Engines
             try
             {
                 sheet.Activate();
-                //((Range)sheet.Cells[1, 1]).Select();
             }
             catch { /* [CLEANUP] Sheet activation/selection is a UI polish step — ignore if Excel is busy or sheet is hidden. */ }
         }
@@ -935,10 +940,15 @@ namespace mbiXaddin.Infrastructure.Engines
         {
             if (!ctx.HasColumns) return new List<SchemaRuleEntity>();
 
-            bool isAdmin = _security.GetCurrentTier() == LicenseTier.Admin;
+            var userTier = _security.GetCurrentTier();
+            bool isAdmin = userTier == LicenseTier.Admin;
 
+            // Admin sees every non-virtual column (incl. IS_VISIBLE=false). Everyone else sees a column
+            // only when it is visible AND their tier meets the column's LICENSE_TIER (issue 17 — the
+            // documented per-column access control that was previously not enforced on export).
             var cols = ctx.Columns
-                .Where(c => (c.IS_VISIBLE || isAdmin) && !c.IS_VIRTUAL)
+                .Where(c => !c.IS_VIRTUAL &&
+                            (isAdmin || (c.IS_VISIBLE && (int)userTier >= (int)c.LICENSE_TIER)))
                 .OrderBy(c => c.ORDINAL_POS)
                 .ToList();
 
@@ -1033,23 +1043,6 @@ namespace mbiXaddin.Infrastructure.Engines
             catch (Exception ex)
             {
                 _log.LogWarning($"[{entityKey}] Failed to apply {operation}: {ex.Message}", SourceName);
-            }
-        }
-
-        private void ActivateTab()
-        {
-            try
-            {
-                // إذا كنت تستخدم مصمم الـ Ribbon الافتراضي في Visual Studio (Ribbon Designer)
-                // استبدل "Ribbon1" باسم كلاس الـ Ribbon لديك، و "tabRatex" بالـ Control ID الخاص بالتبويب
-                Globals.Ribbons.mbiXRibbon.RibbonUI.ActivateTab("tabRateX");
-
-                _log.LogDebug("Switched back to RATEX ribbon tab.", SourceName);
-            }
-            catch (Exception ex)
-            {
-                // تجاهل الخطأ بصمت إذا لم يتمكن من العثور على التبويب، فهو مجرد تحسين لواجهة المستخدم
-                _log.LogDebug($"Failed to switch to RATEX tab: {ex.Message}", SourceName);
             }
         }
 
