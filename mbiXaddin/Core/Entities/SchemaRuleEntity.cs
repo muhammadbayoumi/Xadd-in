@@ -570,9 +570,9 @@ namespace mbiXaddin.Core.Entities
         public string Formula { get; set; }
 
         /// <summary>
-        /// Foreign key reference: "ENTITY_KEY.ATTRIBUTE_KEY"
-        /// Used for dropdown validation in Excel.
-        /// Example: "REF_CURRENCY_LIST.CURRENCY_CODE"
+        /// Foreign key reference: "ENTITY_KEY.ATTRIBUTE_KEY".
+        /// FUTURE — not yet applied by ExportEngine; only ListSource Static/Distinct produce Excel
+        /// dropdowns today. Example: "REF_CURRENCY_LIST.CURRENCY_CODE"
         /// </summary>
         public string LookupRef { get; set; }
 
