@@ -55,6 +55,12 @@ namespace mbiXaddin.Infrastructure.Engines
     {
         private const string SourceName = "ExportEngine";
 
+        // Setting Range.WrapText auto-fits the height of EVERY row, an O(rows) operation that is
+        // pathologically slow on large tables (measured ~23s for 8728 rows, ~2-3ms/row). WrapText is
+        // therefore applied only up to this row limit; above it the wrap is skipped (data is unchanged)
+        // and the skip is logged. Tunable; could later be made data-driven via TableUxConfig.MaxWrapRows.
+        private const int WrapTextRowLimit = 1000;
+
         private readonly ILoggerService _log;
         private readonly IMetadataRegistry _registry;
         private readonly LocalDbManager _db;
@@ -519,11 +525,11 @@ namespace mbiXaddin.Infrastructure.Engines
         {
             if (rowCount == 0) return;
 
-            // TEMP sub-phase timing (Issue 16 follow-up): the phase breakdown showed Formats is the
-            // bottleneck on large tables; this isolates which property assignment is responsible so the
-            // fix targets the real cost. Remove once the culprit is fixed.
-            long widthMs = 0, formatMs = 0, alignMs = 0, wrapMs = 0;
-            var swCol = new System.Diagnostics.Stopwatch();
+            // WrapText auto-fits the height of every row (O(rows)); on large tables this dominated the
+            // render (~23s for 8728 rows). Apply it only up to WrapTextRowLimit; above it skip the wrap
+            // (data is unchanged, just not wrapped) and log how many columns were skipped.
+            bool allowWrap = rowCount <= WrapTextRowLimit;
+            int wrapSkipped = 0;
 
             for (int i = 0; i < columns.Count; i++)
             {
@@ -534,9 +540,7 @@ namespace mbiXaddin.Infrastructure.Engines
                 double width = col.IsUxResolved && col.UX_CONFIG.Width.HasValue
                     ? col.UX_CONFIG.Width.Value
                     : GetDefaultWidth(col.DATA_TYPE);
-                swCol.Restart();
                 WorksheetRenderer.WithColumn(sheet, excelCol, column => column.ColumnWidth = width);
-                swCol.Stop(); widthMs += swCol.ElapsedMilliseconds;
 
                 // ── Number format / alignment / wrap (data range) ──
                 string format = col.IsUxResolved && !string.IsNullOrEmpty(col.UX_CONFIG.Format)
@@ -545,24 +549,15 @@ namespace mbiXaddin.Infrastructure.Engines
                 XlAlign align = col.IsUxResolved && !string.IsNullOrEmpty(col.UX_CONFIG.Align)
                     ? GetAlignHorizontal(col.UX_CONFIG.Align)
                     : GetDefaultAlignment(col.DATA_TYPE);
-                bool wrap = col.IsUxResolved && col.UX_CONFIG.WrapText == true;
+                bool wantsWrap = col.IsUxResolved && col.UX_CONFIG.WrapText == true;
+                bool applyWrap = wantsWrap && allowWrap;
+                if (wantsWrap && !allowWrap) wrapSkipped++;
 
                 WorksheetRenderer.WithRange(sheet, 2, excelCol, rowCount + 1, excelCol, dataRange =>
                 {
-                    var s = System.Diagnostics.Stopwatch.StartNew();
                     if (format != null) dataRange.NumberFormat = format;
-                    s.Stop(); formatMs += s.ElapsedMilliseconds;
-
-                    s.Restart();
                     dataRange.HorizontalAlignment = align;
-                    s.Stop(); alignMs += s.ElapsedMilliseconds;
-
-                    if (wrap)
-                    {
-                        s.Restart();
-                        dataRange.WrapText = true;
-                        s.Stop(); wrapMs += s.ElapsedMilliseconds;
-                    }
+                    if (applyWrap) dataRange.WrapText = true;
                 });
 
                 // FUTURE: col.UX_CONFIG.FontColor  → dataRange.Font.Color
@@ -570,9 +565,11 @@ namespace mbiXaddin.Infrastructure.Engines
                 // FUTURE: col.UX_CONFIG.Locked     → dataRange.Locked (with Protection)
             }
 
-            _log.LogInfo(
-                $"ApplyColumnFormats split: Width={widthMs}ms Format={formatMs}ms Align={alignMs}ms Wrap={wrapMs}ms",
-                SourceName);
+            if (wrapSkipped > 0)
+                _log.LogInfo(
+                    $"WrapText skipped for {wrapSkipped} column(s): {rowCount} rows exceeds the " +
+                    $"{WrapTextRowLimit}-row limit (avoids slow per-row height auto-fit).",
+                    SourceName);
         }
 
         private static double GetDefaultWidth(ColumnDataType type)
