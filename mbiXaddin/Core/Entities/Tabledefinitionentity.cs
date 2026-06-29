@@ -546,15 +546,11 @@ namespace mbiXaddin.Core.Entities
         /// <summary>Allow users to edit data in Excel. Default: false</summary>
         public bool? AllowEdit { get; set; }
 
-        /// <summary>Enable export to file. Default: false</summary>
-        public bool? ExportMode { get; set; }
-
         /// <summary>Fills null values from parent config (inheritance support).</summary>
         public void Merge(TableSysConfig parent)
         {
             if (parent == null) return;
             if (AllowEdit == null) AllowEdit = parent.AllowEdit;
-            if (ExportMode == null) ExportMode = parent.ExportMode;
         }
     }
 
@@ -814,8 +810,6 @@ namespace mbiXaddin.Core.Entities
  * ├──────────────┼────────────────────────────────────────────────────────────────────────────────┤
  * │ AllowEdit    │ true = users can edit data directly in the Excel sheet.                         │
  * │              │ false = sheet is read-only (default, recommended for synced data).              │
- * │ ExportMode   │ true = export button is shown for this table.                                   │
- * │              │ false = export is disabled (default).                                           │
  * ├──────────────┼────────────────────────────────────────────────────────────────────────────────┤
  * │ Future keys  │ CacheExpiry: int (minutes) — how long to keep local data before re-sync        │
  * │ (add to class│ BackupOnSync: true/false — save snapshot before overwriting                    │
@@ -841,7 +835,7 @@ namespace mbiXaddin.Core.Entities
  *  VIEW_MODE         🟡         Table          Table|Card|Chart
  *  BUSINESS_DOMAIN   🟡         null           MATERIAL|LABOR|EQUIPMENT|VENDOR|PROJECT|FINANCE|SYSTEM|GARB
  *  UX_CONFIG         🟡         null           JSON — TabColor, Direction, FreezePanes, ZoomLevel, ShowGridlines
- *  SYS_CONFIG        🟢         null           JSON — AllowEdit, ExportMode
+ *  SYS_CONFIG        🟢         null           JSON — AllowEdit
  *  RIBBON_CONFIG     🟡         null           JSON — Label, ScreenTip, SuperTip, Icon, Group, Order...
  *  EXPORT_CONFIG     🟢         null           JSON — LinkedEntities, FooterText, FooterStyle
  *  ────────────────────────────────────────────────────────────────────────────────────────────────

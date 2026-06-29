@@ -303,7 +303,7 @@ namespace mbiXaddin.UI.TaskPane.Views
               "PresetResolver \u2192 TableUxConfig. Future: ExportService applies them.","Excel defaults.","N/A.","Invalid JSON: warning, ignored. Missing preset: warning, defaults.",
               "FUTURE: AutoFilter, HeaderColor, PrintArea, DefaultRowHeight. Inherited via Merge()."),
             C("SYS_CONFIG","O","JSON","System behavior",
-              "Controls: AllowEdit, ExportMode. Resolved but NOT applied yet.","JSON or {\"$preset\":\"TABLE_SYS\"}","{\"AllowEdit\":true}","null \u2014 read-only, no export",
+              "Controls: AllowEdit (sheet protection). Applied on export.","JSON or {\"$preset\":\"TABLE_SYS\"}","{\"AllowEdit\":true}","null \u2014 read-only",
               "PresetResolver \u2192 TableSysConfig. Future: ExportService.","Default behavior.","N/A.","Same as UX_CONFIG.",
               "FUTURE: MaxRows, AutoRefresh, CreateAsTable, TableStyle, ShowRowNumbers, CacheExpiry."),
         };

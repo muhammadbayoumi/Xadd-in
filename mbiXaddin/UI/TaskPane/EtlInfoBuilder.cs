@@ -263,11 +263,6 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                 sys?.AllowEdit.HasValue == true ? sys.AllowEdit.ToString() : null,
                 "Allow users to edit cells in exported sheet"));
 
-            body.Append(ConfigRow("ExportMode",
-                sys?.ExportMode.HasValue == true ? sys.ExportMode.ToString() : null,
-                sys?.ExportMode.HasValue == true ? sys.ExportMode.ToString() : null,
-                "Export style: ListObject, Compact, PrintReady"));
-
             body.Append(EtlStyles.KvEnd());
 
             if (!string.IsNullOrEmpty(def.SYS_CONFIG_RAW))

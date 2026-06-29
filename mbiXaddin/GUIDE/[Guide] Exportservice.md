@@ -162,7 +162,6 @@ Controls **system behavior**. Set in `SYS_DEFINITIONS.SYS_CONFIG`.
 | Property | Type | Default | Effect |
 |----------|------|---------|--------|
 | `AllowEdit` | bool | false | `false` = sheet is protected (read-only). Sort/filter still work. |
-| `ExportMode` | bool | false | Reserved for future use |
 
 #### Example
 
@@ -760,8 +759,7 @@ SYS_DEFINITIONS (Table Level)
 │   ├── ZoomLevel ............. 85
 │   └── ShowGridlines ......... true | false
 ├── SYS_CONFIG
-│   ├── AllowEdit ............. true | false
-│   └── ExportMode ............ (future)
+│   └── AllowEdit ............. true | false
 ├── EXPORT_CONFIG
 │   ├── FooterText ............ "Source: ..."
 │   ├── FooterStyle ........... "Note" | "Source" | "Warning" | "Marketing"
