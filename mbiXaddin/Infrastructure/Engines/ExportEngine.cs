@@ -55,14 +55,6 @@ namespace mbiXaddin.Infrastructure.Engines
     {
         private const string SourceName = "ExportEngine";
 
-        // Setting Range.WrapText auto-fits the height of EVERY row, an O(rows) operation that is
-        // pathologically slow on large tables (~23s for 8728 rows). WrapText is ALWAYS applied; only the
-        // ROW-HEIGHT strategy adapts by size: tables up to this limit keep true per-content row growth
-        // (cheap); larger tables first pin a fixed uniform row height (WrapRowHeight) so enabling WrapText
-        // no longer triggers the per-row auto-fit. Both are tunable / could become data-driven.
-        private const int WrapTextAutoFitLimit = 1000;
-        private const double WrapRowHeight = 30; // points (~2 lines at the default font) for large tables
-
         private readonly ILoggerService _log;
         private readonly IMetadataRegistry _registry;
         private readonly LocalDbManager _db;
@@ -563,47 +555,39 @@ namespace mbiXaddin.Infrastructure.Engines
         }
 
         /// <summary>
-        /// Enables WrapText on the columns that request it. Setting WrapText auto-fits each row's height,
-        /// which is O(rows) and very slow on large tables. For tables larger than WrapTextAutoFitLimit we
-        /// first pin a fixed uniform row height (WrapRowHeight) across the data body so enabling WrapText
-        /// no longer triggers the per-row auto-fit — the feature is kept, the slow auto-fit is not.
-        /// Smaller tables keep true per-content row growth (cheap).
+        /// Enables WrapText on the columns that request it. Setting WrapText auto-fits row heights — an
+        /// O(rows) pass that Excel runs ONCE per WrapText assignment (pre-setting an explicit row height
+        /// does NOT prevent it — measured: ~4s per pass on 8728 rows). Applying it to ALL wrap columns in
+        /// a SINGLE multi-area assignment collapses N passes into one (~Nx faster) while keeping true
+        /// per-content row growth, so the feature is preserved on every table size.
         /// </summary>
         private void ApplyWrapText(Worksheet sheet, List<SchemaRuleEntity> columns, int rowCount)
         {
-            var wrapColumns = new List<int>();
+            // Build a single multi-area address (e.g. "B2:B8729,D2:D8729") of every wrap column.
+            var address = new System.Text.StringBuilder();
             for (int i = 0; i < columns.Count; i++)
             {
                 var col = columns[i];
-                if (col.IsUxResolved && col.UX_CONFIG.WrapText == true)
-                    wrapColumns.Add(i + 1);
+                if (!col.IsUxResolved || col.UX_CONFIG.WrapText != true) continue;
+                string letter = GetColumnLetter(i + 1);
+                if (address.Length > 0) address.Append(',');
+                address.Append($"{letter}2:{letter}{rowCount + 1}");
             }
-            if (wrapColumns.Count == 0) return;
+            if (address.Length == 0) return;
 
-            // TEMP sub-timing: the fixed-height-first approach did NOT avoid the cost; this isolates
-            // whether the RowHeight pin or the WrapText assignment is responsible. Remove once resolved.
-            bool useFixedHeight = rowCount > WrapTextAutoFitLimit;
-            long pinMs = 0, wrapMs = 0;
-            var sw = new System.Diagnostics.Stopwatch();
-
-            if (useFixedHeight)
+            // One assignment over all wrap columns ⇒ one row-height auto-fit pass instead of one per column.
+            Range union = null;
+            try
             {
-                // Pin an explicit uniform row height FIRST (intended to stop WrapText auto-fitting rows).
-                sw.Restart();
-                WorksheetRenderer.WithRange(sheet, 2, 1, rowCount + 1, columns.Count,
-                    body => body.RowHeight = WrapRowHeight);
-                sw.Stop(); pinMs = sw.ElapsedMilliseconds;
+                union = sheet.Range[address.ToString()];
+                union.WrapText = true;
             }
-
-            sw.Restart();
-            foreach (int excelCol in wrapColumns)
-                WorksheetRenderer.WithRange(sheet, 2, excelCol, rowCount + 1, excelCol,
-                    dataRange => dataRange.WrapText = true);
-            sw.Stop(); wrapMs = sw.ElapsedMilliseconds;
-
-            _log.LogInfo(
-                $"ApplyWrapText split: PinHeight={pinMs}ms Wrap={wrapMs}ms (cols={wrapColumns.Count}, fixedHeight={useFixedHeight})",
-                SourceName);
+            catch (Exception ex)
+            {
+                // WrapText is cosmetic — a failure (e.g. an over-long multi-area address) must not block export.
+                _log.LogWarning($"WrapText application failed: {ex.Message}", SourceName);
+            }
+            finally { ReleaseCom(union); }
         }
 
         private static double GetDefaultWidth(ColumnDataType type)
