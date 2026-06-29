@@ -96,10 +96,10 @@ namespace mbiXaddin.UI.TaskPane.Views
             {
                 Location = new Point(12, 36),
                 Size = new Size(350, 18),
-                Font = new Font("Segoe UI", 8.5f), // خط عادي ومريح
-                ForeColor = SystemColors.GrayText, // اللون الرمادي الباهت الأصلي
+                Font = new Font("Segoe UI", 8.5f),
+                ForeColor = SystemColors.GrayText,
                 TextAlign = ContentAlignment.MiddleLeft,
-                Text = "Select a table to view its data..." // بدون أيقونات
+                Text = "Select a table to view its data..."
             };
             toolbar.Controls.Add(_lblInfo);
 
@@ -107,7 +107,7 @@ namespace mbiXaddin.UI.TaskPane.Views
             _btnExport = new Button
             {
                 Text = "Export to Sheet",
-                Location = new Point(285, 4), // تم نقله للسطر الأول بجوار القائمة المنسدلة
+                Location = new Point(285, 4),
                 Width = 115,
                 Height = 25,
                 FlatStyle = FlatStyle.Standard,
@@ -222,6 +222,7 @@ namespace mbiXaddin.UI.TaskPane.Views
 
         private async Task LoadTableListAsync()
         {
+            bool loadFailed = false;
             var tables = await Task.Run(() =>
             {
                 try
@@ -231,7 +232,13 @@ namespace mbiXaddin.UI.TaskPane.Views
                         .OrderBy(t => t)
                         .ToList();
                 }
-                catch { return new List<string>(); }
+                catch (Exception ex)
+                {
+                    // Never swallow silently — log so a real DB error is not mistaken for an empty DB.
+                    loadFailed = true;
+                    _logger?.LogError("DataExplorer: failed to load table list.", ex, "DataExplorer");
+                    return new List<string>();
+                }
             });
 
             Action updateUi = () =>
@@ -243,7 +250,9 @@ namespace mbiXaddin.UI.TaskPane.Views
                 if (_cmbTable.Items.Count > 0)
                     _cmbTable.SelectedIndex = 0;
                 else
-                    _lblInfo.Text = "No data tables found.";
+                    _lblInfo.Text = loadFailed
+                        ? "Could not load tables — see the log for details."
+                        : "No data tables found.";
             };
 
             if (InvokeRequired) BeginInvoke(updateUi);
@@ -268,7 +277,7 @@ namespace mbiXaddin.UI.TaskPane.Views
 
             Action updateUi = () =>
             {
-                // سطر أمان: التأكد من أن البيانات ليست فارغة لمنع انهيار البرنامج
+                // Safety: never bind a null DataTable (would crash the grid).
                 if (result.Data == null)
                 {
                     result.Data = new DataTable();
@@ -285,7 +294,7 @@ namespace mbiXaddin.UI.TaskPane.Views
                     col.MinimumWidth = 50;
                 }
 
-                // نص منظم بدون أيقونات وألوان هادئة
+                // Info bar text.
                 if (result.TotalRows == 0)
                 {
                     _lblInfo.Text = "Table is empty. No data to display.";
@@ -293,14 +302,13 @@ namespace mbiXaddin.UI.TaskPane.Views
                 }
                 else
                 {
-                    // التحقق مما إذا كان إجمالي الصفوف أكبر من الصفوف المعروضة (200)
+                    // Total rows exceed the previewed rows (PreviewLimit)?
                     if (result.TotalRows > result.Data.Rows.Count)
                     {
                         _lblInfo.Text = $"Total Rows: {result.TotalRows:N0} (Showing first {result.Data.Rows.Count})   |   Columns: {result.Data.Columns.Count}";
                     }
                     else
                     {
-                        // تم إزالة All loaded والاكتفاء بالمعلومات الأساسية
                         _lblInfo.Text = $"Total Rows: {result.TotalRows:N0}   |   Columns: {result.Data.Columns.Count}";
                     }
 
@@ -330,7 +338,11 @@ namespace mbiXaddin.UI.TaskPane.Views
                         _lblFooter.Text = "No sync record available.";
                     }
                 }
-                catch { _lblFooter.Text = ""; }
+                catch (Exception ex)
+                {
+                    _logger?.LogWarning($"DataExplorer: failed to read sync state for '{tableName}': {ex.Message}", "DataExplorer");
+                    _lblFooter.Text = "";
+                }
 
 
                 ShowSpinner(false);
