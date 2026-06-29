@@ -3,7 +3,7 @@
 
 using System;
 
-namespace mbiXaddin.Core.Diagnostics
+namespace mbiXaddin.Core.Logging
 {
     /// <summary>
     /// A destination for structured log records (logging roadmap C.2). An in-house, dependency-free

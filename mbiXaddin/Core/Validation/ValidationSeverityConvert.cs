@@ -1,11 +1,11 @@
-using mbiXaddin.Core.Diagnostics;
+using mbiXaddin.Core.Logging;
 
 namespace mbiXaddin.Core.Validation
 {
     /// <summary>
     /// Bridges <see cref="ValidationSeverity"/> (the detection-layer scale: Info/Warning/Error/
     /// Critical) to and from the one canonical <see cref="Severity"/> (pipeline-observability roadmap
-    /// P1.1b). Lives in the Validation layer — which may depend on the lower-level Core.Diagnostics —
+    /// P1.1b). Lives in the Validation layer — which may depend on the lower-level Core.Logging —
     /// so the canonical <see cref="Severity"/> type itself stays free of any upward dependency.
     ///
     /// Introduced UNUSED (strangler): the bridge that lets ValidationSeverity be retired in P1.3 once

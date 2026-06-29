@@ -33,7 +33,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
-using mbiXaddin.Core.Diagnostics;
+using mbiXaddin.Core.Logging;
 
 namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
 {

@@ -369,10 +369,10 @@
     <Compile Include="Infrastructure\Security\DeviceFingerprintService.cs" />
     <Compile Include="Core\Endpoints.cs" />
     <Compile Include="Infrastructure\Network\HttpClientService.cs" />
-    <Compile Include="Core\Diagnostics\Severity.cs" />
-    <Compile Include="Core\Diagnostics\SeverityConvert.cs" />
-    <Compile Include="Core\Diagnostics\LogRecord.cs" />
-    <Compile Include="Core\Diagnostics\ILogSink.cs" />
+    <Compile Include="Core\Logging\Severity.cs" />
+    <Compile Include="Core\Logging\SeverityConvert.cs" />
+    <Compile Include="Core\Logging\LogRecord.cs" />
+    <Compile Include="Core\Logging\ILogSink.cs" />
     <Compile Include="Core\Identity.cs" />
     <Compile Include="Infrastructure\Security\LicenseService.cs" />
     <Compile Include="Infrastructure\Logging\LogMode.cs" />

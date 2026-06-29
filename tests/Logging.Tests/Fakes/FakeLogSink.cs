@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using mbiXaddin.Core.Diagnostics;
+using mbiXaddin.Core.Logging;
 
 namespace Logging.Tests.Fakes
 {

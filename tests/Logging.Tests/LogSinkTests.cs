@@ -1,6 +1,6 @@
 using System;
 using Logging.Tests.Fakes;
-using mbiXaddin.Core.Diagnostics;
+using mbiXaddin.Core.Logging;
 using Xunit;
 
 namespace Logging.Tests

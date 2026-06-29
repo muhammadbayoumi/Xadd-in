@@ -1,4 +1,4 @@
-using mbiXaddin.Core.Diagnostics;
+using mbiXaddin.Core.Logging;
 using mbiXaddin.Core.Validation;
 
 namespace mbiXaddin.Infrastructure.Pipeline

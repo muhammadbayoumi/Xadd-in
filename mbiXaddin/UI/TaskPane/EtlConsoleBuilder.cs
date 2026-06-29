@@ -21,7 +21,7 @@ using mbiXaddin.Core.Security;
 using mbiXaddin.Infrastructure.Database;
 using mbiXaddin.Infrastructure.Pipeline;
 using mbiXaddin.Infrastructure.Services;
-using mbiXaddin.Core.Diagnostics;
+using mbiXaddin.Core.Logging;
 using System;
 using System.Collections.Generic;
 using System.Data;

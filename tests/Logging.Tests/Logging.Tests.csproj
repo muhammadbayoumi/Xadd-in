@@ -19,10 +19,10 @@
          time; each dependency-free production source is compiled directly under net8.0 (the same
          pattern as Network.Tests) instead of referencing the net48 VSTO assembly.
          A.1: Severity enum.  B.1: LogMode resolver.  C.1: structured LogRecord. -->
-    <Compile Include="..\..\mbiXaddin\Core\Diagnostics\Severity.cs" Link="Severity.cs" />
-    <Compile Include="..\..\mbiXaddin\Core\Diagnostics\SeverityConvert.cs" Link="SeverityConvert.cs" />
-    <Compile Include="..\..\mbiXaddin\Core\Diagnostics\LogRecord.cs" Link="LogRecord.cs" />
-    <Compile Include="..\..\mbiXaddin\Core\Diagnostics\ILogSink.cs" Link="ILogSink.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\Logging\Severity.cs" Link="Severity.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\Logging\SeverityConvert.cs" Link="SeverityConvert.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\Logging\LogRecord.cs" Link="LogRecord.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\Logging\ILogSink.cs" Link="ILogSink.cs" />
     <Compile Include="..\..\mbiXaddin\Infrastructure\Logging\LogMode.cs" Link="LogMode.cs" />
     <!-- C.3/C.4: the sinks are dependency-free (deps injected), so they link here too. -->
     <Compile Include="..\..\mbiXaddin\Infrastructure\Logging\FileLogSink.cs" Link="FileLogSink.cs" />

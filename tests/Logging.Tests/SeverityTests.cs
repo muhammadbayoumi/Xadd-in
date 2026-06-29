@@ -1,5 +1,5 @@
 using System;
-using mbiXaddin.Core.Diagnostics;
+using mbiXaddin.Core.Logging;
 using Xunit;
 
 namespace Logging.Tests

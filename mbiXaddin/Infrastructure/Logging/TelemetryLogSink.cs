@@ -5,7 +5,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Threading;
 using System.Threading.Tasks;
-using mbiXaddin.Core.Diagnostics;
+using mbiXaddin.Core.Logging;
 
 namespace mbiXaddin.Infrastructure.Logging
 {

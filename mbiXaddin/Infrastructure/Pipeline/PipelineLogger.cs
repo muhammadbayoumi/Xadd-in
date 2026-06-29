@@ -33,7 +33,7 @@
  *   services.AddSingleton<PipelineLogger>();  // in AddinServices.cs
  * ======================================================================================================== */
 
-using mbiXaddin.Core.Diagnostics;
+using mbiXaddin.Core.Logging;
 using mbiXaddin.Infrastructure.Database;
 using mbiXaddin.Infrastructure.Logging;
 using System;

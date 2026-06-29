@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Linq;
-using mbiXaddin.Core.Diagnostics;
+using mbiXaddin.Core.Logging;
 using mbiXaddin.Infrastructure.Logging;
 using Xunit;
 

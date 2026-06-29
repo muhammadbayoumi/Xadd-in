@@ -3,7 +3,7 @@
 
 using System;
 
-namespace mbiXaddin.Core.Diagnostics
+namespace mbiXaddin.Core.Logging
 {
     /// <summary>
     /// One structured log event (logging roadmap C.1). This is the typed record the logging core will

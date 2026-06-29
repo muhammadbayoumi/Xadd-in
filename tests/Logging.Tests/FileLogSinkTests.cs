@@ -1,6 +1,6 @@
 using System;
 using System.IO;
-using mbiXaddin.Core.Diagnostics;
+using mbiXaddin.Core.Logging;
 using mbiXaddin.Infrastructure.Logging;
 using Xunit;
 
