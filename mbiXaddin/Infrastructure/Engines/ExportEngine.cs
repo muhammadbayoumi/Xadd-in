@@ -56,10 +56,12 @@ namespace mbiXaddin.Infrastructure.Engines
         private const string SourceName = "ExportEngine";
 
         // Setting Range.WrapText auto-fits the height of EVERY row, an O(rows) operation that is
-        // pathologically slow on large tables (measured ~23s for 8728 rows, ~2-3ms/row). WrapText is
-        // therefore applied only up to this row limit; above it the wrap is skipped (data is unchanged)
-        // and the skip is logged. Tunable; could later be made data-driven via TableUxConfig.MaxWrapRows.
-        private const int WrapTextRowLimit = 1000;
+        // pathologically slow on large tables (~23s for 8728 rows). WrapText is ALWAYS applied; only the
+        // ROW-HEIGHT strategy adapts by size: tables up to this limit keep true per-content row growth
+        // (cheap); larger tables first pin a fixed uniform row height (WrapRowHeight) so enabling WrapText
+        // no longer triggers the per-row auto-fit. Both are tunable / could become data-driven.
+        private const int WrapTextAutoFitLimit = 1000;
+        private const double WrapRowHeight = 30; // points (~2 lines at the default font) for large tables
 
         private readonly ILoggerService _log;
         private readonly IMetadataRegistry _registry;
@@ -525,12 +527,7 @@ namespace mbiXaddin.Infrastructure.Engines
         {
             if (rowCount == 0) return;
 
-            // WrapText auto-fits the height of every row (O(rows)); on large tables this dominated the
-            // render (~23s for 8728 rows). Apply it only up to WrapTextRowLimit; above it skip the wrap
-            // (data is unchanged, just not wrapped) and log how many columns were skipped.
-            bool allowWrap = rowCount <= WrapTextRowLimit;
-            int wrapSkipped = 0;
-
+            // Pass 1 — width + number format + alignment per column.
             for (int i = 0; i < columns.Count; i++)
             {
                 var col = columns[i];
@@ -542,22 +539,18 @@ namespace mbiXaddin.Infrastructure.Engines
                     : GetDefaultWidth(col.DATA_TYPE);
                 WorksheetRenderer.WithColumn(sheet, excelCol, column => column.ColumnWidth = width);
 
-                // ── Number format / alignment / wrap (data range) ──
+                // ── Number format / alignment (data range) ──
                 string format = col.IsUxResolved && !string.IsNullOrEmpty(col.UX_CONFIG.Format)
                     ? col.UX_CONFIG.Format
                     : GetDefaultFormat(col.DATA_TYPE);
                 XlAlign align = col.IsUxResolved && !string.IsNullOrEmpty(col.UX_CONFIG.Align)
                     ? GetAlignHorizontal(col.UX_CONFIG.Align)
                     : GetDefaultAlignment(col.DATA_TYPE);
-                bool wantsWrap = col.IsUxResolved && col.UX_CONFIG.WrapText == true;
-                bool applyWrap = wantsWrap && allowWrap;
-                if (wantsWrap && !allowWrap) wrapSkipped++;
 
                 WorksheetRenderer.WithRange(sheet, 2, excelCol, rowCount + 1, excelCol, dataRange =>
                 {
                     if (format != null) dataRange.NumberFormat = format;
                     dataRange.HorizontalAlignment = align;
-                    if (applyWrap) dataRange.WrapText = true;
                 });
 
                 // FUTURE: col.UX_CONFIG.FontColor  → dataRange.Font.Color
@@ -565,11 +558,45 @@ namespace mbiXaddin.Infrastructure.Engines
                 // FUTURE: col.UX_CONFIG.Locked     → dataRange.Locked (with Protection)
             }
 
-            if (wrapSkipped > 0)
-                _log.LogInfo(
-                    $"WrapText skipped for {wrapSkipped} column(s): {rowCount} rows exceeds the " +
-                    $"{WrapTextRowLimit}-row limit (avoids slow per-row height auto-fit).",
-                    SourceName);
+            // Pass 2 — WrapText (always applied; the row-height strategy adapts by table size).
+            ApplyWrapText(sheet, columns, rowCount);
+        }
+
+        /// <summary>
+        /// Enables WrapText on the columns that request it. Setting WrapText auto-fits each row's height,
+        /// which is O(rows) and very slow on large tables. For tables larger than WrapTextAutoFitLimit we
+        /// first pin a fixed uniform row height (WrapRowHeight) across the data body so enabling WrapText
+        /// no longer triggers the per-row auto-fit — the feature is kept, the slow auto-fit is not.
+        /// Smaller tables keep true per-content row growth (cheap).
+        /// </summary>
+        private void ApplyWrapText(Worksheet sheet, List<SchemaRuleEntity> columns, int rowCount)
+        {
+            var wrapColumns = new List<int>();
+            for (int i = 0; i < columns.Count; i++)
+            {
+                var col = columns[i];
+                if (col.IsUxResolved && col.UX_CONFIG.WrapText == true)
+                    wrapColumns.Add(i + 1);
+            }
+            if (wrapColumns.Count == 0) return;
+
+            bool useFixedHeight = rowCount > WrapTextAutoFitLimit;
+            if (useFixedHeight)
+            {
+                // Pin an explicit uniform row height FIRST so enabling WrapText below does not auto-fit
+                // each row (rows are no longer in "automatic" height mode).
+                WorksheetRenderer.WithRange(sheet, 2, 1, rowCount + 1, columns.Count,
+                    body => body.RowHeight = WrapRowHeight);
+            }
+
+            foreach (int excelCol in wrapColumns)
+                WorksheetRenderer.WithRange(sheet, 2, excelCol, rowCount + 1, excelCol,
+                    dataRange => dataRange.WrapText = true);
+
+            if (useFixedHeight)
+                _log.LogDebug(
+                    $"WrapText applied to {wrapColumns.Count} column(s) at a fixed {WrapRowHeight}pt height " +
+                    $"({rowCount} rows exceeds the {WrapTextAutoFitLimit}-row auto-fit limit).", SourceName);
         }
 
         private static double GetDefaultWidth(ColumnDataType type)
