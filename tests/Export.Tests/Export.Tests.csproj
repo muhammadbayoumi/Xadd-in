@@ -22,6 +22,7 @@
          test projects) instead of referencing the net48 VSTO assembly. Both files are dependency-free:
          ExportNaming (sheet/table-name + column-letter rules) and ExportQuerySql (the export read query). -->
     <Compile Include="..\..\mbiXaddin\Core\Utils\ExportNaming.cs" Link="ExportNaming.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\Utils\BoolDisplay.cs" Link="BoolDisplay.cs" />
     <Compile Include="..\..\mbiXaddin\Infrastructure\Database\ExportQuerySql.cs" Link="ExportQuerySql.cs" />
   </ItemGroup>
 

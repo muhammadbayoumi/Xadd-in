@@ -35,6 +35,7 @@
 using mbiXaddin.Core.Entities;
 using mbiXaddin.Core.Licensing;
 using mbiXaddin.Core.Models;
+using mbiXaddin.Core.Utils;
 using mbiXaddin.Infrastructure.Database;
 using mbiXaddin.Infrastructure.Services;
 using mbiXaddin.Infrastructure.Logging;
@@ -433,29 +434,42 @@ namespace mbiXaddin.Infrastructure.Engines
             int colCount = columns.Count;
             var values = new object[rowCount, colCount];
 
+            // Per-BOOL-column tally of values that are not 1/0/true/false (logged once after the fill).
+            var boolBad = new int[colCount];
+            var boolSample = new string[colCount];
+
             for (int r = 0; r < rowCount; r++)
                 for (int c = 0; c < colCount; c++)
-                    values[r, c] = FormatCellValue(data.GetValue(r, columns[c].ATTRIBUTE_KEY), columns[c]);
+                {
+                    var col = columns[c];
+                    object raw = data.GetValue(r, col.ATTRIBUTE_KEY);
+                    if (raw == null || raw == DBNull.Value) { values[r, c] = null; continue; }
+
+                    if (col.DATA_TYPE == ColumnDataType.BOOL)
+                    {
+                        // BOOL renders strictly as TRUE/FALSE; unrecognized values are flagged + shown as-is.
+                        string disp = BoolDisplay.Normalize(raw.ToString(), out bool recognized);
+                        if (!recognized) { boolBad[c]++; if (boolSample[c] == null) boolSample[c] = disp; }
+                        values[r, c] = string.IsNullOrEmpty(disp) ? null : disp;
+                    }
+                    else
+                    {
+                        values[r, c] = raw;
+                    }
+                }
 
             // Bulk-write via the shared renderer (single interop call, COM-safe).
             WorksheetRenderer.WriteDataBlock(sheet, 2, values);
 
+            // One data-quality warning per BOOL column that contained non-boolean values.
+            for (int c = 0; c < colCount; c++)
+                if (boolBad[c] > 0)
+                    _log.LogWarning(
+                        $"[{columns[c].ENTITY_KEY}] BOOL column '{columns[c].ATTRIBUTE_KEY}': {boolBad[c]} " +
+                        $"value(s) are not 1/0/true/false (e.g. '{boolSample[c]}') — displayed as-is.",
+                        SourceName);
+
             return rowCount;
-        }
-
-        private static object FormatCellValue(object val, SchemaRuleEntity col)
-        {
-            if (val == null || val == DBNull.Value) return null;
-
-            if (col.DATA_TYPE == ColumnDataType.BOOL)
-            {
-                string s = val.ToString().Trim();
-                if (s == "1" || string.Equals(s, "true", StringComparison.OrdinalIgnoreCase)) return "Yes";
-                if (s == "0" || string.Equals(s, "false", StringComparison.OrdinalIgnoreCase)) return "No";
-                return s;
-            }
-
-            return val;
         }
 
         // ════════════════════════════════════════════════════════════

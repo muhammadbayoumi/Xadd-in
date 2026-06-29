@@ -296,6 +296,7 @@
     <Compile Include="Core\Utils\DataSanitizer.cs" />
     <Compile Include="Core\Utils\SmartConverter.cs" />
     <Compile Include="Core\Utils\ExportNaming.cs" />
+    <Compile Include="Core\Utils\BoolDisplay.cs" />
     <Compile Include="Core\Validation\Validation.cs" />
     <Compile Include="Core\Validation\ValidationSeverityConvert.cs" />
     <Compile Include="Core\Validation\ValidationOrchestrator.cs" />
