@@ -55,6 +55,13 @@ namespace mbiXaddin.Infrastructure.Engines
     {
         private const string SourceName = "ExportEngine";
 
+        // Enabling Range.WrapText auto-fits the height of EVERY row — an O(rows) pass with no property-set
+        // workaround (an explicit pre-set row height does NOT prevent it; measured). It is honored for
+        // normal-size tables (where wrapping is readable) but SKIPPED above this row limit, with a warning,
+        // because the per-row auto-fit makes large exports unacceptably slow (~24s for 8728 rows). This is
+        // the ExportEngine (metadata-driven) path; DataExplorer never wraps — it optimizes purely for speed.
+        private const int WrapTextRowLimit = 1000;
+
         private readonly ILoggerService _log;
         private readonly IMetadataRegistry _registry;
         private readonly LocalDbManager _db;
@@ -555,25 +562,38 @@ namespace mbiXaddin.Infrastructure.Engines
         }
 
         /// <summary>
-        /// Enables WrapText on the columns that request it. Setting WrapText auto-fits row heights — an
-        /// O(rows) pass that Excel runs ONCE per WrapText assignment (pre-setting an explicit row height
-        /// does NOT prevent it — measured: ~4s per pass on 8728 rows). Applying it to ALL wrap columns in
-        /// a SINGLE multi-area assignment collapses N passes into one (~Nx faster) while keeping true
-        /// per-content row growth, so the feature is preserved on every table size.
+        /// Enables WrapText on the columns that request it (metadata-driven). Setting WrapText auto-fits
+        /// every row's height — an O(rows) pass with no property-set workaround. It is honored up to
+        /// WrapTextRowLimit and SKIPPED above it (with a warning), because the per-row auto-fit makes large
+        /// exports unacceptably slow. When applied, all wrap columns are set in a SINGLE multi-area
+        /// assignment so Excel runs the auto-fit once rather than once per column.
         /// </summary>
         private void ApplyWrapText(Worksheet sheet, List<SchemaRuleEntity> columns, int rowCount)
         {
             // Build a single multi-area address (e.g. "B2:B8729,D2:D8729") of every wrap column.
             var address = new System.Text.StringBuilder();
+            int wrapCount = 0;
             for (int i = 0; i < columns.Count; i++)
             {
                 var col = columns[i];
                 if (!col.IsUxResolved || col.UX_CONFIG.WrapText != true) continue;
+                wrapCount++;
                 string letter = GetColumnLetter(i + 1);
                 if (address.Length > 0) address.Append(',');
                 address.Append($"{letter}2:{letter}{rowCount + 1}");
             }
-            if (address.Length == 0) return;
+            if (wrapCount == 0) return;
+
+            // Perf guard: WrapText's per-row height auto-fit is too slow on large tables. Skip + warn.
+            if (rowCount > WrapTextRowLimit)
+            {
+                _log.LogWarning(
+                    $"WrapText skipped for {wrapCount} column(s): {rowCount} rows exceeds the " +
+                    $"{WrapTextRowLimit}-row limit (per-row height auto-fit is too slow at this size). " +
+                    $"Data is unchanged — text is simply not wrapped.",
+                    SourceName);
+                return;
+            }
 
             // One assignment over all wrap columns ⇒ one row-height auto-fit pass instead of one per column.
             Range union = null;
