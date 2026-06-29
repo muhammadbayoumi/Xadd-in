@@ -580,23 +580,30 @@ namespace mbiXaddin.Infrastructure.Engines
             }
             if (wrapColumns.Count == 0) return;
 
+            // TEMP sub-timing: the fixed-height-first approach did NOT avoid the cost; this isolates
+            // whether the RowHeight pin or the WrapText assignment is responsible. Remove once resolved.
             bool useFixedHeight = rowCount > WrapTextAutoFitLimit;
+            long pinMs = 0, wrapMs = 0;
+            var sw = new System.Diagnostics.Stopwatch();
+
             if (useFixedHeight)
             {
-                // Pin an explicit uniform row height FIRST so enabling WrapText below does not auto-fit
-                // each row (rows are no longer in "automatic" height mode).
+                // Pin an explicit uniform row height FIRST (intended to stop WrapText auto-fitting rows).
+                sw.Restart();
                 WorksheetRenderer.WithRange(sheet, 2, 1, rowCount + 1, columns.Count,
                     body => body.RowHeight = WrapRowHeight);
+                sw.Stop(); pinMs = sw.ElapsedMilliseconds;
             }
 
+            sw.Restart();
             foreach (int excelCol in wrapColumns)
                 WorksheetRenderer.WithRange(sheet, 2, excelCol, rowCount + 1, excelCol,
                     dataRange => dataRange.WrapText = true);
+            sw.Stop(); wrapMs = sw.ElapsedMilliseconds;
 
-            if (useFixedHeight)
-                _log.LogDebug(
-                    $"WrapText applied to {wrapColumns.Count} column(s) at a fixed {WrapRowHeight}pt height " +
-                    $"({rowCount} rows exceeds the {WrapTextAutoFitLimit}-row auto-fit limit).", SourceName);
+            _log.LogInfo(
+                $"ApplyWrapText split: PinHeight={pinMs}ms Wrap={wrapMs}ms (cols={wrapColumns.Count}, fixedHeight={useFixedHeight})",
+                SourceName);
         }
 
         private static double GetDefaultWidth(ColumnDataType type)
