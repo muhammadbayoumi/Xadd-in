@@ -393,7 +393,7 @@ namespace mbiXaddin.Infrastructure.Engines
         // SECTION 6: VIEW / FREEZE
         // ════════════════════════════════════════════════════════════
 
-        /// <summary>Auto-fits all columns. Cosmetic — failure is ignored. (Kept for the DataExplorer path.)</summary>
+        /// <summary>Auto-fits ALL columns to content. Cosmetic — failure is ignored.</summary>
         public static void AutoFitColumns(Excel.Worksheet sheet)
         {
             if (sheet == null) return;
@@ -402,6 +402,17 @@ namespace mbiXaddin.Infrastructure.Engines
             try { columns = sheet.Columns; columns.AutoFit(); }
             catch { /* AutoFit is cosmetic — ignore if Excel rejects it */ }
             finally { ComInterop.Release(columns); }
+        }
+
+        /// <summary>Auto-fits a single column to content. Cosmetic — failure is ignored.</summary>
+        public static void AutoFitColumn(Excel.Worksheet sheet, int col)
+        {
+            if (sheet == null) return;
+
+            Excel.Range column = null;
+            try { column = (Excel.Range)sheet.Columns[col]; column.AutoFit(); }
+            catch { /* AutoFit is cosmetic — ignore if Excel rejects it */ }
+            finally { ComInterop.Release(column); }
         }
 
         /// <summary>Freezes the top (header) row — DataExplorer style (SplitRow = 1 + FreezePanes).</summary>

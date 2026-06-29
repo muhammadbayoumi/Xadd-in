@@ -230,7 +230,10 @@ namespace mbiXaddin.Infrastructure.Engines
                     WriteHeaders(sheet, visibleCols, view); Mark("Headers");
                     int rowsWritten = WriteDataRows(sheet, visibleCols, data); Mark("Data");
                     ApplyListObject(sheet, ctx, visibleCols, rowsWritten); Mark("Table");
-                    ApplyColumnFormats(sheet, visibleCols, rowsWritten); Mark("Formats");
+                    bool autoFitAll = ctx.Definition != null && ctx.Definition.IsUxResolved
+                        && ctx.Definition.UX_CONFIG.AutoFitColumns == true;
+                    ApplyColumnFormats(sheet, visibleCols, rowsWritten, autoFitAll); Mark("Formats");
+                    ApplyAutoFit(sheet, ctx, visibleCols, autoFitAll); Mark("AutoFit");
                     ApplyValidation(sheet, visibleCols, rowsWritten, data); Mark("Validation");
                     ApplyTableSysConfig(sheet, ctx); Mark("Protect");
                     ApplyFreezePanes(sheet, ctx); Mark("Freeze");
@@ -522,7 +525,7 @@ namespace mbiXaddin.Infrastructure.Engines
         /// Applies column-level formatting: Width, NumberFormat, Alignment, WrapText.
         /// Runs AFTER ApplyListObject so user settings override table defaults.
         /// </summary>
-        private void ApplyColumnFormats(Worksheet sheet, List<SchemaRuleEntity> columns, int rowCount)
+        private void ApplyColumnFormats(Worksheet sheet, List<SchemaRuleEntity> columns, int rowCount, bool autoFitAll = false)
         {
             if (rowCount == 0) return;
 
@@ -532,11 +535,15 @@ namespace mbiXaddin.Infrastructure.Engines
                 var col = columns[i];
                 int excelCol = i + 1;
 
-                // ── Width (whole column) ──
-                double width = col.IsUxResolved && col.UX_CONFIG.Width.HasValue
-                    ? col.UX_CONFIG.Width.Value
-                    : GetDefaultWidth(col.DATA_TYPE);
-                WorksheetRenderer.WithColumn(sheet, excelCol, column => column.ColumnWidth = width);
+                // ── Width (whole column) — skipped for columns that will be auto-fit (AutoFit overrides Width). ──
+                bool columnAutoFit = autoFitAll || (col.IsUxResolved && col.UX_CONFIG.AutoFit == true);
+                if (!columnAutoFit)
+                {
+                    double width = col.IsUxResolved && col.UX_CONFIG.Width.HasValue
+                        ? col.UX_CONFIG.Width.Value
+                        : GetDefaultWidth(col.DATA_TYPE);
+                    WorksheetRenderer.WithColumn(sheet, excelCol, column => column.ColumnWidth = width);
+                }
 
                 // ── Number format / alignment (data range) ──
                 string format = col.IsUxResolved && !string.IsNullOrEmpty(col.UX_CONFIG.Format)
@@ -608,6 +615,38 @@ namespace mbiXaddin.Infrastructure.Engines
                 _log.LogWarning($"WrapText application failed: {ex.Message}", SourceName);
             }
             finally { ReleaseCom(union); }
+        }
+
+        /// <summary>
+        /// Auto-fits column widths to content when requested via metadata. Table-level AutoFitColumns fits
+        /// ALL columns in one call; otherwise each column with ColumnUxConfig.AutoFit=true is fitted
+        /// individually. Runs after data + formats so Excel measures real content. AutoFit scans cells
+        /// (O(rows)); its cost is recorded under the "AutoFit" phase in the breakdown (no row guard yet —
+        /// measure first, then decide). This is the metadata-driven ExportEngine path; DataExplorer
+        /// auto-fits unconditionally because it optimizes purely for speed.
+        /// </summary>
+        private void ApplyAutoFit(Worksheet sheet, TableMetadataContext ctx, List<SchemaRuleEntity> columns, bool autoFitAll)
+        {
+            if (autoFitAll)
+            {
+                WorksheetRenderer.AutoFitColumns(sheet);
+                _log.LogDebug($"[{ctx.EntityKey}] AutoFit applied to all columns.", SourceName);
+                return;
+            }
+
+            int fitted = 0;
+            for (int i = 0; i < columns.Count; i++)
+            {
+                var col = columns[i];
+                if (col.IsUxResolved && col.UX_CONFIG.AutoFit == true)
+                {
+                    WorksheetRenderer.AutoFitColumn(sheet, i + 1);
+                    fitted++;
+                }
+            }
+
+            if (fitted > 0)
+                _log.LogDebug($"[{ctx.EntityKey}] AutoFit applied to {fitted} column(s).", SourceName);
         }
 
         private static double GetDefaultWidth(ColumnDataType type)

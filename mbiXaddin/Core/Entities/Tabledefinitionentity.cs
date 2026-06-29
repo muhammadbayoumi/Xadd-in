@@ -508,6 +508,9 @@ namespace mbiXaddin.Core.Entities
         /// <summary>Show or hide gridlines. Default: true</summary>
         public bool? ShowGridlines { get; set; }
 
+        /// <summary>Auto-fit ALL column widths to their content (overrides per-column Width). Default: false</summary>
+        public bool? AutoFitColumns { get; set; }
+
         /// <summary>Fills null values from parent config (inheritance support).</summary>
         public void Merge(TableUxConfig parent)
         {
@@ -517,6 +520,7 @@ namespace mbiXaddin.Core.Entities
             if (FreezePanes == null) FreezePanes = parent.FreezePanes;
             if (ZoomLevel == null) ZoomLevel = parent.ZoomLevel;
             if (ShowGridlines == null) ShowGridlines = parent.ShowGridlines;
+            if (AutoFitColumns == null) AutoFitColumns = parent.AutoFitColumns;
         }
     }
 

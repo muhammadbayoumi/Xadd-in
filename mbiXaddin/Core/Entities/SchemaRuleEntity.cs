@@ -512,6 +512,9 @@ namespace mbiXaddin.Core.Entities
         /// <summary>Wrap text in cell. Default: false</summary>
         public bool? WrapText { get; set; }
 
+        /// <summary>Auto-fit this column's width to its content (overrides Width). Default: false</summary>
+        public bool? AutoFit { get; set; }
+
         /// <summary>Fills null values from parent/preset config.</summary>
         /// 
         // ── FUTURE PROPERTIES (add as needed — PresetResolver picks them up automatically) ──
@@ -537,6 +540,7 @@ namespace mbiXaddin.Core.Entities
             if (Align == null) Align = parent.Align;
             if (HeaderColor == null) HeaderColor = parent.HeaderColor;
             if (WrapText == null) WrapText = parent.WrapText;
+            if (AutoFit == null) AutoFit = parent.AutoFit;
         }
     }
 
