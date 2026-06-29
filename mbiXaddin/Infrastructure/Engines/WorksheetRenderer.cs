@@ -145,6 +145,14 @@ namespace mbiXaddin.Infrastructure.Engines
         {
             if (wb == null) throw new ArgumentNullException(nameof(wb));
 
+            // A workbook with STRUCTURE protection rejects adding/deleting sheets and Excel surfaces the
+            // cryptic COM error 0x800A03EC. Fail fast with an actionable message instead (issue raised by
+            // the user: export into a protected workbook). Worksheet-level protection does NOT block this.
+            if (wb.ProtectStructure)
+                throw new InvalidOperationException(
+                    "The workbook is protected, so the export cannot add a new sheet. " +
+                    "Unprotect it (Review ▸ Protect Workbook) or open a new workbook, then export again.");
+
             string sanitized = SanitizeSheetName(desiredName);
 
             if (replaceExisting)
