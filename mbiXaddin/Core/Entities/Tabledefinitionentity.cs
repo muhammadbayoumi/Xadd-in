@@ -493,6 +493,15 @@ namespace mbiXaddin.Core.Entities
     /// </summary>
     public sealed class TableUxConfig
     {
+        // ─────────────────────────────────────────────────────────────────────────────────────────
+        // ADDING A NEW DISPLAY/BEHAVIOR PROPERTY — this entity file is the canonical home. ALWAYS:
+        //   1. Declare the property HERE + add a line to Merge() (parent inheritance).
+        //   2. Apply it in ExportEngine / WorksheetRenderer when writing to Excel
+        //      (e.g. ApplyTableUxConfig / ApplyColumnFormats / ApplyAutoFit).
+        //   3. Surface it in EtlInfoBuilder (BuildConfigUx / BuildColumnUx) so the ETL Inspector shows it.
+        //   PresetResolver / TsvParser / DB schema need NO change — they bind by property name.
+        // ─────────────────────────────────────────────────────────────────────────────────────────
+
         /// <summary>Excel tab color. Example: "#4472C4"</summary>
         public string TabColor { get; set; }
 

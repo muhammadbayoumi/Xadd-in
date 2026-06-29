@@ -236,6 +236,11 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                 ux?.ShowGridlines.HasValue == true ? ux.ShowGridlines.ToString() : null,
                 "Show or hide Excel gridlines"));
 
+            body.Append(ConfigRow("AutoFitColumns",
+                ux?.AutoFitColumns.HasValue == true ? ux.AutoFitColumns.ToString() : null,
+                ux?.AutoFitColumns.HasValue == true ? ux.AutoFitColumns.ToString() : null,
+                "Auto-fit ALL column widths to content (overrides per-column Width)"));
+
             body.Append(EtlStyles.KvEnd());
 
             if (!string.IsNullOrEmpty(def.UX_CONFIG_RAW))
@@ -714,6 +719,11 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                 ux?.WrapText.HasValue == true ? ux.WrapText.ToString() : null,
                 ux?.WrapText.HasValue == true ? ux.WrapText.ToString() : null,
                 "Wrap long text in cell"));
+
+            body.Append(ConfigRow("AutoFit",
+                ux?.AutoFit.HasValue == true ? ux.AutoFit.ToString() : null,
+                ux?.AutoFit.HasValue == true ? ux.AutoFit.ToString() : null,
+                "Auto-fit this column's width to content (overrides Width)"));
 
             body.Append(ConfigRow("HeaderColor",
                 ux?.HeaderColor,

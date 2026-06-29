@@ -526,11 +526,13 @@ namespace mbiXaddin.Core.Entities
         // public string NumberPrefix { get; set; }       // Text before number: "SAR "
         // public string NumberSuffix { get; set; }       // Text after number: " /m²"
         //
-        // To add any property:
-        //   1. Add property here
-        //   2. Add row in SYS_CONFIG_PRESETS Google Sheet (if using presets)
-        //   3. Handle in ExportService/SheetRenderer when writing to Excel
-        //   No changes needed in: PresetResolver, TsvParser, MetadataOrchestrator, DB schema
+        // To add any property (this entity file is the canonical home — always start here):
+        //   1. Add the property here + a line in Merge() (parent inheritance).
+        //   2. Apply it in ExportEngine / WorksheetRenderer when writing to Excel
+        //      (e.g. ApplyColumnFormats / ApplyAutoFit).
+        //   3. Surface it in EtlInfoBuilder (BuildColumnUx) so the ETL Inspector shows it.
+        //   4. (Optional) Add a row in SYS_CONFIG_PRESETS if it should be preset-able.
+        //   No changes needed in: PresetResolver, TsvParser, MetadataOrchestrator, DB schema.
 
         public void Merge(ColumnUxConfig parent)
         {
