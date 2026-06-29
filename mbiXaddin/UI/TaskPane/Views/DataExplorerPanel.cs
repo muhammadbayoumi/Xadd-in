@@ -15,6 +15,8 @@
 
 using mbiXaddin.Core;
 using mbiXaddin.Infrastructure.Database;
+using mbiXaddin.Infrastructure.Engines;
+using mbiXaddin.Infrastructure.Interop;
 using mbiXaddin.Infrastructure.Logging;
 using System;
 using System.Collections.Generic;
@@ -424,100 +426,62 @@ namespace mbiXaddin.UI.TaskPane.Views
         }
         private void ExportToExcel(DataTable data, string tableName)
         {
-            Excel.Worksheet ws = null;
+            if (_excelApp == null) return;
 
-            try
+            Excel.Workbook wb = _excelApp.ActiveWorkbook;
+            if (wb == null)
             {
-                if (_excelApp == null) return;
-                var wb = _excelApp.ActiveWorkbook;
-                if (wb == null)
-                {
-                    MessageBox.Show("No active workbook.", "Export",
-                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                    return;
-                }
-
-                // Safe sheet name
-                string safeName = tableName.Length > 28 ? tableName.Substring(0, 28) : tableName;
-                safeName = safeName.Replace("[", "").Replace("]", "").Replace(":", "")
-                    .Replace("*", "").Replace("?", "").Replace("/", "").Replace("\\", "");
-
-                // Delete existing sheet with same name (reuse)
-                _excelApp.DisplayAlerts = false;
-                foreach (Excel.Worksheet existing in wb.Worksheets)
-                {
-                    if (string.Equals(existing.Name, safeName, StringComparison.OrdinalIgnoreCase))
-                    {
-                        existing.Delete();
-                        break;
-                    }
-                }
-                _excelApp.DisplayAlerts = true;
-
-                ws = (Excel.Worksheet)wb.Worksheets.Add();
-                try { ws.Name = safeName; }
-                catch { /* intentional: sheet-name collisions/invalid chars are expected — Excel keeps the auto name */ }
-
-                _excelApp.ScreenUpdating = false;
-
-                int rowCount = data.Rows.Count;
-                int colCount = data.Columns.Count;
-
-                // Headers
-                var headers = new object[1, colCount];
-                for (int c = 0; c < colCount; c++)
-                    headers[0, c] = data.Columns[c].ColumnName;
-
-                var headerRange = ws.Range[
-                    (Excel.Range)ws.Cells[1, 1],
-                    (Excel.Range)ws.Cells[1, colCount]];
-                headerRange.Value2 = headers;
-
-                // Data via 2D array
-                if (rowCount > 0)
-                {
-                    var values = new object[rowCount, colCount];
-                    for (int r = 0; r < rowCount; r++)
-                        for (int c = 0; c < colCount; c++)
-                            values[r, c] = data.Rows[r][c] == DBNull.Value ? null : data.Rows[r][c];
-
-                    var dataRange = ws.Range[
-                        (Excel.Range)ws.Cells[2, 1],
-                        (Excel.Range)ws.Cells[rowCount + 1, colCount]];
-                    dataRange.Value2 = values;
-                }
-
-                // Convert to Excel Table (ListObject)
-                var fullRange = ws.Range[
-                    (Excel.Range)ws.Cells[1, 1],
-                    (Excel.Range)ws.Cells[rowCount + 1, colCount]];
-
-                var table = ws.ListObjects.AddEx(
-                    Excel.XlListObjectSourceType.xlSrcRange,
-                    fullRange,
-                    Type.Missing,
-                    Excel.XlYesNoGuess.xlYes);
-
-                table.Name = "tbl_" + safeName;
-
-                // Apply a clean built-in table style
-                table.TableStyle = "TableStyleMedium2";
-
-                // Auto-fit
-                ws.Columns.AutoFit();
-
-                // Freeze top row
-                ws.Activate();
-                _excelApp.ActiveWindow.SplitRow = 1;
-                _excelApp.ActiveWindow.FreezePanes = true;
-
-                _excelApp.ScreenUpdating = true;
+                MessageBox.Show("No active workbook.", "Export",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
             }
-            catch
+
+            int rowCount = data.Rows.Count;
+            int colCount = data.Columns.Count;
+            if (colCount == 0)
             {
-                try { _excelApp.ScreenUpdating = true; } catch { /* intentional: best-effort restore of Excel UI state before rethrow */ }
-                try { _excelApp.DisplayAlerts = true; } catch { /* intentional: best-effort restore of Excel UI state before rethrow */ }
-                throw;
+                MessageBox.Show("Table has no columns to export.", "Export",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            // Build the raw header + value arrays (no metadata formatting — this is the developer path).
+            var headers = new string[colCount];
+            for (int c = 0; c < colCount; c++)
+                headers[c] = data.Columns[c].ColumnName;
+
+            var values = new object[rowCount, colCount];
+            for (int r = 0; r < rowCount; r++)
+                for (int c = 0; c < colCount; c++)
+                {
+                    object v = data.Rows[r][c];
+                    values[r, c] = v == DBNull.Value ? null : v;
+                }
+
+            string sheetName = WorksheetRenderer.SanitizeSheetName(tableName);
+
+            // All Excel interop, COM release, and app-state save/restore now live in the shared
+            // WorksheetRenderer — the developer path no longer hand-rolls (and leaks) its own interop.
+            using (WorksheetRenderer.BeginFastWrite(_excelApp))
+            {
+                Excel.Worksheet sheet = WorksheetRenderer.PrepareSheet(wb, sheetName, replaceExisting: true);
+                try
+                {
+                    WorksheetRenderer.WriteHeaderRow(sheet, headers);
+                    WorksheetRenderer.WriteDataBlock(sheet, 2, values);
+                    WorksheetRenderer.CreateTable(
+                        sheet, rowCount + 1, colCount,
+                        tableName: "tbl_" + sheetName,
+                        tableStyle: "TableStyleMedium2",
+                        showAutoFilterDropdown: true,
+                        log: _logger);
+                    WorksheetRenderer.AutoFitColumns(sheet);        // dev path keeps AutoFit (decision 14-C)
+                    WorksheetRenderer.FreezeTopRow(_excelApp, sheet);
+                }
+                finally
+                {
+                    ComInterop.Release(sheet);
+                }
             }
         }
         // ════════════════════════════════════════════════════════════
