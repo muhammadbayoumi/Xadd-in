@@ -329,6 +329,7 @@
     </Compile>
     <Compile Include="Infrastructure\Database\LocalDbManager.cs" />
     <Compile Include="Infrastructure\Database\SqlBuilderService.cs" />
+    <Compile Include="Infrastructure\Database\ExportQuerySql.cs" />
     <Compile Include="Infrastructure\Services\DataIngestionService.cs" />
     <Compile Include="Infrastructure\Icon\IconService.cs" />
     <Compile Include="Infrastructure\Services\MetadataOrchestrator.cs" />

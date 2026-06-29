@@ -941,12 +941,9 @@ namespace mbiXaddin.Infrastructure.Engines
         {
             try
             {
-                var sql = $"SELECT * FROM [{entityKey}]";
-                if (view != null)
-                {
-                    if (view.HasFilter) sql += $" WHERE {view.WHERE_FILTER}";
-                    if (view.HasSortBy) sql += $" ORDER BY {view.SORT_BY}";
-                }
+                string whereFilter = view != null && view.HasFilter ? view.WHERE_FILTER : null;
+                string sortBy = view != null && view.HasSortBy ? view.SORT_BY : null;
+                var sql = ExportQuerySql.BuildSelect(entityKey, whereFilter, sortBy);
 
                 var dt = _db.ExecuteDataTable(sql);
                 return dt == null ? UnifiedData.Empty : new UnifiedData(dt);

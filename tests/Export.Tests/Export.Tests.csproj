@@ -12,13 +12,17 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
     <PackageReference Include="xunit" Version="2.9.2" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+    <!-- Real (in-memory) SQLite so the export SELECT is executed, not just string-asserted —
+         same approach as PipelineDb.Tests. -->
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.10" />
   </ItemGroup>
 
   <ItemGroup>
     <!-- Export pure logic, compiled directly under net8 (same linked-source pattern as the other
-         test projects) instead of referencing the net48 VSTO assembly. ExportNaming is dependency-free
-         (no Excel interop), so the sheet/table-name + column-letter rules are exercised in isolation. -->
+         test projects) instead of referencing the net48 VSTO assembly. Both files are dependency-free:
+         ExportNaming (sheet/table-name + column-letter rules) and ExportQuerySql (the export read query). -->
     <Compile Include="..\..\mbiXaddin\Core\Utils\ExportNaming.cs" Link="ExportNaming.cs" />
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Database\ExportQuerySql.cs" Link="ExportQuerySql.cs" />
   </ItemGroup>
 
 </Project>
