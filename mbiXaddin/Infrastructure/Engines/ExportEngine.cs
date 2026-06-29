@@ -1012,16 +1012,7 @@ namespace mbiXaddin.Infrastructure.Engines
         }
 
         private static string GetColumnLetter(int colNum)
-        {
-            string result = "";
-            while (colNum > 0)
-            {
-                colNum--;
-                result = (char)('A' + colNum % 26) + result;
-                colNum /= 26;
-            }
-            return result;
-        }
+            => mbiXaddin.Core.Utils.ExportNaming.GetColumnLetter(colNum);
 
         // ── Error Wrapper ──
 

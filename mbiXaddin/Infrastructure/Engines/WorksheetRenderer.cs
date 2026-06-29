@@ -21,6 +21,7 @@
  * ======================================================================================================== */
 
 using System;
+using mbiXaddin.Core.Utils;
 using mbiXaddin.Infrastructure.Interop;
 using mbiXaddin.Infrastructure.Logging;
 using Excel = Microsoft.Office.Interop.Excel;
@@ -33,8 +34,6 @@ namespace mbiXaddin.Infrastructure.Engines
     public static class WorksheetRenderer
     {
         private const string SourceName = "WorksheetRenderer";
-
-        private static readonly char[] InvalidSheetChars = { '\\', '/', '*', '[', ']', ':', '?' };
 
         // ════════════════════════════════════════════════════════════
         // SECTION 1: FAST-WRITE APP-STATE SCOPE  (Issue 7)
@@ -460,35 +459,14 @@ namespace mbiXaddin.Infrastructure.Engines
         }
 
         // ════════════════════════════════════════════════════════════
-        // SECTION 7: NAME SANITIZERS  (pure — unit-testable in Phase B)
+        // SECTION 7: NAME SANITIZERS (delegated to the pure, unit-tested Core.Utils.ExportNaming)
         // ════════════════════════════════════════════════════════════
 
-        /// <summary>Sanitizes a worksheet name: strips Excel-forbidden characters and caps at 31 chars.</summary>
-        public static string SanitizeSheetName(string name)
-        {
-            if (string.IsNullOrWhiteSpace(name)) return "Sheet";
+        /// <summary>Sanitizes a worksheet name. See <see cref="ExportNaming.SanitizeSheetName"/>.</summary>
+        public static string SanitizeSheetName(string name) => ExportNaming.SanitizeSheetName(name);
 
-            foreach (char c in InvalidSheetChars)
-                name = name.Replace(c, '_');
-
-            name = name.Trim();
-            return name.Length > 31 ? name.Substring(0, 31) : name;
-        }
-
-        /// <summary>Sanitizes a ListObject (table) name: valid identifier, no spaces, not leading-digit.</summary>
-        public static string SanitizeTableName(string key)
-        {
-            if (string.IsNullOrWhiteSpace(key)) return "Table1";
-
-            string name = key.Replace(" ", "_").Replace("-", "_");
-            foreach (char c in new[] { '\\', '/', '*', '[', ']', ':', '?', '.', '!', '@', '#' })
-                name = name.Replace(c.ToString(), "");
-
-            if (name.Length > 0 && char.IsDigit(name[0])) name = "_" + name;
-            if (name.Length > 255) name = name.Substring(0, 255);
-
-            return string.IsNullOrEmpty(name) ? "Table1" : name;
-        }
+        /// <summary>Sanitizes a ListObject (table) name. See <see cref="ExportNaming.SanitizeTableName"/>.</summary>
+        public static string SanitizeTableName(string key) => ExportNaming.SanitizeTableName(key);
 
         private static string SafeSheetName(Excel.Worksheet sheet)
         {
