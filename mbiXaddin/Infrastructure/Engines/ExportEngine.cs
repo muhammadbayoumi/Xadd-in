@@ -519,6 +519,12 @@ namespace mbiXaddin.Infrastructure.Engines
         {
             if (rowCount == 0) return;
 
+            // TEMP sub-phase timing (Issue 16 follow-up): the phase breakdown showed Formats is the
+            // bottleneck on large tables; this isolates which property assignment is responsible so the
+            // fix targets the real cost. Remove once the culprit is fixed.
+            long widthMs = 0, formatMs = 0, alignMs = 0, wrapMs = 0;
+            var swCol = new System.Diagnostics.Stopwatch();
+
             for (int i = 0; i < columns.Count; i++)
             {
                 var col = columns[i];
@@ -528,7 +534,9 @@ namespace mbiXaddin.Infrastructure.Engines
                 double width = col.IsUxResolved && col.UX_CONFIG.Width.HasValue
                     ? col.UX_CONFIG.Width.Value
                     : GetDefaultWidth(col.DATA_TYPE);
+                swCol.Restart();
                 WorksheetRenderer.WithColumn(sheet, excelCol, column => column.ColumnWidth = width);
+                swCol.Stop(); widthMs += swCol.ElapsedMilliseconds;
 
                 // ── Number format / alignment / wrap (data range) ──
                 string format = col.IsUxResolved && !string.IsNullOrEmpty(col.UX_CONFIG.Format)
@@ -541,15 +549,30 @@ namespace mbiXaddin.Infrastructure.Engines
 
                 WorksheetRenderer.WithRange(sheet, 2, excelCol, rowCount + 1, excelCol, dataRange =>
                 {
+                    var s = System.Diagnostics.Stopwatch.StartNew();
                     if (format != null) dataRange.NumberFormat = format;
+                    s.Stop(); formatMs += s.ElapsedMilliseconds;
+
+                    s.Restart();
                     dataRange.HorizontalAlignment = align;
-                    if (wrap) dataRange.WrapText = true;
+                    s.Stop(); alignMs += s.ElapsedMilliseconds;
+
+                    if (wrap)
+                    {
+                        s.Restart();
+                        dataRange.WrapText = true;
+                        s.Stop(); wrapMs += s.ElapsedMilliseconds;
+                    }
                 });
 
                 // FUTURE: col.UX_CONFIG.FontColor  → dataRange.Font.Color
                 // FUTURE: col.UX_CONFIG.BackColor  → dataRange.Interior.Color
                 // FUTURE: col.UX_CONFIG.Locked     → dataRange.Locked (with Protection)
             }
+
+            _log.LogInfo(
+                $"ApplyColumnFormats split: Width={widthMs}ms Format={formatMs}ms Align={alignMs}ms Wrap={wrapMs}ms",
+                SourceName);
         }
 
         private static double GetDefaultWidth(ColumnDataType type)
