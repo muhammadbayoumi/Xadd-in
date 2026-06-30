@@ -310,16 +310,25 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
             var body = new StringBuilder();
             body.Append(EtlStyles.KvBegin());
 
+            // Header banner (ABOVE the table) — symmetric to the footer.
+            body.Append(ConfigRow("HeaderText", ex?.HeaderText,
+                ex?.HeaderText != null ? EtlStyles.Tr(ex.HeaderText, 50) : null,
+                "Banner text displayed ABOVE the exported table"));
+            body.Append(ConfigRow("HeaderStyle", ex?.HeaderStyle,
+                ex?.HeaderStyle != null ? StyleSwatch(ex.HeaderStyle) : null,
+                "Banner style: Note | Source | Warning | Marketing"));
+
+            // Footer (BELOW the table).
             body.Append(ConfigRow("FooterText", ex?.FooterText,
                 ex?.FooterText != null ? EtlStyles.Tr(ex.FooterText, 50) : null,
-                "Text displayed below exported table"));
+                "Text displayed BELOW the exported table"));
             body.Append(ConfigRow("FooterStyle", ex?.FooterStyle,
-                ex?.FooterStyle != null ? EtlStyles.Badge("type", ex.FooterStyle) : null,
-                "Footer format: Italic, Bold, Timestamp"));
+                ex?.FooterStyle != null ? StyleSwatch(ex.FooterStyle) : null,
+                "Footer style: Note | Source | Warning | Marketing"));
 
-            // Linked entities
+            // Linked entities (open table-with-table or table-with-view).
             string linkedVal = null;
-            string linkedDesc = "Other entities exported together with this one";
+            string linkedDesc = "Other entities/views exported together with this one";
             if (ex?.LinkedEntities != null && ex.LinkedEntities.Count > 0)
                 linkedVal = string.Join(", ", ex.LinkedEntities.Select(l =>
                     EtlStyles.Badge("info", l.EntityKey) +
@@ -329,6 +338,9 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                 linkedVal, linkedDesc));
 
             body.Append(EtlStyles.KvEnd());
+
+            // How-to: adding a header/footer and linking an entity/view.
+            body.Append(ExportConfigHowTo());
 
             if (!string.IsNullOrEmpty(def.EXPORT_CONFIG_RAW))
                 body.Append($"<div style='margin-top:4px;font-size:10px;color:#A0A0A0'>RAW: <span style='font-family:Consolas'>{EtlStyles.Esc(EtlStyles.Tr(def.EXPORT_CONFIG_RAW, 60))}</span></div>");
@@ -357,6 +369,64 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                 return $"<tr><td class='k'>{EtlStyles.Dot("gray")} <span style='color:#A0A0A0'>{EtlStyles.Esc(propName)}</span></td>" +
                        $"<td class='v muted'>{EtlStyles.Esc(description)}</td></tr>";
             }
+        }
+
+        /// <summary>
+        /// Maps a header/footer style name to its swatch color — kept in sync with
+        /// ExportEngine.ApplyBannerStyle. Returns null for unknown/blank styles.
+        /// </summary>
+        private static string StyleColor(string style)
+        {
+            switch ((style ?? "").Trim().ToUpperInvariant())
+            {
+                case "NOTE": return "#808080";
+                case "SOURCE": return "#646464";
+                case "WARNING": return "#C86400";
+                case "MARKETING": return "#006699";
+                default: return null;
+            }
+        }
+
+        /// <summary>A style value rendered as its lit color swatch followed by the style name.</summary>
+        private static string StyleSwatch(string style)
+        {
+            string color = StyleColor(style);
+            return color != null
+                ? EtlStyles.Swatch(color) + " " + EtlStyles.Esc(style)
+                : EtlStyles.Esc(string.IsNullOrEmpty(style) ? "—" : style);
+        }
+
+        /// <summary>
+        /// How-to guidance shown under EXPORT_CONFIG: an example JSON plus the steps to add a
+        /// header/footer and to link another entity (table) or a specific view.
+        /// </summary>
+        private static string ExportConfigHowTo()
+        {
+            string legend = string.Join("  ",
+                new[] { "Note", "Source", "Warning", "Marketing" }.Select(StyleSwatch));
+
+            string json =
+                "{\n" +
+                "  \"HeaderText\": \"Price List — Q1 2026\",\n" +
+                "  \"HeaderStyle\": \"Marketing\",\n" +
+                "  \"FooterText\": \"Source: GARB 2024\",\n" +
+                "  \"FooterStyle\": \"Note\",\n" +
+                "  \"LinkedEntities\": [\n" +
+                "    { \"EntityKey\": \"T_UNITS\" },\n" +
+                "    { \"EntityKey\": \"T_RATES\", \"ViewKey\": \"METRIC\" }\n" +
+                "  ]\n" +
+                "}";
+
+            var sb = new StringBuilder();
+            sb.Append("<div class='info-hint' style='margin-top:6px'>");
+            sb.Append("<b>How to edit EXPORT_CONFIG</b> (JSON on SYS_DEFINITIONS.EXPORT_CONFIG):");
+            sb.Append($"<div style='font-family:Consolas;font-size:10px;white-space:pre;margin:4px 0;color:#C8C8C8'>{EtlStyles.Esc(json)}</div>");
+            sb.Append("<div>• <b>Add header / footer</b>: set HeaderText / FooterText (+ optional HeaderStyle / FooterStyle).</div>");
+            sb.Append("<div>• <b>Link a table (entity)</b>: add { \"EntityKey\": \"T_X\" } to LinkedEntities.</div>");
+            sb.Append("<div>• <b>Link a view</b>: add { \"EntityKey\": \"T_X\", \"ViewKey\": \"V_KEY\" } (ViewKey from SYS_EXPORT_VIEWS).</div>");
+            sb.Append($"<div style='margin-top:4px'>Styles: {legend}</div>");
+            sb.Append("</div>");
+            return sb.ToString();
         }
         // ════════════════════════════════════════════════════════════
         // D. SOURCES
@@ -1018,7 +1088,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
         {
             if (!ctx.HasExportViews) return "";
 
-            var headers = new[] { "View Key", "Label", "Columns", "Filter", "Footer", "Active" };
+            var headers = new[] { "View Key", "Label", "Columns", "Filter", "Header", "Footer", "Active" };
             var rows = new List<string[]>();
 
             foreach (var v in ctx.ExportViews.OrderBy(x => x.SORT_ORDER))
@@ -1029,7 +1099,14 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                     ? $"<span style='font-family:Consolas;font-size:10px'>{EtlStyles.Esc(EtlStyles.Tr(v.WHERE_FILTER, 30))}</span>"
                     : "—";
 
-                string footer = v.HasFooter ? EtlStyles.Esc(EtlStyles.Tr(v.FOOTER_TEXT, 30)) : "—";
+                // Per-view header/footer overrides: lit style swatch (when a style is set) + the text.
+                string header = v.HasHeader
+                    ? EtlStyles.Swatch(StyleColor(v.HEADER_STYLE)) + " " + EtlStyles.Esc(EtlStyles.Tr(v.HEADER_TEXT, 24))
+                    : "—";
+
+                string footer = v.HasFooter
+                    ? EtlStyles.Swatch(StyleColor(v.FOOTER_STYLE)) + " " + EtlStyles.Esc(EtlStyles.Tr(v.FOOTER_TEXT, 24))
+                    : "—";
 
                 string active = v.IS_ACTIVE
                     ? $"{EtlStyles.Dot("green")} Yes"
@@ -1048,7 +1125,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                 {
                     EtlStyles.Esc(v.VIEW_KEY),
                     label.ToString(),
-                    cols, filter, footer, active
+                    cols, filter, header, footer, active
                 });
             }
 
