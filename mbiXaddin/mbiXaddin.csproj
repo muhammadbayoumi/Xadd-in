@@ -468,10 +468,10 @@
     <SignManifests>true</SignManifests>
   </PropertyGroup>
   <PropertyGroup>
-    <ManifestKeyFile>mbiXaddin_ٍSapac-C_TemporaryKey.pfx</ManifestKeyFile>
+    <ManifestKeyFile>mbiXaddin_Key.pfx</ManifestKeyFile>
   </PropertyGroup>
   <PropertyGroup>
-    <ManifestCertificateThumbprint>15A703F2B594D07759F9CCC285FE3ADFDE8183E7</ManifestCertificateThumbprint>
+    <ManifestCertificateThumbprint>28BB254EE25047B70BC4D082165AE9D8E965FEA3</ManifestCertificateThumbprint>
   </PropertyGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
   <!-- Include additional build rules for an Office application add-in. -->
