@@ -311,15 +311,17 @@ namespace mbiXaddin.Core.Entities
         public string EffectiveLabel => LABEL ?? VIEW_KEY;
 
         /// <summary>
-        /// Gets the display name for a column, applying alias if configured.
-        /// Falls back to the original attributeKey if no alias exists.
+        /// Returns the configured display alias for a column, or NULL when this view defines no alias for
+        /// it (the caller then falls back to the column's DISPLAY_HEADER). Empty alias values are treated
+        /// as "no alias". NOTE: must return null (not the key) so the header fallback chain works —
+        /// echoing the key here previously suppressed DISPLAY_HEADER on view exports.
         /// </summary>
         public string GetColumnAlias(string attributeKey)
         {
-            if (string.IsNullOrEmpty(attributeKey)) return attributeKey;
-            if (Aliases != null && Aliases.TryGetValue(attributeKey, out string alias))
+            if (!string.IsNullOrEmpty(attributeKey) && Aliases != null
+                && Aliases.TryGetValue(attributeKey, out string alias) && !string.IsNullOrEmpty(alias))
                 return alias;
-            return attributeKey;
+            return null;
         }
 
         // ============================================================

@@ -96,5 +96,20 @@ namespace Export.Tests
             Assert.Equal("", ExportNaming.GetColumnLetter(0));
             Assert.Equal("", ExportNaming.GetColumnLetter(-5));
         }
+
+        // ════════════════════════════════════════════════════════════
+        // ResolveHeader — alias > DISPLAY_HEADER > attribute key
+        // ════════════════════════════════════════════════════════════
+
+        [Theory]
+        [InlineData("Rate 2025", "Rate [EGP]", "Rate_EGP", "Rate 2025")]   // alias wins
+        [InlineData(null, "Rate [EGP]", "Rate_EGP", "Rate [EGP]")]          // no alias → DISPLAY_HEADER
+        [InlineData("", "Rate [EGP]", "Rate_EGP", "Rate [EGP]")]            // blank alias → DISPLAY_HEADER
+        [InlineData("   ", "Rate [EGP]", "Rate_EGP", "Rate [EGP]")]         // whitespace alias → DISPLAY_HEADER
+        [InlineData(null, null, "Rate_EGP", "Rate_EGP")]                    // nothing → raw key
+        [InlineData(null, "", "Rate_EGP", "Rate_EGP")]                      // blank header → raw key
+        [InlineData(null, "   ", "Rate_EGP", "Rate_EGP")]                   // whitespace header → raw key
+        public void ResolveHeader_falls_back_correctly(string alias, string displayHeader, string key, string expected)
+            => Assert.Equal(expected, ExportNaming.ResolveHeader(alias, displayHeader, key));
     }
 }

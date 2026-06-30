@@ -402,7 +402,9 @@ namespace mbiXaddin.Infrastructure.Engines
             {
                 var col = columns[i];
                 string alias = view?.GetColumnAlias(col.ATTRIBUTE_KEY);
-                headers[i] = alias ?? col.DISPLAY_HEADER ?? col.ATTRIBUTE_KEY;
+                // alias (if any) → DISPLAY_HEADER → raw key. For view exports without an alias this now
+                // correctly uses DISPLAY_HEADER instead of echoing the raw ATTRIBUTE_KEY.
+                headers[i] = ExportNaming.ResolveHeader(alias, col.DISPLAY_HEADER, col.ATTRIBUTE_KEY);
             }
             WorksheetRenderer.WriteHeaderRow(sheet, headers);
 

@@ -61,5 +61,17 @@ namespace mbiXaddin.Core.Utils
             }
             return result;
         }
+
+        /// <summary>
+        /// Resolves a column's Excel header text: the view alias if present, otherwise the column's
+        /// DISPLAY_HEADER, otherwise the raw attribute key. Blank (null/whitespace) alias and
+        /// DISPLAY_HEADER are treated as "absent" so they correctly fall through.
+        /// </summary>
+        public static string ResolveHeader(string alias, string displayHeader, string attributeKey)
+        {
+            if (!string.IsNullOrWhiteSpace(alias)) return alias;
+            if (!string.IsNullOrWhiteSpace(displayHeader)) return displayHeader;
+            return attributeKey;
+        }
     }
 }
