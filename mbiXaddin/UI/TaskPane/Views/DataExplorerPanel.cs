@@ -18,6 +18,7 @@ using mbiXaddin.Infrastructure.Database;
 using mbiXaddin.Infrastructure.Engines;
 using mbiXaddin.Infrastructure.Interop;
 using mbiXaddin.Infrastructure.Logging;
+using mbiXaddin.Infrastructure.UI;
 using System;
 using System.Collections.Generic;
 using System.Data;
@@ -392,6 +393,15 @@ namespace mbiXaddin.UI.TaskPane.Views
         private async void OnExportClick(object sender, EventArgs e)
         {
             if (string.IsNullOrEmpty(_currentTable)) return;
+
+            // Same proactive guard as the metadata export path: a structure-protected workbook cannot take
+            // a new sheet, so warn (via the shared dialog infrastructure) before loading the data.
+            if (WorksheetRenderer.IsStructureProtected(_excelApp?.ActiveWorkbook))
+            {
+                DialogHelper.ShowWarning(WorksheetRenderer.ProtectedWorkbookMessage, "Export");
+                return;
+            }
+
             _btnExport.Enabled = false;
             _btnExport.Text = "Exporting...";
 
@@ -402,8 +412,7 @@ namespace mbiXaddin.UI.TaskPane.Views
 
                 if (fullData == null || fullData.Rows.Count == 0)
                 {
-                    MessageBox.Show("No data to export.", "Export",
-                        MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    DialogHelper.ShowInfo("No data to export.", "Export");
                     return;
                 }
 
@@ -422,8 +431,7 @@ namespace mbiXaddin.UI.TaskPane.Views
             catch (Exception ex)
             {
                 _logger?.LogError($"DataExplorer: Export failed for '{_currentTable}'.", ex, "DataExplorer");
-                MessageBox.Show($"Export failed:\n{ex.Message}", "Export Error",
-                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+                DialogHelper.ShowError($"Failed to export '{_currentTable}'.\n\nDetails: {ex.Message}", "Export Failed");
             }
             finally
             {
@@ -443,8 +451,7 @@ namespace mbiXaddin.UI.TaskPane.Views
             Excel.Workbook wb = _excelApp.ActiveWorkbook;
             if (wb == null)
             {
-                MessageBox.Show("No active workbook.", "Export",
-                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                DialogHelper.ShowWarning("No active workbook.", "Export");
                 return;
             }
 
@@ -452,8 +459,7 @@ namespace mbiXaddin.UI.TaskPane.Views
             int colCount = data.Columns.Count;
             if (colCount == 0)
             {
-                MessageBox.Show("Table has no columns to export.", "Export",
-                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                DialogHelper.ShowInfo("Table has no columns to export.", "Export");
                 return;
             }
 

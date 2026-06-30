@@ -35,6 +35,16 @@ namespace mbiXaddin.Infrastructure.Engines
     {
         private const string SourceName = "WorksheetRenderer";
 
+        /// <summary>Actionable message shown when a workbook's structure protection blocks the export.
+        /// Kept here so both export paths show identical wording.</summary>
+        public const string ProtectedWorkbookMessage =
+            "The workbook is protected, so the export cannot add a new sheet. " +
+            "Unprotect it (Review ▸ Protect Workbook) or open a new workbook, then export again.";
+
+        /// <summary>True when the workbook's STRUCTURE is protected (blocks adding/deleting sheets).
+        /// Worksheet-level protection does NOT block adding a sheet, so it is not flagged here.</summary>
+        public static bool IsStructureProtected(Excel.Workbook wb) => wb != null && wb.ProtectStructure;
+
         // ════════════════════════════════════════════════════════════
         // SECTION 1: FAST-WRITE APP-STATE SCOPE  (Issue 7)
         // ════════════════════════════════════════════════════════════
@@ -145,13 +155,10 @@ namespace mbiXaddin.Infrastructure.Engines
         {
             if (wb == null) throw new ArgumentNullException(nameof(wb));
 
-            // A workbook with STRUCTURE protection rejects adding/deleting sheets and Excel surfaces the
-            // cryptic COM error 0x800A03EC. Fail fast with an actionable message instead (issue raised by
-            // the user: export into a protected workbook). Worksheet-level protection does NOT block this.
-            if (wb.ProtectStructure)
-                throw new InvalidOperationException(
-                    "The workbook is protected, so the export cannot add a new sheet. " +
-                    "Unprotect it (Review ▸ Protect Workbook) or open a new workbook, then export again.");
+            // A structure-protected workbook rejects adding/deleting sheets (Excel surfaces the cryptic
+            // 0x800A03EC). Fail fast with the shared actionable message instead.
+            if (IsStructureProtected(wb))
+                throw new InvalidOperationException(ProtectedWorkbookMessage);
 
             string sanitized = SanitizeSheetName(desiredName);
 
