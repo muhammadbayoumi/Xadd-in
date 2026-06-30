@@ -98,6 +98,23 @@ namespace mbiXaddin.Core.Utils
             return sb.ToString().Replace('٫', '.').Replace('٬', ',');
         }
 
+        /// <summary>
+        /// Converts Eastern-Arabic / Persian digits to ASCII digits, leaving every other character
+        /// (date separators '/' '-' '.', spaces, ':') intact. Used by date parsing — unlike
+        /// <see cref="NormalizeNumericString"/>, which strips '/' ':' and spaces and therefore
+        /// silently broke every slash- or time-bearing date format (the "/" formats in DateFormats
+        /// could never match, and DATETIME values lost their time component).
+        /// </summary>
+        private static string NormalizeDigitsOnly(string value)
+        {
+            if (string.IsNullOrEmpty(value)) return value;
+
+            var sb = new StringBuilder(value.Length);
+            foreach (char c in value)
+                sb.Append(char.IsDigit(c) ? (char)('0' + (int)char.GetNumericValue(c)) : c);
+            return sb.ToString();
+        }
+
         // =============================================================
         // SECTION 2: ChangeType — تحويل عام
         // =============================================================
@@ -367,8 +384,8 @@ namespace mbiXaddin.Core.Utils
         {
             if (string.IsNullOrWhiteSpace(value)) return null;
 
-            // تطبيع الأرقام العربية في التاريخ (مثل ٢٠٢٥-٠١-٠١)
-            string clean = NormalizeNumericString(value.Trim());
+            // تطبيع الأرقام العربية في التاريخ (مثل ٢٠٢٥-٠١-٠١) — دون إزالة فواصل التاريخ (/ : مسافة)
+            string clean = NormalizeDigitsOnly(value.Trim());
             if (string.IsNullOrEmpty(clean)) return null;
 
             // محاولة مباشرة
