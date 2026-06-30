@@ -149,8 +149,22 @@ namespace mbiXaddin.Core.Entities
         public string EXPORT_STYLE { get; set; }
 
         // ============================================================
-        // SECTION 5: FOOTER
+        // SECTION 5: HEADER & FOOTER (per-view overrides)
         // ============================================================
+
+        /// <summary>
+        /// Text displayed as a banner ABOVE the data table for this view.
+        /// Overrides entity-level EXPORT_CONFIG.HeaderText. null = use entity-level header (if any).
+        /// </summary>
+        [JsonProperty("HEADER_TEXT")]
+        public string HEADER_TEXT { get; set; }
+
+        /// <summary>
+        /// Visual style of the header banner: "Note" | "Source" | "Warning" | "Marketing".
+        /// Overrides entity-level EXPORT_CONFIG.HeaderStyle.
+        /// </summary>
+        [JsonProperty("HEADER_STYLE")]
+        public string HEADER_STYLE { get; set; }
 
         /// <summary>
         /// Text displayed below the data table in Excel.
@@ -159,6 +173,13 @@ namespace mbiXaddin.Core.Entities
         /// </summary>
         [JsonProperty("FOOTER_TEXT")]
         public string FOOTER_TEXT { get; set; }
+
+        /// <summary>
+        /// Visual style of the footer row: "Note" | "Source" | "Warning" | "Marketing".
+        /// Overrides entity-level EXPORT_CONFIG.FooterStyle (previously the style was not view-overridable).
+        /// </summary>
+        [JsonProperty("FOOTER_STYLE")]
+        public string FOOTER_STYLE { get; set; }
 
         // ============================================================
         // SECTION 6: GROUPING & ORDERING
@@ -305,6 +326,10 @@ namespace mbiXaddin.Core.Entities
         /// <summary>True if footer text is configured.</summary>
         [JsonIgnore]
         public bool HasFooter => !string.IsNullOrEmpty(FOOTER_TEXT);
+
+        /// <summary>True if header text is configured.</summary>
+        [JsonIgnore]
+        public bool HasHeader => !string.IsNullOrEmpty(HEADER_TEXT);
 
         /// <summary>Effective label for display — falls back to VIEW_KEY.</summary>
         [JsonIgnore]

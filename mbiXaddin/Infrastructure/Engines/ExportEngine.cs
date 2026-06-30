@@ -20,10 +20,11 @@
  *   5. ApplyListObject     — Create Excel Table (ListObject) with TableStyle
  *   6. ApplyColumnFormats  — Width, Format, Align, WrapText (AFTER table to avoid override)
  *   7. ApplyValidation     — Min/Max constraints + List dropdowns (Static/Distinct)
- *   8. ApplyTableSysConfig — Sheet protection (AllowEdit)
- *   9. ApplyFreezePanes    — Freeze (LAST — Zoom changes reset it)
- *  10. ApplyFooter         — Footer text below table
- *  11. SelectFirstCell     — Cursor to A1
+ *   8. ApplyFooter         — Footer text below the table (written before protection)
+ *   9. ApplyHeader         — Optional banner ABOVE the table (inserts rows → shifts table & footer down)
+ *  10. ApplyTableSysConfig — Sheet protection (AllowEdit; runs after the header insert, which a lock blocks)
+ *  11. ApplyFreezePanes    — Freeze (LAST — Zoom changes reset it; offset by the inserted header rows)
+ *  12. SelectFirstCell     — Cursor to A1
  *
  * VISIBILITY RULE:
  *   Columns with IS_VISIBLE=false are shown ONLY if user has Admin tier.
@@ -236,9 +237,13 @@ namespace mbiXaddin.Infrastructure.Engines
                     ApplyColumnFormats(sheet, visibleCols, rowsWritten, autoFitAll); Mark("Formats");
                     ApplyAutoFit(sheet, ctx, visibleCols, autoFitAll); Mark("AutoFit");
                     ApplyValidation(sheet, visibleCols, rowsWritten, data); Mark("Validation");
-                    ApplyTableSysConfig(sheet, ctx); Mark("Protect");
-                    ApplyFreezePanes(sheet, ctx); Mark("Freeze");
                     ApplyFooter(sheet, ctx, visibleCols.Count, rowsWritten, view); Mark("Footer");
+                    // Header is a banner inserted ABOVE the table (it shifts the table, ListObject, and
+                    // footer down), so it must run before protection (insert fails on a locked sheet) and
+                    // before freeze (which is then offset to keep tracking the real column-header row).
+                    int headerOffset = ApplyHeader(sheet, ctx, visibleCols.Count, view); Mark("Header");
+                    ApplyTableSysConfig(sheet, ctx); Mark("Protect");
+                    ApplyFreezePanes(sheet, ctx, headerOffset); Mark("Freeze");
                     SelectFirstCell(sheet); Mark("Select");
 
                     sw.Stop();
@@ -860,7 +865,7 @@ namespace mbiXaddin.Infrastructure.Engines
         // SECTION 8: FINISHING
         // ════════════════════════════════════════════════════════════
 
-        private void ApplyFreezePanes(Worksheet sheet, TableMetadataContext ctx)
+        private void ApplyFreezePanes(Worksheet sheet, TableMetadataContext ctx, int rowOffset = 0)
         {
             var def = ctx.Definition;
             if (def == null || !def.IsUxResolved) return;
@@ -868,15 +873,62 @@ namespace mbiXaddin.Infrastructure.Engines
             string freeze = def.UX_CONFIG.FreezePanes;
             if (string.IsNullOrEmpty(freeze)) return;
 
-            TryApply(ctx.EntityKey, "FreezePanes", () => WorksheetRenderer.FreezePanesAt(sheet, freeze));
+            TryApply(ctx.EntityKey, "FreezePanes", () => WorksheetRenderer.FreezePanesAt(sheet, freeze, rowOffset));
+        }
+
+        // ── Export-presentation resolution (per-view override falls back to entity-level EXPORT_CONFIG) ──
+
+        private static string EffectiveFooterText(TableMetadataContext ctx, ExportViewEntity view)
+            => view?.FOOTER_TEXT ?? ctx?.Definition?.EXPORT_CONFIG?.FooterText;
+
+        private static string EffectiveFooterStyle(TableMetadataContext ctx, ExportViewEntity view)
+            => view?.FOOTER_STYLE ?? ctx?.Definition?.EXPORT_CONFIG?.FooterStyle ?? "Note";
+
+        private static string EffectiveHeaderText(TableMetadataContext ctx, ExportViewEntity view)
+            => view?.HEADER_TEXT ?? ctx?.Definition?.EXPORT_CONFIG?.HeaderText;
+
+        private static string EffectiveHeaderStyle(TableMetadataContext ctx, ExportViewEntity view)
+            => view?.HEADER_STYLE ?? ctx?.Definition?.EXPORT_CONFIG?.HeaderStyle ?? "Note";
+
+        /// <summary>
+        /// Writes a banner ABOVE the table by inserting blank rows at the top (the table, its ListObject,
+        /// and the footer all shift down). Returns the number of rows inserted (0 when no header is
+        /// configured) so the caller can offset the freeze to the real column-header row.
+        /// Per-view HEADER_TEXT/HEADER_STYLE override the entity-level EXPORT_CONFIG.
+        /// </summary>
+        private int ApplyHeader(Worksheet sheet, TableMetadataContext ctx, int colCount, ExportViewEntity view = null)
+        {
+            string headerText = EffectiveHeaderText(ctx, view);
+            if (string.IsNullOrEmpty(headerText)) return 0;
+
+            const int bannerRows = 2;   // row 1 = banner, row 2 = blank spacer above the table
+            string headerStyle = EffectiveHeaderStyle(ctx, view);
+            int inserted = 0;
+
+            TryApply(ctx.EntityKey, "Header", () =>
+            {
+                WorksheetRenderer.InsertRowsAtTop(sheet, bannerRows);
+                inserted = bannerRows;
+
+                int lastCol = Math.Max(colCount, 1);
+                WorksheetRenderer.WithRange(sheet, 1, 1, 1, lastCol, bannerRange =>
+                {
+                    bannerRange.Merge();
+                    bannerRange.Value2 = headerText;
+                    bannerRange.HorizontalAlignment = XlAlign.xlHAlignCenter;
+                    ApplyBannerStyle(bannerRange, headerStyle, baseSize: 12);
+                });
+            });
+
+            return inserted;
         }
 
         private void ApplyFooter(Worksheet sheet, TableMetadataContext ctx, int colCount, int rowsWritten, ExportViewEntity view = null)
         {
-            string footerText = view?.FOOTER_TEXT ?? ctx.Definition?.EXPORT_CONFIG?.FooterText;
+            string footerText = EffectiveFooterText(ctx, view);
             if (string.IsNullOrEmpty(footerText)) return;
 
-            string footerStyle = ctx.Definition?.EXPORT_CONFIG?.FooterStyle ?? "Note";
+            string footerStyle = EffectiveFooterStyle(ctx, view);
 
             TryApply(ctx.EntityKey, "Footer", () =>
             {
@@ -887,29 +939,40 @@ namespace mbiXaddin.Infrastructure.Engines
                 {
                     footerRange.Merge();
                     footerRange.Value2 = footerText;
-                    footerRange.Font.Size = 9;
-
-                    switch (footerStyle.ToUpperInvariant())
-                    {
-                        case "NOTE":
-                            footerRange.Font.Italic = true;
-                            footerRange.Font.Color = ColorTranslator.ToOle(Color.Gray);
-                            break;
-                        case "SOURCE":
-                            footerRange.Font.Size = 8;
-                            footerRange.Font.Color = ColorTranslator.ToOle(Color.FromArgb(100, 100, 100));
-                            break;
-                        case "WARNING":
-                            footerRange.Font.Bold = true;
-                            footerRange.Font.Color = ColorTranslator.ToOle(Color.FromArgb(200, 100, 0));
-                            break;
-                        case "MARKETING":
-                            footerRange.Font.Bold = true;
-                            footerRange.Font.Color = ColorTranslator.ToOle(Color.FromArgb(0, 102, 153));
-                            break;
-                    }
+                    ApplyBannerStyle(footerRange, footerStyle, baseSize: 9);
                 });
             });
+        }
+
+        /// <summary>
+        /// Applies the shared banner vocabulary (used by both the header banner and the footer row) to a
+        /// merged range: "Note" (gray italic) | "Source" (small gray) | "Warning" (orange bold) |
+        /// "Marketing" (branded bold). <paramref name="baseSize"/> sets the default font size — header
+        /// banners are rendered larger than footers.
+        /// </summary>
+        private static void ApplyBannerStyle(Range range, string style, int baseSize)
+        {
+            range.Font.Size = baseSize;
+
+            switch ((style ?? "Note").ToUpperInvariant())
+            {
+                case "NOTE":
+                    range.Font.Italic = true;
+                    range.Font.Color = ColorTranslator.ToOle(Color.Gray);
+                    break;
+                case "SOURCE":
+                    range.Font.Size = Math.Max(baseSize - 1, 8);
+                    range.Font.Color = ColorTranslator.ToOle(Color.FromArgb(100, 100, 100));
+                    break;
+                case "WARNING":
+                    range.Font.Bold = true;
+                    range.Font.Color = ColorTranslator.ToOle(Color.FromArgb(200, 100, 0));
+                    break;
+                case "MARKETING":
+                    range.Font.Bold = true;
+                    range.Font.Color = ColorTranslator.ToOle(Color.FromArgb(0, 102, 153));
+                    break;
+            }
         }
 
         private static void SelectFirstCell(Worksheet sheet)

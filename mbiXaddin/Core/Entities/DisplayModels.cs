@@ -110,7 +110,7 @@ namespace mbiXaddin.Core.Entities
     // ════════════════════════════════════════════════════════════
 
     /// <summary>
-    /// Controls export behavior for an entity: linked entities and footer text.
+    /// Controls export behavior for an entity: linked entities, a header banner, and a footer.
     /// Parsed from EXPORT_CONFIG_RAW JSON column in SYS_DEFINITIONS.
     ///
     /// Example JSON:
@@ -119,6 +119,8 @@ namespace mbiXaddin.Core.Entities
     ///     {"EntityKey": "T_UNITS", "ViewKey": "METRIC_ONLY"},
     ///     {"EntityKey": "T_CURRENCY_RATES"}
     ///   ],
+    ///   "HeaderText": "GARB Price List — Q1 2026 Edition",
+    ///   "HeaderStyle": "Marketing",
     ///   "FooterText": "Source: GARB 2024 | Valid until Dec 2026",
     ///   "FooterStyle": "Note"
     /// }
@@ -146,6 +148,20 @@ namespace mbiXaddin.Core.Entities
         [JsonProperty("FooterStyle")]
         public string FooterStyle { get; set; }
 
+        /// <summary>
+        /// Text displayed as a banner ABOVE the data table in Excel (the table shifts down to make room).
+        /// Use for: report title, edition label, source attribution, or branding.
+        /// </summary>
+        [JsonProperty("HeaderText")]
+        public string HeaderText { get; set; }
+
+        /// <summary>
+        /// Visual style of the header banner. Same vocabulary as <see cref="FooterStyle"/>:
+        /// "Note" (gray italic) | "Source" (small text) | "Warning" (orange) | "Marketing" (branded).
+        /// </summary>
+        [JsonProperty("HeaderStyle")]
+        public string HeaderStyle { get; set; }
+
         /// <summary>True if any linked entities are configured.</summary>
         [JsonIgnore]
         public bool HasLinkedEntities => LinkedEntities != null && LinkedEntities.Count > 0;
@@ -153,6 +169,10 @@ namespace mbiXaddin.Core.Entities
         /// <summary>True if footer text is configured.</summary>
         [JsonIgnore]
         public bool HasFooter => !string.IsNullOrEmpty(FooterText);
+
+        /// <summary>True if header text is configured.</summary>
+        [JsonIgnore]
+        public bool HasHeader => !string.IsNullOrEmpty(HeaderText);
     }
 
     // ════════════════════════════════════════════════════════════

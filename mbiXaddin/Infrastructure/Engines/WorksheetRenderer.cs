@@ -446,14 +446,20 @@ namespace mbiXaddin.Infrastructure.Engines
             finally { ComInterop.Release(win); }
         }
 
-        /// <summary>Freezes rows/columns above-and-left of <paramref name="address"/> — ExportEngine style.</summary>
-        public static void FreezePanesAt(Excel.Worksheet sheet, string address)
+        /// <summary>
+        /// Freezes rows/columns above-and-left of <paramref name="address"/> — ExportEngine style.
+        /// <paramref name="rowOffset"/> shifts the anchor down by that many rows; pass the number of
+        /// header-banner rows inserted above the table so the frozen row still tracks the real
+        /// column-header row.
+        /// </summary>
+        public static void FreezePanesAt(Excel.Worksheet sheet, string address, int rowOffset = 0)
         {
             if (sheet == null || string.IsNullOrEmpty(address)) return;
 
             Excel.Application app = null;
             Excel.Window win = null;
             Excel.Range anchor = null;
+            Excel.Range shifted = null;
             try
             {
                 sheet.Activate();
@@ -461,16 +467,36 @@ namespace mbiXaddin.Infrastructure.Engines
                 win = app.ActiveWindow;
                 win.FreezePanes = false;
                 anchor = sheet.Range[address];
-                anchor.Select();
+                shifted = rowOffset != 0 ? anchor.Offset[rowOffset, 0] : anchor;
+                shifted.Select();
                 win.FreezePanes = true;
             }
             catch { /* freeze is cosmetic — ignore if Excel is busy or the address is invalid */ }
             finally
             {
+                if (shifted != null && !ReferenceEquals(shifted, anchor)) ComInterop.Release(shifted);
                 ComInterop.Release(anchor);
                 ComInterop.Release(win);
                 ComInterop.Release(app);
             }
+        }
+
+        /// <summary>
+        /// Inserts <paramref name="count"/> blank rows at the very top of the sheet, shifting all
+        /// existing content (table, ListObject, footer) down. Used to make room for a header banner
+        /// above an already-rendered table.
+        /// </summary>
+        public static void InsertRowsAtTop(Excel.Worksheet sheet, int count)
+        {
+            if (sheet == null || count < 1) return;
+
+            Excel.Range rows = null;
+            try
+            {
+                rows = sheet.Range["1:" + count];
+                rows.Insert(Excel.XlInsertShiftDirection.xlShiftDown);
+            }
+            finally { ComInterop.Release(rows); }
         }
 
         // ════════════════════════════════════════════════════════════
