@@ -189,7 +189,7 @@ namespace mbiXaddin.Core.Entities
 
         /// <summary>
         /// Resolved source context settings.
-        /// Built once by PresetResolver — zero parse cost on every read.
+        /// Built once by ConfigResolver — zero parse cost on every read.
         /// </summary>
         [JsonIgnore]
         public SourceContextProps CONTEXT_PROPS
@@ -485,7 +485,7 @@ namespace mbiXaddin.Core.Entities
 
     /// <summary>
     /// Resolved source context settings from CONTEXT_PROPS_RAW.
-    /// Built once by PresetResolver — zero parse cost on every read.
+    /// Built once by ConfigResolver — zero parse cost on every read.
     /// </summary>
     public sealed class SourceContextProps
     {
@@ -739,7 +739,7 @@ namespace mbiXaddin.Core.Entities
  *   CertThumbprint  (string)  — client certificate for mutual TLS authentication.
  *   RateLimitMs     (int)     — delay between requests for rate-limited APIs.
  *   To add: property in SourceContextProps + handle in SyncManager/HttpClientService.
- *   No changes in: PresetResolver, TsvParser, MetadataOrchestrator, DB schema.
+ *   No changes in: ConfigResolver, TsvParser, MetadataOrchestrator, DB schema.
  *
  * ── SyncFreq — currently defined but NOT used in code ────────────────────────────────────────────
  *   SyncManager ignores SyncFreq — all syncs happen on boot or manual trigger.

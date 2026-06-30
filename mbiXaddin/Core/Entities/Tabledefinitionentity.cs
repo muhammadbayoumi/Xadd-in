@@ -6,7 +6,7 @@
  *
  * HYBRID PATTERN for JSON Bags (UX_CONFIG / SYS_CONFIG):
  *   - RAW  string  → stored in DB, accepts {"$preset":"..."} or direct JSON
- *   - Resolved class → built once by PresetResolver, read directly with no parsing cost
+ *   - Resolved class → built once by ConfigResolver, read directly with no parsing cost
  *
  * ENUMS (defined here):
  *   EntityType, BusinessDomain, UpdateStrategy, ViewMode
@@ -231,7 +231,7 @@ namespace mbiXaddin.Core.Entities
         // SECTION 5: JSON BAGS — HYBRID PATTERN
         // ============================================================
         // RAW  = stored in DB, accepts {"$preset":"..."} or direct JSON
-        // Resolved = built ONCE by PresetResolver — zero parse cost on every read
+        // Resolved = built ONCE by ConfigResolver — zero parse cost on every read
 
         // --- UX_CONFIG ---
 
@@ -246,7 +246,7 @@ namespace mbiXaddin.Core.Entities
 
         /// <summary>
         /// Resolved, strongly-typed UX settings.
-        /// Built ONCE by PresetResolver after download.
+        /// Built ONCE by ConfigResolver after download.
         /// Read directly with zero parsing cost.
         /// Never null — falls back to empty defaults.
         /// </summary>
@@ -274,7 +274,7 @@ namespace mbiXaddin.Core.Entities
 
         /// <summary>
         /// Resolved, strongly-typed system settings.
-        /// Built ONCE by PresetResolver after download.
+        /// Built ONCE by ConfigResolver after download.
         /// Never null — falls back to empty defaults.
         /// </summary>
         [JsonIgnore]
@@ -300,7 +300,7 @@ namespace mbiXaddin.Core.Entities
 
         /// <summary>
         /// Resolved Ribbon display settings.
-        /// Built by PresetResolver or parsed on first access.
+        /// Built by ConfigResolver or parsed on first access.
         /// </summary>
         [JsonIgnore]
         public RibbonDisplayConfig RIBBON_CONFIG
@@ -489,7 +489,7 @@ namespace mbiXaddin.Core.Entities
 
     /// <summary>
     /// Resolved UI settings from UX_CONFIG_RAW.
-    /// Built once by PresetResolver — read with zero parse cost.
+    /// Built once by ConfigResolver — read with zero parse cost.
     /// </summary>
     public sealed class TableUxConfig
     {
@@ -499,7 +499,7 @@ namespace mbiXaddin.Core.Entities
         //   2. Apply it in ExportEngine / WorksheetRenderer when writing to Excel
         //      (e.g. ApplyTableUxConfig / ApplyColumnFormats / ApplyAutoFit).
         //   3. Surface it in EtlInfoBuilder (BuildConfigUx / BuildColumnUx) so the ETL Inspector shows it.
-        //   PresetResolver / TsvParser / DB schema need NO change — they bind by property name.
+        //   ConfigResolver / TsvParser / DB schema need NO change — they bind by property name.
         // ─────────────────────────────────────────────────────────────────────────────────────────
 
         /// <summary>Excel tab color. Example: "#4472C4"</summary>
@@ -539,7 +539,7 @@ namespace mbiXaddin.Core.Entities
 
     /// <summary>
     /// Resolved system settings from SYS_CONFIG_RAW.
-    /// Built once by PresetResolver — read with zero parse cost.
+    /// Built once by ConfigResolver — read with zero parse cost.
     /// </summary>
     public sealed class TableSysConfig
     {
@@ -774,7 +774,7 @@ namespace mbiXaddin.Core.Entities
  *
  * Both bags follow the HYBRID PATTERN:
  *   _RAW  property → stored in DB as plain JSON text
- *   Resolved class → built once by PresetResolver, then read directly with zero parse cost
+ *   Resolved class → built once by ConfigResolver, then read directly with zero parse cost
  *
  * ┌──────────────┬────────────────────────────────────────────────────────────────────────────────┐
  * │ UX_CONFIG    │ 🟡 USEFUL                                                                      │
@@ -799,7 +799,7 @@ namespace mbiXaddin.Core.Entities
  * │ (add to class│ HeaderColor: "#RRGGBB" — header row background color                           │
  * │  + Preset    │ PrintArea: "A1:Z100" — define print range                                      │
  * │  Sheet)      │ Effect: add property to TableUxConfig + add key to SYS_CONFIG_PRESETS.         │
- * │              │ No code change needed in PresetResolver or DataIngestionService.               │
+ * │              │ No code change needed in ConfigResolver or DataIngestionService.               │
  * └──────────────┴────────────────────────────────────────────────────────────────────────────────┘
  *
  * ┌──────────────┬────────────────────────────────────────────────────────────────────────────────┐
@@ -881,7 +881,7 @@ namespace mbiXaddin.Core.Entities
  *   DefaultRowHeight(int?)    — row height in points.
  *   PrintArea       (string)  — Excel print area "A1:Z100".
  *   To add: property in class + row in SYS_CONFIG_PRESETS + handle in ExportEngine.
- *   No changes needed in: PresetResolver, TsvParser, MetadataOrchestrator, DB schema.
+ *   No changes needed in: ConfigResolver, TsvParser, MetadataOrchestrator, DB schema.
  *
  * ── TableSysConfig — future properties ───────────────────────────────────────────────────────────
  *   MaxRows         (int?)    — cap rows exported to Excel. Prevents Excel slowdown on large tables.

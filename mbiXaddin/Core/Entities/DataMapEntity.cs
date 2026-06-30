@@ -191,7 +191,7 @@ namespace mbiXaddin.Core.Entities
 
         /// <summary>
         /// Resolved processing rules.
-        /// Built once by PresetResolver — zero parse cost on every read.
+        /// Built once by ConfigResolver — zero parse cost on every read.
         /// </summary>
         [JsonIgnore]
         public MapProcessConfig PROCESS_CONFIG

@@ -3,7 +3,7 @@
 // NAMESPACE:   mbiXaddin.Core.Utils
 // PURPOSE:     Single source of truth for safe JSON parsing across the add-in.
 //              Replaces ad-hoc try/catch+empty-catch patterns scattered in
-//              entity getters, Validate() methods, PresetResolver, and others.
+//              entity getters, Validate() methods, ConfigResolver, and others.
 //
 // DESIGN GOAL: Eliminate the silent JSON parse failures that hid real data
 //              issues from users. Every call here either returns a sensible
@@ -28,7 +28,7 @@
 //              SystemConstants.ErrorCodes.InvalidFormat);
 //      }
 //
-//      // PresetResolver (JObject → typed config with full context):
+//      // ConfigResolver (JObject → typed config with full context):
 //      var config = JsonSafeParser.TryDeserialize<ExportConfig>(
 //          mergedObj, logger: _log, context: presetKey, targetBag: "Export");
 // ============================================================================
@@ -49,7 +49,7 @@ namespace mbiXaddin.Core.Utils
     /// <remarks>
     /// WHY THIS CLASS EXISTS:
     ///   Prior to this helper, JSON parse failures in 9+ locations across
-    ///   entities, PresetResolver, and validators were silently swallowed
+    ///   entities, ConfigResolver, and validators were silently swallowed
     ///   by <c>catch { }</c> blocks. A user with a malformed JSON cell
     ///   in Google Sheets would see broken behavior (missing footer,
     ///   missing aliases, etc.) with no diagnostic trail.
@@ -125,12 +125,12 @@ namespace mbiXaddin.Core.Utils
         }
 
         // ─────────────────────────────────────────────────────────────────
-        // SECTION 2: JObject → T (PresetResolver)
+        // SECTION 2: JObject → T (ConfigResolver)
         // ─────────────────────────────────────────────────────────────────
 
         /// <summary>
         /// Safely deserializes a <see cref="JObject"/> to
-        /// <typeparamref name="T"/>. Used by PresetResolver after merging
+        /// <typeparamref name="T"/>. Used by ConfigResolver after merging
         /// raw values into a JObject — at that stage the failure mode is
         /// usually a PROP_KEY mismatch with C# property names rather than
         /// invalid JSON syntax.
@@ -228,18 +228,18 @@ namespace mbiXaddin.Core.Utils
         }
 
         // ─────────────────────────────────────────────────────────────────
-        // SECTION 4: JToken parsing (PresetResolver nested JSON detection)
+        // SECTION 4: JToken parsing (ConfigResolver nested JSON detection)
         // ─────────────────────────────────────────────────────────────────
 
         /// <summary>
         /// Safely parses a string as a <see cref="JToken"/>. Returns null
         /// if the input is not valid JSON. Unlike <see cref="TryParse{T}"/>,
-        /// this does NOT log because callers (e.g. PresetResolver's nested
+        /// this does NOT log because callers (e.g. ConfigResolver's nested
         /// JSON detection) intentionally probe whether a string IS JSON.
         /// </summary>
         /// <remarks>
         /// USE CASE:
-        ///   PresetResolver scans preset values that LOOK LIKE JSON
+        ///   ConfigResolver scans preset values that LOOK LIKE JSON
         ///   (start with '{' or '['). A failure here means "this string
         ///   that looked like JSON is actually plain text" — that's not
         ///   an error worth logging, the caller has a fallback path.

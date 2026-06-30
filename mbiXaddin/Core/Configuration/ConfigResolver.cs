@@ -1,5 +1,5 @@
 ﻿/* ========================================================================================================
- * FILE: PresetResolver.cs
+ * FILE: ConfigResolver.cs
  * NAMESPACE: mbiXaddin.Core.Configuration
  * --------------------------------------------------------------------------------------------------------
  * Resolves raw JSON bags (_RAW properties) into strongly-typed config objects.
@@ -42,7 +42,7 @@ using System.Linq;
 
 namespace mbiXaddin.Core.Configuration
 {
-    public static class PresetResolver
+    public static class ConfigResolver
     {
         // ============================================================
         // SECTION 1: RESOLVE SINGLE RAW → CONFIG
@@ -75,12 +75,12 @@ namespace mbiXaddin.Core.Configuration
                 if (!trimmed.StartsWith("{"))
                 {
                     logger?.LogWarning(
-                        $"[PresetResolver] [ERR_FORMAT] Cannot resolve {typeName} " +
+                        $"[ConfigResolver] [ERR_FORMAT] Cannot resolve {typeName} " +
                         $"(bag='{targetBag ?? "any"}'): raw value does not start with '{{'. " +
                         $"Got: '{Truncate(trimmed, 60)}'. " +
                         $"A config bag must be a JSON object, e.g. {{\"Key\":\"Value\"}}. " +
                         $"Falling back to default {typeName}.",
-                        "PresetResolver");
+                        "ConfigResolver");
                     session?.LogPresetFail(trimmed,
                         $"Raw value is not valid JSON (missing '{{' prefix). " +
                         $"Got: '{Truncate(trimmed, 60)}'. Target={typeName}, Bag={targetBag ?? "any"}.");
@@ -94,12 +94,12 @@ namespace mbiXaddin.Core.Configuration
                 catch (Exception parseEx)
                 {
                     logger?.LogWarning(
-                        $"[PresetResolver] [ERR_FORMAT] Failed to parse JSON for {typeName} " +
+                        $"[ConfigResolver] [ERR_FORMAT] Failed to parse JSON for {typeName} " +
                         $"(bag='{targetBag ?? "any"}'). " +
                         $"JSON content: '{Truncate(trimmed, 80)}'. " +
                         $"Parse error: {parseEx.Message}. " +
                         $"Falling back to default {typeName}.",
-                        "PresetResolver");
+                        "ConfigResolver");
                     session?.LogPresetFail("JSON_PARSE",
                         $"Failed to parse JSON for {typeName}. " +
                         $"Content: '{Truncate(trimmed, 80)}'. Error: {parseEx.Message}.");
@@ -109,21 +109,21 @@ namespace mbiXaddin.Core.Configuration
                 var directResult = SafeDeserialize<T>(localObj, logger, "direct-json", targetBag);
 
                 logger?.LogTrace(
-                    $"[PresetResolver] Direct JSON → {typeName} resolved. " +
+                    $"[ConfigResolver] Direct JSON → {typeName} resolved. " +
                     $"Properties applied: {localObj.Count} (bag='{targetBag ?? "any"}')",
-                    "PresetResolver");
+                    "ConfigResolver");
 
                 return directResult;
             }
             catch (Exception ex)
             {
                 logger?.LogError(
-                    $"[PresetResolver] Unexpected error resolving {typeName} " +
+                    $"[ConfigResolver] Unexpected error resolving {typeName} " +
                     $"(bag='{targetBag ?? "any"}'). " +
                     $"Raw JSON: '{Truncate(rawJson, 80)}'. " +
                     $"Falling back to default {typeName}.",
                     ex,
-                    "PresetResolver");
+                    "ConfigResolver");
                 session?.LogPresetFail("UNEXPECTED",
                     $"Unexpected error resolving {typeName}: {ex.Message}.");
                 return new T();
@@ -217,11 +217,11 @@ namespace mbiXaddin.Core.Configuration
                     ResolveMap(map, logger, session);
             // ── Summary ───────────────────────────────────────────────────────────────
             logger?.LogTrace(
-                $"[PresetResolver] ResolveAll complete for '{entityKey}' — " +
+                $"[ConfigResolver] ResolveAll complete for '{entityKey}' — " +
                 $"Columns={colList?.Count ?? 0}  " +
                 $"Sources={srcList?.Count ?? 0}  " +
                 $"Maps={mapList?.Count ?? 0}",
-                "PresetResolver");
+                "ConfigResolver");
         }
         // ============================================================
         // SECTION 3: HELPERS

@@ -20,7 +20,7 @@
  *   DataIngestionService  → MAP_RESOLVE, MAP_FAIL, INGEST, ROW_DROP, DEFAULT_USED, SCHEMA_DRIFT
  *   DataSanitizer         → TRANSFORM, TRANSFORM_FAIL
  *   SmartConverter        → TYPE_CONVERT
- *   PresetResolver        → PRESET_OK, PRESET_FAIL, PRESET_MISSING
+ *   ConfigResolver        → PRESET_OK, PRESET_FAIL, PRESET_MISSING
  *   ValidationOrchestrator→ VALIDATE
  *
  * WHO READS:

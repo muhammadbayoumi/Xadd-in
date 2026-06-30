@@ -299,7 +299,7 @@ namespace mbiXaddin.Core.Entities
 
         /// <summary>
         /// Resolved column display settings.
-        /// Built once by PresetResolver — zero parse cost on every read.
+        /// Built once by ConfigResolver — zero parse cost on every read.
         /// </summary>
         [JsonIgnore]
         public ColumnUxConfig UX_CONFIG
@@ -323,7 +323,7 @@ namespace mbiXaddin.Core.Entities
 
         /// <summary>
         /// Resolved column validation and calculation rules.
-        /// Built once by PresetResolver — zero parse cost on every read.
+        /// Built once by ConfigResolver — zero parse cost on every read.
         /// </summary>
         [JsonIgnore]
         public ColumnLogicConfig LOGIC_CONFIG
@@ -493,7 +493,7 @@ namespace mbiXaddin.Core.Entities
 
     /// <summary>
     /// Resolved column display settings from UX_CONFIG_RAW.
-    /// Built once by PresetResolver.
+    /// Built once by ConfigResolver.
     /// </summary>
     public sealed class ColumnUxConfig
     {
@@ -517,7 +517,7 @@ namespace mbiXaddin.Core.Entities
 
         /// <summary>Fills null values from parent/preset config.</summary>
         /// 
-        // ── FUTURE PROPERTIES (add as needed — PresetResolver picks them up automatically) ──
+        // ── FUTURE PROPERTIES (add as needed — ConfigResolver picks them up automatically) ──
         // public string FontColor { get; set; }          // Cell font color "#FF0000" — negative prices in red
         // public string BackColor { get; set; }          // Cell background color — highlight important columns
         // public bool? Locked { get; set; }              // Protect column from editing (with AllowEdit on table)
@@ -531,7 +531,7 @@ namespace mbiXaddin.Core.Entities
         //   2. Apply it in ExportEngine / WorksheetRenderer when writing to Excel
         //      (e.g. ApplyColumnFormats / ApplyAutoFit).
         //   3. Surface it in EtlInfoBuilder (BuildColumnUx) so the ETL Inspector shows it.
-        //   No changes needed in: PresetResolver, TsvParser, MetadataOrchestrator, DB schema.
+        //   No changes needed in: ConfigResolver, TsvParser, MetadataOrchestrator, DB schema.
 
         public void Merge(ColumnUxConfig parent)
         {
@@ -551,7 +551,7 @@ namespace mbiXaddin.Core.Entities
 
     /// <summary>
     /// Resolved column validation and calculation rules from LOGIC_CONFIG_RAW.
-    /// Built once by PresetResolver.
+    /// Built once by ConfigResolver.
     /// </summary>
     public sealed class ColumnLogicConfig
     {
@@ -615,7 +615,7 @@ namespace mbiXaddin.Core.Entities
         public bool IsDistinctList => string.Equals(ListSource, "Distinct", StringComparison.OrdinalIgnoreCase);
 
 
-        // ── FUTURE PROPERTIES (add as needed — PresetResolver picks them up automatically) ──
+        // ── FUTURE PROPERTIES (add as needed — ConfigResolver picks them up automatically) ──
         // public string Regex { get; set; }              // Validation pattern: "^[A-Z]{2}-\\d{3}$"
         // public bool? UniqueInTable { get; set; }       // Reject duplicate values (alternative to IS_UNIQUE column)
         // public int? RoundTo { get; set; }              // Auto-round decimals: 2 = 1234.567 → 1234.57

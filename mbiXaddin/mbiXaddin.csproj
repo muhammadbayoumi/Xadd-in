@@ -292,7 +292,7 @@
     <Compile Include="Core\Entities\SchemaRuleEntity.cs" />
     <Compile Include="Core\Entities\Tabledefinitionentity.cs" />
     <Compile Include="Core\Models\TableMetadataContext.cs" />
-    <Compile Include="Core\Configuration\PresetResolver.cs" />
+    <Compile Include="Core\Configuration\ConfigResolver.cs" />
     <Compile Include="Core\Utils\DataSanitizer.cs" />
     <Compile Include="Core\Utils\SmartConverter.cs" />
     <Compile Include="Core\Utils\ExportNaming.cs" />

@@ -7,8 +7,7 @@
  * PIPELINE (6 phases):
  *   Phase 1:   Parallel TSV fetch (6 Google Sheets) — OR load from SQLite (offline)
  *   Phase 1.5: Persist raw entities to SQLite TIER-1 tables (ReplaceAll)
- *   Phase 2:   Build PresetGroups
- *   Phase 2.5: Resolve all _RAW JSON bags via PresetResolver
+ *   Phase 2:   Resolve all _RAW JSON bags via ConfigResolver
  *   Phase 3:   Graph construction (inheritance + linking)
  *   Phase 4:   SQLite operational table setup + MetadataRegistry registration
  *
@@ -551,10 +550,10 @@ namespace mbiXaddin.Infrastructure.Services
                 }
 
                 // ── 5. RESOLVE inline _RAW JSON bags (Phase 2.5) ──
-                // Pass _log so PresetResolver can report broken JSON and successful resolutions.
+                // Pass _log so ConfigResolver can report broken JSON and successful resolutions.
                 using (var presetSession = _pipeLog?.BeginSession(def.ENTITY_KEY))
                 {
-                    PresetResolver.ResolveAll(def, resolvedCols.Values, mySources, myMaps, _log, presetSession);
+                    ConfigResolver.ResolveAll(def, resolvedCols.Values, mySources, myMaps, _log, presetSession);
                 }
 
                 // ── 6. Build context ──
@@ -1196,7 +1195,7 @@ namespace mbiXaddin.Infrastructure.Services
 
             foreach (var prop in props)
             {
-                // FIX 1: تجاهل [JsonIgnore] — هذه properties محلولة بواسطة PresetResolver
+                // FIX 1: تجاهل [JsonIgnore] — هذه properties محلولة بواسطة ConfigResolver
                 if (prop.GetCustomAttributes(typeof(Newtonsoft.Json.JsonIgnoreAttribute), false).Length > 0)
                     continue;
 
@@ -1271,7 +1270,7 @@ namespace mbiXaddin.Infrastructure.Services
                 }
                 catch { /* [EXPECTED] Unknown enum value → null → caller uses property default (see block comment above). */ return null; }
             }
-            // Class types — تُعالج بواسطة PresetResolver
+            // Class types — تُعالج بواسطة ConfigResolver
             if (underlying.IsClass)
                 return null;
 

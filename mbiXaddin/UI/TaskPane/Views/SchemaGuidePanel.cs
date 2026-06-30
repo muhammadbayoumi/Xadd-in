@@ -296,13 +296,13 @@ namespace mbiXaddin.UI.TaskPane.Views
               "DANGER (pre TASK-004): typo becomes MATERIAL (enum 0). After fix: null.",
               "FUTURE: LOGISTICS, COMPLIANCE, TENDER. Inherited from parent."),
             C("UX_CONFIG","U","JSON","Excel sheet appearance",
-              "Controls sheet look: TabColor, Direction, FreezePanes, ZoomLevel, ShowGridlines. Resolved by PresetResolver but NOT applied yet \u2014 ExportEngine (TASK-005) will apply.",
+              "Controls sheet look: TabColor, Direction, FreezePanes, ZoomLevel, ShowGridlines. Resolved by ConfigResolver but NOT applied yet \u2014 ExportEngine (TASK-005) will apply.",
               "JSON or {\"$preset\":\"SHEET_COST\"} or mixed","{\"$preset\":\"SHEET_COST\",\"ZoomLevel\":90}","null \u2014 Excel defaults",
-              "PresetResolver \u2192 TableUxConfig. Future: ExportEngine applies them.","Excel defaults.","N/A.","Invalid JSON: warning, ignored. Missing preset: warning, defaults.",
+              "ConfigResolver \u2192 TableUxConfig. Future: ExportEngine applies them.","Excel defaults.","N/A.","Invalid JSON: warning, ignored. Missing preset: warning, defaults.",
               "FUTURE: AutoFilter, HeaderColor, PrintArea, DefaultRowHeight. Inherited via Merge()."),
             C("SYS_CONFIG","O","JSON","System behavior",
               "Controls: AllowEdit (sheet protection). Applied on export.","JSON or {\"$preset\":\"TABLE_SYS\"}","{\"AllowEdit\":true}","null \u2014 read-only",
-              "PresetResolver \u2192 TableSysConfig. Future: ExportEngine.","Default behavior.","N/A.","Same as UX_CONFIG.",
+              "ConfigResolver \u2192 TableSysConfig. Future: ExportEngine.","Default behavior.","N/A.","Same as UX_CONFIG.",
               "FUTURE: MaxRows, AutoRefresh, CreateAsTable, TableStyle, ShowRowNumbers, CacheExpiry."),
         };
 
@@ -360,11 +360,11 @@ namespace mbiXaddin.UI.TaskPane.Views
               "Difference: IS_VISIBLE=false \u2192 IN DB, hidden. IS_VIRTUAL=true \u2192 NOT in DB."),
             C("UX_CONFIG","U","JSON","Column display settings","Width, Format, Align, HeaderColor, WrapText. Resolved but not applied yet.",
               "JSON or {\"$preset\":\"COL_PRICE\"} or mixed","{\"$preset\":\"COL_PRICE\",\"Width\":20}","null \u2014 Excel defaults",
-              "PresetResolver \u2192 ColumnUxConfig. Future: ExportEngine.","Excel defaults.","N/A.","Invalid JSON: warned, ignored.",
+              "ConfigResolver \u2192 ColumnUxConfig. Future: ExportEngine.","Excel defaults.","N/A.","Invalid JSON: warned, ignored.",
               "FUTURE: FontColor, BackColor, Locked, Hidden, ConditionalFormat, NumberPrefix, NumberSuffix."),
             C("LOGIC_CONFIG","I","JSON","Validation & calc rules","Min, Max, Formula, LookupRef, DefaultVal. Important for engines.",
               "JSON or {\"$preset\":\"LOGIC_POSITIVE\"} or mixed","{\"Min\":0,\"Max\":1000000,\"DefaultVal\":\"0\"}","null \u2014 no rules",
-              "PresetResolver \u2192 ColumnLogicConfig. Future: ExportEngine, DataIngestionService.","No validation.","N/A.",
+              "ConfigResolver \u2192 ColumnLogicConfig. Future: ExportEngine, DataIngestionService.","No validation.","N/A.",
               "Invalid JSON: warned. Formula referencing non-existent column: not validated \u2014 fails at runtime. Min>Max: not checked.",
               "FUTURE: Regex, UniqueInTable, RoundTo, Aggregate. LookupRef \u2192 FK_REF column."),
         };
@@ -403,7 +403,7 @@ namespace mbiXaddin.UI.TaskPane.Views
               "SyncManager filter, HasActiveSources, DiagnosticsPanel","Stays active.","N/A.","Unrecognized \u2192 true. All inactive: table empty, DiagnosticsPanel warns."),
             C("CONTEXT_PROPS","I","JSON","Fetch & parse settings","SourceType, SyncFreq, SkipRows, Encoding, Delimiter, Timeout. Note: SourceType/SyncFreq not actively used yet.",
               "JSON or {\"$preset\":\"SRC_GOOGLE_TSV\"}","{\"$preset\":\"SRC_GOOGLE_TSV\",\"TimeoutSeconds\":60}","null \u2014 GoogleSheetTsv, Manual, UTF-8, 30s",
-              "PresetResolver \u2192 SourceContextProps","Defaults \u2014 works for Google Sheets.","N/A.","Invalid JSON: warned, defaults.",
+              "ConfigResolver \u2192 SourceContextProps","Defaults \u2014 works for Google Sheets.","N/A.","Invalid JSON: warned, defaults.",
               "FUTURE: AuthHeader, RetryCount, ProxyUri. SyncFreq activation in SyncManager."),
         };
 
@@ -437,7 +437,7 @@ namespace mbiXaddin.UI.TaskPane.Views
               "FUTURE: ROUND:N, REPLACE, MULTIPLY:N, DIVIDE:N, SPLIT, COALESCE, LOOKUP, MAP."),
             C("PROCESS_CONFIG","U","JSON","Null & error handling","NullStrategy, DefaultValue, ErrorStrategy, AutoTrim.",
               "JSON or {\"$preset\":\"MAP_DECIMAL\"}","{\"NullStrategy\":\"UseDefault\",\"DefaultValue\":\"0\"}","null \u2014 Skip nulls, Skip errors, AutoTrim=true",
-              "PresetResolver \u2192 MapProcessConfig, DataIngestionService","Defaults: NULL stored, errors skipped.","N/A.","Invalid JSON: warned, defaults.",
+              "ConfigResolver \u2192 MapProcessConfig, DataIngestionService","Defaults: NULL stored, errors skipped.","N/A.","Invalid JSON: warned, defaults.",
               "FUTURE: LogOnNull, StrictType, MaxLength. PipelineLogger integration."),
         };
 
