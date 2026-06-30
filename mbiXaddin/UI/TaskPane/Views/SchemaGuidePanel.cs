@@ -2,10 +2,10 @@
  * FILE: SchemaGuidePanel.cs
  * NAMESPACE: mbiXaddin.UI.TaskPane.Views
  * --------------------------------------------------------------------------------------------------------
- * Schema Reference — comprehensive documentation for all 5 system tables.
+ * Schema Reference — comprehensive documentation for all 4 system tables.
  *
  * FEATURES:
- *   - 5 tabs: one per system table
+ *   - 4 tabs: one per system table
  *   - Interactive workflow banner (4 steps to add a new table)
  *   - Column grid: Name, Priority, Type, Role
  *   - Rich detail panel: description, allowed values, examples, defaults,
@@ -17,7 +17,6 @@
  *   2. SYS_SCHEMA_RULES    — 14 columns
  *   3. SYS_DATA_SOURCES    — 10 columns
  *   4. SYS_DATA_MAP        —  7 columns
- *   5. SYS_CONFIG_PRESETS   —  7 columns
  * ======================================================================================================== */
 
 using System;
@@ -68,7 +67,6 @@ namespace mbiXaddin.UI.TaskPane.Views
             _tabs.TabPages.Add(BuildTableTab("Schema", BuildSchemaRules()));
             _tabs.TabPages.Add(BuildTableTab("Sources", BuildDataSources()));
             _tabs.TabPages.Add(BuildTableTab("Map", BuildDataMap()));
-            _tabs.TabPages.Add(BuildTableTab("Presets", BuildPresets()));
 
             var detailHeader = new Panel { Dock = DockStyle.Top, Height = 22, BackColor = SystemColors.ControlLight };
             detailHeader.Controls.Add(new Label
@@ -284,7 +282,7 @@ namespace mbiXaddin.UI.TaskPane.Views
               "Root entity \u2014 no inheritance.","N/A.",
               "Points to self: Critical \u2014 circular inheritance. Non-existent key: warning, treated as root. Inactive entity: inheritance skipped.",
               "FUTURE: Multi-level inheritance (grandparent \u2192 parent \u2192 child)."),
-            C("VIEW_MODE","U","ENUM","Display mode in Excel","How ExportService renders the table. Currently not used.","Table | Card | Chart","Table for grids","Table",
+            C("VIEW_MODE","U","ENUM","Display mode in Excel","How ExportEngine renders the table. Currently not used.","Table | Card | Chart","Table for grids","Table",
               "Future: DataMenuBuilder reads this.","Takes Table.","Allowed.","Safe \u2014 defaults to Table.","FUTURE: Pivot, TreeGrid."),
             C("UI_GROUP","U","TEXT","Ribbon menu group","Groups related tables under same Ribbon section.","Free text","\"Prices\", \"References\", \"Finance\"","null",
               "MetadataRegistry.GetByGroup(), GetVisible() orders by group","No group \u2014 standalone.","Expected.","Any text.","Inherited from parent if empty."),
@@ -298,13 +296,13 @@ namespace mbiXaddin.UI.TaskPane.Views
               "DANGER (pre TASK-004): typo becomes MATERIAL (enum 0). After fix: null.",
               "FUTURE: LOGISTICS, COMPLIANCE, TENDER. Inherited from parent."),
             C("UX_CONFIG","U","JSON","Excel sheet appearance",
-              "Controls sheet look: TabColor, Direction, FreezePanes, ZoomLevel, ShowGridlines. Resolved by PresetResolver but NOT applied yet \u2014 ExportService (TASK-005) will apply.",
+              "Controls sheet look: TabColor, Direction, FreezePanes, ZoomLevel, ShowGridlines. Resolved by PresetResolver but NOT applied yet \u2014 ExportEngine (TASK-005) will apply.",
               "JSON or {\"$preset\":\"SHEET_COST\"} or mixed","{\"$preset\":\"SHEET_COST\",\"ZoomLevel\":90}","null \u2014 Excel defaults",
-              "PresetResolver \u2192 TableUxConfig. Future: ExportService applies them.","Excel defaults.","N/A.","Invalid JSON: warning, ignored. Missing preset: warning, defaults.",
+              "PresetResolver \u2192 TableUxConfig. Future: ExportEngine applies them.","Excel defaults.","N/A.","Invalid JSON: warning, ignored. Missing preset: warning, defaults.",
               "FUTURE: AutoFilter, HeaderColor, PrintArea, DefaultRowHeight. Inherited via Merge()."),
             C("SYS_CONFIG","O","JSON","System behavior",
               "Controls: AllowEdit (sheet protection). Applied on export.","JSON or {\"$preset\":\"TABLE_SYS\"}","{\"AllowEdit\":true}","null \u2014 read-only",
-              "PresetResolver \u2192 TableSysConfig. Future: ExportService.","Default behavior.","N/A.","Same as UX_CONFIG.",
+              "PresetResolver \u2192 TableSysConfig. Future: ExportEngine.","Default behavior.","N/A.","Same as UX_CONFIG.",
               "FUTURE: MaxRows, AutoRefresh, CreateAsTable, TableStyle, ShowRowNumbers, CacheExpiry."),
         };
 
@@ -322,12 +320,12 @@ namespace mbiXaddin.UI.TaskPane.Views
               "SqlBuilderService CREATE TABLE, DataIngestionService mapping, DiagnosticsPanel drift check","CRITICAL: Column ignored.",
               "Same ENTITY_KEY: last wins silently. Different entities: allowed.","Over 100 chars: warned but built. No matching DATA_MAP entry: column stays empty (unless IS_DERIVED/IS_VIRTUAL)."),
             C("DISPLAY_HEADER","R","TEXT","Excel column header","Text shown in header row.","Free text, any language","\"Unit Price\", \"\u0633\u0639\u0631 \u0627\u0644\u0648\u062d\u062f\u0629\"","\"\" (empty)",
-              "Future: ExportService header row","Warned. ATTRIBUTE_KEY used as fallback.","Allowed but confusing.","Any text.","FUTURE: DISPLAY_HEADER_AR for bilingual."),
+              "Future: ExportEngine header row","Warned. ATTRIBUTE_KEY used as fallback.","Allowed but confusing.","Any text.","FUTURE: DISPLAY_HEADER_AR for bilingual."),
             C("ORDINAL_POS","I","INT","Column order (left\u2192right)","Lower = leftmost. Use gaps: 10, 20, 30.","Integer >= 0","ITEM_CODE=10, UNIT_PRICE=40","0",
-              "EtlInspectorView OrderBy, future ExportService","Takes 0 \u2014 first position. All zeros: random order.","Same position: undefined order.","Negative: warned, 0 used."),
+              "EtlInspectorView OrderBy, future ExportEngine","Takes 0 \u2014 first position. All zeros: random order.","Same position: undefined order.","Negative: warned, 0 used."),
             C("LICENSE_TIER","I","ENUM","Min license for column","Hides sensitive columns from lower-tier users. Independent from table tier.",
               "Free | Standard | Premium | Admin","Admin for internal IDs, Premium for margins","Free",
-              "Future: ExportService filters, Teaser (TASK-006) shows \"\U0001f512\"","Takes Free \u2014 visible to all.","Allowed.",
+              "Future: ExportEngine filters, Teaser (TASK-006) shows \"\U0001f512\"","Takes Free \u2014 visible to all.","Allowed.",
               "Pre TASK-004: typo becomes Free. No inheritance from table tier."),
             C("SEMANTIC_ROLE","R","ENUM","Meaning for engine","Tells CostEngine what column represents. CRITICAL for engine columns, OPTIONAL for general data.",
               "NONE | PRICE | QTY | TOTAL | UNIT | NAME | CONV_SOURCE | CONV_TARGET | CONV_FACTOR | CONV_DATE_START | CONV_DATE_END",
@@ -355,18 +353,18 @@ namespace mbiXaddin.UI.TaskPane.Views
               "Currently no engine computes virtual values \u2014 structurally ready."),
             C("IS_DERIVED","U","BOOL","Calculated, not from TSV","Stored in DB but value from LOGIC_CONFIG.Formula, not from source.",
               "true | false","true on TOTAL_PRICE with Formula","false",
-              "DataIngestionService skips mapping. Future: ExportService applies Formula.","Mapped from source normally.","N/A.",
+              "DataIngestionService skips mapping. Future: ExportEngine applies Formula.","Mapped from source normally.","N/A.",
               "IS_DERIVED without Formula: warned \u2014 column stays empty forever. IS_DERIVED+IS_PK: Fail."),
             C("IS_VISIBLE","U","BOOL","Shown in Excel?","false = in DB but hidden from user.","true | false","false on SYNC_TIMESTAMP","true",
-              "Future: ExportService Where(IS_VISIBLE)","Shown in Excel.","N/A.","Any value accepted.",
+              "Future: ExportEngine Where(IS_VISIBLE)","Shown in Excel.","N/A.","Any value accepted.",
               "Difference: IS_VISIBLE=false \u2192 IN DB, hidden. IS_VIRTUAL=true \u2192 NOT in DB."),
             C("UX_CONFIG","U","JSON","Column display settings","Width, Format, Align, HeaderColor, WrapText. Resolved but not applied yet.",
               "JSON or {\"$preset\":\"COL_PRICE\"} or mixed","{\"$preset\":\"COL_PRICE\",\"Width\":20}","null \u2014 Excel defaults",
-              "PresetResolver \u2192 ColumnUxConfig. Future: ExportService.","Excel defaults.","N/A.","Invalid JSON: warned, ignored.",
+              "PresetResolver \u2192 ColumnUxConfig. Future: ExportEngine.","Excel defaults.","N/A.","Invalid JSON: warned, ignored.",
               "FUTURE: FontColor, BackColor, Locked, Hidden, ConditionalFormat, NumberPrefix, NumberSuffix."),
             C("LOGIC_CONFIG","I","JSON","Validation & calc rules","Min, Max, Formula, LookupRef, DefaultVal. Important for engines.",
               "JSON or {\"$preset\":\"LOGIC_POSITIVE\"} or mixed","{\"Min\":0,\"Max\":1000000,\"DefaultVal\":\"0\"}","null \u2014 no rules",
-              "PresetResolver \u2192 ColumnLogicConfig. Future: ExportService, DataIngestionService.","No validation.","N/A.",
+              "PresetResolver \u2192 ColumnLogicConfig. Future: ExportEngine, DataIngestionService.","No validation.","N/A.",
               "Invalid JSON: warned. Formula referencing non-existent column: not validated \u2014 fails at runtime. Min>Max: not checked.",
               "FUTURE: Regex, UniqueInTable, RoundTo, Aggregate. LookupRef \u2192 FK_REF column."),
         };
@@ -443,36 +441,5 @@ namespace mbiXaddin.UI.TaskPane.Views
               "FUTURE: LogOnNull, StrictType, MaxLength. PipelineLogger integration."),
         };
 
-        // ════════════════════════════════════════════════════════════
-        // SYS_CONFIG_PRESETS (7 columns)
-        // ════════════════════════════════════════════════════════════
-
-        static List<Col> BuildPresets() => new List<Col>
-        {
-            C("PRESET_KEY","R","TEXT","Preset group name (PK)","Shared by all properties in this preset. Referenced as {\"$preset\":\"KEY\"}.",
-              "UPPER_SNAKE_CASE. Convention: COL_, SHEET_, MAP_, LOGIC_, SRC_","COL_PRICE, SHEET_COST, MAP_DECIMAL","Mandatory",
-              "PresetResolver.ResolveAll(), CollectPresets()","CRITICAL: Row ignored.","Expected \u2014 all props share key.",
-              "Referenced but not found: PresetResolver warns, defaults used.",
-              "FUTURE: Preset inheritance ($extends), validation (check PROP_KEY matches C# property), orphan detection."),
-            C("PROP_KEY","R","TEXT","Property name (PK)","Must EXACTLY match C# class property name.","Exact property name","Width, Format, TabColor, NullStrategy","Mandatory",
-              "PresetResolver sets property via JSON deserialization","CRITICAL: Row ignored.","Same PRESET_KEY: last wins.",
-              "Typo (\"Wdith\"): silently ignored \u2014 property never set. No warning currently. FUTURE: validate against C# class."),
-            C("PROP_VALUE","R","TEXT","Property value","Stored as text, cast at runtime by VAL_TYPE.","Any text","\"#4472C4\", \"90\", \"true\", \"SAR\"","Mandatory",
-              "PresetResolver \u2192 TypedValue casts by VAL_TYPE","Fail. Property has no value.","N/A.",
-              "Cannot cast to VAL_TYPE: warned, TypedValue returns null, property keeps default."),
-            C("VAL_TYPE","I","ENUM","Cast type","Tells PresetResolver how to cast PROP_VALUE.",
-              "TEXT | INT | DECIMAL | BOOL | JSON","INT for Width, BOOL for flags, TEXT for colors","TEXT \u2014 no casting",
-              "ConfigPresetEntity.TypedValue","Takes TEXT \u2014 may cause type mismatch.","Allowed.",
-              "Pre TASK-004: typo becomes TEXT. Value used as string, may fail on int/bool property.",
-              "FUTURE: COLOR (hex validation), ENUM, EXPRESSION."),
-            C("TARGET_BAG","R","TEXT","Where to inject","Routes value to correct config class.","UX_CONFIG | SYS_CONFIG | LOGIC_CONFIG | CONTEXT_PROPS | PROCESS_CONFIG",
-              "UX_CONFIG for display, LOGIC_CONFIG for validation","Mandatory",
-              "PresetResolver routing","Warned. Value may not be injected correctly.","N/A.","Unknown bag: warned, value may be lost.",
-              "One preset can only target ONE bag \u2014 split into two presets if needed."),
-            C("CATEGORY","O","TEXT","Browsing group","Organization only \u2014 no effect on code.","TABLE_UX, COLUMN_UX, MAPPING, LOGIC, SOURCE",
-              "TABLE_UX for sheet presets","null","Not used in code","No effect.","N/A.","Any text."),
-            C("DESCRIPTION","U","TEXT","Inline documentation","Documentation for data entry team in Google Sheet.","Free text",
-              "\"Excel tab color in hex format (#RRGGBB)\"","null","Not used in code","No inline docs \u2014 team may not understand the property.","N/A.","Any text."),
-        };
     }
 }

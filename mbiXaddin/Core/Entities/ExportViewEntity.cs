@@ -30,7 +30,7 @@
  *   TableDefinitionEntity  → ENTITY_KEY references SYS_DEFINITIONS
  *   LinkedEntityRef        → LINKED_VIEWS JSON uses this class (from DisplayModels.cs)
  *   RibbonContentBuilder   → reads ExportViews to build sub-menus (when ExpandViews=true)
- *   ExportService          → reads ExportViews to filter columns, apply aliases, and open linked sheets
+ *   ExportEngine          → reads ExportViews to filter columns, apply aliases, and open linked sheets
  * ======================================================================================================== */
 
 using mbiXaddin.Core.Constants;
@@ -438,7 +438,7 @@ namespace mbiXaddin.Core.Entities
  *
  * LINKED ENTITIES EXAMPLE:
  *   LINKED_VIEWS_RAW = [{"EntityKey":"T_UNITS","ViewKey":"METRIC_ONLY"},{"EntityKey":"T_RATES"}]
- *   → When user clicks this view, ExportService opens 3 sheets:
+ *   → When user clicks this view, ExportEngine opens 3 sheets:
  *     [Main View] + [Units (metric only)] + [Rates (all columns)]
  *
  * COLUMN REFERENCE:

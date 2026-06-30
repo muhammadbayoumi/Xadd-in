@@ -157,8 +157,8 @@ namespace mbiXaddin.Core.Utils
             }
             catch (Exception ex)
             {
-                // This usually means a PROP_KEY in SYS_CONFIG_PRESETS does not
-                // match any property name in the target C# class — a data
+                // This usually means a JSON property name in the _RAW config bag
+                // does not match any property in the target C# class — a data
                 // entry mistake the user can fix in the Sheet.
                 string contextSuffix = string.IsNullOrEmpty(context)
                     ? string.Empty : $" (context='{context}')";
@@ -168,7 +168,7 @@ namespace mbiXaddin.Core.Utils
                 string message =
                     $"[ERR_FORMAT] Failed to deserialize JObject into {typeof(T).Name}" +
                     $"{contextSuffix}{bagSuffix} — {ex.Message}. " +
-                    $"Check that PROP_KEY values in SYS_CONFIG_PRESETS exactly match " +
+                    $"Check that the JSON property names in the config bag exactly match " +
                     $"the C# property names of {typeof(T).Name}. " +
                     $"Falling back to default {typeof(T).Name}.";
 

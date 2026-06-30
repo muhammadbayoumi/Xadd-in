@@ -880,7 +880,7 @@ namespace mbiXaddin.Core.Entities
  *   HeaderFontColor (string)  — header row font color "#FFFFFF".
  *   DefaultRowHeight(int?)    — row height in points.
  *   PrintArea       (string)  — Excel print area "A1:Z100".
- *   To add: property in class + row in SYS_CONFIG_PRESETS + handle in ExportService.
+ *   To add: property in class + row in SYS_CONFIG_PRESETS + handle in ExportEngine.
  *   No changes needed in: PresetResolver, TsvParser, MetadataOrchestrator, DB schema.
  *
  * ── TableSysConfig — future properties ───────────────────────────────────────────────────────────
@@ -892,7 +892,7 @@ namespace mbiXaddin.Core.Entities
  *   CacheExpiry     (int?)    — minutes before local data is considered stale.
  *   BackupOnSync    (bool?)   — snapshot before overwrite.
  *   NotifyOnChange  (bool?)   — alert user when remote data changed.
- *   To add: same pattern as TableUxConfig — property + preset + ExportService handler.
+ *   To add: same pattern as TableUxConfig — property + preset + ExportEngine handler.
  *
  * ── SYS_RELATIONS — future system table ──────────────────────────────────────────────────────────
  *   When CostEngine is built, a 6th system table SYS_RELATIONS will be needed:
@@ -903,7 +903,7 @@ namespace mbiXaddin.Core.Entities
  *
  * ── Teaser Marketing (TASK-006) ──────────────────────────────────────────────────────────────────
  *   LICENSE_TIER infrastructure is ready on 3 levels (table/column/source).
- *   Missing: SyncManager teaser logic (partial rows) + ExportService locked columns ("🔒")
+ *   Missing: SyncManager teaser logic (partial rows) + ExportEngine locked columns ("🔒")
  *   + upgrade banner UI at bottom of sheet.
  *   Config for teaser row count and locked columns should be data-driven (not hardcoded).
  *

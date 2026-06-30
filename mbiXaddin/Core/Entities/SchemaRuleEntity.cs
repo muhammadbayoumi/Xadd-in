@@ -241,7 +241,7 @@ namespace mbiXaddin.Core.Entities
         //   public bool IS_FK => !string.IsNullOrWhiteSpace(FK_REF);
         //
         // Format: "ENTITY_KEY.ATTRIBUTE_KEY" (e.g. "REF_CURRENCIES.CODE")
-        // Effect: ExportService creates Excel Data Validation dropdown.
+        // Effect: ExportEngine creates Excel Data Validation dropdown.
         //         DataIngestionService validates values against referenced table.
         //         DiagnosticsPanel checks referential integrity.
         // When added: move LookupRef out of ColumnLogicConfig to avoid duplication.
@@ -531,7 +531,6 @@ namespace mbiXaddin.Core.Entities
         //   2. Apply it in ExportEngine / WorksheetRenderer when writing to Excel
         //      (e.g. ApplyColumnFormats / ApplyAutoFit).
         //   3. Surface it in EtlInfoBuilder (BuildColumnUx) so the ETL Inspector shows it.
-        //   4. (Optional) Add a row in SYS_CONFIG_PRESETS if it should be preset-able.
         //   No changes needed in: PresetResolver, TsvParser, MetadataOrchestrator, DB schema.
 
         public void Merge(ColumnUxConfig parent)

@@ -5,16 +5,13 @@
  * Resolves raw JSON bags (_RAW properties) into strongly-typed config objects.
  *
  * WHAT IT DOES:
- *   Takes a raw JSON string like: {"$preset":"COL_PRICE","Width":200}
- *   Finds the PresetGroup "COL_PRICE" → {Width:15, Format:"#,##0.00", Align:"Right"}
- *   Merges: preset values first, then local overrides win.
+ *   Takes a raw JSON string like: {"Width":200,"Format":"#,##0.00","Align":"Right"}
+ *   Deserializes it into the target config type.
  *   Returns: ColumnUxConfig { Width=200, Format="#,##0.00", Align="Right" }
  *
  * SUPPORTED INPUTS:
- *   1. Pure preset:    {"$preset":"COL_PRICE"}
- *   2. Pure direct:    {"Width":120,"Format":"#,##0.00"}
- *   3. Mixed:          {"$preset":"COL_PRICE","Width":200}   ← Width overrides preset
- *   4. Null/empty:     null or "" → returns default config
+ *   1. Direct JSON:   {"Width":120,"Format":"#,##0.00"}
+ *   2. Null/empty:    null or "" → returns default config
  *
  * SUPPORTED TARGETS:
  *   TableDefinitionEntity → UX_CONFIG_RAW  → TableUxConfig
@@ -27,9 +24,9 @@
 * DESIGN:
  *   - Static class — no state, no DI needed
  *   - Never throws — returns default config on any error
- *   - Uses JObject merge (MergeArrayHandling.Replace) for clean override semantics
  *   - ILoggerService passed as optional parameter — null = silent mode (backward compatible)
- *   - All silent failures now logged: missing preset, broken JSON, deserialize failure 
+ *   - All silent failures logged: broken JSON, deserialize failure
+ *   (The legacy {"$preset":"KEY"} reference mechanism was retired with SYS_CONFIG_PRESETS.)
  *   ======================================================================================================== */
 
 using mbiXaddin.Core.Entities;
@@ -53,7 +50,7 @@ namespace mbiXaddin.Core.Configuration
 
         /// <summary>
         /// Resolves a raw JSON string into a strongly-typed config object.
-        /// Handles: null, empty, pure preset, pure JSON, mixed.
+        /// Handles: null, empty, and direct JSON.
         /// Never throws — returns default(T) on any error and logs the failure.
         /// </summary>
         /// <param name="logger">Optional — pass from MetadataOrchestrator for full traceability.</param>
@@ -74,14 +71,14 @@ namespace mbiXaddin.Core.Configuration
                 string trimmed = rawJson.Trim();
 
                 // ── Not JSON → log and return default ────────────────────────────────
-                // Common mistake: user types the preset name directly instead of {"$preset":"NAME"}
+                // A config bag must be a JSON object, e.g. {"Width":120}.
                 if (!trimmed.StartsWith("{"))
                 {
                     logger?.LogWarning(
                         $"[PresetResolver] [ERR_FORMAT] Cannot resolve {typeName} " +
                         $"(bag='{targetBag ?? "any"}'): raw value does not start with '{{'. " +
                         $"Got: '{Truncate(trimmed, 60)}'. " +
-                        $"If this is a preset name, wrap it: {{\"$preset\":\"{trimmed}\"}}. " +
+                        $"A config bag must be a JSON object, e.g. {{\"Key\":\"Value\"}}. " +
                         $"Falling back to default {typeName}.",
                         "PresetResolver");
                     session?.LogPresetFail(trimmed,

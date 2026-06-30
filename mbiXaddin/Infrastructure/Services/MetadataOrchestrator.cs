@@ -104,9 +104,9 @@ namespace mbiXaddin.Infrastructure.Services
 
         private bool _tier1TablesReady;
         private readonly PipelineLogger _pipeLog;
-        // Validation across all 7 entity types is performed up-front (right
+        // Validation across all 6 entity types is performed up-front (right
         // after TSV fetch). This is the single place where SchemaRule, DataMap,
-        // DataSource, ConfigPreset, ExportView and RibbonControl entities have
+        // DataSource, ExportView and RibbonControl entities have
         // their Validate() methods invoked at sync time. Without this, 55 of
         // the 60 declared validation rules would remain dormant.
         private readonly ValidationOrchestrator _validator;

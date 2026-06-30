@@ -363,7 +363,7 @@ CREATE TABLE IF NOT EXISTS [_SYS_PIPELINE_LOG] (
 -- TIER-1: Export Views (multiple views per entity)
 -- Enables one entity to appear as multiple menu items,
 -- each showing different columns with custom aliases.
--- Used by: RibbonContentBuilder (menu), ExportService (render)
+-- Used by: RibbonContentBuilder (menu), ExportEngine (render)
 -- ═══════════════════════════════════════════════════════════
 
 CREATE TABLE IF NOT EXISTS [_SYS_EXPORT_VIEWS] (
