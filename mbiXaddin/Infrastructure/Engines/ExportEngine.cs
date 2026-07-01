@@ -901,7 +901,7 @@ namespace mbiXaddin.Infrastructure.Engines
             string headerText = EffectiveHeaderText(ctx, view);
             if (string.IsNullOrEmpty(headerText)) return 0;
 
-            const int bannerRows = 2;   // row 1 = banner, row 2 = blank spacer above the table
+            const int bannerRows = 1;   // banner is the first row directly above the column headers (no spacer)
             string headerStyle = EffectiveHeaderStyle(ctx, view);
             int inserted = 0;
 
@@ -957,10 +957,12 @@ namespace mbiXaddin.Infrastructure.Engines
             switch ((style ?? "Note").ToUpperInvariant())
             {
                 case "NOTE":
+                    range.Font.Name = "Consolas";
                     range.Font.Italic = true;
                     range.Font.Color = ColorTranslator.ToOle(Color.Gray);
                     break;
                 case "SOURCE":
+                    range.Font.Name = "Consolas";
                     range.Font.Size = Math.Max(baseSize - 1, 8);
                     range.Font.Color = ColorTranslator.ToOle(Color.FromArgb(100, 100, 100));
                     break;
