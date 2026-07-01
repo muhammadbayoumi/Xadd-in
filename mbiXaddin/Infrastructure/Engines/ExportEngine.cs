@@ -901,25 +901,18 @@ namespace mbiXaddin.Infrastructure.Engines
             string headerText = EffectiveHeaderText(ctx, view);
             if (string.IsNullOrEmpty(headerText)) return 0;
 
-            const int bannerRows = 1;   // banner is the first row directly above the column headers (no spacer)
+            string[] lines = SplitBannerLines(headerText);   // one Excel row per line
             string headerStyle = EffectiveHeaderStyle(ctx, view);
             int inserted = 0;
 
             TryApply(ctx.EntityKey, "Header", () =>
             {
-                WorksheetRenderer.InsertRowsAtTop(sheet, bannerRows);
-                inserted = bannerRows;
+                WorksheetRenderer.InsertRowsAtTop(sheet, lines.Length);
+                inserted = lines.Length;
 
                 int lastCol = Math.Max(colCount, 1);
-                WorksheetRenderer.WithRange(sheet, 1, 1, 1, lastCol, bannerRange =>
-                {
-                    bannerRange.Merge();
-                    bannerRange.Value2 = NormalizeBreaks(headerText);
-                    bannerRange.HorizontalAlignment = XlAlign.xlHAlignCenter;
-                    bannerRange.VerticalAlignment = XlVAlign.xlVAlignCenter;
-                    ApplyBannerStyle(bannerRange, headerStyle, baseSize: 12);
-                    FitBannerRow(sheet, bannerRange, lastCol);
-                });
+                for (int i = 0; i < lines.Length; i++)
+                    WriteBannerLine(sheet, i + 1, lastCol, lines[i], headerStyle, baseSize: 12, center: true);
             });
 
             return inserted;
@@ -930,63 +923,35 @@ namespace mbiXaddin.Infrastructure.Engines
             string footerText = EffectiveFooterText(ctx, view);
             if (string.IsNullOrEmpty(footerText)) return;
 
+            string[] lines = SplitBannerLines(footerText);   // one Excel row per line
             string footerStyle = EffectiveFooterStyle(ctx, view);
 
             TryApply(ctx.EntityKey, "Footer", () =>
             {
                 int footerRow = rowsWritten + 3;
                 int lastCol = Math.Max(colCount, 1);
-
-                WorksheetRenderer.WithRange(sheet, footerRow, 1, footerRow, lastCol, footerRange =>
-                {
-                    footerRange.Merge();
-                    footerRange.Value2 = NormalizeBreaks(footerText);
-                    ApplyBannerStyle(footerRange, footerStyle, baseSize: 9);
-                    FitBannerRow(sheet, footerRange, lastCol);
-                });
+                for (int i = 0; i < lines.Length; i++)
+                    WriteBannerLine(sheet, footerRow + i, lastCol, lines[i], footerStyle, baseSize: 9, center: false);
             });
         }
 
-        /// <summary>Normalizes CRLF/CR to LF so a \n in the config renders as an in-cell line break.</summary>
-        private static string NormalizeBreaks(string s) =>
-            string.IsNullOrEmpty(s) ? s : s.Replace("\r\n", "\n").Replace("\r", "\n");
-
         /// <summary>
-        /// Wraps a merged banner cell and sizes its row to fit. Excel does NOT auto-fit row height for
-        /// merged cells, so the height is computed manually from the hard line breaks (\n) plus the wrap
-        /// implied by the merged width and font size. The width basis is the SUM of the spanned columns'
-        /// ColumnWidth (already measured in default-font characters — a reliable char-per-line estimate,
-        /// unlike range.Width in points). Errs tall so long text is never clipped.
+        /// Splits banner text into one entry per line (\n, CRLF or CR). Each line is written to its own
+        /// worksheet row — the author controls every line break with \n in the config text.
         /// </summary>
-        private static void FitBannerRow(Worksheet sheet, Range range, int colCount)
+        private static string[] SplitBannerLines(string text) =>
+            (text ?? "").Replace("\r\n", "\n").Replace("\r", "\n").Split('\n');
+
+        /// <summary>Writes one banner line into <paramref name="row"/>, merged across the columns and styled.</summary>
+        private static void WriteBannerLine(Worksheet sheet, int row, int lastCol, string text, string style, int baseSize, bool center)
         {
-            range.WrapText = true;
-
-            int fontSize;
-            try { fontSize = (int)Math.Round(Convert.ToDouble(range.Font.Size)); }
-            catch { fontSize = 10; }
-            if (fontSize < 6) fontSize = 6;
-
-            // Characters that fit on one line across the merged width.
-            double charsPerLine = 0;
-            try
+            WorksheetRenderer.WithRange(sheet, row, 1, row, lastCol, line =>
             {
-                for (int c = 1; c <= colCount; c++)
-                    charsPerLine += Convert.ToDouble(((Range)sheet.Columns[c]).ColumnWidth);
-            }
-            catch { charsPerLine = 0; }
-            // Adjust for the banner font (larger font => fewer chars) and err a little wide => taller row.
-            charsPerLine = charsPerLine * (11.0 / fontSize) * 0.85;
-            if (charsPerLine < 8) charsPerLine = 40;   // safe fallback if column widths were unavailable
-
-            string text = Convert.ToString(range.Value2) ?? "";
-            int lines = 0;
-            foreach (var ln in text.Split('\n'))
-                lines += Math.Max(1, (int)Math.Ceiling(ln.Length / charsPerLine));
-
-            double lineHeightPts = fontSize * 1.35 + 2.5;
-            try { range.RowHeight = Math.Max(lines * lineHeightPts, fontSize * 1.6); }
-            catch { /* row height is cosmetic — ignore if Excel rejects it */ }
+                line.Merge();
+                line.Value2 = text;
+                if (center) line.HorizontalAlignment = XlAlign.xlHAlignCenter;
+                ApplyBannerStyle(line, style, baseSize);
+            });
         }
 
         /// <summary>
