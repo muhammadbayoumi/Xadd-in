@@ -291,8 +291,14 @@ namespace mbiXaddin.Core.Entities
                 // INVALID_JSON / VALIDATION_FAIL alerts.
                 if (_linkedViews == null)
                 {
-                    _linkedViews = JsonSafeParser.TryParse<List<LinkedEntityRef>>(
-                        LINKED_VIEWS_RAW, VIEW_KEY, "LINKED_VIEWS_RAW");
+                    string raw = LINKED_VIEWS_RAW?.Trim();
+                    if (string.IsNullOrEmpty(raw))
+                        _linkedViews = new List<LinkedEntityRef>();
+                    else if (raw[0] == '[' || raw[0] == '{')   // JSON array/object → existing parser
+                        _linkedViews = JsonSafeParser.TryParse<List<LinkedEntityRef>>(
+                            LINKED_VIEWS_RAW, VIEW_KEY, "LINKED_VIEWS_RAW");
+                    else                                        // compact "E|V, E2" form
+                        _linkedViews = LinkedEntityRef.ParseCompactList(raw);
                 }
                 return _linkedViews;
             }

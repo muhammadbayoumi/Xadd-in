@@ -16,7 +16,10 @@
  * ======================================================================================================== */
 
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace mbiXaddin.Core.Entities
 {
@@ -115,23 +118,24 @@ namespace mbiXaddin.Core.Entities
     ///
     /// Example JSON:
     /// {
-    ///   "LinkedEntities": [
-    ///     {"EntityKey": "T_UNITS", "ViewKey": "METRIC_ONLY"},
-    ///     {"EntityKey": "T_CURRENCY_RATES"}
-    ///   ],
+    ///   "LinkedEntities": "T_UNITS|METRIC_ONLY, T_CURRENCY_RATES",
     ///   "HeaderText": "GARB Price List — Q1 2026 Edition",
     ///   "HeaderStyle": "Marketing",
     ///   "FooterText": "Source: GARB 2024 | Valid until Dec 2026",
     ///   "FooterStyle": "Note"
     /// }
+    /// (LinkedEntities also accepts the full array form:
+    ///  [{"EntityKey":"T_UNITS","ViewKey":"METRIC_ONLY"},{"EntityKey":"T_CURRENCY_RATES"}])
     /// </summary>
     public sealed class ExportConfig
     {
         /// <summary>
-        /// Entities to open alongside the main entity when exported.
-        /// Each can optionally specify a ViewKey from SYS_EXPORT_VIEWS.
+        /// Entities to open alongside the main entity when exported; each may name a ViewKey from
+        /// SYS_EXPORT_VIEWS. Accepts a compact string as well as the full array of objects, e.g.
+        /// "T_UNITS|METRIC, T_RATES" (Entity|View, comma-separated; a bare Entity = full table).
         /// </summary>
         [JsonProperty("LinkedEntities")]
+        [JsonConverter(typeof(LinkedEntitiesConverter))]
         public List<LinkedEntityRef> LinkedEntities { get; set; }
 
         /// <summary>
@@ -208,5 +212,90 @@ namespace mbiXaddin.Core.Entities
 
         public override string ToString() =>
             HasView ? $"{EntityKey}|{ViewKey}" : EntityKey;
+
+        /// <summary>
+        /// Parses a single compact entry — "Entity" or "Entity|View" — into a ref (null when the entity
+        /// part is blank). Whitespace around each part is trimmed.
+        /// </summary>
+        public static LinkedEntityRef ParseOne(string entry)
+        {
+            if (string.IsNullOrWhiteSpace(entry)) return null;
+            var parts = entry.Split('|');
+            string entity = parts[0].Trim();
+            if (entity.Length == 0) return null;
+            string view = parts.Length > 1 ? parts[1].Trim() : null;
+            return new LinkedEntityRef { EntityKey = entity, ViewKey = string.IsNullOrEmpty(view) ? null : view };
+        }
+
+        /// <summary>
+        /// Parses the compact list form "E1|V1, E2, E3|V3" (entries separated by comma / semicolon /
+        /// newline) into a list of refs. Never returns null.
+        /// </summary>
+        public static List<LinkedEntityRef> ParseCompactList(string compact)
+        {
+            var list = new List<LinkedEntityRef>();
+            if (string.IsNullOrWhiteSpace(compact)) return list;
+            foreach (var part in compact.Split(new[] { ',', ';', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                var one = ParseOne(part);
+                if (one != null) list.Add(one);
+            }
+            return list;
+        }
+    }
+
+    // ════════════════════════════════════════════════════════════
+    // LINKED ENTITIES CONVERTER
+    // ════════════════════════════════════════════════════════════
+
+    /// <summary>
+    /// Lets <see cref="ExportConfig.LinkedEntities"/> be authored either as the full array of objects
+    /// (e.g. [{"EntityKey":"T_UNITS","ViewKey":"METRIC"}]) or as a compact string
+    /// (e.g. "T_UNITS|METRIC, T_RATES"). Both parse to the same list; array entries may themselves be
+    /// compact strings too.
+    /// </summary>
+    public sealed class LinkedEntitiesConverter : JsonConverter
+    {
+        public override bool CanConvert(Type objectType) => objectType == typeof(List<LinkedEntityRef>);
+
+        public override object ReadJson(JsonReader reader, Type objectType, object existingValue, JsonSerializer serializer)
+        {
+            switch (reader.TokenType)
+            {
+                case JsonToken.Null:
+                    return null;
+
+                case JsonToken.String:
+                    return LinkedEntityRef.ParseCompactList((string)reader.Value);
+
+                case JsonToken.StartArray:
+                    var list = new List<LinkedEntityRef>();
+                    foreach (var item in JArray.Load(reader))
+                    {
+                        if (item.Type == JTokenType.String)
+                        {
+                            var one = LinkedEntityRef.ParseOne((string)item);
+                            if (one != null) list.Add(one);
+                        }
+                        else if (item.Type == JTokenType.Object)
+                        {
+                            list.Add(item.ToObject<LinkedEntityRef>());
+                        }
+                    }
+                    return list;
+
+                default:
+                    JToken.Load(reader);   // consume and ignore anything unexpected
+                    return null;
+            }
+        }
+
+        public override void WriteJson(JsonWriter writer, object value, JsonSerializer serializer)
+        {
+            if (value is List<LinkedEntityRef> list)
+                writer.WriteValue(string.Join(", ", list.Select(l => l.ToString())));
+            else
+                writer.WriteNull();
+        }
     }
 }

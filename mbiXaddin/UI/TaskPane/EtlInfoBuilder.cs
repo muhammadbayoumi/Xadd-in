@@ -536,10 +536,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                 "  \"HeaderStyle\": \"Marketing\",\n" +
                 "  \"FooterText\": \"Source: GARB 2024\\nValid until Dec 2026\",\n" +
                 "  \"FooterStyle\": \"Note\",\n" +
-                "  \"LinkedEntities\": [\n" +
-                "    { \"EntityKey\": \"T_UNITS\" },\n" +
-                "    { \"EntityKey\": \"T_RATES\", \"ViewKey\": \"METRIC\" }\n" +
-                "  ]\n" +
+                "  \"LinkedEntities\": \"T_UNITS, T_RATES|METRIC\"\n" +
                 "}";
 
             var sb = new StringBuilder();
@@ -548,8 +545,8 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
             sb.Append($"<div style='font-family:Consolas;font-size:10px;white-space:pre;margin:4px 0;color:#C8C8C8'>{EtlStyles.Esc(json)}</div>");
             sb.Append("<div>• <b>Add header / footer</b>: set HeaderText / FooterText (+ optional HeaderStyle / FooterStyle).</div>");
             sb.Append("<div>• <b>Multi-line</b>: put \\n between lines (like writing code), e.g. \"Line 1\\nLine 2\" — each line becomes its own row above/below the table.</div>");
-            sb.Append("<div>• <b>Link a table (entity)</b>: add { \"EntityKey\": \"T_X\" } to LinkedEntities.</div>");
-            sb.Append("<div>• <b>Link a view</b>: add { \"EntityKey\": \"T_X\", \"ViewKey\": \"V_KEY\" } (ViewKey from SYS_EXPORT_VIEWS).</div>");
+            sb.Append("<div>• <b>Link a table</b>: put its key in LinkedEntities, e.g. \"T_X\" (exports the full table).</div>");
+            sb.Append("<div>• <b>Link a view</b>: use \"T_X|V_KEY\" (Entity|View). Add more with commas: \"T_A, T_B|V_KEY\". (The array form still works.)</div>");
             sb.Append($"<div style='margin-top:4px'>Styles: {legend}</div>");
             sb.Append("</div>");
             return sb.ToString();
