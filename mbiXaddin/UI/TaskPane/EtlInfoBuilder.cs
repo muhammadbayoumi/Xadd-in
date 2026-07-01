@@ -30,6 +30,7 @@
 
 using mbiXaddin.Core.Entities;
 using mbiXaddin.Core.Models;
+using mbiXaddin.Core.Utils;
 using mbiXaddin.Infrastructure.Database;
 using mbiXaddin.Infrastructure.Pipeline;
 using System;
@@ -64,6 +65,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
 
             // Header — entity name only (context moved to Dashboard)
             sb.Append($"<h1><span class='accent'>{EtlStyles.Esc(ctx.EntityKey)}</span></h1>");
+            sb.Append(BuildReviewAlerts(ctx));
             sb.Append(BuildQuickBar(ctx, db));
             sb.Append(BuildDefinition(ctx));
             sb.Append(BuildSources(ctx, db));
@@ -72,6 +74,70 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
             sb.Append(BuildExportViews(ctx));
 
             return sb.ToString();
+        }
+
+        // ════════════════════════════════════════════════════════════
+        // REVIEW ALERTS — surface config problems while reviewing
+        // ════════════════════════════════════════════════════════════
+
+        /// <summary>
+        /// Scans every JSON config bag on the entity (definition, columns, sources, export views) and
+        /// lists the ones that fail to parse. A malformed bag is dropped WHOLE at runtime (the parser
+        /// returns an empty object, so every setting in it is silently ignored), so surfacing it here
+        /// lets a reviewer catch it. Renders nothing when all bags are valid.
+        /// </summary>
+        private static string BuildReviewAlerts(TableMetadataContext ctx)
+        {
+            var issues = new List<string>();
+
+            var def = ctx.Definition;
+            if (def != null)
+            {
+                CheckBag<TableUxConfig>(issues, "UX_CONFIG", def.UX_CONFIG_RAW);
+                CheckBag<TableSysConfig>(issues, "SYS_CONFIG", def.SYS_CONFIG_RAW);
+                CheckBag<RibbonDisplayConfig>(issues, "RIBBON_CONFIG", def.RIBBON_CONFIG_RAW);
+                CheckBag<ExportConfig>(issues, "EXPORT_CONFIG", def.EXPORT_CONFIG_RAW);
+            }
+
+            if (ctx.Columns != null)
+                foreach (var col in ctx.Columns)
+                {
+                    CheckBag<object>(issues, $"{col.ATTRIBUTE_KEY} · UX_CONFIG", col.UX_CONFIG_RAW);
+                    CheckBag<object>(issues, $"{col.ATTRIBUTE_KEY} · LOGIC_CONFIG", col.LOGIC_CONFIG_RAW);
+                }
+
+            if (ctx.Sources != null)
+                foreach (var src in ctx.Sources)
+                {
+                    CheckBag<RibbonDisplayConfig>(issues, $"{src.SOURCE_KEY} · RIBBON_CONFIG", src.RIBBON_CONFIG_RAW);
+                    CheckBag<object>(issues, $"{src.SOURCE_KEY} · CONTEXT_PROPS", src.CONTEXT_PROPS_RAW);
+                }
+
+            if (ctx.ExportViews != null)
+                foreach (var v in ctx.ExportViews)
+                    CheckBag<object>(issues, $"{v.VIEW_KEY} · LINKED_VIEWS", v.LINKED_VIEWS_RAW);
+
+            if (issues.Count == 0) return "";
+
+            var body = new StringBuilder();
+            body.Append(EtlStyles.Alert("error", "Invalid JSON config",
+                "Each bag below fails to parse, so it is dropped WHOLE at runtime (all of its settings are ignored). Fix the JSON:"));
+            body.Append("<table class='kv-table'>");
+            foreach (var issue in issues)
+                body.Append(issue);
+            body.Append("</table>");
+
+            return EtlStyles.Section("review", "Review Alerts",
+                body.ToString(), count: issues.Count, collapsed: false);
+        }
+
+        /// <summary>Adds a row to <paramref name="issues"/> when a non-empty bag fails to parse as T.</summary>
+        private static void CheckBag<T>(List<string> issues, string label, string raw) where T : class
+        {
+            if (JsonSafeParser.IsValidJson<T>(raw, out string err)) return;
+            issues.Add(
+                $"<tr><td class='k'>{EtlStyles.Dot("red")} {EtlStyles.Esc(label)}</td>" +
+                $"<td class='v'><span style='color:#C84040'>{EtlStyles.Esc(err)}</span></td></tr>");
         }
 
         // ════════════════════════════════════════════════════════════
