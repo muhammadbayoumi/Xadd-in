@@ -349,7 +349,7 @@ namespace mbiXaddin.UI.TaskPane.Views
         private string BuildInfo()
         {
             var ctx = GetSelectedContext();
-            return EtlStyles.WrapPage(EtlInfoBuilder.Build(ctx, _db, _pipeLog, _security));
+            return EtlStyles.WrapPage(EtlInfoBuilder.Build(ctx, _db, _pipeLog, _security, _registry));
         }
 
         private string BuildLogExplorer()

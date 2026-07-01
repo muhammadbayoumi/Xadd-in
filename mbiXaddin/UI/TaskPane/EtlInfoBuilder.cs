@@ -28,11 +28,13 @@
  * NOTE: Local DB Health moved to EtlLogBuilder (Phase 6)
  * ======================================================================================================== */
 
+using mbiXaddin.Core.Configuration;
 using mbiXaddin.Core.Entities;
 using mbiXaddin.Core.Models;
 using mbiXaddin.Core.Utils;
 using mbiXaddin.Infrastructure.Database;
 using mbiXaddin.Infrastructure.Pipeline;
+using mbiXaddin.Infrastructure.Services;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -52,6 +54,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
             LocalDbManager db,
             PipelineLogger pipeLog,
             ISecurityContext security,
+            IMetadataRegistry registry = null,
             string error = null)
         {
             if (!string.IsNullOrEmpty(error))
@@ -65,7 +68,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
 
             // Header — entity name only (context moved to Dashboard)
             sb.Append($"<h1><span class='accent'>{EtlStyles.Esc(ctx.EntityKey)}</span></h1>");
-            sb.Append(BuildReviewAlerts(ctx));
+            sb.Append(BuildReviewAlerts(ctx, registry));
             sb.Append(BuildQuickBar(ctx, db));
             sb.Append(BuildDefinition(ctx));
             sb.Append(BuildSources(ctx, db));
@@ -81,63 +84,107 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
         // ════════════════════════════════════════════════════════════
 
         /// <summary>
-        /// Scans every JSON config bag on the entity (definition, columns, sources, export views) and
-        /// lists the ones that fail to parse. A malformed bag is dropped WHOLE at runtime (the parser
-        /// returns an empty object, so every setting in it is silently ignored), so surfacing it here
-        /// lets a reviewer catch it. Renders nothing when all bags are valid.
+        /// Runs the full config review (ConfigValidator L1–L4) over every JSON bag on the entity —
+        /// definition, columns, sources and export views — and renders the findings grouped by severity.
+        /// L1 = JSON syntax (a broken bag is dropped WHOLE at runtime), L2 = unknown keys (silent typos),
+        /// L3 = out-of-range values (styles/direction/colors), L4 = linked entity/view references.
+        /// Renders nothing when everything is valid. <paramref name="registry"/> (optional) enables L4.
         /// </summary>
-        private static string BuildReviewAlerts(TableMetadataContext ctx)
+        private static string BuildReviewAlerts(TableMetadataContext ctx, IMetadataRegistry registry)
         {
-            var issues = new List<string>();
+            var issues = new List<ConfigIssue>();
+
+            // Known keys for L4 cross-reference checks (null when no registry — L4 is then skipped).
+            ISet<string> entityKeys = registry != null ? new HashSet<string>(registry.GetAllKeys()) : null;
+            ISet<string> viewKeys = registry != null
+                ? new HashSet<string>(registry.GetAll().SelectMany(c => c.ExportViews.Select(v => v.VIEW_KEY)))
+                : null;
 
             var def = ctx.Definition;
             if (def != null)
             {
-                CheckBag<TableUxConfig>(issues, "UX_CONFIG", def.UX_CONFIG_RAW);
-                CheckBag<TableSysConfig>(issues, "SYS_CONFIG", def.SYS_CONFIG_RAW);
-                CheckBag<RibbonDisplayConfig>(issues, "RIBBON_CONFIG", def.RIBBON_CONFIG_RAW);
-                CheckBag<ExportConfig>(issues, "EXPORT_CONFIG", def.EXPORT_CONFIG_RAW);
+                // L1 + L2 — syntax and unknown keys, each bag validated against its real shape.
+                ConfigValidator.ValidateBag<TableUxConfig>("UX_CONFIG", def.UX_CONFIG_RAW, issues);
+                ConfigValidator.ValidateBag<TableSysConfig>("SYS_CONFIG", def.SYS_CONFIG_RAW, issues);
+                ConfigValidator.ValidateBag<RibbonDisplayConfig>("RIBBON_CONFIG", def.RIBBON_CONFIG_RAW, issues);
+                ConfigValidator.ValidateBag<ExportConfig>("EXPORT_CONFIG", def.EXPORT_CONFIG_RAW, issues);
+
+                // L3 — value ranges, read from the parsed bags (empty when the raw was invalid, so no double-report).
+                var ux = def.UX_CONFIG;
+                ConfigValidator.ValidateAllowed("UX_CONFIG", "Direction", ux?.Direction, ConfigVocabulary.Directions, issues);
+                ConfigValidator.ValidateHexColor("UX_CONFIG", "TabColor", ux?.TabColor, issues);
+
+                var ex = def.EXPORT_CONFIG;
+                ConfigValidator.ValidateAllowed("EXPORT_CONFIG", "HeaderStyle", ex?.HeaderStyle, ConfigVocabulary.BannerStyles, issues);
+                ConfigValidator.ValidateAllowed("EXPORT_CONFIG", "FooterStyle", ex?.FooterStyle, ConfigVocabulary.BannerStyles, issues);
+
+                ConfigValidator.ValidateAllowed("RIBBON_CONFIG", "ControlSize", def.RIBBON_CONFIG?.ControlSize, ConfigVocabulary.ControlSizes, issues);
+
+                // L4 — linked entity/view references exist.
+                if (ex?.LinkedEntities != null)
+                    foreach (var link in ex.LinkedEntities)
+                        ConfigValidator.ValidateLink("EXPORT_CONFIG.LinkedEntities", link, entityKeys, viewKeys, issues);
             }
 
             if (ctx.Columns != null)
                 foreach (var col in ctx.Columns)
                 {
-                    CheckBag<object>(issues, $"{col.ATTRIBUTE_KEY} · UX_CONFIG", col.UX_CONFIG_RAW);
-                    CheckBag<object>(issues, $"{col.ATTRIBUTE_KEY} · LOGIC_CONFIG", col.LOGIC_CONFIG_RAW);
+                    string s = $"col {col.ATTRIBUTE_KEY}";
+                    ConfigValidator.ValidateBag<ColumnUxConfig>($"{s} · UX_CONFIG", col.UX_CONFIG_RAW, issues);
+                    ConfigValidator.ValidateBag<ColumnLogicConfig>($"{s} · LOGIC_CONFIG", col.LOGIC_CONFIG_RAW, issues);
+                    ConfigValidator.ValidateHexColor($"{s} · UX_CONFIG", "HeaderColor", col.UX_CONFIG?.HeaderColor, issues);
                 }
 
             if (ctx.Sources != null)
                 foreach (var src in ctx.Sources)
                 {
-                    CheckBag<RibbonDisplayConfig>(issues, $"{src.SOURCE_KEY} · RIBBON_CONFIG", src.RIBBON_CONFIG_RAW);
-                    CheckBag<object>(issues, $"{src.SOURCE_KEY} · CONTEXT_PROPS", src.CONTEXT_PROPS_RAW);
+                    string s = $"src {src.SOURCE_KEY}";
+                    ConfigValidator.ValidateBag<RibbonDisplayConfig>($"{s} · RIBBON_CONFIG", src.RIBBON_CONFIG_RAW, issues);
+                    ConfigValidator.ValidateBag<SourceContextProps>($"{s} · CONTEXT_PROPS", src.CONTEXT_PROPS_RAW, issues);
                 }
 
             if (ctx.ExportViews != null)
                 foreach (var v in ctx.ExportViews)
-                    CheckBag<object>(issues, $"{v.VIEW_KEY} · LINKED_VIEWS", v.LINKED_VIEWS_RAW);
+                {
+                    string s = $"view {v.VIEW_KEY}";
+                    ConfigValidator.ValidateBag<object>($"{s} · LINKED_VIEWS", v.LINKED_VIEWS_RAW, issues);   // array → L1 only
+                    ConfigValidator.ValidateAllowed(s, "EXPORT_STYLE", v.EXPORT_STYLE, ConfigVocabulary.ExportStyles, issues);
+                    ConfigValidator.ValidateAllowed(s, "HEADER_STYLE", v.HEADER_STYLE, ConfigVocabulary.BannerStyles, issues);
+                    ConfigValidator.ValidateAllowed(s, "FOOTER_STYLE", v.FOOTER_STYLE, ConfigVocabulary.BannerStyles, issues);
+                    if (v.LinkedViews != null)
+                        foreach (var link in v.LinkedViews)
+                            ConfigValidator.ValidateLink($"{s} · LINKED_VIEWS", link, entityKeys, viewKeys, issues);
+                }
 
-            if (issues.Count == 0) return "";
-
-            var body = new StringBuilder();
-            body.Append(EtlStyles.Alert("error", "Invalid JSON config",
-                "Each bag below fails to parse, so it is dropped WHOLE at runtime (all of its settings are ignored). Fix the JSON:"));
-            body.Append("<table class='kv-table'>");
-            foreach (var issue in issues)
-                body.Append(issue);
-            body.Append("</table>");
-
-            return EtlStyles.Section("review", "Review Alerts",
-                body.ToString(), count: issues.Count, collapsed: false);
+            return issues.Count == 0 ? "" : RenderReviewAlerts(issues);
         }
 
-        /// <summary>Adds a row to <paramref name="issues"/> when a non-empty bag fails to parse as T.</summary>
-        private static void CheckBag<T>(List<string> issues, string label, string raw) where T : class
+        /// <summary>Renders config-review findings as a section, errors first, each with scope · field · message · hint.</summary>
+        private static string RenderReviewAlerts(List<ConfigIssue> issues)
         {
-            if (JsonSafeParser.IsValidJson<T>(raw, out string err)) return;
-            issues.Add(
-                $"<tr><td class='k'>{EtlStyles.Dot("red")} {EtlStyles.Esc(label)}</td>" +
-                $"<td class='v'><span style='color:#C84040'>{EtlStyles.Esc(err)}</span></td></tr>");
+            int errors = issues.Count(i => i.Severity == ConfigSeverity.Error);
+            int warnings = issues.Count - errors;
+
+            var body = new StringBuilder();
+            body.Append(EtlStyles.Alert(errors > 0 ? "error" : "warning", "Config review",
+                $"{errors} error(s), {warnings} warning(s). An error means the bag is dropped whole at runtime; " +
+                "a warning parses but likely does not do what you intended."));
+
+            body.Append("<table class='kv-table'>");
+            foreach (var issue in issues.OrderBy(i => i.Severity))   // Error (0) before Warning (1)
+            {
+                string dot = issue.Severity == ConfigSeverity.Error ? EtlStyles.Dot("red") : EtlStyles.Dot("amber");
+                string field = string.IsNullOrEmpty(issue.Field) ? "" : $" · <b>{EtlStyles.Esc(issue.Field)}</b>";
+                string hint = string.IsNullOrEmpty(issue.Hint)
+                    ? ""
+                    : $"<div style='color:#808080;font-size:10px'>{EtlStyles.Esc(issue.Hint)}</div>";
+                body.Append(
+                    $"<tr><td class='k'>{dot} {EtlStyles.Esc(issue.Scope)}{field}</td>" +
+                    $"<td class='v'>{EtlStyles.Esc(issue.Message)}{hint}</td></tr>");
+            }
+            body.Append("</table>");
+
+            return EtlStyles.Section("review", "Review Alerts", body.ToString(), count: issues.Count, collapsed: false);
         }
 
         // ════════════════════════════════════════════════════════════
@@ -469,8 +516,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
         /// </summary>
         private static string ExportConfigHowTo()
         {
-            string legend = string.Join("  ",
-                new[] { "Note", "Source", "Warning", "Marketing", "TableHeader" }.Select(StyleSwatch));
+            string legend = string.Join("  ", ConfigVocabulary.BannerStyles.Select(StyleSwatch));
 
             string json =
                 "{\n" +
