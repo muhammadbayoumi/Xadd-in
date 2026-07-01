@@ -975,10 +975,14 @@ namespace mbiXaddin.Infrastructure.Engines
                     range.Font.Color = ColorTranslator.ToOle(Color.FromArgb(0, 102, 153));
                     break;
                 case "TABLEHEADER":
-                    // Mimics the ListObject header row (TableStyleMedium2): blue fill, bold white text.
+                    // Mimics the ListObject header (TableStyleMedium2). Uses the Accent 1 THEME color for the
+                    // fill (not a fixed RGB), so the banner re-colors with the workbook theme /
+                    // Page Layout > Colors exactly like the table header, and stays consistent across Excel
+                    // versions instead of drifting per default palette.
+                    range.Interior.ThemeColor = XlThemeColor.xlThemeColorAccent1;
+                    range.Interior.TintAndShade = 0;
                     range.Font.Bold = true;
                     range.Font.Color = ColorTranslator.ToOle(Color.White);
-                    range.Interior.Color = ColorTranslator.ToOle(Color.FromArgb(68, 114, 196));
                     break;
             }
         }
