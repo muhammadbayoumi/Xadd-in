@@ -974,6 +974,12 @@ namespace mbiXaddin.Infrastructure.Engines
                     range.Font.Bold = true;
                     range.Font.Color = ColorTranslator.ToOle(Color.FromArgb(0, 102, 153));
                     break;
+                case "TABLEHEADER":
+                    // Mimics the ListObject header row (TableStyleMedium2): blue fill, bold white text.
+                    range.Font.Bold = true;
+                    range.Font.Color = ColorTranslator.ToOle(Color.White);
+                    range.Interior.Color = ColorTranslator.ToOle(Color.FromArgb(68, 114, 196));
+                    break;
             }
         }
 

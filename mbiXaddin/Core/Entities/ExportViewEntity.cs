@@ -160,7 +160,7 @@ namespace mbiXaddin.Core.Entities
         public string HEADER_TEXT { get; set; }
 
         /// <summary>
-        /// Visual style of the header banner: "Note" | "Source" | "Warning" | "Marketing".
+        /// Visual style of the header banner: "Note" | "Source" | "Warning" | "Marketing" | "TableHeader".
         /// Overrides entity-level EXPORT_CONFIG.HeaderStyle.
         /// </summary>
         [JsonProperty("HEADER_STYLE")]
@@ -175,7 +175,7 @@ namespace mbiXaddin.Core.Entities
         public string FOOTER_TEXT { get; set; }
 
         /// <summary>
-        /// Visual style of the footer row: "Note" | "Source" | "Warning" | "Marketing".
+        /// Visual style of the footer row: "Note" | "Source" | "Warning" | "Marketing" | "TableHeader".
         /// Overrides entity-level EXPORT_CONFIG.FooterStyle (previously the style was not view-overridable).
         /// </summary>
         [JsonProperty("FOOTER_STYLE")]

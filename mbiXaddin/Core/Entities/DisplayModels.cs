@@ -143,7 +143,8 @@ namespace mbiXaddin.Core.Entities
 
         /// <summary>
         /// Visual style of the footer row.
-        /// Allowed: "Note" (gray italic) | "Source" (small text) | "Warning" (orange) | "Marketing" (branded)
+        /// Allowed: "Note" (gray italic, Consolas) | "Source" (small gray, Consolas) | "Warning" (orange) |
+        /// "Marketing" (branded) | "TableHeader" (blue fill + bold white text, like the column-header row)
         /// </summary>
         [JsonProperty("FooterStyle")]
         public string FooterStyle { get; set; }
@@ -157,7 +158,8 @@ namespace mbiXaddin.Core.Entities
 
         /// <summary>
         /// Visual style of the header banner. Same vocabulary as <see cref="FooterStyle"/>:
-        /// "Note" (gray italic) | "Source" (small text) | "Warning" (orange) | "Marketing" (branded).
+        /// "Note" | "Source" | "Warning" | "Marketing" | "TableHeader". "TableHeader" makes the banner
+        /// look like the table's column-header row (blue fill, bold white text).
         /// </summary>
         [JsonProperty("HeaderStyle")]
         public string HeaderStyle { get; set; }

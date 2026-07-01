@@ -316,7 +316,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                 "Banner text displayed ABOVE the exported table"));
             body.Append(ConfigRow("HeaderStyle", ex?.HeaderStyle,
                 ex?.HeaderStyle != null ? StyleSwatch(ex.HeaderStyle) : null,
-                "Banner style: Note | Source | Warning | Marketing"));
+                "Banner style: Note | Source | Warning | Marketing | TableHeader"));
 
             // Footer (BELOW the table).
             body.Append(ConfigRow("FooterText", ex?.FooterText,
@@ -324,7 +324,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                 "Text displayed BELOW the exported table"));
             body.Append(ConfigRow("FooterStyle", ex?.FooterStyle,
                 ex?.FooterStyle != null ? StyleSwatch(ex.FooterStyle) : null,
-                "Footer style: Note | Source | Warning | Marketing"));
+                "Footer style: Note | Source | Warning | Marketing | TableHeader"));
 
             // Linked entities (open table-with-table or table-with-view).
             string linkedVal = null;
@@ -383,6 +383,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                 case "SOURCE": return "#646464";
                 case "WARNING": return "#C86400";
                 case "MARKETING": return "#006699";
+                case "TABLEHEADER": return "#4472C4";
                 default: return null;
             }
         }
@@ -403,7 +404,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
         private static string ExportConfigHowTo()
         {
             string legend = string.Join("  ",
-                new[] { "Note", "Source", "Warning", "Marketing" }.Select(StyleSwatch));
+                new[] { "Note", "Source", "Warning", "Marketing", "TableHeader" }.Select(StyleSwatch));
 
             string json =
                 "{\n" +
