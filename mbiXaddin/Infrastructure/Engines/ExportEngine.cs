@@ -881,19 +881,19 @@ namespace mbiXaddin.Infrastructure.Engines
             TryApply(ctx.EntityKey, "FreezePanes", () => WorksheetRenderer.FreezePanesAt(sheet, freeze, rowOffset));
         }
 
-        // ── Export-presentation resolution (per-view override falls back to entity-level EXPORT_CONFIG) ──
+        // ── Export-presentation resolution: per-view VIEW_CONFIG bag falls back to entity-level EXPORT_CONFIG ──
 
         private static string EffectiveFooterText(TableMetadataContext ctx, ExportViewEntity view)
-            => view?.FOOTER_TEXT ?? ctx?.Definition?.EXPORT_CONFIG?.FooterText;
+            => view?.VIEW_CONFIG?.FooterText ?? ctx?.Definition?.EXPORT_CONFIG?.FooterText;
 
         private static string EffectiveFooterStyle(TableMetadataContext ctx, ExportViewEntity view)
-            => view?.FOOTER_STYLE ?? ctx?.Definition?.EXPORT_CONFIG?.FooterStyle ?? "Note";
+            => view?.VIEW_CONFIG?.FooterStyle ?? ctx?.Definition?.EXPORT_CONFIG?.FooterStyle ?? "Note";
 
         private static string EffectiveHeaderText(TableMetadataContext ctx, ExportViewEntity view)
-            => view?.HEADER_TEXT ?? ctx?.Definition?.EXPORT_CONFIG?.HeaderText;
+            => view?.VIEW_CONFIG?.HeaderText ?? ctx?.Definition?.EXPORT_CONFIG?.HeaderText;
 
         private static string EffectiveHeaderStyle(TableMetadataContext ctx, ExportViewEntity view)
-            => view?.HEADER_STYLE ?? ctx?.Definition?.EXPORT_CONFIG?.HeaderStyle ?? "Note";
+            => view?.VIEW_CONFIG?.HeaderStyle ?? ctx?.Definition?.EXPORT_CONFIG?.HeaderStyle ?? "Note";
 
         /// <summary>
         /// Writes a banner ABOVE the table by inserting blank rows at the top (the table, its ListObject,

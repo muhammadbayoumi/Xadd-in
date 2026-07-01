@@ -12,7 +12,7 @@
  *                          Used by: SYS_DEFINITIONS.EXPORT_CONFIG
  *
  *   LinkedEntityRef      — A reference to another entity (optionally with a specific ExportView).
- *                          Used by: ExportConfig.LinkedEntities, ExportViewEntity.LINKED_VIEWS
+ *                          Used by: ExportConfig.LinkedEntities (entity EXPORT_CONFIG + view VIEW_CONFIG)
  * ======================================================================================================== */
 
 using Newtonsoft.Json;
@@ -189,7 +189,7 @@ namespace mbiXaddin.Core.Entities
 
     /// <summary>
     /// A reference to another entity, optionally with a specific ExportView.
-    /// Used in: ExportConfig.LinkedEntities and ExportViewEntity.LINKED_VIEWS.
+    /// Used in: ExportConfig.LinkedEntities (both the entity EXPORT_CONFIG and the view VIEW_CONFIG bag).
     ///
     /// Example JSON:
     ///   {"EntityKey": "T_UNITS", "ViewKey": "METRIC_ONLY"}

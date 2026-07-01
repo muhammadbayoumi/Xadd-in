@@ -378,11 +378,10 @@ CREATE TABLE IF NOT EXISTS [_SYS_EXPORT_VIEWS] (
     WHERE_FILTER      TEXT,
     SORT_BY           TEXT,
     EXPORT_STYLE      TEXT,
-    FOOTER_TEXT       TEXT,
     GROUP_NAME        TEXT,
     SORT_ORDER        INTEGER DEFAULT 0,
     IS_ACTIVE         INTEGER DEFAULT 1,
-    LINKED_VIEWS      TEXT
+    VIEW_CONFIG       TEXT
 );
 -- ═══════════════════════════════════════════════════════════
 -- TIER-1: Persistent Alerts (survive across sync sessions)

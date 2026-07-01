@@ -146,13 +146,17 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                 foreach (var v in ctx.ExportViews)
                 {
                     string s = $"view {v.VIEW_KEY}";
-                    ConfigValidator.ValidateBag<object>($"{s} · LINKED_VIEWS", v.LINKED_VIEWS_RAW, issues);   // array → L1 only
+                    // VIEW_CONFIG bag = same shape as EXPORT_CONFIG (L1 syntax + L2 unknown keys).
+                    ConfigValidator.ValidateBag<ExportConfig>($"{s} · VIEW_CONFIG", v.VIEW_CONFIG_RAW, issues);
                     ConfigValidator.ValidateAllowed(s, "EXPORT_STYLE", v.EXPORT_STYLE, ConfigVocabulary.ExportStyles, issues);
-                    ConfigValidator.ValidateAllowed(s, "HEADER_STYLE", v.HEADER_STYLE, ConfigVocabulary.BannerStyles, issues);
-                    ConfigValidator.ValidateAllowed(s, "FOOTER_STYLE", v.FOOTER_STYLE, ConfigVocabulary.BannerStyles, issues);
+
+                    var vc = v.VIEW_CONFIG;
+                    ConfigValidator.ValidateAllowed($"{s} · VIEW_CONFIG", "HeaderStyle", vc?.HeaderStyle, ConfigVocabulary.BannerStyles, issues);
+                    ConfigValidator.ValidateAllowed($"{s} · VIEW_CONFIG", "FooterStyle", vc?.FooterStyle, ConfigVocabulary.BannerStyles, issues);
+
                     if (v.LinkedViews != null)
                         foreach (var link in v.LinkedViews)
-                            ConfigValidator.ValidateLink($"{s} · LINKED_VIEWS", link, entityKeys, LinkedEntityViews(registry, link.EntityKey), issues);
+                            ConfigValidator.ValidateLink($"{s} · VIEW_CONFIG", link, entityKeys, LinkedEntityViews(registry, link.EntityKey), issues);
                 }
 
             return issues.Count == 0 ? "" : RenderReviewAlerts(issues);
@@ -1222,13 +1226,14 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                     ? $"<span style='font-family:Consolas;font-size:10px'>{EtlStyles.Esc(EtlStyles.Tr(v.WHERE_FILTER, 30))}</span>"
                     : "—";
 
-                // Per-view header/footer overrides: lit style swatch (when a style is set) + the text.
-                string header = v.HasHeader
-                    ? EtlStyles.Swatch(StyleColor(v.HEADER_STYLE)) + " " + EtlStyles.Esc(EtlStyles.Tr(v.HEADER_TEXT, 24))
+                // Per-view header/footer overrides (from the VIEW_CONFIG bag): lit style swatch + text.
+                var vc = v.VIEW_CONFIG;
+                string header = vc.HasHeader
+                    ? EtlStyles.Swatch(StyleColor(vc.HeaderStyle)) + " " + EtlStyles.Esc(EtlStyles.Tr(vc.HeaderText, 24))
                     : "—";
 
-                string footer = v.HasFooter
-                    ? EtlStyles.Swatch(StyleColor(v.FOOTER_STYLE)) + " " + EtlStyles.Esc(EtlStyles.Tr(v.FOOTER_TEXT, 24))
+                string footer = vc.HasFooter
+                    ? EtlStyles.Swatch(StyleColor(vc.FooterStyle)) + " " + EtlStyles.Esc(EtlStyles.Tr(vc.FooterText, 24))
                     : "—";
 
                 string active = v.IS_ACTIVE

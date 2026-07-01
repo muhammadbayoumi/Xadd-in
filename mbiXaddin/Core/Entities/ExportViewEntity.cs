@@ -16,19 +16,18 @@
  *     VIEW_KEY=GARB_2021  → shows ITEM_NAME, UNIT, RATE_2021 (renamed to "الفئة")
  *     VIEW_KEY=GARB_ALL   → shows all columns
  *
- * COLUMNS (16):
+ * COLUMNS (15):
  *   Identity   : VIEW_KEY, ENTITY_KEY
  *   Display    : LABEL, SCREEN_TIP, SUPER_TIP, ICON
  *   Columns    : COLUMNS (comma-separated), ALIASES (JSON)
  *   Data       : WHERE_FILTER, SORT_BY, EXPORT_STYLE
- *   Footer     : FOOTER_TEXT
  *   Grouping   : GROUP_NAME, SORT_ORDER
  *   Control    : IS_ACTIVE
- *   Linked     : LINKED_VIEWS (JSON)
+ *   Config     : VIEW_CONFIG (JSON bag — Header/Footer text+style + LinkedEntities; overrides entity EXPORT_CONFIG)
  *
  * RELATED:
  *   TableDefinitionEntity  → ENTITY_KEY references SYS_DEFINITIONS
- *   LinkedEntityRef        → LINKED_VIEWS JSON uses this class (from DisplayModels.cs)
+ *   ExportConfig           → VIEW_CONFIG parses to this type (same bag as entity EXPORT_CONFIG, DisplayModels.cs)
  *   RibbonContentBuilder   → reads ExportViews to build sub-menus (when ExpandViews=true)
  *   ExportEngine          → reads ExportViews to filter columns, apply aliases, and open linked sheets
  * ======================================================================================================== */
@@ -149,39 +148,6 @@ namespace mbiXaddin.Core.Entities
         public string EXPORT_STYLE { get; set; }
 
         // ============================================================
-        // SECTION 5: HEADER & FOOTER (per-view overrides)
-        // ============================================================
-
-        /// <summary>
-        /// Text displayed as a banner ABOVE the data table for this view.
-        /// Overrides entity-level EXPORT_CONFIG.HeaderText. null = use entity-level header (if any).
-        /// </summary>
-        [JsonProperty("HEADER_TEXT")]
-        public string HEADER_TEXT { get; set; }
-
-        /// <summary>
-        /// Visual style of the header banner: "Note" | "Source" | "Warning" | "Marketing" | "TableHeader".
-        /// Overrides entity-level EXPORT_CONFIG.HeaderStyle.
-        /// </summary>
-        [JsonProperty("HEADER_STYLE")]
-        public string HEADER_STYLE { get; set; }
-
-        /// <summary>
-        /// Text displayed below the data table in Excel.
-        /// Overrides entity-level EXPORT_CONFIG.FooterText for this view.
-        /// Example: "المصدر: الهيئة العامة للطرق والكباري 2021"
-        /// </summary>
-        [JsonProperty("FOOTER_TEXT")]
-        public string FOOTER_TEXT { get; set; }
-
-        /// <summary>
-        /// Visual style of the footer row: "Note" | "Source" | "Warning" | "Marketing" | "TableHeader".
-        /// Overrides entity-level EXPORT_CONFIG.FooterStyle (previously the style was not view-overridable).
-        /// </summary>
-        [JsonProperty("FOOTER_STYLE")]
-        public string FOOTER_STYLE { get; set; }
-
-        // ============================================================
         // SECTION 6: GROUPING & ORDERING
         // ============================================================
 
@@ -212,16 +178,18 @@ namespace mbiXaddin.Core.Entities
         public bool IS_ACTIVE { get; set; } = true;
 
         // ============================================================
-        // SECTION 8: LINKED ENTITIES
+        // SECTION 8: VIEW CONFIG (JSON bag — presentation + links)
         // ============================================================
 
         /// <summary>
-        /// JSON array of entities to open alongside this view.
-        /// Each entry can optionally specify a ViewKey for the linked entity.
-        /// Example: [{"EntityKey":"T_UNITS","ViewKey":"METRIC_ONLY"},{"EntityKey":"T_RATES"}]
+        /// Per-view export config bag — SAME shape as the entity-level EXPORT_CONFIG: HeaderText,
+        /// HeaderStyle, FooterText, FooterStyle and LinkedEntities. Each value OVERRIDES the entity's
+        /// EXPORT_CONFIG for this view (these settings are not inherited automatically). Consolidates the
+        /// former FOOTER_TEXT column and the LINKED_VIEWS column into one JSON cell.
+        /// Example: {"HeaderText":"Q1 2026","FooterStyle":"Note","LinkedEntities":"T_UNITS|METRIC, T_RATES"}
         /// </summary>
-        [JsonProperty("LINKED_VIEWS")]
-        public string LINKED_VIEWS_RAW { get; set; }
+        [JsonProperty("VIEW_CONFIG")]
+        public string VIEW_CONFIG_RAW { get; set; }
 
         // ============================================================
         // SECTION 9: PARSED PROPERTIES (cached — zero re-parse cost)
@@ -273,37 +241,27 @@ namespace mbiXaddin.Core.Entities
         private Dictionary<string, string> _aliases;
 
         /// <summary>
-        /// Parsed list of linked entity references from LINKED_VIEWS_RAW JSON.
-        /// null = no linked entities.
-        /// <summary>
-        /// Parsed list of linked entity references from LINKED_VIEWS_RAW JSON.
-        /// null = no linked entities.
-        /// Cached after first access.
+        /// Parsed per-view config bag from VIEW_CONFIG_RAW (same type as the entity's EXPORT_CONFIG).
+        /// Never null (empty bag when unset). Cached after first access.
         /// </summary>
         [JsonIgnore]
-        public List<LinkedEntityRef> LinkedViews
+        public ExportConfig VIEW_CONFIG
         {
             get
             {
-                // Use centralized JsonSafeParser. Common malformation: user
-                // wrote an object `{...}` instead of an array `[{...}]` in
-                // the LINKED_VIEWS cell — the failure is surfaced via the
-                // INVALID_JSON / VALIDATION_FAIL alerts.
-                if (_linkedViews == null)
-                {
-                    string raw = LINKED_VIEWS_RAW?.Trim();
-                    if (string.IsNullOrEmpty(raw))
-                        _linkedViews = new List<LinkedEntityRef>();
-                    else if (raw[0] == '[' || raw[0] == '{')   // JSON array/object → existing parser
-                        _linkedViews = JsonSafeParser.TryParse<List<LinkedEntityRef>>(
-                            LINKED_VIEWS_RAW, VIEW_KEY, "LINKED_VIEWS_RAW");
-                    else                                        // compact "E|V, E2" form
-                        _linkedViews = LinkedEntityRef.ParseCompactList(raw);
-                }
-                return _linkedViews;
+                if (_viewConfig == null)
+                    _viewConfig = JsonSafeParser.TryParse<ExportConfig>(VIEW_CONFIG_RAW, VIEW_KEY, "VIEW_CONFIG");
+                return _viewConfig;
             }
         }
-        private List<LinkedEntityRef> _linkedViews;
+        private ExportConfig _viewConfig;
+
+        /// <summary>
+        /// Linked entities/views to open alongside this view — from VIEW_CONFIG.LinkedEntities.
+        /// null when none. Accepts the compact "T_X|V_Y, T_Z" string via the shared converter.
+        /// </summary>
+        [JsonIgnore]
+        public List<LinkedEntityRef> LinkedViews => VIEW_CONFIG.LinkedEntities;
 
         // ============================================================
         // SECTION 10: COMPUTED PROPERTIES
@@ -328,14 +286,6 @@ namespace mbiXaddin.Core.Entities
         /// <summary>True if custom sorting is configured.</summary>
         [JsonIgnore]
         public bool HasSortBy => !string.IsNullOrEmpty(SORT_BY);
-
-        /// <summary>True if footer text is configured.</summary>
-        [JsonIgnore]
-        public bool HasFooter => !string.IsNullOrEmpty(FOOTER_TEXT);
-
-        /// <summary>True if header text is configured.</summary>
-        [JsonIgnore]
-        public bool HasHeader => !string.IsNullOrEmpty(HEADER_TEXT);
 
         /// <summary>Effective label for display — falls back to VIEW_KEY.</summary>
         [JsonIgnore]
@@ -403,14 +353,14 @@ namespace mbiXaddin.Core.Entities
                         SystemConstants.ErrorCodes.InvalidFormat);
             }
 
-            // 6. LINKED_VIEWS_RAW — validate JSON if present
-            if (!string.IsNullOrEmpty(LINKED_VIEWS_RAW))
+            // 6. VIEW_CONFIG_RAW — validate JSON if present
+            if (!string.IsNullOrEmpty(VIEW_CONFIG_RAW))
             {
-                if (!JsonSafeParser.IsValidJson<List<LinkedEntityRef>>(
-                        LINKED_VIEWS_RAW, out string linkedError))
+                if (!JsonSafeParser.IsValidJson<ExportConfig>(
+                        VIEW_CONFIG_RAW, out string viewConfigError))
                     yield return ValidationResult.Warn(
-                        nameof(LINKED_VIEWS_RAW),
-                        $"ExportView '{VIEW_KEY}' has invalid LINKED_VIEWS JSON ({linkedError}). Linked entities will be ignored.",
+                        nameof(VIEW_CONFIG_RAW),
+                        $"ExportView '{VIEW_KEY}' has invalid VIEW_CONFIG JSON ({viewConfigError}). View overrides will be ignored.",
                         SystemConstants.ErrorCodes.InvalidFormat);
             }
         }
@@ -439,7 +389,7 @@ namespace mbiXaddin.Core.Entities
  *   All views share the same underlying data — no duplication.
  *
  * GOOGLE SHEET LAYOUT:
- *   Easy to enter — mostly plain text columns, only ALIASES and LINKED_VIEWS use JSON.
+ *   Easy to enter — mostly plain text columns, only ALIASES and VIEW_CONFIG use JSON.
  *
  *   VIEW_KEY | ENTITY_KEY   | LABEL        | COLUMNS                    | ALIASES
  *   GARB_18  | T_GARB_BOQ   | أسعار 2018   | ITEM_NAME,UNIT,RATE_2018   | {"RATE_2018":"الفئة"}
@@ -448,11 +398,11 @@ namespace mbiXaddin.Core.Entities
  *   GARB_EXP | T_GARB_BOQ   | بنود غالية   | ITEM_NAME,UNIT,RATE_2021   | {"RATE_2021":"الفئة"}
  *
  *   (continued)
- *   WHERE_FILTER    | SORT_BY        | GROUP_NAME   | SORT_ORDER | FOOTER_TEXT
+ *   WHERE_FILTER    | SORT_BY        | GROUP_NAME   | SORT_ORDER | VIEW_CONFIG (JSON bag)
  *                   | ITEM_NAME ASC  | فئات سنوية   | 1          |
- *   RATE_2021 > 0   | RATE_2021 DESC | فئات سنوية   | 4          | المصدر: GARB 2021
+ *   RATE_2021 > 0   | RATE_2021 DESC | فئات سنوية   | 4          | {"FooterText":"المصدر: GARB 2021"}
  *                   |                |              | 99         |
- *   RATE_2021 > 5000| RATE_2021 DESC | تحليلات       | 1          | بنود > 5000 جنيه
+ *   RATE_2021 > 5000| RATE_2021 DESC | تحليلات       | 1          | {"FooterText":"بنود > 5000","FooterStyle":"Warning"}
  *
  * MENU RESULT (when ExpandViews=true):
  *   📁 بنود الهيئة ▼
@@ -467,8 +417,8 @@ namespace mbiXaddin.Core.Entities
  * WHEN ExpandViews=false:
  *   ✅ بنود الهيئة      ← single button, shows all columns
  *
- * LINKED ENTITIES EXAMPLE:
- *   LINKED_VIEWS_RAW = [{"EntityKey":"T_UNITS","ViewKey":"METRIC_ONLY"},{"EntityKey":"T_RATES"}]
+ * LINKED ENTITIES EXAMPLE (inside VIEW_CONFIG):
+ *   VIEW_CONFIG = {"LinkedEntities":"T_UNITS|METRIC_ONLY, T_RATES"}
  *   → When user clicks this view, ExportEngine opens 3 sheets:
  *     [Main View] + [Units (metric only)] + [Rates (all columns)]
  *
@@ -486,11 +436,10 @@ namespace mbiXaddin.Core.Entities
  *   WHERE_FILTER   🟢         null       SQL WHERE clause for row filtering
  *   SORT_BY        🟢         null       SQL ORDER BY clause
  *   EXPORT_STYLE   🟢         null       Range|ListObject|Compact|PrintReady|Dashboard
- *   FOOTER_TEXT    🟢         null       Text below data table
  *   GROUP_NAME     🟢         null       Sub-menu grouping
  *   SORT_ORDER     🟢         0          Order within group
  *   IS_ACTIVE      🟢         true       Show/hide this view
- *   LINKED_VIEWS   🟢         null       JSON: [{"EntityKey":"...","ViewKey":"..."}]
+ *   VIEW_CONFIG    🟢         null       JSON bag: HeaderText/HeaderStyle/FooterText/FooterStyle/LinkedEntities
  *   ──────────────────────────────────────────────────────────────────────
  *
  * ════════════════════════════════════════════════════════════════════════════════════════════════════

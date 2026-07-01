@@ -605,7 +605,7 @@ namespace mbiXaddin.Infrastructure.Services
         /// Increment this value whenever DDL changes (new columns, new tables, renamed columns).
         /// EnsureTier1Tables compares this with the stored version and rebuilds if different.
         /// </summary>
-        private const int Tier1SchemaVersion = 6;  // v4→v5 SYS_RIBBON_CONTROLS; v5→v6 _SYS_PERSISTENT_ALERTS +COLUMN_KEY/CODE (P4.1)
+        private const int Tier1SchemaVersion = 7;  // v4→v5 SYS_RIBBON_CONTROLS; v5→v6 _SYS_PERSISTENT_ALERTS +COLUMN_KEY/CODE (P4.1); v6→v7 _SYS_EXPORT_VIEWS: FOOTER_TEXT+LINKED_VIEWS → VIEW_CONFIG bag
 
         /// <summary>
         /// Creates or rebuilds the 6 TIER-1 system tables if schema has changed.
