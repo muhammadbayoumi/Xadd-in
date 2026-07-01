@@ -918,7 +918,7 @@ namespace mbiXaddin.Infrastructure.Engines
                     bannerRange.HorizontalAlignment = XlAlign.xlHAlignCenter;
                     bannerRange.VerticalAlignment = XlVAlign.xlVAlignCenter;
                     ApplyBannerStyle(bannerRange, headerStyle, baseSize: 12);
-                    FitBannerRow(bannerRange);
+                    FitBannerRow(sheet, bannerRange, lastCol);
                 });
             });
 
@@ -942,7 +942,7 @@ namespace mbiXaddin.Infrastructure.Engines
                     footerRange.Merge();
                     footerRange.Value2 = NormalizeBreaks(footerText);
                     ApplyBannerStyle(footerRange, footerStyle, baseSize: 9);
-                    FitBannerRow(footerRange);
+                    FitBannerRow(sheet, footerRange, lastCol);
                 });
             });
         }
@@ -953,10 +953,12 @@ namespace mbiXaddin.Infrastructure.Engines
 
         /// <summary>
         /// Wraps a merged banner cell and sizes its row to fit. Excel does NOT auto-fit row height for
-        /// merged cells, so the height is estimated from the hard line breaks (\n) plus the wrap implied
-        /// by the banner width and font size. Errs tall so long text is never clipped.
+        /// merged cells, so the height is computed manually from the hard line breaks (\n) plus the wrap
+        /// implied by the merged width and font size. The width basis is the SUM of the spanned columns'
+        /// ColumnWidth (already measured in default-font characters — a reliable char-per-line estimate,
+        /// unlike range.Width in points). Errs tall so long text is never clipped.
         /// </summary>
-        private static void FitBannerRow(Range range)
+        private static void FitBannerRow(Worksheet sheet, Range range, int colCount)
         {
             range.WrapText = true;
 
@@ -965,20 +967,24 @@ namespace mbiXaddin.Infrastructure.Engines
             catch { fontSize = 10; }
             if (fontSize < 6) fontSize = 6;
 
+            // Characters that fit on one line across the merged width.
+            double charsPerLine = 0;
+            try
+            {
+                for (int c = 1; c <= colCount; c++)
+                    charsPerLine += Convert.ToDouble(((Range)sheet.Columns[c]).ColumnWidth);
+            }
+            catch { charsPerLine = 0; }
+            // Adjust for the banner font (larger font => fewer chars) and err a little wide => taller row.
+            charsPerLine = charsPerLine * (11.0 / fontSize) * 0.85;
+            if (charsPerLine < 8) charsPerLine = 40;   // safe fallback if column widths were unavailable
+
             string text = Convert.ToString(range.Value2) ?? "";
-            string[] hardLines = text.Split('\n');
-
-            // Estimate how many characters fit on one wrapped line across the merged width.
-            double widthPts = 0;
-            try { widthPts = Convert.ToDouble(range.Width); } catch { widthPts = 0; }
-            double charWidthPts = Math.Max(fontSize * 0.55, 4.0);   // rough average glyph width
-            int charsPerLine = widthPts > 0 ? Math.Max((int)(widthPts / charWidthPts), 8) : int.MaxValue;
-
             int lines = 0;
-            foreach (var ln in hardLines)
-                lines += Math.Max(1, (int)Math.Ceiling(ln.Length / (double)charsPerLine));
+            foreach (var ln in text.Split('\n'))
+                lines += Math.Max(1, (int)Math.Ceiling(ln.Length / charsPerLine));
 
-            double lineHeightPts = fontSize * 1.3 + 2.0;
+            double lineHeightPts = fontSize * 1.35 + 2.5;
             try { range.RowHeight = Math.Max(lines * lineHeightPts, fontSize * 1.6); }
             catch { /* row height is cosmetic — ignore if Excel rejects it */ }
         }
