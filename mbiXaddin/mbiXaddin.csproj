@@ -428,6 +428,7 @@
     <None Include="GUIDE\ExportService — Test Checklist.md" />
     <None Include="GUIDE\Bugs.md" />
     <None Include="GUIDE\mbiXaddin — AddinState &amp; Notify Pattern Guide.md" />
+    <None Include="GUIDE\vivid-weaving-fairy.md" />
     <None Include="GUIDE\[GUIDE] Log.md" />
     <None Include="mbiXaddin_Key.pfx" />
     <None Include="GUIDE\[Guide] Claude.md" />
