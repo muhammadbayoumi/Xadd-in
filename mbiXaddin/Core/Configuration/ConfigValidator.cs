@@ -112,7 +112,8 @@ namespace mbiXaddin.Core.Configuration
 
             if (link.HasView && knownViewKeys != null && !knownViewKeys.Contains(link.ViewKey))
                 issues.Add(new ConfigIssue(ConfigSeverity.Warning, scope, "ViewKey",
-                    $"Linked view \"{link.ViewKey}\" does not exist.", "Check the view key in SYS_EXPORT_VIEWS."));
+                    $"Linked view \"{link.ViewKey}\" is not an active view of \"{link.EntityKey}\" — the full table is exported instead.",
+                    $"Ensure a row with that VIEW_KEY, ENTITY_KEY = \"{link.EntityKey}\" and IS_ACTIVE = true exists in SYS_EXPORT_VIEWS (refresh metadata if just added)."));
         }
 
         // ─────────────────────────────────────────────────────────────

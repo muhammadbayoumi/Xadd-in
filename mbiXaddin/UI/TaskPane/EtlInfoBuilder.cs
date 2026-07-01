@@ -94,11 +94,10 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
         {
             var issues = new List<ConfigIssue>();
 
-            // Known keys for L4 cross-reference checks (null when no registry — L4 is then skipped).
+            // Known entity keys for the L4 cross-reference check (null when no registry — L4 is skipped).
+            // A link's ViewKey is checked against THAT linked entity's own active views (see LinkedEntityViews),
+            // so the review predicts exactly what the export will resolve at runtime.
             ISet<string> entityKeys = registry != null ? new HashSet<string>(registry.GetAllKeys()) : null;
-            ISet<string> viewKeys = registry != null
-                ? new HashSet<string>(registry.GetAll().SelectMany(c => c.ExportViews.Select(v => v.VIEW_KEY)))
-                : null;
 
             var def = ctx.Definition;
             if (def != null)
@@ -123,7 +122,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                 // L4 — linked entity/view references exist.
                 if (ex?.LinkedEntities != null)
                     foreach (var link in ex.LinkedEntities)
-                        ConfigValidator.ValidateLink("EXPORT_CONFIG.LinkedEntities", link, entityKeys, viewKeys, issues);
+                        ConfigValidator.ValidateLink("EXPORT_CONFIG.LinkedEntities", link, entityKeys, LinkedEntityViews(registry, link.EntityKey), issues);
             }
 
             if (ctx.Columns != null)
@@ -153,10 +152,23 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                     ConfigValidator.ValidateAllowed(s, "FOOTER_STYLE", v.FOOTER_STYLE, ConfigVocabulary.BannerStyles, issues);
                     if (v.LinkedViews != null)
                         foreach (var link in v.LinkedViews)
-                            ConfigValidator.ValidateLink($"{s} · LINKED_VIEWS", link, entityKeys, viewKeys, issues);
+                            ConfigValidator.ValidateLink($"{s} · LINKED_VIEWS", link, entityKeys, LinkedEntityViews(registry, link.EntityKey), issues);
                 }
 
             return issues.Count == 0 ? "" : RenderReviewAlerts(issues);
+        }
+
+        /// <summary>
+        /// The linked entity's OWN active export-view keys (case-insensitive, matching GetExportView), so an
+        /// L4 ViewKey check predicts exactly what the export resolves. null when there is no registry or the
+        /// linked entity is not registered (then the ViewKey check is skipped and only EntityKey is checked).
+        /// </summary>
+        private static ISet<string> LinkedEntityViews(IMetadataRegistry registry, string entityKey)
+        {
+            var linkedCtx = registry?.Get(entityKey);
+            return linkedCtx != null
+                ? new HashSet<string>(linkedCtx.ExportViews.Select(v => v.VIEW_KEY), StringComparer.OrdinalIgnoreCase)
+                : null;
         }
 
         /// <summary>Renders config-review findings as a section, errors first, each with scope · field · message · hint.</summary>

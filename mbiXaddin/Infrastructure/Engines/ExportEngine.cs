@@ -284,6 +284,11 @@ namespace mbiXaddin.Infrastructure.Engines
                     }
 
                     var linkedView = link.HasView ? linkedCtx.GetExportView(link.ViewKey) : null;
+                    if (link.HasView && linkedView == null)
+                        _log.LogWarning(
+                            $"[{ctx.EntityKey}] Linked view '{link.ViewKey}' is not an active view of '{link.EntityKey}' — " +
+                            "exporting the full table. Check IS_ACTIVE/ENTITY_KEY in SYS_EXPORT_VIEWS (or refresh metadata if just added).",
+                            SourceName);
                     var linkedSheet = CreateSheet(linkedCtx, linkedView);
                     RenderInternal(linkedSheet, linkedCtx, LoadFromSqlite(link.EntityKey, linkedView), linkedView);
                     _log.LogInfo($"[{ctx.EntityKey}] Linked entity '{link.EntityKey}' rendered.", SourceName);
