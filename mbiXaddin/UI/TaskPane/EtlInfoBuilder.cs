@@ -410,7 +410,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                 "{\n" +
                 "  \"HeaderText\": \"Price List — Q1 2026\",\n" +
                 "  \"HeaderStyle\": \"Marketing\",\n" +
-                "  \"FooterText\": \"Source: GARB 2024\",\n" +
+                "  \"FooterText\": \"Source: GARB 2024\\nValid until Dec 2026\",\n" +
                 "  \"FooterStyle\": \"Note\",\n" +
                 "  \"LinkedEntities\": [\n" +
                 "    { \"EntityKey\": \"T_UNITS\" },\n" +
@@ -423,6 +423,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
             sb.Append("<b>How to edit EXPORT_CONFIG</b> (JSON on SYS_DEFINITIONS.EXPORT_CONFIG):");
             sb.Append($"<div style='font-family:Consolas;font-size:10px;white-space:pre;margin:4px 0;color:#C8C8C8'>{EtlStyles.Esc(json)}</div>");
             sb.Append("<div>• <b>Add header / footer</b>: set HeaderText / FooterText (+ optional HeaderStyle / FooterStyle).</div>");
+            sb.Append("<div>• <b>Multi-line</b>: put \\n inside the text to break lines (like writing code), e.g. \"Line 1\\nLine 2\". Long text wraps and the row height grows to fit automatically.</div>");
             sb.Append("<div>• <b>Link a table (entity)</b>: add { \"EntityKey\": \"T_X\" } to LinkedEntities.</div>");
             sb.Append("<div>• <b>Link a view</b>: add { \"EntityKey\": \"T_X\", \"ViewKey\": \"V_KEY\" } (ViewKey from SYS_EXPORT_VIEWS).</div>");
             sb.Append($"<div style='margin-top:4px'>Styles: {legend}</div>");
