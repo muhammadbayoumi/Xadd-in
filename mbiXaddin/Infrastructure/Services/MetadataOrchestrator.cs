@@ -82,17 +82,19 @@ namespace mbiXaddin.Infrastructure.Services
         private const string MetaSyncKey = "_METADATA_SYNC";
         private static readonly TimeSpan MetaTtl = TimeSpan.FromHours(24);
 
-        // Columns to EXCLUDE when storing DataSourceEntity (security)
+        // Columns to EXCLUDE when storing DataSourceEntity (security). Sourced from SchemaGuardMap —
+        // the single source of truth — so the schema guard, the persistence exclusion, and the
+        // validation skip below can never disagree.
         private static readonly HashSet<string> SourceExcludeCols =
-            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "SOURCE_URI" };
+            new HashSet<string>(
+                SchemaGuardMap.Entries.First(e => e.TableName == "_SYS_DATA_SOURCES").ExcludedColumns,
+                StringComparer.OrdinalIgnoreCase);
 
         // Validation fields to SKIP when reading DataSourceEntity back from SQLite.
-        // MUST stay in sync with SourceExcludeCols: any field we deliberately don't
-        // persist cannot participate in post-load validation — otherwise every row
-        // from SQLite gets rejected for "missing" SOURCE_URI that we ourselves
-        // chose not to save. See the commented invariant in PersistTier1ToSqlite.
-        private static readonly HashSet<string> SourceSkipValidationFields =
-            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "SOURCE_URI" };
+        // Aliased to SourceExcludeCols (strongest possible sync): any field we deliberately don't
+        // persist cannot participate in post-load validation — otherwise every row from SQLite
+        // gets rejected for "missing" SOURCE_URI that we ourselves chose not to save.
+        private static readonly HashSet<string> SourceSkipValidationFields = SourceExcludeCols;
 
         private readonly ILoggerService _log;
         private readonly IMetadataRegistry _registry;
@@ -664,11 +666,64 @@ namespace mbiXaddin.Infrastructure.Services
                     RebuildTier1Tables(ddl, currentHash, storedHash);
                 }
 
+                // Belt and suspenders: the fingerprint sees DDL changes; this sees the OTHER drift
+                // direction — an entity changed without a DDL change (the HEADER_TEXT crash class).
+                RunSchemaIntegrityCheck();
+
                 _tier1TablesReady = true;
             }
             catch (Exception ex)
             {
                 _log.LogError("Failed to create TIER-1 tables.", ex, SourceName);
+            }
+        }
+
+        /// <summary>
+        /// Drift audit over every SchemaGuardMap table: compares the entity's serialized columns
+        /// (exactly what BulkInsert will emit) with the live table columns, logging each finding and
+        /// raising a persistent alert through the ONE validation bridge (visible in the ETL console).
+        /// MISSING_COLUMN = the next sync INSERT would crash; DEAD_COLUMN = never populated.
+        /// Never throws — an audit failure must not block startup.
+        /// </summary>
+        private void RunSchemaIntegrityCheck()
+        {
+            try
+            {
+                int errors = 0, warnings = 0;
+
+                foreach (var entry in SchemaGuardMap.Entries)
+                {
+                    var entityColumns = SchemaIntegrityCheck.GetEntityColumns(entry.EntityType, entry.ExcludedColumns);
+                    var tableColumns = _db.GetTableColumnNames(entry.TableName);
+
+                    foreach (var finding in SchemaIntegrityCheck.Compare(entry.TableName, entityColumns, tableColumns))
+                    {
+                        if (finding.Severity >= ValidationSeverity.Error)
+                        {
+                            errors++;
+                            _log.LogError($"[SCHEMA GUARD] {finding.Message}", null, SourceName);
+                        }
+                        else
+                        {
+                            warnings++;
+                            _log.LogWarning($"[SCHEMA GUARD] {finding.Message}", SourceName);
+                        }
+
+                        // Same bridge every validation finding uses (null pipeLog tolerated inside).
+                        ValidationAlertBridge.Raise(_pipeLog, entry.TableName, "SCHEMA_GUARD", finding);
+                    }
+                }
+
+                if (errors + warnings > 0)
+                    _log.LogWarning(
+                        $"[SCHEMA GUARD] Drift detected across system tables: {errors} error(s), {warnings} warning(s).",
+                        SourceName);
+                else
+                    _log.LogDebug("[SCHEMA GUARD] Model and DDL are in sync for all system tables.", SourceName);
+            }
+            catch (Exception ex)
+            {
+                _log.LogWarning($"[SCHEMA GUARD] Check skipped: {ex.Message}", SourceName);
             }
         }
 
