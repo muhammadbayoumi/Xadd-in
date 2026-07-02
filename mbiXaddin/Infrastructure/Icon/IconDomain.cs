@@ -1,0 +1,441 @@
+// IconDomain.cs — ALL pure, dependency-free icon-system logic in one cohesive file.
+//
+// Consolidates (High Cohesion, per review restructure 2026-07-02):
+//   • IconSyncStatus            — the sync lifecycle enum (namespace mbiXaddin.Core; extracted from
+//                                 AddinState.cs, which is un-linkable for tests).
+//   • IconApplicationPolicy     — WHEN should the ribbon re-apply icons (Phase 2/3 decision engine,
+//                                 incl. HOTFIX 2/3 semantics).
+//   • IconButtonPolicy          — enabled/terminal-state rules for the "Sync Icons" button (7-A/11-A).
+//   • IconPathGuard             — path-traversal defense for manifest-supplied file names (1-A).
+//   • IconConfig / IconMapItem  — the icons_map.json manifest models.
+//   • IconSyncPlanner           — the ordered, de-duplicated download-set builder (10-A).
+//
+// Everything here is intentionally free of VSTO/WinForms/GDI+ dependencies so the whole file is
+// <Compile Include>-linked into tests/Icon.Tests (net8) as a single line. Do NOT add Office/Forms
+// usings to this file — that would break the test link. VSTO-coupled icon code lives in
+// IconService.cs and RibbonControlAccessor.cs.
+
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using mbiXaddin.Core;
+using Newtonsoft.Json;
+
+namespace mbiXaddin.Core
+{
+    /// <summary>
+    /// Lifecycle status of the icon synchronization engine, surfaced through <c>AddinSnapshot</c>
+    /// and consumed by <c>IconApplicationPolicy</c> and <c>IconCommand</c>.
+    /// </summary>
+    public enum IconSyncStatus
+    {
+        /// <summary>No sync has run yet this session.</summary>
+        Idle,
+
+        /// <summary>Contacting the remote manifest to compare versions.</summary>
+        Checking,
+
+        /// <summary>Downloading icon assets.</summary>
+        Syncing,
+
+        /// <summary>A sync just completed and downloaded a new icon set.</summary>
+        Succeeded,
+
+        /// <summary>The last sync attempt failed.</summary>
+        Error,
+
+        /// <summary>Local icons are already current with the remote manifest.</summary>
+        UpToDate
+    }
+}
+
+namespace mbiXaddin.Infrastructure.Icon
+{
+    // ════════════════════════════════════════════════════════════════════════════
+    // IconApplicationPolicy — PHASE 2 (Decision 1-B) — FINAL VERSION (hotfix2 + hotfix3)
+    //
+    // HOTFIX 2 (post-test): NoChange decisions used to carry default/null tracked
+    //          state, which HandleIconStateTransition unconditionally wrote to its
+    //          guards → clobbered the real Succeeded/UpToDate + version, causing
+    //          spurious re-applies on the next event. Added UpdateTrackedState
+    //          flag; NoChange now explicitly says "don't update the guards".
+    //
+    // HOTFIX 3 (post-test): UpToDate → Checking → UpToDate (same version) used to
+    //          trigger a full re-apply because wasReady dropped false during the
+    //          intermediate state. Now: if we're returning to UpToDate with the
+    //          exact version we already applied, it's a no-op — eliminates the
+    //          3 redundant audits per manual-sync-that-finds-nothing.
+    // ════════════════════════════════════════════════════════════════════════════
+
+    public readonly struct IconApplyDecision
+    {
+        public bool ShouldApply { get; }
+        public IconSyncStatus NewTrackedStatus { get; }
+        public string NewTrackedVersion { get; }
+        public string Reason { get; }
+
+        /// <summary>
+        /// True when the caller SHOULD write NewTrackedStatus / NewTrackedVersion
+        /// to its guards. False means "leave the guards untouched" — used by
+        /// NoChange decisions that would otherwise clobber known-good values
+        /// with default(IconSyncStatus) / null.
+        /// </summary>
+        public bool UpdateTrackedState { get; }
+
+        public IconApplyDecision(
+            bool shouldApply,
+            IconSyncStatus newTracked,
+            string newVersion,
+            string reason,
+            bool updateTrackedState = true)
+        {
+            ShouldApply = shouldApply;
+            NewTrackedStatus = newTracked;
+            NewTrackedVersion = newVersion;
+            Reason = reason;
+            UpdateTrackedState = updateTrackedState;
+        }
+
+        public static IconApplyDecision NoChange(string reason)
+            => new IconApplyDecision(
+                shouldApply: false,
+                newTracked: default,
+                newVersion: null,
+                reason: reason,
+                updateTrackedState: false);   // ← preserve existing guards
+    }
+
+    /// <summary>
+    /// Stateless decision engine. Given the previous tracked state and the new
+    /// snapshot, decides whether the Ribbon should re-apply icons now.
+    ///
+    /// This replaces the buggy wasNotReady logic in the original
+    /// HandleIconStateTransition by making intermediate states (Checking, Syncing)
+    /// first-class: they're tracked so that the subsequent Succeeded transition
+    /// is detected correctly.
+    ///
+    /// Idempotency guard: if the Ribbon already applied icons for this exact
+    /// version while the state was Ready, we don't re-apply on duplicate events.
+    /// </summary>
+    public static class IconApplicationPolicy
+    {
+        /// <summary>
+        /// Core decision. Called every time AddinState.Changed fires on the UI thread.
+        /// </summary>
+        /// <param name="previousTrackedStatus">
+        /// Last icon status the Ribbon observed and acknowledged.
+        /// Initialize to IconSyncStatus.Idle at construction time.
+        /// </param>
+        /// <param name="lastAppliedVersion">
+        /// Manifest version that was last successfully applied to the Ribbon.
+        /// null/empty means icons have never been applied yet.
+        /// </param>
+        /// <param name="currentStatus">Icon status in the new snapshot.</param>
+        /// <param name="currentVersion">Manifest version in the new snapshot.</param>
+        public static IconApplyDecision Decide(
+            IconSyncStatus previousTrackedStatus,
+            string lastAppliedVersion,
+            IconSyncStatus currentStatus,
+            string currentVersion)
+        {
+            bool wasReady = IsReady(previousTrackedStatus);
+            bool sameVersion = string.Equals(lastAppliedVersion, currentVersion,
+                                              StringComparison.Ordinal)
+                               && !string.IsNullOrEmpty(currentVersion);
+
+            switch (currentStatus)
+            {
+                // ── Succeeded: new sync just completed ─────────────────────
+                // Apply unless we've already applied THIS exact version while ready.
+                case IconSyncStatus.Succeeded:
+                    if (wasReady && sameVersion)
+                        return IconApplyDecision.NoChange("Already applied this version (idempotency guard)");
+
+                    return new IconApplyDecision(
+                        shouldApply: true,
+                        newTracked: IconSyncStatus.Succeeded,
+                        newVersion: currentVersion,
+                        reason: sameVersion
+                            ? "Re-apply after transition through intermediate state"
+                            : "New version downloaded");
+
+                // ── UpToDate: reported either on boot (cached) or post-check ─
+                case IconSyncStatus.UpToDate:
+                    if (wasReady)
+                        return IconApplyDecision.NoChange("Already ready; UpToDate is a no-op");
+
+                    // HOTFIX 3: if we came back from an intermediate state (Checking/Syncing)
+                    // with the exact same version already applied, nothing changed on disk —
+                    // no need to re-audit the ribbon. Common case: manual sync that ends in
+                    // "Versions match, no ForceRefresh flagged".
+                    if (sameVersion)
+                        return IconApplyDecision.NoChange("UpToDate with same version — no changes to apply");
+
+                    return new IconApplyDecision(
+                        shouldApply: true,
+                        newTracked: IconSyncStatus.UpToDate,
+                        newVersion: currentVersion,
+                        reason: "Initial apply from cached manifest");
+
+                // ── Intermediate / terminal-non-ready states ──────────────────
+                // Track the status so the next Ready transition is detected.
+                // Preserve lastAppliedVersion — we haven't applied anything new.
+                case IconSyncStatus.Checking:
+                case IconSyncStatus.Syncing:
+                case IconSyncStatus.Error:
+                case IconSyncStatus.Idle:
+                default:
+                    return new IconApplyDecision(
+                        shouldApply: false,
+                        newTracked: currentStatus,
+                        newVersion: lastAppliedVersion,   // unchanged
+                        reason: $"Tracking intermediate state: {currentStatus}");
+            }
+        }
+
+        /// <summary>
+        /// Whether the given status means "icons are ready to be displayed".
+        /// Kept public for tests and for callers that want to check readiness
+        /// without invoking the full Decide().
+        /// </summary>
+        public static bool IsReady(IconSyncStatus status)
+            => status == IconSyncStatus.Succeeded || status == IconSyncStatus.UpToDate;
+    }
+
+    // ════════════════════════════════════════════════════════════════════════════
+    // IconButtonPolicy — Decisions 11-A + 7-A: button-state logic for "Sync Icons".
+    //
+    // Extracted from IconCommand so the enabled/terminal-state rules can be unit-tested
+    // (IconCommand depends on WinForms/VSTO). Operates on PRIMITIVES unpacked from AddinSnapshot.
+    //
+    // 7-A: ComputeEnabled honours the required-update block, so IconCommand is the SINGLE owner of
+    // btnSyncIcons.Enabled — the previous split ownership (mbiXRibbon also wrote it, but ignored
+    // `blocked` there vs here) is removed.
+    // ════════════════════════════════════════════════════════════════════════════
+    public static class IconButtonPolicy
+    {
+        /// <summary>
+        /// Whether the "Sync Icons" button should be enabled.
+        /// </summary>
+        /// <param name="isOnline">Snapshot connectivity is Online.</param>
+        /// <param name="isBusy">Snapshot IsBusy (booting / connectivity check / network recovery).</param>
+        /// <param name="isIconBusy">Snapshot IsIconBusy (already covers Checking/Syncing).</param>
+        /// <param name="isBlockedByRequiredUpdate">A mandatory update is blocking the whole UI.</param>
+        public static bool ComputeEnabled(bool isOnline, bool isBusy, bool isIconBusy, bool isBlockedByRequiredUpdate)
+        {
+            // A required update blocks the entire ribbon — the sync button included.
+            if (isBlockedByRequiredUpdate)
+                return false;
+
+            // Offline is the one state where we keep the button active so the user can retry
+            // connectivity — but only when nothing else is busy.
+            if (!isOnline && !isBusy)
+                return true;
+
+            return !isBusy && !isIconBusy;
+        }
+
+        /// <summary>
+        /// A terminal state is one the sync machine can rest in — sync is no longer in-flight.
+        /// </summary>
+        public static bool IsTerminalState(IconSyncStatus state)
+        {
+            return state == IconSyncStatus.Succeeded
+                || state == IconSyncStatus.UpToDate
+                || state == IconSyncStatus.Error
+                || state == IconSyncStatus.Idle;
+        }
+    }
+
+    // ════════════════════════════════════════════════════════════════════════════
+    // IconPathGuard — Decision 1-A: path-traversal defense for icon downloads.
+    //
+    // The icon manifest (icons_map.json) is fetched from a remote endpoint. Its FileName values
+    // were previously fed straight into Path.Combine(Paths.IconsDir, fileName) with no sanitization,
+    // so a compromised/MITM'd manifest containing "..\..\..\evil.xll" could write OUTSIDE the icons
+    // directory (arbitrary-file-write → potential auto-loaded add-in). This guard confines every
+    // resolved path strictly inside the icons directory.
+    // ════════════════════════════════════════════════════════════════════════════
+    public static class IconPathGuard
+    {
+        /// <summary>
+        /// Resolves <paramref name="fileName"/> (a manifest-supplied, relative icon path that MAY
+        /// contain subfolders) against <paramref name="baseDir"/>, returning the absolute path ONLY
+        /// when it stays strictly inside <paramref name="baseDir"/>. Rejects rooted/UNC names,
+        /// traversal ("..") that escapes the base, and paths with invalid characters.
+        /// </summary>
+        /// <returns>true and sets <paramref name="fullPath"/> when safe; false otherwise.</returns>
+        public static bool TryResolveWithin(string baseDir, string fileName, out string fullPath)
+        {
+            fullPath = null;
+
+            if (string.IsNullOrWhiteSpace(baseDir) || string.IsNullOrWhiteSpace(fileName))
+                return false;
+
+            // A legitimate icon filename is always RELATIVE to the icons directory. An absolute or
+            // UNC path ("C:\...", "\\server\share", "/etc/...") is never valid and is the classic
+            // escape vector, so reject it before doing anything else.
+            if (Path.IsPathRooted(fileName))
+                return false;
+
+            string baseFull;
+            string combined;
+            try
+            {
+                baseFull = Path.GetFullPath(baseDir);
+                combined = Path.GetFullPath(Path.Combine(baseFull, fileName));
+            }
+            catch (Exception)
+            {
+                // ArgumentException/NotSupportedException/PathTooLongException from invalid chars or
+                // an over-long path — treat as unsafe rather than throwing into the download loop.
+                return false;
+            }
+
+            // Compare against the base dir WITH a trailing separator so a prefix match cannot slip
+            // through to a sibling directory (e.g. "...\Icons" must not match "...\Icons_evil").
+            char sep = Path.DirectorySeparatorChar;
+            string baseWithSep = baseFull.EndsWith(sep.ToString(), StringComparison.Ordinal)
+                ? baseFull
+                : baseFull + sep;
+
+            // Windows file system is case-insensitive; compare accordingly.
+            if (!combined.StartsWith(baseWithSep, StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            fullPath = combined;
+            return true;
+        }
+    }
+
+    // ════════════════════════════════════════════════════════════════════════════
+    // Icon manifest models (icons_map.json).
+    // ════════════════════════════════════════════════════════════════════════════
+
+    /// <summary>The whole remote/local icon manifest.</summary>
+    public sealed class IconConfig
+    {
+        [JsonProperty("Version")] public string Version { get; set; }
+        [JsonProperty("Icons")] public List<IconMapItem> Icons { get; set; } = new List<IconMapItem>();
+        [JsonProperty("ForceRefresh")] public bool ForceRefresh { get; set; }
+
+        [JsonProperty("PreloadAssets")] public List<string> PreloadAssets { get; set; } = new List<string>();
+    }
+
+    /// <summary>A single manifest entry: a control binding and/or a downloadable asset.</summary>
+    public sealed class IconMapItem
+    {
+        [JsonProperty("ControlName")] public string ControlName { get; set; }
+        [JsonProperty("FileName")] public string FileName { get; set; }
+        [JsonProperty("ForceRefresh")] public bool ForceRefresh { get; set; }
+        [JsonProperty("StateIcons")] public Dictionary<string, string> StateIcons { get; set; }
+    }
+
+    // ════════════════════════════════════════════════════════════════════════════
+    // IconSyncPlanner — Decision 10-A: pure, testable extraction of the download-set building logic
+    // that used to be inlined in IconService.SyncIconsInBackgroundAsync.
+    //
+    // Given a manifest, produces the ORDERED, de-duplicated list of assets to download:
+    //   1. each control's default FileName,
+    //   2. every StateIcons variant (Online/Offline/Premium/…),
+    //   3. any extra PreloadAssets,
+    // de-duplicated by file name (case-insensitive) — first occurrence wins, order preserved.
+    // ════════════════════════════════════════════════════════════════════════════
+
+    public sealed class IconDownloadPlan
+    {
+        /// <summary>Ordered, de-duplicated assets to download.</summary>
+        public IReadOnlyList<IconMapItem> Items { get; }
+
+        /// <summary>Distinct non-empty FileName values across the manifest's Icons list.</summary>
+        public int DistinctManifestFiles { get; }
+
+        /// <summary>Icons entries that shared a FileName already seen (Icons.Count - DistinctManifestFiles).</summary>
+        public int DuplicatesRemoved { get; }
+
+        /// <summary>How many items the StateIcons + PreloadAssets expansion added beyond the distinct manifest files.</summary>
+        public int ExpandedBeyondManifest { get; }
+
+        /// <summary>The PreloadAssets file names that were actually queued (post-dedup), in order.</summary>
+        public IReadOnlyList<string> PreloadQueuedFiles { get; }
+
+        public IconDownloadPlan(
+            IReadOnlyList<IconMapItem> items,
+            int distinctManifestFiles,
+            int duplicatesRemoved,
+            int expandedBeyondManifest,
+            IReadOnlyList<string> preloadQueuedFiles)
+        {
+            Items = items;
+            DistinctManifestFiles = distinctManifestFiles;
+            DuplicatesRemoved = duplicatesRemoved;
+            ExpandedBeyondManifest = expandedBeyondManifest;
+            PreloadQueuedFiles = preloadQueuedFiles;
+        }
+    }
+
+    public static class IconSyncPlanner
+    {
+        /// <summary>
+        /// Builds the ordered, de-duplicated download plan for a manifest. Null-safe: a null config
+        /// or null Icons list yields an empty plan.
+        /// </summary>
+        public static IconDownloadPlan BuildDownloadPlan(IconConfig config)
+        {
+            var items = new List<IconMapItem>();
+            var preloadQueued = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            var icons = config?.Icons;
+            if (icons != null)
+            {
+                foreach (var item in icons)
+                {
+                    if (item == null) continue;
+
+                    if (!string.IsNullOrEmpty(item.FileName) && seen.Add(item.FileName))
+                        items.Add(new IconMapItem { FileName = item.FileName, ForceRefresh = item.ForceRefresh });
+
+                    if (item.StateIcons != null)
+                    {
+                        foreach (var stateFileName in item.StateIcons.Values)
+                        {
+                            if (!string.IsNullOrEmpty(stateFileName) && seen.Add(stateFileName))
+                                items.Add(new IconMapItem { FileName = stateFileName, ForceRefresh = item.ForceRefresh });
+                        }
+                    }
+                }
+            }
+
+            if (config?.PreloadAssets != null)
+            {
+                foreach (var assetFile in config.PreloadAssets)
+                {
+                    if (!string.IsNullOrEmpty(assetFile) && seen.Add(assetFile))
+                    {
+                        items.Add(new IconMapItem { FileName = assetFile, ForceRefresh = config.ForceRefresh });
+                        preloadQueued.Add(assetFile);
+                    }
+                }
+            }
+
+            int distinctManifestFiles = icons?
+                .Select(x => x?.FileName)
+                .Where(f => !string.IsNullOrEmpty(f))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Count() ?? 0;
+
+            int manifestCount = icons?.Count ?? 0;
+            int duplicatesRemoved = manifestCount - distinctManifestFiles;
+            int expandedBeyondManifest = items.Count - distinctManifestFiles;
+
+            return new IconDownloadPlan(
+                items,
+                distinctManifestFiles,
+                duplicatesRemoved,
+                expandedBeyondManifest,
+                preloadQueued);
+        }
+    }
+}

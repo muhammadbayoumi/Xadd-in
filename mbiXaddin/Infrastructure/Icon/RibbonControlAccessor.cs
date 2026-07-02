@@ -1,4 +1,5 @@
-﻿using Microsoft.Office.Core;
+﻿using mbiXaddin.Infrastructure.Logging;
+using Microsoft.Office.Core;
 using Microsoft.Office.Tools.Ribbon;
 using System;
 using System.Collections.Generic;
@@ -140,6 +141,118 @@ namespace mbiXaddin.Infrastructure.Icon
                 if (officeImageId != null) menu.OfficeImageId = officeImageId;
                 // NOTE: RibbonMenu has no ShowImage property — matches original behavior.
             }
+        }
+    }
+
+    // ════════════════════════════════════════════════════════════════════════════
+    // IconRef — Decision 2-A: the SINGLE icon-reference resolver.
+    //
+    // Replaces four divergent implementations that each re-derived "is this a file or an Office
+    // built-in id?" with DIFFERENT precedence and fallback:
+    //   • RibbonContentBuilder.ApplyButtonIcon   (Mso: first, file, fall back to bare id)
+    //   • RibbonContentBuilder.ApplySubMenuIcon  (same, but bailed out if iconService was null)
+    //   • RibbonContentBuilder.CreateViewButton  (raw OfficeImageId only — no file support)
+    //   • RibbonControlService.ApplyIcon         (file FIRST, no fall-back to id on a miss)
+    // The worst symptom: "Mso:Table.Insert" (a dot inside an Mso id) rendered differently depending
+    // on which menu built the control. The dot-vs-Mso contract itself is documented on
+    // RibbonControlEntity.ICON — this is its one enforcement point.
+    //
+    // ONE canonical precedence now, applied through the accessor registry above (so every ribbon
+    // control type — button/menu/split/toggle, including VSTO's internal *Impl subclasses — is
+    // handled by one strategy):
+    //   1. "Mso:" prefix  → strip → Office built-in id
+    //   2. contains "."   → custom file via IconService; on a miss, FALL THROUGH to (3)
+    //   3. otherwise      → treat as a bare Office built-in id
+    //
+    // Lives in this file (not its own) because it is the accessor registry's only production
+    // consumer besides IconService — one cohesive "apply icon things to ribbon controls" unit.
+    // ════════════════════════════════════════════════════════════════════════════
+    public static class IconRef
+    {
+        private const string SourceName = "IconRef";
+
+        /// <summary>
+        /// Resolves <paramref name="icon"/> per the canonical precedence and applies it to
+        /// <paramref name="control"/>. Null-safe on every argument.
+        /// </summary>
+        /// <param name="isLarge">
+        /// null → derive from the control's own ControlSize; otherwise force large/small (menu items
+        /// pass false; callers that precomputed the size pass it explicitly).
+        /// </param>
+        /// <param name="logger">
+        /// Optional — static callers (RibbonContentBuilder) have no logger; failures then go to the
+        /// debug trace instead of being swallowed (no-empty-catch rule, 5-A).
+        /// </param>
+        /// <returns>true if an icon (image or Office id) was applied.</returns>
+        public static bool Apply(
+            object control,
+            string icon,
+            IIconService iconService,
+            ILoggerService logger,
+            string context,
+            bool? isLarge = null)
+        {
+            if (control == null || string.IsNullOrWhiteSpace(icon)) return false;
+
+            var accessor = RibbonControlAccessor.For(control);
+            if (accessor == null)
+            {
+                Trace(logger, $"No accessor for {control.GetType().Name} ({context}).");
+                return false;
+            }
+
+            string value = icon.Trim();
+
+            // 1. Explicit Office built-in id.
+            if (value.StartsWith("Mso:", StringComparison.OrdinalIgnoreCase))
+                return TrySetOfficeId(accessor, control, value.Substring(4), logger, context);
+
+            // 2. Custom file via IconService.
+            if (value.Contains(".") && iconService != null)
+            {
+                try
+                {
+                    bool large = isLarge ?? (accessor.GetSize(control) == RibbonControlSize.RibbonControlSizeLarge);
+                    Image img = iconService.GetIcon(value, large);
+                    if (img != null)
+                    {
+                        // Borrowed shared master — the IconService cache owns and disposes it.
+                        accessor.SetIcon(control, image: img, officeImageId: null);
+                        return true;
+                    }
+                    // File not found on disk — fall through to treat the value as an Office id.
+                    Trace(logger, $"Icon file '{value}' not found ({context}); trying it as an Office id.");
+                }
+                catch (Exception ex)
+                {
+                    Trace(logger, $"Error loading icon file '{value}' ({context}): {ex.Message}");
+                }
+            }
+
+            // 3. Bare Office built-in id.
+            return TrySetOfficeId(accessor, control, value, logger, context);
+        }
+
+        private static bool TrySetOfficeId(
+            RibbonControlAccessor accessor, object control, string officeId, ILoggerService logger, string context)
+        {
+            try
+            {
+                accessor.SetIcon(control, image: null, officeImageId: officeId);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                // An unknown built-in Office image id is non-fatal — the control keeps its default.
+                Trace(logger, $"Invalid OfficeImageId '{officeId}' ({context}): {ex.Message}");
+                return false;
+            }
+        }
+
+        private static void Trace(ILoggerService logger, string message)
+        {
+            if (logger != null) logger.LogDebug(message, SourceName);
+            else System.Diagnostics.Debug.WriteLine($"[{SourceName}] {message}");
         }
     }
 }

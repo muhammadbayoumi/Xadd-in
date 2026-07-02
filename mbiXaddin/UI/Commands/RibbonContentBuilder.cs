@@ -670,7 +670,7 @@ namespace mbiXaddin.UI.Commands
                         var grpMenu = factory.CreateRibbonMenu();
                         grpMenu.Label = grp.Key;
                         foreach (var view in grp.OrderBy(v => v.SORT_ORDER))
-                            grpMenu.Items.Add(CreateViewButton(factory, item.Context.EntityKey, view, action));
+                            grpMenu.Items.Add(CreateViewButton(factory, item.Context.EntityKey, view, action, iconService));
                         subMenu.Items.Add(grpMenu);
                     }
 
@@ -678,7 +678,7 @@ namespace mbiXaddin.UI.Commands
                         subMenu.Items.Add(factory.CreateRibbonSeparator());
 
                     foreach (var view in ungrouped.OrderBy(v => v.SORT_ORDER))
-                        subMenu.Items.Add(CreateViewButton(factory, item.Context.EntityKey, view, action));
+                        subMenu.Items.Add(CreateViewButton(factory, item.Context.EntityKey, view, action, iconService));
 
                     menu.Items.Add(subMenu);
                 }
@@ -799,16 +799,16 @@ namespace mbiXaddin.UI.Commands
 
 
         private static RibbonButton CreateViewButton(
-            RibbonFactory factory, string entityKey, ExportViewEntity view, Action<string> action)
+            RibbonFactory factory, string entityKey, ExportViewEntity view, Action<string> action,
+            IIconService iconService = null)
         {
             var btn = factory.CreateRibbonButton();
             btn.Label = view.EffectiveLabel;
             if (!string.IsNullOrEmpty(view.SCREEN_TIP)) btn.ScreenTip = view.SCREEN_TIP;
             if (!string.IsNullOrEmpty(view.SUPER_TIP)) btn.SuperTip = view.SUPER_TIP;
-            if (!string.IsNullOrEmpty(view.ICON))
-            {
-                try { btn.OfficeImageId = view.ICON; } catch { /* [EXPECTED] Invalid MSO ID — ignore, button works without icon. */ }
-            }
+            // Decision 2-A: canonical resolver — view.ICON now supports files AND Mso:/bare ids like
+            // every other icon column, instead of the old raw-OfficeImageId-only behavior.
+            IconRef.Apply(btn, view.ICON, iconService, logger: null, context: "RibbonContentBuilder.ViewButton", isLarge: false);
             btn.Tag = $"{entityKey}|{view.VIEW_KEY}";
             btn.Click += (s, e) => action(((RibbonButton)s).Tag?.ToString());
             return btn;
@@ -1014,76 +1014,22 @@ namespace mbiXaddin.UI.Commands
         // SECTION 11: HELPERS
         // ════════════════════════════════════════════════════════════
         /// <summary>
-        /// Applies an icon to a button — file-based image if fileName contains '.',
-        /// otherwise falls back to MSO OfficeImageId.
-        /// Convention matches IconService: dot = file, no dot = MSO ID.
-        /// </summary>
-        /// <summary>
-        /// Applies an icon to a button. Resolution order:
-        ///   1. "Mso:XXX" prefix → strip, set as OfficeImageId
-        ///   2. contains "."     → file via IconService (with isLarge respected)
-        ///   3. otherwise        → treat as bare OfficeImageId (Office built-in)
-        /// Convention aligned with RibbonControlService.ApplyIcon for consistency.
+        /// Applies an icon to a button via the canonical resolver (Decision 2-A): "Mso:" prefix →
+        /// Office id; contains "." → file via IconService, falling back to a bare Office id on a
+        /// miss. One precedence everywhere — see IconRef in Infrastructure/Icon.
         /// </summary>
         private static void ApplyButtonIcon(RibbonButton btn, string icon, IIconService iconService, bool isLarge = false)
-        {
-            if (string.IsNullOrEmpty(icon)) return;
-
-            // (1) Explicit Mso: prefix
-            if (icon.StartsWith("Mso:", StringComparison.OrdinalIgnoreCase))
-            {
-                try { btn.OfficeImageId = icon.Substring(4); } catch { /* invalid MSO ID */ }
-                return;
-            }
-
-            // (2) File reference
-            bool isFile = icon.Contains(".");
-            if (isFile && iconService != null)
-            {
-                var img = iconService.GetIcon(icon, isLarge);
-                if (img != null)
-                {
-                    btn.Image = img;
-                    btn.ShowImage = true;
-                    return;
-                }
-                // Image missing on disk — fall through to OfficeImageId silently.
-            }
-
-            // (3) Bare Office built-in
-            try { btn.OfficeImageId = icon; } catch { /* invalid MSO ID — ignore */ }
-        }
+            => IconRef.Apply(btn, icon, iconService, logger: null, context: "RibbonContentBuilder", isLarge: isLarge);
 
         /// <summary>
-        /// Applies the entity's RIBBON_CONFIG icon to a sub-menu (used when an
-        /// entity has ExportViews or ShowSources).
-        /// Silently no-ops if the entity has no Icon or iconService is unavailable.
+        /// Applies the entity's RIBBON_CONFIG icon to a sub-menu (used when an entity has
+        /// ExportViews or ShowSources). Sub-menus are always small. Decision 2-A: same canonical
+        /// resolver — an "Mso:" icon now works even when iconService is unavailable (the old local
+        /// copy bailed out on a null service before checking the prefix).
         /// </summary>
         private static void ApplySubMenuIcon(RibbonMenu subMenu, EntityItem item, IIconService iconService)
-        {
-            string fileIcon = item?.Context?.Definition?.RIBBON_CONFIG?.Icon;
-            if (string.IsNullOrEmpty(fileIcon) || iconService == null) return;
-
-            if (fileIcon.StartsWith("Mso:", StringComparison.OrdinalIgnoreCase))
-            {
-                try { subMenu.OfficeImageId = fileIcon.Substring(4); }
-                catch { /* intentional: an unknown built-in Mso image id is non-fatal — leave the default icon */ }
-                return;
-            }
-
-            if (fileIcon.Contains("."))
-            {
-                var img = iconService.GetIcon(fileIcon, isLarge: false);
-                if (img != null)
-                {
-                    subMenu.Image = img;
-                    return;
-                }
-            }
-
-            try { subMenu.OfficeImageId = fileIcon; }
-            catch { /* intentional: an unknown built-in Mso image id is non-fatal — leave the default icon */ }
-        }
+            => IconRef.Apply(subMenu, item?.Context?.Definition?.RIBBON_CONFIG?.Icon, iconService,
+                             logger: null, context: "RibbonContentBuilder.SubMenu", isLarge: false);
 
         private static EntityState GetEntityState(
             LocalDbManager db,

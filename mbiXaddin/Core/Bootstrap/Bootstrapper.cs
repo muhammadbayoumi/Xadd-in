@@ -41,6 +41,12 @@ namespace mbiXaddin.Core.Bootstrap
         private static int _isReconnecting = 0;
         private static CancellationTokenSource _cts;
 
+        // 4-A: background work tracked so Shutdown can JOIN it (bounded) after cancelling, instead
+        // of letting AddinServices.Shutdown dispose IconService & friends underneath still-running
+        // sync code (ObjectDisposedException / disposed-image races).
+        private static Task _pipelineTask;
+        private static Task _reconnectTask;
+
         // ─── سياق واجهة المستخدم ───
         private static SynchronizationContext _capturedContext;
 
@@ -118,8 +124,10 @@ namespace mbiXaddin.Core.Bootstrap
                         null, SourceName);
                 }
 
-                Task.Run(async () => await RunEnginePipelineAsync(token), token)
-                    .ContinueWith(task =>
+                // 4-A: keep a handle on the INNER pipeline task (not the UI continuation, which
+                // needs the UI thread and must never be joined from it) for the bounded shutdown join.
+                _pipelineTask = Task.Run(async () => await RunEnginePipelineAsync(token), token);
+                _pipelineTask.ContinueWith(task =>
                     {
                         if (task.IsFaulted)
                         {
@@ -186,11 +194,20 @@ namespace mbiXaddin.Core.Bootstrap
                 if (_icons != null)
                 {
                     _logger?.LogDebug($"Stage 1: Applying cached local icons ({IconManifestTimeoutMs}ms timeout)...", SourceName);
-                    var iconInitTask = _icons.InitializeAsync();
+
+                    // 4-A: the timeout now CANCELS the init instead of leaving it running detached.
+                    // The stage CTS is disposed only once the task actually finishes (continuation),
+                    // never while the cancelled work might still touch its token.
+                    var stage1Cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    var iconInitTask = _icons.InitializeAsync(stage1Cts.Token);
                     if (await Task.WhenAny(iconInitTask, Task.Delay(IconManifestTimeoutMs, ct)).ConfigureAwait(false) != iconInitTask)
                     {
-                        _logger?.LogWarning("Local icon load timed out. Ribbon will use fallback icons.", SourceName);
+                        stage1Cts.Cancel();
+                        _logger?.LogWarning("Local icon load timed out — cancelled. Ribbon will use fallback icons.", SourceName);
                     }
+                    var _ = iconInitTask.ContinueWith(
+                        t => { var observed = t.Exception; stage1Cts.Dispose(); },
+                        TaskScheduler.Default);
                 }
 
                 if (ct.IsCancellationRequested) return;
@@ -226,6 +243,13 @@ namespace mbiXaddin.Core.Bootstrap
 
                     UpdateCheckResult updateCheckResult = null;
 
+                    // 4-A: all three lanes run on a token LINKED to the boot token, so the global
+                    // timeout below can actually CANCEL the stragglers (previously they kept running
+                    // detached after "Cloud pipeline timed out"). Disposed only when every lane has
+                    // truly finished (continuation on allLanes).
+                    var lanesCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    var laneCt = lanesCts.Token;
+
                     // ── Lane A: License → Data Sync (sequential, internally) ──
                     var licenseAndSyncTask = Task.Run(async () =>
                     {
@@ -236,26 +260,26 @@ namespace mbiXaddin.Core.Bootstrap
                             {
                                 _logger?.LogDebug($"[Lane A] License check ({LicenseCheckTimeoutMs}ms timeout)...", SourceName);
                                 var licenseTask = _license.CheckLicenseAsync();
-                                if (await Task.WhenAny(licenseTask, Task.Delay(LicenseCheckTimeoutMs, ct)).ConfigureAwait(false) != licenseTask)
+                                if (await Task.WhenAny(licenseTask, Task.Delay(LicenseCheckTimeoutMs, laneCt)).ConfigureAwait(false) != licenseTask)
                                 {
                                     _logger?.LogWarning("[Lane A] License check timed out. Continuing with cached state.", SourceName);
                                 }
                             }
 
-                            if (ct.IsCancellationRequested) return;
+                            if (laneCt.IsCancellationRequested) return;
 
                             // 3b: Local metadata was already primed in Stage 0. We deliberately
                             //     do NOT reload from SQLite here — that would clear and rebuild the
                             //     registry a second time. The network sync below refreshes it.
 
                             // 3c: Network sync (updates metadata + ingests data)
-                            if (!ct.IsCancellationRequested)
+                            if (!laneCt.IsCancellationRequested)
                             {
                                 _logger?.LogInfo("[Lane A] Starting data sync...", SourceName);
                                 var syncManager = Get<SyncManager>();
                                 if (syncManager != null)
                                 {
-                                    await syncManager.RunAsync(forceMetaRefresh: false, isUserAction: false, ct: ct).ConfigureAwait(false);
+                                    await syncManager.RunAsync(forceMetaRefresh: false, isUserAction: false, ct: laneCt).ConfigureAwait(false);
                                 }
                             }
                         }
@@ -265,7 +289,7 @@ namespace mbiXaddin.Core.Bootstrap
                             // Lane A فشل — لا يجب أن يوقف Lane B أو C
                             _logger?.LogError("[Lane A] License/Sync failed.", ex, SourceName);
                         }
-                    }, ct);
+                    }, laneCt);
 
                     // ── Lane B: Update Check (independent) ──
                     var updateTask = Task.Run(async () =>
@@ -284,7 +308,7 @@ namespace mbiXaddin.Core.Bootstrap
                         {
                             _logger?.LogError("[Lane B] Update check failed.", ex, SourceName);
                         }
-                    }, ct);
+                    }, laneCt);
 
                     // ── Lane C: Icon Sync (independent) ──
                     var iconSyncTask = Task.Run(async () =>
@@ -294,7 +318,7 @@ namespace mbiXaddin.Core.Bootstrap
                             if (_icons != null)
                             {
                                 _logger?.LogDebug("[Lane C] Syncing icons...", SourceName);
-                                await _icons.SyncIconsInBackgroundAsync(ct).ConfigureAwait(false);
+                                await _icons.SyncIconsInBackgroundAsync(laneCt).ConfigureAwait(false);
                             }
                         }
                         catch (OperationCanceledException) { throw; }
@@ -302,14 +326,22 @@ namespace mbiXaddin.Core.Bootstrap
                         {
                             _logger?.LogError("[Lane C] Icon sync failed.", ex, SourceName);
                         }
-                    }, ct);
+                    }, laneCt);
 
                     // ── Wait for all 3 lanes (with global timeout) — shared policy (2-B) ──
                     var allLanes = Task.WhenAll(licenseAndSyncTask, updateTask, iconSyncTask);
                     if (!await AwaitAllOrTimeoutAsync(allLanes, CloudSyncTimeoutMs, ct).ConfigureAwait(false))
                     {
-                        _logger?.LogWarning("Cloud pipeline timed out. Some lanes may still be running.", SourceName);
+                        // 4-A: actually stop the stragglers instead of leaving them running detached.
+                        lanesCts.Cancel();
+                        _logger?.LogWarning("Cloud pipeline timed out — remaining lanes cancelled.", SourceName);
                     }
+
+                    // Observe any post-timeout cancellation faults and dispose the linked CTS only
+                    // once every lane has genuinely finished.
+                    var __ = allLanes.ContinueWith(
+                        t => { var observed = t.Exception; lanesCts.Dispose(); },
+                        TaskScheduler.Default);
 
                     // ── Route update result (classify only — no UI here) ──
                     if (!ct.IsCancellationRequested)
@@ -441,21 +473,30 @@ namespace mbiXaddin.Core.Bootstrap
             {
                 _logger?.LogInfo("Initiating Bootstrapper shutdown...", SourceName);
 
-
-
-                // إلغاء كل المهام الخلفية
-                if (_cts != null)
-                {
-                    _cts.Cancel();
-                    _cts.Dispose();
-                    _cts = null;
-                }
-
-                // فك ربط أحداث الشبكة
+                // 4-A ordering: unwire network events FIRST so no NEW reconnect work can start
+                // mid-shutdown, then cancel, then JOIN (bounded) before disposing anything.
                 if (_network != null)
                 {
                     _network.Changed -= OnNetworkChanged;
                     _network.Reconnected -= OnNetworkReconnected;
+                }
+
+                // إلغاء كل المهام الخلفية
+                _cts?.Cancel();
+
+                // 4-A: bounded join — give the cancelled background work a moment to actually exit
+                // BEFORE AddinServices.Shutdown disposes IconService & friends underneath it. The
+                // pipeline/reconnect bodies use ConfigureAwait(false) (no UI-thread dependency), so
+                // a short wait here cannot deadlock; anything slower is abandoned as before.
+                WaitBounded(_pipelineTask, 3000, "pipeline");
+                WaitBounded(_reconnectTask, 2000, "reconnect");
+                _pipelineTask = null;
+                _reconnectTask = null;
+
+                if (_cts != null)
+                {
+                    _cts.Dispose();
+                    _cts = null;
                 }
 
                 // إغلاق حاوية الخدمات
@@ -515,9 +556,23 @@ namespace mbiXaddin.Core.Bootstrap
 
             _state.SetNetworkRecovery(true);
             // التقاط الـ token قبل الدخول في Task.Run
-            var token = _cts?.Token ?? CancellationToken.None;
+            // 4-A: the null-check → .Token pair used to race Shutdown's _cts.Dispose() and throw an
+            // unhandled ObjectDisposedException inside the event handler. A disposed CTS here simply
+            // means we are shutting down — skip the reconnect sync.
+            CancellationToken token;
+            try
+            {
+                token = _cts?.Token ?? CancellationToken.None;
+            }
+            catch (ObjectDisposedException)
+            {
+                _state.SetNetworkRecovery(false);
+                Interlocked.Exchange(ref _isReconnecting, 0);
+                return;
+            }
 
-            Task.Run(async () =>
+            // 4-A: tracked for the bounded shutdown join.
+            _reconnectTask = Task.Run(async () =>
             {
                 try
                 {
@@ -597,6 +652,25 @@ namespace mbiXaddin.Core.Bootstrap
         private static async Task<bool> AwaitAllOrTimeoutAsync(Task work, int timeoutMs, CancellationToken ct)
         {
             return await Task.WhenAny(work, Task.Delay(timeoutMs, ct)).ConfigureAwait(false) == work;
+        }
+
+        /// <summary>
+        /// 4-A: bounded, exception-tolerant join of a background task during shutdown. Cancellation
+        /// faults from the just-cancelled work are expected and observed here; a task slower than
+        /// the cap is abandoned (same behavior as before, but only after a real chance to exit).
+        /// </summary>
+        private static void WaitBounded(Task task, int timeoutMs, string name)
+        {
+            if (task == null || task.IsCompleted) return;
+            try
+            {
+                if (!task.Wait(timeoutMs))
+                    _logger?.LogWarning($"Shutdown: {name} task did not finish within {timeoutMs}ms — abandoning.", SourceName);
+            }
+            catch (AggregateException)
+            {
+                // Expected: OperationCanceledException surfacing from the cancelled work.
+            }
         }
 
         private static T Get<T>() where T : class

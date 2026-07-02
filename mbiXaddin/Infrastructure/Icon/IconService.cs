@@ -57,9 +57,9 @@ namespace mbiXaddin.Infrastructure.Icon
     // linked shutdown token, OperationCanceledException handling.
     // ════════════════════════════════════════════════════════════════════════════
 
-    // NOTE: IconConfig / IconMapItem were extracted to IconManifest.cs so the pure download-set
-    // planner (IconSyncPlanner) and its unit tests can be linked into the net8 test project without
-    // dragging in IconService's VSTO/GDI+ dependencies.
+    // NOTE: IconConfig / IconMapItem live in IconDomain.cs (with all other pure icon logic) so the
+    // download-set planner (IconSyncPlanner) and its unit tests can be linked into the net8 test
+    // project without dragging in IconService's VSTO/GDI+ dependencies.
 
     public interface IIconService
     {
@@ -201,7 +201,22 @@ namespace mbiXaddin.Infrastructure.Icon
         private string GetCacheKey(string fileName, int size) => $"UI_Icon_{fileName}_{size}";
 
         private CancellationTokenSource LinkWithShutdown(CancellationToken externalCt)
-            => CancellationTokenSource.CreateLinkedTokenSource(_shutdownCts.Token, externalCt);
+        {
+            try
+            {
+                return CancellationTokenSource.CreateLinkedTokenSource(_shutdownCts.Token, externalCt);
+            }
+            catch (ObjectDisposedException)
+            {
+                // 4-A: _shutdownCts was disposed by Dispose() between the caller starting and this
+                // link — we are mid-shutdown. Hand back an already-cancelled source so the caller's
+                // first ThrowIfCancellationRequested exits via the normal cancellation path instead
+                // of an unhandled ObjectDisposedException.
+                var cancelled = CancellationTokenSource.CreateLinkedTokenSource(externalCt);
+                cancelled.Cancel();
+                return cancelled;
+            }
+        }
 
         // ═══════════════════════════════════════════════════════════
         // Initialization: load local manifest + rebuild indices
@@ -1039,13 +1054,8 @@ namespace mbiXaddin.Infrastructure.Icon
 
                 using (var graphics = Graphics.FromImage(destImage))
                 {
-                    graphics.CompositingMode = CompositingMode.SourceOver;
+                    ApplyHighQualityRendering(graphics);
                     graphics.Clear(Color.Transparent);
-
-                    graphics.CompositingQuality = CompositingQuality.HighQuality;
-                    graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                    graphics.SmoothingMode = SmoothingMode.HighQuality;
-                    graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
 
                     using (var wrapMode = new ImageAttributes())
                     {
@@ -1062,6 +1072,19 @@ namespace mbiXaddin.Infrastructure.Icon
             {
                 if (ownWorking) working.Dispose();
             }
+        }
+
+        /// <summary>
+        /// The one place the icon render-quality profile is defined (shared by ResizeImage and
+        /// RenderSvg so raster and SVG icons can never drift apart visually).
+        /// </summary>
+        private static void ApplyHighQualityRendering(Graphics g)
+        {
+            g.CompositingMode = CompositingMode.SourceOver;
+            g.CompositingQuality = CompositingQuality.HighQuality;
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.SmoothingMode = SmoothingMode.HighQuality;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
         }
 
         private Image RenderSvg(string path, int targetSize)
@@ -1120,11 +1143,7 @@ namespace mbiXaddin.Infrastructure.Icon
 
                     using (var g = Graphics.FromImage(final))
                     {
-                        g.CompositingMode = CompositingMode.SourceOver;
-                        g.CompositingQuality = CompositingQuality.HighQuality;
-                        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                        g.SmoothingMode = SmoothingMode.HighQuality;
-                        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                        ApplyHighQualityRendering(g);
                         g.Clear(Color.Transparent);
 
                         using (var wrapMode = new ImageAttributes())

@@ -20,12 +20,7 @@
     <!-- Pure, dependency-free icon sources compiled directly under net8 (same file-linking pattern
          as Core.Tests / Logging.Tests). The icon code lives in the net48 VSTO project and cannot be
          ProjectReference'd, so we link the parts that have no VSTO/WinForms dependency. -->
-    <Compile Include="..\..\mbiXaddin\Core\IconSyncStatus.cs" Link="IconSyncStatus.cs" />
-    <Compile Include="..\..\mbiXaddin\Infrastructure\Icon\IconApplicationPolicy.cs" Link="IconApplicationPolicy.cs" />
-    <Compile Include="..\..\mbiXaddin\Infrastructure\Icon\IconPathGuard.cs" Link="IconPathGuard.cs" />
-    <Compile Include="..\..\mbiXaddin\Infrastructure\Icon\IconManifest.cs" Link="IconManifest.cs" />
-    <Compile Include="..\..\mbiXaddin\Infrastructure\Icon\IconSyncPlanner.cs" Link="IconSyncPlanner.cs" />
-    <Compile Include="..\..\mbiXaddin\Infrastructure\Icon\IconButtonPolicy.cs" Link="IconButtonPolicy.cs" />
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Icon\IconDomain.cs" Link="IconDomain.cs" />
   </ItemGroup>
 
 </Project>
