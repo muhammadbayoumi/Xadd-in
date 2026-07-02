@@ -1304,29 +1304,9 @@ namespace mbiXaddin.Infrastructure.Services
             if (string.IsNullOrEmpty(a) || string.IsNullOrEmpty(b)) return false;
             a = a.ToUpperInvariant();
             b = b.ToUpperInvariant();
-            if (Math.Abs(a.Length - b.Length) > tolerance) return false;
+            if (Math.Abs(a.Length - b.Length) > tolerance) return false;   // cheap early-out
 
-            // Two-row Levenshtein (memory optimized)
-            int bLen = b.Length;
-            var prev = new int[bLen + 1];
-            var curr = new int[bLen + 1];
-
-            for (int j = 0; j <= bLen; j++) prev[j] = j;
-
-            for (int i = 1; i <= a.Length; i++)
-            {
-                curr[0] = i;
-                for (int j = 1; j <= bLen; j++)
-                {
-                    int cost = a[i - 1] == b[j - 1] ? 0 : 1;
-                    curr[j] = Math.Min(
-                        Math.Min(curr[j - 1] + 1, prev[j] + 1),
-                        prev[j - 1] + cost);
-                }
-                var tmp = prev; prev = curr; curr = tmp;
-            }
-
-            return prev[bLen] <= tolerance;
+            return TextDistance.Levenshtein(a, b) <= tolerance;   // shared two-row implementation
         }
 
         // ============================================================

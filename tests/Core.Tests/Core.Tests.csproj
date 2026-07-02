@@ -39,6 +39,7 @@
     <Compile Include="..\..\mbiXaddin\Core\HashUtility.cs" Link="HashUtility.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Licensing\UserProfile.cs" Link="UserProfile.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Utils\JsonSafeParser.cs" Link="JsonSafeParser.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\Utils\TextDistance.cs" Link="TextDistance.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Models\TableMetadataContext.cs" Link="TableMetadataContext.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Entities\TableDefinitionEntity.cs" Link="TableDefinitionEntity.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Entities\SchemaRuleEntity.cs" Link="SchemaRuleEntity.cs" />

@@ -299,6 +299,7 @@
     <Compile Include="Core\Configuration\SchemaGuardMap.cs" />
     <Compile Include="Core\Utils\DataSanitizer.cs" />
     <Compile Include="Core\Utils\SmartConverter.cs" />
+    <Compile Include="Core\Utils\TextDistance.cs" />
     <Compile Include="Core\Utils\ExportNaming.cs" />
     <Compile Include="Core\Utils\BoolDisplay.cs" />
     <Compile Include="Core\Validation\Validation.cs" />

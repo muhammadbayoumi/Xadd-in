@@ -18,15 +18,8 @@
 //      _exportConfig = JsonSafeParser.TryParse<ExportConfig>(
 //          EXPORT_CONFIG_RAW, ENTITY_KEY, "EXPORT_CONFIG");
 //
-//      // Validate() method (boolean check + error message):
-//      if (!JsonSafeParser.IsValidJson<List<LinkedEntityRef>>(
-//              LINKED_VIEWS_RAW, out string err))
-//      {
-//          yield return ValidationResult.Warn(
-//              nameof(LINKED_VIEWS_RAW),
-//              $"ExportView '{VIEW_KEY}': {err}",
-//              SystemConstants.ErrorCodes.InvalidFormat);
-//      }
+//      // Validate() methods use ConfigValidator.ValidateBag<T> (Core.Configuration) —
+//      // it yields ValidationResult findings with line/position + unknown-key checks.
 //
 //      // ConfigResolver (JObject → typed config with full context):
 //      var config = JsonSafeParser.TryDeserialize<ExportConfig>(
@@ -182,91 +175,7 @@ namespace mbiXaddin.Core.Utils
         }
 
         // ─────────────────────────────────────────────────────────────────
-        // SECTION 3: Validation helpers (Validate() methods)
-        // ─────────────────────────────────────────────────────────────────
-
-        /// <summary>
-        /// Returns true if the input parses successfully as
-        /// <typeparamref name="T"/>. On failure, returns false and sets
-        /// <paramref name="errorMessage"/> to a user-friendly description.
-        /// </summary>
-        /// <remarks>
-        /// Use this in <c>Validate()</c> methods that need to report a
-        /// validation failure rather than silently fall back. The error
-        /// message is suitable to embed in a <c>ValidationResult.Warn</c>
-        /// payload.
-        /// 
-        /// Empty input is treated as VALID (caller decides if empty is
-        /// acceptable based on whether the field is optional).
-        /// </remarks>
-        public static bool IsValidJson<T>(string rawJson, out string errorMessage)
-            where T : class
-        {
-            errorMessage = null;
-
-            // Empty/null is not a parse error — caller decides if it's required.
-            if (string.IsNullOrWhiteSpace(rawJson))
-                return true;
-
-            try
-            {
-                var parsed = JsonConvert.DeserializeObject<T>(rawJson);
-                // Note: parsed can be null if JSON is "null" literal —
-                // we treat that as valid since deserialization succeeded.
-                return true;
-            }
-            catch (JsonException ex)
-            {
-                errorMessage = $"Expected {typeof(T).Name}, got: {ex.Message}";
-                return false;
-            }
-            catch (Exception ex)
-            {
-                errorMessage = $"Unexpected error parsing {typeof(T).Name}: {ex.Message}";
-                return false;
-            }
-        }
-
-        // ─────────────────────────────────────────────────────────────────
-        // SECTION 4: JToken parsing (ConfigResolver nested JSON detection)
-        // ─────────────────────────────────────────────────────────────────
-
-        /// <summary>
-        /// Safely parses a string as a <see cref="JToken"/>. Returns null
-        /// if the input is not valid JSON. Unlike <see cref="TryParse{T}"/>,
-        /// this does NOT log because callers (e.g. ConfigResolver's nested
-        /// JSON detection) intentionally probe whether a string IS JSON.
-        /// </summary>
-        /// <remarks>
-        /// USE CASE:
-        ///   ConfigResolver scans preset values that LOOK LIKE JSON
-        ///   (start with '{' or '['). A failure here means "this string
-        ///   that looked like JSON is actually plain text" — that's not
-        ///   an error worth logging, the caller has a fallback path.
-        /// </remarks>
-        public static JToken TryParseToken(string rawJson)
-        {
-            if (string.IsNullOrWhiteSpace(rawJson))
-                return null;
-
-            try
-            {
-                return JToken.Parse(rawJson);
-            }
-            catch (JsonException)
-            {
-                // Caller will treat as plain string — not a logged failure.
-                return null;
-            }
-            catch (Exception)
-            {
-                // Defensive — same outcome.
-                return null;
-            }
-        }
-
-        // ─────────────────────────────────────────────────────────────────
-        // SECTION 5: Internal logging helper
+        // SECTION 3: Internal logging helper
         // ─────────────────────────────────────────────────────────────────
 
         /// <summary>

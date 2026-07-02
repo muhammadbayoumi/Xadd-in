@@ -17,6 +17,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using mbiXaddin.Core.Entities;
+using mbiXaddin.Core.Utils;
 using mbiXaddin.Core.Validation;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -218,31 +219,12 @@ namespace mbiXaddin.Core.Configuration
 
             foreach (var candidate in candidates)
             {
-                int d = Levenshtein(lower, candidate.ToLowerInvariant());
+                int d = TextDistance.Levenshtein(lower, candidate.ToLowerInvariant());
                 if (d < bestDistance) { bestDistance = d; best = candidate; }
             }
 
             int threshold = Math.Max(2, value.Length / 3);
             return bestDistance <= threshold ? best : null;
-        }
-
-        private static int Levenshtein(string a, string b)
-        {
-            var prev = new int[b.Length + 1];
-            var cur = new int[b.Length + 1];
-            for (int j = 0; j <= b.Length; j++) prev[j] = j;
-
-            for (int i = 1; i <= a.Length; i++)
-            {
-                cur[0] = i;
-                for (int j = 1; j <= b.Length; j++)
-                {
-                    int cost = a[i - 1] == b[j - 1] ? 0 : 1;
-                    cur[j] = Math.Min(Math.Min(cur[j - 1] + 1, prev[j] + 1), prev[j - 1] + cost);
-                }
-                var tmp = prev; prev = cur; cur = tmp;
-            }
-            return prev[b.Length];
         }
     }
 }
