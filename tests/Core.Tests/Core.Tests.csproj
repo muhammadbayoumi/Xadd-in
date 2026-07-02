@@ -27,6 +27,9 @@
     <Compile Include="..\..\mbiXaddin\Core\Configuration\ConfigIssue.cs" Link="ConfigIssue.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Configuration\ConfigValidator.cs" Link="ConfigValidator.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Entities\DisplayModels.cs" Link="DisplayModels.cs" />
+    <!-- Schema-integrity guard (pure) + the ValidationResult model it emits. -->
+    <Compile Include="..\..\mbiXaddin\Core\Configuration\SchemaIntegrityCheck.cs" Link="SchemaIntegrityCheck.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\Validation\Validation.cs" Link="Validation.cs" />
   </ItemGroup>
 
 </Project>
