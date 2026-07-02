@@ -40,7 +40,7 @@
     <Compile Include="..\..\mbiXaddin\Core\Licensing\UserProfile.cs" Link="UserProfile.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Utils\JsonSafeParser.cs" Link="JsonSafeParser.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Models\TableMetadataContext.cs" Link="TableMetadataContext.cs" />
-    <Compile Include="..\..\mbiXaddin\Core\Entities\Tabledefinitionentity.cs" Link="Tabledefinitionentity.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\Entities\TableDefinitionEntity.cs" Link="TableDefinitionEntity.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Entities\SchemaRuleEntity.cs" Link="SchemaRuleEntity.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Entities\DataSourceEntity.cs" Link="DataSourceEntity.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Entities\DataMapEntity.cs" Link="DataMapEntity.cs" />

@@ -290,7 +290,7 @@
     <Compile Include="Core\Entities\DisplayModels.cs" />
     <Compile Include="Core\Entities\RibbonControlEntity.cs" />
     <Compile Include="Core\Entities\SchemaRuleEntity.cs" />
-    <Compile Include="Core\Entities\Tabledefinitionentity.cs" />
+    <Compile Include="Core\Entities\TableDefinitionEntity.cs" />
     <Compile Include="Core\Models\TableMetadataContext.cs" />
     <Compile Include="Core\Configuration\ConfigResolver.cs" />
     <Compile Include="Core\Configuration\ConfigVocabulary.cs" />
