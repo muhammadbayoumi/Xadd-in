@@ -26,7 +26,6 @@
     <Compile Include="..\..\mbiXaddin\Core\Constants\SystemConstants.cs" Link="SystemConstants.cs" />
     <!-- Config validation engine (pure) + the display models it references. -->
     <Compile Include="..\..\mbiXaddin\Core\Configuration\ConfigVocabulary.cs" Link="ConfigVocabulary.cs" />
-    <Compile Include="..\..\mbiXaddin\Core\Configuration\ConfigIssue.cs" Link="ConfigIssue.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Configuration\ConfigValidator.cs" Link="ConfigValidator.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Entities\DisplayModels.cs" Link="DisplayModels.cs" />
     <!-- Schema-integrity guard (pure) + the ValidationResult model it emits. -->

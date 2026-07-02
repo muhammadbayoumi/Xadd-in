@@ -32,6 +32,7 @@ using mbiXaddin.Core.Configuration;
 using mbiXaddin.Core.Entities;
 using mbiXaddin.Core.Models;
 using mbiXaddin.Core.Utils;
+using mbiXaddin.Core.Validation;
 using mbiXaddin.Infrastructure.Database;
 using mbiXaddin.Infrastructure.Pipeline;
 using mbiXaddin.Infrastructure.Services;
@@ -92,7 +93,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
         /// </summary>
         private static string BuildReviewAlerts(TableMetadataContext ctx, IMetadataRegistry registry)
         {
-            var issues = new List<ConfigIssue>();
+            var issues = new List<ValidationResult>();
 
             // Known entity keys for the L4 cross-reference check (null when no registry — L4 is skipped).
             // A link's ViewKey is checked against THAT linked entity's own active views (see LinkedEntityViews),
@@ -103,43 +104,43 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
             if (def != null)
             {
                 // L1 + L2 — syntax and unknown keys, each bag validated against its real shape.
-                ConfigValidator.ValidateBag<TableUxConfig>("UX_CONFIG", def.UX_CONFIG_RAW, issues);
-                ConfigValidator.ValidateBag<TableSysConfig>("SYS_CONFIG", def.SYS_CONFIG_RAW, issues);
-                ConfigValidator.ValidateBag<RibbonDisplayConfig>("RIBBON_CONFIG", def.RIBBON_CONFIG_RAW, issues);
-                ConfigValidator.ValidateBag<ExportConfig>("EXPORT_CONFIG", def.EXPORT_CONFIG_RAW, issues);
+                issues.AddRange(ConfigValidator.ValidateBag<TableUxConfig>("UX_CONFIG", def.UX_CONFIG_RAW));
+                issues.AddRange(ConfigValidator.ValidateBag<TableSysConfig>("SYS_CONFIG", def.SYS_CONFIG_RAW));
+                issues.AddRange(ConfigValidator.ValidateBag<RibbonDisplayConfig>("RIBBON_CONFIG", def.RIBBON_CONFIG_RAW));
+                issues.AddRange(ConfigValidator.ValidateBag<ExportConfig>("EXPORT_CONFIG", def.EXPORT_CONFIG_RAW));
 
                 // L3 — value ranges, read from the parsed bags (empty when the raw was invalid, so no double-report).
                 var ux = def.UX_CONFIG;
-                ConfigValidator.ValidateAllowed("UX_CONFIG", "Direction", ux?.Direction, ConfigVocabulary.Directions, issues);
-                ConfigValidator.ValidateHexColor("UX_CONFIG", "TabColor", ux?.TabColor, issues);
+                issues.AddRange(ConfigValidator.ValidateAllowed("UX_CONFIG", "Direction", ux?.Direction, ConfigVocabulary.Directions));
+                issues.AddRange(ConfigValidator.ValidateHexColor("UX_CONFIG", "TabColor", ux?.TabColor));
 
                 var ex = def.EXPORT_CONFIG;
-                ConfigValidator.ValidateAllowed("EXPORT_CONFIG", "HeaderStyle", ex?.HeaderStyle, ConfigVocabulary.BannerStyles, issues);
-                ConfigValidator.ValidateAllowed("EXPORT_CONFIG", "FooterStyle", ex?.FooterStyle, ConfigVocabulary.BannerStyles, issues);
+                issues.AddRange(ConfigValidator.ValidateAllowed("EXPORT_CONFIG", "HeaderStyle", ex?.HeaderStyle, ConfigVocabulary.BannerStyles));
+                issues.AddRange(ConfigValidator.ValidateAllowed("EXPORT_CONFIG", "FooterStyle", ex?.FooterStyle, ConfigVocabulary.BannerStyles));
 
-                ConfigValidator.ValidateAllowed("RIBBON_CONFIG", "ControlSize", def.RIBBON_CONFIG?.ControlSize, ConfigVocabulary.ControlSizes, issues);
+                issues.AddRange(ConfigValidator.ValidateAllowed("RIBBON_CONFIG", "ControlSize", def.RIBBON_CONFIG?.ControlSize, ConfigVocabulary.ControlSizes));
 
                 // L4 — linked entity/view references exist.
                 if (ex?.LinkedEntities != null)
                     foreach (var link in ex.LinkedEntities)
-                        ConfigValidator.ValidateLink("EXPORT_CONFIG.LinkedEntities", link, entityKeys, LinkedEntityViews(registry, link.EntityKey), issues);
+                        issues.AddRange(ConfigValidator.ValidateLink("EXPORT_CONFIG.LinkedEntities", link, entityKeys, LinkedEntityViews(registry, link.EntityKey)));
             }
 
             if (ctx.Columns != null)
                 foreach (var col in ctx.Columns)
                 {
                     string s = $"col {col.ATTRIBUTE_KEY}";
-                    ConfigValidator.ValidateBag<ColumnUxConfig>($"{s} · UX_CONFIG", col.UX_CONFIG_RAW, issues);
-                    ConfigValidator.ValidateBag<ColumnLogicConfig>($"{s} · LOGIC_CONFIG", col.LOGIC_CONFIG_RAW, issues);
-                    ConfigValidator.ValidateHexColor($"{s} · UX_CONFIG", "HeaderColor", col.UX_CONFIG?.HeaderColor, issues);
+                    issues.AddRange(ConfigValidator.ValidateBag<ColumnUxConfig>($"{s} · UX_CONFIG", col.UX_CONFIG_RAW));
+                    issues.AddRange(ConfigValidator.ValidateBag<ColumnLogicConfig>($"{s} · LOGIC_CONFIG", col.LOGIC_CONFIG_RAW));
+                    issues.AddRange(ConfigValidator.ValidateHexColor($"{s} · UX_CONFIG", "HeaderColor", col.UX_CONFIG?.HeaderColor));
                 }
 
             if (ctx.Sources != null)
                 foreach (var src in ctx.Sources)
                 {
                     string s = $"src {src.SOURCE_KEY}";
-                    ConfigValidator.ValidateBag<RibbonDisplayConfig>($"{s} · RIBBON_CONFIG", src.RIBBON_CONFIG_RAW, issues);
-                    ConfigValidator.ValidateBag<SourceContextProps>($"{s} · CONTEXT_PROPS", src.CONTEXT_PROPS_RAW, issues);
+                    issues.AddRange(ConfigValidator.ValidateBag<RibbonDisplayConfig>($"{s} · RIBBON_CONFIG", src.RIBBON_CONFIG_RAW));
+                    issues.AddRange(ConfigValidator.ValidateBag<SourceContextProps>($"{s} · CONTEXT_PROPS", src.CONTEXT_PROPS_RAW));
                 }
 
             if (ctx.ExportViews != null)
@@ -147,16 +148,16 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                 {
                     string s = $"view {v.VIEW_KEY}";
                     // VIEW_CONFIG bag = same shape as EXPORT_CONFIG (L1 syntax + L2 unknown keys).
-                    ConfigValidator.ValidateBag<ExportConfig>($"{s} · VIEW_CONFIG", v.VIEW_CONFIG_RAW, issues);
-                    ConfigValidator.ValidateAllowed(s, "EXPORT_STYLE", v.EXPORT_STYLE, ConfigVocabulary.ExportStyles, issues);
+                    issues.AddRange(ConfigValidator.ValidateBag<ExportConfig>($"{s} · VIEW_CONFIG", v.VIEW_CONFIG_RAW));
+                    issues.AddRange(ConfigValidator.ValidateAllowed(s, "EXPORT_STYLE", v.EXPORT_STYLE, ConfigVocabulary.ExportStyles));
 
                     var vc = v.VIEW_CONFIG;
-                    ConfigValidator.ValidateAllowed($"{s} · VIEW_CONFIG", "HeaderStyle", vc?.HeaderStyle, ConfigVocabulary.BannerStyles, issues);
-                    ConfigValidator.ValidateAllowed($"{s} · VIEW_CONFIG", "FooterStyle", vc?.FooterStyle, ConfigVocabulary.BannerStyles, issues);
+                    issues.AddRange(ConfigValidator.ValidateAllowed($"{s} · VIEW_CONFIG", "HeaderStyle", vc?.HeaderStyle, ConfigVocabulary.BannerStyles));
+                    issues.AddRange(ConfigValidator.ValidateAllowed($"{s} · VIEW_CONFIG", "FooterStyle", vc?.FooterStyle, ConfigVocabulary.BannerStyles));
 
                     if (v.LinkedViews != null)
                         foreach (var link in v.LinkedViews)
-                            ConfigValidator.ValidateLink($"{s} · VIEW_CONFIG", link, entityKeys, LinkedEntityViews(registry, link.EntityKey), issues);
+                            issues.AddRange(ConfigValidator.ValidateLink($"{s} · VIEW_CONFIG", link, entityKeys, LinkedEntityViews(registry, link.EntityKey)));
                 }
 
             return issues.Count == 0 ? "" : RenderReviewAlerts(issues);
@@ -175,10 +176,10 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                 : null;
         }
 
-        /// <summary>Renders config-review findings as a section, errors first, each with scope · field · message · hint.</summary>
-        private static string RenderReviewAlerts(List<ConfigIssue> issues)
+        /// <summary>Renders config-review findings as a section, errors first, each with its field and message.</summary>
+        private static string RenderReviewAlerts(List<ValidationResult> issues)
         {
-            int errors = issues.Count(i => i.Severity == ConfigSeverity.Error);
+            int errors = issues.Count(i => i.Severity >= ValidationSeverity.Error);
             int warnings = issues.Count - errors;
 
             var body = new StringBuilder();
@@ -187,16 +188,12 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                 "a warning parses but likely does not do what you intended."));
 
             body.Append("<table class='kv-table'>");
-            foreach (var issue in issues.OrderBy(i => i.Severity))   // Error (0) before Warning (1)
+            foreach (var issue in issues.OrderByDescending(i => i.Severity))   // Error before Warning
             {
-                string dot = issue.Severity == ConfigSeverity.Error ? EtlStyles.Dot("red") : EtlStyles.Dot("amber");
-                string field = string.IsNullOrEmpty(issue.Field) ? "" : $" · <b>{EtlStyles.Esc(issue.Field)}</b>";
-                string hint = string.IsNullOrEmpty(issue.Hint)
-                    ? ""
-                    : $"<div style='color:#808080;font-size:10px'>{EtlStyles.Esc(issue.Hint)}</div>";
+                string dot = issue.Severity >= ValidationSeverity.Error ? EtlStyles.Dot("red") : EtlStyles.Dot("amber");
                 body.Append(
-                    $"<tr><td class='k'>{dot} {EtlStyles.Esc(issue.Scope)}{field}</td>" +
-                    $"<td class='v'>{EtlStyles.Esc(issue.Message)}{hint}</td></tr>");
+                    $"<tr><td class='k'>{dot} <b>{EtlStyles.Esc(issue.FieldName)}</b></td>" +
+                    $"<td class='v'>{EtlStyles.Esc(issue.Message)}</td></tr>");
             }
             body.Append("</table>");
 

@@ -1,29 +1,27 @@
 using System.Collections.Generic;
+using System.Linq;
 using Xunit;
 using mbiXaddin.Core.Configuration;
 using mbiXaddin.Core.Entities;
+using mbiXaddin.Core.Validation;
 
 namespace Core.Tests
 {
     /// <summary>
-    /// Unit tests for <see cref="ConfigValidator"/> — the pure config-bag validator behind the ETL
-    /// "Review Alerts" panel. Covers L1 (JSON syntax), L2 (unknown keys / typos), L3 (allowed value +
-    /// hex color) and L4 (linked entity/view references).
+    /// Unit tests for <see cref="ConfigValidator"/> — the pure config-bag validator, emitting
+    /// <see cref="ValidationResult"/> through the one validation pipeline. Covers L1 (JSON syntax),
+    /// L2 (unknown keys / typos), L3 (allowed value + hex color) and L4 (linked references).
     /// </summary>
     public class ConfigValidatorTests
     {
-        private static List<ConfigIssue> New() => new List<ConfigIssue>();
-
         // ─────────────────────────────────────────────────────────────
         // L1 — JSON syntax
         // ─────────────────────────────────────────────────────────────
 
         [Fact]
-        public void ValidateBag_valid_json_has_no_issue()
+        public void ValidateBag_valid_json_has_no_findings()
         {
-            var issues = New();
-            ConfigValidator.ValidateBag<ExportConfig>("EXPORT_CONFIG", "{\"FooterText\":\"ok\"}", issues);
-            Assert.Empty(issues);
+            Assert.Empty(ConfigValidator.ValidateBag<ExportConfig>("EXPORT_CONFIG", "{\"FooterText\":\"ok\"}"));
         }
 
         [Theory]
@@ -31,11 +29,16 @@ namespace Core.Tests
         [InlineData("{\"FooterText\":\"missing quote}")] // unterminated string
         [InlineData("{\"HeaderText\":}")]                // missing value
         [InlineData("{\"a\":1 \"b\":2}")]                // missing comma between members
-        public void ValidateBag_malformed_json_is_error(string raw)
+        public void ValidateBag_malformed_json_is_error_INVALID_JSON(string raw)
         {
-            var issues = New();
-            ConfigValidator.ValidateBag<ExportConfig>("EXPORT_CONFIG", raw, issues);
-            Assert.Contains(issues, i => i.Severity == ConfigSeverity.Error);
+            var findings = ConfigValidator.ValidateBag<ExportConfig>("EXPORT_CONFIG", raw).ToList();
+
+            var f = Assert.Single(findings);
+            Assert.False(f.IsValid);
+            Assert.Equal(ValidationSeverity.Error, f.Severity);
+            Assert.Equal(ConfigValidator.CodeInvalidJson, f.ErrorCode);
+            Assert.Equal("EXPORT_CONFIG", f.FieldName);
+            Assert.Contains("ignored at runtime", f.Message);   // consequence is stated
         }
 
         [Theory]
@@ -44,9 +47,7 @@ namespace Core.Tests
         [InlineData("   ")]
         public void ValidateBag_empty_is_not_an_error(string raw)
         {
-            var issues = New();
-            ConfigValidator.ValidateBag<ExportConfig>("EXPORT_CONFIG", raw, issues);
-            Assert.Empty(issues);
+            Assert.Empty(ConfigValidator.ValidateBag<ExportConfig>("EXPORT_CONFIG", raw));
         }
 
         // ─────────────────────────────────────────────────────────────
@@ -56,30 +57,26 @@ namespace Core.Tests
         [Fact]
         public void ValidateBag_unknown_key_is_warning_with_suggestion()
         {
-            var issues = New();
-            ConfigValidator.ValidateBag<ExportConfig>("EXPORT_CONFIG", "{\"FotterText\":\"x\"}", issues);
+            var findings = ConfigValidator.ValidateBag<ExportConfig>("EXPORT_CONFIG", "{\"FotterText\":\"x\"}").ToList();
 
-            var issue = Assert.Single(issues);
-            Assert.Equal(ConfigSeverity.Warning, issue.Severity);
-            Assert.Equal("FotterText", issue.Field);
-            Assert.Contains("FooterText", issue.Hint);   // "did you mean FooterText?"
+            var f = Assert.Single(findings);
+            Assert.Equal(ValidationSeverity.Warning, f.Severity);
+            Assert.Equal(ConfigValidator.CodeUnknownKey, f.ErrorCode);
+            Assert.Equal("EXPORT_CONFIG.FotterText", f.FieldName);
+            Assert.Contains("FooterText", f.Message);   // "did you mean FooterText?"
         }
 
         [Fact]
-        public void ValidateBag_all_known_keys_no_issue()
+        public void ValidateBag_all_known_keys_no_findings()
         {
-            var issues = New();
-            ConfigValidator.ValidateBag<ExportConfig>("EXPORT_CONFIG",
-                "{\"HeaderText\":\"a\",\"HeaderStyle\":\"Note\",\"FooterText\":\"b\"}", issues);
-            Assert.Empty(issues);
+            Assert.Empty(ConfigValidator.ValidateBag<ExportConfig>("EXPORT_CONFIG",
+                "{\"HeaderText\":\"a\",\"HeaderStyle\":\"Note\",\"FooterText\":\"b\"}"));
         }
 
         [Fact]
         public void ValidateBag_object_shape_skips_key_check()
         {
-            var issues = New();
-            ConfigValidator.ValidateBag<object>("LINKED_VIEWS", "{\"anything\":1}", issues);
-            Assert.Empty(issues);   // valid JSON, unknown shape -> keys not checked
+            Assert.Empty(ConfigValidator.ValidateBag<object>("LINKED_VIEWS", "{\"anything\":1}"));
         }
 
         // ─────────────────────────────────────────────────────────────
@@ -92,23 +89,22 @@ namespace Core.Tests
         [InlineData("TableHeader")]
         [InlineData(null)]
         [InlineData("")]
-        public void ValidateAllowed_valid_or_empty_no_issue(string value)
+        public void ValidateAllowed_valid_or_empty_no_findings(string value)
         {
-            var issues = New();
-            ConfigValidator.ValidateAllowed("EXPORT_CONFIG", "FooterStyle", value, ConfigVocabulary.BannerStyles, issues);
-            Assert.Empty(issues);
+            Assert.Empty(ConfigValidator.ValidateAllowed("EXPORT_CONFIG", "FooterStyle", value, ConfigVocabulary.BannerStyles));
         }
 
         [Fact]
         public void ValidateAllowed_unknown_value_warns_with_suggestion()
         {
-            var issues = New();
-            ConfigValidator.ValidateAllowed("EXPORT_CONFIG", "FooterStyle", "Marketng", ConfigVocabulary.BannerStyles, issues);
+            var findings = ConfigValidator.ValidateAllowed(
+                "EXPORT_CONFIG", "FooterStyle", "Marketng", ConfigVocabulary.BannerStyles).ToList();
 
-            var issue = Assert.Single(issues);
-            Assert.Equal(ConfigSeverity.Warning, issue.Severity);
-            Assert.Equal("FooterStyle", issue.Field);
-            Assert.Contains("Marketing", issue.Hint);
+            var f = Assert.Single(findings);
+            Assert.Equal(ValidationSeverity.Warning, f.Severity);
+            Assert.Equal(ConfigValidator.CodeInvalidValue, f.ErrorCode);
+            Assert.Equal("EXPORT_CONFIG.FooterStyle", f.FieldName);
+            Assert.Contains("Marketing", f.Message);   // suggestion + allowed list
         }
 
         // ─────────────────────────────────────────────────────────────
@@ -120,11 +116,9 @@ namespace Core.Tests
         [InlineData("#abc")]
         [InlineData(null)]
         [InlineData("")]
-        public void ValidateHexColor_valid_or_empty_no_issue(string value)
+        public void ValidateHexColor_valid_or_empty_no_findings(string value)
         {
-            var issues = New();
-            ConfigValidator.ValidateHexColor("UX_CONFIG", "TabColor", value, issues);
-            Assert.Empty(issues);
+            Assert.Empty(ConfigValidator.ValidateHexColor("UX_CONFIG", "TabColor", value));
         }
 
         [Theory]
@@ -134,9 +128,8 @@ namespace Core.Tests
         [InlineData("#GG0000")]  // non-hex digits
         public void ValidateHexColor_invalid_warns(string value)
         {
-            var issues = New();
-            ConfigValidator.ValidateHexColor("UX_CONFIG", "TabColor", value, issues);
-            Assert.Single(issues);
+            var f = Assert.Single(ConfigValidator.ValidateHexColor("UX_CONFIG", "TabColor", value));
+            Assert.Equal(ConfigValidator.CodeInvalidColor, f.ErrorCode);
         }
 
         // ─────────────────────────────────────────────────────────────
@@ -147,36 +140,38 @@ namespace Core.Tests
         private static readonly ISet<string> KnownViews = new HashSet<string> { "METRIC" };
 
         [Fact]
-        public void ValidateLink_known_entity_no_issue()
+        public void ValidateLink_known_entity_no_findings()
         {
-            var issues = New();
-            ConfigValidator.ValidateLink("x", new LinkedEntityRef { EntityKey = "T_UNITS" }, KnownEntities, KnownViews, issues);
-            Assert.Empty(issues);
+            Assert.Empty(ConfigValidator.ValidateLink("x",
+                new LinkedEntityRef { EntityKey = "T_UNITS" }, KnownEntities, KnownViews));
         }
 
         [Fact]
-        public void ValidateLink_unknown_entity_warns()
+        public void ValidateLink_unknown_entity_warns_BROKEN_LINK()
         {
-            var issues = New();
-            ConfigValidator.ValidateLink("x", new LinkedEntityRef { EntityKey = "T_NOPE" }, KnownEntities, KnownViews, issues);
-            Assert.Contains(issues, i => i.Field == "EntityKey" && i.Severity == ConfigSeverity.Warning);
+            var findings = ConfigValidator.ValidateLink("x",
+                new LinkedEntityRef { EntityKey = "T_NOPE" }, KnownEntities, KnownViews).ToList();
+
+            Assert.Contains(findings, f =>
+                f.FieldName == "x.EntityKey" && f.ErrorCode == ConfigValidator.CodeBrokenLink);
         }
 
         [Fact]
-        public void ValidateLink_unknown_view_warns()
+        public void ValidateLink_unknown_view_warns_with_consequence()
         {
-            var issues = New();
-            ConfigValidator.ValidateLink("x",
-                new LinkedEntityRef { EntityKey = "T_UNITS", ViewKey = "NOPE" }, KnownEntities, KnownViews, issues);
-            Assert.Contains(issues, i => i.Field == "ViewKey");
+            var findings = ConfigValidator.ValidateLink("x",
+                new LinkedEntityRef { EntityKey = "T_UNITS", ViewKey = "NOPE" }, KnownEntities, KnownViews).ToList();
+
+            var f = Assert.Single(findings);
+            Assert.Equal("x.ViewKey", f.FieldName);
+            Assert.Contains("full table is exported instead", f.Message);
         }
 
         [Fact]
         public void ValidateLink_null_known_sets_are_skipped()
         {
-            var issues = New();
-            ConfigValidator.ValidateLink("x", new LinkedEntityRef { EntityKey = "anything" }, null, null, issues);
-            Assert.Empty(issues);
+            Assert.Empty(ConfigValidator.ValidateLink("x",
+                new LinkedEntityRef { EntityKey = "anything" }, null, null));
         }
 
         // ─────────────────────────────────────────────────────────────

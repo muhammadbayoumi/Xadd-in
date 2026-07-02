@@ -2,8 +2,9 @@
  * FILE: ConfigValidator.cs
  * NAMESPACE: mbiXaddin.Core.Configuration
  * --------------------------------------------------------------------------------------------------------
- * Pure, dependency-free validator for the JSON config bags. Produces ConfigIssue findings; does no I/O and
- * knows nothing about Excel or the UI, so it is fully unit-testable and any surface can render its output.
+ * Pure, dependency-free validator for the JSON config bags. Emits ValidationResult — the ONE validation
+ * model — so findings flow through the existing pipeline (entity Validate() -> ValidationOrchestrator ->
+ * ValidationAlertBridge -> persistent alerts -> ETL console) with no parallel result type.
  *
  * FOUR LAYERS (call the ones a bag needs):
  *   L1 Syntax        — ValidateBag: the JSON parses at all (else the whole bag is dropped at runtime).
@@ -16,55 +17,72 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using mbiXaddin.Core.Entities;
+using mbiXaddin.Core.Validation;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
 namespace mbiXaddin.Core.Configuration
 {
-    /// <summary>Validates JSON config bags and their values, producing <see cref="ConfigIssue"/> findings.</summary>
+    /// <summary>Validates JSON config bags and their values, yielding <see cref="ValidationResult"/> findings.</summary>
     public static class ConfigValidator
     {
+        // Error codes — carried into the persistent alerts' CODE column via ValidationAlertBridge.
+        public const string CodeInvalidJson = "INVALID_JSON";
+        public const string CodeUnknownKey = "UNKNOWN_KEY";
+        public const string CodeInvalidValue = "INVALID_VALUE";
+        public const string CodeInvalidColor = "INVALID_COLOR";
+        public const string CodeBrokenLink = "BROKEN_LINK";
+
         // ─────────────────────────────────────────────────────────────
         // L1 + L2: JSON syntax and unknown top-level keys
         // ─────────────────────────────────────────────────────────────
 
         /// <summary>
-        /// Validates a bag's JSON syntax (L1) and flags any top-level key that is not a property of
-        /// <typeparamref name="T"/> (L2 — a typo that Newtonsoft would silently ignore). Empty/null raw is
-        /// not an error. Pass <c>object</c> as T to run L1 only (no key checking for an unknown shape).
+        /// Validates a bag's JSON syntax (L1 — Error: the whole bag is dropped at runtime) and flags any
+        /// top-level key that is not a property of <typeparamref name="T"/> (L2 — Warning: a typo that
+        /// Newtonsoft silently ignores). Empty/null raw is not an error. Pass <c>object</c> as T to run
+        /// L1 only (no key checking for an unknown shape).
         /// </summary>
-        public static void ValidateBag<T>(string scope, string rawJson, ICollection<ConfigIssue> issues)
+        public static IEnumerable<ValidationResult> ValidateBag<T>(string scope, string rawJson)
             where T : class
         {
-            if (string.IsNullOrWhiteSpace(rawJson)) return;
+            if (string.IsNullOrWhiteSpace(rawJson)) yield break;
 
-            JToken token;
+            JToken token = null;
+            string syntaxError = null;
             try
             {
                 token = JToken.Parse(rawJson);
             }
             catch (JsonException ex)
             {
-                issues.Add(new ConfigIssue(ConfigSeverity.Error, scope, null,
-                    DescribeSyntaxError(ex), SyntaxHint));
-                return;
+                syntaxError = DescribeSyntaxError(ex);
+            }
+
+            if (syntaxError != null)
+            {
+                yield return ValidationResult.Fail(scope,
+                    $"{syntaxError} The whole {scope} bag is ignored at runtime. {SyntaxHint}",
+                    CodeInvalidJson);
+                yield break;
             }
 
             // L2 only applies to an object bag with a known target shape.
-            if (!(token is JObject root)) return;
+            if (!(token is JObject root)) yield break;
 
             var known = KnownKeys(typeof(T));
-            if (known.Count == 0) return;   // unknown shape (T == object) — skip key check
+            if (known.Count == 0) yield break;   // unknown shape (T == object) — skip key check
 
             foreach (var prop in root.Properties())
             {
                 if (known.Contains(prop.Name)) continue;
                 string suggestion = Nearest(prop.Name, known);
                 string hint = suggestion != null
-                    ? $"Did you mean \"{suggestion}\"?"
-                    : "This key has no matching setting and is ignored.";
-                issues.Add(new ConfigIssue(ConfigSeverity.Warning, scope, prop.Name,
-                    $"Unknown key \"{prop.Name}\" — it has no effect.", hint));
+                    ? $" Did you mean \"{suggestion}\"?"
+                    : " This key has no matching setting and is ignored.";
+                yield return ValidationResult.Warn($"{scope}.{prop.Name}",
+                    $"Unknown key \"{prop.Name}\" — it has no effect.{hint}",
+                    CodeUnknownKey);
             }
         }
 
@@ -73,47 +91,54 @@ namespace mbiXaddin.Core.Configuration
         // ─────────────────────────────────────────────────────────────
 
         /// <summary>Flags <paramref name="value"/> when it is set but not in <paramref name="allowed"/> (case-insensitive).</summary>
-        public static void ValidateAllowed(string scope, string field, string value,
-            IReadOnlyList<string> allowed, ICollection<ConfigIssue> issues)
+        public static IEnumerable<ValidationResult> ValidateAllowed(
+            string scope, string field, string value, IReadOnlyList<string> allowed)
         {
-            if (string.IsNullOrEmpty(value)) return;
-            if (allowed.Any(a => string.Equals(a, value, StringComparison.OrdinalIgnoreCase))) return;
+            if (string.IsNullOrEmpty(value)) yield break;
+            if (allowed.Any(a => string.Equals(a, value, StringComparison.OrdinalIgnoreCase))) yield break;
 
             string suggestion = Nearest(value, allowed);
-            string hint = "Allowed: " + string.Join(", ", allowed)
+            string hint = " Allowed: " + string.Join(", ", allowed)
                           + (suggestion != null ? $". Did you mean \"{suggestion}\"?" : ".");
-            issues.Add(new ConfigIssue(ConfigSeverity.Warning, scope, field,
-                $"\"{value}\" is not a valid {field} — the default is used instead.", hint));
+            yield return ValidationResult.Warn($"{scope}.{field}",
+                $"\"{value}\" is not a valid {field} — the default is used instead.{hint}",
+                CodeInvalidValue);
         }
 
         /// <summary>Flags <paramref name="value"/> when it is set but not a valid hex color.</summary>
-        public static void ValidateHexColor(string scope, string field, string value, ICollection<ConfigIssue> issues)
+        public static IEnumerable<ValidationResult> ValidateHexColor(string scope, string field, string value)
         {
-            if (string.IsNullOrEmpty(value)) return;
-            if (ConfigVocabulary.IsHexColor(value)) return;
-            issues.Add(new ConfigIssue(ConfigSeverity.Warning, scope, field,
-                $"\"{value}\" is not a valid color for {field}.", "Use a hex color like \"#4472C4\"."));
+            if (string.IsNullOrEmpty(value)) yield break;
+            if (ConfigVocabulary.IsHexColor(value)) yield break;
+            yield return ValidationResult.Warn($"{scope}.{field}",
+                $"\"{value}\" is not a valid color for {field}. Use a hex color like \"#4472C4\".",
+                CodeInvalidColor);
         }
 
         // ─────────────────────────────────────────────────────────────
         // L4: cross-references (linked entity / view must exist)
         // ─────────────────────────────────────────────────────────────
 
-        /// <summary>Flags a link whose EntityKey/ViewKey is not present in the supplied known-key sets.</summary>
-        public static void ValidateLink(string scope, LinkedEntityRef link,
-            ISet<string> knownEntityKeys, ISet<string> knownViewKeys, ICollection<ConfigIssue> issues)
+        /// <summary>
+        /// Flags a link whose EntityKey/ViewKey is not present in the supplied known-key sets. A null
+        /// set skips that side of the check (e.g. no registry available).
+        /// </summary>
+        public static IEnumerable<ValidationResult> ValidateLink(
+            string scope, LinkedEntityRef link, ISet<string> knownEntityKeys, ISet<string> knownViewKeys)
         {
-            if (link == null) return;
+            if (link == null) yield break;
 
             if (!string.IsNullOrEmpty(link.EntityKey) && knownEntityKeys != null
                 && !knownEntityKeys.Contains(link.EntityKey))
-                issues.Add(new ConfigIssue(ConfigSeverity.Warning, scope, "EntityKey",
-                    $"Linked entity \"{link.EntityKey}\" does not exist.", "Check the entity key in SYS_DEFINITIONS."));
+                yield return ValidationResult.Warn($"{scope}.EntityKey",
+                    $"Linked entity \"{link.EntityKey}\" does not exist. Check the entity key in SYS_DEFINITIONS.",
+                    CodeBrokenLink);
 
             if (link.HasView && knownViewKeys != null && !knownViewKeys.Contains(link.ViewKey))
-                issues.Add(new ConfigIssue(ConfigSeverity.Warning, scope, "ViewKey",
-                    $"Linked view \"{link.ViewKey}\" is not an active view of \"{link.EntityKey}\" — the full table is exported instead.",
-                    $"Ensure a row with that VIEW_KEY, ENTITY_KEY = \"{link.EntityKey}\" and IS_ACTIVE = true exists in SYS_EXPORT_VIEWS (refresh metadata if just added)."));
+                yield return ValidationResult.Warn($"{scope}.ViewKey",
+                    $"Linked view \"{link.ViewKey}\" is not an active view of \"{link.EntityKey}\" — the full table is exported instead. " +
+                    $"Ensure a row with that VIEW_KEY, ENTITY_KEY = \"{link.EntityKey}\" and IS_ACTIVE = true exists in SYS_EXPORT_VIEWS (refresh metadata if just added).",
+                    CodeBrokenLink);
         }
 
         // ─────────────────────────────────────────────────────────────
@@ -124,6 +149,8 @@ namespace mbiXaddin.Core.Configuration
             "Common causes: booleans must be lowercase true/false, every string needs quotes, and no trailing commas.";
 
         private static readonly Dictionary<Type, HashSet<string>> KeyCache = new Dictionary<Type, HashSet<string>>();
+
+        private static readonly HashSet<string> EmptyKeys = new HashSet<string>();
 
         /// <summary>The JSON property names of a type (honouring [JsonProperty]), cached per type.</summary>
         private static HashSet<string> KnownKeys(Type t)
@@ -145,8 +172,6 @@ namespace mbiXaddin.Core.Configuration
                 return keys;
             }
         }
-
-        private static readonly HashSet<string> EmptyKeys = new HashSet<string>();
 
         private static string DescribeSyntaxError(JsonException ex)
         {
