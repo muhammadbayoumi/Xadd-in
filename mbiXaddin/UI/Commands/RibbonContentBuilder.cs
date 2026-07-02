@@ -608,12 +608,14 @@ namespace mbiXaddin.UI.Commands
                 .ToList();
 
 
+            // Decision 15-A: load the sync-state snapshot ONCE and reuse it for both the filter
+            // predicate AND BuildEntityItem below. Previously BuildEntityItem (L630) queried the DB
+            // per entity (GetEntityState without a snapshot) → N+1 queries on the UI thread when a
+            // menu with many entities is opened.
+            var statesSnapshot = db?.GetAllSyncStates();
+
             if (db != null && (f.RequireData || f.OnlyNeverSynced || f.OnlyWithIssues))
             {
-                // Preload states once — the Where-lambda runs per entity, and the
-                // original code queried DB inside it (N queries for N entities).
-                var statesSnapshot = db.GetAllSyncStates();
-
                 list = list.Where(c =>
                 {
                     var state = GetEntityState(db, c.EntityKey, statesSnapshot);
@@ -627,7 +629,7 @@ namespace mbiXaddin.UI.Commands
             if (f.MaxItems > 0 && list.Count > f.MaxItems)
                 list = list.Take(f.MaxItems).ToList();
 
-            return list.Select(c => BuildEntityItem(c, db)).ToList();
+            return list.Select(c => BuildEntityItem(c, db, statesSnapshot)).ToList();
         }
 
         // ════════════════════════════════════════════════════════════
@@ -817,10 +819,15 @@ namespace mbiXaddin.UI.Commands
         // SECTION 8: RICH SCREENTIPS (Entities + Sources)
         // ════════════════════════════════════════════════════════════
 
-        private static EntityItem BuildEntityItem(TableMetadataContext ctx, LocalDbManager db)
+        private static EntityItem BuildEntityItem(
+            TableMetadataContext ctx,
+            LocalDbManager db,
+            IReadOnlyDictionary<string, SyncStateRecord> statesSnapshot = null)
         {
             var def = ctx.Definition;
-            var state = db != null ? GetEntityState(db, ctx.EntityKey) : new EntityState();
+            // Decision 15-A: use the caller-supplied snapshot (one query for the whole menu) instead
+            // of querying per entity.
+            var state = db != null ? GetEntityState(db, ctx.EntityKey, statesSnapshot) : new EntityState();
 
             string icon;
             if (!ctx.IsActive) icon = "\u25cb";

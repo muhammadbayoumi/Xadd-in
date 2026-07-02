@@ -318,6 +318,10 @@ namespace mbiXaddin.Infrastructure.Icon
 
                         _state.SetIconSyncStatus(IconSyncStatus.Syncing);
 
+                        // Decision 14-A: free the previous cycle's retired masters now (the prior apply
+                        // has settled). Masters retired during THIS cycle are freed by the next one.
+                        DisposeRetiredImages("pre-sync");
+
                         // Decision 10-A: build the ordered, de-duplicated download set (default icons +
                         // StateIcons variants + PreloadAssets) via the pure, unit-tested IconSyncPlanner.
                         var plan = IconSyncPlanner.BuildDownloadPlan(remoteConfig);
@@ -345,6 +349,15 @@ namespace mbiXaddin.Infrastructure.Icon
                         int processedCount = 0;
                         int downloadCount = 0;
                         int failedCount = 0;
+
+                        // Decision 13-A: coalesce per-file progress pushes to the shared AddinState.
+                        // Each SetIconSyncProgress raises Changed → a UI-thread apply/tooltip rebuild;
+                        // pushing once per file floods the UI thread (≈1 marshal per icon). We push
+                        // only when the whole-percent bucket advances by ≥ this step (or at 100%),
+                        // cutting ~150 pushes to ~20 with no visible loss of feedback. The status-bar
+                        // scope below still updates per item (that channel is not marshalled per-push).
+                        const int ProgressStepPercent = 5;
+                        int lastReportedPercent = -1;   // benign cross-thread races only cost an extra push
 
                         using (var semaphore = new SemaphoreSlim(4))
                         {
@@ -426,14 +439,45 @@ namespace mbiXaddin.Infrastructure.Icon
                                 finally
                                 {
                                     semaphore.Release();
-                                    _state.SetIconSyncProgress(total, processedCount);
+
+                                    // Decision 13-A: throttled progress push (see lastReportedPercent above).
+                                    int done = processedCount;   // int read is atomic
+                                    int pct = total > 0 ? (done * 100) / total : 100;
+                                    if (pct >= lastReportedPercent + ProgressStepPercent || pct >= 100)
+                                    {
+                                        lastReportedPercent = pct;   // benign race — worst case one extra push
+                                        _state.SetIconSyncProgress(total, done);
+                                    }
                                 }
                             });
 
                             await Task.WhenAll(tasks).ConfigureAwait(false);
                         }
 
+                        // Decision 13-A: guarantee the final (100%) progress is reflected even if the
+                        // last throttled push was skipped.
+                        _state.SetIconSyncProgress(total, total);
+
                         linkedCt.ThrowIfCancellationRequested();
+
+                        // ── Decision 3-A: only SEAL on a fully successful download ──
+                        // Sealing = persist the new manifest + advance IconVersion, which gates the
+                        // "versions match → skip" fast path at the top of the next sync. If we sealed
+                        // after a PARTIAL failure, the failed files would be treated as "this version"
+                        // and never retried until the remote bumped its version — leaving buttons
+                        // iconless for a long time. Instead we keep the previous good manifest/version
+                        // so the next sync (reconnect or manual) retries the missing assets.
+                        if (failedCount > 0)
+                        {
+                            _logger.LogWarning(
+                                $"Sync incomplete: {failedCount} of {total} asset(s) failed to download. " +
+                                "Keeping the previous icon version so the missing files retry on the next sync.",
+                                CtxSync);
+
+                            _state.SetIconSyncStatus(IconSyncStatus.Error);
+                            scope.Complete($"Sync incomplete ({failedCount} failed)");
+                            return;
+                        }
 
                         // Atomic commit — persist manifest first, then swap in-memory reference.
                         string mapPath = Path.Combine(Paths.IconsDir, MapFileName);
@@ -819,7 +863,9 @@ namespace mbiXaddin.Infrastructure.Icon
         /// Invalidates the cached renders for a filename after a fresh download (new icon version),
         /// so the next GetIcon re-renders from the new file. The old master is NOT disposed here — a
         /// control may still be displaying it until the post-sync re-apply swaps it — it is RETIRED
-        /// and freed once, on shutdown. Path cache is rebuilt separately by RebuildIndices (5-A).
+        /// and freed later (Decision 14-A: at the start of the NEXT sync cycle, by which point the
+        /// prior cycle's apply has run and any dynamic menu has rebuilt), or on shutdown.
+        /// Path cache is rebuilt separately by RebuildIndices (5-A).
         /// </summary>
         private void EvictCachedImages(string fileName)
         {
@@ -831,6 +877,34 @@ namespace mbiXaddin.Infrastructure.Icon
                     if (_imageRamCache.TryRemove(GetCacheKey(fileName, size), out Image old) && old != null)
                         _retiredImages.Add(old);
                 }
+            }
+        }
+
+        /// <summary>
+        /// Decision 14-A: disposes masters retired by a PREVIOUS sync cycle, freeing them mid-session
+        /// instead of only at shutdown (previously they accumulated for the whole session). Called at
+        /// the top of a new sync: by now the prior cycle's post-sync apply has swapped every ribbon
+        /// control to a current master, and dynamic menus rebuild on open, so no live control still
+        /// references these. Masters retired DURING the current cycle are added after this runs and
+        /// are freed by the next cycle (or shutdown) — never disposed while potentially on screen.
+        /// </summary>
+        private void DisposeRetiredImages(string trigger)
+        {
+            lock (_renderGate)
+            {
+                if (_retiredImages.Count == 0) return;
+
+                int freed = 0;
+                foreach (var retired in _retiredImages)
+                {
+                    try { retired?.Dispose(); freed++; }
+                    catch (Exception ex)
+                    {
+                        _logger?.LogDebug($"Retired image dispose failed ({trigger}): {ex.Message}", CtxEngine);
+                    }
+                }
+                _retiredImages.Clear();
+                _logger?.LogDebug($"Freed {freed} retired icon master(s) ({trigger}).", CtxEngine);
             }
         }
 
@@ -849,39 +923,58 @@ namespace mbiXaddin.Infrastructure.Icon
         }
 
         /// <summary>
-        /// Counts icon files on disk that aren't referenced anywhere in the manifest.
+        /// Fallback orphan count that scans the directory itself. Used only when the count was never
+        /// primed by RebuildIndices (the -1 sentinel). The hot path reuses RebuildIndices' scan (16-A).
         /// </summary>
-        private int ComputeOrphanFiles(List<IconMapItem> map, string context)
+        private int ComputeOrphanFiles(IReadOnlyList<IconMapItem> map, string context)
         {
             try
             {
                 if (!Directory.Exists(Paths.IconsDir)) return 0;
-
-                var filesOnDisk = Directory.GetFiles(Paths.IconsDir, "*", SearchOption.AllDirectories)
-                    .Select(f => f.Substring(Paths.IconsDir.Length)
-                                  .TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
-                                  .Replace(Path.DirectorySeparatorChar, '/'))
-                    .Where(f => !f.Equals(MapFileName, StringComparison.OrdinalIgnoreCase));
-
-                var filesInMap = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                foreach (var item in map)
-                {
-                    if (!string.IsNullOrEmpty(item.FileName))
-                        filesInMap.Add(item.FileName.Replace('\\', '/'));
-
-                    if (item.StateIcons != null)
-                        foreach (var stateFile in item.StateIcons.Values)
-                            if (!string.IsNullOrEmpty(stateFile))
-                                filesInMap.Add(stateFile.Replace('\\', '/'));
-                }
-
-                return filesOnDisk.Count(f => !filesInMap.Contains(f));
+                return CountOrphans(
+                    Directory.GetFiles(Paths.IconsDir, "*", SearchOption.AllDirectories), map);
             }
             catch (Exception ex)
             {
                 _logger.LogDebug($"Orphan calc failed: {ex.Message}", context);
                 return 0;
             }
+        }
+
+        /// <summary>
+        /// Counts icon files on disk (from an already-enumerated file list) that aren't referenced
+        /// anywhere in the manifest. Pure over its inputs so RebuildIndices and ComputeOrphanFiles
+        /// share a single directory scan (Decision 16-A). A null manifest reports 0 (prior behavior).
+        /// </summary>
+        private static int CountOrphans(IReadOnlyList<string> allFullPaths, IReadOnlyList<IconMapItem> icons)
+        {
+            if (icons == null || allFullPaths == null) return 0;
+
+            var filesInMap = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var item in icons)
+            {
+                if (item == null) continue;
+
+                if (!string.IsNullOrEmpty(item.FileName))
+                    filesInMap.Add(item.FileName.Replace('\\', '/'));
+
+                if (item.StateIcons != null)
+                    foreach (var stateFile in item.StateIcons.Values)
+                        if (!string.IsNullOrEmpty(stateFile))
+                            filesInMap.Add(stateFile.Replace('\\', '/'));
+            }
+
+            int count = 0;
+            foreach (var full in allFullPaths)
+            {
+                string rel = full.Substring(Paths.IconsDir.Length)
+                                 .TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                                 .Replace(Path.DirectorySeparatorChar, '/');
+
+                if (rel.Equals(MapFileName, StringComparison.OrdinalIgnoreCase)) continue;
+                if (!filesInMap.Contains(rel)) count++;
+            }
+            return count;
         }
 
         private void InvalidateRibbon(RibbonBase ribbon, int found, int missing, int orphans, string context)
@@ -1118,44 +1211,48 @@ namespace mbiXaddin.Infrastructure.Icon
         /// </summary>
         private void RebuildIndices(string trigger)
         {
+            // Decision 16-A: enumerate the icons directory ONCE and reuse the result for BOTH the
+            // path cache and the orphan count, instead of scanning the whole tree twice (here, then
+            // again lazily in ComputeOrphanFiles on the UI thread during the audit).
+            string[] allFiles = Directory.Exists(Paths.IconsDir)
+                ? Directory.GetFiles(Paths.IconsDir, "*", SearchOption.AllDirectories)
+                : Array.Empty<string>();
+
             // ── Rebuild path cache ──
             var freshPathCache = new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-            if (Directory.Exists(Paths.IconsDir))
+            var collisions = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var file in allFiles)
             {
-                var collisions = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+                string basename = Path.GetFileName(file);
+                if (string.IsNullOrEmpty(basename)) continue;
 
-                foreach (var file in Directory.GetFiles(Paths.IconsDir, "*", SearchOption.AllDirectories))
+                // Skip the manifest file itself — it's not an icon asset.
+                if (string.Equals(basename, MapFileName, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                if (!freshPathCache.TryAdd(basename, file))
                 {
-                    string basename = Path.GetFileName(file);
-                    if (string.IsNullOrEmpty(basename)) continue;
-
-                    // Skip the manifest file itself — it's not an icon asset.
-                    if (string.Equals(basename, MapFileName, StringComparison.OrdinalIgnoreCase))
-                        continue;
-
-                    if (!freshPathCache.TryAdd(basename, file))
+                    // Collision — track for a single summary log line.
+                    if (!collisions.TryGetValue(basename, out var paths))
                     {
-                        // Collision — track for a single summary log line.
-                        if (!collisions.TryGetValue(basename, out var paths))
-                        {
-                            paths = new List<string> { freshPathCache[basename] };
-                            collisions[basename] = paths;
-                        }
-                        paths.Add(file);
+                        paths = new List<string> { freshPathCache[basename] };
+                        collisions[basename] = paths;
                     }
+                    paths.Add(file);
                 }
+            }
 
-                if (collisions.Count > 0)
+            if (collisions.Count > 0)
+            {
+                foreach (var kvp in collisions)
                 {
-                    foreach (var kvp in collisions)
-                    {
-                        _logger?.LogWarning(
-                            $"Filename collision: '{kvp.Key}' appears in {kvp.Value.Count} paths on disk: " +
-                            string.Join(" | ", kvp.Value.Select(p => p.Substring(Paths.IconsDir.Length).TrimStart('\\', '/'))) +
-                            ". Only the first entry will be reachable via FindIconPath.",
-                            CtxSync);
-                    }
+                    _logger?.LogWarning(
+                        $"Filename collision: '{kvp.Key}' appears in {kvp.Value.Count} paths on disk: " +
+                        string.Join(" | ", kvp.Value.Select(p => p.Substring(Paths.IconsDir.Length).TrimStart('\\', '/'))) +
+                        ". Only the first entry will be reachable via FindIconPath.",
+                        CtxSync);
                 }
             }
 
@@ -1179,8 +1276,10 @@ namespace mbiXaddin.Infrastructure.Icon
 
             Interlocked.Exchange(ref _mapByControlName, freshMapIndex);
 
-            // ── Invalidate orphan count ──
-            Volatile.Write(ref _cachedOrphanCount, -1);
+            // ── Orphan count ──
+            // Decision 16-A: compute it here from the SAME directory enumeration (off the UI thread),
+            // instead of leaving -1 and re-scanning the whole tree lazily during the UI-thread audit.
+            Volatile.Write(ref _cachedOrphanCount, CountOrphans(allFiles, icons));
 
             _logger?.LogDebug(
                 $"Indices rebuilt ({trigger}): paths={freshPathCache.Count}, controls={freshMapIndex.Count}",
@@ -1288,8 +1387,9 @@ namespace mbiXaddin.Infrastructure.Icon
                     // Already disposed — expected under race.
                 }
 
-                // Free every master AND every retired (replaced-by-resync) image. Masters are never
-                // disposed mid-session, so shutdown is the single place they are released.
+                // Free every master (never disposed mid-session — shutdown is the single place they
+                // are released) plus any retired images the last sync cycle left behind (14-A frees
+                // earlier cycles mid-session; whatever remains is cleaned up here).
                 lock (_renderGate)
                 {
                     foreach (var kvp in _imageRamCache)
@@ -1301,17 +1401,9 @@ namespace mbiXaddin.Infrastructure.Icon
                         }
                     }
                     _imageRamCache.Clear();
-
-                    foreach (var retired in _retiredImages)
-                    {
-                        try { retired?.Dispose(); }
-                        catch (Exception ex)
-                        {
-                            _logger?.LogDebug($"Retired image dispose failed: {ex.Message}", CtxEngine);
-                        }
-                    }
-                    _retiredImages.Clear();
                 }
+
+                DisposeRetiredImages("shutdown");
 
                 // Swap to empty sentinel dictionaries — safer than clearing in-place
                 // in case some other thread has a stale reference.

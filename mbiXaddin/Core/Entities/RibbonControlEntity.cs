@@ -426,6 +426,48 @@ namespace mbiXaddin.Core.Entities
                     nameof(ORDER),
                     $"Row '{ITEM_KEY}' has negative ORDER ({ORDER}). Using 0.",
                     SystemConstants.ErrorCodes.InvalidFormat);
+
+            // 10. ICON — format sanity (Decision 8-A). Empty = inherit (fine). Convention: a "Mso:"
+            //     prefix or a bare name = Office built-in id; a name with a "." = custom file resolved
+            //     via IconService. We can't detect a missing file here, but we CAN catch the format
+            //     typos that silently leave a control iconless at render time.
+            if (!string.IsNullOrWhiteSpace(ICON))
+            {
+                // 10a. Leading/trailing whitespace breaks both file lookup and Office-id matching.
+                if (ICON.Trim().Length != ICON.Length)
+                    yield return ValidationResult.Warn(
+                        nameof(ICON),
+                        $"Row '{ITEM_KEY}': ICON '{ICON}' has leading/trailing whitespace, which will " +
+                        "break file and Office-image-id matching. Trim it.",
+                        SystemConstants.ErrorCodes.InvalidFormat);
+
+                string icon = ICON.Trim();
+
+                if (icon.Length > 200)
+                    yield return ValidationResult.Fail(
+                        nameof(ICON),
+                        $"Row '{ITEM_KEY}': ICON exceeds 200 characters.",
+                        SystemConstants.ErrorCodes.ValueTooLong);
+
+                bool isMso = icon.StartsWith("Mso:", StringComparison.OrdinalIgnoreCase);
+
+                // 10b. A file reference (contains '.') must have a non-empty extension after the last dot.
+                if (!isMso && icon.Contains(".") && icon.LastIndexOf('.') >= icon.Length - 1)
+                    yield return ValidationResult.Warn(
+                        nameof(ICON),
+                        $"Row '{ITEM_KEY}': ICON '{ICON}' looks like a file name but has no extension " +
+                        "after the final '.'. Use e.g. 'fuel.svg' or an 'Mso:' built-in id.",
+                        SystemConstants.ErrorCodes.InvalidFormat);
+
+                // 10c. Path traversal in an icon reference is never legitimate (defense in depth,
+                //      mirrors the IconService download guard).
+                if (icon.Contains(".."))
+                    yield return ValidationResult.Warn(
+                        nameof(ICON),
+                        $"Row '{ITEM_KEY}': ICON '{ICON}' contains '..' (path traversal), which is not " +
+                        "a valid icon reference and will be rejected.",
+                        SystemConstants.ErrorCodes.InvalidFormat);
+            }
         }
 
         // ============================================================
