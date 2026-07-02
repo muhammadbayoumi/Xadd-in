@@ -321,6 +321,18 @@ namespace mbiXaddin.Infrastructure.Icon
         [JsonProperty("ForceRefresh")] public bool ForceRefresh { get; set; }
 
         [JsonProperty("PreloadAssets")] public List<string> PreloadAssets { get; set; } = new List<string>();
+
+        /// <summary>
+        /// LOCAL-ONLY retry ledger — never present in the remote manifest. Assets that failed to
+        /// download in the last partial sync (typically a HUMAN error: the file was never uploaded
+        /// to the remote Icons/ folder, or its path in icons_map.json is misspelled → permanent 404).
+        /// Non-empty forces the next sync past the "versions match" fast-path so ONLY the missing
+        /// files are retried (everything already on disk is skipped by the File.Exists check) until
+        /// the developer fixes the manifest. Omitted from JSON when null so a pristine remote copy
+        /// stays pristine.
+        /// </summary>
+        [JsonProperty("PendingRetryFiles", NullValueHandling = NullValueHandling.Ignore)]
+        public List<string> PendingRetryFiles { get; set; }
     }
 
     /// <summary>A single manifest entry: a control binding and/or a downloadable asset.</summary>

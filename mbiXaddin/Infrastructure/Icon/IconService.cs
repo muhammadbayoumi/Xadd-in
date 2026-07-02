@@ -321,15 +321,27 @@ namespace mbiXaddin.Infrastructure.Icon
                         bool globalForce = remoteConfig.ForceRefresh;
                         bool hasIndividualForce = remoteConfig.Icons.Any(x => x.ForceRefresh);
 
+                        // 3-A refined: assets recorded by a previous PARTIAL sync (human error in the
+                        // manifest — file never uploaded / misspelled path). Non-empty must defeat the
+                        // "versions match" fast-path so the missing files are retried on EVERY sync
+                        // until the manifest is fixed; files already on disk are skipped by File.Exists.
+                        var pendingRetry = _localConfig?.PendingRetryFiles;
+                        bool hasPendingRetry = pendingRetry?.Count > 0;
+
                         _logger.LogInfo($"Version Check: Local[{_localConfig?.Version ?? "0"}] -> Remote[{remoteConfig.Version}]", CtxSync);
 
-                        if (!versionMismatch && !globalForce && !hasIndividualForce)
+                        if (!versionMismatch && !globalForce && !hasIndividualForce && !hasPendingRetry)
                         {
                             _logger.LogInfo("Sync Skipped: Versions match and no ForceRefresh flagged.", CtxSync);
                             _state.SetIconSyncStatus(IconSyncStatus.UpToDate);
                             scope.Complete("Up to date");
                             return;
                         }
+
+                        if (!versionMismatch && !globalForce && !hasIndividualForce && hasPendingRetry)
+                            _logger.LogWarning(
+                                $"Retrying {pendingRetry.Count} asset(s) still missing from the previous sync: " +
+                                string.Join(" | ", pendingRetry), CtxSync);
 
                         _state.SetIconSyncStatus(IconSyncStatus.Syncing);
 
@@ -364,6 +376,10 @@ namespace mbiXaddin.Infrastructure.Icon
                         int processedCount = 0;
                         int downloadCount = 0;
                         int failedCount = 0;
+
+                        // 3-A refined: capture WHICH files failed (not just how many) — this feeds the
+                        // developer alert and the persisted PendingRetryFiles ledger.
+                        var failedFiles = new ConcurrentQueue<string>();
 
                         // Decision 13-A: coalesce per-file progress pushes to the shared AddinState.
                         // Each SetIconSyncProgress raises Changed → a UI-thread apply/tooltip rebuild;
@@ -438,6 +454,7 @@ namespace mbiXaddin.Infrastructure.Icon
                                         else
                                         {
                                             Interlocked.Increment(ref failedCount);
+                                            failedFiles.Enqueue(icon.FileName);
                                             _logger.LogWarning($"Empty or failed response for: {icon.FileName}", CtxSync);
                                         }
                                     }
@@ -448,6 +465,7 @@ namespace mbiXaddin.Infrastructure.Icon
                                     catch (Exception ex)
                                     {
                                         Interlocked.Increment(ref failedCount);
+                                        failedFiles.Enqueue(icon.FileName);
                                         _logger.LogWarning($"Failed to download asset: {icon.FileName}. Error: {ex.Message}", CtxSync);
                                     }
                                 }
@@ -475,28 +493,39 @@ namespace mbiXaddin.Infrastructure.Icon
 
                         linkedCt.ThrowIfCancellationRequested();
 
-                        // ── Decision 3-A: only SEAL on a fully successful download ──
-                        // Sealing = persist the new manifest + advance IconVersion, which gates the
-                        // "versions match → skip" fast path at the top of the next sync. If we sealed
-                        // after a PARTIAL failure, the failed files would be treated as "this version"
-                        // and never retried until the remote bumped its version — leaving buttons
-                        // iconless for a long time. Instead we keep the previous good manifest/version
-                        // so the next sync (reconnect or manual) retries the missing assets.
-                        if (failedCount > 0)
+                        // ── 3-A refined: human-error resilience ──
+                        // A manifest that references files that were never uploaded (or misspelled →
+                        // permanent 404) must NOT black-hole the whole icon set. Policy:
+                        //   • TOTAL failure (nothing downloaded, nothing usable) → Error, keep the
+                        //     previous manifest — there is nothing new worth applying.
+                        //   • PARTIAL failure → commit and APPLY everything that DID succeed, and
+                        //     persist the failed names in PendingRetryFiles so every future sync
+                        //     retries just the missing assets. A loud LogError lists the exact files
+                        //     for the developer to fix in icons_map.json / the remote Icons folder.
+                        if (failedCount >= total && total > 0)
                         {
-                            _logger.LogWarning(
-                                $"Sync incomplete: {failedCount} of {total} asset(s) failed to download. " +
-                                "Keeping the previous icon version so the missing files retry on the next sync.",
-                                CtxSync);
-
+                            _logger.LogError(
+                                $"Icon sync failed completely — none of the {total} asset(s) could be downloaded. " +
+                                "Keeping the previous manifest and version.",
+                                null, CtxSync);
                             _state.SetIconSyncStatus(IconSyncStatus.Error);
-                            scope.Complete($"Sync incomplete ({failedCount} failed)");
+                            scope.Complete("Sync failed (no assets downloadable)");
                             return;
                         }
 
+                        var missingFiles = failedCount > 0
+                            ? failedFiles.Distinct(StringComparer.OrdinalIgnoreCase).ToList()
+                            : null;
+                        remoteConfig.PendingRetryFiles = missingFiles;
+
                         // Atomic commit — persist manifest first, then swap in-memory reference.
+                        // On a clean sync we persist the pristine remote payload; on a partial sync we
+                        // re-serialize so the PendingRetryFiles ledger rides inside the local copy.
                         string mapPath = Path.Combine(Paths.IconsDir, MapFileName);
-                        await _storage.WriteTextAsync(mapPath, response.Data, linkedCt).ConfigureAwait(false);
+                        string manifestJson = missingFiles == null
+                            ? response.Data
+                            : JsonConvert.SerializeObject(remoteConfig, Formatting.Indented);
+                        await _storage.WriteTextAsync(mapPath, manifestJson, linkedCt).ConfigureAwait(false);
 
                         _localConfig = remoteConfig;
 
@@ -514,8 +543,29 @@ namespace mbiXaddin.Infrastructure.Icon
                         _state.SetIconVersion(remoteConfig.Version);
                         _state.SetIconSyncStatus(IconSyncStatus.Succeeded);
 
-                        _logger.LogInfo($"Sync Finished. Total: {total}, New: {downloadCount}, Failed: {failedCount}", CtxSync);
-                        scope.Complete($"Sync Success (v{remoteConfig.Version})");
+                        if (missingFiles != null)
+                        {
+                            // DEVELOPER ALERT — these are manifest defects (human error), not transient
+                            // noise: exact file list so the fix is a copy-paste job.
+                            _logger.LogError(
+                                "ICON MANIFEST DEFECT — developer action needed: " +
+                                $"{missingFiles.Count} of {total} asset(s) could not be downloaded: " +
+                                string.Join(" | ", missingFiles) +
+                                ". Most likely the file was never uploaded to the remote Icons/ folder, or its " +
+                                "path in icons_map.json is misspelled (HTTP 404). The other " +
+                                $"{total - missingFiles.Count} icon(s) were applied normally; the missing ones " +
+                                "are recorded in PendingRetryFiles and will be retried on every sync until the " +
+                                "manifest is fixed.",
+                                null, CtxSync);
+
+                            _logger.LogInfo($"Sync Finished (partial). Total: {total}, New: {downloadCount}, Failed: {missingFiles.Count}", CtxSync);
+                            scope.Complete($"Applied {total - missingFiles.Count}/{total} — {missingFiles.Count} missing (see log)");
+                        }
+                        else
+                        {
+                            _logger.LogInfo($"Sync Finished. Total: {total}, New: {downloadCount}, Failed: {failedCount}", CtxSync);
+                            scope.Complete($"Sync Success (v{remoteConfig.Version})");
+                        }
                     }
                     catch (OperationCanceledException)
                     {
