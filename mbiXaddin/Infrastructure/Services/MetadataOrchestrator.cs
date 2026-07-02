@@ -601,16 +601,23 @@ namespace mbiXaddin.Infrastructure.Services
         // ============================================================
 
         /// <summary>
-        /// Schema version for TIER-1 system tables.
-        /// Increment this value whenever DDL changes (new columns, new tables, renamed columns).
-        /// EnsureTier1Tables compares this with the stored version and rebuilds if different.
+        /// Optional FORCE lever for TIER-1 rebuilds. The rebuild trigger is the schema FINGERPRINT —
+        /// a SHA-256 of the full TIER-1 DDL text — so any edit to BuildTier1Setup() (table/column
+        /// added, removed or renamed) triggers the rebuild automatically. Bump this only to force a
+        /// rebuild WITHOUT a DDL change (the value is folded into the fingerprint text).
+        /// History: v4→v5 SYS_RIBBON_CONTROLS; v5→v6 alerts +COLUMN_KEY/CODE; v6→v7 VIEW_CONFIG bag;
+        /// v7→v8 switch to fingerprint-based detection (this bump forces the one migration rebuild).
         /// </summary>
-        private const int Tier1SchemaVersion = 7;  // v4→v5 SYS_RIBBON_CONTROLS; v5→v6 _SYS_PERSISTENT_ALERTS +COLUMN_KEY/CODE (P4.1); v6→v7 _SYS_EXPORT_VIEWS: FOOTER_TEXT+LINKED_VIEWS → VIEW_CONFIG bag
+        private const int Tier1SchemaVersion = 8;
 
         /// <summary>
-        /// Creates or rebuilds the 6 TIER-1 system tables if schema has changed.
-        /// TIER-1 tables are always ReplaceAll — safe to drop and recreate.
-        /// Uses _SYS_SYNC_STATE to track schema version.
+        /// Creates or rebuilds the entity-backed TIER-1 system tables (SchemaGuardMap) when their
+        /// structure changed. Detection is DYNAMIC: the SHA-256 fingerprint of the current DDL is
+        /// compared with the one stored in _SYS_SYNC_STATE[_TIER1_SCHEMA].SchemaHash — mirroring the
+        /// TIER-2 EnsurePhysicalSchema pattern (the old manual RowCount version compare is retired).
+        /// TIER-1 is a pure metadata cache — safe to drop; data is re-fetched from the master source.
+        /// Runs once per process; called from both the online (PersistTier1Data) and offline
+        /// (LoadFromSqliteAsync) paths.
         /// </summary>
         private void EnsureTier1Tables()
         {
@@ -618,66 +625,44 @@ namespace mbiXaddin.Infrastructure.Services
 
             try
             {
-                // Check stored schema version
-                int storedVersion = 0;
+                string ddl = SqlBuilderService.BuildTier1Setup();
+                string currentHash = HashUtility.Sha256Hex(ddl + "|v" + Tier1SchemaVersion);
+
+                string storedHash = null;
+                bool anchorTableExists = false;
                 try
                 {
-                    var state = _db.GetSyncState("_TIER1_SCHEMA");
-                    if (state?.RowCount != null)
-                        storedVersion = state.RowCount;
+                    storedHash = _db.GetSyncState("_TIER1_SCHEMA")?.SchemaHash;
+                    anchorTableExists = _db.TableExists("_SYS_DEFINITIONS");
                 }
-                catch { /* [EXPECTED] _SYS_SYNC_STATE table may not exist on first boot → storedVersion=0 triggers full TIER-1 setup. */ }
-                if (storedVersion < Tier1SchemaVersion)
+                catch { /* [EXPECTED] _SYS_SYNC_STATE may not exist on first boot → fresh-install path below. */ }
+
+                if (storedHash == currentHash)
                 {
+                    // Structure unchanged. CREATE IF NOT EXISTS is cheap insurance against a manually
+                    // dropped table; the additive alert migrations are idempotent.
+                    _db.ExecuteNonQuery(ddl);
+                    EnsureAlertColumns();
+                    EnsureAlertDedupIndex();
+                }
+                else if (storedHash == null && !anchorTableExists)
+                {
+                    // Fresh install — nothing to drop.
+                    _log.LogInfo("TIER-1 fresh install: creating system tables.", SourceName);
+                    _db.ExecuteNonQuery(ddl);
+                    EnsureAlertColumns();
+                    EnsureAlertDedupIndex();
+                    SaveTier1Fingerprint(currentHash, "SCHEMA_CREATED");
+                }
+                else
+                {
+                    // Structure drifted — or a legacy DB from the RowCount-version era (no fingerprint
+                    // stored yet): one atomic rebuild migrates it to the fingerprint scheme.
                     _log.LogInfo(
-                        $"TIER-1 schema upgrade: v{storedVersion} → v{Tier1SchemaVersion}. Rebuilding system tables.",
+                        $"TIER-1 schema drift: stored=[{Trunc8(storedHash)}] -> current=[{Trunc8(currentHash)}]. Rebuilding system tables.",
                         SourceName);
-
-                    // Drop all TIER-1 tables (safe — data is re-fetched from Google Sheets)
-                    var tier1Tables = new[]
-                                        {
-                        "_SYS_DEFINITIONS", "_SYS_SCHEMA_RULES", "_SYS_DATA_SOURCES",
-                        "_SYS_DATA_MAP", "_SYS_EXPORT_VIEWS",
-                        "_SYS_RIBBON_CONTROLS"
-                    };
-
-                    foreach (var table in tier1Tables)
-                    {
-                        try { _db.ExecuteNonQuery($"DROP TABLE IF EXISTS [{table}];"); }
-                        catch (Exception dropEx)
-                        {
-                            // [CLEANUP] IF EXISTS makes "table not found" impossible; any other
-                            // exception (e.g. SQLITE_LOCKED) is logged but does not abort the upgrade.
-                            _log.LogDebug($"DROP TABLE [{table}] failed during schema upgrade: {dropEx.Message}", SourceName);
-                        }
-                    }
+                    RebuildTier1Tables(ddl, currentHash, storedHash);
                 }
-
-                // Create all tables (IF NOT EXISTS — safe for first run)
-                string ddl = SqlBuilderService.BuildTier1Setup();
-                _db.ExecuteNonQuery(ddl);
-
-                // _SYS_PERSISTENT_ALERTS is NOT in the drop list above (it holds accumulated alerts),
-                // so CREATE IF NOT EXISTS cannot add new columns to an existing one — migrate by ALTER.
-                EnsureAlertColumns();
-
-                // P4.2/P4.3: dedupe existing unresolved alerts then create the partial UNIQUE index the
-                // atomic upsert (LogPersistentAlert) relies on. Guarded — must not block startup.
-                try { _db.ExecuteNonQuery(AlertSql.DedupAndIndexSql()); }
-                catch (Exception alertEx)
-                {
-                    _log.LogWarning($"Alert dedup/index migration skipped: {alertEx.Message}", SourceName);
-                }
-
-                // Save schema version
-                _db.SetSyncState(new SyncStateRecord
-                {
-                    EntityKey = "_TIER1_SCHEMA",
-                    SourceKey = "*",
-                    SyncStatus = "CURRENT",
-                    RowCount = Tier1SchemaVersion,
-                    SyncedAt = DateTime.UtcNow
-                });
 
                 _tier1TablesReady = true;
             }
@@ -686,6 +671,76 @@ namespace mbiXaddin.Infrastructure.Services
                 _log.LogError("Failed to create TIER-1 tables.", ex, SourceName);
             }
         }
+
+        /// <summary>
+        /// Drops and recreates the entity-backed TIER-1 tables inside ONE transaction: a crash
+        /// mid-rebuild rolls back to the previous schema AND the previous fingerprint, so the rebuild
+        /// simply retries on the next startup. The drop list is SchemaGuardMap (single source) — the
+        /// three operational tables (_SYS_PERSISTENT_ALERTS, _SYS_PIPELINE_LOG, _SYS_SYNC_STATE) are
+        /// never dropped. TIER-1 data is re-fetched on the next online sync (existing behavior: an
+        /// offline boot right after a schema change sees empty metadata until that sync).
+        /// </summary>
+        private void RebuildTier1Tables(string ddl, string currentHash, string storedHash)
+        {
+            if (!_db.BeginTransaction())
+                throw new InvalidOperationException("TIER-1 rebuild aborted: could not begin transaction.");
+
+            try
+            {
+                foreach (var entry in SchemaGuardMap.Entries)
+                    _db.ExecuteNonQuery($"DROP TABLE IF EXISTS [{entry.TableName}];");
+
+                _db.ExecuteNonQuery(ddl);
+                EnsureAlertColumns();   // additive ALTER on the non-dropped alerts table
+                SaveTier1Fingerprint(currentHash, "SCHEMA_REBUILT");
+
+                if (!_db.Commit())
+                    throw new InvalidOperationException("TIER-1 rebuild commit failed (rolled back).");
+            }
+            catch
+            {
+                _db.Rollback();   // no-op when Commit already rolled back
+                throw;
+            }
+
+            EnsureAlertDedupIndex();
+
+            // Forensic pipeline record — same SCHEMA_DRIFT event TIER-2 uses (pipeLog is nullable
+            // during early boot; skip silently then).
+            if (_pipeLog != null)
+                using (var driftSession = _pipeLog.BeginSession("_TIER1_SCHEMA"))
+                    driftSession.LogSchemaDrift(Trunc8(storedHash), Trunc8(currentHash), SchemaGuardMap.Entries.Count);
+        }
+
+        /// <summary>Stores the TIER-1 schema fingerprint (mirrors TIER-2's SCHEMA_CREATED/SCHEMA_REBUILT states).</summary>
+        private void SaveTier1Fingerprint(string hash, string status)
+        {
+            _db.SetSyncState(new SyncStateRecord
+            {
+                EntityKey = "_TIER1_SCHEMA",
+                SourceKey = "*",
+                SchemaHash = hash,
+                SyncStatus = status,
+                SyncedAt = DateTime.UtcNow
+            });
+        }
+
+        /// <summary>
+        /// P4.2/P4.3: dedupe existing unresolved alerts then ensure the partial UNIQUE index the
+        /// atomic upsert (LogPersistentAlert) relies on. Guarded — must not block startup.
+        /// </summary>
+        private void EnsureAlertDedupIndex()
+        {
+            try { _db.ExecuteNonQuery(AlertSql.DedupAndIndexSql()); }
+            catch (Exception alertEx)
+            {
+                _log.LogWarning($"Alert dedup/index migration skipped: {alertEx.Message}", SourceName);
+            }
+        }
+
+        /// <summary>First 8 hex chars of a fingerprint for log lines; "NULL" when absent.</summary>
+        private static string Trunc8(string hash) =>
+            string.IsNullOrEmpty(hash) ? "NULL" : hash.Substring(0, Math.Min(8, hash.Length));
 
         /// <summary>
         /// Idempotently adds the P4 structured-identity columns (COLUMN_KEY, CODE) to

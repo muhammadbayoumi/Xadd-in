@@ -446,7 +446,7 @@ namespace mbiXaddin.Infrastructure.Services
                 // Internal bookkeeping records use a leading-underscore EntityKey
                 // (e.g. _TIER1_SCHEMA, _METADATA_SYNC, _LICENSE_TIER, _USER_REGION).
                 // These are NEVER orphan operational data and must never be cleaned.
-                // BUG GUARD: deleting _TIER1_SCHEMA resets the stored schema version to 0,
+                // BUG GUARD: deleting _TIER1_SCHEMA erases the stored schema fingerprint,
                 // which makes EnsureTier1Tables perform a DESTRUCTIVE TIER-1 rebuild (DROP
                 // TABLE) on the next startup — silently wiping all cached data. Offline can
                 // never recover from that. Skipping every "_"-prefixed key future-proofs this.
