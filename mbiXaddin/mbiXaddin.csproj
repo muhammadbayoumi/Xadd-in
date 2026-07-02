@@ -304,6 +304,7 @@
     <Compile Include="Core\Validation\Validation.cs" />
     <Compile Include="Core\Validation\ValidationSeverityConvert.cs" />
     <Compile Include="Core\Validation\ValidationOrchestrator.cs" />
+    <Compile Include="Core\Validation\SourceUriValidator.cs" />
     <Compile Include="Infrastructure\Engines\DownloadEngine.cs" />
     <Compile Include="Infrastructure\UI\DialogHelper.cs" />
     <Compile Include="Infrastructure\Icon\IconApplicationPolicy.cs" />
