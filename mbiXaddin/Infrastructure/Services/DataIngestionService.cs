@@ -169,7 +169,8 @@ namespace mbiXaddin.Infrastructure.Services
             TableMetadataContext context,
             IStatusScope parentScope = null,
             bool forceSync = false,
-            bool isUserAction = false)
+            bool isUserAction = false,
+            CancellationToken ct = default)
         {
             if (context == null) throw new ArgumentNullException(nameof(context));
 
@@ -224,9 +225,31 @@ namespace mbiXaddin.Infrastructure.Services
             // ══════════════════════════════════════════════════════════════
 
             var prepTasks = context.Sources.Select(source =>
-                PrepareSourceAsync(context, source, forceSync, isUserAction, parentScope)).ToList();
+                PrepareSourceAsync(context, source, forceSync, isUserAction, parentScope, ct)).ToList();
 
-            var prepared = await Task.WhenAll(prepTasks).ConfigureAwait(false);
+            PreparedSource[] prepared;
+            try
+            {
+                prepared = await Task.WhenAll(prepTasks).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                // Cancelled sources dispose their own session; sources that completed BEFORE the
+                // cancellation hit would leak theirs (WhenAll throws away the results) — close them.
+                foreach (var t in prepTasks)
+                    if (t.Status == TaskStatus.RanToCompletion)
+                        t.Result.Session?.Dispose();
+                throw;
+            }
+
+            // Cancellation checkpoint — BEFORE any DB write. Phase 2 itself is not cancellable on
+            // purpose: aborting between the ReplaceAll truncate and the writes would leave a partially
+            // written table, while the writes themselves are local and fast.
+            if (ct.IsCancellationRequested)
+            {
+                foreach (var prep in prepared) prep.Session?.Dispose();
+                ct.ThrowIfCancellationRequested();
+            }
 
             // ══════════════════════════════════════════════════════════════
             // PHASE 2: SEQUENTIAL DATABASE WRITES
@@ -320,7 +343,8 @@ namespace mbiXaddin.Infrastructure.Services
             DataSourceEntity source,
             bool forceSync,
             bool isUserAction,
-            IStatusScope parentScope)
+            IStatusScope parentScope,
+            CancellationToken ct = default)
         {
             var prep = new PreparedSource
             {
@@ -331,6 +355,8 @@ namespace mbiXaddin.Infrastructure.Services
 
             try
             {
+                ct.ThrowIfCancellationRequested();
+
                 // ── GATE 2: Source-level security ──
                 bool sourceAllowed = source.MIN_LICENSE_REQ == LicenseTier.Free
                     ? source.IS_ACTIVE && _security.IsRegionMatch(source.SOURCE_REGION)
@@ -421,11 +447,11 @@ namespace mbiXaddin.Infrastructure.Services
                 // ── Step 1: Fetch (throttled) ──
                 prep.Scope.Update("Sync", "Downloading...");
                 string rawTsv;
-                await _httpSemaphore.WaitAsync().ConfigureAwait(false);
+                await _httpSemaphore.WaitAsync(ct).ConfigureAwait(false);
                 try
                 {
                     rawTsv = await _http.DownloadStringAsync(
-                        source.SOURCE_URI, prep.Scope).ConfigureAwait(false);
+                        source.SOURCE_URI, prep.Scope, ct: ct).ConfigureAwait(false);
                 }
                 finally
                 {
@@ -461,7 +487,7 @@ namespace mbiXaddin.Infrastructure.Services
                 prep.Scope.Update("Sync", "Parsing...");
                 int skipRows = source.CONTEXT_PROPS?.SkipRows ?? 0;
 
-                var parsed = await Task.Run(() => ParseTsv(rawTsv, skipRows)).ConfigureAwait(false);
+                var parsed = await Task.Run(() => ParseTsv(rawTsv, skipRows), ct).ConfigureAwait(false);
                 rawTsv = null; // release for GC
 
                 prep.Session.LogInfo(
@@ -513,7 +539,7 @@ namespace mbiXaddin.Infrastructure.Services
                 prep.Scope.Update("Sync", $"Mapping {parsed.Rows.Count} rows...");
                 var (mapped, skipped) = await Task.Run(() =>
                     ExecuteMapping(parsed.Rows, plan, context.EntityKey, context.Columns,
-                        source.SOURCE_KEY, skipRows, prep.Session)
+                        source.SOURCE_KEY, skipRows, prep.Session), ct
                 ).ConfigureAwait(false);
 
                 if (mapped.Count == 0)
@@ -536,6 +562,16 @@ namespace mbiXaddin.Infrastructure.Services
                 prep.RowsSkipped = skipped;
                 prep.TotalRowsParsed = parsed.Rows.Count;
                 return prep;
+            }
+            catch (OperationCanceledException)
+            {
+                // User cancellation is NOT a source failure — close this source's session/scope
+                // and let the cancellation propagate so the whole run reports "Cancelled".
+                prep.Session?.LogSyncEnd(false, 0, "Cancelled by user.");
+                prep.Session?.Dispose();
+                prep.Session = null;
+                prep.Scope?.Complete("Cancelled");
+                throw;
             }
             catch (Exception ex)
             {

@@ -270,7 +270,7 @@ namespace mbiXaddin.Infrastructure.Services
                         scope.Update(SourceName,
                             $"[{done}/{total}] {context.DisplayName ?? context.EntityKey}");
 
-                        report.Add(await IngestEntitySafeAsync(context, scope, isUserAction).ConfigureAwait(false));
+                        report.Add(await IngestEntitySafeAsync(context, scope, isUserAction, ct).ConfigureAwait(false));
                     }
 
                     // ── STEP 5: Complete ──
@@ -305,7 +305,7 @@ namespace mbiXaddin.Infrastructure.Services
             return report;
         }
 
-        public async Task<EntitySyncResult> SyncEntityAsync(string entityKey)
+        public async Task<EntitySyncResult> SyncEntityAsync(string entityKey, CancellationToken ct = default)
         {
             if (string.IsNullOrWhiteSpace(entityKey))
                 throw new ArgumentNullException(nameof(entityKey));
@@ -316,7 +316,7 @@ namespace mbiXaddin.Infrastructure.Services
                 { EntityKey = entityKey, Skipped = true, FailReason = "Not in registry." };
 
             using (var scope = _statusBar.BeginScope(context.DisplayName ?? entityKey))
-                return await IngestEntitySafeAsync(context, scope).ConfigureAwait(false);
+                return await IngestEntitySafeAsync(context, scope, ct: ct).ConfigureAwait(false);
         }
 
         // ============================================================
@@ -615,7 +615,8 @@ namespace mbiXaddin.Infrastructure.Services
         // ============================================================
 
         private async Task<EntitySyncResult> IngestEntitySafeAsync(
-                    TableMetadataContext context, IStatusScope scope, bool isUserAction = false)
+                    TableMetadataContext context, IStatusScope scope, bool isUserAction = false,
+                    CancellationToken ct = default)
         {
             var sw = Stopwatch.StartNew();
             // F0: capture the run start as the cutoff for the stale-alert sweep below — a clean sync
@@ -666,7 +667,7 @@ namespace mbiXaddin.Infrastructure.Services
                         $"({context.Sources.Count} source(s), {context.Columns.Count} column(s)).");
 
                     var results = await _ingestion
-                        .IngestEntityAsync(context, scope, forceSync: false, isUserAction: isUserAction)
+                        .IngestEntityAsync(context, scope, forceSync: false, isUserAction: isUserAction, ct: ct)
                         .ConfigureAwait(false);
 
                     sw.Stop();
@@ -733,6 +734,14 @@ namespace mbiXaddin.Infrastructure.Services
                         $"{classified.RowsIngested} total rows.");
 
                     return classified;
+                }
+                catch (OperationCanceledException)
+                {
+                    // Not an entity failure — record the interruption in this entity's session and
+                    // let RunAsync's cancellation handler report the whole run as "Cancelled".
+                    sw.Stop();
+                    session.LogSyncEnd(false, 0, "Cancelled by user.");
+                    throw;
                 }
                 catch (Exception ex)
                 {
