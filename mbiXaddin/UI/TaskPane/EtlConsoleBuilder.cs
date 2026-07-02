@@ -131,7 +131,8 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
 
         /// <summary>Renders one persistent-alert row. Shared by the fleet "needs attention" groups
         /// (with a clickable entity link) and the per-entity "open alerts" section (entity implicit).</summary>
-        private static string RenderAlertRow(DataRow r, bool includeEntity)
+        // Internal: EtlInfoBuilder's Review Alerts section renders the SAME store with the SAME row markup.
+        internal static string RenderAlertRow(DataRow r, bool includeEntity)
         {
             string sev = r["SEVERITY"]?.ToString();
             string type = r["ALERT_TYPE"]?.ToString();

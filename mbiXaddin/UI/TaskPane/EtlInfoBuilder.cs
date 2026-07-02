@@ -32,10 +32,8 @@ using mbiXaddin.Core.Configuration;
 using mbiXaddin.Core.Entities;
 using mbiXaddin.Core.Models;
 using mbiXaddin.Core.Utils;
-using mbiXaddin.Core.Validation;
 using mbiXaddin.Infrastructure.Database;
 using mbiXaddin.Infrastructure.Pipeline;
-using mbiXaddin.Infrastructure.Services;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -55,7 +53,6 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
             LocalDbManager db,
             PipelineLogger pipeLog,
             ISecurityContext security,
-            IMetadataRegistry registry = null,
             string error = null)
         {
             if (!string.IsNullOrEmpty(error))
@@ -69,7 +66,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
 
             // Header — entity name only (context moved to Dashboard)
             sb.Append($"<h1><span class='accent'>{EtlStyles.Esc(ctx.EntityKey)}</span></h1>");
-            sb.Append(BuildReviewAlerts(ctx, registry));
+            sb.Append(BuildReviewAlerts(ctx, pipeLog));
             sb.Append(BuildQuickBar(ctx, db));
             sb.Append(BuildDefinition(ctx));
             sb.Append(BuildSources(ctx, db));
@@ -85,119 +82,25 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
         // ════════════════════════════════════════════════════════════
 
         /// <summary>
-        /// Runs the full config review (ConfigValidator L1–L4) over every JSON bag on the entity —
-        /// definition, columns, sources and export views — and renders the findings grouped by severity.
-        /// L1 = JSON syntax (a broken bag is dropped WHOLE at runtime), L2 = unknown keys (silent typos),
-        /// L3 = out-of-range values (styles/direction/colors), L4 = linked entity/view references.
-        /// Renders nothing when everything is valid. <paramref name="registry"/> (optional) enables L4.
+        /// Open (unresolved) persistent alerts for this entity — the ONE validation surface. Every config
+        /// finding is raised at metadata-load/sync time (entity Validate() bag checks, the schema guard,
+        /// the link guard) and flows through ValidationAlertBridge into _SYS_PERSISTENT_ALERTS; this
+        /// section just renders that store with the same row markup as the ETL console. Renders nothing
+        /// when the entity has no open alerts.
         /// </summary>
-        private static string BuildReviewAlerts(TableMetadataContext ctx, IMetadataRegistry registry)
+        private static string BuildReviewAlerts(TableMetadataContext ctx, PipelineLogger pipeLog)
         {
-            var issues = new List<ValidationResult>();
-
-            // Known entity keys for the L4 cross-reference check (null when no registry — L4 is skipped).
-            // A link's ViewKey is checked against THAT linked entity's own active views (see LinkedEntityViews),
-            // so the review predicts exactly what the export will resolve at runtime.
-            ISet<string> entityKeys = registry != null ? new HashSet<string>(registry.GetAllKeys()) : null;
-
-            var def = ctx.Definition;
-            if (def != null)
-            {
-                // L1 + L2 — syntax and unknown keys, each bag validated against its real shape.
-                issues.AddRange(ConfigValidator.ValidateBag<TableUxConfig>("UX_CONFIG", def.UX_CONFIG_RAW));
-                issues.AddRange(ConfigValidator.ValidateBag<TableSysConfig>("SYS_CONFIG", def.SYS_CONFIG_RAW));
-                issues.AddRange(ConfigValidator.ValidateBag<RibbonDisplayConfig>("RIBBON_CONFIG", def.RIBBON_CONFIG_RAW));
-                issues.AddRange(ConfigValidator.ValidateBag<ExportConfig>("EXPORT_CONFIG", def.EXPORT_CONFIG_RAW));
-
-                // L3 — value ranges, read from the parsed bags (empty when the raw was invalid, so no double-report).
-                var ux = def.UX_CONFIG;
-                issues.AddRange(ConfigValidator.ValidateAllowed("UX_CONFIG", "Direction", ux?.Direction, ConfigVocabulary.Directions));
-                issues.AddRange(ConfigValidator.ValidateHexColor("UX_CONFIG", "TabColor", ux?.TabColor));
-
-                var ex = def.EXPORT_CONFIG;
-                issues.AddRange(ConfigValidator.ValidateAllowed("EXPORT_CONFIG", "HeaderStyle", ex?.HeaderStyle, ConfigVocabulary.BannerStyles));
-                issues.AddRange(ConfigValidator.ValidateAllowed("EXPORT_CONFIG", "FooterStyle", ex?.FooterStyle, ConfigVocabulary.BannerStyles));
-
-                issues.AddRange(ConfigValidator.ValidateAllowed("RIBBON_CONFIG", "ControlSize", def.RIBBON_CONFIG?.ControlSize, ConfigVocabulary.ControlSizes));
-
-                // L4 — linked entity/view references exist.
-                if (ex?.LinkedEntities != null)
-                    foreach (var link in ex.LinkedEntities)
-                        issues.AddRange(ConfigValidator.ValidateLink("EXPORT_CONFIG.LinkedEntities", link, entityKeys, LinkedEntityViews(registry, link.EntityKey)));
-            }
-
-            if (ctx.Columns != null)
-                foreach (var col in ctx.Columns)
-                {
-                    string s = $"col {col.ATTRIBUTE_KEY}";
-                    issues.AddRange(ConfigValidator.ValidateBag<ColumnUxConfig>($"{s} · UX_CONFIG", col.UX_CONFIG_RAW));
-                    issues.AddRange(ConfigValidator.ValidateBag<ColumnLogicConfig>($"{s} · LOGIC_CONFIG", col.LOGIC_CONFIG_RAW));
-                    issues.AddRange(ConfigValidator.ValidateHexColor($"{s} · UX_CONFIG", "HeaderColor", col.UX_CONFIG?.HeaderColor));
-                }
-
-            if (ctx.Sources != null)
-                foreach (var src in ctx.Sources)
-                {
-                    string s = $"src {src.SOURCE_KEY}";
-                    issues.AddRange(ConfigValidator.ValidateBag<RibbonDisplayConfig>($"{s} · RIBBON_CONFIG", src.RIBBON_CONFIG_RAW));
-                    issues.AddRange(ConfigValidator.ValidateBag<SourceContextProps>($"{s} · CONTEXT_PROPS", src.CONTEXT_PROPS_RAW));
-                }
-
-            if (ctx.ExportViews != null)
-                foreach (var v in ctx.ExportViews)
-                {
-                    string s = $"view {v.VIEW_KEY}";
-                    // VIEW_CONFIG bag = same shape as EXPORT_CONFIG (L1 syntax + L2 unknown keys).
-                    issues.AddRange(ConfigValidator.ValidateBag<ExportConfig>($"{s} · VIEW_CONFIG", v.VIEW_CONFIG_RAW));
-                    issues.AddRange(ConfigValidator.ValidateAllowed(s, "EXPORT_STYLE", v.EXPORT_STYLE, ConfigVocabulary.ExportStyles));
-
-                    var vc = v.VIEW_CONFIG;
-                    issues.AddRange(ConfigValidator.ValidateAllowed($"{s} · VIEW_CONFIG", "HeaderStyle", vc?.HeaderStyle, ConfigVocabulary.BannerStyles));
-                    issues.AddRange(ConfigValidator.ValidateAllowed($"{s} · VIEW_CONFIG", "FooterStyle", vc?.FooterStyle, ConfigVocabulary.BannerStyles));
-
-                    if (v.LinkedViews != null)
-                        foreach (var link in v.LinkedViews)
-                            issues.AddRange(ConfigValidator.ValidateLink($"{s} · VIEW_CONFIG", link, entityKeys, LinkedEntityViews(registry, link.EntityKey)));
-                }
-
-            return issues.Count == 0 ? "" : RenderReviewAlerts(issues);
-        }
-
-        /// <summary>
-        /// The linked entity's OWN active export-view keys (case-insensitive, matching GetExportView), so an
-        /// L4 ViewKey check predicts exactly what the export resolves. null when there is no registry or the
-        /// linked entity is not registered (then the ViewKey check is skipped and only EntityKey is checked).
-        /// </summary>
-        private static ISet<string> LinkedEntityViews(IMetadataRegistry registry, string entityKey)
-        {
-            var linkedCtx = registry?.Get(entityKey);
-            return linkedCtx != null
-                ? new HashSet<string>(linkedCtx.ExportViews.Select(v => v.VIEW_KEY), StringComparer.OrdinalIgnoreCase)
-                : null;
-        }
-
-        /// <summary>Renders config-review findings as a section, errors first, each with its field and message.</summary>
-        private static string RenderReviewAlerts(List<ValidationResult> issues)
-        {
-            int errors = issues.Count(i => i.Severity >= ValidationSeverity.Error);
-            int warnings = issues.Count - errors;
+            var alerts = pipeLog?.GetPersistentAlerts(ctx.EntityKey);
+            if (alerts == null || alerts.Rows.Count == 0) return "";
 
             var body = new StringBuilder();
-            body.Append(EtlStyles.Alert(errors > 0 ? "error" : "warning", "Config review",
-                $"{errors} error(s), {warnings} warning(s). An error means the bag is dropped whole at runtime; " +
-                "a warning parses but likely does not do what you intended."));
+            body.Append(EtlStyles.InfoHint(
+                "Recorded at the last metadata load/sync — fix the sheet value and re-sync to clear."));
+            foreach (System.Data.DataRow r in alerts.Rows)
+                body.Append(EtlConsoleBuilder.RenderAlertRow(r, includeEntity: false));
 
-            body.Append("<table class='kv-table'>");
-            foreach (var issue in issues.OrderByDescending(i => i.Severity))   // Error before Warning
-            {
-                string dot = issue.Severity >= ValidationSeverity.Error ? EtlStyles.Dot("red") : EtlStyles.Dot("amber");
-                body.Append(
-                    $"<tr><td class='k'>{dot} <b>{EtlStyles.Esc(issue.FieldName)}</b></td>" +
-                    $"<td class='v'>{EtlStyles.Esc(issue.Message)}</td></tr>");
-            }
-            body.Append("</table>");
-
-            return EtlStyles.Section("review", "Review Alerts", body.ToString(), count: issues.Count, collapsed: false);
+            return EtlStyles.Section("review", "Review Alerts", body.ToString(),
+                count: alerts.Rows.Count, collapsed: false);
         }
 
         // ════════════════════════════════════════════════════════════

@@ -349,6 +349,75 @@ namespace mbiXaddin.Infrastructure.Services
 
             _log.LogInfo(
                 $"Registered {contexts.Count} contexts.", SourceName);
+
+            // L4 link guard — needs the full registry, so it runs right after registration (both paths).
+            RunLinkIntegrityCheck();
+        }
+
+        /// <summary>
+        /// Validates every linked-entity reference (entity EXPORT_CONFIG + per-view VIEW_CONFIG) against
+        /// the freshly built registry: the linked entity must exist, and a linked ViewKey must be one of
+        /// THAT entity's active views — exactly what ExportEngine.RenderLinkedEntities resolves at export
+        /// time (a miss there silently exports the full table). Findings flow through the same
+        /// ValidationAlertBridge as every other validation result.
+        /// </summary>
+        private void RunLinkIntegrityCheck()
+        {
+            try
+            {
+                var entityKeys = new HashSet<string>(_registry.GetAllKeys());
+                int broken = 0;
+
+                foreach (var ctx in _registry.GetAll())
+                {
+                    var entityLinks = ctx.Definition?.EXPORT_CONFIG?.LinkedEntities;
+                    if (entityLinks != null)
+                        foreach (var link in entityLinks)
+                            foreach (var finding in ConfigValidator.ValidateLink(
+                                "EXPORT_CONFIG.LinkedEntities", link, entityKeys, ActiveViewKeys(link.EntityKey)))
+                            {
+                                broken++;
+                                _log.LogWarning($"[LINK GUARD] {ctx.EntityKey}: {finding.Message}", SourceName);
+                                ValidationAlertBridge.Raise(_pipeLog, ctx.EntityKey, "LINK_GUARD", finding);
+                            }
+
+                    foreach (var view in ctx.ExportViews)
+                    {
+                        var viewLinks = view.LinkedViews;
+                        if (viewLinks == null) continue;
+                        foreach (var link in viewLinks)
+                            foreach (var finding in ConfigValidator.ValidateLink(
+                                $"view {view.VIEW_KEY} · VIEW_CONFIG", link, entityKeys, ActiveViewKeys(link.EntityKey)))
+                            {
+                                broken++;
+                                _log.LogWarning($"[LINK GUARD] {ctx.EntityKey}: {finding.Message}", SourceName);
+                                ValidationAlertBridge.Raise(_pipeLog, ctx.EntityKey, "LINK_GUARD", finding);
+                            }
+                    }
+                }
+
+                if (broken > 0)
+                    _log.LogWarning($"[LINK GUARD] {broken} broken linked-entity reference(s) found.", SourceName);
+                else
+                    _log.LogDebug("[LINK GUARD] All linked-entity references resolve.", SourceName);
+            }
+            catch (Exception ex)
+            {
+                _log.LogWarning($"[LINK GUARD] Check skipped: {ex.Message}", SourceName);
+            }
+        }
+
+        /// <summary>
+        /// The linked entity's OWN active export-view keys, case-insensitive — matching
+        /// TableMetadataContext.GetExportView, so the guard predicts export resolution exactly.
+        /// null when the entity is not registered (ValidateLink then skips the ViewKey side).
+        /// </summary>
+        private ISet<string> ActiveViewKeys(string entityKey)
+        {
+            var linkedCtx = _registry.Get(entityKey);
+            return linkedCtx != null
+                ? new HashSet<string>(linkedCtx.ExportViews.Select(v => v.VIEW_KEY), StringComparer.OrdinalIgnoreCase)
+                : null;
         }
 
         // ============================================================
