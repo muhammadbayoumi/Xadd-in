@@ -1116,7 +1116,13 @@ namespace mbiXaddin.UI.Commands
                     }
                 }
             }
-            catch { /* [CLEANUP] State aggregation is best-effort — return default (NEVER) state on any failure. */ }
+            catch (System.Exception ex)
+            {
+                // State aggregation is best-effort — return the default (NEVER) state on any failure.
+                // Static helper with no ILoggerService in scope, so trace to the debug sink rather
+                // than swallowing silently (project rule: no empty catch).
+                System.Diagnostics.Debug.WriteLine($"[RibbonContentBuilder] Entity state aggregation failed for '{entityKey}': {ex.Message}");
+            }
             return state;
         }
 

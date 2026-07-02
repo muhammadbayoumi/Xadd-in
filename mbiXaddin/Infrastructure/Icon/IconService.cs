@@ -57,22 +57,9 @@ namespace mbiXaddin.Infrastructure.Icon
     // linked shutdown token, OperationCanceledException handling.
     // ════════════════════════════════════════════════════════════════════════════
 
-    public sealed class IconConfig
-    {
-        [JsonProperty("Version")] public string Version { get; set; }
-        [JsonProperty("Icons")] public List<IconMapItem> Icons { get; set; } = new List<IconMapItem>();
-        [JsonProperty("ForceRefresh")] public bool ForceRefresh { get; set; }
-
-        [JsonProperty("PreloadAssets")] public List<string> PreloadAssets { get; set; } = new List<string>();
-    }
-
-    public sealed class IconMapItem
-    {
-        [JsonProperty("ControlName")] public string ControlName { get; set; }
-        [JsonProperty("FileName")] public string FileName { get; set; }
-        [JsonProperty("ForceRefresh")] public bool ForceRefresh { get; set; }
-        [JsonProperty("StateIcons")] public Dictionary<string, string> StateIcons { get; set; }
-    }
+    // NOTE: IconConfig / IconMapItem were extracted to IconManifest.cs so the pure download-set
+    // planner (IconSyncPlanner) and its unit tests can be linked into the net8 test project without
+    // dragging in IconService's VSTO/GDI+ dependencies.
 
     public interface IIconService
     {
@@ -134,7 +121,13 @@ namespace mbiXaddin.Infrastructure.Icon
                 using (var g = Graphics.FromHwnd(IntPtr.Zero))
                     return Math.Min(4f, Math.Max(1f, g.DpiX / 96f));
             }
-            catch { return 1f; }
+            catch (Exception ex)
+            {
+                // Runs in a STATIC field initializer — no ILoggerService exists yet, so the best
+                // available sink is the debug trace. 1.0 (96 DPI, no scaling) is the safe fallback.
+                System.Diagnostics.Debug.WriteLine($"[IconService] DPI scale probe failed, defaulting to 1.0x: {ex.Message}");
+                return 1f;
+            }
         }
 
         private readonly IHttpClientService _http;
@@ -325,37 +318,15 @@ namespace mbiXaddin.Infrastructure.Icon
 
                         _state.SetIconSyncStatus(IconSyncStatus.Syncing);
 
-                        // Build download set: default icons + StateIcons variants + PreloadAssets.
-                        var allFilesToDownload = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                        var iconsToProcess = new List<IconMapItem>();
+                        // Decision 10-A: build the ordered, de-duplicated download set (default icons +
+                        // StateIcons variants + PreloadAssets) via the pure, unit-tested IconSyncPlanner.
+                        var plan = IconSyncPlanner.BuildDownloadPlan(remoteConfig);
+                        var icons = plan.Items;
 
-                        foreach (var item in remoteConfig.Icons)
-                        {
-                            if (!string.IsNullOrEmpty(item.FileName) && allFilesToDownload.Add(item.FileName))
-                                iconsToProcess.Add(new IconMapItem { FileName = item.FileName, ForceRefresh = item.ForceRefresh });
-
-                            if (item.StateIcons != null)
-                                foreach (var stateFileName in item.StateIcons.Values)
-                                    if (!string.IsNullOrEmpty(stateFileName) && allFilesToDownload.Add(stateFileName))
-                                        iconsToProcess.Add(new IconMapItem { FileName = stateFileName, ForceRefresh = item.ForceRefresh });
-                        }
-
-                        if (remoteConfig.PreloadAssets != null)
-                        {
-                            foreach (var assetFile in remoteConfig.PreloadAssets)
-                            {
-                                if (!string.IsNullOrEmpty(assetFile) && allFilesToDownload.Add(assetFile))
-                                {
-                                    iconsToProcess.Add(new IconMapItem { FileName = assetFile, ForceRefresh = remoteConfig.ForceRefresh });
-                                    _logger.LogDebug($"PreloadAsset queued: {assetFile}", CtxSync);
-                                }
-                            }
-
-                            if (remoteConfig.PreloadAssets.Count > 0)
-                                _logger.LogInfo($"PreloadAssets: {remoteConfig.PreloadAssets.Count} extra asset(s) queued for download.", CtxSync);
-                        }
-
-                        var icons = iconsToProcess;
+                        foreach (var preloaded in plan.PreloadQueuedFiles)
+                            _logger.LogDebug($"PreloadAsset queued: {preloaded}", CtxSync);
+                        if (plan.PreloadQueuedFiles.Count > 0)
+                            _logger.LogInfo($"PreloadAssets: {remoteConfig.PreloadAssets?.Count ?? 0} extra asset(s) queued for download.", CtxSync);
 
                         // ── Decision 5-A tweak (a): detect filename collisions ──
                         // When two assets in the manifest share a basename (e.g.
@@ -364,19 +335,11 @@ namespace mbiXaddin.Infrastructure.Icon
                         // unreachable via FindIconPath. Emit a loud warning.
                         LogFilenameCollisions(icons);
 
-                        int originalFileNames = remoteConfig.Icons
-                            .Select(x => x.FileName)
-                            .Where(f => !string.IsNullOrEmpty(f))
-                            .Distinct(StringComparer.OrdinalIgnoreCase)
-                            .Count();
+                        if (plan.DuplicatesRemoved > 0)
+                            _logger.LogWarning($"Manifest contained {plan.DuplicatesRemoved} duplicate FileName(s). Deduplicated before sync.", CtxSync);
 
-                        int duplicatesRemoved = remoteConfig.Icons.Count - originalFileNames;
-                        if (duplicatesRemoved > 0)
-                            _logger.LogWarning($"Manifest contained {duplicatesRemoved} duplicate FileName(s). Deduplicated before sync.", CtxSync);
-
-                        int stateIconsExpanded = icons.Count - originalFileNames;
-                        if (stateIconsExpanded > 0)
-                            _logger.LogDebug($"StateIcons expanded download list by {stateIconsExpanded} additional asset(s).", CtxSync);
+                        if (plan.ExpandedBeyondManifest > 0)
+                            _logger.LogDebug($"StateIcons expanded download list by {plan.ExpandedBeyondManifest} additional asset(s).", CtxSync);
 
                         int total = icons.Count;
                         int processedCount = 0;
@@ -405,7 +368,17 @@ namespace mbiXaddin.Infrastructure.Icon
                                         return;
                                     }
 
-                                    string localPath = Path.Combine(Paths.IconsDir, icon.FileName);
+                                    // Decision 1-A: confine the write strictly inside the icons directory.
+                                    // The FileName comes from the remote manifest; a traversal value like
+                                    // "..\..\evil.xll" would otherwise write outside IconsDir. This is a
+                                    // permanent manifest defect (not a transient failure), so we skip it
+                                    // WITHOUT incrementing failedCount — matching the invalid-filename skip.
+                                    if (!IconPathGuard.TryResolveWithin(Paths.IconsDir, icon.FileName, out string localPath))
+                                    {
+                                        _logger.LogWarning($"Rejected unsafe icon path (escapes icons directory): {icon.FileName} for control {icon.ControlName}", CtxSync);
+                                        return;
+                                    }
+
                                     bool shouldDownload = globalForce || versionMismatch || icon.ForceRefresh || !File.Exists(localPath);
 
                                     if (!shouldDownload) return;
@@ -1266,7 +1239,7 @@ namespace mbiXaddin.Infrastructure.Icon
         /// subfolder). This catches manifest-level collisions before the physical
         /// disk collision manifests in RebuildIndices.
         /// </summary>
-        private void LogFilenameCollisions(List<IconMapItem> icons)
+        private void LogFilenameCollisions(IReadOnlyList<IconMapItem> icons)
         {
             var groups = icons
                 .Where(x => !string.IsNullOrEmpty(x.FileName))

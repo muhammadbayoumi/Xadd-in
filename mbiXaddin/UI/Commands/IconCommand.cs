@@ -15,7 +15,6 @@ namespace mbiXaddin.UI.Commands
     public interface IIconCommand : IDisposable
     {
         Task ExecuteAsync();
-        Task CheckSilentAsync(CancellationToken ct = default);
 
         /// <summary>
         /// Raised after a MANUAL check completes (whether new icons were found or the set was already
@@ -33,8 +32,6 @@ namespace mbiXaddin.UI.Commands
     ///     the terminal state event (Succeeded/UpToDate/Error/Idle) reaches UI.
     ///   • #2 finally-block calls RefreshUi explicitly so button state never
     ///     gets stuck after an exception, even if the event pump fails.
-    ///   • #3 CheckSilentAsync now honors CancellationToken, try/catches, and
-    ///     skips safely when a manual sync is already running.
     ///   • #5 Session trackers (_lastSuccessfulSync, _lastSyncOutcome) update
     ///     ONLY on state transitions, not on every snapshot event.
     ///   • #6 Enabled state computed in one place (ComputeEnabled).
@@ -235,48 +232,6 @@ namespace mbiXaddin.UI.Commands
         }
 
         // ════════════════════════════════════════════════════════════════════
-        // CheckSilentAsync — for boot pipeline / recovery paths [#3]
-        // ════════════════════════════════════════════════════════════════════
-        public async Task CheckSilentAsync(CancellationToken ct = default)
-        {
-            // Don't contend with an in-progress manual sync — skip silently.
-            if (Interlocked.CompareExchange(ref _syncState, 1, 0) != 0)
-            {
-                _logger?.LogDebug("Silent sync skipped — manual sync in progress.", TraceSource);
-                return;
-            }
-
-            bool reachedTerminalState = false;
-
-            try
-            {
-                // Link caller's CT with our shutdown CT so either can cancel.
-                using (var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, _cts.Token))
-                {
-                    await _iconService.SyncIconsInBackgroundAsync(linked.Token).ConfigureAwait(false);
-                }
-
-                reachedTerminalState = IsTerminalState(_state.Snapshot.IconState);
-            }
-            catch (OperationCanceledException)
-            {
-                _logger?.LogDebug("Silent icon sync cancelled.", TraceSource);
-                reachedTerminalState = true;
-            }
-            catch (Exception ex)
-            {
-                // Silent path — log only, don't surface dialogs.
-                _logger?.LogWarning($"Silent icon sync failed: {ex.Message}", TraceSource);
-                reachedTerminalState = true;
-            }
-            finally
-            {
-                if (reachedTerminalState)
-                    Interlocked.Exchange(ref _syncState, 0);
-            }
-        }
-
-        // ════════════════════════════════════════════════════════════════════
         // State change plumbing
         // ════════════════════════════════════════════════════════════════════
         private void OnStateChanged(AddinSnapshot snap)
@@ -329,23 +284,16 @@ namespace mbiXaddin.UI.Commands
         // ════════════════════════════════════════════════════════════════════
 
         /// <summary>
-        /// #6: Single source of truth for button Enabled state.
-        /// Pure function — depends only on snapshot, no side effects.
+        /// #6 / Decision 7-A: single source of truth for button Enabled state. Delegates to the pure,
+        /// unit-tested IconButtonPolicy (which now also honours the required-update block, so this
+        /// command is the ONLY writer of btnSyncIcons.Enabled — mbiXRibbon no longer writes it).
         /// </summary>
         private static bool ComputeEnabled(AddinSnapshot snap)
-        {
-            // Offline is the one state where we keep the button active so the
-            // user can retry connectivity. Everything else follows the busy flag.
-            if (!snap.IsOnline && !snap.IsBusy)
-                return true;
-
-            bool iconPhaseBusy =
-                snap.IsIconBusy ||
-                snap.IconState == IconSyncStatus.Checking ||
-                snap.IconState == IconSyncStatus.Syncing;
-
-            return !snap.IsBusy && !iconPhaseBusy;
-        }
+            => IconButtonPolicy.ComputeEnabled(
+                isOnline: snap.IsOnline,
+                isBusy: snap.IsBusy,
+                isIconBusy: snap.IsIconBusy,
+                isBlockedByRequiredUpdate: snap.IsBlockedByRequiredUpdate);
 
         private (string Label, string ScreenTip, string SuperTip) BuildTooltips(AddinSnapshot snap)
         {
@@ -391,16 +339,11 @@ namespace mbiXaddin.UI.Commands
         }
 
         /// <summary>
-        /// A terminal state is one the state machine can rest in — sync
-        /// is no longer in-flight. Used by guard-release logic.
+        /// A terminal state is one the state machine can rest in — sync is no longer in-flight.
+        /// Used by guard-release logic. Delegates to the pure, unit-tested IconButtonPolicy.
         /// </summary>
         private static bool IsTerminalState(IconSyncStatus state)
-        {
-            return state == IconSyncStatus.Succeeded
-                || state == IconSyncStatus.UpToDate
-                || state == IconSyncStatus.Error
-                || state == IconSyncStatus.Idle;
-        }
+            => IconButtonPolicy.IsTerminalState(state);
 
         // ════════════════════════════════════════════════════════════════════
         // Builders — one per state. Pure: no side effects.

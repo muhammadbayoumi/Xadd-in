@@ -21,7 +21,10 @@ namespace mbiXaddin.Core
     public enum LicenseSyncStatus { Idle, Running, Succeeded, Failed }
     public enum BootStatus { Initializing, Ready }
     public enum UpdateStatus { Idle, Checking, UpdateAvailable, Installing, Error, RestartRequired }
-    public enum IconSyncStatus { Idle, Checking, Syncing, Succeeded, Error, UpToDate }
+    // NOTE: IconSyncStatus was extracted to its own file (Core/IconSyncStatus.cs) so the pure,
+    // dependency-free icon decision logic (IconApplicationPolicy) can be linked into the net8 test
+    // projects. This file (AddinState.cs) pulls in Infrastructure/Licensing usings that make it
+    // un-linkable, which previously blocked unit-testing the icon policy.
 
     public sealed class LicenseSyncState
     {

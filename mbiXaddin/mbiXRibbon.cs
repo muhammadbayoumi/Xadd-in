@@ -330,7 +330,10 @@ namespace mbiXaddin
 
                 this.btnCheckUpdates.Enabled = !snap.IsUpdateBusy && !snap.IsBusy;
                 this.btnSubscription.Enabled = !snap.IsLicenseBusy && !snap.IsBusy && !blocked;
-                this.btnSyncIcons.Enabled = !snap.IsIconBusy && !snap.IsBusy && !blocked;
+                // Decision 7-A: btnSyncIcons.Enabled is owned solely by IconCommand (via IconButtonPolicy,
+                // which honours `blocked`). Writing it here too was a split-ownership hazard whose
+                // correctness depended on subscription order — removed. The blocked-loop below still
+                // disables it as part of the global required-update block.
 
                 // Data actions — تتطلب اكتمال الإقلاع (visual feedback)
 
@@ -738,7 +741,6 @@ namespace mbiXaddin
         // ── Shared helpers (delegate to stored fields — no service locator) ──
         private IMetadataRegistry GetRegistry() => _registry;
         private LocalDbManager GetDb() => _db;
-        private IIconService GetIconService() => _iconService;
 
         private void MyDynamicMenu_ItemsLoading(object sender, RibbonControlEventArgs e)
         {
