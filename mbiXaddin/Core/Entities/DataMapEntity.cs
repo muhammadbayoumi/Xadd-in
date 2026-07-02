@@ -20,6 +20,7 @@ using System;
 using System.Collections.Generic;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Converters;
+using mbiXaddin.Core.Configuration;
 using mbiXaddin.Core.Constants;
 using mbiXaddin.Core.Validation;
 
@@ -322,6 +323,9 @@ namespace mbiXaddin.Core.Entities
                             SystemConstants.ErrorCodes.UnknownTransform);
                 }
             }
+
+            // 7. PROCESS_CONFIG bag — JSON syntax + unknown keys (silent-typo guard).
+            foreach (var r in ConfigValidator.ValidateBag<MapProcessConfig>("PROCESS_CONFIG", PROCESS_CONFIG_RAW)) yield return r;
         }
 
         public override string ToString() =>

@@ -100,7 +100,7 @@ namespace mbiXaddin.Core.Configuration
             string suggestion = Nearest(value, allowed);
             string hint = " Allowed: " + string.Join(", ", allowed)
                           + (suggestion != null ? $". Did you mean \"{suggestion}\"?" : ".");
-            yield return ValidationResult.Warn($"{scope}.{field}",
+            yield return ValidationResult.Warn(FieldPath(scope, field),
                 $"\"{value}\" is not a valid {field} — the default is used instead.{hint}",
                 CodeInvalidValue);
         }
@@ -110,7 +110,7 @@ namespace mbiXaddin.Core.Configuration
         {
             if (string.IsNullOrEmpty(value)) yield break;
             if (ConfigVocabulary.IsHexColor(value)) yield break;
-            yield return ValidationResult.Warn($"{scope}.{field}",
+            yield return ValidationResult.Warn(FieldPath(scope, field),
                 $"\"{value}\" is not a valid color for {field}. Use a hex color like \"#4472C4\".",
                 CodeInvalidColor);
         }
@@ -147,6 +147,10 @@ namespace mbiXaddin.Core.Configuration
 
         private const string SyntaxHint =
             "Common causes: booleans must be lowercase true/false, every string needs quotes, and no trailing commas.";
+
+        /// <summary>"scope.field", or just "field" when scope is empty (top-level column checks).</summary>
+        private static string FieldPath(string scope, string field) =>
+            string.IsNullOrEmpty(scope) ? field : $"{scope}.{field}";
 
         private static readonly Dictionary<Type, HashSet<string>> KeyCache = new Dictionary<Type, HashSet<string>>();
 

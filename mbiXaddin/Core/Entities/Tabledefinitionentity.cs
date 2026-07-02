@@ -19,6 +19,7 @@
  *   Classify   : BUSINESS_DOMAIN
  * ======================================================================================================== */
 
+using mbiXaddin.Core.Configuration;
 using mbiXaddin.Core.Constants;
 using mbiXaddin.Core.Licensing;
 using mbiXaddin.Core.Utils;
@@ -476,6 +477,21 @@ namespace mbiXaddin.Core.Entities
                     $"Entity '{ENTITY_KEY}' has no ENTITY_TYPE. The engine may not process it correctly.",
                     SystemConstants.ErrorCodes.MissingRequired);
 
+            // 5. Config bags — JSON syntax + unknown keys (a malformed bag is dropped WHOLE at runtime;
+            //    an unknown key is silently ignored by the parser, so both fail silently without this).
+            foreach (var r in ConfigValidator.ValidateBag<TableUxConfig>("UX_CONFIG", UX_CONFIG_RAW)) yield return r;
+            foreach (var r in ConfigValidator.ValidateBag<TableSysConfig>("SYS_CONFIG", SYS_CONFIG_RAW)) yield return r;
+            foreach (var r in ConfigValidator.ValidateBag<RibbonDisplayConfig>("RIBBON_CONFIG", RIBBON_CONFIG_RAW)) yield return r;
+            foreach (var r in ConfigValidator.ValidateBag<ExportConfig>("EXPORT_CONFIG", EXPORT_CONFIG_RAW)) yield return r;
+
+            // 6. Bag values against their allowed sets. UX_CONFIG is resolver-populated, so fall back to a
+            //    direct parse of the raw when validation runs before resolution (values null => checks skip).
+            var ux = IsUxResolved ? UX_CONFIG : JsonSafeParser.TryParse<TableUxConfig>(UX_CONFIG_RAW, ENTITY_KEY, "UX_CONFIG");
+            foreach (var r in ConfigValidator.ValidateAllowed("UX_CONFIG", "Direction", ux?.Direction, ConfigVocabulary.Directions)) yield return r;
+            foreach (var r in ConfigValidator.ValidateHexColor("UX_CONFIG", "TabColor", ux?.TabColor)) yield return r;
+            foreach (var r in ConfigValidator.ValidateAllowed("EXPORT_CONFIG", "HeaderStyle", EXPORT_CONFIG?.HeaderStyle, ConfigVocabulary.BannerStyles)) yield return r;
+            foreach (var r in ConfigValidator.ValidateAllowed("EXPORT_CONFIG", "FooterStyle", EXPORT_CONFIG?.FooterStyle, ConfigVocabulary.BannerStyles)) yield return r;
+            foreach (var r in ConfigValidator.ValidateAllowed("RIBBON_CONFIG", "ControlSize", RIBBON_CONFIG?.ControlSize, ConfigVocabulary.ControlSizes)) yield return r;
         }
 
         public override string ToString() =>

@@ -16,6 +16,7 @@
  *   JSON Bags  : UX_CONFIG, LOGIC_CONFIG
  * ======================================================================================================== */
 
+using mbiXaddin.Core.Configuration;
 using mbiXaddin.Core.Constants;
 using mbiXaddin.Core.Licensing;
 using mbiXaddin.Core.Validation;
@@ -481,6 +482,11 @@ namespace mbiXaddin.Core.Entities
                     $"Column '{FullKey}' is IS_DERIVED=true but has no Formula in LOGIC_CONFIG. " +
                     $"This column will remain empty — it has no source (not from TSV) and no formula to compute.",
                     SystemConstants.ErrorCodes.InvalidFormat);
+
+            // 13. Config bags — JSON syntax + unknown keys (silent-typo guard), + color value check.
+            foreach (var r in ConfigValidator.ValidateBag<ColumnUxConfig>("UX_CONFIG", UX_CONFIG_RAW)) yield return r;
+            foreach (var r in ConfigValidator.ValidateBag<ColumnLogicConfig>("LOGIC_CONFIG", LOGIC_CONFIG_RAW)) yield return r;
+            foreach (var r in ConfigValidator.ValidateHexColor("UX_CONFIG", "HeaderColor", UX_CONFIG?.HeaderColor)) yield return r;
         }
 
         public override string ToString() =>

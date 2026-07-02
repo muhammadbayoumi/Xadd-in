@@ -32,6 +32,7 @@
  *   ExportEngine          → reads ExportViews to filter columns, apply aliases, and open linked sheets
  * ======================================================================================================== */
 
+using mbiXaddin.Core.Configuration;
 using mbiXaddin.Core.Constants;
 using mbiXaddin.Core.Utils;
 using mbiXaddin.Core.Validation;
@@ -342,27 +343,17 @@ namespace mbiXaddin.Core.Entities
                     $"ExportView '{VIEW_KEY}' has COLUMNS defined but parsed to zero entries. Check format (comma-separated).",
                     SystemConstants.ErrorCodes.InvalidFormat);
 
-            // 5. ALIASES_RAW — validate JSON if present
-            if (!string.IsNullOrEmpty(ALIASES_RAW))
-            {
-                if (!JsonSafeParser.IsValidJson<Dictionary<string, string>>(
-                        ALIASES_RAW, out string aliasesError))
-                    yield return ValidationResult.Warn(
-                        nameof(ALIASES_RAW),
-                        $"ExportView '{VIEW_KEY}' has invalid ALIASES JSON ({aliasesError}). Aliases will be ignored.",
-                        SystemConstants.ErrorCodes.InvalidFormat);
-            }
+            // 5. ALIASES — JSON syntax only (keys are arbitrary column aliases, so no key check).
+            foreach (var r in ConfigValidator.ValidateBag<object>("ALIASES", ALIASES_RAW)) yield return r;
 
-            // 6. VIEW_CONFIG_RAW — validate JSON if present
-            if (!string.IsNullOrEmpty(VIEW_CONFIG_RAW))
-            {
-                if (!JsonSafeParser.IsValidJson<ExportConfig>(
-                        VIEW_CONFIG_RAW, out string viewConfigError))
-                    yield return ValidationResult.Warn(
-                        nameof(VIEW_CONFIG_RAW),
-                        $"ExportView '{VIEW_KEY}' has invalid VIEW_CONFIG JSON ({viewConfigError}). View overrides will be ignored.",
-                        SystemConstants.ErrorCodes.InvalidFormat);
-            }
+            // 6. VIEW_CONFIG bag — same shape as the entity-level EXPORT_CONFIG:
+            //    syntax + unknown keys, then banner styles against the shared vocabulary.
+            foreach (var r in ConfigValidator.ValidateBag<ExportConfig>("VIEW_CONFIG", VIEW_CONFIG_RAW)) yield return r;
+            foreach (var r in ConfigValidator.ValidateAllowed("VIEW_CONFIG", "HeaderStyle", VIEW_CONFIG?.HeaderStyle, ConfigVocabulary.BannerStyles)) yield return r;
+            foreach (var r in ConfigValidator.ValidateAllowed("VIEW_CONFIG", "FooterStyle", VIEW_CONFIG?.FooterStyle, ConfigVocabulary.BannerStyles)) yield return r;
+
+            // 7. EXPORT_STYLE — top-level column, checked against the shared vocabulary.
+            foreach (var r in ConfigValidator.ValidateAllowed(null, nameof(EXPORT_STYLE), EXPORT_STYLE, ConfigVocabulary.ExportStyles)) yield return r;
         }
 
         // ============================================================

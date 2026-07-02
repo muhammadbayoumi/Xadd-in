@@ -28,6 +28,7 @@ using System;
 using System.Collections.Generic;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Converters;
+using mbiXaddin.Core.Configuration;
 using mbiXaddin.Core.Constants;
 using mbiXaddin.Core.Licensing;
 using mbiXaddin.Core.Utils;
@@ -474,6 +475,11 @@ namespace mbiXaddin.Core.Entities
                     "This is expected behaviour if the source is intentionally disabled.",
                     SystemConstants.ErrorCodes.InvalidFormat);
             }
+
+            // ── 8. Config bags — JSON syntax + unknown keys (silent-typo guard) ───────
+            foreach (var r in ConfigValidator.ValidateBag<SourceContextProps>("CONTEXT_PROPS", CONTEXT_PROPS_RAW)) yield return r;
+            foreach (var r in ConfigValidator.ValidateBag<RibbonDisplayConfig>("RIBBON_CONFIG", RIBBON_CONFIG_RAW)) yield return r;
+            foreach (var r in ConfigValidator.ValidateAllowed("RIBBON_CONFIG", "ControlSize", RIBBON_CONFIG?.ControlSize, ConfigVocabulary.ControlSizes)) yield return r;
         }
         public override string ToString() =>
             $"[{TARGET_ENTITY_KEY}/{PROFILE_KEY}] {DISPLAY_LABEL ?? SOURCE_KEY}";
