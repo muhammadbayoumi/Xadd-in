@@ -371,6 +371,33 @@ namespace mbiXaddin.Infrastructure.Database
             }, new List<string>(), nameof(GetTableNames));
         }
 
+        /// <summary>
+        /// Column names of a table via PRAGMA table_info (case-insensitive set).
+        /// Empty set when the table does not exist. The single access point for live DDL
+        /// columns — used by the schema-integrity guard and column migrations.
+        /// </summary>
+        public HashSet<string> GetTableColumnNames(string tableName)
+        {
+            var empty = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (string.IsNullOrWhiteSpace(tableName)) return empty;
+
+            return ReadOp(() =>
+            {
+                var columns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+                // PRAGMA cannot take a parameter for the identifier — bracket-quote it and
+                // strip ']' so a hostile/typo name cannot break out of the brackets.
+                string safe = tableName.Replace("]", string.Empty);
+                using (var cmd = BuildReadCommand($"PRAGMA table_info([{safe}]);"))
+                using (var reader = cmd.ExecuteReader())
+                {
+                    while (reader.Read())
+                        columns.Add(reader.GetString(1));   // PRAGMA column 1 = "name"
+                }
+                return columns;
+            }, empty, $"GetTableColumnNames('{tableName}')");
+        }
+
         // ============================================================
         // SECTION 6: DML OPERATIONS
         // ============================================================

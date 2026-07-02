@@ -697,11 +697,7 @@ namespace mbiXaddin.Infrastructure.Services
         {
             try
             {
-                var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                var info = _db.ExecuteDataTable("PRAGMA table_info([_SYS_PERSISTENT_ALERTS]);");
-                if (info != null)
-                    foreach (System.Data.DataRow r in info.Rows)
-                        existing.Add(r["name"].ToString());
+                var existing = _db.GetTableColumnNames("_SYS_PERSISTENT_ALERTS");
 
                 if (existing.Count == 0) return; // table absent (fresh DB already handled by CREATE)
 
