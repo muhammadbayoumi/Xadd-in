@@ -105,6 +105,29 @@ namespace mbiXaddin.Core.Configuration
                 CodeInvalidValue);
         }
 
+        /// <summary>
+        /// Flags a RowFilter whose operator is unknown — EvaluateRowFilter's default silently keeps
+        /// every row then, so the filter has no effect. Format: "OPERATOR" or "OPERATOR:value"
+        /// (mirrors the runtime split: only a colon after position 0 separates operator from value).
+        /// </summary>
+        public static IEnumerable<ValidationResult> ValidateRowFilter(string scope, string field, string value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) yield break;
+
+            int colon = value.IndexOf(':');
+            string op = (colon > 0 ? value.Substring(0, colon) : value).Trim();
+
+            if (ConfigVocabulary.RowFilterOperators.Any(o => string.Equals(o, op, StringComparison.OrdinalIgnoreCase)))
+                yield break;
+
+            string suggestion = Nearest(op, ConfigVocabulary.RowFilterOperators);
+            string hint = " Allowed: " + string.Join(", ", ConfigVocabulary.RowFilterOperators)
+                          + (suggestion != null ? $". Did you mean \"{suggestion}\"?" : ".");
+            yield return ValidationResult.Warn(FieldPath(scope, field),
+                $"\"{op}\" is not a valid row-filter operator — the filter is ignored and every row is kept.{hint}",
+                CodeInvalidValue);
+        }
+
         /// <summary>Flags <paramref name="value"/> when it is set but not a valid hex color.</summary>
         public static IEnumerable<ValidationResult> ValidateHexColor(string scope, string field, string value)
         {

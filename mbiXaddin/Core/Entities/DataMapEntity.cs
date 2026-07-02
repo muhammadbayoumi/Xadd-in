@@ -22,6 +22,7 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Converters;
 using mbiXaddin.Core.Configuration;
 using mbiXaddin.Core.Constants;
+using mbiXaddin.Core.Utils;
 using mbiXaddin.Core.Validation;
 
 namespace mbiXaddin.Core.Entities
@@ -326,6 +327,21 @@ namespace mbiXaddin.Core.Entities
 
             // 7. PROCESS_CONFIG bag — JSON syntax + unknown keys (silent-typo guard).
             foreach (var r in ConfigValidator.ValidateBag<MapProcessConfig>("PROCESS_CONFIG", PROCESS_CONFIG_RAW)) yield return r;
+
+            // 8. PROCESS_CONFIG values — strategies + row-filter operator. Parsed from the raw here so
+            //    the checks work at fetch time, before ConfigResolver populates PROCESS_CONFIG.
+            var cfg = JsonSafeParser.TryParse<MapProcessConfig>(PROCESS_CONFIG_RAW, FullKey, "PROCESS_CONFIG");
+            foreach (var r in ConfigValidator.ValidateAllowed("PROCESS_CONFIG", "NullStrategy", cfg?.NullStrategy, ConfigVocabulary.MapStrategies)) yield return r;
+            foreach (var r in ConfigValidator.ValidateAllowed("PROCESS_CONFIG", "ErrorStrategy", cfg?.ErrorStrategy, ConfigVocabulary.MapStrategies)) yield return r;
+            foreach (var r in ConfigValidator.ValidateRowFilter("PROCESS_CONFIG", "RowFilter", cfg?.RowFilter)) yield return r;
+
+            if (cfg != null && cfg.DefaultValue == null &&
+                (string.Equals(cfg.NullStrategy, "UseDefault", StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(cfg.ErrorStrategy, "UseDefault", StringComparison.OrdinalIgnoreCase)))
+                yield return ValidationResult.Warn(
+                    "PROCESS_CONFIG.DefaultValue",
+                    $"Mapping '{FullKey}' uses a UseDefault strategy but DefaultValue is not set — affected values fall back to an empty default.",
+                    SystemConstants.ErrorCodes.MissingRequired);
         }
 
         public override string ToString() =>
@@ -372,14 +388,15 @@ namespace mbiXaddin.Core.Entities
 
         /// <summary>
         /// Row-level filter. If set, the row is DROPPED when the mapped value
-        /// does not match the condition. Format: "OPERATOR:value"
-        /// Supported: EQ, NEQ, GT, LT, CONTAINS, NOT_EMPTY
+        /// does not match the condition. Format: "OPERATOR" or "OPERATOR:value".
+        /// Allowed operators: ConfigVocabulary.RowFilterOperators
+        /// (EQ, NEQ, GT, LT, GTE, LTE, CONTAINS, NOT_CONTAINS, NOT_EMPTY, EMPTY, IN, NOT_IN).
         /// Examples:
         ///   "EQ:true"         → keep only rows where this column = true
         ///   "NEQ:DELETED"     → drop rows where this column = "DELETED"
         ///   "GT:0"            → keep only rows where value > 0
         ///   "NOT_EMPTY"       → drop rows where this column is empty
-        ///   "CONTAINS:active" → keep rows containing "active"
+        ///   "IN:EG,SA,AE"     → keep rows whose value is one of the list
         /// </summary>
         [JsonProperty("RowFilter")]
         public string RowFilter { get; set; }

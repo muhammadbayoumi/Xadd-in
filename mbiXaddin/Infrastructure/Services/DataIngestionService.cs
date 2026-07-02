@@ -1657,6 +1657,8 @@ namespace mbiXaddin.Infrastructure.Services
 
             string actual = value?.ToString()?.Trim() ?? "";
 
+            // Operator list MUST stay in sync with ConfigVocabulary.RowFilterOperators —
+            // DataMapEntity.Validate flags unknown operators at fetch time (default: keep the row).
             switch (op)
             {
                 case "EQ":

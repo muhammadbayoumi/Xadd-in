@@ -111,19 +111,68 @@ namespace Core.Tests
 
         // ── DataMapEntity ────────────────────────────────────────────
 
-        [Fact]
-        public void Map_malformed_PROCESS_CONFIG_is_flagged()
-        {
-            var m = new DataMapEntity
+        private static DataMapEntity Map(string processConfigRaw = null) =>
+            new DataMapEntity
             {
                 PROFILE_KEY = "P",
                 TARGET_ATTRIBUTE_KEY = "PRICE",
                 SOURCE_EXPRESSION = "Price",
-                PROCESS_CONFIG_RAW = "{\"OnNullValue\":\"Skip\",}extra"
+                PROCESS_CONFIG_RAW = processConfigRaw
             };
+
+        [Fact]
+        public void Map_malformed_PROCESS_CONFIG_is_flagged()
+        {
+            var m = Map("{\"NullStrategy\":\"Skip\",}extra");
 
             Assert.Contains(m.Validate(), r =>
                 r.ErrorCode == ConfigValidator.CodeInvalidJson && r.FieldName == "PROCESS_CONFIG");
+        }
+
+        [Fact]
+        public void Map_unknown_row_filter_operator_is_flagged_with_suggestion()
+        {
+            var m = Map("{\"RowFilter\":\"CONTAINZ:active\"}");
+
+            var finding = m.Validate().Single(r => r.ErrorCode == ConfigValidator.CodeInvalidValue);
+            Assert.Equal("PROCESS_CONFIG.RowFilter", finding.FieldName);
+            Assert.Contains("every row is kept", finding.Message);   // the silent consequence is stated
+            Assert.Contains("CONTAINS", finding.Message);            // suggestion
+        }
+
+        [Theory]
+        [InlineData("{\"RowFilter\":\"GT:0\"}")]
+        [InlineData("{\"RowFilter\":\"not_empty\"}")]       // case-insensitive, no value part
+        [InlineData("{\"RowFilter\":\"IN:EG,SA,AE\"}")]
+        public void Map_valid_row_filter_passes(string raw)
+        {
+            Assert.DoesNotContain(Map(raw).Validate(), r => r.ErrorCode == ConfigValidator.CodeInvalidValue);
+        }
+
+        [Fact]
+        public void Map_bad_strategy_is_flagged()
+        {
+            var m = Map("{\"NullStrategy\":\"Skipp\"}");
+
+            var finding = m.Validate().Single(r => r.ErrorCode == ConfigValidator.CodeInvalidValue);
+            Assert.Equal("PROCESS_CONFIG.NullStrategy", finding.FieldName);
+            Assert.Contains("Skip", finding.Message);   // suggestion
+        }
+
+        [Fact]
+        public void Map_UseDefault_without_DefaultValue_warns()
+        {
+            var m = Map("{\"NullStrategy\":\"UseDefault\"}");
+
+            Assert.Contains(m.Validate(), r => r.FieldName == "PROCESS_CONFIG.DefaultValue");
+        }
+
+        [Fact]
+        public void Map_UseDefault_with_DefaultValue_is_clean()
+        {
+            var m = Map("{\"NullStrategy\":\"UseDefault\",\"DefaultValue\":\"0\"}");
+
+            Assert.DoesNotContain(m.Validate(), r => r.FieldName == "PROCESS_CONFIG.DefaultValue");
         }
 
         // ── ExportViewEntity ─────────────────────────────────────────
