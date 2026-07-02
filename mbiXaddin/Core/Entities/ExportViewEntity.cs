@@ -16,11 +16,11 @@
  *     VIEW_KEY=GARB_2021  → shows ITEM_NAME, UNIT, RATE_2021 (renamed to "الفئة")
  *     VIEW_KEY=GARB_ALL   → shows all columns
  *
- * COLUMNS (15):
+ * COLUMNS (14):
  *   Identity   : VIEW_KEY, ENTITY_KEY
  *   Display    : LABEL, SCREEN_TIP, SUPER_TIP, ICON
  *   Columns    : COLUMNS (comma-separated), ALIASES (JSON)
- *   Data       : WHERE_FILTER, SORT_BY, EXPORT_STYLE
+ *   Data       : WHERE_FILTER, SORT_BY
  *   Grouping   : GROUP_NAME, SORT_ORDER
  *   Control    : IS_ACTIVE
  *   Config     : VIEW_CONFIG (JSON bag — Header/Footer text+style + LinkedEntities; overrides entity EXPORT_CONFIG)
@@ -139,14 +139,6 @@ namespace mbiXaddin.Core.Entities
         /// </summary>
         [JsonProperty("SORT_BY")]
         public string SORT_BY { get; set; }
-
-        /// <summary>
-        /// Override the entity's default export style for this view.
-        /// Allowed: "Range" | "ListObject" | "Compact" | "PrintReady" | "Dashboard"
-        /// null = use entity's UX_CONFIG.ExportStyle or default "Range".
-        /// </summary>
-        [JsonProperty("EXPORT_STYLE")]
-        public string EXPORT_STYLE { get; set; }
 
         // ============================================================
         // SECTION 6: GROUPING & ORDERING
@@ -352,8 +344,6 @@ namespace mbiXaddin.Core.Entities
             foreach (var r in ConfigValidator.ValidateAllowed("VIEW_CONFIG", "HeaderStyle", VIEW_CONFIG?.HeaderStyle, ConfigVocabulary.BannerStyles)) yield return r;
             foreach (var r in ConfigValidator.ValidateAllowed("VIEW_CONFIG", "FooterStyle", VIEW_CONFIG?.FooterStyle, ConfigVocabulary.BannerStyles)) yield return r;
 
-            // 7. EXPORT_STYLE — top-level column, checked against the shared vocabulary.
-            foreach (var r in ConfigValidator.ValidateAllowed(null, nameof(EXPORT_STYLE), EXPORT_STYLE, ConfigVocabulary.ExportStyles)) yield return r;
         }
 
         // ============================================================
@@ -426,7 +416,6 @@ namespace mbiXaddin.Core.Entities
  *   ALIASES        🟢         null       JSON: {"COL_KEY":"Display Name"}
  *   WHERE_FILTER   🟢         null       SQL WHERE clause for row filtering
  *   SORT_BY        🟢         null       SQL ORDER BY clause
- *   EXPORT_STYLE   🟢         null       Range|ListObject|Compact|PrintReady|Dashboard
  *   GROUP_NAME     🟢         null       Sub-menu grouping
  *   SORT_ORDER     🟢         0          Order within group
  *   IS_ACTIVE      🟢         true       Show/hide this view

@@ -1208,10 +1208,6 @@ namespace mbiXaddin.Infrastructure.Engines
  *   LookupRef = "ENTITY_KEY.ATTRIBUTE_KEY" → loads values from another table for dropdown.
  *   When implemented: load distinct values from referenced table via _db, same pattern as Distinct.
  *
- * ── ExportViewEntity.EXPORT_STYLE ────────────────────────────────────────────────────────────────
- *   Currently ignored. Future values: "Range" | "ListObject" | "Compact" | "PrintReady" | "Dashboard"
- *   When implemented: RenderInternal checks view.EXPORT_STYLE to switch rendering strategy.
- *
  * ── Teaser Marketing ─────────────────────────────────────────────────────────────────────────────
  *   Locked columns ("🔒") for unlicensed tiers + upgrade banner at bottom.
  *   Config: data-driven from SYS_CONFIG + LICENSE_TIER per column.

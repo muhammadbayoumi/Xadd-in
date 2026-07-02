@@ -152,22 +152,10 @@ namespace Core.Tests
         }
 
         [Fact]
-        public void View_bad_EXPORT_STYLE_is_flagged_as_top_level_column()
-        {
-            var v = View();
-            v.EXPORT_STYLE = "Rang";
-
-            var finding = v.Validate().Single(r => r.ErrorCode == ConfigValidator.CodeInvalidValue);
-            Assert.Equal("EXPORT_STYLE", finding.FieldName);   // no scope prefix for a bare column
-            Assert.Contains("Range", finding.Message);
-        }
-
-        [Fact]
         public void View_valid_config_produces_no_bag_findings()
         {
             var v = View();
             v.VIEW_CONFIG_RAW = "{\"HeaderText\":\"t\",\"HeaderStyle\":\"TableHeader\",\"LinkedEntities\":\"T_A|V_B\"}";
-            v.EXPORT_STYLE = "Range";
 
             Assert.DoesNotContain(v.Validate(), r =>
                 r.ErrorCode == ConfigValidator.CodeInvalidJson ||

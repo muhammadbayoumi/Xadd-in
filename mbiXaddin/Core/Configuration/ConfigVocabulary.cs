@@ -25,10 +25,6 @@ namespace mbiXaddin.Core.Configuration
         public static readonly IReadOnlyList<string> Directions =
             new[] { "LTR", "RTL" };
 
-        /// <summary>Export layout styles (ExportView.EXPORT_STYLE).</summary>
-        public static readonly IReadOnlyList<string> ExportStyles =
-            new[] { "Range", "ListObject", "Compact", "PrintReady", "Dashboard" };
-
         /// <summary>Ribbon button sizes (RibbonDisplayConfig.ControlSize).</summary>
         public static readonly IReadOnlyList<string> ControlSizes =
             new[] { "Large", "Regular" };
