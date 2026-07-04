@@ -15,18 +15,13 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Logging-roadmap test project. The logging core is being made unit-testable one piece at a
-         time; each dependency-free production source is compiled directly under net8.0 (the same
-         pattern as Network.Tests) instead of referencing the net48 VSTO assembly.
-         A.1: Severity enum.  B.1: LogMode resolver.  C.1: structured LogRecord. -->
-    <Compile Include="..\..\mbiXaddin\Core\Logging\Severity.cs" Link="Severity.cs" />
-    <Compile Include="..\..\mbiXaddin\Core\Logging\SeverityConvert.cs" Link="SeverityConvert.cs" />
-    <Compile Include="..\..\mbiXaddin\Core\Logging\LogRecord.cs" Link="LogRecord.cs" />
-    <Compile Include="..\..\mbiXaddin\Core\Logging\ILogSink.cs" Link="ILogSink.cs" />
-    <Compile Include="..\..\mbiXaddin\Infrastructure\Logging\LogMode.cs" Link="LogMode.cs" />
-    <!-- C.3/C.4: the sinks are dependency-free (deps injected), so they link here too. -->
-    <Compile Include="..\..\mbiXaddin\Infrastructure\Logging\FileLogSink.cs" Link="FileLogSink.cs" />
-    <Compile Include="..\..\mbiXaddin\Infrastructure\Logging\TelemetryLogSink.cs" Link="TelemetryLogSink.cs" />
+    <!-- Logging-roadmap test project. Each dependency-free production source is compiled directly
+         under net8.0 (the same pattern as Network.Tests) instead of referencing the net48 VSTO
+         assembly. LogDomain.cs = Severity + SeverityConvert + LogRecord + ILogSink; LogSinks.cs =
+         LogMode + FileLogSink + TelemetryLogSink (deps injected, so they link cleanly).
+         LoggerService.cs is NOT linkable — it depends on net48-bound statics (Paths/Identity/PiiScrubber). -->
+    <Compile Include="..\..\mbiXaddin\Core\Logging\LogDomain.cs" Link="LogDomain.cs" />
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Logging\LogSinks.cs" Link="LogSinks.cs" />
     <!-- Pipeline-observability roadmap P1.1b: ValidationSeverity<->Severity bridge. The converter
          needs the ValidationSeverity enum (in Validation.cs), which in turn needs SystemConstants;
          both are dependency-free C# and link cleanly under net8. -->

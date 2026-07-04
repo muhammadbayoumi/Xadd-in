@@ -48,14 +48,10 @@
     <Compile Include="..\..\mbiXaddin\Core\Entities\RibbonControlEntity.cs" Link="RibbonControlEntity.cs" />
     <Compile Include="..\..\mbiXaddin\Infrastructure\Database\SqlBuilderService.cs" Link="SqlBuilderService.cs" />
     <Compile Include="..\..\mbiXaddin\Infrastructure\Logging\LoggerService.cs" Link="LoggerService.cs" />
-    <!-- LoggerService closure — the exact proven set Logging.Tests links. -->
-    <Compile Include="..\..\mbiXaddin\Core\Logging\Severity.cs" Link="Severity.cs" />
-    <Compile Include="..\..\mbiXaddin\Core\Logging\SeverityConvert.cs" Link="SeverityConvert.cs" />
-    <Compile Include="..\..\mbiXaddin\Core\Logging\LogRecord.cs" Link="LogRecord.cs" />
-    <Compile Include="..\..\mbiXaddin\Core\Logging\ILogSink.cs" Link="ILogSink.cs" />
-    <Compile Include="..\..\mbiXaddin\Infrastructure\Logging\LogMode.cs" Link="LogMode.cs" />
-    <Compile Include="..\..\mbiXaddin\Infrastructure\Logging\FileLogSink.cs" Link="FileLogSink.cs" />
-    <Compile Include="..\..\mbiXaddin\Infrastructure\Logging\TelemetryLogSink.cs" Link="TelemetryLogSink.cs" />
+    <!-- LoggerService closure — the exact proven set Logging.Tests links.
+         LogDomain.cs = Severity/SeverityConvert/LogRecord/ILogSink; LogSinks.cs = LogMode + sinks. -->
+    <Compile Include="..\..\mbiXaddin\Core\Logging\LogDomain.cs" Link="LogDomain.cs" />
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Logging\LogSinks.cs" Link="LogSinks.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Paths.cs" Link="Paths.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Identity.cs" Link="Identity.cs" />
     <Compile Include="..\..\mbiXaddin\Core\PiiScrubber.cs" Link="PiiScrubber.cs" />

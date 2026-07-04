@@ -378,15 +378,10 @@
     <Compile Include="Infrastructure\Security\DeviceFingerprintService.cs" />
     <Compile Include="Core\Endpoints.cs" />
     <Compile Include="Infrastructure\Network\HttpClientService.cs" />
-    <Compile Include="Core\Logging\Severity.cs" />
-    <Compile Include="Core\Logging\SeverityConvert.cs" />
-    <Compile Include="Core\Logging\LogRecord.cs" />
-    <Compile Include="Core\Logging\ILogSink.cs" />
+    <Compile Include="Core\Logging\LogDomain.cs" />
     <Compile Include="Core\Identity.cs" />
     <Compile Include="Infrastructure\Security\LicenseService.cs" />
-    <Compile Include="Infrastructure\Logging\LogMode.cs" />
-    <Compile Include="Infrastructure\Logging\FileLogSink.cs" />
-    <Compile Include="Infrastructure\Logging\TelemetryLogSink.cs" />
+    <Compile Include="Infrastructure\Logging\LogSinks.cs" />
     <Compile Include="Infrastructure\Logging\LoggerService.cs" />
     <Compile Include="mbiXRibbon.cs">
       <SubType>Component</SubType>

@@ -1,5 +1,7 @@
-// FileLogSink.cs — ILogSink that writes records to a daily local file on a background thread.
-// Async batched writes, IOException retry, retention purge; logs dir / prefix / PII scrubber are injected.
+// LogSinks.cs — the logging machinery in one file: the LogMode policy (Developer vs User via a
+// build-time switch) and the two ILogSink implementations it feeds — FileLogSink (daily local file,
+// async batched writes) and TelemetryLogSink (forwards significant records to telemetry off-thread).
+// Everything here is dependency-free (deps injected) so the whole file links into Logging.Tests.
 
 using System;
 using System.Collections.Concurrent;
@@ -12,14 +14,77 @@ using mbiXaddin.Core.Logging;
 namespace mbiXaddin.Infrastructure.Logging
 {
     /// <summary>
+    /// Runtime logging mode (logging roadmap B.1).
+    ///   • <see cref="Developer"/> — full verbose LOCAL file (Debug and above), for building and
+    ///     diagnosing the tool on a test machine.
+    ///   • <see cref="User"/>      — the local file records errors only; the telemetry channel STILL
+    ///     forwards errors (with breadcrumbs) to the developer, so problems are reported from every
+    ///     machine regardless of mode.
+    /// </summary>
+    public enum RuntimeMode
+    {
+        User = 0,
+        Developer = 1
+    }
+
+    /// <summary>
+    /// Decides the <see cref="RuntimeMode"/> via a simple build-time switch, which is how the project
+    /// ships two outputs: a normal "people" build (verbose logging OFF) and a "diagnostic" build for
+    /// testers (verbose logging ON).
+    ///
+    /// IMPORTANT: error capture + telemetry stay ON in BOTH builds — the switch ONLY controls the
+    /// verbose LOCAL file log. So you always receive errors from every user; the diagnostic build
+    /// just additionally keeps a full local file on the test machines.
+    /// </summary>
+    public static class LogMode
+    {
+        // ═══════════════════════════════════════════════════════════════════════════════════════
+        //  THE SWITCH
+        //  Flip to TRUE only for a diagnostic build handed to test machines, then build & ship THAT
+        //  dll to the testers. Leave it FALSE for the public build everyone receives.
+        //  (A DEBUG build is always Developer regardless of this flag — for your own dev machine.)
+        // ═══════════════════════════════════════════════════════════════════════════════════════
+        public const bool EnableDiagnosticLogging = false;
+
+        /// <summary>The effective mode for this build/run.</summary>
+        public static RuntimeMode Current => Resolve(EnableDiagnosticLogging, IsDebugBuild);
+
+        /// <summary>
+        /// Pure decision (no I/O, no build symbols) so it is fully unit-testable: Developer when the
+        /// diagnostic switch is on OR this is a DEBUG build; otherwise User. Callers supply the inputs.
+        /// </summary>
+        public static RuntimeMode Resolve(bool diagnosticSwitch, bool isDebugBuild)
+            => diagnosticSwitch || isDebugBuild ? RuntimeMode.Developer : RuntimeMode.User;
+
+        /// <summary>
+        /// Minimum severity WRITTEN TO THE LOCAL FILE for a mode (roadmap B.3):
+        ///   • Developer → <see cref="Severity.Debug"/> (verbose — everything Debug and above).
+        ///   • User      → <see cref="Severity.Error"/> (the "people" build records errors only).
+        /// Pure and unit-testable. NOTE: breadcrumbs and the telemetry funnel keep richer context
+        /// (Debug+) in BOTH modes — that lower gate lives in LoggerService, not here.
+        /// </summary>
+        public static Severity FileMinSeverity(RuntimeMode mode)
+            => mode == RuntimeMode.Developer ? Severity.Debug : Severity.Error;
+
+        private static bool IsDebugBuild
+        {
+            get
+            {
+#if DEBUG
+                return true;
+#else
+                return false;
+#endif
+            }
+        }
+    }
+
+    /// <summary>
     /// <see cref="ILogSink"/> that writes records to a daily local file (logging roadmap C.3). This is
     /// the file-writing machinery extracted verbatim from LoggerService — async batched writes on a
     /// dedicated background thread, IOException retry (antivirus/locking), one file per day, and a
-    /// retention purge — now behind the ILogSink contract and FREE of static dependencies: the logs
+    /// retention purge — behind the ILogSink contract and FREE of static dependencies: the logs
     /// directory, file-name prefix and PII scrubber are injected, so the sink is unit-testable.
-    ///
-    /// NOTE (C.3): built and tested in isolation; LoggerService is rewired onto it in C.5 (after the
-    /// telemetry sink, C.4, exists too). Behavior is preserved exactly.
     /// </summary>
     public sealed class FileLogSink : ILogSink
     {
@@ -223,6 +288,80 @@ namespace mbiXaddin.Infrastructure.Logging
                 // Bounded (matches the 2-A shutdown budget): a slow/locked file must never block the
                 // host's shutdown for long. Anything still queued is flushed by DrainRemaining on cancel.
                 _worker.Wait(TimeSpan.FromMilliseconds(500));
+            }
+            catch { /* Dispose must never throw */ }
+            finally
+            {
+                _cts.Cancel();
+                _cts.Dispose();
+                _queue.Dispose();
+            }
+        }
+    }
+
+    /// <summary>
+    /// <see cref="ILogSink"/> that forwards SIGNIFICANT records (Warn and above by default) to the
+    /// telemetry channel (logging roadmap C.4). This replaces LoggerService's
+    /// <c>OnSignificantLog</c> event + dedicated notify thread: the forwarding still happens on its
+    /// OWN background thread, so a caller that logs an error (even on the UI thread) is never blocked
+    /// by telemetry bookkeeping.
+    ///
+    /// The actual telemetry work (dedup / debounce / send) is injected as a delegate, keeping this
+    /// sink dependency-free and unit-testable. The handler decides the final policy (e.g. it forwards
+    /// only ERROR/FATAL); this sink just gates out noise (Info/Debug) and pumps the rest off-thread.
+    /// Wired onto LoggerService by TelemetryService via <c>AddSink</c>.
+    /// </summary>
+    public sealed class TelemetryLogSink : ILogSink
+    {
+        private const int QueueCapacity = 500;
+
+        private readonly Action<LogRecord> _forward;
+        private readonly int _minLevel;
+        private readonly BlockingCollection<LogRecord> _queue;
+        private readonly CancellationTokenSource _cts;
+        private readonly Task _worker;
+
+        /// <param name="forward">Does the actual telemetry work for a significant record. Runs on this
+        /// sink's background thread; may throw — failures are swallowed so the pump survives.</param>
+        /// <param name="minLevel">Records below this are ignored (default Warn, matching the old
+        /// "significant log" gate). The handler may filter further (e.g. to Error/Critical).</param>
+        public TelemetryLogSink(Action<LogRecord> forward, Severity minLevel = Severity.Warn)
+        {
+            _forward = forward;
+            _minLevel = (int)minLevel;
+            _queue = new BlockingCollection<LogRecord>(QueueCapacity);
+            _cts = new CancellationTokenSource();
+            _worker = Task.Factory.StartNew(
+                ProcessQueue, _cts.Token, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        }
+
+        public void Emit(LogRecord record)
+        {
+            if (record == null || _forward == null || _queue.IsAddingCompleted) return;
+            if ((int)record.Severity < _minLevel) return;   // gate out non-significant noise
+
+            _queue.TryAdd(record);   // bounded; drop silently if full (telemetry must never block logging)
+        }
+
+        private void ProcessQueue()
+        {
+            try
+            {
+                foreach (var record in _queue.GetConsumingEnumerable(_cts.Token))
+                {
+                    try { _forward(record); }
+                    catch { /* handler is external; its failure must not break the pump */ }
+                }
+            }
+            catch (OperationCanceledException) { /* expected when cancelled on shutdown */ }
+        }
+
+        public void Dispose()
+        {
+            try
+            {
+                _queue.CompleteAdding();
+                _worker.Wait(TimeSpan.FromMilliseconds(250));   // matches the 2-A notify-drain budget
             }
             catch { /* Dispose must never throw */ }
             finally
