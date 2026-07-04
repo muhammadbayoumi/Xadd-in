@@ -529,9 +529,18 @@ namespace mbiXaddin.Infrastructure.Icon
                             : null;
                         remoteConfig.PendingRetryFiles = missingFiles;
 
+                        // A pure FAILED RETRY: the ledger forced this sync past the fast-path, nothing
+                        // new was downloaded and the failures persist — the icon set is UNCHANGED. This
+                        // must end UpToDate, NOT Succeeded (the button read "Icons Updated" on every
+                        // failed retry). versionMismatch/force runs stay Succeeded even with 0 downloads
+                        // because the manifest content (bindings) may still have changed.
+                        bool nothingChanged = missingFiles != null && downloadCount == 0
+                                              && !versionMismatch && !globalForce && !hasIndividualForce;
+
                         // Atomic commit — persist manifest first, then swap in-memory reference.
                         // On a clean sync we persist the pristine remote payload; on a partial sync we
-                        // re-serialize so the PendingRetryFiles ledger rides inside the local copy.
+                        // re-serialize so the PendingRetryFiles ledger rides inside the local copy
+                        // (kept up to date even on a no-change retry — the failure set can drift).
                         string mapPath = Path.Combine(Paths.IconsDir, MapFileName);
                         string manifestJson = missingFiles == null
                             ? response.Data
@@ -540,19 +549,22 @@ namespace mbiXaddin.Infrastructure.Icon
 
                         _localConfig = remoteConfig;
 
-                        // ── Decisions 5-A + 12-A ──
-                        // Rebuild both indices so GetIcon/FindIconPath and ApplyAndAuditIcons
-                        // reflect the newly-synced state. This is the single point where
-                        // downstream callers become eligible to see the new manifest.
-                        RebuildIndices("PostSync");
+                        if (!nothingChanged)
+                        {
+                            // ── Decisions 5-A + 12-A ──
+                            // Rebuild both indices so GetIcon/FindIconPath and ApplyAndAuditIcons
+                            // reflect the newly-synced state. This is the single point where
+                            // downstream callers become eligible to see the new manifest.
+                            // Skipped on a no-change retry: no file on disk moved, nothing to warm.
+                            RebuildIndices("PostSync");
 
-                        // Warm the RAM image cache INLINE (we are on the background sync thread) BEFORE
-                        // signaling Succeeded, so the UI-thread apply triggered by that state event only
-                        // ASSIGNS cached images and never renders on the UI thread.
-                        PrewarmIconCache();
+                            // Warm the RAM image cache INLINE (we are on the background sync thread)
+                            // BEFORE signaling Succeeded, so the UI-thread apply triggered by that
+                            // state event only ASSIGNS cached images and never renders on the UI thread.
+                            PrewarmIconCache();
+                        }
 
                         _state.SetIconVersion(remoteConfig.Version);
-                        _state.SetIconSyncStatus(IconSyncStatus.Succeeded);
 
                         if (missingFiles != null)
                         {
@@ -563,17 +575,26 @@ namespace mbiXaddin.Infrastructure.Icon
                                 $"{missingFiles.Count} of {total} asset(s) could not be downloaded: " +
                                 string.Join(" | ", missingFiles) +
                                 ". Most likely the file was never uploaded to the remote Icons/ folder, or its " +
-                                "path in icons_map.json is misspelled (HTTP 404). The other " +
-                                $"{total - missingFiles.Count} icon(s) were applied normally; the missing ones " +
-                                "are recorded in PendingRetryFiles and will be retried on every sync until the " +
-                                "manifest is fixed.",
+                                "path in icons_map.json is misspelled (HTTP 404). The missing files are recorded " +
+                                "in PendingRetryFiles and will be retried on every sync until the manifest is fixed.",
                                 null, CtxSync);
+                        }
 
+                        if (nothingChanged)
+                        {
+                            _state.SetIconSyncStatus(IconSyncStatus.UpToDate);
+                            _logger.LogInfo($"Sync Finished (retry, no change). Total: {total}, New: 0, Still missing: {missingFiles.Count}", CtxSync);
+                            scope.Complete($"Up to date — {missingFiles.Count} asset(s) still missing (see log)");
+                        }
+                        else if (missingFiles != null)
+                        {
+                            _state.SetIconSyncStatus(IconSyncStatus.Succeeded);
                             _logger.LogInfo($"Sync Finished (partial). Total: {total}, New: {downloadCount}, Failed: {missingFiles.Count}", CtxSync);
                             scope.Complete($"Applied {total - missingFiles.Count}/{total} — {missingFiles.Count} missing (see log)");
                         }
                         else
                         {
+                            _state.SetIconSyncStatus(IconSyncStatus.Succeeded);
                             _logger.LogInfo($"Sync Finished. Total: {total}, New: {downloadCount}, Failed: {failedCount}", CtxSync);
                             scope.Complete($"Sync Success (v{remoteConfig.Version})");
                         }

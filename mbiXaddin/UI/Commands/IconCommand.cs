@@ -218,8 +218,16 @@ namespace mbiXaddin.UI.Commands
                 }
                 else if (postSnap.IconState == IconSyncStatus.UpToDate)
                 {
+                    // 17-A: a failed RETRY of the missing-assets ledger also ends UpToDate (nothing
+                    // changed) — the user must still see that the retry did not heal the gap.
+                    int stillMissing = _iconService?.PendingRetryCount ?? 0;
+                    string missingNote = stillMissing > 0
+                        ? $"\n\n⚠ {stillMissing} asset(s) are still missing (manifest defect — see log). " +
+                          "They will be retried automatically on the next sync."
+                        : "";
+
                     DialogHelper.ShowInfo(
-                        $"You are already using the latest icon set (v.{DisplayVersion(postSnap.IconVersion)}).",
+                        $"You are already using the latest icon set (v.{DisplayVersion(postSnap.IconVersion)})." + missingNote,
                         "Icons Up to Date");
                 }
                 // else: Error/Idle — حالة الفشل تُعرَض عبر SyncIconsInBackgroundAsync نفسها.
