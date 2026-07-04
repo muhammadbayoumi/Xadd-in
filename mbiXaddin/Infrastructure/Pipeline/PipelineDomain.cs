@@ -1,29 +1,9 @@
-﻿// ============================================================================
-// FILE:        AlertCatalog.cs
-// NAMESPACE:   mbiXaddin.Infrastructure.Pipeline
-// PURPOSE:     Central registry of all persistent alert types used across the
-//              add-in. Single source of truth for: alert type strings, badge
-//              styling, default severity, category (user/system/config), and
-//              human-readable descriptions.
-//
-// DESIGN GOAL: Eliminate the previous 4-way duplication where each alert type
-//              was defined in 4 places (PipelineLogger constants, producer
-//              call sites, EtlLogBuilder switch case, and any UI category
-//              filter). With this catalog, adding a new alert requires touching
-//              ONE file.
-//
-// LIFECYCLE:   Loaded eagerly at first access. Static class — no DI needed.
-// THREAD-SAFE: All members are immutable (readonly fields, init-only props).
-//
-// USAGE:
-//      // Producer side (in DataIngestionService, MetadataOrchestrator, etc.):
-//      _pipeLog.RaiseAlert(entityKey, AlertCatalog.InvalidJson,
-//                          $"EXPORT_CONFIG malformed: {ex.Message}");
-//
-//      // Consumer side (in EtlLogBuilder):
-//      var descriptor = AlertCatalog.GetByType(alertType) ?? AlertCatalog.Unknown;
-//      var badge = EtlStyles.Badge(descriptor.BadgeStyle, descriptor.BadgeText);
-// ============================================================================
+// PipelineDomain.cs — the pipeline vocabulary in one file, on two separate axes:
+//   • EVENT axis — PipelineEventType + PipelineEventTypes: the typed taxonomy of what happened
+//     during a run, stored in _SYS_PIPELINE_LOG.EVENT_TYPE.
+//   • ALERT axis — AlertCategory + AlertDescriptor + AlertCatalog: the registry of persistent
+//     alert types, stored in _SYS_PERSISTENT_ALERTS.ALERT_TYPE.
+// Everything here is dependency-free, so the whole file links into the net8 test projects.
 
 using System;
 using System.Collections.Generic;
@@ -32,9 +12,159 @@ using System.Linq;
 
 namespace mbiXaddin.Infrastructure.Pipeline
 {
-    // ========================================================================
-    // SECTION 1: AlertCategory — separates user-actionable from system errors
-    // ========================================================================
+    // ════════════════════════════════════════════════════════════
+    // EVENT AXIS — typed taxonomy of pipeline events
+    // ════════════════════════════════════════════════════════════
+
+    /// <summary>
+    /// Typed taxonomy of pipeline EVENT types (pipeline-observability roadmap P2) — the canonical
+    /// replacement for the stringly-typed <c>PipelineEvent</c> constants stored in
+    /// <c>_SYS_PIPELINE_LOG.EVENT_TYPE</c>. The legacy constants (in PipelineLogger.cs) are still
+    /// used by the producers — that vocabulary consolidation was deliberately deferred (G5) —
+    /// but <see cref="PipelineEventTypes.ToToken"/> emits the EXACT legacy token, so both
+    /// vocabularies write the same DB format.
+    ///
+    /// NOTE: persistent-ALERT types (PK_MISSING, MANDATORY_UNMAPPED, …) are a SEPARATE axis owned by
+    /// <see cref="AlertCatalog"/> below and are intentionally NOT included here.
+    /// </summary>
+    public enum PipelineEventType
+    {
+        Unknown = 0,
+
+        // Sync lifecycle
+        SyncStart, SyncEnd, SyncSkip,
+
+        // Validation
+        Validate, ValidateWarn, ValidateFail,
+
+        // Schema
+        SchemaDrift, SchemaCreate, SchemaDrop,
+
+        // Column mapping
+        MapResolve, MapFail, MapConstant, MapContext, MapFormula,
+
+        // Data transforms
+        Transform, TransformFail, TransformStep,
+
+        // Data ingestion
+        Ingest, RowDrop, RowSkip,
+
+        // Default values
+        DefaultUsed, NullStored,
+
+        // Type conversion
+        TypeConvert, TypeConvertFail,
+
+        // Preset resolution
+        PresetOk, PresetFail, PresetMissing,
+
+        // General
+        Warning, Error, Info,
+
+        // Cross-reference integrity
+        OrphanColumn, OrphanSource, NoMapping, DuplicateKey,
+
+        // License / access
+        AccessBlocked, AccessTeaser, RegionBlocked
+    }
+
+    /// <summary>
+    /// String-token bridge for <see cref="PipelineEventType"/>. The tokens mirror the legacy
+    /// <c>PipelineEvent</c> constants EXACTLY, so it round-trips with data already in
+    /// <c>_SYS_PIPELINE_LOG</c>. Pure, culture-invariant, never throws.
+    /// </summary>
+    public static class PipelineEventTypes
+    {
+        // Single source of truth: enum -> the exact EVENT_TYPE token written to the DB.
+        private static readonly Dictionary<PipelineEventType, string> _toToken =
+            new Dictionary<PipelineEventType, string>
+            {
+                { PipelineEventType.SyncStart, "SYNC_START" },
+                { PipelineEventType.SyncEnd, "SYNC_END" },
+                { PipelineEventType.SyncSkip, "SYNC_SKIP" },
+                { PipelineEventType.Validate, "VALIDATE" },
+                { PipelineEventType.ValidateWarn, "VALIDATE_WARN" },
+                { PipelineEventType.ValidateFail, "VALIDATE_FAIL" },
+                { PipelineEventType.SchemaDrift, "SCHEMA_DRIFT" },
+                { PipelineEventType.SchemaCreate, "SCHEMA_CREATE" },
+                { PipelineEventType.SchemaDrop, "SCHEMA_DROP" },
+                { PipelineEventType.MapResolve, "MAP_RESOLVE" },
+                { PipelineEventType.MapFail, "MAP_FAIL" },
+                { PipelineEventType.MapConstant, "MAP_CONSTANT" },
+                { PipelineEventType.MapContext, "MAP_CONTEXT" },
+                { PipelineEventType.MapFormula, "MAP_FORMULA" },
+                { PipelineEventType.Transform, "TRANSFORM" },
+                { PipelineEventType.TransformFail, "TRANSFORM_FAIL" },
+                { PipelineEventType.TransformStep, "TRANSFORM_STEP" },
+                { PipelineEventType.Ingest, "INGEST" },
+                { PipelineEventType.RowDrop, "ROW_DROP" },
+                { PipelineEventType.RowSkip, "ROW_SKIP" },
+                { PipelineEventType.DefaultUsed, "DEFAULT_USED" },
+                { PipelineEventType.NullStored, "NULL_STORED" },
+                { PipelineEventType.TypeConvert, "TYPE_CONVERT" },
+                { PipelineEventType.TypeConvertFail, "TYPE_CONVERT_FAIL" },
+                { PipelineEventType.PresetOk, "PRESET_OK" },
+                { PipelineEventType.PresetFail, "PRESET_FAIL" },
+                { PipelineEventType.PresetMissing, "PRESET_MISSING" },
+                { PipelineEventType.Warning, "WARNING" },
+                { PipelineEventType.Error, "ERROR" },
+                { PipelineEventType.Info, "INFO" },
+                { PipelineEventType.OrphanColumn, "ORPHAN_COLUMN" },
+                { PipelineEventType.OrphanSource, "ORPHAN_SOURCE" },
+                { PipelineEventType.NoMapping, "NO_MAPPING" },
+                { PipelineEventType.DuplicateKey, "DUPLICATE_KEY" },
+                { PipelineEventType.AccessBlocked, "ACCESS_BLOCKED" },
+                { PipelineEventType.AccessTeaser, "ACCESS_TEASER" },
+                { PipelineEventType.RegionBlocked, "REGION_BLOCKED" },
+            };
+
+        private static readonly Dictionary<string, PipelineEventType> _fromToken = BuildReverse();
+
+        private static Dictionary<string, PipelineEventType> BuildReverse()
+        {
+            var d = new Dictionary<string, PipelineEventType>(StringComparer.OrdinalIgnoreCase);
+            foreach (var kv in _toToken) d[kv.Value] = kv.Key;
+            return d;
+        }
+
+        /// <summary>The exact EVENT_TYPE token to store. <see cref="PipelineEventType.Unknown"/> (or any
+        /// unmapped value) falls back to "INFO" — a valid, neutral token.</summary>
+        public static string ToToken(PipelineEventType type) =>
+            _toToken.TryGetValue(type, out var token) ? token : "INFO";
+
+        /// <summary>Parses a stored EVENT_TYPE token (case- and whitespace-insensitive); unrecognised
+        /// or empty input returns <see cref="PipelineEventType.Unknown"/>.</summary>
+        public static PipelineEventType FromToken(string token)
+        {
+            if (string.IsNullOrWhiteSpace(token)) return PipelineEventType.Unknown;
+            return _fromToken.TryGetValue(token.Trim(), out var t) ? t : PipelineEventType.Unknown;
+        }
+
+        /// <summary>True if the token maps to a known pipeline event type.</summary>
+        public static bool IsKnown(string token) => FromToken(token) != PipelineEventType.Unknown;
+    }
+
+    // ════════════════════════════════════════════════════════════
+    // ALERT AXIS — registry of persistent alert types
+    // ════════════════════════════════════════════════════════════
+    //
+    // Central registry of all persistent alert types used across the add-in.
+    // Single source of truth for: alert type strings, badge styling, default
+    // severity, category (user/system/config), and human-readable descriptions.
+    //
+    // DESIGN GOAL: eliminate the previous 4-way duplication where each alert
+    // type was defined in 4 places (PipelineLogger constants, producer call
+    // sites, EtlLogBuilder switch case, and any UI category filter). With this
+    // catalog, adding a new alert requires touching ONE place.
+    //
+    // USAGE:
+    //      // Producer side (in DataIngestionService, MetadataOrchestrator, etc.):
+    //      _pipeLog.RaiseAlert(entityKey, AlertCatalog.InvalidJson,
+    //                          $"EXPORT_CONFIG malformed: {ex.Message}");
+    //
+    //      // Consumer side (in EtlLogBuilder):
+    //      var descriptor = AlertCatalog.GetByType(alertType) ?? AlertCatalog.Unknown;
+    //      var badge = EtlStyles.Badge(descriptor.BadgeStyle, descriptor.BadgeText);
 
     /// <summary>
     /// Classifies alerts so the UI can group/filter them appropriately.
@@ -64,10 +194,6 @@ namespace mbiXaddin.Infrastructure.Pipeline
         /// </summary>
         System = 2
     }
-
-    // ========================================================================
-    // SECTION 2: AlertDescriptor — immutable description of one alert type
-    // ========================================================================
 
     /// <summary>
     /// Immutable descriptor for one alert type. Contains everything any
@@ -143,15 +269,11 @@ namespace mbiXaddin.Infrastructure.Pipeline
             $"[{Type}] {Category} / {DefaultSeverity} — {Description}";
     }
 
-    // ========================================================================
-    // SECTION 3: AlertCatalog — static registry of all alert types
-    // ========================================================================
-
     /// <summary>
     /// Central registry of every alert type the add-in knows about.
     /// Adding a new alert: declare it as a public static readonly field below,
     /// then add it to <see cref="_all"/>. The lookup table is built lazily
-    /// once on first access.
+    /// once on first access. Static class — no DI needed; all members immutable.
     /// </summary>
     public static class AlertCatalog
     {

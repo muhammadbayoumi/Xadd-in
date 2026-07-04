@@ -418,7 +418,7 @@ _pipeLog.LogPersistentAlert(
 
 ### 4.4 الـ Alert Types المُسجَّلة (8 حالياً)
 
-كل types معرّفة في `AlertCatalog.cs`. الإضافة الجديدة تحتاج فقط ملف واحد.
+كل types معرّفة في `AlertCatalog` (في `PipelineDomain.cs`). الإضافة الجديدة تحتاج فقط ملف واحد.
 
 #### 4.4.1 User Data Alerts (المستخدم يصلحها)
 
@@ -493,7 +493,7 @@ _pipeLog.ResolveAllAlertsForEntity(entityKey);
 
 ### 4.8 إضافة Alert Type جديد
 
-**الخطوة الوحيدة:** أضف entry في `AlertCatalog.cs`:
+**الخطوة الوحيدة:** أضف entry في `AlertCatalog` (في `PipelineDomain.cs`):
 
 ```csharp
 public static readonly AlertDescriptor MyNewAlert = new AlertDescriptor(
@@ -1110,7 +1110,7 @@ catch (SpecificException ex)
 *للأسئلة الفنية حول قنوات معينة، راجع الـ source code للـ component المحدد:*
 - *`LoggerService.cs` للـ ILoggerService*
 - *`PipelineLogger.cs` للـ Pipeline events والـ Persistent Alerts*
-- *`AlertCatalog.cs` لقائمة الـ alert types*
+- *`PipelineDomain.cs` لقائمة الـ alert types والـ event taxonomy*
 - *`SeverityMapper.cs` للـ severity translations*
 - *`DialogHelper.cs` للـ modal dialogs*
 - *`StatusBarService.cs` للـ Excel status bar*

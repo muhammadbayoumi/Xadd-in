@@ -279,10 +279,8 @@
     <None Include="GUIDE\MASTER INSTRUCTION.md" />
     <None Include="GUIDE\mbiXaddin — Startup Lifecycle Guide.md" />
     <Compile Include="Core\Utils\JsonSafeParser.cs" />
-    <Compile Include="Infrastructure\Pipeline\AlertCatalog.cs" />
-    <Compile Include="Infrastructure\Pipeline\AlertSql.cs" />
-    <Compile Include="Infrastructure\Pipeline\PipelineEventType.cs" />
-    <Compile Include="Infrastructure\Pipeline\ValidationAlertBridge.cs" />
+    <Compile Include="Infrastructure\Pipeline\PipelineDomain.cs" />
+    <Compile Include="Infrastructure\Pipeline\PipelineSql.cs" />
     <Compile Include="UI\Commands\ActionRouter.cs" />
     <Compile Include="Core\Constants\SystemConstants.cs" />
     <Compile Include="Core\Entities\DataMapEntity.cs" />
@@ -319,7 +317,6 @@
     <Compile Include="UI\Commands\RibbonControlService.cs" />
     <Compile Include="UI\Commands\RibbonContentBuilder.cs" />
     <Compile Include="Infrastructure\Pipeline\PipelineLogger.cs" />
-    <Compile Include="Infrastructure\Pipeline\PipelineQuerySql.cs" />
     <Compile Include="Infrastructure\Engines\ExportEngine.cs" />
     <Compile Include="Infrastructure\Engines\WorksheetRenderer.cs" />
     <Compile Include="Infrastructure\Services\MetadataRegistry.cs" />
