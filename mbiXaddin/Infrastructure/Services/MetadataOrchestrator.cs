@@ -199,7 +199,9 @@ namespace mbiXaddin.Infrastructure.Services
             _log.LogInfo("LoadFromSqliteAsync (Offline)", SourceName);
             try
             {
-                EnsureTier1Tables();
+                // Offline/fallback path: never allow a destructive TIER-1 rebuild here — we cannot
+                // re-fetch from the server, so a drop would leave the cache unrecoverable.
+                EnsureTier1Tables(allowDestructiveRebuild: false);
 
                 var defs = ReadEntities<TableDefinitionEntity>("_SYS_DEFINITIONS");
                 if (defs.Count == 0)
@@ -689,8 +691,12 @@ namespace mbiXaddin.Infrastructure.Services
         /// TIER-1 is a pure metadata cache — safe to drop; data is re-fetched from the master source.
         /// Runs once per process; called from both the online (PersistTier1Data) and offline
         /// (LoadFromSqliteAsync) paths.
+        /// <paramref name="allowDestructiveRebuild"/> guards the DROP-and-recreate path: it is only
+        /// true on the online persist path (where fresh data will immediately repopulate the tables).
+        /// Offline/fallback callers pass false so a schema-drift never wipes the cache with no way to
+        /// re-fetch — the real migration is deferred to the next online sync.
         /// </summary>
-        private void EnsureTier1Tables()
+        private void EnsureTier1Tables(bool allowDestructiveRebuild)
         {
             if (_tier1TablesReady) return;
 
@@ -725,10 +731,28 @@ namespace mbiXaddin.Infrastructure.Services
                     EnsureAlertDedupIndex();
                     SaveTier1Fingerprint(currentHash, "SCHEMA_CREATED");
                 }
+                else if (!allowDestructiveRebuild)
+                {
+                    // Drift detected, but a destructive rebuild is UNSAFE here (offline / SQLite fallback):
+                    // dropping the system tables would leave them empty with no way to re-fetch from the
+                    // master source — an unrecoverable offline wipe. Keep the existing tables readable
+                    // (BuildTier1Setup is CREATE IF NOT EXISTS — additive, never drops), do NOT advance the
+                    // fingerprint, and do NOT mark ready, so the next ONLINE sync performs the real
+                    // migration once fresh data is available to repopulate.
+                    _log.LogWarning(
+                        $"TIER-1 schema drift detected offline (stored=[{Trunc8(storedHash)}] -> current=[{Trunc8(currentHash)}]). " +
+                        "Deferring destructive rebuild until the next online sync; cached system tables preserved.",
+                        SourceName);
+                    _db.ExecuteNonQuery(ddl);
+                    EnsureAlertColumns();
+                    EnsureAlertDedupIndex();
+                    return;
+                }
                 else
                 {
-                    // Structure drifted — or a legacy DB from the RowCount-version era (no fingerprint
-                    // stored yet): one atomic rebuild migrates it to the fingerprint scheme.
+                    // Structure drifted (online path) — or a legacy DB from the RowCount-version era (no
+                    // fingerprint stored yet): one atomic rebuild migrates it to the fingerprint scheme.
+                    // Safe here because fresh TIER-1 data repopulates the tables immediately after.
                     _log.LogInfo(
                         $"TIER-1 schema drift: stored=[{Trunc8(storedHash)}] -> current=[{Trunc8(currentHash)}]. Rebuilding system tables.",
                         SourceName);
@@ -905,7 +929,9 @@ namespace mbiXaddin.Infrastructure.Services
         {
             try
             {
-                EnsureTier1Tables();
+                // Online persist path: fresh TIER-1 data is in hand, so a destructive rebuild is safe —
+                // the tables are repopulated immediately below.
+                EnsureTier1Tables(allowDestructiveRebuild: true);
 
                 // ReplaceAll: truncate then insert
                 _db.TruncateTable("_SYS_DEFINITIONS");

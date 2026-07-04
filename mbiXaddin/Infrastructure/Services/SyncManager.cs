@@ -86,6 +86,12 @@ namespace mbiXaddin.Infrastructure.Services
         public int LicensePurged { get; set; }
         public int RegionPurged { get; set; }
 
+        // Reconciliation gating — true when destructive steps were SKIPPED because the run was not
+        // fully trusted: license not verified this session, and/or metadata served from a stale cache.
+        // Surfaced to the user (status bar) so a degraded, data-preserving run is visible, not silent.
+        public bool LicenseUnverified { get; set; }
+        public bool MetadataStale { get; set; }
+
         public IReadOnlyList<EntitySyncResult> Results => _results;
 
         public int TotalEntities => _results.Count;
@@ -125,6 +131,9 @@ namespace mbiXaddin.Infrastructure.Services
         public string ToStatusBarString()
         {
             var parts = new System.Text.StringBuilder();
+            // Lead with the degraded-mode note so a data-preserving skip is the first thing the user sees.
+            if (LicenseUnverified) parts.Append("cached — license unverified | ");
+            else if (MetadataStale) parts.Append("cached metadata | ");
             if (SourcesSynced > 0) parts.Append(SourcesSynced).Append(" synced | ");
             if (SourcesUnchanged > 0) parts.Append(SourcesUnchanged).Append(" unchanged | ");
             if (SourcesBlocked > 0) parts.Append(SourcesBlocked).Append(" blocked | ");
@@ -135,6 +144,13 @@ namespace mbiXaddin.Infrastructure.Services
             return parts.Length > 0 ? parts.ToString() : "Nothing to sync";
         }
     }
+
+    /// <summary>
+    /// Outcome of the metadata phase. Distinguishes a live server fetch (Fresh) from a stale SQLite
+    /// fallback (Stale) from total failure (Failed). The Fresh/Stale distinction gates orphan cleanup:
+    /// a stale Registry must never be treated as authoritative enough to delete tables.
+    /// </summary>
+    internal enum MetadataOutcome { Fresh, Stale, Failed }
 
     // ============================================================
     // SYNC MANAGER
@@ -237,10 +253,10 @@ namespace mbiXaddin.Infrastructure.Services
 
                     // ── STEP 2: Metadata ──
                     scope.Update(SourceName, "Syncing metadata...");
-                    bool metaOk = await SyncMetadataAsync(forceMetaRefresh, scope).ConfigureAwait(false);
-                    report.MetadataSynced = metaOk;
+                    MetadataOutcome metaOutcome = await SyncMetadataAsync(forceMetaRefresh, scope).ConfigureAwait(false);
+                    report.MetadataSynced = metaOutcome != MetadataOutcome.Failed;
 
-                    if (!metaOk || _registry.Count == 0)
+                    if (metaOutcome == MetadataOutcome.Failed || _registry.Count == 0)
                     {
                         report.FailReason = "Metadata sync failed or empty.";
                         scope.Complete("Metadata unavailable");
@@ -250,8 +266,21 @@ namespace mbiXaddin.Infrastructure.Services
                     ct.ThrowIfCancellationRequested();
 
                     // ── STEP 3: RECONCILE ──
+                    // Build the safety gate BEFORE any destructive step. Destructive reconciliation only
+                    // runs on a positively-verified source of truth:
+                    //   • licenseVerified — the tier was confirmed by a signed server response THIS session.
+                    //     A failed/absent license check leaves the tier at the Free safe-default, which must
+                    //     NOT be read as a downgrade (that is exactly what wiped paid data before).
+                    //   • metadataFresh — the Registry was rebuilt from a live fetch, not a stale SQLite
+                    //     fallback, so it is authoritative enough to drive orphan deletion.
+                    bool licenseVerified =
+                        _addinState.Snapshot.LicenseCheck.Status == LicenseSyncStatus.Succeeded;
+                    var gate = new ReconciliationGate(licenseVerified, metaOutcome == MetadataOutcome.Fresh);
+                    report.LicenseUnverified = !gate.LicenseVerified;
+                    report.MetadataStale = !gate.MetadataFresh;
+
                     scope.Update(SourceName, "Reconciling...");
-                    Reconcile(report);
+                    Reconcile(report, gate);
 
                     ct.ThrowIfCancellationRequested();
 
@@ -323,12 +352,12 @@ namespace mbiXaddin.Infrastructure.Services
         // STEP 2: METADATA
         // ============================================================
 
-        private async Task<bool> SyncMetadataAsync(bool force, IStatusScope scope)
+        private async Task<MetadataOutcome> SyncMetadataAsync(bool force, IStatusScope scope)
         {
             try
             {
                 await _metaOrchestrator.SyncMetadataAsync(force, scope).ConfigureAwait(false);
-                return true;
+                return MetadataOutcome.Fresh;
             }
             catch (Exception ex)
             {
@@ -336,10 +365,13 @@ namespace mbiXaddin.Infrastructure.Services
                 try
                 {
                     bool loaded = await _metaOrchestrator.LoadFromSqliteAsync().ConfigureAwait(false);
-                    if (loaded) _log.LogWarning("Fallback: loaded from SQLite.", SourceName);
-                    return loaded;
+                    // Fallback loaded the LAST-KNOWN metadata from SQLite: usable for reads, but NOT a
+                    // fresh server truth — so reconciliation must not treat it as authoritative (no
+                    // orphan deletion). Returning Stale (not Fresh) is what enforces that downstream.
+                    if (loaded) _log.LogWarning("Fallback: loaded from SQLite (stale metadata).", SourceName);
+                    return loaded ? MetadataOutcome.Stale : MetadataOutcome.Failed;
                 }
-                catch { return false; }
+                catch { return MetadataOutcome.Failed; }
             }
         }
 
@@ -347,10 +379,10 @@ namespace mbiXaddin.Infrastructure.Services
         // STEP 3: RECONCILIATION ENGINE
         // ============================================================
 
-        private void Reconcile(SyncReport report)
+        private void Reconcile(SyncReport report, ReconciliationGate gate)
         {
             var sw = Stopwatch.StartNew();
-            _log.LogInfo("Reconciliation starting...", SourceName);
+            _log.LogInfo($"Reconciliation starting... {gate}", SourceName);
 
             using (var session = _pipeLog.BeginSession("_RECONCILIATION"))
             {
@@ -364,11 +396,58 @@ namespace mbiXaddin.Infrastructure.Services
                 // thread and no other sync operation can modify state during this method.
                 var allStates = _db.GetAllSyncStates();
 
-                report.OrphansRemoved = CleanOrphanTables() + CleanOrphanStates(allStates);
-                report.LicensePurged = EnforceLicense(tierNow);
-                report.RegionPurged = EnforceRegion(userRegion, allStates);
+                // ── 3a/3b: Orphan cleanup — only when the Registry is authoritative (fresh server fetch).
+                //           A stale offline snapshot could be missing server-valid tables and wrongly
+                //           flag them as orphans, so we preserve everything on a non-fresh run.
+                if (gate.AllowOrphanCleanup)
+                {
+                    report.OrphansRemoved = CleanOrphanTables() + CleanOrphanStates(allStates);
+                }
+                else
+                {
+                    _log.LogWarning(
+                        "Orphan cleanup SKIPPED: metadata is from stale cache (offline/fallback). " +
+                        "Cached tables preserved to avoid deleting server-valid data.", SourceName);
+                    session.LogSyncSkip("Orphan cleanup skipped — metadata not freshly fetched from server.");
+                }
 
-                SaveUserContext(tierNow, userRegion);
+                // ── 3c: License enforcement — only on a verified tier. Never purge on the Free
+                //        safe-default that a failed/absent license check leaves behind.
+                if (gate.AllowLicenseEnforcement)
+                {
+                    report.LicensePurged = EnforceLicense(tierNow);
+                }
+                else
+                {
+                    _log.LogWarning(
+                        "License enforcement SKIPPED: license not verified this session. Cached data " +
+                        "preserved until a successful verification confirms a real tier change.", SourceName);
+                    session.LogSyncSkip("License enforcement skipped — license unverified this session.");
+                }
+
+                // ── 3d: Region enforcement — shares the verified-license precondition (region comes
+                //        from the verified user profile).
+                if (gate.AllowRegionEnforcement)
+                {
+                    report.RegionPurged = EnforceRegion(userRegion, allStates);
+                }
+                else
+                {
+                    session.LogSyncSkip("Region enforcement skipped — license unverified this session.");
+                }
+
+                // ── Advance the license/region watermark ONLY on a verified tier, so an unverified
+                //    Free-default can never overwrite the true baseline used by the next comparison.
+                if (gate.AllowContextWatermarkSave)
+                {
+                    SaveUserContext(tierNow, userRegion);
+                }
+                else
+                {
+                    _log.LogWarning(
+                        "User-context watermark NOT advanced: license unverified — preserving last verified baseline.",
+                        SourceName);
+                }
 
                 // Log reconciliation summary to pipeline
                 if (report.OrphansRemoved > 0)
