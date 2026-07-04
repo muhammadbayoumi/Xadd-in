@@ -45,6 +45,19 @@ namespace mbiXaddin.UI.Commands
         private const string TraceSource = "IconCommand";
         private const int DebounceSeconds = 3;          // #B
 
+        // ── Button labels (19-A) ──
+        // CONTRACT: these exact strings are ALSO the StateIcons keys for btnSyncIcons in the remote
+        // icons_map.json — IconService swaps the button icon by matching the CURRENT label text
+        // against those keys. Renaming a label here without updating the manifest silently breaks
+        // the state-icon switching (the button falls back to its default FileName icon).
+        private const string LabelChecking = "Checking";
+        private const string LabelSyncing = "Syncing";
+        private const string LabelOffline = "Cached Icons";
+        private const string LabelError = "Icons Error";
+        private const string LabelSucceeded = "Icons Updated";
+        private const string LabelUpToDate = "Icon Library";
+        private const string LabelIdle = "Sync Icons";
+
         private readonly RibbonButton _btn;
         private readonly IIconService _iconService;
         private readonly INetworkMonitor _network;
@@ -126,7 +139,6 @@ namespace mbiXaddin.UI.Commands
                 Interlocked.Exchange(ref _syncState, 0);
                 return;
             }
-            _lastSyncAttempt = DateTime.Now;
 
             // #A: Snapshot cancellation token for this sync — will be cancelled
             // if Dispose() runs mid-sync.
@@ -143,14 +155,22 @@ namespace mbiXaddin.UI.Commands
                     return;
                 }
 
+                // #B (20-a): stamp only when a sync attempt actually PROCEEDS — stamping before the
+                // busy-skip used to debounce-lock the next click even though nothing had run.
+                _lastSyncAttempt = DateTime.Now;
+
                 _state.SetIconSyncStatus(IconSyncStatus.Checking);
                 _logger?.LogInfo("Manual icon sync triggered by user.", TraceSource);
 
                 // 1. فحص الشبكة أولاً
+                // 18-A: NO ConfigureAwait(false) here — everything after this await touches UI
+                // (dialogs, and RefreshUi in finally writes RibbonButton properties), so the
+                // continuation must resume on the UI thread. The heavy work is inside Task.Run
+                // below, and nothing blocks the UI thread on this method — no deadlock risk.
                 using (var scope = _statusBar.BeginScope("Connectivity"))
                 {
                     scope.Update("Network", "Validating access to icon repository...");
-                    await _network.RequestProbeAsync(userInvoked: true).ConfigureAwait(false);
+                    await _network.RequestProbeAsync(userInvoked: true);
                 }
 
                 ct.ThrowIfCancellationRequested();
@@ -168,9 +188,11 @@ namespace mbiXaddin.UI.Commands
 
                 // 2. تشغيل الـ Sync في ThreadPool — SynchronizationContext.Current يبقى null داخل Task.Run
                 //    فلا تعلّق على UI thread حتى لو رفع IconService أحداث state.
+                // 18-A: the await itself resumes on the UI thread (no ConfigureAwait(false)) because
+                // the success dialogs below and the finally-RefreshUi write UI state.
                 await Task.Run(
                     async () => await _iconService.SyncIconsInBackgroundAsync(ct),
-                    ct).ConfigureAwait(false);
+                    ct);
 
                 // ── Phase 3 / Decision 2-A ──
                 // IconCommand يُبلّغ المستخدم فقط. لا يُطبّق الأيقونات ولا يُبطل الـ RibbonUI.
@@ -181,9 +203,17 @@ namespace mbiXaddin.UI.Commands
 
                 if (postSnap.IconState == IconSyncStatus.Succeeded)
                 {
+                    // 17-A: a partial sync also ends Succeeded (the downloaded icons ARE applied) —
+                    // but the user/developer must see that some assets are still missing.
+                    int pending = _iconService?.PendingRetryCount ?? 0;
+                    string pendingNote = pending > 0
+                        ? $"\n\n⚠ {pending} asset(s) could not be downloaded (manifest defect — see log). " +
+                          "They will be retried automatically on the next sync."
+                        : "";
+
                     DialogHelper.ShowInfo(
                         $"Icons have been updated to v.{DisplayVersion(postSnap.IconVersion)}.\n\n" +
-                        "The ribbon will refresh automatically.",
+                        "The ribbon will refresh automatically." + pendingNote,
                         "Icons Updated");
                 }
                 else if (postSnap.IconState == IconSyncStatus.UpToDate)
@@ -275,7 +305,14 @@ namespace mbiXaddin.UI.Commands
             catch (Exception ex)
             {
                 _logger?.LogDebug($"RefreshUi failure (non-fatal, button falls back to default label): {ex.Message}", TraceSource);
-                _btn.Label = "Icons";
+
+                // 20-c: the fallback assignment itself touches the Ribbon (COM) and can throw too
+                // (Excel busy / shutting down) — it must never escape this catch.
+                try { _btn.Label = LabelIdle; }
+                catch (Exception labelEx)
+                {
+                    _logger?.LogDebug($"Fallback label set failed (Ribbon unavailable): {labelEx.Message}", TraceSource);
+                }
             }
         }
 
@@ -352,7 +389,7 @@ namespace mbiXaddin.UI.Commands
         private (string, string, string) BuildChecking(AddinSnapshot snap)
         {
             return (
-                "Checking",
+                LabelChecking,
                 "Checking for Icon Updates",
                 "Contacting the icon repository to compare versions...\n\n" +
                 $"Current local version: v.{DisplayVersion(snap.IconVersion)}\n" +
@@ -367,7 +404,7 @@ namespace mbiXaddin.UI.Commands
             int percent = total > 0 ? (done * 100) / total : 0;
 
             return (
-                "Syncing",
+                LabelSyncing,
                 $"Downloading Icons — {percent}%",
                 $"Progress: {done} of {total} files\n" +
                 $"[{BuildProgressBar(percent)}] {percent}%\n\n" +
@@ -383,7 +420,7 @@ namespace mbiXaddin.UI.Commands
                 : "⚠ No icons have been synchronized yet this session.\n\n";
 
             return (
-                "Cached Icons",
+                LabelOffline,
                 "Network Connection Required",
                 "The icon repository is currently unreachable.\n\n" +
                 cachedNote +
@@ -400,7 +437,7 @@ namespace mbiXaddin.UI.Commands
                 : "";
 
             return (
-                "Icons Error",
+                LabelError,
                 "Last Sync Interrupted",
                 "An error occurred during the last icon synchronization.\n\n" +
                 "Common causes:\n" +
@@ -416,7 +453,7 @@ namespace mbiXaddin.UI.Commands
         private (string, string, string) BuildSucceeded(AddinSnapshot snap)
         {
             return (
-                "Icons Updated",
+                LabelSucceeded,
                 $"New Icons Applied — v.{DisplayVersion(snap.IconVersion)}",
                 $"Latest sync downloaded a new icon set.\n\n" +
                 $"Version: v.{DisplayVersion(snap.IconVersion)}\n" +
@@ -428,7 +465,7 @@ namespace mbiXaddin.UI.Commands
         private (string, string, string) BuildUpToDate(AddinSnapshot snap)
         {
             return (
-                "Icon Library",
+                LabelUpToDate,
                 $"Icons Synchronized — v.{DisplayVersion(snap.IconVersion)}",
                 $"All icons are cached locally and applied to the ribbon.\n\n" +
                 $"Version: v.{DisplayVersion(snap.IconVersion)}\n" +
@@ -441,7 +478,7 @@ namespace mbiXaddin.UI.Commands
         private (string, string, string) BuildIdle(AddinSnapshot snap)
         {
             return (
-                "Sync Icons",
+                LabelIdle,
                 "Icons Not Verified Yet",
                 "No icon synchronization has run in this session.\n\n" +
                 $"Current local version: v.{DisplayVersion(snap.IconVersion)}\n\n" +
@@ -455,19 +492,29 @@ namespace mbiXaddin.UI.Commands
 
         private string BuildIntegritySection(AddinSnapshot snap)
         {
+            // 17-A: surface the retry ledger — IconsMissing only counts BUTTON-bound icons, so
+            // undownloadable PreloadAssets/state-variants would otherwise be invisible here.
+            int pending = _iconService?.PendingRetryCount ?? 0;
+            string pendingLine = pending > 0
+                ? $"   •   ⚠ Assets pending retry: {pending} (manifest defect — see log)\n"
+                : "";
+
             return
                 "System integrity:\n" +
                 $"   •   Buttons linked: {snap.IconsFound}\n" +
                 $"   •   Buttons missing: {snap.IconsMissing}\n" +
-                $"   •   Extra icons: {snap.IconsOrphan}\n";
+                $"   •   Extra icons: {snap.IconsOrphan}\n" +
+                pendingLine;
         }
 
         private string FormatLastCheck()
         {
             if (_lastSuccessfulSync.HasValue)
             {
+                // 20-b: invariant lowering — culture-sensitive ToLower() can corrupt the fixed
+                // English outcome words under e.g. the Turkish-I casing rules.
                 string outcome = _lastSyncOutcome ?? "verified";
-                return $"Last {outcome.ToLower()}: {_lastSuccessfulSync.Value:dd MMM, hh:mm tt}";
+                return $"Last {outcome.ToLowerInvariant()}: {_lastSuccessfulSync.Value:dd MMM, hh:mm tt}";
             }
             return "Last verified: not yet this session";
         }

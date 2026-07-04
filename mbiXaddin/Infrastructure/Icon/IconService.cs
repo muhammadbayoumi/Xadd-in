@@ -76,6 +76,14 @@ namespace mbiXaddin.Infrastructure.Icon
         /// pure cache hit (no rendering on the UI thread). The Ribbon gates its initial apply on this.
         /// </summary>
         bool AreIconsReady { get; }
+
+        /// <summary>
+        /// 17-A: number of assets recorded in the local manifest's PendingRetryFiles ledger — files a
+        /// previous partial sync could not download (usually a manifest defect: never-uploaded file or
+        /// misspelled path). Non-zero is surfaced on the sync button's tooltip/dialog so the developer
+        /// sees the defect without digging through the log. 0 when the last sync was clean.
+        /// </summary>
+        int PendingRetryCount { get; }
     }
 
     public sealed class IconService : IIconService, IDisposable
@@ -141,6 +149,9 @@ namespace mbiXaddin.Infrastructure.Icon
 
         private volatile IconConfig _localConfig;
         public bool IsManifestLoaded => _localConfig?.Icons?.Count > 0;
+
+        /// <inheritdoc/>
+        public int PendingRetryCount => _localConfig?.PendingRetryFiles?.Count ?? 0;
 
         // True only AFTER the bindable icons (default + state variants, both sizes) have been rendered
         // into the cache. The Ribbon waits for this before applying, so the UI-thread apply is always
