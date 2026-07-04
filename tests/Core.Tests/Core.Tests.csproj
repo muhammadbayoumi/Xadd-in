@@ -28,14 +28,13 @@
     <Compile Include="..\..\mbiXaddin\Core\Configuration\ConfigVocabulary.cs" Link="ConfigVocabulary.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Configuration\ConfigValidator.cs" Link="ConfigValidator.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Entities\DisplayModels.cs" Link="DisplayModels.cs" />
-    <!-- Schema-integrity guard (pure) + the ValidationResult model it emits. -->
-    <Compile Include="..\..\mbiXaddin\Core\Configuration\SchemaIntegrityCheck.cs" Link="SchemaIntegrityCheck.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Validation\Validation.cs" Link="Validation.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Validation\SourceUriValidator.cs" Link="SourceUriValidator.cs" />
-    <!-- Tier-1 CI drift test closure: the real six entities + SchemaGuardMap + the real DDL
-         (SqlBuilderService) executed against in-memory SQLite. Ships-blocking guarantee that the
-         entity models and the TIER-1 DDL can never drift apart. -->
-    <Compile Include="..\..\mbiXaddin\Core\Configuration\SchemaGuardMap.cs" Link="SchemaGuardMap.cs" />
+    <!-- Schema guard = SchemaGuardMap + SchemaIntegrityCheck (one file). Also the Tier-1 CI drift-test
+         closure: the real six entities + the map + the real DDL (SqlBuilderService) executed against
+         in-memory SQLite — a ships-blocking guarantee that the entity models and the TIER-1 DDL can
+         never drift apart. -->
+    <Compile Include="..\..\mbiXaddin\Core\Configuration\SchemaGuard.cs" Link="SchemaGuard.cs" />
     <Compile Include="..\..\mbiXaddin\Core\HashUtility.cs" Link="HashUtility.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Licensing\UserProfile.cs" Link="UserProfile.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Utils\JsonSafeParser.cs" Link="JsonSafeParser.cs" />

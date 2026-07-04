@@ -8,7 +8,6 @@
  *   3. IValidatableEntity      → interface: عقد التحقق لكل كيان
  *   4. ValidationContext       → class: سياق التحقق (صرامة، توقف عند الحرج)
  *   5. ValidationReport        → class: تقرير عملية تحقق كاملة
- *   6. BatchValidationSummary  → class: ملخص تحقق جماعي على آلاف الكيانات
  *
  * القاعدة:
  *   ValidationResult  = نتيجة حقل واحد   (struct — خفيفة)
@@ -238,62 +237,4 @@ namespace mbiXaddin.Core.Validation
         }
     }
 
-    // ============================================================
-    // 6. ملخص التحقق الجماعي
-    // ============================================================
-
-    /// <summary>
-    /// ملخص عملية تحقق على مجموعة كيانات (Batch).
-    /// يُستخدم في DataIngestionService عند معالجة آلاف الصفوف.
-    /// </summary>
-    public class BatchValidationSummary
-    {
-        public int TotalChecked { get; private set; }
-        public int ValidCount { get; private set; }
-        public int InvalidCount { get; private set; }
-        public int WarnCount { get; private set; }
-
-        /// <summary>أسماء الحقول الأكثر فشلاً (للتشخيص السريع).</summary>
-        public Dictionary<string, int> FailuresByField { get; } =
-            new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-
-        /// <summary>هل النتيجة مقبولة للإدراج في قاعدة البيانات؟</summary>
-        public bool IsAcceptable => InvalidCount == 0;
-
-        /// <summary>إضافة تقرير كيان واحد للملخص.</summary>
-        public void Absorb(ValidationReport report)
-        {
-            if (report == null) return;
-
-            TotalChecked++;
-
-            if (report.HasCritical || report.ErrorCount > 0)
-            {
-                InvalidCount++;
-                foreach (var err in report.GetErrors())
-                {
-                    if (string.IsNullOrEmpty(err.FieldName)) continue;
-                    if (FailuresByField.ContainsKey(err.FieldName))
-                        FailuresByField[err.FieldName]++;
-                    else
-                        FailuresByField[err.FieldName] = 1;
-                }
-            }
-            else if (report.WarningCount > 0)
-            {
-                WarnCount++;
-                ValidCount++;
-            }
-            else
-            {
-                ValidCount++;
-            }
-        }
-
-        public override string ToString() =>
-            $"Batch: Total={TotalChecked} | " +
-            $"Valid={ValidCount} | " +
-            $"Invalid={InvalidCount} | " +
-            $"Warnings={WarnCount}";
-    }
 }

@@ -295,8 +295,7 @@
     <Compile Include="Core\Configuration\ConfigResolver.cs" />
     <Compile Include="Core\Configuration\ConfigVocabulary.cs" />
     <Compile Include="Core\Configuration\ConfigValidator.cs" />
-    <Compile Include="Core\Configuration\SchemaIntegrityCheck.cs" />
-    <Compile Include="Core\Configuration\SchemaGuardMap.cs" />
+    <Compile Include="Core\Configuration\SchemaGuard.cs" />
     <Compile Include="Core\Utils\DataSanitizer.cs" />
     <Compile Include="Core\Utils\SmartConverter.cs" />
     <Compile Include="Core\Utils\TextDistance.cs" />

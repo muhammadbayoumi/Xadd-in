@@ -915,9 +915,6 @@ namespace mbiXaddin.Core.Validation
     // SECTION 9: ENTITY BATCH SUMMARY
     // ============================================================
 
-    // NOTE: BatchValidationSummary (for raw data rows) is defined in Validation.cs.
-    //       EntityBatchSummary (below) is for IValidatableEntity collections — different concern.
-
     /// <summary>
     /// Summary of a ValidateBatch operation on a collection of IValidatableEntity objects.
     /// Holds all individual ValidationReports for downstream inspection.
