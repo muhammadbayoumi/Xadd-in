@@ -337,7 +337,12 @@ namespace mbiXaddin.UI.Commands
                 string newSuperTip = _btn.SuperTip ?? "";
 
                 // 2. تحديد النصوص الجديدة وتعديل المتغيرات فقط (بدون return)
-                if (snap.IsUpdateBusy)
+                // Gate the "synchronizing" label on the UPDATE LANE only (matches the 2-A Enabled gate),
+                // NOT the global boot flag. Otherwise the label kept reading "Version / Synchronizing"
+                // (like the Data button) until the WHOLE pipeline finished, making the button look tied to
+                // license/data even though it was already clickable. Once Lane B is done it falls through
+                // to the real-state labels. NOTE: label text is unchanged (it is an icon StateIcons key).
+                if (!snap.IsUpdateReady || snap.UpdateState == UpdateStatus.Checking || snap.UpdateState == UpdateStatus.Installing)
                 {
                     newLabel = (snap.UpdateState == UpdateStatus.Installing) ? "Updating..." : "Version";
                     newScreenTip = (snap.UpdateState == UpdateStatus.Installing) ? "Downloading update package" : "Synchronizing with server";
