@@ -207,6 +207,22 @@ namespace mbiXaddin.Infrastructure.Services
             // ── Schema check once per entity ──
             EnsurePhysicalSchema(context);
 
+            // ── Clear a lingering TEASER before real ingestion ──
+            // A prior run may have written a teaser (dummy PK row + SourceKey="TEASER" state) while this
+            // entity was locked. Now that it is allowed, that dummy row must go FIRST: non-ReplaceAll
+            // strategies insert with "OR IGNORE", so the dummy PK would silently block the real rows and
+            // the user would keep seeing "Upgrade Required". (The license-upgrade path also truncates in
+            // SyncManager.EnforceLicense; this covers transitions where the TEASER state survives to here.)
+            var teaserState = _db.GetSyncState(context.EntityKey, "TEASER");
+            if (teaserState != null &&
+                string.Equals(teaserState.SyncStatus, "TEASER", StringComparison.OrdinalIgnoreCase))
+            {
+                if (_db.TableExists(context.EntityKey))
+                    _db.TruncateTable(context.EntityKey);
+                _db.DeleteSyncState(context.EntityKey, "TEASER");
+                _log.LogInfo($"Cleared stale teaser data for '{context.EntityKey}' before real ingestion.", SourceName);
+            }
+
             // ── ReplaceAll state ──
             var replaceState = new ReplaceAllState();
 
@@ -739,7 +755,7 @@ namespace mbiXaddin.Infrastructure.Services
                 {
                     Map = map,
                     Column = col,
-                    SourceIndex = ResolveHeaderIndex(headers, map),
+                    SourceIndex = ResolveHeaderIndex(headers, map, _log),
                     IsMasked = masked,
                     IsCritical = col != null && (col.IS_PK || col.IS_MANDATORY),
                     DataTypeName = col?.DATA_TYPE.ToString() ?? string.Empty
@@ -1260,14 +1276,14 @@ namespace mbiXaddin.Infrastructure.Services
         // HEADER RESOLUTION
         // ============================================================
 
-        private static int ResolveHeaderIndex(string[] headers, DataMapEntity map)
+        private static int ResolveHeaderIndex(string[] headers, DataMapEntity map, ILoggerService log = null)
         {
             if (map.SOURCE_TYPE != MapSourceType.Header) return -1;
             if (string.IsNullOrWhiteSpace(map.SOURCE_EXPRESSION)) return -1;
-            return FindHeader(headers, map.SOURCE_EXPRESSION, map.MATCH_MODE);
+            return FindHeader(headers, map.SOURCE_EXPRESSION, map.MATCH_MODE, log);
         }
 
-        private static int FindHeader(string[] headers, string expr, MapMatchMode mode)
+        private static int FindHeader(string[] headers, string expr, MapMatchMode mode, ILoggerService log = null)
         {
             for (int i = 0; i < headers.Length; i++)
             {
@@ -1284,7 +1300,13 @@ namespace mbiXaddin.Infrastructure.Services
                         break;
                     case MapMatchMode.Regex:
                         try { match = Regex.IsMatch(h, expr, RegexOptions.IgnoreCase); }
-                        catch { match = false; }
+                        catch (ArgumentException rex)
+                        {
+                            // Invalid user-supplied regex (e.g. unclosed '['): log it so the mapping error
+                            // is diagnosable, instead of silently surfacing later as a "header NOT FOUND".
+                            log?.LogWarning($"Invalid regex mapping pattern '{expr}': {rex.Message}. Treating as no-match.", SourceName);
+                            match = false;
+                        }
                         break;
                     case MapMatchMode.Fuzzy:
                         match = IsFuzzyMatch(h, expr);

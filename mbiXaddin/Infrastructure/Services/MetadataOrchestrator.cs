@@ -1460,16 +1460,14 @@ namespace mbiXaddin.Infrastructure.Services
             //   LICENSE_TIER     0 = Free        → opens access to everyone
             if (underlying.IsEnum)
             {
-                try
-                {
-                    // Common aliases that users type in Google Sheets instead of the exact enum value.
-                    // Without this map, Enum.Parse throws on "Boolean" because ColumnDataType has "BOOL" not "Boolean".
-                    // The catch block handles unknown values safely (returns null → property default applies),
-                    // but this map prevents noisy first-chance exceptions in Visual Studio.
-                    string normalized = NormalizeEnumAlias(raw);
-                    return Enum.Parse(underlying, normalized, ignoreCase: true);
-                }
-                catch { /* [EXPECTED] Unknown enum value → null → caller uses property default (see block comment above). */ return null; }
+                // Common aliases that users type in Google Sheets instead of the exact enum value
+                // (e.g. "Boolean" → "BOOL"). The alias map keeps valid-but-informal values working.
+                string normalized = NormalizeEnumAlias(raw);
+                // A genuinely invalid value is NOT swallowed here: Enum.Parse throws, and Parse<T>'s
+                // per-cell catch records it in FetchResult.Errors (surfaced by the caller). The property
+                // is then left at its safe declared default (e.g. MergeUpsert) — same end state as the old
+                // silent null, but now the bad data-entry value is observable instead of vanishing.
+                return Enum.Parse(underlying, normalized, ignoreCase: true);
             }
             // Class types — تُعالج بواسطة ConfigResolver
             if (underlying.IsClass)

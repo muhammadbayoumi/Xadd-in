@@ -344,8 +344,25 @@ namespace mbiXaddin.Infrastructure.Services
                 return new EntitySyncResult
                 { EntityKey = entityKey, Skipped = true, FailReason = "Not in registry." };
 
-            using (var scope = _statusBar.BeginScope(context.DisplayName ?? entityKey))
-                return await IngestEntitySafeAsync(context, scope, ct: ct).ConfigureAwait(false);
+            // Share RunAsync's re-entry guard: a manual per-entity sync must never run concurrently with
+            // a full sync (or another entity sync) — both write the same SQLite tables and _SYS_SYNC_STATE,
+            // so overlapping runs risk interleaved writes and lost/stale state snapshots.
+            if (Interlocked.CompareExchange(ref _isRunning, 1, 0) != 0)
+            {
+                _log.LogWarning($"SyncEntityAsync('{entityKey}') ignored: another sync is already running.", SourceName);
+                return new EntitySyncResult
+                { EntityKey = entityKey, Skipped = true, FailReason = "Another sync is already in progress." };
+            }
+
+            try
+            {
+                using (var scope = _statusBar.BeginScope(context.DisplayName ?? entityKey))
+                    return await IngestEntitySafeAsync(context, scope, ct: ct).ConfigureAwait(false);
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _isRunning, 0);
+            }
         }
 
         // ============================================================
@@ -371,7 +388,14 @@ namespace mbiXaddin.Infrastructure.Services
                     if (loaded) _log.LogWarning("Fallback: loaded from SQLite (stale metadata).", SourceName);
                     return loaded ? MetadataOutcome.Stale : MetadataOutcome.Failed;
                 }
-                catch { return MetadataOutcome.Failed; }
+                catch (Exception fallbackEx)
+                {
+                    // Never swallow the fallback failure: SQLite corruption / disk / permission errors
+                    // must be observable, otherwise this returns the same value as a handled failure and
+                    // root-cause analysis becomes impossible.
+                    _log.LogError("Fallback LoadFromSqliteAsync also failed.", fallbackEx, SourceName);
+                    return MetadataOutcome.Failed;
+                }
             }
         }
 
@@ -579,15 +603,20 @@ namespace mbiXaddin.Infrastructure.Services
                     return purged;
                 }
 
-                // Upgrade → clear sync states to force re-sync with new columns
+                // Upgrade → clear sync states to force re-sync with new columns. Also truncate any leftover
+                // TEASER placeholder row: for non-ReplaceAll strategies the re-sync insert is "OR IGNORE",
+                // so the dummy teaser PK would silently block the real rows. Truncating (the re-sync
+                // repopulates from the server) guarantees the real data replaces the teaser.
                 foreach (var ctx in _registry.GetAll())
                 {
                     if ((int)ctx.Definition.LICENSE_TIER > (int)previousTier &&
                         (int)ctx.Definition.LICENSE_TIER <= (int)currentTier)
                     {
+                        if (_db.TableExists(ctx.EntityKey))
+                            _db.TruncateTable(ctx.EntityKey);
                         _db.ClearSyncState(ctx.EntityKey);
                         _log.LogDebug(
-                            $"License upgrade: '{ctx.EntityKey}' state cleared for re-sync.",
+                            $"License upgrade: '{ctx.EntityKey}' cleared (state + any teaser row) for re-sync.",
                             SourceName);
                     }
                 }
@@ -627,9 +656,11 @@ namespace mbiXaddin.Infrastructure.Services
                         .Where(s => s.SourceKey != "*" && s.SyncStatus == "SYNCED")
                         .ToList();
 
+                    // Region matching is delegated to the single source of truth (ISecurityContext),
+                    // which also handles Admin/Global correctly — no reinvented copy that can diverge.
                     bool hasStaleData = states.Any(s =>
                         !string.IsNullOrEmpty(s.SourceRegion) &&
-                        !IsRegionMatch(s.SourceRegion, currentRegion));
+                        !_security.IsRegionMatch(s.SourceRegion));
 
                     if (hasStaleData && _db.TableExists(ctx.EntityKey))
                     {
@@ -647,15 +678,6 @@ namespace mbiXaddin.Infrastructure.Services
                 _log.LogWarning($"Region enforcement failed: {ex.Message}", SourceName);
                 return 0;
             }
-        }
-
-        private static bool IsRegionMatch(string sourceRegion, string userRegion)
-        {
-            if (string.IsNullOrWhiteSpace(sourceRegion)) return true;
-            string src = sourceRegion.Trim().ToUpperInvariant();
-            string usr = (userRegion ?? "").Trim().ToUpperInvariant();
-            if (src == "GLOBAL" || usr == "GLOBAL") return true;
-            return src == usr;
         }
 
         // ── SAVE/GET USER CONTEXT ─────────────────────────────────
