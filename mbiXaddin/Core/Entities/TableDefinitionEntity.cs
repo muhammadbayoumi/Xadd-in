@@ -562,11 +562,20 @@ namespace mbiXaddin.Core.Entities
         /// <summary>Allow users to edit data in Excel. Default: false</summary>
         public bool? AllowEdit { get; set; }
 
+        // ── Teaser marketing (TASK-006) — data-driven ──
+        /// <summary>Placeholder rows shown when a fully-locked (higher-tier) entity is opened. Default: 5.</summary>
+        public int? TeaserRowCount { get; set; }
+
+        /// <summary>Text rendered inside a locked (🔒) teaser cell. Default: "🔒 Upgrade".</summary>
+        public string TeaserText { get; set; }
+
         /// <summary>Fills null values from parent config (inheritance support).</summary>
         public void Merge(TableSysConfig parent)
         {
             if (parent == null) return;
             if (AllowEdit == null) AllowEdit = parent.AllowEdit;
+            if (TeaserRowCount == null) TeaserRowCount = parent.TeaserRowCount;
+            if (TeaserText == null) TeaserText = parent.TeaserText;
         }
     }
 

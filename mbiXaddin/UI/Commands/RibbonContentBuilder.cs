@@ -829,8 +829,16 @@ namespace mbiXaddin.UI.Commands
             // of querying per entity.
             var state = db != null ? GetEntityState(db, ctx.EntityKey, statesSnapshot) : new EntityState();
 
+            // TEASER (TASK-006): an entity requiring a higher tier than the current user is shown with a
+            // lock (\uD83D\uDD12). Clicking it opens the render-time teaser (ExportEngine). The static security
+            // context is read directly so no tier need be threaded into this static builder; Admin (the
+            // highest tier) is never locked.
+            bool locked = ctx.IsActive && def != null &&
+                          (int)def.LICENSE_TIER > (int)mbiXaddin.Core.Security.SecurityContext.GetCurrentTier();
+
             string icon;
             if (!ctx.IsActive) icon = "\u25cb";
+            else if (locked) icon = "\uD83D\uDD12";
             else if (state.HasIssues) icon = "\u26a0";
             else if (state.Status == "SYNCED") icon = "\u2705";
             else if (state.Status == null || state.Status == "NEVER_SYNCED") icon = "\u23f3";

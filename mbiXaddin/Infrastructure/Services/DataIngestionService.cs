@@ -103,9 +103,9 @@ namespace mbiXaddin.Infrastructure.Services
         // all-rows failure picture is already captured by MapRow's per-column diagnostics;
         // this sample adds the structured per-cell findings (ErrorCode + mandatory-empty).
         private const int MaxValidateSampleRows = 50;
+        // Placeholder written into a masked (higher-tier) cell during ingest (GATE 3), so premium data
+        // never touches SQLite for a lower-tier user. Display is handled at render time by ExportEngine.
         private const string TeaserText = "Upgrade Required";
-        private const string TeaserPkText = "DEMO-001";
-        private const int TeaserPkInt = 1;
 
         // ── Parallel HTTP download limit ──────────────────────────────
         // Caps how many sources download in parallel inside IngestEntityAsync. Balances:
@@ -183,10 +183,13 @@ namespace mbiXaddin.Infrastructure.Services
 
             if (!tableAllowed)
             {
-                _log.LogWarning(
-                    $"'{context.EntityKey}' blocked. Required={context.Definition.LICENSE_TIER}. → Teaser.",
+                // TEASER (TASK-006) is now RENDER-TIME: ExportEngine shows the locked columns (🔒) and
+                // synthesises placeholder rows on demand from metadata. So we do NOT sync a higher-tier
+                // entity or store a fake teaser row here — that kept premium tables out of SQLite and
+                // avoids the teaser-row-blocks-real-data trap entirely.
+                _log.LogInfo(
+                    $"'{context.EntityKey}' not synced (requires {context.Definition.LICENSE_TIER}); rendered as a teaser on open.",
                     SourceName);
-                results.Add(CreateTeaser(context));
                 return results;
             }
 
@@ -1075,57 +1078,12 @@ namespace mbiXaddin.Infrastructure.Services
         }
 
         // ============================================================
-        // TEASER MODE
+        // TEASER MODE — removed (now render-time)
         // ============================================================
-
-        private IngestionResult CreateTeaser(TableMetadataContext context)
-        {
-            try
-            {
-                EnsurePhysicalSchema(context);
-                _db.TruncateTable(context.EntityKey);
-
-                var teaserRow = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
-
-                foreach (var col in context.PersistedColumns)
-                {
-                    object val;
-                    if (col.IS_PK)
-                        val = col.DATA_TYPE == ColumnDataType.INT ? (object)TeaserPkInt : TeaserPkText;
-                    else if (col.DATA_TYPE == ColumnDataType.INT ||
-                             col.DATA_TYPE == ColumnDataType.DECIMAL ||
-                             col.DATA_TYPE == ColumnDataType.PERCENTAGE)
-                        val = 0;
-                    else
-                        val = TeaserText;
-
-                    teaserRow[col.ATTRIBUTE_KEY] = val;
-                }
-
-                _db.BulkInsert(context.EntityKey,
-                    new List<Dictionary<string, object>> { teaserRow }, false);
-
-                // Save state as TEASER
-                _db.SetSyncState(new SyncStateRecord
-                {
-                    EntityKey = context.EntityKey,
-                    SourceKey = "TEASER",
-                    SchemaHash = SqlBuilderService.BuildSchemaHash(context),
-                    UserTier = _security.GetCurrentTier().ToString(),
-                    SyncStatus = "TEASER",
-                    RowCount = 1,
-                    SyncedAt = DateTime.UtcNow
-                });
-
-                _log.LogInfo($"Teaser created for '{context.EntityKey}'.", SourceName);
-                return IngestionResult.Ok("TEASER", context.EntityKey, 1, 0, TimeSpan.Zero, teaser: true);
-            }
-            catch (Exception ex)
-            {
-                _log.LogError($"Teaser creation failed for '{context.EntityKey}'.", ex, SourceName);
-                return IngestionResult.Fail("TEASER", context.EntityKey, ex.Message);
-            }
-        }
+        // Teasing moved to ExportEngine (TASK-006): a higher-tier entity is not synced at all (GATE 1
+        // returns early), and the export path renders locked columns (🔒) + placeholder rows on open.
+        // This removed the fabricated-teaser-row that previously blocked real data on non-ReplaceAll
+        // "OR IGNORE" inserts after an upgrade.
 
         // ============================================================
         // SCHEMA DRIFT DETECTION (uses SchemaHash)

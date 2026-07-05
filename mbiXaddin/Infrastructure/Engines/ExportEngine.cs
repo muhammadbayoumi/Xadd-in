@@ -209,6 +209,13 @@ namespace mbiXaddin.Infrastructure.Engines
                     return;
                 }
 
+                // ── TEASER (TASK-006): which columns are locked for the current tier, and is the whole
+                //    entity locked? A fully-locked entity is never synced (no rows), so synthesize
+                //    placeholder rows to show a teaser instead of an empty sheet. ──
+                var teaser = BuildTeaserPlan(ctx, visibleCols);
+                if (teaser.EntityLocked && data.RowCount == 0)
+                    data = BuildTeaserPlaceholder(teaser.RowCount);
+
                 var app = sheet.Application;
                 bool prevScreenUpdating = app.ScreenUpdating;
                 bool prevEnableEvents = app.EnableEvents;
@@ -230,7 +237,7 @@ namespace mbiXaddin.Infrastructure.Engines
                     ClearSheet(sheet); Mark("Clear");
                     ApplyTableUxConfig(sheet, ctx); Mark("UxConfig");
                     WriteHeaders(sheet, visibleCols, view); Mark("Headers");
-                    int rowsWritten = WriteDataRows(sheet, visibleCols, data); Mark("Data");
+                    int rowsWritten = WriteDataRows(sheet, visibleCols, data, teaser.LockedColumns, teaser.Text); Mark("Data");
                     ApplyListObject(sheet, ctx, visibleCols, rowsWritten); Mark("Table");
                     bool autoFitAll = ctx.Definition != null && ctx.Definition.IsUxResolved
                         && ctx.Definition.UX_CONFIG.AutoFitColumns == true;
@@ -241,7 +248,8 @@ namespace mbiXaddin.Infrastructure.Engines
                     // Header is a banner inserted ABOVE the table (it shifts the table, ListObject, and
                     // footer down), so it must run before protection (insert fails on a locked sheet) and
                     // before freeze (which is then offset to keep tracking the real column-header row).
-                    int headerOffset = ApplyHeader(sheet, ctx, visibleCols.Count, view); Mark("Header");
+                    int headerOffset = ApplyHeader(sheet, ctx, visibleCols.Count, view,
+                        teaser.IsTeaser ? TeaserBannerText : null); Mark("Header");
                     ApplyTableSysConfig(sheet, ctx); Mark("Protect");
                     ApplyFreezePanes(sheet, ctx, headerOffset); Mark("Freeze");
                     SelectFirstCell(sheet); Mark("Select");
@@ -438,7 +446,8 @@ namespace mbiXaddin.Infrastructure.Engines
         /// Bulk-writes data via a single interop call (2D array).
         /// No per-cell formatting — that's handled by ApplyColumnFormats.
         /// </summary>
-        private int WriteDataRows(Worksheet sheet, List<SchemaRuleEntity> columns, UnifiedData data)
+        private int WriteDataRows(Worksheet sheet, List<SchemaRuleEntity> columns, UnifiedData data,
+            HashSet<string> lockedColumns = null, string teaserText = null)
         {
             if (data.RowCount == 0) return 0;
 
@@ -450,10 +459,22 @@ namespace mbiXaddin.Infrastructure.Engines
             var boolBad = new int[colCount];
             var boolSample = new string[colCount];
 
+            bool hasLocks = lockedColumns != null && lockedColumns.Count > 0;
+
             for (int r = 0; r < rowCount; r++)
                 for (int c = 0; c < colCount; c++)
                 {
                     var col = columns[c];
+
+                    // TEASER (TASK-006): a locked column is masked at RENDER time — the stored value (if
+                    // any) is never emitted, only the teaser placeholder. This is what keeps premium data
+                    // from leaking even when it exists in SQLite from a prior higher-tier session.
+                    if (hasLocks && lockedColumns.Contains(col.ATTRIBUTE_KEY))
+                    {
+                        values[r, c] = teaserText;
+                        continue;
+                    }
+
                     object raw = data.GetValue(r, col.ATTRIBUTE_KEY);
                     if (raw == null || raw == DBNull.Value) { values[r, c] = null; continue; }
 
@@ -901,9 +922,13 @@ namespace mbiXaddin.Infrastructure.Engines
         /// configured) so the caller can offset the freeze to the real column-header row.
         /// Per-view HEADER_TEXT/HEADER_STYLE override the entity-level EXPORT_CONFIG.
         /// </summary>
-        private int ApplyHeader(Worksheet sheet, TableMetadataContext ctx, int colCount, ExportViewEntity view = null)
+        private int ApplyHeader(Worksheet sheet, TableMetadataContext ctx, int colCount,
+            ExportViewEntity view = null, string teaserBanner = null)
         {
             string headerText = EffectiveHeaderText(ctx, view);
+            // TEASER (TASK-006): surface an upgrade banner above any configured header (or standalone).
+            if (!string.IsNullOrEmpty(teaserBanner))
+                headerText = string.IsNullOrEmpty(headerText) ? teaserBanner : teaserBanner + "\n" + headerText;
             if (string.IsNullOrEmpty(headerText)) return 0;
 
             string[] lines = SplitBannerLines(headerText);   // one Excel row per line
@@ -1032,15 +1057,14 @@ namespace mbiXaddin.Infrastructure.Engines
         {
             if (!ctx.HasColumns) return new List<SchemaRuleEntity>();
 
-            var userTier = _security.GetCurrentTier();
-            bool isAdmin = userTier == LicenseTier.Admin;
+            bool isAdmin = _security.GetCurrentTier() == LicenseTier.Admin;
 
-            // Admin sees every non-virtual column (incl. IS_VISIBLE=false). Everyone else sees a column
-            // only when it is visible AND their tier meets the column's LICENSE_TIER (issue 17 — the
-            // documented per-column access control that was previously not enforced on export).
+            // TEASER (TASK-006): higher-tier columns are NO LONGER dropped — they are KEPT so the export
+            // shows them as locked (🔒) to entice an upgrade. Per-column access is still enforced, but at
+            // RENDER time (WriteDataRows writes the teaser placeholder for locked cells, never the stored
+            // value), so no premium data leaks. Admin additionally sees IS_VISIBLE=false columns.
             var cols = ctx.Columns
-                .Where(c => !c.IS_VIRTUAL &&
-                            (isAdmin || (c.IS_VISIBLE && (int)userTier >= (int)c.LICENSE_TIER)))
+                .Where(c => !c.IS_VIRTUAL && (isAdmin || c.IS_VISIBLE))
                 .OrderBy(c => c.ORDINAL_POS)
                 .ToList();
 
@@ -1051,6 +1075,60 @@ namespace mbiXaddin.Infrastructure.Engines
             }
 
             return cols;
+        }
+
+        // ── TEASER (TASK-006) helpers ──────────────────────────────────────────────────────────────
+        // 🔒 is the padlock (🔒), written escaped to stay encoding-safe in source (matching
+        // the ribbon's RibbonContentBuilder). These are DEFAULTS — TableSysConfig.TeaserText overrides.
+        private const string DefaultTeaserText = "🔒 Upgrade";
+        private const int DefaultTeaserRowCount = 5;
+        private const string TeaserBannerText = "🔒 Upgrade to Premium to unlock this table's data.";
+
+        /// <summary>
+        /// Per-render teaser decision: which columns are locked for the current tier, the placeholder
+        /// text, and how many placeholder rows to synthesize for a fully-locked (never-synced) entity.
+        /// </summary>
+        private sealed class TeaserPlan
+        {
+            public bool EntityLocked;
+            public HashSet<string> LockedColumns;
+            public string Text;
+            public int RowCount;
+            public bool IsTeaser => EntityLocked || (LockedColumns != null && LockedColumns.Count > 0);
+        }
+
+        /// <summary>Computes the teaser plan for the current user tier. Admin never sees locks.</summary>
+        private TeaserPlan BuildTeaserPlan(TableMetadataContext ctx, List<SchemaRuleEntity> cols)
+        {
+            var userTier = _security.GetCurrentTier();
+            bool isAdmin = userTier == LicenseTier.Admin;
+            var sys = ctx.Definition != null && ctx.Definition.IsSysResolved ? ctx.Definition.SYS_CONFIG : null;
+
+            var plan = new TeaserPlan
+            {
+                LockedColumns = new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+                Text = (sys != null ? sys.TeaserText : null) ?? DefaultTeaserText,
+                RowCount = Math.Max(1, (sys != null && sys.TeaserRowCount.HasValue) ? sys.TeaserRowCount.Value : DefaultTeaserRowCount),
+                EntityLocked = !isAdmin && ctx.Definition != null && (int)userTier < (int)ctx.Definition.LICENSE_TIER
+            };
+
+            // A locked cell is one the current tier cannot access: either the whole entity is locked, or
+            // this specific column requires a higher tier. Admin is exempt (sees everything).
+            if (!isAdmin)
+                foreach (var c in cols)
+                    if (plan.EntityLocked || (int)userTier < (int)c.LICENSE_TIER)
+                        plan.LockedColumns.Add(c.ATTRIBUTE_KEY);
+
+            return plan;
+        }
+
+        /// <summary>Builds N empty rows so a fully-locked (never-synced) entity renders a visible teaser.</summary>
+        private static UnifiedData BuildTeaserPlaceholder(int rows)
+        {
+            var list = new List<Dictionary<string, object>>(rows);
+            for (int i = 0; i < rows; i++)
+                list.Add(new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase));
+            return new UnifiedData(list);
         }
 
         private UnifiedData LoadFromSqlite(string entityKey, ExportViewEntity view = null)
