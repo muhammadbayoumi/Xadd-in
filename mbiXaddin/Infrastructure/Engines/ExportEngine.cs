@@ -914,7 +914,7 @@ namespace mbiXaddin.Infrastructure.Engines
             => view?.VIEW_CONFIG?.HeaderText ?? ctx?.Definition?.EXPORT_CONFIG?.HeaderText;
 
         private static string EffectiveHeaderStyle(TableMetadataContext ctx, ExportViewEntity view)
-            => view?.VIEW_CONFIG?.HeaderStyle ?? ctx?.Definition?.EXPORT_CONFIG?.HeaderStyle ?? "Note";
+            => view?.VIEW_CONFIG?.HeaderStyle ?? ctx?.Definition?.EXPORT_CONFIG?.HeaderStyle ?? "TableHeader";
 
         /// <summary>
         /// Writes a banner ABOVE the table by inserting blank rows at the top (the table, its ListObject,
