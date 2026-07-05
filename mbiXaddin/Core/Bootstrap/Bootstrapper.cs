@@ -266,6 +266,10 @@ namespace mbiXaddin.Core.Bootstrap
                                 }
                             }
 
+                            // License lane's first pass is done (verified / failed / offline-skip / timeout)
+                            // — enable the Subscription button now, before the (slower) data sync runs.
+                            _state?.SetLaneReady(BootLane.License);
+
                             if (laneCt.IsCancellationRequested) return;
 
                             // 3b: Local metadata was already primed in Stage 0. We deliberately
@@ -289,6 +293,12 @@ namespace mbiXaddin.Core.Bootstrap
                             // Lane A فشل — لا يجب أن يوقف Lane B أو C
                             _logger?.LogError("[Lane A] License/Sync failed.", ex, SourceName);
                         }
+                        finally
+                        {
+                            // Unstick both Lane-A buttons even on early return / exception / cancel.
+                            _state?.SetLaneReady(BootLane.License);
+                            _state?.SetLaneReady(BootLane.Data);
+                        }
                     }, laneCt);
 
                     // ── Lane B: Update Check (independent) ──
@@ -308,6 +318,10 @@ namespace mbiXaddin.Core.Bootstrap
                         {
                             _logger?.LogError("[Lane B] Update check failed.", ex, SourceName);
                         }
+                        finally
+                        {
+                            _state?.SetLaneReady(BootLane.Update);
+                        }
                     }, laneCt);
 
                     // ── Lane C: Icon Sync (independent) ──
@@ -325,6 +339,10 @@ namespace mbiXaddin.Core.Bootstrap
                         catch (Exception ex)
                         {
                             _logger?.LogError("[Lane C] Icon sync failed.", ex, SourceName);
+                        }
+                        finally
+                        {
+                            _state?.SetLaneReady(BootLane.Icon);
                         }
                     }, laneCt);
 
@@ -422,6 +440,12 @@ namespace mbiXaddin.Core.Bootstrap
                 if (_state != null)
                 {
                     _state.SetBootStatus(BootStatus.Ready);
+                    // Backstop: guarantee every lane's button is enabled by boot end — covers the OFFLINE
+                    // path (cloud lanes are skipped entirely) and any lane that never reported ready.
+                    _state.SetLaneReady(BootLane.License);
+                    _state.SetLaneReady(BootLane.Data);
+                    _state.SetLaneReady(BootLane.Update);
+                    _state.SetLaneReady(BootLane.Icon);
                     _state.SetExtra("Boot.Phase", pipelineOk ? "Ready" : "Degraded");
                 }
 

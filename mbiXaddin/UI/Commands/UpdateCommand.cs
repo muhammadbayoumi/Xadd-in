@@ -324,7 +324,9 @@ namespace mbiXaddin.UI.Commands
 
             try
             {
-                _btn.Enabled = !snap.IsUpdateBusy && !snap.IsBusy;
+                // Gate on the Update LANE only (2-A) — enables as soon as the update check finishes,
+                // independent of the other boot lanes.
+                _btn.Enabled = snap.CanUseUpdates;
                 string lastCheck = snap.LastUpdateCheck > DateTime.MinValue
                     ? snap.LastUpdateCheck.ToLocalTime().ToString("dd MMM, hh:mm tt") : "Never";
 

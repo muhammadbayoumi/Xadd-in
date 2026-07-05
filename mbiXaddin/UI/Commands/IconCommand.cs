@@ -334,10 +334,13 @@ namespace mbiXaddin.UI.Commands
         /// command is the ONLY writer of btnSyncIcons.Enabled — mbiXRibbon no longer writes it).
         /// </summary>
         private static bool ComputeEnabled(AddinSnapshot snap)
+            // Gate on the Icon LANE only (2-A): feed the policy a lane-scoped "busy" (icon lane not yet
+            // finished its first pass) and a boot-independent "icon working" flag, instead of the global
+            // boot IsBusy/IsIconBusy — so this button no longer waits for the whole pipeline.
             => IconButtonPolicy.ComputeEnabled(
                 isOnline: snap.IsOnline,
-                isBusy: snap.IsBusy,
-                isIconBusy: snap.IsIconBusy,
+                isBusy: !snap.IsIconReady,
+                isIconBusy: snap.IconState == IconSyncStatus.Checking || snap.IconState == IconSyncStatus.Syncing,
                 isBlockedByRequiredUpdate: snap.IsBlockedByRequiredUpdate);
 
         private (string Label, string ScreenTip, string SuperTip) BuildTooltips(AddinSnapshot snap)

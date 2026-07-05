@@ -175,7 +175,9 @@ namespace mbiXaddin.UI.Commands
         {
             try
             {
-                _btn.Enabled = !snap.IsLicenseBusy;
+                // Gate on the License LANE only (2-A) — enables as soon as the license check finishes
+                // its first pass, without waiting for the whole boot pipeline.
+                _btn.Enabled = snap.CanUseLicense;
                 var user = snap.User;
 
                 // 1. حفظ النص القديم للمقارنة لاحقاً

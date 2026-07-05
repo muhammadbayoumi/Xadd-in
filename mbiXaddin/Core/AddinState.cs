@@ -20,6 +20,7 @@ namespace mbiXaddin.Core
     public enum DataSyncStatus { Idle, Running, Succeeded, Failed }
     public enum LicenseSyncStatus { Idle, Running, Succeeded, Failed }
     public enum BootStatus { Initializing, Ready }
+    public enum BootLane { License, Data, Update, Icon }
     public enum UpdateStatus { Idle, Checking, UpdateAvailable, Installing, Error, RestartRequired }
     // NOTE: IconSyncStatus lives in Infrastructure/Icon/IconDomain.cs (still namespace mbiXaddin.Core)
     // with the rest of the pure icon logic, so it can be linked into the net8 test projects. This
@@ -74,6 +75,16 @@ namespace mbiXaddin.Core
         public BootStatus SystemBootState { get; set; } = BootStatus.Initializing;
         public bool IsSilentPatchReady { get; set; } = false;
         public bool IsRecoveringNetwork { get; set; } = false;
+
+        // ── Per-lane boot readiness ──
+        // Set true when each background lane finishes its FIRST pass (success, failure, skip, or
+        // timeout). Lets each ribbon button enable as soon as ITS lane is done, instead of all buttons
+        // waiting for the whole pipeline to reach SystemBootState = Ready.
+        public bool IsLicenseReady { get; set; } = false;
+        public bool IsDataReady { get; set; } = false;
+        public bool IsUpdateReady { get; set; } = false;
+        public bool IsIconReady { get; set; } = false;
+
         // ── License ──
         public LicenseSyncState LicenseCheck { get; set; } = LicenseSyncState.NotChecked;
         public UserProfile User { get; set; } = new UserProfile();
@@ -116,6 +127,10 @@ namespace mbiXaddin.Core
                 SystemBootState = SystemBootState,
                 IsSilentPatchReady = IsSilentPatchReady,
                 IsRecoveringNetwork = IsRecoveringNetwork,
+                IsLicenseReady = IsLicenseReady,
+                IsDataReady = IsDataReady,
+                IsUpdateReady = IsUpdateReady,
+                IsIconReady = IsIconReady,
                 LicenseCheck = LicenseCheck,
                 User = User,
                 DataSync = DataSync,
@@ -160,6 +175,11 @@ namespace mbiXaddin.Core
         public bool IsSilentPatchReady { get; }
         public bool IsRecoveringNetwork { get; }
 
+        // ── Per-lane boot readiness (see MutableState) ──
+        public bool IsLicenseReady { get; }
+        public bool IsDataReady { get; }
+        public bool IsUpdateReady { get; }
+        public bool IsIconReady { get; }
 
         // ── License ──
         public LicenseSyncState LicenseCheck { get; }
@@ -201,6 +221,17 @@ namespace mbiXaddin.Core
         /// <summary>هل يجب تعطيل كل الواجهة بسبب تحديث إجباري؟</summary>
         public bool IsBlockedByRequiredUpdate => UpdateState == UpdateStatus.UpdateAvailable && IsUpdateRequired;
 
+        // ── Per-lane enable gates ──
+        // Each feature button enables as soon as ITS lane finished its first pass (IsXxxReady), without
+        // waiting for the whole boot pipeline. A lane that is actively (re)working keeps its button
+        // disabled via its own status (Running / Checking / Installing). The Icon button keeps its own
+        // policy (IconButtonPolicy) because it also depends on connectivity.
+        public bool CanUseLicense => IsLicenseReady && LicenseCheck.Status != LicenseSyncStatus.Running;
+        public bool CanUseData => IsDataReady && DataSync.Status != DataSyncStatus.Running;
+        public bool CanUseUpdates => IsUpdateReady
+            && UpdateState != UpdateStatus.Checking
+            && UpdateState != UpdateStatus.Installing;
+
         /// <summary>
         /// يُبنى فقط من MutableState — لا يوجد constructor عام بـ 22 معامل.
         /// </summary>
@@ -211,6 +242,10 @@ namespace mbiXaddin.Core
             SystemBootState = s.SystemBootState;
             IsSilentPatchReady = s.IsSilentPatchReady;
             IsRecoveringNetwork = s.IsRecoveringNetwork;
+            IsLicenseReady = s.IsLicenseReady;
+            IsDataReady = s.IsDataReady;
+            IsUpdateReady = s.IsUpdateReady;
+            IsIconReady = s.IsIconReady;
 
             LicenseCheck = s.LicenseCheck;
             User = s.User;
@@ -262,6 +297,7 @@ namespace mbiXaddin.Core
         void SetConnectivity(ConnectivityStatus status, string error = null);
 
         void SetNetworkRecovery(bool active);
+        void SetLaneReady(BootLane lane);
         void SetLicense(LicenseSyncStatus status, UserProfile user = null, string error = null);
         void SetDataSync(DataSyncStatus status, string error = null, SyncReport report = null);
         void SetExtra(string key, string value);
@@ -330,6 +366,18 @@ namespace mbiXaddin.Core
             => Update(s => s.Connectivity = status);
 
         public void SetNetworkRecovery(bool active) => Update(s => s.IsRecoveringNetwork = active);
+
+        /// <summary>Marks a background boot lane as having finished its first pass, so its button can enable.</summary>
+        public void SetLaneReady(BootLane lane) => Update(s =>
+        {
+            switch (lane)
+            {
+                case BootLane.License: s.IsLicenseReady = true; break;
+                case BootLane.Data: s.IsDataReady = true; break;
+                case BootLane.Update: s.IsUpdateReady = true; break;
+                case BootLane.Icon: s.IsIconReady = true; break;
+            }
+        });
 
 
         // ── License ───────────────────────────────────────────────

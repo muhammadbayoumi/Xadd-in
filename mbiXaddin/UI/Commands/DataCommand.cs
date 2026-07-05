@@ -250,7 +250,9 @@ namespace mbiXaddin.UI.Commands
                 // ═══════════════════════════════════════
                 // LABEL: "Data" (disabled)
                 // ═══════════════════════════════════════
-                if (snap.SystemBootState == BootStatus.Initializing)
+                // Gate on the DATA lane only (2-A): show "initializing" until the sync lane finishes its
+                // first pass, instead of until the whole boot pipeline completes.
+                if (!snap.IsDataReady)
                 {
                     Render("Data", "System Initializing",
                         "The system is loading core services.\n\n" +
