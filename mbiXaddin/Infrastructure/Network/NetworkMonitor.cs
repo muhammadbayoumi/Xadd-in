@@ -59,8 +59,15 @@ namespace mbiXaddin.Infrastructure.Network
         private readonly SemaphoreSlim _probeLock = new SemaphoreSlim(1, 1);
 
         // A connectivity probe must fail FAST — it must never inherit the shared 60s HttpClient timeout,
-        // or a single cold-start stall keeps the whole add-in "Offline" for a full minute.
-        private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(8);
+        // or a single cold-start stall keeps the whole add-in "Offline" for a full minute. The primary
+        // (published Google Sheet) legitimately needs a little over 8s under load, so 12s trims false
+        // "offline" boots; the fast PARALLEL secondary below is what actually stops a slow primary from
+        // gating the whole add-in.
+        private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(12);
+
+        // Fast secondary reachability check (GitHub raw), run IN PARALLEL with the primary in
+        // RequestProbeAsync. Kept short so it answers well within the boot's NetworkProbeTimeoutMs (10s).
+        private static readonly TimeSpan SecondaryProbeTimeout = TimeSpan.FromSeconds(5);
 
         private readonly NetworkAvailabilityChangedEventHandler _availabilityHandler;
         private readonly NetworkAddressChangedEventHandler _addressHandler;
@@ -234,17 +241,28 @@ namespace mbiXaddin.Infrastructure.Network
 
                 scope?.Update("Network", "Validating connection...");
 
-                // Probe the depended-on backend (Google), NOT the non-critical GitHub version-check —
-                // connectivity must reflect the endpoint the add-in actually needs (the GitHub path can
-                // stall while Google is fine, per the logs). A GET to the definitions sheet is a proven,
-                // side-effect-free request to docs.google.com. We do NOT interpret the result here:
-                // HttpClientService reports the outcome to the ledger, the single source of truth.
-                var resp = await _http.GetAsync(
-                    Endpoints.SysDefinitionsUri.ToString(), scope: null, bypassCache: true, timeout: ProbeTimeout)
-                    .ConfigureAwait(false);
+                // Probe the primary data backend (docs.google.com definitions sheet) AND a fast, reliable
+                // secondary (GitHub raw version manifest) IN PARALLEL — "online if EITHER answers".
+                // Rationale (from the logs): docs.google.com (the published sheet) is the slowest/flakiest
+                // endpoint, yet it ALONE gated the whole add-in's online/offline decision — so one slow
+                // Google response flipped everything offline and needlessly blocked the healthy
+                // license/update/icon lanes. Both requests feed the ConnectivityLedger (the single source
+                // of truth); the FIRST success flips it Online, so GitHub's ~200ms answer keeps us online
+                // well within the boot's NetworkProbeTimeoutMs even while the primary is still stalling —
+                // the data lane then falls back to cache on its own.
+                // PARALLEL, not sequential: a sequential secondary would only start AFTER the primary's
+                // timeout (past the boot window), so it could never rescue the boot decision.
+                var primaryTask = _http.GetAsync(
+                    Endpoints.SysDefinitionsUri.ToString(), scope: null, bypassCache: true, timeout: ProbeTimeout);
+                var secondaryTask = _http.GetAsync(
+                    Endpoints.VersionCheckUri.ToString(), scope: null, bypassCache: true, timeout: SecondaryProbeTimeout);
+                await Task.WhenAll(primaryTask, secondaryTask).ConfigureAwait(false);
+
+                bool online = (primaryTask.Result != null && primaryTask.Result.Success)
+                           || (secondaryTask.Result != null && secondaryTask.Result.Success);
 
                 if (scope != null)
-                    scope.Update("Network", resp != null && resp.Success ? "Connection established." : "No connection.");
+                    scope.Update("Network", online ? "Connection established." : "No connection.");
             }
             catch (Exception ex)
             {
