@@ -98,9 +98,18 @@ namespace mbiXaddin.Infrastructure.UI
 
         public IStatusScope BeginScope(string buttonName)
         {
-            if (_excelApp == null || _isDisposed || IsSilent)
+            // Background (non-user) operations must NEVER show the status bar (architecture invariant).
+            // A user action opens its scope inside BeginUserAction() (Origin=UserAction), so it still
+            // gets a real scope. Returning SilentScope for Background also keeps it OFF _scopeStack, so
+            // ShouldDiscardRequest then falls through to the Origin==Background discard for any stray
+            // message — this closes the network-recovery leak where a background "Sync" scope, opened
+            // after boot cleared IsSilent, made the bar visible despite being a background op.
+            bool background = _state != null && _state.Snapshot.Origin == AddinOrigin.Background;
+            if (_excelApp == null || _isDisposed || IsSilent || background)
             {
-                _logger?.LogDebug($"Scope Request Rejected | Reason: {(IsSilent ? "Silent Mode" : "System Disposed")}", TraceSource);
+                _logger?.LogDebug(
+                    $"Scope Request Rejected | Reason: {(IsSilent ? "Silent Mode" : background ? "Background Origin" : "System Disposed")}",
+                    TraceSource);
                 return SilentScope.Instance;
             }
 
