@@ -326,21 +326,20 @@ namespace mbiXaddin
                 bool blocked = snap.IsBlockedByRequiredUpdate;
                 bool dataReady = snap.SystemBootState == BootStatus.Ready;   // ← أضف
 
-                // System actions — متاحة دائماً (لا تتأثر بـ dataReady)
+                // Per-2A / Decision 7-A (extended to all four command buttons): the Enabled state of
+                // btnCheckUpdates, btnSubscription, splitbtnData and btnSyncIcons is owned SOLELY by
+                // their commands, each gated on ITS OWN boot lane — NOT the global boot flag:
+                //   UpdateCommand → CanUseUpdates,  SubscriptionCommand → CanUseLicense,
+                //   DataCommand   → IsDataReady,    IconCommand → IconButtonPolicy.
+                // Writing them here too with `&& !snap.IsBusy` re-coupled all three to the WHOLE pipeline
+                // and defeated the per-lane unlock (each stayed disabled until SystemBootState==Ready) —
+                // exactly the split-ownership hazard 7-A already removed for btnSyncIcons. The commands
+                // honour `blocked` themselves; the blocked-loop below still hard-locks every OTHER control
+                // on a required update.
 
-                this.btnCheckUpdates.Enabled = !snap.IsUpdateBusy && !snap.IsBusy;
-                this.btnSubscription.Enabled = !snap.IsLicenseBusy && !snap.IsBusy && !blocked;
-                // Decision 7-A: btnSyncIcons.Enabled is owned solely by IconCommand (via IconButtonPolicy,
-                // which honours `blocked`). Writing it here too was a split-ownership hazard whose
-                // correctness depended on subscription order — removed. The blocked-loop below still
-                // disables it as part of the global required-update block.
-
-                // Data actions — تتطلب اكتمال الإقلاع (visual feedback)
-
-                this.splitbtnData.Enabled = snap.DataSync.Status != DataSyncStatus.Running && !snap.IsBusy && !blocked;
-
-                this.btnDiesel.Enabled = dataReady && !snap.IsBusy && !blocked;          // ← أضف
-                this.btnLiquidBitumen.Enabled = dataReady && !snap.IsBusy && !blocked;   // ← أضف
+                // Data-entity export buttons still require full boot + no required-update block.
+                this.btnDiesel.Enabled = dataReady && !snap.IsBusy && !blocked;
+                this.btnLiquidBitumen.Enabled = dataReady && !snap.IsBusy && !blocked;
 
                 if (blocked)
                 {

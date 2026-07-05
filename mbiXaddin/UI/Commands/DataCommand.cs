@@ -247,6 +247,18 @@ namespace mbiXaddin.UI.Commands
 
             try
             {
+                // A required add-in update hard-locks the data button. This command is now the SOLE owner
+                // of splitbtnData.Enabled (mbiXRibbon no longer writes it), so it must honour `blocked`
+                // itself — otherwise a late RefreshUi would re-enable the button after the ribbon's
+                // blocked-loop disabled it.
+                if (snap.IsBlockedByRequiredUpdate)
+                {
+                    Render("Data", "Update Required",
+                        "A required add-in update must be installed before data actions are available.",
+                        enabled: false);
+                    return;
+                }
+
                 // ═══════════════════════════════════════
                 // LABEL: "Data" (disabled)
                 // ═══════════════════════════════════════

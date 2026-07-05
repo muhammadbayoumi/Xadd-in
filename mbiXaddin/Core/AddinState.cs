@@ -226,8 +226,8 @@ namespace mbiXaddin.Core
         // waiting for the whole boot pipeline. A lane that is actively (re)working keeps its button
         // disabled via its own status (Running / Checking / Installing). The Icon button keeps its own
         // policy (IconButtonPolicy) because it also depends on connectivity.
-        public bool CanUseLicense => IsLicenseReady && LicenseCheck.Status != LicenseSyncStatus.Running;
-        public bool CanUseData => IsDataReady && DataSync.Status != DataSyncStatus.Running;
+        public bool CanUseLicense => IsLicenseReady && LicenseCheck.Status != LicenseSyncStatus.Running && !IsBlockedByRequiredUpdate;
+        public bool CanUseData => IsDataReady && DataSync.Status != DataSyncStatus.Running && !IsBlockedByRequiredUpdate;
         public bool CanUseUpdates => IsUpdateReady
             && UpdateState != UpdateStatus.Checking
             && UpdateState != UpdateStatus.Installing;
