@@ -18,7 +18,10 @@ namespace mbiXaddin.Core
     public enum AddinOrigin { Background, UserAction }
     public enum ConnectivityStatus { Unknown, Checking, Online, Offline }
     public enum DataSyncStatus { Idle, Running, Succeeded, Failed }
-    public enum LicenseSyncStatus { Idle, Running, Succeeded, Failed }
+    // CachedGrace: license could not be re-verified online, but a signed offline proof restored the
+    // last-known tier within the grace window (Signed Entitlement Kernel). UI-facing only — the
+    // deletion gate reads SecurityContext.IsTierVerified, never this enum. Success stays false.
+    public enum LicenseSyncStatus { Idle, Running, Succeeded, Failed, CachedGrace }
     public enum BootStatus { Initializing, Ready }
     public enum BootLane { License, Data, Update, Icon }
     public enum UpdateStatus { Idle, Checking, UpdateAvailable, Installing, Error, RestartRequired }

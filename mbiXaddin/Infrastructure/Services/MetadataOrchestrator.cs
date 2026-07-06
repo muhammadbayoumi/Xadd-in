@@ -271,9 +271,51 @@ namespace mbiXaddin.Infrastructure.Services
                 LogFetchErrors("SYS_EXPORT_VIEWS", rawViews);
                 LogFetchErrors("SYS_RIBBON_CONTROLS", rawRibbonControls);
 
+                // ═══════════ PHASE 1.1: COMPLETENESS GATE (D3/D6) ═══════════
+                // One coherent generation or none: the 4 REGISTRY-CRITICAL sheets must all be
+                // positively fresh before anything is persisted — a partial fetch must never
+                // truncate good cached tables. Failures throw a TYPED exception carrying the REAL
+                // cause (the old "SYS_DEFINITIONS is empty" hid a network timeout behind a
+                // data-shaped message); SyncManager catches it and falls back to the SQLite cache.
+                // Two degenerate shapes both abort:
+                //   • transport failure (FetchFailed — FailReason set by FetchTsvAsync), and
+                //   • "HTTP 200 but zero valid rows" while the cached table is NON-empty (an HTML
+                //     interstitial or a fully-unparseable sheet must not wipe a good cache).
+                var criticalFailures = new List<string>();
+                CollectCriticalFailure(criticalFailures, "SYS_DEFINITIONS", "_SYS_DEFINITIONS", rawDefs);
+                CollectCriticalFailure(criticalFailures, "SYS_SCHEMA_RULES", "_SYS_SCHEMA_RULES", rawCols);
+                CollectCriticalFailure(criticalFailures, "SYS_DATA_SOURCES", "_SYS_DATA_SOURCES", rawSources);
+                CollectCriticalFailure(criticalFailures, "SYS_DATA_MAP", "_SYS_DATA_MAP", rawMaps);
 
+                if (criticalFailures.Count > 0)
+                    throw new MetadataFetchException(criticalFailures);
+
+                // Genuinely-empty definitions with an equally-empty cache: nothing to protect and
+                // nothing to build — a true server-side configuration problem, named as such.
                 if (rawDefs.Valid.Count == 0)
-                    throw new InvalidOperationException("SYS_DEFINITIONS is empty. Cannot build metadata.");
+                    throw new MetadataFetchException(new[]
+                    {
+                        rawDefs.Errors.Count > 0
+                            ? $"SYS_DEFINITIONS fetched OK but ALL {rawDefs.Errors.Count} row(s) were rejected by parsing/validation."
+                            : "SYS_DEFINITIONS fetched OK but the published sheet contains 0 rows (server-side configuration)."
+                    });
+
+                // OPTIONAL sheets (views/ribbon) degrade independently: on a failed fetch this run
+                // keeps the last-known cached rows (registry + SQLite untouched) instead of aborting
+                // the whole generation or wiping them.
+                bool viewsFresh = !rawViews.FetchFailed;
+                bool ribbonFresh = !rawRibbonControls.FetchFailed;
+                var effectiveViews = viewsFresh
+                    ? rawViews.Valid
+                    : ReadEntities<ExportViewEntity>("_SYS_EXPORT_VIEWS");
+                if (!viewsFresh)
+                    _log.LogWarning(
+                        $"SYS_EXPORT_VIEWS fetch failed ({rawViews.FailReason}) — keeping {effectiveViews.Count} cached view(s).",
+                        SourceName);
+                if (!ribbonFresh)
+                    _log.LogWarning(
+                        $"SYS_RIBBON_CONTROLS fetch failed ({rawRibbonControls.FailReason}) — cached ribbon controls preserved.",
+                        SourceName);
 
                 // ═══════════ PHASE 1.25: ENTITY VALIDATION ═══════════
                 // Run each entity's own Validate() method (declared via
@@ -291,22 +333,41 @@ namespace mbiXaddin.Infrastructure.Services
                 ValidateAndAlertBatch(rawViews.Valid, "SYS_EXPORT_VIEWS");
                 ValidateAndAlertBatch(rawRibbonControls.Valid, "SYS_RIBBON_CONTROLS");
 
-                // ═══════════ PHASE 1.5: PERSIST TO SQLite ═══════════
+                // ═══════════ PHASE 1.5: PERSIST TO SQLite (transactional) ═══════════
+                // Optional sheets pass NULL on a failed fetch → their cached tables are left
+                // untouched instead of being truncated-and-not-refilled.
                 scope?.Update("Metadata", "Saving metadata locally...");
-                PersistTier1ToSqlite(rawDefs.Valid, rawCols.Valid, rawSources.Valid, rawMaps.Valid, rawViews.Valid, rawRibbonControls.Valid);
+                bool persisted = PersistTier1ToSqlite(
+                    rawDefs.Valid, rawCols.Valid, rawSources.Valid, rawMaps.Valid,
+                    viewsFresh ? rawViews.Valid : null,
+                    ribbonFresh ? rawRibbonControls.Valid : null);
 
                 // ═══════════ PHASES 2–4: BUILD & REGISTER ═══════════
-                BuildAndRegister(rawDefs.Valid, rawCols.Valid, rawSources.Valid, rawMaps.Valid, rawViews.Valid, scope);
+                // Always runs on the fresh in-memory data (plus cached optional views), so the
+                // session stays fully functional even when the persist rolled back — the SQLite
+                // cache simply remains last-known-good for the next offline boot.
+                BuildAndRegister(rawDefs.Valid, rawCols.Valid, rawSources.Valid, rawMaps.Valid, effectiveViews, scope);
 
                 // ═══════════ MARK SYNC TIME ═══════════
-                _db.SetSyncState(new SyncStateRecord
+                // Only after a COMMITTED persist: IsMetadataFresh must never vouch for a cache
+                // that was never actually refreshed.
+                if (persisted)
                 {
-                    EntityKey = MetaSyncKey,
-                    SourceKey = "*",
-                    SyncStatus = "SYNCED",
-                    SyncedAt = DateTime.UtcNow,
-                    DecisionHash = DateTime.UtcNow.ToString("O")
-                });
+                    _db.SetSyncState(new SyncStateRecord
+                    {
+                        EntityKey = MetaSyncKey,
+                        SourceKey = "*",
+                        SyncStatus = "SYNCED",
+                        SyncedAt = DateTime.UtcNow,
+                        DecisionHash = DateTime.UtcNow.ToString("O")
+                    });
+                }
+                else
+                {
+                    _log.LogWarning(
+                        "Metadata freshness marker NOT advanced: local persist did not commit " +
+                        "(cache is still the previous generation).", SourceName);
+                }
 
                 _log.LogInfo($"Online pipeline complete. Entities={rawDefs.Valid.Count}", SourceName);
                 if (ownScope) scope?.Complete();
@@ -916,10 +977,51 @@ namespace mbiXaddin.Infrastructure.Services
         }
 
         /// <summary>
-        /// Stores all 5 entity lists in SQLite (ReplaceAll).
-        /// SOURCE_URI is excluded from _SYS_DATA_SOURCES (security).
+        /// Collects an abort reason for a REGISTRY-CRITICAL sheet: transport failure (FailReason)
+        /// or a degenerate "200 OK / zero valid rows" fetch while the cached table still has rows
+        /// (persisting that would silently destroy a good cache).
         /// </summary>
-        private void PersistTier1ToSqlite(
+        private void CollectCriticalFailure<T>(
+            List<string> failures, string label, string cacheTable, FetchResult<T> result)
+        {
+            if (result.FetchFailed)
+            {
+                failures.Add($"{label}: {result.FailReason}");
+                return;
+            }
+
+            if (result.Valid.Count == 0 && CachedTableHasRows(cacheTable))
+            {
+                failures.Add(
+                    $"{label}: fetch returned 0 valid rows (raw errors: {result.Errors.Count}) while the " +
+                    "local cache is non-empty — refusing to overwrite a good cache with nothing.");
+            }
+        }
+
+        private bool CachedTableHasRows(string tableName)
+        {
+            try
+            {
+                if (!_db.TableExists(tableName)) return false;
+                object count = _db.ExecuteScalar($"SELECT COUNT(*) FROM [{tableName}];");
+                return count != null && count != DBNull.Value && Convert.ToInt64(count) > 0;
+            }
+            catch
+            {
+                // Unknowable cache state → don't block the pipeline on the degenerate-fetch guard.
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Stores the fetched TIER-1 lists in SQLite — ALL-OR-NOTHING inside one transaction, so a
+        /// mid-persist crash/failure can never leave a table truncated-but-empty for the next
+        /// offline boot (the previous generation stays intact on rollback).
+        /// Pass NULL for an optional list (views/ribbon) to leave its cached table untouched.
+        /// SOURCE_URI is excluded from _SYS_DATA_SOURCES (security).
+        /// Returns true only when the transaction COMMITTED.
+        /// </summary>
+        private bool PersistTier1ToSqlite(
             List<TableDefinitionEntity> defs,
             List<SchemaRuleEntity> cols,
             List<DataSourceEntity> sources,
@@ -927,51 +1029,77 @@ namespace mbiXaddin.Infrastructure.Services
             List<ExportViewEntity> views,
             List<RibbonControlEntity> ribbonControls = null)
         {
+            // Never proceed non-transactionally: if another component holds the shared connection's
+            // transaction, skipping this persist keeps the cache last-known-good — strictly better
+            // than risking the truncate-without-insert corruption this method exists to prevent.
+            if (!_db.BeginTransaction())
+            {
+                _log.LogError(
+                    "TIER-1 persist SKIPPED: could not own a transaction (another one is active). " +
+                    "Cache left at the previous generation.", null, SourceName);
+                return false;
+            }
+
             try
             {
-                // Online persist path: fresh TIER-1 data is in hand, so a destructive rebuild is safe —
-                // the tables are repopulated immediately below.
+                // Fresh TIER-1 data is in hand, so a destructive rebuild is safe — and being inside
+                // the transaction, even a crash between rebuild and refill rolls back cleanly.
                 EnsureTier1Tables(allowDestructiveRebuild: true);
 
-                // ReplaceAll: truncate then insert
-                _db.TruncateTable("_SYS_DEFINITIONS");
-                _db.TruncateTable("_SYS_SCHEMA_RULES");
-                _db.TruncateTable("_SYS_DATA_SOURCES");
-                _db.TruncateTable("_SYS_DATA_MAP");
-                _db.TruncateTable("_SYS_EXPORT_VIEWS");
+                PersistTable("_SYS_DEFINITIONS", defs.Select(e => EntityToRow(e)).ToList());
+                PersistTable("_SYS_SCHEMA_RULES", cols.Select(e => EntityToRow(e)).ToList());
+                PersistTable("_SYS_DATA_SOURCES", sources.Select(e => EntityToRow(e, SourceExcludeCols)).ToList());
+                PersistTable("_SYS_DATA_MAP", maps.Select(e => EntityToRow(e)).ToList());
 
-                if (defs.Count > 0)
-                    _db.BulkInsert("_SYS_DEFINITIONS", defs.Select(e => EntityToRow(e)).ToList());
+                if (views != null)
+                    PersistTable("_SYS_EXPORT_VIEWS", views.Select(e => EntityToRow(e)).ToList());
+                if (ribbonControls != null)
+                    PersistTable("_SYS_RIBBON_CONTROLS", ribbonControls.Select(e => EntityToRow(e)).ToList());
 
-                if (cols.Count > 0)
-                    _db.BulkInsert("_SYS_SCHEMA_RULES", cols.Select(e => EntityToRow(e)).ToList());
-
-                if (sources.Count > 0)
-                    _db.BulkInsert("_SYS_DATA_SOURCES",
-                        sources.Select(e => EntityToRow(e, SourceExcludeCols)).ToList());
-
-                if (maps.Count > 0)
-                    _db.BulkInsert("_SYS_DATA_MAP", maps.Select(e => EntityToRow(e)).ToList());
-
-                if (views.Count > 0)
-                    _db.BulkInsert("_SYS_EXPORT_VIEWS", views.Select(e => EntityToRow(e)).ToList());
-
-                if (ribbonControls != null && ribbonControls.Count > 0)
-                {
-                    _db.TruncateTable("_SYS_RIBBON_CONTROLS");
-                    _db.BulkInsert("_SYS_RIBBON_CONTROLS", ribbonControls.Select(e => EntityToRow(e)).ToList());
-                }
+                if (!_db.Commit())
+                    throw new InvalidOperationException("SQLite commit failed (already rolled back).");
 
                 _log.LogInfo(
-                                    $"TIER-1 persisted: Defs={defs.Count} Cols={cols.Count} " +
-                                    $"Sources={sources.Count} Maps={maps.Count} " +
-                                    $"Views={views.Count} RibbonControls={ribbonControls?.Count ?? 0}", SourceName);
-
+                    $"TIER-1 persisted: Defs={defs.Count} Cols={cols.Count} " +
+                    $"Sources={sources.Count} Maps={maps.Count} " +
+                    $"Views={(views == null ? "cached" : views.Count.ToString())} " +
+                    $"RibbonControls={(ribbonControls == null ? "cached" : ribbonControls.Count.ToString())}",
+                    SourceName);
+                return true;
             }
             catch (Exception ex)
             {
-                _log.LogError("Failed to persist TIER-1 data.", ex, SourceName);
+                _db.Rollback();
+                _log.LogError(
+                    "Failed to persist TIER-1 data — transaction rolled back, cache left at the " +
+                    "previous generation.", ex, SourceName);
+                return false;
             }
+        }
+
+        /// <summary>
+        /// Truncate-then-refill one TIER-1 table inside the ambient transaction, verifying each
+        /// step: TruncateTable/BulkInsert swallow their own internal exceptions, so their return
+        /// values are the ONLY corruption signal. A zero-row insert for a non-empty list is a hard
+        /// failure (would commit an empty table); a PARTIAL count is logged but tolerated — the
+        /// insert is OR IGNORE, so legitimately-duplicate PKs in a sheet row must not nuke the run.
+        /// </summary>
+        private void PersistTable(string tableName, List<Dictionary<string, object>> rows)
+        {
+            if (!_db.TruncateTable(tableName))
+                throw new InvalidOperationException($"Truncate failed for '{tableName}'.");
+
+            if (rows.Count == 0) return;
+
+            int inserted = _db.BulkInsert(tableName, rows);
+            if (inserted == 0)
+                throw new InvalidOperationException(
+                    $"BulkInsert wrote 0/{rows.Count} rows into '{tableName}'.");
+
+            if (inserted < rows.Count)
+                _log.LogWarning(
+                    $"[{tableName}] Partial insert: {inserted}/{rows.Count} rows (duplicates ignored by PK).",
+                    SourceName);
         }
 
         /// <summary>
@@ -1288,6 +1416,20 @@ namespace mbiXaddin.Infrastructure.Services
     // SUPPORTING TYPES
     // ============================================================
 
+    /// <summary>
+    /// Thrown when the metadata generation cannot be trusted: a registry-critical sheet failed to
+    /// fetch (transport) or came back degenerate (zero valid rows over a non-empty cache). The
+    /// message carries the REAL causes — never a data-shaped guess like the old
+    /// "SYS_DEFINITIONS is empty". SyncManager catches it and falls back to the SQLite cache.
+    /// </summary>
+    public sealed class MetadataFetchException : Exception
+    {
+        public MetadataFetchException(IEnumerable<string> failures)
+            : base("Metadata fetch incomplete: " + string.Join(" | ", failures))
+        {
+        }
+    }
+
     public sealed class FetchResult<T>
     {
         public List<T> Valid { get; } = new List<T>();
@@ -1295,6 +1437,9 @@ namespace mbiXaddin.Infrastructure.Services
         public string FailReason { get; private set; }
 
         public bool HasData => Valid.Count > 0;
+
+        /// <summary>Transport/degenerate failure — the sheet was never actually received.</summary>
+        public bool FetchFailed => !string.IsNullOrEmpty(FailReason);
 
         public static FetchResult<T> FromCache(List<T> items)
         {

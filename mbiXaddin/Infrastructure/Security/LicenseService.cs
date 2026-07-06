@@ -35,8 +35,10 @@
 using mbiXaddin.Core;
 using mbiXaddin.Core.Licensing;
 using mbiXaddin.Core.Security;
+using mbiXaddin.Infrastructure.Database;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
+using mbiXaddin.Infrastructure.Services;
 using mbiXaddin.Infrastructure.UI;
 using Newtonsoft.Json;
 using Org.BouncyCastle.Crypto;
@@ -57,6 +59,12 @@ namespace mbiXaddin.Infrastructure.Security
     {
         UserProfile GetCurrentUser();
         Task<UserProfile> CheckLicenseAsync(bool forceRefresh = false);
+
+        /// <summary>
+        /// Stage-0 boot seed: restores the entitlement from the RSA-signed offline proof (if any)
+        /// BEFORE any consumer reads a tier. Must never throw; no network I/O.
+        /// </summary>
+        Task InitializeFromCacheAsync();
     }
 
     public sealed class LicenseService : ILicenseService
@@ -100,12 +108,20 @@ KNmxgLBnbvHDzHxGKb651E6q0KEACHaSVIgxr/zerOT6gtM/5vG46CwxStzmLgqo
 yQIDAQAB
 -----END PUBLIC KEY-----";
 
+        // ── Offline entitlement proof (Signed Entitlement Kernel) ──
+        // The server's ORIGINAL signed response is persisted verbatim: restore re-verifies the exact
+        // bytes the server signed (rebuilt with THIS device's HWID), so tampering and cross-machine
+        // copies fail RSA. The grace policy itself lives in OfflineEntitlementPolicy (pure, tested).
+        private const string ProofFileName = "license.cache";
+        private const string ProofWatermarkKey = "_LICENSE_PROOF";   // "_"-prefixed → protected from orphan cleanup
+
         private readonly IHttpClientService _http;
         private readonly IDeviceFingerprintService _device;
         private readonly ILoggerService _logger;
         private readonly IStatusBarService _statusBar;
         private readonly IAddinState _state;
         private readonly ISecurityContext _security;
+        private readonly LocalDbManager _db;
 
         private readonly SemaphoreSlim _gate = new SemaphoreSlim(1, 1);
         private bool _isInitialized;
@@ -117,7 +133,8 @@ yQIDAQAB
             ILoggerService logger,
             IAddinState state,
             ISecurityContext security,
-            IStatusBarService statusBar)
+            IStatusBarService statusBar,
+            LocalDbManager db)
         {
             _http = http;
             _device = device;
@@ -125,6 +142,7 @@ yQIDAQAB
             _state = state;
             _security = security;
             _statusBar = statusBar;
+            _db = db;
         }
 
         public UserProfile GetCurrentUser() => _currentUser;
@@ -138,6 +156,13 @@ yQIDAQAB
             {
                 // Double-check pattern
                 if (!forceRefresh && _isInitialized) return _currentUser;
+
+                // Pre-seed from the signed offline proof (idempotent — acts only while Unverified).
+                // This runs BEFORE the offline early-return AND before the network call, so neither
+                // the fully-offline path nor the boot 30s-timeout race (Bootstrapper proceeds to the
+                // data sync while this HTTP call is still in flight) can run a sync at the Free
+                // safe-default when a valid signed entitlement exists on disk.
+                TryRestoreFromProof();
 
                 if (_state.Snapshot.Connectivity == ConnectivityStatus.Offline)
                 {
@@ -201,7 +226,7 @@ yQIDAQAB
                         scope?.Update("Authentication", "Synchronizing entitlement profile...");
                         var newProfile = MapDto(dto, hwid);
 
-                        ApplyNewProfile(newProfile, response.StatusCode);
+                        ApplyNewProfile(newProfile, response.StatusCode, response.Data, dto.Timestamp);
                         _isInitialized = true;
 
                         if (forceRefresh) scope?.Complete("Account Synchronized");
@@ -260,8 +285,20 @@ yQIDAQAB
                     $"(limit: ±{MaxTimestampSkewMinutes} min). Check system clock.");
             }
 
-            // ── 3. بناء نفس النص الذي وقَّعه السيرفر ──
-            //     يجب أن يطابق _buildSigningPayload في Apps Script حرفياً
+            // ── 3+4. التحقق الفعلي من التوقيع (النواة المشتركة مع مسار الاستعادة offline) ──
+            return VerifyRsaSignature(dto, hwid);
+        }
+
+        /// <summary>
+        /// RSA verification CORE — payload rebuild + BouncyCastle verify, with NO replay-window
+        /// check. Shared by the live path (which adds the ±5-min skew check above) and the offline
+        /// proof restore (where the skew check is replaced by OfflineEntitlementPolicy's grace
+        /// window). The payload is rebuilt with the CALLER's hwid, so a proof copied from another
+        /// machine fails here without any extra HWID comparison.
+        /// </summary>
+        private SignatureValidationResult VerifyRsaSignature(LicenseResponseDto dto, string hwid)
+        {
+            // بناء نفس النص الذي وقَّعه السيرفر — يجب أن يطابق _buildSigningPayload في Apps Script حرفياً
             string rawToVerify = BuildSigningPayload(
                 hwid,
                 dto.Status,
@@ -270,7 +307,6 @@ yQIDAQAB
                 dto.Region,
                 dto.Timestamp);
 
-            // ── 4. التحقق من التوقيع باستخدام RSA Public Key (BouncyCastle) ──
             try
             {
                 byte[] signatureBytes = Convert.FromBase64String(dto.Signature);
@@ -361,11 +397,18 @@ yQIDAQAB
             }
         }
 
-        private void ApplyNewProfile(UserProfile profile, int code)
+        private void ApplyNewProfile(UserProfile profile, int code, string rawResponseJson, string signedTimestamp)
         {
             _currentUser = profile;
             _security.SetUserContext(profile);
             _state.SetLicense(LicenseSyncStatus.Succeeded, profile);
+
+            // Persist the signed response verbatim as the offline proof — INCLUDING a verified
+            // "expired/suspended" answer (D5): it overwrites any older premium proof, so going
+            // offline can never revive an entitlement the server already revoked. The watermark
+            // advance (D4) additionally kills restore-from-backup replays of the old file.
+            PersistProof(rawResponseJson, signedTimestamp);
+
             _logger?.LogInfo(
                 $"License Synchronized: {profile.Tier} (Status: {profile.Status})",
                 SourceName);
@@ -373,6 +416,19 @@ yQIDAQAB
 
         private void HandleApiFailure(string error, int code = 0)
         {
+            // A grace entitlement restored from the signed proof stays authoritative for this
+            // session: report the honest CachedGrace state (amber, non-modal) instead of a Failed
+            // state the UI would render as broken while everything actually works.
+            if (_security.Verification == TierVerification.CachedGrace)
+            {
+                _state.SetLicense(LicenseSyncStatus.CachedGrace, _currentUser,
+                    $"Offline entitlement in effect — live verification unavailable ({error})");
+                _logger?.LogWarning(
+                    $"License verification failed ({error}) — signed offline entitlement remains in effect.",
+                    SourceName);
+                return;
+            }
+
             _state.SetLicense(LicenseSyncStatus.Failed, _currentUser, error);
             _logger?.LogWarning($"License verification failed: {error}", SourceName);
 
@@ -380,23 +436,209 @@ yQIDAQAB
             {
                 ShowSafeMessage(
                     $"Unable to verify license: {error}\nPlease check your internet connection.",
-                    "License Security",
-                    MessageBoxIcon.Error);
+                    "License Security");
             }
         }
 
-        private void ShowSafeMessage(string message, string title, MessageBoxIcon icon)
+        private void ShowSafeMessage(string message, string title)
         {
-            Task.Run(() =>
+            // Off the license pipeline's thread; DialogHelper owns presentation (never raw MessageBox).
+            Task.Run(() => DialogHelper.ShowError(message, title));
+        }
+
+        // ═══════════════════════════════════════════════════════════════════════════════
+        // OFFLINE ENTITLEMENT PROOF (Signed Entitlement Kernel — D1/D2/D4/D5)
+        // ───────────────────────────────────────────────────────────────────────────────
+        // The proof is the server's ORIGINAL signed JSON, persisted verbatim after every live
+        // verification. Restore re-verifies RSA over the payload rebuilt with THIS device's HWID,
+        // then asks the pure OfflineEntitlementPolicy whether the grace window still grants READ
+        // access. A granted restore seeds SecurityContext as CachedGrace — which by construction
+        // can never satisfy ReconciliationGate (no purge, no watermark advance).
+        // ═══════════════════════════════════════════════════════════════════════════════
+
+        private static string ProofFilePath => Path.Combine(Paths.CacheDir, ProofFileName);
+
+        public Task InitializeFromCacheAsync()
+        {
+            // Stage-0 boot seed: MUST run unconditionally (the offline boot never calls
+            // CheckLicenseAsync at all), MUST never throw, and does no network I/O.
+            return Task.Run(() =>
             {
-                MessageBox.Show(
-                    message,
-                    title,
-                    MessageBoxButtons.OK,
-                    icon,
-                    MessageBoxDefaultButton.Button1,
-                    MessageBoxOptions.DefaultDesktopOnly);
+                try { TryRestoreFromProof(); }
+                catch (Exception ex)
+                {
+                    _logger?.LogWarning($"Offline entitlement seed failed: {ex.Message}", SourceName);
+                }
             });
+        }
+
+        /// <summary>
+        /// Idempotent: acts only while the kernel is still Unverified. Returns true when a grace
+        /// entitlement was granted and applied.
+        /// </summary>
+        private bool TryRestoreFromProof()
+        {
+            if (_security.Verification != TierVerification.Unverified) return false;
+
+            try
+            {
+                string path = ProofFilePath;
+                if (!File.Exists(path)) return false;
+
+                var dto = JsonConvert.DeserializeObject<LicenseResponseDto>(
+                    File.ReadAllText(path, Encoding.UTF8));
+
+                if (dto == null || string.IsNullOrEmpty(dto.Signature) || string.IsNullOrEmpty(dto.Timestamp))
+                {
+                    DeleteProof("malformed proof (missing signature/timestamp)");
+                    return false;
+                }
+
+                if (!DateTime.TryParse(dto.Timestamp, null,
+                        System.Globalization.DateTimeStyles.RoundtripKind, out var signedAt))
+                {
+                    DeleteProof($"unparseable signed timestamp '{dto.Timestamp}'");
+                    return false;
+                }
+                DateTime signedAtUtc = signedAt.ToUniversalTime();
+
+                string hwid = _device.GetDeviceID();
+                bool signatureValid = VerifyRsaSignature(dto, hwid).IsValid;
+
+                // Expiry comes from the RAW signed string with explicit semantics — never
+                // LicenseResponseDto.Expiry, whose DateTime.Today fallback would re-evaluate to
+                // "the day of restore" on every boot. Empty = lifetime license; a non-empty but
+                // unparseable value fails closed (treated as long-expired).
+                bool hasExpiry = !string.IsNullOrWhiteSpace(dto.ExpiryString);
+                DateTime expiryUtc = DateTime.MinValue;
+                if (hasExpiry && DateTime.TryParse(dto.ExpiryString, out var parsedExpiry))
+                    expiryUtc = parsedExpiry;
+
+                bool statusActive =
+                    string.Equals(dto.Status, "active", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(dto.Status, "success", StringComparison.OrdinalIgnoreCase);
+
+                var verdict = OfflineEntitlementPolicy.Evaluate(
+                    signatureValid,
+                    statusActive,
+                    hasExpiry,
+                    expiryUtc,
+                    signedAtUtc,
+                    DateTime.UtcNow,
+                    ReadProofWatermarkUtc());
+
+                if (verdict != OfflineEntitlementVerdict.Grant)
+                {
+                    _logger?.LogWarning($"Offline entitlement REFUSED ({verdict}). Session stays at Free default.", SourceName);
+                    // Tampered/copied proofs are evidence — remove them. GraceExpired/others keep the
+                    // file: the next successful online verification simply overwrites it.
+                    if (verdict == OfflineEntitlementVerdict.SignatureInvalid)
+                        DeleteProof("RSA signature invalid — possible tampering or cross-machine copy");
+                    return false;
+                }
+
+                var profile = MapDto(dto, hwid);
+                profile.LastVerifiedUtc = signedAtUtc;
+                _currentUser = profile;
+                _security.SetOfflineContext(profile);
+
+                DateTime graceEndsUtc = signedAtUtc.AddDays(OfflineEntitlementPolicy.GraceDays);
+                _state.SetLicense(LicenseSyncStatus.CachedGrace, profile,
+                    $"Offline entitlement — verified {signedAtUtc:dd MMM}, valid until {graceEndsUtc:dd MMM}");
+                _logger?.LogInfo(
+                    $"License restored from signed offline proof: {profile.Tier} (grace until {graceEndsUtc:yyyy-MM-dd}).",
+                    SourceName);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                // File/JSON/IO problems degrade to the Free default — never into the license pipeline.
+                _logger?.LogWarning($"Offline proof restore failed: {ex.Message}", SourceName);
+                return false;
+            }
+        }
+
+        private void PersistProof(string rawResponseJson, string signedTimestamp)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(rawResponseJson)) return;
+
+                Directory.CreateDirectory(Paths.CacheDir);
+                string path = ProofFilePath;
+                string tmp = path + ".tmp";
+                File.WriteAllText(tmp, rawResponseJson, Encoding.UTF8);
+                if (File.Exists(path)) File.Replace(tmp, path, null);
+                else File.Move(tmp, path);
+
+                AdvanceProofWatermark(signedTimestamp);
+            }
+            catch (Exception ex)
+            {
+                // Non-fatal: the live verification already succeeded; only offline grace is affected.
+                _logger?.LogWarning($"Offline proof not persisted: {ex.Message}", SourceName);
+            }
+        }
+
+        private void DeleteProof(string reason)
+        {
+            try
+            {
+                File.Delete(ProofFilePath);
+                _logger?.LogWarning($"Offline proof deleted: {reason}.", SourceName);
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning($"Offline proof delete failed ({reason}): {ex.Message}", SourceName);
+            }
+        }
+
+        // ── Anti-rollback watermark (D4): newest signed server timestamp ever verified here. ──
+        // Stored in _SYS_SYNC_STATE under a "_"-prefixed key (protected from orphan cleanup), so a
+        // verified downgrade kills any restored copy of the older premium proof.
+
+        private DateTime? ReadProofWatermarkUtc()
+        {
+            try
+            {
+                var state = _db?.GetSyncState(ProofWatermarkKey);
+                if (state == null || string.IsNullOrEmpty(state.SourceVersion)) return null;
+                return DateTime.TryParse(state.SourceVersion, null,
+                        System.Globalization.DateTimeStyles.RoundtripKind, out var w)
+                    ? w.ToUniversalTime()
+                    : (DateTime?)null;
+            }
+            catch
+            {
+                // First-ever boot: _SYS_SYNC_STATE may not exist yet — no watermark is NOT a reject.
+                return null;
+            }
+        }
+
+        private void AdvanceProofWatermark(string signedTimestamp)
+        {
+            try
+            {
+                if (!DateTime.TryParse(signedTimestamp, null,
+                        System.Globalization.DateTimeStyles.RoundtripKind, out var ts)) return;
+
+                DateTime tsUtc = ts.ToUniversalTime();
+                var current = ReadProofWatermarkUtc();
+                if (current.HasValue && tsUtc <= current.Value) return;   // monotonic — never lowered
+
+                _db?.SetSyncState(new SyncStateRecord
+                {
+                    EntityKey = ProofWatermarkKey,
+                    SourceKey = "*",
+                    SourceVersion = tsUtc.ToString("O"),
+                    SyncStatus = "LICENSE_PROOF",
+                    SyncedAt = DateTime.UtcNow
+                });
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning($"Proof watermark not advanced: {ex.Message}", SourceName);
+            }
         }
 
         private UserProfile MapDto(LicenseResponseDto dto, string hwid)

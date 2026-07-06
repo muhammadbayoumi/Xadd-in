@@ -77,4 +77,106 @@ namespace mbiXaddin.Infrastructure.Services
         public override string ToString()
             => "ReconciliationGate[licenseVerified=" + LicenseVerified + ", metadataFresh=" + MetadataFresh + "]";
     }
+
+    // ============================================================
+    // OFFLINE ENTITLEMENT POLICY (Signed Entitlement Kernel — D1/D2)
+    // ============================================================
+
+    /// <summary>Why an offline entitlement restore was granted or refused.</summary>
+    public enum OfflineEntitlementVerdict
+    {
+        Grant = 0,
+        SignatureInvalid = 1,   // RSA verify failed (covers tampering AND cross-machine copy — HWID is in the payload)
+        ClockRollback = 2,      // proof signed in the "future" relative to this machine's clock
+        StaleReplay = 3,        // proof older than the newest server timestamp ever verified on this machine
+        LicenseInactive = 4,    // the SIGNED response says the license is not Active (expired/suspended/none)
+        LicenseExpired = 5,     // the signed expiry date has passed since the proof was issued
+        GraceExpired = 6        // proof is authentic but older than the offline grace window
+    }
+
+    /// <summary>
+    /// Pure verdict for "may this session READ at the last-signed tier while the license
+    /// cannot be re-verified online?". Primitives only, clocks injected — exhaustively unit-testable.
+    ///
+    /// Trust model (documented, accepted residual): the RSA signature is the real seal; a user who
+    /// permanently blocks the license endpoint AND freezes the system clock keeps a tier they had
+    /// legitimately paid for, bounded by the signed expiry date evaluated on that same clock. The
+    /// SQLite cache is plaintext on disk anyway, so this window protects fresh downloads and UX —
+    /// not data at rest. A Grant NEVER satisfies ReconciliationGate (read-only trust, no purge).
+    /// </summary>
+    public static class OfflineEntitlementPolicy
+    {
+        /// <summary>D2 (signed): grace window counted from the SIGNED server timestamp inside the proof.</summary>
+        public const int GraceDays = 7;
+
+        /// <summary>Tolerated forward clock skew before a future-dated proof reads as a rollback.</summary>
+        public const int FutureSkewToleranceMinutes = 5;
+
+        public static OfflineEntitlementVerdict Evaluate(
+            bool signatureValid,
+            bool licenseStatusActive,
+            bool hasExpiry,
+            System.DateTime expiryUtc,
+            System.DateTime signedAtUtc,
+            System.DateTime nowUtc,
+            System.DateTime? watermarkUtc,
+            int graceDays = GraceDays)
+        {
+            // 1. Authenticity first — nothing else is meaningful on a forged/copied proof.
+            if (!signatureValid) return OfflineEntitlementVerdict.SignatureInvalid;
+
+            // 2. A proof "from the future" means the local clock was rolled back past its issue time.
+            if (signedAtUtc > nowUtc.AddMinutes(FutureSkewToleranceMinutes))
+                return OfflineEntitlementVerdict.ClockRollback;
+
+            // 3. Anti-replay (D4): never accept a proof older than the newest one ever verified here —
+            //    a verified downgrade/expiry overwrites the proof AND advances the watermark, so the
+            //    old premium proof is dead even if the file is restored from a backup.
+            if (watermarkUtc.HasValue && signedAtUtc < watermarkUtc.Value)
+                return OfflineEntitlementVerdict.StaleReplay;
+
+            // 4. The signed truth itself must grant access: an Expired/Suspended verified response
+            //    must never be revived by going offline (D5).
+            if (!licenseStatusActive) return OfflineEntitlementVerdict.LicenseInactive;
+
+            // 5. The signed expiry keeps counting while offline (date-only, mirrors UserProfile.IsActiveAt).
+            //    No expiry recorded in the signed payload = lifetime license.
+            if (hasExpiry && nowUtc.Date > expiryUtc.Date)
+                return OfflineEntitlementVerdict.LicenseExpired;
+
+            // 6. Grace window, anchored to the SIGNED timestamp — blocking the network cannot renew it.
+            if (nowUtc > signedAtUtc.AddDays(graceDays))
+                return OfflineEntitlementVerdict.GraceExpired;
+
+            return OfflineEntitlementVerdict.Grant;
+        }
+    }
+
+    // ============================================================
+    // INGESTION SKIP POLICY (defect-② root fix — tier-aware unchanged)
+    // ============================================================
+
+    /// <summary>
+    /// Pure decision for "must this source re-ingest because the tier it was INGESTED FOR differs
+    /// from the tier that would be used NOW?" — evaluated BEFORE the SyncFreq and DecisionHash
+    /// skips, so a stale-tier source can never hide behind "Not due" or "Unchanged".
+    ///
+    /// Asymmetric by design (mirrors the ReconciliationGate golden rule):
+    ///   • upgrade   → ALWAYS resync (re-downloading MORE-entitled data over masked cells is not
+    ///                 destructive, and grace-tier reads are RSA-backed);
+    ///   • downgrade → only when the license was positively VERIFIED this session (an unverified
+    ///                 Free session must never overwrite premium rows with masked ones);
+    ///   • legacy/unparseable stored tier → treated as Free (weight 0) so old poisoned caches heal.
+    /// Tier weights are ints ((int)LicenseTier) to keep this file dependency-free for net8 tests.
+    /// </summary>
+    public static class IngestionSkipPolicy
+    {
+        public static bool ShouldForceResync(int? storedTierWeight, int effectiveTierWeight, bool licenseVerified)
+        {
+            int stored = storedTierWeight ?? 0;                          // NULL/legacy → Free
+            if (effectiveTierWeight > stored) return true;               // upgrade heals unconditionally
+            if (effectiveTierWeight < stored) return licenseVerified;    // downgrade rewrites only on verified truth
+            return false;                                                // same tier → hash/freq decide
+        }
+    }
 }

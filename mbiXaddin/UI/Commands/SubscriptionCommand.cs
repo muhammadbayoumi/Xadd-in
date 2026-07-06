@@ -102,9 +102,12 @@ namespace mbiXaddin.UI.Commands
 
                         // 2. فحص الرخصة
                         //scope.Update("Authentication", "Verifying subscription status...");
+                        // LicenseService is the SOLE writer of the license outcome (Succeeded /
+                        // Failed / CachedGrace) — an unconditional Succeeded here used to mark a
+                        // FAILED check as verified, which is exactly the spoof the deletion gate
+                        // was moved to SecurityContext.IsTierVerified to survive.
                         await _license.CheckLicenseAsync(forceRefresh: true).ConfigureAwait(false);
 
-                        _state.SetLicense(LicenseSyncStatus.Succeeded);
                         var snap = _state.Snapshot;
                         var user = snap.User;
 

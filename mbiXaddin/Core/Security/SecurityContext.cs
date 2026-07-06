@@ -24,13 +24,26 @@ using mbiXaddin.Infrastructure.Logging;
 
 namespace mbiXaddin.Core.Security
 {
+    /// <summary>
+    /// How trustworthy the CURRENT tier is (Signed Entitlement Kernel):
+    ///   Unverified  — nobody answered: tier is the Free safe-default (or a stale leftover).
+    ///   CachedGrace — restored from the RSA-signed offline proof within the grace window.
+    ///                 Trusted for READ access only; must NEVER satisfy the deletion gate.
+    ///   Verified    — a signed live server response was applied THIS session (including a
+    ///                 signed "expired/suspended" answer — a verified truth the user won't like).
+    /// </summary>
+    public enum TierVerification { Unverified = 0, CachedGrace = 1, Verified = 2 }
+
     public interface ISecurityContext
     {
         void Initialize(ILoggerService logger);
         void SetUserContext(UserProfile profile);
+        void SetOfflineContext(UserProfile cachedProfile);
         string GetCurrentRegion();
 
         LicenseTier GetCurrentTier();
+        TierVerification Verification { get; }
+        bool IsTierVerified { get; }
         bool IsUserActive { get; }
 
         bool CanOpenTable(LicenseTier requiredTier, bool isFeatureEnabled);
@@ -43,9 +56,12 @@ namespace mbiXaddin.Core.Security
     {
         public void Initialize(ILoggerService logger) => SecurityContext.Initialize(logger);
         public void SetUserContext(UserProfile profile) => SecurityContext.SetUserContext(profile);
+        public void SetOfflineContext(UserProfile cachedProfile) => SecurityContext.SetOfflineContext(cachedProfile);
         public LicenseTier GetCurrentTier() => SecurityContext.GetCurrentTier();
         public string GetCurrentRegion() => SecurityContext.GetCurrentRegion();
 
+        public TierVerification Verification => SecurityContext.Verification;
+        public bool IsTierVerified => SecurityContext.IsTierVerified;
         public bool IsUserActive => SecurityContext.IsUserActive;
 
         public bool CanOpenTable(LicenseTier required, bool isFeatureEnabled)
@@ -76,8 +92,10 @@ namespace mbiXaddin.Core.Security
             public readonly bool IsActive;
             public readonly bool IsGlobal;
             public readonly bool IsAdmin;
+            public readonly TierVerification Verification;
 
-            public ContextSnapshot(LicenseTier tier, string region, bool isActive)
+            public ContextSnapshot(LicenseTier tier, string region, bool isActive,
+                TierVerification verification = TierVerification.Unverified)
             {
                 Tier = Enum.IsDefined(typeof(LicenseTier), tier) ? tier : LicenseTier.Free;
                 Weight = (int)Tier;
@@ -90,31 +108,80 @@ namespace mbiXaddin.Core.Security
                 IsActive = isActive;
                 IsGlobal = Region == GlobalRegion;        // ← FIX 2: كانت == "Global"
                 IsAdmin = Tier == LicenseTier.Admin;
+                Verification = verification;
             }
         }
 
         private static volatile ContextSnapshot _state =
             new ContextSnapshot(LicenseTier.Free, GlobalRegion, false);
+        private static readonly object _writeLock = new object();
         private static ILoggerService _logger;
 
         public static void Initialize(ILoggerService logger) => _logger = logger;
 
         public static bool IsUserActive => _state.IsActive;
 
+        public static TierVerification Verification => _state.Verification;
+
+        /// <summary>
+        /// True ONLY when a signed live server response was applied this session. This is the sole
+        /// signal ReconciliationGate may consume: CachedGrace/Unverified can never enable a purge.
+        /// </summary>
+        public static bool IsTierVerified => _state.Verification == TierVerification.Verified;
+
         public static void SetUserContext(UserProfile profile)
         {
-            if (profile == null || !profile.IsActiveNow)
+            lock (_writeLock)
             {
-                _state = new ContextSnapshot(LicenseTier.Free, GlobalRegion, false);
-                _logger?.LogWarning("Security context reset to SAFE DEFAULT (Unauthorized).", SourceName);
-                return;
-            }
+                // BOTH branches stamp Verified: this method's only caller is the signed-response
+                // path, and a signed "expired/suspended" answer is verified truth (D5) — it must
+                // keep enforcement (purge/watermark) working, and must never be revived by a
+                // stale offline proof.
+                if (profile == null || !profile.IsActiveNow)
+                {
+                    _state = new ContextSnapshot(LicenseTier.Free, GlobalRegion, false,
+                        TierVerification.Verified);
+                    _logger?.LogWarning("Security context reset to SAFE DEFAULT (Unauthorized).", SourceName);
+                    return;
+                }
 
-            _state = new ContextSnapshot(profile.Tier, profile.RegionCode, true);
-            _logger?.LogInfo(
-                string.Format("Security Kernel Synchronized: [{0}] Region: [{1}]",
-                    profile.Tier, profile.RegionCode),
-                SourceName);
+                _state = new ContextSnapshot(profile.Tier, profile.RegionCode, true,
+                    TierVerification.Verified);
+                _logger?.LogInfo(
+                    string.Format("Security Kernel Synchronized: [{0}] Region: [{1}]",
+                        profile.Tier, profile.RegionCode),
+                    SourceName);
+            }
+        }
+
+        /// <summary>
+        /// Seeds the kernel from the RSA-verified OFFLINE proof (grace window). Grants READ access
+        /// only: IsActive=true so GATE1/GATE2/column-masking honour the cached tier, but the state
+        /// is CachedGrace — never Verified — so no destructive path can act on it.
+        /// Never overwrites a Verified snapshot (a live signed answer always outranks the cache);
+        /// the lock makes that invariant atomic against a concurrent SetUserContext.
+        /// </summary>
+        public static void SetOfflineContext(UserProfile cachedProfile)
+        {
+            if (cachedProfile == null) return;
+
+            lock (_writeLock)
+            {
+                if (_state.Verification == TierVerification.Verified)
+                {
+                    _logger?.LogDebug(
+                        "Offline entitlement ignored: a live verified context is already in effect.",
+                        SourceName);
+                    return;
+                }
+
+                _state = new ContextSnapshot(cachedProfile.Tier, cachedProfile.RegionCode, true,
+                    TierVerification.CachedGrace);
+                _logger?.LogInfo(
+                    string.Format("Security Kernel seeded from signed offline proof: [{0}] Region: [{1}] (grace).",
+                        cachedProfile.Tier, cachedProfile.RegionCode),
+                    SourceName);
+            }
         }
 
         // ── محرك اتخاذ القرار (Decision Engine) ──

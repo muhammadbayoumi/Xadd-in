@@ -90,6 +90,8 @@ namespace mbiXaddin.Infrastructure.Services
         // fully trusted: license not verified this session, and/or metadata served from a stale cache.
         // Surfaced to the user (status bar) so a degraded, data-preserving run is visible, not silent.
         public bool LicenseUnverified { get; set; }
+        /// <summary>Unverified but running on the RSA-signed offline proof (grace window) — honest wording for the status bar.</summary>
+        public bool LicenseCachedGrace { get; set; }
         public bool MetadataStale { get; set; }
 
         public IReadOnlyList<EntitySyncResult> Results => _results;
@@ -132,7 +134,8 @@ namespace mbiXaddin.Infrastructure.Services
         {
             var parts = new System.Text.StringBuilder();
             // Lead with the degraded-mode note so a data-preserving skip is the first thing the user sees.
-            if (LicenseUnverified) parts.Append("cached — license unverified | ");
+            if (LicenseCachedGrace) parts.Append("offline entitlement (grace) | ");
+            else if (LicenseUnverified) parts.Append("cached — license unverified | ");
             else if (MetadataStale) parts.Append("cached metadata | ");
             if (SourcesSynced > 0) parts.Append(SourcesSynced).Append(" synced | ");
             if (SourcesUnchanged > 0) parts.Append(SourcesUnchanged).Append(" unchanged | ");
@@ -252,6 +255,26 @@ namespace mbiXaddin.Infrastructure.Services
                     ct.ThrowIfCancellationRequested();
 
                     // ── STEP 2: Metadata ──
+                    // Heal-pending pre-check: a registry loaded from the SQLite TTL-cache has NO
+                    // SOURCE_URIs (they are deliberately excluded from persistence), so it can serve
+                    // reads but can never DOWNLOAD. If any source needs a (re)download this run — a
+                    // tier-stale stamp awaiting the defect-② heal, or a registered source with no
+                    // sync state — the metadata MUST come from a live fetch, or the download would
+                    // fail with an empty URL until the TTL expires. Within the TTL window these are
+                    // the only download triggers (VERSION_TAG/schema can't change without a metadata
+                    // change), so the check is complete.
+                    if (!forceMetaRefresh)
+                    {
+                        string pendingDownload = FindPendingDownloadReason();
+                        if (pendingDownload != null)
+                        {
+                            forceMetaRefresh = true;
+                            _log.LogInfo(
+                                $"Forcing live metadata fetch: {pendingDownload} — the cached registry holds no download URLs.",
+                                SourceName);
+                        }
+                    }
+
                     scope.Update(SourceName, "Syncing metadata...");
                     MetadataOutcome metaOutcome = await SyncMetadataAsync(forceMetaRefresh, scope).ConfigureAwait(false);
                     report.MetadataSynced = metaOutcome != MetadataOutcome.Failed;
@@ -268,24 +291,28 @@ namespace mbiXaddin.Infrastructure.Services
                     // ── STEP 3: RECONCILE ──
                     // Build the safety gate BEFORE any destructive step. Destructive reconciliation only
                     // runs on a positively-verified source of truth:
-                    //   • licenseVerified — the tier was confirmed by a signed server response THIS session.
-                    //     A failed/absent license check leaves the tier at the Free safe-default, which must
-                    //     NOT be read as a downgrade (that is exactly what wiped paid data before).
+                    //   • licenseVerified — SecurityContext.IsTierVerified: true ONLY when a signed live
+                    //     server response was applied THIS session. It has exactly one writer
+                    //     (LicenseService.ApplyNewProfile), so — unlike AddinState.LicenseCheck.Status,
+                    //     which several UI commands also write — no status-setter can spoof the gate.
+                    //     CachedGrace (signed offline proof) grants READ access but never enforcement.
                     //   • metadataFresh — the Registry was rebuilt from a live fetch, not a stale SQLite
                     //     fallback, so it is authoritative enough to drive orphan deletion.
-                    bool licenseVerified =
-                        _addinState.Snapshot.LicenseCheck.Status == LicenseSyncStatus.Succeeded;
+                    // The tier is captured ONCE here and reused for reconcile + ingest selection, so a
+                    // license verdict landing mid-run cannot split the run across two different tiers.
+                    bool licenseVerified = _security.IsTierVerified;
+                    var tierNow = _security.GetCurrentTier();
                     var gate = new ReconciliationGate(licenseVerified, metaOutcome == MetadataOutcome.Fresh);
                     report.LicenseUnverified = !gate.LicenseVerified;
+                    report.LicenseCachedGrace = _security.Verification == TierVerification.CachedGrace;
                     report.MetadataStale = !gate.MetadataFresh;
 
                     scope.Update(SourceName, "Reconciling...");
-                    Reconcile(report, gate);
+                    Reconcile(report, gate, tierNow);
 
                     ct.ThrowIfCancellationRequested();
 
                     // ── STEP 4: Ingest ──
-                    var tierNow = _security.GetCurrentTier();
                     var contexts = _registry.GetVisible(tierNow);
                     int total = contexts.Count;
                     int done = 0;
@@ -376,26 +403,92 @@ namespace mbiXaddin.Infrastructure.Services
                 await _metaOrchestrator.SyncMetadataAsync(force, scope).ConfigureAwait(false);
                 return MetadataOutcome.Fresh;
             }
+            catch (MetadataFetchException fetchEx)
+            {
+                // Expected degraded mode (network/degenerate fetch, real cause in the message) —
+                // a warning, not an error: the cache fallback below is the designed behaviour.
+                _log.LogWarning($"Metadata not refreshed: {fetchEx.Message}", SourceName);
+                return await LoadMetadataFallbackAsync().ConfigureAwait(false);
+            }
             catch (Exception ex)
             {
                 _log.LogError("MetadataOrchestrator failed.", ex, SourceName);
-                try
+                return await LoadMetadataFallbackAsync().ConfigureAwait(false);
+            }
+        }
+
+        /// <summary>
+        /// Returns a human-readable reason when some source will need a DOWNLOAD this run (so the
+        /// registry must be live-fetched, never the URL-less SQLite cache), or null when every
+        /// source can be served by skip decisions alone. Read-only and fail-open: any error here
+        /// just means "no forced refresh", never a blocked sync.
+        /// </summary>
+        private string FindPendingDownloadReason()
+        {
+            try
+            {
+                var tierNow = _security.GetCurrentTier();
+                bool verified = _security.IsTierVerified;
+                var states = _db.GetAllSyncStates();
+
+                // (a) Tier-stale stamps: the defect-② heal will force a re-download.
+                foreach (var kvp in states)
                 {
-                    bool loaded = await _metaOrchestrator.LoadFromSqliteAsync().ConfigureAwait(false);
-                    // Fallback loaded the LAST-KNOWN metadata from SQLite: usable for reads, but NOT a
-                    // fresh server truth — so reconciliation must not treat it as authoritative (no
-                    // orphan deletion). Returning Stale (not Fresh) is what enforces that downstream.
-                    if (loaded) _log.LogWarning("Fallback: loaded from SQLite (stale metadata).", SourceName);
-                    return loaded ? MetadataOutcome.Stale : MetadataOutcome.Failed;
+                    var s = kvp.Value;
+                    if (string.IsNullOrEmpty(s.EntityKey) || s.EntityKey.StartsWith("_")) continue;
+                    if (!string.Equals(s.SyncStatus, "SYNCED", StringComparison.OrdinalIgnoreCase)) continue;
+
+                    int? storedWeight = null;
+                    if (!string.IsNullOrEmpty(s.UserTier) &&
+                        Enum.TryParse(s.UserTier, true, out LicenseTier storedTier))
+                        storedWeight = (int)storedTier;
+
+                    if (IngestionSkipPolicy.ShouldForceResync(storedWeight, (int)tierNow, verified))
+                        return $"tier-stale rows pending heal ({s.EntityKey}/{s.SourceKey}: " +
+                               $"stored '{s.UserTier ?? "NULL"}' → '{tierNow}')";
                 }
-                catch (Exception fallbackEx)
-                {
-                    // Never swallow the fallback failure: SQLite corruption / disk / permission errors
-                    // must be observable, otherwise this returns the same value as a handled failure and
-                    // root-cause analysis becomes impossible.
-                    _log.LogError("Fallback LoadFromSqliteAsync also failed.", fallbackEx, SourceName);
-                    return MetadataOutcome.Failed;
-                }
+
+                // (b) A visible ACTIVE source with no SYNCED state needs its FIRST download (e.g.
+                //     after the ReplaceAll-coherence cleanup) — impossible without a live URL.
+                var syncedPairs = new HashSet<string>(
+                    states.Values
+                        .Where(v => string.Equals(v.SyncStatus, "SYNCED", StringComparison.OrdinalIgnoreCase))
+                        .Select(v => FormatPair(v.EntityKey, v.SourceKey)),
+                    StringComparer.OrdinalIgnoreCase);
+
+                foreach (var ctx in _registry.GetVisible(tierNow))
+                    foreach (var src in ctx.Sources)
+                        if (src.IS_ACTIVE && string.IsNullOrEmpty(src.SOURCE_URI) &&
+                            !syncedPairs.Contains(FormatPair(ctx.EntityKey, src.SOURCE_KEY)))
+                            return $"'{ctx.EntityKey}/{src.SOURCE_KEY}' has never synced and the cached registry has no URL for it";
+
+                return null;
+            }
+            catch (Exception ex)
+            {
+                _log.LogWarning($"Heal-pending pre-check failed: {ex.Message}", SourceName);
+                return null;
+            }
+        }
+
+        private async Task<MetadataOutcome> LoadMetadataFallbackAsync()
+        {
+            try
+            {
+                bool loaded = await _metaOrchestrator.LoadFromSqliteAsync().ConfigureAwait(false);
+                // Fallback loaded the LAST-KNOWN metadata from SQLite: usable for reads, but NOT a
+                // fresh server truth — so reconciliation must not treat it as authoritative (no
+                // orphan deletion). Returning Stale (not Fresh) is what enforces that downstream.
+                if (loaded) _log.LogWarning("Fallback: loaded from SQLite (stale metadata).", SourceName);
+                return loaded ? MetadataOutcome.Stale : MetadataOutcome.Failed;
+            }
+            catch (Exception fallbackEx)
+            {
+                // Never swallow the fallback failure: SQLite corruption / disk / permission errors
+                // must be observable, otherwise this returns the same value as a handled failure and
+                // root-cause analysis becomes impossible.
+                _log.LogError("Fallback LoadFromSqliteAsync also failed.", fallbackEx, SourceName);
+                return MetadataOutcome.Failed;
             }
         }
 
@@ -403,7 +496,7 @@ namespace mbiXaddin.Infrastructure.Services
         // STEP 3: RECONCILIATION ENGINE
         // ============================================================
 
-        private void Reconcile(SyncReport report, ReconciliationGate gate)
+        private void Reconcile(SyncReport report, ReconciliationGate gate, LicenseTier tierNow)
         {
             var sw = Stopwatch.StartNew();
             _log.LogInfo($"Reconciliation starting... {gate}", SourceName);
@@ -412,7 +505,8 @@ namespace mbiXaddin.Infrastructure.Services
             {
                 session.LogSyncStart("Reconciliation engine starting.");
 
-                var tierNow = _security.GetCurrentTier();
+                // tierNow is the run-scoped tier captured by RunAsync — no live re-read here, so the
+                // gate decision and the enforcement below always see the SAME tier.
                 string userRegion = GetUserRegion();
 
                 // Load all sync states ONCE — avoids N+1 queries in the loops below.

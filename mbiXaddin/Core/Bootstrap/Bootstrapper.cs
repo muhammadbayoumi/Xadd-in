@@ -166,6 +166,16 @@ namespace mbiXaddin.Core.Bootstrap
 
             try
             {
+                // ── Stage 0a: Seed entitlement from the signed offline proof ──
+                // UNCONDITIONAL and FIRST — before the registry prime, the ribbon, the probe and the
+                // lanes. The fully-offline boot never reaches CheckLicenseAsync (Stages 3-4 are gated
+                // on IsOnline), so without this seed a paying user would silently run at the Free
+                // safe-default. Idempotent: a later live verification simply upgrades the snapshot.
+                if (_license != null)
+                {
+                    await _license.InitializeFromCacheAsync().ConfigureAwait(false);
+                }
+
                 // ── Stage 0: Prime metadata Registry from local cache (5-A) ──
                 // FIRST — this is a fast LOCAL operation that needs NO network: it creates the
                 // TIER-1 tables (via EnsureTier1Tables) and loads the registry from the SQLite

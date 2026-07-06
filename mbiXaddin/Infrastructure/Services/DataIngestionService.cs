@@ -176,10 +176,14 @@ namespace mbiXaddin.Infrastructure.Services
 
             var results = new List<IngestionResult>();
 
+            // ONE immutable entitlement per entity ingest — every gate, mask and stamp below reads
+            // THIS snapshot, never the live volatile static (see RunEntitlement doc).
+            var ent = RunEntitlement.Capture(_security);
+
             // ── GATE 1: Table-level security ──
             bool tableAllowed = context.Definition.LICENSE_TIER == LicenseTier.Free
                 ? context.IsActive
-                : _security.CanOpenTable(context.Definition.LICENSE_TIER, context.IsActive);
+                : ent.Allows(context.Definition.LICENSE_TIER) && context.IsActive;
 
             if (!tableAllowed)
             {
@@ -244,7 +248,7 @@ namespace mbiXaddin.Infrastructure.Services
             // ══════════════════════════════════════════════════════════════
 
             var prepTasks = context.Sources.Select(source =>
-                PrepareSourceAsync(context, source, forceSync, isUserAction, parentScope, ct)).ToList();
+                PrepareSourceAsync(context, source, ent, forceSync, isUserAction, parentScope, ct)).ToList();
 
             PreparedSource[] prepared;
             try
@@ -301,11 +305,40 @@ namespace mbiXaddin.Infrastructure.Services
 
                 var result = FinalizeSourceWrite(context, prep,
                     context.Definition.STORAGE_STRATEGY == UpdateStrategy.ReplaceAll,
-                    replaceState);
+                    replaceState, ent);
 
                 results.Add(result);
                 _log.LogInfo(result.ToString(), SourceName);
                 prep.Session?.Dispose();
+            }
+
+            // ── ReplaceAll coherence: a truncate wiped rows belonging to EVERY source of this
+            // entity — including sources skipped THIS run (license/region/failure) whose stored
+            // SYNCED state now describes rows that no longer exist. Left alone, those sources
+            // would read "Unchanged" forever after recovery (hash and tier both match) with an
+            // empty table behind them. Dropping their state forces a re-download on the next
+            // eligible run.
+            if (replaceState.Truncated)
+            {
+                var writtenKeys = new HashSet<string>(
+                    results.Where(r => r.Success && !r.IsSkipped).Select(r => r.SourceKey),
+                    StringComparer.OrdinalIgnoreCase);
+
+                foreach (var src in context.Sources)
+                {
+                    if (writtenKeys.Contains(src.SOURCE_KEY)) continue;
+
+                    var stale = _db.GetSyncState(context.EntityKey, src.SOURCE_KEY);
+                    if (stale != null &&
+                        string.Equals(stale.SyncStatus, "SYNCED", StringComparison.OrdinalIgnoreCase))
+                    {
+                        _db.DeleteSyncState(context.EntityKey, src.SOURCE_KEY);
+                        _log.LogInfo(
+                            $"[{src.SOURCE_KEY}] Sync state cleared: '{context.EntityKey}' was truncated (ReplaceAll) " +
+                            "without this source being re-written — next eligible run will re-download it.",
+                            SourceName);
+                    }
+                }
             }
 
             return results;
@@ -329,6 +362,34 @@ namespace mbiXaddin.Infrastructure.Services
         //     • SaveSyncState (decision hash snapshot)
         //     • يُغلق PipelineSession
         // ============================================================
+
+        /// <summary>
+        /// Entitlement snapshot captured ONCE per IngestEntityAsync call and threaded through
+        /// GATE 1 → GATE 2 → column masking → tier-resync check → SaveSyncState stamp. This kills
+        /// the mid-run TOCTOU where a license verdict lands between Phase 1 (mask decision) and
+        /// Phase 2 (state stamp): rows masked at Free but stamped Premium would satisfy the
+        /// tier-aware unchanged check forever — re-creating the exact deadlock this fixes.
+        /// Region checks stay live on ISecurityContext (the region axis is session-stable).
+        /// </summary>
+        private readonly struct RunEntitlement
+        {
+            public readonly LicenseTier Tier;
+            public readonly bool IsActive;
+            public readonly bool Verified;
+
+            private RunEntitlement(LicenseTier tier, bool isActive, bool verified)
+            {
+                Tier = tier;
+                IsActive = isActive;
+                Verified = verified;
+            }
+
+            public static RunEntitlement Capture(ISecurityContext security)
+                => new RunEntitlement(security.GetCurrentTier(), security.IsUserActive, security.IsTierVerified);
+
+            /// <summary>Pinned equivalent of SecurityContext's IsActive+weight tier test.</summary>
+            public bool Allows(LicenseTier required) => IsActive && (int)Tier >= (int)required;
+        }
 
         /// <summary>
         /// نتيجة Phase 1 — تحمل إما (أ) نتيجة نهائية (skip/fail) بدون كتابة،
@@ -360,6 +421,7 @@ namespace mbiXaddin.Infrastructure.Services
         private async Task<PreparedSource> PrepareSourceAsync(
             TableMetadataContext context,
             DataSourceEntity source,
+            RunEntitlement ent,
             bool forceSync,
             bool isUserAction,
             IStatusScope parentScope,
@@ -376,10 +438,11 @@ namespace mbiXaddin.Infrastructure.Services
             {
                 ct.ThrowIfCancellationRequested();
 
-                // ── GATE 2: Source-level security ──
+                // ── GATE 2: Source-level security (pinned tier, live region) ──
                 bool sourceAllowed = source.MIN_LICENSE_REQ == LicenseTier.Free
                     ? source.IS_ACTIVE && _security.IsRegionMatch(source.SOURCE_REGION)
-                    : _security.CanSyncSource(source.MIN_LICENSE_REQ, source.SOURCE_REGION, source.IS_ACTIVE);
+                    : ent.Allows(source.MIN_LICENSE_REQ) && source.IS_ACTIVE &&
+                      _security.IsRegionMatch(source.SOURCE_REGION);
 
                 if (!sourceAllowed)
                 {
@@ -388,7 +451,7 @@ namespace mbiXaddin.Infrastructure.Services
 
                     if (why == SkipReason.LicenseInsufficient)
                         prep.Session.LogAccessBlocked(source.SOURCE_KEY,
-                            $"License insufficient. Required={source.MIN_LICENSE_REQ}, Current={_security.GetCurrentTier()}.");
+                            $"License insufficient. Required={source.MIN_LICENSE_REQ}, Current={ent.Tier}.");
                     else if (why == SkipReason.RegionMismatch)
                         prep.Session.LogRegionBlocked(source.SOURCE_KEY,
                             $"Source region={source.SOURCE_REGION}, User region={_security.GetCurrentRegion()}.");
@@ -399,21 +462,62 @@ namespace mbiXaddin.Infrastructure.Services
                     return prep;
                 }
 
+                // ── TIER-RESYNC CHECK (defect-② root fix) — MUST precede the SyncFreq and hash
+                //    skips, or a stale-tier source hides behind "Not due"/"Unchanged" forever.
+                //    Compares the tier the stored rows were INGESTED FOR (persisted UserTier)
+                //    against this run's pinned tier via the pure IngestionSkipPolicy: upgrades
+                //    always re-ingest (heals "Upgrade Required"-masked cells); downgrades only
+                //    when the license was VERIFIED this session (golden rule).
+                var storedState = _db.GetSyncState(context.EntityKey, source.SOURCE_KEY);
+
+                int? storedTierWeight = null;
+                if (!string.IsNullOrEmpty(storedState?.UserTier) &&
+                    Enum.TryParse(storedState.UserTier, true, out LicenseTier storedTier))
+                    storedTierWeight = (int)storedTier;
+
+                bool forceTierResync = storedState != null &&
+                    IngestionSkipPolicy.ShouldForceResync(storedTierWeight, (int)ent.Tier, ent.Verified);
+
+                if (forceTierResync && string.IsNullOrWhiteSpace(source.SOURCE_URI))
+                {
+                    // Cache-built registry: SOURCE_URI is never persisted to SQLite, so the heal's
+                    // download is impossible right now. Defer honestly — SyncManager forces a live
+                    // metadata fetch whenever a heal is pending and the network is up, so this
+                    // branch only remains on genuinely-offline runs.
+                    _log.LogWarning(
+                        $"[TIER-RESYNC] {context.EntityKey}/{source.SOURCE_KEY}: heal DEFERRED — cached metadata " +
+                        "holds no download URL (offline registry). Will heal on the next live metadata fetch.",
+                        SourceName);
+                    prep.Session.LogSyncSkip(
+                        "Tier heal deferred — no download URL available from cached metadata (offline).");
+                    forceTierResync = false;
+                }
+
+                if (forceTierResync)
+                {
+                    _log.LogInfo(
+                        $"[TIER-RESYNC] {context.EntityKey}/{source.SOURCE_KEY}: stored tier " +
+                        $"'{storedState.UserTier ?? "NULL"}' ≠ effective '{ent.Tier}' (verified={ent.Verified}) — " +
+                        "forcing re-ingest to heal tier-stale rows.", SourceName);
+                    prep.Session.LogInfo(
+                        $"Tier resync forced: rows were ingested for '{storedState.UserTier ?? "NULL"}', " +
+                        $"session tier is '{ent.Tier}'.");
+                }
+
                 // ── SyncFreq check (manual clicks only) ──
-                if (!forceSync && isUserAction)
+                if (!forceTierResync && !forceSync && isUserAction)
                 {
                     var freq = source.CONTEXT_PROPS?.SyncFreq ?? SyncFrequency.Manual;
                     if (freq != SyncFrequency.Manual)
                     {
-                        var lastState = _db.GetSyncState(context.EntityKey, source.SOURCE_KEY);
-                        if (lastState?.SyncedAt != null)
+                        if (storedState?.SyncedAt != null)
                         {
-                            TimeSpan elapsed = DateTime.UtcNow - lastState.SyncedAt.Value;
+                            TimeSpan elapsed = DateTime.UtcNow - storedState.SyncedAt.Value;
                             TimeSpan interval = GetSyncInterval(freq);
 
                             if (elapsed < interval)
                             {
-                                string nextDue = (lastState.SyncedAt.Value + interval).ToString("yyyy-MM-dd HH:mm");
+                                string nextDue = (storedState.SyncedAt.Value + interval).ToString("yyyy-MM-dd HH:mm");
                                 _log.LogDebug(
                                     $"[{source.SOURCE_KEY}] SyncFreq={freq}: last synced {elapsed.TotalHours:F0}h ago. " +
                                     $"Next due: {nextDue}. Skipped.", SourceName);
@@ -430,9 +534,9 @@ namespace mbiXaddin.Infrastructure.Services
 
                 // ── DECISION CHECK: has anything changed since last sync? ──
                 string newHash = BuildDecisionHash(context, source);
-                string storedHash = _db.GetDecisionHash(context.EntityKey, source.SOURCE_KEY);
+                string storedHash = storedState?.DecisionHash;
 
-                if (storedHash == newHash)
+                if (!forceTierResync && storedHash == newHash)
                 {
                     _log.LogDebug($"[{source.SOURCE_KEY}] No changes. Skipped.", SourceName);
                     prep.Session.LogSyncSkip(
@@ -454,10 +558,28 @@ namespace mbiXaddin.Infrastructure.Services
                 prep.Scope = _statusBar.BeginScope(context.DisplayName ?? context.EntityKey);
 
                 // تحقق من صحة الرابط قبل البدء
-                if (string.IsNullOrWhiteSpace(source.SOURCE_URI) || !source.SOURCE_URI.StartsWith("http"))
+                if (string.IsNullOrWhiteSpace(source.SOURCE_URI))
                 {
-                    _log.LogError($"[CONFIG ERROR] Source '{source.SOURCE_KEY}' has an INVALID or EMPTY URL.", null, SourceName);
-                    prep.Session.LogError($"Source '{source.SOURCE_KEY}' has an INVALID or EMPTY SOURCE_URI. Cannot fetch data.");
+                    // An EMPTY URI usually means a cache-built registry (URIs are excluded from
+                    // SQLite persistence) — a deferral, NOT a sheet misconfiguration; blaming the
+                    // sheet here would raise a false config error on every offline run. The other
+                    // possibility (the SYS_DATA_SOURCES row genuinely has an empty URL) is named
+                    // too, and keeps being retried against a live fetch until the sheet is fixed.
+                    _log.LogWarning(
+                        $"[{source.SOURCE_KEY}] Download deferred: no URL available — offline cached metadata " +
+                        "(heals on the next live fetch) or an empty SOURCE_URI cell in SYS_DATA_SOURCES.",
+                        SourceName);
+                    prep.Session.LogSyncSkip(
+                        "No download URL available (offline cached metadata, or empty SOURCE_URI in the sheet) — deferred.");
+                    prep.EarlyResult = IngestionResult.Skip(source.SOURCE_KEY, context.EntityKey,
+                        "No download URL available.", SkipReason.Unchanged);
+                    return prep;
+                }
+
+                if (!source.SOURCE_URI.StartsWith("http"))
+                {
+                    _log.LogError($"[CONFIG ERROR] Source '{source.SOURCE_KEY}' has an INVALID URL: '{source.SOURCE_URI}'.", null, SourceName);
+                    prep.Session.LogError($"Source '{source.SOURCE_KEY}' has an INVALID SOURCE_URI. Cannot fetch data.");
                     prep.Session.LogSyncEnd(false, 0, $"Aborted: invalid SOURCE_URI.");
                     prep.EarlyResult = IngestionResult.Fail(source.SOURCE_KEY, context.EntityKey, "Invalid Source URL");
                     return prep;
@@ -542,7 +664,7 @@ namespace mbiXaddin.Infrastructure.Services
                 }
 
                 // ── Step 4: Execution plan + integrity checks ──
-                var plan = BuildExecutionPlan(parsed.Headers, mappings, context, prep.Session);
+                var plan = BuildExecutionPlan(parsed.Headers, mappings, context, ent, prep.Session);
 
                 bool integrityOk = ValidateMappingCompleteness(context, plan, mappings, prep.Session);
                 if (!integrityOk)
@@ -614,7 +736,8 @@ namespace mbiXaddin.Infrastructure.Services
             TableMetadataContext context,
             PreparedSource prep,
             bool isReplaceAll,
-            ReplaceAllState replaceState)
+            ReplaceAllState replaceState,
+            RunEntitlement ent)
         {
             try
             {
@@ -632,7 +755,7 @@ namespace mbiXaddin.Infrastructure.Services
                 WriteToDatabase(context, prep.MappedRows);
 
                 // ── Step 7: Save decision snapshot ──
-                SaveSyncState(context, prep.Source, prep.MappedRows.Count, prep.NewDecisionHash, isTeaser: false);
+                SaveSyncState(context, prep.Source, prep.MappedRows.Count, prep.NewDecisionHash, isTeaser: false, stampTier: ent.Tier);
 
                 prep.Stopwatch.Stop();
 
@@ -716,6 +839,7 @@ namespace mbiXaddin.Infrastructure.Services
             string[] headers,
             IReadOnlyList<DataMapEntity> mappings,
             TableMetadataContext context,
+            RunEntitlement ent,
             PipelineSession session = null)
         {
             var plan = new List<MappingAction>(mappings.Count);
@@ -750,9 +874,11 @@ namespace mbiXaddin.Infrastructure.Services
                     continue;
                 }                // 3. إذا وصلنا هنا، فالعمود موجود ونكمل العمل بأمان
 
+                // Pinned-tier equivalent of _security.IsColumnAllowed — the mask decision must use
+                // the SAME entitlement snapshot the sync state will be stamped with (see RunEntitlement).
                 bool masked = col != null &&
                               col.LICENSE_TIER != LicenseTier.Free &&
-                              !_security.IsColumnAllowed(col.LICENSE_TIER, col.IS_VISIBLE);
+                              !(ent.Allows(col.LICENSE_TIER) && col.IS_VISIBLE);
 
                 var action = new MappingAction
                 {
@@ -1174,7 +1300,11 @@ namespace mbiXaddin.Infrastructure.Services
 
         /// <summary>
         /// Builds a deterministic hash capturing everything that would trigger a re-sync.
-        /// Does NOT include license tier — license changes are handled by SyncManager.
+        /// Does NOT include the user's tier BY DESIGN: tier changes are handled by the explicit
+        /// tier-resync check in PrepareSourceAsync (IngestionSkipPolicy vs the persisted UserTier),
+        /// which is asymmetric (upgrades always resync, downgrades only when verified) — folding
+        /// the tier into this hash would make an unverified Free session destructively rewrite
+        /// premium rows with masked ones.
         /// </summary>
         private static string BuildDecisionHash(TableMetadataContext context, DataSourceEntity source)
         {
@@ -1203,7 +1333,8 @@ namespace mbiXaddin.Infrastructure.Services
             DataSourceEntity source,
             int rowCount,
             string decisionHash,
-            bool isTeaser)
+            bool isTeaser,
+            LicenseTier stampTier)
         {
             try
             {
@@ -1216,7 +1347,9 @@ namespace mbiXaddin.Infrastructure.Services
                     SourceRegion = source.SOURCE_REGION,
                     SourceActive = source.IS_ACTIVE,
                     MinLicense = source.MIN_LICENSE_REQ.ToString(),
-                    UserTier = _security.GetCurrentTier().ToString(),
+                    // The run-pinned tier the rows were actually masked/gated for — NEVER a live
+                    // re-read, which could disagree with the mask decision after a mid-run verdict.
+                    UserTier = stampTier.ToString(),
                     UserRegion = _security.GetCurrentRegion(),
                     SyncStatus = isTeaser ? "TEASER" : "SYNCED",
                     RowCount = rowCount,

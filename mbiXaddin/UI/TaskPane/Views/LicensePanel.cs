@@ -173,11 +173,16 @@ namespace mbiXaddin.UI.TaskPane.Views
 
             string syncStatus = lic.Status == LicenseSyncStatus.Succeeded ? "Verified" :
                                 lic.Status == LicenseSyncStatus.Running ? "Checking..." :
-                                lic.Status == LicenseSyncStatus.Failed ? "Failed" : "Pending";
+                                lic.Status == LicenseSyncStatus.Failed ? "Failed" :
+                                lic.Status == LicenseSyncStatus.CachedGrace ? "Offline (grace)" : "Pending";
             Color syncColor = lic.Status == LicenseSyncStatus.Succeeded ? Color.FromArgb(16, 137, 62) :
                               lic.Status == LicenseSyncStatus.Failed ? Color.FromArgb(205, 49, 49) :
-                              Color.FromArgb(215, 130, 20);
+                              Color.FromArgb(215, 130, 20);   // amber: Pending / Checking / CachedGrace
             y = AddRow("Last Check", Dot(syncStatus), syncColor, y);
+
+            // Grace details ("Offline entitlement — verified …, valid until …") ride the Error slot.
+            if (lic.Status == LicenseSyncStatus.CachedGrace && !string.IsNullOrEmpty(lic.Error))
+                y = AddRow("Grace", Trunc(lic.Error, 45), Color.FromArgb(215, 130, 20), y);
 
             if (lic.UtcTime > DateTime.MinValue)
                 y = AddRow("Checked At", lic.UtcTime.ToLocalTime().ToString("dd MMM, hh:mm tt"), SystemColors.ControlText, y);
