@@ -448,6 +448,20 @@ namespace mbiXaddin.Infrastructure.Services
                                $"stored '{s.UserTier ?? "NULL"}' → '{tierNow}')";
                 }
 
+                // (c) A verified REGION change: EnforceRegion (STEP 3) will truncate the
+                //     mismatched tables AFTER the metadata decision was already made, so their
+                //     re-download must be anticipated HERE — otherwise the purged tables stay
+                //     empty until the next sync (the TTL-cached registry has no URLs). Mirrors
+                //     EnforceRegion's own comparison exactly (null baseline = first run, no-op).
+                if (verified)
+                {
+                    string storedRegion = _db.GetSyncState(RegionStateKey)?.SourceVersion;
+                    string currentRegion = GetUserRegion();
+                    if (!string.IsNullOrEmpty(storedRegion) &&
+                        !string.Equals(storedRegion, currentRegion, StringComparison.OrdinalIgnoreCase))
+                        return $"verified region change pending enforcement ('{storedRegion}' → '{currentRegion}')";
+                }
+
                 // (b) A visible ACTIVE source with no SYNCED state needs its FIRST download (e.g.
                 //     after the ReplaceAll-coherence cleanup) — impossible without a live URL.
                 var syncedPairs = new HashSet<string>(
