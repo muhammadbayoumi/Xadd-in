@@ -18,6 +18,7 @@
  * ======================================================================================================== */
 
 using mbiXaddin.Core;
+using mbiXaddin.Core.UI;
 using mbiXaddin.Infrastructure.Icon;
 using mbiXaddin.Infrastructure.Database;
 using mbiXaddin.Infrastructure.Logging;
@@ -62,6 +63,16 @@ namespace mbiXaddin.UI.Commands
         private readonly SemaphoreSlim _gate = new SemaphoreSlim(1, 1);
         private CancellationTokenSource _cts;
 
+        // Single COM adapter for this button (7-A/14-A).
+        private readonly RibbonButtonApplier _applier;
+
+        // Cached count of user data tables. Recomputed only when the data-sync slice changes (13-A):
+        // every SetDataSync creates a NEW DataSyncState instance, so reference inequality is a cheap,
+        // reliable "data changed" signal. Unrelated notifications (icons/license/update) reuse it, so
+        // RefreshUi no longer hits SQLite on every state notification.
+        private int _cachedTableCount = -1;
+        private DataSyncState _lastDataSyncRef;
+
 
         // ============================================================
         // CONSTRUCTOR
@@ -88,9 +99,11 @@ namespace mbiXaddin.UI.Commands
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
             _iconService = iconService ?? throw new ArgumentNullException(nameof(iconService));
 
-            // Wire events
+            // Build the COM applier before the first render so RefreshUi can push through it.
+            _applier = new RibbonButtonApplier(_splitBtn, _splitBtn.Name, _iconService, _logger);
+
+            // Wire events, then initial render.
             _state.Changed += OnStateChanged;
-            // Initial render
             RefreshUi(_state.Snapshot);
         }
 
@@ -247,199 +260,132 @@ namespace mbiXaddin.UI.Commands
 
             try
             {
-                // A required add-in update hard-locks the data button. This command is now the SOLE owner
-                // of splitbtnData.Enabled (mbiXRibbon no longer writes it), so it must honour `blocked`
-                // itself — otherwise a late RefreshUi would re-enable the button after the ribbon's
-                // blocked-loop disabled it.
-                if (snap.IsBlockedByRequiredUpdate)
+                // Recompute the (relatively expensive) SQLite table count ONLY when the data-sync slice
+                // actually changed (13-A). Other notifications reuse the cached value — no disk I/O per
+                // notification.
+                if (_cachedTableCount < 0 || !ReferenceEquals(snap.DataSync, _lastDataSyncRef))
                 {
-                    Render("Data", "Update Required",
-                        "A required add-in update must be installed before data actions are available.",
-                        enabled: false);
-                    return;
+                    _cachedTableCount = GetDataTableCount();
+                    _lastDataSyncRef = snap.DataSync;
                 }
+                bool hasLocalData = _cachedTableCount > 0;
 
-                // ═══════════════════════════════════════
-                // LABEL: "Data" (disabled)
-                // ═══════════════════════════════════════
-                // Gate on the DATA lane only (2-A): show "initializing" until the sync lane finishes its
-                // first pass, instead of until the whole boot pipeline completes.
-                if (!snap.IsDataReady)
-                {
-                    Render("Data", "System Initializing",
-                        "The system is loading core services.\n\n" +
-                        "Data synchronization will begin automatically\n" +
-                        "after license verification completes.",
-                        enabled: false);
-                    return;
-                }
+                // The data button already gates its label on the DATA lane (dataReady) — this just
+                // centralizes and makes that decision testable (3-A). This command is the SOLE owner of
+                // splitbtnData.Enabled, so the view honours `blocked` itself.
+                var view = DataButtonView.From(
+                    blocked: snap.IsBlockedByRequiredUpdate,
+                    dataReady: snap.IsDataReady,
+                    running: snap.DataSync.Status == DataSyncStatus.Running,
+                    online: snap.IsOnline,
+                    failed: snap.DataSync.Status == DataSyncStatus.Failed,
+                    hasLocalData: hasLocalData,
+                    report: BuildReportSummary(snap.DataSync.LastReport));
 
-                if (snap.DataSync.Status == DataSyncStatus.Running)
-                {
-                    Render("Data", "Synchronization in Progress",
-                        "Downloading and processing data from the server.\n\n" +
-                        "Check the Excel status bar for progress details.",
-                        enabled: false);
-                    return;
-                }
+                // SuperTip is the verbose, formatted tooltip — kept command-side. The applier writes
+                // COM properties only when the visible output changed (14-A).
+                _applier.Apply(view, BuildDataSuperTip(snap, _cachedTableCount, hasLocalData));
+            }
+            catch (Exception ex)
+            {
+                // Decision 6-A: log instead of swallowing, and do NOT force-enable the button — an
+                // exception here must never unlock it (e.g. during a required-update block). The button
+                // simply keeps its last good state until the next notification renders successfully.
+                _logger.LogError("DataCommand.RefreshUi failed to render button state.", ex, SourceName);
+            }
+        }
 
-                // ═══════════════════════════════════════
-                // No network → Idle / Frozen / Offline
-                // ═══════════════════════════════════════
-                if (!snap.IsOnline)
-                {
-                    bool hasData = HasLocalData();
+        // ============================================================
+        // VIEW-MODEL ADAPTERS
+        // ============================================================
 
-                    if (!hasData)
-                    {
-                        Render("Idle", "No Connection & No Data",
-                            "FIRST-TIME SETUP REQUIRED\n" +
-                            new string('-', 35) + "\n" +
-                            "Cannot reach the server and no local data\n" +
-                            "exists from a previous session.\n\n" +
-                            "The system will sync automatically when\n" +
-                            "an internet connection is detected.\n\n" +
-                            "Or click to retry now.",
-                            enabled: true);
-                    }
-                    else if (snap.DataSync.LastReport != null)
-                    {
-                        RenderOffline();
-                    }
-                    else
-                    {
-                        RenderFrozen();
-                    }
-                    return;
-                }
+        /// <summary>Projects a SyncReport into the dependency-free summary the pure view consumes.</summary>
+        private static DataReportSummary BuildReportSummary(SyncReport report)
+        {
+            if (report == null) return DataReportSummary.None;
+            return new DataReportSummary(
+                hasReport: true,
+                isAborted: report.IsAborted,
+                passed: report.Passed,
+                failed: report.Failed,
+                teasers: report.Teasers,
+                sourcesSynced: report.SourcesSynced,
+                sourcesUnchanged: report.SourcesUnchanged);
+        }
 
-                // ═══════════════════════════════════════
-                // LABEL: "Online" (with sub-states)
-                // ═══════════════════════════════════════
+        /// <summary>
+        /// Builds the verbose SuperTip. It mirrors the SAME state order as DataButtonView.From so the
+        /// tooltip always matches the rendered label/screen-tip.
+        /// </summary>
+        private string BuildDataSuperTip(AddinSnapshot snap, int tableCount, bool hasLocalData)
+        {
+            if (snap.IsBlockedByRequiredUpdate)
+                return "A required add-in update must be installed before data actions are available.";
 
-                if (snap.DataSync.Status == DataSyncStatus.Failed)
-                {
-                    RenderOnline("Sync Failed",
-                        "SYNC FAILED\n" +
-                        new string('-', 35) + "\n" +
-                        $"Error: {Truncate(snap.DataSync.Error, 200)}\n\n" +
-                        "Click to retry.");
-                    return;
-                }
+            if (!snap.IsDataReady)
+                return "The system is loading core services.\n\n" +
+                       "Data synchronization will begin automatically\n" +
+                       "after license verification completes.";
 
-                // التعديل هنا: نقرأ التقرير من لقطة الحالة (snap) لكي نرى ما فعله الـ Bootstrapper
+            if (snap.DataSync.Status == DataSyncStatus.Running)
+                return "Downloading and processing data from the server.\n\n" +
+                       "Check the Excel status bar for progress details.";
+
+            if (!snap.IsOnline)
+            {
+                if (!hasLocalData)
+                    return "FIRST-TIME SETUP REQUIRED\n" +
+                           new string('-', 35) + "\n" +
+                           "Cannot reach the server and no local data\n" +
+                           "exists from a previous session.\n\n" +
+                           "The system will sync automatically when\n" +
+                           "an internet connection is detected.\n\n" +
+                           "Or click to retry now.";
+
                 if (snap.DataSync.LastReport != null)
                 {
-                    RenderOnlineWithReport(snap.DataSync.LastReport);
-                    return;
+                    string lastSync = snap.DataSync.LastReport.FinishedAt?.ToLocalTime()
+                                          .ToString("dd MMM, hh:mm tt") ?? "Earlier this session";
+                    return "OFFLINE — USING SESSION DATA\n" +
+                           new string('-', 35) + "\n" +
+                           $"Tables available:  {tableCount}\n" +
+                           $"Last synced:       {lastSync}\n\n" +
+                           "Data was synchronized earlier this session\n" +
+                           "and is still available locally.\n\n" +
+                           "Click to retry connection.";
                 }
 
-                // Connected, no sync yet (waiting for auto-sync to kick in)
-                if (HasLocalData())
-                {
-                    RenderOnline("Ready",
-                        "CONNECTED\n" +
-                        new string('-', 35) + "\n" +
-                        "Local database has cached data.\n\n" +
-                        "Click to sync with the server.");
-                }
-                else
-                {
-                    RenderOnline("Awaiting Sync",
-                        "CONNECTED — PREPARING\n" +
-                        new string('-', 35) + "\n" +
-                        "The system is connected and will sync\n" +
-                        "automatically shortly.\n\n" +
-                        "Or click to start immediately.");
-                }
+                return "FROZEN — USING PREVIOUS SESSION DATA\n" +
+                       new string('-', 35) + "\n" +
+                       $"Tables available:  {tableCount}\n\n" +
+                       "The system could not reach the server.\n" +
+                       "Data from a previous session is loaded.\n\n" +
+                       "This data may be outdated. Prices, rates,\n" +
+                       "and availability might have changed.\n\n" +
+                       "The system will sync automatically when\n" +
+                       "an internet connection is detected.";
             }
-            catch
-            {
-                _splitBtn.Label = "Data";
-                _splitBtn.Enabled = true;
-            }
-        }
 
-        // ============================================================
-        // RENDER HELPERS
-        // ============================================================
+            if (snap.DataSync.Status == DataSyncStatus.Failed)
+                return "SYNC FAILED\n" +
+                       new string('-', 35) + "\n" +
+                       $"Error: {Truncate(snap.DataSync.Error, 200)}\n\n" +
+                       "Click to retry.";
 
-        private void Render(string label, string screenTip, string superTip, bool enabled)
-        {
-            // 1. مراقبة: هل النص سيتغير فعلاً؟ أم أنه نفس النص القديم؟
-            bool isLabelChanged = _splitBtn.Label != label;
+            if (snap.DataSync.LastReport != null)
+                return BuildReportTooltip(snap.DataSync.LastReport);
 
-            // 2. تطبيق التغييرات
-            _splitBtn.Label = label;
-            _splitBtn.ScreenTip = screenTip;
-            _splitBtn.SuperTip = superTip;
-            _splitBtn.Enabled = enabled;
+            if (hasLocalData)
+                return "CONNECTED\n" +
+                       new string('-', 35) + "\n" +
+                       "Local database has cached data.\n\n" +
+                       "Click to sync with the server.";
 
-            // 3. التنفيذ الموجه: إذا تغير النص، حدث أيقونة هذا الزر فقط!
-            if (isLabelChanged && _iconService.IsManifestLoaded)
-            {
-                _iconService.RefreshIconForControl(_splitBtn, _splitBtn.Name);
-            }
-        }
-        private void RenderOnline(string screenTip, string superTip)
-        {
-            Render("Online", screenTip, superTip, enabled: true);
-        }
-
-        private void RenderOnlineWithReport(SyncReport report)
-        {
-            string screenTip;
-
-            if (report.IsAborted)
-                screenTip = "Sync Aborted";
-            else if (report.Failed > 0 && report.Passed > 0)
-                screenTip = $"Partial ({report.Failed} failed)";
-            else if (report.Failed > 0 && report.Passed == 0)
-                screenTip = "Sync Failed";
-            else if (report.Teasers > 0 && report.SourcesSynced == 0)
-                screenTip = "Limited Access";
-            else if (report.SourcesSynced > 0)
-                screenTip = "Up to Date";
-            else if (report.SourcesUnchanged > 0 && report.SourcesSynced == 0)
-                screenTip = "No Changes";
-            else
-                screenTip = "Synchronized";
-
-            RenderOnline(screenTip, BuildReportTooltip(report));
-        }
-
-        private void RenderOffline()
-        {
-            int tables = GetDataTableCount();
-            string lastSync = _state.Snapshot.DataSync.LastReport?.FinishedAt?.ToLocalTime().ToString("dd MMM, hh:mm tt")
-                               ?? "Earlier this session";
-
-            Render("Offline", "Connection Lost",
-                "OFFLINE — USING SESSION DATA\n" +
-                new string('-', 35) + "\n" +
-                $"Tables available:  {tables}\n" +
-                $"Last synced:       {lastSync}\n\n" +
-                "Data was synchronized earlier this session\n" +
-                "and is still available locally.\n\n" +
-                "Click to retry connection.",
-                enabled: true);
-        }
-
-        private void RenderFrozen()
-        {
-            int tables = GetDataTableCount();
-
-            Render("Frozen", "Using Cached Data",
-                "FROZEN — USING PREVIOUS SESSION DATA\n" +
-                new string('-', 35) + "\n" +
-                $"Tables available:  {tables}\n\n" +
-                "The system could not reach the server.\n" +
-                "Data from a previous session is loaded.\n\n" +
-                "This data may be outdated. Prices, rates,\n" +
-                "and availability might have changed.\n\n" +
-                "The system will sync automatically when\n" +
-                "an internet connection is detected.",
-                enabled: true);
+            return "CONNECTED — PREPARING\n" +
+                   new string('-', 35) + "\n" +
+                   "The system is connected and will sync\n" +
+                   "automatically shortly.\n\n" +
+                   "Or click to start immediately.";
         }
 
         // ============================================================
@@ -515,12 +461,6 @@ namespace mbiXaddin.UI.Commands
         // ============================================================
         // HELPERS
         // ============================================================
-
-        private bool HasLocalData()
-        {
-            try { return GetDataTableCount() > 0; }
-            catch (Exception ex) { Debug.WriteLine($"[WARN] DataCommand check failed: {ex.Message}"); return false; }
-        }
 
         private int GetDataTableCount()
         {

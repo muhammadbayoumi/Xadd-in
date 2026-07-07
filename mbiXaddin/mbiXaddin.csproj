@@ -360,6 +360,7 @@
     </Compile>
     <Compile Include="UI\TaskPane\TaskPaneManager.cs" />
     <Compile Include="UI\Commands\DataCommand.cs" />
+    <Compile Include="UI\Commands\RibbonButtonApplier.cs" />
     <Compile Include="UI\Commands\IconCommand.cs" />
     <Compile Include="UI\Commands\UpdateCommand.cs" />
     <Compile Include="Infrastructure\Update\UpdateService.cs" />
@@ -372,6 +373,7 @@
     <Compile Include="Infrastructure\Interop\ComInterop.cs" />
     <Compile Include="Core\Bootstrap\AddinServices.cs" />
     <Compile Include="Core\AddinState.cs" />
+    <Compile Include="Core\UI\RibbonButtonView.cs" />
     <Compile Include="Core\Bootstrap\Bootstrapper.cs" />
     <Compile Include="Infrastructure\Security\DeviceFingerprintService.cs" />
     <Compile Include="Core\Endpoints.cs" />

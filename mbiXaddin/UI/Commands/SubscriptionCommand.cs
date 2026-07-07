@@ -1,5 +1,6 @@
 ﻿using mbiXaddin.Core;
 using mbiXaddin.Core.Licensing;
+using mbiXaddin.Core.UI;
 using mbiXaddin.Infrastructure.Icon;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
@@ -21,7 +22,6 @@ namespace mbiXaddin.UI.Commands
 
     public sealed class SubscriptionCommand : ISubscriptionCommand
     {
-        private const string SourceName = "SubCommand";
         private readonly RibbonButton _btn;
         private readonly ILicenseService _license;
         private readonly INetworkMonitor _network;
@@ -33,6 +33,9 @@ namespace mbiXaddin.UI.Commands
         private readonly SemaphoreSlim _gate = new SemaphoreSlim(1, 1);
         private readonly string _hwid;
         private readonly string _pcName;
+
+        // Single COM adapter for this button — applies views on change and refreshes the icon (7-A/14-A).
+        private readonly RibbonButtonApplier _applier;
 
         public SubscriptionCommand(
             RibbonButton button,
@@ -55,10 +58,11 @@ namespace mbiXaddin.UI.Commands
             _hwid = (device != null) ? device.GetDeviceID() : "N/A";
             _pcName = Environment.MachineName;
 
-            // الاشتراك في أحداث تغيير الحالة
-            _state.Changed += OnStateChanged;
+            // Build the COM applier before the first render so RefreshUi can push through it.
+            _applier = new RibbonButtonApplier(_btn, _btn.Name, _iconService, _logger);
 
-            // التحديث الأولي للواجهة
+            // Subscribe to state changes, then do the initial render.
+            _state.Changed += OnStateChanged;
             RefreshUi(_state.Snapshot);
         }
 
@@ -72,9 +76,11 @@ namespace mbiXaddin.UI.Commands
 
         public async Task ExecuteAsync()
         {
-            _state.SetLicense(LicenseSyncStatus.Running);
             using (_state.BeginUserAction())
             {
+                // Bail out BEFORE touching license state. Previously Running was set before the gate,
+                // so an early return here left the license stuck in Running (the reset finally lives
+                // inside the scope below, which this return never reaches).
                 if (!await _gate.WaitAsync(0)) return;
 
                 using (var scope = _statusBar.BeginScope("Subscription"))
@@ -82,11 +88,9 @@ namespace mbiXaddin.UI.Commands
                     try
                     {
                         _logger?.LogInfo("Manual subscription sync initiated.");
-                        //_state.SetDataSync(LicenseSyncStatus.Running);
                         _state.SetLicense(LicenseSyncStatus.Running);
 
-                        // 1. فحص الشبكة
-                        //scope.Update("Connectivity", "Checking server availability...");
+                        // 1. Network check
                         await _network.RequestProbeAsync(userInvoked: true).ConfigureAwait(false);
 
                         if (!_state.Snapshot.IsOnline)
@@ -100,8 +104,7 @@ namespace mbiXaddin.UI.Commands
                             return;
                         }
 
-                        // 2. فحص الرخصة
-                        //scope.Update("Authentication", "Verifying subscription status...");
+                        // 2. License check
                         // LicenseService is the SOLE writer of the license outcome (Succeeded /
                         // Failed / CachedGrace) — an unconditional Succeeded here used to mark a
                         // FAILED check as verified, which is exactly the spoof the deletion gate
@@ -121,9 +124,6 @@ namespace mbiXaddin.UI.Commands
                                 $"Expires: {FormatDate(user.ExpiryDate)}\n\n" +
                                 "Your subscription is active and all features are available.",
                                 "Subscription Active");
-
-                            // بعد إغلاق النافذة، نعلن النجاح النهائي في شريط الحالة
-                            //scope.Complete("Account Synchronized.");
                         }
                         else if (user.Status == LicenseStatus.Expired)
                         {
@@ -178,61 +178,25 @@ namespace mbiXaddin.UI.Commands
         {
             try
             {
-                // Gate on the License LANE only (2-A) — enables as soon as the license check finishes
-                // its first pass, without waiting for the whole boot pipeline.
-                _btn.Enabled = snap.CanUseLicense;
-                var user = snap.User;
+                var user = snap.User ?? new UserProfile();
 
-                // 1. حفظ النص القديم للمقارنة لاحقاً
-                string oldLabel = _btn.Label;
+                // The LABEL is derived from license-lane facts only (via IsLicensePending) — never the
+                // global boot-busy flag — so the tier shows the instant the verdict lands (bug fix, 1-A).
+                // The ENABLE gate (CanUseLicense) keeps the button locked until the data lane is ready
+                // (2-A), so a click cannot race the boot data sync.
+                var view = LicenseButtonView.From(
+                    blocked: snap.IsBlockedByRequiredUpdate,
+                    pending: snap.IsLicensePending,
+                    online: snap.IsOnline,
+                    licenseActive: snap.IsLicenseActive,
+                    cachedGrace: snap.LicenseCheck.Status == LicenseSyncStatus.CachedGrace,
+                    expired: user.Status == LicenseStatus.Expired,
+                    tierName: user.Tier.ToString(),
+                    registeredName: user.RegisteredName,
+                    enabled: snap.CanUseLicense);
 
-                // متغيرات مؤقتة لتخزين القيم الجديدة
-                string newLabel = oldLabel;
-                string newScreenTip = _btn.ScreenTip;
-
-                // 2. تحديد النص الجديد بناءً على الحالة (نغير المتغيرات فقط)
-                bool isInitialCheckPending = snap.IsOnline && snap.LicenseCheck.UtcTime == DateTime.MinValue;
-
-                if (snap.IsBusy || snap.LicenseCheck.Status == LicenseSyncStatus.Running || isInitialCheckPending)
-                {
-                    newLabel = "License";
-                    newScreenTip = "Updating Status";
-                }
-                else if (!snap.IsOnline)
-                {
-                    newLabel = "Offline";
-                    newScreenTip = "Network Connection Required";
-                }
-                else if (snap.IsLicenseActive)
-                {
-                    newLabel = user.Tier.ToString();
-                    newScreenTip = "Licensed: " + user.RegisteredName;
-                }
-                else if (user.Status == LicenseStatus.Expired)
-                {
-                    newLabel = "Expired";
-                    newScreenTip = "Subscription Ended";
-                }
-                else
-                {
-                    newLabel = "Subscribe";
-                    newScreenTip = "Activation Required";
-                }
-
-                // 3. تطبيق القيم الجديدة على الزر
-                _btn.Label = newLabel;
-                _btn.ScreenTip = newScreenTip;
-
-                // 4. التحديث الموجه: إذا تغير النص الفعلي، نحدث الأيقونة فوراً!
-                if (oldLabel != newLabel)
-                {
-                    if (_iconService != null && _iconService.IsManifestLoaded)
-                    {
-                        _iconService.RefreshIconForControl(_btn, _btn.Name);
-                    }
-                }
-
-                _btn.SuperTip = BuildDetailedSuperTip(snap);
+                // SuperTip stays command-side (cosmetic, formatted). The applier writes only on change.
+                _applier.Apply(view, BuildDetailedSuperTip(snap));
             }
             catch (Exception ex)
             {
@@ -277,12 +241,6 @@ namespace mbiXaddin.UI.Commands
         {
             // التنسيق المطلوب: 28 December 2025
             return date.HasValue ? date.Value.ToString("dd MMMM yyyy") : "Lifetime";
-        }
-
-        // استبدل ميثود ShowManagedDialog بالكامل في أسفل الكلاس
-        private void ShowManagedDialog(string title, string content, MessageBoxIcon icon)
-        {
-            DialogHelper.ShowMessage(content, title, icon);
         }
 
         private void CopyHwidToClipboard()

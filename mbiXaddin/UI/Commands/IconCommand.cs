@@ -1,4 +1,5 @@
 ﻿using mbiXaddin.Core;
+using mbiXaddin.Core.UI;
 using mbiXaddin.Infrastructure.Icon;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
@@ -65,6 +66,9 @@ namespace mbiXaddin.UI.Commands
         private readonly IStatusBarService _statusBar;
         private readonly ILoggerService _logger;
 
+        // Single COM adapter for this button — shared icon-assignment path (7-A).
+        private RibbonButtonApplier _applier;
+
         // ─── Sync lifecycle guard (replaces SemaphoreSlim + _isSyncing) ──────
         // State machine: 0 = Idle, 1 = Running
         // Enters Running in ExecuteAsync; exits only after terminal state event
@@ -106,6 +110,9 @@ namespace mbiXaddin.UI.Commands
             _state = state;
             _statusBar = statusBar;
             _logger = logger;
+
+            // Build the COM applier before the first render.
+            _applier = new RibbonButtonApplier(_btn, _btn.Name, _iconService, _logger);
 
             // الاشتراك في تغييرات الحالة المركزية
             _state.Changed += OnStateChanged;
@@ -294,21 +301,11 @@ namespace mbiXaddin.UI.Commands
                     Interlocked.Exchange(ref _syncState, 0);
                 }
 
-                // #6: Compute enabled once — single source of truth.
-                _btn.Enabled = ComputeEnabled(snap);
-
-                string oldLabel = _btn.Label ?? "";
+                // #6: Compute enabled once (single source of truth) and apply the whole view through the
+                // shared applier: it writes the properties and refreshes the icon on a label change —
+                // the same icon-assignment path as the License/Data/Update buttons (7-A).
                 var (newLabel, newScreenTip, newSuperTip) = BuildTooltips(snap);
-
-                _btn.Label = newLabel;
-                _btn.ScreenTip = newScreenTip;
-                _btn.SuperTip = newSuperTip;
-
-                // Label-only refresh for this single button (2-A).
-                if (oldLabel != newLabel && _iconService != null && _iconService.IsManifestLoaded)
-                {
-                    _iconService.RefreshIconForControl(_btn, _btn.Name);
-                }
+                _applier.Apply(new RibbonButtonView(newLabel, newScreenTip, ComputeEnabled(snap)), newSuperTip);
             }
             catch (Exception ex)
             {

@@ -1,4 +1,5 @@
 ﻿using mbiXaddin.Core;
+using mbiXaddin.Core.UI;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.UI;
@@ -34,6 +35,9 @@ namespace mbiXaddin.UI.Commands
 
         private readonly SemaphoreSlim _gate = new SemaphoreSlim(1, 1);
 
+        // Single COM adapter for this button — shared icon-assignment path (7-A).
+        private readonly RibbonButtonApplier _applier;
+
         public UpdateCommand(
             RibbonButton button,
             IUpdateService updateService,
@@ -52,6 +56,8 @@ namespace mbiXaddin.UI.Commands
             _logger = logger;
             _excelApp = excelApp;
             _iconService = iconService;
+
+            _applier = new RibbonButtonApplier(_btn, _btn.Name, _iconService, _logger);
 
             _state.Changed += OnStateChanged;
             RefreshUi(_state.Snapshot);
@@ -325,14 +331,12 @@ namespace mbiXaddin.UI.Commands
             try
             {
                 // Gate on the Update LANE only (2-A) — enables as soon as the update check finishes,
-                // independent of the other boot lanes.
-                _btn.Enabled = snap.CanUseUpdates;
+                // independent of the other boot lanes. Enabled is applied via the shared applier below.
                 string lastCheck = snap.LastUpdateCheck > DateTime.MinValue
                     ? snap.LastUpdateCheck.ToLocalTime().ToString("dd MMM, hh:mm tt") : "Never";
 
-                // 1. حفظ النصوص القديمة
-                string oldLabel = _btn.Label ?? "";
-                string newLabel = oldLabel;
+                // Start from the current button text; each state branch overrides as needed.
+                string newLabel = _btn.Label ?? "";
                 string newScreenTip = _btn.ScreenTip ?? "";
                 string newSuperTip = _btn.SuperTip ?? "";
 
@@ -406,21 +410,19 @@ namespace mbiXaddin.UI.Commands
                                    $"🕒 Last Checked: {lastCheck}";
                 }
 
-                // 3. تطبيق القيم على الزر
-                _btn.Label = newLabel;
-                _btn.ScreenTip = newScreenTip;
-                _btn.SuperTip = newSuperTip;
-
-                // 4. التحديث الموجه للأيقونة عند تغير النص فقط!
-                if (oldLabel != newLabel)
+                // Apply through the shared applier: writes the properties and refreshes the icon on a
+                // label change — same icon-assignment path as the License/Data buttons (7-A).
+                _applier.Apply(new RibbonButtonView(newLabel, newScreenTip, snap.CanUseUpdates), newSuperTip);
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogDebug($"UpdateCommand.RefreshUi failed: {ex.Message}", TraceSource);
+                try { _btn.Label = "Update"; }
+                catch (Exception labelEx)
                 {
-                    if (_iconService != null && _iconService.IsManifestLoaded)
-                    {
-                        _iconService.RefreshIconForControl(_btn, _btn.Name);
-                    }
+                    _logger?.LogDebug($"Update fallback label set failed: {labelEx.Message}", TraceSource);
                 }
             }
-            catch { _btn.Label = "Update"; }
         }
         public void Dispose()
         {

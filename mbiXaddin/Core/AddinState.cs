@@ -229,8 +229,30 @@ namespace mbiXaddin.Core
         // waiting for the whole boot pipeline. A lane that is actively (re)working keeps its button
         // disabled via its own status (Running / Checking / Installing). The Icon button keeps its own
         // policy (IconButtonPolicy) because it also depends on connectivity.
-        public bool CanUseLicense => IsLicenseReady && LicenseCheck.Status != LicenseSyncStatus.Running && !IsBlockedByRequiredUpdate;
+
+        // Decision 2-A: the LICENSE button is deliberately locked for the WHOLE boot until BOTH the
+        // license AND the data lanes finish their first pass. The label still updates the moment the
+        // license verdict lands (see IsLicensePending), but the button stays disabled until data is
+        // ready — so a click can never race the boot data sync. IsDataReady is a one-way latch, so
+        // later manual data syncs do NOT re-lock this button; it is then governed by license status.
+        public bool CanUseLicense =>
+            IsLicenseReady
+            && IsDataReady
+            && LicenseCheck.Status != LicenseSyncStatus.Running
+            && !IsBlockedByRequiredUpdate;
         public bool CanUseData => IsDataReady && DataSync.Status != DataSyncStatus.Running && !IsBlockedByRequiredUpdate;
+
+        // License-lane-scoped "still determining" flag, used ONLY for the button LABEL (Decision 1-A).
+        // Unlike IsBusy, it NEVER looks at SystemBootState (which stays Initializing for the whole
+        // boot, even after the license verdict is in) — so the label can reflect the license result
+        // the instant it lands while the data lane is still syncing. This mirrors how the Data button
+        // gates its label on IsDataReady. Covers: check running; connectivity not yet resolved; and
+        // online-but-no-first-result-yet.
+        public bool IsLicensePending =>
+            LicenseCheck.Status == LicenseSyncStatus.Running
+            || Connectivity == ConnectivityStatus.Unknown
+            || Connectivity == ConnectivityStatus.Checking
+            || (IsOnline && !IsLicenseReady && LicenseCheck.UtcTime == DateTime.MinValue);
         public bool CanUseUpdates => IsUpdateReady
             && UpdateState != UpdateStatus.Checking
             && UpdateState != UpdateStatus.Installing;
