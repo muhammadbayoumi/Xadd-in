@@ -64,11 +64,18 @@ namespace mbiXaddin.Core.UI
     /// </summary>
     public static class LicenseLabels
     {
-        public const string Initializing = "License";
-        public const string Offline = "Offline";
+        // Every state has its OWN label (no two states share one) so each maps to a distinct icon.
+        public const string Locked = "License Locked";            // blocked by a required add-in update
+        public const string Checking = "Checking License...";     // pending / verifying
+        public const string RetryVerification = "Retry Verification"; // online, verify failed, no entitlement
+        public const string Offline = "Offline";                  // offline, no usable entitlement
         public const string Expired = "Expired";
         public const string Suspended = "Suspended";
-        public const string Subscribe = "Subscribe";
+        public const string Subscribe = "Subscribe";              // not registered
+        // Active tiers: verified shows the tier name alone (Free/Standard/Premium/Admin); grace and
+        // last-known append a distinct suffix so each active trust-level is its own label/icon.
+        public const string GraceSuffix = " (Grace)";
+        public const string UnverifiedSuffix = " (Unverified)";
     }
 
     /// <summary>
@@ -77,11 +84,23 @@ namespace mbiXaddin.Core.UI
     /// </summary>
     public static class DataLabels
     {
-        public const string Initializing = "Data";
-        public const string Online = "Online";
-        public const string Offline = "Offline";
-        public const string Idle = "Idle";
-        public const string Frozen = "Frozen";
+        // Every state has its OWN label (no two states share one) so each maps to a distinct icon.
+        // ── Busy / disabled ──
+        public const string Locked = "Data Locked";            // blocked by a required add-in update
+        public const string Loading = "Loading Data...";       // boot initializing (data lane not ready)
+        public const string Syncing = "Syncing Data...";       // a sync is running
+        // ── Offline ──
+        public const string NoData = "No Data";                // offline AND no local data (first-time)
+        public const string Offline = "Offline";               // offline, synced earlier THIS session
+        public const string Frozen = "Frozen";                 // offline, cached from a PREVIOUS session
+        // ── Online ──
+        public const string SyncFailed = "Sync Failed";
+        public const string Updated = "Data Updated";          // fresh data pulled from the server
+        public const string NoChanges = "No Changes";          // everything already current
+        public const string LimitedAccess = "Limited Access";  // all sources blocked (plan/region/teaser)
+        public const string Synchronized = "Synchronized";     // generic successful sync
+        public const string Ready = "Ready";                   // cached data present, no sync yet this session
+        public const string AwaitingSync = "Awaiting Sync";    // connected, no data yet, sync pending
     }
 
     // ==============================================================================
@@ -128,28 +147,37 @@ namespace mbiXaddin.Core.UI
             if (blocked)
             {
                 // Required update hard-locks everything; never show a (misleading) tier here.
-                label = LicenseLabels.Initializing;
+                label = LicenseLabels.Locked;
                 screenTip = "Update Required";
             }
             else if (pending)
             {
                 // Check running, or connectivity/first result not yet known.
-                label = LicenseLabels.Initializing;
+                label = LicenseLabels.Checking;
                 screenTip = "Updating Status";
             }
             else if (licenseActive)
             {
-                // Active entitlement: show the tier (label = StateIcons key), but the screen tip is
-                // HONEST about HOW we know it — verified live, grace proof, or stale last-known after a
-                // failed re-check. Checked BEFORE the offline branch so grace/last-known still show the
-                // tier when offline.
-                label = string.IsNullOrEmpty(tierName) ? LicenseLabels.Subscribe : tierName;
+                // Active entitlement: the tier name is the label. Verified shows the tier ALONE; grace
+                // and last-known append a distinct suffix so each active trust-level is its own label
+                // (and icon), and the screen tip is HONEST about HOW we know it. Checked BEFORE the
+                // offline branch so grace/last-known still show the tier when offline.
+                string tier = string.IsNullOrEmpty(tierName) ? LicenseLabels.Subscribe : tierName;
                 if (verified)
+                {
+                    label = tier;
                     screenTip = "Licensed: " + registeredName;
+                }
                 else if (grace)
+                {
+                    label = tier + LicenseLabels.GraceSuffix;
                     screenTip = "Licensed (offline, pending verification): " + registeredName;
+                }
                 else
+                {
+                    label = tier + LicenseLabels.UnverifiedSuffix;
                     screenTip = "Licensed (last known — re-check failed): " + registeredName;
+                }
             }
             else if (verified && suspended)
             {
@@ -165,8 +193,8 @@ namespace mbiXaddin.Core.UI
             else if (failed && online)
             {
                 // Online but verification failed and no usable entitlement — this is "could not verify",
-                // NOT "not registered". Reuse the neutral License label (no new StateIcons key).
-                label = LicenseLabels.Initializing;
+                // NOT "not registered".
+                label = LicenseLabels.RetryVerification;
                 screenTip = "Verification failed — click to retry";
             }
             else if (!online)
@@ -246,47 +274,59 @@ namespace mbiXaddin.Core.UI
             bool hasLocalData,
             DataReportSummary report)
         {
-            // Disabled states first (order matters — blocked/boot/running win over connectivity).
+            // Disabled/busy states first (order matters — blocked/boot/running win over connectivity).
             if (blocked)
-                return new RibbonButtonView(DataLabels.Initializing, "Update Required", false);
+                return new RibbonButtonView(DataLabels.Locked, "Update Required", false);
             if (!dataReady)
-                return new RibbonButtonView(DataLabels.Initializing, "System Initializing", false);
+                return new RibbonButtonView(DataLabels.Loading, "System Initializing", false);
             if (running)
-                return new RibbonButtonView(DataLabels.Initializing, "Synchronization in Progress", false);
+                return new RibbonButtonView(DataLabels.Syncing, "Synchronization in Progress", false);
 
-            // Offline: Idle (no data) / Offline (synced this session) / Frozen (stale cache).
+            // Offline: No Data (no cache) / Offline (synced this session) / Frozen (stale cache).
             if (!online)
             {
                 if (!hasLocalData)
-                    return new RibbonButtonView(DataLabels.Idle, "No Connection & No Data", true);
+                    return new RibbonButtonView(DataLabels.NoData, "No Connection & No Data", true);
                 if (report.HasReport)
                     return new RibbonButtonView(DataLabels.Offline, "Connection Lost", true);
                 return new RibbonButtonView(DataLabels.Frozen, "Using Cached Data", true);
             }
 
-            // Online sub-states.
+            // Online sub-states — each outcome gets its OWN label.
             if (failed)
-                return new RibbonButtonView(DataLabels.Online, "Sync Failed", true);
+                return new RibbonButtonView(DataLabels.SyncFailed, "Sync Failed", true);
             if (report.HasReport)
-                return new RibbonButtonView(DataLabels.Online, ReportScreenTip(report), true);
+            {
+                var outcome = ReportView(report);
+                return new RibbonButtonView(outcome.Label, outcome.ScreenTip, true);
+            }
             if (hasLocalData)
-                return new RibbonButtonView(DataLabels.Online, "Ready", true);
-            return new RibbonButtonView(DataLabels.Online, "Awaiting Sync", true);
+                return new RibbonButtonView(DataLabels.Ready, "Cached data — click to sync", true);
+            return new RibbonButtonView(DataLabels.AwaitingSync, "Connected — preparing to sync", true);
         }
 
-        /// <summary>Screen tip for a completed sync, summarizing its outcome.</summary>
-        public static string ReportScreenTip(DataReportSummary r)
+        /// <summary>Maps a completed-sync report to its OWN (label, screen tip) — one per outcome.</summary>
+        public static (string Label, string ScreenTip) ReportView(DataReportSummary r)
         {
-            if (r.IsAborted) return "Sync Aborted";
-            if (r.Failed > 0 && r.Passed > 0) return "Partial (" + r.Failed + " failed)";
-            if (r.Failed > 0 && r.Passed == 0) return "Sync Failed";
-            // Limited Access = the user got NO fresh data because every eligible source was blocked —
-            // whether a teaser (upgrade needed) OR a hard license/region block (D-2). Previously only
-            // teasers were caught, so a fully-blocked run misreported as "Synchronized".
-            if ((r.Teasers > 0 || r.SourcesBlocked > 0) && r.SourcesSynced == 0) return "Limited Access";
-            if (r.SourcesSynced > 0) return "Up to Date";
-            if (r.SourcesUnchanged > 0 && r.SourcesSynced == 0) return "No Changes";
-            return "Synchronized";
+            if (r.IsAborted)
+                return (DataLabels.SyncFailed, "Sync Aborted");
+
+            // Defensive: entity failures normally surface as DataSync.Status = Failed (handled above),
+            // but never mislabel a failed run as a success here.
+            if (r.Failed > 0)
+                return (DataLabels.SyncFailed, r.Passed > 0 ? "Partial — " + r.Failed + " failed" : "Sync Failed");
+
+            // No fresh rows because every eligible source was blocked (plan/region) or is a teaser (D-2).
+            if ((r.Teasers > 0 || r.SourcesBlocked > 0) && r.SourcesSynced == 0)
+                return (DataLabels.LimitedAccess, "Some sources need a higher plan or your region");
+
+            if (r.SourcesSynced > 0)
+                return (DataLabels.Updated, "Data refreshed from the server");
+
+            if (r.SourcesUnchanged > 0 && r.SourcesSynced == 0)
+                return (DataLabels.NoChanges, "Already current — nothing changed");
+
+            return (DataLabels.Synchronized, "Synchronized");
         }
     }
 
@@ -299,11 +339,13 @@ namespace mbiXaddin.Core.UI
     /// </summary>
     public static class UpdateLabels
     {
-        public const string Synchronizing = "Version";
-        public const string Installing = "Updating...";
+        // Every state has its OWN label (no two states share one) so each maps to a distinct icon.
+        public const string Synchronizing = "Checking Updates...";  // boot check / verifying
+        public const string Installing = "Installing Update...";
         public const string RestartExcel = "Restart Excel";
-        public const string CheckForUpdates = "Check for Updates";
-        public const string Error = "Update Error";
+        public const string Offline = "Updates Offline";            // no network — cannot check
+        public const string CheckForUpdates = "Check for Updates";  // online, not verified yet (CTA)
+        public const string Error = "Update Check Failed";
         public const string Critical = "Critical Update";
         public const string Available = "Update Available";
         public const string UpToDate = "Up to Date";
@@ -345,7 +387,7 @@ namespace mbiXaddin.Core.UI
                 case UpdateButtonPhase.RestartRequired:
                     label = UpdateLabels.RestartExcel; screenTip = "Update Ready for Activation"; break;
                 case UpdateButtonPhase.Offline:
-                    label = UpdateLabels.CheckForUpdates; screenTip = "Network Connection Required"; break;
+                    label = UpdateLabels.Offline; screenTip = "Network Connection Required"; break;
                 case UpdateButtonPhase.Error:
                     label = UpdateLabels.Error; screenTip = "Sync Cycle Interrupted"; break;
                 case UpdateButtonPhase.CriticalUpdate:
