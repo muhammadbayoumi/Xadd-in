@@ -57,6 +57,7 @@ namespace Icon.Tests
         [Theory]
         [InlineData(IconSyncStatus.Succeeded, true)]
         [InlineData(IconSyncStatus.UpToDate, true)]
+        [InlineData(IconSyncStatus.Cached, true)]
         [InlineData(IconSyncStatus.Error, true)]
         [InlineData(IconSyncStatus.Idle, true)]
         [InlineData(IconSyncStatus.Checking, false)]

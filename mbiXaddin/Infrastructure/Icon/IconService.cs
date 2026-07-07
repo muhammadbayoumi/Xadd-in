@@ -257,7 +257,9 @@ namespace mbiXaddin.Infrastructure.Icon
                     if (_localConfig.Icons.Count > 0)
                     {
                         _state.SetIconVersion(_localConfig.Version);
-                        _state.SetIconSyncStatus(IconSyncStatus.UpToDate);
+                        // Boot from local cache: icons are applied, but NOT yet verified with the server
+                        // this session — Cached (not UpToDate) keeps the label honest until Stage-4 sync.
+                        _state.SetIconSyncStatus(IconSyncStatus.Cached);
                         _logger.LogInfo($"Icon Engine Ready: v{_localConfig.Version} found with {_localConfig.Icons.Count} defined assets.", CtxInit);
                     }
                     else
@@ -306,7 +308,8 @@ namespace mbiXaddin.Infrastructure.Icon
                         if (!_state.Snapshot.IsOnline)
                         {
                             _logger.LogInfo("Sync Skipped: System is offline.", CtxSync);
-                            _state.SetIconSyncStatus(IsManifestLoaded ? IconSyncStatus.UpToDate : IconSyncStatus.Idle);
+                            // Offline: not server-verified. Cached (not UpToDate) → honest "Cached Icons".
+                            _state.SetIconSyncStatus(IsManifestLoaded ? IconSyncStatus.Cached : IconSyncStatus.Idle);
                             scope.Complete("Offline — using cached icons");
                             return;
                         }
@@ -319,7 +322,9 @@ namespace mbiXaddin.Infrastructure.Icon
                         if (!response.Success)
                         {
                             _logger.LogWarning("Sync Aborted: Remote manifest unreachable (Offline).", CtxSync);
-                            _state.SetIconSyncStatus(IsManifestLoaded ? IconSyncStatus.UpToDate : IconSyncStatus.Error);
+                            // Repository unreachable while online: NOT verified. Cached (not UpToDate) so
+                            // the button reads "Cached Icons" instead of falsely claiming a completed sync.
+                            _state.SetIconSyncStatus(IsManifestLoaded ? IconSyncStatus.Cached : IconSyncStatus.Error);
                             scope.Complete("Sync suspended (Offline mode)");
                             return;
                         }

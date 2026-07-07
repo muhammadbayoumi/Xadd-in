@@ -24,7 +24,10 @@ namespace mbiXaddin.Core
     public enum LicenseSyncStatus { Idle, Running, Succeeded, Failed, CachedGrace }
     public enum BootStatus { Initializing, Ready }
     public enum BootLane { License, Data, Update, Icon }
-    public enum UpdateStatus { Idle, Checking, UpdateAvailable, Installing, Error, RestartRequired }
+    // UpToDate: a live check genuinely SUCCEEDED and found no newer version. Kept distinct from Idle,
+    // which now means "not verified this session" (never checked, server unreachable, version
+    // unresolved, or a reset) — so the button never claims "Up to Date" without a real verification.
+    public enum UpdateStatus { Idle, Checking, UpdateAvailable, Installing, Error, RestartRequired, UpToDate }
     // NOTE: IconSyncStatus lives in Infrastructure/Icon/IconDomain.cs (still namespace mbiXaddin.Core)
     // with the rest of the pure icon logic, so it can be linked into the net8 test projects. This
     // file (AddinState.cs) pulls in Infrastructure/Licensing usings that make it un-linkable, which
@@ -431,7 +434,10 @@ namespace mbiXaddin.Core
             => Update(s =>
             {
                 s.UpdateState = status;
-                if (status == UpdateStatus.Idle || status == UpdateStatus.RestartRequired || status == UpdateStatus.UpdateAvailable)
+                // Stamp "last checked" ONLY on outcomes that reflect a real verification (U-2): a
+                // successful up-to-date result, a found update, or a ready-to-restart install. Idle
+                // (unreachable / unresolved / reset) and Error must NOT claim a fresh check time.
+                if (status == UpdateStatus.UpToDate || status == UpdateStatus.RestartRequired || status == UpdateStatus.UpdateAvailable)
                     s.LastUpdateCheck = DateTime.Now;
                 s.UpdateError = null;
             });

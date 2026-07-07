@@ -131,7 +131,9 @@ namespace mbiXaddin.Infrastructure.Update
                 }
                 else
                 {
-                    _state.SetUpdateStatus(UpdateStatus.Idle);
+                    // Genuine verified result: the server was reached and reported no newer version.
+                    // UpToDate (not Idle) is what lets the button honestly show "Up to Date".
+                    _state.SetUpdateStatus(UpdateStatus.UpToDate);
                     _logger.LogInfo($"Up to date (v{local}).", Source);
                 }
 

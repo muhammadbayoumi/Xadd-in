@@ -310,7 +310,8 @@ namespace mbiXaddin.UI.Commands
                 failed: report.Failed,
                 teasers: report.Teasers,
                 sourcesSynced: report.SourcesSynced,
-                sourcesUnchanged: report.SourcesUnchanged);
+                sourcesUnchanged: report.SourcesUnchanged,
+                sourcesBlocked: report.SourcesBlocked);
         }
 
         /// <summary>

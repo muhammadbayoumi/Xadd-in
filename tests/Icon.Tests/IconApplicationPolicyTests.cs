@@ -15,6 +15,7 @@ namespace Icon.Tests
         [Theory]
         [InlineData(IconSyncStatus.Succeeded, true)]
         [InlineData(IconSyncStatus.UpToDate, true)]
+        [InlineData(IconSyncStatus.Cached, true)]
         [InlineData(IconSyncStatus.Idle, false)]
         [InlineData(IconSyncStatus.Checking, false)]
         [InlineData(IconSyncStatus.Syncing, false)]
@@ -128,6 +129,37 @@ namespace Icon.Tests
             Assert.Equal(IconSyncStatus.UpToDate, d.NewTrackedStatus);
             Assert.Equal("5.0", d.NewTrackedVersion);
             Assert.Equal("Initial apply from cached manifest", d.Reason);
+        }
+
+        // ── Cached (D-2/I-1: same apply behavior as UpToDate; only the honest label differs) ──
+        [Fact]
+        public void Cached_not_ready_new_version_applies_from_cached_manifest_and_tracks_cached()
+        {
+            // A boot from local cache sets Cached — it MUST still apply the icons (like UpToDate),
+            // otherwise the ribbon would render with no icons at startup.
+            var d = IconApplicationPolicy.Decide(
+                previousTrackedStatus: IconSyncStatus.Idle,
+                lastAppliedVersion: null,
+                currentStatus: IconSyncStatus.Cached,
+                currentVersion: "5.0");
+
+            Assert.True(d.ShouldApply);
+            Assert.True(d.UpdateTrackedState);
+            Assert.Equal(IconSyncStatus.Cached, d.NewTrackedStatus);
+            Assert.Equal("5.0", d.NewTrackedVersion);
+        }
+
+        [Fact]
+        public void Cached_when_already_ready_is_noop()
+        {
+            var d = IconApplicationPolicy.Decide(
+                previousTrackedStatus: IconSyncStatus.UpToDate,
+                lastAppliedVersion: "1.0",
+                currentStatus: IconSyncStatus.Cached,
+                currentVersion: "1.0");
+
+            Assert.False(d.ShouldApply);
+            Assert.False(d.UpdateTrackedState);
         }
 
         // ── Intermediate / non-ready states ────────────────────────

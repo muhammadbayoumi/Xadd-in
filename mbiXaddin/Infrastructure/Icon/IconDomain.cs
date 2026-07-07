@@ -45,8 +45,16 @@ namespace mbiXaddin.Core
         /// <summary>The last sync attempt failed.</summary>
         Error,
 
-        /// <summary>Local icons are already current with the remote manifest.</summary>
-        UpToDate
+        /// <summary>Local icons are already current with the remote manifest (server-verified).</summary>
+        UpToDate,
+
+        /// <summary>
+        /// Cached icons are applied and displayed, but they were NOT verified against the server this
+        /// attempt (offline, repository unreachable, or first boot from local cache). Behaves like
+        /// UpToDate for apply/ready, but the button honestly reads "Cached Icons" instead of claiming
+        /// a completed server sync.
+        /// </summary>
+        Cached
     }
 }
 
@@ -160,21 +168,25 @@ namespace mbiXaddin.Infrastructure.Icon
                             ? "Re-apply after transition through intermediate state"
                             : "New version downloaded");
 
-                // ── UpToDate: reported either on boot (cached) or post-check ─
+                // ── UpToDate / Cached: reported on boot (cached) or post-check ─
+                // Cached shares this path: it must APPLY the cached icons exactly like UpToDate (a
+                // boot from cache sets Cached — without this the ribbon would never show its icons).
+                // Only the tracked status differs, so the honest "Cached Icons" label survives.
+                case IconSyncStatus.Cached:
                 case IconSyncStatus.UpToDate:
                     if (wasReady)
-                        return IconApplyDecision.NoChange("Already ready; UpToDate is a no-op");
+                        return IconApplyDecision.NoChange("Already ready; UpToDate/Cached is a no-op");
 
                     // HOTFIX 3: if we came back from an intermediate state (Checking/Syncing)
                     // with the exact same version already applied, nothing changed on disk —
                     // no need to re-audit the ribbon. Common case: manual sync that ends in
                     // "Versions match, no ForceRefresh flagged".
                     if (sameVersion)
-                        return IconApplyDecision.NoChange("UpToDate with same version — no changes to apply");
+                        return IconApplyDecision.NoChange("Same version — no changes to apply");
 
                     return new IconApplyDecision(
                         shouldApply: true,
-                        newTracked: IconSyncStatus.UpToDate,
+                        newTracked: currentStatus,
                         newVersion: currentVersion,
                         reason: "Initial apply from cached manifest");
 
@@ -200,7 +212,9 @@ namespace mbiXaddin.Infrastructure.Icon
         /// without invoking the full Decide().
         /// </summary>
         public static bool IsReady(IconSyncStatus status)
-            => status == IconSyncStatus.Succeeded || status == IconSyncStatus.UpToDate;
+            => status == IconSyncStatus.Succeeded
+               || status == IconSyncStatus.UpToDate
+               || status == IconSyncStatus.Cached;
     }
 
     // ════════════════════════════════════════════════════════════════════════════
@@ -243,6 +257,7 @@ namespace mbiXaddin.Infrastructure.Icon
         {
             return state == IconSyncStatus.Succeeded
                 || state == IconSyncStatus.UpToDate
+                || state == IconSyncStatus.Cached
                 || state == IconSyncStatus.Error
                 || state == IconSyncStatus.Idle;
         }

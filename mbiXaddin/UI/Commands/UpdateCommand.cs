@@ -181,13 +181,27 @@ namespace mbiXaddin.UI.Commands
                     }
                     else if (!isSilent)
                     {
-                        // هذه الرسالة تظهر فقط عند الضغط اليدوي وعدم وجود تحديث
-                        scope?.Complete("System up to date.");
-                        DialogHelper.ShowInfo("You are currently using the latest version of MBI Add-in.",
-                            "No Updates Found");
-
-                        // التأكد من عودة الزر لحالة Idle
-                        _state.SetUpdateStatus(UpdateStatus.Idle);
+                        // Manual check, no update returned. Do NOT reset the state here:
+                        // CheckForUpdatesAsync already set the TRUTHFUL state — UpToDate on a genuine
+                        // verified no-update, or Error on failure (FailResult). The old
+                        // SetUpdateStatus(Idle) overrode UpToDate, so the button flashed "Up to Date"
+                        // then reverted to "Check for Updates". Distinguish success from a failed check
+                        // (FailResult sets ErrorMessage) so we never claim "latest version" on failure.
+                        if (string.IsNullOrEmpty(result.ErrorMessage))
+                        {
+                            scope?.Complete("System up to date.");
+                            DialogHelper.ShowInfo("You are currently using the latest version of MBI Add-in.",
+                                "No Updates Found");
+                        }
+                        else
+                        {
+                            scope?.Complete("Update check failed.");
+                            DialogHelper.ShowWarning(
+                                "Could not check for updates right now.\n\n" +
+                                $"Details: {result.ErrorMessage}\n\n" +
+                                "Please try again later.",
+                                "Update Check Failed");
+                        }
                     }
                 }
                 catch (Exception ex)
@@ -330,89 +344,32 @@ namespace mbiXaddin.UI.Commands
 
             try
             {
-                // Gate on the Update LANE only (2-A) — enables as soon as the update check finishes,
-                // independent of the other boot lanes. Enabled is applied via the shared applier below.
                 string lastCheck = snap.LastUpdateCheck > DateTime.MinValue
                     ? snap.LastUpdateCheck.ToLocalTime().ToString("dd MMM, hh:mm tt") : "Never";
 
-                // Start from the current button text; each state branch overrides as needed.
-                string newLabel = _btn.Label ?? "";
-                string newScreenTip = _btn.ScreenTip ?? "";
-                string newSuperTip = _btn.SuperTip ?? "";
-
-                // 2. تحديد النصوص الجديدة وتعديل المتغيرات فقط (بدون return)
-                // Gate the "synchronizing" label on the UPDATE LANE only (matches the 2-A Enabled gate),
-                // NOT the global boot flag. Otherwise the label kept reading "Version / Synchronizing"
-                // (like the Data button) until the WHOLE pipeline finished, making the button look tied to
-                // license/data even though it was already clickable. Once Lane B is done it falls through
-                // to the real-state labels. NOTE: label text is unchanged (it is an icon StateIcons key).
-                if (!snap.IsUpdateReady || snap.UpdateState == UpdateStatus.Checking || snap.UpdateState == UpdateStatus.Installing)
-                {
-                    newLabel = (snap.UpdateState == UpdateStatus.Installing) ? "Updating..." : "Version";
-                    newScreenTip = (snap.UpdateState == UpdateStatus.Installing) ? "Downloading update package" : "Synchronizing with server";
-                    newSuperTip = "Please wait while the system processes your request.\n\nCheck the Excel status bar for detailed progress.";
-                }
+                // Map the snapshot to a coarse presentation phase (gated on the UPDATE lane only, 2-A).
+                // NotChecked (Idle while online/ready) is DISTINCT from UpToDate: the button only claims
+                // "Up to Date" after a real server-verified no-update result (UpdateStatus.UpToDate).
+                UpdateButtonPhase phase;
+                if (snap.UpdateState == UpdateStatus.Installing)
+                    phase = UpdateButtonPhase.Installing;
+                else if (!snap.IsUpdateReady || snap.UpdateState == UpdateStatus.Checking)
+                    phase = UpdateButtonPhase.Synchronizing;
                 else if (snap.UpdateState == UpdateStatus.RestartRequired)
-                {
-                    newLabel = "Restart Excel";
-                    newScreenTip = "Update Ready for Activation";
-                    newSuperTip = "🚀 INSTALLATION READY\n" +
-                                   "The update has been downloaded and is ready to be activated.\n\n" +
-                                   "Click this button to SAVE ALL workbooks and RELAUNCH Excel automatically.";
-                }
+                    phase = UpdateButtonPhase.RestartRequired;
                 else if (!snap.IsOnline)
-                {
-                    newLabel = "Check for Updates";
-                    newScreenTip = "Network Connection Required";
-                    newSuperTip = $"The update server is currently unreachable.\n\n" +
-                                   $"You are running v{Identity.Version}.\n\n" +
-                                   "Please reconnect and click to retry manually.\n\n" +
-                                   $"🕒 Last Checked: {lastCheck}";
-                }
+                    phase = UpdateButtonPhase.Offline;
                 else if (snap.UpdateState == UpdateStatus.Error)
-                {
-                    newLabel = "Update Error";
-                    newScreenTip = "Sync Cycle Interrupted";
-                    newSuperTip = $"An error occurred: {snap.UpdateError ?? "Unknown error"}\n\nClick to retry.\n\n" +
-                                   $"🕒 Last Attempt: {lastCheck}";
-                }
+                    phase = UpdateButtonPhase.Error;
                 else if (snap.UpdateState == UpdateStatus.UpdateAvailable)
-                {
-                    if (snap.IsUpdateRequired)
-                    {
-                        newLabel = "Critical Update";
-                        newScreenTip = "Action Required: Critical Update";
-                        newSuperTip = $"🚀 MANDATORY VERSION {snap.NewVersion} IS READY.\n" +
-                                       $"{snap.UpdateNotes ?? "Security and stability fixes."}\n\n" +
-                                       "This update contains critical security or stability fixes.\n\n" +
-                                       "Please click to install immediately to ensure the Add-in continues to function correctly.\n\n" +
-                                       $"🕒 Checked at: {lastCheck}";
-
-                    }
-                    else
-                    {
-                        newLabel = "Update Available"; // 💡 نص ثابت ليتعرف عليه الـ JSON
-                        newScreenTip = $"New Version Available: v{snap.NewVersion}"; // وضعنا رقم الإصدار هنا
-                        newSuperTip = $"🚀 Version {snap.NewVersion} is ready.\n" +
-                                       $"{snap.UpdateNotes ?? "Improvements and bug fixes."}\n\n" +
-                                       $"Click to start installation now.\n\n" +
-                                       $"🕒 Checked at: {lastCheck}";
-                    }
-
-                }
+                    phase = snap.IsUpdateRequired ? UpdateButtonPhase.CriticalUpdate : UpdateButtonPhase.UpdateAvailable;
+                else if (snap.UpdateState == UpdateStatus.UpToDate)
+                    phase = UpdateButtonPhase.UpToDate;
                 else
-                {
-                    // الحالة المثالية (Up to Date)
-                    newLabel = "Up to Date";
-                    newScreenTip = "Add-in Up to Date";
-                    newSuperTip = "You are using the latest stable version.\n\n" +
-                                   $"Current: v{Identity.Version}\n" +
-                                   $"🕒 Last Checked: {lastCheck}";
-                }
+                    phase = UpdateButtonPhase.NotChecked;
 
-                // Apply through the shared applier: writes the properties and refreshes the icon on a
-                // label change — same icon-assignment path as the License/Data buttons (7-A).
-                _applier.Apply(new RibbonButtonView(newLabel, newScreenTip, snap.CanUseUpdates), newSuperTip);
+                var view = UpdateButtonView.From(phase, snap.NewVersion, snap.CanUseUpdates);
+                _applier.Apply(view, BuildUpdateSuperTip(snap, phase, lastCheck));
             }
             catch (Exception ex)
             {
@@ -424,6 +381,60 @@ namespace mbiXaddin.UI.Commands
                 }
             }
         }
+
+        // Verbose SuperTip — kept command-side (dynamic: version, notes, last-check). Mirrors the same
+        // phase order as UpdateButtonView.From so the tooltip always matches the rendered label.
+        private string BuildUpdateSuperTip(AddinSnapshot snap, UpdateButtonPhase phase, string lastCheck)
+        {
+            switch (phase)
+            {
+                case UpdateButtonPhase.Installing:
+                case UpdateButtonPhase.Synchronizing:
+                    return "Please wait while the system processes your request.\n\n" +
+                           "Check the Excel status bar for detailed progress.";
+
+                case UpdateButtonPhase.RestartRequired:
+                    return "🚀 INSTALLATION READY\n" +
+                           "The update has been downloaded and is ready to be activated.\n\n" +
+                           "Click this button to SAVE ALL workbooks and RELAUNCH Excel automatically.";
+
+                case UpdateButtonPhase.Offline:
+                    return "The update server is currently unreachable.\n\n" +
+                           $"You are running v{Identity.Version}.\n\n" +
+                           "Please reconnect and click to retry manually.\n\n" +
+                           $"🕒 Last Checked: {lastCheck}";
+
+                case UpdateButtonPhase.Error:
+                    return $"An error occurred: {snap.UpdateError ?? "Unknown error"}\n\nClick to retry.\n\n" +
+                           $"🕒 Last Attempt: {lastCheck}";
+
+                case UpdateButtonPhase.CriticalUpdate:
+                    return $"🚀 MANDATORY VERSION {snap.NewVersion} IS READY.\n" +
+                           $"{snap.UpdateNotes ?? "Security and stability fixes."}\n\n" +
+                           "This update contains critical security or stability fixes.\n\n" +
+                           "Please click to install immediately to ensure the Add-in continues to function correctly.\n\n" +
+                           $"🕒 Checked at: {lastCheck}";
+
+                case UpdateButtonPhase.UpdateAvailable:
+                    return $"🚀 Version {snap.NewVersion} is ready.\n" +
+                           $"{snap.UpdateNotes ?? "Improvements and bug fixes."}\n\n" +
+                           "Click to start installation now.\n\n" +
+                           $"🕒 Checked at: {lastCheck}";
+
+                case UpdateButtonPhase.UpToDate:
+                    return "You are using the latest stable version.\n\n" +
+                           $"Current: v{Identity.Version}\n" +
+                           $"🕒 Last Checked: {lastCheck}";
+
+                case UpdateButtonPhase.NotChecked:
+                default:
+                    // Honest: no verification has completed this session (was previously masked as "Up to Date").
+                    return "Updates have not been verified yet this session.\n\n" +
+                           $"Current: v{Identity.Version}\n\n" +
+                           "Click to check for updates now.";
+            }
+        }
+
         public void Dispose()
         {
             _state.Changed -= OnStateChanged;

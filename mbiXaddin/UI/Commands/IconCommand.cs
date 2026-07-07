@@ -47,17 +47,9 @@ namespace mbiXaddin.UI.Commands
         private const int DebounceSeconds = 3;          // #B
 
         // ── Button labels (19-A) ──
-        // CONTRACT: these exact strings are ALSO the StateIcons keys for btnSyncIcons in the remote
-        // icons_map.json — IconService swaps the button icon by matching the CURRENT label text
-        // against those keys. Renaming a label here without updating the manifest silently breaks
-        // the state-icon switching (the button falls back to its default FileName icon).
-        private const string LabelChecking = "Checking";
-        private const string LabelSyncing = "Syncing";
-        private const string LabelOffline = "Cached Icons";
-        private const string LabelError = "Icons Error";
-        private const string LabelSucceeded = "Icons Updated";
-        private const string LabelUpToDate = "Icon Library";
-        private const string LabelIdle = "Sync Icons";
+        // The label strings (which are ALSO the StateIcons keys for btnSyncIcons in icons_map.json)
+        // now live in the pure, testable IconLabels (Core/UI/RibbonButtonView.cs). The button label is
+        // produced by IconButtonView.From; keep IconLabels and the manifest in sync.
 
         private readonly RibbonButton _btn;
         private readonly IIconService _iconService;
@@ -301,11 +293,18 @@ namespace mbiXaddin.UI.Commands
                     Interlocked.Exchange(ref _syncState, 0);
                 }
 
-                // #6: Compute enabled once (single source of truth) and apply the whole view through the
-                // shared applier: it writes the properties and refreshes the icon on a label change —
-                // the same icon-assignment path as the License/Data/Update buttons (7-A).
-                var (newLabel, newScreenTip, newSuperTip) = BuildTooltips(snap);
-                _applier.Apply(new RibbonButtonView(newLabel, newScreenTip, ComputeEnabled(snap)), newSuperTip);
+                // #6: Compute enabled once (single source of truth). Label/screen-tip come from the pure
+                // IconButtonView; the verbose SuperTip stays command-side. Applied through the shared
+                // applier (same icon-assignment path as the other buttons, 7-A).
+                int percent = snap.IconsTotal > 0 ? (snap.IconsDownloaded * 100) / snap.IconsTotal : 0;
+                var view = IconButtonView.From(
+                    state: snap.IconState,
+                    blocked: snap.IsBlockedByRequiredUpdate,
+                    isOnline: snap.IsOnline,
+                    enabled: ComputeEnabled(snap),
+                    percent: percent,
+                    displayVersion: DisplayVersion(snap.IconVersion));
+                _applier.Apply(view, BuildIconSuperTip(snap));
             }
             catch (Exception ex)
             {
@@ -313,7 +312,7 @@ namespace mbiXaddin.UI.Commands
 
                 // 20-c: the fallback assignment itself touches the Ribbon (COM) and can throw too
                 // (Excel busy / shutting down) — it must never escape this catch.
-                try { _btn.Label = LabelIdle; }
+                try { _btn.Label = IconLabels.Idle; }
                 catch (Exception labelEx)
                 {
                     _logger?.LogDebug($"Fallback label set failed (Ribbon unavailable): {labelEx.Message}", TraceSource);
@@ -340,16 +339,20 @@ namespace mbiXaddin.UI.Commands
                 isIconBusy: snap.IconState == IconSyncStatus.Checking || snap.IconState == IconSyncStatus.Syncing,
                 isBlockedByRequiredUpdate: snap.IsBlockedByRequiredUpdate);
 
-        private (string Label, string ScreenTip, string SuperTip) BuildTooltips(AddinSnapshot snap)
+        // Verbose SuperTip — command-side (dynamic: version, progress, integrity, last-check). Mirrors
+        // the SAME state order as IconButtonView.From so the tooltip always matches the rendered label.
+        private string BuildIconSuperTip(AddinSnapshot snap)
         {
-            // Priority: busy states → offline → error → ready → idle.
-            if (snap.IconState == IconSyncStatus.Checking) return BuildChecking(snap);
-            if (snap.IconState == IconSyncStatus.Syncing) return BuildSyncing(snap);
-            if (!snap.IsOnline) return BuildOffline(snap);
-            if (snap.IconState == IconSyncStatus.Error) return BuildError(snap);
-            if (snap.IconState == IconSyncStatus.Succeeded) return BuildSucceeded(snap);
-            if (snap.IconState == IconSyncStatus.UpToDate) return BuildUpToDate(snap);
-            return BuildIdle(snap);
+            if (snap.IsBlockedByRequiredUpdate)
+                return "A required add-in update must be installed before icon actions are available.";
+            if (snap.IconState == IconSyncStatus.Checking) return BuildCheckingTip(snap);
+            if (snap.IconState == IconSyncStatus.Syncing) return BuildSyncingTip(snap);
+            if (!snap.IsOnline) return BuildOfflineTip(snap);
+            if (snap.IconState == IconSyncStatus.Cached) return BuildCachedTip(snap);
+            if (snap.IconState == IconSyncStatus.Error) return BuildErrorTip(snap);
+            if (snap.IconState == IconSyncStatus.Succeeded) return BuildSucceededTip(snap);
+            if (snap.IconState == IconSyncStatus.UpToDate) return BuildUpToDateTip(snap);
+            return BuildIdleTip(snap);
         }
 
         /// <summary>
@@ -391,107 +394,90 @@ namespace mbiXaddin.UI.Commands
             => IconButtonPolicy.IsTerminalState(state);
 
         // ════════════════════════════════════════════════════════════════════
-        // Builders — one per state. Pure: no side effects.
+        // SuperTip builders — one per state. Pure: no side effects. Return the verbose tooltip only
+        // (label/screen-tip now come from the pure IconButtonView).
         // ════════════════════════════════════════════════════════════════════
 
-        private (string, string, string) BuildChecking(AddinSnapshot snap)
+        private string BuildCheckingTip(AddinSnapshot snap)
         {
-            return (
-                LabelChecking,
-                "Checking for Icon Updates",
-                "Contacting the icon repository to compare versions...\n\n" +
-                $"Current local version: v.{DisplayVersion(snap.IconVersion)}\n" +
-                "This usually takes 1–3 seconds."
-            );
+            return "Contacting the icon repository to compare versions...\n\n" +
+                   $"Current local version: v.{DisplayVersion(snap.IconVersion)}\n" +
+                   "This usually takes 1–3 seconds.";
         }
 
-        private (string, string, string) BuildSyncing(AddinSnapshot snap)
+        private string BuildSyncingTip(AddinSnapshot snap)
         {
             int total = snap.IconsTotal;
             int done = snap.IconsDownloaded;
             int percent = total > 0 ? (done * 100) / total : 0;
 
-            return (
-                LabelSyncing,
-                $"Downloading Icons — {percent}%",
-                $"Progress: {done} of {total} files\n" +
-                $"[{BuildProgressBar(percent)}] {percent}%\n\n" +
-                $"Target version: v.{DisplayVersion(snap.IconVersion)}\n" +
-                "Streaming directly to local storage — please wait."
-            );
+            return $"Progress: {done} of {total} files\n" +
+                   $"[{BuildProgressBar(percent)}] {percent}%\n\n" +
+                   $"Target version: v.{DisplayVersion(snap.IconVersion)}\n" +
+                   "Streaming directly to local storage — please wait.";
         }
 
-        private (string, string, string) BuildOffline(AddinSnapshot snap)
+        private string BuildOfflineTip(AddinSnapshot snap)
         {
             string cachedNote = _hasEverSucceeded
                 ? $"✓ Cached icons from v.{DisplayVersion(snap.IconVersion)} remain visible on the ribbon.\n\n"
                 : "⚠ No icons have been synchronized yet this session.\n\n";
 
-            return (
-                LabelOffline,
-                "Network Connection Required",
-                "The icon repository is currently unreachable.\n\n" +
-                cachedNote +
-                "• Check your Wi-Fi / Ethernet connection.\n" +
-                "• Click this button to re-scan for connectivity.\n\n" +
-                FormatLastCheck()
-            );
+            return "The icon repository is currently unreachable.\n\n" +
+                   cachedNote +
+                   "• Check your Wi-Fi / Ethernet connection.\n" +
+                   "• Click this button to re-scan for connectivity.\n\n" +
+                   FormatLastCheck();
         }
 
-        private (string, string, string) BuildError(AddinSnapshot snap)
+        private string BuildCachedTip(AddinSnapshot snap)
+        {
+            // Online but the repository was not verified this attempt — the ribbon shows cached icons.
+            return "Using cached icons — the repository was not verified this attempt.\n\n" +
+                   $"Cached version: v.{DisplayVersion(snap.IconVersion)}\n\n" +
+                   "The icons on the ribbon are from the local cache.\n" +
+                   "Click to check the repository for a newer icon set.\n\n" +
+                   FormatLastCheck();
+        }
+
+        private string BuildErrorTip(AddinSnapshot snap)
         {
             string cachedNote = _hasEverSucceeded
                 ? $"✓ Cached icons from v.{DisplayVersion(snap.IconVersion)} remain active.\n\n"
                 : "";
 
-            return (
-                LabelError,
-                "Last Sync Interrupted",
-                "An error occurred during the last icon synchronization.\n\n" +
-                "Common causes:\n" +
-                "• Firewall blocking raw.githubusercontent.com\n" +
-                "• Storage access denied (%AppData%\\mbiXaddin\\Icons)\n" +
-                "• Partial download from poor connectivity\n\n" +
-                cachedNote +
-                FormatLastCheck() +
-                "\nClick to retry manual synchronization."
-            );
+            return "An error occurred during the last icon synchronization.\n\n" +
+                   "Common causes:\n" +
+                   "• Firewall blocking raw.githubusercontent.com\n" +
+                   "• Storage access denied (%AppData%\\mbiXaddin\\Icons)\n" +
+                   "• Partial download from poor connectivity\n\n" +
+                   cachedNote +
+                   FormatLastCheck() +
+                   "\nClick to retry manual synchronization.";
         }
 
-        private (string, string, string) BuildSucceeded(AddinSnapshot snap)
+        private string BuildSucceededTip(AddinSnapshot snap)
         {
-            return (
-                LabelSucceeded,
-                $"New Icons Applied — v.{DisplayVersion(snap.IconVersion)}",
-                $"Latest sync downloaded a new icon set.\n\n" +
-                $"Version: v.{DisplayVersion(snap.IconVersion)}\n" +
-                BuildIntegritySection(snap) +
-                $"\n{FormatLastCheck()}"
-            );
+            return $"Latest sync downloaded a new icon set.\n\n" +
+                   $"Version: v.{DisplayVersion(snap.IconVersion)}\n" +
+                   BuildIntegritySection(snap) +
+                   $"\n{FormatLastCheck()}";
         }
 
-        private (string, string, string) BuildUpToDate(AddinSnapshot snap)
+        private string BuildUpToDateTip(AddinSnapshot snap)
         {
-            return (
-                LabelUpToDate,
-                $"Icons Synchronized — v.{DisplayVersion(snap.IconVersion)}",
-                $"All icons are cached locally and applied to the ribbon.\n\n" +
-                $"Version: v.{DisplayVersion(snap.IconVersion)}\n" +
-                BuildIntegritySection(snap) +
-                $"\n{FormatLastCheck()}\n\n" +
-                "Click to check the repository for a newer icon set."
-            );
+            return $"All icons are cached locally and applied to the ribbon.\n\n" +
+                   $"Version: v.{DisplayVersion(snap.IconVersion)}\n" +
+                   BuildIntegritySection(snap) +
+                   $"\n{FormatLastCheck()}\n\n" +
+                   "Click to check the repository for a newer icon set.";
         }
 
-        private (string, string, string) BuildIdle(AddinSnapshot snap)
+        private string BuildIdleTip(AddinSnapshot snap)
         {
-            return (
-                LabelIdle,
-                "Icons Not Verified Yet",
-                "No icon synchronization has run in this session.\n\n" +
-                $"Current local version: v.{DisplayVersion(snap.IconVersion)}\n\n" +
-                "Click to check for updated icons now."
-            );
+            return "No icon synchronization has run in this session.\n\n" +
+                   $"Current local version: v.{DisplayVersion(snap.IconVersion)}\n\n" +
+                   "Click to check for updated icons now.";
         }
 
         // ════════════════════════════════════════════════════════════════════

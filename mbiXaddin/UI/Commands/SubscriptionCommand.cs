@@ -184,12 +184,18 @@ namespace mbiXaddin.UI.Commands
                 // global boot-busy flag — so the tier shows the instant the verdict lands (bug fix, 1-A).
                 // The ENABLE gate (CanUseLicense) keeps the button locked until the data lane is ready
                 // (2-A), so a click cannot race the boot data sync.
+                // Pass the CHECK OUTCOME (verified/grace/failed) so the label is honest about HOW we
+                // know the tier — not just whether a profile is active (L-1/L-2).
+                var status = snap.LicenseCheck.Status;
                 var view = LicenseButtonView.From(
                     blocked: snap.IsBlockedByRequiredUpdate,
                     pending: snap.IsLicensePending,
                     online: snap.IsOnline,
                     licenseActive: snap.IsLicenseActive,
-                    cachedGrace: snap.LicenseCheck.Status == LicenseSyncStatus.CachedGrace,
+                    verified: status == LicenseSyncStatus.Succeeded,
+                    grace: status == LicenseSyncStatus.CachedGrace,
+                    failed: status == LicenseSyncStatus.Failed,
+                    suspended: user.Status == LicenseStatus.Suspended,
                     expired: user.Status == LicenseStatus.Expired,
                     tierName: user.Tier.ToString(),
                     registeredName: user.RegisteredName,
@@ -216,23 +222,48 @@ namespace mbiXaddin.UI.Commands
 
             if (snap.IsBusy)
                 return "Connecting to Secure Server...\n\nPlease wait while we verify your account entitlements.";
+
+            // Honest verification state (mirrors LicenseButtonView): live-verified, offline grace proof,
+            // a failed re-check, or never checked yet.
+            string verification;
+            switch (snap.LicenseCheck.Status)
+            {
+                case LicenseSyncStatus.Succeeded: verification = "Verified (live)"; break;
+                case LicenseSyncStatus.CachedGrace: verification = "Offline entitlement (pending verification)"; break;
+                case LicenseSyncStatus.Failed: verification = "Last check failed"; break;
+                default: verification = "Not verified yet"; break;
+            }
+
             string info = $"Workstation: {_pcName}\n\n" +
                           $"Account: {user.RegisteredName}\n" +
                           $"Tier: {user.Tier}\n" +
-                          $"Region: " + FormatRegion(user.RegionCode) + "\n" +   // ← السطر الجديد
+                          $"Region: " + FormatRegion(user.RegionCode) + "\n" +
                           $"Expiry: {FormatDate(user.ExpiryDate)}\n\n" +
                           $"Network: {netStatus}\n" +
+                          $"Verification: {verification}\n" +
                           $"Device ID: {_hwid}\n" +
                           $"Last Sync: {lastCheckStr}\n\n";
 
-            if (!snap.IsOnline)
-                return info + "⚠️ CONNECTION ERROR: Check your internet and click to retry.";
+            // Grace: surface the signed-proof validity window carried in the check message.
+            if (snap.LicenseCheck.Status == LicenseSyncStatus.CachedGrace && !string.IsNullOrEmpty(snap.LicenseCheck.Error))
+                info += $"⏳ {snap.LicenseCheck.Error}\n\n";
 
+            // Trailing hint. Active is checked BEFORE offline so a grace/last-known entitlement still
+            // reads as usable when offline (parity with the label).
             if (snap.IsLicenseActive)
                 return info + "Click to manually refresh your subscription status.";
 
+            if (user.Status == LicenseStatus.Suspended)
+                return info + "⛔ SUSPENDED: Your account is on hold. Please contact support.";
+
             if (user.Status == LicenseStatus.Expired)
                 return info + "⚠️ EXPIRED: Your access has ended. Click to check for renewal.";
+
+            if (snap.LicenseCheck.Status == LicenseSyncStatus.Failed && snap.IsOnline)
+                return info + "⚠️ Could not verify your license right now. Click to retry.";
+
+            if (!snap.IsOnline)
+                return info + "⚠️ CONNECTION ERROR: Check your internet and click to retry.";
 
             return info + "Click here to activate your license or copy your Device ID.";
         }

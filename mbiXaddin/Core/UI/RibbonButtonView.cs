@@ -5,6 +5,7 @@
 // command layer only adapts the AddinSnapshot into these primitives and pushes the result to COM.
 
 using System;
+using mbiXaddin.Core;   // IconSyncStatus (pure, linkable — lives in Infrastructure/Icon/IconDomain.cs)
 
 namespace mbiXaddin.Core.UI
 {
@@ -59,13 +60,14 @@ namespace mbiXaddin.Core.UI
     /// StateIcons map (icons_map.json) — IconService selects the icon by the control's current
     /// Label. Adding/renaming a label WITHOUT a matching StateIcons entry silently falls back to
     /// the control's default icon. Keep the two in sync. Active tiers use the tier name
-    /// (Free / Basic / Premium / ...) as the label, so those tier names are ALSO StateIcons keys.
+    /// (Free / Standard / Premium / Admin) as the label, so those tier names are ALSO StateIcons keys.
     /// </summary>
     public static class LicenseLabels
     {
         public const string Initializing = "License";
         public const string Offline = "Offline";
         public const string Expired = "Expired";
+        public const string Suspended = "Suspended";
         public const string Subscribe = "Subscribe";
     }
 
@@ -98,7 +100,10 @@ namespace mbiXaddin.Core.UI
         /// <param name="pending">License lane is still determining its first result (see AddinSnapshot.IsLicensePending).</param>
         /// <param name="online">Connectivity is Online.</param>
         /// <param name="licenseActive">The current profile is active/valid right now.</param>
-        /// <param name="cachedGrace">Active via the signed OFFLINE entitlement proof (grace window).</param>
+        /// <param name="verified">Last check was a live server success (LicenseCheck.Status == Succeeded).</param>
+        /// <param name="grace">Active via the signed OFFLINE entitlement proof (LicenseCheck.Status == CachedGrace).</param>
+        /// <param name="failed">Last check failed (LicenseCheck.Status == Failed).</param>
+        /// <param name="suspended">The current profile's status is Suspended.</param>
         /// <param name="expired">The current profile's status is Expired.</param>
         /// <param name="tierName">Tier name (used as the label AND a StateIcons key) when active.</param>
         /// <param name="registeredName">Registered account name (screen tip only).</param>
@@ -108,7 +113,10 @@ namespace mbiXaddin.Core.UI
             bool pending,
             bool online,
             bool licenseActive,
-            bool cachedGrace,
+            bool verified,
+            bool grace,
+            bool failed,
+            bool suspended,
             bool expired,
             string tierName,
             string registeredName,
@@ -129,23 +137,42 @@ namespace mbiXaddin.Core.UI
                 label = LicenseLabels.Initializing;
                 screenTip = "Updating Status";
             }
+            else if (licenseActive)
+            {
+                // Active entitlement: show the tier (label = StateIcons key), but the screen tip is
+                // HONEST about HOW we know it — verified live, grace proof, or stale last-known after a
+                // failed re-check. Checked BEFORE the offline branch so grace/last-known still show the
+                // tier when offline.
+                label = string.IsNullOrEmpty(tierName) ? LicenseLabels.Subscribe : tierName;
+                if (verified)
+                    screenTip = "Licensed: " + registeredName;
+                else if (grace)
+                    screenTip = "Licensed (offline, pending verification): " + registeredName;
+                else
+                    screenTip = "Licensed (last known — re-check failed): " + registeredName;
+            }
+            else if (verified && suspended)
+            {
+                // Only trust Suspended/Expired when the server actually confirmed it this session.
+                label = LicenseLabels.Suspended;
+                screenTip = "Account Suspended";
+            }
+            else if (verified && expired)
+            {
+                label = LicenseLabels.Expired;
+                screenTip = "Subscription Ended";
+            }
+            else if (failed && online)
+            {
+                // Online but verification failed and no usable entitlement — this is "could not verify",
+                // NOT "not registered". Reuse the neutral License label (no new StateIcons key).
+                label = LicenseLabels.Initializing;
+                screenTip = "Verification failed — click to retry";
+            }
             else if (!online)
             {
                 label = LicenseLabels.Offline;
                 screenTip = "Network Connection Required";
-            }
-            else if (licenseActive)
-            {
-                // Tier is the label; it must match a StateIcons key in icons_map.json.
-                label = string.IsNullOrEmpty(tierName) ? LicenseLabels.Subscribe : tierName;
-                screenTip = cachedGrace
-                    ? "Licensed (offline): " + registeredName
-                    : "Licensed: " + registeredName;
-            }
-            else if (expired)
-            {
-                label = LicenseLabels.Expired;
-                screenTip = "Subscription Ended";
             }
             else
             {
@@ -175,10 +202,11 @@ namespace mbiXaddin.Core.UI
         public int Teasers { get; }
         public int SourcesSynced { get; }
         public int SourcesUnchanged { get; }
+        public int SourcesBlocked { get; }
 
         public DataReportSummary(
             bool hasReport, bool isAborted, int passed, int failed,
-            int teasers, int sourcesSynced, int sourcesUnchanged)
+            int teasers, int sourcesSynced, int sourcesUnchanged, int sourcesBlocked)
         {
             HasReport = hasReport;
             IsAborted = isAborted;
@@ -187,11 +215,12 @@ namespace mbiXaddin.Core.UI
             Teasers = teasers;
             SourcesSynced = sourcesSynced;
             SourcesUnchanged = sourcesUnchanged;
+            SourcesBlocked = sourcesBlocked;
         }
 
         /// <summary>No report available (no sync completed yet this session).</summary>
         public static DataReportSummary None
-            => new DataReportSummary(false, false, 0, 0, 0, 0, 0);
+            => new DataReportSummary(false, false, 0, 0, 0, 0, 0, 0);
     }
 
     /// <summary>
@@ -251,10 +280,174 @@ namespace mbiXaddin.Core.UI
             if (r.IsAborted) return "Sync Aborted";
             if (r.Failed > 0 && r.Passed > 0) return "Partial (" + r.Failed + " failed)";
             if (r.Failed > 0 && r.Passed == 0) return "Sync Failed";
-            if (r.Teasers > 0 && r.SourcesSynced == 0) return "Limited Access";
+            // Limited Access = the user got NO fresh data because every eligible source was blocked —
+            // whether a teaser (upgrade needed) OR a hard license/region block (D-2). Previously only
+            // teasers were caught, so a fully-blocked run misreported as "Synchronized".
+            if ((r.Teasers > 0 || r.SourcesBlocked > 0) && r.SourcesSynced == 0) return "Limited Access";
             if (r.SourcesSynced > 0) return "Up to Date";
             if (r.SourcesUnchanged > 0 && r.SourcesSynced == 0) return "No Changes";
             return "Synchronized";
+        }
+    }
+
+    // ==============================================================================
+    // Update button — centralized labels + pure state machine.
+    // ==============================================================================
+
+    /// <summary>
+    /// Update-button labels. Each value is ALSO a StateIcons key in icons_map.json (see LicenseLabels).
+    /// </summary>
+    public static class UpdateLabels
+    {
+        public const string Synchronizing = "Version";
+        public const string Installing = "Updating...";
+        public const string RestartExcel = "Restart Excel";
+        public const string CheckForUpdates = "Check for Updates";
+        public const string Error = "Update Error";
+        public const string Critical = "Critical Update";
+        public const string Available = "Update Available";
+        public const string UpToDate = "Up to Date";
+    }
+
+    /// <summary>
+    /// Coarse presentation phase for the Update button, computed by UpdateCommand from the snapshot.
+    /// Kept separate from UpdateStatus (which lives in the non-linkable AddinState.cs) so this view is
+    /// net8-linkable. NOTE: NotChecked (Idle, online, ready) is DISTINCT from UpToDate (a real
+    /// server-verified no-update) — the button must never claim "Up to Date" without a verification.
+    /// </summary>
+    public enum UpdateButtonPhase
+    {
+        Synchronizing,
+        Installing,
+        RestartRequired,
+        Offline,
+        Error,
+        CriticalUpdate,
+        UpdateAvailable,
+        UpToDate,
+        NotChecked
+    }
+
+    /// <summary>Maps an UpdateButtonPhase to a RibbonButtonView. SuperTip stays command-side.</summary>
+    public static class UpdateButtonView
+    {
+        public static RibbonButtonView From(UpdateButtonPhase phase, string newVersion, bool enabled)
+        {
+            string label;
+            string screenTip;
+
+            switch (phase)
+            {
+                case UpdateButtonPhase.Synchronizing:
+                    label = UpdateLabels.Synchronizing; screenTip = "Synchronizing with server"; break;
+                case UpdateButtonPhase.Installing:
+                    label = UpdateLabels.Installing; screenTip = "Downloading update package"; break;
+                case UpdateButtonPhase.RestartRequired:
+                    label = UpdateLabels.RestartExcel; screenTip = "Update Ready for Activation"; break;
+                case UpdateButtonPhase.Offline:
+                    label = UpdateLabels.CheckForUpdates; screenTip = "Network Connection Required"; break;
+                case UpdateButtonPhase.Error:
+                    label = UpdateLabels.Error; screenTip = "Sync Cycle Interrupted"; break;
+                case UpdateButtonPhase.CriticalUpdate:
+                    label = UpdateLabels.Critical; screenTip = "Action Required: Critical Update"; break;
+                case UpdateButtonPhase.UpdateAvailable:
+                    label = UpdateLabels.Available; screenTip = "New Version Available: v" + newVersion; break;
+                case UpdateButtonPhase.UpToDate:
+                    label = UpdateLabels.UpToDate; screenTip = "Add-in Up to Date"; break;
+                case UpdateButtonPhase.NotChecked:
+                default:
+                    // Idle while online/ready: no verification yet this session — invite a check,
+                    // never claim "Up to Date".
+                    label = UpdateLabels.CheckForUpdates; screenTip = "Not verified yet — click to check"; break;
+            }
+
+            return new RibbonButtonView(label, screenTip, enabled);
+        }
+    }
+
+    // ==============================================================================
+    // Icon button — centralized labels + pure state machine.
+    // ==============================================================================
+
+    /// <summary>
+    /// Icon-button labels. Each value is ALSO a StateIcons key in icons_map.json (keep in sync).
+    /// Wording rules (agreed with owner): every label carries "Icon(s)" so the control is clearly the
+    /// icons button; full words (Synchronize, not Sync) on the idle CTA; and no collision with other
+    /// buttons (the Update button owns "Up to Date", so the current-icons state reads "Latest Icon Set").
+    /// </summary>
+    public static class IconLabels
+    {
+        // Every state has its OWN label (no two states share one) so each maps to a distinct icon.
+        public const string Locked = "Icons Locked";        // blocked by a required add-in update
+        public const string Checking = "Checking Icons...";
+        public const string Syncing = "Downloading Icons...";
+        public const string Offline = "Offline Icons";      // no network at all
+        public const string Cached = "Cached Icons";        // online but the repository was unreachable
+        public const string Error = "Icon Sync Failed";
+        public const string Succeeded = "Icons Updated";
+        public const string UpToDate = "Latest Icon Set";
+        public const string Idle = "Synchronize Icons";
+    }
+
+    /// <summary>
+    /// Maps the icon-sync facts to a RibbonButtonView. Reuses the existing IconSyncStatus enum and (for
+    /// Enabled) IconButtonPolicy. Cached is honest: cached icons are shown but were not server-verified
+    /// this attempt (offline / repository unreachable / first boot). SuperTip stays command-side.
+    /// </summary>
+    public static class IconButtonView
+    {
+        public static RibbonButtonView From(
+            IconSyncStatus state,
+            bool blocked,
+            bool isOnline,
+            bool enabled,
+            int percent,
+            string displayVersion)
+        {
+            string label;
+            string screenTip;
+
+            if (blocked)
+            {
+                // A required add-in update blocks the whole ribbon (parity with License/Data).
+                label = IconLabels.Locked; screenTip = "Update Required";
+            }
+            else if (state == IconSyncStatus.Checking)
+            {
+                label = IconLabels.Checking; screenTip = "Checking for Icon Updates";
+            }
+            else if (state == IconSyncStatus.Syncing)
+            {
+                label = IconLabels.Syncing; screenTip = "Downloading Icons — " + percent + "%";
+            }
+            else if (!isOnline)
+            {
+                // No network at all — distinct from the online-but-unreachable Cached state below.
+                label = IconLabels.Offline; screenTip = "Network Connection Required";
+            }
+            else if (state == IconSyncStatus.Cached)
+            {
+                // Online but the repository was not verified this attempt.
+                label = IconLabels.Cached; screenTip = "Using cached icons — repository not verified";
+            }
+            else if (state == IconSyncStatus.Error)
+            {
+                label = IconLabels.Error; screenTip = "Last Sync Interrupted";
+            }
+            else if (state == IconSyncStatus.Succeeded)
+            {
+                label = IconLabels.Succeeded; screenTip = "New Icons Applied — v." + displayVersion;
+            }
+            else if (state == IconSyncStatus.UpToDate)
+            {
+                label = IconLabels.UpToDate; screenTip = "Icons Synchronized — v." + displayVersion;
+            }
+            else // Idle
+            {
+                label = IconLabels.Idle; screenTip = "Icons Not Verified Yet";
+            }
+
+            return new RibbonButtonView(label, screenTip, enabled);
         }
     }
 }
