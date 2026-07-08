@@ -466,8 +466,7 @@ namespace mbiXaddin.UI.Commands
 
         private string BuildUpToDateTip(AddinSnapshot snap)
         {
-            return $"All icons are cached locally and applied to the ribbon.\n\n" +
-                   $"Version: v.{DisplayVersion(snap.IconVersion)}\n" +
+            return $"You have the latest icon set (v.{DisplayVersion(snap.IconVersion)}), verified with the repository.\n\n" +
                    BuildIntegritySection(snap) +
                    $"\n{FormatLastCheck()}\n\n" +
                    "Click to check the repository for a newer icon set.";

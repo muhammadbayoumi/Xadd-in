@@ -1,0 +1,137 @@
+{
+  "Version": "mbi 04JULY2026",
+  "ForceRefresh": false,
+  "PreloadAssets": [
+    "noun-geodetic-equipment.png",
+    "noun-spring-coil.png",
+    "GARB/Gemini_Generated_Image_eha5zoeha5zoeha5.png"
+  ],
+  "Icons": [
+    {
+      "ControlName": "btnSubscription",
+      "FileName": "shield-search.png",
+      "ForceRefresh": false,
+      "StateIcons": {
+        "License Locked": "",
+        "Checking License...": "",
+        "Retry Verification": "",
+        "Offline": "shield.png",
+        "Expired": "shield-exclamation.png",
+        "Suspended": "",
+        "Subscribe": "bell.png",
+        "Free": "shield.png",
+        "Standard": "shield-half.png",
+        "Premium": "shield-half.png",
+        "Admin": "",
+        "Free (Grace)": "",
+        "Standard (Grace)": "",
+        "Premium (Grace)": "",
+        "Admin (Grace)": "",
+        "Free (Unverified)": "",
+        "Standard (Unverified)": "",
+        "Premium (Unverified)": "",
+        "Admin (Unverified)": ""
+      }
+    },
+    {
+      "ControlName": "splitbtnData",
+      "FileName": "cloud-search.png",
+      "ForceRefresh": false,
+      "StateIcons": {
+        "Data Locked": "",
+        "Loading Data...": "",
+        "Syncing Data...": "",
+        "No Data": "",
+        "Offline": "cloud.png",
+        "Frozen": "warning-orange.png",
+        "Sync Failed": "",
+        "Data Updated": "",
+        "No Changes": "",
+        "Limited Access": "",
+        "Synchronized": "",
+        "Ready": "",
+        "Awaiting Sync": ""
+      }
+    },
+    {
+      "ControlName": "btnDataExplorer",
+      "FileName": "folder-search.png",
+      "ForceRefresh": false
+    },
+    {
+      "ControlName": "btnETLinspector",
+      "FileName": "database-search.png",
+      "ForceRefresh": false
+    },
+
+    {
+      "ControlName": "menu1",
+      "FileName": "file-spreadsheet.svg",
+      "ForceRefresh": false
+    },
+    {
+      "ControlName": "button1",
+      "FileName": "Help",
+      "ForceRefresh": false
+    },
+    {
+      "ControlName": "btnLiquidBitumen",
+      "FileName": "oil-barrel.png",
+      "ForceRefresh": false
+    },
+    {
+      "ControlName": "btnDiesel",
+      "FileName": "diesel.png",
+      "ForceRefresh": false
+    },
+    {
+      "ControlName": "btnSyncIcons",
+      "FileName": "icons.png",
+      "ForceRefresh": false,
+      "StateIcons": {
+        "Synchronize Icons": "",
+        "Icons Locked": "",
+        "Checking Icons...": "",
+        "Downloading Icons...": "",
+        "Offline Icons": "",
+        "Cached Icons": "icons.png",
+        "Icon Sync Failed": "",
+        "Icons Updated": "sort-descending-shapes.png",
+        "Latest Icon Set": ""
+      }
+    },
+    {
+      "ControlName": "btnCheckUpdates",
+      "FileName": "source-code.png",
+      "ForceRefresh": false,
+      "StateIcons": {
+        "Checking Updates...": "",
+        "Installing Update...": "",
+        "Restart Excel": "alert-square.svg",
+        "Updates Offline": "",
+        "Update Check Failed": "",
+        "Critical Update": "bomb (filled).png",
+        "Update Available": "file-download (Filled).png",
+        "Up to Date": "brand-tabler.png",
+        "Check for Updates": "search (Filled).png"
+      }
+    },
+    { "ControlName": "tglShowTabRepository", "FileName": "device-gamepad-2 (Filled).png" },
+    { "ControlName": "mnuMaterial", "FileName": "shovel.png" },
+    { "ControlName": "mnuEquipment", "FileName": "excavator (1).png" },
+    { "ControlName": "mnuLabor", "FileName": "life-vest_15995885.png" },
+    { "ControlName": "mnuBOQ", "FileName": "BOQ/icons8-bill-96.png" },
+    { "ControlName": "btnLinkedin", "FileName": "Connect/icons8-linkedin-64.png" },
+    { "ControlName": "btnWebsite", "FileName": "Connect/icons8-website-100.png" },
+    { "ControlName": "btnEmail", "FileName": "Connect/icons8-email-100.png" },
+    { "ControlName": "btnGithub", "FileName": "brand-github.png" },
+    { "ControlName": "btnWhatsapp", "FileName": "Connect/icons8-whatsapp-50.png" },
+    { "ControlName": "btnYouTube", "FileName": "Connect/icons8-youtube-squared-50.png" },
+
+    {
+      "ControlName": "button2",
+      "FileName": "crown.png",
+      "ForceRefresh": false
+    }
+  ]
+}

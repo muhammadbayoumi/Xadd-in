@@ -452,7 +452,7 @@ namespace mbiXaddin.Core.UI
             if (blocked)
             {
                 // A required add-in update blocks the whole ribbon (parity with License/Data).
-                label = IconLabels.Locked; screenTip = "Update Required";
+                label = IconLabels.Locked; screenTip = "Locked — update the add-in first";
             }
             else if (state == IconSyncStatus.Checking)
             {
@@ -465,7 +465,7 @@ namespace mbiXaddin.Core.UI
             else if (!isOnline)
             {
                 // No network at all — distinct from the online-but-unreachable Cached state below.
-                label = IconLabels.Offline; screenTip = "Network Connection Required";
+                label = IconLabels.Offline; screenTip = "Offline — showing cached icons";
             }
             else if (state == IconSyncStatus.Cached)
             {
@@ -474,7 +474,7 @@ namespace mbiXaddin.Core.UI
             }
             else if (state == IconSyncStatus.Error)
             {
-                label = IconLabels.Error; screenTip = "Last Sync Interrupted";
+                label = IconLabels.Error; screenTip = "Icon sync failed — click to retry";
             }
             else if (state == IconSyncStatus.Succeeded)
             {
@@ -482,11 +482,11 @@ namespace mbiXaddin.Core.UI
             }
             else if (state == IconSyncStatus.UpToDate)
             {
-                label = IconLabels.UpToDate; screenTip = "Icons Synchronized — v." + displayVersion;
+                label = IconLabels.UpToDate; screenTip = "Latest icon set — v." + displayVersion;
             }
             else // Idle
             {
-                label = IconLabels.Idle; screenTip = "Icons Not Verified Yet";
+                label = IconLabels.Idle; screenTip = "Not checked this session — click to sync";
             }
 
             return new RibbonButtonView(label, screenTip, enabled);
