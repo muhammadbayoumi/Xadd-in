@@ -58,6 +58,7 @@ using System.Collections.Generic;
 using System.Data;
 using System.Linq;
 using mbiXaddin.Infrastructure.Icon;   // ← جديد: للـ IIconService
+using mbiXaddin.Core.UI;   // RibbonText.Clamp — enforce the ribbon 1024-char text limit
 using Microsoft.Office.Core;      // ← جديد: للـ RibbonControlSize (لو لم يكن موجوداً)
 
 namespace mbiXaddin.UI.Commands
@@ -578,7 +579,7 @@ namespace mbiXaddin.UI.Commands
 
             sub.Label = display.Label ?? menuItem.ITEM_KEY;
             if (!string.IsNullOrEmpty(display.ScreenTip)) sub.ScreenTip = display.ScreenTip;
-            if (!string.IsNullOrEmpty(display.SuperTip)) sub.SuperTip = display.SuperTip;
+            if (!string.IsNullOrEmpty(display.SuperTip)) sub.SuperTip = RibbonText.Clamp(display.SuperTip);
             ApplyIcon(sub, display.Icon);
 
             foreach (var child in children)
@@ -607,7 +608,7 @@ namespace mbiXaddin.UI.Commands
 
             btn.Label = display.Label ?? item.ITEM_KEY;
             if (!string.IsNullOrEmpty(display.ScreenTip)) btn.ScreenTip = display.ScreenTip;
-            if (!string.IsNullOrEmpty(display.SuperTip)) btn.SuperTip = display.SuperTip;
+            if (!string.IsNullOrEmpty(display.SuperTip)) btn.SuperTip = RibbonText.Clamp(display.SuperTip);
             ApplyIcon(btn, display.Icon);
 
             string actionClass = item.ACTION_CLASS ?? "ExportEntity";
@@ -687,7 +688,7 @@ namespace mbiXaddin.UI.Commands
 
                 button.Label = display.Label ?? pick.ITEM_KEY;
                 button.ScreenTip = display.ScreenTip ?? button.ScreenTip;
-                button.SuperTip = display.SuperTip ?? button.SuperTip;
+                button.SuperTip = RibbonText.Clamp(display.SuperTip ?? button.SuperTip);
                 ApplyIcon(button, display.Icon);
 
                 // Action via Tag (reuse OnDynamicButtonClick)

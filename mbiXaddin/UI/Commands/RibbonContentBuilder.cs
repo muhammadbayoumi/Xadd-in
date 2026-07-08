@@ -61,6 +61,7 @@
 using mbiXaddin.Core.Entities;
 using mbiXaddin.Core.Licensing;
 using mbiXaddin.Core.Models;
+using mbiXaddin.Core.UI;   // RibbonText.Clamp — enforce the ribbon 1024-char text limit
 using mbiXaddin.Infrastructure.Icon;
 using mbiXaddin.Infrastructure.Database;
 using mbiXaddin.Infrastructure.Services;
@@ -342,7 +343,7 @@ namespace mbiXaddin.UI.Commands
                 var btn = factory.CreateRibbonButton();
                 btn.Label = $"{info.Icon} {src.DISPLAY_LABEL ?? src.SOURCE_KEY}";
                 btn.ScreenTip = src.SOURCE_KEY;
-                btn.SuperTip = info.Tip;
+                btn.SuperTip = RibbonText.Clamp(info.Tip);
                 btn.Tag = src.SOURCE_KEY;
                 btn.Click += (s, e) => action(((RibbonButton)s).Tag?.ToString());
                 menu.Items.Add(btn);
@@ -385,7 +386,7 @@ namespace mbiXaddin.UI.Commands
                 var subMenu = factory.CreateRibbonMenu();
                 subMenu.Label = $"{item.Icon} {item.Label}";
                 subMenu.ScreenTip = ctx.EntityKey;
-                subMenu.SuperTip = item.Tip;
+                subMenu.SuperTip = RibbonText.Clamp(item.Tip);
 
                 foreach (var src in ctx.Sources.OrderBy(s => s.SOURCE_KEY))
                 {
@@ -393,7 +394,7 @@ namespace mbiXaddin.UI.Commands
                     var srcBtn = factory.CreateRibbonButton();
                     srcBtn.Label = $"{srcInfo.Icon} {src.DISPLAY_LABEL ?? src.SOURCE_KEY}";
                     srcBtn.ScreenTip = src.SOURCE_KEY;
-                    srcBtn.SuperTip = srcInfo.Tip;
+                    srcBtn.SuperTip = RibbonText.Clamp(srcInfo.Tip);
                     string ek = ctx.EntityKey, sk = src.SOURCE_KEY;
                     srcBtn.Click += (s, e) => action(ek, sk);
                     subMenu.Items.Add(srcBtn);
@@ -654,7 +655,7 @@ namespace mbiXaddin.UI.Commands
                     var subMenu = factory.CreateRibbonMenu();
                     subMenu.Label = $"{item.Icon} {item.Label}";
                     subMenu.ScreenTip = item.Context.EntityKey;
-                    subMenu.SuperTip = item.Tip;
+                    subMenu.SuperTip = RibbonText.Clamp(item.Tip);
 
                     // NEW: real icon on the sub-menu too
                     ApplySubMenuIcon(subMenu, item, iconService);     // ← NEW
@@ -688,7 +689,7 @@ namespace mbiXaddin.UI.Commands
                     var subMenu = factory.CreateRibbonMenu();
                     subMenu.Label = $"{item.Icon} {item.Label}";
                     subMenu.ScreenTip = item.Context.EntityKey;
-                    subMenu.SuperTip = item.Tip;
+                    subMenu.SuperTip = RibbonText.Clamp(item.Tip);
 
                     // NEW: real icon on the sub-menu.
                     ApplySubMenuIcon(subMenu, item, iconService);    // ← NEW
@@ -706,7 +707,7 @@ namespace mbiXaddin.UI.Commands
                         var srcBtn = factory.CreateRibbonButton();
                         srcBtn.Label = $"{srcInfo.Icon} {src.DISPLAY_LABEL ?? src.SOURCE_KEY}";
                         srcBtn.ScreenTip = src.SOURCE_KEY;
-                        srcBtn.SuperTip = srcInfo.Tip;
+                        srcBtn.SuperTip = RibbonText.Clamp(srcInfo.Tip);
                         subMenu.Items.Add(srcBtn);
                     }
                     menu.Items.Add(subMenu);
@@ -751,7 +752,7 @@ namespace mbiXaddin.UI.Commands
             // the entity's visual icon (PNG/SVG) is applied separately on top.
             btn.Label = $"{item.Icon} {item.Label}";
             btn.ScreenTip = item.Context.EntityKey;
-            btn.SuperTip = item.Tip;
+            btn.SuperTip = RibbonText.Clamp(item.Tip);
             btn.Tag = item.Context.EntityKey;
             btn.Click += (s, e) => action(((RibbonButton)s).Tag?.ToString());
 
@@ -782,7 +783,7 @@ namespace mbiXaddin.UI.Commands
             btn.Enabled = item.Enabled;
             btn.Tag = $"{item.Action ?? ""}|{item.Key}";
             if (item.ScreenTip != null) btn.ScreenTip = item.ScreenTip;
-            if (item.SuperTip != null) btn.SuperTip = item.SuperTip;
+            if (item.SuperTip != null) btn.SuperTip = RibbonText.Clamp(item.SuperTip);
 
             ApplyButtonIcon(btn, item.Icon, iconService);
 
@@ -805,7 +806,7 @@ namespace mbiXaddin.UI.Commands
             var btn = factory.CreateRibbonButton();
             btn.Label = view.EffectiveLabel;
             if (!string.IsNullOrEmpty(view.SCREEN_TIP)) btn.ScreenTip = view.SCREEN_TIP;
-            if (!string.IsNullOrEmpty(view.SUPER_TIP)) btn.SuperTip = view.SUPER_TIP;
+            if (!string.IsNullOrEmpty(view.SUPER_TIP)) btn.SuperTip = RibbonText.Clamp(view.SUPER_TIP);
             // Decision 2-A: canonical resolver — view.ICON now supports files AND Mso:/bare ids like
             // every other icon column, instead of the old raw-OfficeImageId-only behavior.
             IconRef.Apply(btn, view.ICON, iconService, logger: null, context: "RibbonContentBuilder.ViewButton", isLarge: false);

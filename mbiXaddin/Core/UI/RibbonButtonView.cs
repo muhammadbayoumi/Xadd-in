@@ -52,6 +52,38 @@ namespace mbiXaddin.Core.UI
     }
 
     // ==============================================================================
+    // Ribbon text length guard.
+    // ==============================================================================
+
+    /// <summary>
+    /// Office ribbon controls reject a Label/ScreenTip/SuperTip longer than 1024 characters — the COM
+    /// setter throws <see cref="ArgumentException"/> (E_INVALIDARG, "String length should not exceed
+    /// 1024 characters."). SuperTips are built dynamically and can grow past that (e.g. the Data sync
+    /// report expands with long entity keys), so every string that reaches a control is clamped through
+    /// here first — a single, pure, testable chokepoint instead of trusting each builder to stay short.
+    /// </summary>
+    public static class RibbonText
+    {
+        /// <summary>Office ribbon Label/ScreenTip/SuperTip hard limit (in UTF-16 code units).</summary>
+        public const int MaxLength = 1024;
+
+        /// <summary>
+        /// Returns <paramref name="text"/> unchanged when it is within <see cref="MaxLength"/>; otherwise
+        /// truncates it to fit and appends an ellipsis, never splitting a surrogate pair (emoji) at the
+        /// cut. The result is always &lt;= <see cref="MaxLength"/> code units, so the COM setter accepts it.
+        /// </summary>
+        public static string Clamp(string text)
+        {
+            if (string.IsNullOrEmpty(text) || text.Length <= MaxLength) return text;
+
+            int cut = MaxLength - 1; // reserve one code unit for the ellipsis
+            // If the boundary would leave a lone high surrogate, drop it too (keep valid UTF-16).
+            if (cut > 0 && char.IsHighSurrogate(text[cut - 1])) cut--;
+            return text.Substring(0, cut) + "…";
+        }
+    }
+
+    // ==============================================================================
     // Centralized label strings (Decision 4-A).
     // ==============================================================================
 

@@ -72,20 +72,25 @@ namespace mbiXaddin.UI.Commands
 
         // RibbonButton and RibbonSplitButton do not expose these properties through a shared settable
         // base, so branch on the concrete VSTO type. Explicit and reflection-free (bias: explicit).
+        //
+        // Every text is clamped to the ribbon's 1024-char limit (RibbonText.Clamp) before assignment: a
+        // dynamic SuperTip (e.g. the Data sync report) can exceed it, and the COM setter would otherwise
+        // throw ArgumentException mid-write — leaving Enabled (set last) stale. Clamping keeps the whole
+        // write atomic.
         private void WriteProperties(RibbonButtonView view, string superTip)
         {
             if (_control is RibbonButton b)
             {
-                b.Label = view.Label;
-                b.ScreenTip = view.ScreenTip;
-                b.SuperTip = superTip;
+                b.Label = RibbonText.Clamp(view.Label);
+                b.ScreenTip = RibbonText.Clamp(view.ScreenTip);
+                b.SuperTip = RibbonText.Clamp(superTip);
                 b.Enabled = view.Enabled;
             }
             else if (_control is RibbonSplitButton s)
             {
-                s.Label = view.Label;
-                s.ScreenTip = view.ScreenTip;
-                s.SuperTip = superTip;
+                s.Label = RibbonText.Clamp(view.Label);
+                s.ScreenTip = RibbonText.Clamp(view.ScreenTip);
+                s.SuperTip = RibbonText.Clamp(superTip);
                 s.Enabled = view.Enabled;
             }
         }
