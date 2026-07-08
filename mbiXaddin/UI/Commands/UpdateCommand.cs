@@ -422,8 +422,7 @@ namespace mbiXaddin.UI.Commands
                            $"🕒 Checked at: {lastCheck}";
 
                 case UpdateButtonPhase.UpToDate:
-                    return "You are using the latest stable version.\n\n" +
-                           $"Current: v{Identity.Version}\n" +
+                    return $"You are running the latest version (v{Identity.Version}), verified with the update server.\n\n" +
                            $"🕒 Last Checked: {lastCheck}";
 
                 case UpdateButtonPhase.NotChecked:

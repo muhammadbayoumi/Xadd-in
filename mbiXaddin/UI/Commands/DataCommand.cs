@@ -324,69 +324,39 @@ namespace mbiXaddin.UI.Commands
                 return "A required add-in update must be installed before data actions are available.";
 
             if (!snap.IsDataReady)
-                return "The system is loading core services.\n\n" +
-                       "Data synchronization will begin automatically\n" +
-                       "after license verification completes.";
+                return "Loading core services — data will sync automatically after license verification.";
 
             if (snap.DataSync.Status == DataSyncStatus.Running)
-                return "Downloading and processing data from the server.\n\n" +
-                       "Check the Excel status bar for progress details.";
+                return "Downloading and processing data from the server.\nCheck the Excel status bar for progress.";
 
             if (!snap.IsOnline)
             {
                 if (!hasLocalData)
-                    return "FIRST-TIME SETUP REQUIRED\n" +
-                           new string('-', 35) + "\n" +
-                           "Cannot reach the server and no local data\n" +
-                           "exists from a previous session.\n\n" +
-                           "The system will sync automatically when\n" +
-                           "an internet connection is detected.\n\n" +
-                           "Or click to retry now.";
+                    return "No connection and no local data yet.\n\n" +
+                           "The add-in will sync automatically when you're back online — or click to retry now.";
 
                 if (snap.DataSync.LastReport != null)
                 {
                     string lastSync = snap.DataSync.LastReport.FinishedAt?.ToLocalTime()
-                                          .ToString("dd MMM, hh:mm tt") ?? "Earlier this session";
-                    return "OFFLINE — USING SESSION DATA\n" +
-                           new string('-', 35) + "\n" +
-                           $"Tables available:  {tableCount}\n" +
-                           $"Last synced:       {lastSync}\n\n" +
-                           "Data was synchronized earlier this session\n" +
-                           "and is still available locally.\n\n" +
-                           "Click to retry connection.";
+                                          .ToString("dd MMM, hh:mm tt") ?? "earlier this session";
+                    return $"Offline — using data synced earlier this session ({tableCount} tables, {lastSync}).\n\n" +
+                           "Click to retry the connection.";
                 }
 
-                return "FROZEN — USING PREVIOUS SESSION DATA\n" +
-                       new string('-', 35) + "\n" +
-                       $"Tables available:  {tableCount}\n\n" +
-                       "The system could not reach the server.\n" +
-                       "Data from a previous session is loaded.\n\n" +
-                       "This data may be outdated. Prices, rates,\n" +
-                       "and availability might have changed.\n\n" +
-                       "The system will sync automatically when\n" +
-                       "an internet connection is detected.";
+                return $"Offline — using cached data from a previous session ({tableCount} tables); it may be outdated.\n\n" +
+                       "The add-in will sync automatically when you're back online.";
             }
 
             if (snap.DataSync.Status == DataSyncStatus.Failed)
-                return "SYNC FAILED\n" +
-                       new string('-', 35) + "\n" +
-                       $"Error: {Truncate(snap.DataSync.Error, 200)}\n\n" +
-                       "Click to retry.";
+                return $"Sync failed: {Truncate(snap.DataSync.Error, 200)}\n\nClick to retry.";
 
             if (snap.DataSync.LastReport != null)
                 return BuildReportTooltip(snap.DataSync.LastReport);
 
             if (hasLocalData)
-                return "CONNECTED\n" +
-                       new string('-', 35) + "\n" +
-                       "Local database has cached data.\n\n" +
-                       "Click to sync with the server.";
+                return "Connected — local cache is available. Click to sync with the server.";
 
-            return "CONNECTED — PREPARING\n" +
-                   new string('-', 35) + "\n" +
-                   "The system is connected and will sync\n" +
-                   "automatically shortly.\n\n" +
-                   "Or click to start immediately.";
+            return "Connected — the add-in will sync automatically shortly, or click to start now.";
         }
 
         // ============================================================

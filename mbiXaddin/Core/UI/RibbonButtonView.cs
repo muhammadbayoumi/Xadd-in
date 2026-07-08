@@ -148,13 +148,13 @@ namespace mbiXaddin.Core.UI
             {
                 // Required update hard-locks everything; never show a (misleading) tier here.
                 label = LicenseLabels.Locked;
-                screenTip = "Update Required";
+                screenTip = "Locked — update the add-in first";
             }
             else if (pending)
             {
                 // Check running, or connectivity/first result not yet known.
                 label = LicenseLabels.Checking;
-                screenTip = "Updating Status";
+                screenTip = "Verifying your license...";
             }
             else if (licenseActive)
             {
@@ -200,7 +200,7 @@ namespace mbiXaddin.Core.UI
             else if (!online)
             {
                 label = LicenseLabels.Offline;
-                screenTip = "Network Connection Required";
+                screenTip = "Offline — reconnect to verify";
             }
             else
             {
@@ -276,7 +276,7 @@ namespace mbiXaddin.Core.UI
         {
             // Disabled/busy states first (order matters — blocked/boot/running win over connectivity).
             if (blocked)
-                return new RibbonButtonView(DataLabels.Locked, "Update Required", false);
+                return new RibbonButtonView(DataLabels.Locked, "Locked — update the add-in first", false);
             if (!dataReady)
                 return new RibbonButtonView(DataLabels.Loading, "System Initializing", false);
             if (running)
@@ -294,7 +294,7 @@ namespace mbiXaddin.Core.UI
 
             // Online sub-states — each outcome gets its OWN label.
             if (failed)
-                return new RibbonButtonView(DataLabels.SyncFailed, "Sync Failed", true);
+                return new RibbonButtonView(DataLabels.SyncFailed, "Last sync failed — click to retry", true);
             if (report.HasReport)
             {
                 var outcome = ReportView(report);
@@ -381,15 +381,15 @@ namespace mbiXaddin.Core.UI
             switch (phase)
             {
                 case UpdateButtonPhase.Synchronizing:
-                    label = UpdateLabels.Synchronizing; screenTip = "Synchronizing with server"; break;
+                    label = UpdateLabels.Synchronizing; screenTip = "Checking the update server"; break;
                 case UpdateButtonPhase.Installing:
-                    label = UpdateLabels.Installing; screenTip = "Downloading update package"; break;
+                    label = UpdateLabels.Installing; screenTip = "Downloading and installing the update"; break;
                 case UpdateButtonPhase.RestartRequired:
                     label = UpdateLabels.RestartExcel; screenTip = "Update Ready for Activation"; break;
                 case UpdateButtonPhase.Offline:
-                    label = UpdateLabels.Offline; screenTip = "Network Connection Required"; break;
+                    label = UpdateLabels.Offline; screenTip = "Offline — can't check for updates"; break;
                 case UpdateButtonPhase.Error:
-                    label = UpdateLabels.Error; screenTip = "Sync Cycle Interrupted"; break;
+                    label = UpdateLabels.Error; screenTip = "Update check failed — click to retry"; break;
                 case UpdateButtonPhase.CriticalUpdate:
                     label = UpdateLabels.Critical; screenTip = "Action Required: Critical Update"; break;
                 case UpdateButtonPhase.UpdateAvailable:
