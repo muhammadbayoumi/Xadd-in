@@ -919,11 +919,16 @@ namespace mbiXaddin.Infrastructure.Icon
             // 1. Default filename for the control
             string target = iconEntry.FileName;
 
-            // 2. StateIcons override based on the control's current Label
+            // 2. StateIcons override based on the control's current Label. An EMPTY StateIcons value
+            //    means "no specific icon for this state" — fall back to the control's FileName default
+            //    (never blank the icon). Only a NON-EMPTY value overrides the default. This is what
+            //    lets every button show its default icon immediately at boot even while its state keys
+            //    are left unassigned in the manifest.
             string currentLabel = accessor.GetLabel(control);
             if (!string.IsNullOrEmpty(currentLabel) &&
                 iconEntry.StateIcons != null &&
-                iconEntry.StateIcons.TryGetValue(currentLabel, out string stateIconFileName))
+                iconEntry.StateIcons.TryGetValue(currentLabel, out string stateIconFileName) &&
+                !string.IsNullOrEmpty(stateIconFileName))
             {
                 target = stateIconFileName;
                 _logger.LogDebug($"   -> Label Match Found: Using {target} for label '{currentLabel}'", context);
