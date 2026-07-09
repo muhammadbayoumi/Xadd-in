@@ -171,8 +171,10 @@ namespace mbiXaddin.Infrastructure.Update
                 await DownloadAsync(updateInfo.DownloadUrl, zipPath, scope);
                 _logger.LogInfo($"Step 1/5: Done ({new FileInfo(zipPath).Length / 1048576.0:F2} MB)", Source);
 
+                // 14A: hashing is CPU-bound — run it off the UI thread. Since UpdateCommand keeps its
+                // continuation on the UI thread (7A), a synchronous VerifyHash here would freeze Excel.
                 _logger.LogInfo("Step 2/5: Verifying...", Source);
-                VerifyHash(zipPath, updateInfo.Sha256);
+                await Task.Run(() => VerifyHash(zipPath, updateInfo.Sha256));
 
                 _logger.LogInfo("Step 3/5: Extracting...", Source);
                 await ExtractSafeAsync(zipPath, tempDir);
@@ -180,9 +182,11 @@ namespace mbiXaddin.Infrastructure.Update
                 var vstoFile = Directory.GetFiles(tempDir, "*.vsto", SearchOption.AllDirectories).FirstOrDefault();
                 if (vstoFile == null) throw new FileNotFoundException("No .vsto file found in package.");
 
+                // 14A: PurgeSystem scans every HKCU/HKLM uninstall key and waits on two external
+                // processes (up to ~13s). On the UI thread (7A) that would hang Excel, so run it off-thread.
                 _logger.LogInfo("Step 4/5: System purge...", Source);
                 scope.Update("System", "Preparing clean installation...");
-                PurgeSystem();
+                await Task.Run(() => PurgeSystem());
                 purged = true;
 
                 _logger.LogInfo($"Step 5/5: Launching installer: {vstoFile}", Source);

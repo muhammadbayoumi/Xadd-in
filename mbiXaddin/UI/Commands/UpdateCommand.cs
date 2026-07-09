@@ -83,7 +83,11 @@ namespace mbiXaddin.UI.Commands
                 using (var scope = _statusBar.BeginScope("Network"))
                 {
                     scope.Update("Connectivity", "Validating server access...");
-                    await _network.RequestProbeAsync(userInvoked: true).ConfigureAwait(false);
+                    // 7A: no ConfigureAwait(false) — this is a UI-initiated flow that goes on to show
+                    // dialogs (DialogHelper needs the Excel owner HWND) and drive UI state, so the
+                    // continuation must stay on the UI thread. Heavy install work is pushed off the UI
+                    // thread explicitly instead (see UpdateService.ExecuteFullInstallAsync, 14A).
+                    await _network.RequestProbeAsync(userInvoked: true);
                 }
 
                 // [تحسين] التحقق من الإنترنت مع الحفاظ على حالة التحديث إذا كانت موجودة
