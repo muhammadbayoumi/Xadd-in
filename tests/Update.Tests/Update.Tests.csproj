@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Pure, dependency-free update-decision core (System-only), linked under net8 — same
+         source-linking pattern as Core.Tests / Icon.Tests (the net48 VSTO project can't be
+         ProjectReference'd). Later review steps (11A/12A/13A/16A) add more linked pure files here. -->
+    <Compile Include="..\..\mbiXaddin\Core\Updates\UpdatePolicy.cs" Link="UpdatePolicy.cs" />
+  </ItemGroup>
+
+</Project>

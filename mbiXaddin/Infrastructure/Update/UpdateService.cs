@@ -5,16 +5,15 @@
  * Responsibilities:
  *   1. Check for updates via remote JSON manifest
  *   2. Download, verify, extract, and install via VSTOInstaller
- *   3. Provide a no-op PrepareSilentUpdateAsync for interface compat
  *
  * Update routing is handled by Bootstrapper + UpdateCommand:
  *   - Normal:   Ribbon button changes → user clicks → ExecuteFullInstall
- *   - Silent:   Same flow with gentle prompt via SilentUpdateTracker
  *   - Required: Ribbon locked → user forced to click Install
  * ══════════════════════════════════════════════════════════════════
  */
 
 using mbiXaddin.Core;
+using mbiXaddin.Core.Updates;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.UI;
@@ -44,7 +43,6 @@ namespace mbiXaddin.Infrastructure.Update
         public string ReleaseNotes { get; set; }
         public string Sha256 { get; set; }
         public bool IsRequired { get; set; }
-        public bool IsSilentPatch { get; set; }
         public string ErrorMessage { get; set; }
     }
 
@@ -56,7 +54,6 @@ namespace mbiXaddin.Infrastructure.Update
     {
         Task<UpdateCheckResult> CheckForUpdatesAsync();
         Task ExecuteFullInstallAsync(UpdateCheckResult updateInfo, IStatusScope scope);
-        Task PrepareSilentUpdateAsync(UpdateCheckResult updateInfo);
     }
 
     // ═══════════════════════════════════════════════════════════
@@ -101,51 +98,44 @@ namespace mbiXaddin.Infrastructure.Update
                 }
 
                 var info = JsonConvert.DeserializeObject<ServerManifest>(response.Data);
-                if (info == null || string.IsNullOrEmpty(info.Version))
+                if (info == null)
                     throw new Exception("Server returned invalid version metadata.");
 
-                if (info.IsRequired && info.IsSilentPatch)
-                {
-                    _logger.LogWarning("Server config: isRequired AND isSilentPatch both true. Treating as Required.", Source);
-                    info.IsSilentPatch = false;
-                }
+                // 2A: pure decision core (version compare + required classification + the 6A
+                // malformed-version guard). UpdateService keeps ownership of logging + state.
+                var decision = UpdatePolicy.Decide(Identity.Version, info.Version, info.IsRequired);
 
-                Version.TryParse(Identity.Version, out var local);
-                Version.TryParse(info.Version, out var remote);
-
-                // A zeroed local version is the Identity.UnknownVersion sentinel (resolution failed).
-                // Treat it as "unknown" instead of "very old", which would force a spurious update.
-                if (local == new Version(0, 0, 0, 0))
+                // 6A: local unresolved OR a malformed server version. Previously a malformed remote
+                // version parsed to null and silently reported "Up to Date"; now it is surfaced as an
+                // inconclusive check so the button never falsely claims the latest version.
+                if (decision.Kind == UpdateDecisionKind.Invalid)
                 {
-                    _logger.LogWarning("Local version unresolved; skipping update comparison.", Source);
+                    _logger.LogWarning($"Update check inconclusive: {decision.Reason}", Source);
                     _state.SetUpdateStatus(UpdateStatus.Idle);
-                    return FailResult("Local version unresolved.");
+                    return FailResult(decision.Reason);
                 }
 
-                bool available = remote > local;
-
-                if (available)
+                if (decision.Kind == UpdateDecisionKind.UpdateAvailable)
                 {
-                    _state.SetUpdateResult(info.Version, info.Url, info.Notes, info.IsRequired, info.Sha256);
-                    _logger.LogInfo($"Update: v{local} → v{remote} (Silent={info.IsSilentPatch}, Required={info.IsRequired})", Source);
+                    _state.SetUpdateResult(new UpdateAvailability(info.Version, info.Url, info.Notes, info.Sha256, decision.IsRequired));
+                    _logger.LogInfo($"Update: v{Identity.Version} → v{info.Version} (Required={decision.IsRequired})", Source);
                 }
                 else
                 {
                     // Genuine verified result: the server was reached and reported no newer version.
                     // UpToDate (not Idle) is what lets the button honestly show "Up to Date".
                     _state.SetUpdateStatus(UpdateStatus.UpToDate);
-                    _logger.LogInfo($"Up to date (v{local}).", Source);
+                    _logger.LogInfo($"Up to date (v{Identity.Version}).", Source);
                 }
 
                 return new UpdateCheckResult
                 {
-                    IsUpdateAvailable = available,
+                    IsUpdateAvailable = decision.Kind == UpdateDecisionKind.UpdateAvailable,
                     NewVersion = info.Version,
                     DownloadUrl = info.Url,
                     ReleaseNotes = info.Notes,
                     Sha256 = info.Sha256,
-                    IsRequired = info.IsRequired,
-                    IsSilentPatch = info.IsSilentPatch
+                    IsRequired = decision.IsRequired
                 };
             }
             catch (Exception ex)
@@ -158,17 +148,7 @@ namespace mbiXaddin.Infrastructure.Update
         }
 
         // ─────────────────────────────────────────────────────
-        // 2. Prepare (interface compat — routing in Bootstrapper)
-        // ─────────────────────────────────────────────────────
-
-        public Task PrepareSilentUpdateAsync(UpdateCheckResult updateInfo)
-        {
-            _logger.LogInfo($"[SilentPatch] v{updateInfo.NewVersion} flagged. User will be prompted via Ribbon.", Source);
-            return Task.CompletedTask;
-        }
-
-        // ─────────────────────────────────────────────────────
-        // 3. Install (Full pipeline via VSTOInstaller)
+        // 2. Install (Full pipeline via VSTOInstaller)
         // ─────────────────────────────────────────────────────
 
         public async Task ExecuteFullInstallAsync(UpdateCheckResult updateInfo, IStatusScope scope)
@@ -323,9 +303,7 @@ namespace mbiXaddin.Infrastructure.Update
         {
             try
             {
-                string installer = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.CommonProgramFiles),
-                    @"Microsoft Shared\VSTO\10.0\VSTOInstaller.exe");
+                string installer = GetVstoInstallerPath();
 
                 if (!File.Exists(installer)) return;
                 string uri = GetCurrentManifestUri();
@@ -469,11 +447,16 @@ namespace mbiXaddin.Infrastructure.Update
         // Helpers
         // ═══════════════════════════════════════════════════════════
 
-        private void LaunchInstaller(string vstoPath)
-        {
-            string installer = Path.Combine(
+        // 5A: absolute path to VSTOInstaller.exe under Common Files — was built in two places
+        // (UninstallExisting + LaunchInstaller).
+        private static string GetVstoInstallerPath()
+            => Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.CommonProgramFiles),
                 @"Microsoft Shared\VSTO\10.0\VSTOInstaller.exe");
+
+        private void LaunchInstaller(string vstoPath)
+        {
+            string installer = GetVstoInstallerPath();
 
             if (File.Exists(installer))
                 Process.Start(installer, $"/Install \"{vstoPath}\"");
@@ -545,7 +528,6 @@ namespace mbiXaddin.Infrastructure.Update
             [JsonProperty("notes")] public string Notes { get; set; }
             [JsonProperty("sha256")] public string Sha256 { get; set; }
             [JsonProperty("isRequired")] public bool IsRequired { get; set; }
-            [JsonProperty("isSilentPatch")] public bool IsSilentPatch { get; set; }
         }
     }
 }

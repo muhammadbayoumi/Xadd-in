@@ -2,6 +2,7 @@
 // observable state service (notify pattern) that UI and services subscribe to.
 
 using mbiXaddin.Core.Licensing;
+using mbiXaddin.Core.Updates;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Services;
 using System;
@@ -79,7 +80,6 @@ namespace mbiXaddin.Core
         public AddinOrigin Origin { get; set; } = AddinOrigin.Background;
         public ConnectivityStatus Connectivity { get; set; } = ConnectivityStatus.Unknown;
         public BootStatus SystemBootState { get; set; } = BootStatus.Initializing;
-        public bool IsSilentPatchReady { get; set; } = false;
         public bool IsRecoveringNetwork { get; set; } = false;
 
         // ── Per-lane boot readiness ──
@@ -131,7 +131,6 @@ namespace mbiXaddin.Core
                 Origin = Origin,
                 Connectivity = Connectivity,
                 SystemBootState = SystemBootState,
-                IsSilentPatchReady = IsSilentPatchReady,
                 IsRecoveringNetwork = IsRecoveringNetwork,
                 IsLicenseReady = IsLicenseReady,
                 IsDataReady = IsDataReady,
@@ -178,7 +177,6 @@ namespace mbiXaddin.Core
         public AddinOrigin Origin { get; }
         public ConnectivityStatus Connectivity { get; }
         public BootStatus SystemBootState { get; }
-        public bool IsSilentPatchReady { get; }
         public bool IsRecoveringNetwork { get; }
 
         // ── Per-lane boot readiness (see MutableState) ──
@@ -268,7 +266,6 @@ namespace mbiXaddin.Core
             Origin = s.Origin;
             Connectivity = s.Connectivity;
             SystemBootState = s.SystemBootState;
-            IsSilentPatchReady = s.IsSilentPatchReady;
             IsRecoveringNetwork = s.IsRecoveringNetwork;
             IsLicenseReady = s.IsLicenseReady;
             IsDataReady = s.IsDataReady;
@@ -321,7 +318,6 @@ namespace mbiXaddin.Core
         event Action<AddinSnapshot> Changed;
 
         void SetOrigin(AddinOrigin origin);
-        void SetSilentPatchReady(bool ready);
         void SetConnectivity(ConnectivityStatus status, string error = null);
 
         void SetNetworkRecovery(bool active);
@@ -332,7 +328,7 @@ namespace mbiXaddin.Core
         IDisposable BeginUserAction();
         void SetBootStatus(BootStatus status);
         void SetUpdateStatus(UpdateStatus status);
-        void SetUpdateResult(string version, string url, string notes, bool isRequired, string sha256);
+        void SetUpdateResult(UpdateAvailability info);
         void SetUpdateError(string error);
         void SetIconSyncStatus(IconSyncStatus status);
         void SetIconSyncProgress(int total, int downloaded);
@@ -387,8 +383,6 @@ namespace mbiXaddin.Core
 
         public void SetOrigin(AddinOrigin origin)
             => Update(s => s.Origin = origin);
-        public void SetSilentPatchReady(bool ready)
-            => Update(s => s.IsSilentPatchReady = ready);
 
         public void SetConnectivity(ConnectivityStatus status, string error = null)
             => Update(s => s.Connectivity = status);
@@ -442,15 +436,15 @@ namespace mbiXaddin.Core
                 s.UpdateError = null;
             });
 
-        public void SetUpdateResult(string version, string url, string notes, bool isRequired, string sha256)
+        public void SetUpdateResult(UpdateAvailability info)
             => Update(s =>
             {
                 s.UpdateState = UpdateStatus.UpdateAvailable;
-                s.NewVersion = version;
-                s.DownloadUrl = url;
-                s.UpdateNotes = notes;
-                s.IsUpdateRequired = isRequired;
-                s.UpdateSha256 = sha256;
+                s.NewVersion = info.Version;
+                s.DownloadUrl = info.DownloadUrl;
+                s.UpdateNotes = info.Notes;
+                s.IsUpdateRequired = info.IsRequired;
+                s.UpdateSha256 = info.Sha256;
                 s.UpdateError = null;
                 s.LastUpdateCheck = DateTime.Now;
             });

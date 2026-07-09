@@ -8,4 +8,5 @@
   <Project Path="tests/PipelineDb.Tests/PipelineDb.Tests.csproj" />
   <Project Path="tests/Sync.Tests/Sync.Tests.csproj" />
   <Project Path="tests/UI.Tests/UI.Tests.csproj" />
+  <Project Path="tests/Update.Tests/Update.Tests.csproj" />
 </Solution>

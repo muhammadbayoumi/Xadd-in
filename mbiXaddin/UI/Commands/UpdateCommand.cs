@@ -18,7 +18,6 @@ namespace mbiXaddin.UI.Commands
     public interface IUpdateCommand : IDisposable
     {
         Task ExecuteAsync();
-        Task CheckSilentAsync();
     }
 
     public sealed class UpdateCommand : IUpdateCommand
@@ -94,16 +93,13 @@ namespace mbiXaddin.UI.Commands
                     DialogHelper.ShowWarning("Internet connection is required to check for updates.", "Connection Offline");
 
                     // 2. إعادة الزر لحالته السابقة فوراً
-                    var fallback = string.IsNullOrEmpty(_state.Snapshot.NewVersion)
-                                   ? UpdateStatus.Idle
-                                   : UpdateStatus.UpdateAvailable;
-                    _state.SetUpdateStatus(fallback);
+                    _state.SetUpdateStatus(ComputeFallbackStatus());
                     return;
                 }
 
                 // المنطق الذكي: التثبيت المباشر أو الفحص
                 bool updateAlreadyFound = (snap.UpdateState == UpdateStatus.UpdateAvailable);
-                await RunCheckSequence(isSilent: false, bypassConfirm: updateAlreadyFound);
+                await RunCheckSequence(bypassConfirm: updateAlreadyFound);
             }
             catch (Exception ex)
             {
@@ -115,36 +111,27 @@ namespace mbiXaddin.UI.Commands
                 if (_state.Snapshot.UpdateState == UpdateStatus.Checking)
                 {
                     // استعادة الحالة بذكاء: إذا كان هناك نسخة مكتشفة نتركها ظاهرة، وإلا نعود للوضع العادي
-                    var fallback = string.IsNullOrEmpty(_state.Snapshot.NewVersion)
-                                   ? UpdateStatus.Idle
-                                   : UpdateStatus.UpdateAvailable;
-                    _state.SetUpdateStatus(fallback);
+                    _state.SetUpdateStatus(ComputeFallbackStatus());
                 }
                 _gate.Release(); // فك القفل دائماً
             }
         }
 
-        public async Task CheckSilentAsync() => await RunCheckSequence(isSilent: true, bypassConfirm: false);
-
-        private async Task RunCheckSequence(bool isSilent, bool bypassConfirm)
+        private async Task RunCheckSequence(bool bypassConfirm)
         {
-            // 1. تعيين الحالة للفحص إذا لم يكن صامتاً
-            if (!isSilent) _state.SetUpdateStatus(UpdateStatus.Checking);
+            _state.SetUpdateStatus(UpdateStatus.Checking);
 
-            using (isSilent ? null : _state.BeginUserAction())
+            using (_state.BeginUserAction())
             using (var scope = _statusBar.BeginScope("Updater"))
             {
                 try
                 {
-                    if (!isSilent) scope?.Update("Downloader", "Checking for latest version...");
+                    scope?.Update("Downloader", "Checking for latest version...");
 
                     var result = await _updateService.CheckForUpdatesAsync();
 
                     if (result.IsUpdateAvailable)
                     {
-                        // إذا كان الفحص صامتاً (عند الإقلاع)، نتوقف هنا ليظهر الزر "✨ Update" فقط
-                        if (isSilent) return;
-
                         scope?.Complete("Update found!");
 
                         // المنطق الذكي: التثبيت الفوري أو طلب الإذن
@@ -179,7 +166,7 @@ namespace mbiXaddin.UI.Commands
                             }
                         }
                     }
-                    else if (!isSilent)
+                    else
                     {
                         // Manual check, no update returned. Do NOT reset the state here:
                         // CheckForUpdatesAsync already set the TRUTHFUL state — UpToDate on a genuine
@@ -223,7 +210,6 @@ namespace mbiXaddin.UI.Commands
                 try
                 {
                     await _updateService.ExecuteFullInstallAsync(result, scope);
-                    SilentUpdateTracker.Reset();
                     // لا توجد MessageBox هنا (تظهر حالة التثبيت في شريط الحالة فقط)
                 }
                 catch (Exception ex)
@@ -433,6 +419,13 @@ namespace mbiXaddin.UI.Commands
                            "Click to check for updates now.";
             }
         }
+
+        // 5A: the button's resting state when a check is aborted/fails — keep a discovered update
+        // visible, otherwise fall back to Idle. Was duplicated in ExecuteAsync and its finally block.
+        private UpdateStatus ComputeFallbackStatus()
+            => string.IsNullOrEmpty(_state.Snapshot.NewVersion)
+                ? UpdateStatus.Idle
+                : UpdateStatus.UpdateAvailable;
 
         public void Dispose()
         {
