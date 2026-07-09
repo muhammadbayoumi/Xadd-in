@@ -439,6 +439,39 @@ namespace mbiXaddin.Core.UI
         }
     }
 
+    /// <summary>
+    /// Resolves the coarse Update-button phase from the relevant snapshot fields (review 13A).
+    /// UpdateCommand.RefreshUi used to inline this priority ladder behind a live RibbonButton, so it
+    /// was untestable; it lives here next to UpdateButtonPhase/UpdateButtonView (the Update button's
+    /// other presentation pieces) and is unit-tested. UpdateButtonView.From then maps the phase to a label.
+    /// </summary>
+    public static class UpdatePhaseResolver
+    {
+        /// <summary>
+        /// Priority ladder: Installing &gt; Synchronizing (not-ready or checking) &gt; RestartRequired &gt;
+        /// Offline &gt; Error &gt; UpdateAvailable/Critical &gt; UpToDate &gt; NotChecked. Order matters —
+        /// e.g. an in-progress install must win over an offline connection.
+        /// </summary>
+        public static UpdateButtonPhase Resolve(UpdateStatus updateState, bool isUpdateReady, bool isOnline, bool isUpdateRequired)
+        {
+            if (updateState == UpdateStatus.Installing)
+                return UpdateButtonPhase.Installing;
+            if (!isUpdateReady || updateState == UpdateStatus.Checking)
+                return UpdateButtonPhase.Synchronizing;
+            if (updateState == UpdateStatus.RestartRequired)
+                return UpdateButtonPhase.RestartRequired;
+            if (!isOnline)
+                return UpdateButtonPhase.Offline;
+            if (updateState == UpdateStatus.Error)
+                return UpdateButtonPhase.Error;
+            if (updateState == UpdateStatus.UpdateAvailable)
+                return isUpdateRequired ? UpdateButtonPhase.CriticalUpdate : UpdateButtonPhase.UpdateAvailable;
+            if (updateState == UpdateStatus.UpToDate)
+                return UpdateButtonPhase.UpToDate;
+            return UpdateButtonPhase.NotChecked;
+        }
+    }
+
     // ==============================================================================
     // Icon button — centralized labels + pure state machine.
     // ==============================================================================

@@ -18,8 +18,7 @@
     <!-- Pure, dependency-free update-decision core (System-only), linked under net8 — same
          source-linking pattern as Core.Tests / Icon.Tests (the net48 VSTO project can't be
          ProjectReference'd). Later review steps (11A/12A/13A/16A) add more linked pure files here. -->
-    <Compile Include="..\..\mbiXaddin\Core\Updates\UpdatePolicy.cs" Link="UpdatePolicy.cs" />
-    <Compile Include="..\..\mbiXaddin\Core\Updates\UpdatePackageGuards.cs" Link="UpdatePackageGuards.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\Updates\UpdateDomain.cs" Link="UpdateDomain.cs" />
   </ItemGroup>
 
 </Project>

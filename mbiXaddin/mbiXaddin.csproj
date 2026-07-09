@@ -312,7 +312,6 @@
     <Compile Include="Infrastructure\UI\ModernDialog.cs">
       <SubType>Form</SubType>
     </Compile>
-    <Compile Include="Infrastructure\Update\UpdatePromptService.cs" />
     <Compile Include="UI\TaskPane\Views\LogViewerPanel.cs" />
     <Compile Include="UI\Commands\RibbonControlService.cs" />
     <Compile Include="UI\Commands\RibbonContentBuilder.cs" />
@@ -377,11 +376,7 @@
     <Compile Include="Core\Bootstrap\Bootstrapper.cs" />
     <Compile Include="Infrastructure\Security\DeviceFingerprintService.cs" />
     <Compile Include="Core\Endpoints.cs" />
-    <Compile Include="Core\Updates\UpdatePolicy.cs" />
-    <Compile Include="Core\Updates\UpdateAvailability.cs" />
-    <Compile Include="Core\Updates\UpdatePackageGuards.cs" />
-    <Compile Include="Core\Updates\UpdateStatus.cs" />
-    <Compile Include="Core\UI\UpdatePhaseResolver.cs" />
+    <Compile Include="Core\Updates\UpdateDomain.cs" />
     <Compile Include="Infrastructure\Network\HttpClientService.cs" />
     <Compile Include="Core\Logging\LogDomain.cs" />
     <Compile Include="Core\Identity.cs" />

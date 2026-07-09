@@ -17,6 +17,7 @@ using mbiXaddin.Core.Updates;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.UI;
+using mbiXaddin.UI.TaskPane;
 using Microsoft.Win32;
 using Newtonsoft.Json;
 using System;
@@ -528,6 +529,73 @@ namespace mbiXaddin.Infrastructure.Update
             [JsonProperty("notes")] public string Notes { get; set; }
             [JsonProperty("sha256")] public string Sha256 { get; set; }
             [JsonProperty("isRequired")] public bool IsRequired { get; set; }
+        }
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════════════════════════
+    // UpdatePromptService — update classification + the required-update TaskPane prompt. Merged into
+    // this file for cohesion (same feature + namespace as UpdateService). Created by Bootstrapper (not
+    // DI); runs AFTER the boot pipeline. ShowUpdatePromptIfNeeded must run on the UI thread.
+    // ══════════════════════════════════════════════════════════════════════════════════════════════
+
+    /// <summary>Handles update classification and the user-facing required-update prompt.</summary>
+    public sealed class UpdatePromptService
+    {
+        private const string SourceName = "UpdatePrompt";
+
+        private readonly IAddinState _state;
+        private readonly ILoggerService _logger;
+
+        public UpdatePromptService(IAddinState state, ILoggerService logger)
+        {
+            _state = state;
+            _logger = logger;
+        }
+
+        /// <summary>
+        /// Classifies the update result (required / normal) after the check. Sets no UI — that happens
+        /// in ShowUpdatePromptIfNeeded. Called from the background pipeline.
+        /// </summary>
+        public void RouteUpdateResult(UpdateCheckResult result)
+        {
+            if (result == null || !result.IsUpdateAvailable) return;
+
+            if (result.IsRequired)
+                _logger?.LogInfo("Required update detected. Ribbon will be locked.", SourceName);
+            else
+                _logger?.LogInfo("Normal update available. Ribbon button updated.", SourceName);
+        }
+
+        /// <summary>
+        /// Shows the required-update TaskPane view when appropriate. Called from FinalizeStartup on the
+        /// UI thread (it builds a TaskPane view).
+        /// </summary>
+        public void ShowUpdatePromptIfNeeded(ITaskPaneManager taskPaneManager)
+        {
+            var snap = _state?.Snapshot;
+            if (snap == null || snap.UpdateState != UpdateStatus.UpdateAvailable) return;
+
+            if (snap.IsUpdateRequired)
+                ShowRequiredUpdateView(snap, taskPaneManager);
+        }
+
+        private void ShowRequiredUpdateView(AddinSnapshot snap, ITaskPaneManager taskPaneManager)
+        {
+            _logger?.LogInfo("Required update detected. Opening informational View in TaskPane.", SourceName);
+
+            if (taskPaneManager == null) return;
+
+            var updateInfo = new UpdateCheckResult
+            {
+                NewVersion = snap.NewVersion,
+                DownloadUrl = snap.DownloadUrl,
+                Sha256 = snap.UpdateSha256,
+                ReleaseNotes = snap.UpdateNotes
+            };
+
+            taskPaneManager.Show("update_required_view",
+                () => new mbiXaddin.UI.TaskPane.Views.SimpleUpdateView(updateInfo, _logger),
+                width: 350);
         }
     }
 }

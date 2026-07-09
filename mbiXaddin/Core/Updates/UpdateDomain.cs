@@ -1,0 +1,171 @@
+// UpdateDomain.cs — the pure, dependency-free (System-only) core of the Update feature, consolidated
+// into one file (was UpdatePolicy / UpdateAvailability / UpdatePackageGuards / UpdateStatus).
+//
+// Kept separate from UpdateService / UpdateCommand ON PURPOSE: these types must stay free of
+// VSTO / WinForms / COM / Newtonsoft dependencies so the net8 test projects can file-link them
+// (the source-linking pattern). That is the reason this file is not merged into the service/command,
+// not "reuse across modules".
+//
+// Contents:
+//   * UpdateStatus       — the Update lane's status enum (namespace mbiXaddin.Core, like IconSyncStatus).
+//   * UpdatePolicy       — version-compare + required classification, with a malformed-version guard.
+//   * UpdateAvailability — immutable carrier passed to IAddinState.SetUpdateResult.
+//   * SafeZipPath        — ZipSlip confinement check.
+//   * HashVerification   — SHA-256 skip/match policy.
+
+using System;
+using System.IO;
+
+namespace mbiXaddin.Core
+{
+    // UpToDate: a live check genuinely SUCCEEDED and found no newer version. Kept distinct from Idle,
+    // which now means "not verified this session" (never checked, server unreachable, version
+    // unresolved, or a reset) — so the button never claims "Up to Date" without a real verification.
+    public enum UpdateStatus { Idle, Checking, UpdateAvailable, Installing, Error, RestartRequired, UpToDate }
+}
+
+namespace mbiXaddin.Core.Updates
+{
+    // ══════════════════════════════════════════════════════════════════════════════════════════════
+    // Update decision (2A + 6A). The "silent patch" update type was removed — updates are Normal
+    // (ribbon button only) or Required (locks the UI). Any isSilentPatch flag the server may still
+    // send is ignored by the caller and never reaches this policy.
+    // ══════════════════════════════════════════════════════════════════════════════════════════════
+
+    /// <summary>The three possible outcomes of a version check.</summary>
+    public enum UpdateDecisionKind
+    {
+        /// <summary>A newer version is available.</summary>
+        UpdateAvailable,
+
+        /// <summary>The server was reached and reported no newer version.</summary>
+        UpToDate,
+
+        /// <summary>Inputs could not be trusted (local unresolved, or a malformed server version).</summary>
+        Invalid
+    }
+
+    /// <summary>
+    /// Immutable result of <see cref="UpdatePolicy.Decide"/>. For <see cref="UpdateDecisionKind.UpdateAvailable"/>
+    /// the required flag is carried; for <see cref="UpdateDecisionKind.Invalid"/> <see cref="Reason"/>
+    /// explains why (for logging).
+    /// </summary>
+    public sealed class UpdateDecision
+    {
+        public UpdateDecisionKind Kind { get; }
+        public bool IsRequired { get; }
+
+        /// <summary>Human-readable reason for an <see cref="UpdateDecisionKind.Invalid"/> decision; otherwise null.</summary>
+        public string Reason { get; }
+
+        private UpdateDecision(UpdateDecisionKind kind, bool isRequired, string reason)
+        {
+            Kind = kind;
+            IsRequired = isRequired;
+            Reason = reason;
+        }
+
+        internal static UpdateDecision Available(bool isRequired)
+            => new UpdateDecision(UpdateDecisionKind.UpdateAvailable, isRequired, null);
+
+        internal static UpdateDecision UpToDate()
+            => new UpdateDecision(UpdateDecisionKind.UpToDate, false, null);
+
+        internal static UpdateDecision Invalid(string reason)
+            => new UpdateDecision(UpdateDecisionKind.Invalid, false, reason);
+    }
+
+    /// <summary>
+    /// Pure decision core for the update check. No I/O — the caller (UpdateService) owns the network
+    /// fetch, logging, and state mutation; this only answers "given these versions and the required
+    /// flag, what should happen?".
+    /// </summary>
+    public static class UpdatePolicy
+    {
+        /// <summary>Sentinel meaning the local version could not be resolved (mirrors Identity.UnknownVersion).</summary>
+        private static readonly Version Unresolved = new Version(0, 0, 0, 0);
+
+        /// <summary>Decides the update outcome from the local/remote versions and the required flag.</summary>
+        public static UpdateDecision Decide(string localVersion, string remoteVersion, bool isRequired)
+        {
+            // A zeroed / unparseable local version is the Identity.UnknownVersion sentinel: treat as
+            // "unknown" instead of "very old" (which would force a spurious update).
+            if (!Version.TryParse(localVersion, out var local) || local == Unresolved)
+                return UpdateDecision.Invalid("Local version unresolved.");
+
+            // 6A: a malformed server version must NOT silently fall through to "up to date"
+            // (null > local == false). Surface it as an invalid check instead.
+            if (!Version.TryParse(remoteVersion, out var remote))
+                return UpdateDecision.Invalid("Invalid server version.");
+
+            return remote > local
+                ? UpdateDecision.Available(isRequired)
+                : UpdateDecision.UpToDate();
+        }
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════════════════════════
+    // Available-update carrier (8A) — replaces a positional SetUpdateResult(...) argument list.
+    // ══════════════════════════════════════════════════════════════════════════════════════════════
+
+    /// <summary>Immutable description of an available update, handed to the state on a positive check.</summary>
+    public sealed class UpdateAvailability
+    {
+        public string Version { get; }
+        public string DownloadUrl { get; }
+        public string Notes { get; }
+        public string Sha256 { get; }
+        public bool IsRequired { get; }
+
+        public UpdateAvailability(string version, string downloadUrl, string notes, string sha256, bool isRequired)
+        {
+            Version = version;
+            DownloadUrl = downloadUrl;
+            Notes = notes;
+            Sha256 = sha256;
+            IsRequired = isRequired;
+        }
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════════════════════════
+    // Package integrity guards (12A).
+    // ══════════════════════════════════════════════════════════════════════════════════════════════
+
+    /// <summary>ZipSlip guard: confirms an archive entry resolves inside the extraction target.</summary>
+    public static class SafeZipPath
+    {
+        /// <summary>
+        /// True if <paramref name="entryFullName"/> (an archive entry path) resolves to a location
+        /// inside <paramref name="targetDir"/>. The out param carries the resolved absolute path so
+        /// the caller can extract to it without recomputing.
+        /// </summary>
+        public static bool IsWithinTarget(string targetDir, string entryFullName, out string resolvedFullPath)
+        {
+            string safeRoot = Path.GetFullPath(targetDir);
+            if (!safeRoot.EndsWith(Path.DirectorySeparatorChar.ToString()))
+                safeRoot += Path.DirectorySeparatorChar;
+
+            resolvedFullPath = Path.GetFullPath(Path.Combine(targetDir, entryFullName));
+            return resolvedFullPath.StartsWith(safeRoot, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    /// <summary>SHA-256 checksum policy for the downloaded package.</summary>
+    public static class HashVerification
+    {
+        /// <summary>
+        /// True when verification is deliberately skipped: the server sent no checksum, or the
+        /// sentinel "SKIP"/"NONE". (Kept as-is per review decision 3C; the caller logs it.)
+        /// </summary>
+        public static bool IsSkipped(string expected)
+            => string.IsNullOrWhiteSpace(expected)
+               || expected.Equals("SKIP", StringComparison.OrdinalIgnoreCase)
+               || expected.Equals("NONE", StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>Case-insensitive, whitespace-trimmed comparison of the expected vs actual hex digest.</summary>
+        public static bool Matches(string expected, string actual)
+            => !string.IsNullOrWhiteSpace(expected)
+               && !string.IsNullOrWhiteSpace(actual)
+               && string.Equals(expected.Trim(), actual.Trim(), StringComparison.OrdinalIgnoreCase);
+    }
+}
