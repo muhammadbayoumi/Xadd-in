@@ -50,6 +50,7 @@
             this.group6 = this.Factory.CreateRibbonGroup();
             this.group7 = this.Factory.CreateRibbonGroup();
             this.mnuBOQ = this.Factory.CreateRibbonMenu();
+            this.group10 = this.Factory.CreateRibbonGroup();
             this.group9 = this.Factory.CreateRibbonGroup();
             this.mnuVendor = this.Factory.CreateRibbonMenu();
             this.mnuSupplier = this.Factory.CreateRibbonMenu();
@@ -62,6 +63,7 @@
             this.group2 = this.Factory.CreateRibbonGroup();
             this.btnCheckUpdates = this.Factory.CreateRibbonButton();
             this.btnSyncIcons = this.Factory.CreateRibbonButton();
+            this.btnLog = this.Factory.CreateRibbonButton();
             this.group3 = this.Factory.CreateRibbonGroup();
             this.splitButton1 = this.Factory.CreateRibbonSplitButton();
             this.btnUserGuide = this.Factory.CreateRibbonButton();
@@ -75,14 +77,12 @@
             this.button3 = this.Factory.CreateRibbonButton();
             this.label1 = this.Factory.CreateRibbonLabel();
             this.label4 = this.Factory.CreateRibbonLabel();
-            this.btnLog = this.Factory.CreateRibbonButton();
             this.btnLinkedin = this.Factory.CreateRibbonButton();
             this.btnWhatsapp = this.Factory.CreateRibbonButton();
             this.btnYouTube = this.Factory.CreateRibbonButton();
             this.btnEmail = this.Factory.CreateRibbonButton();
             this.btnGithub = this.Factory.CreateRibbonButton();
             this.btnWebsite = this.Factory.CreateRibbonButton();
-            this.group10 = this.Factory.CreateRibbonGroup();
             this.tabRepository = this.Factory.CreateRibbonTab();
             this.group8 = this.Factory.CreateRibbonGroup();
             this.menu1 = this.Factory.CreateRibbonMenu();
@@ -149,12 +149,12 @@
             this.tabRateX.Groups.Add(this.group6);
             this.tabRateX.Groups.Add(this.group7);
             this.tabRateX.Groups.Add(this.grpDynamic);
+            this.tabRateX.Groups.Add(this.group10);
             this.tabRateX.Groups.Add(this.group9);
             this.tabRateX.Groups.Add(this.group4);
             this.tabRateX.Groups.Add(this.group5);
             this.tabRateX.Groups.Add(this.group2);
             this.tabRateX.Groups.Add(this.group3);
-            this.tabRateX.Groups.Add(this.group10);
             this.tabRateX.Label = "RateX";
             this.tabRateX.Name = "tabRateX";
             this.tabRateX.Position = this.Factory.RibbonPosition.AfterOfficeId("TabHome");
@@ -229,6 +229,11 @@
             this.mnuBOQ.Name = "mnuBOQ";
             this.mnuBOQ.ShowImage = true;
             this.mnuBOQ.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
+            // 
+            // group10
+            // 
+            this.group10.Label = "Crew";
+            this.group10.Name = "group10";
             // 
             // group9
             // 
@@ -312,6 +317,12 @@
             this.btnSyncIcons.Label = "icon Version";
             this.btnSyncIcons.Name = "btnSyncIcons";
             this.btnSyncIcons.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnSyncIcons_Click);
+            // 
+            // btnLog
+            // 
+            this.btnLog.Label = "Log";
+            this.btnLog.Name = "btnLog";
+            this.btnLog.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnLog_Click);
             // 
             // group3
             // 
@@ -406,12 +417,6 @@
             this.label4.Label = "Supply Chain";
             this.label4.Name = "label4";
             // 
-            // btnLog
-            // 
-            this.btnLog.Label = "Log";
-            this.btnLog.Name = "btnLog";
-            this.btnLog.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnLog_Click);
-            // 
             // btnLinkedin
             // 
             this.btnLinkedin.Label = "Linkedin";
@@ -447,11 +452,6 @@
             this.btnWebsite.Label = "Website";
             this.btnWebsite.Name = "btnWebsite";
             this.btnWebsite.ShowLabel = false;
-            // 
-            // group10
-            // 
-            this.group10.Label = "Connect";
-            this.group10.Name = "group10";
             // 
             // tabRepository
             // 
