@@ -363,26 +363,11 @@ namespace mbiXaddin.UI.Commands
                 string lastCheck = snap.LastUpdateCheck > DateTime.MinValue
                     ? snap.LastUpdateCheck.ToLocalTime().ToString("dd MMM, hh:mm tt") : "Never";
 
-                // Map the snapshot to a coarse presentation phase (gated on the UPDATE lane only, 2-A).
+                // 13A: the snapshot→phase priority ladder is now a pure, unit-tested resolver.
                 // NotChecked (Idle while online/ready) is DISTINCT from UpToDate: the button only claims
                 // "Up to Date" after a real server-verified no-update result (UpdateStatus.UpToDate).
-                UpdateButtonPhase phase;
-                if (snap.UpdateState == UpdateStatus.Installing)
-                    phase = UpdateButtonPhase.Installing;
-                else if (!snap.IsUpdateReady || snap.UpdateState == UpdateStatus.Checking)
-                    phase = UpdateButtonPhase.Synchronizing;
-                else if (snap.UpdateState == UpdateStatus.RestartRequired)
-                    phase = UpdateButtonPhase.RestartRequired;
-                else if (!snap.IsOnline)
-                    phase = UpdateButtonPhase.Offline;
-                else if (snap.UpdateState == UpdateStatus.Error)
-                    phase = UpdateButtonPhase.Error;
-                else if (snap.UpdateState == UpdateStatus.UpdateAvailable)
-                    phase = snap.IsUpdateRequired ? UpdateButtonPhase.CriticalUpdate : UpdateButtonPhase.UpdateAvailable;
-                else if (snap.UpdateState == UpdateStatus.UpToDate)
-                    phase = UpdateButtonPhase.UpToDate;
-                else
-                    phase = UpdateButtonPhase.NotChecked;
+                UpdateButtonPhase phase = UpdatePhaseResolver.Resolve(
+                    snap.UpdateState, snap.IsUpdateReady, snap.IsOnline, snap.IsUpdateRequired);
 
                 var view = UpdateButtonView.From(phase, snap.NewVersion, snap.CanUseUpdates);
                 _applier.Apply(view, BuildUpdateSuperTip(snap, phase, lastCheck));

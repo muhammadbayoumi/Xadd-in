@@ -23,6 +23,9 @@
          RibbonButtonView.cs references IconSyncStatus, which lives in IconDomain.cs. -->
     <Compile Include="..\..\mbiXaddin\Core\UI\RibbonButtonView.cs" Link="RibbonButtonView.cs" />
     <Compile Include="..\..\mbiXaddin\Infrastructure\Icon\IconDomain.cs" Link="IconDomain.cs" />
+    <!-- 13A: the pure snapshot->phase resolver + the UpdateStatus enum it reads. -->
+    <Compile Include="..\..\mbiXaddin\Core\Updates\UpdateStatus.cs" Link="UpdateStatus.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\UI\UpdatePhaseResolver.cs" Link="UpdatePhaseResolver.cs" />
   </ItemGroup>
 
 </Project>

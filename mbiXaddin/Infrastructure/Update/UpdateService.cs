@@ -239,20 +239,20 @@ namespace mbiXaddin.Infrastructure.Update
 
         private void VerifyHash(string file, string expected)
         {
-            if (string.IsNullOrWhiteSpace(expected) ||
-                expected.Equals("SKIP", StringComparison.OrdinalIgnoreCase) ||
-                expected.Equals("NONE", StringComparison.OrdinalIgnoreCase))
+            // 12A: skip policy + match comparison are pure (HashVerification); this method keeps the
+            // file streaming + logging. Skipping when the checksum is absent/SKIP/NONE stays per 3C.
+            if (HashVerification.IsSkipped(expected))
             {
                 _logger.LogWarning("Checksum verification skipped.", Source);
                 return;
             }
 
-            expected = expected.Trim().ToLowerInvariant();
             using (var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
             {
                 string actual = HashUtility.Sha256Hex(fs);
-                if (actual != expected)
-                    throw new CryptographicException($"Checksum mismatch. Expected={expected}, Actual={actual}");
+                if (!HashVerification.Matches(expected, actual))
+                    throw new CryptographicException(
+                        $"Checksum mismatch. Expected={expected.Trim().ToLowerInvariant()}, Actual={actual}");
             }
             _logger.LogInfo("Integrity verified.", Source);
         }
@@ -267,14 +267,10 @@ namespace mbiXaddin.Infrastructure.Update
             {
                 using (var archive = ZipFile.OpenRead(zipPath))
                 {
-                    string safePath = Path.GetFullPath(targetDir);
-                    if (!safePath.EndsWith(Path.DirectorySeparatorChar.ToString()))
-                        safePath += Path.DirectorySeparatorChar;
-
                     foreach (var entry in archive.Entries)
                     {
-                        string full = Path.GetFullPath(Path.Combine(targetDir, entry.FullName));
-                        if (!full.StartsWith(safePath, StringComparison.OrdinalIgnoreCase))
+                        // 12A: ZipSlip confinement check is pure (SafeZipPath) and unit-tested.
+                        if (!SafeZipPath.IsWithinTarget(targetDir, entry.FullName, out string full))
                             throw new InvalidDataException("ZipSlip attack detected.");
 
                         string dir = Path.GetDirectoryName(full);

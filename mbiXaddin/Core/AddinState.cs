@@ -25,10 +25,8 @@ namespace mbiXaddin.Core
     public enum LicenseSyncStatus { Idle, Running, Succeeded, Failed, CachedGrace }
     public enum BootStatus { Initializing, Ready }
     public enum BootLane { License, Data, Update, Icon }
-    // UpToDate: a live check genuinely SUCCEEDED and found no newer version. Kept distinct from Idle,
-    // which now means "not verified this session" (never checked, server unreachable, version
-    // unresolved, or a reset) — so the button never claims "Up to Date" without a real verification.
-    public enum UpdateStatus { Idle, Checking, UpdateAvailable, Installing, Error, RestartRequired, UpToDate }
+    // NOTE: UpdateStatus was moved to Core/Updates/UpdateStatus.cs (same namespace) so it is net8-linkable
+    // for the phase-resolver tests (13A).
     // NOTE: IconSyncStatus lives in Infrastructure/Icon/IconDomain.cs (still namespace mbiXaddin.Core)
     // with the rest of the pure icon logic, so it can be linked into the net8 test projects. This
     // file (AddinState.cs) pulls in Infrastructure/Licensing usings that make it un-linkable, which
