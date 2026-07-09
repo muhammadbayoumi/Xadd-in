@@ -33,10 +33,10 @@
     <NuGetPackageImportStamp>
     </NuGetPackageImportStamp>
     <BootstrapperEnabled>true</BootstrapperEnabled>
-    <PublishUrl>publish\1.0.0.45\</PublishUrl>
+    <PublishUrl>publish\1.0.0.50\</PublishUrl>
     <InstallUrl />
     <TargetCulture>en</TargetCulture>
-    <ApplicationVersion>1.0.0.45</ApplicationVersion>
+    <ApplicationVersion>1.0.0.50</ApplicationVersion>
     <AutoIncrementApplicationRevision>false</AutoIncrementApplicationRevision>
     <UpdateEnabled>true</UpdateEnabled>
     <UpdateInterval>7</UpdateInterval>
@@ -398,12 +398,7 @@
     </Compile>
     <Compile Include="Core\Security\SecurityContext.cs" />
     <Compile Include="Infrastructure\Telemetry\TelemetryService.cs" />
-    <Compile Include="Infrastructure\Telemetry\TelemetryClient.cs" />
-    <Compile Include="Infrastructure\Telemetry\TelemetryOutbox.cs" />
-    <Compile Include="Infrastructure\Telemetry\RuntimeInfo.cs" />
-    <Compile Include="Infrastructure\Telemetry\UsageTelemetry.cs" />
-    <Compile Include="Infrastructure\Telemetry\ErrorTelemetry.cs" />
-    <Compile Include="Infrastructure\Telemetry\IdentityTelemetry.cs" />
+    <Compile Include="Infrastructure\Telemetry\TelemetryTransport.cs" />
     <Compile Include="UI\Commands\SubscriptionCommand.cs" />
     <Compile Include="Core\Licensing\UserProfile.cs" />
     <EmbeddedResource Include="mbiXRibbon.resx">

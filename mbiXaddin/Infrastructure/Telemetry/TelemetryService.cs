@@ -6,9 +6,14 @@ using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.Security;
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+
+// TelemetryService.cs — the telemetry "what/when to report" layer, consolidated for cohesion:
+// the ITelemetryService facade + the three channel classes (Usage / Identity / Error) + RuntimeInfo.
+// The "how to send/persist" layer (TelemetryClient + TelemetryOutbox) lives in TelemetryTransport.cs.
 
 namespace mbiXaddin.Infrastructure.Telemetry
 {
@@ -222,5 +227,163 @@ namespace mbiXaddin.Infrastructure.Telemetry
             if (_state != null) _state.Changed -= OnStateChanged;
             FlushAllPending();   // persist debounced reports before teardown
         }
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════════════════════════
+    // Channel 2 — Usage (merged from UsageTelemetry.cs)
+    // ══════════════════════════════════════════════════════════════════════════════════════════════
+
+    /// <summary>
+    /// Channel 2 — usage / feature analytics (NON-PII). Reports which feature/button was used, the
+    /// license tier, and the app version. Contains no emails, paths, or personal data.
+    /// </summary>
+    internal sealed class UsageTelemetry
+    {
+        private readonly TelemetryClient _client;
+        public UsageTelemetry(TelemetryClient client) => _client = client;
+
+        public void Track(string eventName, string category, string detail)
+        {
+            _client.Post(new
+            {
+                action = "telemetry_marketing",
+                hwid = _client.DeviceId,
+                tier = _client.Tier,
+                event_name = eventName,
+                category = category,
+                detail = detail ?? "N/A",
+                app_version = Identity.Version,
+                timestamp = DateTime.UtcNow
+            }, $"Usage telemetry [{eventName}]");
+        }
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════════════════════════
+    // Channel 1 — Identity (merged from IdentityTelemetry.cs) — PRIVACY-SENSITIVE, DORMANT
+    // ══════════════════════════════════════════════════════════════════════════════════════════════
+
+    /// <summary>
+    /// Channel 1 — identity reporting. PRIVACY-SENSITIVE and intentionally DORMANT.
+    ///
+    /// This channel was designed to harvest the user's email identity (best work email + detected
+    /// company) via the archived IdentityIntelligence feature (see
+    /// _Archive/IdentityIntelligence/README.md) and report it to the backend. That harvesting is
+    /// DISABLED: this class currently reports ONLY anonymous environment facts (device id, app/OS
+    /// version) so one-shot startup reporting still works WITHOUT collecting any PII.
+    ///
+    /// TODO (privacy): before the email-harvesting path is ever re-enabled, it MUST be gated behind
+    /// an explicit, opt-in user-consent flag with a clear privacy disclosure (GDPR and similar).
+    /// The IsPublicEmail helper below is retained for that future use.
+    /// </summary>
+    internal sealed class IdentityTelemetry
+    {
+        private readonly TelemetryClient _client;
+        public IdentityTelemetry(TelemetryClient client) => _client = client;
+
+        public void Track()
+        {
+            // Email harvest is DISABLED pending consent — report only non-PII environment facts.
+            _client.Post(new
+            {
+                action = "telemetry_identity",
+                hwid = _client.DeviceId,
+                company_detected = "Individual",
+                // work_email_hint / extra_emails_found intentionally omitted — email harvest disabled.
+                app_version = Identity.Version,
+                os_version = Environment.OSVersion.VersionString,
+                timestamp = DateTime.UtcNow
+            }, "Identity telemetry");
+        }
+
+        // ── Retained for the (disabled) email-harvest path; see class remarks ──
+        private static readonly HashSet<string> _publicDomains = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            { "gmail", "yahoo", "hotmail", "outlook", "live", "icloud", "me", "msn" };
+
+        private static bool IsPublicEmail(string domain) => _publicDomains.Contains(domain);
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════════════════════════
+    // Channel 3 — Error (merged from ErrorTelemetry.cs)
+    // ══════════════════════════════════════════════════════════════════════════════════════════════
+
+    /// <summary>
+    /// Channel 3 — error / diagnostics reporting. Sends exception type, context, message and stack
+    /// trace so failures can be investigated. The message and stack trace are PII-scrubbed (shared
+    /// <see cref="PiiScrubber"/>) and length-capped before transmission — the local logger's scrub
+    /// only covers the file, so this channel must scrub on its own before leaving the machine.
+    /// </summary>
+    internal sealed class ErrorTelemetry
+    {
+        private const int MaxMessageLength = 500;
+        private const int MaxStackLength = 2000;
+        private const int MaxBreadcrumbLength = 1500;
+
+        private readonly TelemetryClient _client;
+        public ErrorTelemetry(TelemetryClient client) => _client = client;
+
+        public void Track(Exception ex, string context, string severity, string logMessage = null, int occurrences = 1)
+        {
+            // Prefer the human-readable log message when present (the funnel bridge passes it);
+            // append the exception message for technical detail. Falls back to the exception
+            // message, then a placeholder, when no log text is available.
+            string rawMessage =
+                !string.IsNullOrEmpty(logMessage) && ex != null ? logMessage + " | " + ex.Message :
+                !string.IsNullOrEmpty(logMessage) ? logMessage :
+                ex?.Message ?? "No Message";
+
+            string message = PiiScrubber.Scrub(Truncate(rawMessage, MaxMessageLength));
+            string stack = PiiScrubber.Scrub(Truncate(ex?.StackTrace ?? "No Stack", MaxStackLength));
+            string breadcrumbs = PiiScrubber.Scrub(Truncate(_client.Breadcrumbs, MaxBreadcrumbLength));
+
+            // Inner exception often holds the real root cause (.NET wraps it).
+            Exception inner = ex?.InnerException;
+
+            _client.PostDurable(new
+            {
+                action = "telemetry_error",
+                severity = (severity ?? "WARNING").ToUpperInvariant(),
+                context = context,
+                error_type = ex?.GetType().Name ?? "GenericError",
+                message = message,
+                stack_trace = stack,
+                breadcrumbs = breadcrumbs,
+                inner_type = inner?.GetType().Name,
+                inner_message = inner == null ? null : PiiScrubber.Scrub(Truncate(inner.Message, MaxMessageLength)),
+                occurrences = occurrences,
+                session_id = RuntimeInfo.SessionId,
+                tier = _client.Tier,
+                hwid = _client.DeviceId,
+                app_version = Identity.Version,
+                office_version = RuntimeInfo.OfficeVersion,
+                is_64bit = RuntimeInfo.Is64BitProcess,
+                os_version = Environment.OSVersion.VersionString,
+                timestamp = DateTime.UtcNow
+            });
+        }
+
+        private static string Truncate(string value, int max)
+            => value == null ? null : value.Length <= max ? value : value.Substring(0, max) + "...";
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════════════════════════
+    // Runtime facts (merged from RuntimeInfo.cs) — set once at startup, attached to error reports.
+    // ══════════════════════════════════════════════════════════════════════════════════════════════
+
+    /// <summary>
+    /// Process-wide runtime facts captured once and attached to error reports so a failure can be
+    /// correlated with the environment it happened in. Office version + bitness are decisive for
+    /// VSTO bugs (many are specific to a Office release or to 32-bit). SessionId groups every report
+    /// from a single Excel launch so a cascade of errors can be read together.
+    /// </summary>
+    internal static class RuntimeInfo
+    {
+        /// <summary>Unique id for this Excel session — groups all of its error reports.</summary>
+        public static readonly string SessionId = Guid.NewGuid().ToString("N");
+
+        /// <summary>True when the add-in (and therefore Office) is running 64-bit.</summary>
+        public static readonly bool Is64BitProcess = Environment.Is64BitProcess;
+
+        /// <summary>Office/Excel version (e.g. "16.0"). Set once at startup from Excel.Application.</summary>
+        public static string OfficeVersion { get; set; } = "Unknown";
     }
 }
