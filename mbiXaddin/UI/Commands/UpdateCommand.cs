@@ -1,5 +1,6 @@
 ﻿using mbiXaddin.Core;
 using mbiXaddin.Core.UI;
+using mbiXaddin.Infrastructure.Interop;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.UI;
@@ -231,33 +232,43 @@ namespace mbiXaddin.UI.Commands
                 _logger?.LogInfo("Initiating Full Excel Relaunch Sequence...", TraceSource);
                 _statusBar.SetMessage("System", "Saving workbooks and forcing restart...");
 
-                // 1. الدبلوماسية: محاولة حفظ كافة الملفات التي لها مسار معروف
-                foreach (Excel.Workbook wb in _excelApp.Workbooks)
+                // 1. Save every workbook that has a known path, and detect never-saved (Book1) files in
+                //    the SAME pass. 15A: the Workbooks collection and each Workbook are COM RCWs we
+                //    obtained locally, so they are released via ComInterop (Rule 5 — never release
+                //    _excelApp itself). This matters on the early-return path below, where the process
+                //    is NOT killed and leaked RCWs would otherwise leave a ghost Excel.
+                bool hasUnsavedNewFiles = false;
+                Excel.Workbooks workbooks = _excelApp.Workbooks;
+                try
                 {
-                    try
+                    foreach (Excel.Workbook wb in workbooks)
                     {
-                        // إذا كان الملف معدلاً وله مسار (ليس Book1)، نقوم بحفظه
-                        if (!wb.Saved && !wb.ReadOnly && !string.IsNullOrEmpty(wb.Path))
+                        try
                         {
-                            _logger?.LogDebug($"Auto-saving workbook: {wb.Name}", TraceSource);
-                            wb.Save();
+                            // If it is modified and has a path (not a new Book1), save it.
+                            if (!wb.Saved && !wb.ReadOnly && !string.IsNullOrEmpty(wb.Path))
+                            {
+                                _logger?.LogDebug($"Auto-saving workbook: {wb.Name}", TraceSource);
+                                wb.Save();
+                            }
+
+                            // A never-saved new workbook has no path — its work would be lost on restart.
+                            if (string.IsNullOrEmpty(wb.Path) && !wb.Saved)
+                                hasUnsavedNewFiles = true;
+                        }
+                        catch (Exception ex)
+                        {
+                            _logger?.LogWarning($"Could not auto-save a workbook: {ex.Message}");
+                        }
+                        finally
+                        {
+                            ComInterop.Release(wb); // one Release per Get (Rule 5)
                         }
                     }
-                    catch (Exception ex)
-                    {
-                        _logger?.LogWarning($"Could not auto-save {wb.Name}: {ex.Message}");
-                    }
                 }
-
-                // 2. التحقق من وجود ملفات "Book1" (ملفات جديدة لم تحفظ أبداً)
-                bool hasUnsavedNewFiles = false;
-                foreach (Excel.Workbook wb in _excelApp.Workbooks)
+                finally
                 {
-                    if (string.IsNullOrEmpty(wb.Path) && !wb.Saved)
-                    {
-                        hasUnsavedNewFiles = true;
-                        break;
-                    }
+                    ComInterop.Release(workbooks);
                 }
 
                 if (hasUnsavedNewFiles)
@@ -271,44 +282,59 @@ namespace mbiXaddin.UI.Commands
                     if (result == DialogResult.Yes) return; // توقف للسماح للمستخدم بالحفظ
                 }
 
-                // 3. التحضير لعملية الإطلاق الجديد
-                string excelPath = Process.GetCurrentProcess().MainModule.FileName;
+                // 3. Resolve the Excel executable path (dispose the transient Process handle).
+                string excelPath;
+                int currentProcessId;
+                using (var current = Process.GetCurrentProcess())
+                {
+                    excelPath = current.MainModule.FileName;
+                    currentProcessId = current.Id;
+                }
 
-                // نستخدم ShellExecute لضمان أن العملية الجديدة مستقلة تماماً
+                // Use ShellExecute so the new instance is fully independent.
                 var startInfo = new ProcessStartInfo(excelPath)
                 {
                     UseShellExecute = true,
                     WindowStyle = ProcessWindowStyle.Normal
                 };
 
-                // 4. الحزم: إغلاق كافة عمليات إكسيل لضمان استبدال ملفات الـ DLL
-                // ملاحظة: ClickOnce و VSTO يحتاجان إغلاق كافة الحالات لفك القفل عن الملفات
+                // 4. Close every OTHER Excel instance so the DLLs unlock (ClickOnce/VSTO require all
+                //    running instances closed before the update can replace the files).
                 _logger?.LogInfo("Killing all Excel processes for a clean update.", TraceSource);
 
-                var currentProcessId = Process.GetCurrentProcess().Id;
                 var allExcelProcesses = Process.GetProcessesByName("EXCEL");
 
-                // إطلاق نسخة جديدة من إكسيل قبل إغلاق الحالي
-                Process.Start(startInfo);
+                // Launch a fresh Excel before tearing down. The list above was captured beforehand, so
+                // the new process is not in it and survives the loop.
+                Process.Start(startInfo)?.Dispose();
 
-                // إغلاق كافة العمليات الأخرى فوراً
                 foreach (var proc in allExcelProcesses)
                 {
                     try
                     {
-                        // نحاول الإغلاق بهدوء أولاً
-                        proc.CloseMainWindow();
+                        // 4A: never handle our own process inside the loop — it is killed explicitly
+                        // below, after the others. Previously currentProcessId was captured but never
+                        // used, so the current process could be closed mid-loop before the clean exit.
+                        if (proc.Id == currentProcessId) continue;
 
-                        // إذا لم يستجب في غضون ثانيتين، نقتله بالقوة
+                        // Ask nicely first; force-kill if it does not exit within two seconds.
+                        proc.CloseMainWindow();
                         if (!proc.WaitForExit(2000))
-                        {
                             proc.Kill();
-                        }
                     }
-                    catch { /* تجاهل الأخطاء إذا كانت العملية قد أغلقت بالفعل */ }
+                    catch (Exception ex)
+                    {
+                        // 4A: previously an empty catch. The process may already have exited or be
+                        // inaccessible — log it instead of swallowing silently.
+                        _logger?.LogDebug($"Could not close an Excel process: {ex.Message}", TraceSource);
+                    }
+                    finally
+                    {
+                        proc.Dispose(); // 15A: release the Process handle
+                    }
                 }
 
-                // أخيراً، قتل العملية الحالية لضمان الخروج التام
+                // Finally, kill our own process for a clean, total exit.
                 Process.GetCurrentProcess().Kill();
             }
             catch (Exception ex)
