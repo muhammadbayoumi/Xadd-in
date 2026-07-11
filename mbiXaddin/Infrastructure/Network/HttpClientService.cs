@@ -123,6 +123,12 @@ namespace mbiXaddin.Infrastructure.Network
     public sealed class HttpClientService : IHttpClientService
     {
         private const string SourceName = "HttpClientService";
+
+        // Feature flag (mirrors LogMode's switch): route DIRECT connections through the Happy-Eyeballs
+        // handler (races IPv4/IPv6 to first-completed TLS). Flip to false to fall back entirely to the
+        // stock HttpClientHandler if a regression ever appears.
+        private const bool EnableHappyEyeballs = true;
+
         private static readonly HttpClient _client;
         private readonly ILoggerService _logger;
         // ODC: every request outcome is reported here so connectivity is derived from real traffic
@@ -157,7 +163,10 @@ namespace mbiXaddin.Infrastructure.Network
                 ConfigureEndpoint(Endpoints.VersionCheckUri);   // raw.githubusercontent.com
                 ConfigureEndpoint(Endpoints.SysDefinitionsUri); // docs.google.com
 
-                var handler = new HttpClientHandler
+                // The stock handler stays as the PROXIED-request fallback (it handles proxy CONNECT
+                // tunneling, decompression and redirects natively) and as the whole-client fallback when
+                // Happy Eyeballs is disabled.
+                var stock = new HttpClientHandler
                 {
                     AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate,
                     UseProxy = true,
@@ -167,7 +176,15 @@ namespace mbiXaddin.Infrastructure.Network
                     SslProtocols = SslProtocols.Tls12 | (SslProtocols)12288
                 };
 
-                _client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(60) };
+                // Happy Eyeballs (RFC 8305) for DIRECT connections: races IPv4/IPv6 to first-completed TLS,
+                // so an intermittently black-holed family never stalls the request (root fix for the
+                // 2026-07-09 Google-IPv6 TLS stalls) — no PreferIPv4 bind-delegate, no first-chance noise.
+                // Proxied requests fall through to the stock handler (proxy tunneling is not reimplemented).
+                HttpMessageHandler inner = EnableHappyEyeballs
+                    ? new ProxyAwareRouter(direct: new HappyEyeballsHandler(), proxied: stock)
+                    : (HttpMessageHandler)stock;
+
+                _client = new HttpClient(inner) { Timeout = TimeSpan.FromSeconds(60) };
 
                 // NOTE: default CacheControl headers kept permissive-only here.
                 // Per-request CacheControl is set inside CreateRequest(...) based on bypassCache.
@@ -187,6 +204,46 @@ namespace mbiXaddin.Infrastructure.Network
         {
             _logger = logger;
             _ledger = ledger;
+        }
+
+        /// <summary>
+        /// Routes each request to Happy Eyeballs (direct connections) or the stock HttpClientHandler
+        /// (when a system proxy is configured for the target — proxy CONNECT tunneling is not
+        /// reimplemented in the Happy-Eyeballs path). Detects the proxy once at construction.
+        /// </summary>
+        private sealed class ProxyAwareRouter : HttpMessageHandler
+        {
+            private readonly HttpMessageInvoker _direct;
+            private readonly HttpMessageInvoker _proxied;
+            private readonly IWebProxy _proxy;
+
+            public ProxyAwareRouter(HttpMessageHandler direct, HttpMessageHandler proxied)
+            {
+                _direct = new HttpMessageInvoker(direct, disposeHandler: true);
+                _proxied = new HttpMessageInvoker(proxied, disposeHandler: true);
+                try { _proxy = WebRequest.GetSystemWebProxy(); } catch { _proxy = null; }
+            }
+
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+                => (IsProxied(request.RequestUri) ? _proxied : _direct).SendAsync(request, ct);
+
+            private bool IsProxied(Uri uri)
+            {
+                if (_proxy == null || uri == null) return false;
+                try
+                {
+                    if (_proxy.IsBypassed(uri)) return false;
+                    Uri p = _proxy.GetProxy(uri);
+                    return p != null && p != uri;
+                }
+                catch { return false; }
+            }
+
+            protected override void Dispose(bool disposing)
+            {
+                if (disposing) { _direct.Dispose(); _proxied.Dispose(); }
+                base.Dispose(disposing);
+            }
         }
 
         /// <summary>

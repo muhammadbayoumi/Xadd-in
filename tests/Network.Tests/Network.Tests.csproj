@@ -18,6 +18,9 @@
     <!-- ConnectivityLedger is dependency-free (System + System.Threading only), so we compile the
          production source directly under net8.0 instead of referencing the net48 VSTO assembly. -->
     <Compile Include="..\..\mbiXaddin\Infrastructure\Network\ConnectivityLedger.cs" Link="ConnectivityLedger.cs" />
+    <!-- HappyEyeballsHandler is dependency-free (System.* only), so compile the production source directly
+         under net8.0 to exercise the race + HTTP/1.1 parser through injected resolve/connect seams. -->
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Network\HappyEyeballsHandler.cs" Link="HappyEyeballsHandler.cs" />
   </ItemGroup>
 
 </Project>

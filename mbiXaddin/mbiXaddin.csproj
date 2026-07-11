@@ -377,6 +377,7 @@
     <Compile Include="Infrastructure\Security\DeviceFingerprintService.cs" />
     <Compile Include="Core\Endpoints.cs" />
     <Compile Include="Core\Updates\UpdateDomain.cs" />
+    <Compile Include="Infrastructure\Network\HappyEyeballsHandler.cs" />
     <Compile Include="Infrastructure\Network\HttpClientService.cs" />
     <Compile Include="Core\Logging\LogDomain.cs" />
     <Compile Include="Core\Identity.cs" />
