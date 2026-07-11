@@ -193,7 +193,7 @@ namespace mbiXaddin.Infrastructure.Network
                     // (AttemptAsync completes with null-or-stream, never faults) → no unobserved exceptions.
                     budgetCts.Cancel();
                     foreach (var t in attempts)
-                        t.ContinueWith(x => { try { x.Result?.Dispose(); } catch { } },
+                        _ = t.ContinueWith(x => { try { x.Result?.Dispose(); } catch { } },   // fire-and-forget cleanup
                             CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
                 }
 
