@@ -147,10 +147,7 @@ namespace mbiXaddin.Infrastructure.Network
             using (var budgetCts = CancellationTokenSource.CreateLinkedTokenSource(ct))
             {
                 budgetCts.CancelAfter(_connectBudget);
-                var token = budgetCts.Token;
-
                 var attempts = new List<Task<Stream>>();
-                Exception lastError = null;
                 int next = 0;
 
                 try
@@ -159,33 +156,32 @@ namespace mbiXaddin.Infrastructure.Network
                     {
                         // Start the next candidate attempt (if any remain to start).
                         if (next < ordered.Count)
-                        {
-                            IPAddress ip = ordered[next++];
-                            attempts.Add(AttemptAsync(uri.Host, ip, port, token));
-                        }
+                            attempts.Add(AttemptAsync(uri.Host, ordered[next++], port, budgetCts.Token));
 
                         if (attempts.Count == 0) break; // nothing left to try
 
                         // Wait for either an attempt to finish OR the stagger delay (to start the next family).
-                        Task stagger = next < ordered.Count ? Task.Delay(_familyStagger, token) : null;
+                        // The stagger carries NO token: an abandoned timer must complete normally — a cancelled
+                        // stray task would later surface as an UnobservedTaskException.
+                        Task stagger = next < ordered.Count ? Task.Delay(_familyStagger) : null;
                         Task finished = stagger == null
                             ? await Task.WhenAny(attempts).ConfigureAwait(false)
                             : await Task.WhenAny(Task.WhenAny(attempts), stagger).ConfigureAwait(false);
 
                         if (finished == stagger) continue; // stagger elapsed → loop to start the next candidate
 
-                        // An attempt completed — reap all completed ones.
+                        // Reap completed attempts. AttemptAsync never faults (it returns null on any error),
+                        // so reading .Result here is always safe.
                         for (int i = attempts.Count - 1; i >= 0; i--)
                         {
-                            var t = attempts[i];
-                            if (!t.IsCompleted) continue;
+                            if (!attempts[i].IsCompleted) continue;
+                            Stream s = attempts[i].Result;
                             attempts.RemoveAt(i);
-                            if (t.Status == TaskStatus.RanToCompletion && t.Result != null)
+                            if (s != null)
                             {
-                                _log?.Invoke($"{uri.Host} connected via {DescribeStream(t.Result)} in {sw.ElapsedMilliseconds}ms");
-                                return t.Result;   // WINNER — losing attempts are cancelled by budgetCts on dispose
+                                _log?.Invoke($"{uri.Host} connected via {DescribeStream(s)} in {sw.ElapsedMilliseconds}ms");
+                                return s;   // WINNER — losing attempts are cancelled + disposed in finally
                             }
-                            lastError = t.Exception?.GetBaseException() ?? lastError;
                         }
 
                         if (attempts.Count == 0 && next >= ordered.Count) break; // all attempts exhausted
@@ -193,20 +189,32 @@ namespace mbiXaddin.Infrastructure.Network
                 }
                 finally
                 {
-                    // Cancel + drain any still-running losing attempts so their sockets are disposed.
+                    // Cancel the losers and dispose any that still connect afterwards. Reads are safe
+                    // (AttemptAsync completes with null-or-stream, never faults) → no unobserved exceptions.
                     budgetCts.Cancel();
-                    foreach (var t in attempts) _ = t.ContinueWith(x => { try { x.Result?.Dispose(); } catch { } }, TaskScheduler.Default);
+                    foreach (var t in attempts)
+                        t.ContinueWith(x => { try { x.Result?.Dispose(); } catch { } },
+                            CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
                 }
 
                 throw new HttpRequestException(
-                    $"Happy-Eyeballs connect failed for {uri.Host}:{port} ({ordered.Count} address(es)).", lastError);
+                    $"Happy-Eyeballs connect failed for {uri.Host}:{port} — all {ordered.Count} address(es) unreachable within the {_connectBudget.TotalSeconds:F0}s budget.");
             }
         }
 
         private async Task<Stream> AttemptAsync(string host, IPAddress ip, int port, CancellationToken ct)
         {
             try { return await _connect(host, ip, port, ct).ConfigureAwait(false); }
-            catch (Exception ex) { _log?.Invoke($"attempt {ip} failed: {ex.GetType().Name}: {ex.Message}"); throw; }
+            catch (Exception ex)
+            {
+                // Losers (cancelled once a sibling wins) and genuine per-address errors both land here.
+                // Return null so the task RAN-TO-COMPLETION — a faulted task left unawaited becomes an
+                // UnobservedTaskException (observed in the 07-11 log). Log only GENUINE failures, never the
+                // routine cancellation of a losing attempt.
+                if (!ct.IsCancellationRequested)
+                    _log?.Invoke($"attempt {ip} failed: {ex.GetType().Name}: {ex.Message}");
+                return null;
+            }
         }
 
         /// <summary>Default connector: TCP connect + TLS handshake, returns the ready SslStream (which owns the socket).</summary>
