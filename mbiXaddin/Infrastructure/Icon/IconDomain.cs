@@ -232,21 +232,20 @@ namespace mbiXaddin.Infrastructure.Icon
         /// <summary>
         /// Whether the "Sync Icons" button should be enabled.
         /// </summary>
-        /// <param name="isOnline">Snapshot connectivity is Online.</param>
         /// <param name="isBusy">Snapshot IsBusy (booting / connectivity check / network recovery).</param>
         /// <param name="isIconBusy">Snapshot IsIconBusy (already covers Checking/Syncing).</param>
         /// <param name="isBlockedByRequiredUpdate">A mandatory update is blocking the whole UI.</param>
-        public static bool ComputeEnabled(bool isOnline, bool isBusy, bool isIconBusy, bool isBlockedByRequiredUpdate)
+        public static bool ComputeEnabled(bool isBusy, bool isIconBusy, bool isBlockedByRequiredUpdate)
         {
             // A required update blocks the entire ribbon — the sync button included.
             if (isBlockedByRequiredUpdate)
                 return false;
 
-            // Offline is the one state where we keep the button active so the user can retry
-            // connectivity — but only when nothing else is busy.
-            if (!isOnline && !isBusy)
-                return true;
-
+            // A check/sync in flight (or the icon lane still booting) disables the button REGARDLESS
+            // of connectivity — this is what stops repeated clicks while a manual OFFLINE retry is
+            // still probing. (The previous `!isOnline` fast-path returned true here even when a check
+            // was in flight, so pressing the button offline never disabled it.) When idle, the button
+            // stays enabled both online AND offline, so the user can always click to retry connectivity.
             return !isBusy && !isIconBusy;
         }
 

@@ -332,9 +332,9 @@ namespace mbiXaddin.UI.Commands
         private static bool ComputeEnabled(AddinSnapshot snap)
             // Gate on the Icon LANE only (2-A): feed the policy a lane-scoped "busy" (icon lane not yet
             // finished its first pass) and a boot-independent "icon working" flag, instead of the global
-            // boot IsBusy/IsIconBusy — so this button no longer waits for the whole pipeline.
+            // boot IsBusy/IsIconBusy — so this button no longer waits for the whole pipeline. A check/sync
+            // in flight disables the button regardless of connectivity (prevents repeat clicks offline).
             => IconButtonPolicy.ComputeEnabled(
-                isOnline: snap.IsOnline,
                 isBusy: !snap.IsIconReady,
                 isIconBusy: snap.IconState == IconSyncStatus.Checking || snap.IconState == IconSyncStatus.Syncing,
                 isBlockedByRequiredUpdate: snap.IsBlockedByRequiredUpdate);
