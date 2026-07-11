@@ -217,7 +217,22 @@ namespace mbiXaddin.Infrastructure.Network
             }
         }
 
-        /// <summary>Default connector: TCP connect + TLS handshake, returns the ready SslStream (which owns the socket).</summary>
+        /// <summary>
+        /// Default connector: TCP connect + TLS handshake, returns the ready SslStream (which owns the socket).
+        /// </summary>
+        /// <remarks>
+        /// EXPECTED DEBUGGER NOISE: net48's SslStream.AuthenticateAsClientAsync takes no CancellationToken,
+        /// so the ONLY way to abort a LOSING Happy-Eyeballs attempt when its
+        /// sibling wins is to Dispose the SslStream mid-handshake — which makes the pending handshake throw
+        /// <see cref="ObjectDisposedException"/> ('SslStream'). That is a FIRST-CHANCE exception: it is
+        /// caught here and in <see cref="AttemptAsync"/> (which returns null), the request still succeeds
+        /// over the winning family, and it is never logged/telemetered or seen in the shipped (no-debugger)
+        /// runtime. It appears "several times at startup" only because cold connections race both families.
+        /// It is the deliberate, correct way to promptly free a black-holed loser's socket (the alternative —
+        /// leaving the handshake to hang — strands a socket for minutes). To stop VS surfacing it while
+        /// debugging: Debug ▸ Windows ▸ Exception Settings ▸ uncheck System.ObjectDisposedException, or
+        /// Tools ▸ Options ▸ Debugging ▸ Output Window ▸ uncheck "Exception Messages".
+        /// </remarks>
         private async Task<Stream> DefaultConnectAsync(string host, IPAddress ip, int port, CancellationToken ct)
         {
             var tcp = new TcpClient(ip.AddressFamily);
