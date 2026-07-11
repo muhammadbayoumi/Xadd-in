@@ -129,6 +129,11 @@ namespace mbiXaddin.Infrastructure.Network
         // stock HttpClientHandler if a regression ever appears.
         private const bool EnableHappyEyeballs = true;
 
+        // The HE handler is built in the static ctor (no logger yet); the instance ctor wires this hook so
+        // the handler's per-connection decisions (which family won, how fast) land in the file log
+        // (Developer mode) — the concrete evidence that a black-holed family is being raced past.
+        internal static Action<string> HandlerLog;
+
         private static readonly HttpClient _client;
         private readonly ILoggerService _logger;
         // ODC: every request outcome is reported here so connectivity is derived from real traffic
@@ -181,7 +186,7 @@ namespace mbiXaddin.Infrastructure.Network
                 // 2026-07-09 Google-IPv6 TLS stalls) — no PreferIPv4 bind-delegate, no first-chance noise.
                 // Proxied requests fall through to the stock handler (proxy tunneling is not reimplemented).
                 HttpMessageHandler inner = EnableHappyEyeballs
-                    ? new ProxyAwareRouter(direct: new HappyEyeballsHandler(), proxied: stock)
+                    ? new ProxyAwareRouter(direct: new HappyEyeballsHandler(log: m => HandlerLog?.Invoke(m)), proxied: stock)
                     : (HttpMessageHandler)stock;
 
                 _client = new HttpClient(inner) { Timeout = TimeSpan.FromSeconds(60) };
@@ -204,6 +209,9 @@ namespace mbiXaddin.Infrastructure.Network
         {
             _logger = logger;
             _ledger = ledger;
+            // Route the (static) Happy-Eyeballs handler's diagnostics into the file log now that a logger
+            // exists. Debug level → recorded only in Developer builds; silent in the public build.
+            HandlerLog = m => logger?.LogDebug(m, "HappyEyeballs");
         }
 
         /// <summary>

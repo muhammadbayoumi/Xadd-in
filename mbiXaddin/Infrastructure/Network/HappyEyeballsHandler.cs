@@ -128,6 +128,7 @@ namespace mbiXaddin.Infrastructure.Network
 
         private async Task<Stream> ConnectHappyEyeballsAsync(Uri uri, CancellationToken ct)
         {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
             int port = uri.Port;
             IPAddress[] ips;
             try { ips = await _resolve(uri.Host, ct).ConfigureAwait(false); }
@@ -181,7 +182,7 @@ namespace mbiXaddin.Infrastructure.Network
                             attempts.RemoveAt(i);
                             if (t.Status == TaskStatus.RanToCompletion && t.Result != null)
                             {
-                                _log?.Invoke($"connected to {uri.Host} via {DescribeStream(t.Result)}");
+                                _log?.Invoke($"{uri.Host} connected via {DescribeStream(t.Result)} in {sw.ElapsedMilliseconds}ms");
                                 return t.Result;   // WINNER — losing attempts are cancelled by budgetCts on dispose
                             }
                             lastError = t.Exception?.GetBaseException() ?? lastError;
