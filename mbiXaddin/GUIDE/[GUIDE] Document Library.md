@@ -20,6 +20,8 @@
 10. [License Enforcement (file deletion)](#10-license-enforcement)
 11. [Worked Example — Eurocode CodeLibrary](#11-worked-example--eurocode-codelibrary)
 12. [Troubleshooting](#12-troubleshooting)
+13. [LibraryMenuBuilder Internals](#13-librarymenubuilder-internals)
+14. [Running a Live Example](#14-running-a-live-example)
 
 ---
 
@@ -258,6 +260,66 @@ mbiXaddin > Download | Downloaded <name>   (يختفي بعد 3 ثوانٍ)
 | لا أيقونة على مجموعة | مقصود — كل المجموعات أيقونة Folder موحّدة (`GroupIconMso`) |
 | ترتيب مستويات معكوس | `ORDINAL_POS` لعمود المستوى الأعلى يجب أن يكون **أصغر** |
 | لا شريط حالة عند التنزيل | تأكد أن الأكشن يمرّ عبر `ActionRouter` (يغلّف بـ `BeginUserAction`) |
+
+---
+
+## 13. LibraryMenuBuilder Internals
+
+`LibraryMenuBuilder.Fill(menu, registry, db, entityKey, action, iconService)` بأربع خطوات:
+
+**1) Resolve roles — `ResolveRoles(ctx)`**
+يبني `LibraryRoleMap` من الميتاداتا **بالدور لا بالاسم**:
+```csharp
+KeyCol   = GetColumnByRole(MENU_KEY)?.ATTRIBUTE_KEY ?? PrimaryKeyColumn?.ATTRIBUTE_KEY;
+LabelCol = GetColumnByRole(MENU_LABEL)?.ATTRIBUTE_KEY;   // + screentip/supertip/icon/action/order
+UrlCol   = GetColumnByRole(MENU_URL) ?? GetColumnByRole(MENU_DRIVE_URL);
+GroupCols = GetColumnsByRole(MENU_GROUP).OrderBy(ORDINAL_POS).Select(ATTRIBUTE_KEY);  // ← العمق
+```
+
+**2) Read rows — `ReadRows(db, entityKey, roles)`**
+`SELECT` للأعمدة المُوسَّمة **فقط** من `[entityKey]` → `List<IReadOnlyDictionary<string,string>>`
+(قاموس عمود→قيمة لكل صف؛ يُبقي الطبقة التالية نقية بلا `System.Data`).
+
+**3) Build tree — `LibraryMenuTreeBuilder.BuildTree(rows, roles)`**
+**نقي ومُختبَر** (13 اختبار). يجمّع تعاودياً حسب `GroupCols` لأي عمق، يرتّب المجموعات بأقل
+`MENU_ORDER`، والأوراق بـ `MENU_ORDER` ثم `Label`. لا يعتمد على VSTO إطلاقاً.
+
+**4) Render — `Render(...)` (المُحوِّل الرقيق الوحيد غير المُختبَر)**
+يحوّل شجرة `MenuNode` إلى `RibbonMenu`/`RibbonButton` متداخلة:
+- كل **مجموعة** ← `RibbonMenu` بأيقونة `GroupIconMso` الموحّدة.
+- كل **ورقة** ← `RibbonButton`، وسمها `Tag = "{action}|{ENTITY_KEY}|{ROW_KEY}"`.
+- النقر → `action(actionName, "ENTITY_KEY|ROW_KEY")` → `ActionRouter`.
+
+**تدهور لطيف:** كيان غير مُسجَّل أو بلا `MENU_KEY` → بند معطّل برسالة واضحة، بلا استثناء.
+
+**مقطع الاختبار:** المنطق (الشجرة + تحويل Drive) نقي ومُختبَر؛ الرسم غلاف رقيق يعتمد على COM
+فلا يُختبَر وحدوياً — نفس فلسفة الـ view models النقية في المشروع.
+
+---
+
+## 14. Running a Live Example
+
+> VSTO add-in — يُشغَّل داخل Excel عبر Visual Studio (لا يمكن تشغيله من سطر أوامر عادي).
+
+### خطوات
+1. **بناء + تشغيل:** في Visual Studio اضغط **F5** (Debug) — يسجّل VSTO الإضافة ويفتح Excel.
+   (أو بناء فقط: `MSBuild mbiXaddin.csproj /t:Build /p:Configuration=Debug`.)
+2. **تأكد من البيانات:** يجب أن يكون الكيان مُؤلَّفاً في الـ Google Sheet (تعريف LIBRARY + أدوار
+   `MENU_*` + مصدر/ماب). اضغط زر **Data** لمزامنة الميتاداتا والبيانات.
+3. **افتح القائمة:** فعّل زر **Repository** (يُظهر التبويب) → مجموعة **Codes Library** → **Eurocodes**.
+4. **تحقّق بصرياً:**
+   - التعشير الصحيح والأيقونة على كل مجموعة.
+   - انقر ملفاً → شريط الحالة: `Downloading… → Opening…` → يُفتح الـ PDF في عارض النظام.
+   - افحص القرص: `…\AppData\Local\<vendor>\<app>\Library\<اسم المكتبة>\<المجموعات>\<الملف>.pdf`.
+5. **حالات خاصة:** رابط Drive (يُحوَّل)، صيغة PDF (تُفتح خارج Excel)، وتخفيض الرخصة (احذف الوصول →
+   مزامنة → تُحذف ملفات المكتبة من القرص).
+
+### قائمة Repository المُرحَّلة
+`mnuRepository` (تبويب Repository) صارت تستخدم هذا النظام أيضاً بـ `Tag = "mbiXaddin_Sheet_Library"`.
+لتعمل: سجّل `mbiXaddin_Sheet_Library` ككيان `ENTITY_TYPE = LIBRARY` ووسّم أعمدتها:
+`SheetKey→MENU_KEY(+PK)` · `label→MENU_LABEL` · `screentip/supertip→MENU_SCREENTIP/MENU_SUPERTIP`
+· `ICON_KEY→MENU_ICON` · `onAction→MENU_ACTION` · `DownloadURL→MENU_URL` · `UI_GROUP→MENU_GROUP`
+· `UI_ORDER→MENU_ORDER`. (الشيتات `.xlsx` تُفتح في Excel تلقائياً بلا `MENU_FORMAT`.)
 
 ---
 
