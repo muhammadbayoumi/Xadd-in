@@ -59,6 +59,8 @@ namespace mbiXaddin.Core.Entities
         /// <summary>Assembly table — execution methods for compound items.</summary>
         ASSEMBLY,
 
+        /// <summary>Document library — rows are files (PDF/etc.) rendered as an N-level menu and opened via the OS, not Excel. Columns are tagged with MENU_* semantic roles.</summary>
+        LIBRARY,
 
         SYSTEM
     }

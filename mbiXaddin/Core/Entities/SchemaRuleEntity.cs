@@ -70,7 +70,46 @@ namespace mbiXaddin.Core.Entities
         CONV_DATE_START,
 
         /// <summary>End date of a conversion validity range.</summary>
-        CONV_DATE_END
+        CONV_DATE_END,
+
+        // ── MENU ROLES (data-driven document-library / dynamic ribbon menus) ──
+        // Tag which column of a table feeds each part of a menu item, so the menu
+        // builder binds by ROLE not by physical column name (rename-safe).
+        // All singular (one column each) EXCEPT MENU_GROUP.
+
+        /// <summary>Unique row key passed to the action (e.g. CodeKey). Falls back to the PK column.</summary>
+        MENU_KEY,
+
+        /// <summary>Button text for the row (e.g. document title).</summary>
+        MENU_LABEL,
+
+        /// <summary>ScreenTip (tooltip title) for the row.</summary>
+        MENU_SCREENTIP,
+
+        /// <summary>SuperTip (tooltip body) for the row.</summary>
+        MENU_SUPERTIP,
+
+        /// <summary>Icon key/file/Office-id for the row's button.</summary>
+        MENU_ICON,
+
+        /// <summary>Action name routed on click (e.g. Download / Stream / Export).</summary>
+        MENU_ACTION,
+
+        /// <summary>Download/open URL for the row (e.g. a direct-download link).</summary>
+        MENU_URL,
+
+        /// <summary>Original file name — gives the correct extension when the URL hides it.</summary>
+        MENU_FILENAME,
+
+        /// <summary>Sort order of the row within its deepest group. Lower = first.</summary>
+        MENU_ORDER,
+
+        /// <summary>
+        /// Grouping column — the ONLY repeatable menu role. Tag MULTIPLE columns with this role to
+        /// nest the menu to ANY depth: the builder orders them by ORDINAL_POS and creates one
+        /// sub-menu level per column. Example: UIGroup(10) + Discipline(20) + PartTitle(30) → 3 levels.
+        /// </summary>
+        MENU_GROUP
 
         // ── FUTURE VALUES (add when needed — zero impact on existing data) ──
         // WEIGHT,           // Item weight — used by LogisticsCalculator for shipping cost
