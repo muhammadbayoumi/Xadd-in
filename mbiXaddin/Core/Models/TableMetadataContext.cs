@@ -445,7 +445,7 @@ namespace mbiXaddin.Core.Models
                 {
                     SemanticRole.MENU_KEY, SemanticRole.MENU_LABEL, SemanticRole.MENU_URL,
                     SemanticRole.MENU_SCREENTIP, SemanticRole.MENU_SUPERTIP, SemanticRole.MENU_ICON,
-                    SemanticRole.MENU_ACTION, SemanticRole.MENU_FILENAME, SemanticRole.MENU_ORDER
+                    SemanticRole.MENU_ACTION, SemanticRole.MENU_FORMAT, SemanticRole.MENU_ORDER
                 };
                 foreach (var role in singularRoles)
                 {

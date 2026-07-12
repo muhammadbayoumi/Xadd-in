@@ -132,6 +132,13 @@ namespace mbiXaddin.Infrastructure.Engines
         /// <summary>Column containing the display name.</summary>
         public string NameColumn { get; set; } = "SheetName";
 
+        /// <summary>
+        /// Optional column holding the file format/type (e.g. "PDF", "XLSX"). When set, the saved file's
+        /// extension is taken from here — authoritative for the file type, unlike a name/URL that may hide
+        /// or omit the extension (e.g. Google Drive "uc?export=download" links).
+        /// </summary>
+        public string FormatColumn { get; set; }
+
         /// <summary>Default config for MBI_Sheet_Library.</summary>
         public static DownloadSourceConfig Default => new DownloadSourceConfig();
     }
@@ -183,7 +190,7 @@ namespace mbiXaddin.Infrastructure.Engines
                 try
                 {
                     // ── Resolve URL from DB ──
-                    var (url, name) = ResolveUrl(sheetKey, config);
+                    var (url, name, format) = ResolveUrl(sheetKey, config);
                     if (string.IsNullOrEmpty(url))
                         return DownloadResult.Fail(sheetKey, "No URL found in database.");
 
@@ -192,7 +199,7 @@ namespace mbiXaddin.Infrastructure.Engines
                     if (mode == DownloadMode.Cached)
                     {
                         // ── CACHED MODE ──
-                        string cachedPath = GetCachePath(sheetKey, name);
+                        string cachedPath = GetCachePath(sheetKey, name, format);
 
                         // Serve from cache if exists, not forced, and URL hasn't changed
                         if (!forceRefresh && File.Exists(cachedPath) && !IsCacheStale(cachedPath, url))
@@ -231,13 +238,12 @@ namespace mbiXaddin.Infrastructure.Engines
                         scope.Update("Download", $"Downloading {name ?? sheetKey}...");
 
                         // Temp file (auto-cleaned by OS); streamed to disk, not buffered (10-A).
-                        // Extension comes from the real file name (e.g. .pdf) so PDFs aren't opened as Excel.
-                        string safeName = SanitizeFileName(name ?? sheetKey);
-                        string streamExt = ResolveExtension(name, url);
-                        if (safeName.EndsWith(streamExt, StringComparison.OrdinalIgnoreCase))
-                            safeName = safeName.Substring(0, safeName.Length - streamExt.Length);
+                        // Extension comes from the Format column (e.g. .pdf) so PDFs aren't opened as Excel.
+                        string streamFile = BuildDownloadFileName(name ?? sheetKey, format);
+                        string streamBase = Path.GetFileNameWithoutExtension(streamFile);
+                        string streamExt = Path.GetExtension(streamFile);
                         string tempPath = Path.Combine(Path.GetTempPath(),
-                            safeName + "_" + Guid.NewGuid().ToString("N").Substring(0, 6) + streamExt);
+                            streamBase + "_" + Guid.NewGuid().ToString("N").Substring(0, 6) + streamExt);
 
                         if (!await StreamToDiskAsync(url, tempPath, scope).ConfigureAwait(false))
                             return DownloadResult.Fail(sheetKey, "Download failed.");
@@ -276,10 +282,10 @@ namespace mbiXaddin.Infrastructure.Engines
         {
             config = config ?? DownloadSourceConfig.Default;
 
-            var (url, name) = ResolveUrl(sheetKey, config);
+            var (url, name, format) = ResolveUrl(sheetKey, config);
             if (string.IsNullOrEmpty(url)) return null;
 
-            string cachedPath = GetCachePath(sheetKey, name);
+            string cachedPath = GetCachePath(sheetKey, name, format);
 
             if (!forceRefresh && File.Exists(cachedPath) && !IsCacheStale(cachedPath, url))
                 return cachedPath;
@@ -306,7 +312,7 @@ namespace mbiXaddin.Infrastructure.Engines
         {
             config = config ?? DownloadSourceConfig.Default;
 
-            var (url, name) = ResolveUrl(sheetKey, config);
+            var (url, _, _) = ResolveUrl(sheetKey, config);
             if (string.IsNullOrEmpty(url)) return null;
 
             return await DownloadBytesInternal(url, null).ConfigureAwait(false);
@@ -428,13 +434,30 @@ namespace mbiXaddin.Infrastructure.Engines
         /// <summary>
         /// Gets the expected cache file path for a sheet.
         /// </summary>
-        public string GetCachePath(string sheetKey, string sheetName = null)
+        public string GetCachePath(string sheetKey, string sheetName = null, string format = null)
+            => Path.Combine(Paths.SheetsDir, BuildDownloadFileName(sheetName ?? sheetKey, format));
+
+        /// <summary>
+        /// Builds the on-disk file name. The extension is taken from <paramref name="format"/> (e.g. "PDF"
+        /// → ".pdf") when supplied and not already present on the base name; otherwise the base name's own
+        /// extension is kept, falling back to ".xlsx" (legacy spreadsheets). A base name that already ends
+        /// with the format extension is left untouched (no double ".pdf.pdf").
+        /// </summary>
+        private static string BuildDownloadFileName(string name, string format)
         {
-            // Use the real file name's extension (e.g. ".pdf") when it has one, so a PDF is not cached
-            // as ".xlsx". Names without an extension keep the legacy ".xlsx" default (spreadsheets).
-            string fileName = SanitizeFileName(sheetName ?? sheetKey);
-            return Path.Combine(Paths.SheetsDir,
-                Path.HasExtension(fileName) ? fileName : fileName + ".xlsx");
+            string safe = SanitizeFileName(string.IsNullOrWhiteSpace(name) ? "download" : name);
+            string ext = NormalizeFormatExt(format);
+            if (ext == null)
+                return Path.HasExtension(safe) ? safe : safe + ".xlsx";
+            return safe.EndsWith(ext, StringComparison.OrdinalIgnoreCase) ? safe : safe + ext;
+        }
+
+        /// <summary>"PDF" / "pdf" / ".PDF" → ".pdf". Null/blank → null.</summary>
+        private static string NormalizeFormatExt(string format)
+        {
+            if (string.IsNullOrWhiteSpace(format)) return null;
+            string f = format.Trim().TrimStart('.').ToLowerInvariant();
+            return f.Length == 0 ? null : "." + f;
         }
 
         /// <summary>
@@ -490,14 +513,17 @@ namespace mbiXaddin.Infrastructure.Engines
         /// <summary>
         /// Resolves a SheetKey to its download URL and display name from SQLite.
         /// </summary>
-        private (string url, string name) ResolveUrl(string sheetKey, DownloadSourceConfig config)
+        private (string url, string name, string format) ResolveUrl(string sheetKey, DownloadSourceConfig config)
         {
-            if (string.IsNullOrWhiteSpace(sheetKey)) return (null, null);
+            if (string.IsNullOrWhiteSpace(sheetKey)) return (null, null, null);
 
             try
             {
+                bool hasFormat = !string.IsNullOrEmpty(config.FormatColumn);
+                string formatSelect = hasFormat ? $", [{config.FormatColumn}]" : "";
+
                 var dt = _db.ExecuteDataTable(
-                    $"SELECT [{config.UrlColumn}], [{config.NameColumn}] " +
+                    $"SELECT [{config.UrlColumn}], [{config.NameColumn}]{formatSelect} " +
                     $"FROM [{config.TableName}] " +
                     $"WHERE [{config.KeyColumn}] = @key",
                     new System.Collections.Generic.Dictionary<string, object>
@@ -508,24 +534,26 @@ namespace mbiXaddin.Infrastructure.Engines
                 if (dt == null || dt.Rows.Count == 0)
                 {
                     _log.LogWarning($"[{sheetKey}] Not found in {config.TableName}.", SourceName);
-                    return (null, null);
+                    return (null, null, null);
                 }
 
-                string url = dt.Rows[0][config.UrlColumn]?.ToString();
-                string name = dt.Rows[0][config.NameColumn]?.ToString();
+                var row = dt.Rows[0];
+                string url = row[config.UrlColumn]?.ToString();
+                string name = row[config.NameColumn]?.ToString();
+                string format = hasFormat ? row[config.FormatColumn]?.ToString() : null;
 
                 if (string.IsNullOrWhiteSpace(url) || !url.StartsWith("http"))
                 {
                     _log.LogWarning($"[{sheetKey}] Invalid URL: '{url}'", SourceName);
-                    return (null, name);
+                    return (null, name, format);
                 }
 
-                return (url, name);
+                return (url, name, format);
             }
             catch (Exception ex)
             {
                 _log.LogError($"[{sheetKey}] URL resolution failed.", ex, SourceName);
-                return (null, null);
+                return (null, null, null);
             }
         }
 
@@ -648,17 +676,6 @@ namespace mbiXaddin.Infrastructure.Engines
                 _log.LogError($"Failed to open file with the default app: {filePath}", ex, SourceName);
                 throw;
             }
-        }
-
-        /// <summary>
-        /// Extension to save a download under: the real file name's extension (e.g. ".pdf") when present,
-        /// else a best-effort guess from the URL (legacy). Fixes Drive "uc?export=download" links that hide
-        /// the extension.
-        /// </summary>
-        private static string ResolveExtension(string name, string url)
-        {
-            string ext = string.IsNullOrEmpty(name) ? null : Path.GetExtension(SanitizeFileName(name));
-            return string.IsNullOrEmpty(ext) ? GuessExtension(url) : ext;
         }
 
         /// <summary>

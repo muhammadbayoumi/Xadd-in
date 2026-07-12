@@ -98,8 +98,8 @@ namespace mbiXaddin.Core.Entities
         /// <summary>Download/open URL for the row (e.g. a direct-download link).</summary>
         MENU_URL,
 
-        /// <summary>Original file name — gives the correct extension when the URL hides it.</summary>
-        MENU_FILENAME,
+        /// <summary>File format/type (e.g. PDF, XLSX) — gives the correct extension and the app to open with.</summary>
+        MENU_FORMAT,
 
         /// <summary>Sort order of the row within its deepest group. Lower = first.</summary>
         MENU_ORDER,

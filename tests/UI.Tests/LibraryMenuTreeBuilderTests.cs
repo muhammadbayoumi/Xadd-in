@@ -12,28 +12,28 @@ namespace UI.Tests
         // ── CodeLibrary column names (physical) ──
         private const string KEY = "CodeKey", LABEL = "label", ORDER = "UIOrder";
         private const string G1 = "UIGroup", G2 = "Discipline", G3 = "PartTitle";
-        private const string URL = "DriveSource_DirectDownload", FILE = "FileName", ACTION = "onAction";
+        private const string URL = "DriveSource_DirectDownload", ACTION = "onAction";
         private const string STIP = "screentip", SUPTIP = "supertip", ICON = "IconKey";
 
         private static LibraryRoleMap Roles(params string[] groupCols) => new LibraryRoleMap
         {
             KeyCol = KEY, LabelCol = LABEL, OrderCol = ORDER,
             ScreenTipCol = STIP, SuperTipCol = SUPTIP, IconCol = ICON,
-            ActionCol = ACTION, UrlCol = URL, FileNameCol = FILE,
+            ActionCol = ACTION, UrlCol = URL,
             GroupCols = groupCols
         };
 
         private static Dictionary<string, string> Row(
             string key, string label, string order = null,
             string g1 = null, string g2 = null, string g3 = null,
-            string url = null, string file = null, string action = null,
+            string url = null, string action = null,
             string screentip = null, string supertip = null, string icon = null)
         {
             var d = new Dictionary<string, string>(System.StringComparer.OrdinalIgnoreCase)
             {
                 [KEY] = key, [LABEL] = label, [ORDER] = order,
                 [G1] = g1, [G2] = g2, [G3] = g3,
-                [URL] = url, [FILE] = file, [ACTION] = action,
+                [URL] = url, [ACTION] = action,
                 [STIP] = screentip, [SUPTIP] = supertip, [ICON] = icon
             };
             return d;
@@ -172,9 +172,9 @@ namespace UI.Tests
 
         // ── Leaf content ──
         [Fact]
-        public void Leaf_carries_key_url_action_filename_tips_icon()
+        public void Leaf_carries_key_url_action_tips_icon()
         {
-            var row = Row("EC0-1", "Basis", url: "https://x/y", file: "basis.pdf",
+            var row = Row("EC0-1", "Basis", url: "https://x/y",
                           action: "Download", screentip: "st", supertip: "sup", icon: "pdf.svg");
 
             var leaf = LibraryMenuTreeBuilder.BuildTree(new[] { row }, Roles()).Single();
@@ -182,20 +182,16 @@ namespace UI.Tests
             Assert.Equal("EC0-1", leaf.Key);
             Assert.Equal("https://x/y", leaf.Url);
             Assert.Equal("Download", leaf.Action);
-            Assert.Equal("basis.pdf", leaf.FileName);
             Assert.Equal("st", leaf.ScreenTip);
             Assert.Equal("sup", leaf.SuperTip);
             Assert.Equal("pdf.svg", leaf.Icon);
         }
 
         [Fact]
-        public void Label_falls_back_to_filename_then_key()
+        public void Label_falls_back_to_key_when_missing()
         {
-            var noLabel = Row("K", null, file: "doc.pdf");
-            Assert.Equal("doc.pdf", LibraryMenuTreeBuilder.BuildTree(new[] { noLabel }, Roles()).Single().Label);
-
-            var noLabelNoFile = Row("K", null);
-            Assert.Equal("K", LibraryMenuTreeBuilder.BuildTree(new[] { noLabelNoFile }, Roles()).Single().Label);
+            var noLabel = Row("K", null);
+            Assert.Equal("K", LibraryMenuTreeBuilder.BuildTree(new[] { noLabel }, Roles()).Single().Label);
         }
 
         [Fact]

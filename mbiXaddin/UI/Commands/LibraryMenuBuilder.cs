@@ -107,7 +107,6 @@ namespace mbiXaddin.UI.Commands
                 IconCol = ByRole(SemanticRole.MENU_ICON),
                 ActionCol = ByRole(SemanticRole.MENU_ACTION),
                 UrlCol = ByRole(SemanticRole.MENU_URL),
-                FileNameCol = ByRole(SemanticRole.MENU_FILENAME),
                 OrderCol = ByRole(SemanticRole.MENU_ORDER),
 
                 // The ONLY multi-column role: every MENU_GROUP column becomes one nested level,
@@ -129,7 +128,7 @@ namespace mbiXaddin.UI.Commands
             var cols = new[]
             {
                 roles.KeyCol, roles.LabelCol, roles.ScreenTipCol, roles.SuperTipCol,
-                roles.IconCol, roles.ActionCol, roles.UrlCol, roles.FileNameCol, roles.OrderCol
+                roles.IconCol, roles.ActionCol, roles.UrlCol, roles.OrderCol
             }
             .Concat(roles.GroupCols ?? Enumerable.Empty<string>())
             .Where(c => !string.IsNullOrEmpty(c))

@@ -47,9 +47,6 @@ namespace mbiXaddin.Core.UI
         /// <summary>Column for the download/open URL (MENU_URL).</summary>
         public string UrlCol { get; set; }
 
-        /// <summary>Column for the original file name (MENU_FILENAME) — gives the correct extension.</summary>
-        public string FileNameCol { get; set; }
-
         /// <summary>Column for the sort order (MENU_ORDER). Missing/invalid sorts last.</summary>
         public string OrderCol { get; set; }
 
@@ -81,7 +78,6 @@ namespace mbiXaddin.Core.UI
         public string Key { get; set; }
         public string Action { get; set; }
         public string Url { get; set; }
-        public string FileName { get; set; }
 
         // ── Group-only ──
         public IReadOnlyList<MenuNode> Children { get; set; }
@@ -183,13 +179,12 @@ namespace mbiXaddin.Core.UI
                 SuperTip = GetVal(row, roles.SuperTipCol),
                 Icon = GetVal(row, roles.IconCol),
                 Action = GetVal(row, roles.ActionCol) ?? roles.DefaultAction,
-                Url = GetVal(row, roles.UrlCol),
-                FileName = GetVal(row, roles.FileNameCol)
+                Url = GetVal(row, roles.UrlCol)
             };
 
-        // Label fallback chain: MENU_LABEL → MENU_FILENAME → MENU_KEY.
+        // Label fallback chain: MENU_LABEL → MENU_KEY.
         private static string LeafLabel(IReadOnlyDictionary<string, string> row, LibraryRoleMap roles)
-            => GetVal(row, roles.LabelCol) ?? GetVal(row, roles.FileNameCol) ?? GetVal(row, roles.KeyCol);
+            => GetVal(row, roles.LabelCol) ?? GetVal(row, roles.KeyCol);
 
         private static string GetVal(IReadOnlyDictionary<string, string> row, string col)
         {

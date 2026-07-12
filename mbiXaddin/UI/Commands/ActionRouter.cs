@@ -166,16 +166,18 @@ namespace mbiXaddin.UI.Commands
                             ?? ctx.PrimaryKeyColumn?.ATTRIBUTE_KEY;
             if (string.IsNullOrEmpty(keyCol)) return null;
 
-            string nameCol = ctx.GetColumnByRole(SemanticRole.MENU_FILENAME)?.ATTRIBUTE_KEY
-                             ?? ctx.GetColumnByRole(SemanticRole.MENU_LABEL)?.ATTRIBUTE_KEY
-                             ?? keyCol;
+            // Base name for the cached file; its extension comes from the MENU_FORMAT column (below),
+            // which is authoritative for the file type (e.g. PDF) — not guessed from the name or URL.
+            string nameCol = ctx.GetColumnByRole(SemanticRole.MENU_LABEL)?.ATTRIBUTE_KEY ?? keyCol;
+            string formatCol = ctx.GetColumnByRole(SemanticRole.MENU_FORMAT)?.ATTRIBUTE_KEY;
 
             return new DownloadSourceConfig
             {
                 TableName = entityKey,
                 KeyColumn = keyCol,
                 UrlColumn = urlCol,
-                NameColumn = nameCol
+                NameColumn = nameCol,
+                FormatColumn = formatCol
             };
         }
 
