@@ -531,6 +531,22 @@ namespace mbiXaddin
             if (menu == null || _ribbon == null) return;
             _ribbon.FillMenu(menu, menu.Name);
         }
+
+        /// <summary>
+        /// Generic handler for ANY document-library menu. The hosting RibbonMenu carries the
+        /// LIBRARY entity key in its Tag (set at design time), so one handler serves every current
+        /// and future library menu — content, depth, filtering and labels are 100% data-driven via
+        /// the entity's MENU_* semantic roles. Add a new library = drop a RibbonMenu, set its Tag to
+        /// the ENTITY_KEY, wire ItemsLoading here. No new code.
+        /// </summary>
+        private void mnuLibrary_ItemsLoading(object sender, RibbonControlEventArgs e)
+        {
+            var menu = sender as RibbonMenu;
+            if (menu?.Tag == null) return;
+            LibraryMenuBuilder.Fill(menu, _registry, _db, menu.Tag.ToString(),
+                                    _actionRouter.Execute, _iconService);
+        }
+
         private void mnuGARBBOQ_ItemsLoading(object sender, RibbonControlEventArgs e)
         {
             var menu = sender as RibbonMenu;
