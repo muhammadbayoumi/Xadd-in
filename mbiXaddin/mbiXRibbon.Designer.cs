@@ -88,7 +88,6 @@
             this.btnGithub = this.Factory.CreateRibbonButton();
             this.btnWebsite = this.Factory.CreateRibbonButton();
             this.menu1 = this.Factory.CreateRibbonMenu();
-            this.tabCodesLibrary = this.Factory.CreateRibbonTab();
             this.grpCodesLibrary = this.Factory.CreateRibbonGroup();
             this.mnuEurocode = this.Factory.CreateRibbonMenu();
             this.grpDynamic.SuspendLayout();
@@ -103,7 +102,6 @@
             this.group3.SuspendLayout();
             this.tabRepository.SuspendLayout();
             this.group8.SuspendLayout();
-            this.tabCodesLibrary.SuspendLayout();
             this.grpCodesLibrary.SuspendLayout();
             this.SuspendLayout();
             // 
@@ -238,6 +236,7 @@
             // tabRepository
             // 
             this.tabRepository.Groups.Add(this.group8);
+            this.tabRepository.Groups.Add(this.grpCodesLibrary);
             this.tabRepository.Label = "Repository";
             this.tabRepository.Name = "tabRepository";
             this.tabRepository.Position = this.Factory.RibbonPosition.BeforeOfficeId("TabInsert");
@@ -495,16 +494,10 @@
             this.menu1.ShowImage = true;
             this.menu1.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.MyDynamicMenu_ItemsLoading);
             //
-            // tabCodesLibrary
-            //
-            this.tabCodesLibrary.Groups.Add(this.grpCodesLibrary);
-            this.tabCodesLibrary.Label = "Codes Library";
-            this.tabCodesLibrary.Name = "tabCodesLibrary";
-            //
             // grpCodesLibrary
             //
             this.grpCodesLibrary.Items.Add(this.mnuEurocode);
-            this.grpCodesLibrary.Label = "Eurocode";
+            this.grpCodesLibrary.Label = "Codes Library";
             this.grpCodesLibrary.Name = "grpCodesLibrary";
             //
             // mnuEurocode
@@ -523,7 +516,6 @@
             this.RibbonType = "Microsoft.Excel.Workbook";
             this.Tabs.Add(this.tabRateX);
             this.Tabs.Add(this.tabRepository);
-            this.Tabs.Add(this.tabCodesLibrary);
             this.Load += new Microsoft.Office.Tools.Ribbon.RibbonUIEventHandler(this.mbiXRibbon_Load);
             this.grpDynamic.ResumeLayout(false);
             this.grpDynamic.PerformLayout();
@@ -549,8 +541,6 @@
             this.tabRepository.PerformLayout();
             this.group8.ResumeLayout(false);
             this.group8.PerformLayout();
-            this.tabCodesLibrary.ResumeLayout(false);
-            this.tabCodesLibrary.PerformLayout();
             this.grpCodesLibrary.ResumeLayout(false);
             this.grpCodesLibrary.PerformLayout();
             this.ResumeLayout(false);
@@ -587,7 +577,6 @@
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group6;
         internal Microsoft.Office.Tools.Ribbon.RibbonToggleButton tglShowTabRepository;
         internal Microsoft.Office.Tools.Ribbon.RibbonTab tabRepository;
-        internal Microsoft.Office.Tools.Ribbon.RibbonTab tabCodesLibrary;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup grpCodesLibrary;
         internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuEurocode;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group8;
