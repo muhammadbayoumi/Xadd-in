@@ -1,0 +1,264 @@
+# Document Library — Complete Reference Guide
+
+> **مكتبة مستندات ديناميكية داخل الـ Ribbon** — تعرض صفوف أي جدول (PDF, Excel, أي ملف) كقائمة
+> متداخلة بأي عمق، وتفتح/تنزّل الملف عند النقر. كل شيء **مدفوع بالبيانات عبر `SEMANTIC_ROLE`** —
+> لا أسماء أعمدة مكتوبة في الكود، ولإضافة مكتبة جديدة لا تكتب كوداً إطلاقاً.
+
+---
+
+## Table of Contents
+
+1. [Overview](#1-overview)
+2. [Architecture & Flow](#2-architecture--flow)
+3. [The MENU_* Semantic Roles](#3-the-menu_-semantic-roles)
+4. [Add a New Library — 5 Steps](#4-add-a-new-library--5-steps)
+5. [URL Handling — Direct vs Drive](#5-url-handling--direct-vs-drive)
+6. [File Format & Extension](#6-file-format--extension)
+7. [N-Level Grouping](#7-n-level-grouping)
+8. [On-Disk Folder Organization](#8-on-disk-folder-organization)
+9. [Status Bar Feedback](#9-status-bar-feedback)
+10. [License Enforcement (file deletion)](#10-license-enforcement)
+11. [Worked Example — Eurocode CodeLibrary](#11-worked-example--eurocode-codelibrary)
+12. [Troubleshooting](#12-troubleshooting)
+
+---
+
+## 1. Overview
+
+### What it does
+عرّف جدولاً ككيان `ENTITY_TYPE = LIBRARY`، ووسّم أعمدته بأدوار `MENU_*`. عندها:
+
+- كل **صف** في الجدول يصبح زر ملف في قائمة الـ Ribbon.
+- التداخل (Group → SubGroup → …) **يُبنى من الأعمدة** لأي عمق.
+- النقر ينزّل الملف ويفتحه بالبرنامج الصحيح (PDF بعارض النظام، Excel للشيتات).
+- الملفات تُحفظ في فولدرات منظّمة تُطابق تعشير القائمة.
+
+### Key principle — bind by ROLE, not by name
+الربط بين "دور الحقل" و"العمود الفيزيائي" يعيش في صف `SYS_SCHEMA_RULES` (عمود `SEMANTIC_ROLE`)،
+لا في الكود. فإعادة تسمية عمود لا تكسر شيئاً، وإضافة جدول جديد = بيانات فقط.
+
+### Files
+| File | Role |
+|------|------|
+| `Core/Entities/SchemaRuleEntity.cs` | تعريف أدوار `SemanticRole.MENU_*` |
+| `Core/UI/LibraryMenuTree.cs` | **نقي/مُختبَر** — `LibraryMenuTreeBuilder.BuildTree` + `MenuNode` |
+| `UI/Commands/LibraryMenuBuilder.cs` | يحلّ الأدوار، يقرأ الصفوف، يرسم الشجرة إلى Ribbon |
+| `UI/Commands/ActionRouter.cs` | توجيه النقر → تنزيل/تصدير (واعٍ بالكيان) |
+| `Infrastructure/Engines/DownloadEngine.cs` | تنزيل + فتح + امتداد + فولدرات + حذف بالترخيص |
+| `Core/Utils/DriveUrlResolver.cs` | **نقي/مُختبَر** — تحويل رابط Drive → تنزيل مباشر |
+
+---
+
+## 2. Architecture & Flow
+
+**Build (فتح القائمة):**
+```
+mnuLibrary_ItemsLoading  (menu.Tag = ENTITY_KEY)
+   → LibraryMenuBuilder.Fill(menu, registry, db, entityKey, router.Execute, iconService)
+        → resolve MENU_* roles from TableMetadataContext   (GetColumnByRole / GetColumnsByRole)
+        → SELECT only the tagged columns from SQLite
+        → LibraryMenuTreeBuilder.BuildTree(rows, roleMap)   ← PURE, unit-tested
+        → render MenuNode tree to RibbonMenu / RibbonButton
+             leaf Tag = "ACTION | ENTITY_KEY | ROW_KEY"
+```
+
+**Click (فتح ملف):**
+```
+RibbonButton.Click → router.Execute("Download", "ENTITY_KEY|ROW_KEY")
+   → ActionRouter (using _state.BeginUserAction() → status bar visible)
+        → BuildLibraryConfig(entityKey)  → DownloadSourceConfig (from MENU_* roles)
+        → DownloadEngine.DownloadAndOpenAsync(rowKey, config)
+             → ResolveUrl  (MENU_URL as-is, OR MENU_DRIVE_URL → DriveUrlResolver)
+             → save to  Library/<display>/<group1>/<group2>/<file.ext>
+             → OpenFile  (spreadsheet → Excel, else → OS default app)
+```
+
+---
+
+## 3. The MENU_* Semantic Roles
+
+تُوضع في `SYS_SCHEMA_RULES.SEMANTIC_ROLE` على العمود المعني.
+
+| Role | Cardinality | Purpose |
+|------|:--:|---------|
+| `MENU_KEY` | مفرد | مفتاح الصف الفريد (يُمرَّر للأكشن). يتراجع لـ `IS_PK` |
+| `MENU_LABEL` | مفرد | نص الزر. يتراجع لـ `MENU_KEY` |
+| `MENU_SCREENTIP` | مفرد | تلميح العنوان (Tooltip) |
+| `MENU_SUPERTIP` | مفرد | تلميح التفاصيل |
+| `MENU_ICON` | مفرد | أيقونة الزر (ملف أو `Mso:Id`) |
+| `MENU_ACTION` | مفرد | اسم الأكشن (Download / Stream / Export) |
+| `MENU_URL` | مفرد | رابط تنزيل **مباشر** — يُستخدم كما هو |
+| `MENU_DRIVE_URL` | مفرد | رابط **Google Drive** — يُحوَّل لتنزيل مباشر تلقائياً |
+| `MENU_FORMAT` | مفرد | نوع الملف (PDF/XLSX) — مصدر الامتداد والبرنامج |
+| `MENU_ORDER` | مفرد | ترتيب داخل أعمق مجموعة |
+| `MENU_GROUP` | **متعدد** | عمود تجميع — كل عمود = مستوى تداخل، بترتيب `ORDINAL_POS` |
+
+**قواعد التحقق (`TableMetadataContext.ValidateCompleteness`):**
+- كيان LIBRARY يتطلب `MENU_KEY` أو مفتاحاً أساسياً (وإلا **خطأ**).
+- تحذير عند غياب `MENU_URL`/`MENU_DRIVE_URL` أو `MENU_LABEL`.
+- تحذير عند تكرار أي دور مفرد على أكثر من عمود.
+
+---
+
+## 4. Add a New Library — 5 Steps
+
+**مثال:** مكتبة أكواد بريطانية `T_BS_LIBRARY` من جدول `BS_Library`.
+
+### Step 1 — تعريف الكيان (`SYS_DEFINITIONS`)
+```
+ENTITY_KEY = T_BS_LIBRARY   DISPLAY_NAME = British Standards
+ENTITY_TYPE = LIBRARY        STORAGE_STRATEGY = ReplaceAll
+IS_ACTIVE = 1   IS_VISIBLE = 1   LICENSE_TIER = Standard
+```
+
+### Step 2 — توسيم الأعمدة (`SYS_SCHEMA_RULES`)
+صف لكل عمود، ضع الأدوار على الأعمدة ذات المعنى (الباقي `NONE`). انظر §3 والمثال الكامل §11.
+
+### Step 3 — المصدر والمَاب (`SYS_DATA_SOURCES` + `SYS_DATA_MAP`)
+لمزامنة صفوف الجدول إلى SQLite — نفس آلية أي جدول.
+
+### Step 4 — عنصر Ribbon (مرة واحدة، زمن التصميم)
+أضف `RibbonMenu` في المصمّم واضبط:
+```csharp
+this.mnuBritish.Dynamic = true;                    // يعيد البناء عند كل فتح
+this.mnuBritish.Tag = "T_BS_LIBRARY";              // = ENTITY_KEY
+this.mnuBritish.ItemsLoading += this.mnuLibrary_ItemsLoading;   // الـ handler العام
+```
+> الـ handler `mnuLibrary_ItemsLoading` **واحد يخدم كل المكتبات** — يقرأ `menu.Tag`.
+
+### Step 5 — مزامنة
+شغّل زر Data. القائمة تُبنى تلقائياً. **صفر كود جديد.**
+
+---
+
+## 5. URL Handling — Direct vs Drive
+
+الدور يحدّد نوع الرابط — **لا تخمين**:
+
+| Column tagged | Behaviour |
+|---------------|-----------|
+| `MENU_URL` | رابط تنزيل مباشر — يُستخدم كما هو |
+| `MENU_DRIVE_URL` | رابط Drive (view/share) → `DriveUrlResolver.ToDirectDownload` يحوّله إلى `https://drive.google.com/uc?export=download&id={ID}` قبل التنزيل |
+
+`DriveUrlResolver` يتعرّف على `…/file/d/{ID}/view` و`…/open?id={ID}`، ويترك الرابط المباشر أو غير
+المعروف كما هو. الأولوية: `MENU_URL` ثم `MENU_DRIVE_URL`.
+
+> **شائع:** رابط Drive بصيغة `/file/d/…/view` لو وُسم `MENU_URL` سيحمّل صفحة HTML بدل الملف —
+> وسّمه `MENU_DRIVE_URL`.
+
+---
+
+## 6. File Format & Extension
+
+- وسّم عمود النوع (PDF/XLSX/DOCX…) بـ **`MENU_FORMAT`**.
+- الامتداد يُشتقّ منه (`PDF` → `.pdf`)؛ يُستخدم لتسمية الملف المحفوظ ولاختيار برنامج الفتح.
+- الفتح: امتدادات الجداول (`.xlsx/.xls/.xlsm/.csv/.tsv`) → **Excel**؛ الباقي → **البرنامج الافتراضي**
+  للنظام (`Process.Start`). لذا الـ PDF يُفتح في عارض PDF لا في Excel.
+- بلا `MENU_FORMAT` يتراجع النظام لامتداد اسم الملف ثم `.xlsx`.
+
+---
+
+## 7. N-Level Grouping
+
+العمق **ديناميكي بالكامل** = عدد أعمدة `MENU_GROUP`، مرتّبة بـ `ORDINAL_POS`:
+
+```
+UIGroup (pos 10) + Discipline (pos 20) + PartTitle (pos 30)  →  3 مستويات
+
+📁 Eurocode 2                       ← UIGroup
+   📁 Design of concrete structures ← Discipline
+      📁 Part 1-1                    ← PartTitle
+         📄 EN 1992-1-1 (2023).pdf   ← صف بيانات
+```
+- مستوى واحد؟ وسّم عموداً واحداً. قائمة مسطّحة؟ لا توسّم شيئاً.
+- المجموعات تُرتَّب بأقل `MENU_ORDER` داخلها؛ الصفوف بلا قيمة تجميع تظهر كأوراق في مستواها.
+- كل مجموعة تحمل أيقونة Folder موحّدة (`Mso:FolderOpen` — ثابت `GroupIconMso` في `LibraryMenuBuilder`).
+
+---
+
+## 8. On-Disk Folder Organization
+
+الملفات تُحفظ تحت `Paths.LibraryDir` (`…\AppData\Local\<vendor>\<app>\Library`) في شجرة **تُطابق
+تعشير القائمة**:
+```
+Library\<DISPLAY_NAME>\<group1>\<group2>\…\<file.ext>
+```
+مثال:
+```
+…\Library\Eurocodes\Eurocode 2\Design of concrete structures\Part 1-1\EN 1992-1-1.pdf
+```
+- `RootFolder = DISPLAY_NAME` و`FolderColumns = MENU_GROUP` (نفس أعمدة التعشير) — **بلا إعداد إضافي**.
+- كل مقطع يُنقّى من الأحرف الممنوعة، والمجلدات تُنشأ عند الحاجة.
+- الملفات المخبّأة تُخدَم من مكانها في المرات التالية (تُعاد إن تغيّر الرابط).
+
+---
+
+## 9. Status Bar Feedback
+
+`ActionRouter` يغلّف التنزيل/التصدير بـ `_state.BeginUserAction()` كي يظهر شريط الحالة (وإلا يكون
+صامتاً تحت أصل `Background`، فيظنّ المستخدم أن الأداة علّقت). الرسائل:
+```
+mbiXaddin > Download | Downloading <name>...
+mbiXaddin > Download | Opening <name>...
+mbiXaddin > Download | Downloaded <name>   (يختفي بعد 3 ثوانٍ)
+```
+> التنزيل **غير محجوب** لواجهة Excel (async).
+
+---
+
+## 10. License Enforcement
+
+عند **تخفيض/انتهاء الرخصة**، `SyncManager.EnforceLicense` يشطب كل كيان `LICENSE_TIER > tier` الحالي:
+يحذف جدوله من قاعدة البيانات، **وإن كان `ENTITY_TYPE = LIBRARY` يحذف أيضاً مجلد ملفاته**
+(`DownloadEngine.DeleteLibraryFiles(DisplayName)`) — فلا تبقى ملفات خارج الرخصة على جهاز المستخدم.
+
+> يعمل فقط على tier مُتحقَّق منه (ليس على Free بلا تحقق)، ويتم أثناء المزامنة.
+
+---
+
+## 11. Worked Example — Eurocode CodeLibrary
+
+جدول `CodeLibrary` (Eurocode 0–9، ملفات PDF على Google Drive).
+
+**`SYS_DEFINITIONS`:** `ENTITY_KEY=T_EUROCODE_LIB, DISPLAY_NAME=Eurocodes, ENTITY_TYPE=LIBRARY`.
+
+**`SYS_SCHEMA_RULES` (الأعمدة ذات الأدوار):**
+| ATTRIBUTE_KEY | IS_PK | SEMANTIC_ROLE | ORDINAL_POS |
+|---|:--:|---|:--:|
+| CodeKey | ✓ | MENU_KEY | — |
+| label | | MENU_LABEL | — |
+| screentip | | MENU_SCREENTIP | — |
+| supertip | | MENU_SUPERTIP | — |
+| IconKey | | MENU_ICON | — |
+| onAction | | MENU_ACTION | — |
+| URLSource | | **MENU_DRIVE_URL** | — |
+| Format | | MENU_FORMAT | — |
+| UIOrder | | MENU_ORDER | — |
+| UIGroup | | MENU_GROUP | 10 |
+| UISubGroup | | MENU_GROUP | 20 |
+| *(بقية الأعمدة)* | | NONE | — |
+
+**Ribbon:** قائمة `mnuEurocode` داخل مجموعة "Codes Library" في تبويب Repository،
+`Tag="T_EUROCODE_LIB"`، `ItemsLoading → mnuLibrary_ItemsLoading`.
+
+**النتيجة:** قائمة بمستويين (Eurocode ← Discipline ← ملفات)، النقر يحوّل رابط Drive ويحمّل الـ PDF
+إلى `Library\Eurocodes\…` ويفتحه في عارض PDF، مع شريط حالة واضح.
+
+---
+
+## 12. Troubleshooting
+
+| العرض | السبب / الحل |
+|------|--------------|
+| القائمة تعرض "not registered" | الكيان غير مُزامَن، أو `menu.Tag` ≠ `ENTITY_KEY` بالضبط |
+| "has no MENU_KEY column…" | لا `MENU_KEY` ولا `IS_PK` — وسّم عمود المفتاح |
+| القائمة مسطّحة بلا تعشير | لا يوجد عمود `MENU_GROUP` مُوسَّم |
+| يُنزّل صفحة HTML بدل PDF | الرابط رابط Drive view لكنه مُوسَّم `MENU_URL` — استخدم `MENU_DRIVE_URL` |
+| يُفتح PDF داخل Excel | لا يوجد `MENU_FORMAT` والاسم بلا امتداد — وسّم عمود Format |
+| لا أيقونة على مجموعة | مقصود — كل المجموعات أيقونة Folder موحّدة (`GroupIconMso`) |
+| ترتيب مستويات معكوس | `ORDINAL_POS` لعمود المستوى الأعلى يجب أن يكون **أصغر** |
+| لا شريط حالة عند التنزيل | تأكد أن الأكشن يمرّ عبر `ActionRouter` (يغلّف بـ `BeginUserAction`) |
+
+---
+
+> **إضافة نوع مكتبة جديد مستقبلاً = صف تعريف + توسيم أعمدة + عنصر Ribbon بـ Tag. لا كود.**
