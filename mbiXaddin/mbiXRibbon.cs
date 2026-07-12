@@ -757,21 +757,6 @@ namespace mbiXaddin
         private IMetadataRegistry GetRegistry() => _registry;
         private LocalDbManager GetDb() => _db;
 
-        private void MyDynamicMenu_ItemsLoading(object sender, RibbonControlEventArgs e)
-        {
-            RibbonMenu menu = (RibbonMenu)sender;
-
-            menu.Items.Clear();
-            if (_actionRouter == null) return;
-
-            RibbonContentBuilder.FillFromTable(
-                menu,
-                _db,
-                "mbiXaddin_Sheet_Library",
-                QueryMenuConfig.SheetLibrary,
-                _actionRouter.Execute, _iconService);
-        }
-
         private void btnDiesel_Click(object sender, RibbonControlEventArgs e)
             => _actionRouter?.Execute("ExportService", "T_DIESEL");
 

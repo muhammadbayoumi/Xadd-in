@@ -210,21 +210,9 @@ namespace mbiXaddin.UI.Commands
             if (ExtraColumns != null)
                 foreach (var c in ExtraColumns) yield return c;
         }
-        // ── Presets ──
-        /// <summary>Config for MBI_Sheet_Library table.</summary>
-        public static QueryMenuConfig SheetLibrary => new QueryMenuConfig
-        {
-            KeyColumn = "SheetKey",
-            LabelColumn = "label",
-            ScreenTipCol = "screentip",
-            SuperTipCol = "supertip",
-            GroupCol = "UI_GROUP",
-            OrderCol = "UI_ORDER",
-            ActionCol = "onAction",
-            IconCol = "ICON_KEY",
-            EnabledCol = "IsActive",
-            WhereClause = "IsActive = 1"
-        };
+        // NOTE: the old SheetLibrary preset (hard-coded column names for mbiXaddin_Sheet_Library) was
+        // removed — the Repository menu now uses the data-driven document-library system (MENU_* roles
+        // via LibraryMenuBuilder). See [GUIDE] Document Library.md.
     }
 
     // ════════════════════════════════════════════════════════════
