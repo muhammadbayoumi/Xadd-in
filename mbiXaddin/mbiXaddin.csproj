@@ -315,6 +315,7 @@
     <Compile Include="UI\TaskPane\Views\LogViewerPanel.cs" />
     <Compile Include="UI\Commands\RibbonControlService.cs" />
     <Compile Include="UI\Commands\RibbonContentBuilder.cs" />
+    <Compile Include="UI\Commands\LibraryMenuBuilder.cs" />
     <Compile Include="Infrastructure\Pipeline\PipelineLogger.cs" />
     <Compile Include="Infrastructure\Engines\ExportEngine.cs" />
     <Compile Include="Infrastructure\Engines\WorksheetRenderer.cs" />
@@ -373,6 +374,7 @@
     <Compile Include="Core\Bootstrap\AddinServices.cs" />
     <Compile Include="Core\AddinState.cs" />
     <Compile Include="Core\UI\RibbonButtonView.cs" />
+    <Compile Include="Core\UI\LibraryMenuTree.cs" />
     <Compile Include="Core\Bootstrap\Bootstrapper.cs" />
     <Compile Include="Infrastructure\Security\DeviceFingerprintService.cs" />
     <Compile Include="Core\Endpoints.cs" />

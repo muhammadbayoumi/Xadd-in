@@ -22,6 +22,8 @@
          cannot be ProjectReference'd, so we link the parts that have no VSTO/WinForms dependency.
          RibbonButtonView.cs references IconSyncStatus, which lives in IconDomain.cs. -->
     <Compile Include="..\..\mbiXaddin\Core\UI\RibbonButtonView.cs" Link="RibbonButtonView.cs" />
+    <!-- Pure N-level document-library menu tree builder (no VSTO deps) — tested directly. -->
+    <Compile Include="..\..\mbiXaddin\Core\UI\LibraryMenuTree.cs" Link="LibraryMenuTree.cs" />
     <Compile Include="..\..\mbiXaddin\Infrastructure\Icon\IconDomain.cs" Link="IconDomain.cs" />
     <!-- 13A: UpdateStatus (read by UpdatePhaseResolver, which now lives in RibbonButtonView.cs). -->
     <Compile Include="..\..\mbiXaddin\Core\Updates\UpdateDomain.cs" Link="UpdateDomain.cs" />

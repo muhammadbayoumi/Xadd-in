@@ -1,0 +1,231 @@
+/* ========================================================================================================
+ * FILE: LibraryMenuBuilder.cs
+ * NAMESPACE: mbiXaddin.UI.Commands
+ * --------------------------------------------------------------------------------------------------------
+ * Renders a LIBRARY entity's rows as an N-level ribbon menu of files (e.g. Eurocode PDFs).
+ *
+ * FLOW:
+ *   1. Resolve the role→column map from the entity's SYS_SCHEMA_RULES (by SEMANTIC_ROLE, rename-safe).
+ *      Grouping depth = the number of MENU_GROUP columns, ordered by ORDINAL_POS.
+ *   2. Build a SELECT of only the role-tagged columns and read the rows from SQLite.
+ *   3. Hand the rows to the PURE LibraryMenuTreeBuilder (unit-tested) to get a MenuNode tree.
+ *   4. Render the tree to RibbonMenu / RibbonButton (this thin adapter — the only untested part).
+ *
+ * Leaf click routes via Action(actionName, "ENTITY_KEY|ROW_KEY") so the ActionRouter can resolve the
+ * file URL from the SAME entity (Phase 4) — same "entityKey|key" convention ExportService already uses.
+ *
+ * Adding a new library later = register the table as a LIBRARY entity, tag its columns with MENU_* roles,
+ * drop a RibbonMenu control whose Tag is the ENTITY_KEY. No code changes here.
+ * ======================================================================================================== */
+
+using mbiXaddin.Core.Entities;
+using mbiXaddin.Core.Models;
+using mbiXaddin.Core.UI;               // LibraryMenuTreeBuilder, MenuNode, LibraryRoleMap, RibbonText
+using mbiXaddin.Infrastructure.Database;
+using mbiXaddin.Infrastructure.Icon;
+using mbiXaddin.Infrastructure.Services;
+using Microsoft.Office.Tools.Ribbon;
+using System;
+using System.Collections.Generic;
+using System.Data;
+using System.Linq;
+
+namespace mbiXaddin.UI.Commands
+{
+    public static class LibraryMenuBuilder
+    {
+        /// <summary>
+        /// Fills <paramref name="menu"/> with the LIBRARY entity's rows as a nested file menu.
+        /// Action receives (actionName, "ENTITY_KEY|ROW_KEY"). Safe: any failure shows a disabled
+        /// notice instead of throwing into the ribbon.
+        /// </summary>
+        public static void Fill(
+            RibbonMenu menu,
+            IMetadataRegistry registry,
+            LocalDbManager db,
+            string entityKey,
+            Action<string, string> action,
+            IIconService iconService = null)
+        {
+            if (menu == null || registry == null || action == null) return;
+
+            menu.Items.Clear();
+            var factory = Globals.Factory.GetRibbonFactory();
+
+            try
+            {
+                if (db == null) { AddDisabled(menu, factory, "Data not ready — run a sync first."); return; }
+
+                var ctx = registry.Get(entityKey);
+                if (ctx == null)
+                {
+                    AddDisabled(menu, factory, $"Library '{entityKey}' is not registered.");
+                    return;
+                }
+
+                var roles = ResolveRoles(ctx);
+                if (string.IsNullOrEmpty(roles.KeyCol))
+                {
+                    // Nothing to key rows by — the entity is missing a MENU_KEY role and has no PK.
+                    AddDisabled(menu, factory,
+                        $"'{entityKey}' has no MENU_KEY column (or primary key). Tag the key column in SYS_SCHEMA_RULES.");
+                    return;
+                }
+
+                var rows = ReadRows(db, ctx.EntityKey, roles);
+                if (rows.Count == 0)
+                {
+                    AddDisabled(menu, factory, "No documents found.");
+                    return;
+                }
+
+                var tree = LibraryMenuTreeBuilder.BuildTree(rows, roles);
+                Render(menu, factory, tree, ctx.EntityKey, action, iconService);
+                AddFooter(menu, factory, tree.Sum(n => n.LeafCount));
+            }
+            catch (Exception ex)
+            {
+                AddDisabled(menu, factory, $"Error loading library: {ex.Message}");
+            }
+        }
+
+        // ════════════════════════════════════════════════════════════
+        // ROLE RESOLUTION (by SEMANTIC_ROLE — physical names never hard-coded)
+        // ════════════════════════════════════════════════════════════
+
+        private static LibraryRoleMap ResolveRoles(TableMetadataContext ctx)
+        {
+            string ByRole(SemanticRole role) => ctx.GetColumnByRole(role)?.ATTRIBUTE_KEY;
+
+            return new LibraryRoleMap
+            {
+                // MENU_KEY, falling back to the declared primary key.
+                KeyCol = ByRole(SemanticRole.MENU_KEY) ?? ctx.PrimaryKeyColumn?.ATTRIBUTE_KEY,
+                LabelCol = ByRole(SemanticRole.MENU_LABEL),
+                ScreenTipCol = ByRole(SemanticRole.MENU_SCREENTIP),
+                SuperTipCol = ByRole(SemanticRole.MENU_SUPERTIP),
+                IconCol = ByRole(SemanticRole.MENU_ICON),
+                ActionCol = ByRole(SemanticRole.MENU_ACTION),
+                UrlCol = ByRole(SemanticRole.MENU_URL),
+                FileNameCol = ByRole(SemanticRole.MENU_FILENAME),
+                OrderCol = ByRole(SemanticRole.MENU_ORDER),
+
+                // The ONLY multi-column role: every MENU_GROUP column becomes one nested level,
+                // ordered by ORDINAL_POS → arbitrary depth, driven purely by data.
+                GroupCols = ctx.GetColumnsByRole(SemanticRole.MENU_GROUP)
+                               .OrderBy(c => c.ORDINAL_POS)
+                               .Select(c => c.ATTRIBUTE_KEY)
+                               .ToList()
+            };
+        }
+
+        // ════════════════════════════════════════════════════════════
+        // DATA READ (only the role-tagged columns)
+        // ════════════════════════════════════════════════════════════
+
+        private static List<IReadOnlyDictionary<string, string>> ReadRows(
+            LocalDbManager db, string entityKey, LibraryRoleMap roles)
+        {
+            var cols = new[]
+            {
+                roles.KeyCol, roles.LabelCol, roles.ScreenTipCol, roles.SuperTipCol,
+                roles.IconCol, roles.ActionCol, roles.UrlCol, roles.FileNameCol, roles.OrderCol
+            }
+            .Concat(roles.GroupCols ?? Enumerable.Empty<string>())
+            .Where(c => !string.IsNullOrEmpty(c))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+            string select = string.Join(", ", cols.Select(c => $"[{SqlBuilderService.Sanitize(c)}]"));
+            string sql = $"SELECT {select} FROM [{SqlBuilderService.Sanitize(entityKey)}];";
+
+            var dt = db.ExecuteDataTable(sql);
+            var result = new List<IReadOnlyDictionary<string, string>>(dt?.Rows.Count ?? 0);
+            if (dt == null) return result;
+
+            foreach (DataRow row in dt.Rows)
+            {
+                var d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (DataColumn c in dt.Columns)
+                {
+                    var v = row[c];
+                    d[c.ColumnName] = (v == null || v == DBNull.Value) ? null : v.ToString();
+                }
+                result.Add(d);
+            }
+            return result;
+        }
+
+        // ════════════════════════════════════════════════════════════
+        // RENDER (tree → ribbon controls)
+        // ════════════════════════════════════════════════════════════
+
+        private static void Render(
+            RibbonMenu menu, RibbonFactory factory, IReadOnlyList<MenuNode> nodes,
+            string entityKey, Action<string, string> action, IIconService icons)
+        {
+            foreach (var node in nodes)
+            {
+                if (node.IsLeaf)
+                {
+                    menu.Items.Add(CreateLeafButton(factory, node, entityKey, action, icons));
+                }
+                else
+                {
+                    var sub = factory.CreateRibbonMenu();
+                    sub.Label = node.Label ?? "(group)";
+                    Render(sub, factory, node.Children, entityKey, action, icons);
+                    menu.Items.Add(sub);
+                }
+            }
+        }
+
+        private static RibbonButton CreateLeafButton(
+            RibbonFactory factory, MenuNode node, string entityKey,
+            Action<string, string> action, IIconService icons)
+        {
+            var btn = factory.CreateRibbonButton();
+            btn.Label = node.Label ?? node.Key ?? "(untitled)";
+            if (!string.IsNullOrEmpty(node.ScreenTip)) btn.ScreenTip = node.ScreenTip;
+            if (!string.IsNullOrEmpty(node.SuperTip)) btn.SuperTip = RibbonText.Clamp(node.SuperTip);
+
+            IconRef.Apply(btn, node.Icon, icons, logger: null, context: "LibraryMenuBuilder", isLarge: false);
+
+            // Tag = "action|ENTITY_KEY|ROW_KEY". On click we pass (action, "ENTITY_KEY|ROW_KEY") so the
+            // router resolves the file URL from the entity (Phase 4).
+            btn.Tag = $"{node.Action}|{entityKey}|{node.Key}";
+            btn.Click += OnLeafClick(action);
+            return btn;
+        }
+
+        // Separate factory method keeps the closure over `action` explicit and avoids capturing more.
+        private static RibbonControlEventHandler OnLeafClick(Action<string, string> action)
+            => (s, e) =>
+            {
+                string tag = ((RibbonButton)s).Tag?.ToString() ?? "";
+                int sep = tag.IndexOf('|');
+                string actionName = sep > 0 ? tag.Substring(0, sep) : "";
+                string key = sep >= 0 ? tag.Substring(sep + 1) : tag;   // "ENTITY_KEY|ROW_KEY"
+                action(actionName, key);
+            };
+
+        // ════════════════════════════════════════════════════════════
+        // HELPERS
+        // ════════════════════════════════════════════════════════════
+
+        private static void AddDisabled(RibbonMenu menu, RibbonFactory factory, string text)
+        {
+            var btn = factory.CreateRibbonButton();
+            btn.Label = text;
+            btn.Enabled = false;
+            menu.Items.Add(btn);
+        }
+
+        private static void AddFooter(RibbonMenu menu, RibbonFactory factory, int count)
+        {
+            if (count <= 5) return;
+            menu.Items.Add(factory.CreateRibbonSeparator());
+            AddDisabled(menu, factory, $"{count} documents");
+        }
+    }
+}
