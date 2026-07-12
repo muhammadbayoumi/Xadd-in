@@ -34,6 +34,12 @@ namespace mbiXaddin.UI.Commands
 {
     public static class LibraryMenuBuilder
     {
+        // Office built-in "folder" icon applied to EVERY group sub-menu. Group nodes are derived from
+        // column VALUES (not rows), so there is no per-group icon to author — a uniform folder icon makes
+        // the hierarchy readable. Change this one id to restyle every library folder.
+        private const string GroupIconMso = "Mso:FolderOpen";
+
+
         /// <summary>
         /// Fills <paramref name="menu"/> with the LIBRARY entity's rows as a nested file menu.
         /// Action receives (actionName, "ENTITY_KEY|ROW_KEY"). Safe: any failure shows a disabled
@@ -173,6 +179,8 @@ namespace mbiXaddin.UI.Commands
                 {
                     var sub = factory.CreateRibbonMenu();
                     sub.Label = node.Label ?? "(group)";
+                    // Uniform folder icon on every group sub-menu (see GroupIconMso).
+                    IconRef.Apply(sub, GroupIconMso, icons, logger: null, context: "LibraryMenuBuilder.Group", isLarge: false);
                     Render(sub, factory, node.Children, entityKey, action, icons);
                     menu.Items.Add(sub);
                 }
