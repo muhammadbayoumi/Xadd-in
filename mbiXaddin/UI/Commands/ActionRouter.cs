@@ -199,6 +199,7 @@ namespace mbiXaddin.UI.Commands
                 NameColumn = nameCol,
                 FormatColumn = formatCol,
                 ConvertDriveUrl = convertDrive,
+                BaseDir = Paths.LibraryDir,
                 RootFolder = ctx.DisplayName,
                 FolderColumns = folderCols
             };

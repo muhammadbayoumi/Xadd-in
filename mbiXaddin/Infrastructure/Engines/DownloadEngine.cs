@@ -149,8 +149,12 @@ namespace mbiXaddin.Infrastructure.Engines
         /// </summary>
         public bool ConvertDriveUrl { get; set; }
 
-        /// <summary>Optional top-level sub-folder (under the Sheets dir) for this source — e.g. the library
-        /// display name. Files are saved beneath it so different libraries don't collide.</summary>
+        /// <summary>Base directory for saved files. Null = Paths.SheetsDir (downloaded spreadsheets);
+        /// document libraries set Paths.LibraryDir so their files live under an accurately-named root.</summary>
+        public string BaseDir { get; set; }
+
+        /// <summary>Optional top-level sub-folder (under <see cref="BaseDir"/>) for this source — e.g. the
+        /// library display name. Files are saved beneath it so different libraries don't collide.</summary>
         public string RootFolder { get; set; }
 
         /// <summary>Optional columns whose per-row values become nested sub-folders (typically the
@@ -217,7 +221,7 @@ namespace mbiXaddin.Infrastructure.Engines
                     if (mode == DownloadMode.Cached)
                     {
                         // ── CACHED MODE ──
-                        string cachedPath = GetCachePath(sheetKey, name, format, subFolder);
+                        string cachedPath = GetCachePath(sheetKey, name, format, subFolder, config.BaseDir);
 
                         // Serve from cache if exists, not forced, and URL hasn't changed
                         if (!forceRefresh && File.Exists(cachedPath) && !IsCacheStale(cachedPath, url))
@@ -306,7 +310,7 @@ namespace mbiXaddin.Infrastructure.Engines
             var (url, name, format, subFolder) = ResolveUrl(sheetKey, config);
             if (string.IsNullOrEmpty(url)) return null;
 
-            string cachedPath = GetCachePath(sheetKey, name, format, subFolder);
+            string cachedPath = GetCachePath(sheetKey, name, format, subFolder, config.BaseDir);
 
             if (!forceRefresh && File.Exists(cachedPath) && !IsCacheStale(cachedPath, url))
                 return cachedPath;
@@ -430,6 +434,29 @@ namespace mbiXaddin.Infrastructure.Engines
         }
 
         /// <summary>
+        /// Deletes ALL downloaded files for a document library (its whole sub-folder under LibraryDir).
+        /// Called by license enforcement when the user loses access to a library, so out-of-license files
+        /// don't linger on disk. Best-effort — never throws.
+        /// </summary>
+        public void DeleteLibraryFiles(string libraryDisplayName)
+        {
+            if (string.IsNullOrWhiteSpace(libraryDisplayName)) return;
+            try
+            {
+                string folder = Path.Combine(Paths.LibraryDir, SanitizeFileName(libraryDisplayName));
+                if (Directory.Exists(folder))
+                {
+                    Directory.Delete(folder, recursive: true);
+                    _log.LogInfo($"License purge: deleted library files at '{Paths.SanitizePath(folder)}'.", SourceName);
+                }
+            }
+            catch (Exception ex)
+            {
+                _log.LogWarning($"Failed to delete library files for '{libraryDisplayName}': {ex.Message}", SourceName);
+            }
+        }
+
+        /// <summary>
         /// Clears all cached sheet files.
         /// </summary>
         public void ClearAllCache()
@@ -455,9 +482,11 @@ namespace mbiXaddin.Infrastructure.Engines
         /// <summary>
         /// Gets the expected cache file path for a sheet.
         /// </summary>
-        public string GetCachePath(string sheetKey, string sheetName = null, string format = null, string subFolder = null)
+        public string GetCachePath(string sheetKey, string sheetName = null, string format = null,
+                                   string subFolder = null, string baseDir = null)
         {
-            string dir = string.IsNullOrEmpty(subFolder) ? Paths.SheetsDir : Path.Combine(Paths.SheetsDir, subFolder);
+            string root = string.IsNullOrEmpty(baseDir) ? Paths.SheetsDir : baseDir;
+            string dir = string.IsNullOrEmpty(subFolder) ? root : Path.Combine(root, subFolder);
             return Path.Combine(dir, BuildDownloadFileName(sheetName ?? sheetKey, format));
         }
 

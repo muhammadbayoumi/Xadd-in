@@ -26,10 +26,12 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using mbiXaddin.Core;
+using mbiXaddin.Core.Entities;
 using mbiXaddin.Core.Licensing;
 using mbiXaddin.Core.Models;
 using mbiXaddin.Core.Validation;
 using mbiXaddin.Infrastructure.Database;
+using mbiXaddin.Infrastructure.Engines;
 using mbiXaddin.Infrastructure.Pipeline;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
@@ -176,6 +178,7 @@ namespace mbiXaddin.Infrastructure.Services
         private readonly LocalDbManager _db;
         private readonly PipelineLogger _pipeLog;
         private readonly ISecurityContext _security;
+        private readonly DownloadEngine _download;
 
         private int _isRunning = 0;
 
@@ -190,7 +193,8 @@ namespace mbiXaddin.Infrastructure.Services
             ValidationOrchestrator validator,
             LocalDbManager db,
             PipelineLogger pipeLog,
-            ISecurityContext security)
+            ISecurityContext security,
+            DownloadEngine download)
         {
             _log = log ?? throw new ArgumentNullException(nameof(log));
             _statusBar = statusBar ?? throw new ArgumentNullException(nameof(statusBar));
@@ -203,6 +207,7 @@ namespace mbiXaddin.Infrastructure.Services
             _db = db ?? throw new ArgumentNullException(nameof(db));
             _pipeLog = pipeLog ?? throw new ArgumentNullException(nameof(pipeLog));
             _security = security ?? throw new ArgumentNullException(nameof(security));
+            _download = download ?? throw new ArgumentNullException(nameof(download));
         }
 
         // ============================================================
@@ -702,6 +707,12 @@ namespace mbiXaddin.Infrastructure.Services
                         {
                             _db.DropTable(ctx.EntityKey);
                             _db.ClearSyncState(ctx.EntityKey);
+
+                            // A document library also has downloaded FILES on disk — delete them so
+                            // out-of-license content does not linger on the user's device.
+                            if (ctx.Definition.ENTITY_TYPE == EntityType.LIBRARY)
+                                _download.DeleteLibraryFiles(ctx.DisplayName);
+
                             _log.LogInfo(
                                 $"License purge: '{ctx.EntityKey}' (needs {ctx.Definition.LICENSE_TIER}).",
                                 SourceName);

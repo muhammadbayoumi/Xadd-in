@@ -37,6 +37,13 @@ namespace mbiXaddin.Core
         public static readonly string IconsDir = Path.Combine(LocalRoot, "Icons");
         public static readonly string SheetsDir = Path.Combine(LocalRoot, "Sheets");
 
+        /// <summary>
+        /// Root for downloaded document-library files (PDFs, etc.), organized into per-library / per-group
+        /// sub-folders. Kept separate from SheetsDir (which holds downloaded spreadsheets) so the name
+        /// reflects what it stores. License enforcement deletes a library's sub-folder here on downgrade.
+        /// </summary>
+        public static readonly string LibraryDir = Path.Combine(LocalRoot, "Library");
+
         public static readonly string DatabaseFullPath =
             Path.Combine(DatabaseDir, $"{Identity.StorageKey}_Local.db");
 
@@ -45,7 +52,7 @@ namespace mbiXaddin.Core
         private static readonly string[] CriticalDirs = { DatabaseDir, LogsDir };
 
         // اختيارية: فشلها مقبول — الخدمة المعنية ستتعامل مع الغياب
-        private static readonly string[] OptionalDirs = { CacheDir, IconsDir, SheetsDir };
+        private static readonly string[] OptionalDirs = { CacheDir, IconsDir, SheetsDir, LibraryDir };
 
         /// <summary>
         /// Ensures all required application directories exist.
