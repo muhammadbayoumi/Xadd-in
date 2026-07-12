@@ -70,25 +70,24 @@ namespace mbiXaddin.UI.Commands
 
                 if (string.IsNullOrEmpty(entityKey))
                 {
-                    AddDisabled(menu, factory,
-                        $"No library bound to '{menu.Name}'. Add a _SYS_RIBBON_CONTROLS row " +
-                        $"(CONTROL_KEY = '{menu.Name}', ACTION_TAG = ENTITY_KEY).");
+                    Unavailable(menu, factory,
+                        $"No _SYS_RIBBON_CONTROLS binding for control '{menu.Name}'. " +
+                        $"Add a row (CONTROL_KEY='{menu.Name}', ACTION_TAG=ENTITY_KEY).");
                     return;
                 }
 
                 var ctx = registry.Get(entityKey);
                 if (ctx == null)
                 {
-                    AddDisabled(menu, factory, $"Library '{entityKey}' is not registered.");
+                    Unavailable(menu, factory, $"Library entity '{entityKey}' is not registered in the metadata registry.");
                     return;
                 }
 
                 var roles = ResolveRoles(ctx);
                 if (string.IsNullOrEmpty(roles.KeyCol))
                 {
-                    // Nothing to key rows by — the entity is missing a MENU_KEY role and has no PK.
-                    AddDisabled(menu, factory,
-                        $"'{entityKey}' has no MENU_KEY column (or primary key). Tag the key column in SYS_SCHEMA_RULES.");
+                    Unavailable(menu, factory,
+                        $"'{entityKey}' has no MENU_KEY column or primary key — tag the key column in SYS_SCHEMA_RULES.");
                     return;
                 }
 
@@ -112,7 +111,7 @@ namespace mbiXaddin.UI.Commands
             }
             catch (Exception ex)
             {
-                AddDisabled(menu, factory, $"Error loading library: {ex.Message}");
+                Unavailable(menu, factory, $"Error loading library '{entityKey}': {ex}");
             }
         }
 
@@ -267,6 +266,17 @@ namespace mbiXaddin.UI.Commands
             btn.Label = text;
             btn.Enabled = false;
             menu.Items.Add(btn);
+        }
+
+        /// <summary>
+        /// Shows the USER a neutral notice, while the technical reason (misconfiguration, exception) goes to
+        /// the debug trace only — developer-facing details never leak into the ribbon. Debug.WriteLine is
+        /// compiled out of Release builds.
+        /// </summary>
+        private static void Unavailable(RibbonMenu menu, RibbonFactory factory, string devDetail)
+        {
+            System.Diagnostics.Debug.WriteLine($"[LibraryMenuBuilder] {devDetail}");
+            AddDisabled(menu, factory, "No documents available.");
         }
 
         private static void AddFooter(RibbonMenu menu, RibbonFactory factory, int count)
