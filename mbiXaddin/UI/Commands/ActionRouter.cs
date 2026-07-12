@@ -1,4 +1,5 @@
 using mbiXaddin.Core;
+using mbiXaddin.Core.Entities;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Services;
 using mbiXaddin.Infrastructure.Engines;
@@ -37,17 +38,20 @@ namespace mbiXaddin.UI.Commands
         private readonly DownloadEngine _download;
         private readonly IAddinState _state;
         private readonly ILoggerService _logger;
+        private readonly IMetadataRegistry _registry;
 
         public ActionRouter(
             ExportEngine export,
             DownloadEngine download,
             IAddinState state,
-            ILoggerService logger)
+            ILoggerService logger,
+            IMetadataRegistry registry)
         {
             _export = export ?? throw new ArgumentNullException(nameof(export));
             _download = download ?? throw new ArgumentNullException(nameof(download));
             _state = state ?? throw new ArgumentNullException(nameof(state));
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+            _registry = registry ?? throw new ArgumentNullException(nameof(registry));
         }
 
         public void Execute(string actionName, string key)
@@ -112,7 +116,27 @@ namespace mbiXaddin.UI.Commands
         {
             try
             {
-                var result = await _download.DownloadAndOpenAsync(key, mode).ConfigureAwait(true);
+                // Library items pass "ENTITY_KEY|ROW_KEY" so the file URL/name are resolved from THAT
+                // entity's MENU_* columns. Legacy callers pass a bare key → default source table.
+                string rowKey = key;
+                DownloadSourceConfig config = null;
+
+                int sep = key?.IndexOf('|') ?? -1;
+                if (sep > 0)
+                {
+                    string entityKey = key.Substring(0, sep);
+                    rowKey = key.Substring(sep + 1);
+                    config = BuildLibraryConfig(entityKey);
+                    if (config == null)
+                    {
+                        DialogHelper.ShowWarning(
+                            $"'{entityKey}' is not configured for downloads (missing a MENU_URL column).",
+                            "Not Available");
+                        return;
+                    }
+                }
+
+                var result = await _download.DownloadAndOpenAsync(rowKey, mode, config: config).ConfigureAwait(true);
                 if (!result.Success)
                     DialogHelper.ShowError(
                         $"The file could not be downloaded.\n\n" +
@@ -123,6 +147,36 @@ namespace mbiXaddin.UI.Commands
             {
                 _logger.LogError($"Download failed: {key}", ex, SourceName);
             }
+        }
+
+        /// <summary>
+        /// Builds a <see cref="DownloadSourceConfig"/> from a LIBRARY entity's MENU_* semantic roles
+        /// (resolved via the metadata registry). Returns null when the entity is unknown or has no
+        /// MENU_URL column — the binding is by ROLE, never by a hard-coded physical column name.
+        /// </summary>
+        private DownloadSourceConfig BuildLibraryConfig(string entityKey)
+        {
+            var ctx = _registry?.Get(entityKey);
+            if (ctx == null) return null;
+
+            string urlCol = ctx.GetColumnByRole(SemanticRole.MENU_URL)?.ATTRIBUTE_KEY;
+            if (string.IsNullOrEmpty(urlCol)) return null;   // no URL → nothing to download
+
+            string keyCol = ctx.GetColumnByRole(SemanticRole.MENU_KEY)?.ATTRIBUTE_KEY
+                            ?? ctx.PrimaryKeyColumn?.ATTRIBUTE_KEY;
+            if (string.IsNullOrEmpty(keyCol)) return null;
+
+            string nameCol = ctx.GetColumnByRole(SemanticRole.MENU_FILENAME)?.ATTRIBUTE_KEY
+                             ?? ctx.GetColumnByRole(SemanticRole.MENU_LABEL)?.ATTRIBUTE_KEY
+                             ?? keyCol;
+
+            return new DownloadSourceConfig
+            {
+                TableName = entityKey,
+                KeyColumn = keyCol,
+                UrlColumn = urlCol,
+                NameColumn = nameCol
+            };
         }
 
         // ═══════════════════════════════════════════════════════════

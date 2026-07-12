@@ -199,7 +199,7 @@ namespace mbiXaddin.Infrastructure.Engines
                         {
                             sw.Stop();
                             _log.LogInfo($"[{sheetKey}] Serving from cache: {cachedPath}", SourceName);
-                            OpenInExcel(cachedPath);
+                            OpenFile(cachedPath);
                             scope.Complete($"Opened {name ?? sheetKey} (cached)");
                             return DownloadResult.Ok(sheetKey, cachedPath, name,
                                 new FileInfo(cachedPath).Length, true, sw.Elapsed);
@@ -221,7 +221,7 @@ namespace mbiXaddin.Infrastructure.Engines
                         _log.LogInfo($"[{sheetKey}] Downloaded and cached: {cachedPath} ({cachedSize / 1024}KB)", SourceName);
 
                         // Open in Excel
-                        OpenInExcel(cachedPath);
+                        OpenFile(cachedPath);
                         scope.Complete($"Downloaded {name ?? sheetKey}");
                         return DownloadResult.Ok(sheetKey, cachedPath, name, cachedSize, false, sw.Elapsed);
                     }
@@ -231,9 +231,13 @@ namespace mbiXaddin.Infrastructure.Engines
                         scope.Update("Download", $"Downloading {name ?? sheetKey}...");
 
                         // Temp file (auto-cleaned by OS); streamed to disk, not buffered (10-A).
+                        // Extension comes from the real file name (e.g. .pdf) so PDFs aren't opened as Excel.
+                        string safeName = SanitizeFileName(name ?? sheetKey);
+                        string streamExt = ResolveExtension(name, url);
+                        if (safeName.EndsWith(streamExt, StringComparison.OrdinalIgnoreCase))
+                            safeName = safeName.Substring(0, safeName.Length - streamExt.Length);
                         string tempPath = Path.Combine(Path.GetTempPath(),
-                            SanitizeFileName(name ?? sheetKey) + "_" + Guid.NewGuid().ToString("N").Substring(0, 6) +
-                            GuessExtension(url));
+                            safeName + "_" + Guid.NewGuid().ToString("N").Substring(0, 6) + streamExt);
 
                         if (!await StreamToDiskAsync(url, tempPath, scope).ConfigureAwait(false))
                             return DownloadResult.Fail(sheetKey, "Download failed.");
@@ -245,8 +249,8 @@ namespace mbiXaddin.Infrastructure.Engines
                         sw.Stop();
                         _log.LogInfo($"[{sheetKey}] Stream download: {tempPath} ({streamSize / 1024}KB)", SourceName);
 
-                        // Open in Excel (from temp)
-                        OpenInExcel(tempPath);
+                        // Open with the right app (Excel for spreadsheets, OS default for PDFs/others)
+                        OpenFile(tempPath);
                         scope.Complete($"Opened {name ?? sheetKey}");
                         return DownloadResult.Ok(sheetKey, tempPath, name, streamSize, false, sw.Elapsed);
                     }
@@ -349,7 +353,7 @@ namespace mbiXaddin.Infrastructure.Engines
                         return DownloadResult.Fail("DIRECT", "Empty response.");
 
                     sw.Stop();
-                    OpenInExcel(path);
+                    OpenFile(path);
                     scope.Complete($"Opened {name}");
                     return DownloadResult.Ok("DIRECT", path, name, size, false, sw.Elapsed);
                 }
@@ -426,8 +430,11 @@ namespace mbiXaddin.Infrastructure.Engines
         /// </summary>
         public string GetCachePath(string sheetKey, string sheetName = null)
         {
+            // Use the real file name's extension (e.g. ".pdf") when it has one, so a PDF is not cached
+            // as ".xlsx". Names without an extension keep the legacy ".xlsx" default (spreadsheets).
             string fileName = SanitizeFileName(sheetName ?? sheetKey);
-            return Path.Combine(Paths.SheetsDir, fileName + ".xlsx");
+            return Path.Combine(Paths.SheetsDir,
+                Path.HasExtension(fileName) ? fileName : fileName + ".xlsx");
         }
 
         /// <summary>
@@ -596,6 +603,63 @@ namespace mbiXaddin.Infrastructure.Engines
         // ════════════════════════════════════════════════════════════
         // SECTION 5: EXCEL INTEGRATION
         // ════════════════════════════════════════════════════════════
+
+        /// <summary>
+        /// Opens a downloaded file with the RIGHT application, chosen by extension: spreadsheets open in
+        /// Excel (as a workbook); everything else (PDF, Word, images, …) opens with the OS default handler.
+        /// This makes Download/Stream type-agnostic — the transfer never assumed a file type, only the
+        /// open step did.
+        /// </summary>
+        private void OpenFile(string filePath)
+        {
+            if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath)) return;
+            if (IsSpreadsheet(filePath)) OpenInExcel(filePath);
+            else OpenWithShell(filePath);
+        }
+
+        private static bool IsSpreadsheet(string path)
+        {
+            string ext = Path.GetExtension(path);
+            if (string.IsNullOrEmpty(ext)) return false;
+            switch (ext.ToLowerInvariant())
+            {
+                case ".xlsx":
+                case ".xlsm":
+                case ".xlsb":
+                case ".xls":
+                case ".csv":
+                case ".tsv": return true;
+                default: return false;
+            }
+        }
+
+        /// <summary>
+        /// Opens a file with the OS default application (UseShellExecute) — e.g. the default PDF viewer.
+        /// </summary>
+        private void OpenWithShell(string filePath)
+        {
+            try
+            {
+                System.Diagnostics.Process.Start(
+                    new System.Diagnostics.ProcessStartInfo(filePath) { UseShellExecute = true });
+            }
+            catch (Exception ex)
+            {
+                _log.LogError($"Failed to open file with the default app: {filePath}", ex, SourceName);
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// Extension to save a download under: the real file name's extension (e.g. ".pdf") when present,
+        /// else a best-effort guess from the URL (legacy). Fixes Drive "uc?export=download" links that hide
+        /// the extension.
+        /// </summary>
+        private static string ResolveExtension(string name, string url)
+        {
+            string ext = string.IsNullOrEmpty(name) ? null : Path.GetExtension(SanitizeFileName(name));
+            return string.IsNullOrEmpty(ext) ? GuessExtension(url) : ext;
+        }
 
         /// <summary>
         /// Opens a file in Excel as a new workbook.
