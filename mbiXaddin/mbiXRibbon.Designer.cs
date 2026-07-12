@@ -492,7 +492,6 @@
             this.mnuRepository.Label = "Repository";
             this.mnuRepository.Name = "mnuRepository";
             this.mnuRepository.ShowImage = true;
-            this.mnuRepository.Tag = "mbiXaddin_Sheet_Library";
             this.mnuRepository.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuLibrary_ItemsLoading);
             // 
             // grpCodesLibrary
@@ -508,7 +507,6 @@
             this.mnuEurocode.Label = "Eurocodes";
             this.mnuEurocode.Name = "mnuEurocode";
             this.mnuEurocode.ShowImage = true;
-            this.mnuEurocode.Tag = "T_EUROCODE_LIB";
             this.mnuEurocode.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuLibrary_ItemsLoading);
             // 
             // mbiXRibbon

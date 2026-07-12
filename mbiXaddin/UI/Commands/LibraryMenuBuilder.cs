@@ -68,6 +68,14 @@ namespace mbiXaddin.UI.Commands
             {
                 if (db == null) { AddDisabled(menu, factory, "Data not ready — run a sync first."); return; }
 
+                if (string.IsNullOrEmpty(entityKey))
+                {
+                    AddDisabled(menu, factory,
+                        $"No library bound to '{menu.Name}'. Add a _SYS_RIBBON_CONTROLS row " +
+                        $"(CONTROL_KEY = '{menu.Name}', ACTION_TAG = ENTITY_KEY).");
+                    return;
+                }
+
                 var ctx = registry.Get(entityKey);
                 if (ctx == null)
                 {

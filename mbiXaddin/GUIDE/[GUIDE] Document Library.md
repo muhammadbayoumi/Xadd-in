@@ -150,7 +150,7 @@ this.mnuBritish.ItemsLoading += this.mnuLibrary_ItemsLoading;   // الـ handle
 - `ACTION_CLASS` = **نموذج الأكشن**: `MENU_ACTION` (لكل ملف من عمود البيانات) أو أكشن ثابت.
 
 > **الربط ديناميكي:** تغيير `ENTITY_KEY`/اسم الجدول = تعديل `ACTION_TAG` في صف الربط فقط — **صفر كود**.
-> (الـ `Tag` في الـ Designer يبقى fallback اختياري.)
+> لا يُضبط أي `Tag` في الـ Designer (لا مفتاح كيان في الكود إطلاقاً)؛ إن غاب صف الربط تظهر رسالة توضيحية.
 
 ### Step 5 — مزامنة
 شغّل زر Data. القائمة تُبنى تلقائياً. **صفر كود جديد.**
@@ -353,7 +353,7 @@ GroupCols = GetColumnsByRole(MENU_GROUP).OrderBy(ORDINAL_POS).Select(ATTRIBUTE_K
 ### قائمة Repository المُرحَّلة
 `mnuRepository` (تبويب Repository) صارت تستخدم هذا النظام أيضاً. الربط بالبيانات: صف في
 `_SYS_RIBBON_CONTROLS` بـ `CONTROL_KEY="mnuRepository"` و`ACTION_CLASS="MENU_ACTION"` و
-`ACTION_TAG="mbiXaddin_Sheet_Library"` (الـ `Tag` في الـ Designer يبقى fallback). لتعمل: سجّل الجدول
+`ACTION_TAG="mbiXaddin_Sheet_Library"` (لا `Tag` في الـ Designer). لتعمل: سجّل الجدول
 ككيان به أدوار `MENU_*` ووسّم أعمدته:
 `SheetKey→MENU_KEY(+PK)` · `label→MENU_LABEL` · `screentip/supertip→MENU_SCREENTIP/MENU_SUPERTIP`
 · `ICON_KEY→MENU_ICON` · `onAction→MENU_ACTION` · `DownloadURL→MENU_URL` · `UI_GROUP→MENU_GROUP`

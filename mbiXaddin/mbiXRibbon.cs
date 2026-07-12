@@ -547,10 +547,10 @@ namespace mbiXaddin
             var menu = sender as RibbonMenu;
             if (menu == null) return;
 
-            // Data-driven binding from _SYS_RIBBON_CONTROLS; fall back to the control's design-time Tag.
+            // Data-driven binding from _SYS_RIBBON_CONTROLS. The Designer sets NO Tag — Tag is only a manual
+            // override if ever needed. LibraryMenuBuilder shows a clear notice when no binding is found.
             var binding = _ribbon?.ResolveBinding(menu.Name);
             string entityKey = binding?.EntityKeyFromTag ?? menu.Tag?.ToString();
-            if (string.IsNullOrEmpty(entityKey)) return;
 
             LibraryMenuBuilder.Fill(menu, _registry, _db, entityKey,
                                     _actionRouter.Execute, _iconService,
