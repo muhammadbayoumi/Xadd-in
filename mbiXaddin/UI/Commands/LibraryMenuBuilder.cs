@@ -14,8 +14,12 @@
  * Leaf click routes via Action(actionName, "ENTITY_KEY|ROW_KEY") so the ActionRouter can resolve the
  * file URL from the SAME entity (Phase 4) — same "entityKey|key" convention ExportService already uses.
  *
- * Adding a new library later = register the table as a LIBRARY entity, tag its columns with MENU_* roles,
- * drop a RibbonMenu control whose Tag is the ENTITY_KEY. No code changes here.
+ * Adding a new library later = tag the table's columns with MENU_* roles, drop a RibbonMenu control, and
+ * add a _SYS_RIBBON_CONTROLS row binding the control to the entity (ACTION_TAG = ENTITY_KEY[|VIEW_KEY],
+ * ACTION_CLASS = "MENU_ACTION" or a fixed action). No code changes here.
+ *
+ * viewKey applies a SYS_EXPORT_VIEWS WHERE_FILTER (multiple filtered lists from one table). actionMode
+ * decides the action source: "MENU_ACTION" = per-row from the MENU_ACTION column; a concrete name = fixed.
  * ======================================================================================================== */
 
 using mbiXaddin.Core.Entities;
@@ -51,7 +55,9 @@ namespace mbiXaddin.UI.Commands
             LocalDbManager db,
             string entityKey,
             Action<string, string> action,
-            IIconService iconService = null)
+            IIconService iconService = null,
+            string viewKey = null,
+            string actionMode = null)
         {
             if (menu == null || registry == null || action == null) return;
 
@@ -78,7 +84,14 @@ namespace mbiXaddin.UI.Commands
                     return;
                 }
 
-                var rows = ReadRows(db, ctx.EntityKey, roles);
+                // Action source (data-driven): the binding's ACTION_CLASS decides — the keyword
+                // "MENU_ACTION" (or unset) = per-row from the column; a concrete action = fixed for all.
+                ApplyActionMode(roles, actionMode);
+
+                // Optional filtered list: a SYS_EXPORT_VIEWS row supplies a WHERE_FILTER.
+                var view = string.IsNullOrEmpty(viewKey) ? null : ctx.GetExportView(viewKey);
+
+                var rows = ReadRows(db, ctx.EntityKey, roles, view?.WHERE_FILTER);
                 if (rows.Count == 0)
                 {
                     AddDisabled(menu, factory, "No documents found.");
@@ -124,12 +137,29 @@ namespace mbiXaddin.UI.Commands
             };
         }
 
+        /// <summary>
+        /// Applies the binding's ACTION_CLASS as the ACTION SOURCE:
+        ///   "MENU_ACTION" keyword / empty / "ExportEntity" (the generic _SYS_RIBBON_CONTROLS default)
+        ///       → per-row: each file's action comes from its MENU_ACTION column value (variable).
+        ///   any concrete action name (e.g. "Download") → FIXED: every file uses it (the column is ignored).
+        /// </summary>
+        private static void ApplyActionMode(LibraryRoleMap roles, string actionMode)
+        {
+            bool perRow = string.IsNullOrWhiteSpace(actionMode)
+                || actionMode.Equals("MENU_ACTION", StringComparison.OrdinalIgnoreCase)
+                || actionMode.Equals("ExportEntity", StringComparison.OrdinalIgnoreCase);
+            if (perRow) return;                 // keep roles.ActionCol → read the action per row
+
+            roles.ActionCol = null;             // ignore the column → one fixed action for every file
+            roles.DefaultAction = actionMode;
+        }
+
         // ════════════════════════════════════════════════════════════
         // DATA READ (only the role-tagged columns)
         // ════════════════════════════════════════════════════════════
 
         private static List<IReadOnlyDictionary<string, string>> ReadRows(
-            LocalDbManager db, string entityKey, LibraryRoleMap roles)
+            LocalDbManager db, string entityKey, LibraryRoleMap roles, string whereFilter = null)
         {
             var cols = new[]
             {
@@ -142,7 +172,10 @@ namespace mbiXaddin.UI.Commands
             .ToList();
 
             string select = string.Join(", ", cols.Select(c => $"[{SqlBuilderService.Sanitize(c)}]"));
-            string sql = $"SELECT {select} FROM [{SqlBuilderService.Sanitize(entityKey)}];";
+            string sql = $"SELECT {select} FROM [{SqlBuilderService.Sanitize(entityKey)}]";
+            if (!string.IsNullOrWhiteSpace(whereFilter))
+                sql += $" WHERE {whereFilter}";   // trusted metadata (SYS_EXPORT_VIEWS), as in ExportEngine
+            sql += ";";
 
             var dt = db.ExecuteDataTable(sql);
             var result = new List<IReadOnlyDictionary<string, string>>(dt?.Rows.Count ?? 0);

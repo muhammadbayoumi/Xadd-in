@@ -222,6 +222,33 @@ namespace mbiXaddin.UI.Commands
         }
 
         /// <summary>
+        /// Resolves the single _SYS_RIBBON_CONTROLS row that BINDS a menu control to a document library:
+        /// the active row whose CONTROL_KEY matches <paramref name="controlKey"/> (region-aware — prefers
+        /// the current region, falls back to GLOBAL). Returns null when there is no such row (the caller
+        /// then falls back to the control's design-time Tag).
+        /// ACTION_TAG carries "ENTITY_KEY" or "ENTITY_KEY|VIEW_KEY"; ACTION_CLASS carries the action mode
+        /// ("MENU_ACTION" = per-row from the data column, or a fixed action name).
+        /// </summary>
+        public RibbonControlEntity ResolveBinding(string controlKey)
+        {
+            if (string.IsNullOrWhiteSpace(controlKey)) return null;
+            try
+            {
+                EnsureLoaded();
+                var candidates = _items
+                    .Where(x => x.IS_ACTIVE &&
+                                string.Equals(x.EffectiveControlKey, controlKey, StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+                return candidates.Count == 0 ? null : PickRowForCurrentRegion(candidates, controlKey);
+            }
+            catch (Exception ex)
+            {
+                _log?.LogWarning($"ResolveBinding failed for '{controlKey}': {ex.Message}", SourceName);
+                return null;
+            }
+        }
+
+        /// <summary>
         /// Binds a single RibbonButton to its configuration row.
         /// The button's Name must match a CONTROL_KEY in SYS_RIBBON_CONTROLS.
         ///
