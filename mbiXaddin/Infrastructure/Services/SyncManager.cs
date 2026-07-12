@@ -708,9 +708,11 @@ namespace mbiXaddin.Infrastructure.Services
                             _db.DropTable(ctx.EntityKey);
                             _db.ClearSyncState(ctx.EntityKey);
 
-                            // A document library also has downloaded FILES on disk — delete them so
-                            // out-of-license content does not linger on the user's device.
-                            if (ctx.Definition.ENTITY_TYPE == EntityType.LIBRARY)
+                            // Any entity with a download-URL role keeps FILES on disk (under
+                            // LibraryDir/<display>) — delete them so out-of-license content does not linger,
+                            // whether or not the entity is explicitly tagged ENTITY_TYPE=LIBRARY.
+                            if (ctx.ColumnByRole.ContainsKey(SemanticRole.MENU_URL) ||
+                                ctx.ColumnByRole.ContainsKey(SemanticRole.MENU_DRIVE_URL))
                                 _download.DeleteLibraryFiles(ctx.DisplayName);
 
                             _log.LogInfo(

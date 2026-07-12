@@ -210,6 +210,17 @@ namespace mbiXaddin.Core.Models
         public bool IsConversionTable => Definition.IsConversionTable;
 
         /// <summary>
+        /// True if any column carries a MENU_* role — i.e. this entity feeds a document-library menu.
+        /// The menu build, the download/open, and the license file-cleanup are ALL driven by these roles,
+        /// so tagging ENTITY_TYPE=LIBRARY is OPTIONAL (a classifier/filter aid), not a functional switch.
+        /// </summary>
+        public bool IsMenuSource =>
+            ColumnByRole.ContainsKey(SemanticRole.MENU_KEY) ||
+            ColumnByRole.ContainsKey(SemanticRole.MENU_URL) ||
+            ColumnByRole.ContainsKey(SemanticRole.MENU_DRIVE_URL) ||
+            ColumnByRole.ContainsKey(SemanticRole.MENU_LABEL);
+
+        /// <summary>
         /// All visible columns ordered by ORDINAL_POS.
         /// Excludes IS_VISIBLE = false columns.
         /// </summary>
@@ -416,7 +427,7 @@ namespace mbiXaddin.Core.Models
 
             // 7. LIBRARY tables must be able to key rows and (usually) resolve a file URL, or the
             //    data-driven menu / download breaks. Bindings are by MENU_* role, never by column name.
-            if (Definition.ENTITY_TYPE == EntityType.LIBRARY)
+            if (Definition.ENTITY_TYPE == EntityType.LIBRARY || IsMenuSource)
             {
                 if (!ColumnByRole.ContainsKey(SemanticRole.MENU_KEY) && PrimaryKeyColumn == null)
                     report.Add(ValidationResult.Fail(

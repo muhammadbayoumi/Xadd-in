@@ -95,10 +95,23 @@ RibbonButton.Click → router.Execute("Download", "ENTITY_KEY|ROW_KEY")
 | `MENU_ORDER` | مفرد | ترتيب داخل أعمق مجموعة |
 | `MENU_GROUP` | **متعدد** | عمود تجميع — كل عمود = مستوى تداخل، بترتيب `ORDINAL_POS` |
 
-**قواعد التحقق (`TableMetadataContext.ValidateCompleteness`):**
-- كيان LIBRARY يتطلب `MENU_KEY` أو مفتاحاً أساسياً (وإلا **خطأ**).
+**قواعد التحقق (`TableMetadataContext.ValidateCompleteness`):** تعمل على أي جدول به أدوار `MENU_*`
+(سواء وُسم `LIBRARY` أم لا):
+- يتطلب `MENU_KEY` أو مفتاحاً أساسياً (وإلا **خطأ**).
 - تحذير عند غياب `MENU_URL`/`MENU_DRIVE_URL` أو `MENU_LABEL`.
 - تحذير عند تكرار أي دور مفرد على أكثر من عمود.
+
+> ### 📌 هل وسم `ENTITY_TYPE = LIBRARY` مطلوب؟ — لا (اختياري)
+> القائمة، التنزيل، الفتح، الفولدرات، و**حذف الملفات عند انتهاء الرخصة** — كلها **مدفوعة بأدوار `MENU_*`**
+> لا بوسم النوع. جدول تُوسَّم أعمدته بـ `MENU_*` (وخاصة `MENU_URL`/`MENU_DRIVE_URL`) يعمل بالكامل — بما
+> فيه تنظيف الترخيص — حتى لو كان `ENTITY_TYPE` فارغاً أو غير `LIBRARY`. المفتاح: خاصية
+> `TableMetadataContext.IsMenuSource` (وجود أي دور `MENU_*`) هي ما يُشغّل الـ validation، ووجود دور
+> `MENU_URL`/`MENU_DRIVE_URL` هو ما يُشغّل حذف الملفات في `SyncManager.EnforceLicense`.
+>
+> يبقى الوسم **مُستحبّاً** كتصنيف واضح ولاستخدامه في الفلاتر (`EntityFilter`) والتوثيق.
+>
+> **الأداء — لا فرق:** بناء القائمة لا يفحص `ENTITY_TYPE` إطلاقاً، فزمن العرض/التنزيل متطابق. الوسم
+> يضيف فقط بضعة فحوصات validation تافهة (O(1) lookups) مرة واحدة وقت المزامنة — أثر مُهمَل.
 
 ---
 
