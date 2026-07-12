@@ -54,7 +54,9 @@ using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.UI;
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using Excel = Microsoft.Office.Interop.Excel;
 
@@ -147,6 +149,14 @@ namespace mbiXaddin.Infrastructure.Engines
         /// </summary>
         public bool ConvertDriveUrl { get; set; }
 
+        /// <summary>Optional top-level sub-folder (under the Sheets dir) for this source — e.g. the library
+        /// display name. Files are saved beneath it so different libraries don't collide.</summary>
+        public string RootFolder { get; set; }
+
+        /// <summary>Optional columns whose per-row values become nested sub-folders (typically the
+        /// MENU_GROUP columns), so files on disk mirror the menu hierarchy. Null/empty = flat.</summary>
+        public IReadOnlyList<string> FolderColumns { get; set; }
+
         /// <summary>Default config for MBI_Sheet_Library.</summary>
         public static DownloadSourceConfig Default => new DownloadSourceConfig();
     }
@@ -198,7 +208,7 @@ namespace mbiXaddin.Infrastructure.Engines
                 try
                 {
                     // ── Resolve URL from DB ──
-                    var (url, name, format) = ResolveUrl(sheetKey, config);
+                    var (url, name, format, subFolder) = ResolveUrl(sheetKey, config);
                     if (string.IsNullOrEmpty(url))
                         return DownloadResult.Fail(sheetKey, "No URL found in database.");
 
@@ -207,13 +217,14 @@ namespace mbiXaddin.Infrastructure.Engines
                     if (mode == DownloadMode.Cached)
                     {
                         // ── CACHED MODE ──
-                        string cachedPath = GetCachePath(sheetKey, name, format);
+                        string cachedPath = GetCachePath(sheetKey, name, format, subFolder);
 
                         // Serve from cache if exists, not forced, and URL hasn't changed
                         if (!forceRefresh && File.Exists(cachedPath) && !IsCacheStale(cachedPath, url))
                         {
                             sw.Stop();
                             _log.LogInfo($"[{sheetKey}] Serving from cache: {cachedPath}", SourceName);
+                            scope.Update("Open", $"Opening {name ?? sheetKey}...");
                             OpenFile(cachedPath);
                             scope.Complete($"Opened {name ?? sheetKey} (cached)");
                             return DownloadResult.Ok(sheetKey, cachedPath, name,
@@ -222,7 +233,7 @@ namespace mbiXaddin.Infrastructure.Engines
 
                         // Stream to disk (10-A: no full in-memory buffer)
                         scope.Update("Download", $"Downloading {name ?? sheetKey}...");
-                        EnsureSheetsDir();
+                        EnsureDirFor(cachedPath);
                         if (!await StreamToDiskAsync(url, cachedPath, scope).ConfigureAwait(false))
                             return DownloadResult.Fail(sheetKey, "Download failed.");
 
@@ -235,7 +246,8 @@ namespace mbiXaddin.Infrastructure.Engines
                         sw.Stop();
                         _log.LogInfo($"[{sheetKey}] Downloaded and cached: {cachedPath} ({cachedSize / 1024}KB)", SourceName);
 
-                        // Open in Excel
+                        // Open with the right app (Excel for spreadsheets, OS default for PDFs/others)
+                        scope.Update("Open", $"Opening {name ?? sheetKey}...");
                         OpenFile(cachedPath);
                         scope.Complete($"Downloaded {name ?? sheetKey}");
                         return DownloadResult.Ok(sheetKey, cachedPath, name, cachedSize, false, sw.Elapsed);
@@ -264,6 +276,7 @@ namespace mbiXaddin.Infrastructure.Engines
                         _log.LogInfo($"[{sheetKey}] Stream download: {tempPath} ({streamSize / 1024}KB)", SourceName);
 
                         // Open with the right app (Excel for spreadsheets, OS default for PDFs/others)
+                        scope.Update("Open", $"Opening {name ?? sheetKey}...");
                         OpenFile(tempPath);
                         scope.Complete($"Opened {name ?? sheetKey}");
                         return DownloadResult.Ok(sheetKey, tempPath, name, streamSize, false, sw.Elapsed);
@@ -290,15 +303,15 @@ namespace mbiXaddin.Infrastructure.Engines
         {
             config = config ?? DownloadSourceConfig.Default;
 
-            var (url, name, format) = ResolveUrl(sheetKey, config);
+            var (url, name, format, subFolder) = ResolveUrl(sheetKey, config);
             if (string.IsNullOrEmpty(url)) return null;
 
-            string cachedPath = GetCachePath(sheetKey, name, format);
+            string cachedPath = GetCachePath(sheetKey, name, format, subFolder);
 
             if (!forceRefresh && File.Exists(cachedPath) && !IsCacheStale(cachedPath, url))
                 return cachedPath;
 
-            EnsureSheetsDir();
+            EnsureDirFor(cachedPath);
             if (!await StreamToDiskAsync(url, cachedPath, null).ConfigureAwait(false))
                 return null;
 
@@ -320,7 +333,7 @@ namespace mbiXaddin.Infrastructure.Engines
         {
             config = config ?? DownloadSourceConfig.Default;
 
-            var (url, _, _) = ResolveUrl(sheetKey, config);
+            var (url, _, _, _) = ResolveUrl(sheetKey, config);
             if (string.IsNullOrEmpty(url)) return null;
 
             return await DownloadBytesInternal(url, null).ConfigureAwait(false);
@@ -442,8 +455,18 @@ namespace mbiXaddin.Infrastructure.Engines
         /// <summary>
         /// Gets the expected cache file path for a sheet.
         /// </summary>
-        public string GetCachePath(string sheetKey, string sheetName = null, string format = null)
-            => Path.Combine(Paths.SheetsDir, BuildDownloadFileName(sheetName ?? sheetKey, format));
+        public string GetCachePath(string sheetKey, string sheetName = null, string format = null, string subFolder = null)
+        {
+            string dir = string.IsNullOrEmpty(subFolder) ? Paths.SheetsDir : Path.Combine(Paths.SheetsDir, subFolder);
+            return Path.Combine(dir, BuildDownloadFileName(sheetName ?? sheetKey, format));
+        }
+
+        /// <summary>Ensures the directory that will hold <paramref name="filePath"/> exists (idempotent).</summary>
+        private static void EnsureDirFor(string filePath)
+        {
+            string dir = Path.GetDirectoryName(filePath);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+        }
 
         /// <summary>
         /// Builds the on-disk file name. The extension is taken from <paramref name="format"/> (e.g. "PDF"
@@ -521,34 +544,36 @@ namespace mbiXaddin.Infrastructure.Engines
         /// <summary>
         /// Resolves a SheetKey to its download URL and display name from SQLite.
         /// </summary>
-        private (string url, string name, string format) ResolveUrl(string sheetKey, DownloadSourceConfig config)
+        private (string url, string name, string format, string subFolder) ResolveUrl(
+            string sheetKey, DownloadSourceConfig config)
         {
-            if (string.IsNullOrWhiteSpace(sheetKey)) return (null, null, null);
+            if (string.IsNullOrWhiteSpace(sheetKey)) return (null, null, null, null);
 
             try
             {
-                bool hasFormat = !string.IsNullOrEmpty(config.FormatColumn);
-                string formatSelect = hasFormat ? $", [{config.FormatColumn}]" : "";
+                // One SELECT of the distinct columns we need: url + name (+ format) (+ folder columns).
+                var cols = new List<string> { config.UrlColumn, config.NameColumn };
+                if (!string.IsNullOrEmpty(config.FormatColumn)) cols.Add(config.FormatColumn);
+                if (config.FolderColumns != null) cols.AddRange(config.FolderColumns);
+                var selectCols = cols.Where(c => !string.IsNullOrEmpty(c))
+                                     .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                string select = string.Join(", ", selectCols.Select(c => $"[{c}]"));
 
                 var dt = _db.ExecuteDataTable(
-                    $"SELECT [{config.UrlColumn}], [{config.NameColumn}]{formatSelect} " +
-                    $"FROM [{config.TableName}] " +
-                    $"WHERE [{config.KeyColumn}] = @key",
-                    new System.Collections.Generic.Dictionary<string, object>
-                    {
-                        { "@key", sheetKey }
-                    });
+                    $"SELECT {select} FROM [{config.TableName}] WHERE [{config.KeyColumn}] = @key",
+                    new Dictionary<string, object> { { "@key", sheetKey } });
 
                 if (dt == null || dt.Rows.Count == 0)
                 {
                     _log.LogWarning($"[{sheetKey}] Not found in {config.TableName}.", SourceName);
-                    return (null, null, null);
+                    return (null, null, null, null);
                 }
 
                 var row = dt.Rows[0];
-                string url = row[config.UrlColumn]?.ToString();
-                string name = row[config.NameColumn]?.ToString();
-                string format = hasFormat ? row[config.FormatColumn]?.ToString() : null;
+                string url = Cell(row, config.UrlColumn);
+                string name = Cell(row, config.NameColumn);
+                string format = string.IsNullOrEmpty(config.FormatColumn) ? null : Cell(row, config.FormatColumn);
+                string subFolder = BuildSubFolder(row, config);
 
                 // MENU_DRIVE_URL: turn a Drive share/view link into a direct-download URL.
                 if (config.ConvertDriveUrl)
@@ -557,16 +582,42 @@ namespace mbiXaddin.Infrastructure.Engines
                 if (string.IsNullOrWhiteSpace(url) || !url.StartsWith("http"))
                 {
                     _log.LogWarning($"[{sheetKey}] Invalid URL: '{url}'", SourceName);
-                    return (null, name, format);
+                    return (null, name, format, subFolder);
                 }
 
-                return (url, name, format);
+                return (url, name, format, subFolder);
             }
             catch (Exception ex)
             {
                 _log.LogError($"[{sheetKey}] URL resolution failed.", ex, SourceName);
-                return (null, null, null);
+                return (null, null, null, null);
             }
+        }
+
+        private static string Cell(System.Data.DataRow row, string col)
+            => (!string.IsNullOrEmpty(col) && row.Table.Columns.Contains(col) && row[col] != DBNull.Value)
+                ? row[col].ToString()
+                : null;
+
+        /// <summary>
+        /// Builds the relative sub-folder for a download from RootFolder + FolderColumns (typically the
+        /// MENU_GROUP columns), so files on disk mirror the menu hierarchy. Each segment is sanitized; blank
+        /// segments are skipped. Returns null when there is no sub-folder.
+        /// </summary>
+        private static string BuildSubFolder(System.Data.DataRow row, DownloadSourceConfig config)
+        {
+            var parts = new List<string>();
+            if (!string.IsNullOrWhiteSpace(config.RootFolder))
+                parts.Add(SanitizeFileName(config.RootFolder));
+
+            if (config.FolderColumns != null)
+                foreach (var col in config.FolderColumns)
+                {
+                    string v = Cell(row, col);
+                    if (!string.IsNullOrWhiteSpace(v)) parts.Add(SanitizeFileName(v));
+                }
+
+            return parts.Count == 0 ? null : Path.Combine(parts.ToArray());
         }
 
         /// <summary>

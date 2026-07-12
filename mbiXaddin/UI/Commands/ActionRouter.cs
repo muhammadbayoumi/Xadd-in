@@ -5,6 +5,7 @@ using mbiXaddin.Infrastructure.Services;
 using mbiXaddin.Infrastructure.Engines;
 using mbiXaddin.Infrastructure.UI;
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 
 namespace mbiXaddin.UI.Commands
@@ -114,6 +115,10 @@ namespace mbiXaddin.UI.Commands
 
         private async Task ExecuteDownloadAsync(string key, DownloadMode mode)
         {
+            // Make the status bar visible for this user-initiated action: under the Background origin
+            // BeginScope is silent, so without this the user sees no "Downloading…/Opening…" and may
+            // think the add-in hung. BeginUserAction flips the origin for the whole operation.
+            using (_state.BeginUserAction())
             try
             {
                 // Library items pass "ENTITY_KEY|ROW_KEY" so the file URL/name are resolved from THAT
@@ -179,6 +184,13 @@ namespace mbiXaddin.UI.Commands
             string nameCol = ctx.GetColumnByRole(SemanticRole.MENU_LABEL)?.ATTRIBUTE_KEY ?? keyCol;
             string formatCol = ctx.GetColumnByRole(SemanticRole.MENU_FORMAT)?.ATTRIBUTE_KEY;
 
+            // Save files into folders that MIRROR the menu hierarchy: <library>/<group1>/<group2>/…
+            // (the same MENU_GROUP columns that build the nested menu, ordered by ORDINAL_POS).
+            var folderCols = ctx.GetColumnsByRole(SemanticRole.MENU_GROUP)
+                .OrderBy(c => c.ORDINAL_POS)
+                .Select(c => c.ATTRIBUTE_KEY)
+                .ToList();
+
             return new DownloadSourceConfig
             {
                 TableName = entityKey,
@@ -186,7 +198,9 @@ namespace mbiXaddin.UI.Commands
                 UrlColumn = urlCol,
                 NameColumn = nameCol,
                 FormatColumn = formatCol,
-                ConvertDriveUrl = convertDrive
+                ConvertDriveUrl = convertDrive,
+                RootFolder = ctx.DisplayName,
+                FolderColumns = folderCols
             };
         }
 
@@ -196,6 +210,8 @@ namespace mbiXaddin.UI.Commands
 
         private async Task ExecuteExportAsync(string key)
         {
+            // Keep the status bar visible for this user-initiated export (see ExecuteDownloadAsync).
+            using (_state.BeginUserAction())
             try
             {
                 // Parse "entityKey|viewKey" format from RibbonContentBuilder.
