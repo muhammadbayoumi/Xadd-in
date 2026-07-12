@@ -324,7 +324,7 @@ namespace mbiXaddin
             try
             {
                 bool blocked = snap.IsBlockedByRequiredUpdate;
-                bool dataReady = snap.SystemBootState == BootStatus.Ready;   // ← أضف
+                bool dataReady = snap.SystemBootState == BootStatus.Ready;   
 
                 // Per-2A / Decision 7-A (extended to all four command buttons): the Enabled state of
                 // btnCheckUpdates, btnSubscription, splitbtnData and btnSyncIcons is owned SOLELY by
@@ -694,19 +694,6 @@ namespace mbiXaddin
             });
         }
 
-        private static UserControl CreatePlaceholder(string title, string desc)
-        {
-            var uc = new UserControl { Dock = DockStyle.Fill, BackColor = Color.FromArgb(246, 246, 246) };
-            uc.Controls.Add(new Label
-            {
-                Text = $"{title}\n\n{desc}",
-                Dock = DockStyle.Fill,
-                TextAlign = ContentAlignment.MiddleCenter,
-                Font = new Font("Segoe UI", 12f),
-                ForeColor = Color.Gray
-            });
-            return uc;
-        }
 
         private void btnUserGuide_Click(object sender, RibbonControlEventArgs e)
         {

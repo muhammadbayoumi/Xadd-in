@@ -1,0 +1,778 @@
+﻿<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<SourceFileResult NbWithNewIssues="0" NbWithIssues="86" NbWithNoIssues="16">
+  <SrcFile Name="SystemConstants.cs" Url=":SystemConstants.cs.html" P=".\Core\Constants" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m100" SortId="00">160</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m14" SortId="29">1h  41min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m20" SortId="42">413</Val>
+  </SrcFile>
+  <SrcFile Name="LogViewerPanel.cs" Url=":LogViewerPanel.cs.html" P=".\UI\TaskPane\Views" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m76" SortId="01">122</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m100" SortId="00">1d  3h</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m89" SortId="02">1 630</Val>
+  </SrcFile>
+  <SrcFile Name="EtlConsoleBuilder.cs" Url=":EtlConsoleBuilder.cs.html" P=".\UI\TaskPane" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m48" SortId="02">78</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m66" SortId="04">7h  59min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m43" SortId="17">813</Val>
+  </SrcFile>
+  <SrcFile Name="DataIngestionService.cs" Url=":DataIngestionService.cs.html" P=".\Infrastructure\Services" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m45" SortId="03">74</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m89" SortId="02">1d  2h</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m100" SortId="00">1 808</Val>
+  </SrcFile>
+  <SrcFile Name="AddinState.cs" Url=":AddinState.cs.html" P=".\Core" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m43" SortId="04">70</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m30" SortId="17">3h  36min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m27" SortId="30">531</Val>
+  </SrcFile>
+  <SrcFile Name="RibbonContentBuilder.cs" Url=":RibbonContentBuilder.cs.html" P=".\UI\Commands" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m40" SortId="05">66</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m64" SortId="05">7h  42min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m61" SortId="07">1 126</Val>
+  </SrcFile>
+  <SrcFile Name="PipelineLogger.cs" Url=":PipelineLogger.cs.html" P=".\Infrastructure\Pipeline" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m33" SortId="06">55</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m59" SortId="07">7h  5min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m71" SortId="05">1 309</Val>
+  </SrcFile>
+  <SrcFile Name="RibbonButtonView.cs" Url=":RibbonButtonView.cs.html" P=".\Core\UI" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m27" SortId="07">45</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m29" SortId="18">3h  29min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m29" SortId="28">561</Val>
+  </SrcFile>
+  <SrcFile Name="SchemaGuidePanel.cs" Url=":SchemaGuidePanel.cs.html" P=".\UI\TaskPane\Views" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m27" SortId="08">44</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m30" SortId="16">3h  42min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m22" SortId="39">445</Val>
+  </SrcFile>
+  <SrcFile Name="Bootstrapper.cs" Url=":Bootstrapper.cs.html" P=".\Core\Bootstrap" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m19" SortId="09">32</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m44" SortId="12">5h  17min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m38" SortId="20">723</Val>
+  </SrcFile>
+  <SrcFile Name="ModernDialog.cs" Url=":ModernDialog.cs.html" P=".\Infrastructure\UI" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m16" SortId="10">28</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m60" SortId="06">7h  14min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m44" SortId="16">825</Val>
+  </SrcFile>
+  <SrcFile Name="EtlInfoBuilder.cs" Url=":EtlInfoBuilder.cs.html" P=".\UI\TaskPane" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m16" SortId="11">27</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m53" SortId="08">6h  21min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m72" SortId="04">1 329</Val>
+  </SrcFile>
+  <SrcFile Name="mbiXRibbon.cs" Url=":mbiXRibbon.cs.html" P="." Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m15" SortId="12">26</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m92" SortId="01">1d  3h</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m42" SortId="18">800</Val>
+  </SrcFile>
+  <SrcFile Name="DataPanel.cs" Url=":DataPanel.cs.html" P=".\UI\TaskPane\Views" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m15" SortId="13">25</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m22" SortId="21">2h  43min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m17" SortId="50">349</Val>
+  </SrcFile>
+  <SrcFile Name="SecurityContext.cs" Url=":SecurityContext.cs.html" P=".\Core\Security" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m13" SortId="14">23</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m11" SortId="34">1h  24min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m12" SortId="57">263</Val>
+  </SrcFile>
+  <SrcFile Name="ExportEngine.cs" Url=":ExportEngine.cs.html" P=".\Infrastructure\Engines" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m13" SortId="15">22</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m50" SortId="09">5h  58min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m70" SortId="06">1 293</Val>
+  </SrcFile>
+  <SrcFile Name="UpdateService.cs" Url=":UpdateService.cs.html" P=".\Infrastructure\Update" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m12" SortId="18">21</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m25" SortId="20">3h  0min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m31" SortId="25">601</Val>
+  </SrcFile>
+  <SrcFile Name="TelemetryTransport.cs" Url=":TelemetryTransport.cs.html" P=".\Infrastructure\Telemetry" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m12" SortId="17">21</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m8" SortId="41">1h  4min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m12" SortId="56">264</Val>
+  </SrcFile>
+  <SrcFile Name="HappyEyeballsHandler.cs" Url=":HappyEyeballsHandler.cs.html" P=".\Infrastructure\Network" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m12" SortId="16">21</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m27" SortId="19">3h  17min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m35" SortId="21">669</Val>
+  </SrcFile>
+  <SrcFile Name="HttpClientService.cs" Url=":HttpClientService.cs.html" P=".\Infrastructure\Network" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m11" SortId="20">20</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m36" SortId="14">4h  19min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m52" SortId="11">970</Val>
+  </SrcFile>
+  <SrcFile Name="RibbonControlService.cs" Url=":RibbonControlService.cs.html" P=".\UI\Commands" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m11" SortId="19">20</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m47" SortId="10">5h  38min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m49" SortId="13">927</Val>
+  </SrcFile>
+  <SrcFile Name="LicenseService.cs" Url=":LicenseService.cs.html" P=".\Infrastructure\Security" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m11" SortId="21">19</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m14" SortId="28">1h  47min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m41" SortId="19">780</Val>
+  </SrcFile>
+  <SrcFile Name="TelemetryService.cs" Url=":TelemetryService.cs.html" P=".\Infrastructure\Telemetry" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m10" SortId="22">17</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m5" SortId="53">40min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m19" SortId="44">390</Val>
+  </SrcFile>
+  <SrcFile Name="MetadataOrchestrator.cs" Url=":MetadataOrchestrator.cs.html" P=".\Infrastructure\Services" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m9" SortId="23">16</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m77" SortId="03">1d  1h</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m91" SortId="01">1 659</Val>
+  </SrcFile>
+  <SrcFile Name="StatusBarService.cs" Url=":StatusBarService.cs.html" P=".\Infrastructure\UI" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m7" SortId="24">13</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m17" SortId="25">2h  2min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m19" SortId="43">394</Val>
+  </SrcFile>
+  <SrcFile Name="IconDomain.cs" Url=":IconDomain.cs.html" P=".\Infrastructure\Icon" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m6" SortId="25">12</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m16" SortId="27">1h  55min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m23" SortId="36">469</Val>
+  </SrcFile>
+  <SrcFile Name="IconService.cs" Url=":IconService.cs.html" P=".\Infrastructure\Icon" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m6" SortId="26">11</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m44" SortId="11">5h  19min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m84" SortId="03">1 538</Val>
+  </SrcFile>
+  <SrcFile Name="RibbonControlEntity.cs" Url=":RibbonControlEntity.cs.html" P=".\Core\Entities" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m5" SortId="28">10</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m19" SortId="23">2h  21min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m28" SortId="29">555</Val>
+  </SrcFile>
+  <SrcFile Name="ControlPanelView.cs" Url=":ControlPanelView.cs.html" P=".\UI\TaskPane\Views" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m5" SortId="27">10</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m3" SortId="57">28min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m9" SortId="62">210</Val>
+  </SrcFile>
+  <SrcFile Name="Identity.cs" Url=":Identity.cs.html" P=".\Core" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m5" SortId="29">9</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m0" SortId="75">4min  30s</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m2" SortId="80">91</Val>
+  </SrcFile>
+  <SrcFile Name="LocalDbManager.cs" Url=":LocalDbManager.cs.html" P=".\Infrastructure\Database" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m4" SortId="33">8</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m43" SortId="13">5h  10min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m59" SortId="08">1 095</Val>
+  </SrcFile>
+  <SrcFile Name="PipelineDomain.cs" Url=":PipelineDomain.cs.html" P=".\Infrastructure\Pipeline" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m4" SortId="34">8</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m4" SortId="55">35min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m25" SortId="35">496</Val>
+  </SrcFile>
+  <SrcFile Name="PipelineSql.cs" Url=":PipelineSql.cs.html" P=".\Infrastructure\Pipeline" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m4" SortId="32">8</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m2" SortId="61">17min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m8" SortId="63">195</Val>
+  </SrcFile>
+  <SrcFile Name="EtlInspectorView.cs" Url=":EtlInspectorView.cs.html" P=".\UI\TaskPane\Views" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m4" SortId="30">8</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m10" SortId="36">1h  18min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m27" SortId="31">530</Val>
+  </SrcFile>
+  <SrcFile Name="IOleMessageFilter.cs" Url=":IOleMessageFilter.cs.html" P=".\Infrastructure\UI" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m4" SortId="31">8</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m10" SortId="37">1h  15min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m4" SortId="75">134</Val>
+  </SrcFile>
+  <SrcFile Name="Validation.cs" Url=":Validation.cs.html" P=".\Core\Validation" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m3" SortId="37">7</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m9" SortId="40">1h  7min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m10" SortId="60">240</Val>
+  </SrcFile>
+  <SrcFile Name="UserGuideView.cs" Url=":UserGuideView.cs.html" P=".\UI\TaskPane\Views" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m3" SortId="36">7</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m2" SortId="60">19min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m4" SortId="78">123</Val>
+  </SrcFile>
+  <SrcFile Name="StorageService.cs" Url=":StorageService.cs.html" P=".\Infrastructure\Storage" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m3" SortId="35">7</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m8" SortId="42">1h  0min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m18" SortId="48">375</Val>
+  </SrcFile>
+  <SrcFile Name="ReconciliationGate.cs" Url=":ReconciliationGate.cs.html" P=".\Infrastructure\Services" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m3" SortId="44">6</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m11" SortId="35">1h  22min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m7" SortId="67">183</Val>
+  </SrcFile>
+  <SrcFile Name="DataExplorerPanel.cs" Url=":DataExplorerPanel.cs.html" P=".\UI\TaskPane\Views" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m3" SortId="43">6</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m17" SortId="24">2h  8min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m27" SortId="32">528</Val>
+  </SrcFile>
+  <SrcFile Name="DownloadEngine.cs" Url=":DownloadEngine.cs.html" P=".\Infrastructure\Engines" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m3" SortId="45">6</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m12" SortId="32">1h  27min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m35" SortId="23">664</Val>
+  </SrcFile>
+  <SrcFile Name="AddinServices.cs" Url=":AddinServices.cs.html" P=".\Core\Bootstrap" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m3" SortId="47">6</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m6" SortId="49">50min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m11" SortId="59">257</Val>
+  </SrcFile>
+  <SrcFile Name="DataCommand.cs" Url=":DataCommand.cs.html" P=".\UI\Commands" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m3" SortId="46">6</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m20" SortId="22">2h  26min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m23" SortId="37">460</Val>
+  </SrcFile>
+  <SrcFile Name="ExportViewEntity.cs" Url=":ExportViewEntity.cs.html" P=".\Core\Entities" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m3" SortId="39">6</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m8" SortId="43">59min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m21" SortId="40">426</Val>
+  </SrcFile>
+  <SrcFile Name="SubscriptionCommand.cs" Url=":SubscriptionCommand.cs.html" P=".\UI\Commands" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m3" SortId="38">6</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m16" SortId="26">2h  0min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m15" SortId="52">320</Val>
+  </SrcFile>
+  <SrcFile Name="DeviceFingerprintService.cs" Url=":DeviceFingerprintService.cs.html" P=".\Infrastructure\Security" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m3" SortId="40">6</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m7" SortId="48">53min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m7" SortId="66">185</Val>
+  </SrcFile>
+  <SrcFile Name="SqlBuilderService.cs" Url=":SqlBuilderService.cs.html" P=".\Infrastructure\Database" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m3" SortId="42">6</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m0" SortId="80">3min  0s</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m30" SortId="26">588</Val>
+  </SrcFile>
+  <SrcFile Name="TaskPaneManager.cs" Url=":TaskPaneManager.cs.html" P=".\UI\TaskPane" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m3" SortId="41">6</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m11" SortId="33">1h  24min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m18" SortId="49">373</Val>
+  </SrcFile>
+  <SrcFile Name="DataSanitizer.cs" Url=":DataSanitizer.cs.html" P=".\Core\Utils" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m2" SortId="52">5</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m1" SortId="68">10min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m18" SortId="46">379</Val>
+  </SrcFile>
+  <SrcFile Name="ConfigValidator.cs" Url=":ConfigValidator.cs.html" P=".\Core\Configuration" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m2" SortId="53">5</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m0" SortId="83">2min  30s</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m10" SortId="61">231</Val>
+  </SrcFile>
+  <SrcFile Name="DataSourceEntity.cs" Url=":DataSourceEntity.cs.html" P=".\Core\Entities" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m2" SortId="54">5</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m9" SortId="39">1h  10min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m35" SortId="22">666</Val>
+  </SrcFile>
+  <SrcFile Name="LoggerService.cs" Url=":LoggerService.cs.html" P=".\Infrastructure\Logging" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m2" SortId="51">5</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m4" SortId="56">34min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m7" SortId="68">176</Val>
+  </SrcFile>
+  <SrcFile Name="NetworkMonitor.cs" Url=":NetworkMonitor.cs.html" P=".\Infrastructure\Network" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m2" SortId="48">5</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m5" SortId="54">38min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m15" SortId="51">322</Val>
+  </SrcFile>
+  <SrcFile Name="EtlStyles.cs" Url=":EtlStyles.cs.html" P=".\UI\TaskPane" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m2" SortId="49">5</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m13" SortId="30">1h  37min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m45" SortId="15">843</Val>
+  </SrcFile>
+  <SrcFile Name="SyncManager.cs" Url=":SyncManager.cs.html" P=".\Infrastructure\Services" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m2" SortId="50">5</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m33" SortId="15">4h  3min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m58" SortId="09">1 075</Val>
+  </SrcFile>
+  <SrcFile Name="UpdateCommand.cs" Url=":UpdateCommand.cs.html" P=".\UI\Commands" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m1" SortId="59">4</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m9" SortId="38">1h  12min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m22" SortId="38">451</Val>
+  </SrcFile>
+  <SrcFile Name="DataMapEntity.cs" Url=":DataMapEntity.cs.html" P=".\Core\Entities" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m1" SortId="60">4</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m7" SortId="46">55min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m33" SortId="24">633</Val>
+  </SrcFile>
+  <SrcFile Name="TableDefinitionEntity.cs" Url=":TableDefinitionEntity.cs.html" P=".\Core\Entities" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m1" SortId="61">4</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m7" SortId="44">55min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m50" SortId="12">936</Val>
+  </SrcFile>
+  <SrcFile Name="DialogHelper.cs" Url=":DialogHelper.cs.html" P=".\Infrastructure\UI" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m1" SortId="58">4</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m7" SortId="45">55min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m12" SortId="55">275</Val>
+  </SrcFile>
+  <SrcFile Name="IconCommand.cs" Url=":IconCommand.cs.html" P=".\UI\Commands" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m1" SortId="55">4</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m0" SortId="71">6min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m29" SortId="27">562</Val>
+  </SrcFile>
+  <SrcFile Name="InteropConstants.cs" Url=":InteropConstants.cs.html" P=".\Infrastructure\Interop" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m1" SortId="56">4</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m1" SortId="66">11min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m0" SortId="83">60</Val>
+  </SrcFile>
+  <SrcFile Name="RibbonControlAccessor.cs" Url=":RibbonControlAccessor.cs.html" P=".\Infrastructure\Icon" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m1" SortId="57">4</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m2" SortId="59">21min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m11" SortId="58">258</Val>
+  </SrcFile>
+  <SrcFile Name="WorksheetRenderer.cs" Url=":WorksheetRenderer.cs.html" P=".\Infrastructure\Engines" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m1" SortId="67">3</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m1" SortId="64">13min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m26" SortId="33">519</Val>
+  </SrcFile>
+  <SrcFile Name="ValidationOrchestrator.cs" Url=":ValidationOrchestrator.cs.html" P=".\Core\Validation" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m1" SortId="66">3</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m3" SortId="58">23min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m55" SortId="10">1 030</Val>
+  </SrcFile>
+  <SrcFile Name="SchemaGuard.cs" Url=":SchemaGuard.cs.html" P=".\Core\Configuration" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m1" SortId="69">3</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m0" SortId="77">4min  0s</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m5" SortId="74">138</Val>
+  </SrcFile>
+  <SrcFile Name="Endpoints.cs" Url=":Endpoints.cs.html" P=".\Core" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m1" SortId="68">3</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m1" SortId="63">15min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m1" SortId="81">80</Val>
+  </SrcFile>
+  <SrcFile Name="SmartConverter.cs" Url=":SmartConverter.cs.html" P=".\Core\Utils" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m1" SortId="63">3</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m12" SortId="31">1h  30min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m21" SortId="41">421</Val>
+  </SrcFile>
+  <SrcFile Name="SchemaRuleEntity.cs" Url=":SchemaRuleEntity.cs.html" P=".\Core\Entities" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m1" SortId="62">3</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m6" SortId="50">48min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m46" SortId="14">865</Val>
+  </SrcFile>
+  <SrcFile Name="UpdateDomain.cs" Url=":UpdateDomain.cs.html" P=".\Core\Updates" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m1" SortId="65">3</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m1" SortId="62">15min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m7" SortId="70">172</Val>
+  </SrcFile>
+  <SrcFile Name="LogSinks.cs" Url=":LogSinks.cs.html" P=".\Infrastructure\Logging" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m1" SortId="64">3</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m5" SortId="52">41min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m18" SortId="47">376</Val>
+  </SrcFile>
+  <SrcFile Name="TableMetadataContext.cs" Url=":TableMetadataContext.cs.html" P=".\Core\Models" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m0" SortId="73">2</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m7" SortId="47">55min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m25" SortId="34">497</Val>
+  </SrcFile>
+  <SrcFile Name="LicensePanel.cs" Url=":LicensePanel.cs.html" P=".\UI\TaskPane\Views" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m0" SortId="74">2</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m6" SortId="51">46min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m13" SortId="54">277</Val>
+  </SrcFile>
+  <SrcFile Name="ConnectivityLedger.cs" Url=":ConnectivityLedger.cs.html" P=".\Infrastructure\Network" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m0" SortId="72">2</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m1" SortId="65">12min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m4" SortId="76">130</Val>
+  </SrcFile>
+  <SrcFile Name="UserProfile.cs" Url=":UserProfile.cs.html" P=".\Core\Licensing" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m0" SortId="70">2</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m0" SortId="69">8min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m4" SortId="77">129</Val>
+  </SrcFile>
+  <SrcFile Name="RibbonButtonApplier.cs" Url=":RibbonButtonApplier.cs.html" P=".\UI\Commands" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m0" SortId="71">2</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m0" SortId="85">1min  0s</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m2" SortId="79">99</Val>
+  </SrcFile>
+  <SrcFile Name="Paths.cs" Url=":Paths.cs.html" P=".\Core" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m0" SortId="82">1</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m0" SortId="78">3min  0s</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m5" SortId="73">141</Val>
+  </SrcFile>
+  <SrcFile Name="ExportQuerySql.cs" Url=":ExportQuerySql.cs.html" P=".\Infrastructure\Database" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m0" SortId="81">1</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m0" SortId="73">5min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m0" SortId="82">63</Val>
+  </SrcFile>
+  <SrcFile Name="ComInterop.cs" Url=":ComInterop.cs.html" P=".\Infrastructure\Interop" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m0" SortId="83">1</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m0" SortId="72">5min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m0" SortId="84">49</Val>
+  </SrcFile>
+  <SrcFile Name="UpdateRequiredView.cs" Url=":UpdateRequiredView.cs.html" P=".\UI\TaskPane\Views" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m0" SortId="85">1</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m0" SortId="76">4min  0s</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m6" SortId="72">160</Val>
+  </SrcFile>
+  <SrcFile Name="ActionRouter.cs" Url=":ActionRouter.cs.html" P=".\UI\Commands" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m0" SortId="84">1</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m0" SortId="79">3min  0s</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m6" SortId="71">162</Val>
+  </SrcFile>
+  <SrcFile Name="ValidationSeverityConvert.cs" Url=":ValidationSeverityConvert.cs.html" P=".\Core\Validation" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m0" SortId="80">1</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m1" SortId="67">10min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m0" SortId="85">48</Val>
+  </SrcFile>
+  <SrcFile Name="MetadataRegistry.cs" Url=":MetadataRegistry.cs.html" P=".\Infrastructure\Services" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m0" SortId="76">1</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m0" SortId="70">7min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m18" SortId="45">380</Val>
+  </SrcFile>
+  <SrcFile Name="ThisAddIn.cs" Url=":ThisAddIn.cs.html" P="." Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m0" SortId="75">1</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m0" SortId="84">1min  0s</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m7" SortId="69">173</Val>
+  </SrcFile>
+  <SrcFile Name="DisplayModels.cs" Url=":DisplayModels.cs.html" P=".\Core\Entities" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m0" SortId="77">1</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m0" SortId="81">3min  0s</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m14" SortId="53">302</Val>
+  </SrcFile>
+  <SrcFile Name="LogDomain.cs" Url=":LogDomain.cs.html" P=".\Core\Logging" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m0" SortId="79">1</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m0" SortId="82">3min  0s</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m8" SortId="65">189</Val>
+  </SrcFile>
+  <SrcFile Name="HostControl.cs" Url=":HostControl.cs.html" P=".\UI\TaskPane" Pr="mbiXaddin">
+    <Val>0</Val>
+    <Val CellStyle="m0" SortId="78">1</Val>
+    <Val>0</Val>
+    <Val>0min  0s</Val>
+    <Val CellStyle="m0" SortId="74">5min</Val>
+    <Val>N/A</Val>
+    <Val CellStyle="m8" SortId="64">191</Val>
+  </SrcFile>
+  <Msg>The setting &lt;i&gt;"Only list source files with issues"&lt;/i&gt; is enabled. More source files can be listed by changing this setting from &lt;i&gt;NDepend Project Properties &amp;gt; Report&lt;/i&gt;.</Msg>
+</SourceFileResult>

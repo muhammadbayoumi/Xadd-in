@@ -1,0 +1,4 @@
+﻿<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<AssembliesMetrics>
+  <Assembly Assembly="mbiXaddin v1.0.1.50" NTypes="368" NAbstractTypes="51" NILInstructionInAsm="144071" NbLinesOfCodeInAsm="15384" NbLinesOfCommentInAsm="11771" PercentageCommentInAsm="43.35" PercentageCoverageInAsm="-" AfferentCoupling="0" EfferentCoupling="548" RelationalCohesion="3.32" Instability="1" Abstractness="0.14" DistFrMainSeq="0.1" NormDistFrMainSeq="0.14" />
+</AssembliesMetrics>

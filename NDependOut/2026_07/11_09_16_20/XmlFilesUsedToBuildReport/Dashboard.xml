@@ -1,0 +1,310 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+
+<Dashboard>
+  <Table>
+    <Row>
+      <Cell>
+        <Table>
+          <Row>
+            <Cell>
+              <Table>
+                <Row>
+                  <Cell>
+                    <Table IsVisible="True">
+                      <Row>
+                        <Cell>
+                          <ItemMetricTitle Name="# Lines of Code" Value="15 384"  DiffDesc="no diff" DiffImage="Equals"  />
+                        </Cell>
+                      </Row>
+                      <Row>
+                        <Cell>
+                          <ItemMetricSub Name="(NotMyCode)" Value="387"  DiffDesc="no diff" DiffImage="Equals"  />
+                        </Cell>
+                      </Row>
+                      <Row>
+                        <Cell>
+                          <ItemMetricSub Name="Estimated Dev Effort" Value="391d" NameBeforeValue="True" DiffDesc="no diff" DiffImage="Equals"  />
+                        </Cell>
+                      </Row>
+                    </Table>
+                  </Cell>
+                </Row>
+                <Row>
+                  <Cell>
+                    <Separator Orientation="Horizontal"  />
+                  </Cell>
+                </Row>
+                <Row>
+                  <Cell>
+                    <Table IsVisible="True">
+                      <Row>
+                        <Cell>
+                          <ItemMetricTitle Name="# Types" Value="314"  DiffDesc="no diff" DiffImage="Equals"  />
+                        </Cell>
+                      </Row>
+                      <Row>
+                        <Cell>
+                          <ItemMetricSub Name="Assemblies" Value="1"  DiffDesc="no diff" DiffImage="Equals"  />
+                        </Cell>
+                      </Row>
+                      <Row>
+                        <Cell>
+                          <ItemMetricSub Name="Namespaces" Value="37"  DiffDesc="no diff" DiffImage="Equals"  />
+                        </Cell>
+                      </Row>
+                      <Row>
+                        <Cell>
+                          <ItemMetricSub Name="Methods" Value="1 887"  DiffDesc="no diff" DiffImage="Equals"  />
+                        </Cell>
+                      </Row>
+                      <Row>
+                        <Cell>
+                          <ItemMetricSub Name="Fields" Value="849"  DiffDesc="no diff" DiffImage="Equals"  />
+                        </Cell>
+                      </Row>
+                      <Row>
+                        <Cell>
+                          <ItemMetricSub Name="Source Files" Value="102"  DiffDesc="no diff" DiffImage="Equals"  />
+                        </Cell>
+                      </Row>
+                      <Row>
+                        <Cell>
+                          <ItemMetricSub Name="Line Feed" Value="46 378"  DiffDesc="no diff" DiffImage="Equals"  />
+                        </Cell>
+                      </Row>
+                      <Row>
+                        <Cell>
+                          <ItemMetricSub Name="Third-Party Elements" Value="2 785"  DiffDesc="no diff" DiffImage="Equals"  />
+                        </Cell>
+                      </Row>
+                    </Table>
+                  </Cell>
+                </Row>
+                <Row>
+                  <Cell>
+                    <Separator Orientation="Horizontal"  />
+                  </Cell>
+                </Row>
+                <Row>
+                  <Cell>
+                    <Table IsVisible="True">
+                      <Row>
+                        <Cell>
+                          <ItemMetricTitle Name="Comment" Value="43.35%"  DiffDesc="no diff" DiffImage="Equals"  />
+                        </Cell>
+                      </Row>
+                      <Row>
+                        <Cell>
+                          <ItemMetricSub Name="Lines of Comment" Value="11 771"  DiffDesc="no diff" DiffImage="Equals"  />
+                        </Cell>
+                      </Row>
+                    </Table>
+                  </Cell>
+                </Row>
+              </Table>
+            </Cell>
+            <Cell>
+              <Separator Orientation="Vertical"  />
+            </Cell>
+            <Cell>
+              <Table>
+                <Row>
+                  <Cell>
+                    <Table IsVisible="True">
+                      <Row>
+                        <Cell>
+                          <ItemMetricTitle Name="Debt" Value="5.87%"  DiffDesc="no diff" DiffImage="Equals"  />
+                        </Cell>
+                      </Row>
+                      <Row>
+                        <Cell><ItemDebtRating DebtRating="B" CostToReach="3d  3h" DebtRatingToReach="A"  />
+                        </Cell>
+                      </Row>
+                      <Row>
+                        <Cell>
+                          <ItemMetricSub Name="Debt" Value="22d" NameBeforeValue="True" DiffDesc="no diff" DiffImage="Equals"  />
+                        </Cell>
+                      </Row>
+                      <Row>
+                        <Cell>
+                          <ItemMetricSub Name="NameUnused"  Error="The technical-debt is incomplete because no coverage data specified." ErrorUrl="https://www.ndepend.com/docs/technical-debt#DebtIncompleteBecauseNoCoverageData"  />
+                        </Cell>
+                      </Row>
+                    </Table>
+                  </Cell>
+                </Row>
+                <Row>
+                  <Cell>
+                    <Separator Orientation="Horizontal"  />
+                  </Cell>
+                </Row>
+                <Row>
+                  <Cell>
+                    <Table IsVisible="True">
+                      <Row>
+                        <Cell>
+                          <ItemMetricTitle Name="Coverage"  Error="N/A because no coverage data specified"  />
+                        </Cell>
+                      </Row>
+                    </Table>
+                  </Cell>
+                </Row>
+                <Row>
+                  <Cell>
+                    <Separator Orientation="Horizontal"  />
+                  </Cell>
+                </Row>
+                <Row>
+                  <Cell>
+                    <Table IsVisible="True">
+                      <Row>
+                        <Cell>
+                          <ItemMetricTitle Name="Method Complexity"  />
+                        </Cell>
+                      </Row>
+                      <Row>
+                        <Cell>
+                          <ItemMetricSub Name="Max" Value="56"  DiffDesc="no diff" DiffImage="Equals"  />
+                        </Cell>
+                      </Row>
+                      <Row>
+                        <Cell>
+                          <ItemMetricSub Name="Average" Value="3"  DiffDesc="no diff" DiffImage="Equals"  />
+                        </Cell>
+                      </Row>
+                    </Table>
+                  </Cell>
+                </Row>
+              </Table>
+            </Cell>
+            <Cell>
+              <Separator Orientation="Vertical"  />
+            </Cell>
+            <Cell>
+              <Table>
+                <Row>
+                  <Cell>
+                    <Table IsVisible="True">
+                      <Row>
+                        <Cell>
+                          <ItemMetricTitle Name="Quality Gates"  />
+                        </Cell>
+                      </Row>
+                      <Row>
+                        <Cell>
+                          <ItemSummaryLine Name="Fail" Path=";StatusQGFail.png" Value="1" ValueIsRed="True"  />
+                        </Cell>
+                      </Row>
+                      <Row>
+                        <Cell>
+                          <ItemSummaryLine Name="Warn" Path=";StatusQGWarn.png" Value="1"  />
+                        </Cell>
+                      </Row>
+                      <Row>
+                        <Cell>
+                          <ItemSummaryLine Name="Pass" Path=";StatusQGPass.png" Value="10" ValueIsGreen="True"  />
+                        </Cell>
+                      </Row>
+                    </Table>
+                  </Cell>
+                </Row>
+                <Row>
+                  <Cell>
+                    <Separator Orientation="Horizontal"  />
+                  </Cell>
+                </Row>
+                <Row>
+                  <Cell>
+                    <Table IsVisible="True">
+                      <Row>
+                        <Cell>
+                          <ItemMetricTitle Name="Rules"  />
+                        </Cell>
+                      </Row>
+                      <Row>
+                        <Cell>
+                          <ItemSummaryLine Name="Critical" Path=";StatusWarningCritical.png" Value="6" ValueIsRed="True"  />
+                        </Cell>
+                      </Row>
+                      <Row>
+                        <Cell>
+                          <ItemSummaryLine Name="Violated" Path=";StatusWarning.png" Value="53" ValueIsRed="True"  />
+                        </Cell>
+                      </Row>
+                      <Row>
+                        <Cell>
+                          <ItemSummaryLine Name="Ok" Path=";StatusBigOk.png" Value="115" ValueIsGreen="True"  />
+                        </Cell>
+                      </Row>
+                    </Table>
+                  </Cell>
+                </Row>
+                <Row>
+                  <Cell>
+                    <Separator Orientation="Horizontal"  />
+                  </Cell>
+                </Row>
+                <Row>
+                  <Cell>
+                    <Table IsVisible="True">
+                      <Row>
+                        <Cell>
+                          <ItemMetricTitle Name="Issues"  />
+                        </Cell>
+                      </Row>
+                      <Row>
+                        <Cell>
+                          <ItemSummaryLine Name="All" Path=";Empty.png" Value="1 349"  />
+                        </Cell>
+                      </Row>
+                      <Row>
+                        <Cell>
+                          <TinySeparator Orientation="Vertical"  />
+                        </Cell>
+                      </Row>
+                      <Row>
+                        <Cell>
+                          <ItemSummaryLine Name="Blocker" Path=";Severity_Blocker.png" Value="0"  />
+                        </Cell>
+                      </Row>
+                      <Row>
+                        <Cell>
+                          <ItemSummaryLine Name="Critical" Path=";Severity_Critical.png" Value="1" ValueIsRed="True"  />
+                        </Cell>
+                      </Row>
+                      <Row>
+                        <Cell>
+                          <ItemSummaryLine Name="High" Path=";Severity_High.png" Value="250" ValueIsRed="True"  />
+                        </Cell>
+                      </Row>
+                      <Row>
+                        <Cell>
+                          <ItemSummaryLine Name="Medium" Path=";Severity_Medium.png" Value="834"  />
+                        </Cell>
+                      </Row>
+                      <Row>
+                        <Cell>
+                          <ItemSummaryLine Name="Low" Path=";Severity_Low.png" Value="264"  />
+                        </Cell>
+                      </Row>
+                      <Row>
+                        <Cell>
+                          <TinySeparator Orientation="Vertical"  />
+                        </Cell>
+                      </Row>
+                      <Row>
+                        <Cell>
+                          <ItemSummaryLine Name="Suppressed" Path=";Empty.png" Value="0"  />
+                        </Cell>
+                      </Row>
+                    </Table>
+                  </Cell>
+                </Row>
+              </Table>
+            </Cell>
+          </Row>
+        </Table>
+      </Cell>
+    </Row>
+  </Table>
+</Dashboard>
