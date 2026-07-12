@@ -48,6 +48,7 @@
  * ======================================================================================================== */
 
 using mbiXaddin.Core;
+using mbiXaddin.Core.Utils;
 using mbiXaddin.Infrastructure.Database;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
@@ -138,6 +139,13 @@ namespace mbiXaddin.Infrastructure.Engines
         /// or omit the extension (e.g. Google Drive "uc?export=download" links).
         /// </summary>
         public string FormatColumn { get; set; }
+
+        /// <summary>
+        /// When true, the URL from <see cref="UrlColumn"/> is treated as a Google Drive share/view link and
+        /// converted to a direct-download URL before fetching (role MENU_DRIVE_URL). Default false = the URL
+        /// is already a direct link (role MENU_URL).
+        /// </summary>
+        public bool ConvertDriveUrl { get; set; }
 
         /// <summary>Default config for MBI_Sheet_Library.</summary>
         public static DownloadSourceConfig Default => new DownloadSourceConfig();
@@ -541,6 +549,10 @@ namespace mbiXaddin.Infrastructure.Engines
                 string url = row[config.UrlColumn]?.ToString();
                 string name = row[config.NameColumn]?.ToString();
                 string format = hasFormat ? row[config.FormatColumn]?.ToString() : null;
+
+                // MENU_DRIVE_URL: turn a Drive share/view link into a direct-download URL.
+                if (config.ConvertDriveUrl)
+                    url = DriveUrlResolver.ToDirectDownload(url);
 
                 if (string.IsNullOrWhiteSpace(url) || !url.StartsWith("http"))
                 {

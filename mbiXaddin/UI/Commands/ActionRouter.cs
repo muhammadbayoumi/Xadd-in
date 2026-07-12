@@ -159,8 +159,16 @@ namespace mbiXaddin.UI.Commands
             var ctx = _registry?.Get(entityKey);
             if (ctx == null) return null;
 
+            // Prefer a ready direct URL (MENU_URL); otherwise a Drive share link (MENU_DRIVE_URL) that the
+            // engine converts to a direct-download URL. The role tells us which — no URL sniffing.
             string urlCol = ctx.GetColumnByRole(SemanticRole.MENU_URL)?.ATTRIBUTE_KEY;
-            if (string.IsNullOrEmpty(urlCol)) return null;   // no URL → nothing to download
+            bool convertDrive = false;
+            if (string.IsNullOrEmpty(urlCol))
+            {
+                urlCol = ctx.GetColumnByRole(SemanticRole.MENU_DRIVE_URL)?.ATTRIBUTE_KEY;
+                convertDrive = !string.IsNullOrEmpty(urlCol);
+            }
+            if (string.IsNullOrEmpty(urlCol)) return null;   // no URL of either kind → nothing to download
 
             string keyCol = ctx.GetColumnByRole(SemanticRole.MENU_KEY)?.ATTRIBUTE_KEY
                             ?? ctx.PrimaryKeyColumn?.ATTRIBUTE_KEY;
@@ -177,7 +185,8 @@ namespace mbiXaddin.UI.Commands
                 KeyColumn = keyCol,
                 UrlColumn = urlCol,
                 NameColumn = nameCol,
-                FormatColumn = formatCol
+                FormatColumn = formatCol,
+                ConvertDriveUrl = convertDrive
             };
         }
 

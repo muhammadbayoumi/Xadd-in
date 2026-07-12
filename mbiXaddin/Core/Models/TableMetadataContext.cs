@@ -425,10 +425,11 @@ namespace mbiXaddin.Core.Models
                         $"Menu rows cannot be keyed or downloaded.",
                         SystemConstants.ErrorCodes.MissingRequired));
 
-                if (!ColumnByRole.ContainsKey(SemanticRole.MENU_URL))
+                if (!ColumnByRole.ContainsKey(SemanticRole.MENU_URL) &&
+                    !ColumnByRole.ContainsKey(SemanticRole.MENU_DRIVE_URL))
                     report.Add(ValidationResult.Warn(
                         "SemanticRoles",
-                        $"Library '{EntityKey}' has no column with SEMANTIC_ROLE=MENU_URL. " +
+                        $"Library '{EntityKey}' has no MENU_URL or MENU_DRIVE_URL column. " +
                         $"Its menu items cannot open or download files.",
                         SystemConstants.ErrorCodes.MissingRequired));
 
@@ -444,8 +445,9 @@ namespace mbiXaddin.Core.Models
                 var singularRoles = new[]
                 {
                     SemanticRole.MENU_KEY, SemanticRole.MENU_LABEL, SemanticRole.MENU_URL,
-                    SemanticRole.MENU_SCREENTIP, SemanticRole.MENU_SUPERTIP, SemanticRole.MENU_ICON,
-                    SemanticRole.MENU_ACTION, SemanticRole.MENU_FORMAT, SemanticRole.MENU_ORDER
+                    SemanticRole.MENU_DRIVE_URL, SemanticRole.MENU_SCREENTIP, SemanticRole.MENU_SUPERTIP,
+                    SemanticRole.MENU_ICON, SemanticRole.MENU_ACTION, SemanticRole.MENU_FORMAT,
+                    SemanticRole.MENU_ORDER
                 };
                 foreach (var role in singularRoles)
                 {

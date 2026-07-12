@@ -106,7 +106,7 @@ namespace mbiXaddin.UI.Commands
                 SuperTipCol = ByRole(SemanticRole.MENU_SUPERTIP),
                 IconCol = ByRole(SemanticRole.MENU_ICON),
                 ActionCol = ByRole(SemanticRole.MENU_ACTION),
-                UrlCol = ByRole(SemanticRole.MENU_URL),
+                UrlCol = ByRole(SemanticRole.MENU_URL) ?? ByRole(SemanticRole.MENU_DRIVE_URL),
                 OrderCol = ByRole(SemanticRole.MENU_ORDER),
 
                 // The ONLY multi-column role: every MENU_GROUP column becomes one nested level,

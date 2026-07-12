@@ -95,8 +95,13 @@ namespace mbiXaddin.Core.Entities
         /// <summary>Action name routed on click (e.g. Download / Stream / Export).</summary>
         MENU_ACTION,
 
-        /// <summary>Download/open URL for the row (e.g. a direct-download link).</summary>
+        /// <summary>Direct-download URL for the row — used as-is.</summary>
         MENU_URL,
+
+        /// <summary>A Google Drive share/view URL — the engine converts it to a direct-download link
+        /// (uc?export=download&amp;id=…) before downloading. Use this instead of MENU_URL when the column
+        /// holds Drive links rather than ready direct links.</summary>
+        MENU_DRIVE_URL,
 
         /// <summary>File format/type (e.g. PDF, XLSX) — gives the correct extension and the app to open with.</summary>
         MENU_FORMAT,
