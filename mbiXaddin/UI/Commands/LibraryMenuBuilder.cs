@@ -37,7 +37,7 @@ namespace mbiXaddin.UI.Commands
         // Office built-in "folder" icon applied to EVERY group sub-menu. Group nodes are derived from
         // column VALUES (not rows), so there is no per-group icon to author — a uniform folder icon makes
         // the hierarchy readable. Change this one id to restyle every library folder.
-        private const string GroupIconMso = "Mso:FolderOpen";
+        private const string GroupIconMso = "Mso:Folder";
 
 
         /// <summary>
