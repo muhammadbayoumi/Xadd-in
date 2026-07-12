@@ -39,6 +39,8 @@
             this.tabRateX = this.Factory.CreateRibbonTab();
             this.group1 = this.Factory.CreateRibbonGroup();
             this.group6 = this.Factory.CreateRibbonGroup();
+            this.label6 = this.Factory.CreateRibbonLabel();
+            this.label5 = this.Factory.CreateRibbonLabel();
             this.group7 = this.Factory.CreateRibbonGroup();
             this.group10 = this.Factory.CreateRibbonGroup();
             this.group9 = this.Factory.CreateRibbonGroup();
@@ -52,8 +54,7 @@
             this.label4 = this.Factory.CreateRibbonLabel();
             this.tabRepository = this.Factory.CreateRibbonTab();
             this.group8 = this.Factory.CreateRibbonGroup();
-            this.label5 = this.Factory.CreateRibbonLabel();
-            this.label6 = this.Factory.CreateRibbonLabel();
+            this.grpCodesLibrary = this.Factory.CreateRibbonGroup();
             this.btnSubscription = this.Factory.CreateRibbonButton();
             this.splitbtnData = this.Factory.CreateRibbonSplitButton();
             this.btnDataExplorer = this.Factory.CreateRibbonButton();
@@ -87,8 +88,7 @@
             this.btnEmail = this.Factory.CreateRibbonButton();
             this.btnGithub = this.Factory.CreateRibbonButton();
             this.btnWebsite = this.Factory.CreateRibbonButton();
-            this.menu1 = this.Factory.CreateRibbonMenu();
-            this.grpCodesLibrary = this.Factory.CreateRibbonGroup();
+            this.mnuRepository = this.Factory.CreateRibbonMenu();
             this.mnuEurocode = this.Factory.CreateRibbonMenu();
             this.grpDynamic.SuspendLayout();
             this.tabRateX.SuspendLayout();
@@ -152,6 +152,16 @@
             this.group6.Items.Add(this.ddRegion);
             this.group6.Label = "Region";
             this.group6.Name = "group6";
+            // 
+            // label6
+            // 
+            this.label6.Label = "Select a country to";
+            this.label6.Name = "label6";
+            // 
+            // label5
+            // 
+            this.label5.Label = "filter the displayed data.";
+            this.label5.Name = "label5";
             // 
             // group7
             // 
@@ -244,19 +254,15 @@
             // 
             // group8
             // 
-            this.group8.Items.Add(this.menu1);
+            this.group8.Items.Add(this.mnuRepository);
             this.group8.Label = "group8";
             this.group8.Name = "group8";
             // 
-            // label5
+            // grpCodesLibrary
             // 
-            this.label5.Label = "filter the displayed data.";
-            this.label5.Name = "label5";
-            // 
-            // label6
-            // 
-            this.label6.Label = "Select a country to";
-            this.label6.Name = "label6";
+            this.grpCodesLibrary.Items.Add(this.mnuEurocode);
+            this.grpCodesLibrary.Label = "Codes Library";
+            this.grpCodesLibrary.Name = "grpCodesLibrary";
             // 
             // btnSubscription
             // 
@@ -485,23 +491,17 @@
             this.btnWebsite.Name = "btnWebsite";
             this.btnWebsite.ShowLabel = false;
             // 
-            // menu1
+            // mnuRepository
             // 
-            this.menu1.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
-            this.menu1.Dynamic = true;
-            this.menu1.Label = "Repository";
-            this.menu1.Name = "menu1";
-            this.menu1.ShowImage = true;
-            this.menu1.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.MyDynamicMenu_ItemsLoading);
-            //
-            // grpCodesLibrary
-            //
-            this.grpCodesLibrary.Items.Add(this.mnuEurocode);
-            this.grpCodesLibrary.Label = "Codes Library";
-            this.grpCodesLibrary.Name = "grpCodesLibrary";
-            //
+            this.mnuRepository.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
+            this.mnuRepository.Dynamic = true;
+            this.mnuRepository.Label = "Repository";
+            this.mnuRepository.Name = "mnuRepository";
+            this.mnuRepository.ShowImage = true;
+            this.mnuRepository.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.MyDynamicMenu_ItemsLoading);
+            // 
             // mnuEurocode
-            //
+            // 
             this.mnuEurocode.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
             this.mnuEurocode.Dynamic = true;
             this.mnuEurocode.Label = "Eurocodes";
@@ -509,9 +509,9 @@
             this.mnuEurocode.ShowImage = true;
             this.mnuEurocode.Tag = "T_EUROCODE_LIB";
             this.mnuEurocode.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuLibrary_ItemsLoading);
-            //
+            // 
             // mbiXRibbon
-            //
+            // 
             this.Name = "mbiXRibbon";
             this.RibbonType = "Microsoft.Excel.Workbook";
             this.Tabs.Add(this.tabRateX);
@@ -587,7 +587,7 @@
         internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuSupplier;
         internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuSubContractor;
         internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuBOQ;
-        internal Microsoft.Office.Tools.Ribbon.RibbonMenu menu1;
+        internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuRepository;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group4;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group9;
         internal Microsoft.Office.Tools.Ribbon.RibbonLabel label1;
