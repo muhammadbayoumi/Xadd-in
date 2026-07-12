@@ -533,18 +533,41 @@ namespace mbiXaddin
         }
 
         /// <summary>
-        /// Generic handler for ANY document-library menu. The hosting RibbonMenu carries the
-        /// LIBRARY entity key in its Tag (set at design time), so one handler serves every current
-        /// and future library menu — content, depth, filtering and labels are 100% data-driven via
-        /// the entity's MENU_* semantic roles. Add a new library = drop a RibbonMenu, set its Tag to
-        /// the ENTITY_KEY, wire ItemsLoading here. No new code.
+        /// Generic handler for ANY document-library menu. One handler serves every current and future
+        /// library menu — content, depth, filtering and labels are 100% data-driven via the entity's
+        /// MENU_* semantic roles. The control→entity binding is ALSO data-driven: the entity declares
+        /// which control hosts it via RIBBON_CONFIG.HostControl (matched against the control's stable
+        /// Name), so renaming the table/ENTITY_KEY never needs a code change. Add a new library = drop a
+        /// RibbonMenu, wire ItemsLoading here, and set HostControl in the entity data. No new code.
         /// </summary>
         private void mnuLibrary_ItemsLoading(object sender, RibbonControlEventArgs e)
         {
             var menu = sender as RibbonMenu;
-            if (menu?.Tag == null) return;
-            LibraryMenuBuilder.Fill(menu, _registry, _db, menu.Tag.ToString(),
+            if (menu == null) return;
+
+            string entityKey = ResolveLibraryEntityKey(menu);
+            if (string.IsNullOrEmpty(entityKey)) return;
+
+            LibraryMenuBuilder.Fill(menu, _registry, _db, entityKey,
                                     _actionRouter.Execute, _iconService);
+        }
+
+        /// <summary>
+        /// Resolves which library entity a menu control shows — DATA-DRIVEN. Prefers the entity whose
+        /// RIBBON_CONFIG.HostControl matches the control's (stable) Name, so renaming the table/ENTITY_KEY
+        /// never requires editing the Designer. Falls back to the control's Tag for backward compatibility.
+        /// </summary>
+        private string ResolveLibraryEntityKey(RibbonMenu menu)
+        {
+            if (_registry != null && !string.IsNullOrEmpty(menu.Name))
+            {
+                var hosted = _registry.GetAll().FirstOrDefault(c =>
+                    c.IsMenuSource &&
+                    string.Equals(c.Definition?.RIBBON_CONFIG?.HostControl, menu.Name,
+                                  StringComparison.OrdinalIgnoreCase));
+                if (hosted != null) return hosted.EntityKey;
+            }
+            return menu.Tag?.ToString();
         }
 
         private void mnuGARBBOQ_ItemsLoading(object sender, RibbonControlEventArgs e)

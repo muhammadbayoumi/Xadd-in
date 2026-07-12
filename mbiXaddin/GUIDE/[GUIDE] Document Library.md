@@ -132,14 +132,20 @@ IS_ACTIVE = 1   IS_VISIBLE = 1   LICENSE_TIER = Standard
 ### Step 3 — المصدر والمَاب (`SYS_DATA_SOURCES` + `SYS_DATA_MAP`)
 لمزامنة صفوف الجدول إلى SQLite — نفس آلية أي جدول.
 
-### Step 4 — عنصر Ribbon (مرة واحدة، زمن التصميم)
-أضف `RibbonMenu` في المصمّم واضبط:
+### Step 4 — عنصر Ribbon (مرة واحدة، زمن التصميم) + ربط ديناميكي بالبيانات
+أضف `RibbonMenu` في المصمّم بـ **اسم ثابت** ووصّل الـ handler العام:
 ```csharp
-this.mnuBritish.Dynamic = true;                    // يعيد البناء عند كل فتح
-this.mnuBritish.Tag = "T_BS_LIBRARY";              // = ENTITY_KEY
+this.mnuBritish.Dynamic = true;                                 // يعيد البناء عند كل فتح
+this.mnuBritish.Name = "mnuBritish";                            // اسم ثابت — لا يتغير بتغيّر الجدول
 this.mnuBritish.ItemsLoading += this.mnuLibrary_ItemsLoading;   // الـ handler العام
 ```
-> الـ handler `mnuLibrary_ItemsLoading` **واحد يخدم كل المكتبات** — يقرأ `menu.Tag`.
+ثم اربط الكيان بالعنصر في **بيانات الكيان** (لا في الكود) عبر `RIBBON_CONFIG`:
+```json
+{ "HostControl": "mnuBritish" }
+```
+> **الربط ديناميكي:** `mnuLibrary_ItemsLoading` يعرض الكيان الذي `RIBBON_CONFIG.HostControl` = اسم
+> العنصر. فتغيير `ENTITY_KEY` أو اسم الجدول **لا يتطلب تعديل كود** — الاسم الثابت للعنصر في الكود،
+> ومفتاح الكيان (المتغيّر) في البيانات. (الـ `Tag` القديم يبقى fallback اختياري لو لم يُضبط `HostControl`.)
 
 ### Step 5 — مزامنة
 شغّل زر Data. القائمة تُبنى تلقائياً. **صفر كود جديد.**
@@ -328,8 +334,9 @@ GroupCols = GetColumnsByRole(MENU_GROUP).OrderBy(ORDINAL_POS).Select(ATTRIBUTE_K
    مزامنة → تُحذف ملفات المكتبة من القرص).
 
 ### قائمة Repository المُرحَّلة
-`mnuRepository` (تبويب Repository) صارت تستخدم هذا النظام أيضاً بـ `Tag = "mbiXaddin_Sheet_Library"`.
-لتعمل: سجّل `mbiXaddin_Sheet_Library` ككيان `ENTITY_TYPE = LIBRARY` ووسّم أعمدتها:
+`mnuRepository` (تبويب Repository) صارت تستخدم هذا النظام أيضاً. الربط المُفضَّل بالبيانات: اضبط
+`RIBBON_CONFIG.HostControl = "mnuRepository"` على كيان مكتبة الشيتات (الـ `Tag="mbiXaddin_Sheet_Library"`
+في الـ Designer يبقى fallback). لتعمل: سجّل الجدول ككيان به أدوار `MENU_*` ووسّم أعمدته:
 `SheetKey→MENU_KEY(+PK)` · `label→MENU_LABEL` · `screentip/supertip→MENU_SCREENTIP/MENU_SUPERTIP`
 · `ICON_KEY→MENU_ICON` · `onAction→MENU_ACTION` · `DownloadURL→MENU_URL` · `UI_GROUP→MENU_GROUP`
 · `UI_ORDER→MENU_ORDER`. (الشيتات `.xlsx` تُفتح في Excel تلقائياً بلا `MENU_FORMAT`.)

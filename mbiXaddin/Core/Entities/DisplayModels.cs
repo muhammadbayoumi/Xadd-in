@@ -84,6 +84,13 @@ namespace mbiXaddin.Core.Entities
         [JsonProperty("ActionClass")] public string ActionClass { get; set; }
 
         /// <summary>
+        /// Name of the Ribbon menu control that hosts this entity's document-library menu (DATA-DRIVEN
+        /// binding). mnuLibrary_ItemsLoading shows the entity whose HostControl matches the control's Name,
+        /// so renaming the table / ENTITY_KEY never requires editing the Designer Tag. Example: "mnuEurocode".
+        /// </summary>
+        [JsonProperty("HostControl")] public string HostControl { get; set; }
+
+        /// <summary>
         /// Merges with parent config — child values take priority.
         /// Null/default child values are filled from parent.
         /// Used for: ExportView inherits from Entity's RibbonConfig.
@@ -103,7 +110,8 @@ namespace mbiXaddin.Core.Entities
                 IsVisible = IsVisible,
                 IsEnabled = IsEnabled,
                 ControlSize = ControlSize ?? parent.ControlSize,
-                ActionClass = ActionClass ?? parent.ActionClass
+                ActionClass = ActionClass ?? parent.ActionClass,
+                HostControl = HostControl ?? parent.HostControl
             };
         }
     }
