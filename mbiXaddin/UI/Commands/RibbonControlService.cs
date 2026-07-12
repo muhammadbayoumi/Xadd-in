@@ -237,8 +237,9 @@ namespace mbiXaddin.UI.Commands
                 EnsureLoaded();
                 var candidates = _items
                     .Where(x => x.IS_ACTIVE &&
-                                string.Equals(x.EffectiveControlKey, controlKey, StringComparison.OrdinalIgnoreCase))
-                    .ToList();
+                                string.Equals(x.EffectiveControlKey, controlKey, StringComparison.OrdinalIgnoreCase) &&
+                                !string.IsNullOrWhiteSpace(x.ACTION_TAG))   // a real library binding — skip
+                    .ToList();                                              // "Menu" containers / stray rows
                 return candidates.Count == 0 ? null : PickRowForCurrentRegion(candidates, controlKey);
             }
             catch (Exception ex)
