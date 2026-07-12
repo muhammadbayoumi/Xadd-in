@@ -414,6 +414,52 @@ namespace mbiXaddin.Core.Models
                     $"CostEngine may not be able to calculate costs for this table.",
                     SystemConstants.ErrorCodes.MissingRequired));
 
+            // 7. LIBRARY tables must be able to key rows and (usually) resolve a file URL, or the
+            //    data-driven menu / download breaks. Bindings are by MENU_* role, never by column name.
+            if (Definition.ENTITY_TYPE == EntityType.LIBRARY)
+            {
+                if (!ColumnByRole.ContainsKey(SemanticRole.MENU_KEY) && PrimaryKeyColumn == null)
+                    report.Add(ValidationResult.Fail(
+                        "SemanticRoles",
+                        $"Library '{EntityKey}' has no MENU_KEY column and no primary key. " +
+                        $"Menu rows cannot be keyed or downloaded.",
+                        SystemConstants.ErrorCodes.MissingRequired));
+
+                if (!ColumnByRole.ContainsKey(SemanticRole.MENU_URL))
+                    report.Add(ValidationResult.Warn(
+                        "SemanticRoles",
+                        $"Library '{EntityKey}' has no column with SEMANTIC_ROLE=MENU_URL. " +
+                        $"Its menu items cannot open or download files.",
+                        SystemConstants.ErrorCodes.MissingRequired));
+
+                if (!ColumnByRole.ContainsKey(SemanticRole.MENU_LABEL))
+                    report.Add(ValidationResult.Warn(
+                        "SemanticRoles",
+                        $"Library '{EntityKey}' has no MENU_LABEL column. " +
+                        $"Button text will fall back to the file name, then the key.",
+                        SystemConstants.ErrorCodes.MissingRequired));
+
+                // Duplicate SINGULAR menu roles → only the first (by ORDINAL_POS) is used; flag the rest.
+                // MENU_GROUP is intentionally excluded — it is the one repeatable role (one level each).
+                var singularRoles = new[]
+                {
+                    SemanticRole.MENU_KEY, SemanticRole.MENU_LABEL, SemanticRole.MENU_URL,
+                    SemanticRole.MENU_SCREENTIP, SemanticRole.MENU_SUPERTIP, SemanticRole.MENU_ICON,
+                    SemanticRole.MENU_ACTION, SemanticRole.MENU_FILENAME, SemanticRole.MENU_ORDER
+                };
+                foreach (var role in singularRoles)
+                {
+                    var cols = GetColumnsByRole(role).ToList();
+                    if (cols.Count > 1)
+                        report.Add(ValidationResult.Warn(
+                            "SemanticRoles",
+                            $"Library '{EntityKey}' has {cols.Count} columns tagged {role} " +
+                            $"({string.Join(", ", cols.Select(c => c.ATTRIBUTE_KEY))}). " +
+                            $"This is a singular role — only the first (by ORDINAL_POS) is used.",
+                            SystemConstants.ErrorCodes.InvalidFormat));
+                }
+            }
+
             report.Complete();
             return report;
         }
