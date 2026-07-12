@@ -139,16 +139,33 @@ this.mnuBritish.Dynamic = true;                                 // يعيد ال
 this.mnuBritish.Name = "mnuBritish";                            // اسم ثابت — لا يتغير بتغيّر الجدول
 this.mnuBritish.ItemsLoading += this.mnuLibrary_ItemsLoading;   // الـ handler العام
 ```
-ثم اربط الكيان بالعنصر في **بيانات الكيان** (لا في الكود) عبر `RIBBON_CONFIG`:
-```json
-{ "HostControl": "mnuBritish" }
-```
-> **الربط ديناميكي:** `mnuLibrary_ItemsLoading` يعرض الكيان الذي `RIBBON_CONFIG.HostControl` = اسم
-> العنصر. فتغيير `ENTITY_KEY` أو اسم الجدول **لا يتطلب تعديل كود** — الاسم الثابت للعنصر في الكود،
-> ومفتاح الكيان (المتغيّر) في البيانات. (الـ `Tag` القديم يبقى fallback اختياري لو لم يُضبط `HostControl`.)
+ثم اربط العنصر بالكيان في صف بجدول **`_SYS_RIBBON_CONTROLS`** (بيانات، لا كود):
+
+| CONTROL_KEY | ACTION_CLASS | ACTION_TAG |
+|---|---|---|
+| `mnuBritish` | `MENU_ACTION` | `T_BS_LIBRARY` |
+
+- `CONTROL_KEY` = اسم العنصر الثابت.
+- `ACTION_TAG` = `ENTITY_KEY` (أو `ENTITY_KEY\|VIEW_KEY` لقائمة مفلترة — انظر أدناه).
+- `ACTION_CLASS` = **نموذج الأكشن**: `MENU_ACTION` (لكل ملف من عمود البيانات) أو أكشن ثابت.
+
+> **الربط ديناميكي:** تغيير `ENTITY_KEY`/اسم الجدول = تعديل `ACTION_TAG` في صف الربط فقط — **صفر كود**.
+> (الـ `Tag` في الـ Designer يبقى fallback اختياري.)
 
 ### Step 5 — مزامنة
 شغّل زر Data. القائمة تُبنى تلقائياً. **صفر كود جديد.**
+
+### نموذج الأكشن (`ACTION_CLASS`) والقوائم المتعددة
+- **`ACTION_CLASS = "MENU_ACTION"`** → أكشن كل ملف من عمود `MENU_ACTION` في البيانات (متغيّر لكل صف). أكشن مجهول → `ActionRouter` ينبّه.
+- **`ACTION_CLASS = "Download"`** (أو أي أكشن معروف) → أكشن **ثابت** لكل الملفات (يتجاهل العمود).
+- **قوائم متعددة مفلترة من جدول واحد:** لكل قائمة عنصر Ribbon + صف ربط بـ `ACTION_TAG = "ENTITY|VIEW"` + صف `SYS_EXPORT_VIEWS` بـ `WHERE_FILTER`:
+
+| CONTROL_KEY | ACTION_TAG | ‖ | VIEW_KEY | WHERE_FILTER |
+|---|---|---|---|---|
+| mnuEC_Current | `T_EUROCODE_LIB\|EC_CURRENT` | ‖ | EC_CURRENT | `Status='CURRENT'` |
+| mnuEC_Superseded | `T_EUROCODE_LIB\|EC_SUPERSEDED` | ‖ | EC_SUPERSEDED | `Status='Superseded'` |
+
+الترتيب داخل كل قائمة يبقى بـ `MENU_ORDER`؛ الفلتر يحدّد أي صفوف تظهر.
 
 ---
 
@@ -334,9 +351,10 @@ GroupCols = GetColumnsByRole(MENU_GROUP).OrderBy(ORDINAL_POS).Select(ATTRIBUTE_K
    مزامنة → تُحذف ملفات المكتبة من القرص).
 
 ### قائمة Repository المُرحَّلة
-`mnuRepository` (تبويب Repository) صارت تستخدم هذا النظام أيضاً. الربط المُفضَّل بالبيانات: اضبط
-`RIBBON_CONFIG.HostControl = "mnuRepository"` على كيان مكتبة الشيتات (الـ `Tag="mbiXaddin_Sheet_Library"`
-في الـ Designer يبقى fallback). لتعمل: سجّل الجدول ككيان به أدوار `MENU_*` ووسّم أعمدته:
+`mnuRepository` (تبويب Repository) صارت تستخدم هذا النظام أيضاً. الربط بالبيانات: صف في
+`_SYS_RIBBON_CONTROLS` بـ `CONTROL_KEY="mnuRepository"` و`ACTION_CLASS="MENU_ACTION"` و
+`ACTION_TAG="mbiXaddin_Sheet_Library"` (الـ `Tag` في الـ Designer يبقى fallback). لتعمل: سجّل الجدول
+ككيان به أدوار `MENU_*` ووسّم أعمدته:
 `SheetKey→MENU_KEY(+PK)` · `label→MENU_LABEL` · `screentip/supertip→MENU_SCREENTIP/MENU_SUPERTIP`
 · `ICON_KEY→MENU_ICON` · `onAction→MENU_ACTION` · `DownloadURL→MENU_URL` · `UI_GROUP→MENU_GROUP`
 · `UI_ORDER→MENU_ORDER`. (الشيتات `.xlsx` تُفتح في Excel تلقائياً بلا `MENU_FORMAT`.)
