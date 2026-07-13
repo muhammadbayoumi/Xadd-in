@@ -538,32 +538,33 @@ namespace mbiXaddin.UI.Commands
             return GetDefaultRegionLabel(code);
         }
 
-        private static string GetDefaultRegionLabel(string code)
-        {
-            switch (code?.ToUpperInvariant())
+        // Built-in fallback region labels (used when no UseRegionTable mapping is provided).
+        private static readonly Dictionary<string, string> DefaultRegionLabels =
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
-                case "ALL": return "All Regions";
-                case "EG": return "Egypt";
-                case "SA": return "Saudi Arabia";
-                case "AE": return "United Arab Emirates";
-                case "IQ": return "Iraq";
-                case "LY": return "Libya";
-                case "JO": return "Jordan";
-                case "KW": return "Kuwait";
-                case "QA": return "Qatar";
-                case "BH": return "Bahrain";
-                case "OM": return "Oman";
-                case "YE": return "Yemen";
-                case "SD": return "Sudan";
-                case "TN": return "Tunisia";
-                case "DZ": return "Algeria";
-                case "MA": return "Morocco";
-                case "LB": return "Lebanon";
-                case "SY": return "Syria";
-                case "PS": return "Palestine";
-                default: return code ?? "?";
-            }
-        }
+                ["ALL"] = "All Regions",
+                ["EG"] = "Egypt",
+                ["SA"] = "Saudi Arabia",
+                ["AE"] = "United Arab Emirates",
+                ["IQ"] = "Iraq",
+                ["LY"] = "Libya",
+                ["JO"] = "Jordan",
+                ["KW"] = "Kuwait",
+                ["QA"] = "Qatar",
+                ["BH"] = "Bahrain",
+                ["OM"] = "Oman",
+                ["YE"] = "Yemen",
+                ["SD"] = "Sudan",
+                ["TN"] = "Tunisia",
+                ["DZ"] = "Algeria",
+                ["MA"] = "Morocco",
+                ["LB"] = "Lebanon",
+                ["SY"] = "Syria",
+                ["PS"] = "Palestine",
+            };
+
+        private static string GetDefaultRegionLabel(string code)
+            => code != null && DefaultRegionLabels.TryGetValue(code, out var label) ? label : (code ?? "?");
 
         // ════════════════════════════════════════════════════════════
         // SECTION 4: MENU CONSTRUCTION (for multi-row CONTROL_KEY entries)
