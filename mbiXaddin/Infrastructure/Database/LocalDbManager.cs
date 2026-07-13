@@ -81,6 +81,53 @@ namespace mbiXaddin.Infrastructure.Database
     }
 
     // ============================================================
+    // WRITE OUTCOME (explicit result of an atomic write)
+    // ============================================================
+
+    /// <summary>Why an atomic write did not commit. None == committed.</summary>
+    public enum WriteFailureCode
+    {
+        None,
+        WriteFailed,            // an exception during truncate/insert/state — rolled back
+        EmptySnapshotRejected,  // an empty snapshot would have wiped a populated table
+        TransactionConflict     // a transaction was already active (misuse / leaked ambient tx)
+    }
+
+    /// <summary>
+    /// Explicit result of an atomic write, replacing the ambiguous int returned by the older
+    /// BulkInsert. Distinguishes "committed with 0 affected rows" (e.g. an all-duplicate OR IGNORE)
+    /// from an actual failure — the exact trap that let the old code stamp state on unwritten data.
+    /// </summary>
+    public sealed class WriteOutcome
+    {
+        public bool Committed { get; }
+        public int Attempted { get; }
+        public int Affected { get; }
+        public int DuplicatesIgnored { get; }
+        public WriteFailureCode FailureCode { get; }
+
+        private WriteOutcome(bool committed, int attempted, int affected, int duplicatesIgnored, WriteFailureCode code)
+        {
+            Committed = committed;
+            Attempted = attempted;
+            Affected = affected;
+            DuplicatesIgnored = duplicatesIgnored;
+            FailureCode = code;
+        }
+
+        public static WriteOutcome Success(int attempted, int affected, int duplicatesIgnored)
+            => new WriteOutcome(true, attempted, affected, duplicatesIgnored, WriteFailureCode.None);
+
+        public static WriteOutcome Failed(WriteFailureCode code)
+            => new WriteOutcome(false, 0, 0, 0, code);
+
+        public override string ToString()
+            => Committed
+                ? $"[WRITE OK] attempted={Attempted} affected={Affected} dupIgnored={DuplicatesIgnored}"
+                : $"[WRITE FAIL:{FailureCode}]";
+    }
+
+    // ============================================================
     // LOCAL DB MANAGER
     // ============================================================
 
@@ -590,7 +637,46 @@ namespace mbiXaddin.Infrastructure.Database
         {
             if (rows == null || rows.Count == 0) return 0;
 
-            // ── Pre-compute outside the lock to minimize hold time ──
+            lock (_writeLock)
+            {
+                bool ownTransaction = _activeTransaction == null;
+                try
+                {
+                    if (ownTransaction) _activeTransaction = Connection.BeginTransaction();
+
+                    var result = BulkInsertCore(tableName, rows, replaceOnConflict);
+
+                    if (ownTransaction) CommitInternal();
+
+                    _log.LogInfo($"BulkInsert → '{tableName}': {result.Affected}/{rows.Count} rows.", SourceName);
+                    return result.Affected;
+                }
+                catch (Exception ex)
+                {
+                    // Legacy best-effort callers (logging, metadata) keep the non-throwing int contract,
+                    // but on failure we now return 0 — never a misleading partial count (defect #7). A
+                    // caller that needs all-or-nothing must use ApplySourceWrite (returns WriteOutcome).
+                    _log.LogError($"BulkInsert failed for '{tableName}'.", ex, SourceName);
+                    if (ownTransaction) RollbackInternal();
+                    return 0;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Row-writing engine shared by the public BulkInsert and the atomic ApplySourceWrite.
+        /// Runs inside the caller's already-open transaction (the caller owns the lock, the BEGIN,
+        /// and the COMMIT/ROLLBACK). Exceptions PROPAGATE — this core never swallows — so an atomic
+        /// caller can roll the whole mutation back. Column set is the union of all rows' keys; each
+        /// row is executed with a single reused prepared command (avoids the SQLite parameter limit).
+        /// </summary>
+        private (int Attempted, int Affected, int DuplicatesIgnored) BulkInsertCore(
+            string tableName,
+            IReadOnlyList<Dictionary<string, object>> rows,
+            bool replaceOnConflict)
+        {
+            if (rows == null || rows.Count == 0) return (0, 0, 0);
+
             var allColumns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var row in rows)
             {
@@ -598,8 +684,7 @@ namespace mbiXaddin.Infrastructure.Database
                 foreach (var key in row.Keys)
                     allColumns.Add(key);
             }
-
-            if (allColumns.Count == 0) return 0;
+            if (allColumns.Count == 0) return (0, 0, 0);
 
             var columnList = allColumns.ToList();
             string conflictClause = replaceOnConflict ? "OR REPLACE" : "OR IGNORE";
@@ -607,58 +692,119 @@ namespace mbiXaddin.Infrastructure.Database
             string paramPart = string.Join(",", columnList.Select((_, i) => $"@p{i}"));
             string sql = $"INSERT {conflictClause} INTO [{tableName}] ({colPart}) VALUES ({paramPart});";
 
+            int attempted = 0, affected = 0;
+            using (var cmd = Connection.CreateCommand())
+            {
+                cmd.CommandText = sql;
+                if (_activeTransaction != null)
+                    cmd.Transaction = _activeTransaction;
+
+                // Prepare the parameter objects once, then rebind per row.
+                var paramArray = new SQLiteParameter[columnList.Count];
+                for (int i = 0; i < columnList.Count; i++)
+                {
+                    paramArray[i] = new SQLiteParameter($"@p{i}");
+                    cmd.Parameters.Add(paramArray[i]);
+                }
+
+                foreach (var row in rows)
+                {
+                    if (row == null || row.Count == 0) continue;
+
+                    for (int i = 0; i < columnList.Count; i++)
+                    {
+                        object val;
+                        paramArray[i].Value = row.TryGetValue(columnList[i], out val) && val != null
+                            ? val
+                            : DBNull.Value;
+                    }
+
+                    attempted++;
+                    if (cmd.ExecuteNonQuery() > 0) affected++;
+                }
+            }
+
+            // For OR IGNORE, rows skipped on a PK/constraint conflict count as duplicates-ignored;
+            // for OR REPLACE, affected == attempted so this is 0.
+            return (attempted, affected, attempted - affected);
+        }
+
+        /// <summary>
+        /// Atomic all-or-nothing write for one source: (optional) truncate + row write + sync-state
+        /// stamp, all inside ONE transaction under the write lock. The sync state advances ONLY if the
+        /// data commits, closing defects #6/#7 (state stamped on unwritten data). Rows must already be
+        /// parsed/mapped by the caller BEFORE this call so the write lock is held only for the fast
+        /// local write. Returns an explicit WriteOutcome; on any failure nothing is left half-written.
+        /// </summary>
+        public WriteOutcome ApplySourceWrite(
+            string tableName,
+            bool truncateFirst,
+            IReadOnlyList<Dictionary<string, object>> rows,
+            bool replaceOnConflict,
+            SyncStateRecord state,
+            bool allowEmptySnapshot)
+        {
             lock (_writeLock)
             {
-                int totalInserted = 0;
-                bool ownTransaction = _activeTransaction == null;
+                if (_activeTransaction != null)
+                {
+                    _log.LogError(
+                        $"ApplySourceWrite('{tableName}') refused: a transaction is already active.",
+                        null, SourceName);
+                    return WriteOutcome.Failed(WriteFailureCode.TransactionConflict);
+                }
 
                 try
                 {
-                    if (ownTransaction) _activeTransaction = Connection.BeginTransaction();
+                    _activeTransaction = Connection.BeginTransaction();
 
-                    using (var cmd = Connection.CreateCommand())
+                    // Empty-snapshot guard: a transient fetch that returned 0 rows must never wipe a
+                    // populated table. Refuse before truncating unless the caller explicitly allows it.
+                    if (truncateFirst && (rows == null || rows.Count == 0) && !allowEmptySnapshot
+                        && CountRowsInternal(tableName) > 0)
                     {
-                        cmd.CommandText = sql;
-                        if (_activeTransaction != null)
-                            cmd.Transaction = _activeTransaction;
-
-                        // إنشاء parameters مرة واحدة
-                        var paramArray = new SQLiteParameter[columnList.Count];
-                        for (int i = 0; i < columnList.Count; i++)
-                        {
-                            paramArray[i] = new SQLiteParameter($"@p{i}");
-                            cmd.Parameters.Add(paramArray[i]);
-                        }
-
-                        // ── ربط القيم وتنفيذ لكل صف ──
-                        foreach (var row in rows)
-                        {
-                            if (row == null || row.Count == 0) continue;
-
-                            for (int i = 0; i < columnList.Count; i++)
-                            {
-                                object val;
-                                paramArray[i].Value = row.TryGetValue(columnList[i], out val) && val != null
-                                    ? val
-                                    : DBNull.Value;
-                            }
-
-                            int affected = cmd.ExecuteNonQuery();
-                            if (affected > 0) totalInserted++;
-                        }
+                        RollbackInternal();
+                        _log.LogWarning(
+                            $"ApplySourceWrite refused: an empty snapshot would wipe existing rows in '{tableName}'.",
+                            SourceName);
+                        return WriteOutcome.Failed(WriteFailureCode.EmptySnapshotRejected);
                     }
 
-                    if (ownTransaction) CommitInternal();
+                    if (truncateFirst)
+                        ExecuteNonQueryInternal($"DELETE FROM [{tableName}];");
 
-                    _log.LogInfo($"BulkInsert → '{tableName}': {totalInserted}/{rows.Count} rows.", SourceName);
-                    return totalInserted;
+                    var w = BulkInsertCore(tableName, rows, replaceOnConflict);
+
+                    // State is written INSIDE the same transaction as the data — the non-negotiable
+                    // invariant "sync state never advances before data commits".
+                    if (state != null)
+                        SetSyncStateInternal(state);
+
+                    CommitInternal();
+
+                    _log.LogInfo(
+                        $"ApplySourceWrite → '{tableName}': committed {w.Affected}/{w.Attempted} rows (truncate={truncateFirst}).",
+                        SourceName);
+                    return WriteOutcome.Success(w.Attempted, w.Affected, w.DuplicatesIgnored);
                 }
                 catch (Exception ex)
                 {
-                    _log.LogError($"BulkInsert failed for '{tableName}'.", ex, SourceName);
-                    if (ownTransaction) RollbackInternal();
-                    return totalInserted;
+                    _log.LogError(
+                        $"ApplySourceWrite failed for '{tableName}'; rolled back, sync state NOT advanced.",
+                        ex, SourceName);
+                    RollbackInternal();
+                    return WriteOutcome.Failed(WriteFailureCode.WriteFailed);
                 }
+            }
+        }
+
+        /// <summary>Row count of a table on the write connection, within the active transaction.</summary>
+        private long CountRowsInternal(string tableName)
+        {
+            using (var cmd = BuildCommand($"SELECT COUNT(*) FROM [{tableName}];"))
+            {
+                object result = cmd.ExecuteScalar();
+                return result == null || result == DBNull.Value ? 0L : Convert.ToInt64(result);
             }
         }
 
@@ -779,32 +925,40 @@ namespace mbiXaddin.Infrastructure.Database
         {
             if (state == null) return;
 
-            WriteOp(() =>
-            {
-                EnsureSyncStateTable();
+            WriteOp(() => SetSyncStateInternal(state),
+                $"SetSyncState('{state.EntityKey}/{state.SourceKey}')");
+        }
 
-                ExecuteNonQueryInternal(
-                    "INSERT OR REPLACE INTO [_SYS_SYNC_STATE] " +
-                    "(ENTITY_KEY, SOURCE_KEY, SCHEMA_HASH, SOURCE_VERSION, SOURCE_REGION, " +
-                    " SOURCE_ACTIVE, MIN_LICENSE, USER_TIER, USER_REGION, " +
-                    " SYNC_STATUS, ROW_COUNT, SYNCED_AT, DECISION_HASH) " +
-                    "VALUES (@e, @s, @sh, @sv, @sr, @sa, @ml, @ut, @ur, @ss, @rc, @at, @dh);",
-                    new SQLiteParameter("@e", state.EntityKey),
-                    new SQLiteParameter("@s", state.SourceKey ?? "*"),
-                    new SQLiteParameter("@sh", (object)state.SchemaHash ?? DBNull.Value),
-                    new SQLiteParameter("@sv", (object)state.SourceVersion ?? DBNull.Value),
-                    new SQLiteParameter("@sr", (object)state.SourceRegion ?? DBNull.Value),
-                    new SQLiteParameter("@sa", state.SourceActive ? 1 : 0),
-                    new SQLiteParameter("@ml", (object)state.MinLicense ?? DBNull.Value),
-                    new SQLiteParameter("@ut", (object)state.UserTier ?? DBNull.Value),
-                    new SQLiteParameter("@ur", (object)state.UserRegion ?? DBNull.Value),
-                    new SQLiteParameter("@ss", state.SyncStatus ?? "PENDING"),
-                    new SQLiteParameter("@rc", state.RowCount),
-                    new SQLiteParameter("@at", state.SyncedAt.HasValue
-                        ? state.SyncedAt.Value.ToString(DateFormat)
-                        : (object)DBNull.Value),
-                    new SQLiteParameter("@dh", (object)state.DecisionHash ?? DBNull.Value));
-            }, $"SetSyncState('{state.EntityKey}/{state.SourceKey}')");
+        /// <summary>
+        /// Writes one _SYS_SYNC_STATE row without the outer WriteOp swallow. The caller holds the write
+        /// lock and owns the transaction (used both by SetSyncState above and, crucially, inside
+        /// ApplySourceWrite so the state is committed atomically WITH the data). Exceptions propagate.
+        /// </summary>
+        private void SetSyncStateInternal(SyncStateRecord state)
+        {
+            EnsureSyncStateTable();
+
+            ExecuteNonQueryInternal(
+                "INSERT OR REPLACE INTO [_SYS_SYNC_STATE] " +
+                "(ENTITY_KEY, SOURCE_KEY, SCHEMA_HASH, SOURCE_VERSION, SOURCE_REGION, " +
+                " SOURCE_ACTIVE, MIN_LICENSE, USER_TIER, USER_REGION, " +
+                " SYNC_STATUS, ROW_COUNT, SYNCED_AT, DECISION_HASH) " +
+                "VALUES (@e, @s, @sh, @sv, @sr, @sa, @ml, @ut, @ur, @ss, @rc, @at, @dh);",
+                new SQLiteParameter("@e", state.EntityKey),
+                new SQLiteParameter("@s", state.SourceKey ?? "*"),
+                new SQLiteParameter("@sh", (object)state.SchemaHash ?? DBNull.Value),
+                new SQLiteParameter("@sv", (object)state.SourceVersion ?? DBNull.Value),
+                new SQLiteParameter("@sr", (object)state.SourceRegion ?? DBNull.Value),
+                new SQLiteParameter("@sa", state.SourceActive ? 1 : 0),
+                new SQLiteParameter("@ml", (object)state.MinLicense ?? DBNull.Value),
+                new SQLiteParameter("@ut", (object)state.UserTier ?? DBNull.Value),
+                new SQLiteParameter("@ur", (object)state.UserRegion ?? DBNull.Value),
+                new SQLiteParameter("@ss", state.SyncStatus ?? "PENDING"),
+                new SQLiteParameter("@rc", state.RowCount),
+                new SQLiteParameter("@at", state.SyncedAt.HasValue
+                    ? state.SyncedAt.Value.ToString(DateFormat)
+                    : (object)DBNull.Value),
+                new SQLiteParameter("@dh", (object)state.DecisionHash ?? DBNull.Value));
         }
 
         /// <summary>

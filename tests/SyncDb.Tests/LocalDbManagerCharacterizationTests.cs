@@ -39,7 +39,7 @@ namespace mbiXaddin.SyncDb.Tests
         }
 
         [Fact]
-        public void BulkInsert_WhenSecondRowFails_ReturnsPartialCountWithoutThrowing_ButRollsBackRows()
+        public void BulkInsert_WhenSecondRowFails_ReturnsZeroWithoutThrowing_AndRollsBackRows()
         {
             using (var db = new TemporaryLocalDb())
             {
@@ -59,9 +59,12 @@ namespace mbiXaddin.SyncDb.Tests
                 Exception escaped = Record.Exception(
                     () => reported = db.Manager.BulkInsert("ITEMS", rows, replaceOnConflict: true));
 
-                // Current defect #7: the exception is swallowed and the pre-rollback partial count escapes.
+                // Fixed (#7): the legacy int BulkInsert still swallows for best-effort callers (logging),
+                // but now returns 0 on failure — never a misleading partial count. Callers needing
+                // all-or-nothing use ApplySourceWrite (see LocalDbManagerAtomicWriteTests) for an
+                // explicit WriteOutcome. Rows are still fully rolled back.
                 Assert.Null(escaped);
-                Assert.Equal(1, reported);
+                Assert.Equal(0, reported);
                 Assert.Equal(0L, ScalarInt64(db.Manager, "SELECT COUNT(*) FROM [ITEMS];"));
             }
         }
