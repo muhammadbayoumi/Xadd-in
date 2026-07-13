@@ -678,13 +678,19 @@ namespace mbiXaddin.Infrastructure.UI
         // DWM  (Rounded corners & drop shadow)
         // ════════════════════════════════════════════════════════════
 
-        [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
-        private static extern int DwmExtendFrameIntoClientArea(IntPtr hWnd, ref MARGINS pMarInset);
-
-        [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
-        private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
-
         private struct MARGINS { public int leftWidth, rightWidth, topHeight, bottomHeight; }
+
+        // P/Invoke declarations are grouped in a NativeMethods class per CA1060. The plain
+        // 'NativeMethods' name (no SuppressUnmanagedCodeSecurity) signals that these unmanaged
+        // entry points still require the full runtime security check.
+        private static class NativeMethods
+        {
+            [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
+            internal static extern int DwmExtendFrameIntoClientArea(IntPtr hWnd, ref MARGINS pMarInset);
+
+            [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
+            internal static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+        }
 
         protected override void OnHandleCreated(EventArgs e)
         {
@@ -692,9 +698,9 @@ namespace mbiXaddin.Infrastructure.UI
             try
             {
                 var margins = new MARGINS { leftWidth = 1, rightWidth = 1, topHeight = 1, bottomHeight = 1 };
-                DwmExtendFrameIntoClientArea(Handle, ref margins);
+                NativeMethods.DwmExtendFrameIntoClientArea(Handle, ref margins);
                 int pref = 2; // DWMWCP_ROUNDSMALL
-                DwmSetWindowAttribute(Handle, 33, ref pref, sizeof(int));
+                NativeMethods.DwmSetWindowAttribute(Handle, 33, ref pref, sizeof(int));
             }
             catch { /* Non-critical — Windows 10 and older may not support all attributes */ }
         }

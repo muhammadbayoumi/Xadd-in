@@ -55,9 +55,15 @@ namespace mbiXaddin.Infrastructure.UI
         private static ILoggerService _logger;
         private static volatile bool _isRegistered;
 
-        [DllImport("Ole32.dll")]
-        private static extern int CoRegisterMessageFilter(
-            IOleMessageFilter newFilter, out IOleMessageFilter oldFilter);
+        // P/Invoke declarations are grouped in a NativeMethods class per CA1060. The plain
+        // 'NativeMethods' name (no SuppressUnmanagedCodeSecurity) signals that this unmanaged
+        // entry point still requires the full runtime security check.
+        private static class NativeMethods
+        {
+            [DllImport("Ole32.dll")]
+            internal static extern int CoRegisterMessageFilter(
+                IOleMessageFilter newFilter, out IOleMessageFilter oldFilter);
+        }
 
         // ═══════════════════════════════════════════════════════════
         // API العامة
@@ -71,7 +77,7 @@ namespace mbiXaddin.Infrastructure.UI
             if (_isRegistered) return;
 
             _logger = logger;
-            CoRegisterMessageFilter(new MessageFilter(), out _oldFilter);
+            NativeMethods.CoRegisterMessageFilter(new MessageFilter(), out _oldFilter);
             _isRegistered = true;
 
             _logger?.LogDebug("COM MessageFilter registered successfully.", "MessageFilter");
@@ -84,7 +90,7 @@ namespace mbiXaddin.Infrastructure.UI
         {
             if (!_isRegistered) return;
 
-            CoRegisterMessageFilter(_oldFilter, out _);
+            NativeMethods.CoRegisterMessageFilter(_oldFilter, out _);
             _oldFilter = null;
             _isRegistered = false;
 
