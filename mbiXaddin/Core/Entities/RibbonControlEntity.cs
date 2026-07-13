@@ -158,6 +158,8 @@ namespace mbiXaddin.Core.Entities
         ///
         /// Built-in values:
         ///   "Menu"           → container only, opens sub-menu (no action on click — menus only)
+        ///   "Library"        → BROWSE action: renders ACTION_TAG's entity rows as a data-tree sub-menu
+        ///                      (via LibraryMenuBuilder); a peer of Export/Download/Stream. Menus only.
         ///   "ExportEntity"   → exports entity/view to Excel sheet
         ///   "DownloadService"→ downloads a file via DownloadEngine
         ///   "OpenView"       → opens a TaskPane view
@@ -165,8 +167,8 @@ namespace mbiXaddin.Core.Entities
         /// Extensible: any class registered in ActionRouter works.
         /// Default: "ExportEntity"
         ///
-        /// NOTE: "Menu" is valid only when CONTROL_KEY refers to a RibbonMenu.
-        /// Single-button controls cannot use ACTION_CLASS = "Menu".
+        /// NOTE: "Menu" and "Library" are valid only when CONTROL_KEY refers to a RibbonMenu.
+        /// Single-button controls cannot use ACTION_CLASS = "Menu" or "Library".
         /// </summary>
         [JsonProperty("ACTION_CLASS")]
         public string ACTION_CLASS { get; set; } = "ExportEntity";
@@ -247,6 +249,16 @@ namespace mbiXaddin.Core.Entities
         [JsonIgnore]
         public bool IsMenuContainer =>
             string.Equals(ACTION_CLASS, "Menu", StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// True if this row is a document-LIBRARY action (ACTION_CLASS="Library"). A peer of the click
+        /// actions (Export/Download/Stream): instead of firing once, it BROWSES its ACTION_TAG entity —
+        /// the entity's rows render as a nested data-tree (via LibraryMenuBuilder), each leaf running its
+        /// own per-row action. Rendered as a folder sub-menu, or flat when it is a control's sole node.
+        /// </summary>
+        [JsonIgnore]
+        public bool IsLibraryNode =>
+            string.Equals(ACTION_CLASS, "Library", StringComparison.OrdinalIgnoreCase);
 
         /// <summary>True if this is a top-level item (no parent).</summary>
         [JsonIgnore]
@@ -541,7 +553,7 @@ namespace mbiXaddin.Core.Entities
  *   REGION        🔴         "GLOBAL"       GLOBAL | EG | SA | EG,SA | ...
  *   PARENT_KEY    🟢         null           null=top-level, or ITEM_KEY of parent menu
  *   ORDER         🟡         0              Sort within parent. Gaps: 10, 20, 30
- *   ACTION_CLASS  🔴         "ExportEntity" Menu | ExportEntity | DownloadService | OpenView
+ *   ACTION_CLASS  🔴         "ExportEntity" Menu | Library | ExportEntity | DownloadService | OpenView
  *   ACTION_TAG    🟡*        null           Entity key, entity|view, or download key
  *   LABEL         🟢         (inherited)    Explicit label or null to inherit
  *   SCREEN_TIP    🟢         (inherited)    Tooltip header or null to inherit

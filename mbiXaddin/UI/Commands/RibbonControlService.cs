@@ -197,9 +197,23 @@ namespace mbiXaddin.UI.Commands
 
                 var registry = _getRegistry();
 
+                // Flat single-library (per design): when the ONLY top-level node is a Library action,
+                // render its data-tree DIRECTLY into the control — no wrapper folder. Preserves the flat
+                // Eurocode/Repository menus. Mixed/multiple nodes → each Library becomes a folder sub-menu.
+                if (topLevel.Count == 1 && topLevel[0].IsLibraryNode)
+                {
+                    FillLibraryInto(menu, topLevel[0], registry);
+                    return;
+                }
+
                 foreach (var item in topLevel)
                 {
-                    if (item.IsMenuContainer)
+                    if (item.IsLibraryNode)
+                    {
+                        var lib = BuildLibrarySubMenu(factory, item, registry);
+                        if (lib != null) menu.Items.Add(lib);
+                    }
+                    else if (item.IsMenuContainer)
                     {
                         var sub = BuildSubMenu(factory, item, visible, registry);
                         if (sub != null) menu.Items.Add(sub);
@@ -210,42 +224,14 @@ namespace mbiXaddin.UI.Commands
                     }
                 }
 
-                // Footer count
-                int count = visible.Count(x => !x.IsMenuContainer);
+                // Footer count (clickable leaves only — Menu containers and Library folders excluded)
+                int count = visible.Count(x => !x.IsMenuContainer && !x.IsLibraryNode);
                 if (count > 5) AddFooter(menu, factory, count);
             }
             catch (Exception ex)
             {
                 _log?.LogWarning($"FillMenu failed for '{controlKey}': {ex.Message}", SourceName);
                 AddDisabled(menu, factory, "Error loading menu.");
-            }
-        }
-
-        /// <summary>
-        /// Resolves the single _SYS_RIBBON_CONTROLS row that BINDS a menu control to a document library:
-        /// the active row whose CONTROL_KEY matches <paramref name="controlKey"/> (region-aware — prefers
-        /// the current region, falls back to GLOBAL). Returns null when there is no such row (the caller
-        /// then falls back to the control's design-time Tag).
-        /// ACTION_TAG carries "ENTITY_KEY" or "ENTITY_KEY|VIEW_KEY"; ACTION_CLASS carries the action mode
-        /// ("MENU_ACTION" = per-row from the data column, or a fixed action name).
-        /// </summary>
-        public RibbonControlEntity ResolveBinding(string controlKey)
-        {
-            if (string.IsNullOrWhiteSpace(controlKey)) return null;
-            try
-            {
-                EnsureLoaded();
-                var candidates = _items
-                    .Where(x => x.IS_ACTIVE &&
-                                string.Equals(x.EffectiveControlKey, controlKey, StringComparison.OrdinalIgnoreCase) &&
-                                !string.IsNullOrWhiteSpace(x.ACTION_TAG))   // a real library binding — skip
-                    .ToList();                                              // "Menu" containers / stray rows
-                return candidates.Count == 0 ? null : PickRowForCurrentRegion(candidates, controlKey);
-            }
-            catch (Exception ex)
-            {
-                _log?.LogWarning($"ResolveBinding failed for '{controlKey}': {ex.Message}", SourceName);
-                return null;
             }
         }
 
@@ -612,7 +598,12 @@ namespace mbiXaddin.UI.Commands
 
             foreach (var child in children)
             {
-                if (child.IsMenuContainer)
+                if (child.IsLibraryNode)
+                {
+                    var lib = BuildLibrarySubMenu(factory, child, registry);
+                    if (lib != null) sub.Items.Add(lib);
+                }
+                else if (child.IsMenuContainer)
                 {
                     var nested = BuildSubMenu(factory, child, allVisible, registry);
                     if (nested != null) sub.Items.Add(nested);
@@ -646,6 +637,39 @@ namespace mbiXaddin.UI.Commands
             btn.Click += OnDynamicButtonClick;
 
             return btn;
+        }
+
+        // ────────────────────────────────────────────────────────────
+        // LIBRARY nodes (ACTION_CLASS="Library") — a BROWSE action peer of Export/Download/Stream.
+        // Instead of firing once, it renders the ACTION_TAG entity's rows as a nested data-tree (via
+        // the pure LibraryMenuTree + LibraryMenuBuilder adapter). Per-leaf action comes from the row's
+        // MENU_ACTION column (default "Download"); ViewKeyFromTag applies a SYS_EXPORT_VIEWS filter.
+        // ────────────────────────────────────────────────────────────
+
+        /// <summary>Fills <paramref name="target"/> DIRECTLY with the library's data-tree (flat — no
+        /// wrapper). Used when a control's sole top-level node is a Library action.</summary>
+        private void FillLibraryInto(
+            RibbonMenu target, RibbonControlEntity item, IMetadataRegistry registry)
+        {
+            LibraryMenuBuilder.Fill(
+                target, registry, _getDb(), item.EntityKeyFromTag,
+                _router.Execute, _iconService, viewKey: item.ViewKeyFromTag);
+        }
+
+        /// <summary>Wraps a library in a labeled folder sub-menu (its own data-tree). Used when a Library
+        /// node sits alongside other nodes, so each library reads as a distinct folder.</summary>
+        private RibbonMenu BuildLibrarySubMenu(
+            RibbonFactory factory, RibbonControlEntity item, IMetadataRegistry registry)
+        {
+            var sub = factory.CreateRibbonMenu();
+            var display = ResolveDisplay(item, registry);
+            sub.Label = display.Label ?? item.ITEM_KEY;
+            if (!string.IsNullOrEmpty(display.ScreenTip)) sub.ScreenTip = display.ScreenTip;
+            if (!string.IsNullOrEmpty(display.SuperTip)) sub.SuperTip = RibbonText.Clamp(display.SuperTip);
+            ApplyIcon(sub, display.Icon ?? "Mso:Folder");
+
+            FillLibraryInto(sub, item, registry);
+            return sub;
         }
 
         // ════════════════════════════════════════════════════════════

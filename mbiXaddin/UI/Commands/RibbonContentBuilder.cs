@@ -2,60 +2,37 @@
  * FILE: RibbonContentBuilder.cs
  * NAMESPACE: mbiXaddin.UI.Commands
  * --------------------------------------------------------------------------------------------------------
- * Universal RibbonMenu factory — builds dynamic menus from ANY data source.
+ * Entity RibbonMenu factory — builds a dynamic menu of the registered tables from the MetadataRegistry.
  *
  * ═══════════════════════════════════════════════════════════════════════════════════════════════════════
  * QUICK REFERENCE — copy the line you need into your Ribbon's ItemsLoading handler:
  * ═══════════════════════════════════════════════════════════════════════════════════════════════════════
  *
- *   // ── ENTITY MENUS (from MetadataRegistry) ──────────────────────────────────────────────────────
- *   RibbonContentBuilder.Fill(menu, registry, db, ExportEntity);                           // all
- *   RibbonContentBuilder.Fill(menu, registry, db, ExportEntity, EntityFilter.CostTables);  // filtered
- *   RibbonContentBuilder.Fill(menu, registry, db, ExportEntity, EntityFilter.GroupedByDomain); // grouped
- *   RibbonContentBuilder.Fill(menu, registry, db, ExportEntity, EntityFilter.Detailed);    // with sources
+ *   // ── ENTITY MENUS (from MetadataRegistry) — the delegate receives ENTITY_KEY ───────────────────
+ *   RibbonContentBuilder.Fill(menu, registry, db, key => route(key));                        // all
+ *   RibbonContentBuilder.Fill(menu, registry, db, onKey, EntityFilter.CostTables);           // filtered
+ *   RibbonContentBuilder.Fill(menu, registry, db, onKey, EntityFilter.GroupedByDomain);      // grouped
+ *   RibbonContentBuilder.Fill(menu, registry, db, onKey, EntityFilter.Detailed);             // with sources
  *
- *   // ── SOURCE MENUS (drill into one entity's sources) ────────────────────────────────────────────
- *   RibbonContentBuilder.FillSources(menu, registry, db, "T_MATERIALS", SyncSource);
- *
- *   // ── ENTITY → SOURCE dual menu ────────────────────────────────────────────────────────────────
- *   RibbonContentBuilder.FillWithSources(menu, registry, db, (ek, sk) => SyncEntitySource(ek, sk));
- *
- *   // ── DATABASE TABLE MENU (any SQLite table → menu with grouping) ───────────────────────────────
- *   RibbonContentBuilder.FillFromTable(menu, db, "MBI_Sheet_Library", new QueryMenuConfig
- *   {
- *       KeyColumn      = "SheetKey",
- *       LabelColumn    = "label",
- *       ScreenTipCol   = "screentip",
- *       SuperTipCol    = "supertip",
- *       GroupCol        = "UI_GROUP",
- *       OrderCol        = "UI_ORDER",
- *       ActionCol       = "onAction",
- *       IconCol         = "ICON_KEY",
- *       EnabledCol      = "IsActive",
- *       WhereClause     = "IsActive = 1"
- *   }, RouteAction);
- *
- *   // ── RAW SQL MENU ──────────────────────────────────────────────────────────────────────────────
- *   RibbonContentBuilder.FillFromQuery(menu, db,
- *       "SELECT SheetKey, label, screentip, supertip, UI_GROUP FROM MY_TABLE",
- *       new QueryMenuConfig { KeyColumn="SheetKey", LabelColumn="label", GroupCol="UI_GROUP" },
- *       RouteAction);
- *
- *   // ── CUSTOM LIST MENU (any in-memory data) ─────────────────────────────────────────────────────
- *   RibbonContentBuilder.FillCustom(menu, myItems, DoSomething, groupByGroup: true);
+ *   Live use: mbiXRibbon.mnuExport_ItemsLoading builds the per-table "Update Table" menu with it
+ *   (key => ActionRouter.Execute("UpdateTable", key)).
  *
  * ═══════════════════════════════════════════════════════════════════════════════════════════════════════
  *
  * ARCHITECTURE:
- *   Section 1: Public API           — Fill, FillSources, FillFromTable, FillFromQuery, FillCustom
+ *   Section 1: Public API           — Fill (entity menu; delegate receives ENTITY_KEY)
  *   Section 2: EntityFilter         — 15+ presets + custom lambda
- *   Section 3: QueryMenuConfig      — configurable column mapping for any DB table
- *   Section 4: CustomMenuItem       — simple POCO for FillCustom
  *   Section 5: Filter Engine        — applies EntityFilter criteria
- *   Section 6: Menu Construction    — flat / grouped / with sources
- *   Section 7: Rich ScreenTips      — entity + source tips
- *   Section 8: DB Query Builder     — reads any table with column config
- *   Section 9: Helpers              — GetEntityState, profile resolution, AddDisabled
+ *   Section 6: Menu Construction    — flat / grouped / with sources / ExpandViews
+ *   Section 7: Button Factories     — entity + view buttons
+ *   Section 8: Rich ScreenTips      — entity + source tips
+ *   Section 10: Grouping            — GroupBy Type/Domain/Tier/Region
+ *   Section 11: Helpers             — GetEntityState, icons, AddDisabled/AddFooter
+ *
+ * NOTE: this file once held a generic menu toolkit (FillFromTable/FillFromQuery/FillCustom/FillSources/
+ * FillWithSources + QueryMenuConfig/CustomMenuItem). Those had no callers after the ribbon systems were
+ * unified onto RibbonControlService + LibraryMenuBuilder, and were removed. Only the entity-list Fill
+ * remains — used by the Update-Table menu.
  * ======================================================================================================== */
 
 using mbiXaddin.Core.Entities;
@@ -70,7 +47,6 @@ using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Linq;
-// SecurityContext alias removed — MyTables was dead code and has been deleted
 
 namespace mbiXaddin.UI.Commands
 {
@@ -131,130 +107,6 @@ namespace mbiXaddin.UI.Commands
     public enum GroupBy { None, Type, Domain, Tier, Region }
 
     // ════════════════════════════════════════════════════════════
-    // SECTION 3: QUERY MENU CONFIG
-    // ════════════════════════════════════════════════════════════
-
-    /// <summary>
-    /// Maps database columns to menu item properties.
-    /// Use with FillFromTable / FillFromQuery for any SQLite table.
-    /// Only KeyColumn is required — all others are optional.
-    /// </summary>
-    public sealed class QueryMenuConfig
-    {
-        // ── Required ──
-        /// <summary>Column used as the unique identifier. Passed to the action delegate.</summary>
-        public string KeyColumn { get; set; } = "Key";
-
-        // ── Display ──
-        /// <summary>Column for button label. Falls back to KeyColumn if null.</summary>
-        public string LabelColumn { get; set; }
-
-        /// <summary>Column for ScreenTip (title tooltip). Null = no screentip.</summary>
-        public string ScreenTipCol { get; set; }
-
-        /// <summary>Column for SuperTip (body tooltip). Null = no supertip.</summary>
-        public string SuperTipCol { get; set; }
-
-        /// <summary>Column for Office icon ID. Null = no icon.</summary>
-        public string IconCol { get; set; }
-
-        // ── Grouping & Ordering ──
-        /// <summary>Column to group items into sub-menus. Null = flat list.</summary>
-        public string GroupCol { get; set; }
-
-        /// <summary>Column to order items within groups. Null = alphabetical.</summary>
-        public string OrderCol { get; set; }
-
-        // ── Behavior ──
-        /// <summary>Column containing the action/class name to route clicks. Null = use default action.</summary>
-        public string ActionCol { get; set; }
-
-        /// <summary>Column for enabled/disabled state (1/true = enabled). Null = all enabled.</summary>
-        public string EnabledCol { get; set; }
-
-        // ── SQL ──
-        /// <summary>WHERE clause appended to auto-built query. Used only by FillFromTable.</summary>
-        public string WhereClause { get; set; }
-
-        /// <summary>Extra columns to SELECT (available via Tag for custom processing).</summary>
-        public List<string> ExtraColumns { get; set; }
-        /// <summary>Column for small description text below label.</summary>
-        public string DescriptionCol { get; set; }
-
-        /// <summary>Column for download URL or external link.</summary>
-        public string UrlCol { get; set; }
-
-        /// <summary>Column for visibility (1/true = visible). Null = all visible.</summary>
-        public string VisibleCol { get; set; }
-
-        /// <summary>Column for control size ("Large"/"Regular"). Only for top-level buttons.</summary>
-        public string SizeCol { get; set; }
-
-        // ── Helpers ──
-        /// <summary>Returns all non-null column names for building SELECT.</summary>
-        internal IEnumerable<string> AllColumns()
-        {
-            yield return KeyColumn;
-            if (LabelColumn != null) yield return LabelColumn;
-            if (ScreenTipCol != null) yield return ScreenTipCol;
-            if (SuperTipCol != null) yield return SuperTipCol;
-            if (DescriptionCol != null) yield return DescriptionCol;
-            if (GroupCol != null) yield return GroupCol;
-            if (OrderCol != null) yield return OrderCol;
-            if (ActionCol != null) yield return ActionCol;
-            if (IconCol != null) yield return IconCol;
-            if (EnabledCol != null) yield return EnabledCol;
-            if (VisibleCol != null) yield return VisibleCol;
-            if (UrlCol != null) yield return UrlCol;
-            if (SizeCol != null) yield return SizeCol;
-            if (ExtraColumns != null)
-                foreach (var c in ExtraColumns) yield return c;
-        }
-        // NOTE: the old SheetLibrary preset (hard-coded column names for mbiXaddin_Sheet_Library) was
-        // removed — the Repository menu now uses the data-driven document-library system (MENU_* roles
-        // via LibraryMenuBuilder). See [GUIDE] Document Library.md.
-    }
-
-    // ════════════════════════════════════════════════════════════
-    // SECTION 4: CUSTOM MENU ITEM
-    // ════════════════════════════════════════════════════════════
-
-    /// <summary>
-    /// واصف عنصر Ribbon ديناميكي — يصف أي محتوى يُضاف للقوائم أو الأزرار.
-    /// المحتوى قد يكون: جدول، صف في جدول، زر، منيو، أو منيو داخل منيو.
-    /// الـ Action يحدد السلوك: export, download, stream, open, أو أي أمر مخصص.
-    /// 
-    /// أي model جديد ينفذ هذا الـ interface يعمل تلقائياً مع CreateRibbonItem.
-    /// </summary>
-    public interface IRibbonItemDescriptor
-    {
-        string Key { get; }
-        string Label { get; }
-        string ScreenTip { get; }
-        string SuperTip { get; }
-        string Action { get; }
-        string Icon { get; }
-        bool Enabled { get; }
-    }
-
-    /// <summary>
-    /// A simple data item for building menus from any in-memory source.
-    /// </summary>
-    public sealed class CustomMenuItem : IRibbonItemDescriptor
-    {
-        public string Key { get; set; }
-        public string Label { get; set; }
-        public string ScreenTip { get; set; }
-        public string SuperTip { get; set; }
-        public string Group { get; set; }
-        public string Action { get; set; }
-        public string Icon { get; set; }
-        public bool Enabled { get; set; } = true;
-        public CustomMenuItem() { }
-        public CustomMenuItem(string key, string label) { Key = key; Label = label; }
-    }
-
-    // ════════════════════════════════════════════════════════════
     // ENTITY MENU BUILDER
     // ════════════════════════════════════════════════════════════
 
@@ -296,275 +148,6 @@ namespace mbiXaddin.UI.Commands
                 BuildFlat(menu, factory, entities, db, action, filter, iconService);
 
             AddFooter(menu, factory, entities.Count);
-        }
-
-        /// <summary>
-        /// Fills a RibbonMenu with sources for a single entity.
-        /// Action receives SOURCE_KEY.
-        /// </summary>
-        public static void FillSources(
-            RibbonMenu menu,
-            IMetadataRegistry registry,
-            LocalDbManager db,
-            string entityKey,
-            Action<string> action,
-            IIconService iconService = null)
-        {
-            if (menu == null || registry == null || action == null) return;
-            menu.Items.Clear();
-            var factory = Globals.Factory.GetRibbonFactory();
-
-            var ctx = registry.Get(entityKey);
-            if (ctx == null || ctx.Sources == null || ctx.Sources.Count == 0)
-            {
-                AddDisabled(menu, factory, $"No sources for {entityKey}");
-                return;
-            }
-
-            // Preload sync states once to avoid N queries inside the loop below.
-            // db==null is a valid scenario (tests, degraded mode); keep snapshot null then.
-            var statesSnapshot = db?.GetAllSyncStates();
-
-            foreach (var src in ctx.Sources.OrderBy(s => s.SOURCE_KEY))
-            {
-                var info = GetSourceInfo(db, entityKey, src, statesSnapshot);
-                var btn = factory.CreateRibbonButton();
-                btn.Label = $"{info.Icon} {src.DISPLAY_LABEL ?? src.SOURCE_KEY}";
-                btn.ScreenTip = src.SOURCE_KEY;
-                btn.SuperTip = RibbonText.Clamp(info.Tip);
-                btn.Tag = src.SOURCE_KEY;
-                btn.Click += (s, e) => action(((RibbonButton)s).Tag?.ToString());
-                menu.Items.Add(btn);
-            }
-        }
-
-        /// <summary>
-        /// Fills a RibbonMenu with entities, each having a sub-menu of sources.
-        /// Action receives (ENTITY_KEY, SOURCE_KEY).
-        /// </summary>
-        public static void FillWithSources(
-            RibbonMenu menu,
-            IMetadataRegistry registry,
-            LocalDbManager db,
-            Action<string, string> action,
-            EntityFilter filter = null)
-        {
-            if (menu == null || registry == null || action == null) return;
-            filter = filter ?? EntityFilter.All;
-            filter.ShowSources = true;
-            menu.Items.Clear();
-            var factory = Globals.Factory.GetRibbonFactory();
-            var entities = ApplyFilter(registry, db, filter);
-
-            if (entities.Count == 0)
-            {
-                AddDisabled(menu, factory, "No tables found.");
-                return;
-            }
-
-            // Preload sync states once — the nested loop below could have caused
-            // ~N*M queries (entities × sources) on every menu rebuild.
-            var statesSnapshot = db?.GetAllSyncStates();
-
-            foreach (var item in entities)
-            {
-                var ctx = item.Context;
-                if (ctx.Sources == null || ctx.Sources.Count == 0) continue;
-
-                var subMenu = factory.CreateRibbonMenu();
-                subMenu.Label = $"{item.Icon} {item.Label}";
-                subMenu.ScreenTip = ctx.EntityKey;
-                subMenu.SuperTip = RibbonText.Clamp(item.Tip);
-
-                foreach (var src in ctx.Sources.OrderBy(s => s.SOURCE_KEY))
-                {
-                    var srcInfo = GetSourceInfo(db, ctx.EntityKey, src, statesSnapshot);
-                    var srcBtn = factory.CreateRibbonButton();
-                    srcBtn.Label = $"{srcInfo.Icon} {src.DISPLAY_LABEL ?? src.SOURCE_KEY}";
-                    srcBtn.ScreenTip = src.SOURCE_KEY;
-                    srcBtn.SuperTip = RibbonText.Clamp(srcInfo.Tip);
-                    string ek = ctx.EntityKey, sk = src.SOURCE_KEY;
-                    srcBtn.Click += (s, e) => action(ek, sk);
-                    subMenu.Items.Add(srcBtn);
-                }
-                menu.Items.Add(subMenu);
-            }
-        }
-
-        // ── DATABASE TABLE MENUS ─────────────────────────────────
-
-        /// <summary>
-        /// Fills a RibbonMenu from a SQLite table using configurable column mapping.
-        /// Builds SELECT automatically from config. Supports grouping, ordering, icons, actions.
-        ///
-        /// Simple action (key only):
-        ///   FillFromTable(menu, db, "MY_TABLE", config, key => DoSomething(key));
-        ///
-        /// Routed action (action + key):
-        ///   FillFromTable(menu, db, "MY_TABLE", config, (action, key) => Route(action, key));
-        /// </summary>
-        public static void FillFromTable(
-            RibbonMenu menu,
-            LocalDbManager db,
-            string tableName,
-            QueryMenuConfig config,
-            Action<string> action)
-        {
-            FillFromTable(menu, db, tableName, config, (actionName, key) => action(key));
-        }
-
-        /// <summary>
-        /// Fills a RibbonMenu from a SQLite table with action routing.
-        /// Action receives (actionClassName, key).
-        /// </summary>
-        public static void FillFromTable(
-            RibbonMenu menu,
-            LocalDbManager db,
-            string tableName,
-            QueryMenuConfig config,
-            Action<string, string> action, IIconService iconService = null)
-        {
-            if (menu == null || db == null || config == null || action == null) return;
-
-            // Build SELECT from config
-            var cols = config.AllColumns().Distinct(StringComparer.OrdinalIgnoreCase);
-            string select = string.Join(", ", cols.Select(c => $"[{c}]"));
-            string sql = $"SELECT {select} FROM [{tableName}]";
-            if (!string.IsNullOrEmpty(config.WhereClause))
-                sql += $" WHERE {config.WhereClause}";
-            if (!string.IsNullOrEmpty(config.OrderCol))
-                sql += $" ORDER BY [{config.GroupCol ?? config.OrderCol}], [{config.OrderCol}]";
-            else if (!string.IsNullOrEmpty(config.GroupCol))
-                sql += $" ORDER BY [{config.GroupCol}]";
-
-            FillFromQuery(menu, db, sql, config, action, iconService);
-        }
-
-        /// <summary>
-        /// Fills a RibbonMenu from a raw SQL query with configurable column mapping.
-        /// Simple action (key only).
-        /// </summary>
-        public static void FillFromQuery(
-            RibbonMenu menu,
-            LocalDbManager db,
-            string sql,
-            QueryMenuConfig config,
-            Action<string> action)
-        {
-            FillFromQuery(menu, db, sql, config, (actionName, key) => action(key));
-        }
-
-        /// <summary>
-        /// Fills a RibbonMenu from a raw SQL query with configurable column mapping.
-        /// Routed action receives (actionClassName, key).
-        /// </summary>
-        public static void FillFromQuery(
-            RibbonMenu menu,
-            LocalDbManager db,
-            string sql,
-            QueryMenuConfig config,
-            Action<string, string> action,
-            IIconService iconService = null)
-        {
-            if (menu == null || db == null || config == null || action == null) return;
-            menu.Items.Clear();
-            var factory = Globals.Factory.GetRibbonFactory();
-
-            try
-            {
-                var dt = db.ExecuteDataTable(sql);
-                if (dt == null || dt.Rows.Count == 0)
-                {
-                    AddDisabled(menu, factory, "No items found.");
-                    return;
-                }
-
-                var items = ParseQueryResults(dt, config);
-
-                if (!string.IsNullOrEmpty(config.GroupCol) &&
-                    items.Any(i => !string.IsNullOrEmpty(i.Group)))
-                {
-                    // Grouped
-                    var groups = items.GroupBy(i => i.Group ?? "Other").OrderBy(g => g.Key);
-                    foreach (var grp in groups)
-                    {
-                        var subMenu = factory.CreateRibbonMenu();
-                        subMenu.Label = grp.Key;
-                        foreach (var item in grp)
-                            subMenu.Items.Add(CreateRibbonItem(factory, item, action, iconService));  // ← NEW
-                        menu.Items.Add(subMenu);
-                    }
-                }
-                else
-                {
-                    // Flat
-                    foreach (var item in items)
-                        menu.Items.Add(CreateRibbonItem(factory, item, action, iconService));  // ← NEW
-                }
-
-                AddFooter(menu, factory, items.Count);
-            }
-            catch (Exception ex)
-            {
-                AddDisabled(menu, factory, $"Error: {ex.Message}");
-            }
-        }
-
-        // ── CUSTOM LIST MENUS ────────────────────────────────────
-
-        /// <summary>
-        /// Fills a RibbonMenu from a custom in-memory list.
-        /// Simple action (key only).
-        /// </summary>
-        public static void FillCustom(
-            RibbonMenu menu,
-            IEnumerable<CustomMenuItem> items,
-            Action<string> action,
-            bool groupByGroup = false)
-        {
-            FillCustom(menu, items, (actionName, key) => action(key), groupByGroup);
-        }
-
-        /// <summary>
-        /// Fills a RibbonMenu from a custom in-memory list.
-        /// Routed action receives (action, key) if item.Action is set.
-        /// </summary>
-        public static void FillCustom(
-            RibbonMenu menu,
-            IEnumerable<CustomMenuItem> items,
-            Action<string, string> action,
-            bool groupByGroup = false,
-            IIconService iconService = null)
-        {
-            if (menu == null || items == null || action == null) return;
-            menu.Items.Clear();
-            var factory = Globals.Factory.GetRibbonFactory();
-            var list = items.ToList();
-
-            if (list.Count == 0)
-            {
-                AddDisabled(menu, factory, "No items available.");
-                return;
-            }
-
-            if (groupByGroup && list.Any(i => !string.IsNullOrEmpty(i.Group)))
-            {
-                foreach (var grp in list.GroupBy(i => i.Group ?? "Other").OrderBy(g => g.Key))
-                {
-                    var subMenu = factory.CreateRibbonMenu();
-                    subMenu.Label = grp.Key;
-                    foreach (var item in grp)
-                        subMenu.Items.Add(CreateRibbonItem(factory, item, action, iconService));  // ← NEW
-                    menu.Items.Add(subMenu);
-                }
-            }
-            else
-            {
-                foreach (var item in list)
-                    menu.Items.Add(CreateRibbonItem(factory, item, action, iconService));     // ← NEW
-            }
-
-            AddFooter(menu, factory, list.Count);
         }
 
         // ════════════════════════════════════════════════════════════
@@ -683,7 +266,7 @@ namespace mbiXaddin.UI.Commands
                     ApplySubMenuIcon(subMenu, item, iconService);    // ← NEW
 
                     var allBtn = factory.CreateRibbonButton();
-                    allBtn.Label = $"\u25b6 Export All";
+                    allBtn.Label = $"▶ Export All";
                     allBtn.Tag = item.Context.EntityKey;
                     allBtn.Click += (s, e) => action(((RibbonButton)s).Tag?.ToString());
                     subMenu.Items.Add(allBtn);
@@ -756,36 +339,6 @@ namespace mbiXaddin.UI.Commands
 
             return btn;
         }
-        /// <summary>
-        /// ينشئ عنصر Ribbon بنمط Action(actionName, key).
-        /// يعمل مع أي model ينفذ IRibbonItemDescriptor:
-        /// QueryItem, CustomMenuItem, أو أي نوع مستقبلي.
-        /// </summary>
-        private static RibbonButton CreateRibbonItem(
-            RibbonFactory factory, IRibbonItemDescriptor item,
-            Action<string, string> action,
-            IIconService iconService = null)
-        {
-            var btn = factory.CreateRibbonButton();
-            btn.Label = item.Label ?? item.Key;
-            btn.Enabled = item.Enabled;
-            btn.Tag = $"{item.Action ?? ""}|{item.Key}";
-            if (item.ScreenTip != null) btn.ScreenTip = item.ScreenTip;
-            if (item.SuperTip != null) btn.SuperTip = RibbonText.Clamp(item.SuperTip);
-
-            ApplyButtonIcon(btn, item.Icon, iconService);
-
-            btn.Click += (s, e) =>
-            {
-                string tag = ((RibbonButton)s).Tag?.ToString() ?? "";
-                int sep = tag.IndexOf('|');
-                string actName = sep > 0 ? tag.Substring(0, sep) : "";
-                string key = sep >= 0 ? tag.Substring(sep + 1) : tag;
-                action(actName, key);
-            };
-            return btn;
-        }
-
 
         private static RibbonButton CreateViewButton(
             RibbonFactory factory, string entityKey, ExportViewEntity view, Action<string> action,
@@ -819,20 +372,20 @@ namespace mbiXaddin.UI.Commands
             var state = db != null ? GetEntityState(db, ctx.EntityKey, statesSnapshot) : new EntityState();
 
             // TEASER (TASK-006): an entity requiring a higher tier than the current user is shown with a
-            // lock (\uD83D\uDD12). Clicking it opens the render-time teaser (ExportEngine). The static security
+            // lock (🔒). Clicking it opens the render-time teaser (ExportEngine). The static security
             // context is read directly so no tier need be threaded into this static builder; Admin (the
             // highest tier) is never locked.
             bool locked = ctx.IsActive && def != null &&
                           (int)def.LICENSE_TIER > (int)mbiXaddin.Core.Security.SecurityContext.GetCurrentTier();
 
             string icon;
-            if (!ctx.IsActive) icon = "\u25cb";
-            else if (locked) icon = "\uD83D\uDD12";
-            else if (state.HasIssues) icon = "\u26a0";
-            else if (state.Status == "SYNCED") icon = "\u2705";
-            else if (state.Status == null || state.Status == "NEVER_SYNCED") icon = "\u23f3";
-            else if (state.Status == "TEASER") icon = "\uD83D\uDD12";
-            else icon = "\u25cf";
+            if (!ctx.IsActive) icon = "○";
+            else if (locked) icon = "🔒";
+            else if (state.HasIssues) icon = "⚠";
+            else if (state.Status == "SYNCED") icon = "✅";
+            else if (state.Status == null || state.Status == "NEVER_SYNCED") icon = "⏳";
+            else if (state.Status == "TEASER") icon = "🔒";
+            else icon = "●";
 
             var tip = new System.Text.StringBuilder();
             tip.AppendLine($"Strategy: {def?.STORAGE_STRATEGY}");
@@ -842,14 +395,14 @@ namespace mbiXaddin.UI.Commands
             tip.AppendLine($"Columns: {(ctx.HasColumns ? ctx.Columns.Count : 0)}");
             tip.AppendLine($"Sources: {ctx.Sources?.Count ?? 0}");
             var pk = ctx.PrimaryKeyColumn;
-            tip.AppendLine($"PK: {(pk != null ? $"{pk.ATTRIBUTE_KEY} ({pk.DATA_TYPE})" : "NONE \u26a0")}");
-            tip.AppendLine($"\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500");
+            tip.AppendLine($"PK: {(pk != null ? $"{pk.ATTRIBUTE_KEY} ({pk.DATA_TYPE})" : "NONE ⚠")}");
+            tip.AppendLine($"──────────────");
             tip.AppendLine($"Status: {state.Status ?? "Never synced"}");
             tip.AppendLine($"Rows: {state.Rows}");
             if (!string.IsNullOrEmpty(state.LastSync)) tip.AppendLine($"Last Sync: {state.LastSync}");
-            if (pk == null) tip.AppendLine($"\u26a0 No PK!");
-            if (!ctx.HasActiveSources) tip.AppendLine($"\u26a0 No sources!");
-            if (!ctx.IsActive) tip.AppendLine($"\u274c INACTIVE");
+            if (pk == null) tip.AppendLine($"⚠ No PK!");
+            if (!ctx.HasActiveSources) tip.AppendLine($"⚠ No sources!");
+            if (!ctx.IsActive) tip.AppendLine($"❌ INACTIVE");
             if (def?.IsUxResolved == true)
             {
                 var ux = def.UX_CONFIG;
@@ -875,7 +428,7 @@ namespace mbiXaddin.UI.Commands
             DataSourceEntity src,
             IReadOnlyDictionary<string, SyncStateRecord> preloadedStates = null)
         {
-            var info = new SourceInfo { Icon = src.IS_ACTIVE ? "\u25cf" : "\u25cb" };
+            var info = new SourceInfo { Icon = src.IS_ACTIVE ? "●" : "○" };
 
             // Prefer the pre-loaded snapshot (one DB hit for the whole menu rebuild).
             // Fall back to a direct query if the caller didn't provide it.
@@ -892,7 +445,7 @@ namespace mbiXaddin.UI.Commands
 
             if (st != null)
             {
-                info.Icon = st.SyncStatus == "SYNCED" ? "\u2705" : "\u25cf";
+                info.Icon = st.SyncStatus == "SYNCED" ? "✅" : "●";
                 info.Status = st.SyncStatus;
                 info.Rows = st.RowCount;
                 info.LastSync = st.SyncedAt?.ToString("yyyy-MM-dd HH:mm");
@@ -902,7 +455,7 @@ namespace mbiXaddin.UI.Commands
                 // Preserve legacy behaviour: show NEVER only when the caller wanted
                 // state info (by passing db or a snapshot). If both are null the
                 // caller doesn't care, so we leave the default icon from above.
-                info.Icon = "\u23f3";
+                info.Icon = "⏳";
                 info.Status = "NEVER";
             }
 
@@ -923,61 +476,9 @@ namespace mbiXaddin.UI.Commands
             tip.AppendLine($"Status: {info.Status ?? "Unknown"}");
             tip.AppendLine($"Rows: {info.Rows}");
             if (!string.IsNullOrEmpty(info.LastSync)) tip.AppendLine($"Last: {info.LastSync}");
-            if (!src.IS_ACTIVE) tip.AppendLine($"\u26a0 INACTIVE");
+            if (!src.IS_ACTIVE) tip.AppendLine($"⚠ INACTIVE");
             info.Tip = tip.ToString().TrimEnd();
             return info;
-        }
-
-        // ════════════════════════════════════════════════════════════
-        // SECTION 9: DB QUERY PARSER
-        // ════════════════════════════════════════════════════════════
-
-        private static List<QueryItem> ParseQueryResults(System.Data.DataTable dt, QueryMenuConfig config)
-        {
-            var items = new List<QueryItem>(dt.Rows.Count);
-
-            foreach (DataRow row in dt.Rows)
-            {
-                var item = new QueryItem
-                {
-                    Key = GetCol(row, config.KeyColumn),
-                    Label = GetCol(row, config.LabelColumn) ?? GetCol(row, config.KeyColumn),
-                    ScreenTip = GetCol(row, config.ScreenTipCol),
-                    SuperTip = GetCol(row, config.SuperTipCol),
-                    Group = GetCol(row, config.GroupCol),
-                    Action = GetCol(row, config.ActionCol),
-                    Icon = GetCol(row, config.IconCol),
-                    Order = GetIntCol(row, config.OrderCol),
-                    Enabled = config.EnabledCol == null || IsEnabled(row, config.EnabledCol)
-                };
-                items.Add(item);
-            }
-
-            // Sort by order within groups
-            return items.OrderBy(i => i.Group ?? "").ThenBy(i => i.Order).ThenBy(i => i.Label).ToList();
-        }
-
-        private static string GetCol(DataRow row, string colName)
-        {
-            if (string.IsNullOrEmpty(colName)) return null;
-            if (!row.Table.Columns.Contains(colName)) return null;
-            var val = row[colName];
-            if (val == DBNull.Value || val == null) return null;
-            return val.ToString().Trim();
-        }
-
-        private static int GetIntCol(DataRow row, string colName)
-        {
-            string val = GetCol(row, colName);
-            if (val == null) return 9999;
-            return int.TryParse(val, out int i) ? i : 9999;
-        }
-
-        private static bool IsEnabled(DataRow row, string colName)
-        {
-            string val = GetCol(row, colName);
-            if (val == null) return true;
-            return val == "1" || string.Equals(val, "true", StringComparison.OrdinalIgnoreCase);
         }
 
         // ════════════════════════════════════════════════════════════
@@ -1098,17 +599,5 @@ namespace mbiXaddin.UI.Commands
         private sealed class MenuGroup { public string Key; public List<EntityItem> Items; }
         private sealed class EntityState { public string Status, LastSync; public int Rows; public bool HasIssues; }
         private sealed class SourceInfo { public string Icon, Tip, Status; public int Rows; public string LastSync; }
-        private sealed class QueryItem : IRibbonItemDescriptor
-        {
-            public string Key { get; set; }
-            public string Label { get; set; }
-            public string ScreenTip { get; set; }
-            public string SuperTip { get; set; }
-            public string Group { get; set; }
-            public string Action { get; set; }
-            public string Icon { get; set; }
-            public int Order { get; set; }
-            public bool Enabled { get; set; }
-        }
     }
 }

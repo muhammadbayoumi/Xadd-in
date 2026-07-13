@@ -74,7 +74,6 @@
             this.label3 = this.Factory.CreateRibbonLabel();
             this.label2 = this.Factory.CreateRibbonLabel();
             this.mnuDynamic = this.Factory.CreateRibbonMenu();
-            this.menu2 = this.Factory.CreateRibbonMenu();
             this.button4 = this.Factory.CreateRibbonButton();
             this.button3 = this.Factory.CreateRibbonButton();
             this.label1 = this.Factory.CreateRibbonLabel();
@@ -180,6 +179,7 @@
             // 
             // splitbtnData
             // 
+            this.splitbtnData.Items.Add(this.mnuExport);
             this.splitbtnData.Items.Add(this.btnDataExplorer);
             this.splitbtnData.Items.Add(this.btnETLinspector);
             this.splitbtnData.Items.Add(this.btnControlPanel);
@@ -275,7 +275,6 @@
             // group4
             // 
             this.group4.Items.Add(this.mnuSubContractor);
-            this.group4.Items.Add(this.mnuExport);
             this.group4.Label = "Third Parties";
             this.group4.Name = "group4";
             // 
@@ -288,7 +287,7 @@
             // mnuExport
             // 
             this.mnuExport.Dynamic = true;
-            this.mnuExport.Label = "Tables";
+            this.mnuExport.Label = "Update Table";
             this.mnuExport.Name = "mnuExport";
             this.mnuExport.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuExport_ItemsLoading);
             // 
@@ -305,7 +304,6 @@
             this.btnLiquidBitumen.Label = "Liquid Bitumen";
             this.btnLiquidBitumen.Name = "btnLiquidBitumen";
             this.btnLiquidBitumen.ShowImage = true;
-            this.btnLiquidBitumen.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnLiquidBitumen_Click);
             // 
             // btnDiesel
             // 
@@ -313,7 +311,6 @@
             this.btnDiesel.Label = "Diesel";
             this.btnDiesel.Name = "btnDiesel";
             this.btnDiesel.ShowImage = true;
-            this.btnDiesel.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnDiesel_Click);
             // 
             // group2
             // 
@@ -347,7 +344,6 @@
             this.group3.Items.Add(this.label3);
             this.group3.Items.Add(this.label2);
             this.group3.Items.Add(this.mnuDynamic);
-            this.group3.Items.Add(this.menu2);
             this.group3.Items.Add(this.button4);
             this.group3.Items.Add(this.button3);
             this.group3.Items.Add(this.label1);
@@ -406,14 +402,7 @@
             this.mnuDynamic.ShowImage = true;
             this.mnuDynamic.ShowLabel = false;
             this.mnuDynamic.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
-            // 
-            // menu2
-            // 
-            this.menu2.Dynamic = true;
-            this.menu2.Label = "menu2";
-            this.menu2.Name = "menu2";
-            this.menu2.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuGARBBOQ_ItemsLoading);
-            // 
+            //
             // button4
             // 
             this.button4.Label = "button4";
@@ -492,7 +481,7 @@
             this.mnuRepository.Label = "Repository";
             this.mnuRepository.Name = "mnuRepository";
             this.mnuRepository.ShowImage = true;
-            this.mnuRepository.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuLibrary_ItemsLoading);
+            this.mnuRepository.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
             // 
             // grpCodesLibrary
             // 
@@ -507,7 +496,7 @@
             this.mnuEurocode.Label = "Eurocodes";
             this.mnuEurocode.Name = "mnuEurocode";
             this.mnuEurocode.ShowImage = true;
-            this.mnuEurocode.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuLibrary_ItemsLoading);
+            this.mnuEurocode.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
             // 
             // mbiXRibbon
             // 
@@ -596,7 +585,6 @@
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnLog;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton button3;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton button4;
-        internal Microsoft.Office.Tools.Ribbon.RibbonMenu menu2;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group7;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group10;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnLinkedin;

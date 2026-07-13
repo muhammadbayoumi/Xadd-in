@@ -44,6 +44,7 @@
 |------|------|
 | `Core/Entities/SchemaRuleEntity.cs` | تعريف أدوار `SemanticRole.MENU_*` |
 | `Core/UI/LibraryMenuTree.cs` | **نقي/مُختبَر** — `LibraryMenuTreeBuilder.BuildTree` + `MenuNode` |
+| `UI/Commands/RibbonControlService.cs` | المحرّك الموحّد للقوائم — عقدة `ACTION_CLASS="Library"` تستدعي `LibraryMenuBuilder` |
 | `UI/Commands/LibraryMenuBuilder.cs` | يحلّ الأدوار، يقرأ الصفوف، يرسم الشجرة إلى Ribbon |
 | `UI/Commands/ActionRouter.cs` | توجيه النقر → تنزيل/تصدير (واعٍ بالكيان) |
 | `Infrastructure/Engines/DownloadEngine.cs` | تنزيل + فتح + امتداد + فولدرات + حذف بالترخيص |
@@ -53,16 +54,22 @@
 
 ## 2. Architecture & Flow
 
-**Build (فتح القائمة):**
+**Build (فتح القائمة):** `Library` نوع أكشن مثل `Export`/`Download`/`Stream` — يمرّ عبر **محرّك القوائم الموحّد**:
 ```
-mnuLibrary_ItemsLoading  (menu.Tag = ENTITY_KEY)
-   → LibraryMenuBuilder.Fill(menu, registry, db, entityKey, router.Execute, iconService)
-        → resolve MENU_* roles from TableMetadataContext   (GetColumnByRole / GetColumnsByRole)
-        → SELECT only the tagged columns from SQLite
-        → LibraryMenuTreeBuilder.BuildTree(rows, roleMap)   ← PURE, unit-tested
-        → render MenuNode tree to RibbonMenu / RibbonButton
-             leaf Tag = "ACTION | ENTITY_KEY | ROW_KEY"
+mnuDynamic_ItemsLoading  (المعالج العام الوحيد — sender.Name)
+   → RibbonControlService.FillMenu(menu, controlKey)
+        → يقرأ صفوف _SYS_RIBBON_CONTROLS ويوزّع كل صف بـ ACTION_CLASS:
+             Menu → حاوية فرعية · Library → مكتبة بيانات · غير ذلك → زر أكشن
+        → عقدة Library (ACTION_TAG = ENTITY[|VIEW]):
+             → LibraryMenuBuilder.Fill(menu/sub, registry, db, entityKey, router.Execute, iconService, viewKey)
+                  → resolve MENU_* roles from TableMetadataContext   (GetColumnByRole / GetColumnsByRole)
+                  → SELECT only the tagged columns from SQLite
+                  → LibraryMenuTreeBuilder.BuildTree(rows, roleMap)   ← PURE, unit-tested
+                  → render MenuNode tree to RibbonMenu / RibbonButton
+                       leaf Tag = "ACTION | ENTITY_KEY | ROW_KEY"
 ```
+> **مسطّح مقابل مجلد:** إن كانت عقدة `Library` هي العقدة العليا الوحيدة للعنصر تُملأ القائمة **مباشرة** (مسطّحة —
+> مثل `mnuEurocode`). عند وجودها بجانب عُقد أخرى تصبح **قائمة مجلد** مُعنونة، فتمتزج عدّة مكتبات في عنصر واحد.
 
 **Click (فتح ملف):**
 ```
@@ -133,21 +140,21 @@ IS_ACTIVE = 1   IS_VISIBLE = 1   LICENSE_TIER = Standard
 لمزامنة صفوف الجدول إلى SQLite — نفس آلية أي جدول.
 
 ### Step 4 — عنصر Ribbon (مرة واحدة، زمن التصميم) + ربط ديناميكي بالبيانات
-أضف `RibbonMenu` في المصمّم بـ **اسم ثابت** ووصّل الـ handler العام:
+أضف `RibbonMenu` في المصمّم بـ **اسم ثابت** ووصّل الـ handler العام الوحيد `mnuDynamic_ItemsLoading`:
 ```csharp
 this.mnuBritish.Dynamic = true;                                 // يعيد البناء عند كل فتح
 this.mnuBritish.Name = "mnuBritish";                            // اسم ثابت — لا يتغير بتغيّر الجدول
-this.mnuBritish.ItemsLoading += this.mnuLibrary_ItemsLoading;   // الـ handler العام
+this.mnuBritish.ItemsLoading += this.mnuDynamic_ItemsLoading;   // محرّك القوائم الموحّد
 ```
 ثم اربط العنصر بالكيان في صف بجدول **`_SYS_RIBBON_CONTROLS`** (بيانات، لا كود):
 
 | CONTROL_KEY | ACTION_CLASS | ACTION_TAG |
 |---|---|---|
-| `mnuBritish` | `MENU_ACTION` | `T_BS_LIBRARY` |
+| `mnuBritish` | `Library` | `T_BS_LIBRARY` |
 
 - `CONTROL_KEY` = اسم العنصر الثابت.
 - `ACTION_TAG` = `ENTITY_KEY` (أو `ENTITY_KEY\|VIEW_KEY` لقائمة مفلترة — انظر أدناه).
-- `ACTION_CLASS` = **نموذج الأكشن**: `MENU_ACTION` (لكل ملف من عمود البيانات) أو أكشن ثابت.
+- `ACTION_CLASS` = **`Library`** — نوع أكشن مثل `Export`/`Download`/`Stream`، لكنه يعرض شجرة صفوف الكيان.
 
 > **الربط ديناميكي:** تغيير `ENTITY_KEY`/اسم الجدول = تعديل `ACTION_TAG` في صف الربط فقط — **صفر كود**.
 > لا يُضبط أي `Tag` في الـ Designer (لا مفتاح كيان في الكود إطلاقاً)؛ إن غاب صف الربط تظهر رسالة توضيحية.
@@ -155,9 +162,9 @@ this.mnuBritish.ItemsLoading += this.mnuLibrary_ItemsLoading;   // الـ handle
 ### Step 5 — مزامنة
 شغّل زر Data. القائمة تُبنى تلقائياً. **صفر كود جديد.**
 
-### نموذج الأكشن (`ACTION_CLASS`) والقوائم المتعددة
-- **`ACTION_CLASS = "MENU_ACTION"`** → أكشن كل ملف من عمود `MENU_ACTION` في البيانات (متغيّر لكل صف). أكشن مجهول → `ActionRouter` ينبّه.
-- **`ACTION_CLASS = "Download"`** (أو أي أكشن معروف) → أكشن **ثابت** لكل الملفات (يتجاهل العمود).
+### أكشن كل ملف والقوائم المتعددة
+- **العنصر مربوط بـ `ACTION_CLASS = "Library"`** (نوع عقدة القائمة). أكشن **كل ملف على حدة** يأتي من عمود
+  `MENU_ACTION` في البيانات (متغيّر لكل صف)، وافتراضياً `Download` حين يخلو الصف من قيمة. أكشن مجهول → `ActionRouter` ينبّه.
 - **قوائم متعددة مفلترة من جدول واحد:** لكل قائمة عنصر Ribbon + صف ربط بـ `ACTION_TAG = "ENTITY|VIEW"` + صف `SYS_EXPORT_VIEWS` بـ `WHERE_FILTER`:
 
 | CONTROL_KEY | ACTION_TAG | ‖ | VIEW_KEY | WHERE_FILTER |
@@ -210,7 +217,7 @@ UIGroup (pos 10) + Discipline (pos 20) + PartTitle (pos 30)  →  3 مستويا
 ```
 - مستوى واحد؟ وسّم عموداً واحداً. قائمة مسطّحة؟ لا توسّم شيئاً.
 - المجموعات تُرتَّب بأقل `MENU_ORDER` داخلها؛ الصفوف بلا قيمة تجميع تظهر كأوراق في مستواها.
-- كل مجموعة تحمل أيقونة Folder موحّدة (`Mso:FolderOpen` — ثابت `GroupIconMso` في `LibraryMenuBuilder`).
+- كل مجموعة تحمل أيقونة Folder موحّدة (`Mso:Folder` — ثابت `GroupIconMso` في `LibraryMenuBuilder`).
 
 ---
 
@@ -277,7 +284,8 @@ mbiXaddin > Download | Downloaded <name>   (يختفي بعد 3 ثوانٍ)
 | *(بقية الأعمدة)* | | NONE | — |
 
 **Ribbon:** قائمة `mnuEurocode` داخل مجموعة "Codes Library" في تبويب Repository،
-`Tag="T_EUROCODE_LIB"`، `ItemsLoading → mnuLibrary_ItemsLoading`.
+`ItemsLoading → mnuDynamic_ItemsLoading` (بلا `Tag`). الربط: صف `_SYS_RIBBON_CONTROLS` بـ
+`CONTROL_KEY="mnuEurocode"` · `ACTION_CLASS="Library"` · `ACTION_TAG="T_EUROCODE_LIB"`.
 
 **النتيجة:** قائمة بمستويين (Eurocode ← Discipline ← ملفات)، النقر يحوّل رابط Drive ويحمّل الـ PDF
 إلى `Library\Eurocodes\…` ويفتحه في عارض PDF، مع شريط حالة واضح.
@@ -288,7 +296,7 @@ mbiXaddin > Download | Downloaded <name>   (يختفي بعد 3 ثوانٍ)
 
 | العرض | السبب / الحل |
 |------|--------------|
-| القائمة تعرض "not registered" | الكيان غير مُزامَن، أو `menu.Tag` ≠ `ENTITY_KEY` بالضبط |
+| "No documents available." | لا صف ربط في `_SYS_RIBBON_CONTROLS` (`CONTROL_KEY`=اسم العنصر، `ACTION_CLASS="Library"`، `ACTION_TAG=ENTITY`)، أو الكيان غير مُزامَن. التفصيل التقني في `Debug` فقط |
 | "has no MENU_KEY column…" | لا `MENU_KEY` ولا `IS_PK` — وسّم عمود المفتاح |
 | القائمة مسطّحة بلا تعشير | لا يوجد عمود `MENU_GROUP` مُوسَّم |
 | يُنزّل صفحة HTML بدل PDF | الرابط رابط Drive view لكنه مُوسَّم `MENU_URL` — استخدم `MENU_DRIVE_URL` |
@@ -352,7 +360,7 @@ GroupCols = GetColumnsByRole(MENU_GROUP).OrderBy(ORDINAL_POS).Select(ATTRIBUTE_K
 
 ### قائمة Repository المُرحَّلة
 `mnuRepository` (تبويب Repository) صارت تستخدم هذا النظام أيضاً. الربط بالبيانات: صف في
-`_SYS_RIBBON_CONTROLS` بـ `CONTROL_KEY="mnuRepository"` و`ACTION_CLASS="MENU_ACTION"` و
+`_SYS_RIBBON_CONTROLS` بـ `CONTROL_KEY="mnuRepository"` و`ACTION_CLASS="Library"` و
 `ACTION_TAG="mbiXaddin_Sheet_Library"` (لا `Tag` في الـ Designer). لتعمل: سجّل الجدول
 ككيان به أدوار `MENU_*` ووسّم أعمدته:
 `SheetKey→MENU_KEY(+PK)` · `label→MENU_LABEL` · `screentip/supertip→MENU_SCREENTIP/MENU_SUPERTIP`
@@ -361,4 +369,4 @@ GroupCols = GetColumnsByRole(MENU_GROUP).OrderBy(ORDINAL_POS).Select(ATTRIBUTE_K
 
 ---
 
-> **إضافة نوع مكتبة جديد مستقبلاً = صف تعريف + توسيم أعمدة + عنصر Ribbon بـ Tag. لا كود.**
+> **إضافة نوع مكتبة جديد مستقبلاً = صف تعريف + توسيم أعمدة + عنصر Ribbon موصول بـ `mnuDynamic_ItemsLoading` + صف ربط `_SYS_RIBBON_CONTROLS` بـ `ACTION_CLASS="Library"`. لا كود.**

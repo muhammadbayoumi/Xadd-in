@@ -182,14 +182,12 @@ namespace mbiXaddin
 
 
             // ── Bind single-button controls from SYS_RIBBON_CONTROLS ──
-            // كل زر مُعرَّف في الـ XML ومربوط بصفوف في SYS_RIBBON_CONTROLS
-            // يُسجَّل هنا مرة واحدة. عند تغيير region، يُحدَّث تلقائياً عبر RebindAllButtons.
-            //
-            // أضف BindButton لكل زر تريد التحكم فيه عبر الجدول:
-            //   _ribbon.BindButton(this.btnDiesel);
-            //   _ribbon.BindButton(this.btnBitumen);
-            //   _ribbon.BindButton(this.btnLiquidBitumen);
-            // ────────────────────────────────────────────────────────────
+            // Each XML button whose Name matches a CONTROL_KEY in _SYS_RIBBON_CONTROLS is registered
+            // here ONCE. Label/ScreenTip/SuperTip/Icon/Action all come from the data row (region-aware);
+            // on region change they refresh automatically via RebindAllButtons (ddRegion_SelectionChanged
+            // and RefreshDynamicRibbon). Add a BindButton line for any further data-driven single button.
+            _ribbon.BindButton(this.btnDiesel);
+            _ribbon.BindButton(this.btnLiquidBitumen);
         }
 
         private void ApplyInitialIcons()
@@ -324,7 +322,6 @@ namespace mbiXaddin
             try
             {
                 bool blocked = snap.IsBlockedByRequiredUpdate;
-                bool dataReady = snap.SystemBootState == BootStatus.Ready;   
 
                 // Per-2A / Decision 7-A (extended to all four command buttons): the Enabled state of
                 // btnCheckUpdates, btnSubscription, splitbtnData and btnSyncIcons is owned SOLELY by
@@ -337,9 +334,11 @@ namespace mbiXaddin
                 // honour `blocked` themselves; the blocked-loop below still hard-locks every OTHER control
                 // on a required update.
 
-                // Data-entity export buttons still require full boot + no required-update block.
-                this.btnDiesel.Enabled = dataReady && !snap.IsBusy && !blocked;
-                this.btnLiquidBitumen.Enabled = dataReady && !snap.IsBusy && !blocked;
+                // NOTE: btnDiesel / btnLiquidBitumen are now data-driven single buttons. Their Enabled
+                // state is owned by RibbonControlService.BindButton (enabled once their _SYS_RIBBON_CONTROLS
+                // row loads after the registry rebuild; disabled when no row matches the region). Clicks are
+                // additionally gated by ActionRouter (no-op until SystemBootState==Ready), and the
+                // blocked-loop below still hard-locks them (and every other control) on a required update.
 
                 if (blocked)
                 {
@@ -518,60 +517,18 @@ namespace mbiXaddin
         }
 
         /// <summary>
-        /// Shared handler for ALL data-driven RibbonMenu controls (mnuDynamic, mnuBOQ,
-        /// mnuMaterial, mnuLabor, mnuEquipment, mnuVendor, mnuSupplier, mnuSubContractor).
-        /// Uses sender.Name to resolve which controlKey to load from SYS_RIBBON_CONTROLS, so
-        /// every such menu is wired to THIS one handler in the designer (6-A) — no per-menu
-        /// duplicate methods. Menus with different fill logic (mnuExport, mnuGARBBOQ,
-        /// MyDynamicMenu) keep their own handlers.
+        /// Shared handler for ALL data-driven RibbonMenu controls — the ONE authored-menu engine.
+        /// Covers item-tree menus (mnuDynamic, mnuBOQ, mnuMaterial, mnuLabor, mnuEquipment, mnuVendor,
+        /// mnuSupplier, mnuSubContractor) AND document-library menus (mnuEurocode, mnuRepository).
+        /// FillMenu reads _SYS_RIBBON_CONTROLS by sender.Name and dispatches each row by ACTION_CLASS:
+        /// Menu → sub-menu container, Library → data-tree browse action, else → a click button. So every
+        /// such control is wired to THIS one handler in the designer (6-A) — no per-menu duplicate methods.
         /// </summary>
         private void mnuDynamic_ItemsLoading(object sender, RibbonControlEventArgs e)
         {
             var menu = sender as RibbonMenu;
             if (menu == null || _ribbon == null) return;
             _ribbon.FillMenu(menu, menu.Name);
-        }
-
-        /// <summary>
-        /// Generic handler for ANY document-library menu. One handler serves every current and future
-        /// library menu — content, depth, filtering and labels are 100% data-driven via the entity's
-        /// MENU_* semantic roles. The control→entity binding is ALSO data-driven, from _SYS_RIBBON_CONTROLS
-        /// (a row whose CONTROL_KEY = the control's stable Name):
-        ///   ACTION_TAG   = "ENTITY_KEY" or "ENTITY_KEY|VIEW_KEY" (a filtered list via SYS_EXPORT_VIEWS).
-        ///   ACTION_CLASS = action mode: "MENU_ACTION" (per-row from the data column) or a fixed action.
-        /// Renaming the table/ENTITY_KEY needs no code change (edit the binding row). The design-time Tag is
-        /// only a fallback. Add a new library = drop a RibbonMenu, wire ItemsLoading here, add a binding row.
-        /// </summary>
-        private void mnuLibrary_ItemsLoading(object sender, RibbonControlEventArgs e)
-        {
-            var menu = sender as RibbonMenu;
-            if (menu == null) return;
-
-            // Data-driven binding from _SYS_RIBBON_CONTROLS. The Designer sets NO Tag — Tag is only a manual
-            // override if ever needed. LibraryMenuBuilder shows a clear notice when no binding is found.
-            var binding = _ribbon?.ResolveBinding(menu.Name);
-            string entityKey = binding?.EntityKeyFromTag ?? menu.Tag?.ToString();
-
-            LibraryMenuBuilder.Fill(menu, _registry, _db, entityKey,
-                                    _actionRouter.Execute, _iconService,
-                                    viewKey: binding?.ViewKeyFromTag,
-                                    actionMode: binding?.ACTION_CLASS);
-        }
-
-        private void mnuGARBBOQ_ItemsLoading(object sender, RibbonControlEventArgs e)
-        {
-            var menu = sender as RibbonMenu;
-            if (menu == null) return;
-
-            // استخدام RibbonContentBuilder مع تفعيل الفلتر للتمدد التلقائي
-            RibbonContentBuilder.Fill(
-                menu,
-                _registry,
-                _db,
-                ExportEntity,
-                new EntityFilter { EntityKey = "T_EG_GARB_BOQ", ExpandViews = true },
-                _iconService
-            );
         }
 
         // ═══════════════════════════════════════════════════════════
@@ -723,44 +680,32 @@ namespace mbiXaddin
         }
 
         // ═══════════════════════════════════════════════════════════
-        // Export Menu
+        // Update-Table Menu (per-table sync — lives under the Data split-button)
         // ═══════════════════════════════════════════════════════════
 
+        /// <summary>
+        /// Builds the "Update Table" menu: every registered table as a button that, on click, syncs
+        /// ONLY that table (ActionRouter → "UpdateTable" → SyncManager.SyncEntityAsync). Replaces the
+        /// old export-all-tables menu; single-table export still lives on the data-driven buttons.
+        /// </summary>
         private void mnuExport_ItemsLoading(object sender, RibbonControlEventArgs e)
         {
             var menu = sender as RibbonMenu;
             if (menu == null) return;
-            menu.Items.Clear();
 
-            RibbonContentBuilder.Fill(menu, _registry, _db, ExportEntity, iconService: _iconService);
-
-        }
-
-        private void ExportEntity(string key)
-        {
-            try
-            {
-                _actionRouter?.Execute("ExportService", key);
-                //_export?.RenderToSheet(key);
-            }
-            catch (Exception ex)
-            {
-                DialogHelper.ShowError(
-                    $"Failed to export to Excel.\n\nDetails: {ex.Message}",
-                    "Export Failed");
-            }
+            RibbonContentBuilder.Fill(
+                menu, _registry, _db,
+                key => _actionRouter?.Execute("UpdateTable", key),
+                iconService: _iconService);
         }
 
         // ── Shared helpers (delegate to stored fields — no service locator) ──
         private IMetadataRegistry GetRegistry() => _registry;
         private LocalDbManager GetDb() => _db;
 
-        private void btnDiesel_Click(object sender, RibbonControlEventArgs e)
-            => _actionRouter?.Execute("ExportService", "T_DIESEL");
-
-        private void btnLiquidBitumen_Click(object sender, RibbonControlEventArgs e)
-            => _actionRouter?.Execute("ExportService", "T_BITUMEN");
-
+        // NOTE: btnDiesel / btnLiquidBitumen are no longer hard-coded. They bind to _SYS_RIBBON_CONTROLS
+        // rows (CONTROL_KEY=btnDiesel|btnLiquidBitumen, ACTION_CLASS=ExportService, ACTION_TAG=T_DIESEL|
+        // T_BITUMEN) via _ribbon.BindButton in InitializeCommands. Renaming the table = edit the row.
 
         private void btnDataExplorer_Click(object sender, RibbonControlEventArgs e)
         {

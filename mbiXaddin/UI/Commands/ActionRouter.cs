@@ -40,19 +40,22 @@ namespace mbiXaddin.UI.Commands
         private readonly IAddinState _state;
         private readonly ILoggerService _logger;
         private readonly IMetadataRegistry _registry;
+        private readonly SyncManager _sync;
 
         public ActionRouter(
             ExportEngine export,
             DownloadEngine download,
             IAddinState state,
             ILoggerService logger,
-            IMetadataRegistry registry)
+            IMetadataRegistry registry,
+            SyncManager sync)
         {
             _export = export ?? throw new ArgumentNullException(nameof(export));
             _download = download ?? throw new ArgumentNullException(nameof(download));
             _state = state ?? throw new ArgumentNullException(nameof(state));
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
             _registry = registry ?? throw new ArgumentNullException(nameof(registry));
+            _sync = sync ?? throw new ArgumentNullException(nameof(sync));
         }
 
         public void Execute(string actionName, string key)
@@ -82,11 +85,15 @@ namespace mbiXaddin.UI.Commands
                     _ = ExecuteExportAsync(key);
                     break;
 
+                case "UPDATETABLE":
+                    _ = ExecuteUpdateTableAsync(key);
+                    break;
+
                 default:
                     DialogHelper.ShowWarning(
                         $"No action configured for '{actionName}'.\n\n" +
                         "Please set the 'onAction' column in the Google Sheet.\n\n" +
-                        "Available actions: Download, Stream, Export",
+                        "Available actions: Download, Stream, Export, UpdateTable",
                         "Unknown Action");
                     break;
             }
@@ -237,6 +244,41 @@ namespace mbiXaddin.UI.Commands
                     $"Failed to export '{key}' to Excel.\n\n" +
                     $"Details: {ex.Message}",
                     "Export Failed");
+            }
+        }
+
+        // ═══════════════════════════════════════════════════════════
+        // Update Table (per-entity sync)
+        // ═══════════════════════════════════════════════════════════
+
+        /// <summary>
+        /// Syncs ONE table on demand (the "Update Table" menu under the Data split-button). Reuses
+        /// SyncManager.SyncEntityAsync — which already guards concurrency and opens its own status scope.
+        /// Wrapped in BeginUserAction so the status bar stays visible for this user-initiated action.
+        /// </summary>
+        private async Task ExecuteUpdateTableAsync(string key)
+        {
+            // The Update menu is built from entity keys (RibbonContentBuilder.Fill), so `key` is a bare
+            // ENTITY_KEY. Defensive: if a "ENTITY|VIEW" ever arrives, sync the entity (views aren't synced).
+            int sep = key?.IndexOf('|') ?? -1;
+            string entityKey = sep > 0 ? key.Substring(0, sep) : key;
+
+            using (_state.BeginUserAction())
+            try
+            {
+                var result = await _sync.SyncEntityAsync(entityKey).ConfigureAwait(true);
+                if (result != null && result.Skipped)
+                    DialogHelper.ShowWarning(
+                        $"'{entityKey}' was not updated.\n\n{result.FailReason}",
+                        "Update Skipped");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError($"Update failed for '{entityKey}'.", ex, SourceName);
+                DialogHelper.ShowError(
+                    $"Failed to update '{entityKey}'.\n\n" +
+                    $"Details: {ex.Message}",
+                    "Update Failed");
             }
         }
     }

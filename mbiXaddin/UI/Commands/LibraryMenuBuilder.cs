@@ -15,11 +15,11 @@
  * file URL from the SAME entity (Phase 4) — same "entityKey|key" convention ExportService already uses.
  *
  * Adding a new library later = tag the table's columns with MENU_* roles, drop a RibbonMenu control, and
- * add a _SYS_RIBBON_CONTROLS row binding the control to the entity (ACTION_TAG = ENTITY_KEY[|VIEW_KEY],
- * ACTION_CLASS = "MENU_ACTION" or a fixed action). No code changes here.
+ * add a _SYS_RIBBON_CONTROLS row binding the control to the entity (ACTION_CLASS = "Library",
+ * ACTION_TAG = ENTITY_KEY[|VIEW_KEY]). No code changes here.
  *
- * viewKey applies a SYS_EXPORT_VIEWS WHERE_FILTER (multiple filtered lists from one table). actionMode
- * decides the action source: "MENU_ACTION" = per-row from the MENU_ACTION column; a concrete name = fixed.
+ * viewKey applies a SYS_EXPORT_VIEWS WHERE_FILTER (multiple filtered lists from one table). Each leaf's
+ * action is per-row from the MENU_ACTION column (default "Download") — see LibraryRoleMap.DefaultAction.
  * ======================================================================================================== */
 
 using mbiXaddin.Core.Entities;
@@ -56,8 +56,7 @@ namespace mbiXaddin.UI.Commands
             string entityKey,
             Action<string, string> action,
             IIconService iconService = null,
-            string viewKey = null,
-            string actionMode = null)
+            string viewKey = null)
         {
             if (menu == null || registry == null || action == null) return;
 
@@ -90,10 +89,6 @@ namespace mbiXaddin.UI.Commands
                         $"'{entityKey}' has no MENU_KEY column or primary key — tag the key column in SYS_SCHEMA_RULES.");
                     return;
                 }
-
-                // Action source (data-driven): the binding's ACTION_CLASS decides — the keyword
-                // "MENU_ACTION" (or unset) = per-row from the column; a concrete action = fixed for all.
-                ApplyActionMode(roles, actionMode);
 
                 // Optional filtered list: a SYS_EXPORT_VIEWS row supplies a WHERE_FILTER.
                 var view = string.IsNullOrEmpty(viewKey) ? null : ctx.GetExportView(viewKey);
@@ -142,23 +137,6 @@ namespace mbiXaddin.UI.Commands
                                .Select(c => c.ATTRIBUTE_KEY)
                                .ToList()
             };
-        }
-
-        /// <summary>
-        /// Applies the binding's ACTION_CLASS as the ACTION SOURCE:
-        ///   "MENU_ACTION" keyword / empty / "ExportEntity" (the generic _SYS_RIBBON_CONTROLS default)
-        ///       → per-row: each file's action comes from its MENU_ACTION column value (variable).
-        ///   any concrete action name (e.g. "Download") → FIXED: every file uses it (the column is ignored).
-        /// </summary>
-        private static void ApplyActionMode(LibraryRoleMap roles, string actionMode)
-        {
-            bool perRow = string.IsNullOrWhiteSpace(actionMode)
-                || actionMode.Equals("MENU_ACTION", StringComparison.OrdinalIgnoreCase)
-                || actionMode.Equals("ExportEntity", StringComparison.OrdinalIgnoreCase);
-            if (perRow) return;                 // keep roles.ActionCol → read the action per row
-
-            roles.ActionCol = null;             // ignore the column → one fixed action for every file
-            roles.DefaultAction = actionMode;
         }
 
         // ════════════════════════════════════════════════════════════
