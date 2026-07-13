@@ -247,8 +247,14 @@ namespace mbiXaddin.Infrastructure.Services
             //   - أي فشل في مصدر لا يوقف الباقين (try/catch داخلي)
             // ══════════════════════════════════════════════════════════════
 
+            // Batch-load every source's sync state ONCE, instead of a GetSyncState per source in Phase 1
+            // and again in the coherence sweep below (an N+1 read pattern). The non-written sources'
+            // states are untouched this run, so this snapshot stays valid for the coherence check too.
+            var entityStates = _db.GetEntitySyncStates(context.EntityKey)
+                .ToDictionary(s => s.SourceKey, s => s, StringComparer.OrdinalIgnoreCase);
+
             var prepTasks = context.Sources.Select(source =>
-                PrepareSourceAsync(context, source, ent, forceSync, isUserAction, parentScope, ct)).ToList();
+                PrepareSourceAsync(context, source, ent, entityStates, forceSync, isUserAction, parentScope, ct)).ToList();
 
             PreparedSource[] prepared;
             try
@@ -371,8 +377,7 @@ namespace mbiXaddin.Infrastructure.Services
                 {
                     if (writtenKeys.Contains(src.SOURCE_KEY)) continue;
 
-                    var stale = _db.GetSyncState(context.EntityKey, src.SOURCE_KEY);
-                    if (stale != null &&
+                    if (entityStates.TryGetValue(src.SOURCE_KEY, out var stale) && stale != null &&
                         string.Equals(stale.SyncStatus, "SYNCED", StringComparison.OrdinalIgnoreCase))
                     {
                         _db.DeleteSyncState(context.EntityKey, src.SOURCE_KEY);
@@ -465,6 +470,7 @@ namespace mbiXaddin.Infrastructure.Services
             TableMetadataContext context,
             DataSourceEntity source,
             RunEntitlement ent,
+            IReadOnlyDictionary<string, SyncStateRecord> entityStates,
             bool forceSync,
             bool isUserAction,
             IStatusScope parentScope,
@@ -511,7 +517,7 @@ namespace mbiXaddin.Infrastructure.Services
                 //    against this run's pinned tier via the pure IngestionSkipPolicy: upgrades
                 //    always re-ingest (heals "Upgrade Required"-masked cells); downgrades only
                 //    when the license was VERIFIED this session (golden rule).
-                var storedState = _db.GetSyncState(context.EntityKey, source.SOURCE_KEY);
+                entityStates.TryGetValue(source.SOURCE_KEY, out var storedState);
 
                 int? storedTierWeight = null;
                 if (!string.IsNullOrEmpty(storedState?.UserTier) &&
