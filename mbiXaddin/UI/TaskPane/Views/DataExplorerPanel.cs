@@ -366,6 +366,7 @@ namespace mbiXaddin.UI.TaskPane.Views
                 // Preview data
                 result.Data = _db.ExecuteDataTable(
                     $"SELECT * FROM [{tableName}] LIMIT {PreviewLimit};");
+                StripProvenance(result.Data);
             }
             catch (Exception ex)
             {
@@ -373,6 +374,14 @@ namespace mbiXaddin.UI.TaskPane.Views
                 result.Data = new DataTable();
             }
             return result;
+        }
+
+        // Defect #8: the hidden row-provenance column (_SRC) is bookkeeping, never user data — drop it
+        // from any SELECT * result before it is previewed or exported. No-op on tables without it.
+        private static void StripProvenance(DataTable dt)
+        {
+            if (dt != null && dt.Columns.Contains(LocalDbManager.ProvenanceColumn))
+                dt.Columns.Remove(LocalDbManager.ProvenanceColumn);
         }
 
         private void ShowSpinner(bool show)
@@ -409,6 +418,7 @@ namespace mbiXaddin.UI.TaskPane.Views
             {
                 var fullData = await Task.Run(() =>
                     _db.ExecuteDataTable($"SELECT * FROM [{_currentTable}];"));
+                StripProvenance(fullData);
 
                 if (fullData == null || fullData.Rows.Count == 0)
                 {

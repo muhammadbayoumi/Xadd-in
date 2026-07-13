@@ -217,6 +217,11 @@ namespace mbiXaddin.Infrastructure.Services
             // ── Schema check once per entity ──
             EnsurePhysicalSchema(context);
 
+            // Defect #8: ensure the row-provenance column exists (idempotent, additive) so every write
+            // below can stamp which source produced each row — enabling precise deletion of a removed
+            // source's rows during reconciliation. Runs after the table is guaranteed to exist.
+            _db.EnsureProvenanceColumn(context.EntityKey);
+
             // ── Clear a lingering TEASER before real ingestion ──
             // A prior run may have written a teaser (dummy PK row + SourceKey="TEASER" state) while this
             // entity was locked. Now that it is allowed, that dummy row must go FIRST: non-ReplaceAll
@@ -820,6 +825,12 @@ namespace mbiXaddin.Infrastructure.Services
                 // together, so the version/hash NEVER advances on unwritten data. Rows were already
                 // parsed/mapped in Phase 1, so the write lock is held only for the fast local write.
                 bool truncateFirst = isReplaceAll && !replaceState.Truncated;
+
+                // Defect #8: stamp each row with the SOURCE_KEY that produced it, so a later source
+                // removal can delete exactly these rows (see LocalDbManager.DeleteRowsForSource). The
+                // column is guaranteed present by EnsureProvenanceColumn at entity setup.
+                foreach (var row in prep.MappedRows)
+                    row[LocalDbManager.ProvenanceColumn] = prep.Source.SOURCE_KEY;
 
                 prep.Scope?.Update("Sync", $"Saving {prep.MappedRows.Count} records...");
 

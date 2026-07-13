@@ -798,6 +798,75 @@ namespace mbiXaddin.Infrastructure.Database
             }
         }
 
+        // ============================================================
+        // ROW PROVENANCE (defect #8) — per-row source attribution + targeted delete
+        // ============================================================
+
+        /// <summary>
+        /// Hidden physical column stamped with the SOURCE_KEY that wrote each row, so a removed/renamed
+        /// source's rows can be deleted with precision (defect #8). Leading underscore marks it a system
+        /// column; it is NOT a metadata (SchemaRule) column, so it never affects the SchemaHash and is
+        /// stripped from SELECT * reads before display/export.
+        /// </summary>
+        public const string ProvenanceColumn = "_SRC";
+
+        /// <summary>
+        /// Idempotently adds the row-provenance column to an existing operational table. Additive ALTER
+        /// only — never drops or rewrites data, so pre-existing rows simply keep a NULL provenance (they
+        /// are never eligible for targeted deletion). No-op when the table is absent or the column already
+        /// exists. Never throws — a failed migration must not block a sync.
+        /// </summary>
+        public void EnsureProvenanceColumn(string tableName)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(tableName)) return;
+                var cols = GetTableColumnNames(tableName);
+                if (cols.Count == 0) return;                    // table absent — a fresh CREATE handles it
+                if (cols.Contains(ProvenanceColumn)) return;    // already migrated
+                string safe = tableName.Replace("]", string.Empty);
+                ExecuteNonQuery($"ALTER TABLE [{safe}] ADD COLUMN [{ProvenanceColumn}] TEXT;");
+                _log.LogInfo($"[PROVENANCE] Added '{ProvenanceColumn}' column to '{tableName}'.", SourceName);
+            }
+            catch (Exception ex)
+            {
+                _log.LogWarning($"[PROVENANCE] Column migration skipped for '{tableName}': {ex.Message}", SourceName);
+            }
+        }
+
+        /// <summary>
+        /// Deletes exactly the rows a given source wrote (<see cref="ProvenanceColumn"/> = sourceKey) from
+        /// one operational table (defect #8). Rows with a NULL provenance (written before the migration,
+        /// or never stamped) are NEVER touched — unattributable rows are preserved. Returns the number of
+        /// rows deleted (0 when the table/column is absent). Never throws.
+        /// </summary>
+        public int DeleteRowsForSource(string tableName, string sourceKey)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(tableName) || string.IsNullOrWhiteSpace(sourceKey)) return 0;
+                if (!TableExists(tableName)) return 0;
+                if (!GetTableColumnNames(tableName).Contains(ProvenanceColumn)) return 0;
+
+                string safe = tableName.Replace("]", string.Empty);
+                int deleted = ExecuteNonQuery(
+                    $"DELETE FROM [{safe}] WHERE [{ProvenanceColumn}] = @src;",
+                    new SQLiteParameter("@src", sourceKey));
+
+                if (deleted > 0)
+                    _log.LogInfo(
+                        $"[PROVENANCE] Deleted {deleted} row(s) from '{tableName}' for removed source '{sourceKey}'.",
+                        SourceName);
+                return deleted < 0 ? 0 : deleted;
+            }
+            catch (Exception ex)
+            {
+                _log.LogWarning(
+                    $"[PROVENANCE] Row cleanup skipped for '{tableName}'/'{sourceKey}': {ex.Message}", SourceName);
+                return 0;
+            }
+        }
+
         /// <summary>Row count of a table on the write connection, within the active transaction.</summary>
         private long CountRowsInternal(string tableName)
         {

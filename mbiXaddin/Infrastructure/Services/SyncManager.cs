@@ -811,6 +811,17 @@ namespace mbiXaddin.Infrastructure.Services
                 if (!validPairs.Contains(FormatPair(state.EntityKey, state.SourceKey)))
                 {
                     _db.DeleteSyncState(state.EntityKey, state.SourceKey);
+
+                    // Defect #8: a removed/deactivated source's ROWS must go too, not just its state.
+                    // Targeted, gated (this whole method runs only under AllowOrphanCleanup) delete by
+                    // provenance — only rows this source wrote; NULL/legacy rows are never touched. The
+                    // "*" schema-anchor state is always in validPairs, so it never reaches here.
+                    int orphanRows = _db.DeleteRowsForSource(state.EntityKey, state.SourceKey);
+                    if (orphanRows > 0)
+                        _log.LogInfo(
+                            $"Orphan rows removed: {orphanRows} from '{state.EntityKey}' " +
+                            $"(source '{state.SourceKey}' no longer active).", SourceName);
+
                     _log.LogDebug(
                         $"Orphan state deleted: {state.EntityKey}/{state.SourceKey}.", SourceName);
                     removed++;

@@ -1140,6 +1140,10 @@ namespace mbiXaddin.Infrastructure.Engines
                 var sql = ExportQuerySql.BuildSelect(entityKey, whereFilter, sortBy);
 
                 var dt = _db.ExecuteDataTable(sql);
+                // Defect #8: BuildSelect is SELECT *, so drop the hidden row-provenance column before it
+                // can leak into the exported sheet — it is bookkeeping, not user data.
+                if (dt != null && dt.Columns.Contains(LocalDbManager.ProvenanceColumn))
+                    dt.Columns.Remove(LocalDbManager.ProvenanceColumn);
                 return dt == null ? UnifiedData.Empty : new UnifiedData(dt);
             }
             catch (Exception ex)
