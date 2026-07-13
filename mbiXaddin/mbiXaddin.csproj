@@ -389,6 +389,7 @@
     <Compile Include="Core\Identity.cs" />
     <Compile Include="Infrastructure\Security\LicenseService.cs" />
     <Compile Include="Infrastructure\Logging\LogSinks.cs" />
+    <Compile Include="Infrastructure\Logging\ILoggerService.cs" />
     <Compile Include="Infrastructure\Logging\LoggerService.cs" />
     <Compile Include="mbiXRibbon.cs">
       <SubType>Component</SubType>

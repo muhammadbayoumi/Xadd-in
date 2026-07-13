@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+    <LangVersion>latest</LangVersion>
+    <PlatformTarget>x64</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+    <PackageReference Include="Stub.System.Data.SQLite.Core.NetFramework" Version="1.0.119.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Compile the exact production write path under .NET Framework with the production
+         System.Data.SQLite provider. No VSTO/Office or net8 SQLite substitute is involved. -->
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Database\LocalDbManager.cs"
+             Link="LocalDbManager.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\Paths.cs"
+             Link="Paths.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\Identity.cs"
+             Link="Identity.cs" />
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Logging\ILoggerService.cs"
+             Link="ILoggerService.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\Logging\LogDomain.cs"
+             Link="LogDomain.cs" />
+  </ItemGroup>
+
+</Project>
