@@ -20,6 +20,12 @@
          and runs in isolation under net8 — same file-link pattern as Core.Tests / Logging.Tests. This is
          the exhaustive test of the "never delete unverified data" invariant. -->
     <Compile Include="..\..\mbiXaddin\Infrastructure\Services\ReconciliationGate.cs" Link="ReconciliationGate.cs" />
+    <!-- DecisionFingerprint + FingerprintMigrationPolicy are the pure, dependency-free v2 fingerprint
+         (defect #5). DecisionFingerprint depends only on HashUtility (pure SHA-256), so both file-link
+         cleanly into net8 — same pattern as ReconciliationGate. This is the exhaustive test of the
+         canonical serialization and the v1→v2 migration matrix. -->
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Services\DecisionFingerprint.cs" Link="DecisionFingerprint.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\HashUtility.cs" Link="HashUtility.cs" />
   </ItemGroup>
 
 </Project>

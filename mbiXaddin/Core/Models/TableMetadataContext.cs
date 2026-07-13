@@ -101,6 +101,14 @@ namespace mbiXaddin.Core.Models
         /// </summary>
         internal string CachedSchemaHash { get; set; }
 
+        /// <summary>
+        /// Memoized context-stable portion of the v2 data-decision fingerprint (defect #5): storage
+        /// strategy + the full column set. Identical for every source of this entity, so it is computed
+        /// once (DecisionFingerprint.ContextStableHash) and reused across the entity's sources. The
+        /// context is immutable, so this never changes for its lifetime.
+        /// </summary>
+        internal string CachedDecisionColumnsHash { get; set; }
+
         // ============================================================
         // CONSTRUCTOR
         // ============================================================

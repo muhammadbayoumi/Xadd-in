@@ -293,7 +293,12 @@ namespace mbiXaddin.Core.Bootstrap
                                 var syncManager = Get<SyncManager>();
                                 if (syncManager != null)
                                 {
-                                    await syncManager.RunAsync(forceMetaRefresh: false, isUserAction: false, ct: laneCt).ConfigureAwait(false);
+                                    // Defect #5: always fetch metadata LIVE at startup so any change to
+                                    // the system sheets (columns/order/format/mappings/transforms) is
+                                    // seen immediately and the v2 fingerprint can act on it. The 24h TTL
+                                    // cache stays as the offline fallback (SyncMetadataAsync catches a
+                                    // failed live fetch and loads it).
+                                    await syncManager.RunAsync(forceMetaRefresh: true, isUserAction: false, ct: laneCt).ConfigureAwait(false);
                                 }
                             }
                         }
@@ -624,7 +629,9 @@ namespace mbiXaddin.Core.Bootstrap
                     var syncTasks = Task.WhenAll(
                         _updateService.CheckForUpdatesAsync(),
                         _icons.SyncIconsInBackgroundAsync(token),   // ← pass the reconnect token
-                        syncManager != null ? syncManager.RunAsync(forceMetaRefresh: false, isUserAction: false, token) : Task.CompletedTask
+                        // Defect #5: network just returned — fetch metadata LIVE (never the stale TTL
+                        // cache) so freshly-published sheet changes are detected on reconnect.
+                        syncManager != null ? syncManager.RunAsync(forceMetaRefresh: true, isUserAction: false, token) : Task.CompletedTask
                     );
                     // Shared wait-all-or-timeout policy (2-B).
                     if (await AwaitAllOrTimeoutAsync(syncTasks, ReconnectSyncTimeoutMs, token).ConfigureAwait(false))
