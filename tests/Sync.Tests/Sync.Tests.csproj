@@ -26,6 +26,9 @@
          canonical serialization and the v1→v2 migration matrix. -->
     <Compile Include="..\..\mbiXaddin\Infrastructure\Services\DecisionFingerprint.cs" Link="DecisionFingerprint.cs" />
     <Compile Include="..\..\mbiXaddin\Core\HashUtility.cs" Link="HashUtility.cs" />
+    <!-- SyncRequest is the dependency-free typed request that drives the SyncManager coordinator
+         (defect #10). File-links cleanly into net8 to test the factory -> pre-flight-flag mapping. -->
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Services\SyncRequest.cs" Link="SyncRequest.cs" />
   </ItemGroup>
 
 </Project>

@@ -266,7 +266,9 @@ namespace mbiXaddin.UI.Commands
             using (_state.BeginUserAction())
             try
             {
-                var result = await _sync.SyncEntityAsync(entityKey).ConfigureAwait(true);
+                // Route through the single coordinator (defect #10): a user-initiated Update Table now
+                // gets the SAME pre-flight (network probe + license re-check) as a full sync.
+                var result = (await _sync.ExecuteAsync(SyncRequest.Entity(entityKey)).ConfigureAwait(true)).Entity;
                 if (result != null && result.Skipped)
                     DialogHelper.ShowWarning(
                         $"'{entityKey}' was not updated.\n\n{result.FailReason}",

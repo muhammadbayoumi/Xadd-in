@@ -35,6 +35,7 @@ using mbiXaddin.Infrastructure.Engines;
 using mbiXaddin.Infrastructure.Pipeline;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
+using mbiXaddin.Infrastructure.Security;
 using mbiXaddin.Infrastructure.UI;
 using mbiXaddin.Core.Security;
 
@@ -168,6 +169,55 @@ namespace mbiXaddin.Infrastructure.Services
     /// </summary>
     internal enum MetadataOutcome { Fresh, Cached, Stale, Failed }
 
+    /// <summary>
+    /// Result of SyncManager.ExecuteAsync — carries the full-sync report OR the per-entity result
+    /// (whichever the request produced), plus whether the run observed the device offline and whether
+    /// it was rejected by the single-flight guard. The thin RunAsync/SyncEntityAsync shims read the
+    /// relevant field; callers that also need the offline signal use ExecuteAsync directly.
+    /// </summary>
+    public sealed class SyncOutcome
+    {
+        public SyncReport Report { get; }
+        public EntitySyncResult Entity { get; }
+        public bool WasOffline { get; }
+        public bool WasBusy { get; }
+
+        private SyncOutcome(SyncReport report, EntitySyncResult entity, bool wasOffline, bool wasBusy)
+        {
+            Report = report;
+            Entity = entity;
+            WasOffline = wasOffline;
+            WasBusy = wasBusy;
+        }
+
+        public static SyncOutcome ForFull(SyncReport report, bool wasOffline)
+            => new SyncOutcome(report, null, wasOffline, false);
+
+        public static SyncOutcome ForEntity(EntitySyncResult entity, bool wasOffline)
+            => new SyncOutcome(null, entity, wasOffline, false);
+
+        /// <summary>
+        /// Single-flight rejected the run. Provides the busy-shaped Report or Entity so the shims still
+        /// return a non-null value of the expected kind.
+        /// </summary>
+        public static SyncOutcome Busy(SyncRequest request)
+        {
+            if (request.Kind == SyncKind.Entity)
+            {
+                return new SyncOutcome(null, new EntitySyncResult
+                {
+                    EntityKey = request.EntityKey,
+                    Skipped = true,
+                    FailReason = "Another sync is already in progress."
+                }, false, true);
+            }
+
+            var busy = new SyncReport { FailReason = "Another sync is already in progress." };
+            busy.Complete();
+            return new SyncOutcome(busy, null, false, true);
+        }
+    }
+
     // ============================================================
     // SYNC MANAGER
     // ============================================================
@@ -190,6 +240,7 @@ namespace mbiXaddin.Infrastructure.Services
         private readonly PipelineLogger _pipeLog;
         private readonly ISecurityContext _security;
         private readonly DownloadEngine _download;
+        private readonly ILicenseService _license;
 
         private int _isRunning = 0;
 
@@ -205,7 +256,8 @@ namespace mbiXaddin.Infrastructure.Services
             LocalDbManager db,
             PipelineLogger pipeLog,
             ISecurityContext security,
-            DownloadEngine download)
+            DownloadEngine download,
+            ILicenseService license)
         {
             _log = log ?? throw new ArgumentNullException(nameof(log));
             _statusBar = statusBar ?? throw new ArgumentNullException(nameof(statusBar));
@@ -219,25 +271,101 @@ namespace mbiXaddin.Infrastructure.Services
             _pipeLog = pipeLog ?? throw new ArgumentNullException(nameof(pipeLog));
             _security = security ?? throw new ArgumentNullException(nameof(security));
             _download = download ?? throw new ArgumentNullException(nameof(download));
+            _license = license ?? throw new ArgumentNullException(nameof(license));
         }
 
         // ============================================================
-        // PUBLIC API
+        // PUBLIC API — thin shims over the single coordinator (defect #10)
         // ============================================================
 
+        /// <summary>
+        /// Full sync. Used by the boot/reconnect callers and DataCommand. DataCommand runs its own
+        /// UI-rich pre-flight (offline dialog, license status), so the coordinator's pre-flight is
+        /// suppressed here (includePreflight: false) to avoid probing/re-checking twice.
+        /// </summary>
         public async Task<SyncReport> RunAsync(
             bool forceMetaRefresh = false,
             bool isUserAction = false,
             CancellationToken ct = default)
+            => (await ExecuteAsync(
+                    SyncRequest.FullSync(isUserAction, forceMetaRefresh, includePreflight: false), ct)
+                .ConfigureAwait(false)).Report;
+
+        /// <summary>
+        /// Per-entity "Update Table" sync. Routes through the coordinator with the SAME pre-flight as a
+        /// full user sync (defect #10), so it picks up a tier change instead of ingesting at a stale tier.
+        /// </summary>
+        public async Task<EntitySyncResult> SyncEntityAsync(string entityKey, CancellationToken ct = default)
+            => (await ExecuteAsync(SyncRequest.Entity(entityKey), ct).ConfigureAwait(false)).Entity;
+
+        // ============================================================
+        // COORDINATOR (defect #10) — sole owner of single-flight + pre-flight + dispatch
+        // ============================================================
+
+        public async Task<SyncOutcome> ExecuteAsync(SyncRequest request, CancellationToken ct = default)
         {
+            if (request == null) throw new ArgumentNullException(nameof(request));
+            if (request.Kind == SyncKind.Entity && string.IsNullOrWhiteSpace(request.EntityKey))
+                throw new ArgumentNullException(nameof(request), "Entity sync requires an EntityKey.");
+
+            // Single-flight guard shared by EVERY entry point: a manual per-entity sync must never run
+            // concurrently with a full sync (or another entity sync) — both write the same SQLite tables
+            // and _SYS_SYNC_STATE, so overlapping runs risk interleaved writes and stale state snapshots.
             if (Interlocked.CompareExchange(ref _isRunning, 1, 0) != 0)
             {
-                _log.LogWarning("Sync already running. Ignored.", SourceName);
-                var busy = new SyncReport { FailReason = "Another sync is already in progress." };
-                busy.Complete();
-                return busy;
+                _log.LogWarning($"Sync already running. Ignored ({request.Kind}).", SourceName);
+                return SyncOutcome.Busy(request);
             }
 
+            try
+            {
+                // ── Shared pre-flight (defect #10): probe + license re-check, driven by the request so the
+                //    full-sync and Update-Table paths can no longer diverge. Callers react to WasOffline.
+                bool online = _network.Current.IsOnline;
+                if (request.ProbeNetwork)
+                {
+                    await _network.RequestProbeAsync(userInvoked: request.IsUserAction).ConfigureAwait(false);
+                    online = _network.Current.IsOnline;
+                }
+
+                if (request.RecheckLicense && online)
+                {
+                    try
+                    {
+                        await _license.CheckLicenseAsync(forceRefresh: true).ConfigureAwait(false);
+                    }
+                    catch (Exception ex)
+                    {
+                        // Non-fatal: proceed on the cached license state (mirrors DataCommand's policy).
+                        _log.LogWarning($"License re-check before sync was non-fatal: {ex.Message}", SourceName);
+                    }
+                }
+
+                if (request.Kind == SyncKind.Entity)
+                {
+                    var entityResult = await RunEntitySyncCoreAsync(request.EntityKey, ct).ConfigureAwait(false);
+                    return SyncOutcome.ForEntity(entityResult, !online);
+                }
+
+                var full = await RunFullSyncCoreAsync(
+                    request.ForceMetaRefresh, request.IsUserAction, ct).ConfigureAwait(false);
+                return SyncOutcome.ForFull(full, !online);
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _isRunning, 0);
+            }
+        }
+
+        // ============================================================
+        // FULL SYNC CORE
+        // ============================================================
+
+        private async Task<SyncReport> RunFullSyncCoreAsync(
+            bool forceMetaRefresh,
+            bool isUserAction,
+            CancellationToken ct)
+        {
             var report = new SyncReport();
 
             using (var scope = _statusBar.BeginScope("Sync"))
@@ -370,52 +498,35 @@ namespace mbiXaddin.Infrastructure.Services
                 finally
                 {
                     report.Complete();
-                    Interlocked.Exchange(ref _isRunning, 0);
                 }
             }
 
             return report;
         }
 
-        public async Task<EntitySyncResult> SyncEntityAsync(string entityKey, CancellationToken ct = default)
+        // ============================================================
+        // ENTITY SYNC CORE ("Update Table")
+        // ============================================================
+
+        private async Task<EntitySyncResult> RunEntitySyncCoreAsync(string entityKey, CancellationToken ct)
         {
-            if (string.IsNullOrWhiteSpace(entityKey))
-                throw new ArgumentNullException(nameof(entityKey));
-
-            // Share RunAsync's re-entry guard: a manual per-entity sync must never run concurrently with
-            // a full sync (or another entity sync) — both write the same SQLite tables and _SYS_SYNC_STATE,
-            // so overlapping runs risk interleaved writes and lost/stale state snapshots.
-            if (Interlocked.CompareExchange(ref _isRunning, 1, 0) != 0)
+            // Defect #2: "Update Table" must see the latest PUBLISHED version, not a possibly-stale
+            // cached registry. Refresh metadata LIVE first (the SYS_* sheets are interlinked, so the
+            // whole registry is rebuilt), THEN look up the entity. Offline/failed refresh falls back
+            // to the cached registry inside SyncMetadataAsync, so the button still ingests what it has.
+            if (_network.Current.IsOnline)
             {
-                _log.LogWarning($"SyncEntityAsync('{entityKey}') ignored: another sync is already running.", SourceName);
+                using (var metaScope = _statusBar.BeginScope("Refreshing metadata..."))
+                    await SyncMetadataAsync(force: true, metaScope).ConfigureAwait(false);
+            }
+
+            var context = _registry.Get(entityKey);
+            if (context == null)
                 return new EntitySyncResult
-                { EntityKey = entityKey, Skipped = true, FailReason = "Another sync is already in progress." };
-            }
+                { EntityKey = entityKey, Skipped = true, FailReason = "Not in registry." };
 
-            try
-            {
-                // Defect #2: "Update Table" must see the latest PUBLISHED version, not a possibly-stale
-                // cached registry. Refresh metadata LIVE first (the SYS_* sheets are interlinked, so the
-                // whole registry is rebuilt), THEN look up the entity. Offline/failed refresh falls back
-                // to the cached registry inside SyncMetadataAsync, so the button still ingests what it has.
-                if (_network.Current.IsOnline)
-                {
-                    using (var metaScope = _statusBar.BeginScope("Refreshing metadata..."))
-                        await SyncMetadataAsync(force: true, metaScope).ConfigureAwait(false);
-                }
-
-                var context = _registry.Get(entityKey);
-                if (context == null)
-                    return new EntitySyncResult
-                    { EntityKey = entityKey, Skipped = true, FailReason = "Not in registry." };
-
-                using (var scope = _statusBar.BeginScope(context.DisplayName ?? entityKey))
-                    return await IngestEntitySafeAsync(context, scope, ct: ct).ConfigureAwait(false);
-            }
-            finally
-            {
-                Interlocked.Exchange(ref _isRunning, 0);
-            }
+            using (var scope = _statusBar.BeginScope(context.DisplayName ?? entityKey))
+                return await IngestEntitySafeAsync(context, scope, ct: ct).ConfigureAwait(false);
         }
 
         // ============================================================
