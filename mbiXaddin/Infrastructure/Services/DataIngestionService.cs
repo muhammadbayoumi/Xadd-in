@@ -275,6 +275,49 @@ namespace mbiXaddin.Infrastructure.Services
             }
 
             // ══════════════════════════════════════════════════════════════
+            // GUARDRAIL (interim — verified defect #9): unsafe multi-source ReplaceAll rebuild
+            // ──────────────────────────────────────────────────────────────
+            // A ReplaceAll rebuild is only coherent when EVERY source is (re)written in the same run.
+            // If one source writes while another is skipped (unchanged/blocked), the first write
+            // truncates the table and wipes the skipped source's rows; the coherence cleanup below
+            // then clears that source's SYNCED state, so the next run re-downloads it and truncates
+            // away the source just written — a perpetual A<->B oscillation and silent data loss.
+            //
+            // Until the atomic entity-level rebuild lands (prepare ALL sources, then one all-or-nothing
+            // transaction), refuse ONLY the dangerous partial rebuild: some sources writing while others
+            // are skipped. Single-source ReplaceAll, and full rebuilds where every source writes together,
+            // are unaffected. Existing data is left intact rather than committing a partial snapshot.
+            if (context.Definition.STORAGE_STRATEGY == UpdateStrategy.ReplaceAll &&
+                context.Sources.Count > 1)
+            {
+                bool anyWillWrite = prepared.Any(p => p.EarlyResult == null);
+                bool anySkipped = prepared.Any(p => p.EarlyResult != null);
+
+                if (anyWillWrite && anySkipped)
+                {
+                    _log.LogError(
+                        $"[GUARDRAIL] '{context.EntityKey}': multi-source ReplaceAll with a PARTIAL source " +
+                        $"set this run ({prepared.Count(p => p.EarlyResult == null)} changed / " +
+                        $"{prepared.Count(p => p.EarlyResult != null)} unchanged). Rebuild skipped to avoid " +
+                        "truncating unchanged sources — existing data kept. Change all sources together, or " +
+                        "await the atomic multi-source rebuild.",
+                        null, SourceName);
+
+                    foreach (var prep in prepared)
+                    {
+                        // Preserve an already-computed skip reason; otherwise mark the would-be writer
+                        // as deferred by the guardrail so the report is explicit (no silent success).
+                        results.Add(prep.EarlyResult ?? IngestionResult.Fail(
+                            prep.Source.SOURCE_KEY, context.EntityKey,
+                            "Deferred: multi-source ReplaceAll partial rebuild blocked (data-safety guardrail)."));
+                        prep.Session?.Dispose();
+                    }
+
+                    return results;
+                }
+            }
+
+            // ══════════════════════════════════════════════════════════════
             // PHASE 2: SEQUENTIAL DATABASE WRITES
             // ──────────────────────────────────────────────────────────────
             // الكتابة للـ SQLite يجب أن تبقى متسلسلة لأسباب حرجة:
