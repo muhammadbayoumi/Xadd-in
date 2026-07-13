@@ -1392,7 +1392,7 @@ namespace mbiXaddin.UI.TaskPane.Views
                     using (var sw = new StreamWriter(dlg.FileName, false, Encoding.UTF8))
                     {
                         sw.WriteLine("# MBI Log Viewer export");
-                        sw.WriteLine($"# Generated:   {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+                        sw.WriteLine("# Generated:   " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture));
                         sw.WriteLine($"# Source file: {_parsed.FilePath}");
                         sw.WriteLine($"# Session:     {(_selectedSession == null ? "All" : "#" + _selectedSession.Index)}");
                         sw.WriteLine($"# Source:      {_cmbSource.SelectedItem}");
@@ -1426,7 +1426,7 @@ namespace mbiXaddin.UI.TaskPane.Views
             if (_selectedSession != null) parts.Add("s" + _selectedSession.Index);
             if (_cmbSource.SelectedIndex > 0) parts.Add(Sanitize(_cmbSource.SelectedItem.ToString()));
             if (_cmbTable.SelectedIndex > 0) parts.Add(Sanitize(_cmbTable.SelectedItem.ToString()));
-            parts.Add(DateTime.Now.ToString("yyyyMMdd-HHmmss"));
+            parts.Add(DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture));
             return string.Join("_", parts) + ".txt";
         }
 

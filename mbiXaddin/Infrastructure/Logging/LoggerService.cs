@@ -154,7 +154,7 @@ namespace mbiXaddin.Infrastructure.Logging
         // arrives with the activity that led up to the failure. Thread-safe and allocation-light.
         private void AddBreadcrumb(Severity severity, string msg, string src)
         {
-            string line = DateTime.Now.ToString("HH:mm:ss") + " [" + SeverityConvert.ToText(severity) + "] [" + src + "] " +
+            string line = DateTime.Now.ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture) + " [" + SeverityConvert.ToText(severity) + "] [" + src + "] " +
                           (msg != null && msg.Length > 150 ? msg.Substring(0, 150) : msg);
             _breadcrumbs.Enqueue(line);
             while (_breadcrumbs.Count > BreadcrumbCount && _breadcrumbs.TryDequeue(out _)) { }

@@ -189,7 +189,7 @@ namespace mbiXaddin.Infrastructure.Logging
 
         private void FormatLog(StringBuilder sb, LogRecord r)
         {
-            sb.Append("[" + r.Timestamp.ToString("HH:mm:ss.fff") + "] ");
+            sb.Append("[" + r.Timestamp.ToString("HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture) + "] ");
             sb.Append("[" + LevelText(r.Severity).PadRight(5) + "] ");
             sb.Append("[" + r.Source + "] ");
             sb.Append(_scrub(r.Message));
@@ -255,7 +255,7 @@ namespace mbiXaddin.Infrastructure.Logging
                 if (_activeFilePath == null || today != _activeFileDate)
                 {
                     _activeFileDate = today;
-                    _activeFilePath = Path.Combine(_logsDir, $"{_filePrefix}_{today:yyyyMMdd}.log");
+                    _activeFilePath = Path.Combine(_logsDir, _filePrefix + "_" + today.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture) + ".log");
                 }
                 return _activeFilePath;
             }
