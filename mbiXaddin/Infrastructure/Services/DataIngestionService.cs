@@ -52,10 +52,13 @@ namespace mbiXaddin.Infrastructure.Services
     public enum SkipReason
     {
         None,
-        Unchanged,
+        Unchanged,            // decision inputs identical to last sync (NOT a content-bytes verification)
         Inactive,
         RegionMismatch,
-        LicenseInsufficient
+        LicenseInsufficient,
+        // New reasons kept at the end so existing ordinals are unchanged.
+        NotDue,               // SyncFreq schedule has not elapsed AND nothing changed
+        DeferredNoUrl         // no download URL available (offline cached metadata, or empty SOURCE_URI)
     }
 
     public sealed class IngestionResult
@@ -553,44 +556,48 @@ namespace mbiXaddin.Infrastructure.Services
                         $"session tier is '{ent.Tier}'.");
                 }
 
-                // ── SyncFreq check (manual clicks only) ──
-                if (!forceTierResync && !forceSync && isUserAction)
+                // ── DECISION INPUTS: compute the fingerprint FIRST (defect #4) ──
+                // A changed version/fingerprint must ALWAYS win over the SyncFreq schedule, so the
+                // change detection runs before the schedule gate rather than after it.
+                string newHash = BuildDecisionHash(context, source);
+                string storedHash = storedState?.DecisionHash;
+                bool inputsChanged = forceTierResync || storedHash != newHash;
+
+                // ── SyncFreq gate (manual clicks only) — applies ONLY when nothing changed ──
+                // A version or fingerprint change is never held back by the schedule; the gate only
+                // throttles re-checks of an unchanged source. Reported as NotDue, not Unchanged.
+                if (!inputsChanged && !forceSync && isUserAction)
                 {
                     var freq = source.CONTEXT_PROPS?.SyncFreq ?? SyncFrequency.Manual;
-                    if (freq != SyncFrequency.Manual)
+                    if (freq != SyncFrequency.Manual && storedState?.SyncedAt != null)
                     {
-                        if (storedState?.SyncedAt != null)
-                        {
-                            TimeSpan elapsed = DateTime.UtcNow - storedState.SyncedAt.Value;
-                            TimeSpan interval = GetSyncInterval(freq);
+                        TimeSpan elapsed = DateTime.UtcNow - storedState.SyncedAt.Value;
+                        TimeSpan interval = GetSyncInterval(freq);
 
-                            if (elapsed < interval)
-                            {
-                                string nextDue = (storedState.SyncedAt.Value + interval).ToString("yyyy-MM-dd HH:mm");
-                                _log.LogDebug(
-                                    $"[{source.SOURCE_KEY}] SyncFreq={freq}: last synced {elapsed.TotalHours:F0}h ago. " +
-                                    $"Next due: {nextDue}. Skipped.", SourceName);
-                                prep.Session.LogSyncSkip(
-                                    $"SyncFreq={freq}: synced {elapsed.TotalHours:F0}h ago, " +
-                                    $"interval={interval.TotalHours:F0}h. Not due yet.");
-                                prep.EarlyResult = IngestionResult.Skip(source.SOURCE_KEY, context.EntityKey,
-                                    $"Not due ({freq}, next: {nextDue})", SkipReason.Unchanged);
-                                return prep;
-                            }
+                        if (elapsed < interval)
+                        {
+                            string nextDue = (storedState.SyncedAt.Value + interval).ToString("yyyy-MM-dd HH:mm");
+                            _log.LogDebug(
+                                $"[{source.SOURCE_KEY}] SyncFreq={freq}: last synced {elapsed.TotalHours:F0}h ago. " +
+                                $"Next due: {nextDue}. Not due.", SourceName);
+                            prep.Session.LogSyncSkip(
+                                $"SyncFreq={freq}: synced {elapsed.TotalHours:F0}h ago, " +
+                                $"interval={interval.TotalHours:F0}h. Not due yet.");
+                            prep.EarlyResult = IngestionResult.Skip(source.SOURCE_KEY, context.EntityKey,
+                                $"Not due ({freq}, next: {nextDue})", SkipReason.NotDue);
+                            return prep;
                         }
                     }
                 }
 
-                // ── DECISION CHECK: has anything changed since last sync? ──
-                string newHash = BuildDecisionHash(context, source);
-                string storedHash = storedState?.DecisionHash;
-
-                if (!forceTierResync && storedHash == newHash)
+                // ── Nothing changed (and the schedule, if any, allowed a check) → decision inputs are
+                //    unchanged. This does NOT verify the source bytes — only the declared inputs. ──
+                if (!inputsChanged)
                 {
                     _log.LogDebug($"[{source.SOURCE_KEY}] No changes. Skipped.", SourceName);
                     prep.Session.LogSyncSkip(
                         $"No changes detected (VERSION_TAG={source.VERSION_TAG ?? "null"}, DecisionHash={newHash}). " +
-                        $"Data is identical to last sync — skipping download.");
+                        $"Decision inputs are identical to last sync — skipping download.");
                     prep.EarlyResult = IngestionResult.Skip(source.SOURCE_KEY, context.EntityKey,
                         $"No changes (v={source.VERSION_TAG}).", SkipReason.Unchanged);
                     return prep;
@@ -621,7 +628,7 @@ namespace mbiXaddin.Infrastructure.Services
                     prep.Session.LogSyncSkip(
                         "No download URL available (offline cached metadata, or empty SOURCE_URI in the sheet) — deferred.");
                     prep.EarlyResult = IngestionResult.Skip(source.SOURCE_KEY, context.EntityKey,
-                        "No download URL available.", SkipReason.Unchanged);
+                        "No download URL available.", SkipReason.DeferredNoUrl);
                     return prep;
                 }
 

@@ -224,6 +224,8 @@ namespace mbiXaddin.UI.TaskPane.Views
                 var parts = new List<string>();
                 if (rpt.SourcesSynced > 0) parts.Add($"{rpt.SourcesSynced} synced");
                 if (rpt.SourcesUnchanged > 0) parts.Add($"{rpt.SourcesUnchanged} unchanged");
+                if (rpt.SourcesNotDue > 0) parts.Add($"{rpt.SourcesNotDue} not due");
+                if (rpt.SourcesDeferred > 0) parts.Add($"{rpt.SourcesDeferred} deferred");
                 if (rpt.SourcesFailed > 0) parts.Add($"{rpt.SourcesFailed} failed");
                 if (rpt.SourcesBlocked > 0) parts.Add($"{rpt.SourcesBlocked} blocked");
                 if (parts.Count > 0)

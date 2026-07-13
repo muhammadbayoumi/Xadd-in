@@ -14,8 +14,8 @@ namespace UI.Tests
 
         private static DataReportSummary Report(
             int synced = 0, int unchanged = 0, int teasers = 0, int blocked = 0,
-            int failed = 0, int passed = 0, bool aborted = false)
-            => new DataReportSummary(true, aborted, passed, failed, teasers, synced, unchanged, blocked);
+            int failed = 0, int passed = 0, bool aborted = false, int notDue = 0, int deferred = 0)
+            => new DataReportSummary(true, aborted, passed, failed, teasers, synced, unchanged, blocked, notDue, deferred);
 
         // ── Busy / disabled ──
         [Fact]
@@ -69,6 +69,20 @@ namespace UI.Tests
             => Assert.Equal(DataLabels.NoChanges, D(report: Report(unchanged: 3)).Label);
 
         [Fact]
+        public void Online_not_due_shows_up_to_date()
+            => Assert.Equal(DataLabels.NotDue, D(report: Report(notDue: 2)).Label);
+
+        [Fact]
+        public void Online_deferred_shows_deferred()
+            => Assert.Equal(DataLabels.Deferred, D(report: Report(deferred: 2)).Label);
+
+        [Fact]
+        public void Deferred_takes_priority_over_unchanged_and_not_due()
+            // A source we couldn't reach is not "No Changes" — the deferred state must win so the user
+            // isn't told everything is current when a source silently failed to fetch.
+            => Assert.Equal(DataLabels.Deferred, D(report: Report(unchanged: 1, notDue: 1, deferred: 1)).Label);
+
+        [Fact]
         public void Online_fully_blocked_shows_limited_access()
         {
             // D-2: every source blocked by license/region and NOTHING synced → Limited Access, not
@@ -112,6 +126,7 @@ namespace UI.Tests
                 D(online: false, hasLocalData: true).Label,
                 D(failed: true).Label,
                 D(report: Report(synced: 2)).Label, D(report: Report(unchanged: 3)).Label,
+                D(report: Report(notDue: 2)).Label, D(report: Report(deferred: 2)).Label,
                 D(report: Report(blocked: 2)).Label, D(report: Report()).Label,
                 D(hasLocalData: true).Label, D().Label
             };

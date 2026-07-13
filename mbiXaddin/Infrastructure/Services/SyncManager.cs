@@ -60,6 +60,8 @@ namespace mbiXaddin.Infrastructure.Services
         public int SourcesUnchanged { get; set; }
         public int SourcesBlocked { get; set; }
         public int SourcesInactive { get; set; }
+        public int SourcesNotDue { get; set; }    // schedule not elapsed (and nothing changed)
+        public int SourcesDeferred { get; set; }  // deferred — no download URL available yet
 
         public override string ToString()
         {
@@ -67,8 +69,8 @@ namespace mbiXaddin.Infrastructure.Services
             if (IsTeaser) return $"[TEASER] {EntityKey}";
             if (Skipped) return $"[SKIP] {EntityKey} — {FailReason}";
             return $"[OK] {EntityKey} — {RowsIngested} rows | " +
-                   $"synced={SourcesSynced} unchanged={SourcesUnchanged} " +
-                   $"blocked={SourcesBlocked} inactive={SourcesInactive} " +
+                   $"synced={SourcesSynced} unchanged={SourcesUnchanged} notDue={SourcesNotDue} " +
+                   $"deferred={SourcesDeferred} blocked={SourcesBlocked} inactive={SourcesInactive} " +
                    $"failed={SourcesFailed} | {Duration.TotalSeconds:F1}s";
         }
     }
@@ -110,6 +112,8 @@ namespace mbiXaddin.Infrastructure.Services
         public int SourcesUnchanged => _results.Sum(r => r.SourcesUnchanged);
         public int SourcesBlocked => _results.Sum(r => r.SourcesBlocked);
         public int SourcesInactive => _results.Sum(r => r.SourcesInactive);
+        public int SourcesNotDue => _results.Sum(r => r.SourcesNotDue);
+        public int SourcesDeferred => _results.Sum(r => r.SourcesDeferred);
 
         public bool AllDone => Failed == 0 && SourcesFailed == 0;
         public bool IsAborted => !string.IsNullOrEmpty(FailReason);
@@ -142,6 +146,8 @@ namespace mbiXaddin.Infrastructure.Services
             if (SourcesSynced > 0) parts.Append(SourcesSynced).Append(" synced | ");
             if (SourcesUnchanged > 0) parts.Append(SourcesUnchanged).Append(" unchanged | ");
             if (SourcesBlocked > 0) parts.Append(SourcesBlocked).Append(" blocked | ");
+            if (SourcesNotDue > 0) parts.Append(SourcesNotDue).Append(" not due | ");
+            if (SourcesDeferred > 0) parts.Append(SourcesDeferred).Append(" deferred | ");
             if (SourcesFailed > 0) parts.Append(SourcesFailed).Append(" failed | ");
             if (Teasers > 0) parts.Append(Teasers).Append(" teaser | ");
             if (OrphansRemoved > 0) parts.Append(OrphansRemoved).Append(" cleaned | ");
@@ -992,6 +998,8 @@ namespace mbiXaddin.Infrastructure.Services
             int blocked = results.Count(r => r.IsSkipped &&
                 (r.SkipReason == SkipReason.LicenseInsufficient || r.SkipReason == SkipReason.RegionMismatch));
             int inactive = results.Count(r => r.IsSkipped && r.SkipReason == SkipReason.Inactive);
+            int notDue = results.Count(r => r.IsSkipped && r.SkipReason == SkipReason.NotDue);
+            int deferred = results.Count(r => r.IsSkipped && r.SkipReason == SkipReason.DeferredNoUrl);
             int teaser = results.Count(r => r.IsTeaser);
 
             bool allSkipped = synced == 0 && failed == 0 && teaser == 0;
@@ -1014,7 +1022,9 @@ namespace mbiXaddin.Infrastructure.Services
                 SourcesFailed = failed,
                 SourcesUnchanged = unchanged,
                 SourcesBlocked = blocked,
-                SourcesInactive = inactive
+                SourcesInactive = inactive,
+                SourcesNotDue = notDue,
+                SourcesDeferred = deferred
             };
         }
 

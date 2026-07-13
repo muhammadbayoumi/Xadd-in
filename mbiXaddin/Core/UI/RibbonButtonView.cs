@@ -131,6 +131,8 @@ namespace mbiXaddin.Core.UI
         public const string NoChanges = "No Changes";          // everything already current
         public const string LimitedAccess = "Limited Access";  // all sources blocked (plan/region/teaser)
         public const string Synchronized = "Synchronized";     // generic successful sync
+        public const string NotDue = "Up to Date";             // unchanged AND schedule (SyncFreq) not elapsed
+        public const string Deferred = "Deferred";             // couldn't reach some sources yet (no URL available)
         public const string Ready = "Ready";                   // cached data present, no sync yet this session
         public const string AwaitingSync = "Awaiting Sync";    // connected, no data yet, sync pending
     }
@@ -263,10 +265,14 @@ namespace mbiXaddin.Core.UI
         public int SourcesSynced { get; }
         public int SourcesUnchanged { get; }
         public int SourcesBlocked { get; }
+        public int SourcesNotDue { get; }
+        public int SourcesDeferred { get; }
 
+        // sourcesNotDue/sourcesDeferred are optional (default 0) so existing callers keep compiling.
         public DataReportSummary(
             bool hasReport, bool isAborted, int passed, int failed,
-            int teasers, int sourcesSynced, int sourcesUnchanged, int sourcesBlocked)
+            int teasers, int sourcesSynced, int sourcesUnchanged, int sourcesBlocked,
+            int sourcesNotDue = 0, int sourcesDeferred = 0)
         {
             HasReport = hasReport;
             IsAborted = isAborted;
@@ -276,11 +282,13 @@ namespace mbiXaddin.Core.UI
             SourcesSynced = sourcesSynced;
             SourcesUnchanged = sourcesUnchanged;
             SourcesBlocked = sourcesBlocked;
+            SourcesNotDue = sourcesNotDue;
+            SourcesDeferred = sourcesDeferred;
         }
 
         /// <summary>No report available (no sync completed yet this session).</summary>
         public static DataReportSummary None
-            => new DataReportSummary(false, false, 0, 0, 0, 0, 0, 0);
+            => new DataReportSummary(false, false, 0, 0, 0, 0, 0, 0, 0, 0);
     }
 
     /// <summary>
@@ -355,8 +363,16 @@ namespace mbiXaddin.Core.UI
             if (r.SourcesSynced > 0)
                 return (DataLabels.Updated, "Data refreshed from the server");
 
-            if (r.SourcesUnchanged > 0 && r.SourcesSynced == 0)
+            // Nothing fresh was pulled — surface the SPECIFIC reason instead of a blanket "No Changes":
+            // a deferred source (couldn't fetch) is NOT the same as a verified-unchanged one.
+            if (r.SourcesDeferred > 0)
+                return (DataLabels.Deferred, "Couldn't reach some sources yet — will retry");
+
+            if (r.SourcesUnchanged > 0)
                 return (DataLabels.NoChanges, "Already current — nothing changed");
+
+            if (r.SourcesNotDue > 0)
+                return (DataLabels.NotDue, "Up to date — next check is scheduled later");
 
             return (DataLabels.Synchronized, "Synchronized");
         }

@@ -311,7 +311,9 @@ namespace mbiXaddin.UI.Commands
                 teasers: report.Teasers,
                 sourcesSynced: report.SourcesSynced,
                 sourcesUnchanged: report.SourcesUnchanged,
-                sourcesBlocked: report.SourcesBlocked);
+                sourcesBlocked: report.SourcesBlocked,
+                sourcesNotDue: report.SourcesNotDue,
+                sourcesDeferred: report.SourcesDeferred);
         }
 
         /// <summary>
@@ -381,6 +383,8 @@ namespace mbiXaddin.UI.Commands
                 sb.AppendLine("SOURCE BREAKDOWN:");
                 if (report.SourcesSynced > 0) sb.AppendLine($"   Synced:      {report.SourcesSynced}");
                 if (report.SourcesUnchanged > 0) sb.AppendLine($"   Unchanged:   {report.SourcesUnchanged}");
+                if (report.SourcesNotDue > 0) sb.AppendLine($"   Not due:     {report.SourcesNotDue}");
+                if (report.SourcesDeferred > 0) sb.AppendLine($"   Deferred:    {report.SourcesDeferred}");
                 if (report.SourcesBlocked > 0) sb.AppendLine($"   Blocked:     {report.SourcesBlocked}");
                 if (report.SourcesFailed > 0) sb.AppendLine($"   Failed:      {report.SourcesFailed}");
                 sb.AppendLine();
