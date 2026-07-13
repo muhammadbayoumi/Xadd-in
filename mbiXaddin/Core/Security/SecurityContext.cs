@@ -92,7 +92,9 @@ namespace mbiXaddin.Core.Security
             public readonly bool IsActive;
             public readonly bool IsGlobal;
             public readonly bool IsAdmin;
-            public readonly TierVerification Verification;
+            // Named VerificationState (not Verification) so it does not mask the outer
+            // SecurityContext.Verification static property (NDepend ND2022).
+            public readonly TierVerification VerificationState;
 
             public ContextSnapshot(LicenseTier tier, string region, bool isActive,
                 TierVerification verification = TierVerification.Unverified)
@@ -108,7 +110,7 @@ namespace mbiXaddin.Core.Security
                 IsActive = isActive;
                 IsGlobal = Region == GlobalRegion;        // ← FIX 2: كانت == "Global"
                 IsAdmin = Tier == LicenseTier.Admin;
-                Verification = verification;
+                VerificationState = verification;
             }
         }
 
@@ -121,13 +123,13 @@ namespace mbiXaddin.Core.Security
 
         public static bool IsUserActive => _state.IsActive;
 
-        public static TierVerification Verification => _state.Verification;
+        public static TierVerification Verification => _state.VerificationState;
 
         /// <summary>
         /// True ONLY when a signed live server response was applied this session. This is the sole
         /// signal ReconciliationGate may consume: CachedGrace/Unverified can never enable a purge.
         /// </summary>
-        public static bool IsTierVerified => _state.Verification == TierVerification.Verified;
+        public static bool IsTierVerified => _state.VerificationState == TierVerification.Verified;
 
         public static void SetUserContext(UserProfile profile)
         {
@@ -167,7 +169,7 @@ namespace mbiXaddin.Core.Security
 
             lock (_writeLock)
             {
-                if (_state.Verification == TierVerification.Verified)
+                if (_state.VerificationState == TierVerification.Verified)
                 {
                     _logger?.LogDebug(
                         "Offline entitlement ignored: a live verified context is already in effect.",
