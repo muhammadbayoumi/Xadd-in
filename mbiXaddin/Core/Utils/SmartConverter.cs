@@ -17,6 +17,7 @@
  * ======================================================================================================== */
 
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 using mbiXaddin.Core.Constants;
@@ -126,6 +127,53 @@ namespace mbiXaddin.Core.Utils
         /// <param name="value">النص المراد تحويله.</param>
         /// <param name="targetType">النوع الهدف (int, decimal, bool, DateTime, Guid, string, enum).</param>
         /// <returns>القيمة المحوّلة أو null عند الفشل.</returns>
+        // Exact-type value converters. String, enum, and the Convert.ChangeType fallback are
+        // handled inline in ChangeType because they aren't keyed on an exact runtime Type.
+        // Keyed on an exact Type, so entry order is irrelevant (matches are mutually exclusive).
+        private static readonly Dictionary<Type, Func<string, object>> TypeConverters =
+            new Dictionary<Type, Func<string, object>>
+            {
+                [typeof(bool)] = clean =>
+                {
+                    bool? b = IsTrue(clean);
+                    return b.HasValue ? (object)b.Value : null;
+                },
+                [typeof(decimal)] = clean => ToDecimal(clean),
+                [typeof(double)] = clean =>
+                {
+                    decimal? d = ToDecimal(clean);
+                    return d.HasValue ? (object)(double)d.Value : null;
+                },
+                [typeof(float)] = clean =>
+                {
+                    decimal? d = ToDecimal(clean);
+                    return d.HasValue ? (object)(float)d.Value : null;
+                },
+                [typeof(int)] = clean =>
+                {
+                    string normalized = NormalizeNumericString(clean);
+                    if (int.TryParse(normalized, NumberStyles.Integer, Invariant, out int i))
+                        return i;
+                    decimal? d = ToDecimal(clean);
+                    return d.HasValue ? (object)(int)Math.Round(d.Value) : null;
+                },
+                [typeof(long)] = clean =>
+                {
+                    string normalized = NormalizeNumericString(clean);
+                    if (long.TryParse(normalized, NumberStyles.Integer, Invariant, out long l))
+                        return l;
+                    decimal? d = ToDecimal(clean);
+                    return d.HasValue ? (object)(long)Math.Round(d.Value) : null;
+                },
+                [typeof(short)] = clean =>
+                {
+                    string normalized = NormalizeNumericString(clean);
+                    return short.TryParse(normalized, out short s) ? (object)s : null;
+                },
+                [typeof(DateTime)] = clean => ToDateTime(clean),
+                [typeof(Guid)] = clean => ToGuid(clean),
+            };
+
         public static object ChangeType(string value, Type targetType)
         {
             if (string.IsNullOrWhiteSpace(value)) return null;
@@ -141,63 +189,10 @@ namespace mbiXaddin.Core.Utils
             string clean = value.Trim();
             if (clean.Length == 0) return null;
 
-            // 2. Boolean
-            if (underlying == typeof(bool))
-            {
-                bool? b = IsTrue(clean);
-                return b.HasValue ? (object)b.Value : null;
-            }
-
-            // 3. Decimal / Double / Float
-            if (underlying == typeof(decimal))
-                return ToDecimal(clean);
-
-            if (underlying == typeof(double))
-            {
-                decimal? d = ToDecimal(clean);
-                return d.HasValue ? (object)(double)d.Value : null;
-            }
-
-            if (underlying == typeof(float))
-            {
-                decimal? d = ToDecimal(clean);
-                return d.HasValue ? (object)(float)d.Value : null;
-            }
-
-            // 4. Integer types
-            if (underlying == typeof(int))
-            {
-                string normalized = NormalizeNumericString(clean);
-                if (int.TryParse(normalized, NumberStyles.Integer, Invariant, out int i))
-                    return i;
-                decimal? d = ToDecimal(clean);
-                return d.HasValue ? (object)(int)Math.Round(d.Value) : null;
-            }
-
-            if (underlying == typeof(long))
-            {
-                string normalized = NormalizeNumericString(clean);
-                if (long.TryParse(normalized, NumberStyles.Integer, Invariant, out long l))
-                    return l;
-                decimal? d = ToDecimal(clean);
-                return d.HasValue ? (object)(long)Math.Round(d.Value) : null;
-            }
-
-            if (underlying == typeof(short))
-            {
-                string normalized = NormalizeNumericString(clean);
-                if (short.TryParse(normalized, out short s))
-                    return s;
-                return null;
-            }
-
-            // 5. DateTime
-            if (underlying == typeof(DateTime))
-                return ToDateTime(clean);
-
-            // 6. Guid
-            if (underlying == typeof(Guid))
-                return ToGuid(clean);
+            // 2-6. Exact-type conversions (bool, decimal/double/float, int/long/short,
+            // DateTime, Guid) resolved via the dispatch table above.
+            if (TypeConverters.TryGetValue(underlying, out var convert))
+                return convert(clean);
 
             // 7. Enum — safe parse with null fallback.
             // Unlike TsvParser which adds NormalizeEnumAlias for Google Sheet metadata,
