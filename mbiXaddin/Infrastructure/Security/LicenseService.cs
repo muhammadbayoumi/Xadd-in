@@ -67,7 +67,7 @@ namespace mbiXaddin.Infrastructure.Security
         Task InitializeFromCacheAsync();
     }
 
-    public sealed class LicenseService : ILicenseService
+    public sealed class LicenseService : ILicenseService, IDisposable
     {
         private const string SourceName = "LicenseService";
 
@@ -144,6 +144,11 @@ yQIDAQAB
             _statusBar = statusBar;
             _db = db;
         }
+
+        // Releases the SemaphoreSlim that guards CheckLicenseAsync. Invoked by the DI ServiceProvider
+        // when it is disposed at shutdown (this singleton lives for the whole add-in session).
+        // SemaphoreSlim.Dispose() is itself idempotent, so a defensive extra call is harmless.
+        public void Dispose() => _gate.Dispose();
 
         public UserProfile GetCurrentUser() => _currentUser;
 

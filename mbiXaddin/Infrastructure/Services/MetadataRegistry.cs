@@ -27,7 +27,10 @@ namespace mbiXaddin.Infrastructure.Services
     /// Thread-safe in-memory store for all resolved TableMetadataContext objects.
     /// Registered as singleton in AddinServices.
     /// </summary>
-    public class MetadataRegistry : IMetadataRegistry
+    // Implements System.IDisposable (not just the interface's Dispose() method) so the DI
+    // ServiceProvider releases the ReaderWriterLockSlim when it is disposed at shutdown. Declared on
+    // the concrete type rather than on IMetadataRegistry to keep the published interface API stable.
+    public class MetadataRegistry : IMetadataRegistry, IDisposable
     {
         // --------------------------------------------------------
         // FIELDS
