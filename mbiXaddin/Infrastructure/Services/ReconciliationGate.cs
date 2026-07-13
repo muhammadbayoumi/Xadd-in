@@ -31,7 +31,9 @@ namespace mbiXaddin.Infrastructure.Services
     /// Immutable decision policy that gates the destructive operations inside SyncManager.Reconcile.
     /// Pure and dependency-free by design so the safety invariant can be unit-tested exhaustively.
     /// </summary>
-    public struct ReconciliationGate
+    // 'readonly struct': the type is already immutable (get-only members only), so the modifier makes
+    // that intent compiler-enforced and lets the JIT skip defensive copies when it is passed around.
+    public readonly struct ReconciliationGate
     {
         /// <summary>License tier was positively verified online this session (signed server response).</summary>
         public bool LicenseVerified { get; }

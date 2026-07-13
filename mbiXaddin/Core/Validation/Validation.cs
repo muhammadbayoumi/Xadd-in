@@ -52,7 +52,10 @@ namespace mbiXaddin.Core.Validation
     /// نتيجة التحقق على حقل واحد.
     /// struct لأنها تُنشأ بالآلاف — لا Heap allocation.
     /// </summary>
-    public struct ValidationResult
+    // 'readonly struct': the type is already immutable (get-only members only). The modifier makes the
+    // immutability compiler-enforced and, since these are created by the thousands, lets the JIT elide
+    // defensive copies on every member access.
+    public readonly struct ValidationResult
     {
         public bool IsValid { get; }
         public ValidationSeverity Severity { get; }
