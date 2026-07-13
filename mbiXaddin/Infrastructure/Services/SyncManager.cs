@@ -377,11 +377,6 @@ namespace mbiXaddin.Infrastructure.Services
             if (string.IsNullOrWhiteSpace(entityKey))
                 throw new ArgumentNullException(nameof(entityKey));
 
-            var context = _registry.Get(entityKey);
-            if (context == null)
-                return new EntitySyncResult
-                { EntityKey = entityKey, Skipped = true, FailReason = "Not in registry." };
-
             // Share RunAsync's re-entry guard: a manual per-entity sync must never run concurrently with
             // a full sync (or another entity sync) — both write the same SQLite tables and _SYS_SYNC_STATE,
             // so overlapping runs risk interleaved writes and lost/stale state snapshots.
@@ -394,6 +389,21 @@ namespace mbiXaddin.Infrastructure.Services
 
             try
             {
+                // Defect #2: "Update Table" must see the latest PUBLISHED version, not a possibly-stale
+                // cached registry. Refresh metadata LIVE first (the SYS_* sheets are interlinked, so the
+                // whole registry is rebuilt), THEN look up the entity. Offline/failed refresh falls back
+                // to the cached registry inside SyncMetadataAsync, so the button still ingests what it has.
+                if (_network.Current.IsOnline)
+                {
+                    using (var metaScope = _statusBar.BeginScope("Refreshing metadata..."))
+                        await SyncMetadataAsync(force: true, metaScope).ConfigureAwait(false);
+                }
+
+                var context = _registry.Get(entityKey);
+                if (context == null)
+                    return new EntitySyncResult
+                    { EntityKey = entityKey, Skipped = true, FailReason = "Not in registry." };
+
                 using (var scope = _statusBar.BeginScope(context.DisplayName ?? entityKey))
                     return await IngestEntitySafeAsync(context, scope, ct: ct).ConfigureAwait(false);
             }
