@@ -123,10 +123,18 @@ namespace mbiXaddin.Infrastructure.Database
         // SECTION 2: CONSTRUCTOR
         // ============================================================
 
+        // Production ctor: the DB lives at the fixed per-user location (mbiXaddin.Core.Paths).
         public LocalDbManager(ILoggerService log)
+            : this(log, Paths.DatabaseFullPath)
+        {
+        }
+
+        // Testability/DI ctor: point the manager at a specific database file. Tests pass a temp
+        // file so integration tests never touch the real user database. Behaviour is identical.
+        public LocalDbManager(ILoggerService log, string dbPath)
         {
             _log = log ?? throw new ArgumentNullException(nameof(log));
-            _dbPath = Paths.DatabaseFullPath;
+            _dbPath = dbPath ?? throw new ArgumentNullException(nameof(dbPath));
         }
 
         // ============================================================
