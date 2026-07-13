@@ -94,7 +94,6 @@ namespace mbiXaddin.UI.TaskPane.Views
         public static readonly Color RowSeparator = Color.FromArgb(239, 239, 239);
 
         // ── Typography ──
-        public static Font TitleFont() => new Font("Segoe UI Semibold", 13.5f, FontStyle.Bold);
         public static Font StatsFont() => new Font("Segoe UI Semibold", 11f, FontStyle.Bold);
         public static Font LabelFont() => new Font("Segoe UI", 9f);
         public static Font LabelSmallFont() => new Font("Segoe UI", 8.5f);
@@ -146,13 +145,6 @@ namespace mbiXaddin.UI.TaskPane.Views
             using (var path = RoundRect(r, radius))
             using (var b = new SolidBrush(fill))
                 g.FillPath(b, path);
-        }
-
-        public static void DrawRoundedRect(Graphics g, Rectangle r, int radius, Color border, float width = 1f)
-        {
-            using (var path = RoundRect(r, radius))
-            using (var p = new Pen(border, width))
-                g.DrawPath(p, path);
         }
 
         /// <summary>A colour-tinted badge with readable contrast.</summary>

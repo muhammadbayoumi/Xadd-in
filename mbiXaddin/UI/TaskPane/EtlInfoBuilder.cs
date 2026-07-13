@@ -103,56 +103,6 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                 count: alerts.Rows.Count, collapsed: false);
         }
 
-        // ════════════════════════════════════════════════════════════
-        // A. HEADER + CONTEXT
-        // ════════════════════════════════════════════════════════════
-
-        private static string BuildHeader(TableMetadataContext ctx, LocalDbManager db, ISecurityContext security)
-        {
-            var def = ctx.Definition;
-            var sb = new StringBuilder();
-
-            sb.Append($"<h1><span class='accent'>{EtlStyles.Esc(ctx.EntityKey)}</span></h1>");
-            sb.Append($"<div class='subtitle'>{EtlStyles.Esc(ctx.DisplayName ?? ctx.EntityKey)}</div>");
-
-            var body = new StringBuilder();
-            body.Append(EtlStyles.KvBegin());
-
-            string userTier = security.GetCurrentTier().ToString();
-            string userRegion = security.IsUserActive
-                ? security.GetCurrentRegion() : "GLOBAL";
-            body.Append(EtlStyles.Kv("User Profile",
-                $"Tier: {EtlStyles.Badge("info", userTier)}  Region: {EtlStyles.Badge("type", userRegion)}"));
-
-            bool canAccess = security.CanOpenTable(
-                def?.LICENSE_TIER ?? Core.Licensing.LicenseTier.Free, ctx.IsActive);
-            body.Append(EtlStyles.Kv("Access",
-                canAccess
-                    ? $"{EtlStyles.Dot("green")} Full Access"
-                    : $"{EtlStyles.Dot("amber")} Teaser Mode (User Tier < Entity Tier)",
-                canAccess ? "ok" : "warn"));
-
-            var syncInfo = GetEntitySyncInfo(ctx, db);
-            string healthText, healthCls;
-            if (!ctx.IsActive) { healthText = $"{EtlStyles.Dot("red")} INACTIVE"; healthCls = "err"; }
-            else if (syncInfo.HasErrors) { healthText = $"{EtlStyles.Dot("red")} ERRORS DETECTED"; healthCls = "err"; }
-            else if (syncInfo.HasWarnings) { healthText = $"{EtlStyles.Dot("amber")} WARNINGS DETECTED"; healthCls = "warn"; }
-            else if (syncInfo.Status == "SYNCED") { healthText = $"{EtlStyles.Dot("green")} HEALTHY"; healthCls = "ok"; }
-            else if (syncInfo.Status == "TEASER") { healthText = $"{EtlStyles.Dot("gray")} TEASER MODE"; healthCls = "muted"; }
-            else { healthText = $"{EtlStyles.Dot("blue")} PENDING SYNC"; healthCls = ""; }
-            body.Append(EtlStyles.Kv("Health", healthText, healthCls));
-
-            body.Append(EtlStyles.Kv("Sync",
-                syncInfo.Status != null
-                    ? $"{EtlStyles.StatusBadge(syncInfo.Status)}  {EtlStyles.FormatNum(syncInfo.Rows)} rows"
-                    : "Never synced",
-                syncInfo.Status == null ? "muted" : ""));
-
-            body.Append(EtlStyles.KvEnd());
-
-            sb.Append(EtlStyles.Card("accent", body.ToString()));
-            return sb.ToString();
-        }
 
         // ════════════════════════════════════════════════════════════
         // B. DEFINITION
@@ -1232,23 +1182,6 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                    "</div>";
         }
 
-        private static string FormatMapSource(DataMapEntity map)
-        {
-            switch (map.SOURCE_TYPE)
-            {
-                case MapSourceType.Header:
-                    return $"Header: \"{EtlStyles.Esc(map.SOURCE_EXPRESSION)}\" ({map.MATCH_MODE})";
-                case MapSourceType.Constant:
-                    return $"Static: \"{EtlStyles.Esc(map.SOURCE_EXPRESSION)}\"";
-                case MapSourceType.Context:
-                    return $"Context: {EtlStyles.Esc(map.SOURCE_EXPRESSION)}";
-                case MapSourceType.Index:
-                    return $"Index: [{EtlStyles.Esc(map.SOURCE_EXPRESSION)}]";
-                default:
-                    return EtlStyles.Esc(map.SOURCE_TYPE.ToString());
-            }
-        }
-
         private static string ResolveProfileLabel(DataSourceEntity src, string entityKey)
         {
             if (string.IsNullOrWhiteSpace(src.PROFILE_KEY))
@@ -1256,41 +1189,6 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
             if (string.Equals(src.PROFILE_KEY, "DEFAULT", StringComparison.OrdinalIgnoreCase))
                 return $"{entityKey} (default)";
             return src.PROFILE_KEY;
-        }
-
-        private static EntitySyncInfo GetEntitySyncInfo(TableMetadataContext ctx, LocalDbManager db)
-        {
-            var info = new EntitySyncInfo();
-            if (db == null) return info;
-
-            try
-            {
-                var states = db.GetEntitySyncStates(ctx.EntityKey);
-                if (states == null) return info;
-
-                var synced = states.Where(s => s.SourceKey != "*").ToList();
-                if (synced.Count == 0) return info;
-
-                info.Rows = synced.Sum(s => s.RowCount);
-                info.LastSync = synced.Max(s => s.SyncedAt)?.ToLocalTime().ToString("yyyy-MM-dd HH:mm");
-
-                if (synced.All(s => s.SyncStatus == "SYNCED"))
-                    info.Status = "SYNCED";
-                else if (synced.Any(s => s.SyncStatus == "TEASER"))
-                    info.Status = "TEASER";
-                else
-                    info.Status = "PARTIAL";
-
-                info.HasWarnings = synced.Any(s =>
-                    s.SyncStatus != "SYNCED" &&
-                    s.SyncStatus != "SCHEMA_REBUILT" &&
-                    s.SyncStatus != "SCHEMA_CREATED");
-                info.HasErrors = synced.Any(s =>
-                    s.SyncStatus == "FAILED" || s.SyncStatus == "ERROR");
-            }
-            catch { /* intentional: best-effort status aggregation; return partial info */ }
-
-            return info;
         }
 
         private static string FormatMapSourceShort(DataMapEntity map)
@@ -1308,15 +1206,6 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                 default:
                     return EtlStyles.Esc(map.SOURCE_TYPE.ToString());
             }
-        }
-
-        private sealed class EntitySyncInfo
-        {
-            public string Status;
-            public int Rows;
-            public string LastSync;
-            public bool HasWarnings;
-            public bool HasErrors;
         }
 
         /// <summary>
