@@ -226,50 +226,60 @@ namespace mbiXaddin.Core.Utils
 
             string clean = rawValue.Trim();
 
-            switch (dataType.ToUpperInvariant())
+            // DECIMAL/INT/BOOL/DATE/DATETIME/GUID via the dispatch table; JSON/BLOB/TEXT and any
+            // unknown data type fall through to the raw trimmed text (the original default case).
+            return DbValueConverters.TryGetValue(dataType, out var convert) ? convert(clean) : clean;
+        }
+
+        // DB-value converters keyed on SystemConstants.DataTypes (case-insensitive, matching the
+        // original ToUpperInvariant switch). Types absent here map to raw text in ParseToDbValue.
+        private static readonly Dictionary<string, Func<string, object>> DbValueConverters =
+            new Dictionary<string, Func<string, object>>(StringComparer.OrdinalIgnoreCase)
             {
-                case "DECIMAL":
-                case "PERCENTAGE":
-                case "NUMERIC":
-                    var dec = ToDecimal(clean);
-                    return dec.HasValue ? (object)dec.Value : null;
-
-                case "INT":
-                case "INTEGER":
-                    string normalizedInt = NormalizeNumericString(clean);
-                    if (int.TryParse(normalizedInt, NumberStyles.Integer, Invariant, out int intVal))
-                        return intVal;
-                    var decForInt = ToDecimal(clean);
-                    return decForInt.HasValue ? (object)(int)Math.Round(decForInt.Value) : null;
-
-                case "BOOL":
-                case "BOOLEAN":
-                    var b = IsTrue(clean);
-                    // SQLite يخزن Boolean كـ 0/1
-                    return b.HasValue ? (object)(b.Value ? 1 : 0) : null;
-
-                case "DATE":
-                    var dt = ToDateTime(clean);
-                    return dt.HasValue
-                        ? dt.Value.ToString(SystemConstants.Formats.DbDateOnly)
-                        : null;
-
-                case "DATETIME":
-                    var dtFull = ToDateTime(clean);
-                    return dtFull.HasValue
-                        ? dtFull.Value.ToString(SystemConstants.Formats.DbDateTime)
-                        : null;
-
-                case "GUID":
-                    var g = ToGuid(clean);
+                ["DECIMAL"] = DecimalToDb,
+                ["PERCENTAGE"] = DecimalToDb,
+                ["NUMERIC"] = DecimalToDb,
+                ["INT"] = IntToDb,
+                ["INTEGER"] = IntToDb,
+                ["BOOL"] = BoolToDb,
+                ["BOOLEAN"] = BoolToDb,
+                ["DATE"] = clean =>
+                {
+                    DateTime? dt = ToDateTime(clean);
+                    return dt.HasValue ? dt.Value.ToString(SystemConstants.Formats.DbDateOnly) : null;
+                },
+                ["DATETIME"] = clean =>
+                {
+                    DateTime? dtFull = ToDateTime(clean);
+                    return dtFull.HasValue ? dtFull.Value.ToString(SystemConstants.Formats.DbDateTime) : null;
+                },
+                ["GUID"] = clean =>
+                {
+                    Guid? g = ToGuid(clean);
                     return g.HasValue ? (object)g.Value.ToString() : null;
+                },
+            };
 
-                case "JSON":
-                case "BLOB":
-                case "TEXT":
-                default:
-                    return clean;
-            }
+        private static object DecimalToDb(string clean)
+        {
+            decimal? dec = ToDecimal(clean);
+            return dec.HasValue ? (object)dec.Value : null;
+        }
+
+        private static object IntToDb(string clean)
+        {
+            string normalizedInt = NormalizeNumericString(clean);
+            if (int.TryParse(normalizedInt, NumberStyles.Integer, Invariant, out int intVal))
+                return intVal;
+            decimal? decForInt = ToDecimal(clean);
+            return decForInt.HasValue ? (object)(int)Math.Round(decForInt.Value) : null;
+        }
+
+        private static object BoolToDb(string clean)
+        {
+            bool? b = IsTrue(clean);
+            // SQLite يخزن Boolean كـ 0/1
+            return b.HasValue ? (object)(b.Value ? 1 : 0) : null;
         }
 
         // =============================================================
