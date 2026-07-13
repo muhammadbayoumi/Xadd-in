@@ -784,21 +784,48 @@ namespace mbiXaddin.Infrastructure.Services
         {
             try
             {
-                // ── ReplaceAll: Truncate once at first successful source ──
-                if (isReplaceAll && !replaceState.Truncated)
+                // ── Steps 6+7 as ONE atomic mutation (defects #6/#7) ──
+                // (Optional ReplaceAll truncate) + row write + sync-state stamp all commit or roll back
+                // together, so the version/hash NEVER advances on unwritten data. Rows were already
+                // parsed/mapped in Phase 1, so the write lock is held only for the fast local write.
+                bool truncateFirst = isReplaceAll && !replaceState.Truncated;
+
+                prep.Scope?.Update("Sync", $"Saving {prep.MappedRows.Count} records...");
+
+                var state = BuildSyncStateRecord(
+                    context, prep.Source, prep.MappedRows.Count, prep.NewDecisionHash,
+                    isTeaser: false, stampTier: ent.Tier);
+
+                // allowEmptySnapshot is false for now: a transient 0-row fetch must not wipe a populated
+                // table. Making it a per-source config lever is deferred (a legitimately-emptied source).
+                WriteOutcome outcome = _db.ApplySourceWrite(
+                    context.EntityKey,
+                    truncateFirst,
+                    prep.MappedRows,
+                    replaceOnConflict: context.Definition.STORAGE_STRATEGY == UpdateStrategy.MergeUpsert,
+                    state: state,
+                    allowEmptySnapshot: false);
+
+                if (!outcome.Committed)
                 {
-                    _db.TruncateTable(context.EntityKey);
-                    replaceState.Truncated = true;
-                    _log.LogInfo($"Truncated '{context.EntityKey}' (ReplaceAll).", SourceName);
-                    prep.Session.LogInfo($"Table '{context.EntityKey}' truncated (STORAGE_STRATEGY=ReplaceAll).");
+                    prep.Stopwatch.Stop();
+                    _log.LogError(
+                        $"Atomic write not committed for '{prep.Source.SOURCE_KEY}': {outcome.FailureCode}. " +
+                        "Existing data and sync state left unchanged.", null, SourceName);
+                    prep.Session.LogSyncEnd(false, 0, $"Write not committed: {outcome.FailureCode}.");
+                    prep.Scope?.Complete("Sync failed");
+                    return IngestionResult.Fail(prep.Source.SOURCE_KEY, context.EntityKey,
+                        $"Write not committed ({outcome.FailureCode}).");
                 }
 
-                // ── Step 6: Write to SQLite ──
-                prep.Scope?.Update("Sync", $"Saving {prep.MappedRows.Count} records...");
-                WriteToDatabase(context, prep.MappedRows);
-
-                // ── Step 7: Save decision snapshot ──
-                SaveSyncState(context, prep.Source, prep.MappedRows.Count, prep.NewDecisionHash, isTeaser: false, stampTier: ent.Tier);
+                // Truncate committed as part of this source's atomic write — mark it so the rest of a
+                // multi-source ReplaceAll run does not truncate again.
+                if (truncateFirst)
+                {
+                    replaceState.Truncated = true;
+                    _log.LogInfo($"Truncated '{context.EntityKey}' (ReplaceAll, atomic).", SourceName);
+                    prep.Session.LogInfo($"Table '{context.EntityKey}' truncated (STORAGE_STRATEGY=ReplaceAll).");
+                }
 
                 prep.Stopwatch.Stop();
 
@@ -1235,18 +1262,6 @@ namespace mbiXaddin.Infrastructure.Services
         }
 
         // ============================================================
-        // WRITE TO DATABASE
-        // ============================================================
-
-        private void WriteToDatabase(
-            TableMetadataContext context,
-            List<Dictionary<string, object>> data)
-        {
-            bool replace = context.Definition.STORAGE_STRATEGY == UpdateStrategy.MergeUpsert;
-            _db.BulkInsert(context.EntityKey, data, replace);
-        }
-
-        // ============================================================
         // TEASER MODE — removed (now render-time)
         // ============================================================
         // Teasing moved to ExportEngine (TASK-006): a higher-tier entity is not synced at all (GATE 1
@@ -1371,7 +1386,12 @@ namespace mbiXaddin.Infrastructure.Services
         // SYNC STATE PERSISTENCE
         // ============================================================
 
-        private void SaveSyncState(
+        /// <summary>
+        /// Builds the _SYS_SYNC_STATE snapshot for a source. Returned to the caller so it can be
+        /// committed INSIDE the same atomic transaction as the data (via ApplySourceWrite) — the state
+        /// is never written independently, which is what let a failed write stamp a phantom version.
+        /// </summary>
+        private SyncStateRecord BuildSyncStateRecord(
             TableMetadataContext context,
             DataSourceEntity source,
             int rowCount,
@@ -1379,31 +1399,24 @@ namespace mbiXaddin.Infrastructure.Services
             bool isTeaser,
             LicenseTier stampTier)
         {
-            try
+            return new SyncStateRecord
             {
-                _db.SetSyncState(new SyncStateRecord
-                {
-                    EntityKey = context.EntityKey,
-                    SourceKey = source.SOURCE_KEY,
-                    SchemaHash = SqlBuilderService.BuildSchemaHash(context),
-                    SourceVersion = source.VERSION_TAG,
-                    SourceRegion = source.SOURCE_REGION,
-                    SourceActive = source.IS_ACTIVE,
-                    MinLicense = source.MIN_LICENSE_REQ.ToString(),
-                    // The run-pinned tier the rows were actually masked/gated for — NEVER a live
-                    // re-read, which could disagree with the mask decision after a mid-run verdict.
-                    UserTier = stampTier.ToString(),
-                    UserRegion = _security.GetCurrentRegion(),
-                    SyncStatus = isTeaser ? "TEASER" : "SYNCED",
-                    RowCount = rowCount,
-                    SyncedAt = DateTime.UtcNow,
-                    DecisionHash = decisionHash
-                });
-            }
-            catch (Exception ex)
-            {
-                _log.LogWarning($"SaveSyncState failed for '{context.EntityKey}/{source.SOURCE_KEY}': {ex.Message}", SourceName);
-            }
+                EntityKey = context.EntityKey,
+                SourceKey = source.SOURCE_KEY,
+                SchemaHash = SqlBuilderService.BuildSchemaHash(context),
+                SourceVersion = source.VERSION_TAG,
+                SourceRegion = source.SOURCE_REGION,
+                SourceActive = source.IS_ACTIVE,
+                MinLicense = source.MIN_LICENSE_REQ.ToString(),
+                // The run-pinned tier the rows were actually masked/gated for — NEVER a live
+                // re-read, which could disagree with the mask decision after a mid-run verdict.
+                UserTier = stampTier.ToString(),
+                UserRegion = _security.GetCurrentRegion(),
+                SyncStatus = isTeaser ? "TEASER" : "SYNCED",
+                RowCount = rowCount,
+                SyncedAt = DateTime.UtcNow,
+                DecisionHash = decisionHash
+            };
         }
 
         // ============================================================
