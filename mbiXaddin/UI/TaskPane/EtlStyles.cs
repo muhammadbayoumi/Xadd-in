@@ -707,6 +707,31 @@ h1 .accent { color: #0078D4; }
             }
         }
 
+        // Pipeline event-type → icon (Unicode HTML entity), case-insensitive. Unknown types render a
+        // neutral bullet. Severity (error/warning) is handled separately at the top of EventIcon.
+        private static readonly Dictionary<string, string> EventTypeIcons =
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["SYNC_START"] = "&#9654;",
+                ["SYNC_END"] = "&#9632;",
+                ["SYNC_SKIP"] = "&#9654;&#9654;",
+                ["INGEST"] = "<span style='color:#107C10'>&#10004;</span>",
+                ["MAP_RESOLVE"] = "&#8594;",
+                ["MAP_FAIL"] = "<span style='color:#D13438'>&#10007;</span>",
+                ["MAP_CONSTANT"] = "&#9552;",
+                ["PRESET_OK"] = "&#10003;",
+                ["SCHEMA_DRIFT"] = "&#9889;",
+                ["SCHEMA_CREATE"] = "&#43;",
+                ["DEFAULT_USED"] = "&#8592;",
+                ["NULL_STORED"] = "&#8709;",
+                ["ROW_DROP"] = "&#8722;",
+                ["VALIDATE"] = "&#9745;",
+                ["VALIDATE_FAIL"] = "&#9746;",
+                ["ACCESS_BLOCKED"] = "&#9632;",
+                ["REGION_BLOCKED"] = "&#9679;",
+                ["TRANSFORM_FAIL"] = "&#9881;",
+            };
+
         /// <summary>Pipeline event icon (Unicode, no emoji).</summary>
         public static string EventIcon(string eventType, string severity = "")
         {
@@ -742,28 +767,9 @@ h1 .accent { color: #0078D4; }
                 // is signalling "neutral, pick by event type".
             }
 
-            switch (eventType?.ToUpperInvariant())
-            {
-                case "SYNC_START": return "&#9654;";
-                case "SYNC_END": return "&#9632;";
-                case "SYNC_SKIP": return "&#9654;&#9654;";
-                case "INGEST": return "<span style='color:#107C10'>&#10004;</span>";
-                case "MAP_RESOLVE": return "&#8594;";
-                case "MAP_FAIL": return "<span style='color:#D13438'>&#10007;</span>";
-                case "MAP_CONSTANT": return "&#9552;";
-                case "PRESET_OK": return "&#10003;";
-                case "SCHEMA_DRIFT": return "&#9889;";
-                case "SCHEMA_CREATE": return "&#43;";
-                case "DEFAULT_USED": return "&#8592;";
-                case "NULL_STORED": return "&#8709;";
-                case "ROW_DROP": return "&#8722;";
-                case "VALIDATE": return "&#9745;";
-                case "VALIDATE_FAIL": return "&#9746;";
-                case "ACCESS_BLOCKED": return "&#9632;";
-                case "REGION_BLOCKED": return "&#9679;";
-                case "TRANSFORM_FAIL": return "&#9881;";
-                default: return "&#8226;";
-            }
+            if (eventType != null && EventTypeIcons.TryGetValue(eventType, out var icon))
+                return icon;
+            return "&#8226;";
         }
 
         /// <summary>Canonical severity word → semantic CSS class (error/warning/info), via the canonical
