@@ -550,6 +550,28 @@ namespace mbiXaddin.Infrastructure.Services
                 .Where(v => v != null && v.IS_ACTIVE && !string.IsNullOrWhiteSpace(v.ENTITY_KEY))
                 .ToLookup(v => v.ENTITY_KEY, StringComparer.OrdinalIgnoreCase);
 
+            // Cross-reference validations (orphan columns/sources, profiles without mappings).
+            LogCrossReferenceWarnings(defsMap, colsByEntity, allSources, mapsByProfile);
+
+            var contexts = new List<TableMetadataContext>(defsMap.Count);
+            foreach (var def in defsMap.Values)
+            {
+                contexts.Add(AssembleContext(
+                    def, defsMap, colsByEntity, sourcesByEntity, mapsByProfile, viewsByEntity));
+            }
+
+            return contexts;
+        }
+
+        // ── Cross-reference validations: warn about rows that will silently do nothing ──
+        // (orphan columns/sources whose ENTITY_KEY has no active definition, and profiles
+        // that resolve to no data-map rows). Log-only; does not affect the produced graph.
+        private void LogCrossReferenceWarnings(
+            Dictionary<string, TableDefinitionEntity> defsMap,
+            Dictionary<string, List<SchemaRuleEntity>> colsByEntity,
+            IEnumerable<DataSourceEntity> allSources,
+            ILookup<string, DataMapEntity> mapsByProfile)
+        {
             // ── Cross-reference: orphan columns (SCHEMA_RULES → DEFINITIONS) ──
             // Columns whose ENTITY_KEY does not match any active definition are wasted rows.
             foreach (var entityKey in colsByEntity.Keys)
@@ -592,119 +614,135 @@ namespace mbiXaddin.Infrastructure.Services
                         $"Fix: add mapping rows to SYS_DATA_MAP with PROFILE_KEY='{profile}'.",
                         SourceName);
             }
+        }
 
-            var contexts = new List<TableMetadataContext>(defsMap.Count);
-            foreach (var def in defsMap.Values)
+        // ── Assemble one TableMetadataContext for a definition: resolve inheritance,
+        // local column overrides, sources, profile-scoped maps, inline JSON config, then
+        // validate completeness (log-only). ──
+        private TableMetadataContext AssembleContext(
+            TableDefinitionEntity def,
+            Dictionary<string, TableDefinitionEntity> defsMap,
+            Dictionary<string, List<SchemaRuleEntity>> colsByEntity,
+            ILookup<string, DataSourceEntity> sourcesByEntity,
+            ILookup<string, DataMapEntity> mapsByProfile,
+            ILookup<string, ExportViewEntity> viewsByEntity)
+        {
+            // ── PARENT_KEY cross-reference check ─────────────────────────────────────
+            // Runs before inheritance so the user is warned immediately if the key is wrong.
+            if (!string.IsNullOrWhiteSpace(def.PARENT_KEY) &&
+                !defsMap.ContainsKey(def.PARENT_KEY))
             {
-                // ── PARENT_KEY cross-reference check ─────────────────────────────────────
-                // Runs before inheritance so the user is warned immediately if the key is wrong.
-                if (!string.IsNullOrWhiteSpace(def.PARENT_KEY) &&
-                    !defsMap.ContainsKey(def.PARENT_KEY))
-                {
-                    _log.LogWarning(
-                        $"[ERR_REF] Table '{def.ENTITY_KEY}' has PARENT_KEY='{def.PARENT_KEY}' " +
-                        $"but no matching ENTITY_KEY was found in SYS_DEFINITIONS. " +
-                        $"Inheritance will be skipped — '{def.ENTITY_KEY}' will be treated as a root entity. " +
-                        $"Fix: check the PARENT_KEY spelling in the Google Sheet.",
-                        SourceName);
-                }
-                // ── 1. Inheritance ──
-                var resolvedCols = new Dictionary<string, SchemaRuleEntity>(
-                    StringComparer.OrdinalIgnoreCase);
+                _log.LogWarning(
+                    $"[ERR_REF] Table '{def.ENTITY_KEY}' has PARENT_KEY='{def.PARENT_KEY}' " +
+                    $"but no matching ENTITY_KEY was found in SYS_DEFINITIONS. " +
+                    $"Inheritance will be skipped — '{def.ENTITY_KEY}' will be treated as a root entity. " +
+                    $"Fix: check the PARENT_KEY spelling in the Google Sheet.",
+                    SourceName);
+            }
+            // ── 1. Inheritance ──
+            var resolvedCols = new Dictionary<string, SchemaRuleEntity>(
+                StringComparer.OrdinalIgnoreCase);
 
-                if (!string.IsNullOrWhiteSpace(def.PARENT_KEY) &&
-                    defsMap.TryGetValue(def.PARENT_KEY, out var parentDef))
-                {
-                    def.MergeWithParent(parentDef);
+            if (!string.IsNullOrWhiteSpace(def.PARENT_KEY) &&
+                defsMap.TryGetValue(def.PARENT_KEY, out var parentDef))
+            {
+                def.MergeWithParent(parentDef);
 
-                    if (colsByEntity.TryGetValue(def.PARENT_KEY, out var parentCols))
-                        foreach (var c in parentCols)
-                            resolvedCols[c.ATTRIBUTE_KEY] = c;
-                }
-
-                // ── 2. Local columns override parent ──
-                if (colsByEntity.TryGetValue(def.ENTITY_KEY, out var localCols))
-                    foreach (var c in localCols)
+                if (colsByEntity.TryGetValue(def.PARENT_KEY, out var parentCols))
+                    foreach (var c in parentCols)
                         resolvedCols[c.ATTRIBUTE_KEY] = c;
-
-                // ── 3. Sources ──
-                var mySources = sourcesByEntity[def.ENTITY_KEY].ToList();
-
-                // ── 4. Maps (deduplicated) ──
-                // PROFILE_KEY resolution: null or "DEFAULT" → uses ENTITY_KEY as profile name.
-                // This allows SYS_DATA_MAP rows to use the entity name as PROFILE_KEY for simplicity.
-                var seenSigs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                var myMaps = new List<DataMapEntity>();
-
-                foreach (var src in mySources)
-                {
-                    string profile = src.PROFILE_KEY;
-                    string profileOrigin;   // ← tracks how profile was resolved
-
-                    if (string.IsNullOrWhiteSpace(profile))
-                    {
-                        profile = def.ENTITY_KEY;
-                        profileOrigin = "auto";     // فارغ → النظام حلّها
-                    }
-                    else if (string.Equals(profile, "DEFAULT", StringComparison.OrdinalIgnoreCase))
-                    {
-                        profile = def.ENTITY_KEY;
-                        profileOrigin = "default";  // كتب DEFAULT → النظام حوّلها
-                    }
-                    else
-                    {
-                        profileOrigin = "custom";   // عيّن profile مخصص
-                    }
-
-                    // Log profile resolution
-                    switch (profileOrigin)
-                    {
-                        case "auto":
-                            _log.LogDebug(
-                                $"[PROFILE] Source '{src.SOURCE_KEY}': PROFILE_KEY is empty — " +
-                                $"auto-resolved to '{profile}' (=ENTITY_KEY).", SourceName);
-                            break;
-                        case "default":
-                            _log.LogDebug(
-                                $"[PROFILE] Source '{src.SOURCE_KEY}': PROFILE_KEY='DEFAULT' — " +
-                                $"mapped to '{profile}' (=ENTITY_KEY).", SourceName);
-                            break;
-                        case "custom":
-                            _log.LogDebug(
-                                $"[PROFILE] Source '{src.SOURCE_KEY}': custom PROFILE_KEY='{profile}'.",
-                                SourceName);
-                            break;
-                    }
-
-                    foreach (var map in mapsByProfile[profile])
-                    {
-                        string sig = $"{profile}|{map.TARGET_ATTRIBUTE_KEY}|{map.SOURCE_EXPRESSION}";
-                        if (seenSigs.Add(sig)) myMaps.Add(map);
-                    }
-                }
-
-                // ── 5. RESOLVE inline _RAW JSON bags (Phase 2.5) ──
-                // Pass _log so ConfigResolver can report broken JSON and successful resolutions.
-                using (var presetSession = _pipeLog?.BeginSession(def.ENTITY_KEY))
-                {
-                    ConfigResolver.ResolveAll(def, resolvedCols.Values, mySources, myMaps, _log, presetSession);
-                }
-
-                // ── 6. Build context ──
-                var myViews = viewsByEntity[def.ENTITY_KEY].ToList();
-                var ctx = new TableMetadataContext(
-                    def, resolvedCols.Values, mySources, myMaps, myViews);
-
-                // ── 8. Validate (log only) ──
-                var report = ctx.ValidateCompleteness();
-                if (!report.IsValid)
-                    foreach (var r in report.GetWarnings())
-                        _log.LogWarning($"[{def.ENTITY_KEY}] {r.FieldName}: {r.Message}", SourceName);
-
-                contexts.Add(ctx);
             }
 
-            return contexts;
+            // ── 2. Local columns override parent ──
+            if (colsByEntity.TryGetValue(def.ENTITY_KEY, out var localCols))
+                foreach (var c in localCols)
+                    resolvedCols[c.ATTRIBUTE_KEY] = c;
+
+            // ── 3. Sources ──
+            var mySources = sourcesByEntity[def.ENTITY_KEY].ToList();
+
+            // ── 4. Maps (deduplicated), profile-key resolved ──
+            var myMaps = ResolveEntitySourceMaps(def, mySources, mapsByProfile);
+
+            // ── 5. RESOLVE inline _RAW JSON bags (Phase 2.5) ──
+            // Pass _log so ConfigResolver can report broken JSON and successful resolutions.
+            using (var presetSession = _pipeLog?.BeginSession(def.ENTITY_KEY))
+            {
+                ConfigResolver.ResolveAll(def, resolvedCols.Values, mySources, myMaps, _log, presetSession);
+            }
+
+            // ── 6. Build context ──
+            var myViews = viewsByEntity[def.ENTITY_KEY].ToList();
+            var ctx = new TableMetadataContext(
+                def, resolvedCols.Values, mySources, myMaps, myViews);
+
+            // ── 8. Validate (log only) ──
+            var report = ctx.ValidateCompleteness();
+            if (!report.IsValid)
+                foreach (var r in report.GetWarnings())
+                    _log.LogWarning($"[{def.ENTITY_KEY}] {r.FieldName}: {r.Message}", SourceName);
+
+            return ctx;
+        }
+
+        // ── Resolve a definition's profile-scoped, de-duplicated data maps. PROFILE_KEY of
+        // null or "DEFAULT" resolves to the ENTITY_KEY. Log-only diagnostics on resolution. ──
+        private List<DataMapEntity> ResolveEntitySourceMaps(
+            TableDefinitionEntity def,
+            List<DataSourceEntity> mySources,
+            ILookup<string, DataMapEntity> mapsByProfile)
+        {
+            var seenSigs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var myMaps = new List<DataMapEntity>();
+
+            foreach (var src in mySources)
+            {
+                string profile = src.PROFILE_KEY;
+                string profileOrigin;   // ← tracks how profile was resolved
+
+                if (string.IsNullOrWhiteSpace(profile))
+                {
+                    profile = def.ENTITY_KEY;
+                    profileOrigin = "auto";     // فارغ → النظام حلّها
+                }
+                else if (string.Equals(profile, "DEFAULT", StringComparison.OrdinalIgnoreCase))
+                {
+                    profile = def.ENTITY_KEY;
+                    profileOrigin = "default";  // كتب DEFAULT → النظام حوّلها
+                }
+                else
+                {
+                    profileOrigin = "custom";   // عيّن profile مخصص
+                }
+
+                // Log profile resolution
+                switch (profileOrigin)
+                {
+                    case "auto":
+                        _log.LogDebug(
+                            $"[PROFILE] Source '{src.SOURCE_KEY}': PROFILE_KEY is empty — " +
+                            $"auto-resolved to '{profile}' (=ENTITY_KEY).", SourceName);
+                        break;
+                    case "default":
+                        _log.LogDebug(
+                            $"[PROFILE] Source '{src.SOURCE_KEY}': PROFILE_KEY='DEFAULT' — " +
+                            $"mapped to '{profile}' (=ENTITY_KEY).", SourceName);
+                        break;
+                    case "custom":
+                        _log.LogDebug(
+                            $"[PROFILE] Source '{src.SOURCE_KEY}': custom PROFILE_KEY='{profile}'.",
+                            SourceName);
+                        break;
+                }
+
+                foreach (var map in mapsByProfile[profile])
+                {
+                    string sig = $"{profile}|{map.TARGET_ATTRIBUTE_KEY}|{map.SOURCE_EXPRESSION}";
+                    if (seenSigs.Add(sig)) myMaps.Add(map);
+                }
+            }
+
+            return myMaps;
         }
 
         // ============================================================
