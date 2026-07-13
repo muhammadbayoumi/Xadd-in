@@ -47,7 +47,7 @@ namespace mbiXaddin.Infrastructure.Services
 
     public interface IMetadataOrchestrator
     {
-        Task SyncMetadataAsync(bool forceRefresh = false, IStatusScope parentScope = null);
+        Task<MetadataOrigin> SyncMetadataAsync(bool forceRefresh = false, IStatusScope parentScope = null);
         Task<bool> LoadFromSqliteAsync();
     }
 
@@ -144,35 +144,46 @@ namespace mbiXaddin.Infrastructure.Services
         // PUBLIC API
         // ============================================================
 
-        public async Task SyncMetadataAsync(bool forceRefresh = false, IStatusScope parentScope = null)
+        public async Task<MetadataOrigin> SyncMetadataAsync(bool forceRefresh = false, IStatusScope parentScope = null)
         {
             _log.LogInfo($"SyncMetadataAsync (Force={forceRefresh})", SourceName);
 
-            // Check if recent sync exists (skip network if fresh enough)
-            if (!forceRefresh && IsMetadataFresh())
+            // Gather the cache-vs-live facts. The TTL cache is only consulted when no refresh is
+            // forced (skip the DB read entirely under force).
+            bool cacheFresh = !forceRefresh && IsMetadataFresh();
+            bool cacheLoaded = false;
+            bool cacheHasUsableSources = false;
+
+            if (cacheFresh)
             {
                 _log.LogInfo("Metadata is fresh. Loading from SQLite.", SourceName);
-                bool loaded = await LoadFromSqliteAsync().ConfigureAwait(false);
+                cacheLoaded = await LoadFromSqliteAsync().ConfigureAwait(false);
 
                 // Safety net: if the offline load succeeded but produced zero usable sources
                 // across every registered entity, the local cache is effectively empty
                 // (possibly due to schema drift, a field-exclusion regression, or a corrupted
-                // TIER-1 table). Don't trust "fresh" — force a network refresh to heal.
-                if (loaded && HasNoUsableSources())
-                {
-                    _log.LogWarning(
-                        "Loaded from SQLite but all entities have zero sources. " +
-                        "Forcing online fetch to recover.", SourceName);
-                    // fall through to RunOnlinePipeline
-                }
-                else if (loaded)
-                {
-                    return;
-                }
-                // Fallthrough to network if SQLite load fails
+                // TIER-1 table). Don't trust "fresh" — heal via a network refresh below.
+                cacheHasUsableSources = cacheLoaded && !HasNoUsableSources();
             }
 
+            // Single, unit-tested provenance decision (defect #1): the TTL cache is authoritative
+            // enough to SERVE reads (Origin=Cache) only when it was fresh, loaded, and non-empty.
+            // A Cache origin must NOT drive destructive orphan cleanup downstream — SyncManager maps
+            // it to MetadataOutcome.Cached, which closes ReconciliationGate.AllowOrphanCleanup.
+            var origin = MetadataFreshnessPolicy.DetermineOrigin(
+                forceRefresh, cacheFresh, cacheLoaded, cacheHasUsableSources);
+
+            if (origin == MetadataOrigin.Cache)
+                return MetadataOrigin.Cache;
+
+            if (cacheFresh && cacheLoaded)
+                _log.LogWarning(
+                    "Loaded from SQLite but all entities have zero sources. " +
+                    "Forcing online fetch to recover.", SourceName);
+            // (cacheFresh && !cacheLoaded → SQLite load failed → fall through to network as before.)
+
             await RunOnlinePipeline(forceRefresh, parentScope).ConfigureAwait(false);
+            return MetadataOrigin.Live;
         }
 
         /// <summary>

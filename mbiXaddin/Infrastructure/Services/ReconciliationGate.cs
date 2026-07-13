@@ -179,4 +179,48 @@ namespace mbiXaddin.Infrastructure.Services
             return false;                                                // same tier → hash/freq decide
         }
     }
+
+    // ============================================================
+    // METADATA FRESHNESS / ORIGIN POLICY (defect #1 — cache-vs-live provenance)
+    // ============================================================
+
+    /// <summary>
+    /// Where the metadata Registry that drives THIS run actually came from. The distinction is a
+    /// data-safety gate, not a cosmetic one: destructive orphan cleanup (SyncManager.CleanOrphanTables)
+    /// may only run on a <see cref="Live"/> registry — a <see cref="Cache"/> registry (served from the
+    /// 24h SQLite TTL without touching the network) is NOT authoritative enough to delete tables.
+    /// </summary>
+    public enum MetadataOrigin
+    {
+        /// <summary>Registry was rebuilt from a live server fetch this run (authoritative for deletion).</summary>
+        Live = 0,
+
+        /// <summary>Registry was served from the 24h SQLite TTL cache — no live fetch this run.</summary>
+        Cache = 1
+    }
+
+    /// <summary>
+    /// Pure decision for "did the metadata come from a live fetch or the TTL cache this run?" — the
+    /// fact that ultimately feeds ReconciliationGate.MetadataFresh. Kept dependency-free (primitives
+    /// only) so the cache-vs-live provenance rule is exhaustively unit-testable without a database or
+    /// the Office host, mirroring <see cref="IngestionSkipPolicy"/> and <see cref="ReconciliationGate"/>.
+    ///
+    /// The cache may be SERVED (Origin=Cache) only when EVERY one of these holds:
+    ///   • no forced refresh was requested,
+    ///   • the TTL marker is still fresh (&lt; 24h),
+    ///   • the SQLite load actually succeeded, and
+    ///   • it produced at least one usable source (an all-empty load must heal via a live fetch).
+    /// Any other combination goes to the live pipeline (Origin=Live).
+    /// </summary>
+    public static class MetadataFreshnessPolicy
+    {
+        public static MetadataOrigin DetermineOrigin(
+            bool forceRefresh, bool cacheFresh, bool cacheLoaded, bool cacheHasUsableSources)
+        {
+            if (!forceRefresh && cacheFresh && cacheLoaded && cacheHasUsableSources)
+                return MetadataOrigin.Cache;
+
+            return MetadataOrigin.Live;
+        }
+    }
 }

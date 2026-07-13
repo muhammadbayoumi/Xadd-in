@@ -157,11 +157,16 @@ namespace mbiXaddin.Infrastructure.Services
     }
 
     /// <summary>
-    /// Outcome of the metadata phase. Distinguishes a live server fetch (Fresh) from a stale SQLite
-    /// fallback (Stale) from total failure (Failed). The Fresh/Stale distinction gates orphan cleanup:
-    /// a stale Registry must never be treated as authoritative enough to delete tables.
+    /// Outcome of the metadata phase, in order of decreasing trust:
+    ///   • Fresh  — rebuilt from a LIVE server fetch this run (authoritative for orphan deletion).
+    ///   • Cached — served from the 24h SQLite TTL cache without a network fetch (defect #1). Usable
+    ///              for reads, but NOT authoritative: it must never drive destructive orphan cleanup.
+    ///   • Stale  — an OFFLINE SQLite fallback after a failed live fetch (also non-authoritative).
+    ///   • Failed — no usable metadata at all.
+    /// Only Fresh opens ReconciliationGate.AllowOrphanCleanup; Cached and Stale are kept distinct so
+    /// logs/reports can name the real reason ("cached within TTL" vs "offline fallback").
     /// </summary>
-    internal enum MetadataOutcome { Fresh, Stale, Failed }
+    internal enum MetadataOutcome { Fresh, Cached, Stale, Failed }
 
     // ============================================================
     // SYNC MANAGER
@@ -319,7 +324,7 @@ namespace mbiXaddin.Infrastructure.Services
                     report.MetadataStale = !gate.MetadataFresh;
 
                     scope.Update(SourceName, "Reconciling...");
-                    Reconcile(report, gate, tierNow);
+                    Reconcile(report, gate, tierNow, metaOutcome);
 
                     ct.ThrowIfCancellationRequested();
 
@@ -421,8 +426,10 @@ namespace mbiXaddin.Infrastructure.Services
         {
             try
             {
-                await _metaOrchestrator.SyncMetadataAsync(force, scope).ConfigureAwait(false);
-                return MetadataOutcome.Fresh;
+                // A live server fetch is authoritative (Fresh); a 24h-TTL cache hit is NOT (Cached).
+                // Only Fresh opens the destructive orphan-cleanup gate downstream (defect #1).
+                var origin = await _metaOrchestrator.SyncMetadataAsync(force, scope).ConfigureAwait(false);
+                return origin == MetadataOrigin.Live ? MetadataOutcome.Fresh : MetadataOutcome.Cached;
             }
             catch (MetadataFetchException fetchEx)
             {
@@ -531,7 +538,7 @@ namespace mbiXaddin.Infrastructure.Services
         // STEP 3: RECONCILIATION ENGINE
         // ============================================================
 
-        private void Reconcile(SyncReport report, ReconciliationGate gate, LicenseTier tierNow)
+        private void Reconcile(SyncReport report, ReconciliationGate gate, LicenseTier tierNow, MetadataOutcome metaOutcome)
         {
             var sw = Stopwatch.StartNew();
             _log.LogInfo($"Reconciliation starting... {gate}", SourceName);
@@ -558,10 +565,15 @@ namespace mbiXaddin.Infrastructure.Services
                 }
                 else
                 {
+                    // Name the REAL reason: a healthy 24h-TTL cache hit (defect #1) is not the same as
+                    // an offline fallback — conflating them in the log hides which one actually fired.
+                    string reason = metaOutcome == MetadataOutcome.Cached
+                        ? "metadata served from the 24h TTL cache (no live fetch this run)"
+                        : "metadata is a stale offline fallback";
                     _log.LogWarning(
-                        "Orphan cleanup SKIPPED: metadata is from stale cache (offline/fallback). " +
+                        $"Orphan cleanup SKIPPED: {reason}. " +
                         "Cached tables preserved to avoid deleting server-valid data.", SourceName);
-                    session.LogSyncSkip("Orphan cleanup skipped — metadata not freshly fetched from server.");
+                    session.LogSyncSkip($"Orphan cleanup skipped — {reason}.");
                 }
 
                 // ── 3c: License enforcement — only on a verified tier. Never purge on the Free
