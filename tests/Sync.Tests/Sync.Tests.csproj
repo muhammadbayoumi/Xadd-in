@@ -37,6 +37,10 @@
          (defect #7). File-links into net8 to test the header/skip/whitespace/BOM semantics directly with a
          StringReader/MemoryStream, proving parity with the old ParseTsv without the DataIngestionService. -->
     <Compile Include="..\..\mbiXaddin\Infrastructure\Services\StreamingTsvReader.cs" Link="StreamingTsvReader.cs" />
+    <!-- StagedSourceFile is the pure IDisposable that owns a streamed download's temp file (defect #7),
+         deleting it on every exit path. File-links into net8 to test the delete/idempotency/error-hook
+         contract with a real temp file, no ILoggerService coupling. -->
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Services\StagedSourceFile.cs" Link="StagedSourceFile.cs" />
   </ItemGroup>
 
 </Project>

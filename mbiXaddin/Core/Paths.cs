@@ -44,6 +44,14 @@ namespace mbiXaddin.Core
         /// </summary>
         public static readonly string LibraryDir = Path.Combine(LocalRoot, "Library");
 
+        /// <summary>
+        /// Scratch folder for streamed source downloads (defect #7). Each source is streamed to a unique
+        /// file here (peak memory = one HTTP buffer), then read back row-by-row into the atomic write. Files
+        /// are deleted right after use (StagedSourceFile); a hard crash may leave one behind, so
+        /// <see cref="SweepStagingDir"/> clears the whole folder once at startup.
+        /// </summary>
+        public static readonly string IngestStagingDir = Path.Combine(CacheDir, "Ingest");
+
         public static readonly string DatabaseFullPath =
             Path.Combine(DatabaseDir, $"{Identity.StorageKey}_Local.db");
 
@@ -52,7 +60,7 @@ namespace mbiXaddin.Core
         private static readonly string[] CriticalDirs = { DatabaseDir, LogsDir };
 
         // اختيارية: فشلها مقبول — الخدمة المعنية ستتعامل مع الغياب
-        private static readonly string[] OptionalDirs = { CacheDir, IconsDir, SheetsDir, LibraryDir };
+        private static readonly string[] OptionalDirs = { CacheDir, IconsDir, SheetsDir, LibraryDir, IngestStagingDir };
 
         /// <summary>
         /// Ensures all required application directories exist.
@@ -87,7 +95,45 @@ namespace mbiXaddin.Core
                 }
             }
 
+            // 3. Clear any staged-download files left by a previous session. Runs once at startup, before
+            //    any ingestion writes here, so every file present is an orphan (defect #7 backstop for the
+            //    StagedSourceFile disposer, which a hard crash could bypass).
+            SweepStagingDir(IngestStagingDir);
+
             return new PathsInitResult(criticalOk, failures);
+        }
+
+        /// <summary>
+        /// Best-effort deletion of every file in the ingestion staging folder. Never throws: a locked file
+        /// is skipped and the rest are still cleared, so a single stuck file can't block startup. Extracted
+        /// as a testable unit (takes the directory explicitly) — see Core.Tests.
+        /// </summary>
+        public static void SweepStagingDir(string dir)
+        {
+            if (string.IsNullOrEmpty(dir)) return;
+
+            try
+            {
+                if (!Directory.Exists(dir)) return;
+
+                foreach (var file in Directory.EnumerateFiles(dir))
+                {
+                    try
+                    {
+                        File.Delete(file);
+                    }
+                    catch (Exception ex)
+                    {
+                        // Leave this one for the next startup sweep; keep clearing the others. Log the type
+                        // only (ex.Message can embed the user path — SanitizePath covers the file path).
+                        Debug.WriteLine($"[Paths] Could not sweep '{SanitizePath(file)}': {ex.GetType().Name}");
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[Paths] Staging sweep failed for '{SanitizePath(dir)}': {ex.GetType().Name}");
+            }
         }
 
         /// <summary>
