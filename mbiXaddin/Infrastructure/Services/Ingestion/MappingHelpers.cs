@@ -148,25 +148,12 @@ namespace mbiXaddin.Infrastructure.Services
                 case "NEQ":
                     return !string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase);
 
-                case "GT":
-                    return decimal.TryParse(actual, NumberStyles.Any, CultureInfo.InvariantCulture, out decimal gv)
-                        && decimal.TryParse(expected, NumberStyles.Any, CultureInfo.InvariantCulture, out decimal ge)
-                        && gv > ge;
-
-                case "LT":
-                    return decimal.TryParse(actual, NumberStyles.Any, CultureInfo.InvariantCulture, out decimal lv)
-                        && decimal.TryParse(expected, NumberStyles.Any, CultureInfo.InvariantCulture, out decimal le)
-                        && lv < le;
-
-                case "GTE":
-                    return decimal.TryParse(actual, NumberStyles.Any, CultureInfo.InvariantCulture, out decimal gtev)
-                        && decimal.TryParse(expected, NumberStyles.Any, CultureInfo.InvariantCulture, out decimal gtee)
-                        && gtev >= gtee;
-
-                case "LTE":
-                    return decimal.TryParse(actual, NumberStyles.Any, CultureInfo.InvariantCulture, out decimal ltev)
-                        && decimal.TryParse(expected, NumberStyles.Any, CultureInfo.InvariantCulture, out decimal ltee)
-                        && ltev <= ltee;
+                // Numeric comparisons share one parse pair (DRY). decimal has no NaN, so `a OP b` is exactly
+                // `a.CompareTo(b) OP 0`; a failed parse still returns false (keep-row default) as before.
+                case "GT":  return TryCompareDecimals(actual, expected, out int gtSign) && gtSign > 0;
+                case "LT":  return TryCompareDecimals(actual, expected, out int ltSign) && ltSign < 0;
+                case "GTE": return TryCompareDecimals(actual, expected, out int geSign) && geSign >= 0;
+                case "LTE": return TryCompareDecimals(actual, expected, out int leSign) && leSign <= 0;
 
                 case "CONTAINS":
                     return actual.IndexOf(expected, StringComparison.OrdinalIgnoreCase) >= 0;
@@ -191,6 +178,22 @@ namespace mbiXaddin.Infrastructure.Services
                 default:
                     return true;
             }
+        }
+
+        /// <summary>
+        /// Parses both operands as invariant decimals and returns their sign (a.CompareTo(b)); false if
+        /// either fails to parse. The single home for the row-filter numeric-comparison parse.
+        /// </summary>
+        private static bool TryCompareDecimals(string actual, string expected, out int sign)
+        {
+            sign = 0;
+            if (decimal.TryParse(actual, NumberStyles.Any, CultureInfo.InvariantCulture, out decimal a)
+                && decimal.TryParse(expected, NumberStyles.Any, CultureInfo.InvariantCulture, out decimal b))
+            {
+                sign = a.CompareTo(b);
+                return true;
+            }
+            return false;
         }
     }
 }
