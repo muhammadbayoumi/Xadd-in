@@ -558,7 +558,7 @@ namespace mbiXaddin.Infrastructure.Services
                 return true;
 
             var migration = FingerprintMigrationPolicy.Decide(
-                storedState?.DecisionHash, BuildDecisionHashV1(context, source), BuildDecisionHashV2(context, source));
+                storedState?.DecisionHash, IngestionFingerprint.BuildDecisionHashV1(context, source), IngestionFingerprint.BuildDecisionHashV2(context, source));
             return migration == FingerprintMigrationDecision.Reingest;
         }
 
@@ -650,13 +650,13 @@ namespace mbiXaddin.Infrastructure.Services
                 // ── DECISION INPUTS: compute the fingerprint FIRST (defect #4) ──
                 // A changed version/fingerprint must ALWAYS win over the SyncFreq schedule, so the
                 // change detection runs before the schedule gate rather than after it.
-                string newHash = BuildDecisionHashV2(context, source);
+                string newHash = IngestionFingerprint.BuildDecisionHashV2(context, source);
                 string storedHash = storedState?.DecisionHash;
 
                 // v1→v2 migration (defect #5): the frozen v1 recompute distinguishes a legacy hash whose
                 // inputs are unchanged (restamp, no re-download) from a genuine change (re-ingest).
                 var migration = FingerprintMigrationPolicy.Decide(
-                    storedHash, BuildDecisionHashV1(context, source), newHash);
+                    storedHash, IngestionFingerprint.BuildDecisionHashV1(context, source), newHash);
                 // forceIngest (defect #9-full): a multi-source ReplaceAll rebuild must (re)write EVERY
                 // eligible source — even an unchanged one — because the shared table is truncated first.
                 bool inputsChanged = forceIngest || forceTierResync ||
@@ -1554,99 +1554,8 @@ namespace mbiXaddin.Infrastructure.Services
         /// the tier into this hash would make an unverified Free session destructively rewrite
         /// premium rows with masked ones.
         /// </summary>
-        /// <summary>
-        /// FROZEN legacy 32-bit fingerprint (v1) — DO NOT CHANGE. It is kept ONLY to recognize a
-        /// pre-v2 stored hash during the one-time v1→v2 migration (FingerprintMigrationPolicy): if this
-        /// recompute still matches the stored value, the v1 inputs are unchanged and we restamp to v2
-        /// in place instead of re-downloading. Every NEW write is a v2 hash (BuildDecisionHashV2).
-        /// </summary>
-        private static string BuildDecisionHashV1(TableMetadataContext context, DataSourceEntity source)
-        {
-            // Format: "VERSION_TAG|ACTIVE|REGION|MIN_LICENSE|SCHEMA_HASH"
-            var sb = new StringBuilder(100);
-            sb.Append(source.VERSION_TAG ?? "0").Append('|');
-            sb.Append(source.IS_ACTIVE ? '1' : '0').Append('|');
-            sb.Append((source.SOURCE_REGION ?? "").ToUpperInvariant().Trim()).Append('|');
-            sb.Append(source.MIN_LICENSE_REQ).Append('|');
-            sb.Append(SqlBuilderService.BuildSchemaHash(context));
-
-            // Simple hash — not cryptographic, just for comparison
-            int hash = 0;
-            for (int i = 0; i < sb.Length; i++)
-                hash = (hash * 31) + sb[i];
-
-            return hash.ToString("X8");
-        }
-
-        /// <summary>
-        /// The canonical SHA-256 data-decision fingerprint (v2, defect #5): "v2:&lt;64hex&gt;" over every
-        /// input that determines this source's STORED data — the source fields, its resolved-profile
-        /// mappings + transforms, and the entity's full column set + storage strategy. Unlike v1, a
-        /// changed mapping / transform / column order / format / logic / semantic role is detected.
-        /// The context-stable part is memoized on the context (identical for all the entity's sources).
-        /// </summary>
-        private static string BuildDecisionHashV2(TableMetadataContext context, DataSourceEntity source)
-        {
-            string ctxHash = context.CachedDecisionColumnsHash
-                ?? (context.CachedDecisionColumnsHash = DecisionFingerprint.ContextStableHash(
-                        context.Definition.STORAGE_STRATEGY.ToString(),
-                        BuildColumnFacets(context.Columns)));
-
-            string profile = source.ResolveProfileKey();
-            var maps = context.Maps.TryGetValue(profile, out var profileMaps)
-                ? BuildMapFacets(profileMaps)
-                : null;
-
-            return DecisionFingerprint.Build(
-                source.VERSION_TAG,
-                source.IS_ACTIVE,
-                source.SOURCE_REGION,
-                source.MIN_LICENSE_REQ.ToString(),
-                profile,
-                source.SOURCE_URI,
-                source.CONTEXT_PROPS?.SkipRows ?? 0,
-                ctxHash,
-                maps);
-        }
-
-        private static List<DecisionFingerprint.ColumnFacet> BuildColumnFacets(
-            IReadOnlyList<SchemaRuleEntity> columns)
-        {
-            var list = new List<DecisionFingerprint.ColumnFacet>(columns.Count);
-            foreach (var c in columns)
-                list.Add(new DecisionFingerprint.ColumnFacet
-                {
-                    AttributeKey = c.ATTRIBUTE_KEY,
-                    DataType = c.DATA_TYPE.ToString(),
-                    OrdinalPos = c.ORDINAL_POS,
-                    IsPk = c.IS_PK,
-                    IsMandatory = c.IS_MANDATORY,
-                    IsVisible = c.IS_VISIBLE,
-                    IsVirtual = c.IS_VIRTUAL,
-                    LicenseTier = c.LICENSE_TIER.ToString(),
-                    SemanticRole = c.SEMANTIC_ROLE.ToString(),
-                    DisplayHeader = c.DISPLAY_HEADER,
-                    UxConfigRaw = c.UX_CONFIG_RAW,
-                    LogicConfigRaw = c.LOGIC_CONFIG_RAW
-                });
-            return list;
-        }
-
-        private static List<DecisionFingerprint.MapFacet> BuildMapFacets(
-            IReadOnlyList<DataMapEntity> maps)
-        {
-            var list = new List<DecisionFingerprint.MapFacet>(maps.Count);
-            foreach (var m in maps)
-                list.Add(new DecisionFingerprint.MapFacet
-                {
-                    TargetAttributeKey = m.TARGET_ATTRIBUTE_KEY,
-                    SourceType = m.SOURCE_TYPE.ToString(),
-                    MatchMode = m.MATCH_MODE.ToString(),
-                    SourceExpression = m.SOURCE_EXPRESSION,
-                    TransformChain = m.TRANSFORM_CHAIN
-                });
-            return list;
-        }
+        // The pure decision-fingerprint builders (BuildDecisionHashV1/V2, BuildColumnFacets, BuildMapFacets)
+        // live in IngestionFingerprint.cs — extracted for cohesion and unit-testing.
 
         /// <summary>
         /// Lazy v1→v2 migration (defect #5): upgrade an unchanged source's stored DecisionHash to v2
