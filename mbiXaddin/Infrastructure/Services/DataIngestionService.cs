@@ -268,8 +268,21 @@ namespace mbiXaddin.Infrastructure.Services
             var entityStates = _db.GetEntitySyncStates(context.EntityKey)
                 .ToDictionary(s => s.SourceKey, s => s, StringComparer.OrdinalIgnoreCase);
 
+            // Multi-source ReplaceAll rebuild decision (defect #9-full): if ANY eligible source's content
+            // changed (tier/fingerprint — checked WITHOUT downloading), the whole entity is rebuilt
+            // atomically, so EVERY eligible source (even an unchanged one) is force-ingested to refill the
+            // truncated table. When nothing changed, no source is forced — no download — and the entity is
+            // simply skipped. This replaces the old interim guardrail that refused partial rebuilds.
+            bool isMultiReplaceAll =
+                context.Definition.STORAGE_STRATEGY == UpdateStrategy.ReplaceAll && context.Sources.Count > 1;
+            bool rebuildAll = isMultiReplaceAll && context.Sources.Any(s =>
+                IsSourceEligible(s, ent) &&
+                SourceNeedsReingest(context, s,
+                    entityStates.TryGetValue(s.SOURCE_KEY, out var st0) ? st0 : null, ent));
+
             var prepTasks = context.Sources.Select(source =>
-                PrepareSourceAsync(context, source, ent, entityStates, forceSync, isUserAction, parentScope, ct)).ToList();
+                PrepareSourceAsync(context, source, ent, entityStates, forceSync, isUserAction, parentScope, ct,
+                    forceIngest: rebuildAll)).ToList();
 
             PreparedSource[] prepared;
             try
@@ -296,46 +309,18 @@ namespace mbiXaddin.Infrastructure.Services
             }
 
             // ══════════════════════════════════════════════════════════════
-            // GUARDRAIL (interim — verified defect #9): unsafe multi-source ReplaceAll rebuild
+            // MULTI-SOURCE ReplaceAll: ATOMIC ENTITY-LEVEL REBUILD (defect #9-full)
             // ──────────────────────────────────────────────────────────────
-            // A ReplaceAll rebuild is only coherent when EVERY source is (re)written in the same run.
-            // If one source writes while another is skipped (unchanged/blocked), the first write
-            // truncates the table and wipes the skipped source's rows; the coherence cleanup below
-            // then clears that source's SYNCED state, so the next run re-downloads it and truncates
-            // away the source just written — a perpetual A<->B oscillation and silent data loss.
-            //
-            // Until the atomic entity-level rebuild lands (prepare ALL sources, then one all-or-nothing
-            // transaction), refuse ONLY the dangerous partial rebuild: some sources writing while others
-            // are skipped. Single-source ReplaceAll, and full rebuilds where every source writes together,
-            // are unaffected. Existing data is left intact rather than committing a partial snapshot.
-            if (context.Definition.STORAGE_STRATEGY == UpdateStrategy.ReplaceAll &&
-                context.Sources.Count > 1)
+            // When a rebuild was triggered every eligible source was force-ingested, so the whole entity
+            // is truncated ONCE and all sources' rows + states are written in ONE transaction — all-or-
+            // nothing (a single source's failure keeps the previous generation intact). This replaces the
+            // interim guardrail: a "partial" set (some changed, some unchanged) can no longer occur here,
+            // because ANY change forces ALL eligible sources to (re)write together. When nothing changed,
+            // rebuildAll is false and every source skipped Unchanged — the normal loop just records skips.
+            if (rebuildAll)
             {
-                bool anyWillWrite = prepared.Any(p => p.EarlyResult == null);
-                bool anySkipped = prepared.Any(p => p.EarlyResult != null);
-
-                if (anyWillWrite && anySkipped)
-                {
-                    _log.LogError(
-                        $"[GUARDRAIL] '{context.EntityKey}': multi-source ReplaceAll with a PARTIAL source " +
-                        $"set this run ({prepared.Count(p => p.EarlyResult == null)} changed / " +
-                        $"{prepared.Count(p => p.EarlyResult != null)} unchanged). Rebuild skipped to avoid " +
-                        "truncating unchanged sources — existing data kept. Change all sources together, or " +
-                        "await the atomic multi-source rebuild.",
-                        null, SourceName);
-
-                    foreach (var prep in prepared)
-                    {
-                        // Preserve an already-computed skip reason; otherwise mark the would-be writer
-                        // as deferred by the guardrail so the report is explicit (no silent success).
-                        results.Add(prep.EarlyResult ?? IngestionResult.Fail(
-                            prep.Source.SOURCE_KEY, context.EntityKey,
-                            "Deferred: multi-source ReplaceAll partial rebuild blocked (data-safety guardrail)."));
-                        prep.Session?.Dispose();
-                    }
-
-                    return results;
-                }
+                results.AddRange(RebuildEntityReplaceAll(context, prepared, ent, parentScope));
+                return results;
             }
 
             // ══════════════════════════════════════════════════════════════
@@ -404,6 +389,125 @@ namespace mbiXaddin.Infrastructure.Services
                 }
             }
 
+            return results;
+        }
+
+        /// <summary>
+        /// Atomic multi-source ReplaceAll rebuild (defect #9-full): truncate the entity ONCE and write
+        /// EVERY eligible source's rows + sync state in ONE transaction. All-or-nothing — if any source
+        /// failed to prepare, or any batch write fails, the whole rebuild rolls back and the previous
+        /// generation stays intact (no partial union). Security-blocked sources are excluded (not a
+        /// failure). Called only when the pre-scan forced a rebuild, so every eligible source is prepared.
+        /// </summary>
+        private List<IngestionResult> RebuildEntityReplaceAll(
+            TableMetadataContext context, PreparedSource[] prepared, RunEntitlement ent, IStatusScope parentScope)
+        {
+            var results = new List<IngestionResult>();
+
+            var writers = prepared.Where(p => p.EarlyResult == null).ToList();
+            var failures = prepared.Where(p => p.EarlyResult != null && !p.EarlyResult.IsSkipped).ToList();
+
+            // (a) Any source FAILED to prepare (download/parse) → abort the whole rebuild, keep old data.
+            if (failures.Count > 0)
+            {
+                _log.LogError(
+                    $"[REBUILD ABORT] '{context.EntityKey}': {failures.Count} source(s) failed to prepare — " +
+                    "atomic ReplaceAll rebuild aborted; existing data kept.", null, SourceName);
+                return FinishAbortedRebuild(prepared, results, context.EntityKey,
+                    "Rebuild aborted: another source in this ReplaceAll entity failed to prepare.");
+            }
+
+            // (b) No eligible writers (every source blocked/skipped) → nothing to rebuild; keep old data.
+            if (writers.Count == 0)
+            {
+                foreach (var p in prepared) { results.Add(p.EarlyResult); p.Session?.Dispose(); }
+                return results;
+            }
+
+            // (c) One transaction: truncate once, stream every writer, stamp every state, commit.
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var writerCounts = new Dictionary<string, (int mapped, int skipped)>(StringComparer.OrdinalIgnoreCase);
+
+            using (var session = _db.BeginSourceWrite(context.EntityKey, truncateFirst: true, replaceOnConflict: false))
+            {
+                if (!session.Started)
+                {
+                    _log.LogError(
+                        $"[REBUILD ABORT] '{context.EntityKey}': write session not started (transaction conflict).",
+                        null, SourceName);
+                    return FinishAbortedRebuild(prepared, results, context.EntityKey,
+                        "Rebuild not started (transaction conflict).");
+                }
+
+                foreach (var p in writers)
+                {
+                    parentScope?.Update("Sync",
+                        $"{context.DisplayName} ← {p.Source.DISPLAY_LABEL ?? p.Source.PROFILE_KEY}");
+
+                    var mr = StreamSourceIntoSession(context, p, session);
+
+                    if (mr.writeFailed)
+                    {
+                        _log.LogError(
+                            $"[REBUILD ABORT] '{context.EntityKey}': streamed write failed for '{p.Source.SOURCE_KEY}' — rolled back.",
+                            null, SourceName);
+                        return FinishAbortedRebuild(prepared, results, context.EntityKey,
+                            "Rebuild rolled back (a source's write failed).");
+                    }
+
+                    writerCounts[p.Source.SOURCE_KEY] = (mr.totalMapped, mr.skipped);
+                    session.StampState(BuildSyncStateRecord(
+                        context, p.Source, mr.totalMapped, p.NewDecisionHash, isTeaser: false, stampTier: ent.Tier));
+                }
+
+                var outcome = session.Commit(allowEmptySnapshot: false);
+                if (!outcome.Committed)
+                {
+                    _log.LogError(
+                        $"[REBUILD ABORT] '{context.EntityKey}': rebuild not committed ({outcome.FailureCode}).",
+                        null, SourceName);
+                    return FinishAbortedRebuild(prepared, results, context.EntityKey,
+                        $"Rebuild not committed ({outcome.FailureCode}).");
+                }
+            }
+
+            // Committed. Report each source: writers OK, blocked sources keep their skip result.
+            int totalRows = 0;
+            foreach (var p in prepared)
+            {
+                if (p.EarlyResult != null)
+                {
+                    results.Add(p.EarlyResult);
+                }
+                else
+                {
+                    var c = writerCounts[p.Source.SOURCE_KEY];
+                    totalRows += c.mapped;
+                    p.Session?.LogIngest(c.mapped, c.skipped, p.TotalRowsParsed, sw.ElapsedMilliseconds);
+                    p.Session?.LogSyncEnd(true, c.mapped, $"Source '{p.Source.SOURCE_KEY}' rebuilt: {c.mapped} rows.");
+                    results.Add(IngestionResult.Ok(p.Source.SOURCE_KEY, context.EntityKey, c.mapped, c.skipped, sw.Elapsed));
+                }
+                p.Session?.Dispose();
+            }
+
+            _log.LogInfo(
+                $"[REBUILD] '{context.EntityKey}': atomic ReplaceAll rebuild committed — {writers.Count} source(s), {totalRows} rows.",
+                SourceName);
+            return results;
+        }
+
+        // Shared tail for an aborted rebuild: the write session's Dispose already rolled the transaction
+        // back (old data intact). Report each source — preserve an existing skip, mark a writer with the
+        // abort reason — and close its pipeline session.
+        private List<IngestionResult> FinishAbortedRebuild(
+            PreparedSource[] prepared, List<IngestionResult> results, string entityKey, string reason)
+        {
+            foreach (var p in prepared)
+            {
+                results.Add(p.EarlyResult ?? IngestionResult.Fail(p.Source.SOURCE_KEY, entityKey, reason));
+                p.Session?.LogSyncEnd(false, 0, reason);
+                p.Session?.Dispose();
+            }
             return results;
         }
 
@@ -484,6 +588,36 @@ namespace mbiXaddin.Infrastructure.Services
         /// مستقل تماماً: لا يكتب للـ DB، لا يشارك state مع مصادر أخرى.
         /// الـ HTTP throttled عبر _httpSemaphore (3 طلبات متزامنة كحد أقصى).
         /// </summary>
+        // Source-level eligibility (pinned tier, active flag, live region). A blocked source is excluded
+        // from the table — it is NOT a failure. Shared by the pre-scan and the security gate below.
+        private bool IsSourceEligible(DataSourceEntity source, RunEntitlement ent)
+            => source.MIN_LICENSE_REQ == LicenseTier.Free
+                ? source.IS_ACTIVE && _security.IsRegionMatch(source.SOURCE_REGION)
+                : ent.Allows(source.MIN_LICENSE_REQ) && source.IS_ACTIVE &&
+                  _security.IsRegionMatch(source.SOURCE_REGION);
+
+        /// <summary>
+        /// Whether a source's CONTENT would re-ingest (tier-stale or a v2-fingerprint change) — computed
+        /// WITHOUT downloading, so the multi-source ReplaceAll pre-scan can decide "rebuild the whole
+        /// entity" before any network I/O (defect #9-full). Mirrors the skip gate in PrepareSourceAsync.
+        /// </summary>
+        private bool SourceNeedsReingest(
+            TableMetadataContext context, DataSourceEntity source, SyncStateRecord storedState, RunEntitlement ent)
+        {
+            int? storedTierWeight = null;
+            if (!string.IsNullOrEmpty(storedState?.UserTier) &&
+                Enum.TryParse(storedState.UserTier, true, out LicenseTier storedTier))
+                storedTierWeight = (int)storedTier;
+
+            if (storedState != null &&
+                IngestionSkipPolicy.ShouldForceResync(storedTierWeight, (int)ent.Tier, ent.Verified))
+                return true;
+
+            var migration = FingerprintMigrationPolicy.Decide(
+                storedState?.DecisionHash, BuildDecisionHashV1(context, source), BuildDecisionHashV2(context, source));
+            return migration == FingerprintMigrationDecision.Reingest;
+        }
+
         private async Task<PreparedSource> PrepareSourceAsync(
             TableMetadataContext context,
             DataSourceEntity source,
@@ -492,7 +626,8 @@ namespace mbiXaddin.Infrastructure.Services
             bool forceSync,
             bool isUserAction,
             IStatusScope parentScope,
-            CancellationToken ct = default)
+            CancellationToken ct = default,
+            bool forceIngest = false)
         {
             var prep = new PreparedSource
             {
@@ -506,10 +641,7 @@ namespace mbiXaddin.Infrastructure.Services
                 ct.ThrowIfCancellationRequested();
 
                 // ── GATE 2: Source-level security (pinned tier, live region) ──
-                bool sourceAllowed = source.MIN_LICENSE_REQ == LicenseTier.Free
-                    ? source.IS_ACTIVE && _security.IsRegionMatch(source.SOURCE_REGION)
-                    : ent.Allows(source.MIN_LICENSE_REQ) && source.IS_ACTIVE &&
-                      _security.IsRegionMatch(source.SOURCE_REGION);
+                bool sourceAllowed = IsSourceEligible(source, ent);
 
                 if (!sourceAllowed)
                 {
@@ -581,7 +713,9 @@ namespace mbiXaddin.Infrastructure.Services
                 // inputs are unchanged (restamp, no re-download) from a genuine change (re-ingest).
                 var migration = FingerprintMigrationPolicy.Decide(
                     storedHash, BuildDecisionHashV1(context, source), newHash);
-                bool inputsChanged = forceTierResync ||
+                // forceIngest (defect #9-full): a multi-source ReplaceAll rebuild must (re)write EVERY
+                // eligible source — even an unchanged one — because the shared table is truncated first.
+                bool inputsChanged = forceIngest || forceTierResync ||
                     migration == FingerprintMigrationDecision.Reingest;
 
                 // Lazy self-heal: an unchanged source still on a legacy v1 hash gets it upgraded to v2
@@ -797,6 +931,27 @@ namespace mbiXaddin.Infrastructure.Services
         }
 
         /// <summary>
+        /// Maps a prepared source's rows and streams them (provenance-stamped, defect #8) into an ALREADY
+        /// OPEN write session in bounded batches. Shared by the single-source FinalizeSourceWrite and the
+        /// multi-source atomic entity rebuild (defect #9-full) so both use one map+stream implementation.
+        /// </summary>
+        private (int totalMapped, int skipped, bool writeFailed) StreamSourceIntoSession(
+            TableMetadataContext context, PreparedSource prep, LocalDbManager.SourceWriteSession session)
+        {
+            string sourceKey = prep.Source.SOURCE_KEY;
+            return ExecuteMapping(
+                prep.ParsedRows, prep.Plan, context.EntityKey, context.Columns,
+                sourceKey, prep.SkipRows, prep.Session,
+                MappingBatchSize,
+                batch =>
+                {
+                    for (int i = 0; i < batch.Count; i++)
+                        batch[i][LocalDbManager.ProvenanceColumn] = sourceKey;
+                    return session.WriteBatch(batch);
+                });
+        }
+
+        /// <summary>
         /// Phase 2 — يُنفَّذ بالتسلسل، يكتب البيانات المُحضَّرة للـ SQLite.
         /// يُستدعى فقط إذا Phase 1 نجحت (prep.EarlyResult == null).
         /// </summary>
@@ -836,18 +991,9 @@ namespace mbiXaddin.Infrastructure.Services
                         return IngestionResult.Fail(sourceKey, context.EntityKey, "Write not started (transaction conflict).");
                     }
 
-                    // Map the parsed rows and stream them into the open transaction in batches. Each batch
-                    // is provenance-stamped (defect #8) just before it is written.
-                    var mapResult = ExecuteMapping(
-                        prep.ParsedRows, prep.Plan, context.EntityKey, context.Columns,
-                        sourceKey, prep.SkipRows, prep.Session,
-                        MappingBatchSize,
-                        batch =>
-                        {
-                            for (int i = 0; i < batch.Count; i++)
-                                batch[i][LocalDbManager.ProvenanceColumn] = sourceKey;
-                            return writeSession.WriteBatch(batch);
-                        });
+                    // Map the parsed rows and stream them into the open transaction in batches (shared
+                    // with the multi-source entity rebuild via StreamSourceIntoSession).
+                    var mapResult = StreamSourceIntoSession(context, prep, writeSession);
 
                     totalMapped = mapResult.totalMapped;
                     skipped = mapResult.skipped;
