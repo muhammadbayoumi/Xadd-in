@@ -27,6 +27,8 @@
          would be missing from the class under test. Same class — no test .cs changed. -->
     <Compile Include="..\..\mbiXaddin\Infrastructure\Database\LocalDbManager.WriteSession.cs"
              Link="LocalDbManager.WriteSession.cs" />
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Database\LocalDbManager.SyncState.cs"
+             Link="LocalDbManager.SyncState.cs" />
     <!-- LocalDbTypes = SyncStateRecord / WriteFailureCode / WriteOutcome, extracted from LocalDbManager
          (#10). The manager depends on them, so the write-path tests must compile them too. -->
     <Compile Include="..\..\mbiXaddin\Infrastructure\Database\LocalDbTypes.cs"
