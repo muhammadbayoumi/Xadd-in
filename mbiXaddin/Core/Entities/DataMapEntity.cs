@@ -226,12 +226,6 @@ namespace mbiXaddin.Core.Entities
         [JsonIgnore]
         public bool IsConstant => SOURCE_TYPE == MapSourceType.Constant;
 
-        /// <summary>Does this mapping reference a preset?</summary>
-        [JsonIgnore]
-        public bool HasPresetReference =>
-            PROCESS_CONFIG_RAW != null &&
-            PROCESS_CONFIG_RAW.Contains(SystemConstants.ConfigKeys.PresetRef);
-
         // ============================================================
         // SECTION 6: VALIDATION
         // ============================================================

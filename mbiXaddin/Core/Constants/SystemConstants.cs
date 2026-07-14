@@ -281,12 +281,6 @@ namespace mbiXaddin.Core.Constants
             public const string CustomRegex = "CustomRegex";
             public const string LookupTableKey = "LookupTableKey";
 
-            // بروتوكول استدعاء Preset
-            /// <summary>
-            /// مفتاح الاستدعاء: {"$preset": "COL_PRICE"}
-            /// يمكن مع Override: {"$preset": "COL_PRICE", "Width": 200}
-            /// </summary>
-            public const string PresetRef = "$preset";
         }
 
         // ============================================================

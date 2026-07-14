@@ -408,12 +408,6 @@ namespace mbiXaddin.Core.Entities
         [JsonIgnore]
         public bool ShouldPersist => !IS_VIRTUAL;
 
-        /// <summary>Does this column reference a preset in any JSON bag?</summary>
-        [JsonIgnore]
-        public bool HasPresetReference =>
-            (UX_CONFIG_RAW != null && UX_CONFIG_RAW.Contains(SystemConstants.ConfigKeys.PresetRef)) ||
-            (LOGIC_CONFIG_RAW != null && LOGIC_CONFIG_RAW.Contains(SystemConstants.ConfigKeys.PresetRef));
-
 
         // ============================================================
         // SECTION 7: VALIDATION

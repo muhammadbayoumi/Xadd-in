@@ -380,13 +380,6 @@ namespace mbiXaddin.Core.Entities
         public bool IsConversionTable =>
             ENTITY_TYPE == EntityType.CONVERSION;
 
-        /// <summary>Does this entity reference a preset in any JSON bag?</summary>
-        [JsonIgnore]
-        public bool HasPresetReference =>
-            (UX_CONFIG_RAW != null && UX_CONFIG_RAW.Contains(SystemConstants.ConfigKeys.PresetRef)) ||
-            (SYS_CONFIG_RAW != null && SYS_CONFIG_RAW.Contains(SystemConstants.ConfigKeys.PresetRef)) ||
-            (RIBBON_CONFIG_RAW != null && RIBBON_CONFIG_RAW.Contains(SystemConstants.ConfigKeys.PresetRef));
-
 
         /// <summary>Shortcut: effective label for display.</summary>
         [JsonIgnore]

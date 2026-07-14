@@ -276,12 +276,6 @@ namespace mbiXaddin.Core.Entities
         public bool IsGoogleSheetSource =>
             CONTEXT_PROPS.SourceType == SourceType.GoogleSheetTsv;
 
-        /// <summary>Does this source reference a preset?</summary>
-        [JsonIgnore]
-        public bool HasPresetReference =>
-            (CONTEXT_PROPS_RAW != null && CONTEXT_PROPS_RAW.Contains(SystemConstants.ConfigKeys.PresetRef)) ||
-            (RIBBON_CONFIG_RAW != null && RIBBON_CONFIG_RAW.Contains(SystemConstants.ConfigKeys.PresetRef));
-
         // ============================================================
         // SECTION 6: VALIDATION
         // ============================================================
