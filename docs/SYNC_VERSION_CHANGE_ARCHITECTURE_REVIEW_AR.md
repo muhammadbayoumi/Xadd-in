@@ -1384,12 +1384,13 @@ D6-A إذا كان بروتوكول النشر enforceable، وإلا D6-B
 | **#5** بصمة ضعيفة | `DecisionFingerprint` v2: SHA-256 قانوني length-prefixed على الجداول الأربعة المؤثّرة في الداتا + هجرة كسولة (`FingerprintMigrationPolicy` restamp) + **فرض جلب حيّ عند الإقلاق** | `53df008` | النطاق = 4 جداول داتا (Views/Ribbon تُطبَّق بالتحميل الحيّ لا بإعادة التنزيل) |
 | **#10** لا منسّق | `SyncRequest` مطبوع + `SyncManager.ExecuteAsync` منسّق وحيد (single-flight + probe + فحص رخصة) | `9546b0a` | **حارس سباق النشر (version-echo) أُلغي نهائيًّا** بقرار المالك |
 | **#8** حذف مصدر لا يحذف صفوفه | عمود `_SRC` مخفي (ALTER إضافي) + حذف مستهدَف محروس ببوابة #1؛ الصفوف NULL لا تُلمس؛ `_SRC` مُجرَّد من التصدير | `8049196` | مطابق (+ تنبيه تكرار `SOURCE_KEY` `e6ca188`) |
-| **#13** OOM/streaming | جلسة كتابة متدفّقة (Begin→WriteBatch×N→Commit) + تعيين/كتابة على دفعات (`BatchAccumulator`) + رفع الحدّ 40M→100M على 32-bit | `638e59e`+`f2da89d` | تدفيق **map→write** (option ب end-to-end مؤجَّل) |
+| **#13** OOM/streaming | جلسة كتابة متدفّقة (Begin→WriteBatch×N→Commit) + تعيين/كتابة على دفعات (`BatchAccumulator`) + رفع الحدّ 40M→100M على 32-bit | `638e59e`+`f2da89d` | تدفيق **map→write** (الجزء end-to-end أُكمل لاحقًا في #7) |
 | **#9-full** ReplaceAll ذرّي | جلسة متعدّدة-الحالات + `RebuildEntityReplaceAll`: truncate مرة + كتابة كل المصادر + كل الحالات + commit واحد (all-or-nothing)؛ استبدل الحاجز المؤقت | `132e9fe`+`fc221f1` | اخترنا **entity-level truncate-all** لا provenance-scoped (تجنّب هشاشة انتقال legacy) |
+| **#7 (+#6)** تدفيق end-to-end | staging لملف مؤقّت: Phase 1 يُنزّل عبر `DownloadToFileAsync` (ذروة ~مخزن HTTP) ويقرأ الترويسة فقط (`StreamingTsvReader`)؛ Phase 2 يقرأ الملف سطرًا-سطرًا ويُعيّن/يكتب على دفعات في نفس المعاملة الذرّية. `MaxSourceChars`→`MaxSourceBytes` (سقف قرص 1GiB). `#6` يُحلّ تبعًا (لا N×parsed — بل N ملفات على القرص). القفل لا يُمسَك أثناء الشبكة | `cfe752a`+`5d7e835`+`5ecf1b6` | **اخترنا staging لملف** (لا جدول SQLite مؤقّت): يعيد استخدام `DownloadToFileAsync` القائمة، بلا تغيير API؛ إصلاح BOM كامن في العمود الأول |
 
 ## أ.2 — أنواع/سياسات نقيّة جديدة (dependency-free، مختبَرة استنفاديًا)
 
-`MetadataFreshnessPolicy` · `DecisionFingerprint` + `FingerprintMigrationPolicy` · `SyncRequest` · `BatchAccumulator<T>` · `DataSourceEntity.ResolveProfileKey/ResolveProfileLabel` (توحيد DRY لـ5 مواضع) — كلها على منوال `ReconciliationGate`/`IngestionSkipPolicy`/`OfflineEntitlementPolicy` القائمة.
+`MetadataFreshnessPolicy` · `DecisionFingerprint` + `FingerprintMigrationPolicy` · `SyncRequest` · `BatchAccumulator<T>` · `StreamingTsvReader` (قارئ TSV كسول، defect #7) · `StagedSourceFile` (IDisposable يحذف الملف المؤقّت) · `Paths.SweepStagingDir` (كنس اليتامى، مختبَر) · `DataSourceEntity.ResolveProfileKey/ResolveProfileLabel` (توحيد DRY لـ5 مواضع) — كلها على منوال `ReconciliationGate`/`IngestionSkipPolicy`/`OfflineEntitlementPolicy` القائمة.
 
 ## أ.3 — أُلغي نهائيًّا
 
@@ -1397,10 +1398,10 @@ D6-A إذا كان بروتوكول النشر enforceable، وإلا D6-B
 
 ## أ.4 — مؤجَّل (بموافقة المالك، التصاميم جاهزة)
 
-- **تقييد تزامن Phase 1**: التحضير المتوازي يُراكم `parsed` لعدّة مصادر (N×الحدّ) — قد يُفجّر 32-bit رغم #13؛ يرتبط بـ#9-full.
-- **تدفيق end-to-end (#13-ب)**: تنزيل+تحليل متدفّق ⇒ إزالة `MaxSourceChars` نهائيًّا.
 - **تدقيق رصد ETL لايف** (ضمان وصول أحداث البصمة/الحذف/التكرار حيًّا)، **إعادة تشغيل NDepend**، **تفكيك god-class** (`DataIngestionService` ~2065 سطرًا وأخواته — استخراج تدريجي لوحدات نقيّة).
+
+> ✅ أُنجزا: **تدفيق end-to-end (#7)** و**تقييد تزامن Phase 1 (#6)** — نُقِلا إلى «ما نُفِّذ» أعلاه (staging لملف مؤقّت، `cfe752a`+`5d7e835`+`5ecf1b6`).
 
 ## أ.5 — تحقّق نهائي على المالك (Excel حقيقي — VSTO لا يُشغَّل آليًّا)
 
-زمن الإقلاق بعد فرض الميتاداتا الحيّة · التصدير **بلا** عمود `_SRC` · تعديل mapping/transform **دون** رفع `VERSION_TAG` يُطلق إعادة مزامنة · إزالة مصدر تحذف **صفوفه فقط** · ReplaceAll متعدّد المصادر بتغيير جزئي يُعيد البناء **ذرّيًّا**.
+زمن الإقلاق بعد فرض الميتاداتا الحيّة · التصدير **بلا** عمود `_SRC` · تعديل mapping/transform **دون** رفع `VERSION_TAG` يُطلق إعادة مزامنة · إزالة مصدر تحذف **صفوفه فقط** · ReplaceAll متعدّد المصادر بتغيير جزئي يُعيد البناء **ذرّيًّا** · **(#7)** مصدر كبير يُزامَن دون OOM/رفض على 32-bit، ومصدر بـBOM يُظهر العمود الأول صحيحًا، ولا ملفّات مؤقّتة متبقّية في مجلّد staging بعد المزامنة.
