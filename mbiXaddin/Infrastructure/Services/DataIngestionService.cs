@@ -7,8 +7,8 @@
  *   Gate 2 → Source security    (CanSyncSource)
  *   Step 0 → Decision check     (_SYS_SYNC_STATE — skip if nothing changed)
  *   Step 1 → EnsurePhysicalSchema (SchemaHash drift detection)
- *   Step 2 → Fetch TSV           (HttpClientService)
- *   Step 3 → Parse               (headers + rows)
+ *   Step 2 → Stream TSV to disk  (HttpClientService.DownloadToFileAsync — bounded memory, defect #7)
+ *   Step 3 → Read header         (StreamingTsvReader; rows streamed lazily in Phase 2)
  *   Step 4 → BuildExecutionPlan  (compiled once per source)
  *   Step 5 → ExecuteMapping      (transform + cast per row)
  *   Step 6 → WriteToDatabase     (transactional BulkInsert)
@@ -22,6 +22,7 @@
  *   NEW   → Uses _SYS_SYNC_STATE + SchemaHash for drift detection
  * ======================================================================================================== */
 
+using mbiXaddin.Core;
 using mbiXaddin.Core.Entities;
 using mbiXaddin.Core.Licensing;
 using mbiXaddin.Core.Models;
@@ -37,6 +38,7 @@ using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -114,22 +116,18 @@ namespace mbiXaddin.Infrastructure.Services
         // Caps how many sources download in parallel inside IngestEntityAsync. Balances:
         //   - faster sync for multi-source tables (5-10x vs sequential)
         //   - not flooding the server with concurrent requests (rate-limit protection)
-        //   - bounded memory: each in-flight download holds ~1x the largest TSV, so peak
-        //     memory ≈ MaxParallelDownloads × largest TSV.
-        // 11-A: that memory multiplier is the real risk on 32-bit Office (~1.5 GB address
-        // space), so throttle to 2 there and keep 3 on 64-bit.
+        // Defect #7: each download now STREAMS to a staging file (peak ~one HTTP buffer, not ~1x the TSV),
+        // so memory is no longer the reason for the cap — it is purely rate-limit/connection courtesy now.
+        // The 2-on-32-bit / 3-on-64-bit split is kept as a conservative default (no server-flooding risk).
         // Used by PrepareSourceAsync via _httpSemaphore.
         private static readonly int MaxParallelDownloads = Environment.Is64BitProcess ? 3 : 2;
 
-        // P1 (size guard): cap a single source's raw TSV length to avoid OutOfMemory during
-        // parse+map, which amplify the text ~3-4x. Critical on 32-bit Office (~1.5 GB address
-        // space; the text is a UTF-16 string at ~2 bytes/char). Sources legitimately stay far
-        // below these limits; exceeding one means a misconfiguration, so we fail gracefully
-        // instead of crashing.
-        // Defect #13: with the streamed map+write (mapping never materializes the full row set), peak
-        // memory is now bounded by the parsed rows + one batch instead of parsed + full mapped. The
-        // 32-bit ceiling is raised accordingly (40M → 100M chars); 64-bit is unchanged.
-        private static readonly int MaxSourceChars = Environment.Is64BitProcess ? 200_000_000 : 100_000_000;
+        // Defect #7 (disk safety guard): with end-to-end streaming, peak memory is one batch regardless of
+        // source size, so the old OOM-motivated character cap is gone. What remains is a DISK-fill backstop:
+        // a misconfigured/wrong URL returning gigabytes would otherwise fill the staging disk. The ceiling
+        // is set FAR above any legitimate source (reference data stays well under this), so it never rejects
+        // a real source — it only trips on a pathological response. Bitness-independent (disk, not memory).
+        private const long MaxSourceBytes = 1L * 1024 * 1024 * 1024; // 1 GiB on disk
 
         // Rows mapped-and-inserted per batch in the streamed write (defect #13). One batch sits in memory
         // at a time inside a single transaction, so this trades a little insert overhead for bounded peak.
@@ -295,7 +293,7 @@ namespace mbiXaddin.Infrastructure.Services
                 // cancellation hit would leak theirs (WhenAll throws away the results) — close them.
                 foreach (var t in prepTasks)
                     if (t.Status == TaskStatus.RanToCompletion)
-                        t.Result.Session?.Dispose();
+                        t.Result.Dispose();
                 throw;
             }
 
@@ -304,7 +302,7 @@ namespace mbiXaddin.Infrastructure.Services
             // written table, while the writes themselves are local and fast.
             if (ct.IsCancellationRequested)
             {
-                foreach (var prep in prepared) prep.Session?.Dispose();
+                foreach (var prep in prepared) prep.Dispose();
                 ct.ThrowIfCancellationRequested();
             }
 
@@ -344,7 +342,7 @@ namespace mbiXaddin.Infrastructure.Services
                 {
                     results.Add(prep.EarlyResult);
                     _log.LogInfo(prep.EarlyResult.ToString(), SourceName);
-                    prep.Session?.Dispose();
+                    prep.Dispose();
                     continue;
                 }
 
@@ -358,7 +356,7 @@ namespace mbiXaddin.Infrastructure.Services
 
                 results.Add(result);
                 _log.LogInfo(result.ToString(), SourceName);
-                prep.Session?.Dispose();
+                prep.Dispose();
             }
 
             // ── ReplaceAll coherence: a truncate wiped rows belonging to EVERY source of this
@@ -420,7 +418,7 @@ namespace mbiXaddin.Infrastructure.Services
             // (b) No eligible writers (every source blocked/skipped) → nothing to rebuild; keep old data.
             if (writers.Count == 0)
             {
-                foreach (var p in prepared) { results.Add(p.EarlyResult); p.Session?.Dispose(); }
+                foreach (var p in prepared) { results.Add(p.EarlyResult); p.Dispose(); }
                 return results;
             }
 
@@ -487,7 +485,7 @@ namespace mbiXaddin.Infrastructure.Services
                     p.Session?.LogSyncEnd(true, c.mapped, $"Source '{p.Source.SOURCE_KEY}' rebuilt: {c.mapped} rows.");
                     results.Add(IngestionResult.Ok(p.Source.SOURCE_KEY, context.EntityKey, c.mapped, c.skipped, sw.Elapsed));
                 }
-                p.Session?.Dispose();
+                p.Dispose();
             }
 
             _log.LogInfo(
@@ -506,7 +504,7 @@ namespace mbiXaddin.Infrastructure.Services
             {
                 results.Add(p.EarlyResult ?? IngestionResult.Fail(p.Source.SOURCE_KEY, entityKey, reason));
                 p.Session?.LogSyncEnd(false, 0, reason);
-                p.Session?.Dispose();
+                p.Dispose();
             }
             return results;
         }
@@ -562,7 +560,7 @@ namespace mbiXaddin.Infrastructure.Services
         /// نتيجة Phase 1 — تحمل إما (أ) نتيجة نهائية (skip/fail) بدون كتابة،
         /// أو (ب) صفوف mapped جاهزة للكتابة في Phase 2.
         /// </summary>
-        private sealed class PreparedSource
+        private sealed class PreparedSource : IDisposable
         {
             public DataSourceEntity Source { get; set; }
             public PipelineSession Session { get; set; }
@@ -573,14 +571,30 @@ namespace mbiXaddin.Infrastructure.Services
             public IngestionResult EarlyResult { get; set; }
 
             // --- Prepared payload (إذا EarlyResult == null): جاهز للكتابة ---
-            // Defect #13: Phase 1 carries the PARSED rows + compiled plan (not the fully-mapped rows);
-            // Phase 2 maps and writes them in bounded batches, so the whole mapped set is never held.
-            public List<string[]> ParsedRows { get; set; }
+            // Defect #7: Phase 1 STREAMS the source to a staging file and carries only its handle + the
+            // compiled plan (not the parsed rows). Phase 2 reads that file row-by-row and maps+writes in
+            // bounded batches, so neither the raw text nor the parsed/mapped rows are ever fully in memory.
+            public StagedSourceFile StagedFile { get; set; }
             public List<MappingAction> Plan { get; set; }
             public int SkipRows { get; set; }
-            public int TotalRowsParsed { get; set; }
+            public int TotalRowsParsed { get; set; }   // set during the Phase-2 streaming pass
             public string NewDecisionHash { get; set; }
             public IStatusScope Scope { get; set; }
+
+            private bool _disposed;
+
+            /// <summary>
+            /// Releases the pipeline session AND deletes the staging file. Called at every terminal point for
+            /// this source (write done, skip, failure, cancellation) so the temp file never leaks. Idempotent.
+            /// The status scope is owned/disposed separately by FinalizeSourceWrite.
+            /// </summary>
+            public void Dispose()
+            {
+                if (_disposed) return;
+                _disposed = true;
+                Session?.Dispose();
+                StagedFile?.Dispose();
+            }
         }
 
         /// <summary>
@@ -808,21 +822,41 @@ namespace mbiXaddin.Infrastructure.Services
                     return prep;
                 }
 
-                // ── Step 1: Fetch (throttled) ──
+                // ── Step 1: Fetch — STREAM the source to a staging file (defect #7) ──
+                // The download goes straight to disk (peak ~one HTTP buffer), never a full in-memory string,
+                // so source size no longer drives memory. The StagedSourceFile owns the temp file and deletes
+                // it when this PreparedSource is disposed (every exit path — write done / skip / fail / cancel).
                 prep.Scope.Update("Sync", "Downloading...");
-                string rawTsv;
+                string stagedPath = Path.Combine(
+                    Paths.IngestStagingDir, "src_" + Guid.NewGuid().ToString("N") + ".tsv");
+                prep.StagedFile = new StagedSourceFile(stagedPath,
+                    ex => _log.LogWarning(
+                        $"Could not delete staged file for '{source.SOURCE_KEY}': {ex.GetType().Name}", SourceName));
+
+                ApiResponse dl;
                 await _httpSemaphore.WaitAsync(ct).ConfigureAwait(false);
                 try
                 {
-                    rawTsv = await _http.DownloadStringAsync(
-                        source.SOURCE_URI, prep.Scope, ct: ct).ConfigureAwait(false);
+                    dl = await _http.DownloadToFileAsync(
+                        source.SOURCE_URI, stagedPath, prep.Scope, ct: ct).ConfigureAwait(false);
                 }
                 finally
                 {
                     _httpSemaphore.Release();
                 }
 
-                if (string.IsNullOrWhiteSpace(rawTsv))
+                if (!dl.Success)
+                {
+                    prep.Session.LogError($"Source '{source.SOURCE_KEY}' download failed: {dl.ErrorMessage}");
+                    prep.Session.LogSyncEnd(false, 0, "Aborted: download failed.");
+                    prep.EarlyResult = IngestionResult.Fail(source.SOURCE_KEY, context.EntityKey,
+                        dl.ErrorMessage ?? "Download failed.");
+                    return prep;
+                }
+
+                long sourceBytes = new FileInfo(stagedPath).Length;
+
+                if (sourceBytes == 0)
                 {
                     prep.Session.LogError($"Source '{source.SOURCE_KEY}' returned empty response from server.");
                     prep.Session.LogSyncEnd(false, 0, "Aborted: empty response.");
@@ -830,41 +864,32 @@ namespace mbiXaddin.Infrastructure.Services
                     return prep;
                 }
 
-                // ── Size guard (P1): abort before parse if the source is pathologically large ──
-                // Parse+map amplify the text ~3-4x, so a too-large source would OOM (esp. 32-bit).
-                if (rawTsv.Length > MaxSourceChars)
+                // ── Disk safety guard (defect #7): reject a pathologically large response (a wrong/mis-
+                //    configured URL) so it can't fill the staging disk. Ceiling is far above any real source. ──
+                if (sourceBytes > MaxSourceBytes)
                 {
                     string sizeMsg =
                         $"Source '{source.SOURCE_KEY}' is too large " +
-                        $"({rawTsv.Length / 1_000_000.0:F0}M chars; limit {MaxSourceChars / 1_000_000}M). " +
-                        "Aborting before parse to avoid OutOfMemory (critical on 32-bit Office). " +
-                        "Split the source into smaller files or raise MaxSourceChars.";
+                        $"({sourceBytes / (1024.0 * 1024.0):F0} MB; limit {MaxSourceBytes / (1024 * 1024)} MB). " +
+                        "Aborting — verify SOURCE_URI points at the intended sheet.";
                     _log.LogError($"[SIZE GUARD] {sizeMsg}", null, SourceName);
                     prep.Session.LogError(sizeMsg);
                     prep.Session.LogSyncEnd(false, 0, "Aborted: source exceeds size guard.");
-                    rawTsv = null; // release the large string for GC immediately
                     prep.EarlyResult = IngestionResult.Fail(source.SOURCE_KEY, context.EntityKey, "Source exceeds size limit.");
                     return prep;
                 }
 
-                // ── Step 2: Parse ──
-                prep.Scope.Update("Sync", "Parsing...");
+                // ── Step 2: Read the header only (Phase 1) — the row body is streamed in Phase 2 ──
+                prep.Scope.Update("Sync", "Preparing...");
                 int skipRows = source.CONTEXT_PROPS?.SkipRows ?? 0;
 
-                var parsed = await Task.Run(() => ParseTsv(rawTsv, skipRows), ct).ConfigureAwait(false);
-                rawTsv = null; // release for GC
+                string[] headers;
+                using (var headerReader = StreamingTsvReader.FromStream(File.OpenRead(stagedPath)))
+                    headers = headerReader.Headers;
 
                 prep.Session.LogInfo(
-                    $"Parsed {parsed.Rows.Count} data rows with {parsed.Headers.Length} columns. " +
-                    $"Headers: [{string.Join(", ", parsed.Headers.Take(10))}]{(parsed.Headers.Length > 10 ? "..." : "")}");
-
-                if (parsed.Rows.Count == 0)
-                {
-                    prep.Session.LogError($"Source '{source.SOURCE_KEY}' has headers but ZERO data rows after skipping {skipRows} row(s).");
-                    prep.Session.LogSyncEnd(false, 0, "Aborted: no data rows.");
-                    prep.EarlyResult = IngestionResult.Fail(source.SOURCE_KEY, context.EntityKey, "No data rows.");
-                    return prep;
-                }
+                    $"Prepared source with {headers.Length} columns. " +
+                    $"Headers: [{string.Join(", ", headers.Take(10))}]{(headers.Length > 10 ? "..." : "")}");
 
                 // ── Step 3: Load mappings ──
                 // Profile resolution: null/"DEFAULT" → target entity (DataSourceEntity.ResolveProfileKey).
@@ -884,7 +909,7 @@ namespace mbiXaddin.Infrastructure.Services
                 }
 
                 // ── Step 4: Execution plan + integrity checks ──
-                var plan = BuildExecutionPlan(parsed.Headers, mappings, context, ent, prep.Session);
+                var plan = BuildExecutionPlan(headers, mappings, context, ent, prep.Session);
 
                 bool integrityOk = ValidateMappingCompleteness(context, plan, mappings, prep.Session);
                 if (!integrityOk)
@@ -896,14 +921,14 @@ namespace mbiXaddin.Infrastructure.Services
                     return prep;
                 }
 
-                // ── Step 5: Prepare payload for the STREAMED map+write in Phase 2 (defect #13) ──
-                // Mapping is deferred to Phase 2, where the parsed rows are mapped and inserted in bounded
-                // batches within one atomic transaction — the fully-mapped row set is never materialized,
-                // so a large source no longer risks OutOfMemory (critical on 32-bit Office).
-                prep.ParsedRows = parsed.Rows;
+                // ── Step 5: Defer the STREAMED map+write to Phase 2 (defects #7 + #13) ──
+                // Phase 2 reads the staging file row-by-row and maps+inserts in bounded batches within one
+                // atomic transaction — neither the raw text nor the parsed/mapped rows are ever fully in
+                // memory, so a large source no longer risks OutOfMemory (critical on 32-bit Office). A
+                // header-only source (zero data rows) is NOT rejected here: the Phase-2 zero-valid-rows guard
+                // preserves the existing data without advancing the version.
                 prep.Plan = plan;
                 prep.SkipRows = skipRows;
-                prep.TotalRowsParsed = parsed.Rows.Count;
                 return prep;
             }
             catch (OperationCanceledException)
@@ -911,8 +936,7 @@ namespace mbiXaddin.Infrastructure.Services
                 // User cancellation is NOT a source failure — close this source's session/scope
                 // and let the cancellation propagate so the whole run reports "Cancelled".
                 prep.Session?.LogSyncEnd(false, 0, "Cancelled by user.");
-                prep.Session?.Dispose();
-                prep.Session = null;
+                prep.Dispose();               // release session + delete the (partial) staging file
                 prep.Scope?.Complete("Cancelled");
                 throw;
             }
@@ -931,24 +955,44 @@ namespace mbiXaddin.Infrastructure.Services
         }
 
         /// <summary>
-        /// Maps a prepared source's rows and streams them (provenance-stamped, defect #8) into an ALREADY
-        /// OPEN write session in bounded batches. Shared by the single-source FinalizeSourceWrite and the
-        /// multi-source atomic entity rebuild (defect #9-full) so both use one map+stream implementation.
+        /// Reads a prepared source's staging file row-by-row (defect #7) and streams the mapped, provenance-
+        /// stamped rows (defect #8) into an ALREADY OPEN write session in bounded batches — only one batch is
+        /// ever in memory. Shared by the single-source FinalizeSourceWrite and the multi-source atomic entity
+        /// rebuild (defect #9-full). A read/open failure returns writeFailed=true so the caller rolls the
+        /// transaction back, and never lets an I/O exception escape mid-transaction. Sets TotalRowsParsed.
         /// </summary>
         private (int totalMapped, int skipped, bool writeFailed) StreamSourceIntoSession(
             TableMetadataContext context, PreparedSource prep, LocalDbManager.SourceWriteSession session)
         {
             string sourceKey = prep.Source.SOURCE_KEY;
-            return ExecuteMapping(
-                prep.ParsedRows, prep.Plan, context.EntityKey, context.Columns,
-                sourceKey, prep.SkipRows, prep.Session,
-                MappingBatchSize,
-                batch =>
+            try
+            {
+                using (var reader = StreamingTsvReader.FromStream(File.OpenRead(prep.StagedFile.FilePath)))
                 {
-                    for (int i = 0; i < batch.Count; i++)
-                        batch[i][LocalDbManager.ProvenanceColumn] = sourceKey;
-                    return session.WriteBatch(batch);
-                });
+                    var result = ExecuteMapping(
+                        reader.ReadDataRows(prep.SkipRows), prep.Plan, context.EntityKey, context.Columns,
+                        sourceKey, prep.SkipRows, prep.Session,
+                        MappingBatchSize,
+                        batch =>
+                        {
+                            for (int i = 0; i < batch.Count; i++)
+                                batch[i][LocalDbManager.ProvenanceColumn] = sourceKey;
+                            return session.WriteBatch(batch);
+                        });
+
+                    // Every row seen was either mapped or skipped, so this equals the old parsed-row count.
+                    prep.TotalRowsParsed = result.totalMapped + result.skipped;
+                    return result;
+                }
+            }
+            catch (Exception ex)
+            {
+                // A staged-file open/read failure (the file was just downloaded, so this is rare) must not
+                // escape while a transaction is open — signal writeFailed so the caller rolls back.
+                _log.LogError($"Streamed read/map failed for '{sourceKey}' — rolling back.", ex, SourceName);
+                prep.Session?.LogError($"Streamed read failed for '{sourceKey}': {ex.Message}");
+                return (0, 0, true);
+            }
         }
 
         /// <summary>
@@ -972,7 +1016,7 @@ namespace mbiXaddin.Infrastructure.Services
                 bool truncateFirst = isReplaceAll && !replaceState.Truncated;
                 bool replaceOnConflict = context.Definition.STORAGE_STRATEGY == UpdateStrategy.MergeUpsert;
 
-                prep.Scope?.Update("Sync", $"Saving {prep.TotalRowsParsed} rows (streamed)...");
+                prep.Scope?.Update("Sync", "Saving rows (streamed)...");
 
                 int totalMapped = 0, skipped = 0;
                 bool writeFailed = false;
@@ -1096,36 +1140,6 @@ namespace mbiXaddin.Infrastructure.Services
 
 
         // ============================================================
-        // PARSE TSV
-        // ============================================================
-
-        private sealed class ParsedTsv
-        {
-            public string[] Headers;
-            public List<string[]> Rows;
-        }
-
-        private static ParsedTsv ParseTsv(string tsv, int skipRows)
-        {
-            var lines = tsv.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None);
-
-            if (lines.Length == 0)
-                return new ParsedTsv { Headers = Array.Empty<string>(), Rows = new List<string[]>() };
-
-            string[] headers = lines[0].Split('\t');
-            int dataStart = 1 + skipRows;
-            var rows = new List<string[]>(Math.Max(0, lines.Length - dataStart));
-
-            for (int i = dataStart; i < lines.Length; i++)
-            {
-                if (!string.IsNullOrWhiteSpace(lines[i]))
-                    rows.Add(lines[i].Split('\t'));
-            }
-
-            return new ParsedTsv { Headers = headers, Rows = rows };
-        }
-
-        // ============================================================
         // EXECUTION PLAN (compiled once per source)
         // ============================================================
 
@@ -1230,7 +1244,7 @@ namespace mbiXaddin.Infrastructure.Services
         /// back (the pass stops early).
         /// </summary>
         private (int totalMapped, int skipped, bool writeFailed) ExecuteMapping(
-            List<string[]> rows,
+            IEnumerable<string[]> rows,
             List<MappingAction> plan,
             string entityKey,
             IReadOnlyList<SchemaRuleEntity> schema,
@@ -1310,7 +1324,7 @@ namespace mbiXaddin.Infrastructure.Services
             {
                 _log.LogInfo($"'{entityKey}': {totalMapped} mapped | {skipped} skipped.", SourceName);
                 session?.LogWarning(
-                    $"{skipped} row(s) dropped during mapping. {totalMapped} valid row(s) produced from {rows.Count} source rows.");
+                    $"{skipped} row(s) dropped during mapping. {totalMapped} valid row(s) produced from {totalMapped + skipped} source rows.");
             }
 
             // P5.5 / P5.2 / P5.3: surface column-level lineage as events, aggregated per column so the
