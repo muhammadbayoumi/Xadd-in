@@ -1122,7 +1122,7 @@ namespace mbiXaddin.Infrastructure.Services
                 {
                     Map = map,
                     Column = col,
-                    SourceIndex = ResolveHeaderIndex(headers, map, _log),
+                    SourceIndex = MappingHelpers.ResolveHeaderIndex(headers, map, _log),
                     IsMasked = masked,
                     IsCritical = col != null && (col.IS_PK || col.IS_MANDATORY),
                     DataTypeName = col?.DATA_TYPE.ToString() ?? string.Empty
@@ -1215,7 +1215,7 @@ namespace mbiXaddin.Infrastructure.Services
             foreach (var cells in rows)
             {
                 // P1-3 FIX: sample first 3 cells instead of cells.All()
-                if (IsEmptyRow(cells))
+                if (MappingHelpers.IsEmptyRow(cells))
                 {
                     skipped++;
                     currentLine++;
@@ -1306,32 +1306,7 @@ namespace mbiXaddin.Infrastructure.Services
             }
         }
 
-        /// <summary>
-        /// Fast empty-row detection: checks first 3 cells as sample.
-        /// Avoids O(n) scan on every row.
-        /// </summary>
-        private static bool IsEmptyRow(string[] cells)
-        {
-            if (cells == null || cells.Length == 0) return true;
-
-            int check = Math.Min(cells.Length, 3);
-            for (int i = 0; i < check; i++)
-            {
-                if (!string.IsNullOrWhiteSpace(cells[i]))
-                    return false;
-            }
-
-            // All sampled cells empty — do a full check only if row is short
-            if (cells.Length <= 3) return true;
-
-            for (int i = 3; i < cells.Length; i++)
-            {
-                if (!string.IsNullOrWhiteSpace(cells[i]))
-                    return false;
-            }
-
-            return true;
-        }
+        // IsEmptyRow lives in MappingHelpers (pure, unit-tested).
 
         private Dictionary<string, object> MapRow(
             string[] cells,
@@ -1425,7 +1400,7 @@ namespace mbiXaddin.Infrastructure.Services
                 // ── ROW FILTER (config-driven row exclusion) ──
                 if (!string.IsNullOrEmpty(cfg.RowFilter))
                 {
-                    if (!EvaluateRowFilter(value, cfg.RowFilter))
+                    if (!MappingHelpers.EvaluateRowFilter(value, cfg.RowFilter))
                     {
                         LogError(errBuf, colKey, "FILTERED", entityKey, ref errCount, lineNum, session);
                         return null;  // ← entire row dropped
@@ -1610,60 +1585,8 @@ namespace mbiXaddin.Infrastructure.Services
         // HEADER RESOLUTION
         // ============================================================
 
-        private static int ResolveHeaderIndex(string[] headers, DataMapEntity map, ILoggerService log = null)
-        {
-            if (map.SOURCE_TYPE != MapSourceType.Header) return -1;
-            if (string.IsNullOrWhiteSpace(map.SOURCE_EXPRESSION)) return -1;
-            return FindHeader(headers, map.SOURCE_EXPRESSION, map.MATCH_MODE, log);
-        }
-
-        private static int FindHeader(string[] headers, string expr, MapMatchMode mode, ILoggerService log = null)
-        {
-            for (int i = 0; i < headers.Length; i++)
-            {
-                string h = headers[i]?.Trim() ?? string.Empty;
-                bool match;
-
-                switch (mode)
-                {
-                    case MapMatchMode.Contains:
-                        match = h.IndexOf(expr, StringComparison.OrdinalIgnoreCase) >= 0;
-                        break;
-                    case MapMatchMode.StartsWith:
-                        match = h.StartsWith(expr, StringComparison.OrdinalIgnoreCase);
-                        break;
-                    case MapMatchMode.Regex:
-                        try { match = Regex.IsMatch(h, expr, RegexOptions.IgnoreCase); }
-                        catch (ArgumentException rex)
-                        {
-                            // Invalid user-supplied regex (e.g. unclosed '['): log it so the mapping error
-                            // is diagnosable, instead of silently surfacing later as a "header NOT FOUND".
-                            log?.LogWarning($"Invalid regex mapping pattern '{expr}': {rex.Message}. Treating as no-match.", SourceName);
-                            match = false;
-                        }
-                        break;
-                    case MapMatchMode.Fuzzy:
-                        match = IsFuzzyMatch(h, expr);
-                        break;
-                    default:
-                        match = string.Equals(h, expr, StringComparison.OrdinalIgnoreCase);
-                        break;
-                }
-
-                if (match) return i;
-            }
-            return -1;
-        }
-
-        private static bool IsFuzzyMatch(string a, string b, int tolerance = 2)
-        {
-            if (string.IsNullOrEmpty(a) || string.IsNullOrEmpty(b)) return false;
-            a = a.ToUpperInvariant();
-            b = b.ToUpperInvariant();
-            if (Math.Abs(a.Length - b.Length) > tolerance) return false;   // cheap early-out
-
-            return TextDistance.Levenshtein(a, b) <= tolerance;   // shared two-row implementation
-        }
+        // Header resolution (ResolveHeaderIndex/FindHeader/IsFuzzyMatch) lives in MappingHelpers — pure and
+        // unit-tested there.
 
         // ============================================================
         // RAW VALUE RESOLUTION
@@ -1963,89 +1886,6 @@ namespace mbiXaddin.Infrastructure.Services
             return !hasFatalError;
         }
 
-        // ============================================================
-        // ROW FILTER (config-driven row exclusion)
-        // ============================================================
-
-        /// <summary>
-        /// Evaluates a row filter expression against a mapped value.
-        /// Returns true = keep row, false = drop row.
-        /// Format: "OPERATOR:value" or "OPERATOR" (for NOT_EMPTY/EMPTY)
-        /// Supported: EQ, NEQ, GT, LT, GTE, LTE, CONTAINS, NOT_CONTAINS,
-        ///            NOT_EMPTY, EMPTY, IN, NOT_IN
-        /// </summary>
-        private static bool EvaluateRowFilter(object value, string filter)
-        {
-            if (string.IsNullOrWhiteSpace(filter)) return true;
-
-            string op, expected;
-            int colonIdx = filter.IndexOf(':');
-            if (colonIdx > 0)
-            {
-                op = filter.Substring(0, colonIdx).Trim().ToUpperInvariant();
-                expected = filter.Substring(colonIdx + 1).Trim();
-            }
-            else
-            {
-                op = filter.Trim().ToUpperInvariant();
-                expected = "";
-            }
-
-            string actual = value?.ToString()?.Trim() ?? "";
-
-            // Operator list MUST stay in sync with ConfigVocabulary.RowFilterOperators —
-            // DataMapEntity.Validate flags unknown operators at fetch time (default: keep the row).
-            switch (op)
-            {
-                case "EQ":
-                    return string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase);
-
-                case "NEQ":
-                    return !string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase);
-
-                case "GT":
-                    return decimal.TryParse(actual, NumberStyles.Any, CultureInfo.InvariantCulture, out decimal gv)
-                        && decimal.TryParse(expected, NumberStyles.Any, CultureInfo.InvariantCulture, out decimal ge)
-                        && gv > ge;
-
-                case "LT":
-                    return decimal.TryParse(actual, NumberStyles.Any, CultureInfo.InvariantCulture, out decimal lv)
-                        && decimal.TryParse(expected, NumberStyles.Any, CultureInfo.InvariantCulture, out decimal le)
-                        && lv < le;
-
-                case "GTE":
-                    return decimal.TryParse(actual, NumberStyles.Any, CultureInfo.InvariantCulture, out decimal gtev)
-                        && decimal.TryParse(expected, NumberStyles.Any, CultureInfo.InvariantCulture, out decimal gtee)
-                        && gtev >= gtee;
-
-                case "LTE":
-                    return decimal.TryParse(actual, NumberStyles.Any, CultureInfo.InvariantCulture, out decimal ltev)
-                        && decimal.TryParse(expected, NumberStyles.Any, CultureInfo.InvariantCulture, out decimal ltee)
-                        && ltev <= ltee;
-
-                case "CONTAINS":
-                    return actual.IndexOf(expected, StringComparison.OrdinalIgnoreCase) >= 0;
-
-                case "NOT_CONTAINS":
-                    return actual.IndexOf(expected, StringComparison.OrdinalIgnoreCase) < 0;
-
-                case "NOT_EMPTY":
-                    return !string.IsNullOrWhiteSpace(actual);
-
-                case "EMPTY":
-                    return string.IsNullOrWhiteSpace(actual);
-
-                case "IN":
-                    var allowed = expected.Split(',');
-                    return allowed.Any(a => string.Equals(a.Trim(), actual, StringComparison.OrdinalIgnoreCase));
-
-                case "NOT_IN":
-                    var blocked = expected.Split(',');
-                    return !blocked.Any(a => string.Equals(a.Trim(), actual, StringComparison.OrdinalIgnoreCase));
-
-                default:
-                    return true;
-            }
-        }
+        // Row filter (EvaluateRowFilter) lives in MappingHelpers — pure operator table, unit-tested.
     }
 }

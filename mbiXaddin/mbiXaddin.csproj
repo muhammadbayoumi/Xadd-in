@@ -350,6 +350,7 @@
     <Compile Include="Infrastructure\Services\StagedSourceFile.cs" />
     <Compile Include="Infrastructure\Services\IngestionResult.cs" />
     <Compile Include="Infrastructure\Services\IngestionFingerprint.cs" />
+    <Compile Include="Infrastructure\Services\MappingHelpers.cs" />
     <Compile Include="Infrastructure\UI\IOleMessageFilter.cs" />
     <Compile Include="UI\TaskPane\Views\ControlPanelView.cs">
       <SubType>UserControl</SubType>

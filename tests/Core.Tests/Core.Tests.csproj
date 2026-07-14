@@ -57,6 +57,10 @@
          (#10). Tested here because Core.Tests already links the TableMetadataContext + entities +
          SqlBuilderService it needs; DecisionFingerprint is its canonical-serialization dependency. -->
     <Compile Include="..\..\mbiXaddin\Infrastructure\Services\IngestionFingerprint.cs" Link="IngestionFingerprint.cs" />
+    <!-- MappingHelpers = the pure row-mapping helpers extracted from DataIngestionService (#10 step 3a):
+         header matching + row-filter operator table. Dependency-light (DataMapEntity + TextDistance +
+         ILoggerService, all already linked here), so the previously-untested match/filter logic is pinned. -->
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Services\MappingHelpers.cs" Link="MappingHelpers.cs" />
     <Compile Include="..\..\mbiXaddin\Infrastructure\Services\DecisionFingerprint.cs" Link="DecisionFingerprint.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Paths.cs" Link="Paths.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Identity.cs" Link="Identity.cs" />
