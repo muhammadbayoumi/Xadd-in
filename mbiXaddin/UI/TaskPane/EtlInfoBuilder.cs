@@ -1183,13 +1183,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
         }
 
         private static string ResolveProfileLabel(DataSourceEntity src, string entityKey)
-        {
-            if (string.IsNullOrWhiteSpace(src.PROFILE_KEY))
-                return $"{entityKey} (auto)";
-            if (string.Equals(src.PROFILE_KEY, "DEFAULT", StringComparison.OrdinalIgnoreCase))
-                return $"{entityKey} (default)";
-            return src.PROFILE_KEY;
-        }
+            => src.ResolveProfileLabel(entityKey);
 
         private static string FormatMapSourceShort(DataMapEntity map)
         {

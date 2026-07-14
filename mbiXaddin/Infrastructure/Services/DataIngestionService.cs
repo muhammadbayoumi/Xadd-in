@@ -733,11 +733,8 @@ namespace mbiXaddin.Infrastructure.Services
                 }
 
                 // ── Step 3: Load mappings ──
-                // Profile resolution: null/"DEFAULT" → ENTITY_KEY
-                string profile = source.PROFILE_KEY;
-                if (string.IsNullOrWhiteSpace(profile) ||
-                    string.Equals(profile, "DEFAULT", StringComparison.OrdinalIgnoreCase))
-                    profile = context.EntityKey;
+                // Profile resolution: null/"DEFAULT" → target entity (DataSourceEntity.ResolveProfileKey).
+                string profile = source.ResolveProfileKey();
 
                 var mappings = context.GetMappings(profile);
                 if (mappings == null || mappings.Count == 0)
@@ -1505,7 +1502,7 @@ namespace mbiXaddin.Infrastructure.Services
                         context.Definition.STORAGE_STRATEGY.ToString(),
                         BuildColumnFacets(context.Columns)));
 
-            string profile = ResolveProfileKey(context, source);
+            string profile = source.ResolveProfileKey();
             var maps = context.Maps.TryGetValue(profile, out var profileMaps)
                 ? BuildMapFacets(profileMaps)
                 : null;
@@ -1520,17 +1517,6 @@ namespace mbiXaddin.Infrastructure.Services
                 source.CONTEXT_PROPS?.SkipRows ?? 0,
                 ctxHash,
                 maps);
-        }
-
-        // Same profile-resolution rule as MetadataOrchestrator / TableMetadataContext:
-        // null/blank/"DEFAULT" → ENTITY_KEY.
-        private static string ResolveProfileKey(TableMetadataContext context, DataSourceEntity source)
-        {
-            string p = source.PROFILE_KEY;
-            return (string.IsNullOrWhiteSpace(p) ||
-                    string.Equals(p, "DEFAULT", StringComparison.OrdinalIgnoreCase))
-                ? context.EntityKey
-                : p;
         }
 
         private static List<DecisionFingerprint.ColumnFacet> BuildColumnFacets(

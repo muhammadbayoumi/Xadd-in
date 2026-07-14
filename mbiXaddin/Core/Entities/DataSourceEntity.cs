@@ -248,6 +248,29 @@ namespace mbiXaddin.Core.Entities
         [JsonIgnore]
         public string ProfileFullKey => $"{TARGET_ENTITY_KEY}/{PROFILE_KEY}";
 
+        /// <summary>
+        /// The effective mapping profile (single source of truth for the DEFAULT/blank convention that
+        /// was previously duplicated across MetadataOrchestrator, TableMetadataContext and
+        /// DataIngestionService): a blank or "DEFAULT" PROFILE_KEY resolves to this source's target
+        /// entity; anything else is a custom profile used verbatim.
+        /// </summary>
+        public string ResolveProfileKey()
+            => (string.IsNullOrWhiteSpace(PROFILE_KEY) ||
+                string.Equals(PROFILE_KEY, "DEFAULT", StringComparison.OrdinalIgnoreCase))
+                ? TARGET_ENTITY_KEY
+                : PROFILE_KEY;
+
+        /// <summary>
+        /// Human-readable profile label for tooltips/diagnostics: "&lt;entity&gt; (auto)" when PROFILE_KEY
+        /// is blank, "&lt;entity&gt; (default)" for "DEFAULT", otherwise the custom PROFILE_KEY verbatim.
+        /// </summary>
+        public string ResolveProfileLabel(string entityKey)
+        {
+            if (string.IsNullOrWhiteSpace(PROFILE_KEY)) return $"{entityKey} (auto)";
+            if (string.Equals(PROFILE_KEY, "DEFAULT", StringComparison.OrdinalIgnoreCase)) return $"{entityKey} (default)";
+            return PROFILE_KEY;
+        }
+
         /// <summary>Is this a Google Sheets TSV source?</summary>
         [JsonIgnore]
         public bool IsGoogleSheetSource =>

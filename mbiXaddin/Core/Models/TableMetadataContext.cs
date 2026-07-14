@@ -368,10 +368,7 @@ namespace mbiXaddin.Core.Models
             // Profile resolution: null/"DEFAULT" → ENTITY_KEY (same as MetadataOrchestrator)
             foreach (var src in Sources)
             {
-                string resolvedProfile = src.PROFILE_KEY;
-                if (string.IsNullOrWhiteSpace(resolvedProfile) ||
-                    string.Equals(resolvedProfile, "DEFAULT", StringComparison.OrdinalIgnoreCase))
-                    resolvedProfile = EntityKey;
+                string resolvedProfile = src.ResolveProfileKey();
 
                 if (!Maps.ContainsKey(resolvedProfile))
                     report.Add(ValidationResult.Warn(

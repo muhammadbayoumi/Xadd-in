@@ -739,43 +739,21 @@ namespace mbiXaddin.Infrastructure.Services
 
             foreach (var src in mySources)
             {
-                string profile = src.PROFILE_KEY;
-                string profileOrigin;   // ← tracks how profile was resolved
+                // Key resolution is the single shared rule (DataSourceEntity.ResolveProfileKey); the
+                // blank/DEFAULT distinction below is only for the log message (how it resolved).
+                string profile = src.ResolveProfileKey();
 
-                if (string.IsNullOrWhiteSpace(profile))
-                {
-                    profile = def.ENTITY_KEY;
-                    profileOrigin = "auto";     // فارغ → النظام حلّها
-                }
-                else if (string.Equals(profile, "DEFAULT", StringComparison.OrdinalIgnoreCase))
-                {
-                    profile = def.ENTITY_KEY;
-                    profileOrigin = "default";  // كتب DEFAULT → النظام حوّلها
-                }
+                if (string.IsNullOrWhiteSpace(src.PROFILE_KEY))
+                    _log.LogDebug(
+                        $"[PROFILE] Source '{src.SOURCE_KEY}': PROFILE_KEY is empty — auto-resolved to '{profile}'.",
+                        SourceName);
+                else if (string.Equals(src.PROFILE_KEY, "DEFAULT", StringComparison.OrdinalIgnoreCase))
+                    _log.LogDebug(
+                        $"[PROFILE] Source '{src.SOURCE_KEY}': PROFILE_KEY='DEFAULT' — mapped to '{profile}'.",
+                        SourceName);
                 else
-                {
-                    profileOrigin = "custom";   // عيّن profile مخصص
-                }
-
-                // Log profile resolution
-                switch (profileOrigin)
-                {
-                    case "auto":
-                        _log.LogDebug(
-                            $"[PROFILE] Source '{src.SOURCE_KEY}': PROFILE_KEY is empty — " +
-                            $"auto-resolved to '{profile}' (=ENTITY_KEY).", SourceName);
-                        break;
-                    case "default":
-                        _log.LogDebug(
-                            $"[PROFILE] Source '{src.SOURCE_KEY}': PROFILE_KEY='DEFAULT' — " +
-                            $"mapped to '{profile}' (=ENTITY_KEY).", SourceName);
-                        break;
-                    case "custom":
-                        _log.LogDebug(
-                            $"[PROFILE] Source '{src.SOURCE_KEY}': custom PROFILE_KEY='{profile}'.",
-                            SourceName);
-                        break;
-                }
+                    _log.LogDebug(
+                        $"[PROFILE] Source '{src.SOURCE_KEY}': custom PROFILE_KEY='{profile}'.", SourceName);
 
                 foreach (var map in mapsByProfile[profile])
                 {

@@ -459,14 +459,8 @@ namespace mbiXaddin.UI.Commands
                 info.Status = "NEVER";
             }
 
-            // Profile resolution
-            string profLabel;
-            if (string.IsNullOrWhiteSpace(src.PROFILE_KEY))
-                profLabel = $"{entityKey} (auto)";
-            else if (string.Equals(src.PROFILE_KEY, "DEFAULT", StringComparison.OrdinalIgnoreCase))
-                profLabel = $"{entityKey} (default)";
-            else
-                profLabel = src.PROFILE_KEY;
+            // Profile label (shared with the ETL info panel via DataSourceEntity.ResolveProfileLabel).
+            string profLabel = src.ResolveProfileLabel(entityKey);
 
             var tip = new System.Text.StringBuilder();
             tip.AppendLine($"Profile: {profLabel}");
