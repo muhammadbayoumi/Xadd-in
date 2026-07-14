@@ -335,6 +335,7 @@
       <DependentUpon>HostControl.cs</DependentUpon>
     </Compile>
     <Compile Include="Infrastructure\Database\LocalDbManager.cs" />
+    <Compile Include="Infrastructure\Database\LocalDbTypes.cs" />
     <Compile Include="Infrastructure\Database\SqlBuilderService.cs" />
     <Compile Include="Infrastructure\Database\ExportQuerySql.cs" />
     <Compile Include="Infrastructure\Services\Ingestion\DataIngestionService.cs" />

@@ -22,6 +22,10 @@
          System.Data.SQLite provider. No VSTO/Office or net8 SQLite substitute is involved. -->
     <Compile Include="..\..\mbiXaddin\Infrastructure\Database\LocalDbManager.cs"
              Link="LocalDbManager.cs" />
+    <!-- LocalDbTypes = SyncStateRecord / WriteFailureCode / WriteOutcome, extracted from LocalDbManager
+         (#10). The manager depends on them, so the write-path tests must compile them too. -->
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Database\LocalDbTypes.cs"
+             Link="LocalDbTypes.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Paths.cs"
              Link="Paths.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Identity.cs"
