@@ -152,9 +152,84 @@ namespace mbiXaddin.SyncDb.Tests
             }
         }
 
+        // ── Multi-source atomic entity rebuild (defect #9-full) ──
+
+        [Fact]
+        public void EntityRebuild_TwoSources_OneTransaction_AllRowsAndStates()
+        {
+            using (var db = new TemporaryLocalDb())
+            {
+                Assert.True(db.Manager.CreateTable(Ddl));
+
+                WriteOutcome outcome;
+                using (var s = db.Manager.BeginSourceWrite("ITEMS", truncateFirst: true, replaceOnConflict: false))
+                {
+                    Assert.True(s.Started);
+                    Assert.True(s.WriteBatch(new[] { Item(1, "A1"), Item(2, "A2") }));
+                    s.StampState(StateFor("SRC_A", "a1", 2));
+                    Assert.True(s.WriteBatch(new[] { Item(3, "B1") }));
+                    s.StampState(StateFor("SRC_B", "b1", 1));
+                    outcome = s.Commit(allowEmptySnapshot: false);
+                }
+
+                Assert.True(outcome.Committed);
+                Assert.Equal(3L, Count(db, "ITEMS"));
+                Assert.Equal("a1", db.Manager.GetSyncState("ITEMS", "SRC_A").SourceVersion);
+                Assert.Equal("b1", db.Manager.GetSyncState("ITEMS", "SRC_B").SourceVersion);
+            }
+        }
+
+        [Fact]
+        public void EntityRebuild_SecondSourceFails_RollsBackWholeRebuild()
+        {
+            using (var db = new TemporaryLocalDb())
+            {
+                Assert.True(db.Manager.CreateTable(Ddl));
+                // Seed a prior generation with both sources' states.
+                using (var seed = db.Manager.BeginSourceWrite("ITEMS", true, false))
+                {
+                    Assert.True(seed.WriteBatch(new[] { Item(1, "old-A"), Item(2, "old-B") }));
+                    seed.StampState(StateFor("SRC_A", "a0", 1));
+                    seed.StampState(StateFor("SRC_B", "b0", 1));
+                    Assert.True(seed.Commit(false).Committed);
+                }
+
+                using (var s = db.Manager.BeginSourceWrite("ITEMS", truncateFirst: true, replaceOnConflict: false))
+                {
+                    Assert.True(s.WriteBatch(new[] { Item(3, "new-A") }));
+                    s.StampState(StateFor("SRC_A", "a1", 1));
+                    // Source B's batch references an unknown column → fails.
+                    Assert.False(s.WriteBatch(new[]
+                    {
+                        new Dictionary<string, object> { ["ID"] = 4, ["NAME"] = "new-B", ["NOPE"] = "boom" }
+                    }));
+                    // A failed batch → the caller must not commit; Dispose rolls the WHOLE rebuild back.
+                }
+
+                // The entire previous generation survives — no partial union.
+                Assert.Equal(2L, Count(db, "ITEMS"));
+                Assert.Equal("old-A", db.Manager.ExecuteScalar("SELECT [NAME] FROM [ITEMS] WHERE [ID]=1;"));
+                Assert.Equal("a0", db.Manager.GetSyncState("ITEMS", "SRC_A").SourceVersion);
+                Assert.Equal("b0", db.Manager.GetSyncState("ITEMS", "SRC_B").SourceVersion);
+            }
+        }
+
         // ── helpers ──
         private static Dictionary<string, object> Item(long id, string name)
             => new Dictionary<string, object> { ["ID"] = id, ["NAME"] = name };
+
+        private static SyncStateRecord StateFor(string sourceKey, string version, int rowCount)
+            => new SyncStateRecord
+            {
+                EntityKey = "ITEMS",
+                SourceKey = sourceKey,
+                SourceVersion = version,
+                SourceActive = true,
+                SyncStatus = "SYNCED",
+                RowCount = rowCount,
+                SyncedAt = new DateTime(2026, 7, 14, 12, 0, 0, DateTimeKind.Utc),
+                DecisionHash = version
+            };
 
         private static SyncStateRecord State(string version, string hash, int rowCount)
             => new SyncStateRecord

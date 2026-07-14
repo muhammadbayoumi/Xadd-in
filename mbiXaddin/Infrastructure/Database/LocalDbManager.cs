@@ -860,7 +860,31 @@ namespace mbiXaddin.Infrastructure.Database
             /// transaction (the "state never advances before data commits" invariant), and commits.
             /// On any failure the whole transaction rolls back. Returns the aggregate outcome.
             /// </summary>
+            /// <summary>
+            /// Stamps ONE source's sync state inside the open transaction. Call once per source before
+            /// Commit — a multi-source entity rebuild (defect #9-full) stamps every participating source's
+            /// state in the SAME transaction as the truncate + all their rows, so the whole rebuild is
+            /// all-or-nothing. No-op if the session never started or is already finished.
+            /// </summary>
+            public void StampState(SyncStateRecord state)
+            {
+                if (!_started || _finished || state == null) return;
+                _mgr.SetSyncStateInternal(state);
+            }
+
+            /// <summary>Single-source convenience: stamp one state, then commit.</summary>
             public WriteOutcome Commit(SyncStateRecord state, bool allowEmptySnapshot)
+            {
+                StampState(state);
+                return Commit(allowEmptySnapshot);
+            }
+
+            /// <summary>
+            /// Finalizes the transaction after any number of WriteBatch + StampState calls: enforces the
+            /// empty-snapshot guard on the TOTAL rows written, then commits. On any failure the whole
+            /// transaction (truncate + every batch + every stamped state) rolls back.
+            /// </summary>
+            public WriteOutcome Commit(bool allowEmptySnapshot)
             {
                 if (!_started || _finished)
                     return WriteOutcome.Failed(WriteFailureCode.WriteFailed);
@@ -876,9 +900,6 @@ namespace mbiXaddin.Infrastructure.Database
                             SourceName);
                         return WriteOutcome.Failed(WriteFailureCode.EmptySnapshotRejected);
                     }
-
-                    if (state != null)
-                        _mgr.SetSyncStateInternal(state);
 
                     _mgr.CommitInternal();
                     _finished = true;
