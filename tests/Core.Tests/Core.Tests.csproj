@@ -61,6 +61,10 @@
          header matching + row-filter operator table. Dependency-light (DataMapEntity + TextDistance +
          ILoggerService, all already linked here), so the previously-untested match/filter logic is pinned. -->
     <Compile Include="..\..\mbiXaddin\Infrastructure\Services\Ingestion\MappingHelpers.cs" Link="MappingHelpers.cs" />
+    <!-- TsvParser = the pure reflection-based TSV->entity parser extracted from MetadataOrchestrator (#10).
+         Needs its FetchResult DTOs (MetadataFetch) + SmartConverter (already linked here). -->
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Services\Sync\Metadata\TsvParser.cs" Link="TsvParser.cs" />
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Services\Sync\Metadata\MetadataFetch.cs" Link="MetadataFetch.cs" />
     <Compile Include="..\..\mbiXaddin\Infrastructure\Services\Ingestion\DecisionFingerprint.cs" Link="DecisionFingerprint.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Paths.cs" Link="Paths.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Identity.cs" Link="Identity.cs" />

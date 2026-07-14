@@ -1,0 +1,101 @@
+using System.Linq;
+using Newtonsoft.Json;
+using Xunit;
+using mbiXaddin.Infrastructure.Services;
+
+namespace Core.Tests
+{
+    /// <summary>
+    /// Exhaustive tests for the reflection-based TSV parser extracted from MetadataOrchestrator (#10). The
+    /// safety-critical property: a bad enum value is RECORDED as an error and the property keeps its declared
+    /// default — never coerced to enum value 0 (which for STORAGE_STRATEGY would be ReplaceAll = delete-all).
+    /// </summary>
+    public class TsvParserTests
+    {
+        // 0 == ReplaceAll on purpose: the "dangerous default" the parser must NOT fall back to.
+        private enum Strat { ReplaceAll, MergeUpsert, Append }
+
+        private sealed class Row
+        {
+            [JsonProperty("id")] public int Id { get; set; }
+            [JsonProperty("name")] public string Name { get; set; }
+            [JsonProperty("active")] public bool Active { get; set; } = true;      // default true
+            [JsonProperty("price")] public decimal Price { get; set; }
+            [JsonProperty("strategy")] public Strat Strategy { get; set; } = Strat.MergeUpsert; // safe default
+            [JsonIgnore] public string Ignored { get; set; }
+        }
+
+        [Fact]
+        public void Parse_MapsHeadersToProperties_AndConvertsTypes()
+        {
+            var tsv = "id\tname\tactive\tprice\tstrategy\n7\tAlpha\tno\t12.5\tAppend";
+            var r = TsvParser.Parse<Row>(tsv);
+
+            var row = Assert.Single(r.Valid);
+            Assert.Equal(7, row.Id);
+            Assert.Equal("Alpha", row.Name);
+            Assert.False(row.Active);                 // "no" → false via SmartConverter
+            Assert.Equal(12.5m, row.Price);
+            Assert.Equal(Strat.Append, row.Strategy);
+            Assert.Empty(r.Errors);
+        }
+
+        [Fact]
+        public void Parse_EnumAlias_IsNormalized()
+        {
+            var r = TsvParser.Parse<Row>("strategy\nUPSERT");   // alias → MergeUpsert
+            Assert.Equal(Strat.MergeUpsert, r.Valid.Single().Strategy);
+        }
+
+        [Fact]
+        public void Parse_InvalidEnum_RecordsError_AndKeepsSafeDefault_NotValueZero()
+        {
+            var r = TsvParser.Parse<Row>("strategy\nBOGUS");
+
+            var row = Assert.Single(r.Valid);
+            Assert.Equal(Strat.MergeUpsert, row.Strategy);      // declared default preserved
+            Assert.NotEqual(Strat.ReplaceAll, row.Strategy);    // NOT the dangerous enum-0 fallback
+            Assert.Contains(r.Errors, e => e.RawValue == "BOGUS");
+        }
+
+        [Fact]
+        public void Parse_JsonIgnoreProperty_IsNotMapped()
+        {
+            var r = TsvParser.Parse<Row>("Ignored\nshould-not-bind");
+            Assert.Null(r.Valid.Single().Ignored);
+        }
+
+        [Fact]
+        public void Parse_UnknownHeader_IsIgnored()
+        {
+            var r = TsvParser.Parse<Row>("id\tnope\n3\tjunk");
+            var row = r.Valid.Single();
+            Assert.Equal(3, row.Id);   // known header bound, unknown "nope" ignored, no error
+            Assert.Empty(r.Errors);
+        }
+
+        [Fact]
+        public void Parse_UnrecognizedBool_KeepsDefaultTrue()
+        {
+            var r = TsvParser.Parse<Row>("active\nmaybe");   // not a bool → null → default true
+            Assert.True(r.Valid.Single().Active);
+        }
+
+        [Theory]
+        [InlineData("")]
+        [InlineData("   ")]
+        [InlineData("id\tname")]   // header only, no data rows
+        public void Parse_EmptyOrHeaderOnly_ReturnsNoRows(string tsv)
+        {
+            var r = TsvParser.Parse<Row>(tsv);
+            Assert.Empty(r.Valid);
+        }
+
+        [Fact]
+        public void Parse_BlankDataLines_AreSkipped()
+        {
+            var r = TsvParser.Parse<Row>("id\n1\n\n   \n2");
+            Assert.Equal(new[] { 1, 2 }, r.Valid.Select(x => x.Id));
+        }
+    }
+}

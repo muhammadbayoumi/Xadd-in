@@ -1,0 +1,63 @@
+/* ========================================================================================================
+ * FILE: MetadataFetch.cs
+ * NAMESPACE: mbiXaddin.Infrastructure.Services
+ * --------------------------------------------------------------------------------------------------------
+ * The result/error value types for the metadata TSV fetch, extracted from MetadataOrchestrator (god-class
+ * decomposition #10). Pure DTOs shared by the orchestrator's fetch phase and TsvParser:
+ *
+ *   • FetchResult<T>         — the outcome of fetching+parsing one sheet: the valid rows, per-row errors,
+ *                              and a transport/degenerate FailReason (distinguishing "never received" from
+ *                              "received but some rows were bad").
+ *   • FetchRowError          — one bad row (index + message + raw value).
+ *   • MetadataFetchException — thrown when a registry-critical sheet failed to fetch or came back
+ *                              degenerate; SyncManager catches it and falls back to the SQLite cache.
+ * ======================================================================================================== */
+
+using System;
+using System.Collections.Generic;
+
+namespace mbiXaddin.Infrastructure.Services
+{
+    /// <summary>
+    /// Thrown when the metadata generation cannot be trusted: a registry-critical sheet failed to
+    /// fetch (transport) or came back degenerate (zero valid rows over a non-empty cache). The
+    /// message carries the REAL causes — never a data-shaped guess like the old
+    /// "SYS_DEFINITIONS is empty". SyncManager catches it and falls back to the SQLite cache.
+    /// </summary>
+    public sealed class MetadataFetchException : Exception
+    {
+        public MetadataFetchException(IEnumerable<string> failures)
+            : base("Metadata fetch incomplete: " + string.Join(" | ", failures))
+        {
+        }
+    }
+
+    public sealed class FetchResult<T>
+    {
+        public List<T> Valid { get; } = new List<T>();
+        public List<FetchRowError> Errors { get; } = new List<FetchRowError>();
+        public string FailReason { get; private set; }
+
+        public bool HasData => Valid.Count > 0;
+
+        /// <summary>Transport/degenerate failure — the sheet was never actually received.</summary>
+        public bool FetchFailed => !string.IsNullOrEmpty(FailReason);
+
+        public static FetchResult<T> FromCache(List<T> items)
+        {
+            var r = new FetchResult<T>();
+            if (items != null) r.Valid.AddRange(items);
+            return r;
+        }
+
+        public static FetchResult<T> Empty(string reason = null)
+            => new FetchResult<T> { FailReason = reason };
+    }
+
+    public sealed class FetchRowError
+    {
+        public int RowIndex { get; set; }
+        public string Message { get; set; }
+        public string RawValue { get; set; }
+    }
+}
