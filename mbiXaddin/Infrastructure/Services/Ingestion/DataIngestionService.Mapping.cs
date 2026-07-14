@@ -68,8 +68,7 @@ namespace mbiXaddin.Infrastructure.Services
 
                     _log.LogWarning($"[{context.EntityKey}] Orphan mapping: '{map.TARGET_ATTRIBUTE_KEY}' — not in schema.", SourceName);
                     session?.LogMapFail(map.TARGET_ATTRIBUTE_KEY, map.SOURCE_EXPRESSION ?? "", msg);
-                    _pipeLog.LogPersistentAlert(context.EntityKey, null, PipelineSeverity.Warn,
-                        PipelineEvent.AlertOrphanMapping, $"Orphan mapping: '{map.TARGET_ATTRIBUTE_KEY}' not in schema.");
+                    _pipeLog.RaiseAlert(context.EntityKey, AlertCatalog.OrphanMapping, $"Orphan mapping: '{map.TARGET_ATTRIBUTE_KEY}' not in schema.");
                     continue;
                 }                // 3. إذا وصلنا هنا، فالعمود موجود ونكمل العمل بأمان
 

@@ -1459,8 +1459,7 @@ namespace mbiXaddin.Infrastructure.Services
 
                         _log.LogError($"[{ek}] FATAL: PK '{pkCol.ATTRIBUTE_KEY}' not mapped.", null, SourceName);
                         session?.LogError(msg);
-                        _pipeLog.LogPersistentAlert(ek, null, PipelineSeverity.Error,
-                            PipelineEvent.AlertPkMissing, $"PK '{pkCol.ATTRIBUTE_KEY}' not mapped in DataMap.");
+                        _pipeLog.RaiseAlert(ek, AlertCatalog.PkMissing, $"PK '{pkCol.ATTRIBUTE_KEY}' not mapped in DataMap.");
                         hasFatalError = true;
                     }
                     else
@@ -1498,8 +1497,7 @@ namespace mbiXaddin.Infrastructure.Services
 
                     _log.LogError($"[{ek}] Mandatory column '{col.ATTRIBUTE_KEY}' has no mapping.", null, SourceName);
                     session?.LogError(msg);
-                    _pipeLog.LogPersistentAlert(ek, null, PipelineSeverity.Error,
-                        PipelineEvent.AlertMandatoryUnmapped, $"Mandatory column '{col.ATTRIBUTE_KEY}' has no mapping.");
+                    _pipeLog.RaiseAlert(ek, AlertCatalog.MandatoryUnmapped, $"Mandatory column '{col.ATTRIBUTE_KEY}' has no mapping.");
                     hasFatalError = true;
                 }
                 else
