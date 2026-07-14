@@ -1121,8 +1121,9 @@ namespace mbiXaddin.Infrastructure.Services
             // +1 للهيدر، +1 لأن العداد يبدأ من 1 وليس 0
             int currentLine = skipRows + 2;
 
-            // One reused batch buffer — only `batchSize` mapped rows are alive at any moment.
-            var buffer = new List<Dictionary<string, object>>(Math.Min(batchSize, Math.Max(1, rows.Count)));
+            // Batches are flushed to the writer as they fill — only one batch of mapped rows is ever in
+            // memory (the accumulator reuses its buffer). A failed flush aborts the pass.
+            var batcher = new BatchAccumulator<Dictionary<string, object>>(batchSize, writeBatch);
 
             foreach (var cells in rows)
             {
@@ -1152,19 +1153,14 @@ namespace mbiXaddin.Infrastructure.Services
                     continue;
                 }
 
-                buffer.Add(row);
                 totalMapped++;
                 currentLine++;
 
-                if (buffer.Count >= batchSize)
-                {
-                    if (!writeBatch(buffer)) { writeFailed = true; break; }
-                    buffer.Clear();
-                }
+                if (!batcher.Add(row)) { writeFailed = true; break; }
             }
 
             // Flush the final partial batch.
-            if (!writeFailed && buffer.Count > 0 && !writeBatch(buffer))
+            if (!writeFailed && !batcher.Complete())
                 writeFailed = true;
 
             if (skipped > 0)

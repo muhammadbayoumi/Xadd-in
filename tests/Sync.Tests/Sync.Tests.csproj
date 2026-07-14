@@ -29,6 +29,10 @@
     <!-- SyncRequest is the dependency-free typed request that drives the SyncManager coordinator
          (defect #10). File-links cleanly into net8 to test the factory -> pre-flight-flag mapping. -->
     <Compile Include="..\..\mbiXaddin\Infrastructure\Services\SyncRequest.cs" Link="SyncRequest.cs" />
+    <!-- BatchAccumulator is the pure, dependency-free batching engine behind the streamed map+write
+         (defect #13). File-links into net8 to test the batch-sizing / stop-on-failure / partial-flush
+         contract directly, without the heavy DataIngestionService pipeline. -->
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Services\BatchAccumulator.cs" Link="BatchAccumulator.cs" />
   </ItemGroup>
 
 </Project>

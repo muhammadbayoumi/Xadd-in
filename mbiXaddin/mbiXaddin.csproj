@@ -345,6 +345,7 @@
     <Compile Include="Infrastructure\Services\ReconciliationGate.cs" />
     <Compile Include="Infrastructure\Services\DecisionFingerprint.cs" />
     <Compile Include="Infrastructure\Services\SyncRequest.cs" />
+    <Compile Include="Infrastructure\Services\BatchAccumulator.cs" />
     <Compile Include="Infrastructure\UI\IOleMessageFilter.cs" />
     <Compile Include="UI\TaskPane\Views\ControlPanelView.cs">
       <SubType>UserControl</SubType>
