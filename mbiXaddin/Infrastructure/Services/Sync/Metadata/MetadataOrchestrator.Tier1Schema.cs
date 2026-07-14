@@ -281,14 +281,9 @@ namespace mbiXaddin.Infrastructure.Services
         {
             try
             {
-                var existing = _db.GetTableColumnNames("_SYS_PERSISTENT_ALERTS");
-
-                if (existing.Count == 0) return; // table absent (fresh DB already handled by CREATE)
-
-                if (!existing.Contains("COLUMN_KEY"))
-                    _db.ExecuteNonQuery("ALTER TABLE [_SYS_PERSISTENT_ALERTS] ADD COLUMN COLUMN_KEY TEXT;");
-                if (!existing.Contains("CODE"))
-                    _db.ExecuteNonQuery("ALTER TABLE [_SYS_PERSISTENT_ALERTS] ADD COLUMN CODE TEXT;");
+                // Shared idempotent additive migration (each call is independently guarded + never throws).
+                _db.EnsureColumn("_SYS_PERSISTENT_ALERTS", "COLUMN_KEY", "TEXT");
+                _db.EnsureColumn("_SYS_PERSISTENT_ALERTS", "CODE", "TEXT");
             }
             catch (Exception ex)
             {

@@ -559,19 +559,28 @@ namespace mbiXaddin.Infrastructure.Database
         /// exists. Never throws — a failed migration must not block a sync.
         /// </summary>
         public void EnsureProvenanceColumn(string tableName)
+            => EnsureColumn(tableName, ProvenanceColumn, "TEXT");
+
+        /// <summary>
+        /// Idempotent additive migration: adds <paramref name="column"/> (<paramref name="sqlType"/>) to an
+        /// existing table if missing. The single home for the "add column if absent" recipe shared by the
+        /// provenance column and the alert-table columns. No-op when the table is absent or the column
+        /// already exists. Never throws — a failed migration must not block a sync.
+        /// </summary>
+        public void EnsureColumn(string table, string column, string sqlType)
         {
             try
             {
-                if (string.IsNullOrWhiteSpace(tableName)) return;
-                var cols = GetTableColumnNames(tableName);
-                if (cols.Count == 0) return;                    // table absent — a fresh CREATE handles it
-                if (cols.Contains(ProvenanceColumn)) return;    // already migrated
-                ExecuteNonQuery($"ALTER TABLE {SqlIdentifier.BracketQuote(tableName)} ADD COLUMN [{ProvenanceColumn}] TEXT;");
-                _log.LogInfo($"[PROVENANCE] Added '{ProvenanceColumn}' column to '{tableName}'.", SourceName);
+                if (string.IsNullOrWhiteSpace(table) || string.IsNullOrWhiteSpace(column)) return;
+                var cols = GetTableColumnNames(table);
+                if (cols.Count == 0) return;             // table absent — a fresh CREATE handles it
+                if (cols.Contains(column)) return;       // already present
+                ExecuteNonQuery($"ALTER TABLE {SqlIdentifier.BracketQuote(table)} ADD COLUMN [{column}] {sqlType};");
+                _log.LogInfo($"[SCHEMA] Added column '{column}' to '{table}'.", SourceName);
             }
             catch (Exception ex)
             {
-                _log.LogWarning($"[PROVENANCE] Column migration skipped for '{tableName}': {ex.Message}", SourceName);
+                _log.LogWarning($"[SCHEMA] Column migration skipped for '{table}.{column}': {ex.Message}", SourceName);
             }
         }
 
