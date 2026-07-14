@@ -37,6 +37,10 @@
     <Compile Include="..\..\mbiXaddin\Core\Configuration\SchemaGuard.cs" Link="SchemaGuard.cs" />
     <Compile Include="..\..\mbiXaddin\Core\HashUtility.cs" Link="HashUtility.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Licensing\UserProfile.cs" Link="UserProfile.cs" />
+    <!-- SyncStateExtensions.TierWeight (the shared stored-tier parse, #DRY-A) + the SyncStateRecord it
+         extends. Tested here because Core.Tests has LicenseTier (UserProfile) + Newtonsoft. -->
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Services\Sync\SyncStateExtensions.cs" Link="SyncStateExtensions.cs" />
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Database\LocalDbTypes.cs" Link="LocalDbTypes.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Utils\JsonSafeParser.cs" Link="JsonSafeParser.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Utils\TextDistance.cs" Link="TextDistance.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Models\TableMetadataContext.cs" Link="TableMetadataContext.cs" />

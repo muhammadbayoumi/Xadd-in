@@ -551,10 +551,7 @@ namespace mbiXaddin.Infrastructure.Services
         private bool SourceNeedsReingest(
             TableMetadataContext context, DataSourceEntity source, SyncStateRecord storedState, RunEntitlement ent)
         {
-            int? storedTierWeight = null;
-            if (!string.IsNullOrEmpty(storedState?.UserTier) &&
-                Enum.TryParse(storedState.UserTier, true, out LicenseTier storedTier))
-                storedTierWeight = (int)storedTier;
+            int? storedTierWeight = storedState?.TierWeight();
 
             if (storedState != null &&
                 IngestionSkipPolicy.ShouldForceResync(storedTierWeight, (int)ent.Tier, ent.Verified))
@@ -616,10 +613,7 @@ namespace mbiXaddin.Infrastructure.Services
                 //    when the license was VERIFIED this session (golden rule).
                 entityStates.TryGetValue(source.SOURCE_KEY, out var storedState);
 
-                int? storedTierWeight = null;
-                if (!string.IsNullOrEmpty(storedState?.UserTier) &&
-                    Enum.TryParse(storedState.UserTier, true, out LicenseTier storedTier))
-                    storedTierWeight = (int)storedTier;
+                int? storedTierWeight = storedState?.TierWeight();
 
                 bool forceTierResync = storedState != null &&
                     IngestionSkipPolicy.ShouldForceResync(storedTierWeight, (int)ent.Tier, ent.Verified);

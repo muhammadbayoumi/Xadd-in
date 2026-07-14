@@ -351,6 +351,7 @@
     <Compile Include="Core\Entities\ExportViewEntity.cs" />
     <Compile Include="Infrastructure\Services\Sync\SyncManager.cs" />
     <Compile Include="Infrastructure\Services\Sync\SyncResults.cs" />
+    <Compile Include="Infrastructure\Services\Sync\SyncStateExtensions.cs" />
     <Compile Include="Infrastructure\Services\Sync\SyncManager.Reconcile.cs" />
     <Compile Include="Infrastructure\Services\Sync\SyncPolicies.cs" />
     <Compile Include="Infrastructure\Services\Ingestion\DecisionFingerprint.cs" />

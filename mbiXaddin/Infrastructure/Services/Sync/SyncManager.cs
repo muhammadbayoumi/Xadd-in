@@ -403,10 +403,7 @@ namespace mbiXaddin.Infrastructure.Services
                     if (string.IsNullOrEmpty(s.EntityKey) || s.EntityKey.StartsWith("_")) continue;
                     if (!string.Equals(s.SyncStatus, "SYNCED", StringComparison.OrdinalIgnoreCase)) continue;
 
-                    int? storedWeight = null;
-                    if (!string.IsNullOrEmpty(s.UserTier) &&
-                        Enum.TryParse(s.UserTier, true, out LicenseTier storedTier))
-                        storedWeight = (int)storedTier;
+                    int? storedWeight = s.TierWeight();
 
                     if (IngestionSkipPolicy.ShouldForceResync(storedWeight, (int)tierNow, verified))
                         return $"tier-stale rows pending heal ({s.EntityKey}/{s.SourceKey}: " +
