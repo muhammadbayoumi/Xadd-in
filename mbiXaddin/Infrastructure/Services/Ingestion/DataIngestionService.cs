@@ -1114,14 +1114,7 @@ namespace mbiXaddin.Infrastructure.Services
                         _log.LogInfo($"[NEW TABLE] Created physical schema for '{context.EntityKey}' with {context.PersistedColumns.Count()} columns.", SourceName);
                     }
                     // Save schema hash for future comparison
-                    _db.SetSyncState(new SyncStateRecord
-                    {
-                        EntityKey = context.EntityKey,
-                        SourceKey = "*",
-                        SchemaHash = currentHash,
-                        SyncStatus = "SCHEMA_CREATED",
-                        SyncedAt = DateTime.UtcNow
-                    });
+                    _db.StampSchemaFingerprint(context.EntityKey, currentHash, "SCHEMA_CREATED");
 
                     return;
                 }
@@ -1154,14 +1147,7 @@ namespace mbiXaddin.Infrastructure.Services
                     _db.ExecuteNonQuery(rebuildSql);
 
                 // Save new schema hash
-                _db.SetSyncState(new SyncStateRecord
-                {
-                    EntityKey = context.EntityKey,
-                    SourceKey = "*",
-                    SchemaHash = currentHash,
-                    SyncStatus = "SCHEMA_REBUILT",
-                    SyncedAt = DateTime.UtcNow
-                });
+                _db.StampSchemaFingerprint(context.EntityKey, currentHash, "SCHEMA_REBUILT");
             }
             catch (Exception ex)
             {

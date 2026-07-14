@@ -257,5 +257,22 @@ namespace mbiXaddin.Infrastructure.Database
                     new SQLiteParameter("@s", sourceKey ?? "*"));
             }, $"DeleteSyncState('{entityKey}/{sourceKey}')");
         }
+
+        /// <summary>
+        /// Stamps the schema fingerprint row (SchemaHash + status) for an entity — the single home for the
+        /// "record the schema snapshot" write shared by the physical-schema drift check and the TIER-1
+        /// fingerprint. Identical payload to the previous inline SetSyncState blocks (SourceKey "*", UtcNow).
+        /// </summary>
+        public void StampSchemaFingerprint(string entityKey, string hash, string status)
+        {
+            SetSyncState(new SyncStateRecord
+            {
+                EntityKey = entityKey,
+                SourceKey = "*",
+                SchemaHash = hash,
+                SyncStatus = status,
+                SyncedAt = DateTime.UtcNow
+            });
+        }
     }
 }

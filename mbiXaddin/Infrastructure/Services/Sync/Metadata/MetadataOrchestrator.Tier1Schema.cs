@@ -252,16 +252,7 @@ namespace mbiXaddin.Infrastructure.Services
 
         /// <summary>Stores the TIER-1 schema fingerprint (mirrors TIER-2's SCHEMA_CREATED/SCHEMA_REBUILT states).</summary>
         private void SaveTier1Fingerprint(string hash, string status)
-        {
-            _db.SetSyncState(new SyncStateRecord
-            {
-                EntityKey = "_TIER1_SCHEMA",
-                SourceKey = "*",
-                SchemaHash = hash,
-                SyncStatus = status,
-                SyncedAt = DateTime.UtcNow
-            });
-        }
+            => _db.StampSchemaFingerprint("_TIER1_SCHEMA", hash, status);
 
         /// <summary>
         /// P4.2/P4.3: dedupe existing unresolved alerts then ensure the partial UNIQUE index the
