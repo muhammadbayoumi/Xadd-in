@@ -24,6 +24,8 @@
     <Compile Include="..\..\mbiXaddin\Core\Utils\ExportNaming.cs" Link="ExportNaming.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Utils\BoolDisplay.cs" Link="BoolDisplay.cs" />
     <Compile Include="..\..\mbiXaddin\Infrastructure\Database\ExportQuerySql.cs" Link="ExportQuerySql.cs" />
+    <!-- SqlIdentifier.BracketQuote is the shared identifier-quoting guard ExportQuerySql now uses (#DRY-E). -->
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Database\SqlIdentifier.cs" Link="SqlIdentifier.cs" />
   </ItemGroup>
 
 </Project>

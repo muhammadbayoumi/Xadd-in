@@ -31,11 +31,8 @@ namespace mbiXaddin.Infrastructure.Database
             if (string.IsNullOrWhiteSpace(tableName))
                 throw new ArgumentException("tableName is required.", nameof(tableName));
 
-            // Bracket-quote the identifier; strip ']' so the name cannot break out of the quoting.
-            string safeTable = tableName.Trim().Replace("]", "");
-
             var sql = new StringBuilder();
-            sql.Append("SELECT * FROM [").Append(safeTable).Append("]");
+            sql.Append("SELECT * FROM ").Append(SqlIdentifier.BracketQuote(tableName));
 
             string where = CleanFragment(whereFilter);
             if (where.Length > 0) sql.Append(" WHERE ").Append(where);

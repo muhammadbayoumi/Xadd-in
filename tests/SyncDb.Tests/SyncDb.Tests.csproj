@@ -33,6 +33,8 @@
          (#10). The manager depends on them, so the write-path tests must compile them too. -->
     <Compile Include="..\..\mbiXaddin\Infrastructure\Database\LocalDbTypes.cs"
              Link="LocalDbTypes.cs" />
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Database\SqlIdentifier.cs"
+             Link="SqlIdentifier.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Paths.cs"
              Link="Paths.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Identity.cs"

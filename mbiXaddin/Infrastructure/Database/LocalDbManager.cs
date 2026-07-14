@@ -325,7 +325,7 @@ namespace mbiXaddin.Infrastructure.Database
         {
             return WriteOp(() =>
             {
-                ExecuteNonQueryInternal($"DROP TABLE IF EXISTS [{tableName}];");
+                ExecuteNonQueryInternal($"DROP TABLE IF EXISTS {SqlIdentifier.BracketQuote(tableName)};");
                 _log.LogInfo($"Table '{tableName}' dropped.", SourceName);
                 return true;
             }, false, $"DropTable('{tableName}')");
@@ -364,10 +364,9 @@ namespace mbiXaddin.Infrastructure.Database
             {
                 var columns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-                // PRAGMA cannot take a parameter for the identifier — bracket-quote it and
-                // strip ']' so a hostile/typo name cannot break out of the brackets.
-                string safe = tableName.Replace("]", string.Empty);
-                using (var cmd = BuildReadCommand($"PRAGMA table_info([{safe}]);"))
+                // PRAGMA cannot take a parameter for the identifier — SqlIdentifier bracket-quotes it
+                // (trims + strips ']') so a hostile/typo name cannot break out of the brackets.
+                using (var cmd = BuildReadCommand($"PRAGMA table_info({SqlIdentifier.BracketQuote(tableName)});"))
                 using (var reader = cmd.ExecuteReader())
                 {
                     while (reader.Read())
@@ -567,8 +566,7 @@ namespace mbiXaddin.Infrastructure.Database
                 var cols = GetTableColumnNames(tableName);
                 if (cols.Count == 0) return;                    // table absent — a fresh CREATE handles it
                 if (cols.Contains(ProvenanceColumn)) return;    // already migrated
-                string safe = tableName.Replace("]", string.Empty);
-                ExecuteNonQuery($"ALTER TABLE [{safe}] ADD COLUMN [{ProvenanceColumn}] TEXT;");
+                ExecuteNonQuery($"ALTER TABLE {SqlIdentifier.BracketQuote(tableName)} ADD COLUMN [{ProvenanceColumn}] TEXT;");
                 _log.LogInfo($"[PROVENANCE] Added '{ProvenanceColumn}' column to '{tableName}'.", SourceName);
             }
             catch (Exception ex)
@@ -591,9 +589,8 @@ namespace mbiXaddin.Infrastructure.Database
                 if (!TableExists(tableName)) return 0;
                 if (!GetTableColumnNames(tableName).Contains(ProvenanceColumn)) return 0;
 
-                string safe = tableName.Replace("]", string.Empty);
                 int deleted = ExecuteNonQuery(
-                    $"DELETE FROM [{safe}] WHERE [{ProvenanceColumn}] = @src;",
+                    $"DELETE FROM {SqlIdentifier.BracketQuote(tableName)} WHERE [{ProvenanceColumn}] = @src;",
                     new SQLiteParameter("@src", sourceKey));
 
                 if (deleted > 0)
@@ -613,7 +610,7 @@ namespace mbiXaddin.Infrastructure.Database
         /// <summary>Row count of a table on the write connection, within the active transaction.</summary>
         private long CountRowsInternal(string tableName)
         {
-            using (var cmd = BuildCommand($"SELECT COUNT(*) FROM [{tableName}];"))
+            using (var cmd = BuildCommand($"SELECT COUNT(*) FROM {SqlIdentifier.BracketQuote(tableName)};"))
             {
                 object result = cmd.ExecuteScalar();
                 return result == null || result == DBNull.Value ? 0L : Convert.ToInt64(result);
@@ -627,7 +624,7 @@ namespace mbiXaddin.Infrastructure.Database
         {
             return WriteOp(() =>
             {
-                int result = ExecuteNonQueryInternal($"DELETE FROM [{tableName}];");
+                int result = ExecuteNonQueryInternal($"DELETE FROM {SqlIdentifier.BracketQuote(tableName)};");
                 _log.LogInfo($"Truncated '{tableName}'.", SourceName);
                 return result >= 0;
             }, false, $"TruncateTable('{tableName}')");

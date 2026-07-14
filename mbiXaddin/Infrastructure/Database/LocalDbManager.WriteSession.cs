@@ -228,7 +228,7 @@ namespace mbiXaddin.Infrastructure.Database
                     if (truncateFirst)
                     {
                         _originalRowCount = mgr.CountRowsInternal(tableName);
-                        mgr.ExecuteNonQueryInternal($"DELETE FROM [{tableName}];");
+                        mgr.ExecuteNonQueryInternal($"DELETE FROM {SqlIdentifier.BracketQuote(tableName)};");
                     }
                     _started = true;
                 }
