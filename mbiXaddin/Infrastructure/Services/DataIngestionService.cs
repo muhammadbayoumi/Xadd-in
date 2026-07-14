@@ -126,7 +126,14 @@ namespace mbiXaddin.Infrastructure.Services
         // space; the text is a UTF-16 string at ~2 bytes/char). Sources legitimately stay far
         // below these limits; exceeding one means a misconfiguration, so we fail gracefully
         // instead of crashing.
-        private static readonly int MaxSourceChars = Environment.Is64BitProcess ? 200_000_000 : 40_000_000;
+        // Defect #13: with the streamed map+write (mapping never materializes the full row set), peak
+        // memory is now bounded by the parsed rows + one batch instead of parsed + full mapped. The
+        // 32-bit ceiling is raised accordingly (40M → 100M chars); 64-bit is unchanged.
+        private static readonly int MaxSourceChars = Environment.Is64BitProcess ? 200_000_000 : 100_000_000;
+
+        // Rows mapped-and-inserted per batch in the streamed write (defect #13). One batch sits in memory
+        // at a time inside a single transaction, so this trades a little insert overhead for bounded peak.
+        private const int MappingBatchSize = 5000;
 
         private readonly ILoggerService _log;
         private readonly IHttpClientService _http;
@@ -462,8 +469,11 @@ namespace mbiXaddin.Infrastructure.Services
             public IngestionResult EarlyResult { get; set; }
 
             // --- Prepared payload (إذا EarlyResult == null): جاهز للكتابة ---
-            public List<Dictionary<string, object>> MappedRows { get; set; }
-            public int RowsSkipped { get; set; }
+            // Defect #13: Phase 1 carries the PARSED rows + compiled plan (not the fully-mapped rows);
+            // Phase 2 maps and writes them in bounded batches, so the whole mapped set is never held.
+            public List<string[]> ParsedRows { get; set; }
+            public List<MappingAction> Plan { get; set; }
+            public int SkipRows { get; set; }
             public int TotalRowsParsed { get; set; }
             public string NewDecisionHash { get; set; }
             public IStatusScope Scope { get; set; }
@@ -755,31 +765,13 @@ namespace mbiXaddin.Infrastructure.Services
                     return prep;
                 }
 
-                // ── Step 5: Map rows ──
-                prep.Scope.Update("Sync", $"Mapping {parsed.Rows.Count} rows...");
-                var (mapped, skipped) = await Task.Run(() =>
-                    ExecuteMapping(parsed.Rows, plan, context.EntityKey, context.Columns,
-                        source.SOURCE_KEY, skipRows, prep.Session), ct
-                ).ConfigureAwait(false);
-
-                if (mapped.Count == 0)
-                {
-                    string mappingMode = mappings[0].SOURCE_TYPE.ToString();
-                    _log.LogError(
-                        $"[DATA INTEGRITY FAIL] Table '{context.EntityKey}': Processed {parsed.Rows.Count} raw rows but ZERO valid.",
-                        null, SourceName);
-                    prep.Session.LogError(
-                        $"DATA INTEGRITY FAILURE: {parsed.Rows.Count} raw rows processed but ZERO valid rows produced. " +
-                        $"Profile='{source.PROFILE_KEY}', SourceType={mappingMode}. " +
-                        $"Check: 1) Mapping alignment 2) Mandatory columns empty 3) Type mismatches.");
-                    prep.Session.LogSyncEnd(false, 0, "All rows dropped — zero valid.");
-                    prep.EarlyResult = IngestionResult.Ok(source.SOURCE_KEY, context.EntityKey, 0, skipped, prep.Stopwatch.Elapsed);
-                    return prep;
-                }
-
-                // ── Success: payload ready for Phase 2 ──
-                prep.MappedRows = mapped;
-                prep.RowsSkipped = skipped;
+                // ── Step 5: Prepare payload for the STREAMED map+write in Phase 2 (defect #13) ──
+                // Mapping is deferred to Phase 2, where the parsed rows are mapped and inserted in bounded
+                // batches within one atomic transaction — the fully-mapped row set is never materialized,
+                // so a large source no longer risks OutOfMemory (critical on 32-bit Office).
+                prep.ParsedRows = parsed.Rows;
+                prep.Plan = plan;
+                prep.SkipRows = skipRows;
                 prep.TotalRowsParsed = parsed.Rows.Count;
                 return prep;
             }
@@ -818,45 +810,92 @@ namespace mbiXaddin.Infrastructure.Services
             ReplaceAllState replaceState,
             RunEntitlement ent)
         {
+            string sourceKey = prep.Source.SOURCE_KEY;
             try
             {
-                // ── Steps 6+7 as ONE atomic mutation (defects #6/#7) ──
-                // (Optional ReplaceAll truncate) + row write + sync-state stamp all commit or roll back
-                // together, so the version/hash NEVER advances on unwritten data. Rows were already
-                // parsed/mapped in Phase 1, so the write lock is held only for the fast local write.
+                // ── Steps 5+6+7 as ONE atomic, STREAMED mutation (defects #6/#7 + #13) ──
+                // (Optional ReplaceAll truncate) + map-and-write in bounded batches + sync-state stamp,
+                // all inside a single transaction that commits or rolls back together — the version/hash
+                // NEVER advances on unwritten data, and the full mapped-row set is never held in memory.
                 bool truncateFirst = isReplaceAll && !replaceState.Truncated;
+                bool replaceOnConflict = context.Definition.STORAGE_STRATEGY == UpdateStrategy.MergeUpsert;
 
-                // Defect #8: stamp each row with the SOURCE_KEY that produced it, so a later source
-                // removal can delete exactly these rows (see LocalDbManager.DeleteRowsForSource). The
-                // column is guaranteed present by EnsureProvenanceColumn at entity setup.
-                foreach (var row in prep.MappedRows)
-                    row[LocalDbManager.ProvenanceColumn] = prep.Source.SOURCE_KEY;
+                prep.Scope?.Update("Sync", $"Saving {prep.TotalRowsParsed} rows (streamed)...");
 
-                prep.Scope?.Update("Sync", $"Saving {prep.MappedRows.Count} records...");
+                int totalMapped = 0, skipped = 0;
+                bool writeFailed = false;
+                WriteOutcome outcome = WriteOutcome.Failed(WriteFailureCode.WriteFailed);
 
-                var state = BuildSyncStateRecord(
-                    context, prep.Source, prep.MappedRows.Count, prep.NewDecisionHash,
-                    isTeaser: false, stampTier: ent.Tier);
+                using (var writeSession = _db.BeginSourceWrite(context.EntityKey, truncateFirst, replaceOnConflict))
+                {
+                    if (!writeSession.Started)
+                    {
+                        prep.Stopwatch.Stop();
+                        _log.LogError(
+                            $"Streamed write not started for '{sourceKey}' — a transaction is already active.",
+                            null, SourceName);
+                        prep.Session.LogSyncEnd(false, 0, "Write not started: transaction conflict.");
+                        prep.Scope?.Complete("Sync failed");
+                        return IngestionResult.Fail(sourceKey, context.EntityKey, "Write not started (transaction conflict).");
+                    }
 
-                // allowEmptySnapshot is false for now: a transient 0-row fetch must not wipe a populated
-                // table. Making it a per-source config lever is deferred (a legitimately-emptied source).
-                WriteOutcome outcome = _db.ApplySourceWrite(
-                    context.EntityKey,
-                    truncateFirst,
-                    prep.MappedRows,
-                    replaceOnConflict: context.Definition.STORAGE_STRATEGY == UpdateStrategy.MergeUpsert,
-                    state: state,
-                    allowEmptySnapshot: false);
+                    // Map the parsed rows and stream them into the open transaction in batches. Each batch
+                    // is provenance-stamped (defect #8) just before it is written.
+                    var mapResult = ExecuteMapping(
+                        prep.ParsedRows, prep.Plan, context.EntityKey, context.Columns,
+                        sourceKey, prep.SkipRows, prep.Session,
+                        MappingBatchSize,
+                        batch =>
+                        {
+                            for (int i = 0; i < batch.Count; i++)
+                                batch[i][LocalDbManager.ProvenanceColumn] = sourceKey;
+                            return writeSession.WriteBatch(batch);
+                        });
+
+                    totalMapped = mapResult.totalMapped;
+                    skipped = mapResult.skipped;
+                    writeFailed = mapResult.writeFailed;
+
+                    if (writeFailed)
+                    {
+                        // A batch write failed → leaving the using-scope rolls the whole transaction back.
+                        prep.Stopwatch.Stop();
+                        _log.LogError($"Streamed write failed mid-stream for '{sourceKey}'; rolled back.", null, SourceName);
+                        prep.Session.LogSyncEnd(false, 0, "Streamed write failed — rolled back.");
+                        prep.Scope?.Complete("Sync failed");
+                        return IngestionResult.Fail(sourceKey, context.EntityKey, "Streamed write failed (rolled back).");
+                    }
+
+                    if (totalMapped == 0)
+                    {
+                        // Zero valid rows: do NOT commit (Dispose rolls back any truncate). The existing
+                        // data is preserved and the version is not advanced — matches the prior behavior.
+                        prep.Stopwatch.Stop();
+                        _log.LogError(
+                            $"[DATA INTEGRITY FAIL] Table '{context.EntityKey}': processed {prep.TotalRowsParsed} raw rows but ZERO valid.",
+                            null, SourceName);
+                        prep.Session.LogError(
+                            $"DATA INTEGRITY FAILURE: {prep.TotalRowsParsed} raw rows processed but ZERO valid rows produced. " +
+                            $"Profile='{prep.Source.PROFILE_KEY}'. Check: mapping alignment, mandatory columns, type matches.");
+                        prep.Session.LogSyncEnd(false, 0, "All rows dropped — zero valid.");
+                        prep.Scope?.Complete("No valid rows");
+                        return IngestionResult.Ok(sourceKey, context.EntityKey, 0, skipped, prep.Stopwatch.Elapsed);
+                    }
+
+                    var state = BuildSyncStateRecord(
+                        context, prep.Source, totalMapped, prep.NewDecisionHash, isTeaser: false, stampTier: ent.Tier);
+                    outcome = writeSession.Commit(state, allowEmptySnapshot: false);
+                }
 
                 if (!outcome.Committed)
                 {
                     prep.Stopwatch.Stop();
                     _log.LogError(
-                        $"Atomic write not committed for '{prep.Source.SOURCE_KEY}': {outcome.FailureCode}. " +
+                        $"Streamed write not committed for '{sourceKey}': {outcome.FailureCode}. " +
                         "Existing data and sync state left unchanged.", null, SourceName);
                     prep.Session.LogSyncEnd(false, 0, $"Write not committed: {outcome.FailureCode}.");
                     prep.Scope?.Complete("Sync failed");
-                    return IngestionResult.Fail(prep.Source.SOURCE_KEY, context.EntityKey,
+                    return IngestionResult.Fail(sourceKey, context.EntityKey,
                         $"Write not committed ({outcome.FailureCode}).");
                 }
 
@@ -871,14 +910,14 @@ namespace mbiXaddin.Infrastructure.Services
 
                 prep.Stopwatch.Stop();
 
-                prep.Session.LogIngest(prep.MappedRows.Count, prep.RowsSkipped, prep.TotalRowsParsed, prep.Stopwatch.ElapsedMilliseconds);
-                prep.Session.LogSyncEnd(true, prep.MappedRows.Count,
-                    $"Source '{prep.Source.SOURCE_KEY}' completed: {prep.MappedRows.Count} rows ingested, " +
-                    $"{prep.RowsSkipped} dropped, {prep.TotalRowsParsed} total from source. Duration={prep.Stopwatch.Elapsed.TotalSeconds:F1}s.");
+                prep.Session.LogIngest(totalMapped, skipped, prep.TotalRowsParsed, prep.Stopwatch.ElapsedMilliseconds);
+                prep.Session.LogSyncEnd(true, totalMapped,
+                    $"Source '{sourceKey}' completed: {totalMapped} rows ingested, " +
+                    $"{skipped} dropped, {prep.TotalRowsParsed} total from source. Duration={prep.Stopwatch.Elapsed.TotalSeconds:F1}s.");
 
-                prep.Scope?.Complete($"Synced {prep.MappedRows.Count} records");
-                return IngestionResult.Ok(prep.Source.SOURCE_KEY, context.EntityKey,
-                    prep.MappedRows.Count, prep.RowsSkipped, prep.Stopwatch.Elapsed);
+                prep.Scope?.Complete($"Synced {totalMapped} records");
+                return IngestionResult.Ok(sourceKey, context.EntityKey,
+                    totalMapped, skipped, prep.Stopwatch.Elapsed);
             }
             catch (Exception ex)
             {
@@ -1039,18 +1078,29 @@ namespace mbiXaddin.Infrastructure.Services
         // EXECUTE MAPPING (performance hot path)
         // ============================================================
 
-        private (List<Dictionary<string, object>> rows, int skipped) ExecuteMapping(
+        /// <summary>
+        /// Maps parsed rows to DB rows and STREAMS them to <paramref name="writeBatch"/> in chunks of
+        /// <paramref name="batchSize"/> (defect #13), so the full mapped-row set is never held in memory.
+        /// All the per-source state (line numbers, sampled validation, aggregated lineage diagnostics) is
+        /// maintained across batches because this remains ONE pass over the rows. Returns the totals plus
+        /// a writeFailed flag — true means a batch write failed and the caller must roll the transaction
+        /// back (the pass stops early).
+        /// </summary>
+        private (int totalMapped, int skipped, bool writeFailed) ExecuteMapping(
             List<string[]> rows,
             List<MappingAction> plan,
             string entityKey,
             IReadOnlyList<SchemaRuleEntity> schema,
             string sourceKey,
             int skipRows,
-            PipelineSession session = null)
+            PipelineSession session,
+            int batchSize,
+            Func<List<Dictionary<string, object>>, bool> writeBatch)
         {
-            var results = new List<Dictionary<string, object>>(rows.Count);
             int skipped = 0;
+            int totalMapped = 0;
             int errCount = 0;
+            bool writeFailed = false;
             var errBuf = new StringBuilder();
             var diag = new MapDiagnostics();
 
@@ -1070,6 +1120,9 @@ namespace mbiXaddin.Infrastructure.Services
             // حساب رقم أول سطر بيانات في شيت جوجل:
             // +1 للهيدر، +1 لأن العداد يبدأ من 1 وليس 0
             int currentLine = skipRows + 2;
+
+            // One reused batch buffer — only `batchSize` mapped rows are alive at any moment.
+            var buffer = new List<Dictionary<string, object>>(Math.Min(batchSize, Math.Max(1, rows.Count)));
 
             foreach (var cells in rows)
             {
@@ -1098,15 +1151,27 @@ namespace mbiXaddin.Infrastructure.Services
                     currentLine++;
                     continue;
                 }
-                results.Add(row);
+
+                buffer.Add(row);
+                totalMapped++;
                 currentLine++;
+
+                if (buffer.Count >= batchSize)
+                {
+                    if (!writeBatch(buffer)) { writeFailed = true; break; }
+                    buffer.Clear();
+                }
             }
+
+            // Flush the final partial batch.
+            if (!writeFailed && buffer.Count > 0 && !writeBatch(buffer))
+                writeFailed = true;
 
             if (skipped > 0)
             {
-                _log.LogInfo($"'{entityKey}': {results.Count} mapped | {skipped} skipped.", SourceName);
+                _log.LogInfo($"'{entityKey}': {totalMapped} mapped | {skipped} skipped.", SourceName);
                 session?.LogWarning(
-                    $"{skipped} row(s) dropped during mapping. {results.Count} valid row(s) produced from {rows.Count} source rows.");
+                    $"{skipped} row(s) dropped during mapping. {totalMapped} valid row(s) produced from {rows.Count} source rows.");
             }
 
             // P5.5 / P5.2 / P5.3: surface column-level lineage as events, aggregated per column so the
@@ -1125,7 +1190,7 @@ namespace mbiXaddin.Infrastructure.Services
                         $"{kv.Value.Count} row(s) could not be parsed; cell(s) stored as NULL");
             }
 
-            return (results, skipped);
+            return (totalMapped, skipped, writeFailed);
         }
 
         /// <summary>

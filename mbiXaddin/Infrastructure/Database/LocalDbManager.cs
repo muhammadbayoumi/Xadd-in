@@ -744,56 +744,180 @@ namespace mbiXaddin.Infrastructure.Database
             SyncStateRecord state,
             bool allowEmptySnapshot)
         {
-            lock (_writeLock)
+            // Single-batch use of the streaming session (defect #13): identical all-or-nothing behavior,
+            // one transaction, so the #6/#7 guarantee has ONE implementation shared with the streamed path.
+            using (var session = BeginSourceWrite(tableName, truncateFirst, replaceOnConflict))
             {
-                if (_activeTransaction != null)
-                {
-                    _log.LogError(
-                        $"ApplySourceWrite('{tableName}') refused: a transaction is already active.",
-                        null, SourceName);
+                if (!session.Started)
                     return WriteOutcome.Failed(WriteFailureCode.TransactionConflict);
+                if (!session.WriteBatch(rows))
+                    return WriteOutcome.Failed(WriteFailureCode.WriteFailed);   // Dispose rolls back
+                return session.Commit(state, allowEmptySnapshot);
+            }
+        }
+
+        /// <summary>
+        /// Opens a streaming write session (defect #13): ONE transaction (optional truncate, then any
+        /// number of WriteBatch calls, then a single Commit that stamps the sync state) — so a large
+        /// source can be mapped and inserted in bounded batches without ever holding the whole dataset in
+        /// memory (critical on 32-bit Office). The all-or-nothing #6/#7 guarantee spans EVERY batch: a
+        /// failed batch or an un-committed session rolls the entire transaction back. The write lock is
+        /// held for the session's lifetime, so callers must Commit/Dispose promptly.
+        /// Check <see cref="SourceWriteSession.Started"/> — false means another transaction was already
+        /// active (the session then does nothing and just releases the lock on Dispose).
+        /// </summary>
+        public SourceWriteSession BeginSourceWrite(string tableName, bool truncateFirst, bool replaceOnConflict)
+            => new SourceWriteSession(this, tableName, truncateFirst, replaceOnConflict);
+
+        /// <summary>
+        /// Stateful, single-use write transaction spanning multiple row batches. Not thread-safe by
+        /// design — it owns the manager's write lock for its whole lifetime. Always use with `using`.
+        /// </summary>
+        public sealed class SourceWriteSession : IDisposable
+        {
+            private readonly LocalDbManager _mgr;
+            private readonly string _tableName;
+            private readonly bool _replaceOnConflict;
+            private readonly bool _truncateRequested;
+            private long _originalRowCount;
+            private bool _lockHeld;
+            private bool _started;
+            private bool _finished;
+            private int _totalAttempted, _totalAffected, _totalDuplicates;
+
+            /// <summary>True when the transaction began; false means another transaction was active.</summary>
+            public bool Started => _started;
+
+            internal SourceWriteSession(LocalDbManager mgr, string tableName, bool truncateFirst, bool replaceOnConflict)
+            {
+                _mgr = mgr;
+                _tableName = tableName;
+                _truncateRequested = truncateFirst;
+                _replaceOnConflict = replaceOnConflict;
+
+                Monitor.Enter(mgr._writeLock);
+                _lockHeld = true;
+
+                if (mgr._activeTransaction != null)
+                {
+                    mgr._log.LogError(
+                        $"BeginSourceWrite('{tableName}') refused: a transaction is already active.",
+                        null, SourceName);
+                    return;   // _started stays false; Dispose releases the lock
                 }
 
                 try
                 {
-                    _activeTransaction = Connection.BeginTransaction();
+                    mgr._activeTransaction = mgr.Connection.BeginTransaction();
 
-                    // Empty-snapshot guard: a transient fetch that returned 0 rows must never wipe a
-                    // populated table. Refuse before truncating unless the caller explicitly allows it.
-                    if (truncateFirst && (rows == null || rows.Count == 0) && !allowEmptySnapshot
-                        && CountRowsInternal(tableName) > 0)
+                    // Empty-snapshot guard can only fire at Commit (the total row count is unknown until
+                    // every batch has streamed), so capture the pre-truncate count here. Because the
+                    // truncate is INSIDE the transaction, a Commit-time refusal rolls it back and the
+                    // original rows survive — identical outcome to the old refuse-before-truncate.
+                    if (truncateFirst)
                     {
-                        RollbackInternal();
-                        _log.LogWarning(
-                            $"ApplySourceWrite refused: an empty snapshot would wipe existing rows in '{tableName}'.",
+                        _originalRowCount = mgr.CountRowsInternal(tableName);
+                        mgr.ExecuteNonQueryInternal($"DELETE FROM [{tableName}];");
+                    }
+                    _started = true;
+                }
+                catch (Exception ex)
+                {
+                    mgr._log.LogError($"BeginSourceWrite failed for '{tableName}'.", ex, SourceName);
+                    try { mgr.RollbackInternal(); } catch { /* best effort */ }
+                    _started = false;
+                }
+            }
+
+            /// <summary>
+            /// Writes one batch inside the open transaction. Returns false on a write failure — the
+            /// session is then dead and MUST NOT be committed (Dispose rolls the whole thing back). An
+            /// empty batch is a no-op success.
+            /// </summary>
+            public bool WriteBatch(IReadOnlyList<Dictionary<string, object>> rows)
+            {
+                if (!_started || _finished) return false;
+                if (rows == null || rows.Count == 0) return true;
+
+                try
+                {
+                    var w = _mgr.BulkInsertCore(_tableName, rows, _replaceOnConflict);
+                    _totalAttempted += w.Attempted;
+                    _totalAffected += w.Affected;
+                    _totalDuplicates += w.DuplicatesIgnored;
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    _mgr._log.LogError(
+                        $"WriteBatch failed for '{_tableName}'; the streamed write will roll back.", ex, SourceName);
+                    return false;
+                }
+            }
+
+            /// <summary>
+            /// Finalizes: enforces the empty-snapshot guard, stamps the sync state INSIDE the same
+            /// transaction (the "state never advances before data commits" invariant), and commits.
+            /// On any failure the whole transaction rolls back. Returns the aggregate outcome.
+            /// </summary>
+            public WriteOutcome Commit(SyncStateRecord state, bool allowEmptySnapshot)
+            {
+                if (!_started || _finished)
+                    return WriteOutcome.Failed(WriteFailureCode.WriteFailed);
+
+                try
+                {
+                    if (_truncateRequested && _totalAttempted == 0 && !allowEmptySnapshot && _originalRowCount > 0)
+                    {
+                        _mgr.RollbackInternal();
+                        _finished = true;
+                        _mgr._log.LogWarning(
+                            $"Streamed write refused: an empty snapshot would wipe existing rows in '{_tableName}'.",
                             SourceName);
                         return WriteOutcome.Failed(WriteFailureCode.EmptySnapshotRejected);
                     }
 
-                    if (truncateFirst)
-                        ExecuteNonQueryInternal($"DELETE FROM [{tableName}];");
-
-                    var w = BulkInsertCore(tableName, rows, replaceOnConflict);
-
-                    // State is written INSIDE the same transaction as the data — the non-negotiable
-                    // invariant "sync state never advances before data commits".
                     if (state != null)
-                        SetSyncStateInternal(state);
+                        _mgr.SetSyncStateInternal(state);
 
-                    CommitInternal();
+                    _mgr.CommitInternal();
+                    _finished = true;
 
-                    _log.LogInfo(
-                        $"ApplySourceWrite → '{tableName}': committed {w.Affected}/{w.Attempted} rows (truncate={truncateFirst}).",
-                        SourceName);
-                    return WriteOutcome.Success(w.Attempted, w.Affected, w.DuplicatesIgnored);
+                    _mgr._log.LogInfo(
+                        $"Streamed write → '{_tableName}': committed {_totalAffected}/{_totalAttempted} rows " +
+                        $"(truncate={_truncateRequested}).", SourceName);
+                    return WriteOutcome.Success(_totalAttempted, _totalAffected, _totalDuplicates);
                 }
                 catch (Exception ex)
                 {
-                    _log.LogError(
-                        $"ApplySourceWrite failed for '{tableName}'; rolled back, sync state NOT advanced.",
+                    _mgr._log.LogError(
+                        $"Streamed write commit failed for '{_tableName}'; rolled back, sync state NOT advanced.",
                         ex, SourceName);
-                    RollbackInternal();
+                    try { _mgr.RollbackInternal(); } catch { /* best effort */ }
+                    _finished = true;
                     return WriteOutcome.Failed(WriteFailureCode.WriteFailed);
+                }
+            }
+
+            public void Dispose()
+            {
+                try
+                {
+                    // Abandoned without a Commit (a batch failed, or the caller threw) → roll back so a
+                    // half-streamed table is never left behind.
+                    if (_started && !_finished)
+                    {
+                        try { _mgr.RollbackInternal(); } catch { /* best effort */ }
+                        _finished = true;
+                    }
+                }
+                finally
+                {
+                    if (_lockHeld)
+                    {
+                        Monitor.Exit(_mgr._writeLock);
+                        _lockHeld = false;
+                    }
                 }
             }
         }
