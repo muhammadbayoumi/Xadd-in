@@ -145,23 +145,8 @@ namespace mbiXaddin.Core.Validation
             // ── END marker ────────────────────────────────────────────────────
             report.Complete();
 
-            string verdict = report.HasCritical
-                ? "CRITICAL — BLOCKED"
-                : !report.IsValid
-                    ? "FAILED"
-                    : report.WarningCount > 0
-                        ? "PASSED WITH WARNINGS"
-                        : "PASSED";
-
-            _logger.LogInfo(
-                string.Format(
-                    "━━ END   ValidateEntity ▸ {0} ▸ {1} — Errors={2} Warnings={3} — {4}ms",
-                    entityKey, verdict,
-                    report.ErrorCount, report.WarningCount,
-                    report.Duration.HasValue
-                        ? ((long)report.Duration.Value.TotalMilliseconds).ToString()
-                        : "?"),
-                Source);
+            LogEndMarker("ValidateEntity", entityKey, report,
+                "CRITICAL — BLOCKED", "FAILED", "PASSED WITH WARNINGS", "PASSED");
 
             // Final verdict lines (ERROR/CRITICAL level) via report logger.
             // skipDetails=true because each field was already logged above in real time.
@@ -369,23 +354,8 @@ namespace mbiXaddin.Core.Validation
             // ── END marker ────────────────────────────────────────────────────
             report.Complete();
 
-            string rowVerdict = report.HasCritical
-                ? "CRITICAL — ROW BLOCKED"
-                : !report.IsValid
-                    ? "FAILED — ROW REJECTED"
-                    : report.WarningCount > 0
-                        ? "PASSED WITH WARNINGS"
-                        : "PASSED";
-
-            _logger.LogInfo(
-                string.Format(
-                    "━━ END   ValidateRawRow ▸ {0} ▸ {1} — Errors={2} Warnings={3} — {4}ms",
-                    opName, rowVerdict,
-                    report.ErrorCount, report.WarningCount,
-                    report.Duration.HasValue
-                        ? ((long)report.Duration.Value.TotalMilliseconds).ToString()
-                        : "?"),
-                Source);
+            LogEndMarker("ValidateRawRow", opName, report,
+                "CRITICAL — ROW BLOCKED", "FAILED — ROW REJECTED", "PASSED WITH WARNINGS", "PASSED");
 
             // skipDetails=true — every field was already logged line-by-line above
             _reportLogger.Log(report, skipDetails: true);
@@ -533,23 +503,8 @@ namespace mbiXaddin.Core.Validation
             report.Complete();
 
             // ── END marker ────────────────────────────────────────────────────
-            string verdict = report.HasCritical
-                ? "BLOCKED — DO NOT SYNC"
-                : !report.IsValid
-                    ? "FAILED — CHECK ERRORS"
-                    : report.WarningCount > 0
-                        ? "READY FOR SYNC (with warnings)"
-                        : "READY FOR SYNC";
-
-            _logger.LogInfo(
-                string.Format(
-                    "━━ END   ValidateContext ▸ {0} ▸ {1} — Errors={2} Warnings={3} — {4}ms",
-                    context.EntityKey, verdict,
-                    report.ErrorCount, report.WarningCount,
-                    report.Duration.HasValue
-                        ? ((long)report.Duration.Value.TotalMilliseconds).ToString()
-                        : "?"),
-                Source);
+            LogEndMarker("ValidateContext", context.EntityKey, report,
+                "BLOCKED — DO NOT SYNC", "FAILED — CHECK ERRORS", "READY FOR SYNC (with warnings)", "READY FOR SYNC");
 
             // skipDetails=false — ValidateCompleteness() results not yet logged
             _reportLogger.Log(report, skipDetails: false);
@@ -806,6 +761,33 @@ namespace mbiXaddin.Core.Validation
             }
 
             return entity.GetType().Name;
+        }
+
+        /// <summary>
+        /// Emits the single "END" verdict line shared by ValidateEntity/ValidateRawRow/ValidateContext
+        /// (DRY). The 4-tier verdict (Critical → Failed → Warnings → Passed) and the exact log template
+        /// live here once; each caller passes only its method name, key, and its four verdict labels.
+        /// </summary>
+        private void LogEndMarker(string method, string key, ValidationReport report,
+            string critical, string failed, string warned, string passed)
+        {
+            string verdict = report.HasCritical
+                ? critical
+                : !report.IsValid
+                    ? failed
+                    : report.WarningCount > 0
+                        ? warned
+                        : passed;
+
+            _logger.LogInfo(
+                string.Format(
+                    "━━ END   {0} ▸ {1} ▸ {2} — Errors={3} Warnings={4} — {5}ms",
+                    method, key, verdict,
+                    report.ErrorCount, report.WarningCount,
+                    report.Duration.HasValue
+                        ? ((long)report.Duration.Value.TotalMilliseconds).ToString()
+                        : "?"),
+                Source);
         }
     }
 
