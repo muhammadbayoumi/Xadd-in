@@ -149,14 +149,7 @@ namespace mbiXaddin.Core.Utils
                     decimal? d = ToDecimal(clean);
                     return d.HasValue ? (object)(float)d.Value : null;
                 },
-                [typeof(int)] = clean =>
-                {
-                    string normalized = NormalizeNumericString(clean);
-                    if (int.TryParse(normalized, NumberStyles.Integer, Invariant, out int i))
-                        return i;
-                    decimal? d = ToDecimal(clean);
-                    return d.HasValue ? (object)(int)Math.Round(d.Value) : null;
-                },
+                [typeof(int)] = ParseIntObject,
                 [typeof(long)] = clean =>
                 {
                     string normalized = NormalizeNumericString(clean);
@@ -239,8 +232,8 @@ namespace mbiXaddin.Core.Utils
                 ["DECIMAL"] = DecimalToDb,
                 ["PERCENTAGE"] = DecimalToDb,
                 ["NUMERIC"] = DecimalToDb,
-                ["INT"] = IntToDb,
-                ["INTEGER"] = IntToDb,
+                ["INT"] = ParseIntObject,
+                ["INTEGER"] = ParseIntObject,
                 ["BOOL"] = BoolToDb,
                 ["BOOLEAN"] = BoolToDb,
                 ["DATE"] = clean =>
@@ -266,13 +259,15 @@ namespace mbiXaddin.Core.Utils
             return dec.HasValue ? (object)dec.Value : null;
         }
 
-        private static object IntToDb(string clean)
+        // Single string->int parse shared by the ChangeType typeof(int) converter and the ParseToDbValue
+        // INT/INTEGER converters (DRY): normalize, integer TryParse, then a rounded-decimal fallback.
+        private static object ParseIntObject(string clean)
         {
-            string normalizedInt = NormalizeNumericString(clean);
-            if (int.TryParse(normalizedInt, NumberStyles.Integer, Invariant, out int intVal))
-                return intVal;
-            decimal? decForInt = ToDecimal(clean);
-            return decForInt.HasValue ? (object)(int)Math.Round(decForInt.Value) : null;
+            string normalized = NormalizeNumericString(clean);
+            if (int.TryParse(normalized, NumberStyles.Integer, Invariant, out int i))
+                return i;
+            decimal? d = ToDecimal(clean);
+            return d.HasValue ? (object)(int)Math.Round(d.Value) : null;
         }
 
         private static object BoolToDb(string clean)
