@@ -672,7 +672,7 @@ namespace mbiXaddin.Infrastructure.Services
                 //           flag them as orphans, so we preserve everything on a non-fresh run.
                 if (gate.AllowOrphanCleanup)
                 {
-                    report.OrphansRemoved = CleanOrphanTables() + CleanOrphanStates(allStates);
+                    report.OrphansRemoved = CleanOrphanTables() + CleanOrphanStates(allStates, session);
                 }
                 else
                 {
@@ -774,7 +774,7 @@ namespace mbiXaddin.Infrastructure.Services
 
         // ── 3b: ORPHAN SOURCE STATES ──────────────────────────────
 
-        private int CleanOrphanStates(Dictionary<string, SyncStateRecord> allStates)
+        private int CleanOrphanStates(Dictionary<string, SyncStateRecord> allStates, PipelineSession session)
         {
             // Build valid (entity, source) pairs from Registry
             var validPairs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -794,6 +794,7 @@ namespace mbiXaddin.Infrastructure.Services
 
             // Iterate the pre-loaded snapshot instead of querying per entity (N+1 → 1).
             int removed = 0;
+            int rowsRemovedTotal = 0;
             foreach (var kvp in allStates)
             {
                 var state = kvp.Value;
@@ -818,15 +819,27 @@ namespace mbiXaddin.Infrastructure.Services
                     // "*" schema-anchor state is always in validPairs, so it never reaches here.
                     int orphanRows = _db.DeleteRowsForSource(state.EntityKey, state.SourceKey);
                     if (orphanRows > 0)
+                    {
+                        rowsRemovedTotal += orphanRows;
                         _log.LogInfo(
                             $"Orphan rows removed: {orphanRows} from '{state.EntityKey}' " +
                             $"(source '{state.SourceKey}' no longer active).", SourceName);
+                        // Surface this destructive deletion in the LIVE ETL trace (owner notes 4/5), not
+                        // just the dev log — a removed source's rows disappearing must be observable.
+                        session?.LogWarning(
+                            $"Orphan rows deleted: {orphanRows} row(s) from '{state.EntityKey}' whose source " +
+                            $"'{state.SourceKey}' is no longer active.");
+                    }
 
                     _log.LogDebug(
                         $"Orphan state deleted: {state.EntityKey}/{state.SourceKey}.", SourceName);
                     removed++;
                 }
             }
+
+            if (rowsRemovedTotal > 0)
+                session?.LogInfo($"Orphan-row cleanup: {rowsRemovedTotal} row(s) removed across removed sources.");
+
             return removed;
         }
 
