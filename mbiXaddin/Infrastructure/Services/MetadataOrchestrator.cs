@@ -625,6 +625,37 @@ namespace mbiXaddin.Infrastructure.Services
                         $"Fix: add mapping rows to SYS_DATA_MAP with PROFILE_KEY='{profile}'.",
                         SourceName);
             }
+
+            // ── Cross-reference: duplicate SOURCE_KEY (data-safety for the #8 row provenance) ──
+            // SOURCE_KEY uniquely identifies a source — it keys _SYS_SYNC_STATE and the _SRC per-row
+            // provenance. A duplicate makes BOTH ambiguous: removing one source could then delete the
+            // other's rows. Surface it as a persistent ETL alert (Error) so the master sheet gets fixed;
+            // the sync is not aborted (existing rows are left intact).
+            var duplicateSourceKeys = allSources
+                .Where(s => s != null && !string.IsNullOrWhiteSpace(s.SOURCE_KEY))
+                .GroupBy(s => s.SOURCE_KEY.Trim(), StringComparer.OrdinalIgnoreCase)
+                .Where(g => g.Count() > 1)
+                .ToList();
+
+            foreach (var dup in duplicateSourceKeys)
+            {
+                var targets = dup
+                    .Select(s => string.IsNullOrWhiteSpace(s.TARGET_ENTITY_KEY) ? "(no target)" : s.TARGET_ENTITY_KEY)
+                    .ToList();
+
+                string msg =
+                    $"SOURCE_KEY '{dup.Key}' appears {dup.Count()} times in SYS_DATA_SOURCES " +
+                    $"(targets: {string.Join(", ", targets)}). SOURCE_KEY must be UNIQUE — it keys the " +
+                    "sync state and per-row provenance, so a duplicate can make a removed source delete " +
+                    "another source's rows. Fix: give each source a distinct SOURCE_KEY.";
+
+                _log.LogError($"[DUPLICATE_SOURCE_KEY] {msg}", null, SourceName);
+                ValidationAlertBridge.Raise(
+                    _pipeLog,
+                    targets.FirstOrDefault() ?? "SYS_DATA_SOURCES",
+                    dup.Key,
+                    ValidationResult.Fail("SOURCE_KEY", msg));
+            }
         }
 
         // ── Assemble one TableMetadataContext for a definition: resolve inheritance,
