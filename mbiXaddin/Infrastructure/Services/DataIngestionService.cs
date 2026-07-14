@@ -47,52 +47,8 @@ using System.Threading.Tasks;
 
 namespace mbiXaddin.Infrastructure.Services
 {
-    // ============================================================
-    // RESULT TYPES
-    // ============================================================
-
-    public enum SkipReason
-    {
-        None,
-        Unchanged,            // decision inputs identical to last sync (NOT a content-bytes verification)
-        Inactive,
-        RegionMismatch,
-        LicenseInsufficient,
-        // New reasons kept at the end so existing ordinals are unchanged.
-        NotDue,               // SyncFreq schedule has not elapsed AND nothing changed
-        DeferredNoUrl         // no download URL available (offline cached metadata, or empty SOURCE_URI)
-    }
-
-    public sealed class IngestionResult
-    {
-        public string SourceKey { get; set; }
-        public string EntityKey { get; set; }
-        public bool Success { get; set; }
-        public bool IsTeaser { get; set; }
-        public bool IsSkipped { get; set; }
-        public SkipReason SkipReason { get; set; }
-        public int RowsIngested { get; set; }
-        public int RowsSkipped { get; set; }
-        public string ErrorMessage { get; set; }
-        public TimeSpan Duration { get; set; }
-
-        public static IngestionResult Ok(string src, string entity, int rows, int skipped, TimeSpan dur, bool teaser = false)
-            => new IngestionResult { SourceKey = src, EntityKey = entity, Success = true, IsTeaser = teaser, RowsIngested = rows, RowsSkipped = skipped, Duration = dur };
-
-        public static IngestionResult Fail(string src, string entity, string error)
-            => new IngestionResult { SourceKey = src, EntityKey = entity, Success = false, ErrorMessage = error };
-
-        public static IngestionResult Skip(string src, string entity, string reason, SkipReason why)
-            => new IngestionResult { SourceKey = src, EntityKey = entity, Success = true, IsSkipped = true, SkipReason = why, ErrorMessage = reason };
-
-        public override string ToString()
-        {
-            if (IsTeaser) return $"[TEASER] {EntityKey}/{SourceKey}";
-            if (IsSkipped) return $"[SKIP:{SkipReason}] {EntityKey}/{SourceKey} → {ErrorMessage}";
-            if (!Success) return $"[FAIL] {EntityKey}/{SourceKey} → {ErrorMessage}";
-            return $"[OK] {EntityKey}/{SourceKey} → {RowsIngested} rows | {RowsSkipped} dropped | {Duration.TotalSeconds:F1}s";
-        }
-    }
+    // Result and entitlement value types (SkipReason / IngestionResult / RunEntitlement) live in
+    // IngestionResult.cs — extracted so this file holds orchestration only.
 
     // ============================================================
     // SERVICE
@@ -528,33 +484,7 @@ namespace mbiXaddin.Infrastructure.Services
         //     • يُغلق PipelineSession
         // ============================================================
 
-        /// <summary>
-        /// Entitlement snapshot captured ONCE per IngestEntityAsync call and threaded through
-        /// GATE 1 → GATE 2 → column masking → tier-resync check → SaveSyncState stamp. This kills
-        /// the mid-run TOCTOU where a license verdict lands between Phase 1 (mask decision) and
-        /// Phase 2 (state stamp): rows masked at Free but stamped Premium would satisfy the
-        /// tier-aware unchanged check forever — re-creating the exact deadlock this fixes.
-        /// Region checks stay live on ISecurityContext (the region axis is session-stable).
-        /// </summary>
-        private readonly struct RunEntitlement
-        {
-            public readonly LicenseTier Tier;
-            public readonly bool IsActive;
-            public readonly bool Verified;
-
-            private RunEntitlement(LicenseTier tier, bool isActive, bool verified)
-            {
-                Tier = tier;
-                IsActive = isActive;
-                Verified = verified;
-            }
-
-            public static RunEntitlement Capture(ISecurityContext security)
-                => new RunEntitlement(security.GetCurrentTier(), security.IsUserActive, security.IsTierVerified);
-
-            /// <summary>Pinned equivalent of SecurityContext's IsActive+weight tier test.</summary>
-            public bool Allows(LicenseTier required) => IsActive && (int)Tier >= (int)required;
-        }
+        // RunEntitlement (the per-run license snapshot) lives in IngestionResult.cs.
 
         /// <summary>
         /// نتيجة Phase 1 — تحمل إما (أ) نتيجة نهائية (skip/fail) بدون كتابة،
