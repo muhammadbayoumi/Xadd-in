@@ -341,6 +341,7 @@
     <Compile Include="Infrastructure\Services\Ingestion\DataIngestionService.Mapping.cs" />
     <Compile Include="Infrastructure\Icon\IconService.cs" />
     <Compile Include="Infrastructure\Services\Sync\Metadata\MetadataOrchestrator.cs" />
+    <Compile Include="Infrastructure\Services\Sync\Metadata\MetadataOrchestrator.Tier1Schema.cs" />
     <Compile Include="Infrastructure\Services\Sync\Metadata\MetadataFetch.cs" />
     <Compile Include="Infrastructure\Services\Sync\Metadata\TsvParser.cs" />
     <Compile Include="Core\Entities\ExportViewEntity.cs" />

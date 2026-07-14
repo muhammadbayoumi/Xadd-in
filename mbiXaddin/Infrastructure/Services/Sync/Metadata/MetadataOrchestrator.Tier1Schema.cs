@@ -1,0 +1,625 @@
+/* ========================================================================================================
+ * FILE: MetadataOrchestrator.Tier1Schema.cs
+ * NAMESPACE: mbiXaddin.Infrastructure.Services
+ * --------------------------------------------------------------------------------------------------------
+ * Partial of MetadataOrchestrator (god-class decomposition #10): the TIER-1 SQLite persistence + schema
+ * layer, split out of the main file so the fetch/graph/registry pipeline and the storage layer stay
+ * separately readable. This is the SAME class — every field (_db/_sqlBuilder/_log/_pipeLog), const
+ * (SourceName/Tier1SchemaVersion/MetaTtl) and sibling method it uses lives in the main file; a partial
+ * split keeps behaviour identical by construction (no dependency threading, no call-site changes).
+ *
+ * Holds: EnsureOperationalTable, the Tier-1 table setup / fingerprint-based rebuild / integrity check,
+ * the alert dedup-index + column ensures, PersistTier1ToSqlite / PersistTable, IsMetadataFresh, and the
+ * entity<->row mapping (EntityToRow / ReadEntities).
+ * ======================================================================================================== */
+
+using mbiXaddin.Core;
+using mbiXaddin.Core.Configuration;
+using mbiXaddin.Core.Entities;
+using mbiXaddin.Core.Licensing;
+using mbiXaddin.Core.Models;
+using mbiXaddin.Core.Utils;
+using mbiXaddin.Core.Validation;
+using mbiXaddin.Infrastructure.Database;
+using mbiXaddin.Infrastructure.Logging;
+using mbiXaddin.Infrastructure.Network;
+using mbiXaddin.Infrastructure.Pipeline;
+using mbiXaddin.Infrastructure.UI;
+using Newtonsoft.Json.Linq;
+using System;
+using System.Collections.Generic;
+using System.Data;
+using System.Linq;
+using System.Threading.Tasks;
+
+namespace mbiXaddin.Infrastructure.Services
+{
+    public partial class MetadataOrchestrator
+    {
+        // ============================================================
+        // PHASE 4: ENSURE OPERATIONAL TABLE
+        // ============================================================
+
+        private void EnsureOperationalTable(TableMetadataContext ctx)
+        {
+            try
+            {
+                if (_db.TableExists(ctx.EntityKey)) return;
+
+                string setupSql = _sqlBuilder.BuildFullSetupScript(ctx);
+                if (!string.IsNullOrWhiteSpace(setupSql))
+                {
+                    _db.ExecuteNonQuery(setupSql);
+                    _log.LogInfo($"Created table '{ctx.EntityKey}'.", SourceName);
+                }
+            }
+            catch (Exception ex)
+            {
+                _log.LogError($"Failed to create table '{ctx.EntityKey}'.", ex, SourceName);
+            }
+        }
+
+        // ============================================================
+        // TIER-1 SQLite STORAGE
+        // ============================================================
+
+        /// <summary>
+        /// Optional FORCE lever for TIER-1 rebuilds. The rebuild trigger is the schema FINGERPRINT —
+        /// a SHA-256 of the full TIER-1 DDL text — so any edit to BuildTier1Setup() (table/column
+        /// added, removed or renamed) triggers the rebuild automatically. Bump this only to force a
+        /// rebuild WITHOUT a DDL change (the value is folded into the fingerprint text).
+        /// History: v4→v5 SYS_RIBBON_CONTROLS; v5→v6 alerts +COLUMN_KEY/CODE; v6→v7 VIEW_CONFIG bag;
+        /// v7→v8 switch to fingerprint-based detection (this bump forces the one migration rebuild).
+        /// </summary>
+        private const int Tier1SchemaVersion = 8;
+
+        /// <summary>
+        /// Creates or rebuilds the entity-backed TIER-1 system tables (SchemaGuardMap) when their
+        /// structure changed. Detection is DYNAMIC: the SHA-256 fingerprint of the current DDL is
+        /// compared with the one stored in _SYS_SYNC_STATE[_TIER1_SCHEMA].SchemaHash — mirroring the
+        /// TIER-2 EnsurePhysicalSchema pattern (the old manual RowCount version compare is retired).
+        /// TIER-1 is a pure metadata cache — safe to drop; data is re-fetched from the master source.
+        /// Runs once per process; called from both the online (PersistTier1Data) and offline
+        /// (LoadFromSqliteAsync) paths.
+        /// <paramref name="allowDestructiveRebuild"/> guards the DROP-and-recreate path: it is only
+        /// true on the online persist path (where fresh data will immediately repopulate the tables).
+        /// Offline/fallback callers pass false so a schema-drift never wipes the cache with no way to
+        /// re-fetch — the real migration is deferred to the next online sync.
+        /// </summary>
+        private void EnsureTier1Tables(bool allowDestructiveRebuild)
+        {
+            if (_tier1TablesReady) return;
+
+            try
+            {
+                string ddl = SqlBuilderService.BuildTier1Setup();
+                string currentHash = HashUtility.Sha256Hex(ddl + "|v" + Tier1SchemaVersion);
+
+                string storedHash = null;
+                bool anchorTableExists = false;
+                try
+                {
+                    storedHash = _db.GetSyncState("_TIER1_SCHEMA")?.SchemaHash;
+                    anchorTableExists = _db.TableExists("_SYS_DEFINITIONS");
+                }
+                catch { /* [EXPECTED] _SYS_SYNC_STATE may not exist on first boot → fresh-install path below. */ }
+
+                if (storedHash == currentHash)
+                {
+                    // Structure unchanged. CREATE IF NOT EXISTS is cheap insurance against a manually
+                    // dropped table; the additive alert migrations are idempotent.
+                    _db.ExecuteNonQuery(ddl);
+                    EnsureAlertColumns();
+                    EnsureAlertDedupIndex();
+                }
+                else if (storedHash == null && !anchorTableExists)
+                {
+                    // Fresh install — nothing to drop.
+                    _log.LogInfo("TIER-1 fresh install: creating system tables.", SourceName);
+                    _db.ExecuteNonQuery(ddl);
+                    EnsureAlertColumns();
+                    EnsureAlertDedupIndex();
+                    SaveTier1Fingerprint(currentHash, "SCHEMA_CREATED");
+                }
+                else if (!allowDestructiveRebuild)
+                {
+                    // Drift detected, but a destructive rebuild is UNSAFE here (offline / SQLite fallback):
+                    // dropping the system tables would leave them empty with no way to re-fetch from the
+                    // master source — an unrecoverable offline wipe. Keep the existing tables readable
+                    // (BuildTier1Setup is CREATE IF NOT EXISTS — additive, never drops), do NOT advance the
+                    // fingerprint, and do NOT mark ready, so the next ONLINE sync performs the real
+                    // migration once fresh data is available to repopulate.
+                    _log.LogWarning(
+                        $"TIER-1 schema drift detected offline (stored=[{Trunc8(storedHash)}] -> current=[{Trunc8(currentHash)}]). " +
+                        "Deferring destructive rebuild until the next online sync; cached system tables preserved.",
+                        SourceName);
+                    _db.ExecuteNonQuery(ddl);
+                    EnsureAlertColumns();
+                    EnsureAlertDedupIndex();
+                    return;
+                }
+                else
+                {
+                    // Structure drifted (online path) — or a legacy DB from the RowCount-version era (no
+                    // fingerprint stored yet): one atomic rebuild migrates it to the fingerprint scheme.
+                    // Safe here because fresh TIER-1 data repopulates the tables immediately after.
+                    _log.LogInfo(
+                        $"TIER-1 schema drift: stored=[{Trunc8(storedHash)}] -> current=[{Trunc8(currentHash)}]. Rebuilding system tables.",
+                        SourceName);
+                    RebuildTier1Tables(ddl, currentHash, storedHash);
+                }
+
+                // Belt and suspenders: the fingerprint sees DDL changes; this sees the OTHER drift
+                // direction — an entity changed without a DDL change (the HEADER_TEXT crash class).
+                RunSchemaIntegrityCheck();
+
+                _tier1TablesReady = true;
+            }
+            catch (Exception ex)
+            {
+                _log.LogError("Failed to create TIER-1 tables.", ex, SourceName);
+            }
+        }
+
+        /// <summary>
+        /// Drift audit over every SchemaGuardMap table: compares the entity's serialized columns
+        /// (exactly what BulkInsert will emit) with the live table columns, logging each finding and
+        /// raising a persistent alert through the ONE validation bridge (visible in the ETL console).
+        /// MISSING_COLUMN = the next sync INSERT would crash; DEAD_COLUMN = never populated.
+        /// Never throws — an audit failure must not block startup.
+        /// </summary>
+        private void RunSchemaIntegrityCheck()
+        {
+            try
+            {
+                int errors = 0, warnings = 0;
+
+                foreach (var entry in SchemaGuardMap.Entries)
+                {
+                    var entityColumns = SchemaIntegrityCheck.GetEntityColumns(entry.EntityType, entry.ExcludedColumns);
+                    var tableColumns = _db.GetTableColumnNames(entry.TableName);
+
+                    foreach (var finding in SchemaIntegrityCheck.Compare(entry.TableName, entityColumns, tableColumns))
+                    {
+                        if (finding.Severity >= ValidationSeverity.Error)
+                        {
+                            errors++;
+                            _log.LogError($"[SCHEMA GUARD] {finding.Message}", null, SourceName);
+                        }
+                        else
+                        {
+                            warnings++;
+                            _log.LogWarning($"[SCHEMA GUARD] {finding.Message}", SourceName);
+                        }
+
+                        // Same bridge every validation finding uses (null pipeLog tolerated inside).
+                        ValidationAlertBridge.Raise(_pipeLog, entry.TableName, "SCHEMA_GUARD", finding);
+                    }
+                }
+
+                if (errors + warnings > 0)
+                    _log.LogWarning(
+                        $"[SCHEMA GUARD] Drift detected across system tables: {errors} error(s), {warnings} warning(s).",
+                        SourceName);
+                else
+                    _log.LogDebug("[SCHEMA GUARD] Model and DDL are in sync for all system tables.", SourceName);
+            }
+            catch (Exception ex)
+            {
+                _log.LogWarning($"[SCHEMA GUARD] Check skipped: {ex.Message}", SourceName);
+            }
+        }
+
+        /// <summary>
+        /// Drops and recreates the entity-backed TIER-1 tables inside ONE transaction: a crash
+        /// mid-rebuild rolls back to the previous schema AND the previous fingerprint, so the rebuild
+        /// simply retries on the next startup. The drop list is SchemaGuardMap (single source) — the
+        /// three operational tables (_SYS_PERSISTENT_ALERTS, _SYS_PIPELINE_LOG, _SYS_SYNC_STATE) are
+        /// never dropped. TIER-1 data is re-fetched on the next online sync (existing behavior: an
+        /// offline boot right after a schema change sees empty metadata until that sync).
+        /// </summary>
+        private void RebuildTier1Tables(string ddl, string currentHash, string storedHash)
+        {
+            if (!_db.BeginTransaction())
+                throw new InvalidOperationException("TIER-1 rebuild aborted: could not begin transaction.");
+
+            try
+            {
+                foreach (var entry in SchemaGuardMap.Entries)
+                    _db.ExecuteNonQuery($"DROP TABLE IF EXISTS [{entry.TableName}];");
+
+                _db.ExecuteNonQuery(ddl);
+                EnsureAlertColumns();   // additive ALTER on the non-dropped alerts table
+                SaveTier1Fingerprint(currentHash, "SCHEMA_REBUILT");
+
+                if (!_db.Commit())
+                    throw new InvalidOperationException("TIER-1 rebuild commit failed (rolled back).");
+            }
+            catch
+            {
+                _db.Rollback();   // no-op when Commit already rolled back
+                throw;
+            }
+
+            EnsureAlertDedupIndex();
+
+            // Forensic pipeline record — same SCHEMA_DRIFT event TIER-2 uses (pipeLog is nullable
+            // during early boot; skip silently then).
+            if (_pipeLog != null)
+                using (var driftSession = _pipeLog.BeginSession("_TIER1_SCHEMA"))
+                    driftSession.LogSchemaDrift(Trunc8(storedHash), Trunc8(currentHash), SchemaGuardMap.Entries.Count);
+        }
+
+        /// <summary>Stores the TIER-1 schema fingerprint (mirrors TIER-2's SCHEMA_CREATED/SCHEMA_REBUILT states).</summary>
+        private void SaveTier1Fingerprint(string hash, string status)
+        {
+            _db.SetSyncState(new SyncStateRecord
+            {
+                EntityKey = "_TIER1_SCHEMA",
+                SourceKey = "*",
+                SchemaHash = hash,
+                SyncStatus = status,
+                SyncedAt = DateTime.UtcNow
+            });
+        }
+
+        /// <summary>
+        /// P4.2/P4.3: dedupe existing unresolved alerts then ensure the partial UNIQUE index the
+        /// atomic upsert (LogPersistentAlert) relies on. Guarded — must not block startup.
+        /// </summary>
+        private void EnsureAlertDedupIndex()
+        {
+            try { _db.ExecuteNonQuery(AlertSql.DedupAndIndexSql()); }
+            catch (Exception alertEx)
+            {
+                _log.LogWarning($"Alert dedup/index migration skipped: {alertEx.Message}", SourceName);
+            }
+        }
+
+        /// <summary>First 8 hex chars of a fingerprint for log lines; "NULL" when absent.</summary>
+        private static string Trunc8(string hash) =>
+            string.IsNullOrEmpty(hash) ? "NULL" : hash.Substring(0, Math.Min(8, hash.Length));
+
+        /// <summary>
+        /// Idempotently adds the P4 structured-identity columns (COLUMN_KEY, CODE) to
+        /// _SYS_PERSISTENT_ALERTS on existing databases — the table is never dropped on schema upgrade,
+        /// so ALTER is the only way. No-op when the columns already exist (fresh DBs get them from
+        /// BuildTier1Setup). Never throws — a failed migration must not block startup.
+        /// </summary>
+        private void EnsureAlertColumns()
+        {
+            try
+            {
+                var existing = _db.GetTableColumnNames("_SYS_PERSISTENT_ALERTS");
+
+                if (existing.Count == 0) return; // table absent (fresh DB already handled by CREATE)
+
+                if (!existing.Contains("COLUMN_KEY"))
+                    _db.ExecuteNonQuery("ALTER TABLE [_SYS_PERSISTENT_ALERTS] ADD COLUMN COLUMN_KEY TEXT;");
+                if (!existing.Contains("CODE"))
+                    _db.ExecuteNonQuery("ALTER TABLE [_SYS_PERSISTENT_ALERTS] ADD COLUMN CODE TEXT;");
+            }
+            catch (Exception ex)
+            {
+                _log.LogWarning($"Alert column migration skipped: {ex.Message}", SourceName);
+            }
+        }
+
+        /// <summary>
+        /// Collects an abort reason for a REGISTRY-CRITICAL sheet: transport failure (FailReason)
+        /// or a degenerate "200 OK / zero valid rows" fetch while the cached table still has rows
+        /// (persisting that would silently destroy a good cache).
+        /// </summary>
+        private void CollectCriticalFailure<T>(
+            List<string> failures, string label, string cacheTable, FetchResult<T> result)
+        {
+            if (result.FetchFailed)
+            {
+                failures.Add($"{label}: {result.FailReason}");
+                return;
+            }
+
+            if (result.Valid.Count == 0 && CachedTableHasRows(cacheTable))
+            {
+                failures.Add(
+                    $"{label}: fetch returned 0 valid rows (raw errors: {result.Errors.Count}) while the " +
+                    "local cache is non-empty — refusing to overwrite a good cache with nothing.");
+            }
+        }
+
+        private bool CachedTableHasRows(string tableName)
+        {
+            try
+            {
+                if (!_db.TableExists(tableName)) return false;
+                object count = _db.ExecuteScalar($"SELECT COUNT(*) FROM [{tableName}];");
+                return count != null && count != DBNull.Value && Convert.ToInt64(count) > 0;
+            }
+            catch
+            {
+                // Unknowable cache state → don't block the pipeline on the degenerate-fetch guard.
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Stores the fetched TIER-1 lists in SQLite — ALL-OR-NOTHING inside one transaction, so a
+        /// mid-persist crash/failure can never leave a table truncated-but-empty for the next
+        /// offline boot (the previous generation stays intact on rollback).
+        /// Pass NULL for an optional list (views/ribbon) to leave its cached table untouched.
+        /// SOURCE_URI is excluded from _SYS_DATA_SOURCES (security).
+        /// Returns true only when the transaction COMMITTED.
+        /// </summary>
+        private bool PersistTier1ToSqlite(
+            List<TableDefinitionEntity> defs,
+            List<SchemaRuleEntity> cols,
+            List<DataSourceEntity> sources,
+            List<DataMapEntity> maps,
+            List<ExportViewEntity> views,
+            List<RibbonControlEntity> ribbonControls = null)
+        {
+            // Never proceed non-transactionally: if another component holds the shared connection's
+            // transaction, skipping this persist keeps the cache last-known-good — strictly better
+            // than risking the truncate-without-insert corruption this method exists to prevent.
+            if (!_db.BeginTransaction())
+            {
+                _log.LogError(
+                    "TIER-1 persist SKIPPED: could not own a transaction (another one is active). " +
+                    "Cache left at the previous generation.", null, SourceName);
+                return false;
+            }
+
+            try
+            {
+                // Fresh TIER-1 data is in hand, so a destructive rebuild is safe — and being inside
+                // the transaction, even a crash between rebuild and refill rolls back cleanly.
+                EnsureTier1Tables(allowDestructiveRebuild: true);
+
+                PersistTable("_SYS_DEFINITIONS", defs.Select(e => EntityToRow(e)).ToList());
+                PersistTable("_SYS_SCHEMA_RULES", cols.Select(e => EntityToRow(e)).ToList());
+                PersistTable("_SYS_DATA_SOURCES", sources.Select(e => EntityToRow(e, SourceExcludeCols)).ToList());
+                PersistTable("_SYS_DATA_MAP", maps.Select(e => EntityToRow(e)).ToList());
+
+                if (views != null)
+                    PersistTable("_SYS_EXPORT_VIEWS", views.Select(e => EntityToRow(e)).ToList());
+                if (ribbonControls != null)
+                    PersistTable("_SYS_RIBBON_CONTROLS", ribbonControls.Select(e => EntityToRow(e)).ToList());
+
+                if (!_db.Commit())
+                    throw new InvalidOperationException("SQLite commit failed (already rolled back).");
+
+                _log.LogInfo(
+                    $"TIER-1 persisted: Defs={defs.Count} Cols={cols.Count} " +
+                    $"Sources={sources.Count} Maps={maps.Count} " +
+                    $"Views={(views == null ? "cached" : views.Count.ToString())} " +
+                    $"RibbonControls={(ribbonControls == null ? "cached" : ribbonControls.Count.ToString())}",
+                    SourceName);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                _db.Rollback();
+                _log.LogError(
+                    "Failed to persist TIER-1 data — transaction rolled back, cache left at the " +
+                    "previous generation.", ex, SourceName);
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Truncate-then-refill one TIER-1 table inside the ambient transaction, verifying each
+        /// step: TruncateTable/BulkInsert swallow their own internal exceptions, so their return
+        /// values are the ONLY corruption signal. A zero-row insert for a non-empty list is a hard
+        /// failure (would commit an empty table); a PARTIAL count is logged but tolerated — the
+        /// insert is OR IGNORE, so legitimately-duplicate PKs in a sheet row must not nuke the run.
+        /// </summary>
+        private void PersistTable(string tableName, List<Dictionary<string, object>> rows)
+        {
+            if (!_db.TruncateTable(tableName))
+                throw new InvalidOperationException($"Truncate failed for '{tableName}'.");
+
+            if (rows.Count == 0) return;
+
+            int inserted = _db.BulkInsert(tableName, rows);
+            if (inserted == 0)
+                throw new InvalidOperationException(
+                    $"BulkInsert wrote 0/{rows.Count} rows into '{tableName}'.");
+
+            if (inserted < rows.Count)
+                _log.LogWarning(
+                    $"[{tableName}] Partial insert: {inserted}/{rows.Count} rows (duplicates ignored by PK).",
+                    SourceName);
+        }
+
+        /// <summary>
+        /// Checks if metadata was synced recently enough to skip network.
+        /// </summary>
+        private bool IsMetadataFresh()
+        {
+            try
+            {
+                var state = _db.GetSyncState(MetaSyncKey);
+                if (state == null || !state.SyncedAt.HasValue) return false;
+
+                return (DateTime.UtcNow - state.SyncedAt.Value) < MetaTtl;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        // ============================================================
+        // ENTITY ↔ SQLITE CONVERSION
+        // ============================================================
+
+        /// <summary>
+        /// Converts any entity to a Dictionary for BulkInsert.
+        /// Uses JObject.FromObject to respect [JsonProperty] names.
+        /// Handles: bool → 0/1, null → DBNull, enum → string.
+        /// </summary>
+        private static Dictionary<string, object> EntityToRow(
+            object entity,
+            HashSet<string> excludeColumns = null)
+        {
+            var json = JObject.FromObject(entity);
+            var dict = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var prop in json.Properties())
+            {
+                if (excludeColumns != null && excludeColumns.Contains(prop.Name))
+                    continue;
+
+                switch (prop.Value.Type)
+                {
+                    case JTokenType.Null:
+                    case JTokenType.Undefined:
+                        dict[prop.Name] = DBNull.Value;
+                        break;
+
+                    case JTokenType.Boolean:
+                        dict[prop.Name] = prop.Value.Value<bool>() ? 1 : 0;
+                        break;
+
+                    case JTokenType.Integer:
+                        dict[prop.Name] = prop.Value.Value<long>();
+                        break;
+
+                    case JTokenType.Float:
+                        dict[prop.Name] = prop.Value.Value<decimal>();
+                        break;
+
+                    case JTokenType.Object:
+                    case JTokenType.Array:
+                        // Nested JSON → store as string
+                        dict[prop.Name] = prop.Value.ToString(Newtonsoft.Json.Formatting.None);
+                        break;
+
+                    default:
+                        dict[prop.Name] = prop.Value.ToString();
+                        break;
+                }
+            }
+
+            return dict;
+        }
+
+        /// <summary>
+        /// Reads entities from a SQLite TIER-1 table.
+        /// Converts each DataRow → JObject → Entity (respects [JsonProperty] + [JsonConverter]).
+        ///
+        /// Post-deserialization validation (v2):
+        ///   If entity implements IValidatableEntity, Validate() is called after deserialization.
+        ///   - Critical errors → entity REJECTED (not added to results) + logged
+        ///   - Non-critical errors → entity ACCEPTED + warnings logged
+        ///   This catches silent deserialization failures (e.g., column name mismatch,
+        ///   null PKs, invalid enums) that JObject.ToObject swallows silently.
+        ///
+        /// <paramref name="skipValidationFields"/> suppresses validation errors for the
+        /// listed field names. Required for columns that are deliberately excluded from
+        /// persistence (e.g. SOURCE_URI for security) — the entity's Validate() would
+        /// otherwise mark them as Critical on every offline load and cause mass rejection.
+        /// </summary>
+        private List<T> ReadEntities<T>(
+            string tableName,
+            HashSet<string> skipValidationFields = null) where T : class, new()
+        {
+            var results = new List<T>();
+            try
+            {
+                var dt = _db.ExecuteDataTable($"SELECT * FROM [{tableName}];");
+                if (dt == null || dt.Rows.Count == 0) return results;
+
+                int accepted = 0;
+                int rejected = 0;
+                int warned = 0;
+
+                foreach (DataRow row in dt.Rows)
+                {
+                    try
+                    {
+                        var json = new JObject();
+                        foreach (DataColumn col in dt.Columns)
+                        {
+                            var val = row[col];
+                            if (val == DBNull.Value || val == null) continue;
+
+                            // INTEGER booleans (0/1) → keep as int, let JsonConverter handle
+                            json[col.ColumnName] = JToken.FromObject(val);
+                        }
+
+                        var entity = json.ToObject<T>();
+                        if (entity == null)
+                        {
+                            rejected++;
+                            continue;
+                        }
+
+                        // ── Post-deserialization validation ──
+                        if (entity is IValidatableEntity validatable)
+                        {
+                            // Filter out errors for fields that were deliberately not persisted
+                            // (e.g. SOURCE_URI for DataSourceEntity). Without this filter, any
+                            // such field flagged as Critical in Validate() would cause the row
+                            // to be rejected on every offline read.
+                            var errors = validatable.Validate()
+                                .Where(e => skipValidationFields == null ||
+                                            !skipValidationFields.Contains(e.FieldName))
+                                .ToList();
+
+                            if (errors.Count > 0)
+                            {
+                                bool hasCritical = errors.Any(e =>
+                                    e.Severity == ValidationSeverity.Critical);
+
+                                if (hasCritical)
+                                {
+                                    // الكيان يحتوي خطأ حرج (مثل PK فارغ) — رفضه
+                                    rejected++;
+                                    _log.LogWarning(
+                                        $"[{tableName}] Row rejected (critical validation error): " +
+                                        string.Join("; ", errors.Where(e =>
+                                            e.Severity == ValidationSeverity.Critical)
+                                            .Select(e => e.Message)),
+                                        SourceName);
+                                    continue;
+                                }
+
+                                // تحذيرات غير حرجة — قبول الكيان مع تسجيل
+                                warned++;
+                                _log.LogDebug(
+                                    $"[{tableName}] Row accepted with {errors.Count} warning(s): " +
+                                    string.Join("; ", errors.Take(3).Select(e => e.Message)) +
+                                    (errors.Count > 3 ? $" (+{errors.Count - 3} more)" : ""),
+                                    SourceName);
+                            }
+                        }
+
+                        results.Add(entity);
+                        accepted++;
+                    }
+                    catch (Exception ex)
+                    {
+                        rejected++;
+                        _log.LogWarning(
+                            $"Failed to deserialize row from '{tableName}': {ex.Message}", SourceName);
+                    }
+                }
+
+                // ── Summary log (only if issues found) ──
+                if (rejected > 0 || warned > 0)
+                {
+                    _log.LogInfo(
+                        $"[{tableName}] ReadEntities complete: {accepted} accepted, " +
+                        $"{rejected} rejected, {warned} with warnings (total rows: {dt.Rows.Count}).",
+                        SourceName);
+                }
+            }
+            catch (Exception ex)
+            {
+                _log.LogError($"ReadEntities failed for '{tableName}'.", ex, SourceName);
+            }
+            return results;
+        }
+    }
+}
