@@ -97,5 +97,32 @@ namespace Core.Tests
             var r = TsvParser.Parse<Row>("id\n1\n\n   \n2");
             Assert.Equal(new[] { 1, 2 }, r.Valid.Select(x => x.Id));
         }
+
+        // ── DRY consolidation (#10): primitive conversion now delegates to SmartConverter.ChangeType, so the
+        //    metadata path inherits the data path's LENIENT numeric normalization (thousands separators etc.).
+        //    These pin that intentional behaviour change; the enum safety above is unaffected. ──
+
+        [Fact]
+        public void Parse_LenientInt_AcceptsThousandsSeparator()
+        {
+            var r = TsvParser.Parse<Row>("id\n1,000");
+            Assert.Equal(1000, r.Valid.Single().Id);   // was null (default 0) before the shared converter
+        }
+
+        [Fact]
+        public void Parse_LenientDecimal_AcceptsThousandsSeparator()
+        {
+            var r = TsvParser.Parse<Row>("price\n1,234.50");
+            Assert.Equal(1234.50m, r.Valid.Single().Price);
+        }
+
+        [Fact]
+        public void Parse_PlainNumbers_StillParse()
+        {
+            var r = TsvParser.Parse<Row>("id\tprice\n42\t9.99");
+            var row = r.Valid.Single();
+            Assert.Equal(42, row.Id);
+            Assert.Equal(9.99m, row.Price);
+        }
     }
 }

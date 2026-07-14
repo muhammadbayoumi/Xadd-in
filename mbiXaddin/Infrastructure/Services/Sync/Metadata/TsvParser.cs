@@ -125,56 +125,24 @@ namespace mbiXaddin.Infrastructure.Services
 
             Type underlying = Nullable.GetUnderlyingType(targetType) ?? targetType;
 
-            if (underlying == typeof(string)) return raw;
-
-            if (underlying == typeof(bool))
-            {
-                // Delegate to SmartConverter.IsTrue — same logic used in DataIngestionService
-                // and ValidationOrchestrator. Accepts: 1/0, true/false, yes/no, y/n, نعم/لا, on/off
-                bool? parsed = SmartConverter.IsTrue(raw);
-                if (parsed.HasValue) return parsed.Value;
-
-                // Value not recognised as boolean — return null so the entity
-                // constructor default applies (e.g. IS_ACTIVE defaults to true)
-                return null;
-            }
-
-            if (underlying == typeof(int))
-                return int.TryParse(raw, out int i) ? (object)i : null;
-
-            if (underlying == typeof(decimal))
-                return decimal.TryParse(raw,
-                    System.Globalization.NumberStyles.Any,
-                    System.Globalization.CultureInfo.InvariantCulture,
-                    out decimal d) ? (object)d : null;
-
-            if (underlying == typeof(DateTime))
-                return DateTime.TryParse(raw, out DateTime dt) ? (object)dt : null;
-
-            // Enum — return null on parse failure so the entity property
-            // keeps its declared default (e.g. MergeUpsert, Free, NONE) instead of
-            // silently falling back to enum value 0 which can be dangerous:
-            //   STORAGE_STRATEGY 0 = ReplaceAll  → deletes all data!
-            //   ENTITY_TYPE      0 = COST        → wrong engine processing
-            //   BUSINESS_DOMAIN  0 = MATERIAL    → wrong classification
-            //   LICENSE_TIER     0 = Free        → opens access to everyone
+            // ── ENUM: metadata-specific handling, deliberately NOT delegated (DRY exception) ──
+            // Unlike SmartConverter.ChangeType (which silently returns null on an invalid enum for the data
+            // path), the metadata path (a) normalizes user-typed aliases (e.g. "Boolean" → "BOOL") and
+            // (b) lets Enum.Parse THROW on a genuinely invalid value, so Parse<T>'s per-cell catch records
+            // it in FetchResult.Errors. The property is then left at its safe declared DEFAULT rather than
+            // enum value 0 — which for STORAGE_STRATEGY (0=ReplaceAll) would mean delete-all. The bad
+            // data-entry value stays observable instead of vanishing.
             if (underlying.IsEnum)
-            {
-                // Common aliases that users type in Google Sheets instead of the exact enum value
-                // (e.g. "Boolean" → "BOOL"). The alias map keeps valid-but-informal values working.
-                string normalized = NormalizeEnumAlias(raw);
-                // A genuinely invalid value is NOT swallowed here: Enum.Parse throws, and Parse<T>'s
-                // per-cell catch records it in FetchResult.Errors (surfaced by the caller). The property
-                // is then left at its safe declared default (e.g. MergeUpsert) — same end state as the old
-                // silent null, but now the bad data-entry value is observable instead of vanishing.
-                return Enum.Parse(underlying, normalized, ignoreCase: true);
-            }
-            // Class types — تُعالج بواسطة ConfigResolver
-            if (underlying.IsClass)
+                return Enum.Parse(underlying, NormalizeEnumAlias(raw), ignoreCase: true);
+
+            // Non-string class types (config bags) are resolved later by ConfigResolver — never parsed here.
+            if (underlying.IsClass && underlying != typeof(string))
                 return null;
 
-            try { return Convert.ChangeType(raw, underlying); }
-            catch { /* [EXPECTED] Final fallback for unconvertible TSV values → null → caller uses default. */ return null; }
+            // ── PRIMITIVES: shared with the data path via SmartConverter.ChangeType (DRY) ──
+            // One string→type converter for string/bool/int/decimal/DateTime/Guid + the Convert.ChangeType
+            // fallback, incl. its lenient numeric normalization (thousands separators, currency symbols).
+            return SmartConverter.ChangeType(raw, underlying);
         }
 
         /// <summary>
