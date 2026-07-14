@@ -33,6 +33,10 @@
          (defect #13). File-links into net8 to test the batch-sizing / stop-on-failure / partial-flush
          contract directly, without the heavy DataIngestionService pipeline. -->
     <Compile Include="..\..\mbiXaddin\Infrastructure\Services\BatchAccumulator.cs" Link="BatchAccumulator.cs" />
+    <!-- StreamingTsvReader is the pure, dependency-free lazy TSV parser behind end-to-end streaming
+         (defect #7). File-links into net8 to test the header/skip/whitespace/BOM semantics directly with a
+         StringReader/MemoryStream, proving parity with the old ParseTsv without the DataIngestionService. -->
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Services\StreamingTsvReader.cs" Link="StreamingTsvReader.cs" />
   </ItemGroup>
 
 </Project>
