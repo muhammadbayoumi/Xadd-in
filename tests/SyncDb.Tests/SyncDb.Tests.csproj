@@ -22,6 +22,11 @@
          System.Data.SQLite provider. No VSTO/Office or net8 SQLite substitute is involved. -->
     <Compile Include="..\..\mbiXaddin\Infrastructure\Database\LocalDbManager.cs"
              Link="LocalDbManager.cs" />
+    <!-- LocalDbManager is now a partial class (#10): its atomic write path lives in the .WriteSession
+         partial. The write-path tests must compile it too, or BulkInsert/ApplySourceWrite/SourceWriteSession
+         would be missing from the class under test. Same class — no test .cs changed. -->
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Database\LocalDbManager.WriteSession.cs"
+             Link="LocalDbManager.WriteSession.cs" />
     <!-- LocalDbTypes = SyncStateRecord / WriteFailureCode / WriteOutcome, extracted from LocalDbManager
          (#10). The manager depends on them, so the write-path tests must compile them too. -->
     <Compile Include="..\..\mbiXaddin\Infrastructure\Database\LocalDbTypes.cs"
