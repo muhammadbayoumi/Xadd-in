@@ -344,8 +344,13 @@ namespace mbiXaddin.Infrastructure.UI
 
         public void Dispose()
         {
+            if (_isDisposed) return;
             _isDisposed = true;
-            Clear();
+            // Reset the bar directly on the disposing (UI) thread. Routing through Clear() would be a
+            // guaranteed no-op — Clear() early-returns on _isDisposed — and MarshalToUI's Post can be
+            // dropped once the shutdown message pump is gone.
+            try { _excelApp.StatusBar = false; }
+            catch { /* [EXPECTED] Excel may already be tearing down. */ }
         }
 
         // --- كائنات النطاق (Scope Objects) ---
