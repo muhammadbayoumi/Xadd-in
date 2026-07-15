@@ -434,6 +434,7 @@
     <Compile Include="Infrastructure\Telemetry\TelemetryTransport.cs" />
     <Compile Include="UI\Commands\SubscriptionCommand.cs" />
     <Compile Include="Core\Licensing\UserProfile.cs" />
+    <Compile Include="Core\Licensing\LicenseProfileMapper.cs" />
     <EmbeddedResource Include="mbiXRibbon.resx">
       <DependentUpon>mbiXRibbon.cs</DependentUpon>
     </EmbeddedResource>

@@ -41,6 +41,7 @@
     <Compile Include="..\..\mbiXaddin\Core\Configuration\SchemaGuard.cs" Link="SchemaGuard.cs" />
     <Compile Include="..\..\mbiXaddin\Core\HashUtility.cs" Link="HashUtility.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Licensing\UserProfile.cs" Link="UserProfile.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\Licensing\LicenseProfileMapper.cs" Link="LicenseProfileMapper.cs" />
     <!-- SecurityContext = the authorization trust boundary (region/tier/active decisions). Testable in
          isolation after A1 (SecurityContextService owns the state as an instance). Deps: UserProfile
          (LicenseTier/LicenseStatus, linked above) + ILoggerService (linked below). -->

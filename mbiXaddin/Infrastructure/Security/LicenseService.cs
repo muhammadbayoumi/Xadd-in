@@ -653,49 +653,19 @@ yQIDAQAB
                 ExpiryDate = dto.Expiry
             };
 
-            // تحويل الـ Plan (Tier) بأمان
-            if (Enum.TryParse<LicenseTier>(dto.Plan, true, out var tier))
-                p.Tier = tier;
-            else
-                p.Tier = LicenseTier.Free;
+            // Status/tier resolution (incl. the "server says active but the subscription already
+            // expired -> Expired" backstop) lives in the pure, unit-tested LicenseProfileMapper (T4).
+            p.Status = LicenseProfileMapper.Resolve(
+                dto.Status, dto.Plan, p.ExpiryDate, DateTime.UtcNow,
+                out var tier, out bool expiryOverrideFired);
+            p.Tier = tier;
 
-            // تحويل الحالة
-            if (string.IsNullOrEmpty(dto.Status))
-            {
-                p.Status = LicenseStatus.None;
-                return p;
-            }
-
-            switch (dto.Status.ToLower())
-            {
-                case "active":
-                case "success":
-                    // Double-check: if server says Active but expiry already passed
-                    // treat as Expired immediately — don't trust server status alone.
-                    if (p.ExpiryDate.HasValue && p.ExpiryDate.Value.Date < DateTime.UtcNow.Date)
-                    {
-                        p.Status = LicenseStatus.Expired;
-                        _logger?.LogWarning(
-                            $"[LicenseService] Server returned Status='active' but " +
-                            $"ExpiryDate={p.ExpiryDate:yyyy-MM-dd} is in the past. " +
-                            $"Overriding to Expired to enforce local security policy.",
-                            SourceName);
-                    }
-                    else
-                    {
-                        p.Status = LicenseStatus.Active;
-                    }
-                    break;
-                case "expired":
-                    p.Status = LicenseStatus.Expired;
-                    break;
-                case "suspended":
-                    p.Status = LicenseStatus.Suspended;
-                    break;
-                default:
-                    p.Status = LicenseStatus.None;
-                    break;
-            }
+            if (expiryOverrideFired)
+                _logger?.LogWarning(
+                    $"[LicenseService] Server returned Status='{dto.Status}' but " +
+                    $"ExpiryDate={p.ExpiryDate:yyyy-MM-dd} is in the past. " +
+                    $"Overriding to Expired to enforce local security policy.",
+                    SourceName);
 
             return p;
         }
