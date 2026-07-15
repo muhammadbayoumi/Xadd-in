@@ -11,14 +11,13 @@
  *   Step 3 → Read header         (StreamingTsvReader; rows streamed lazily in Phase 2)
  *   Step 4 → BuildExecutionPlan  (compiled once per source)
  *   Step 5 → ExecuteMapping      (transform + cast per row)
- *   Step 6 → WriteToDatabase     (transactional BulkInsert)
- *   Step 7 → SaveSyncState       (decision snapshot)
+ *   Step 6 → ApplySourceWrite    (atomic SourceWriteSession — transactional BulkInsert)
+ *   Step 7 → SaveSyncState       (decision snapshot, stamped inside the same write transaction)
  *
  * FIXES APPLIED:
  *   P0-3  → EnsurePhysicalSchema uses ALL PersistedColumns (no IS_VISIBLE filter)
  *   P1-2  → Fingerprint replaced by DecisionHash (no license tier in source fingerprint)
  *   P1-3  → Empty row detection optimized (sample first 3 cells, not All())
- *   P2-2  → CreateTeaserAsync no longer wraps sync code in Task.Run
  *   NEW   → Uses _SYS_SYNC_STATE + SchemaHash for drift detection
  * ======================================================================================================== */
 
@@ -296,7 +295,7 @@ namespace mbiXaddin.Infrastructure.Services
             //
             // كل مصدر في الـ loop:
             //   - إذا فشل/تُخُطِّي في Phase 1 → سجّل النتيجة واستمر
-            //   - إذا نجح → Truncate (إن لزم) ثم WriteToDatabase ثم SaveSyncState
+            //   - إذا نجح → Truncate (إن لزم) ثم ApplySourceWrite ثم SaveSyncState
             //   - أي crash هنا يُسجَّل ولا يوقف باقي المصادر
             // ══════════════════════════════════════════════════════════════
 
@@ -488,7 +487,7 @@ namespace mbiXaddin.Infrastructure.Services
         //
         //   Phase 2 — FinalizeSourceWrite (sequential)
         //     • Truncate (ReplaceAll, إذا لزم)
-        //     • WriteToDatabase (SQLite BulkInsert)
+        //     • ApplySourceWrite (atomic SourceWriteSession — SQLite BulkInsert)
         //     • SaveSyncState (decision hash snapshot)
         //     • يُغلق PipelineSession
         // ============================================================

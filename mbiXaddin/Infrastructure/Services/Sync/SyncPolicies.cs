@@ -1,9 +1,14 @@
 /* ========================================================================================================
- * FILE: ReconciliationGate.cs
+ * FILE: SyncPolicies.cs
  * NAMESPACE: mbiXaddin.Infrastructure.Services
  * --------------------------------------------------------------------------------------------------------
- * The single safety policy for SyncManager.Reconcile: it decides which DESTRUCTIVE reconciliation steps
- * are allowed to run, based on how trustworthy THIS run's source-of-truth is.
+ * Aggregates the pure, dependency-free sync-decision policies consolidated into one file:
+ *   ReconciliationGate, OfflineEntitlementPolicy (+ OfflineEntitlementVerdict), IngestionSkipPolicy,
+ *   and MetadataFreshnessPolicy (+ MetadataOrigin).
+ *
+ * The primary type — ReconciliationGate — is the single safety policy for SyncManager.Reconcile: it decides
+ * which DESTRUCTIVE reconciliation steps are allowed to run, based on how trustworthy THIS run's
+ * source-of-truth is.
  *
  * INVARIANT (the golden rule):
  *   Never destroy data on the user's device unless the state that drives the deletion was POSITIVELY

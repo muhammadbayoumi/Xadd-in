@@ -13,7 +13,8 @@
  *                         invalid user regex.
  *   • EvaluateRowFilter — the config-driven keep/drop decision (EQ/NEQ/GT/…/IN/NOT_IN).
  *
- * The stateful mapping methods (MapRow, ExecuteMapping, BuildExecutionPlan, …) live in MappingEngine.
+ * The stateful mapping methods (MapRow, ExecuteMapping, BuildExecutionPlan, …) live in the
+ * DataIngestionService.Mapping.cs partial.
  * ======================================================================================================== */
 
 using System;
