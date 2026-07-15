@@ -60,7 +60,7 @@ namespace mbiXaddin.Infrastructure.Database
     // Split across files (god-class decomposition #10): the atomic write path (BulkInsert / ApplySourceWrite
     // / SourceWriteSession) lives in LocalDbManager.WriteSession.cs; the _SYS_SYNC_STATE persistence lives in
     // LocalDbManager.SyncState.cs. Same class.
-    public partial class LocalDbManager : IDisposable
+    public partial class LocalDbManager : IDisposable, IReconcileStore
     {
         // ============================================================
         // SECTION 1: FIELDS & CONSTANTS

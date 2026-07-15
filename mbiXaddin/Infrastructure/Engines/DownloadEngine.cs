@@ -169,7 +169,7 @@ namespace mbiXaddin.Infrastructure.Engines
     // DOWNLOAD ENGINE
     // ════════════════════════════════════════════════════════════
 
-    public class DownloadEngine
+    public class DownloadEngine : ILibraryFileCleaner
     {
         private const string SourceName = "DownloadEngine";
 

@@ -33,6 +33,10 @@
          (#10). The manager depends on them, so the write-path tests must compile them too. -->
     <Compile Include="..\..\mbiXaddin\Infrastructure\Database\LocalDbTypes.cs"
              Link="LocalDbTypes.cs" />
+    <!-- LocalDbManager now implements the IReconcileStore role interface (arch review T3); the write-path
+         tests compile the manager, so they must compile the interface it implements too. -->
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Database\IReconcileStore.cs"
+             Link="IReconcileStore.cs" />
     <Compile Include="..\..\mbiXaddin\Infrastructure\Database\SqlIdentifier.cs"
              Link="SqlIdentifier.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Paths.cs"

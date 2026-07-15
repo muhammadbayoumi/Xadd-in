@@ -86,6 +86,21 @@
     <Compile Include="..\..\mbiXaddin\Core\Paths.cs" Link="Paths.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Identity.cs" Link="Identity.cs" />
     <Compile Include="..\..\mbiXaddin\Core\PiiScrubber.cs" Link="PiiScrubber.cs" />
+    <!-- ReconciliationExecutor (arch review T3) = sync STEP 3, extracted from SyncManager into a focused,
+         testable collaborator. It touches only a narrow DB store (IReconcileStore), the registry
+         (IMetadataRegistry), the security context (already linked), and a library cleaner
+         (ILibraryFileCleaner) — all linked here so the destructive-step gate WIRING is exercised against
+         recording doubles under net8, no SQLite/Office host. ReconciliationGate (SyncPolicies) + SyncReport
+         (SyncResults) are the pure policy/report value types it reads; SyncStatus is the token vocabulary. -->
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Services\Sync\ReconciliationExecutor.cs" Link="ReconciliationExecutor.cs" />
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Database\IReconcileStore.cs" Link="IReconcileStore.cs" />
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Engines\ILibraryFileCleaner.cs" Link="ILibraryFileCleaner.cs" />
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Services\Sync\Metadata\IMetadataRegistry.cs" Link="IMetadataRegistry.cs" />
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Services\Sync\SyncPolicies.cs" Link="SyncPolicies.cs" />
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Services\Sync\SyncResults.cs" Link="SyncResults.cs" />
+    <!-- SyncResults references the typed SyncRequest (both pure sync value types). -->
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Services\Sync\SyncRequest.cs" Link="SyncRequest.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\Constants\SyncStatus.cs" Link="SyncStatus.cs" />
   </ItemGroup>
 
 </Project>

@@ -360,6 +360,7 @@
     <Compile Include="Infrastructure\Services\Ingestion\DataIngestionService.Mapping.cs" />
     <Compile Include="Infrastructure\Icon\IconService.cs" />
     <Compile Include="Infrastructure\Services\Sync\Metadata\MetadataOrchestrator.cs" />
+    <Compile Include="Infrastructure\Services\Sync\Metadata\IMetadataRegistry.cs" />
     <Compile Include="Infrastructure\Services\Sync\Metadata\MetadataOrchestrator.Tier1Schema.cs" />
     <Compile Include="Infrastructure\Services\Sync\Metadata\MetadataFetch.cs" />
     <Compile Include="Infrastructure\Services\Sync\Metadata\TsvParser.cs" />
@@ -368,7 +369,9 @@
     <Compile Include="Infrastructure\Services\Sync\SyncResults.cs" />
     <Compile Include="Infrastructure\Services\Sync\SyncReportSnapshot.cs" />
     <Compile Include="Infrastructure\Services\Sync\SyncStateExtensions.cs" />
-    <Compile Include="Infrastructure\Services\Sync\SyncManager.Reconcile.cs" />
+    <Compile Include="Infrastructure\Services\Sync\ReconciliationExecutor.cs" />
+    <Compile Include="Infrastructure\Database\IReconcileStore.cs" />
+    <Compile Include="Infrastructure\Engines\ILibraryFileCleaner.cs" />
     <Compile Include="Infrastructure\Services\Sync\SyncPolicies.cs" />
     <Compile Include="Infrastructure\Services\Ingestion\DecisionFingerprint.cs" />
     <Compile Include="Infrastructure\Services\Sync\SyncRequest.cs" />

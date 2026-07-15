@@ -1,47 +1,71 @@
 /* ========================================================================================================
- * FILE: SyncManager.Reconcile.cs
+ * FILE: ReconciliationExecutor.cs
  * NAMESPACE: mbiXaddin.Infrastructure.Services
  * --------------------------------------------------------------------------------------------------------
- * Partial of SyncManager (god-class decomposition #10): STEP 3 — the reconciliation engine that makes SQLite
- * a perfect mirror of the live Registry after a metadata sync. Split out of the main file so the run
- * pipeline and the reconcile/enforce/cleanup logic stay separately readable. This is the SAME class — every
- * field (_log/_db/_registry/_security/…) and const it uses lives in the main file; a partial split keeps
- * behaviour identical by construction.
+ * STEP 3 of the sync pipeline — the reconciliation engine that makes SQLite a perfect mirror of the live
+ * Registry after a metadata sync. Extracted out of SyncManager (god-class decomposition #10 / arch review
+ * T3) into a focused collaborator with a slim, substitutable surface: the ONLY things it touches are the
+ * developer log, a narrow DB store (IReconcileStore), the metadata registry, the security context, and a
+ * library-file cleaner. That lets the security-critical gate wiring below be exercised in isolation against
+ * a recording double — proving which destructive steps fire under each ReconciliationGate — without the
+ * SQLite / Office host. SyncManager owns one instance and delegates to it.
  *
- * Holds: Reconcile (orchestrates 3a-3d), CleanOrphanTables, CleanOrphanStates (+ #8 targeted row deletes),
- * EnforceLicense, EnforceRegion, SaveUserContext, GetUserRegion. All DESTRUCTIVE steps stay gated by the
- * ReconciliationGate passed in — an untrusted (cache/offline/unverified) run never deletes.
+ * INVARIANT: every DESTRUCTIVE step (orphan cleanup, license/region enforcement, watermark save) stays
+ * gated by the ReconciliationGate passed in. An untrusted run (cache / offline / unverified) never deletes.
  * ======================================================================================================== */
 
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
-using mbiXaddin.Core;
 using mbiXaddin.Core.Constants;
 using mbiXaddin.Core.Entities;
 using mbiXaddin.Core.Licensing;
+using mbiXaddin.Core.Logging;
 using mbiXaddin.Core.Models;
-using mbiXaddin.Core.Validation;
+using mbiXaddin.Core.Security;
 using mbiXaddin.Infrastructure.Database;
 using mbiXaddin.Infrastructure.Engines;
-using mbiXaddin.Core.Logging;
-using mbiXaddin.Infrastructure.Network;
-using mbiXaddin.Infrastructure.Security;
-using mbiXaddin.Infrastructure.UI;
-using mbiXaddin.Core.Security;
 
 namespace mbiXaddin.Infrastructure.Services
 {
-    public partial class SyncManager
+    /// <summary>
+    /// The reconciliation engine (sync STEP 3). Compares the Registry against SQLite and the user context,
+    /// then runs each gated destructive step so SQLite mirrors the authoritative Registry. A focused,
+    /// unit-testable collaborator of SyncManager.
+    /// </summary>
+    internal sealed class ReconciliationExecutor
     {
+        // Log under the SyncManager source so the developer-log stream is unchanged by the extraction.
+        internal const string SourceName = "SyncManager";
+        internal const string LicenseStateKey = "_LICENSE_TIER";
+        internal const string RegionStateKey = "_USER_REGION";
+
+        private readonly ILoggerService _log;
+        private readonly IReconcileStore _db;
+        private readonly IMetadataRegistry _registry;
+        private readonly ISecurityContext _security;
+        private readonly ILibraryFileCleaner _library;
+
+        public ReconciliationExecutor(
+            ILoggerService log,
+            IReconcileStore db,
+            IMetadataRegistry registry,
+            ISecurityContext security,
+            ILibraryFileCleaner library)
+        {
+            _log = log ?? throw new ArgumentNullException(nameof(log));
+            _db = db ?? throw new ArgumentNullException(nameof(db));
+            _registry = registry ?? throw new ArgumentNullException(nameof(registry));
+            _security = security ?? throw new ArgumentNullException(nameof(security));
+            _library = library ?? throw new ArgumentNullException(nameof(library));
+        }
+
         // ============================================================
         // STEP 3: RECONCILIATION ENGINE
         // ============================================================
 
-        private void Reconcile(SyncReport report, ReconciliationGate gate, LicenseTier tierNow, MetadataOutcome metaOutcome)
+        internal void Reconcile(SyncReport report, ReconciliationGate gate, LicenseTier tierNow, MetadataOutcome metaOutcome)
         {
             var sw = Stopwatch.StartNew();
             _log.LogInfo($"Reconciliation starting... {gate}", SourceName);
@@ -51,7 +75,7 @@ namespace mbiXaddin.Infrastructure.Services
 
                 // tierNow is the run-scoped tier captured by RunAsync — no live re-read here, so the
                 // gate decision and the enforcement below always see the SAME tier.
-                string userRegion = GetUserRegion();
+                string userRegion = GetCurrentUserRegion();
 
                 // Load all sync states ONCE — avoids N+1 queries in the loops below.
                 // Pre-loaded snapshot is safe here because Reconcile runs on a single
@@ -258,7 +282,7 @@ namespace mbiXaddin.Infrastructure.Services
                             // whether or not the entity is explicitly tagged ENTITY_TYPE=LIBRARY.
                             if (ctx.ColumnByRole.ContainsKey(SemanticRole.MENU_URL) ||
                                 ctx.ColumnByRole.ContainsKey(SemanticRole.MENU_DRIVE_URL))
-                                _download.DeleteLibraryFiles(ctx.DisplayName);
+                                _library.DeleteLibraryFiles(ctx.DisplayName);
 
                             _log.LogInfo(
                                 $"License purge: '{ctx.EntityKey}' (needs {ctx.Definition.LICENSE_TIER}).",
@@ -371,11 +395,15 @@ namespace mbiXaddin.Infrastructure.Services
             });
         }
 
-        private string GetUserRegion()
+        /// <summary>The active user's region for enforcement — "EG" / "SA" / "GLOBAL" (inactive → GLOBAL).</summary>
+        internal string GetCurrentUserRegion()
         {
             return _security.IsUserActive
-                ? _security.GetCurrentRegion()   // ← "EG" أو "SA" أو "GLOBAL"
+                ? _security.GetCurrentRegion()
                 : "GLOBAL";
         }
+
+        internal static string FormatPair(string entity, string source)
+            => $"{entity}|{source}";
     }
 }

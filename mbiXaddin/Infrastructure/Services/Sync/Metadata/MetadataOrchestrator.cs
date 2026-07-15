@@ -51,26 +51,8 @@ namespace mbiXaddin.Infrastructure.Services
         Task<bool> LoadFromSqliteAsync();
     }
 
-    public interface IMetadataRegistry
-    {
-        void Register(TableMetadataContext context);
-        void RegisterRange(IEnumerable<TableMetadataContext> contexts);
-        void Clear();
-        TableMetadataContext Get(string entityKey);
-        bool Contains(string entityKey);
-        IReadOnlyList<TableMetadataContext> GetAll();
-        IReadOnlyList<TableMetadataContext> GetVisible(LicenseTier userTier);
-        IReadOnlyList<TableMetadataContext> GetByType(EntityType type);
-        IReadOnlyList<TableMetadataContext> GetByGroup(string group);
-        IReadOnlyList<TableMetadataContext> GetByDomain(BusinessDomain domain);
-        IReadOnlyList<TableMetadataContext> GetConversionTables();
-        IReadOnlyList<TableMetadataContext> GetCostTables();
-        IReadOnlyList<string> GetAllKeys();
-        int Count { get; }
-        string GetDiagnostics();
-        event Action OnRegistryRebuilt;
-        void Dispose();
-    }
+    // IMetadataRegistry moved to its own file (Metadata/IMetadataRegistry.cs) so consumers and tests can
+    // reference the contract without compiling this orchestrator. The concrete MetadataRegistry lives below.
 
     // ============================================================
     // ORCHESTRATOR

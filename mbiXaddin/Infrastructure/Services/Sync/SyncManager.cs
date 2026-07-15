@@ -50,8 +50,6 @@ namespace mbiXaddin.Infrastructure.Services
     public partial class SyncManager
     {
         private const string SourceName = "SyncManager";
-        private const string LicenseStateKey = "_LICENSE_TIER";
-        private const string RegionStateKey = "_USER_REGION";
 
         private readonly ILoggerService _log;
         private readonly IStatusBarService _statusBar;
@@ -65,6 +63,9 @@ namespace mbiXaddin.Infrastructure.Services
         private readonly ISecurityContext _security;
         private readonly DownloadEngine _download;
         private readonly ILicenseService _license;
+
+        // STEP 3 of the pipeline, extracted into a focused, testable collaborator (arch review T3).
+        private readonly ReconciliationExecutor _reconciler;
 
         private int _isRunning = 0;
 
@@ -94,6 +95,10 @@ namespace mbiXaddin.Infrastructure.Services
             _security = security ?? throw new ArgumentNullException(nameof(security));
             _download = download ?? throw new ArgumentNullException(nameof(download));
             _license = license ?? throw new ArgumentNullException(nameof(license));
+
+            // _db is the LocalDbManager (IReconcileStore) and _download is the DownloadEngine
+            // (ILibraryFileCleaner) — the reconciliation engine sees only the narrow slices it needs.
+            _reconciler = new ReconciliationExecutor(_log, _db, _registry, _security, _download);
         }
 
         // ============================================================
@@ -274,7 +279,7 @@ namespace mbiXaddin.Infrastructure.Services
                     report.MetadataStale = !gate.MetadataFresh;
 
                     scope.Update(SourceName, "Reconciling...");
-                    Reconcile(report, gate, tierNow, metaOutcome);
+                    _reconciler.Reconcile(report, gate, tierNow, metaOutcome);
 
                     ct.ThrowIfCancellationRequested();
 
@@ -413,8 +418,8 @@ namespace mbiXaddin.Infrastructure.Services
                 //     EnforceRegion's own comparison exactly (null baseline = first run, no-op).
                 if (verified)
                 {
-                    string storedRegion = _db.GetSyncState(RegionStateKey)?.SourceVersion;
-                    string currentRegion = GetUserRegion();
+                    string storedRegion = _db.GetSyncState(ReconciliationExecutor.RegionStateKey)?.SourceVersion;
+                    string currentRegion = _reconciler.GetCurrentUserRegion();
                     if (!string.IsNullOrEmpty(storedRegion) &&
                         !string.Equals(storedRegion, currentRegion, StringComparison.OrdinalIgnoreCase))
                         return $"verified region change pending enforcement ('{storedRegion}' → '{currentRegion}')";
@@ -425,13 +430,13 @@ namespace mbiXaddin.Infrastructure.Services
                 var syncedPairs = new HashSet<string>(
                     states.Values
                         .Where(v => string.Equals(v.SyncStatus, "SYNCED", StringComparison.OrdinalIgnoreCase))
-                        .Select(v => FormatPair(v.EntityKey, v.SourceKey)),
+                        .Select(v => ReconciliationExecutor.FormatPair(v.EntityKey, v.SourceKey)),
                     StringComparer.OrdinalIgnoreCase);
 
                 foreach (var ctx in _registry.GetVisible(tierNow))
                     foreach (var src in ctx.Sources)
                         if (src.IS_ACTIVE && string.IsNullOrEmpty(src.SOURCE_URI) &&
-                            !syncedPairs.Contains(FormatPair(ctx.EntityKey, src.SOURCE_KEY)))
+                            !syncedPairs.Contains(ReconciliationExecutor.FormatPair(ctx.EntityKey, src.SOURCE_KEY)))
                             return $"'{ctx.EntityKey}/{src.SOURCE_KEY}' has never synced and the cached registry has no URL for it";
 
                 return null;
@@ -670,8 +675,5 @@ namespace mbiXaddin.Infrastructure.Services
                     SourceName);
             }
         }
-
-        private static string FormatPair(string entity, string source)
-            => $"{entity}|{source}";
     }
 }
