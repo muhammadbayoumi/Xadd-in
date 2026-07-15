@@ -74,6 +74,32 @@ namespace mbiXaddin.Core
         public static readonly Uri SheetsMapUri = new Uri(GithubRawBase + "/Sheets/sheets_map.json");
         public static readonly string SheetsBaseUrl = GithubRawBase + "/Sheets/";
 
+        /// <summary>
+        /// License plans catalog (names + prices) shown in the activation dialog. Owner-authored JSON on the
+        /// repo root — same pattern as icons_map.json. Fetched in the background and cached locally; until the
+        /// file is published it 404s and the dialog falls back to LicensePlanCatalog's embedded default.
+        /// </summary>
+        public static readonly Uri PlansUri = new Uri(GithubRawBase + "/plans.json");
+
+        // ═══════════════════════════════════════════════════════════
+        // Support / contact — surfaced in the license-activation dialog
+        // (LicenseActivationDialog). These are NOT secrets; they are public
+        // links the user is meant to open.
+        // ═══════════════════════════════════════════════════════════
+
+        /// <summary>Product website — opened by the "Visit website" link in the activation dialog.</summary>
+        public static readonly Uri WebsiteUri = new Uri("https://muhammadbayoumi.github.io/mbiXsite/");
+
+        /// <summary>
+        /// Support WhatsApp number in FULL INTERNATIONAL format, DIGITS ONLY —
+        /// no '+', no spaces, no leading zeros (this is what wa.me expects).
+        /// Example for Egypt: "201001234567"  ·  for Saudi Arabia: "9665XXXXXXXX".
+        /// TODO(owner): replace the placeholder below with the real support number.
+        /// If left as the placeholder, the dialog's Send button falls back to
+        /// copying the Device ID and opening the website instead.
+        /// </summary>
+        public const string SupportWhatsAppNumber = "00201146712982";
+
         private static Uri BuildSheetUri(string gid) =>
             new Uri(GoogleSheetBase + "?gid=" + gid + "&single=true&output=tsv");
     }

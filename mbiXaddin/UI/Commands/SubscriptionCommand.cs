@@ -29,10 +29,15 @@ namespace mbiXaddin.UI.Commands
         private readonly IStatusBarService _statusBar;
         private readonly ILoggerService _logger;
         private readonly IIconService _iconService;
+        private readonly IHttpClientService _http;
 
         private readonly SemaphoreSlim _gate = new SemaphoreSlim(1, 1);
         private readonly string _hwid;
         private readonly string _pcName;
+
+        // Captured during construction (Ribbon load → UI thread) so the activation dialog, which is
+        // shown from an off-UI-thread async continuation, can be marshalled back onto the UI/STA thread.
+        private readonly SynchronizationContext _uiContext;
 
         // Single COM adapter for this button — applies views on change and refreshes the icon (7-A/14-A).
         private readonly RibbonButtonApplier _applier;
@@ -45,7 +50,8 @@ namespace mbiXaddin.UI.Commands
             IStatusBarService statusBar,
             IDeviceFingerprintService device,
             ILoggerService logger,
-            IIconService iconService)
+            IIconService iconService,
+            IHttpClientService http = null)
         {
             _btn = button ?? throw new ArgumentNullException(nameof(button));
             _license = license ?? throw new ArgumentNullException(nameof(license));
@@ -54,9 +60,14 @@ namespace mbiXaddin.UI.Commands
             _statusBar = statusBar ?? throw new ArgumentNullException(nameof(statusBar));
             _logger = logger;
             _iconService = iconService ?? throw new ArgumentNullException(nameof(iconService)); // ← السطر الجديد هنا
+            _http = http; // optional — used only to refresh the license-plans catalog in the background
 
             _hwid = (device != null) ? device.GetDeviceID() : "N/A";
             _pcName = Environment.MachineName;
+
+            // We are on the UI thread here (Ribbon load). Fall back to a WinForms context so the
+            // dialog still shows if this is ever constructed off-thread (e.g. in a test host).
+            _uiContext = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
 
             // Build the COM applier before the first render so RefreshUi can push through it.
             _applier = new RibbonButtonApplier(_btn, _btn.Name, _iconService, _logger);
@@ -72,6 +83,11 @@ namespace mbiXaddin.UI.Commands
                 try { await _license.CheckLicenseAsync().ConfigureAwait(false); }
                 catch (Exception ex) { _logger?.LogDebug($"Background license refresh failed: {ex.Message}", "Subscription"); }
             });
+
+            // Refresh the license-plans catalog (names + prices) from the remote plans.json into the local
+            // cache, so the activation dialog shows current pricing. Best-effort; 404 before the owner
+            // publishes the file just keeps the embedded default.
+            Task.Run(() => LicensePlanCatalog.RefreshFromRemoteAsync(_http, _logger));
         }
 
         public async Task ExecuteAsync()
@@ -136,12 +152,8 @@ namespace mbiXaddin.UI.Commands
                         }
                         else
                         {
-                            CopyHwidToClipboard();
-                            DialogHelper.ShowWarning(
-                                "This device is not registered.\n\n" +
-                                "Your Device ID has been copied to the clipboard.\n" +
-                                "Please send it to support to activate your license.",
-                                "Activation Required");
+                            // Device not registered → show the activation dialog (HWID + plan + Copy/Send/website).
+                            ShowActivationDialog();
 
                             // رسالة نهاية تعبر عن الحاجة للتفعيل
                             scope.Complete("Activation Required.");
@@ -274,14 +286,42 @@ namespace mbiXaddin.UI.Commands
             return date.HasValue ? date.Value.ToString("dd MMMM yyyy") : "Lifetime";
         }
 
-        private void CopyHwidToClipboard()
+        /// <summary>
+        /// Shows the license-activation dialog on the UI/STA thread. This runs from an off-UI-thread
+        /// async continuation (ConfigureAwait(false) above), so we marshal via the captured UI context;
+        /// Send blocks until the modal dialog closes, which is what we want before scope.Complete runs.
+        /// </summary>
+        private void ShowActivationDialog()
         {
-            var t = new Thread(() => {
-                try { Clipboard.SetText(_hwid); }
-                catch { /* intentional: clipboard can be locked by another app — copy is best-effort */ }
+            SendToUi(() =>
+            {
+                try
+                {
+                    var owner = DialogHelper.GetExcelOwner();
+                    using (var dlg = new LicenseActivationDialog(_hwid, _pcName))
+                    {
+                        if (owner != null) dlg.ShowDialog(owner);
+                        else dlg.ShowDialog();
+                    }
+                }
+                catch (Exception ex)
+                {
+                    // Never let a UI glitch swallow the activation path — fall back to a plain warning.
+                    _logger?.LogError("Activation dialog failed to show", ex);
+                    DialogHelper.ShowWarning(
+                        "This device is not registered.\n\n" +
+                        "Please contact support with your Device ID to activate your license:\n" +
+                        _hwid,
+                        "Activation Required");
+                }
             });
-            t.SetApartmentState(ApartmentState.STA);
-            t.Start();
+        }
+
+        /// <summary>Runs <paramref name="action"/> synchronously on the UI thread (or inline if none captured).</summary>
+        private void SendToUi(Action action)
+        {
+            if (_uiContext != null) _uiContext.Send(_ => action(), null);
+            else action();
         }
 
         // ── Helpers ───────────────────────────────────────────────────────────────

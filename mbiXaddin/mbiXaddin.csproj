@@ -309,7 +309,18 @@
     <Compile Include="Core\Validation\ValidationOrchestrator.cs" />
     <Compile Include="Core\Validation\SourceUriValidator.cs" />
     <Compile Include="Infrastructure\Engines\DownloadEngine.cs" />
+    <Compile Include="Core\Licensing\LicensePlan.cs" />
     <Compile Include="Infrastructure\UI\DialogHelper.cs" />
+    <Compile Include="Infrastructure\UI\DialogTheme.cs" />
+    <Compile Include="Infrastructure\UI\FluentButton.cs">
+      <SubType>Component</SubType>
+    </Compile>
+    <Compile Include="Infrastructure\UI\FluentDialog.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Infrastructure\UI\LicenseActivationDialog.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Infrastructure\Icon\IconDomain.cs" />
     <Compile Include="Infrastructure\Interop\InteropConstants.cs" />
     <Compile Include="Infrastructure\Icon\RibbonControlAccessor.cs" />

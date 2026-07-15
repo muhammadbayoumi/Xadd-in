@@ -259,7 +259,12 @@ namespace mbiXaddin.Infrastructure.UI
             return ArabicPattern.IsMatch(text);
         }
 
-        private static IWin32Window GetExcelOwner()
+        /// <summary>
+        /// The active Excel window wrapped as an <see cref="IWin32Window"/> so dialogs appear on top of
+        /// Excel. Public so custom dialogs (e.g. <c>LicenseActivationDialog</c>) can parent to Excel the
+        /// same way the built-in message dialogs do. Returns null if Excel's handle can't be resolved.
+        /// </summary>
+        public static IWin32Window GetExcelOwner()
         {
             try
             {
