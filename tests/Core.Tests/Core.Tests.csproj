@@ -41,6 +41,10 @@
     <Compile Include="..\..\mbiXaddin\Core\Configuration\SchemaGuard.cs" Link="SchemaGuard.cs" />
     <Compile Include="..\..\mbiXaddin\Core\HashUtility.cs" Link="HashUtility.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Licensing\UserProfile.cs" Link="UserProfile.cs" />
+    <!-- SecurityContext = the authorization trust boundary (region/tier/active decisions). Testable in
+         isolation after A1 (SecurityContextService owns the state as an instance). Deps: UserProfile
+         (LicenseTier/LicenseStatus, linked above) + ILoggerService (linked below). -->
+    <Compile Include="..\..\mbiXaddin\Core\Security\SecurityContext.cs" Link="SecurityContext.cs" />
     <!-- SyncStateExtensions.TierWeight (the shared stored-tier parse, #DRY-A) + the SyncStateRecord it
          extends. Tested here because Core.Tests has LicenseTier (UserProfile) + Newtonsoft. -->
     <Compile Include="..\..\mbiXaddin\Infrastructure\Services\Sync\SyncStateExtensions.cs" Link="SyncStateExtensions.cs" />
