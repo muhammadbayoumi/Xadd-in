@@ -388,14 +388,18 @@ namespace mbiXaddin.Core.Utils
             string clean = NormalizeDigitsOnly(value.Trim());
             if (string.IsNullOrEmpty(clean)) return null;
 
-            // محاولة مباشرة
-            if (DateTime.TryParse(clean, Invariant, DateTimeStyles.None, out DateTime dt))
-                return dt;
-
-            // محاولة بصيغ محددة
+            // Try the explicit formats FIRST so the declared dd/MM-first priority in DateFormats wins.
+            // The general invariant parse below is month-first and would otherwise read an ambiguous
+            // "05/06/2025" (day <= 12) as MM/dd while "13/06/2025" (day > 12) falls through to dd/MM —
+            // the same column parsed two different ways.
             if (DateTime.TryParseExact(clean, DateFormats, Invariant,
                 DateTimeStyles.None, out DateTime dtExact))
                 return dtExact;
+
+            // Fall back to the general invariant parse for anything not covered by DateFormats
+            // (e.g. ISO with a 'T' separator, full month names).
+            if (DateTime.TryParse(clean, Invariant, DateTimeStyles.None, out DateTime dt))
+                return dt;
 
             return null;
         }
