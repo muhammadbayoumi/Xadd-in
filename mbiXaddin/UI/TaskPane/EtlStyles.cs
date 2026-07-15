@@ -32,8 +32,10 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text;
 using mbiXaddin.Core.Logging;
+using mbiXaddin.Infrastructure.Security;   // LicenseServerTime — the project's InvariantCulture instant parser
 
 namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
 {
@@ -813,17 +815,21 @@ h1 .accent { color: #0078D4; }
             value.HasValue ? value.Value.ToString("N0") : "\u2014";
 
         /// <summary>Human-friendly "time ago" for an ISO date string. Empty \u2192 "?"; unparseable \u2192 the
-        /// raw input. Consolidated from the per-builder copies (Log/Dashboard) \u2014 one formatter (DRY).</summary>
+        /// raw input. Consolidated from the per-builder copies (Log/Dashboard) \u2014 one formatter (DRY).
+        /// Q4: parse via the project's InvariantCulture + RoundtripKind instant parser (LicenseServerTime)
+        /// so a Gregorian ISO date does not fail under a non-Gregorian default calendar (e.g. ar-SA
+        /// Umm al-Qura), and compare in UTC so a just-synced row never renders a negative "time ago".</summary>
         public static string RelativeDate(string isoDate)
         {
             if (string.IsNullOrEmpty(isoDate)) return "?";
-            if (!DateTime.TryParse(isoDate, out var dt)) return isoDate;
+            if (!LicenseServerTime.TryParseInstant(isoDate, out var parsed)) return isoDate;
 
-            var elapsed = DateTime.UtcNow - dt;
+            DateTime utc = parsed.ToUniversalTime();
+            var elapsed = DateTime.UtcNow - utc;
             if (elapsed.TotalHours < 1) return "< 1h ago";
             if (elapsed.TotalHours < 24) return $"{(int)elapsed.TotalHours}h ago";
             if (elapsed.TotalDays < 7) return $"{(int)elapsed.TotalDays}d ago";
-            return dt.ToLocalTime().ToString("dd MMM yyyy");
+            return utc.ToLocalTime().ToString("dd MMM yyyy", CultureInfo.InvariantCulture);
         }
 
         /// <summary>License-tier badge (Free/Standard/Premium/Admin). Consolidated from the

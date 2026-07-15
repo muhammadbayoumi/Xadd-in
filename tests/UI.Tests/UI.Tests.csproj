@@ -29,6 +29,12 @@
     <Compile Include="..\..\mbiXaddin\Infrastructure\Icon\IconDomain.cs" Link="IconDomain.cs" />
     <!-- 13A: UpdateStatus (read by UpdatePhaseResolver, which now lives in RibbonButtonView.cs). -->
     <Compile Include="..\..\mbiXaddin\Core\Updates\UpdateDomain.cs" Link="UpdateDomain.cs" />
+    <!-- Q4: EtlStyles.RelativeDate (culture-safe "time ago") + its deps. EtlStyles is a pure HTML/string
+         builder (no VSTO/Office); Severity/SeverityConvert live in LogDomain, and the culture-safe instant
+         parse now goes through LicenseServerTime. -->
+    <Compile Include="..\..\mbiXaddin\Core\Logging\LogDomain.cs" Link="LogDomain.cs" />
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Security\LicenseServerTime.cs" Link="LicenseServerTime.cs" />
+    <Compile Include="..\..\mbiXaddin\UI\TaskPane\EtlStyles.cs" Link="EtlStyles.cs" />
   </ItemGroup>
 
 </Project>
