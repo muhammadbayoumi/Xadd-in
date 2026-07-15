@@ -16,6 +16,7 @@ using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Data.SQLite;
+using System.Globalization;
 using System.Linq;
 using System.Threading;
 using mbiXaddin.Core;
@@ -160,7 +161,7 @@ namespace mbiXaddin.Infrastructure.Database
                 new SQLiteParameter("@ss", state.SyncStatus ?? "PENDING"),
                 new SQLiteParameter("@rc", state.RowCount),
                 new SQLiteParameter("@at", state.SyncedAt.HasValue
-                    ? state.SyncedAt.Value.ToString(DateFormat)
+                    ? state.SyncedAt.Value.ToString(DateFormat, CultureInfo.InvariantCulture)
                     : (object)DBNull.Value),
                 new SQLiteParameter("@dh", (object)state.DecisionHash ?? DBNull.Value));
         }

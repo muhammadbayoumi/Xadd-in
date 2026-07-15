@@ -40,6 +40,7 @@ using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Data.SQLite;
+using System.Globalization;
 using System.Linq;
 using System.Threading;
 using mbiXaddin.Core;
@@ -786,7 +787,7 @@ namespace mbiXaddin.Infrastructure.Database
                 SyncStatus = r["SYNC_STATUS"]?.ToString(),
                 RowCount = Convert.ToInt32(r["ROW_COUNT"] ?? 0),
                 SyncedAt = r["SYNCED_AT"] != DBNull.Value
-                    ? DateTime.TryParse(r["SYNCED_AT"]?.ToString(), out var d) ? d : (DateTime?)null
+                    ? DateTime.TryParse(r["SYNCED_AT"]?.ToString(), CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : (DateTime?)null
                     : null,
                 DecisionHash = r["DECISION_HASH"]?.ToString()
             };
