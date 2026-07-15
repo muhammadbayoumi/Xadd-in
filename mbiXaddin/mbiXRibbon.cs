@@ -681,6 +681,7 @@ namespace mbiXaddin
             RibbonContentBuilder.Fill(
                 menu, _registry, _db,
                 key => _actionRouter?.Execute("UpdateTable", key),
+                _security?.GetCurrentTier() ?? LicenseTier.Free,   // A1: tier from the injected kernel (fail-closed to Free)
                 iconService: _iconService);
         }
 

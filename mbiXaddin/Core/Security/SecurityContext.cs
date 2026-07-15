@@ -1,4 +1,4 @@
-﻿/* ========================================================================================================
+/* ========================================================================================================
  * FILE: SecurityContext.cs (Core.Security)
  * --------------------------------------------------------------------------------------------------------
  * الفلسفة التصميمية المحدثة:
@@ -6,6 +6,12 @@
  * 2. Status-Locked: لا يتم منح أي صلاحية حتى لو كان المستخدم Admin إذا كانت الرخصة Expired.
  * 3. High Performance: الحفاظ على Inlining لضمان استجابة في أجزاء من الملي ثانية.
  * 4. Atomic Transitions: تبديل الحالات (Snapshots) يضمن عدم حدوث حالة متذبذبة أثناء الفحص.
+ * --------------------------------------------------------------------------------------------------------
+ * OWNERSHIP (A1): the authorization state now lives on the DI-registered SecurityContextService INSTANCE,
+ * not a process-global static. The interface is therefore a real, substitutable, per-instance seam — the
+ * trust boundary can be constructed with a known profile and asserted in isolation (no static leakage
+ * across parallel tests). The logger is constructor-injected; the old Initialize(ILoggerService) hook was
+ * never called from composition, so every security-transition log was silently dropped — that is fixed.
  * --------------------------------------------------------------------------------------------------------
  * FIX LOG:
  * [v1.1] Unified region casing — all comparisons use ToUpperInvariant() consistently.
@@ -36,7 +42,6 @@ namespace mbiXaddin.Core.Security
 
     public interface ISecurityContext
     {
-        void Initialize(ILoggerService logger);
         void SetUserContext(UserProfile profile);
         void SetOfflineContext(UserProfile cachedProfile);
         string GetCurrentRegion();
@@ -52,32 +57,14 @@ namespace mbiXaddin.Core.Security
         bool IsRegionMatch(string sourceRegion);
     }
 
+    /// <summary>
+    /// The single owner of the add-in's authorization decision (tier / region / active + verification
+    /// trust). Registered as a DI singleton; the trust boundary is a real per-instance seam, not a
+    /// process-global static, so it can be substituted and exercised in isolation. Transitions are
+    /// atomic (immutable snapshots swapped under a write lock) and fail-closed (an inactive/expired or
+    /// null profile resets to the Free safe-default).
+    /// </summary>
     public sealed class SecurityContextService : ISecurityContext
-    {
-        public void Initialize(ILoggerService logger) => SecurityContext.Initialize(logger);
-        public void SetUserContext(UserProfile profile) => SecurityContext.SetUserContext(profile);
-        public void SetOfflineContext(UserProfile cachedProfile) => SecurityContext.SetOfflineContext(cachedProfile);
-        public LicenseTier GetCurrentTier() => SecurityContext.GetCurrentTier();
-        public string GetCurrentRegion() => SecurityContext.GetCurrentRegion();
-
-        public TierVerification Verification => SecurityContext.Verification;
-        public bool IsTierVerified => SecurityContext.IsTierVerified;
-        public bool IsUserActive => SecurityContext.IsUserActive;
-
-        public bool CanOpenTable(LicenseTier required, bool isFeatureEnabled)
-            => SecurityContext.CanOpenTable(required, isFeatureEnabled);
-
-        public bool IsColumnAllowed(LicenseTier required, bool isColumnVisible)
-            => SecurityContext.IsColumnAllowed(required, isColumnVisible);
-
-        public bool CanSyncSource(LicenseTier required, string region, bool isSourceActive)
-            => SecurityContext.CanSyncSource(required, region, isSourceActive);
-
-        public bool IsRegionMatch(string sourceRegion)
-            => SecurityContext.IsRegionMatch(sourceRegion);
-    }
-
-    public static class SecurityContext
     {
         private const string SourceName = "SecurityContext";
 
@@ -93,7 +80,7 @@ namespace mbiXaddin.Core.Security
             public readonly bool IsGlobal;
             public readonly bool IsAdmin;
             // Named VerificationState (not Verification) so it does not mask the outer
-            // SecurityContext.Verification static property (NDepend ND2022).
+            // SecurityContextService.Verification property (NDepend ND2022).
             public readonly TierVerification VerificationState;
 
             public ContextSnapshot(LicenseTier tier, string region, bool isActive,
@@ -114,24 +101,29 @@ namespace mbiXaddin.Core.Security
             }
         }
 
-        private static volatile ContextSnapshot _state =
+        private volatile ContextSnapshot _state =
             new ContextSnapshot(LicenseTier.Free, GlobalRegion, false);
-        private static readonly object _writeLock = new object();
-        private static ILoggerService _logger;
+        private readonly object _writeLock = new object();
+        private readonly ILoggerService _logger;
 
-        public static void Initialize(ILoggerService logger) => _logger = logger;
+        // The logger is optional so a test can construct the trust boundary without a logging stack; in
+        // production the DI container injects the registered ILoggerService singleton.
+        public SecurityContextService(ILoggerService logger = null)
+        {
+            _logger = logger;
+        }
 
-        public static bool IsUserActive => _state.IsActive;
+        public bool IsUserActive => _state.IsActive;
 
-        public static TierVerification Verification => _state.VerificationState;
+        public TierVerification Verification => _state.VerificationState;
 
         /// <summary>
         /// True ONLY when a signed live server response was applied this session. This is the sole
         /// signal ReconciliationGate may consume: CachedGrace/Unverified can never enable a purge.
         /// </summary>
-        public static bool IsTierVerified => _state.VerificationState == TierVerification.Verified;
+        public bool IsTierVerified => _state.VerificationState == TierVerification.Verified;
 
-        public static void SetUserContext(UserProfile profile)
+        public void SetUserContext(UserProfile profile)
         {
             lock (_writeLock)
             {
@@ -163,7 +155,7 @@ namespace mbiXaddin.Core.Security
         /// Never overwrites a Verified snapshot (a live signed answer always outranks the cache);
         /// the lock makes that invariant atomic against a concurrent SetUserContext.
         /// </summary>
-        public static void SetOfflineContext(UserProfile cachedProfile)
+        public void SetOfflineContext(UserProfile cachedProfile)
         {
             if (cachedProfile == null) return;
 
@@ -189,26 +181,26 @@ namespace mbiXaddin.Core.Security
         // ── محرك اتخاذ القرار (Decision Engine) ──
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static LicenseTier GetCurrentTier() => _state.Tier;
+        public LicenseTier GetCurrentTier() => _state.Tier;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static bool CanOpenTable(LicenseTier requiredTier, bool isFeatureEnabled)
+        public bool CanOpenTable(LicenseTier requiredTier, bool isFeatureEnabled)
         {
             var c = _state;
             return c.IsActive && isFeatureEnabled && c.Weight >= (int)requiredTier;
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static bool IsColumnAllowed(LicenseTier requiredTier, bool isColumnVisible)
+        public bool IsColumnAllowed(LicenseTier requiredTier, bool isColumnVisible)
         {
             var c = _state;
             return c.IsActive && isColumnVisible && c.Weight >= (int)requiredTier;
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static string GetCurrentRegion() => _state.Region;
+        public string GetCurrentRegion() => _state.Region;
 
-        public static bool CanSyncSource(LicenseTier requiredTier, string sourceRegion, bool isSourceActive)
+        public bool CanSyncSource(LicenseTier requiredTier, string sourceRegion, bool isSourceActive)
         {
             var c = _state;
             if (!c.IsActive || !isSourceActive) return false;
@@ -221,7 +213,7 @@ namespace mbiXaddin.Core.Security
         /// مستخدمة في DataIngestionService للمصادر المجانية (Free tier).
         /// عند انتهاء الرخصة → state.Region = "GLOBAL" → دائماً true.
         /// </summary>
-        public static bool IsRegionMatch(string sourceRegion)
+        public bool IsRegionMatch(string sourceRegion)
             => IsRegionMatchInternal(_state, sourceRegion);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

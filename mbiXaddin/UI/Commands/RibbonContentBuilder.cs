@@ -127,6 +127,7 @@ namespace mbiXaddin.UI.Commands
             IMetadataRegistry registry,
             LocalDbManager db,
             Action<string> action,
+            LicenseTier currentTier,
             EntityFilter filter = null,
             IIconService iconService = null)
         {
@@ -134,7 +135,7 @@ namespace mbiXaddin.UI.Commands
             filter = filter ?? EntityFilter.All;
             menu.Items.Clear();
             var factory = Globals.Factory.GetRibbonFactory();
-            var entities = ApplyFilter(registry, db, filter);
+            var entities = ApplyFilter(registry, db, filter, currentTier);
 
             if (entities.Count == 0)
             {
@@ -154,7 +155,7 @@ namespace mbiXaddin.UI.Commands
         // SECTION 5: FILTER ENGINE
         // ════════════════════════════════════════════════════════════
 
-        private static List<EntityItem> ApplyFilter(IMetadataRegistry registry, LocalDbManager db, EntityFilter f)
+        private static List<EntityItem> ApplyFilter(IMetadataRegistry registry, LocalDbManager db, EntityFilter f, LicenseTier currentTier)
         {
             IEnumerable<TableMetadataContext> q = registry.GetAll();
 
@@ -201,7 +202,7 @@ namespace mbiXaddin.UI.Commands
             if (f.MaxItems > 0 && list.Count > f.MaxItems)
                 list = list.Take(f.MaxItems).ToList();
 
-            return list.Select(c => BuildEntityItem(c, db, statesSnapshot)).ToList();
+            return list.Select(c => BuildEntityItem(c, db, currentTier, statesSnapshot)).ToList();
         }
 
         // ════════════════════════════════════════════════════════════
@@ -364,6 +365,7 @@ namespace mbiXaddin.UI.Commands
         private static EntityItem BuildEntityItem(
             TableMetadataContext ctx,
             LocalDbManager db,
+            LicenseTier currentTier,
             IReadOnlyDictionary<string, SyncStateRecord> statesSnapshot = null)
         {
             var def = ctx.Definition;
@@ -372,11 +374,11 @@ namespace mbiXaddin.UI.Commands
             var state = db != null ? GetEntityState(db, ctx.EntityKey, statesSnapshot) : new EntityState();
 
             // TEASER (TASK-006): an entity requiring a higher tier than the current user is shown with a
-            // lock (🔒). Clicking it opens the render-time teaser (ExportEngine). The static security
-            // context is read directly so no tier need be threaded into this static builder; Admin (the
+            // lock (🔒). Clicking it opens the render-time teaser (ExportEngine). The current tier is
+            // threaded in from the injected ISecurityContext (A1: no static security kernel); Admin (the
             // highest tier) is never locked.
             bool locked = ctx.IsActive && def != null &&
-                          (int)def.LICENSE_TIER > (int)mbiXaddin.Core.Security.SecurityContext.GetCurrentTier();
+                          (int)def.LICENSE_TIER > (int)currentTier;
 
             string icon;
             if (!ctx.IsActive) icon = "○";
