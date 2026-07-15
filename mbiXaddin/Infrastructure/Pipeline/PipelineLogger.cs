@@ -660,7 +660,7 @@ namespace mbiXaddin.Infrastructure.Pipeline
                 ["DETAILS_JSON"] = (object)e.DetailsJson ?? DBNull.Value,
                 ["ROW_COUNT"] = (object)e.RowCount ?? DBNull.Value,
                 ["DURATION_MS"] = (object)e.DurationMs ?? DBNull.Value,
-                ["CREATED_AT"] = e.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss.fff")
+                ["CREATED_AT"] = e.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture)
             };
         }
 

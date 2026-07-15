@@ -154,7 +154,7 @@ namespace mbiXaddin.Infrastructure.Telemetry
                 EnsureTable();
                 _db.ExecuteNonQuery(
                     "INSERT INTO [" + Table + "] (CREATED_AT, PAYLOAD) VALUES (@c, @p);",
-                    new SQLiteParameter("@c", DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss")),
+                    new SQLiteParameter("@c", DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)),
                     new SQLiteParameter("@p", payloadJson));
 
                 // Bound growth: keep only the newest MaxRows.
