@@ -931,6 +931,7 @@ namespace mbiXaddin.Infrastructure.Network
                     var connect = tcp.ConnectAsync(ip, port);
                     if (await Task.WhenAny(connect, Task.Delay(5000)).ConfigureAwait(false) != connect)
                     {
+                        ObserveAbandoned(connect);   // the TcpClient using-block below disposes the socket, faulting it
                         _logger?.LogError($"[DIAGNOSTIC] {label}: TCP TIMEOUT (5s) to {ip}:{port} — path black-holed (likely the request-hang cause).", null, SourceName);
                         return;
                     }
@@ -947,6 +948,7 @@ namespace mbiXaddin.Infrastructure.Network
                         var tls = ssl.AuthenticateAsClientAsync(host, null, SslProtocols.Tls12 | (SslProtocols)12288, false);
                         if (await Task.WhenAny(tls, Task.Delay(5000)).ConfigureAwait(false) != tls)
                         {
+                            ObserveAbandoned(tls);   // the SslStream using-block below disposes it, faulting the handshake
                             _logger?.LogError($"[DIAGNOSTIC] {label}: TCP {tcpMs}ms OK but TLS TIMEOUT (5s) to {ip} — SYN accepted, TLS stalls (the 60s-hang pattern).", null, SourceName);
                             return;
                         }
@@ -959,6 +961,17 @@ namespace mbiXaddin.Infrastructure.Network
             {
                 _logger?.LogError($"[DIAGNOSTIC] {label}: connect/TLS to {ip}:{port} FAILED — {FormatError(ex)}", ex, SourceName);
             }
+        }
+
+        // Marks a timed-out probe task as observed so its post-dispose fault (the TcpClient/SslStream
+        // using-block disposes the socket underneath it) does not reach the global unobserved-exception
+        // handler and generate phantom error telemetry. Mirrors the HappyEyeballsHandler cleanup pattern.
+        private static void ObserveAbandoned(Task task)
+        {
+            _ = task.ContinueWith(t => { _ = t.Exception; },
+                CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
         }
 
         private bool IsRetryable(HttpStatusCode code)
