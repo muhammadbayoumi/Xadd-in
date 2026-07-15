@@ -238,7 +238,9 @@ namespace mbiXaddin.Infrastructure.Engines
                         // Stream to disk (10-A: no full in-memory buffer)
                         scope.Update("Download", $"Downloading {name ?? sheetKey}...");
                         EnsureDirFor(cachedPath);
-                        if (!await StreamToDiskAsync(url, cachedPath, scope).ConfigureAwait(false))
+                        // ConfigureAwait(true): the continuation opens the file via Excel COM (OpenInExcel)
+                        // and MUST resume on the VSTO UI thread — same rule as ExportEngine.SafeRenderToSheetAsync.
+                        if (!await StreamToDiskAsync(url, cachedPath, scope).ConfigureAwait(true))
                             return DownloadResult.Fail(sheetKey, "Download failed.");
 
                         long cachedSize = new FileInfo(cachedPath).Length;
@@ -269,7 +271,9 @@ namespace mbiXaddin.Infrastructure.Engines
                         string tempPath = Path.Combine(Path.GetTempPath(),
                             streamBase + "_" + Guid.NewGuid().ToString("N").Substring(0, 6) + streamExt);
 
-                        if (!await StreamToDiskAsync(url, tempPath, scope).ConfigureAwait(false))
+                        // ConfigureAwait(true): the continuation opens the file via Excel COM and must
+                        // resume on the VSTO UI thread (see ExportEngine.SafeRenderToSheetAsync).
+                        if (!await StreamToDiskAsync(url, tempPath, scope).ConfigureAwait(true))
                             return DownloadResult.Fail(sheetKey, "Download failed.");
 
                         long streamSize = new FileInfo(tempPath).Length;
@@ -376,7 +380,9 @@ namespace mbiXaddin.Infrastructure.Engines
                     }
 
                     // Stream to disk (10-A) instead of buffering the whole file in memory.
-                    if (!await StreamToDiskAsync(url, path, scope).ConfigureAwait(false))
+                    // ConfigureAwait(true): the continuation opens the file via Excel COM and must resume
+                    // on the VSTO UI thread (see ExportEngine.SafeRenderToSheetAsync).
+                    if (!await StreamToDiskAsync(url, path, scope).ConfigureAwait(true))
                         return DownloadResult.Fail("DIRECT", "Download failed.");
 
                     long size = new FileInfo(path).Length;
