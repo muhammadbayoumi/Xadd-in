@@ -503,7 +503,9 @@ namespace mbiXaddin.UI.TaskPane.Views
                         tableStyle: "TableStyleMedium2",
                         showAutoFilterDropdown: true,
                         log: _logger);
-                    WorksheetRenderer.AutoFitColumns(sheet);        // dev path keeps AutoFit (decision 14-C)
+                    // dev path keeps AutoFit (decision 14-C), but P1-guarded: above the row limit the
+                    // content-measuring pass is skipped (default widths) rather than freezing the UI thread.
+                    WorksheetRenderer.AutoFitColumnsGuarded(sheet, rowCount, _logger, "DataExplorer export");
                     WorksheetRenderer.FreezeTopRow(_excelApp, sheet);
                 }
                 finally

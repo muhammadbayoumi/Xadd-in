@@ -242,7 +242,7 @@ namespace mbiXaddin.Infrastructure.Engines
                     bool autoFitAll = ctx.Definition != null && ctx.Definition.IsUxResolved
                         && ctx.Definition.UX_CONFIG.AutoFitColumns == true;
                     ApplyColumnFormats(sheet, visibleCols, rowsWritten, autoFitAll); Mark("Formats");
-                    ApplyAutoFit(sheet, ctx, visibleCols, autoFitAll); Mark("AutoFit");
+                    ApplyAutoFit(sheet, ctx, visibleCols, autoFitAll, rowsWritten); Mark("AutoFit");
                     ApplyValidation(sheet, visibleCols, rowsWritten, data); Mark("Validation");
                     ApplyFooter(sheet, ctx, visibleCols.Count, rowsWritten, view); Mark("Footer");
                     // Header is a banner inserted ABOVE the table (it shifts the table, ListObject, and
@@ -668,12 +668,37 @@ namespace mbiXaddin.Infrastructure.Engines
         /// Auto-fits column widths to content when requested via metadata. Table-level AutoFitColumns fits
         /// ALL columns in one call; otherwise each column with ColumnUxConfig.AutoFit=true is fitted
         /// individually. Runs after data + formats so Excel measures real content. AutoFit scans cells
-        /// (O(rows)); its cost is recorded under the "AutoFit" phase in the breakdown (no row guard yet —
-        /// measure first, then decide). This is the metadata-driven ExportEngine path; DataExplorer
-        /// auto-fits unconditionally because it optimizes purely for speed.
+        /// (O(rows)) of synchronous COM work on the UI thread. P1: above WorksheetRenderer.AutoFitRowLimit
+        /// the measuring pass is skipped and the would-be-auto-fit columns get a fixed type-based width
+        /// instead (mirrors the Pass-1 width logic), so a large export never freezes Excel.
         /// </summary>
-        private void ApplyAutoFit(Worksheet sheet, TableMetadataContext ctx, List<SchemaRuleEntity> columns, bool autoFitAll)
+        private void ApplyAutoFit(Worksheet sheet, TableMetadataContext ctx, List<SchemaRuleEntity> columns, bool autoFitAll, int rowCount)
         {
+            // P1 perf guard — large table: substitute fixed widths for measuring (no UI-thread freeze).
+            if (rowCount > WorksheetRenderer.AutoFitRowLimit)
+            {
+                int fixedCount = 0;
+                for (int i = 0; i < columns.Count; i++)
+                {
+                    var col = columns[i];
+                    if (!(autoFitAll || (col.IsUxResolved && col.UX_CONFIG.AutoFit == true))) continue;
+
+                    double width = col.IsUxResolved && col.UX_CONFIG.Width.HasValue
+                        ? col.UX_CONFIG.Width.Value
+                        : GetDefaultWidth(col.DATA_TYPE);
+                    int excelCol = i + 1;
+                    WorksheetRenderer.WithColumn(sheet, excelCol, column => column.ColumnWidth = width);
+                    fixedCount++;
+                }
+
+                if (fixedCount > 0)
+                    _log.LogWarning(
+                        $"[{ctx.EntityKey}] AutoFit skipped for {fixedCount} column(s): {rowCount} rows exceeds the " +
+                        $"{WorksheetRenderer.AutoFitRowLimit}-row limit (content measuring is too slow on the UI thread). " +
+                        "Fixed type-based widths applied instead.", SourceName);
+                return;
+            }
+
             if (autoFitAll)
             {
                 WorksheetRenderer.AutoFitColumns(sheet);

@@ -35,6 +35,12 @@ namespace mbiXaddin.Infrastructure.Engines
     {
         private const string SourceName = "WorksheetRenderer";
 
+        // P1: shared row cap for content-measuring AutoFit. Excel's AutoFit measures the rendered width
+        // of EVERY cell in a column — O(rows) per column of synchronous COM work on the UI thread — so
+        // above this many rows the export/preview paths substitute fixed widths instead of measuring,
+        // to avoid freezing Excel. (WrapText, which additionally recomputes row heights, is capped lower.)
+        public const int AutoFitRowLimit = 5000;
+
         /// <summary>Actionable message shown when a workbook's structure protection blocks the export.
         /// Kept here so both export paths show identical wording.</summary>
         public const string ProtectedWorkbookMessage =
@@ -416,6 +422,27 @@ namespace mbiXaddin.Infrastructure.Engines
             try { columns = sheet.Columns; columns.AutoFit(); }
             catch { /* AutoFit is cosmetic — ignore if Excel rejects it */ }
             finally { ComInterop.Release(columns); }
+        }
+
+        /// <summary>
+        /// P1: row-guarded AutoFit for callers that have no fixed-width fallback of their own (e.g. the
+        /// DataExplorer dev export). Above <see cref="AutoFitRowLimit"/> the content-measuring pass is
+        /// skipped (default widths kept) and a warning is logged instead of freezing the UI thread.
+        /// Returns true when AutoFit actually ran.
+        /// </summary>
+        public static bool AutoFitColumnsGuarded(Excel.Worksheet sheet, int rowCount, ILoggerService log = null, string context = null)
+        {
+            if (sheet == null) return false;
+            if (rowCount > AutoFitRowLimit)
+            {
+                log?.LogWarning(
+                    $"{context ?? "AutoFit"}: skipped for {rowCount} rows (exceeds the {AutoFitRowLimit}-row limit) — " +
+                    "content-measuring AutoFit is too slow on the UI thread. Default column widths kept.",
+                    SourceName);
+                return false;
+            }
+            AutoFitColumns(sheet);
+            return true;
         }
 
         /// <summary>Auto-fits a single column to content. Cosmetic — failure is ignored.</summary>
