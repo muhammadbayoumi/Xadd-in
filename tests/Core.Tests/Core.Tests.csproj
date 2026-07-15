@@ -23,6 +23,10 @@
          Logging.Tests). SmartConverter is the culture-aware type converter; it needs only the
          date-format constants from SystemConstants. -->
     <Compile Include="..\..\mbiXaddin\Core\Utils\SmartConverter.cs" Link="SmartConverter.cs" />
+    <!-- DataSanitizer = the per-cell TRANSFORM_CHAIN executor (assessment finding #19). Pure; deps are
+         SystemConstants + SmartConverter (both linked here) + Newtonsoft (referenced). Characterizing it
+         also guards the #13 perf memoization refactor. -->
+    <Compile Include="..\..\mbiXaddin\Core\Utils\DataSanitizer.cs" Link="DataSanitizer.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Constants\SystemConstants.cs" Link="SystemConstants.cs" />
     <!-- Config validation engine (pure) + the display models it references. -->
     <Compile Include="..\..\mbiXaddin\Core\Configuration\ConfigVocabulary.cs" Link="ConfigVocabulary.cs" />
