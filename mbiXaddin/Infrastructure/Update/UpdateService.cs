@@ -324,19 +324,22 @@ namespace mbiXaddin.Infrastructure.Update
                 catch { /* URI parsing failed — skip safely */ return; }
 
                 _logger.LogInfo($"Silent uninstall: {uri}", Source);
-                var proc = Process.Start(new ProcessStartInfo(installer, $"/Silent /Uninstall \"{uri}\"")
+                using (var proc = Process.Start(new ProcessStartInfo(installer, $"/Silent /Uninstall \"{uri}\"")
                 {
                     CreateNoWindow = true,
-                    UseShellExecute = false,
-                    RedirectStandardError = true
-                });
-
-                if (proc != null)
+                    UseShellExecute = false
+                }))
                 {
-                    proc.WaitForExit(8000);
-                    if (proc.ExitCode != 0)
+                    if (proc != null)
                     {
-                        _logger.LogWarning($"VSTOInstaller uninstall returned {proc.ExitCode}. Continuing anyway.", Source);
+                        // Honor the timeout: if VSTOInstaller is still running after 8s, reading ExitCode
+                        // would throw InvalidOperationException and the outer catch would silently abort the
+                        // purge; continue instead. RedirectStandardError was removed — its stream was never
+                        // read, so a chatty installer could block the pipe and guarantee this timeout.
+                        if (!proc.WaitForExit(8000))
+                            _logger.LogWarning("VSTOInstaller uninstall still running after 8s — continuing.", Source);
+                        else if (proc.ExitCode != 0)
+                            _logger.LogWarning($"VSTOInstaller uninstall returned {proc.ExitCode}. Continuing anyway.", Source);
                     }
                 }
             }
