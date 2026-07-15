@@ -1,6 +1,6 @@
 using mbiXaddin.Core;
 using mbiXaddin.Core.Entities;
-using mbiXaddin.Infrastructure.Logging;
+using mbiXaddin.Core.Logging;
 using mbiXaddin.Infrastructure.Services;
 using mbiXaddin.Infrastructure.Engines;
 using mbiXaddin.Infrastructure.UI;

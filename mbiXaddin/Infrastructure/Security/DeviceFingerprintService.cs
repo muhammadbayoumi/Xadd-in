@@ -4,7 +4,7 @@ using System.Net.NetworkInformation;
 using Microsoft.Win32;
 using System.Management; // تأكد من إضافة مرجع System.Management في المشروع
 using mbiXaddin.Core;
-using mbiXaddin.Infrastructure.Logging;
+using mbiXaddin.Core.Logging;
 using mbiXaddin.Infrastructure.UI;
 using System.Collections.Generic;
 

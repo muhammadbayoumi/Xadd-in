@@ -1,11 +1,12 @@
 ﻿using mbiXaddin.Core;
-using mbiXaddin.Core.Bootstrap;
+using mbiXaddin.Bootstrap;
 using mbiXaddin.Core.Licensing;
 using mbiXaddin.Core.Models;
 using mbiXaddin.Core.Security;
 using mbiXaddin.Infrastructure.Icon;
 using mbiXaddin.Infrastructure.Database;
-using mbiXaddin.Infrastructure.Logging;
+using mbiXaddin.Core.Logging;
+using mbiXaddin.Infrastructure.Logging;   // LogMode / RuntimeMode (developer-mode gate)
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.Pipeline;
 using mbiXaddin.Infrastructure.Security;

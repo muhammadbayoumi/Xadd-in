@@ -3,7 +3,8 @@ using System.Net.NetworkInformation;
 using System.Threading;
 using System.Threading.Tasks;
 using mbiXaddin.Core;
-using mbiXaddin.Infrastructure.Logging;
+using mbiXaddin.Core.Logging;
+using mbiXaddin.Infrastructure.Logging;   // LogMode / RuntimeMode (developer-mode gate)
 using mbiXaddin.Infrastructure.UI;
 
 namespace mbiXaddin.Infrastructure.Network

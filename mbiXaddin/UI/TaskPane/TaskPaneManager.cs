@@ -20,7 +20,7 @@
 
 using mbiXaddin.Core;
 using mbiXaddin.Infrastructure.Interop;
-using mbiXaddin.Infrastructure.Logging;
+using mbiXaddin.Core.Logging;
 using Microsoft.Office.Tools;
 using System;
 using System.Collections.Generic;

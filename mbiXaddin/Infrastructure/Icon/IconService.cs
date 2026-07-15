@@ -1,5 +1,5 @@
 ﻿using mbiXaddin.Core;
-using mbiXaddin.Infrastructure.Logging;
+using mbiXaddin.Core.Logging;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.Storage;
 using mbiXaddin.Infrastructure.UI;

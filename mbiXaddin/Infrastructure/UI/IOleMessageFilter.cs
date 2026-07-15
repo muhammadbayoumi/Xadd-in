@@ -1,7 +1,7 @@
 ﻿using System;
 using System.Runtime.InteropServices;
 using System.Threading;
-using mbiXaddin.Infrastructure.Logging;
+using mbiXaddin.Core.Logging;
 
 namespace mbiXaddin.Infrastructure.UI
 {

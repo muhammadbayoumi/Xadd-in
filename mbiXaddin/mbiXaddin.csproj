@@ -289,6 +289,7 @@
     <Compile Include="UI\Commands\ActionRouter.cs" />
     <Compile Include="Core\Constants\SystemConstants.cs" />
     <Compile Include="Core\Entities\DataMapEntity.cs" />
+    <Compile Include="Core\Entities\DataSyncReport.cs" />
     <Compile Include="Core\Entities\DataSourceEntity.cs" />
     <Compile Include="Core\Entities\DisplayModels.cs" />
     <Compile Include="Core\Entities\RibbonControlEntity.cs" />
@@ -364,6 +365,7 @@
     <Compile Include="Core\Entities\ExportViewEntity.cs" />
     <Compile Include="Infrastructure\Services\Sync\SyncManager.cs" />
     <Compile Include="Infrastructure\Services\Sync\SyncResults.cs" />
+    <Compile Include="Infrastructure\Services\Sync\SyncReportSnapshot.cs" />
     <Compile Include="Infrastructure\Services\Sync\SyncStateExtensions.cs" />
     <Compile Include="Infrastructure\Services\Sync\SyncManager.Reconcile.cs" />
     <Compile Include="Infrastructure\Services\Sync\SyncPolicies.cs" />
@@ -396,11 +398,11 @@
       <SubType>UserControl</SubType>
     </Compile>
     <Compile Include="Infrastructure\Interop\ComInterop.cs" />
-    <Compile Include="Core\Bootstrap\AddinServices.cs" />
+    <Compile Include="Bootstrap\AddinServices.cs" />
     <Compile Include="Core\AddinState.cs" />
     <Compile Include="Core\UI\RibbonButtonView.cs" />
     <Compile Include="Core\UI\LibraryMenuTree.cs" />
-    <Compile Include="Core\Bootstrap\Bootstrapper.cs" />
+    <Compile Include="Bootstrap\Bootstrapper.cs" />
     <Compile Include="Infrastructure\Security\DeviceFingerprintService.cs" />
     <Compile Include="Core\Endpoints.cs" />
     <Compile Include="Core\Updates\UpdateDomain.cs" />
@@ -411,7 +413,7 @@
     <Compile Include="Infrastructure\Security\LicenseService.cs" />
     <Compile Include="Infrastructure\Security\LicenseServerTime.cs" />
     <Compile Include="Infrastructure\Logging\LogSinks.cs" />
-    <Compile Include="Infrastructure\Logging\ILoggerService.cs" />
+    <Compile Include="Core\Logging\ILoggerService.cs" />
     <Compile Include="Infrastructure\Logging\LoggerService.cs" />
     <Compile Include="mbiXRibbon.cs">
       <SubType>Component</SubType>

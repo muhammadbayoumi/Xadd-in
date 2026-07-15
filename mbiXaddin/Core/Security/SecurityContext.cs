@@ -20,7 +20,7 @@
 using System;
 using System.Runtime.CompilerServices;
 using mbiXaddin.Core.Licensing;
-using mbiXaddin.Infrastructure.Logging;
+using mbiXaddin.Core.Logging;
 
 namespace mbiXaddin.Core.Security
 {

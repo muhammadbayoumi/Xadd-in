@@ -39,7 +39,7 @@ using mbiXaddin.Core.Models;
 using mbiXaddin.Core.Utils;
 using mbiXaddin.Infrastructure.Database;
 using mbiXaddin.Infrastructure.Services;
-using mbiXaddin.Infrastructure.Logging;
+using mbiXaddin.Core.Logging;
 using Microsoft.Office.Interop.Excel;
 using System;
 using System.Collections.Generic;

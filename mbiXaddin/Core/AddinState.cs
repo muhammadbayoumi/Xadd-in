@@ -3,8 +3,7 @@
 
 using mbiXaddin.Core.Licensing;
 using mbiXaddin.Core.Updates;
-using mbiXaddin.Infrastructure.Logging;
-using mbiXaddin.Infrastructure.Services;
+using mbiXaddin.Core.Logging;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -59,9 +58,9 @@ namespace mbiXaddin.Core
     {
         public DataSyncStatus Status { get; }
         public string Error { get; }
-        public SyncReport LastReport { get; }
+        public DataSyncReport LastReport { get; }
 
-        public DataSyncState(DataSyncStatus status, string error = null, SyncReport report = null)
+        public DataSyncState(DataSyncStatus status, string error = null, DataSyncReport report = null)
         {
             Status = status;
             Error = error;
@@ -321,7 +320,7 @@ namespace mbiXaddin.Core
         void SetNetworkRecovery(bool active);
         void SetLaneReady(BootLane lane);
         void SetLicense(LicenseSyncStatus status, UserProfile user = null, string error = null);
-        void SetDataSync(DataSyncStatus status, string error = null, SyncReport report = null);
+        void SetDataSync(DataSyncStatus status, string error = null, DataSyncReport report = null);
         void SetExtra(string key, string value);
         IDisposable BeginUserAction();
         void SetBootStatus(BootStatus status);
@@ -417,7 +416,7 @@ namespace mbiXaddin.Core
 
         // ── Data Sync ─────────────────────────────────────────────
 
-        public void SetDataSync(DataSyncStatus status, string error = null, SyncReport report = null)
+        public void SetDataSync(DataSyncStatus status, string error = null, DataSyncReport report = null)
             => Update(s => s.DataSync = new DataSyncState(status, error, report));
 
         // ── Update ────────────────────────────────────────────────

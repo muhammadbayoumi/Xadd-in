@@ -5,7 +5,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using mbiXaddin.Core;
-using mbiXaddin.Infrastructure.Logging;
+using mbiXaddin.Core.Logging;
 
 namespace mbiXaddin.Infrastructure.Storage
 {

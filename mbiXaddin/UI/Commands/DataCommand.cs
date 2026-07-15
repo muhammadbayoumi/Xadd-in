@@ -21,7 +21,7 @@ using mbiXaddin.Core;
 using mbiXaddin.Core.UI;
 using mbiXaddin.Infrastructure.Icon;
 using mbiXaddin.Infrastructure.Database;
-using mbiXaddin.Infrastructure.Logging;
+using mbiXaddin.Core.Logging;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.Security;
 using mbiXaddin.Infrastructure.Services;
@@ -299,8 +299,8 @@ namespace mbiXaddin.UI.Commands
         // VIEW-MODEL ADAPTERS
         // ============================================================
 
-        /// <summary>Projects a SyncReport into the dependency-free summary the pure view consumes.</summary>
-        private static DataReportSummary BuildReportSummary(SyncReport report)
+        /// <summary>Projects a DataSyncReport into the dependency-free summary the pure view consumes.</summary>
+        private static DataReportSummary BuildReportSummary(DataSyncReport report)
         {
             if (report == null) return DataReportSummary.None;
             return new DataReportSummary(
@@ -365,7 +365,7 @@ namespace mbiXaddin.UI.Commands
         // TOOLTIP BUILDER
         // ============================================================
 
-        private string BuildReportTooltip(SyncReport report)
+        private string BuildReportTooltip(DataSyncReport report)
         {
             var sb = new StringBuilder();
 
@@ -407,19 +407,16 @@ namespace mbiXaddin.UI.Commands
                 sb.AppendLine();
             }
 
-            if (report.Results.Count > 0)
+            if (report.Entries.Count > 0)
             {
                 sb.AppendLine("DETAILS:");
-                foreach (var r in report.Results.Take(5))
+                foreach (var r in report.Entries.Take(5))
                 {
-                    string tag = r.Success && !r.Skipped && !r.IsTeaser ? "OK" :
-                                 r.IsTeaser ? "TEASER" :
-                                 r.Skipped ? "SKIP" : "FAIL";
                     string rows = r.RowsIngested > 0 ? $" ({r.RowsIngested} rows)" : "";
-                    sb.AppendLine($"   [{tag}] {r.EntityKey}{rows}");
+                    sb.AppendLine($"   [{r.StatusTag}] {r.EntityKey}{rows}");
                 }
-                if (report.Results.Count > 5)
-                    sb.AppendLine($"   ... and {report.Results.Count - 5} more");
+                if (report.Entries.Count > 5)
+                    sb.AppendLine($"   ... and {report.Entries.Count - 5} more");
                 sb.AppendLine();
             }
 

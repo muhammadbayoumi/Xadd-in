@@ -2,7 +2,7 @@
 using mbiXaddin.Core.Licensing;
 using mbiXaddin.Core.UI;
 using mbiXaddin.Infrastructure.Icon;
-using mbiXaddin.Infrastructure.Logging;
+using mbiXaddin.Core.Logging;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.Security;
 using mbiXaddin.Infrastructure.UI;

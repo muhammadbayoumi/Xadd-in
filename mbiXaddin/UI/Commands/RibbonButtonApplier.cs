@@ -10,7 +10,7 @@
 
 using mbiXaddin.Core.UI;
 using mbiXaddin.Infrastructure.Icon;
-using mbiXaddin.Infrastructure.Logging;
+using mbiXaddin.Core.Logging;
 using Microsoft.Office.Tools.Ribbon;
 using System;
 

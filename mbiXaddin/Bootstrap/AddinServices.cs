@@ -6,6 +6,7 @@ using mbiXaddin.Core.Security;
 using mbiXaddin.Core.Validation;
 using mbiXaddin.Infrastructure.Icon;
 using mbiXaddin.Infrastructure.Database;
+using mbiXaddin.Core.Logging;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.Security;
@@ -23,10 +24,12 @@ using System;
 using System.Diagnostics;
 using Excel = Microsoft.Office.Interop.Excel;
 
-namespace mbiXaddin.Core.Bootstrap
+namespace mbiXaddin.Bootstrap
 {
     /// <summary>
-    /// المحرك المركزي لإدارة الخدمات والاعتماديات (Dependency Injection) للإضافة.
+    /// The central Dependency-Injection composition root for the add-in. Lives OUTSIDE the Core
+    /// namespace (mbiXaddin.Bootstrap, a sibling of Core/Infrastructure/UI) precisely because it
+    /// wires UI + Infrastructure + Excel COM together — keeping the "Core is pure" invariant true.
     /// </summary>
     public static class AddinServices
     {

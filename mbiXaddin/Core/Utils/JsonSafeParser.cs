@@ -28,7 +28,7 @@
 
 using System;
 using System.Diagnostics;
-using mbiXaddin.Infrastructure.Logging;
+using mbiXaddin.Core.Logging;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 

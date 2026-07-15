@@ -36,7 +36,7 @@ using mbiXaddin.Core;
 using mbiXaddin.Core.Licensing;
 using mbiXaddin.Core.Security;
 using mbiXaddin.Infrastructure.Database;
-using mbiXaddin.Infrastructure.Logging;
+using mbiXaddin.Core.Logging;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.Services;
 using mbiXaddin.Infrastructure.UI;

@@ -1,6 +1,5 @@
 using System;
-using mbiXaddin.Core.Logging;
-using mbiXaddin.Infrastructure.Logging;
+using mbiXaddin.Core.Logging;   // ILoggerService + ILogSink now live in Core.Logging
 
 namespace mbiXaddin.SyncDb.Tests
 {

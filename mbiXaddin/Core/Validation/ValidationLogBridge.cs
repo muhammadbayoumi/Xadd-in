@@ -15,7 +15,7 @@
  * Info-severity results are skipped (too noisy).
  * ======================================================================================================== */
 
-using mbiXaddin.Infrastructure.Logging;
+using mbiXaddin.Core.Logging;
 
 namespace mbiXaddin.Core.Validation
 {

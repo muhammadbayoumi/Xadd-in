@@ -1,5 +1,5 @@
 ﻿using mbiXaddin.Core;
-using mbiXaddin.Core.Bootstrap;
+using mbiXaddin.Bootstrap;
 using System;
 using System.Diagnostics;
 using System.Threading;
@@ -102,7 +102,7 @@ namespace mbiXaddin
             {
                 if (AddinServices.IsInitialized)
                 {
-                    AddinServices.Get<Infrastructure.Logging.ILoggerService>()
+                    AddinServices.Get<Core.Logging.ILoggerService>()
                         ?.LogCritical("Unhandled domain exception caught by global handler.", ex, "GlobalHandler");
 
                     // Persist SYNCHRONOUSLY to the telemetry outbox: the funnel bridge is async and
@@ -128,7 +128,7 @@ namespace mbiXaddin
             {
                 if (AddinServices.IsInitialized)
                 {
-                    AddinServices.Get<Infrastructure.Logging.ILoggerService>()
+                    AddinServices.Get<Core.Logging.ILoggerService>()
                         ?.LogError("Unobserved task exception caught by global handler.", ex, "GlobalHandler");
 
                     // Persist synchronously to the telemetry outbox (see OnUnhandledException).

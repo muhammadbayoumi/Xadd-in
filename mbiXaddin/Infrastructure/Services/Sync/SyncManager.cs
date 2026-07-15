@@ -32,7 +32,7 @@ using mbiXaddin.Core.Models;
 using mbiXaddin.Core.Validation;
 using mbiXaddin.Infrastructure.Database;
 using mbiXaddin.Infrastructure.Engines;
-using mbiXaddin.Infrastructure.Logging;
+using mbiXaddin.Core.Logging;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.Security;
 using mbiXaddin.Infrastructure.UI;
@@ -299,7 +299,7 @@ namespace mbiXaddin.Infrastructure.Services
                     _addinState.SetDataSync(
                         report.Failed == 0 ? DataSyncStatus.Succeeded : DataSyncStatus.Failed,
                         report.Failed > 0 ? $"{report.Failed} failed." : null,
-                        report);
+                        report.ToSnapshot());   // map Infrastructure SyncReport -> Core DataSyncReport at the boundary
 
                     scope.Complete($"Done ({report.Duration.TotalSeconds:F1}s) — {report.ToStatusBarString()}");
                     _log.LogInfo(report.ToString(), SourceName);

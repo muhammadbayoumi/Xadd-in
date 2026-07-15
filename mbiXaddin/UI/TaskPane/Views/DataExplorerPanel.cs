@@ -17,7 +17,7 @@ using mbiXaddin.Core;
 using mbiXaddin.Infrastructure.Database;
 using mbiXaddin.Infrastructure.Engines;
 using mbiXaddin.Infrastructure.Interop;
-using mbiXaddin.Infrastructure.Logging;
+using mbiXaddin.Core.Logging;
 using mbiXaddin.Infrastructure.UI;
 using System;
 using System.Collections.Generic;

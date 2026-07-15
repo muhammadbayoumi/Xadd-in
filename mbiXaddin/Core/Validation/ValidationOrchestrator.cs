@@ -45,7 +45,7 @@ using mbiXaddin.Core.Constants;
 using mbiXaddin.Core.Entities;
 using mbiXaddin.Core.Models;
 using mbiXaddin.Core.Utils;              // SmartConverter — replaces all raw TryParse calls
-using mbiXaddin.Infrastructure.Logging;
+using mbiXaddin.Core.Logging;
 // System.Globalization removed — SmartConverter handles all culture-aware parsing internally
 
 namespace mbiXaddin.Core.Validation

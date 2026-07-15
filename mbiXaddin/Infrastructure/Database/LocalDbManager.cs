@@ -44,7 +44,7 @@ using System.Globalization;
 using System.Linq;
 using System.Threading;
 using mbiXaddin.Core;
-using mbiXaddin.Infrastructure.Logging;
+using mbiXaddin.Core.Logging;
 
 namespace mbiXaddin.Infrastructure.Database
 {

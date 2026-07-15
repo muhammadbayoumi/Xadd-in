@@ -1,7 +1,7 @@
 ﻿using mbiXaddin.Core;
 using mbiXaddin.Core.UI;
 using mbiXaddin.Infrastructure.Icon;
-using mbiXaddin.Infrastructure.Logging;
+using mbiXaddin.Core.Logging;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.UI;
 using Microsoft.Office.Tools.Ribbon;

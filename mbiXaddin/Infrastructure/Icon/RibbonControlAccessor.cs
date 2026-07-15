@@ -1,4 +1,4 @@
-﻿using mbiXaddin.Infrastructure.Logging;
+﻿using mbiXaddin.Core.Logging;
 using Microsoft.Office.Core;
 using Microsoft.Office.Tools.Ribbon;
 using System;

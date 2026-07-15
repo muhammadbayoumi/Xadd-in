@@ -3,7 +3,7 @@
 
 using mbiXaddin.Core;
 using mbiXaddin.Infrastructure.Icon;
-using mbiXaddin.Infrastructure.Logging;
+using mbiXaddin.Core.Logging;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.Security;
 using mbiXaddin.Infrastructure.Services;
@@ -19,7 +19,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Excel = Microsoft.Office.Interop.Excel;
 
-namespace mbiXaddin.Core.Bootstrap
+namespace mbiXaddin.Bootstrap
 {
 
     public static class Bootstrapper

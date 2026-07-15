@@ -1,6 +1,6 @@
 using mbiXaddin.Core;
 using mbiXaddin.Infrastructure.Database;
-using mbiXaddin.Infrastructure.Logging;
+using mbiXaddin.Core.Logging;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.Security;
 using Newtonsoft.Json;

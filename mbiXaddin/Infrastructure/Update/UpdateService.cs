@@ -14,7 +14,7 @@
 
 using mbiXaddin.Core;
 using mbiXaddin.Core.Updates;
-using mbiXaddin.Infrastructure.Logging;
+using mbiXaddin.Core.Logging;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.UI;
 using mbiXaddin.UI.TaskPane;

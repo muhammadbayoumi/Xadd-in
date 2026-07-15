@@ -9,7 +9,7 @@
  * ======================================================================================================== */
 
 using mbiXaddin.Core;
-using mbiXaddin.Infrastructure.Logging;
+using mbiXaddin.Core.Logging;
 using System;
 using System.Collections.Generic;
 using System.Threading;

@@ -23,7 +23,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using mbiXaddin.Core.Entities;
 using mbiXaddin.Core.Utils;
-using mbiXaddin.Infrastructure.Logging;
+using mbiXaddin.Core.Logging;
 
 namespace mbiXaddin.Infrastructure.Services
 {

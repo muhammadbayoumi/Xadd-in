@@ -1,9 +1,10 @@
 // ILoggerService.cs — dependency-light logging contract shared by production and test harnesses.
+// Lives in Core.Logging (alongside LogDomain/ILogSink it depends on) so Core consumers depend on a
+// Core abstraction, not up into Infrastructure. The concrete LoggerService stays in Infrastructure.
 
 using System;
-using mbiXaddin.Core.Logging;
 
-namespace mbiXaddin.Infrastructure.Logging
+namespace mbiXaddin.Core.Logging
 {
     public interface ILoggerService : IDisposable
     {

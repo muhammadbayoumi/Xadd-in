@@ -50,7 +50,7 @@
 using mbiXaddin.Core.Entities;
 using mbiXaddin.Core.Models;
 using mbiXaddin.Infrastructure.Database;
-using mbiXaddin.Infrastructure.Logging;
+using mbiXaddin.Core.Logging;
 using mbiXaddin.Infrastructure.Services;
 using Microsoft.Office.Tools.Ribbon;
 using System;

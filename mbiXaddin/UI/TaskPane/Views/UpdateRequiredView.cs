@@ -5,7 +5,7 @@
 // iconPanel and re-parented its label, allocated a new Pen on every Paint (a leak in the paint loop),
 // never disposed its Fonts, and wired two separate Resize handlers.
 
-using mbiXaddin.Infrastructure.Logging;
+using mbiXaddin.Core.Logging;
 using mbiXaddin.Infrastructure.Update;
 using System.Drawing;
 using System.Windows.Forms;

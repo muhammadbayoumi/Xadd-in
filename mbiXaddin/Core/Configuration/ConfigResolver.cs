@@ -32,7 +32,7 @@
 using mbiXaddin.Core.Entities;
 using mbiXaddin.Core.Models;
 using mbiXaddin.Core.Utils;
-using mbiXaddin.Infrastructure.Logging;  // ILoggerService — passed as optional param
+using mbiXaddin.Core.Logging;  // ILoggerService — passed as optional param
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using System;

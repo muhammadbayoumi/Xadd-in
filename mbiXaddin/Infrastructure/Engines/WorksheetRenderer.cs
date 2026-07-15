@@ -23,7 +23,7 @@
 using System;
 using mbiXaddin.Core.Utils;
 using mbiXaddin.Infrastructure.Interop;
-using mbiXaddin.Infrastructure.Logging;
+using mbiXaddin.Core.Logging;
 using Excel = Microsoft.Office.Interop.Excel;
 
 namespace mbiXaddin.Infrastructure.Engines

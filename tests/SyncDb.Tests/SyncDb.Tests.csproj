@@ -39,7 +39,7 @@
              Link="Paths.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Identity.cs"
              Link="Identity.cs" />
-    <Compile Include="..\..\mbiXaddin\Infrastructure\Logging\ILoggerService.cs"
+    <Compile Include="..\..\mbiXaddin\Core\Logging\ILoggerService.cs"
              Link="ILoggerService.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Logging\LogDomain.cs"
              Link="LogDomain.cs" />
