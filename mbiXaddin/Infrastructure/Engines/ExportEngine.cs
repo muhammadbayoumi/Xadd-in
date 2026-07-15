@@ -461,6 +461,12 @@ namespace mbiXaddin.Infrastructure.Engines
 
             bool hasLocks = lockedColumns != null && lockedColumns.Count > 0;
 
+            // P3: resolve each column's storage accessor ONCE, so the per-cell loop below does not
+            // re-resolve the column name for every cell (rows × cols name lookups on the UI thread).
+            var getters = new Func<int, object>[colCount];
+            for (int c = 0; c < colCount; c++)
+                getters[c] = data.ColumnGetter(columns[c].ATTRIBUTE_KEY);
+
             for (int r = 0; r < rowCount; r++)
                 for (int c = 0; c < colCount; c++)
                 {
@@ -475,7 +481,7 @@ namespace mbiXaddin.Infrastructure.Engines
                         continue;
                     }
 
-                    object raw = data.GetValue(r, col.ATTRIBUTE_KEY);
+                    object raw = getters[c](r);
                     if (raw == null || raw == DBNull.Value) { values[r, c] = null; continue; }
 
                     if (col.DATA_TYPE == ColumnDataType.BOOL)
@@ -1282,6 +1288,46 @@ namespace mbiXaddin.Infrastructure.Engines
                 }
 
                 return null;
+            }
+
+            /// <summary>
+            /// P3: returns a value getter for one column with the name→storage resolution done ONCE, so the
+            /// render loop no longer re-resolves the column name for every cell (a DataTable name→ordinal
+            /// hash per cell, or an O(cols) case-insensitive scan of each dict row → O(rows×cols²)). Bind
+            /// one getter per column BEFORE the row loop, then index by row.
+            /// </summary>
+            public Func<int, object> ColumnGetter(string columnKey)
+            {
+                if (_table != null)
+                {
+                    int ord = _table.Columns.IndexOf(columnKey);   // -1 when the column is absent
+                    if (ord < 0) return _ => null;
+                    return rowIndex =>
+                    {
+                        if (rowIndex >= _table.Rows.Count) return null;
+                        var v = _table.Rows[rowIndex][ord];
+                        return v == DBNull.Value ? null : v;
+                    };
+                }
+
+                if (_rows != null)
+                {
+                    return rowIndex =>
+                    {
+                        if (rowIndex >= _rows.Count || _rows[rowIndex] == null) return null;
+                        var row = _rows[rowIndex];
+                        // Fast path for the common OrdinalIgnoreCase dicts; fall back to a case-insensitive
+                        // scan so a dict built with a case-sensitive comparer still resolves correctly.
+                        if (row.TryGetValue(columnKey, out var direct))
+                            return direct == DBNull.Value ? null : direct;
+                        foreach (var kv in row)
+                            if (string.Equals(kv.Key, columnKey, StringComparison.OrdinalIgnoreCase))
+                                return kv.Value == DBNull.Value ? null : kv.Value;
+                        return null;
+                    };
+                }
+
+                return _ => null;
             }
         }
     }
