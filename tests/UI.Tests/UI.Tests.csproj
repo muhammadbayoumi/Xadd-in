@@ -34,6 +34,7 @@
          parse now goes through LicenseServerTime. -->
     <Compile Include="..\..\mbiXaddin\Core\Logging\LogDomain.cs" Link="LogDomain.cs" />
     <Compile Include="..\..\mbiXaddin\Infrastructure\Security\LicenseServerTime.cs" Link="LicenseServerTime.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\Constants\SyncStatus.cs" Link="SyncStatus.cs" />
     <Compile Include="..\..\mbiXaddin\UI\TaskPane\EtlStyles.cs" Link="EtlStyles.cs" />
   </ItemGroup>
 

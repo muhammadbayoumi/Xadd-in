@@ -288,6 +288,7 @@
     <Compile Include="Infrastructure\Pipeline\PipelineSql.cs" />
     <Compile Include="UI\Commands\ActionRouter.cs" />
     <Compile Include="Core\Constants\SystemConstants.cs" />
+    <Compile Include="Core\Constants\SyncStatus.cs" />
     <Compile Include="Core\Entities\DataMapEntity.cs" />
     <Compile Include="Core\Entities\DataSyncReport.cs" />
     <Compile Include="Core\Entities\DataSourceEntity.cs" />

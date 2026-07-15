@@ -34,6 +34,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
+using mbiXaddin.Core.Constants;            // SyncStatus token vocabulary
 using mbiXaddin.Core.Logging;
 using mbiXaddin.Infrastructure.Security;   // LicenseServerTime — the project's InvariantCulture instant parser
 
@@ -661,52 +662,60 @@ h1 .accent { color: #0078D4; }
         // SECTION 10: STATUS HELPERS
         // ════════════════════════════════════════════════════════════
 
-        /// <summary>Status badge from sync status string.</summary>
-        public static string StatusBadge(string status)
+        // One status → visual table (Q2), replacing three parallel switches that were hand-keyed on the
+        // same token set. Keyed by the SyncStatus vocabulary (case-insensitive). Each row carries every
+        // presentation the three helpers below need, so adding a status is a single edit and a producer's
+        // token can never silently disagree with the display. Outputs are byte-for-byte the prior switches.
+        private sealed class StatusVisual
         {
-            switch (status?.ToUpperInvariant())
+            public readonly string BadgeClass;
+            public readonly string BadgeText;
+            public readonly string DotColor;
+            public readonly string IconHtml;
+            public StatusVisual(string badgeClass, string badgeText, string dotColor, string iconHtml)
             {
-                case "SYNCED": return Badge("ok", "SYNCED");
-                case "SCHEMA_REBUILT": return Badge("warn", "REBUILT");
-                case "SCHEMA_CREATED": return Badge("info", "NEW");
-                case "TEASER": return Badge("teaser", "TEASER");
-                case "NEVER_SYNCED": return Badge("skip", "NEVER");
-                case "PARTIAL": return Badge("warn", "PARTIAL");
-                case "FAILED": return Badge("err", "FAILED");
-                default: return Badge("skip", status ?? "UNKNOWN");
+                BadgeClass = badgeClass; BadgeText = badgeText; DotColor = dotColor; IconHtml = iconHtml;
             }
         }
 
-        /// <summary>Entity status dot (CSS only).</summary>
+        private const string UnknownIconHtml = "&#9679;";
+
+        private static readonly IReadOnlyDictionary<string, StatusVisual> StatusVisuals =
+            new Dictionary<string, StatusVisual>(StringComparer.OrdinalIgnoreCase)
+            {
+                [SyncStatus.Synced]        = new StatusVisual("ok",     "SYNCED",  "green", "<span style='color:#107C10'>&#9679;</span>"),
+                [SyncStatus.SchemaRebuilt] = new StatusVisual("warn",   "REBUILT", "gray",  UnknownIconHtml),
+                [SyncStatus.SchemaCreated] = new StatusVisual("info",   "NEW",     "gray",  UnknownIconHtml),
+                [SyncStatus.Teaser]        = new StatusVisual("teaser", "TEASER",  "gray",  "<span style='color:#A0A0A0'>&#9679;</span>"),
+                [SyncStatus.NeverSynced]   = new StatusVisual("skip",   "NEVER",   "blue",  "<span style='color:#0078D4'>&#9675;</span>"),
+                [SyncStatus.Partial]       = new StatusVisual("warn",   "PARTIAL", "amber", "<span style='color:#FFB900'>&#9679;</span>"),
+                [SyncStatus.Failed]        = new StatusVisual("err",    "FAILED",  "red",   "<span style='color:#D13438'>&#9679;</span>"),
+            };
+
+        private static StatusVisual Lookup(string status)
+            => status != null && StatusVisuals.TryGetValue(status, out var v) ? v : null;
+
+        /// <summary>Status badge from a sync-status string. Unknown statuses render their raw token.</summary>
+        public static string StatusBadge(string status)
+        {
+            var v = Lookup(status);
+            return v != null ? Badge(v.BadgeClass, v.BadgeText) : Badge("skip", status ?? "UNKNOWN");
+        }
+
+        /// <summary>Entity status dot (CSS only). A null status reads as never-synced (as before).</summary>
         public static string EntityStatusDot(string status, bool isActive)
         {
             if (!isActive) return Dot("gray");
-            switch (status?.ToUpperInvariant())
-            {
-                case "SYNCED": return Dot("green");
-                case "PARTIAL": return Dot("amber");
-                case "FAILED": return Dot("red");
-                case "TEASER": return Dot("gray");
-                case null:
-                case "NEVER_SYNCED": return Dot("blue");
-                default: return Dot("gray");
-            }
+            var v = Lookup(status ?? SyncStatus.NeverSynced);
+            return Dot(v?.DotColor ?? "gray");
         }
 
-        /// <summary>Entity status icon for grid (Unicode, no emoji).</summary>
+        /// <summary>Entity status icon for grid (Unicode, no emoji). A null status reads as never-synced.</summary>
         public static string EntityStatusIcon(string status, bool isActive)
         {
             if (!isActive) return "&#9675;";
-            switch (status?.ToUpperInvariant())
-            {
-                case "SYNCED": return "<span style='color:#107C10'>&#9679;</span>";
-                case "PARTIAL": return "<span style='color:#FFB900'>&#9679;</span>";
-                case "FAILED": return "<span style='color:#D13438'>&#9679;</span>";
-                case "TEASER": return "<span style='color:#A0A0A0'>&#9679;</span>";
-                case null:
-                case "NEVER_SYNCED": return "<span style='color:#0078D4'>&#9675;</span>";
-                default: return "&#9679;";
-            }
+            var v = Lookup(status ?? SyncStatus.NeverSynced);
+            return v?.IconHtml ?? UnknownIconHtml;
         }
 
         // Pipeline event-type → icon (Unicode HTML entity), case-insensitive. Unknown types render a

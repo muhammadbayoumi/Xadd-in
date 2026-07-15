@@ -33,6 +33,7 @@
  * ======================================================================================================== */
 
 using mbiXaddin.Core;
+using mbiXaddin.Core.Constants;
 using mbiXaddin.Core.Licensing;
 using mbiXaddin.Core.Security;
 using mbiXaddin.Infrastructure.Database;
@@ -632,7 +633,7 @@ yQIDAQAB
                     EntityKey = ProofWatermarkKey,
                     SourceKey = "*",
                     SourceVersion = tsUtc.ToString("O"),
-                    SyncStatus = "LICENSE_PROOF",
+                    SyncStatus = SyncStatus.LicenseProof,
                     SyncedAt = DateTime.UtcNow
                 });
             }

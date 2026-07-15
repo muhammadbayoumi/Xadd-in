@@ -22,6 +22,7 @@
  * ======================================================================================================== */
 
 using mbiXaddin.Core;
+using mbiXaddin.Core.Constants;
 using mbiXaddin.Core.Entities;
 using mbiXaddin.Core.Licensing;
 using mbiXaddin.Core.Models;
@@ -1149,7 +1150,7 @@ namespace mbiXaddin.Infrastructure.Services
                 // re-read, which could disagree with the mask decision after a mid-run verdict.
                 UserTier = stampTier.ToString(),
                 UserRegion = _security.GetCurrentRegion(),
-                SyncStatus = isTeaser ? "TEASER" : "SYNCED",
+                SyncStatus = isTeaser ? SyncStatus.Teaser : SyncStatus.Synced,
                 RowCount = rowCount,
                 SyncedAt = DateTime.UtcNow,
                 DecisionHash = decisionHash

@@ -20,6 +20,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using mbiXaddin.Core;
+using mbiXaddin.Core.Constants;
 using mbiXaddin.Core.Entities;
 using mbiXaddin.Core.Licensing;
 using mbiXaddin.Core.Models;
@@ -355,7 +356,7 @@ namespace mbiXaddin.Infrastructure.Services
                 SourceKey = "*",
                 SourceVersion = tier.ToString(),
                 UserTier = tier.ToString(),
-                SyncStatus = "LICENSE_CHECK",
+                SyncStatus = SyncStatus.LicenseCheck,
                 SyncedAt = DateTime.UtcNow
             });
 
@@ -365,7 +366,7 @@ namespace mbiXaddin.Infrastructure.Services
                 SourceKey = "*",
                 SourceVersion = region,
                 UserRegion = region,
-                SyncStatus = "REGION_CHECK",
+                SyncStatus = SyncStatus.RegionCheck,
                 SyncedAt = DateTime.UtcNow
             });
         }

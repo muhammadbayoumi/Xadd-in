@@ -20,6 +20,7 @@
  * ======================================================================================================== */
 
 using mbiXaddin.Core;
+using mbiXaddin.Core.Constants;
 using mbiXaddin.Core.Configuration;
 using mbiXaddin.Core.Entities;
 using mbiXaddin.Core.Licensing;
@@ -367,7 +368,7 @@ namespace mbiXaddin.Infrastructure.Services
                     {
                         EntityKey = MetaSyncKey,
                         SourceKey = "*",
-                        SyncStatus = "SYNCED",
+                        SyncStatus = SyncStatus.Synced,
                         SyncedAt = DateTime.UtcNow,
                         DecisionHash = DateTime.UtcNow.ToString("O")
                     });
