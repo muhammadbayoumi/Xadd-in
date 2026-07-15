@@ -34,6 +34,10 @@ namespace mbiXaddin.Core.Utils
         // ثابت: الثقافة المحايدة لضمان اتساق تحليل الأرقام
         private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
 
+        // Cached ar-SA culture for the last-chance decimal parse (step 5). Constructed once instead of per
+        // call: the constructor overload is kept (useUserOverride:true) so parsing behaviour is unchanged.
+        private static readonly CultureInfo ArabicSa = new CultureInfo("ar-SA");
+
         // قيم True المقبولة (HashSet للبحث O(1))
         private static readonly System.Collections.Generic.HashSet<string> TrueValues =
             new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -365,8 +369,7 @@ namespace mbiXaddin.Core.Utils
             }
 
             // الخطوة 5: محاولة أخيرة بالثقافة العربية
-            if (decimal.TryParse(clean, NumberStyles.Any,
-                new CultureInfo("ar-SA"), out decimal resultAr))
+            if (decimal.TryParse(clean, NumberStyles.Any, ArabicSa, out decimal resultAr))
                 return resultAr;
 
             return null;
