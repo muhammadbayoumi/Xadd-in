@@ -324,7 +324,7 @@ namespace mbiXaddin.Infrastructure.Services
                         value = DataSanitizer.ApplyTransformChain(
                             raw,
                             action.Map.TRANSFORM_CHAIN,
-                            logWarning: msg => _log.LogWarning(msg, SourceName));
+                            logWarning: _sanitizerWarn);
                     }
                     catch (Exception ex)
                     {

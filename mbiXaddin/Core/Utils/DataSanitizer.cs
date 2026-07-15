@@ -20,6 +20,8 @@
  */
 
 using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Globalization;
 using mbiXaddin.Core.Constants;
 using Newtonsoft.Json.Linq;   // JToken — replaces hand-rolled Regex in JSON_EXTRACT
@@ -36,6 +38,12 @@ namespace mbiXaddin.Core.Utils
         // Internal constants
         private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
         // JsonKeyRegex removed — JSON_EXTRACT now uses JToken.SelectToken (Newtonsoft.Json)
+
+        // TRANSFORM_CHAIN is constant per SYS_DATA_MAP mapping but ApplyTransformChain runs once per cell,
+        // so the split+trim of the chain is memoized by the raw chain string. The distinct-chain set is
+        // small and config-bounded, so the cache stays tiny.
+        private static readonly ConcurrentDictionary<string, string[]> ChainCache =
+            new ConcurrentDictionary<string, string[]>();
 
 
         // =============================================================
@@ -72,19 +80,29 @@ namespace mbiXaddin.Core.Utils
 
             object current = rawValue;
 
-            string[] commands = transformChain.Split(
+            // Chain parse (split + trim) is memoized: it is identical for every cell of a given mapping.
+            string[] commands = ChainCache.GetOrAdd(transformChain, ParseChain);
+
+            foreach (string cmd in commands)
+                current = ApplySingle(cmd, current, unknownCommandCallback, logWarning);
+
+            return current;
+        }
+
+        /// <summary>Splits a TRANSFORM_CHAIN into its trimmed, non-empty commands. Pure — memoized by ChainCache.</summary>
+        private static string[] ParseChain(string transformChain)
+        {
+            string[] raw = transformChain.Split(
                 new[] { SystemConstants.Transforms.ChainSeparator },
                 StringSplitOptions.RemoveEmptyEntries);
 
-            foreach (string cmd in commands)
+            var commands = new List<string>(raw.Length);
+            foreach (string cmd in raw)
             {
-                string trimmedCmd = cmd.Trim();
-                if (string.IsNullOrEmpty(trimmedCmd)) continue;
-
-                current = ApplySingle(trimmedCmd, current, unknownCommandCallback, logWarning);
+                string trimmed = cmd.Trim();
+                if (trimmed.Length > 0) commands.Add(trimmed);
             }
-
-            return current;
+            return commands.ToArray();
         }
 
         // =============================================================

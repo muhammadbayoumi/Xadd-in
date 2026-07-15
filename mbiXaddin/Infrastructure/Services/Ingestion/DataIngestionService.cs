@@ -101,6 +101,10 @@ namespace mbiXaddin.Infrastructure.Services
         private readonly ISecurityContext _security;
         private readonly ValidationOrchestrator _validator;
 
+        // Hoisted once so the per-cell DataSanitizer.ApplyTransformChain call does not allocate a fresh
+        // warning closure for every transformed cell (SourceName is a const, _log is readonly).
+        private readonly Action<string> _sanitizerWarn;
+
         // Shared semaphore — throttles parallel HTTP downloads across ALL IngestEntityAsync calls.
         // مشاركة هذا الـ semaphore بين كل الـ entities يضمن أن الحد الأقصى للطلبات المتزامنة
         // هو MaxParallelDownloads على مستوى التطبيق كاملاً، وليس per-entity.
@@ -126,6 +130,8 @@ namespace mbiXaddin.Infrastructure.Services
             _pipeLog = pipeLog ?? throw new ArgumentNullException(nameof(pipeLog));
             _security = security ?? throw new ArgumentNullException(nameof(security));
             _validator = validator ?? throw new ArgumentNullException(nameof(validator));
+
+            _sanitizerWarn = msg => _log.LogWarning(msg, SourceName);
         }
 
         // ============================================================
