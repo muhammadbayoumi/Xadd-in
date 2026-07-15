@@ -33,7 +33,6 @@ using mbiXaddin.Core.Entities;
 using mbiXaddin.Core.Models;
 using mbiXaddin.Core.Utils;
 using mbiXaddin.Infrastructure.Logging;  // ILoggerService — passed as optional param
-using mbiXaddin.Infrastructure.Pipeline;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using System;
@@ -57,8 +56,7 @@ namespace mbiXaddin.Core.Configuration
         public static T Resolve<T>(
             string rawJson,
             string targetBag = null,
-            ILoggerService logger = null,
-            PipelineSession session = null) where T : class, new()
+            ILoggerService logger = null) where T : class, new()
         {
             string typeName = typeof(T).Name;
 
@@ -81,9 +79,6 @@ namespace mbiXaddin.Core.Configuration
                         $"A config bag must be a JSON object, e.g. {{\"Key\":\"Value\"}}. " +
                         $"Falling back to default {typeName}.",
                         "ConfigResolver");
-                    session?.LogPresetFail(trimmed,
-                        $"Raw value is not valid JSON (missing '{{' prefix). " +
-                        $"Got: '{Truncate(trimmed, 60)}'. Target={typeName}, Bag={targetBag ?? "any"}.");
                     return new T();
                 }
                 JObject localObj;
@@ -100,9 +95,6 @@ namespace mbiXaddin.Core.Configuration
                         $"Parse error: {parseEx.Message}. " +
                         $"Falling back to default {typeName}.",
                         "ConfigResolver");
-                    session?.LogPresetFail("JSON_PARSE",
-                        $"Failed to parse JSON for {typeName}. " +
-                        $"Content: '{Truncate(trimmed, 80)}'. Error: {parseEx.Message}.");
                     return new T();
                 }
                 // ── Direct JSON → typed config (the $preset mechanism was retired) ────
@@ -124,8 +116,6 @@ namespace mbiXaddin.Core.Configuration
                     $"Falling back to default {typeName}.",
                     ex,
                     "ConfigResolver");
-                session?.LogPresetFail("UNEXPECTED",
-                    $"Unexpected error resolving {typeName}: {ex.Message}.");
                 return new T();
             }
 
@@ -136,51 +126,47 @@ namespace mbiXaddin.Core.Configuration
 
         public static void ResolveDefinition(
                             TableDefinitionEntity def,
-                            ILoggerService logger = null,
-                            PipelineSession session = null)
+                            ILoggerService logger = null)
         {
             if (def == null) return;
 
             def.UX_CONFIG = Resolve<TableUxConfig>(
-                def.UX_CONFIG_RAW, "UX_CONFIG", logger, session);
+                def.UX_CONFIG_RAW, "UX_CONFIG", logger);
 
             def.SYS_CONFIG = Resolve<TableSysConfig>(
-                def.SYS_CONFIG_RAW, "SYS_CONFIG", logger, session);
+                def.SYS_CONFIG_RAW, "SYS_CONFIG", logger);
         }
         public static void ResolveColumn(
                     SchemaRuleEntity col,
-                    ILoggerService logger = null,
-                    PipelineSession session = null)
+                    ILoggerService logger = null)
         {
             if (col == null) return;
 
             col.UX_CONFIG = Resolve<ColumnUxConfig>(
-                            col.UX_CONFIG_RAW, "UX_CONFIG", logger, session);
+                            col.UX_CONFIG_RAW, "UX_CONFIG", logger);
 
             col.LOGIC_CONFIG = Resolve<ColumnLogicConfig>(
-                col.LOGIC_CONFIG_RAW, "LOGIC_CONFIG", logger, session);
+                col.LOGIC_CONFIG_RAW, "LOGIC_CONFIG", logger);
         }
 
         public static void ResolveSource(
                     DataSourceEntity source,
-                    ILoggerService logger = null,
-                    PipelineSession session = null)
+                    ILoggerService logger = null)
         {
             if (source == null) return;
 
             source.CONTEXT_PROPS = Resolve<SourceContextProps>(
-                            source.CONTEXT_PROPS_RAW, "CONTEXT_PROPS", logger, session);
+                            source.CONTEXT_PROPS_RAW, "CONTEXT_PROPS", logger);
         }
 
         public static void ResolveMap(
                     DataMapEntity map,
-                    ILoggerService logger = null,
-                    PipelineSession session = null)
+                    ILoggerService logger = null)
         {
             if (map == null) return;
 
             map.PROCESS_CONFIG = Resolve<MapProcessConfig>(
-                            map.PROCESS_CONFIG_RAW, "PROCESS_CONFIG", logger, session);
+                            map.PROCESS_CONFIG_RAW, "PROCESS_CONFIG", logger);
         }
         /// <summary>
         /// Resolves ALL _RAW bags for all entities in a context.
@@ -192,8 +178,7 @@ namespace mbiXaddin.Core.Configuration
                     IEnumerable<SchemaRuleEntity> columns,
                     IEnumerable<DataSourceEntity> sources,
                     IEnumerable<DataMapEntity> maps,
-                    ILoggerService logger = null,
-                    PipelineSession session = null)
+                    ILoggerService logger = null)
         {
             string entityKey = definition?.ENTITY_KEY ?? "UNKNOWN";
 
@@ -202,19 +187,19 @@ namespace mbiXaddin.Core.Configuration
             var mapList = maps?.ToList();
 
             // ── Resolve each entity type ──────────────────────────────────────────────
-            ResolveDefinition(definition, logger, session);
+            ResolveDefinition(definition, logger);
 
             if (colList != null)
                 foreach (var col in colList)
-                    ResolveColumn(col, logger, session);
+                    ResolveColumn(col, logger);
 
             if (srcList != null)
                 foreach (var src in srcList)
-                    ResolveSource(src, logger, session);
+                    ResolveSource(src, logger);
 
             if (mapList != null)
                 foreach (var map in mapList)
-                    ResolveMap(map, logger, session);
+                    ResolveMap(map, logger);
             // ── Summary ───────────────────────────────────────────────────────────────
             logger?.LogTrace(
                 $"[ConfigResolver] ResolveAll complete for '{entityKey}' — " +

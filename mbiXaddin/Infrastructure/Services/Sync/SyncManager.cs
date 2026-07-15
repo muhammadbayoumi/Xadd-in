@@ -32,7 +32,6 @@ using mbiXaddin.Core.Models;
 using mbiXaddin.Core.Validation;
 using mbiXaddin.Infrastructure.Database;
 using mbiXaddin.Infrastructure.Engines;
-using mbiXaddin.Infrastructure.Pipeline;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.Security;
@@ -63,7 +62,6 @@ namespace mbiXaddin.Infrastructure.Services
         private readonly DataIngestionService _ingestion;
         private readonly ValidationOrchestrator _validator;
         private readonly LocalDbManager _db;
-        private readonly PipelineLogger _pipeLog;
         private readonly ISecurityContext _security;
         private readonly DownloadEngine _download;
         private readonly ILicenseService _license;
@@ -80,7 +78,6 @@ namespace mbiXaddin.Infrastructure.Services
             DataIngestionService ingestion,
             ValidationOrchestrator validator,
             LocalDbManager db,
-            PipelineLogger pipeLog,
             ISecurityContext security,
             DownloadEngine download,
             ILicenseService license)
@@ -94,7 +91,6 @@ namespace mbiXaddin.Infrastructure.Services
             _ingestion = ingestion ?? throw new ArgumentNullException(nameof(ingestion));
             _validator = validator ?? throw new ArgumentNullException(nameof(validator));
             _db = db ?? throw new ArgumentNullException(nameof(db));
-            _pipeLog = pipeLog ?? throw new ArgumentNullException(nameof(pipeLog));
             _security = security ?? throw new ArgumentNullException(nameof(security));
             _download = download ?? throw new ArgumentNullException(nameof(download));
             _license = license ?? throw new ArgumentNullException(nameof(license));
@@ -477,35 +473,23 @@ namespace mbiXaddin.Infrastructure.Services
                     CancellationToken ct = default)
         {
             var sw = Stopwatch.StartNew();
-            // F0: capture the run start as the cutoff for the stale-alert sweep below — a clean sync
-            // then clears only alerts NOT re-raised this run, keeping fresh findings open.
-            DateTime syncStartedUtc = DateTime.UtcNow;
 
-            // ── Pipeline session — tracks every event for this entity's sync ──
-            using (var session = _pipeLog.BeginSession(context.EntityKey))
+            // ── Per-entity sync (diagnostics go to the developer log) ──
             {
                 // ── Validation ──
                 var report = _validator.ValidateContext(context);
 
-                // ── Bridge: surface validation results as persistent alerts ──
-                // Without this bridge, validation results live only in the
-                // current PipelineSession (transient). After the session ends
-                // they disappear from the ETL Inspector's "Issues" tab. The
-                // bridge promotes errors and warnings to _SYS_PERSISTENT_ALERTS
-                // so they stay visible until the underlying data is fixed.
-                //
-                // Note: this duplicates the alert path from PHASE 1.25 in
-                // MetadataOrchestrator (which validates entities at fetch time)
-                // for the case where ValidateContext finds CROSS-entity issues
-                // that single-entity Validate() cannot detect (e.g. a column
-                // mapping referencing a missing data source).
-                BridgeValidationToAlerts(report, context.EntityKey);
+                // ── Surface each validation finding to the developer log ──
+                // ValidateContext catches CROSS-entity issues that single-entity Validate()
+                // cannot (e.g. a column mapping referencing a missing data source); each finding
+                // is written to the dev log via the shared ValidationLogBridge.
+                LogValidationFindings(report, context.EntityKey);
 
                 if (!report.IsValid)
                 {
-                    session.LogValidate(false, report.ErrorCount, report.WarningCount,
-                        $"Entity '{context.EntityKey}' failed validation with {report.ErrorCount} error(s) and {report.WarningCount} warning(s).");
-                    session.LogSyncSkip($"Validation failed: {report.ErrorCount} error(s).");
+                    _log.LogWarning(
+                        $"Entity '{context.EntityKey}' failed validation with {report.ErrorCount} error(s) and {report.WarningCount} warning(s) — sync skipped.",
+                        SourceName);
 
                     return new EntitySyncResult
                     {
@@ -516,13 +500,14 @@ namespace mbiXaddin.Infrastructure.Services
                 }
 
                 if (report.WarningCount > 0)
-                    session.LogValidate(true, 0, report.WarningCount,
-                        $"Entity '{context.EntityKey}' passed validation with {report.WarningCount} warning(s).");
+                    _log.LogWarning(
+                        $"Entity '{context.EntityKey}' passed validation with {report.WarningCount} warning(s).",
+                        SourceName);
 
                 try
                 {
-                    session.LogSyncStart($"Starting ingestion for '{context.EntityKey}' " +
-                        $"({context.Sources.Count} source(s), {context.Columns.Count} column(s)).");
+                    _log.LogDebug($"Starting ingestion for '{context.EntityKey}' " +
+                        $"({context.Sources.Count} source(s), {context.Columns.Count} column(s)).", SourceName);
 
                     var results = await _ingestion
                         .IngestEntityAsync(context, scope, forceSync: false, isUserAction: isUserAction, ct: ct)
@@ -532,7 +517,7 @@ namespace mbiXaddin.Infrastructure.Services
 
                     if (results == null || results.Count == 0)
                     {
-                        session.LogSyncSkip("No sources available for ingestion.");
+                        _log.LogDebug("No sources available for ingestion.", SourceName);
                         return new EntitySyncResult
                         {
                             EntityKey = context.EntityKey,
@@ -542,11 +527,9 @@ namespace mbiXaddin.Infrastructure.Services
                         };
                     }
 
-                    // ── Log each source result to pipeline ──
+                    // ── Log each source result to the developer log ──
                     foreach (var r in results)
                     {
-                        session.SourceKey = r.SourceKey;
-
                         if (r.IsSkipped)
                         {
                             string reason = r.SkipReason == SkipReason.Unchanged
@@ -559,37 +542,25 @@ namespace mbiXaddin.Infrastructure.Services
                                             ? $"Source '{r.SourceKey}' skipped: IS_ACTIVE=false."
                                             : $"Source '{r.SourceKey}' skipped: {r.ErrorMessage}";
 
-                            // Use specific event types for different skip reasons
-                            if (r.SkipReason == SkipReason.LicenseInsufficient)
-                                session.LogAccessBlocked(r.SourceKey, "License tier insufficient.");
-                            else if (r.SkipReason == SkipReason.RegionMismatch)
-                                session.LogRegionBlocked(r.SourceKey, "User region does not match source region.");
-                            else
-                                session.LogSyncSkip(reason);
+                            _log.LogDebug(reason, SourceName);
                         }
                         else if (r.Success)
                         {
-                            session.LogIngest(r.RowsIngested, 0, r.RowsIngested, (int)sw.ElapsedMilliseconds);
+                            _log.LogDebug($"Source '{r.SourceKey}' ingested {r.RowsIngested} row(s).", SourceName);
                         }
                         else
                         {
-                            session.LogError($"Source '{r.SourceKey}' failed: {r.ErrorMessage}");
+                            _log.LogWarning($"Source '{r.SourceKey}' failed: {r.ErrorMessage}", SourceName);
                         }
                     }
 
-                    session.SourceKey = null; // Reset to entity-level
-
                     var classified = ClassifyResults(context.EntityKey, results, sw.Elapsed);
-                    // Resolve only STALE alerts (not re-raised this run) when the sync succeeded, so
-                    // per-row data-quality findings just raised stay open until the source is fixed.
-                    if (classified.Success && classified.SourcesFailed == 0)
-                        _pipeLog.ResolvePersistentAlerts(context.EntityKey, syncStartedUtc);
 
-                    session.LogSyncEnd(classified.Success, classified.RowsIngested,
+                    _log.LogDebug(
                         $"Ingestion complete for '{context.EntityKey}': " +
                         $"{classified.SourcesSynced} synced, {classified.SourcesUnchanged} unchanged, " +
                         $"{classified.SourcesBlocked} blocked, {classified.SourcesFailed} failed, " +
-                        $"{classified.RowsIngested} total rows.");
+                        $"{classified.RowsIngested} total rows.", SourceName);
 
                     return classified;
                 }
@@ -598,16 +569,12 @@ namespace mbiXaddin.Infrastructure.Services
                     // Not an entity failure — record the interruption in this entity's session and
                     // let RunAsync's cancellation handler report the whole run as "Cancelled".
                     sw.Stop();
-                    session.LogSyncEnd(false, 0, "Cancelled by user.");
                     throw;
                 }
                 catch (Exception ex)
                 {
                     sw.Stop();
                     _log.LogError($"Ingestion threw for '{context.EntityKey}'.", ex, SourceName);
-                    session.LogError($"Ingestion crashed for '{context.EntityKey}': {ex.Message}",
-                        $"{{\"exception\":\"{ex.GetType().Name}\",\"stack\":\"{ex.StackTrace?.Substring(0, Math.Min(ex.StackTrace?.Length ?? 0, 200))}\"}}");
-                    session.LogSyncEnd(false, 0, $"Ingestion CRASHED: {ex.Message}");
 
                     return new EntitySyncResult
                     {
@@ -680,44 +647,26 @@ namespace mbiXaddin.Infrastructure.Services
         // ============================================================
 
         /// <summary>
-        /// Translates a per-entity ValidationReport (produced by
-        /// ValidationOrchestrator.ValidateContext during sync) into
-        /// persistent alerts that survive across sessions.
+        /// Writes each per-entity ValidationReport finding (produced by
+        /// ValidationOrchestrator.ValidateContext during sync) to the developer log via the
+        /// shared ValidationLogBridge. Never throws — validation diagnostics must not affect
+        /// pipeline correctness. Empty reports short-circuit.
         /// </summary>
-        /// <remarks>
-        /// WHY THIS EXISTS:
-        ///   ValidateContext is invoked once per entity during sync. Its
-        ///   results are written to the active PipelineSession (transient).
-        ///   When the session ends those events are still in the DB log,
-        ///   but they no longer appear in the ETL Inspector's "Issues" tab
-        ///   which only shows the CURRENT session.
-        ///
-        ///   By forwarding errors and warnings to LogPersistentAlert, we
-        ///   ensure they keep showing up in the ETL Inspector until the
-        ///   underlying data is fixed and the next sync produces a clean
-        ///   report (the dedup logic in LogPersistentAlert handles repeats).
-        ///
-        /// SAFETY:
-        ///   - Never throws — pipeline correctness must not depend on this.
-        ///   - Empty-report short-circuits early.
-        ///   - _pipeLog is non-null in this path (constructor enforces it).
-        /// </remarks>
-        private void BridgeValidationToAlerts(ValidationReport report, string entityKey)
+        private void LogValidationFindings(ValidationReport report, string entityKey)
         {
             if (report == null || report.Results == null || report.Results.Count == 0) return;
             if (string.IsNullOrWhiteSpace(entityKey)) return;
 
             try
             {
-                // One mapping ValidationResult → alert, shared with MetadataOrchestrator's bridge.
+                // One mapping ValidationResult → developer log, shared with MetadataOrchestrator's bridge.
                 foreach (var result in report.Results)
-                    ValidationAlertBridge.Raise(_pipeLog, entityKey, null, result);
+                    ValidationLogBridge.Raise(_log, entityKey, null, result, SourceName);
             }
             catch (Exception ex)
             {
                 _log.LogWarning(
-                    $"BridgeValidationToAlerts failed for entity '{entityKey}': {ex.Message}. " +
-                    "Validation results remain in the session log only.",
+                    $"LogValidationFindings failed for entity '{entityKey}': {ex.Message}.",
                     SourceName);
             }
         }

@@ -33,7 +33,6 @@ using mbiXaddin.Core.Entities;
 using mbiXaddin.Core.Models;
 using mbiXaddin.Core.Utils;
 using mbiXaddin.Infrastructure.Database;
-using mbiXaddin.Infrastructure.Pipeline;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -51,7 +50,6 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
         public static string Build(
             TableMetadataContext ctx,
             LocalDbManager db,
-            PipelineLogger pipeLog,
             ISecurityContext security,
             string error = null)
         {
@@ -66,7 +64,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
 
             // Header — entity name only (context moved to Dashboard)
             sb.Append($"<h1><span class='accent'>{EtlStyles.Esc(ctx.EntityKey)}</span></h1>");
-            sb.Append(BuildReviewAlerts(ctx, pipeLog));
+            sb.Append(EtlConsoleBuilder.RenderFindings(ctx, includeEntity: false));
             sb.Append(BuildQuickBar(ctx, db));
             sb.Append(BuildDefinition(ctx));
             sb.Append(BuildSources(ctx, db));
@@ -76,33 +74,6 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
 
             return sb.ToString();
         }
-
-        // ════════════════════════════════════════════════════════════
-        // REVIEW ALERTS — surface config problems while reviewing
-        // ════════════════════════════════════════════════════════════
-
-        /// <summary>
-        /// Open (unresolved) persistent alerts for this entity — the ONE validation surface. Every config
-        /// finding is raised at metadata-load/sync time (entity Validate() bag checks, the schema guard,
-        /// the link guard) and flows through ValidationAlertBridge into _SYS_PERSISTENT_ALERTS; this
-        /// section just renders that store with the same row markup as the ETL console. Renders nothing
-        /// when the entity has no open alerts.
-        /// </summary>
-        private static string BuildReviewAlerts(TableMetadataContext ctx, PipelineLogger pipeLog)
-        {
-            var alerts = pipeLog?.GetPersistentAlerts(ctx.EntityKey);
-            if (alerts == null || alerts.Rows.Count == 0) return "";
-
-            var body = new StringBuilder();
-            body.Append(EtlStyles.InfoHint(
-                "Recorded at the last metadata load/sync — fix the sheet value and re-sync to clear."));
-            foreach (System.Data.DataRow r in alerts.Rows)
-                body.Append(EtlConsoleBuilder.RenderAlertRow(r, includeEntity: false));
-
-            return EtlStyles.Section("review", "Review Alerts", body.ToString(),
-                count: alerts.Rows.Count, collapsed: false);
-        }
-
 
         // ════════════════════════════════════════════════════════════
         // B. DEFINITION

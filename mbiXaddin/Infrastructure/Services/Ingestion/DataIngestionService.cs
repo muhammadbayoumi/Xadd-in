@@ -31,7 +31,6 @@ using mbiXaddin.Core.Validation;
 using mbiXaddin.Infrastructure.Database;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
-using mbiXaddin.Infrastructure.Pipeline;
 using mbiXaddin.Infrastructure.UI;
 using System;
 using System.Collections.Generic;
@@ -96,7 +95,6 @@ namespace mbiXaddin.Infrastructure.Services
         private readonly LocalDbManager _db;
         private readonly SqlBuilderService _sql;
         private readonly IStatusBarService _statusBar;
-        private readonly PipelineLogger _pipeLog;
         private readonly ISecurityContext _security;
         private readonly ValidationOrchestrator _validator;
 
@@ -117,7 +115,6 @@ namespace mbiXaddin.Infrastructure.Services
             LocalDbManager db,
             SqlBuilderService sql,
             IStatusBarService statusBar,
-            PipelineLogger pipeLog,
             ISecurityContext security,
             ValidationOrchestrator validator)
         {
@@ -126,7 +123,6 @@ namespace mbiXaddin.Infrastructure.Services
             _db = db ?? throw new ArgumentNullException(nameof(db));
             _sql = sql ?? throw new ArgumentNullException(nameof(sql));
             _statusBar = statusBar ?? throw new ArgumentNullException(nameof(statusBar));
-            _pipeLog = pipeLog ?? throw new ArgumentNullException(nameof(pipeLog));
             _security = security ?? throw new ArgumentNullException(nameof(security));
             _validator = validator ?? throw new ArgumentNullException(nameof(validator));
 
@@ -445,8 +441,7 @@ namespace mbiXaddin.Infrastructure.Services
                 {
                     var c = writerCounts[p.Source.SOURCE_KEY];
                     totalRows += c.mapped;
-                    p.Session?.LogIngest(c.mapped, c.skipped, p.TotalRowsParsed, sw.ElapsedMilliseconds);
-                    p.Session?.LogSyncEnd(true, c.mapped, $"Source '{p.Source.SOURCE_KEY}' rebuilt: {c.mapped} rows.");
+                    _log.LogDebug($"Source '{p.Source.SOURCE_KEY}' rebuilt: {c.mapped} row(s), {c.skipped} skipped.", SourceName);
                     results.Add(IngestionResult.Ok(p.Source.SOURCE_KEY, context.EntityKey, c.mapped, c.skipped, sw.Elapsed));
                 }
                 p.Dispose();
@@ -467,7 +462,7 @@ namespace mbiXaddin.Infrastructure.Services
             foreach (var p in prepared)
             {
                 results.Add(p.EarlyResult ?? IngestionResult.Fail(p.Source.SOURCE_KEY, entityKey, reason));
-                p.Session?.LogSyncEnd(false, 0, reason);
+                _log.LogDebug($"Source '{p.Source.SOURCE_KEY}' rebuild aborted: {reason}", SourceName);
                 p.Dispose();
             }
             return results;
@@ -501,7 +496,6 @@ namespace mbiXaddin.Infrastructure.Services
         private sealed class PreparedSource : IDisposable
         {
             public DataSourceEntity Source { get; set; }
-            public PipelineSession Session { get; set; }
             public System.Diagnostics.Stopwatch Stopwatch { get; set; }
 
             // --- EarlyResult: إذا موجود، Phase 2 يتجاوز الكتابة ---
@@ -530,7 +524,6 @@ namespace mbiXaddin.Infrastructure.Services
             {
                 if (_disposed) return;
                 _disposed = true;
-                Session?.Dispose();
                 StagedFile?.Dispose();
             }
         }
@@ -581,8 +574,7 @@ namespace mbiXaddin.Infrastructure.Services
             var prep = new PreparedSource
             {
                 Source = source,
-                Stopwatch = System.Diagnostics.Stopwatch.StartNew(),
-                Session = _pipeLog.BeginSession(context.EntityKey, source.SOURCE_KEY)
+                Stopwatch = System.Diagnostics.Stopwatch.StartNew()
             };
 
             try
@@ -596,15 +588,6 @@ namespace mbiXaddin.Infrastructure.Services
                 {
                     var (why, skipReason) = ClassifySkipReason(source);
                     _log.LogWarning($"[{source.SOURCE_KEY}] Skipped. {skipReason}", SourceName);
-
-                    if (why == SkipReason.LicenseInsufficient)
-                        prep.Session.LogAccessBlocked(source.SOURCE_KEY,
-                            $"License insufficient. Required={source.MIN_LICENSE_REQ}, Current={ent.Tier}.");
-                    else if (why == SkipReason.RegionMismatch)
-                        prep.Session.LogRegionBlocked(source.SOURCE_KEY,
-                            $"Source region={source.SOURCE_REGION}, User region={_security.GetCurrentRegion()}.");
-                    else if (why == SkipReason.Inactive)
-                        prep.Session.LogSyncSkip($"Source '{source.SOURCE_KEY}' is inactive (IS_ACTIVE=false).");
 
                     prep.EarlyResult = IngestionResult.Skip(source.SOURCE_KEY, context.EntityKey, skipReason, why);
                     return prep;
@@ -633,8 +616,6 @@ namespace mbiXaddin.Infrastructure.Services
                         $"[TIER-RESYNC] {context.EntityKey}/{source.SOURCE_KEY}: heal DEFERRED — cached metadata " +
                         "holds no download URL (offline registry). Will heal on the next live metadata fetch.",
                         SourceName);
-                    prep.Session.LogSyncSkip(
-                        "Tier heal deferred — no download URL available from cached metadata (offline).");
                     forceTierResync = false;
                 }
 
@@ -644,9 +625,6 @@ namespace mbiXaddin.Infrastructure.Services
                         $"[TIER-RESYNC] {context.EntityKey}/{source.SOURCE_KEY}: stored tier " +
                         $"'{storedState.UserTier ?? "NULL"}' ≠ effective '{ent.Tier}' (verified={ent.Verified}) — " +
                         "forcing re-ingest to heal tier-stale rows.", SourceName);
-                    prep.Session.LogInfo(
-                        $"Tier resync forced: rows were ingested for '{storedState.UserTier ?? "NULL"}', " +
-                        $"session tier is '{ent.Tier}'.");
                 }
 
                 // ── DECISION INPUTS: compute the fingerprint FIRST (defect #4) ──
@@ -673,7 +651,6 @@ namespace mbiXaddin.Infrastructure.Services
                     _log.LogInfo(
                         $"[{source.SOURCE_KEY}] Fingerprint upgraded v1→v2 (inputs unchanged; no re-download).",
                         SourceName);
-                    prep.Session.LogInfo("Fingerprint upgraded v1→v2 (inputs unchanged; no re-download).");
                 }
 
                 // ── SyncFreq gate (manual clicks only) — applies ONLY when nothing changed ──
@@ -693,9 +670,6 @@ namespace mbiXaddin.Infrastructure.Services
                             _log.LogDebug(
                                 $"[{source.SOURCE_KEY}] SyncFreq={freq}: last synced {elapsed.TotalHours:F0}h ago. " +
                                 $"Next due: {nextDue}. Not due.", SourceName);
-                            prep.Session.LogSyncSkip(
-                                $"SyncFreq={freq}: synced {elapsed.TotalHours:F0}h ago, " +
-                                $"interval={interval.TotalHours:F0}h. Not due yet.");
                             prep.EarlyResult = IngestionResult.Skip(source.SOURCE_KEY, context.EntityKey,
                                 $"Not due ({freq}, next: {nextDue})", SkipReason.NotDue);
                             return prep;
@@ -708,9 +682,6 @@ namespace mbiXaddin.Infrastructure.Services
                 if (!inputsChanged)
                 {
                     _log.LogDebug($"[{source.SOURCE_KEY}] No changes. Skipped.", SourceName);
-                    prep.Session.LogSyncSkip(
-                        $"No changes detected (VERSION_TAG={source.VERSION_TAG ?? "null"}, DecisionHash={newHash}). " +
-                        $"Decision inputs are identical to last sync — skipping download.");
                     prep.EarlyResult = IngestionResult.Skip(source.SOURCE_KEY, context.EntityKey,
                         $"No changes (v={source.VERSION_TAG}).", SkipReason.Unchanged);
                     return prep;
@@ -718,10 +689,10 @@ namespace mbiXaddin.Infrastructure.Services
 
                 prep.NewDecisionHash = newHash;
 
-                prep.Session.LogSyncStart(
+                _log.LogDebug(
                     $"Source '{source.SOURCE_KEY}' starting sync for '{context.EntityKey}'. " +
                     $"Strategy={context.Definition.STORAGE_STRATEGY}, Profile={source.PROFILE_KEY}, " +
-                    $"Version={source.VERSION_TAG ?? "null"}, Region={source.SOURCE_REGION ?? "GLOBAL"}.");
+                    $"Version={source.VERSION_TAG ?? "null"}, Region={source.SOURCE_REGION ?? "GLOBAL"}.", SourceName);
 
                 // ── Per-source status scope (owned by prep, disposed by caller) ──
                 prep.Scope = _statusBar.BeginScope(context.DisplayName ?? context.EntityKey);
@@ -738,8 +709,6 @@ namespace mbiXaddin.Infrastructure.Services
                         $"[{source.SOURCE_KEY}] Download deferred: no URL available — offline cached metadata " +
                         "(heals on the next live fetch) or an empty SOURCE_URI cell in SYS_DATA_SOURCES.",
                         SourceName);
-                    prep.Session.LogSyncSkip(
-                        "No download URL available (offline cached metadata, or empty SOURCE_URI in the sheet) — deferred.");
                     prep.EarlyResult = IngestionResult.Skip(source.SOURCE_KEY, context.EntityKey,
                         "No download URL available.", SkipReason.DeferredNoUrl);
                     return prep;
@@ -748,8 +717,6 @@ namespace mbiXaddin.Infrastructure.Services
                 if (!source.SOURCE_URI.StartsWith("http"))
                 {
                     _log.LogError($"[CONFIG ERROR] Source '{source.SOURCE_KEY}' has an INVALID URL: '{source.SOURCE_URI}'.", null, SourceName);
-                    prep.Session.LogError($"Source '{source.SOURCE_KEY}' has an INVALID SOURCE_URI. Cannot fetch data.");
-                    prep.Session.LogSyncEnd(false, 0, $"Aborted: invalid SOURCE_URI.");
                     prep.EarlyResult = IngestionResult.Fail(source.SOURCE_KEY, context.EntityKey, "Invalid Source URL");
                     return prep;
                 }
@@ -779,8 +746,7 @@ namespace mbiXaddin.Infrastructure.Services
 
                 if (!dl.Success)
                 {
-                    prep.Session.LogError($"Source '{source.SOURCE_KEY}' download failed: {dl.ErrorMessage}");
-                    prep.Session.LogSyncEnd(false, 0, "Aborted: download failed.");
+                    _log.LogWarning($"Source '{source.SOURCE_KEY}' download failed: {dl.ErrorMessage}", SourceName);
                     prep.EarlyResult = IngestionResult.Fail(source.SOURCE_KEY, context.EntityKey,
                         dl.ErrorMessage ?? "Download failed.");
                     return prep;
@@ -790,8 +756,7 @@ namespace mbiXaddin.Infrastructure.Services
 
                 if (sourceBytes == 0)
                 {
-                    prep.Session.LogError($"Source '{source.SOURCE_KEY}' returned empty response from server.");
-                    prep.Session.LogSyncEnd(false, 0, "Aborted: empty response.");
+                    _log.LogWarning($"Source '{source.SOURCE_KEY}' returned empty response from server.", SourceName);
                     prep.EarlyResult = IngestionResult.Fail(source.SOURCE_KEY, context.EntityKey, "Empty response.");
                     return prep;
                 }
@@ -805,8 +770,6 @@ namespace mbiXaddin.Infrastructure.Services
                         $"({sourceBytes / (1024.0 * 1024.0):F0} MB; limit {MaxSourceBytes / (1024 * 1024)} MB). " +
                         "Aborting — verify SOURCE_URI points at the intended sheet.";
                     _log.LogError($"[SIZE GUARD] {sizeMsg}", null, SourceName);
-                    prep.Session.LogError(sizeMsg);
-                    prep.Session.LogSyncEnd(false, 0, "Aborted: source exceeds size guard.");
                     prep.EarlyResult = IngestionResult.Fail(source.SOURCE_KEY, context.EntityKey, "Source exceeds size limit.");
                     return prep;
                 }
@@ -819,9 +782,9 @@ namespace mbiXaddin.Infrastructure.Services
                 using (var headerReader = StreamingTsvReader.FromStream(File.OpenRead(stagedPath)))
                     headers = headerReader.Headers;
 
-                prep.Session.LogInfo(
+                _log.LogDebug(
                     $"Prepared source with {headers.Length} columns. " +
-                    $"Headers: [{string.Join(", ", headers.Take(10))}]{(headers.Length > 10 ? "..." : "")}");
+                    $"Headers: [{string.Join(", ", headers.Take(10))}]{(headers.Length > 10 ? "..." : "")}", SourceName);
 
                 // ── Step 3: Load mappings ──
                 // Profile resolution: null/"DEFAULT" → target entity (DataSourceEntity.ResolveProfileKey).
@@ -830,24 +793,21 @@ namespace mbiXaddin.Infrastructure.Services
                 var mappings = context.GetMappings(profile);
                 if (mappings == null || mappings.Count == 0)
                 {
-                    prep.Session.LogError(
+                    _log.LogWarning(
                         $"No mappings found for PROFILE_KEY='{profile}' " +
                         $"(original='{source.PROFILE_KEY}') in SYS_DATA_MAP. " +
-                        $"All columns will be empty. Add mapping rows to SYS_DATA_MAP.");
-                    prep.Session.LogSyncEnd(false, 0, $"Aborted: no mappings for profile '{profile}'.");
+                        $"All columns will be empty. Add mapping rows to SYS_DATA_MAP.", SourceName);
                     prep.EarlyResult = IngestionResult.Fail(source.SOURCE_KEY, context.EntityKey,
                         $"No mappings for profile '{profile}'.");
                     return prep;
                 }
 
                 // ── Step 4: Execution plan + integrity checks ──
-                var plan = BuildExecutionPlan(headers, mappings, context, ent, prep.Session);
+                var plan = BuildExecutionPlan(headers, mappings, context, ent);
 
-                bool integrityOk = ValidateMappingCompleteness(context, plan, mappings, prep.Session);
+                bool integrityOk = ValidateMappingCompleteness(context, plan, mappings);
                 if (!integrityOk)
                 {
-                    prep.Session?.LogSyncEnd(false, 0,
-                        $"Aborted: critical mapping issues detected for '{context.EntityKey}'.");
                     prep.EarlyResult = IngestionResult.Fail(source.SOURCE_KEY, context.EntityKey,
                         "Critical mapping issues — check PK and mandatory columns.");
                     return prep;
@@ -867,8 +827,7 @@ namespace mbiXaddin.Infrastructure.Services
             {
                 // User cancellation is NOT a source failure — close this source's session/scope
                 // and let the cancellation propagate so the whole run reports "Cancelled".
-                prep.Session?.LogSyncEnd(false, 0, "Cancelled by user.");
-                prep.Dispose();               // release session + delete the (partial) staging file
+                prep.Dispose();               // delete the (partial) staging file
                 prep.Scope?.Complete("Cancelled");
                 throw;
             }
@@ -876,10 +835,6 @@ namespace mbiXaddin.Infrastructure.Services
             {
                 // Phase 1 crash — log and return as EarlyResult (Phase 2 will skip write)
                 _log.LogError($"Preparation failed: '{source.SOURCE_KEY}'.", ex, SourceName);
-                prep.Session?.LogError(
-                    $"Preparation CRASHED for source '{source.SOURCE_KEY}': {ex.Message}",
-                    $"{{\"exception\":\"{ex.GetType().Name}\"}}");
-                prep.Session?.LogSyncEnd(false, 0, $"Crashed: {ex.Message}");
                 prep.Scope?.Complete("Sync failed");
                 prep.EarlyResult = IngestionResult.Fail(source.SOURCE_KEY, context.EntityKey, ex.Message);
                 return prep;
@@ -903,7 +858,7 @@ namespace mbiXaddin.Infrastructure.Services
                 {
                     var result = ExecuteMapping(
                         reader.ReadDataRows(prep.SkipRows), prep.Plan, context.EntityKey, context.Columns,
-                        sourceKey, prep.SkipRows, prep.Session,
+                        sourceKey, prep.SkipRows,
                         MappingBatchSize,
                         batch =>
                         {
@@ -922,7 +877,6 @@ namespace mbiXaddin.Infrastructure.Services
                 // A staged-file open/read failure (the file was just downloaded, so this is rare) must not
                 // escape while a transaction is open — signal writeFailed so the caller rolls back.
                 _log.LogError($"Streamed read/map failed for '{sourceKey}' — rolling back.", ex, SourceName);
-                prep.Session?.LogError($"Streamed read failed for '{sourceKey}': {ex.Message}");
                 return (0, 0, true);
             }
         }
@@ -962,7 +916,6 @@ namespace mbiXaddin.Infrastructure.Services
                         _log.LogError(
                             $"Streamed write not started for '{sourceKey}' — a transaction is already active.",
                             null, SourceName);
-                        prep.Session.LogSyncEnd(false, 0, "Write not started: transaction conflict.");
                         prep.Scope?.Complete("Sync failed");
                         return IngestionResult.Fail(sourceKey, context.EntityKey, "Write not started (transaction conflict).");
                     }
@@ -980,7 +933,6 @@ namespace mbiXaddin.Infrastructure.Services
                         // A batch write failed → leaving the using-scope rolls the whole transaction back.
                         prep.Stopwatch.Stop();
                         _log.LogError($"Streamed write failed mid-stream for '{sourceKey}'; rolled back.", null, SourceName);
-                        prep.Session.LogSyncEnd(false, 0, "Streamed write failed — rolled back.");
                         prep.Scope?.Complete("Sync failed");
                         return IngestionResult.Fail(sourceKey, context.EntityKey, "Streamed write failed (rolled back).");
                     }
@@ -991,12 +943,9 @@ namespace mbiXaddin.Infrastructure.Services
                         // data is preserved and the version is not advanced — matches the prior behavior.
                         prep.Stopwatch.Stop();
                         _log.LogError(
-                            $"[DATA INTEGRITY FAIL] Table '{context.EntityKey}': processed {prep.TotalRowsParsed} raw rows but ZERO valid.",
+                            $"[DATA INTEGRITY FAIL] Table '{context.EntityKey}': processed {prep.TotalRowsParsed} raw rows but ZERO valid. " +
+                            $"Profile='{prep.Source.PROFILE_KEY}'. Check: mapping alignment, mandatory columns, type matches.",
                             null, SourceName);
-                        prep.Session.LogError(
-                            $"DATA INTEGRITY FAILURE: {prep.TotalRowsParsed} raw rows processed but ZERO valid rows produced. " +
-                            $"Profile='{prep.Source.PROFILE_KEY}'. Check: mapping alignment, mandatory columns, type matches.");
-                        prep.Session.LogSyncEnd(false, 0, "All rows dropped — zero valid.");
                         prep.Scope?.Complete("No valid rows");
                         return IngestionResult.Ok(sourceKey, context.EntityKey, 0, skipped, prep.Stopwatch.Elapsed);
                     }
@@ -1012,7 +961,6 @@ namespace mbiXaddin.Infrastructure.Services
                     _log.LogError(
                         $"Streamed write not committed for '{sourceKey}': {outcome.FailureCode}. " +
                         "Existing data and sync state left unchanged.", null, SourceName);
-                    prep.Session.LogSyncEnd(false, 0, $"Write not committed: {outcome.FailureCode}.");
                     prep.Scope?.Complete("Sync failed");
                     return IngestionResult.Fail(sourceKey, context.EntityKey,
                         $"Write not committed ({outcome.FailureCode}).");
@@ -1024,15 +972,13 @@ namespace mbiXaddin.Infrastructure.Services
                 {
                     replaceState.Truncated = true;
                     _log.LogInfo($"Truncated '{context.EntityKey}' (ReplaceAll, atomic).", SourceName);
-                    prep.Session.LogInfo($"Table '{context.EntityKey}' truncated (STORAGE_STRATEGY=ReplaceAll).");
                 }
 
                 prep.Stopwatch.Stop();
 
-                prep.Session.LogIngest(totalMapped, skipped, prep.TotalRowsParsed, prep.Stopwatch.ElapsedMilliseconds);
-                prep.Session.LogSyncEnd(true, totalMapped,
+                _log.LogDebug(
                     $"Source '{sourceKey}' completed: {totalMapped} rows ingested, " +
-                    $"{skipped} dropped, {prep.TotalRowsParsed} total from source. Duration={prep.Stopwatch.Elapsed.TotalSeconds:F1}s.");
+                    $"{skipped} dropped, {prep.TotalRowsParsed} total from source. Duration={prep.Stopwatch.Elapsed.TotalSeconds:F1}s.", SourceName);
 
                 prep.Scope?.Complete($"Synced {totalMapped} records");
                 return IngestionResult.Ok(sourceKey, context.EntityKey,
@@ -1042,10 +988,6 @@ namespace mbiXaddin.Infrastructure.Services
             {
                 prep.Stopwatch.Stop();
                 _log.LogError($"Write failed: '{prep.Source.SOURCE_KEY}'.", ex, SourceName);
-                prep.Session.LogError(
-                    $"DB write CRASHED for source '{prep.Source.SOURCE_KEY}': {ex.Message}",
-                    $"{{\"exception\":\"{ex.GetType().Name}\"}}");
-                prep.Session.LogSyncEnd(false, 0, $"Crashed: {ex.Message}");
                 prep.Scope?.Complete("Sync failed");
                 return IngestionResult.Fail(prep.Source.SOURCE_KEY, context.EntityKey, ex.Message);
             }
@@ -1130,11 +1072,6 @@ namespace mbiXaddin.Infrastructure.Services
                     $"Rebuilding SQLite table with {colCount} columns to maintain data integrity.",
                     SourceName);
 
-                // Log schema drift to pipeline for forensic review
-                using (var driftSession = _pipeLog.BeginSession(context.EntityKey))
-                {
-                    driftSession.LogSchemaDrift(storedHash?.Substring(0, 8), currentHash.Substring(0, 8), colCount);
-                }
                 // DROP + recreate
                 _db.DropTable(context.EntityKey);
 
@@ -1285,23 +1222,19 @@ namespace mbiXaddin.Infrastructure.Services
         // ERROR THROTTLING
         // ============================================================
 
-        private void LogError(StringBuilder errBuf, string colKey, string reason, string entityKey, ref int errCount, int lineNum, PipelineSession session = null)
+        private void LogError(StringBuilder errBuf, string colKey, string reason, string entityKey, ref int errCount, int lineNum)
         {
             errBuf.Append(colKey).Append(':').Append(reason).Append(';');
             errCount++;
 
-            // Capped to MaxErrorLogs per sync so a fully-broken source cannot flood either sink.
+            // Capped to MaxErrorLogs per sync so a fully-broken source cannot flood the log.
             if (errCount <= MaxErrorLogs)
             {
                 _log.LogWarning($"Row {lineNum} dropped [{entityKey}]: {errBuf}", SourceName);
-                // P5.4: also record the drop as a STRUCTURED data-lineage event in the pipeline trace
-                // (previously a dropped row reached only the add-in dev log, never _SYS_PIPELINE_LOG).
-                session?.LogRowDrop(lineNum, $"column '{colKey}' — {reason}");
             }
             else if (errCount == MaxErrorLogs + 1)
             {
                 _log.LogWarning($"[{entityKey}] Error logging suppressed after {MaxErrorLogs} entries.", SourceName);
-                session?.LogRowDrop(lineNum, $"further drops suppressed after {MaxErrorLogs} entries");
             }
         }
 
@@ -1384,7 +1317,7 @@ namespace mbiXaddin.Infrastructure.Services
         /// Logs a clear warning for each correction so data entry staff can fix the source.
         /// </summary>
         private static string SanitizeKey(string value, string fieldName, string entityKey,
-            PipelineSession session, ILoggerService log, PipelineLogger pipeLog = null)
+            ILoggerService log)
         {
             if (string.IsNullOrEmpty(value)) return value;
 
@@ -1402,7 +1335,6 @@ namespace mbiXaddin.Infrastructure.Services
                     $"   Action Required: Update the value in the Google Sheet to avoid this warning.";
 
                 log?.LogWarning($"[{entityKey}] {msg}", SourceName);
-                session?.LogWarning(msg);
             }
             else if (original != cleaned)
             {
@@ -1414,7 +1346,6 @@ namespace mbiXaddin.Infrastructure.Services
                     $"   Action Required: Remove extra spaces in the Google Sheet.";
 
                 log?.LogWarning($"[{entityKey}] {msg}", SourceName);
-                session?.LogWarning(msg);
             }
 
             return cleaned;
@@ -1427,8 +1358,7 @@ namespace mbiXaddin.Infrastructure.Services
         private bool ValidateMappingCompleteness(
             TableMetadataContext context,
             List<MappingAction> plan,
-            IReadOnlyList<DataMapEntity> mappings,
-            PipelineSession session)
+            IReadOnlyList<DataMapEntity> mappings)
         {
             string ek = context.EntityKey;
             bool hasFatalError = false;
@@ -1456,9 +1386,7 @@ namespace mbiXaddin.Infrastructure.Services
                             $"   2. Add a mapping row for the column '{pkCol.ATTRIBUTE_KEY}'.\n" +
                             $"   3. Ensure SOURCE_EXPRESSION matches the column name in your data file.";
 
-                        _log.LogError($"[{ek}] FATAL: PK '{pkCol.ATTRIBUTE_KEY}' not mapped.", null, SourceName);
-                        session?.LogError(msg);
-                        _pipeLog.RaiseAlert(ek, AlertCatalog.PkMissing, $"PK '{pkCol.ATTRIBUTE_KEY}' not mapped in DataMap.");
+                        _log.LogError($"[{ek}] FATAL: PK '{pkCol.ATTRIBUTE_KEY}' not mapped.\n{msg}", null, SourceName);
                         hasFatalError = true;
                     }
                     else
@@ -1469,8 +1397,7 @@ namespace mbiXaddin.Infrastructure.Services
                             $"   Table '{ek}' uses ReplaceAll, so it will proceed. However, without a PK, specific rows cannot be updated in the future.\n" +
                             $"   It is recommended to add a mapping for '{pkCol.ATTRIBUTE_KEY}' in SYS_DATA_MAP.";
 
-                        _log.LogWarning($"[{ek}] PK '{pkCol.ATTRIBUTE_KEY}' not mapped (ReplaceAll — non-fatal).", SourceName);
-                        session?.LogWarning(msg);
+                        _log.LogWarning($"[{ek}] PK '{pkCol.ATTRIBUTE_KEY}' not mapped (ReplaceAll — non-fatal).\n{msg}", SourceName);
                     }
                 }
             }
@@ -1494,9 +1421,7 @@ namespace mbiXaddin.Infrastructure.Services
                         $"   2. Add a mapping row: TARGET_ATTRIBUTE_KEY='{col.ATTRIBUTE_KEY}'.\n" +
                         $"   3. Set SOURCE_EXPRESSION to the exact column name in your data file.";
 
-                    _log.LogError($"[{ek}] Mandatory column '{col.ATTRIBUTE_KEY}' has no mapping.", null, SourceName);
-                    session?.LogError(msg);
-                    _pipeLog.RaiseAlert(ek, AlertCatalog.MandatoryUnmapped, $"Mandatory column '{col.ATTRIBUTE_KEY}' has no mapping.");
+                    _log.LogError($"[{ek}] Mandatory column '{col.ATTRIBUTE_KEY}' has no mapping.\n{msg}", null, SourceName);
                     hasFatalError = true;
                 }
                 else
@@ -1506,7 +1431,7 @@ namespace mbiXaddin.Infrastructure.Services
                         $"   It will be left empty (NULL) in the system. This is acceptable if the field is optional.\n" +
                         $"   If this data is important, please add a mapping in SYS_DATA_MAP.";
 
-                    session?.LogInfo(msg);
+                    _log.LogDebug($"[{ek}] {msg}", SourceName);
                 }
             }
 
@@ -1514,9 +1439,9 @@ namespace mbiXaddin.Infrastructure.Services
             int unmapped = context.PersistedColumns.Count() - mappedTargets.Count;
             if (unmapped > 0)
             {
-                session?.LogInfo(
-                    $"📊 Coverage Summary: {mappedTargets.Count} out of {context.PersistedColumns.Count()} fields mapped " +
-                    $"({unmapped} fields have no data and will remain empty).");
+                _log.LogDebug(
+                    $"📊 [{ek}] Coverage Summary: {mappedTargets.Count} out of {context.PersistedColumns.Count()} fields mapped " +
+                    $"({unmapped} fields have no data and will remain empty).", SourceName);
             }
 
             return !hasFatalError;

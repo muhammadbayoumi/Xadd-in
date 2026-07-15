@@ -27,7 +27,6 @@
 using mbiXaddin.Core.Models;
 using mbiXaddin.Core.Security;
 using mbiXaddin.Infrastructure.Database;
-using mbiXaddin.Infrastructure.Pipeline;
 using mbiXaddin.Infrastructure.Services;
 using mbiXaddin.UI.TaskPane.Views.EtlInspector;
 using System;
@@ -41,7 +40,6 @@ namespace mbiXaddin.UI.TaskPane.Views
     {
         // ── Dependencies ──
         private readonly IMetadataRegistry _registry;
-        private readonly PipelineLogger _pipeLog;
         private readonly LocalDbManager _db;
         private readonly ISecurityContext _security;
 
@@ -50,8 +48,8 @@ namespace mbiXaddin.UI.TaskPane.Views
         private Label[] _tabLabels;
         private Panel _tabUnderline;
         private string _activeTabKey = "console";
-        private static readonly string[] TabKeys = { "console", "info", "log" };
-        private static readonly string[] TabNames = { "Console", "Info", "Log" };
+        private static readonly string[] TabKeys = { "console", "info" };
+        private static readonly string[] TabNames = { "Console", "Info" };
 
         // ── Entity Bar ──
         private Panel _headerPanel;
@@ -71,12 +69,10 @@ namespace mbiXaddin.UI.TaskPane.Views
 
         public EtlInspectorView(
             IMetadataRegistry registry,
-            PipelineLogger pipeLog,
             LocalDbManager db,
             ISecurityContext security)
         {
             _registry = registry;
-            _pipeLog = pipeLog;
             _db = db;
             _security = security;
 
@@ -317,12 +313,6 @@ namespace mbiXaddin.UI.TaskPane.Views
                         html = BuildInfo();
                         break;
 
-                    case "log":
-                        _headerPanel.Visible = true;
-                        PopulateDropdown();
-                        html = BuildLogExplorer();
-                        break;
-
                     default:
                         html = EtlStyles.WrapPage(
                             EtlStyles.Alert("info", "Coming Soon",
@@ -344,18 +334,12 @@ namespace mbiXaddin.UI.TaskPane.Views
         // ════════════════════════════════════════════════════════════
 
         private string BuildConsole() =>
-            EtlStyles.WrapPage(EtlConsoleBuilder.Build(_registry, _db, _pipeLog, _security, _selectedEntityKey));
+            EtlStyles.WrapPage(EtlConsoleBuilder.Build(_registry, _db, _security, _selectedEntityKey));
 
         private string BuildInfo()
         {
             var ctx = GetSelectedContext();
-            return EtlStyles.WrapPage(EtlInfoBuilder.Build(ctx, _db, _pipeLog, _security));
-        }
-
-        private string BuildLogExplorer()
-        {
-            var ctx = GetSelectedContext();   // null = "All entities" → explorer shows all
-            return EtlStyles.WrapPage(EtlLogExplorerBuilder.Build(ctx, _pipeLog));
+            return EtlStyles.WrapPage(EtlInfoBuilder.Build(ctx, _db, _security));
         }
 
         // ════════════════════════════════════════════════════════════

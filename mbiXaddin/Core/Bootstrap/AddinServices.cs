@@ -86,11 +86,6 @@ namespace mbiXaddin.Core.Bootstrap
                 services.AddSingleton<DataIngestionService>();
                 services.AddSingleton<SyncManager>();
 
-                // Pipeline execution logger — records every event during data sync
-                // to _SYS_PIPELINE_LOG for review in ETL Inspector and DiagnosticsPanel.
-                // Must be registered AFTER LocalDbManager (dependency).
-                services.AddSingleton<PipelineLogger>();
-
                 services.AddSingleton<ITaskPaneManager, TaskPaneManager>();
                 services.AddSingleton<ExportEngine>();
                 services.AddSingleton<DownloadEngine>();

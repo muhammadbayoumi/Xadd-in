@@ -47,7 +47,6 @@ namespace mbiXaddin
         private IMetadataRegistry _registry;
         private ISecurityContext _security;
         private LocalDbManager _db;
-        private PipelineLogger _pipeLog;
         private ExportEngine _export;
         private RibbonControlService _ribbon;
         private IActionRouter _actionRouter;
@@ -74,6 +73,9 @@ namespace mbiXaddin
             try
             {
                 this.group1.Label = $"{Environment.UserName}";
+
+                // ETL Inspector is a developer-only diagnostic surface — hidden in the shipped User build.
+                this.btnETLinspector.Visible = LogMode.Current == RuntimeMode.Developer;
 
                 this.group3.Visible = false;
                 foreach (var item in this.group3.Items)
@@ -148,9 +150,6 @@ namespace mbiXaddin
             // ── Infrastructure services (may not be ready — safe resolution) ──
             try { _db = AddinServices.Get<LocalDbManager>(); }
             catch (Exception ex) { Debug.WriteLine($"[WARN] LocalDbManager unavailable: {ex.Message}"); }
-
-            try { _pipeLog = AddinServices.Get<PipelineLogger>(); }
-            catch (Exception ex) { Debug.WriteLine($"[WARN] PipelineLogger unavailable: {ex.Message}"); }
         }
 
         private void InitializeCommands()
@@ -637,7 +636,6 @@ namespace mbiXaddin
                 _registry = null;
                 _security = null;
                 _db = null;
-                _pipeLog = null;
                 _export = null;
                 _actionRouter = null;
                 _ribbon = null;
@@ -647,21 +645,6 @@ namespace mbiXaddin
         // ═══════════════════════════════════════════════════════════
         // TaskPane Views
         // ═══════════════════════════════════════════════════════════
-
-        private void btnControlPanel_Click(object sender, RibbonControlEventArgs e)
-        {
-            _taskPaneManager?.Toggle("admin", () =>
-            {
-                var view = new ControlPanelView();
-                view.AddTab("license", "License", () => new LicensePanel(_state));
-                view.AddTab("data", "Data", () => new DataPanel(_state, _db));
-                view.AddTab("explorer", "Explorer",
-                    () => new DataExplorerPanel(_db, _logger,
-                        Globals.ThisAddIn.Application));
-                return view;
-            });
-        }
-
 
         private void btnUserGuide_Click(object sender, RibbonControlEventArgs e)
         {
@@ -673,10 +656,11 @@ namespace mbiXaddin
             });
         }
 
+        // Developer-only (button is hidden outside a Developer build). Live config review — no pipeline DB.
         private void btnETLinspector_Click(object sender, RibbonControlEventArgs e)
         {
             _taskPaneManager?.Toggle("etl", () =>
-                new EtlInspectorView(_registry, _pipeLog, _db, _security));
+                new EtlInspectorView(_registry, _db, _security));
         }
 
         // ═══════════════════════════════════════════════════════════

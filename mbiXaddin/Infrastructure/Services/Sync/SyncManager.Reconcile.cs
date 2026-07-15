@@ -26,7 +26,6 @@ using mbiXaddin.Core.Models;
 using mbiXaddin.Core.Validation;
 using mbiXaddin.Infrastructure.Database;
 using mbiXaddin.Infrastructure.Engines;
-using mbiXaddin.Infrastructure.Pipeline;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.Security;
@@ -46,9 +45,8 @@ namespace mbiXaddin.Infrastructure.Services
             var sw = Stopwatch.StartNew();
             _log.LogInfo($"Reconciliation starting... {gate}", SourceName);
 
-            using (var session = _pipeLog.BeginSession("_RECONCILIATION"))
             {
-                session.LogSyncStart("Reconciliation engine starting.");
+                // Reconciliation diagnostics go to the developer log.
 
                 // tierNow is the run-scoped tier captured by RunAsync — no live re-read here, so the
                 // gate decision and the enforcement below always see the SAME tier.
@@ -64,7 +62,7 @@ namespace mbiXaddin.Infrastructure.Services
                 //           flag them as orphans, so we preserve everything on a non-fresh run.
                 if (gate.AllowOrphanCleanup)
                 {
-                    report.OrphansRemoved = CleanOrphanTables() + CleanOrphanStates(allStates, session);
+                    report.OrphansRemoved = CleanOrphanTables() + CleanOrphanStates(allStates);
                 }
                 else
                 {
@@ -76,7 +74,6 @@ namespace mbiXaddin.Infrastructure.Services
                     _log.LogWarning(
                         $"Orphan cleanup SKIPPED: {reason}. " +
                         "Cached tables preserved to avoid deleting server-valid data.", SourceName);
-                    session.LogSyncSkip($"Orphan cleanup skipped — {reason}.");
                 }
 
                 // ── 3c: License enforcement — only on a verified tier. Never purge on the Free
@@ -90,7 +87,6 @@ namespace mbiXaddin.Infrastructure.Services
                     _log.LogWarning(
                         "License enforcement SKIPPED: license not verified this session. Cached data " +
                         "preserved until a successful verification confirms a real tier change.", SourceName);
-                    session.LogSyncSkip("License enforcement skipped — license unverified this session.");
                 }
 
                 // ── 3d: Region enforcement — shares the verified-license precondition (region comes
@@ -101,7 +97,9 @@ namespace mbiXaddin.Infrastructure.Services
                 }
                 else
                 {
-                    session.LogSyncSkip("Region enforcement skipped — license unverified this session.");
+                    _log.LogWarning(
+                        "Region enforcement SKIPPED: license not verified this session. Cached data " +
+                        "preserved until a successful verification confirms a real region change.", SourceName);
                 }
 
                 // ── Advance the license/region watermark ONLY on a verified tier, so an unverified
@@ -117,18 +115,13 @@ namespace mbiXaddin.Infrastructure.Services
                         SourceName);
                 }
 
-                // Log reconciliation summary to pipeline
-                if (report.OrphansRemoved > 0)
-                    session.LogInfo($"Orphan cleanup: {report.OrphansRemoved} table(s)/state(s) removed.");
+                // Reconciliation summary → developer log (destructive purges kept at Warning)
                 if (report.LicensePurged > 0)
-                    session.LogWarning($"License enforcement: {report.LicensePurged} table(s) purged due to tier downgrade.");
+                    _log.LogWarning($"License enforcement: {report.LicensePurged} table(s) purged due to tier downgrade.", SourceName);
                 if (report.RegionPurged > 0)
-                    session.LogWarning($"Region enforcement: {report.RegionPurged} table(s) purged due to region change.");
+                    _log.LogWarning($"Region enforcement: {report.RegionPurged} table(s) purged due to region change.", SourceName);
 
                 sw.Stop();
-                session.LogSyncEnd(true, null,
-                    $"Reconciliation complete in {sw.ElapsedMilliseconds}ms: " +
-                    $"Orphans={report.OrphansRemoved} LicPurge={report.LicensePurged} RegPurge={report.RegionPurged}.");
             }
 
             _log.LogInfo(
@@ -166,7 +159,7 @@ namespace mbiXaddin.Infrastructure.Services
 
         // ── 3b: ORPHAN SOURCE STATES ──────────────────────────────
 
-        private int CleanOrphanStates(Dictionary<string, SyncStateRecord> allStates, PipelineSession session)
+        private int CleanOrphanStates(Dictionary<string, SyncStateRecord> allStates)
         {
             // Build valid (entity, source) pairs from Registry
             var validPairs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -213,14 +206,10 @@ namespace mbiXaddin.Infrastructure.Services
                     if (orphanRows > 0)
                     {
                         rowsRemovedTotal += orphanRows;
-                        _log.LogInfo(
-                            $"Orphan rows removed: {orphanRows} from '{state.EntityKey}' " +
-                            $"(source '{state.SourceKey}' no longer active).", SourceName);
-                        // Surface this destructive deletion in the LIVE ETL trace (owner notes 4/5), not
-                        // just the dev log — a removed source's rows disappearing must be observable.
-                        session?.LogWarning(
+                        // Destructive deletion — record it prominently in the developer log.
+                        _log.LogWarning(
                             $"Orphan rows deleted: {orphanRows} row(s) from '{state.EntityKey}' whose source " +
-                            $"'{state.SourceKey}' is no longer active.");
+                            $"'{state.SourceKey}' is no longer active.", SourceName);
                     }
 
                     _log.LogDebug(
@@ -230,7 +219,7 @@ namespace mbiXaddin.Infrastructure.Services
             }
 
             if (rowsRemovedTotal > 0)
-                session?.LogInfo($"Orphan-row cleanup: {rowsRemovedTotal} row(s) removed across removed sources.");
+                _log.LogDebug($"Orphan-row cleanup: {rowsRemovedTotal} row(s) removed across removed sources.", SourceName);
 
             return removed;
         }

@@ -317,15 +317,17 @@
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="UI\TaskPane\Views\LogViewerPanel.cs" />
+    <Compile Include="UI\TaskPane\Views\EtlInspectorView.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
     <Compile Include="UI\Commands\RibbonControlService.cs" />
     <Compile Include="UI\Commands\RibbonContentBuilder.cs" />
     <Compile Include="UI\Commands\LibraryMenuBuilder.cs" />
-    <Compile Include="Infrastructure\Pipeline\PipelineLogger.cs" />
+    <Compile Include="Core\Validation\ValidationLogBridge.cs" />
     <Compile Include="Infrastructure\Engines\ExportEngine.cs" />
     <Compile Include="Infrastructure\Engines\WorksheetRenderer.cs" />
     <Compile Include="Infrastructure\Services\Sync\Metadata\MetadataRegistry.cs" />
     <Compile Include="UI\TaskPane\EtlConsoleBuilder.cs" />
-    <Compile Include="UI\TaskPane\EtlLogExplorerBuilder.cs" />
     <Compile Include="UI\TaskPane\EtlInfoBuilder.cs" />
     <Compile Include="UI\TaskPane\EtlStyles.cs" />
     <Compile Include="UI\TaskPane\HostControl.cs">
@@ -363,19 +365,8 @@
     <Compile Include="Infrastructure\Services\Ingestion\IngestionFingerprint.cs" />
     <Compile Include="Infrastructure\Services\Ingestion\MappingHelpers.cs" />
     <Compile Include="Infrastructure\UI\IOleMessageFilter.cs" />
-    <Compile Include="UI\TaskPane\Views\ControlPanelView.cs">
-      <SubType>UserControl</SubType>
-    </Compile>
+    <Compile Include="UI\TaskPane\Views\IActivatable.cs" />
     <Compile Include="UI\TaskPane\Views\DataExplorerPanel.cs">
-      <SubType>UserControl</SubType>
-    </Compile>
-    <Compile Include="UI\TaskPane\Views\DataPanel.cs">
-      <SubType>UserControl</SubType>
-    </Compile>
-    <Compile Include="UI\TaskPane\Views\EtlInspectorView.cs">
-      <SubType>UserControl</SubType>
-    </Compile>
-    <Compile Include="UI\TaskPane\Views\LicensePanel.cs">
       <SubType>UserControl</SubType>
     </Compile>
     <Compile Include="UI\TaskPane\Views\SchemaGuidePanel.cs">

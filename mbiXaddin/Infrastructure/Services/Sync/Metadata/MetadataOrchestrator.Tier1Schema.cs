@@ -191,9 +191,6 @@ namespace mbiXaddin.Infrastructure.Services
                             warnings++;
                             _log.LogWarning($"[SCHEMA GUARD] {finding.Message}", SourceName);
                         }
-
-                        // Same bridge every validation finding uses (null pipeLog tolerated inside).
-                        ValidationAlertBridge.Raise(_pipeLog, entry.TableName, "SCHEMA_GUARD", finding);
                     }
                 }
 
@@ -243,11 +240,10 @@ namespace mbiXaddin.Infrastructure.Services
 
             EnsureAlertDedupIndex();
 
-            // Forensic pipeline record — same SCHEMA_DRIFT event TIER-2 uses (pipeLog is nullable
-            // during early boot; skip silently then).
-            if (_pipeLog != null)
-                using (var driftSession = _pipeLog.BeginSession("_TIER1_SCHEMA"))
-                    driftSession.LogSchemaDrift(Trunc8(storedHash), Trunc8(currentHash), SchemaGuardMap.Entries.Count);
+            // Record the TIER-1 schema rebuild in the developer log.
+            _log.LogDebug(
+                $"[SCHEMA GUARD] TIER-1 schema rebuilt: {Trunc8(storedHash)}→{Trunc8(currentHash)} " +
+                $"across {SchemaGuardMap.Entries.Count} table(s).", SourceName);
         }
 
         /// <summary>Stores the TIER-1 schema fingerprint (mirrors TIER-2's SCHEMA_CREATED/SCHEMA_REBUILT states).</summary>

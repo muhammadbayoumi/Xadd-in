@@ -24,7 +24,7 @@ using mbiXaddin.Core.Entities;
 using mbiXaddin.Core.Licensing;
 using mbiXaddin.Core.Models;
 using mbiXaddin.Core.Utils;
-using mbiXaddin.Infrastructure.Pipeline;
+using mbiXaddin.Core.Validation;
 
 namespace mbiXaddin.Infrastructure.Services
 {
@@ -38,8 +38,7 @@ namespace mbiXaddin.Infrastructure.Services
             string[] headers,
             IReadOnlyList<DataMapEntity> mappings,
             TableMetadataContext context,
-            RunEntitlement ent,
-            PipelineSession session = null)
+            RunEntitlement ent)
         {
             var plan = new List<MappingAction>(mappings.Count);
 
@@ -48,7 +47,7 @@ namespace mbiXaddin.Infrastructure.Services
                 // 0. Sanitize key before lookup
                 string targetKey = SanitizeKey(
                     map.TARGET_ATTRIBUTE_KEY, "TARGET_ATTRIBUTE_KEY",
-                    context.EntityKey, session, _log, _pipeLog);
+                    context.EntityKey, _log);
                 map.TARGET_ATTRIBUTE_KEY = targetKey;
 
                 // 1. يجب جلب العمود أولاً
@@ -66,9 +65,7 @@ namespace mbiXaddin.Infrastructure.Services
                         $"   • The column belongs to a different table (incorrect ENTITY_KEY).\n\n" +
                         $"   Action Required: Verify the exact field name or delete this mapping row from SYS_DATA_MAP.";
 
-                    _log.LogWarning($"[{context.EntityKey}] Orphan mapping: '{map.TARGET_ATTRIBUTE_KEY}' — not in schema.", SourceName);
-                    session?.LogMapFail(map.TARGET_ATTRIBUTE_KEY, map.SOURCE_EXPRESSION ?? "", msg);
-                    _pipeLog.RaiseAlert(context.EntityKey, AlertCatalog.OrphanMapping, $"Orphan mapping: '{map.TARGET_ATTRIBUTE_KEY}' not in schema.");
+                    _log.LogWarning($"[{context.EntityKey}] Orphan mapping: '{map.TARGET_ATTRIBUTE_KEY}' — not in schema.\n{msg}", SourceName);
                     continue;
                 }                // 3. إذا وصلنا هنا، فالعمود موجود ونكمل العمل بأمان
 
@@ -97,22 +94,6 @@ namespace mbiXaddin.Infrastructure.Services
                         $"expects header '{map.SOURCE_EXPRESSION}' (Mode={map.MATCH_MODE}) but it was NOT FOUND. " +
                         $"Found columns: [{availableHeaders}].",
                         null, SourceName);
-                    session?.LogMapFail(map.TARGET_ATTRIBUTE_KEY, map.SOURCE_EXPRESSION,
-                        $"Header '{map.SOURCE_EXPRESSION}' not found in source TSV (MatchMode={map.MATCH_MODE}). Column will be NULL.");
-                }
-                else if (map.SOURCE_TYPE == MapSourceType.Header)
-                {
-                    session?.LogMapResolve(map.TARGET_ATTRIBUTE_KEY, map.SOURCE_EXPRESSION,
-                        map.MATCH_MODE.ToString(), "Header");
-                }
-                else if (map.SOURCE_TYPE == MapSourceType.Constant)
-                {
-                    session?.LogMapConstant(map.TARGET_ATTRIBUTE_KEY, map.SOURCE_EXPRESSION);
-                }
-                else
-                {
-                    session?.LogMapResolve(map.TARGET_ATTRIBUTE_KEY, map.SOURCE_EXPRESSION ?? "",
-                        "N/A", map.SOURCE_TYPE.ToString());
                 }
 
                 plan.Add(action);
@@ -140,7 +121,6 @@ namespace mbiXaddin.Infrastructure.Services
             IReadOnlyList<SchemaRuleEntity> schema,
             string sourceKey,
             int skipRows,
-            PipelineSession session,
             int batchSize,
             Func<List<Dictionary<string, object>>, bool> writeBatch)
         {
@@ -183,7 +163,7 @@ namespace mbiXaddin.Infrastructure.Services
                 }
 
                 // T3: sampled per-cell raw-row validation — the richest human-data-entry detector.
-                // Findings flow to the pipeline trace/alerts via ValidationAlertBridge, not the dev log.
+                // Findings flow to the developer log via ValidationLogBridge.
                 if (validateSchema != null && validatedRows < MaxValidateSampleRows)
                 {
                     ValidateRawSample(cells, plan, validateSchema, entityKey, sourceKey, currentLine);
@@ -191,7 +171,7 @@ namespace mbiXaddin.Infrastructure.Services
                 }
 
                 errBuf.Clear();
-                var row = MapRow(cells, plan, entityKey, errBuf, ref errCount, currentLine, session, diag);
+                var row = MapRow(cells, plan, entityKey, errBuf, ref errCount, currentLine, diag);
 
                 if (row == null)
                 {
@@ -212,35 +192,35 @@ namespace mbiXaddin.Infrastructure.Services
 
             if (skipped > 0)
             {
-                _log.LogInfo($"'{entityKey}': {totalMapped} mapped | {skipped} skipped.", SourceName);
-                session?.LogWarning(
-                    $"{skipped} row(s) dropped during mapping. {totalMapped} valid row(s) produced from {totalMapped + skipped} source rows.");
+                _log.LogWarning(
+                    $"[{entityKey}] {skipped} row(s) dropped during mapping; {totalMapped} valid row(s) produced from {totalMapped + skipped} source rows.",
+                    SourceName);
             }
 
-            // P5.5 / P5.2 / P5.3: surface column-level lineage as events, aggregated per column so the
-            // trace volume stays bounded by column count, not row count.
-            if (session != null)
-            {
-                foreach (var kv in diag.DefaultUsed)
-                    session.LogDefaultUsed(kv.Key, diag.DefaultValue[kv.Key], kv.Value);
+            // P5.5 / P5.2 / P5.3: surface column-level data-quality lineage to the developer log,
+            // aggregated per column so the volume stays bounded by column count, not row count.
+            foreach (var kv in diag.DefaultUsed)
+                _log.LogDebug(
+                    $"[{entityKey}] Column '{kv.Key}': default '{diag.DefaultValue[kv.Key]}' used for {kv.Value} row(s).", SourceName);
 
-                foreach (var kv in diag.TransformFailed)
-                    session.LogTransformFail(kv.Key, kv.Value.SampleInfo, kv.Value.SampleRaw,
-                        $"{kv.Value.Count} row(s) failed; e.g. {kv.Value.SampleError}");
+            foreach (var kv in diag.TransformFailed)
+                _log.LogWarning(
+                    $"[{entityKey}] Column '{kv.Key}': transform '{kv.Value.SampleInfo}' failed for {kv.Value.Count} row(s); " +
+                    $"e.g. raw '{kv.Value.SampleRaw}' → {kv.Value.SampleError}.", SourceName);
 
-                foreach (var kv in diag.ConvertFailed)
-                    session.LogTypeConvertFail(kv.Key, kv.Value.SampleRaw, kv.Value.SampleInfo,
-                        $"{kv.Value.Count} row(s) could not be parsed; cell(s) stored as NULL");
-            }
+            // DARK SPOT #1 (silent NULL data loss): a non-empty value that parses to NULL — surfaced here.
+            foreach (var kv in diag.ConvertFailed)
+                _log.LogWarning(
+                    $"[{entityKey}] Column '{kv.Key}': {kv.Value.Count} value(s) could not be parsed as {kv.Value.SampleInfo} " +
+                    $"and were stored as NULL (e.g. raw '{kv.Value.SampleRaw}').", SourceName);
 
             return (totalMapped, skipped, writeFailed);
         }
 
         /// <summary>
         /// T3 — runs the full per-cell ValidateRawRow on one raw source row (sampled by the caller) and
-        /// routes every non-Info finding to the pipeline via the shared ValidationAlertBridge, so the
-        /// column + code structured identity and dedup are preserved. Observability must never break
-        /// ingestion, so all failures are swallowed.
+        /// routes every non-Info finding to the developer log via the shared ValidationLogBridge.
+        /// Observability must never break ingestion, so all failures are swallowed.
         /// </summary>
         private void ValidateRawSample(
             string[] cells,
@@ -258,7 +238,7 @@ namespace mbiXaddin.Infrastructure.Services
 
                 var report = _validator.ValidateRawRow(entityKey, rawRow, schema, lineNum);
                 foreach (var result in report.Results)
-                    ValidationAlertBridge.Raise(_pipeLog, entityKey, sourceKey, result);
+                    ValidationLogBridge.Raise(_log, entityKey, sourceKey, result, SourceName);
             }
             catch (Exception ex)
             {
@@ -273,7 +253,6 @@ namespace mbiXaddin.Infrastructure.Services
             StringBuilder errBuf,
             ref int errCount,
             int lineNum,
-            PipelineSession session = null,
             MapDiagnostics diag = null)
         {
             var row = new Dictionary<string, object>(plan.Count, StringComparer.OrdinalIgnoreCase);
@@ -308,7 +287,7 @@ namespace mbiXaddin.Infrastructure.Services
                         case "Fail":
                             if (action.IsCritical)
                             {
-                                LogError(errBuf, colKey, "NULL_CRITICAL", entityKey, ref errCount, lineNum, session);
+                                LogError(errBuf, colKey, "NULL_CRITICAL", entityKey, ref errCount, lineNum);
                                 return null;
                             }
                             break;
@@ -338,7 +317,7 @@ namespace mbiXaddin.Infrastructure.Services
                                 if (!string.IsNullOrEmpty(cfg.DefaultValue)) diag?.RecordDefault(colKey, cfg.DefaultValue);
                                 break;
                             case "Fail":
-                                LogError(errBuf, colKey, "TRANSFORM_FAIL", entityKey, ref errCount, lineNum, session);
+                                LogError(errBuf, colKey, "TRANSFORM_FAIL", entityKey, ref errCount, lineNum);
                                 return null;
                         }
                     }
@@ -360,7 +339,7 @@ namespace mbiXaddin.Infrastructure.Services
                 {
                     if (!MappingHelpers.EvaluateRowFilter(value, cfg.RowFilter))
                     {
-                        LogError(errBuf, colKey, "FILTERED", entityKey, ref errCount, lineNum, session);
+                        LogError(errBuf, colKey, "FILTERED", entityKey, ref errCount, lineNum);
                         return null;  // ← entire row dropped
                     }
                 }
@@ -369,7 +348,7 @@ namespace mbiXaddin.Infrastructure.Services
                 // ── Critical null check ──
                 if (value == null && action.IsCritical)
                 {
-                    LogError(errBuf, colKey, "NULL_CRITICAL_FINAL", entityKey, ref errCount, lineNum, session);
+                    LogError(errBuf, colKey, "NULL_CRITICAL_FINAL", entityKey, ref errCount, lineNum);
                     return null;
                 }
 
@@ -380,7 +359,7 @@ namespace mbiXaddin.Infrastructure.Services
 
             // No column produced a value (all masked/empty/filtered away) — record the drop too,
             // routed through the same capped logger so it reaches both the dev log and the trace.
-            LogError(errBuf, "(row)", "NO_VALUES_PRODUCED", entityKey, ref errCount, lineNum, session);
+            LogError(errBuf, "(row)", "NO_VALUES_PRODUCED", entityKey, ref errCount, lineNum);
             return null;
         }
     }

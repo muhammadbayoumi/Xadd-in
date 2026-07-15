@@ -45,11 +45,8 @@
             this.splitbtnData = this.Factory.CreateRibbonSplitButton();
             this.btnDataExplorer = this.Factory.CreateRibbonButton();
             this.btnETLinspector = this.Factory.CreateRibbonButton();
-            this.btnControlPanel = this.Factory.CreateRibbonButton();
             this.tglShowTabRepository = this.Factory.CreateRibbonToggleButton();
             this.group6 = this.Factory.CreateRibbonGroup();
-            this.label6 = this.Factory.CreateRibbonLabel();
-            this.label5 = this.Factory.CreateRibbonLabel();
             this.group7 = this.Factory.CreateRibbonGroup();
             this.mnuBOQ = this.Factory.CreateRibbonMenu();
             this.group10 = this.Factory.CreateRibbonGroup();
@@ -58,7 +55,6 @@
             this.mnuSupplier = this.Factory.CreateRibbonMenu();
             this.group4 = this.Factory.CreateRibbonGroup();
             this.mnuSubContractor = this.Factory.CreateRibbonMenu();
-            this.mnuExport = this.Factory.CreateRibbonMenu();
             this.group5 = this.Factory.CreateRibbonGroup();
             this.btnLiquidBitumen = this.Factory.CreateRibbonButton();
             this.btnDiesel = this.Factory.CreateRibbonButton();
@@ -67,17 +63,7 @@
             this.btnSyncIcons = this.Factory.CreateRibbonButton();
             this.btnLog = this.Factory.CreateRibbonButton();
             this.group3 = this.Factory.CreateRibbonGroup();
-            this.splitButton1 = this.Factory.CreateRibbonSplitButton();
-            this.btnUserGuide = this.Factory.CreateRibbonButton();
-            this.button2 = this.Factory.CreateRibbonButton();
-            this.button1 = this.Factory.CreateRibbonButton();
-            this.label3 = this.Factory.CreateRibbonLabel();
-            this.label2 = this.Factory.CreateRibbonLabel();
-            this.mnuDynamic = this.Factory.CreateRibbonMenu();
-            this.button4 = this.Factory.CreateRibbonButton();
-            this.button3 = this.Factory.CreateRibbonButton();
-            this.label1 = this.Factory.CreateRibbonLabel();
-            this.label4 = this.Factory.CreateRibbonLabel();
+            this.mnuExport = this.Factory.CreateRibbonMenu();
             this.btnLinkedin = this.Factory.CreateRibbonButton();
             this.btnWhatsapp = this.Factory.CreateRibbonButton();
             this.btnYouTube = this.Factory.CreateRibbonButton();
@@ -179,10 +165,8 @@
             // 
             // splitbtnData
             // 
-            this.splitbtnData.Items.Add(this.mnuExport);
             this.splitbtnData.Items.Add(this.btnDataExplorer);
             this.splitbtnData.Items.Add(this.btnETLinspector);
-            this.splitbtnData.Items.Add(this.btnControlPanel);
             this.splitbtnData.Label = "Data";
             this.splitbtnData.Name = "splitbtnData";
             this.splitbtnData.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.splitbtnData_Click);
@@ -193,21 +177,14 @@
             this.btnDataExplorer.Name = "btnDataExplorer";
             this.btnDataExplorer.ShowImage = true;
             this.btnDataExplorer.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnDataExplorer_Click);
-            // 
+            //
             // btnETLinspector
-            // 
+            //
             this.btnETLinspector.Label = "ETL inspector";
             this.btnETLinspector.Name = "btnETLinspector";
             this.btnETLinspector.ShowImage = true;
             this.btnETLinspector.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnETLinspector_Click);
-            // 
-            // btnControlPanel
-            // 
-            this.btnControlPanel.Label = "Control Panel";
-            this.btnControlPanel.Name = "btnControlPanel";
-            this.btnControlPanel.ShowImage = true;
-            this.btnControlPanel.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnControlPanel_Click);
-            // 
+            //
             // tglShowTabRepository
             // 
             this.tglShowTabRepository.Label = "Repository";
@@ -216,21 +193,9 @@
             // 
             // group6
             // 
-            this.group6.Items.Add(this.label6);
-            this.group6.Items.Add(this.label5);
             this.group6.Items.Add(this.ddRegion);
             this.group6.Label = "Region";
             this.group6.Name = "group6";
-            // 
-            // label6
-            // 
-            this.label6.Label = "Select a country to";
-            this.label6.Name = "label6";
-            // 
-            // label5
-            // 
-            this.label5.Label = "filter the displayed data.";
-            this.label5.Name = "label5";
             // 
             // group7
             // 
@@ -284,13 +249,6 @@
             this.mnuSubContractor.Name = "mnuSubContractor";
             this.mnuSubContractor.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
             // 
-            // mnuExport
-            // 
-            this.mnuExport.Dynamic = true;
-            this.mnuExport.Label = "Update Table";
-            this.mnuExport.Name = "mnuExport";
-            this.mnuExport.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuExport_ItemsLoading);
-            // 
             // group5
             // 
             this.group5.Items.Add(this.btnLiquidBitumen);
@@ -317,7 +275,7 @@
             this.group2.Items.Add(this.btnCheckUpdates);
             this.group2.Items.Add(this.btnSyncIcons);
             this.group2.Items.Add(this.btnLog);
-            this.group2.Label = "mbiXaddin";
+            this.group2.Label = "mbiX add-in";
             this.group2.Name = "group2";
             // 
             // btnCheckUpdates
@@ -340,14 +298,7 @@
             // 
             // group3
             // 
-            this.group3.Items.Add(this.splitButton1);
-            this.group3.Items.Add(this.label3);
-            this.group3.Items.Add(this.label2);
-            this.group3.Items.Add(this.mnuDynamic);
-            this.group3.Items.Add(this.button4);
-            this.group3.Items.Add(this.button3);
-            this.group3.Items.Add(this.label1);
-            this.group3.Items.Add(this.label4);
+            this.group3.Items.Add(this.mnuExport);
             this.group3.Items.Add(this.btnLinkedin);
             this.group3.Items.Add(this.btnWhatsapp);
             this.group3.Items.Add(this.btnYouTube);
@@ -357,71 +308,13 @@
             this.group3.Label = "Coming soon";
             this.group3.Name = "group3";
             // 
-            // splitButton1
+            // mnuExport
             // 
-            this.splitButton1.Items.Add(this.btnUserGuide);
-            this.splitButton1.Items.Add(this.button2);
-            this.splitButton1.Items.Add(this.button1);
-            this.splitButton1.Label = "Coming Soon";
-            this.splitButton1.Name = "splitButton1";
-            // 
-            // btnUserGuide
-            // 
-            this.btnUserGuide.Label = "User Guide";
-            this.btnUserGuide.Name = "btnUserGuide";
-            this.btnUserGuide.ShowImage = true;
-            this.btnUserGuide.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnUserGuide_Click);
-            // 
-            // button2
-            // 
-            this.button2.Label = "button2";
-            this.button2.Name = "button2";
-            this.button2.ShowImage = true;
-            // 
-            // button1
-            // 
-            this.button1.Label = "button1";
-            this.button1.Name = "button1";
-            this.button1.ShowImage = true;
-            // 
-            // label3
-            // 
-            this.label3.Label = "Logistics";
-            this.label3.Name = "label3";
-            // 
-            // label2
-            // 
-            this.label2.Label = "Inventory";
-            this.label2.Name = "label2";
-            // 
-            // mnuDynamic
-            // 
-            this.mnuDynamic.Dynamic = true;
-            this.mnuDynamic.Label = "Standard Menu Dynamic";
-            this.mnuDynamic.Name = "mnuDynamic";
-            this.mnuDynamic.ShowImage = true;
-            this.mnuDynamic.ShowLabel = false;
-            this.mnuDynamic.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
-            //
-            // button4
-            // 
-            this.button4.Label = "button4";
-            this.button4.Name = "button4";
-            // 
-            // button3
-            // 
-            this.button3.Label = "button3";
-            this.button3.Name = "button3";
-            // 
-            // label1
-            // 
-            this.label1.Label = "Procurement";
-            this.label1.Name = "label1";
-            // 
-            // label4
-            // 
-            this.label4.Label = "Supply Chain";
-            this.label4.Name = "label4";
+            this.mnuExport.Dynamic = true;
+            this.mnuExport.Label = "Update Table";
+            this.mnuExport.Name = "mnuExport";
+            this.mnuExport.ShowImage = true;
+            this.mnuExport.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuExport_ItemsLoading);
             // 
             // btnLinkedin
             // 
@@ -471,7 +364,7 @@
             // group8
             // 
             this.group8.Items.Add(this.mnuRepository);
-            this.group8.Label = "group8";
+            this.group8.Label = "Repository";
             this.group8.Name = "group8";
             // 
             // mnuRepository
@@ -539,7 +432,6 @@
         // Fields:
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup grpDynamic;
         internal Microsoft.Office.Tools.Ribbon.RibbonDropDown ddRegion;
-        internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuDynamic;
 
 
 
@@ -548,15 +440,10 @@
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnSubscription;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnCheckUpdates;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnSyncIcons;
-        internal Microsoft.Office.Tools.Ribbon.RibbonButton button1;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group2;
-        internal Microsoft.Office.Tools.Ribbon.RibbonButton button2;
         internal Microsoft.Office.Tools.Ribbon.RibbonSplitButton splitbtnData;
-        internal Microsoft.Office.Tools.Ribbon.RibbonButton btnControlPanel;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group3;
-        internal Microsoft.Office.Tools.Ribbon.RibbonButton btnUserGuide;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnETLinspector;
-        internal Microsoft.Office.Tools.Ribbon.RibbonSplitButton splitButton1;
         internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuExport;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group5;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnDiesel;
@@ -578,13 +465,7 @@
         internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuRepository;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group4;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group9;
-        internal Microsoft.Office.Tools.Ribbon.RibbonLabel label1;
-        internal Microsoft.Office.Tools.Ribbon.RibbonLabel label3;
-        internal Microsoft.Office.Tools.Ribbon.RibbonLabel label2;
-        internal Microsoft.Office.Tools.Ribbon.RibbonLabel label4;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnLog;
-        internal Microsoft.Office.Tools.Ribbon.RibbonButton button3;
-        internal Microsoft.Office.Tools.Ribbon.RibbonButton button4;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group7;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group10;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnLinkedin;
@@ -593,8 +474,6 @@
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnEmail;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnWhatsapp;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnYouTube;
-        internal Microsoft.Office.Tools.Ribbon.RibbonLabel label6;
-        internal Microsoft.Office.Tools.Ribbon.RibbonLabel label5;
     }
 
     partial class ThisRibbonCollection

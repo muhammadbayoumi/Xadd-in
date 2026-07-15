@@ -29,7 +29,6 @@ using mbiXaddin.Core.Validation;
 using mbiXaddin.Infrastructure.Database;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
-using mbiXaddin.Infrastructure.Pipeline;
 using mbiXaddin.Infrastructure.UI;
 using Newtonsoft.Json.Linq;
 using System;
@@ -107,7 +106,6 @@ namespace mbiXaddin.Infrastructure.Services
         private readonly IStatusBarService _statusBar;
 
         private bool _tier1TablesReady;
-        private readonly PipelineLogger _pipeLog;
         // Validation across all 6 entity types is performed up-front (right
         // after TSV fetch). This is the single place where SchemaRule, DataMap,
         // DataSource, ExportView and RibbonControl entities have
@@ -126,7 +124,6 @@ namespace mbiXaddin.Infrastructure.Services
             LocalDbManager db,
             SqlBuilderService sqlBuilder,
             IStatusBarService statusBar,
-            PipelineLogger pipeLog,
             ValidationOrchestrator validator)
         {
             _log = log ?? throw new ArgumentNullException(nameof(log));
@@ -135,7 +132,6 @@ namespace mbiXaddin.Infrastructure.Services
             _db = db ?? throw new ArgumentNullException(nameof(db));
             _sqlBuilder = sqlBuilder ?? throw new ArgumentNullException(nameof(sqlBuilder));
             _statusBar = statusBar ?? throw new ArgumentNullException(nameof(statusBar));
-            _pipeLog = pipeLog;  // nullable — may not be available during early boot
             // Validator is required: the orchestrator is responsible for
             // surfacing user-data issues to the ETL Inspector, and that
             // pipeline goes through the validator.
@@ -455,7 +451,6 @@ namespace mbiXaddin.Infrastructure.Services
                             {
                                 broken++;
                                 _log.LogWarning($"[LINK GUARD] {ctx.EntityKey}: {finding.Message}", SourceName);
-                                ValidationAlertBridge.Raise(_pipeLog, ctx.EntityKey, "LINK_GUARD", finding);
                             }
 
                     foreach (var view in ctx.ExportViews)
@@ -468,7 +463,6 @@ namespace mbiXaddin.Infrastructure.Services
                             {
                                 broken++;
                                 _log.LogWarning($"[LINK GUARD] {ctx.EntityKey}: {finding.Message}", SourceName);
-                                ValidationAlertBridge.Raise(_pipeLog, ctx.EntityKey, "LINK_GUARD", finding);
                             }
                     }
                 }
@@ -653,11 +647,6 @@ namespace mbiXaddin.Infrastructure.Services
                     "another source's rows. Fix: give each source a distinct SOURCE_KEY.";
 
                 _log.LogError($"[DUPLICATE_SOURCE_KEY] {msg}", null, SourceName);
-                ValidationAlertBridge.Raise(
-                    _pipeLog,
-                    targets.FirstOrDefault() ?? "SYS_DATA_SOURCES",
-                    dup.Key,
-                    ValidationResult.Fail("SOURCE_KEY", msg));
             }
         }
 
@@ -711,10 +700,7 @@ namespace mbiXaddin.Infrastructure.Services
 
             // ── 5. RESOLVE inline _RAW JSON bags (Phase 2.5) ──
             // Pass _log so ConfigResolver can report broken JSON and successful resolutions.
-            using (var presetSession = _pipeLog?.BeginSession(def.ENTITY_KEY))
-            {
-                ConfigResolver.ResolveAll(def, resolvedCols.Values, mySources, myMaps, _log, presetSession);
-            }
+            ConfigResolver.ResolveAll(def, resolvedCols.Values, mySources, myMaps, _log);
 
             // ── 6. Build context ──
             var myViews = viewsByEntity[def.ENTITY_KEY].ToList();
@@ -820,20 +806,16 @@ namespace mbiXaddin.Infrastructure.Services
         /// </summary>
         /// <typeparam name="T">Entity type implementing IValidatableEntity.</typeparam>
         /// <param name="entities">Entities just read from TSV — unfiltered.</param>
-        /// <param name="sourceTable">Logical source table name (e.g. "SYS_DATA_SOURCES").
-        /// Stored in alert's SOURCE_KEY so the ETL Inspector can group by sheet.</param>
+        /// <param name="sourceTable">Logical source table name (e.g. "SYS_DATA_SOURCES"),
+        /// embedded in the logged message so the developer can see which sheet a finding came from.</param>
         /// <remarks>
         /// SAFETY:
         ///   - Never throws. Validation failures are non-fatal at this stage —
-        ///     they surface as alerts, but the sync continues. Hard validation
+        ///     they are logged for the developer, but the sync continues. Hard validation
         ///     happens later in SyncManager (per-entity, with rejection).
-        ///   - _pipeLog is nullable during early boot. We tolerate that and
-        ///     fall back to writing only to the regular log.
-        /// 
-        /// SEVERITY MAPPING:
-        ///   Critical / Error in Validation → AlertCatalog.ValidationFail (ERROR)
-        ///   Warning                         → AlertCatalog.ValidationWarn (WARN)
-        ///   Info                            → not surfaced (too noisy)
+        ///
+        /// Each non-Info finding is written to the developer log via ValidationLogBridge
+        /// (Info is not surfaced — too noisy).
         /// </remarks>
         private void ValidateAndAlertBatch<T>(IEnumerable<T> entities, string sourceTable)
             where T : IValidatableEntity
@@ -856,10 +838,8 @@ namespace mbiXaddin.Infrastructure.Services
 
                 _log.LogWarning(
                     $"[VALIDATE/{sourceTable}] {summary.Failed}/{summary.Total} entities failed validation. " +
-                    $"Surfacing as persistent alerts.",
+                    $"See per-field findings below.",
                     SourceName);
-
-                if (_pipeLog == null) return;  // boot path — alerts will flow on next sync
 
                 foreach (var report in summary.FailedReports)
                 {
@@ -872,9 +852,9 @@ namespace mbiXaddin.Infrastructure.Services
                         ? "UNKNOWN"
                         : report.OperationName;
 
-                    // One mapping ValidationResult → alert, shared with SyncManager's bridge.
+                    // One mapping ValidationResult → developer log, shared with SyncManager's bridge.
                     foreach (var result in report.Results)
-                        ValidationAlertBridge.Raise(_pipeLog, entityKey, sourceTable, result);
+                        ValidationLogBridge.Raise(_log, entityKey, sourceTable, result, SourceName);
                 }
             }
             catch (Exception ex)
