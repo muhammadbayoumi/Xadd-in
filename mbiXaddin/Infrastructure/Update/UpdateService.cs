@@ -321,7 +321,13 @@ namespace mbiXaddin.Infrastructure.Update
                         return;
                     }
                 }
-                catch { /* URI parsing failed — skip safely */ return; }
+                catch (Exception ex)
+                {
+                    // Q3: don't swallow silently — a malformed manifest URI aborts the old-version
+                    // purge, so record WHY (the logger is already in scope on the lines around this).
+                    _logger.LogWarning($"Skipping uninstall — could not parse .vsto URI '{uri}': {ex.Message}", Source);
+                    return;
+                }
 
                 _logger.LogInfo($"Silent uninstall: {uri}", Source);
                 using (var proc = Process.Start(new ProcessStartInfo(installer, $"/Silent /Uninstall \"{uri}\"")

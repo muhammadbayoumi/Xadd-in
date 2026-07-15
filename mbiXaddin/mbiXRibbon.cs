@@ -150,7 +150,13 @@ namespace mbiXaddin
 
             // ── Infrastructure services (may not be ready — safe resolution) ──
             try { _db = AddinServices.Get<LocalDbManager>(); }
-            catch (Exception ex) { Debug.WriteLine($"[WARN] LocalDbManager unavailable: {ex.Message}"); }
+            catch (Exception ex)
+            {
+                // Q3: a real DI/DB resolution failure must not vanish in Release (Debug.WriteLine is
+                // compiled out). LogError auto-forwards to telemetry via the TelemetryLogSink; the
+                // ribbon then runs degraded (empty data dropdowns) but the cause is now observable.
+                _logger?.LogError("LocalDbManager unavailable — ribbon runs with empty data dropdowns.", ex, SourceName);
+            }
         }
 
         private void InitializeCommands()
