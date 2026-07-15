@@ -1254,8 +1254,8 @@ namespace mbiXaddin.Infrastructure.Services
             switch (key.Trim().ToUpperInvariant())
             {
                 case "SYNC_DATE":
-                case "SYNCTIMESTAMP": return DateTime.Now.ToString("yyyy-MM-dd");
-                case "SYNCTIME": return DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+                case "SYNCTIMESTAMP": return DateTime.Now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+                case "SYNCTIME": return DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
                 case "CURRENTTIER": return _security.GetCurrentTier().ToString();
                 default: return null;
             }
