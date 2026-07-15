@@ -275,8 +275,7 @@ yQIDAQAB
                 return SignatureValidationResult.Fail("Response missing timestamp (replay protection)");
 
             // ── 2. التحقق من الـ timestamp (منع replay attacks) ──
-            if (!DateTime.TryParse(dto.Timestamp, null,
-                    System.Globalization.DateTimeStyles.RoundtripKind, out var responseTime))
+            if (!LicenseServerTime.TryParseInstant(dto.Timestamp, out var responseTime))
             {
                 return SignatureValidationResult.Fail(
                     $"Invalid timestamp format: '{dto.Timestamp}'");
@@ -499,8 +498,7 @@ yQIDAQAB
                     return false;
                 }
 
-                if (!DateTime.TryParse(dto.Timestamp, null,
-                        System.Globalization.DateTimeStyles.RoundtripKind, out var signedAt))
+                if (!LicenseServerTime.TryParseInstant(dto.Timestamp, out var signedAt))
                 {
                     DeleteProof($"unparseable signed timestamp '{dto.Timestamp}'");
                     return false;
@@ -516,7 +514,7 @@ yQIDAQAB
                 // unparseable value fails closed (treated as long-expired).
                 bool hasExpiry = !string.IsNullOrWhiteSpace(dto.ExpiryString);
                 DateTime expiryUtc = DateTime.MinValue;
-                if (hasExpiry && DateTime.TryParse(dto.ExpiryString, out var parsedExpiry))
+                if (hasExpiry && LicenseServerTime.TryParseDate(dto.ExpiryString, out var parsedExpiry))
                     expiryUtc = parsedExpiry;
 
                 bool statusActive =
@@ -608,8 +606,7 @@ yQIDAQAB
             {
                 var state = _db?.GetSyncState(ProofWatermarkKey);
                 if (state == null || string.IsNullOrEmpty(state.SourceVersion)) return null;
-                return DateTime.TryParse(state.SourceVersion, null,
-                        System.Globalization.DateTimeStyles.RoundtripKind, out var w)
+                return LicenseServerTime.TryParseInstant(state.SourceVersion, out var w)
                     ? w.ToUniversalTime()
                     : (DateTime?)null;
             }
@@ -624,8 +621,7 @@ yQIDAQAB
         {
             try
             {
-                if (!DateTime.TryParse(signedTimestamp, null,
-                        System.Globalization.DateTimeStyles.RoundtripKind, out var ts)) return;
+                if (!LicenseServerTime.TryParseInstant(signedTimestamp, out var ts)) return;
 
                 DateTime tsUtc = ts.ToUniversalTime();
                 var current = ReadProofWatermarkUtc();
@@ -764,7 +760,7 @@ yQIDAQAB
                 get
                 {
                     if (string.IsNullOrEmpty(ExpiryString)) return DateTime.Today;
-                    if (DateTime.TryParse(ExpiryString, out var d)) return d;
+                    if (LicenseServerTime.TryParseDate(ExpiryString, out var d)) return d;
                     return DateTime.Today;
                 }
             }

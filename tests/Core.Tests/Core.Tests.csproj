@@ -41,6 +41,10 @@
          extends. Tested here because Core.Tests has LicenseTier (UserProfile) + Newtonsoft. -->
     <Compile Include="..\..\mbiXaddin\Infrastructure\Services\Sync\SyncStateExtensions.cs" Link="SyncStateExtensions.cs" />
     <Compile Include="..\..\mbiXaddin\Infrastructure\Database\LocalDbTypes.cs" Link="LocalDbTypes.cs" />
+    <!-- LicenseServerTime = the pure InvariantCulture parse of license-server date/time strings, extracted
+         from LicenseService (assessment finding #1). Dependency-free (System.Globalization only); tested
+         here because LicenseService itself drags BouncyCastle/_db/_security and cannot be file-linked. -->
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Security\LicenseServerTime.cs" Link="LicenseServerTime.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Utils\JsonSafeParser.cs" Link="JsonSafeParser.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Utils\TextDistance.cs" Link="TextDistance.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Models\TableMetadataContext.cs" Link="TableMetadataContext.cs" />
