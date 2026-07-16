@@ -7,6 +7,7 @@ using mbiXaddin.Core.Validation;
 using mbiXaddin.Infrastructure.Icon;
 using mbiXaddin.Infrastructure.Database;
 using mbiXaddin.Core.Logging;
+using mbiXaddin.Core.Network;
 using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.Security;
@@ -73,6 +74,9 @@ namespace mbiXaddin.Bootstrap
                 // and NetworkMonitor (observer) — registered first to avoid a resolution cycle.
                 services.AddSingleton<ConnectivityLedger>();
                 services.AddSingleton<IHttpClientService, HttpClientService>();
+                // The same HttpClientService singleton, viewed through the narrow Core-owned fetch interface
+                // so Core (LicensePlanCatalog) never depends on the Infrastructure HTTP stack.
+                services.AddSingleton<IRemoteTextFetcher>(sp => (IRemoteTextFetcher)sp.GetRequiredService<IHttpClientService>());
                 services.AddSingleton<INetworkMonitor, NetworkMonitor>();
 
                 services.AddSingleton<IIconService, IconService>();

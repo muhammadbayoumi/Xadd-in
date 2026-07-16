@@ -409,6 +409,7 @@
     <Compile Include="Bootstrap\Bootstrapper.cs" />
     <Compile Include="Infrastructure\Security\DeviceFingerprintService.cs" />
     <Compile Include="Core\Endpoints.cs" />
+    <Compile Include="Core\Network\IRemoteTextFetcher.cs" />
     <Compile Include="Core\Updates\UpdateDomain.cs" />
     <Compile Include="Infrastructure\Network\HappyEyeballsHandler.cs" />
     <Compile Include="Infrastructure\Network\HttpClientService.cs" />

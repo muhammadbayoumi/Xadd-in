@@ -3,6 +3,7 @@ using mbiXaddin.Core.Licensing;
 using mbiXaddin.Core.UI;
 using mbiXaddin.Infrastructure.Icon;
 using mbiXaddin.Core.Logging;
+using mbiXaddin.Core.Network;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.Security;
 using mbiXaddin.Infrastructure.UI;
@@ -29,7 +30,8 @@ namespace mbiXaddin.UI.Commands
         private readonly IStatusBarService _statusBar;
         private readonly ILoggerService _logger;
         private readonly IIconService _iconService;
-        private readonly IHttpClientService _http;
+        // Narrow Core capability (IRemoteTextFetcher) — used only to refresh the license-plans catalog.
+        private readonly IRemoteTextFetcher _http;
 
         private readonly SemaphoreSlim _gate = new SemaphoreSlim(1, 1);
         private readonly string _hwid;
@@ -51,7 +53,7 @@ namespace mbiXaddin.UI.Commands
             IDeviceFingerprintService device,
             ILoggerService logger,
             IIconService iconService,
-            IHttpClientService http = null)
+            IRemoteTextFetcher http = null)
         {
             _btn = button ?? throw new ArgumentNullException(nameof(button));
             _license = license ?? throw new ArgumentNullException(nameof(license));

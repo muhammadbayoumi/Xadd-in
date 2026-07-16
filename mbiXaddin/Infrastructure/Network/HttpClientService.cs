@@ -12,6 +12,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using mbiXaddin.Core;
 using mbiXaddin.Core.Logging;
+using mbiXaddin.Core.Network;
 using mbiXaddin.Infrastructure.UI;
 
 namespace mbiXaddin.Infrastructure.Network
@@ -120,7 +121,7 @@ namespace mbiXaddin.Infrastructure.Network
         public static ApiBytesResponse Fail(string msg, int code = 0) => new ApiBytesResponse(false, null, msg, code);
     }
 
-    public sealed class HttpClientService : IHttpClientService
+    public sealed class HttpClientService : IHttpClientService, IRemoteTextFetcher
     {
         private const string SourceName = "HttpClientService";
 
@@ -312,6 +313,12 @@ namespace mbiXaddin.Infrastructure.Network
             if (!resp.Success) throw new HttpRequestException(resp.ErrorMessage);
             return resp.Data;
         }
+
+        // Core-facing narrow fetch (ISP, IRemoteTextFetcher): Core depends only on this, never the full
+        // IHttpClientService (which carries the UI IStatusScope + Api*Response types). Forwards to the full
+        // method with no status scope and cache-busting on.
+        Task<string> IRemoteTextFetcher.DownloadStringAsync(string url, CancellationToken ct)
+            => DownloadStringAsync(url, scope: null, bypassCache: true, ct: ct);
 
         public async Task<ApiBytesResponse> GetBytesAsync(
             string url, bool bypassCache = true, CancellationToken ct = default)

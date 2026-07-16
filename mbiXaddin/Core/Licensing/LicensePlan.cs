@@ -19,7 +19,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using mbiXaddin.Core.Logging;
-using mbiXaddin.Infrastructure.Network;
+using mbiXaddin.Core.Network;
 using Newtonsoft.Json;
 
 namespace mbiXaddin.Core.Licensing
@@ -120,7 +120,7 @@ namespace mbiXaddin.Core.Licensing
         /// publishes the file, malformed JSON) is swallowed and the current cache/default is kept. Safe to
         /// call fire-and-forget from a background thread at startup.
         /// </summary>
-        public static async Task RefreshFromRemoteAsync(IHttpClientService http, ILoggerService logger = null)
+        public static async Task RefreshFromRemoteAsync(IRemoteTextFetcher http, ILoggerService logger = null)
         {
             if (http == null) return;
             try
