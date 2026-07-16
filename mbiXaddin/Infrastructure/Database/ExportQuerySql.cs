@@ -24,9 +24,12 @@ namespace mbiXaddin.Infrastructure.Database
     public static class ExportQuerySql
     {
         /// <summary>
-        /// Builds <c>SELECT * FROM [tableName]</c> with optional raw WHERE and ORDER BY fragments.
+        /// Builds <c>SELECT * FROM [tableName]</c> with optional raw WHERE and ORDER BY fragments, and an
+        /// optional row cap. A positive <paramref name="maxRows"/> appends <c>LIMIT n</c> (after ORDER BY),
+        /// bounding how many rows the export ever materializes — the primary guard against an unbounded
+        /// SELECT * exhausting memory on 32-bit Office. Zero or negative means no limit.
         /// </summary>
-        public static string BuildSelect(string tableName, string whereFilter = null, string sortBy = null)
+        public static string BuildSelect(string tableName, string whereFilter = null, string sortBy = null, int maxRows = 0)
         {
             if (string.IsNullOrWhiteSpace(tableName))
                 throw new ArgumentException("tableName is required.", nameof(tableName));
@@ -39,6 +42,10 @@ namespace mbiXaddin.Infrastructure.Database
 
             string order = CleanFragment(sortBy);
             if (order.Length > 0) sql.Append(" ORDER BY ").Append(order);
+
+            // LIMIT must come last (after ORDER BY) so the cap applies to the sorted result.
+            if (maxRows > 0)
+                sql.Append(" LIMIT ").Append(maxRows.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
             return sql.ToString();
         }

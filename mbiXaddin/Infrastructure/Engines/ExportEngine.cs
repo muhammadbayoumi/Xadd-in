@@ -64,6 +64,18 @@ namespace mbiXaddin.Infrastructure.Engines
         // the ExportEngine (metadata-driven) path; DataExplorer never wraps — it optimizes purely for speed.
         private const int WrapTextRowLimit = 1000;
 
+        // Hard cap on rows materialized into Excel (A2). The export path holds the data ~3x at peak — the
+        // SQLite DataTable, the interop object[,] block, and Excel's own copy — so an unbounded SELECT * is
+        // an OOM single-point-of-failure on 32-bit Office (~1.2 GB usable). The query is capped here
+        // (bounding the DataTable) and the write streams in blocks (bounding the object[,]); a table with
+        // more rows is truncated with a visible notice. Generous by design — it protects against pathological
+        // sizes without truncating any realistic reference/cost table; beyond it, refine the view WHERE_FILTER.
+        private const int MaxExportRows = 100_000;
+
+        // Rows per interop write block. Keeps the object[,] buffer small (WriteBlockRows × cols) regardless
+        // of the total, so a large export never allocates one giant 2D array on the UI thread.
+        private const int WriteBlockRows = 5_000;
+
         private readonly ILoggerService _log;
         private readonly IMetadataRegistry _registry;
         private readonly LocalDbManager _db;
@@ -245,6 +257,12 @@ namespace mbiXaddin.Infrastructure.Engines
                     ApplyAutoFit(sheet, ctx, visibleCols, autoFitAll, rowsWritten); Mark("AutoFit");
                     ApplyValidation(sheet, visibleCols, rowsWritten, data); Mark("Validation");
                     ApplyFooter(sheet, ctx, visibleCols.Count, rowsWritten, view); Mark("Footer");
+                    // A2: if the row cap dropped rows, tell the user in the sheet (never a silent partial).
+                    if (rowsWritten < data.RowCount)
+                    {
+                        ApplyTruncationNotice(sheet, entityKey, visibleCols.Count, rowsWritten);
+                        Mark("Truncated");
+                    }
                     // Header is a banner inserted ABOVE the table (it shifts the table, ListObject, and
                     // footer down), so it must run before protection (insert fails on a locked sheet) and
                     // before freeze (which is then offset to keep tracking the real column-header row).
@@ -443,7 +461,11 @@ namespace mbiXaddin.Infrastructure.Engines
         // ════════════════════════════════════════════════════════════
 
         /// <summary>
-        /// Bulk-writes data via a single interop call (2D array).
+        /// Writes the data rows in bounded blocks (A2): each block is one interop call of a small
+        /// object[WriteBlockRows, cols] buffer, so a large export never allocates one giant 2D array on the
+        /// UI thread. The row count is capped at MaxExportRows (the SQLite path is already query-capped; this
+        /// also guards the external-data overloads). Returns the number of rows actually written — a value
+        /// below data.RowCount signals RenderInternal that the export was truncated.
         /// No per-cell formatting — that's handled by ApplyColumnFormats.
         /// </summary>
         private int WriteDataRows(Worksheet sheet, List<SchemaRuleEntity> columns, UnifiedData data,
@@ -451,9 +473,11 @@ namespace mbiXaddin.Infrastructure.Engines
         {
             if (data.RowCount == 0) return 0;
 
-            int rowCount = data.RowCount;
+            // Cap defensively: the SQLite path is already capped by the query LIMIT, but the external-data
+            // overloads (RenderToSheet with a caller-supplied DataTable / dict list) bypass it. Above the cap
+            // the extra rows are dropped and RenderInternal surfaces a truncation notice.
+            int rowCount = Math.Min(data.RowCount, MaxExportRows);
             int colCount = columns.Count;
-            var values = new object[rowCount, colCount];
 
             // Per-BOOL-column tally of values that are not 1/0/true/false (logged once after the fill).
             var boolBad = new int[colCount];
@@ -467,38 +491,49 @@ namespace mbiXaddin.Infrastructure.Engines
             for (int c = 0; c < colCount; c++)
                 getters[c] = data.ColumnGetter(columns[c].ATTRIBUTE_KEY);
 
-            for (int r = 0; r < rowCount; r++)
-                for (int c = 0; c < colCount; c++)
+            // A2: stream the write in blocks so the interop buffer stays bounded (WriteBlockRows × cols) no
+            // matter how large the export is — never one giant object[rowCount, colCount] on the UI thread.
+            for (int start = 0; start < rowCount; start += WriteBlockRows)
+            {
+                int blockRows = Math.Min(WriteBlockRows, rowCount - start);
+                var values = new object[blockRows, colCount];
+
+                for (int i = 0; i < blockRows; i++)
                 {
-                    var col = columns[c];
-
-                    // TEASER (TASK-006): a locked column is masked at RENDER time — the stored value (if
-                    // any) is never emitted, only the teaser placeholder. This is what keeps premium data
-                    // from leaking even when it exists in SQLite from a prior higher-tier session.
-                    if (hasLocks && lockedColumns.Contains(col.ATTRIBUTE_KEY))
+                    int r = start + i;
+                    for (int c = 0; c < colCount; c++)
                     {
-                        values[r, c] = teaserText;
-                        continue;
-                    }
+                        var col = columns[c];
 
-                    object raw = getters[c](r);
-                    if (raw == null || raw == DBNull.Value) { values[r, c] = null; continue; }
+                        // TEASER (TASK-006): a locked column is masked at RENDER time — the stored value (if
+                        // any) is never emitted, only the teaser placeholder. This is what keeps premium data
+                        // from leaking even when it exists in SQLite from a prior higher-tier session.
+                        if (hasLocks && lockedColumns.Contains(col.ATTRIBUTE_KEY))
+                        {
+                            values[i, c] = teaserText;
+                            continue;
+                        }
 
-                    if (col.DATA_TYPE == ColumnDataType.BOOL)
-                    {
-                        // BOOL renders strictly as TRUE/FALSE; unrecognized values are flagged + shown as-is.
-                        string disp = BoolDisplay.Normalize(raw.ToString(), out bool recognized);
-                        if (!recognized) { boolBad[c]++; if (boolSample[c] == null) boolSample[c] = disp; }
-                        values[r, c] = string.IsNullOrEmpty(disp) ? null : disp;
-                    }
-                    else
-                    {
-                        values[r, c] = raw;
+                        object raw = getters[c](r);
+                        if (raw == null || raw == DBNull.Value) { values[i, c] = null; continue; }
+
+                        if (col.DATA_TYPE == ColumnDataType.BOOL)
+                        {
+                            // BOOL renders strictly as TRUE/FALSE; unrecognized values are flagged + shown as-is.
+                            string disp = BoolDisplay.Normalize(raw.ToString(), out bool recognized);
+                            if (!recognized) { boolBad[c]++; if (boolSample[c] == null) boolSample[c] = disp; }
+                            values[i, c] = string.IsNullOrEmpty(disp) ? null : disp;
+                        }
+                        else
+                        {
+                            values[i, c] = raw;
+                        }
                     }
                 }
 
-            // Bulk-write via the shared renderer (single interop call, COM-safe).
-            WorksheetRenderer.WriteDataBlock(sheet, 2, values);
+                // Bulk-write this block via the shared renderer (one interop call per block, COM-safe).
+                WorksheetRenderer.WriteDataBlock(sheet, 2 + start, values);
+            }
 
             // One data-quality warning per BOOL column that contained non-boolean values.
             for (int c = 0; c < colCount; c++)
@@ -997,6 +1032,28 @@ namespace mbiXaddin.Infrastructure.Engines
         }
 
         /// <summary>
+        /// A2: writes a visible warning banner directly below the table when the export hit the
+        /// MaxExportRows cap, so a partial export is never shown silently. Also logged for the developer
+        /// stream. Placed at rowsWritten+2 (just below the last data row, above any footer at +3).
+        /// </summary>
+        private void ApplyTruncationNotice(Worksheet sheet, string entityKey, int colCount, int rowsWritten)
+        {
+            string cap = MaxExportRows.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
+            _log.LogWarning(
+                $"[{entityKey}] Export truncated: showing the first {cap} rows — the table has more. " +
+                "Refine the view's WHERE_FILTER to narrow the export.", SourceName);
+
+            TryApply(entityKey, "TruncationNotice", () =>
+            {
+                int lastCol = Math.Max(colCount, 1);
+                WriteBannerLine(sheet, rowsWritten + 2, lastCol,
+                    $"⚠ Showing the first {cap} rows only — this table has more. " +
+                    "Refine the view filter to narrow the export.",
+                    "Warning", baseSize: 9, center: false);
+            });
+        }
+
+        /// <summary>
         /// Splits banner text into one entry per line (\n, CRLF or CR). Each line is written to its own
         /// worksheet row — the author controls every line break with \n in the config text.
         /// </summary>
@@ -1168,7 +1225,11 @@ namespace mbiXaddin.Infrastructure.Engines
             {
                 string whereFilter = view != null && view.HasFilter ? view.WHERE_FILTER : null;
                 string sortBy = view != null && view.HasSortBy ? view.SORT_BY : null;
-                var sql = ExportQuerySql.BuildSelect(entityKey, whereFilter, sortBy);
+                // Cap the read at MaxExportRows so the DataTable can never grow unbounded. The +1 is a
+                // truncation probe: if the table has more than the cap, one extra row comes back and
+                // WriteDataRows (which stops at MaxExportRows) leaves rowsWritten < data.RowCount, which
+                // RenderInternal detects to show the "showing first N rows" notice.
+                var sql = ExportQuerySql.BuildSelect(entityKey, whereFilter, sortBy, MaxExportRows + 1);
 
                 var dt = _db.ExecuteDataTable(sql);
                 // Defect #8: BuildSelect is SELECT *, so drop the hidden row-provenance column before it

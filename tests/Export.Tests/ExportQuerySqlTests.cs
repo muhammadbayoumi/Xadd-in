@@ -35,6 +35,22 @@ namespace Export.Tests
             => Assert.Equal("SELECT * FROM [T_X] WHERE PRICE > 0 ORDER BY NAME ASC",
                             ExportQuerySql.BuildSelect("T_X", "PRICE > 0", "NAME ASC"));
 
+        [Fact]
+        public void BuildSelect_with_limit()
+            => Assert.Equal("SELECT * FROM [T_X] LIMIT 100",
+                            ExportQuerySql.BuildSelect("T_X", null, null, 100));
+
+        [Fact]
+        public void BuildSelect_limit_comes_after_where_and_sort()
+            => Assert.Equal("SELECT * FROM [T_X] WHERE PRICE > 0 ORDER BY NAME ASC LIMIT 50",
+                            ExportQuerySql.BuildSelect("T_X", "PRICE > 0", "NAME ASC", 50));
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(-1)]
+        public void BuildSelect_ignores_nonpositive_limit(int limit)
+            => Assert.Equal("SELECT * FROM [T_X]", ExportQuerySql.BuildSelect("T_X", null, null, limit));
+
         [Theory]
         [InlineData("")]
         [InlineData("   ")]
@@ -108,6 +124,22 @@ namespace Export.Tests
                     while (r.Read()) names.Add(r.GetString(0));
 
                 Assert.Equal(new[] { "b", "c" }, names);
+            }
+        }
+
+        [Fact]
+        public void BuildSelect_limit_caps_returned_rows()
+        {
+            using (var c = NewDb())   // 3 rows seeded: a, b, c
+            using (var cmd = c.CreateCommand())
+            {
+                cmd.CommandText = ExportQuerySql.BuildSelect("T_X", null, "NAME ASC", 2);
+                var names = new System.Collections.Generic.List<string>();
+                using (var r = cmd.ExecuteReader())
+                    while (r.Read()) names.Add(r.GetString(0));
+
+                // LIMIT 2 after ORDER BY NAME ASC → only the first two rows.
+                Assert.Equal(new[] { "a", "b" }, names);
             }
         }
     }
