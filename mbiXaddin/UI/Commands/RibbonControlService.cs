@@ -57,9 +57,9 @@ using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Linq;
-using mbiXaddin.Infrastructure.Icon;   // ← جديد: للـ IIconService
+using mbiXaddin.Infrastructure.Icon;   // ← new: for IIconService
 using mbiXaddin.Core.UI;   // RibbonText.Clamp — enforce the ribbon 1024-char text limit
-using Microsoft.Office.Core;      // ← جديد: للـ RibbonControlSize (لو لم يكن موجوداً)
+using Microsoft.Office.Core;      // ← new: for RibbonControlSize (if not already present)
 
 namespace mbiXaddin.UI.Commands
 {

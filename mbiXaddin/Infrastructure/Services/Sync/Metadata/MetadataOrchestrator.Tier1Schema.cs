@@ -556,7 +556,7 @@ namespace mbiXaddin.Infrastructure.Services
 
                                 if (hasCritical)
                                 {
-                                    // الكيان يحتوي خطأ حرج (مثل PK فارغ) — رفضه
+                                    // The entity has a critical error (such as an empty PK) — reject it
                                     rejected++;
                                     _log.LogWarning(
                                         $"[{tableName}] Row rejected (critical validation error): " +
@@ -567,7 +567,7 @@ namespace mbiXaddin.Infrastructure.Services
                                     continue;
                                 }
 
-                                // تحذيرات غير حرجة — قبول الكيان مع تسجيل
+                                // Non-critical warnings — accept the entity with logging
                                 warned++;
                                 _log.LogDebug(
                                     $"[{tableName}] Row accepted with {errors.Count} warning(s): " +

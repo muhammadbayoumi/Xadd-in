@@ -14,9 +14,9 @@ namespace mbiXaddin.Infrastructure.Storage
         bool IsOperational { get; }
 
         /// <summary>
-        /// تهيئة نظام التخزين.
-        /// يستقبل نتيجة <see cref="Paths.Initialize"/> لتجنب تكرار إنشاء المجلدات.
-        /// إذا لم تُمرَّر (null)، يُنشئ المجلدات بنفسه كـ fallback.
+        /// Initialize the storage system.
+        /// Receives the result of <see cref="Paths.Initialize"/> to avoid recreating directories.
+        /// If not passed (null), it creates the directories itself as a fallback.
         /// </summary>
         void Initialize(PathsInitResult pathsResult = null);
 
@@ -35,8 +35,8 @@ namespace mbiXaddin.Infrastructure.Storage
     {
         private readonly ILoggerService _logger;
 
-        // ── إصلاح #2: ConcurrentDictionary بدل HashSet لسلامة الخيوط ──
-        // HashSet ليس thread-safe للقراءة أثناء الكتابة — ConcurrentDictionary يحل هذا.
+        // ── Fix #2: ConcurrentDictionary instead of HashSet for thread safety ──
+        // HashSet is not thread-safe for reads during writes — ConcurrentDictionary solves this.
         private static readonly ConcurrentDictionary<string, bool> VerifiedDirectories
             = new ConcurrentDictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
 
@@ -49,21 +49,21 @@ namespace mbiXaddin.Infrastructure.Storage
         public StorageService(ILoggerService logger) => _logger = logger;
 
         // ══════════════════════════════════════════════════════════════
-        // إصلاح #1: التهيئة تستقبل PathsInitResult — لا تكرار لإنشاء المجلدات
+        // Fix #1: Initialization receives PathsInitResult — no duplicate directory creation
         // ══════════════════════════════════════════════════════════════
 
         public void Initialize(PathsInitResult pathsResult = null)
         {
             try
             {
-                // 1. إذا لم تُمرّر نتيجة Paths، أنشئها كـ fallback
-                //    (يحدث فقط لو أحد استدعى Initialize بدون تمرير — حماية defensively)
+                // 1. If the Paths result is not passed, create it as a fallback
+                //    (only happens if someone called Initialize without passing one — defensive guard)
                 if (pathsResult == null)
                 {
                     pathsResult = Paths.Initialize();
                 }
 
-                // 2. فحص نتيجة المجلدات الحرجة
+                // 2. Check the critical directories result
                 if (!pathsResult.CriticalOk)
                 {
                     foreach (var failure in pathsResult.Failures)
@@ -77,13 +77,13 @@ namespace mbiXaddin.Infrastructure.Storage
                     return;
                 }
 
-                // 3. تسجيل أي فشل اختياري (غير حرج)
+                // 3. Log any optional (non-critical) failure
                 foreach (var failure in pathsResult.Failures)
                 {
                     _logger?.LogWarning($"Non-critical directory issue: {failure}", "Storage");
                 }
 
-                // 4. التحقق من صلاحيات الكتابة (Write-test)
+                // 4. Verify write permissions (Write-test)
                 VerifyAccess(Paths.LocalRoot);
                 VerifyAccess(Paths.RoamingRoot);
 
@@ -199,17 +199,17 @@ namespace mbiXaddin.Infrastructure.Storage
         }
 
         // ══════════════════════════════════════════════════════════════
-        // إصلاح #3: Atomic Write — نمط واحد بدل تكرار في WriteText و WriteBytes
+        // Fix #3: Atomic Write — one pattern instead of duplication across WriteText and WriteBytes
         // ══════════════════════════════════════════════════════════════
 
         /// <summary>
-        /// كتابة ذرّية (Atomic Write): يكتب في ملف مؤقت ثم يبدّله مع الأصلي.
-        /// يحمي من فقدان البيانات عند انقطاع الكهرباء أو تدخل الأنتي-فيروس.
+        /// Atomic write: writes to a temporary file, then swaps it with the original.
+        /// Protects against data loss during a power outage or antivirus interference.
         /// </summary>
-        /// <param name="targetPath">المسار النهائي للملف.</param>
-        /// <param name="writeAction">دالة تكتب المحتوى في المسار المؤقت.</param>
-        /// <param name="context">وصف العملية للوج.</param>
-        /// <param name="ct">رمز الإلغاء.</param>
+        /// <param name="targetPath">The final path of the file.</param>
+        /// <param name="writeAction">A function that writes the content to the temporary path.</param>
+        /// <param name="context">Description of the operation for the log.</param>
+        /// <param name="ct">The cancellation token.</param>
         private async Task AtomicWriteAsync(
             string targetPath,
             Func<string, CancellationToken, Task> writeAction,
@@ -226,12 +226,12 @@ namespace mbiXaddin.Infrastructure.Storage
 
                 try
                 {
-                    // 1. كتابة المحتوى في ملف مؤقت
+                    // 1. Write the content to a temporary file
                     await writeAction(tempPath, ct).ConfigureAwait(false);
 
                     ct.ThrowIfCancellationRequested();
 
-                    // 2. التبديل الذري (Atomic Swap)
+                    // 2. Atomic swap
                     if (File.Exists(targetPath))
                     {
                         File.Replace(tempPath, targetPath, backupPath, true);
@@ -255,8 +255,8 @@ namespace mbiXaddin.Infrastructure.Storage
         // ══════════════════════════════════════════════════════════════
 
         /// <summary>
-        /// إصلاح #2: ConcurrentDictionary يسمح بالقراءة الآمنة خارج القفل.
-        /// القفل لا يزال مطلوب لعملية الإنشاء الفعلية (Directory.CreateDirectory).
+        /// Fix #2: ConcurrentDictionary allows safe reads outside the lock.
+        /// The lock is still required for the actual creation operation (Directory.CreateDirectory).
         /// </summary>
         private bool EnsureDirectoryInternal(string path)
         {
@@ -265,12 +265,12 @@ namespace mbiXaddin.Infrastructure.Storage
             string fullPath = Path.GetFullPath(path)
                 .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
 
-            // قراءة آمنة — ConcurrentDictionary.ContainsKey هو thread-safe
+            // Safe read — ConcurrentDictionary.ContainsKey is thread-safe
             if (VerifiedDirectories.ContainsKey(fullPath)) return true;
 
             lock (DirLock)
             {
-                // Double-Checked Locking — آمن الآن مع ConcurrentDictionary
+                // Double-Checked Locking — now safe with ConcurrentDictionary
                 if (VerifiedDirectories.ContainsKey(fullPath)) return true;
 
                 try
@@ -278,7 +278,7 @@ namespace mbiXaddin.Infrastructure.Storage
                     if (!Directory.Exists(fullPath))
                         Directory.CreateDirectory(fullPath);
 
-                    // حد أعلى لمنع تسرب الذاكرة في حالات شاذة
+                    // Upper bound to prevent a memory leak in abnormal cases
                     if (VerifiedDirectories.Count < 100)
                         VerifiedDirectories.TryAdd(fullPath, true);
 

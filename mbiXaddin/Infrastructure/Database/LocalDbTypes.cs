@@ -28,23 +28,23 @@ namespace mbiXaddin.Infrastructure.Database
         public string EntityKey { get; set; }
         public string SourceKey { get; set; } = "*";
 
-        // ── ما الذي زامنّاه ──
+        // ── What we synced ──
         public string SchemaHash { get; set; }
         public string SourceVersion { get; set; }
         public string SourceRegion { get; set; }
         public bool SourceActive { get; set; } = true;
         public string MinLicense { get; set; }
 
-        // ── بأي صلاحية ──
+        // ── With what permission ──
         public string UserTier { get; set; }
         public string UserRegion { get; set; }
 
-        // ── النتيجة ──
+        // ── The result ──
         public string SyncStatus { get; set; } = "PENDING";
         public int RowCount { get; set; }
         public DateTime? SyncedAt { get; set; }
 
-        // ── البصمة المُجمَّعة ──
+        // ── The aggregated fingerprint ──
         public string DecisionHash { get; set; }
     }
 

@@ -2,155 +2,155 @@
  * FILE: SystemConstants.cs
  * NAMESPACE: mbiXaddin.Core.Constants
  * --------------------------------------------------------------------------------------------------------
- * الفلسفة: القاموس المركزي للنظام.
- * لا Magic Strings في أي مكان آخر — كل نص ثابت يُعرَّف هنا ويُستخدم بالاسم.
+ * Philosophy: The central dictionary of the system.
+ * No Magic Strings anywhere else — every constant string is defined here and used by name.
  *
  * SECTIONS:
- *   1. Tables             → الجداول الحاكمة الستة (TIER 1)
- *   2. EngineTables       → جداول محرك الحسابات (TIER 2)
- *   3. OperationalTables  → جداول البيانات التشغيلية (TIER 3)
- *   4. EntityTypes        → أنواع الكيانات في SYS_DEFINITIONS
- *   5. SemanticRoles      → أدوار الأعمدة في SYS_SCHEMA_RULES
- *   6. DataTypes          → أنواع البيانات المدعومة
- *   7. SourceTypes        → أنواع مصادر البيانات في SYS_DATA_MAP
- *   8. MatchModes         → أوضاع المطابقة في SYS_DATA_MAP
- *   9. RelationTypes      → أنواع العلاقات في SYS_DATA_MODEL
- *  10. ConfigKeys         → مفاتيح موحدة داخل حقائب JSON
- *  12. Transforms         → أوامر تنظيف البيانات في DataSanitizer
- *  13. Formats            → تنسيقات التاريخ والأرقام الموحدة
- *  14. ErrorCodes         → أكواد الأخطاء لنظام التحقق
- *  15. LogLevels          → مستويات السجل (تعكس LoggerService الموجود)
+ *   1. Tables             → The six governing tables (TIER 1)
+ *   2. EngineTables       → Calculation engine tables (TIER 2)
+ *   3. OperationalTables  → Operational data tables (TIER 3)
+ *   4. EntityTypes        → Entity types in SYS_DEFINITIONS
+ *   5. SemanticRoles      → Column roles in SYS_SCHEMA_RULES
+ *   6. DataTypes          → Supported data types
+ *   7. SourceTypes        → Data source types in SYS_DATA_MAP
+ *   8. MatchModes         → Matching modes in SYS_DATA_MAP
+ *   9. RelationTypes      → Relation types in SYS_DATA_MODEL
+ *  10. ConfigKeys         → Unified keys inside JSON bags
+ *  12. Transforms         → Data cleaning commands in DataSanitizer
+ *  13. Formats            → Unified date and number formats
+ *  14. ErrorCodes         → Error codes for the validation system
+ *  15. LogLevels          → Log levels (reflect the existing LoggerService)
  * ======================================================================================================== */
 
 namespace mbiXaddin.Core.Constants
 {
     /// <summary>
-    /// القاموس المركزي للنظام.
-    /// استخدم هذا الملف دائماً بدلاً من كتابة النصوص الثابتة مباشرة في الكود.
+    /// The central dictionary of the system.
+    /// Always use this file instead of writing constant strings directly in the code.
     /// </summary>
     public static class SystemConstants
     {
         // ============================================================
-        // SECTION 1: TIER 1 — الجداول الحاكمة الستة (لا تتغير أبداً)
+        // SECTION 1: TIER 1 — The six governing tables (never change)
         // ============================================================
 
-        /// <summary>أسماء الجداول الحاكمة التي تُعرِّف هيكل النظام كاملاً.</summary>
+        /// <summary>Names of the governing tables that define the entire system structure.</summary>
         public static class Tables
         {
-            /// <summary>سجل كل كيان في النظام — العمود الفقري.</summary>
+            /// <summary>Record of every entity in the system — the backbone.</summary>
             public const string Definitions = "SYS_DEFINITIONS";
 
-            /// <summary>مواصفات أعمدة كل كيان — القواعد والأنواع والأدوار.</summary>
+            /// <summary>Column specifications for each entity — rules, types, and roles.</summary>
             public const string SchemaRules = "SYS_SCHEMA_RULES";
 
-            /// <summary>بوابة مصادر البيانات — روابط التحميل والسياق.</summary>
+            /// <summary>Data sources gateway — download links and context.</summary>
             public const string DataSources = "SYS_DATA_SOURCES";
 
-            /// <summary>خريطة ترجمة الأعمدة — يربط المصدر الخارجي بالهيكل الداخلي.</summary>
+            /// <summary>Column translation map — links the external source to the internal structure.</summary>
             public const string DataMap = "SYS_DATA_MAP";
 
-            /// <summary>نموذج العلاقات — يحدد كيفية ربط الجداول وحساب النتائج.</summary>
+            /// <summary>Relations model — defines how tables are linked and results are calculated.</summary>
             public const string DataModel = "SYS_DATA_MODEL";
         }
 
         // ============================================================
-        // SECTION 2: TIER 2 — جداول محرك الحسابات
+        // SECTION 2: TIER 2 — Calculation engine tables
         // ============================================================
 
-        /// <summary>الجداول التي يستدعيها المحرك أثناء عمليات الحساب والتحويل.</summary>
+        /// <summary>The tables the engine calls during calculation and conversion operations.</summary>
         public static class EngineTables
         {
-            // محرك التحويل
+            // Conversion engine
             public const string ExchangeRates = "SYS_EXCHANGE_RATES";
             public const string UnitConversions = "SYS_UNIT_CONVERSIONS";
             public const string Geography = "SYS_GEOGRAPHY";
             public const string MaterialClasses = "SYS_MATERIAL_CLASSES";
             public const string TradeAgreements = "SYS_TRADE_AGREEMENTS";
 
-            // محرك التكلفة
+            // Cost engine
             public const string CostComponents = "SYS_COST_COMPONENTS";
             public const string LogisticsMatrix = "SYS_LOGISTICS_MATRIX";
             public const string CustomsTariffs = "SYS_CUSTOMS_TARIFFS";
             public const string PortCharges = "SYS_PORT_CHARGES";
             public const string InsuranceRates = "SYS_INSURANCE_RATES";
 
-            // محرك التجميع
+            // Assembly engine
             public const string AssemblyMethods = "SYS_ASSEMBLY_METHODS";
             public const string LaborCategories = "SYS_LABOR_CATEGORIES";
             public const string EquipmentRates = "SYS_EQUIPMENT_RATES";
             public const string ProductivityFactors = "SYS_PRODUCTIVITY_FACTORS";
 
-            // محرك التدقيق
+            // Audit engine
             public const string AuditLog = "SYS_AUDIT_LOG";
             public const string PriceTrace = "SYS_PRICE_TRACE";
             public const string PriceSnapshots = "SYS_PRICE_SNAPSHOTS";
         }
 
         // ============================================================
-        // SECTION 3: TIER 3 — جداول البيانات التشغيلية
+        // SECTION 3: TIER 3 — Operational data tables
         // ============================================================
 
-        /// <summary>الجداول التي تحمل البيانات الفعلية اليومية للمشاريع والأسعار.</summary>
+        /// <summary>The tables that hold the actual daily data for projects and prices.</summary>
         public static class OperationalTables
         {
-            // مراجع ثابتة
+            // Static references
             public const string Materials = "T_MATERIALS";
             public const string Labor = "T_LABOR";
             public const string Equipment = "T_EQUIPMENT";
             public const string Vendors = "T_VENDORS";
             public const string Assemblies = "STD_ASSEMBLIES";
 
-            // أسعار حية
+            // Live prices
             public const string VendorPrices = "T_VENDOR_PRICES";
             public const string LaborRates = "T_LABOR_RATES";
             public const string ExchangeLive = "T_EXCHANGE_RATES_LIVE";
 
-            // بيانات المشروع
+            // Project data
             public const string Projects = "T_PROJECTS";
             public const string ProjectParams = "T_PROJECT_PARAMS";
 
-            // نتائج
+            // Results
             public const string BoqBreakdown = "T_BOQ_BREAKDOWN";
             public const string ComparisonMatrix = "T_COMPARISON_MATRIX";
         }
 
         // ============================================================
-        // SECTION 4: أنواع الكيانات (EntityType في SYS_DEFINITIONS)
+        // SECTION 4: Entity types (EntityType in SYS_DEFINITIONS)
         // ============================================================
 
-        /// <summary>قيم حقل ENTITY_TYPE في SYS_DEFINITIONS.</summary>
+        /// <summary>Values of the ENTITY_TYPE field in SYS_DEFINITIONS.</summary>
         public static class EntityTypes
         {
-            /// <summary>جدول تكلفة — يحتوي على أسعار أو معدلات مالية.</summary>
+            /// <summary>Cost table — contains prices or financial rates.</summary>
             public const string Cost = "COST";
 
-            /// <summary>جدول أداء — معدلات إنتاجية وأوقات تنفيذ.</summary>
+            /// <summary>Performance table — productivity rates and execution times.</summary>
             public const string Performance = "PERF";
 
-            /// <summary>جدول مرجعي — بيانات ثابتة للبحث والربط.</summary>
+            /// <summary>Reference table — static data for lookup and linking.</summary>
             public const string Reference = "REF";
 
-            /// <summary>جدول مقارنة — يجمع بيانات من مصادر متعددة لنفس البند.</summary>
+            /// <summary>Comparison table — aggregates data from multiple sources for the same item.</summary>
             public const string Comparison = "COMP";
 
-            /// <summary>جدول تحويل — أسعار صرف أو وحدات قياس.</summary>
+            /// <summary>Conversion table — exchange rates or units of measure.</summary>
             public const string Conversion = "CONVERSION";
 
-            /// <summary>جدول محرك التكلفة — يُستخدم مباشرة في الحسابات.</summary>
+            /// <summary>Cost engine table — used directly in calculations.</summary>
             public const string CostEngine = "COST_ENG";
 
-            /// <summary>جدول التدقيق — تتبع العمليات والتغييرات.</summary>
+            /// <summary>Audit table — tracks operations and changes.</summary>
             public const string Audit = "AUDIT";
 
-            /// <summary>جدول التجميع — طرق تنفيذ البنود المركبة.</summary>
+            /// <summary>Assembly table — methods for executing composite items.</summary>
             public const string Assembly = "ASSEMBLY";
         }
 
         // ============================================================
-        // SECTION 5: الأدوار الدلالية (SemanticRole في SYS_SCHEMA_RULES)
+        // SECTION 5: Semantic roles (SemanticRole in SYS_SCHEMA_RULES)
         // ============================================================
 
-        /// <summary>قيم حقل SEMANTIC_ROLE — يخبر المحرك بوظيفة كل عمود.</summary>
+        /// <summary>Values of the SEMANTIC_ROLE field — tells the engine the function of each column.</summary>
         public static class SemanticRoles
         {
             public const string Price = "PRICE";
@@ -160,7 +160,7 @@ namespace mbiXaddin.Core.Constants
             public const string Name = "NAME";
             public const string None = "NONE";
 
-            // أدوار التحويل
+            // Conversion roles
             public const string ConvSource = "CONV_SOURCE";
             public const string ConvTarget = "CONV_TARGET";
             public const string ConvFactor = "CONV_FACTOR";
@@ -169,10 +169,10 @@ namespace mbiXaddin.Core.Constants
         }
 
         // ============================================================
-        // SECTION 6: أنواع البيانات (DataType في SYS_SCHEMA_RULES)
+        // SECTION 6: Data types (DataType in SYS_SCHEMA_RULES)
         // ============================================================
 
-        /// <summary>قيم حقل DATA_TYPE — النوع المنطقي للعمود.</summary>
+        /// <summary>Values of the DATA_TYPE field — the logical type of the column.</summary>
         public static class DataTypes
         {
             public const string Decimal = "DECIMAL";
@@ -188,33 +188,33 @@ namespace mbiXaddin.Core.Constants
         }
 
         // ============================================================
-        // SECTION 7: أنواع مصادر البيانات (SourceType في SYS_DATA_MAP)
+        // SECTION 7: Data source types (SourceType in SYS_DATA_MAP)
         // ============================================================
 
-        /// <summary>كيف يجد المحرك القيمة في الملف الخارجي.</summary>
+        /// <summary>How the engine finds the value in the external file.</summary>
         public static class SourceTypes
         {
-            /// <summary>يقرأ من عمود في الـ Header بالاسم.</summary>
+            /// <summary>Reads from a column in the Header by name.</summary>
             public const string Header = "Header";
 
-            /// <summary>يقرأ من موضع (Index) محدد في الصف.</summary>
+            /// <summary>Reads from a specific position (Index) in the row.</summary>
             public const string Index = "Index";
 
-            /// <summary>يأخذ القيمة من CONTEXT_PROPS في SYS_DATA_SOURCES.</summary>
+            /// <summary>Takes the value from CONTEXT_PROPS in SYS_DATA_SOURCES.</summary>
             public const string Context = "Context";
 
-            /// <summary>قيمة ثابتة مكتوبة في PROCESS_CONFIG.Default.</summary>
+            /// <summary>A constant value written in PROCESS_CONFIG.Default.</summary>
             public const string Constant = "Constant";
 
-            /// <summary>معادلة مركّبة تُحسب من أعمدة أخرى.</summary>
+            /// <summary>A composite formula computed from other columns.</summary>
             public const string Formula = "Formula";
         }
 
         // ============================================================
-        // SECTION 8: أوضاع المطابقة (MatchMode في SYS_DATA_MAP)
+        // SECTION 8: Matching modes (MatchMode in SYS_DATA_MAP)
         // ============================================================
 
-        /// <summary>كيف يقارن المحرك اسم العمود الخارجي بالاسم المتوقع.</summary>
+        /// <summary>How the engine compares the external column name with the expected name.</summary>
         public static class MatchModes
         {
             public const string Exact = "Exact";
@@ -225,10 +225,10 @@ namespace mbiXaddin.Core.Constants
         }
 
         // ============================================================
-        // SECTION 9: أنواع العلاقات (RelationType في SYS_DATA_MODEL)
+        // SECTION 9: Relation types (RelationType in SYS_DATA_MODEL)
         // ============================================================
 
-        /// <summary>نوع العلاقة بين جدولين في SYS_DATA_MODEL.</summary>
+        /// <summary>The type of relation between two tables in SYS_DATA_MODEL.</summary>
         public static class RelationTypes
         {
             public const string Direct = "DIRECT";
@@ -237,10 +237,10 @@ namespace mbiXaddin.Core.Constants
         }
 
         // ============================================================
-        // SECTION 10: مفاتيح JSON الموحدة (ConfigKeys)
+        // SECTION 10: Unified JSON keys (ConfigKeys)
         // ============================================================
 
-        /// <summary>أسماء الخصائص داخل حقائب JSON — يمنع تعارض الأسماء.</summary>
+        /// <summary>Names of the properties inside JSON bags — prevents name conflicts.</summary>
         public static class ConfigKeys
         {
             // UX_CONFIG
@@ -284,82 +284,82 @@ namespace mbiXaddin.Core.Constants
         }
 
         // ============================================================
-        // SECTION 12: أوامر تنظيف البيانات (Transforms)
+        // SECTION 12: Data cleaning commands (Transforms)
         // ============================================================
 
         /// <summary>
-        /// أوامر TRANSFORM_CHAIN في SYS_DATA_MAP.
-        /// يفهمها DataSanitizer ويطبقها بالترتيب المكتوب.
-        /// مثال: "TRIM|UPPER|TO_DECIMAL"
+        /// TRANSFORM_CHAIN commands in SYS_DATA_MAP.
+        /// DataSanitizer understands them and applies them in the written order.
+        /// Example: "TRIM|UPPER|TO_DECIMAL"
         /// </summary>
         public static class Transforms
         {
-            // نصية
+            // Textual
             public const string Trim = "TRIM";
             public const string Upper = "UPPER";
             public const string Lower = "LOWER";
 
-            // تحويل النوع
+            // Type conversion
             public const string ToDecimal = "TO_DECIMAL";
             public const string ToInt = "TO_INT";
             public const string ToDate = "TO_DATE";
             public const string ToBool = "TO_BOOL";
 
-            // حسابية
+            // Arithmetic
             public const string Abs = "ABS";
 
-            // نصية متقدمة
+            // Advanced textual
             public const string Substring = "SUBSTRING";
             public const string JsonExtract = "JSON_EXTRACT";
 
-            /// <summary>الفاصل بين الأوامر في TRANSFORM_CHAIN.</summary>
+            /// <summary>The separator between commands in TRANSFORM_CHAIN.</summary>
             public const string ChainSeparator = "|";
         }
 
         // ============================================================
-        // SECTION 13: تنسيقات التاريخ والأرقام الموحدة
+        // SECTION 13: Unified date and number formats
         // ============================================================
 
         /// <summary>
-        /// الصيغ الموحدة للتواريخ والأرقام.
-        /// استخدمها في كل مكان يتعامل مع التاريخ لضمان الاتساق.
+        /// The unified formats for dates and numbers.
+        /// Use them everywhere that deals with dates to ensure consistency.
         /// </summary>
         public static class Formats
         {
-            /// <summary>تنسيق قاعدة البيانات (ISO 8601 كامل) — مطابق لـ LocalDbManager.</summary>
+            /// <summary>Database format (full ISO 8601) — matching LocalDbManager.</summary>
             public const string DbDateTime = "yyyy-MM-dd HH:mm:ss";
 
-            /// <summary>تنسيق التاريخ فقط للقاعدة.</summary>
+            /// <summary>Date-only format for the database.</summary>
             public const string DbDateOnly = "yyyy-MM-dd";
 
-            /// <summary>تنسيق العرض للمستخدم.</summary>
+            /// <summary>Display format for the user.</summary>
             public const string DisplayDate = "dd/MM/yyyy";
 
-            /// <summary>تنسيق العرض مع الوقت.</summary>
+            /// <summary>Display format with time.</summary>
             public const string DisplayDateTime = "dd/MM/yyyy HH:mm";
 
-            /// <summary>تنسيق الأرقام بفاصل آلاف وخانتين عشريتين.</summary>
+            /// <summary>Number format with thousands separator and two decimal places.</summary>
             public const string NumberWithComma = "#,##0.00";
         }
 
         // ============================================================
-        // SECTION 14: أكواد الأخطاء (ErrorCodes)
+        // SECTION 14: Error codes (ErrorCodes)
         // ============================================================
 
         /// <summary>
-        /// كود موحد لكل نوع خطأ في نظام التحقق واللوج.
-        /// يسهّل البحث في السجلات وتصنيف الأخطاء برمجياً.
+        /// A unified code for each type of error in the validation and logging system.
+        /// Facilitates searching the logs and classifying errors programmatically.
         /// </summary>
         public static class ErrorCodes
         {
-            // أخطاء البيانات
+            // Data errors
             public const string InvalidFormat = "ERR_FORMAT";
             public const string NullOrEmpty = "ERR_NULL";
             public const string ValueTooLong = "ERR_LENGTH";
             public const string InvalidReference = "ERR_REF";
             public const string DuplicateKey = "ERR_DUPLICATE";
 
-            // أخطاء النظام
+            // System errors
             public const string TierTooLow = "ERR_TIER";
             public const string CircularInheritance = "ERR_CIRCULAR";
             public const string MissingRequired = "ERR_REQUIRED";
@@ -367,12 +367,12 @@ namespace mbiXaddin.Core.Constants
             public const string InvalidFormula = "ERR_FORMULA";
             public const string UnknownTransform = "ERR_TRANSFORM";
 
-            // أخطاء قاعدة البيانات
+            // Database errors
             public const string DbWriteFailed = "ERR_DB_WRITE";
             public const string DbReadFailed = "ERR_DB_READ";
             public const string SchemaMismatch = "ERR_SCHEMA";
 
-            // أخطاء المحرك الحسابي
+            // Calculation engine errors
             public const string NoExchangeRate = "ERR_NO_RATE";
             public const string NoUnitConversion = "ERR_NO_UNIT";
             public const string CalcOverflow = "ERR_OVERFLOW";
@@ -380,12 +380,12 @@ namespace mbiXaddin.Core.Constants
         }
 
         // ============================================================
-        // SECTION 15: مستويات السجل (LogLevels)
+        // SECTION 15: Log levels (LogLevels)
         // ============================================================
 
         /// <summary>
-        /// تعكس المستويات المستخدمة في LoggerService الموجود في المشروع.
-        /// استخدمها عند بناء رسائل اللوج برمجياً أو فلترة السجلات.
+        /// Reflects the levels used in the LoggerService that exists in the project.
+        /// Use them when building log messages programmatically or filtering the logs.
         /// </summary>
         public static class LogLevels
         {
@@ -397,8 +397,8 @@ namespace mbiXaddin.Core.Constants
             public const string Critical = "FATAL";
 
             /// <summary>
-            /// عرض ثابت لمحاذاة مستوى اللوج في ملفات السجل.
-            /// استخدمه مع PadRight عند تنسيق السطر:
+            /// A fixed width for aligning the log level in the log files.
+            /// Use it with PadRight when formatting the line:
             /// <c>level.PadRight(LogLevels.PaddedWidth)</c>
             /// </summary>
             public const int PaddedWidth = 5;

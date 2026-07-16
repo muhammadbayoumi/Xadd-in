@@ -116,32 +116,32 @@ namespace mbiXaddin.UI.Commands
         /// </summary>
         public async Task ExecuteAsync(bool forceRefresh = false)
         {
-            // 1. استبقاء لقطة من الحالة الحالية
+            // 1. Retain a snapshot of the current state
             var snap = _state.Snapshot;
 
-            // 2. فحص الحماية: منع التشغيل إذا كان النظام مشغولاً أو المزامنة تعمل بالفعل
+            // 2. Guard check: prevent execution if the system is busy or a sync is already running
             if (snap.IsBusy || snap.DataSync.Status == DataSyncStatus.Running)
             {
                 _logger.LogWarning("Sync execution blocked — system is busy or sync is already in progress.", SourceName);
                 return;
             }
 
-            // 3. حارس المدخل (Semaphore): منع النقرات المتعددة المتزامنة
+            // 3. Entry guard (Semaphore): prevent multiple concurrent clicks
             if (!await _gate.WaitAsync(0)) return;
 
             _cts = new CancellationTokenSource();
 
             try
             {
-                // 4. أهم خطوة: تحويل الحالة لـ UserAction للسماح لرسائل الخلفية بالظهور في شريط الحالة
+                // 4. Most important step: switch the state to UserAction to allow background messages to appear in the status bar
                 using (_state.BeginUserAction())
-                // 5. فتح نطاق موحد (Sync) يغلف كل العمليات لضمان استجابة بصرية فورية للمستخدم
+                // 5. Open a unified scope (Sync) that wraps all operations to ensure an immediate visual response for the user
                 using (var scope = _statusBar.BeginScope("Sync"))
                 {
                     _logger.LogInfo(">>> Manual data synchronization sequence started by user.", SourceName);
                     _state.SetDataSync(DataSyncStatus.Running);
 
-                    // ── المرحلة الأولى: فحص الاتصال (Network) ──
+                    // ── Phase One: connectivity check (Network) ──
                     scope.Update("Network", "Validating server connectivity...");
                     await _network.RequestProbeAsync(userInvoked: true).ConfigureAwait(false);
 
@@ -153,19 +153,19 @@ namespace mbiXaddin.UI.Commands
                             "Locally cached data will be used if available.\n" +
                             "The system will sync automatically when connection is restored.",
                             "Connection Offline");
-                        // إعادة الحالة للفشل لتعطيل علامة التحميل على الزر
+                        // Reset the state to Failed to disable the loading indicator on the button
                         _state.SetDataSync(DataSyncStatus.Failed, "No network connection.");
                         return;
                     }
 
-                    // ── المرحلة الثانية: التحقق من الهوية والترخيص (License) ──
+                    // ── Phase Two: identity and license verification (License) ──
                     try
                     {
                         _logger.LogInfo("Re-verifying license credentials before data ingestion...", SourceName);
                         scope.Update("Security", "Verifying license credentials with secure server...");
                         _state.SetLicense(LicenseSyncStatus.Running);
 
-                        // تحديث الرخصة إجباري لأن المستخدم طلب مزامنة يدوية
+                        // License refresh is forced because the user requested a manual sync
                         await _license.CheckLicenseAsync(forceRefresh: true).ConfigureAwait(false);
                     }
                     catch (Exception ex)
@@ -175,16 +175,16 @@ namespace mbiXaddin.UI.Commands
                         _logger.LogWarning($"Non-fatal: License pre-check encountered an issue: {ex.Message}. Proceeding with cached state.", SourceName);
                     }
 
-                    // ── المرحلة الثالثة: مزامنة البيانات الفعلية (Data Sync) ──
+                    // ── Phase Three: actual data synchronization (Data Sync) ──
                     scope.Update("Metadata", "Synchronizing table definitions and checking for updates...");
 
-                    // ✅ تحديث الحقل _lastReport مباشرة لضمان وصول البيانات لدالة الـ Tooltip
+                    // ✅ Update the _lastReport field directly to ensure the data reaches the Tooltip method
                     var lastReport = await _syncManager
                         .RunAsync(forceMetaRefresh: true, isUserAction: true, ct: _cts.Token)
                         .ConfigureAwait(false);
 
 
-                    // التحقق من نتيجة العملية
+                    // Check the operation result
                     if (lastReport != null && !lastReport.IsAborted)
                     {
                         _logger.LogInfo($"Manual sync successfully completed. Details: {lastReport}", SourceName);
@@ -210,11 +210,11 @@ namespace mbiXaddin.UI.Commands
             }
             catch (Exception ex)
             {
-                // 7. الحفاظ على كامل تفاصيل الخطأ في السجلات للتحليل التقني
+                // 7. Preserve the full error details in the logs for technical analysis
                 _logger.LogError("Critical failure encountered during manual sync pipeline.", ex, SourceName);
                 _state.SetDataSync(DataSyncStatus.Failed, ex.Message);
 
-                // إظهار سبب الخطأ للمستخدم في شريط الحالة قبل الاختفاء (لضمان الشفافية)
+                // Show the error reason to the user in the status bar before it disappears (for transparency)
                 _statusBar.SetMessage("Sync Failed", ex.Message);
 
                 DialogHelper.ShowError(
@@ -225,13 +225,13 @@ namespace mbiXaddin.UI.Commands
             }
             finally
             {
-                // تنظيف الموارد وفك القفل للسماح بمزامنات مستقبلية
+                // Clean up resources and release the lock to allow future syncs
                 _cts?.Dispose();
                 _cts = null;
 
                 _gate.Release();
 
-                // إجبار واجهة المستخدم على التحديث فوراً لتعكس التقارير الجديدة
+                // Force the UI to refresh immediately to reflect the new reports
                 RefreshUi(_state.Snapshot);
             }
         }
@@ -245,7 +245,7 @@ namespace mbiXaddin.UI.Commands
             // ── Detect transitions that trigger auto-sync ──
 
             // ── Update UI ──
-            // لا حاجة لـ Post — AddinState.Notify يضمن التنفيذ على UI Thread
+            // No need for Post — AddinState.Notify guarantees execution on the UI Thread
             RefreshUi(snap);
         }
 

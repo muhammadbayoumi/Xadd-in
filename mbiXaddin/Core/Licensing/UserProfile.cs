@@ -1,11 +1,11 @@
 ﻿/* ========================================================================================================
  * FILE: UserProfile.cs (Core.Licensing)
  * --------------------------------------------------------------------------------------------------------
- * الفلسفة التصميمية المحدثة:
- * 1. POCO Pattern: كائن بيانات خفيف الوزن وسهل التسلسل (Serialization).
- * 2. Offline-Aware: إضافة توقيت آخر تحقق لدعم منطق العمل بدون إنترنت مؤقتاً.
- * 3. Immutable-Friendly: تحسين الـ Deep Copy لضمان استقرار لقطات الحالة (AddinState).
- * 4. Data Sanitization: تنظيف البيانات تلقائياً (Trim/Upper) لمنع أخطاء المقارنة.
+ * Updated design philosophy:
+ * 1. POCO Pattern: A lightweight data object that is easy to serialize (Serialization).
+ * 2. Offline-Aware: Adds the timestamp of the last verification to support working temporarily without internet.
+ * 3. Immutable-Friendly: Improves the Deep Copy to ensure the stability of state snapshots (AddinState).
+ * 4. Data Sanitization: Automatically cleans the data (Trim/Upper) to prevent comparison errors.
  * ======================================================================================================== */
 
 using System;
@@ -22,11 +22,11 @@ namespace mbiXaddin.Core.Licensing
         LicenseTier Tier { get; set; }
         LicenseStatus Status { get; set; }
         DateTime? ExpiryDate { get; set; }
-        DateTime LastVerifiedUtc { get; set; } // جديد: لدعم منطق الـ Offline
+        DateTime LastVerifiedUtc { get; set; } // New: to support the Offline logic
 
         bool IsPremium { get; }
         bool IsAdmin { get; }
-        bool IsActiveNow { get; } // جديد: اختصار سريع
+        bool IsActiveNow { get; } // New: quick shortcut
 
         bool IsActiveAt(DateTime referenceDate);
         UserProfile Clone();
@@ -84,7 +84,7 @@ namespace mbiXaddin.Core.Licensing
         [JsonProperty("last_verified")]
         public DateTime LastVerifiedUtc { get; set; } = DateTime.MinValue;
 
-        // --- خواص حسابية سريعة ---
+        // --- Fast computed properties ---
 
         [JsonIgnore]
         public bool IsPremium => Tier >= LicenseTier.Premium;
@@ -96,21 +96,21 @@ namespace mbiXaddin.Core.Licensing
         public bool IsActiveNow => IsActiveAt(DateTime.UtcNow);
 
         /// <summary>
-        /// يتحقق مما إذا كانت الرخصة فعالة في تاريخ معين (يعتمد على اليوم فقط).
+        /// Checks whether the license is active on a given date (day-based only).
         /// </summary>
         public bool IsActiveAt(DateTime referenceDate)
         {
             if (Status != LicenseStatus.Active) return false;
 
-            // إذا لم يكن هناك تاريخ انتهاء، فهي رخصة مدى الحياة
+            // If there is no expiry date, it is a lifetime license
             if (!ExpiryDate.HasValue) return true;
 
-            // المقارنة بالتاريخ فقط لتجنب مشاكل المناطق الزمنية والثواني
+            // Compare by date only to avoid time-zone and seconds issues
             return referenceDate.Date <= ExpiryDate.Value.Date;
         }
 
         /// <summary>
-        /// نسخة عميقة (Deep Copy) لضمان عدم تداخل مراجع الكائنات في الـ State.
+        /// A deep copy (Deep Copy) to ensure object references do not overlap within the State.
         /// </summary>
         public UserProfile Clone()
         {

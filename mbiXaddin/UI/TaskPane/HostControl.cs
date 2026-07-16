@@ -56,7 +56,7 @@ namespace mbiXaddin.UI.TaskPane
         /// </summary>
         public UserControl Navigate(string key, Func<UserControl> viewFactory)
         {
-            // [شرط وقائي] يمنع الخطأ إذا كان الإكسيل يقوم بإغلاق النافذة حالياً
+            // [Guard clause] Prevents the error when Excel is currently closing the window
             if (IsDisposed) return null;
 
             if (InvokeRequired)
@@ -96,7 +96,7 @@ namespace mbiXaddin.UI.TaskPane
                 _activeView = targetView;
                 _activeKey = key;
 
-                // 4. Notify if IActivatable  ← أضف هذا
+                // 4. Notify if IActivatable  ← add this
                 if (targetView is IActivatable activatable)
                     activatable.OnActivated();
             }
@@ -118,7 +118,7 @@ namespace mbiXaddin.UI.TaskPane
         /// </summary>
         public void RemoveView(string key)
         {
-            // [شرط وقائي]
+            // [Guard clause]
             if (IsDisposed) return;
 
             if (InvokeRequired) { Invoke(new Action(() => RemoveView(key))); return; }

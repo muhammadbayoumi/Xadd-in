@@ -1,35 +1,35 @@
 ﻿/* ========================================================================================================
  * CLASS: LicenseService (Infrastructure.Security) — v2 RSA EDITION
  * --------------------------------------------------------------------------------------------------------
- * الفلسفة التصميمية المحدثة (v2):
+ * Updated design philosophy (v2):
  *   1. Zero Trust + Asymmetric Crypto:
- *      - الاستجابة تُوقَّع على السيرفر بـ Private Key (RSA-2048)
- *      - الـ Client يتحقق عبر Public Key مُضمَّن — لا secret مشترك
- *      - حتى لو فُكِّك الـ DLL، لا يمكن تزوير توقيع استجابة
+ *      - The response is signed on the server with a Private Key (RSA-2048)
+ *      - The Client verifies via an embedded Public Key — no shared secret
+ *      - Even if the DLL is decompiled, a response signature cannot be forged
  *
  *   2. Replay Attack Protection:
- *      - كل استجابة تحتوي timestamp
- *      - الـ Client يرفض الاستجابات الأقدم من 5 دقائق
+ *      - Every response contains a timestamp
+ *      - The Client rejects responses older than 5 minutes
  *
- *   3. Full Traceability: إرسال MAC Address و HWID لمراقبة الانتشار
+ *   3. Full Traceability: send MAC Address and HWID to monitor distribution
  *
- *   4. Atomic Updates: تحديث SecurityContext و AddinState بشكل متزامن
+ *   4. Atomic Updates: update SecurityContext and AddinState synchronously
  *
- *   5. Error Resilience: معالجة ذكية لحالات انقطاع السيرفر أو البيانات المشوهة
+ *   5. Error Resilience: smart handling of server outages or corrupted data
  *
- * التدفق:
+ * Flow:
  *   CheckLicenseAsync() → POST request → server signs with RSA → Client verifies signature
  *   → Client checks timestamp skew → Client trusts & applies profile
  *
- * ما تغيّر عن الإصدار v1 (HMAC):
- *   ❌ أُزيل:  _device.ComputeHash(hwid + status + plan + ApiToken)
- *   ✅ أُضيف: RSA.VerifyData(dataBytes, signatureBytes, SHA256, Pkcs1)
- *   ✅ أُضيف: Timestamp في DTO + فحص ±5 دقائق
- *   ✅ أُضيف: Expiry + Region في النص المُوقَّع (كانا غير محميَّين)
+ * What changed from version v1 (HMAC):
+ *   ❌ Removed:  _device.ComputeHash(hwid + status + plan + ApiToken)
+ *   ✅ Added: RSA.VerifyData(dataBytes, signatureBytes, SHA256, Pkcs1)
+ *   ✅ Added: Timestamp in DTO + ±5 minute check
+ *   ✅ Added: Expiry + Region in the signed text (they were unprotected)
  *
- * ملاحظة أمنية:
- *   ApiToken (MBI_SECURE_TOKEN_2025) يبقى كطبقة حماية أولى ضد الطلبات العشوائية.
- *   لكنه لم يعد هو الحاجز الأخير — RSA signature هي الحاجز الحقيقي.
+ * Security note:
+ *   ApiToken (MBI_SECURE_TOKEN_2025) remains a first protection layer against random requests.
+ *   But it is no longer the last barrier — the RSA signature is the real barrier.
  * ======================================================================================================== */
 
 using mbiXaddin.Core;
@@ -72,28 +72,28 @@ namespace mbiXaddin.Infrastructure.Security
     {
         private const string SourceName = "LicenseService";
 
-        // ── طبقة الحماية الأولى: Token لمنع الطلبات العشوائية (ليس توقيعاً) ──
+        // ── First protection layer: Token to prevent random requests (not a signature) ──
         private const string ApiToken = "MBI_SECURE_TOKEN_2025";
 
-        // ── الحد الأقصى للفارق الزمني بين السيرفر والـ Client (منع replay attacks) ──
+        // ── Maximum time skew between the server and the Client (prevents replay attacks) ──
         private const int MaxTimestampSkewMinutes = 5;
 
         // ═══════════════════════════════════════════════════════════════════════════════
-        // RSA PUBLIC KEY — الحاجز الأمني الأخير
+        // RSA PUBLIC KEY — the last security barrier
         // ───────────────────────────────────────────────────────────────────────────────
-        // ⚠️ تحذير للمطوّر:
-        //    - هذا هو Public Key — مُضمَّنه في الـ DLL آمن (ليس سرياً)
-        //    - Private Key المطابق محفوظ فقط في Google Apps Script (Script Properties)
-        //    - لا يمكن تزوير توقيع بهذا الـ Public Key وحده
+        // ⚠️ Developer warning:
+        //    - This is the Public Key — embedding it in the DLL is safe (not secret)
+        //    - The matching Private Key is stored only in Google Apps Script (Script Properties)
+        //    - A signature cannot be forged with this Public Key alone
         //
-        // 🔄 للتبديل:
-        //    1. ولّد زوج مفاتيح جديد: openssl genrsa -out private.pem 2048
-        //    2. استخرج public key: openssl rsa -in private.pem -pubout -out public.pem
-        //    3. الصق محتوى public.pem هنا (حافظ على BEGIN/END markers)
-        //    4. الصق محتوى private.pem في Apps Script → Script Properties → RSA_PRIVATE_KEY
-        //    5. ادفع تحديث إجباري للمستخدمين
+        // 🔄 To rotate:
+        //    1. Generate a new key pair: openssl genrsa -out private.pem 2048
+        //    2. Extract the public key: openssl rsa -in private.pem -pubout -out public.pem
+        //    3. Paste the contents of public.pem here (keep the BEGIN/END markers)
+        //    4. Paste the contents of private.pem in Apps Script → Script Properties → RSA_PRIVATE_KEY
+        //    5. Push a mandatory update to users
         //
-        // 📋 التنسيق المتوقَّع (PEM format):
+        // 📋 Expected format (PEM format):
         //    -----BEGIN PUBLIC KEY-----
         //    MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8A...
         //    ...
@@ -181,12 +181,12 @@ yQIDAQAB
                 {
                     try
                     {
-                        // ── المرحلة 1: جمع الهوية الرقمية ──
+                        // ── Phase 1: collect the digital identity ──
                         scope?.Update("Authentication", "Securing digital workstation identity...");
                         var hwid = _device.GetDeviceID();
                         var mac = _device.GetMacAddress();
 
-                        // ── المرحلة 2: بناء الطلب ──
+                        // ── Phase 2: build the request ──
                         scope?.Update("Authentication", "Establishing secure server handshake...");
                         var request = new
                         {
@@ -198,10 +198,10 @@ yQIDAQAB
                             user = Environment.UserName,
                             version = Identity.Version,
                             timestamp = DateTime.UtcNow,
-                            bypass_cache = forceRefresh  // تجاوز كاش السيرفر عند الفحص اليدوي
+                            bypass_cache = forceRefresh  // bypass the server cache on a manual check
                         };
 
-                        // ── المرحلة 3: إرسال الطلب ──
+                        // ── Phase 3: send the request ──
                         var response = await _http.PostAsync(
                             Endpoints.LicenseApiUri.AbsoluteUri,
                             JsonConvert.SerializeObject(request),
@@ -213,11 +213,11 @@ yQIDAQAB
                             return _currentUser;
                         }
 
-                        // ── المرحلة 4: فك تشفير الاستجابة ──
+                        // ── Phase 4: decode the response ──
                         scope?.Update("Authentication", "Validating digital signature...");
                         var dto = JsonConvert.DeserializeObject<LicenseResponseDto>(response.Data);
 
-                        // ── المرحلة 5: التحقق من التوقيع الرقمي RSA ──
+                        // ── Phase 5: verify the RSA digital signature ──
                         var validationResult = ValidateResponseSignature(dto, hwid);
                         if (!validationResult.IsValid)
                         {
@@ -228,7 +228,7 @@ yQIDAQAB
                             return _currentUser;
                         }
 
-                        // ── المرحلة 6: تطبيق الملف الشخصي ──
+                        // ── Phase 6: apply the profile ──
                         scope?.Update("Authentication", "Synchronizing entitlement profile...");
                         var newProfile = MapDto(dto, hwid);
 
@@ -252,20 +252,20 @@ yQIDAQAB
         // ═══════════════════════════════════════════════════════════════════════════════
         // RSA SIGNATURE VERIFICATION
         // ───────────────────────────────────────────────────────────────────────────────
-        // الخطوات:
-        //   1. تحقق من وجود كل الحقول المطلوبة (signature, timestamp, hwid, إلخ)
-        //   2. تحقق من أن الـ timestamp ضمن ±5 دقائق (منع replay attacks)
-        //   3. ابنِ نفس النص الذي وقَّعه السيرفر: hwid|status|plan|expiry|region|timestamp
-        //   4. تحقق من التوقيع باستخدام Public Key (RSA-SHA256, PKCS#1 v1.5 padding)
+        // Steps:
+        //   1. Verify all required fields are present (signature, timestamp, hwid, etc.)
+        //   2. Verify the timestamp is within ±5 minutes (prevents replay attacks)
+        //   3. Build the same text the server signed: hwid|status|plan|expiry|region|timestamp
+        //   4. Verify the signature using the Public Key (RSA-SHA256, PKCS#1 v1.5 padding)
         //
-        // الأخطاء الشائعة:
-        //   - Timestamp skew: ساعة المستخدم غير منضبطة مع NTP
-        //   - Public/Private key mismatch: المفاتيح لا تطابق بعضها
-        //   - Format mismatch: النص المُوقَّع في السيرفر يختلف عن الـ Client
+        // Common errors:
+        //   - Timestamp skew: the user's clock is not synchronized with NTP
+        //   - Public/Private key mismatch: the keys do not match each other
+        //   - Format mismatch: the signed text on the server differs from the Client
         // ═══════════════════════════════════════════════════════════════════════════════
         private SignatureValidationResult ValidateResponseSignature(LicenseResponseDto dto, string hwid)
         {
-            // ── 1. التحقق الأساسي ──
+            // ── 1. Basic validation ──
             if (dto == null)
                 return SignatureValidationResult.Fail("DTO is null");
 
@@ -275,7 +275,7 @@ yQIDAQAB
             if (string.IsNullOrEmpty(dto.Timestamp))
                 return SignatureValidationResult.Fail("Response missing timestamp (replay protection)");
 
-            // ── 2. التحقق من الـ timestamp (منع replay attacks) ──
+            // ── 2. Timestamp validation (prevents replay attacks) ──
             if (!LicenseServerTime.TryParseInstant(dto.Timestamp, out var responseTime))
             {
                 return SignatureValidationResult.Fail(
@@ -290,7 +290,7 @@ yQIDAQAB
                     $"(limit: ±{MaxTimestampSkewMinutes} min). Check system clock.");
             }
 
-            // ── 3+4. التحقق الفعلي من التوقيع (النواة المشتركة مع مسار الاستعادة offline) ──
+            // ── 3+4. Actual signature verification (the core shared with the offline restore path) ──
             return VerifyRsaSignature(dto, hwid);
         }
 
@@ -303,12 +303,12 @@ yQIDAQAB
         /// </summary>
         private SignatureValidationResult VerifyRsaSignature(LicenseResponseDto dto, string hwid)
         {
-            // بناء نفس النص الذي وقَّعه السيرفر — يجب أن يطابق _buildSigningPayload في Apps Script حرفياً
+            // Build the same text the server signed — must match _buildSigningPayload in Apps Script verbatim
             string rawToVerify = BuildSigningPayload(
                 hwid,
                 dto.Status,
                 dto.Plan,
-                dto.ExpiryString,   // يجب استخدام النص الخام، ليس الـ DateTime
+                dto.ExpiryString,   // must use the raw string, not the DateTime
                 dto.Region,
                 dto.Timestamp);
 
@@ -317,8 +317,8 @@ yQIDAQAB
                 byte[] signatureBytes = Convert.FromBase64String(dto.Signature);
                 byte[] dataBytes = Encoding.UTF8.GetBytes(rawToVerify);
 
-                // BouncyCastle يعمل على كل إصدارات .NET Framework (بعكس ImportSubjectPublicKeyInfo
-                // التي تحتاج .NET Core 3.0+ أو .NET 5+)
+                // BouncyCastle works on all .NET Framework versions (unlike ImportSubjectPublicKeyInfo
+                // which requires .NET Core 3.0+ or .NET 5+)
                 var publicKeyParams = ParsePemPublicKey(PublicKeyPem);
 
                 var verifier = SignerUtilities.GetSigner("SHA-256withRSA");
@@ -351,8 +351,8 @@ yQIDAQAB
         }
 
         /// <summary>
-        /// بناء نص التوقيع بصيغة متطابقة 1:1 مع Apps Script ResponseFactory._buildSigningPayload().
-        /// أي تغيير هنا يجب أن يُزامَن مع السيرفر وإلا ستفشل كل عمليات التحقق.
+        /// Build the signing text in a format that matches Apps Script ResponseFactory._buildSigningPayload() 1:1.
+        /// Any change here must be synchronized with the server or all verifications will fail.
         /// </summary>
         private static string BuildSigningPayload(
             string hwid, string status, string plan,
@@ -368,14 +368,14 @@ yQIDAQAB
         }
 
         /// <summary>
-        /// تحليل Public Key بصيغة PEM باستخدام BouncyCastle.
-        /// يعمل على كل إصدارات .NET Framework (بعكس ImportSubjectPublicKeyInfo).
+        /// Parse a PEM-format Public Key using BouncyCastle.
+        /// Works on all .NET Framework versions (unlike ImportSubjectPublicKeyInfo).
         ///
-        /// الصيغ المدعومة:
-        ///   -----BEGIN PUBLIC KEY-----      (SubjectPublicKeyInfo / X.509 — الأكثر شيوعاً)
-        ///   -----BEGIN RSA PUBLIC KEY-----  (PKCS#1 — قديم)
+        /// Supported formats:
+        ///   -----BEGIN PUBLIC KEY-----      (SubjectPublicKeyInfo / X.509 — the most common)
+        ///   -----BEGIN RSA PUBLIC KEY-----  (PKCS#1 — legacy)
         ///
-        /// OpenSSL ينتج بشكل افتراضي SubjectPublicKeyInfo، وهو ما نستخدمه.
+        /// OpenSSL produces SubjectPublicKeyInfo by default, which is what we use.
         /// </summary>
         private static AsymmetricKeyParameter ParsePemPublicKey(string pem)
         {
@@ -389,7 +389,7 @@ yQIDAQAB
                         "Failed to parse PEM: content is empty or malformed. " +
                         "Expected format: -----BEGIN PUBLIC KEY----- ... -----END PUBLIC KEY-----");
 
-                // BouncyCastle قد يُرجع الـ key بأحد شكلين حسب صيغة PEM:
+                // BouncyCastle may return the key in one of two shapes depending on the PEM format:
                 if (keyObject is AsymmetricKeyParameter keyParam)
                     return keyParam;
 
@@ -681,7 +681,7 @@ yQIDAQAB
         // ═══════════════════════════════════════════════════════════════════════════════
 
         /// <summary>
-        /// نتيجة التحقق من التوقيع — تُرجع سبب الفشل بدقة للتشخيص.
+        /// Signature validation result — returns the precise failure reason for diagnostics.
         /// </summary>
         private sealed class SignatureValidationResult
         {
@@ -702,7 +702,7 @@ yQIDAQAB
         }
 
         /// <summary>
-        /// استجابة السيرفر — يجب أن تطابق حقول Apps Script AuthEngine.verify() بدقة.
+        /// The server response — must match the Apps Script AuthEngine.verify() fields exactly.
         /// </summary>
         private sealed class LicenseResponseDto
         {
@@ -718,13 +718,13 @@ yQIDAQAB
             [JsonProperty("region")]
             public string Region { get; set; }
 
-            // ── Expiry: نحتفظ بنسختين (نص خام للتوقيع + DateTime للمنطق) ──
+            // ── Expiry: we keep two copies (raw text for signing + DateTime for logic) ──
             [JsonProperty("expiry")]
             public string ExpiryString { get; set; }
 
             /// <summary>
-            /// نسخة DateTime من ExpiryString — تُستخدم في MapDto فقط.
-            /// لا تستخدم هذه في بناء نص التوقيع (استخدم ExpiryString الخام).
+            /// A DateTime version of ExpiryString — used in MapDto only.
+            /// Do not use this to build the signing text (use the raw ExpiryString).
             /// </summary>
             public DateTime? Expiry
             {
@@ -740,7 +740,7 @@ yQIDAQAB
             public string Signature { get; set; }
 
             /// <summary>
-            /// ISO 8601 timestamp من السيرفر — يُستخدم لمنع replay attacks.
+            /// ISO 8601 timestamp from the server — used to prevent replay attacks.
             /// </summary>
             [JsonProperty("timestamp")]
             public string Timestamp { get; set; }

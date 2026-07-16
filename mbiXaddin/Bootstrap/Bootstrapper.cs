@@ -26,7 +26,7 @@ namespace mbiXaddin.Bootstrap
     {
         private const string SourceName = "Bootstrapper";
 
-        // ─── حدود زمنية صارمة لكل مرحلة (بالمللي ثانية) ───
+        // ─── Strict per-stage time limits (in milliseconds) ───
         private const int NetworkProbeTimeoutMs = 10_000;
         private const int IconManifestTimeoutMs = 10_000;
         private const int LicenseCheckTimeoutMs = 30_000;
@@ -35,7 +35,7 @@ namespace mbiXaddin.Bootstrap
         private const int ReconnectSyncTimeoutMs = 15_000;
 
 
-        // ─── حراس التشغيل (Atomic Guards) ───
+        // ─── Run guards (Atomic Guards) ───
         private static int _isRunning = 0;
         private static int _isPipelineRunning = 0;
         private static int _isReconnecting = 0;
@@ -47,10 +47,10 @@ namespace mbiXaddin.Bootstrap
         private static Task _pipelineTask;
         private static Task _reconnectTask;
 
-        // ─── سياق واجهة المستخدم ───
+        // ─── User interface context ───
         private static SynchronizationContext _capturedContext;
 
-        // ─── مراجع الخدمات ───
+        // ─── Service references ───
         private static INetworkMonitor _network;
         private static ILoggerService _logger;
         private static IAddinState _state;
@@ -61,26 +61,26 @@ namespace mbiXaddin.Bootstrap
         private static UpdatePromptService _updatePrompt;
 
         /// <summary>
-        /// نقطة الدخول الرئيسية عند تشغيل الإضافة.
-        /// مصممة لتكون خفيفة جداً لضمان سرعة إقلاع إكسل.
+        /// The main entry point when the add-in starts.
+        /// Designed to be very lightweight to ensure a fast Excel startup.
         /// </summary>
         public static void Initialize(Excel.Application excelApp)
         {
             if (excelApp == null) throw new ArgumentNullException(nameof(excelApp));
 
-            // منع التشغيل المتكرر في نفس الجلسة
+            // Prevent repeated startup within the same session
             if (Interlocked.Exchange(ref _isRunning, 1) == 1) return;
 
             try
             {
-                // 1. حفظ سياق إكسل الأصلي (بدون إنشاء واحد جديد قد يتعارض معه)
+                // 1. Save the original Excel context (without creating a new one that could conflict with it)
                 CaptureContext();
                 _cts = new CancellationTokenSource();
 
-                // 2. بناء حاوية الخدمات (سريعة — لا I/O ولا Task.Wait)
+                // 2. Build the service container (fast — no I/O and no Task.Wait)
                 AddinServices.Initialize(excelApp);
 
-                // 3. استخراج المراجع للخدمات الأساسية
+                // 3. Extract references to the core services
                 _state = Get<IAddinState>();
                 _logger = Get<ILoggerService>();
                 _statusBar = Get<IStatusBarService>();
@@ -93,14 +93,14 @@ namespace mbiXaddin.Bootstrap
 
                 _logger?.LogInfo("Starting Bootstrapper Initialization...", SourceName);
 
-                // 4. ضبط الإعدادات الأولية
+                // 4. Configure the initial settings
                 if (_state != null) _state.SetOrigin(AddinOrigin.Background);
                 if (_statusBar != null) _statusBar.IsSilent = true;
 
-                // 5. ربط أحداث الشبكة
+                // 5. Wire up the network events
                 WireEvents();
 
-                // 6. تشغيل Pipeline في الخلفية — UI Thread حر تماماً
+                // 6. Run the Pipeline in the background — UI Thread completely free
                 var token = _cts.Token;
 
                 // 3-A: FinalizeStartup touches Excel COM (StatusBar) and the TaskPane, so it
@@ -147,8 +147,8 @@ namespace mbiXaddin.Bootstrap
         }
 
         /// <summary>
-        /// المحرك الأساسي — يدير ترتيب تشغيل الخدمات بناءً على التبعيات.
-        /// كل مرحلة لها حد زمني صارم لضمان عدم تجمد الإقلاع.
+        /// The core engine — manages the service startup order based on dependencies.
+        /// Each stage has a strict time limit to ensure startup never freezes.
         /// </summary>
         private static async Task RunEnginePipelineAsync(CancellationToken ct)
         {
@@ -247,8 +247,8 @@ namespace mbiXaddin.Bootstrap
                     // Lane B (independent): Update Check
                     // Lane C (independent): Icon Sync
                     //
-                    // كل lane يلتقط أخطاءه بنفسه — فشل واحد لا يوقف الباقي.
-                    // النتيجة: وقت إقلاع أقصر + degraded mode حقيقي.
+                    // Each lane catches its own errors — one failure does not stop the rest.
+                    // The result: shorter startup time + a real degraded mode.
                     // ──────────────────────────────────────────────────────────────────
 
                     UpdateCheckResult updateCheckResult = null;
@@ -305,7 +305,7 @@ namespace mbiXaddin.Bootstrap
                         catch (OperationCanceledException) { throw; }
                         catch (Exception ex)
                         {
-                            // Lane A فشل — لا يجب أن يوقف Lane B أو C
+                            // Lane A failed — it must not stop Lane B or C
                             _logger?.LogError("[Lane A] License/Sync failed.", ex, SourceName);
                         }
                         finally
@@ -409,7 +409,7 @@ namespace mbiXaddin.Bootstrap
         }
 
         /// <summary>
-        /// إعادة الحالات العالقة إلى Idle (مستخرجة لتجنب التكرار)
+        /// Reset stuck states back to Idle (extracted to avoid duplication)
         /// </summary>
         private static void ResetStuckStates()
         {
@@ -420,16 +420,16 @@ namespace mbiXaddin.Bootstrap
             if (_state?.Snapshot.UpdateState == UpdateStatus.Checking)
                 _state.SetUpdateStatus(UpdateStatus.Idle);
 
-            // Syncing هي المرحلة الأطول (تحميل ملفات) — الأكثر عرضة للإلغاء
+            // Syncing is the longest stage (downloading files) — the most likely to be cancelled
             var iconState = _state?.Snapshot.IconState;
             if (iconState == IconSyncStatus.Checking || iconState == IconSyncStatus.Syncing)
                 _state.SetIconSyncStatus(IconSyncStatus.Idle);
         }
 
         /// <summary>
-        /// إنهاء عملية الإقلاع وتنشيط واجهة المستخدم.
-        /// يُنفَّذ دائماً — حتى لو Pipeline فشل — لأن المستخدم لازم يقدر يستخدم الـ Add-in.
-        /// الفرق: Telemetry و Update Prompt لا يُنفّذان في degraded mode.
+        /// Finalize the startup process and activate the user interface.
+        /// Always executed — even if the Pipeline failed — because the user must be able to use the Add-in.
+        /// The difference: Telemetry and Update Prompt are not executed in degraded mode.
         /// </summary>
         private static void FinalizeStartup(bool pipelineOk = true)
         {
@@ -504,7 +504,7 @@ namespace mbiXaddin.Bootstrap
         }
 
         /// <summary>
-        /// تنظيف الموارد عند إغلاق الإضافة أو إكسل.
+        /// Clean up resources when the add-in or Excel is closed.
         /// </summary>
         public static void Shutdown()
         {
@@ -520,7 +520,7 @@ namespace mbiXaddin.Bootstrap
                     _network.Reconnected -= OnNetworkReconnected;
                 }
 
-                // إلغاء كل المهام الخلفية
+                // Cancel all background tasks
                 _cts?.Cancel();
 
                 // 4-A: bounded join — give the cancelled background work a moment to actually exit
@@ -538,7 +538,7 @@ namespace mbiXaddin.Bootstrap
                     _cts = null;
                 }
 
-                // إغلاق حاوية الخدمات
+                // Shut down the service container
                 AddinServices.Shutdown();
             }
             catch (Exception ex)
@@ -562,7 +562,7 @@ namespace mbiXaddin.Bootstrap
         }
 
         // ═══════════════════════════════════════════════════════════
-        // أحداث الشبكة
+        // Network events
         // ═══════════════════════════════════════════════════════════
 
         private static void WireEvents()
@@ -579,22 +579,22 @@ namespace mbiXaddin.Bootstrap
 
         private static void OnNetworkReconnected(NetworkSnapshot snap)
         {
-            // 1. التحقق من الخدمات
+            // 1. Verify the services
             if (_state == null || _license == null || _updateService == null || _icons == null) return;
 
-            // 2. لا تتدخل إذا Pipeline الأساسي يعمل
+            // 2. Do not interfere if the main Pipeline is running
             if (_isPipelineRunning == 1) return;
 
-            // 3. فقط إذا النظام جاهز تماماً
+            // 3. Only if the system is fully ready
             if (_state.Snapshot.SystemBootState != BootStatus.Ready) return;
 
-            // 4. حارس منع التكرار
+            // 4. Guard against re-entry
             if (Interlocked.Exchange(ref _isReconnecting, 1) == 1) return;
 
             _logger?.LogInfo("Network recovered. Starting background sync...", SourceName);
 
             _state.SetNetworkRecovery(true);
-            // التقاط الـ token قبل الدخول في Task.Run
+            // Capture the token before entering Task.Run
             // 4-A: the null-check → .Token pair used to race Shutdown's _cts.Dispose() and throw an
             // unhandled ObjectDisposedException inside the event handler. A disposed CTS here simply
             // means we are shutting down — skip the reconnect sync.
@@ -615,14 +615,14 @@ namespace mbiXaddin.Bootstrap
             {
                 try
                 {
-                    // Debounce: انتظار استقرار الشبكة
+                    // Debounce: wait for the network to stabilize
                     await Task.Delay(ReconnectDebounceMs, token).ConfigureAwait(false);
 
-                    // 1. فحص الرخصة أولاً (خطوة حرجة قبل مزامنة البيانات)
+                    // 1. Check the license first (a critical step before data sync)
                     _logger?.LogDebug("Reconnect: Validating license tier...", SourceName);
                     await _license.CheckLicenseAsync(forceRefresh: true).ConfigureAwait(false);
 
-                    // 2. تشغيل المزامنة والتحديثات والأيقونات بالتوازي
+                    // 2. Run the sync, updates, and icons in parallel
                     _logger?.LogDebug("Reconnect: Triggering background updates and data sync...", SourceName);
 
                     var syncManager = Get<SyncManager>();
@@ -661,21 +661,21 @@ namespace mbiXaddin.Bootstrap
         }
 
         // ═══════════════════════════════════════════════════════════
-        // أدوات مساعدة
+        // Helper utilities
         // ═══════════════════════════════════════════════════════════
 
         /// <summary>
-        /// حفظ سياق UI الأصلي لإكسل.
-        /// يتضمن حيلة VSTO لإجبار إنشاء الـ Context إذا كان إكسيل ما زال في طور الإقلاع.
+        /// Save Excel's original UI context.
+        /// Includes a VSTO trick to force the Context to be created if Excel is still starting up.
         /// </summary>
         private static void CaptureContext()
         {
-            // خدعة VSTO: إذا كان السياق مفقوداً (يحدث غالباً أثناء إقلاع Add-in)، نجبر النظام على إنشائه
+            // VSTO trick: if the context is missing (often happens during Add-in startup), we force the system to create it
             if (SynchronizationContext.Current == null)
             {
                 using (var dummyControl = new System.Windows.Forms.Control())
                 {
-                    // استدعاء Handle يجبر الويندوز على تهيئة مسار الواجهة (UI Thread)
+                    // Accessing Handle forces Windows to initialize the UI path (UI Thread)
                     var forceHandleCreation = dummyControl.Handle;
                 }
             }

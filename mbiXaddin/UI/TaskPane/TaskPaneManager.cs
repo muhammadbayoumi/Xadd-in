@@ -240,16 +240,16 @@ namespace mbiXaddin.UI.TaskPane
 
             try
             {
-                // 1. التأكد من أن كائن الـ COM ما زال يعمل
+                // 1. Ensure the COM object is still alive
                 var _ = pane.Visible;
 
-                // 2. [التعديل الأهم] التأكد من أن الـ WinForms Control لم يتم تدميره عند إغلاق النافذة
+                // 2. [Most important fix] Ensure the WinForms Control was not destroyed when the window was closed
                 if (pane.Control == null || pane.Control.IsDisposed)
                 {
                     _panesByHwnd.Remove(hwnd);
                     _logger?.LogDebug($"Removed pane with disposed control for HWND {hwnd}.", SourceName);
 
-                    // محاولة تنظيف الكائن الميت من مجموعة VSTO
+                    // Attempt to clean up the dead object from the VSTO collection
                     try { _paneCollection.Remove(pane); }
                     catch (Exception ex)
                     {
@@ -257,7 +257,7 @@ namespace mbiXaddin.UI.TaskPane
                         _logger?.LogDebug($"Failed to remove disposed pane for HWND {hwnd}: {ex.Message}", SourceName);
                     }
 
-                    return null; // إرجاع Null يجبر البرنامج على إنشاء نافذة جديدة نظيفة
+                    return null; // Returning Null forces the program to create a fresh clean window
                 }
 
                 return pane;
@@ -291,7 +291,7 @@ namespace mbiXaddin.UI.TaskPane
             try
             {
                 activeWindow = Globals.ThisAddIn.Application.ActiveWindow;
-                // ── شرط الحماية ──
+                // ── Guard condition ──
                 if (activeWindow == null)
                 {
                     _logger?.LogWarning("Cannot create TaskPane: ActiveWindow is not ready yet.", SourceName);

@@ -61,7 +61,7 @@ namespace mbiXaddin.UI.Commands
             _state = state ?? throw new ArgumentNullException(nameof(state));
             _statusBar = statusBar ?? throw new ArgumentNullException(nameof(statusBar));
             _logger = logger;
-            _iconService = iconService ?? throw new ArgumentNullException(nameof(iconService)); // ← السطر الجديد هنا
+            _iconService = iconService ?? throw new ArgumentNullException(nameof(iconService)); // ← the new line here
             _http = http; // optional — used only to refresh the license-plans catalog in the background
 
             _hwid = (device != null) ? device.GetDeviceID() : "N/A";
@@ -118,7 +118,7 @@ namespace mbiXaddin.UI.Commands
                                 "Unable to reach the licensing server.\n\n" +
                                 "Please check your internet connection and try again.",
                                 "Connection Failed");
-                            // لا نستدعي Complete هنا لأن الحالة فاشلة، الـ Dispose سيقوم بالتنظيف العادي
+                            // We don't call Complete here because the state is Failed; Dispose will perform the normal cleanup
                             return;
                         }
 
@@ -132,7 +132,7 @@ namespace mbiXaddin.UI.Commands
                         var snap = _state.Snapshot;
                         var user = snap.User;
 
-                        // 3. معالجة النتائج وعرض الـ Dialogs
+                        // 3. Handle the results and show the Dialogs
                         if (snap.IsLicenseActive)
                         {
                             DialogHelper.ShowInfo(
@@ -149,7 +149,7 @@ namespace mbiXaddin.UI.Commands
                                 $"The subscription for {user.RegisteredName} expired on {FormatDate(user.ExpiryDate)}.\n\n" +
                                 "Please renew to restore access to your plan features.",
                                 "Subscription Expired");
-                            // رسالة نهاية تعبر عن حالة انتهاء الصلاحية
+                            // A completion message reflecting the expired state
                             scope.Complete("Subscription Expired.");
                         }
                         else
@@ -157,7 +157,7 @@ namespace mbiXaddin.UI.Commands
                             // Device not registered → show the activation dialog (HWID + plan + Copy/Send/website).
                             ShowActivationDialog();
 
-                            // رسالة نهاية تعبر عن الحاجة للتفعيل
+                            // A completion message reflecting the need for activation
                             scope.Complete("Activation Required.");
                         }
                     }
@@ -165,12 +165,12 @@ namespace mbiXaddin.UI.Commands
                     {
                         _logger?.LogError("Sync pipeline crashed", ex);
                         _state.SetLicense(LicenseSyncStatus.Failed);
-                        // في حالة الخطأ الجسيم، سيقوم الـ Dispose في الـ using بمسح شريط الحالة
+                        // In the event of a fatal error, the Dispose in the using will clear the status bar
                     }
                     finally
                     {
-                        // أضف هذا السطر لضمان فتح الزر مرة أخرى إذا فشلت العملية أو لم تكتمل
-                        // إذا كانت الحالة لا تزال Running عند الوصول إلى هنا، فهذا يعني وجود مشكلة، فنعديدها لـ Idle
+                        // Add this line to ensure the button is unlocked again if the operation fails or does not complete
+                        // If the state is still Running when we reach here, it means there is a problem, so we reset it to Idle
                         if (_state.Snapshot.LicenseCheck.Status == LicenseSyncStatus.Running)
                         {
                             _state.SetLicense(LicenseSyncStatus.Idle);
@@ -184,7 +184,7 @@ namespace mbiXaddin.UI.Commands
 
         private void OnStateChanged(AddinSnapshot snap)
         {
-            // لا حاجة لـ Post — AddinState.Notify يضمن التنفيذ على UI Thread
+            // No need for Post — AddinState.Notify guarantees execution on the UI Thread
             RefreshUi(snap);
         }
 
@@ -229,7 +229,7 @@ namespace mbiXaddin.UI.Commands
             var user = snap.User;
             string netStatus = snap.IsOnline ? "Online" : "Offline";
 
-            // جلب وقت آخر محاولة فحص من محرك الحالة
+            // Fetch the time of the last check attempt from the state engine
             string lastCheckStr = snap.LicenseCheck.UtcTime > DateTime.MinValue
                 ? snap.LicenseCheck.UtcTime.ToLocalTime().ToString("dd MMM, hh:mm:tt")
                 : "Never";
@@ -284,7 +284,7 @@ namespace mbiXaddin.UI.Commands
 
         private string FormatDate(DateTime? date)
         {
-            // التنسيق المطلوب: 28 December 2025
+            // The required format: 28 December 2025
             return date.HasValue ? date.Value.ToString("dd MMMM yyyy") : "Lifetime";
         }
 
@@ -329,11 +329,11 @@ namespace mbiXaddin.UI.Commands
         // ── Helpers ───────────────────────────────────────────────────────────────
 
         /// <summary>
-        /// تحويل رمز المنطقة إلى نص مقروء مع Emoji مناسب.
-        /// "GLOBAL" أو فارغ → "🌍 Global"
+        /// Convert the region code into readable text with a suitable Emoji.
+        /// "GLOBAL" or empty → "🌍 Global"
         /// "EG"             → "🇪🇬 Egypt (EG)"
         /// "SA"             → "🇸🇦 Saudi Arabia (SA)"
-        /// أي رمز آخر      → "📍 XX"
+        /// any other code  → "📍 XX"
         /// </summary>
         private static string FormatRegion(string regionCode)
         {

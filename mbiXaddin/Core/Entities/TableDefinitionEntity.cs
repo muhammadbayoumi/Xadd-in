@@ -85,7 +85,7 @@ namespace mbiXaddin.Core.Entities
         FINANCE,
         /// <summary>System and configuration tables.</summary>
         SYSTEM,
-        /// <summary>القائمة الموحدة للهيئة العامة للطرق والكبارى فى مصر</summary>
+        /// <summary>The unified list of the General Authority for Roads and Bridges in Egypt</summary>
         GARB
     }
 

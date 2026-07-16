@@ -8,15 +8,15 @@ using System.Text;
 namespace mbiXaddin.Core
 {
     /// <summary>
-    /// مصدر حقيقة واحد لعمليات الـ hashing في المشروع.
-    /// يستبدل النسخ المكررة في: DeviceFingerprintService, SqlBuilderService, UpdateService.
-    /// 
-    /// القاعدة: لا تكتب SHA256.Create() في أي مكان آخر — استخدم هذا الكلاس.
+    /// Single source of truth for hashing operations in the project.
+    /// Replaces the duplicated copies in: DeviceFingerprintService, SqlBuilderService, UpdateService.
+    ///
+    /// Rule: do not write SHA256.Create() anywhere else — use this class.
     /// </summary>
     public static class HashUtility
     {
         /// <summary>
-        /// SHA256 hash → lowercase hex string (64 حرف).
+        /// SHA256 hash → lowercase hex string (64 chars).
         /// </summary>
         /// <example>
         /// HashUtility.Sha256Hex("hello") → "2cf24dba5fb0a30e..."
@@ -33,8 +33,8 @@ namespace mbiXaddin.Core
         }
 
         /// <summary>
-        /// SHA256 hash لـ byte array → lowercase hex string.
-        /// مستخدم في UpdateService للتحقق من سلامة الملفات المحمّلة.
+        /// SHA256 hash of byte array → lowercase hex string.
+        /// Used in UpdateService to verify the integrity of downloaded files.
         /// </summary>
         public static string Sha256Hex(byte[] data)
         {
@@ -48,8 +48,8 @@ namespace mbiXaddin.Core
         }
 
         /// <summary>
-        /// SHA256 hash لـ Stream → lowercase hex string.
-        /// مستخدم في UpdateService للتحقق من ملفات كبيرة بدون تحميلها للذاكرة.
+        /// SHA256 hash of Stream → lowercase hex string.
+        /// Used in UpdateService to verify large files without loading them into memory.
         /// </summary>
         public static string Sha256Hex(System.IO.Stream stream)
         {

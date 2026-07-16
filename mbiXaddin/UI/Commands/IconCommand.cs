@@ -106,10 +106,10 @@ namespace mbiXaddin.UI.Commands
             // Build the COM applier before the first render.
             _applier = new RibbonButtonApplier(_btn, _btn.Name, _iconService, _logger);
 
-            // الاشتراك في تغييرات الحالة المركزية
+            // Subscribe to central state changes
             _state.Changed += OnStateChanged;
 
-            // التحديث الأولي للواجهة
+            // Initial UI refresh
             RefreshUi(_state.Snapshot);
         }
 
@@ -161,7 +161,7 @@ namespace mbiXaddin.UI.Commands
                 _state.SetIconSyncStatus(IconSyncStatus.Checking);
                 _logger?.LogInfo("Manual icon sync triggered by user.", TraceSource);
 
-                // 1. فحص الشبكة أولاً
+                // 1. Check the network first
                 // 18-A: NO ConfigureAwait(false) here — everything after this await touches UI
                 // (dialogs, and RefreshUi in finally writes RibbonButton properties), so the
                 // continuation must resume on the UI thread. The heavy work is inside Task.Run
@@ -185,8 +185,8 @@ namespace mbiXaddin.UI.Commands
                     return;
                 }
 
-                // 2. تشغيل الـ Sync في ThreadPool — SynchronizationContext.Current يبقى null داخل Task.Run
-                //    فلا تعلّق على UI thread حتى لو رفع IconService أحداث state.
+                // 2. Run the Sync on the ThreadPool — SynchronizationContext.Current stays null inside Task.Run
+                //    so it does not hang on the UI thread even if IconService raises state events.
                 // 18-A: the await itself resumes on the UI thread (no ConfigureAwait(false)) because
                 // the success dialogs below and the finally-RefreshUi write UI state.
                 await Task.Run(
@@ -194,9 +194,9 @@ namespace mbiXaddin.UI.Commands
                     ct);
 
                 // ── Phase 3 / Decision 2-A ──
-                // IconCommand يُبلّغ المستخدم فقط. لا يُطبّق الأيقونات ولا يُبطل الـ RibbonUI.
-                // مصدر الحقيقة الوحيد لتحديث كل الـ Ribbon هو mbiXRibbon.HandleIconStateTransition
-                // (عبر IconApplicationPolicy بعد القرار 1-A).
+                // IconCommand only notifies the user. It does not apply the icons nor invalidate the RibbonUI.
+                // The single source of truth for refreshing the entire Ribbon is mbiXRibbon.HandleIconStateTransition
+                // (via IconApplicationPolicy after decision 1-A).
                 var postSnap = _state.Snapshot;
                 reachedTerminalState = IsTerminalState(postSnap.IconState);
 
@@ -229,7 +229,7 @@ namespace mbiXaddin.UI.Commands
                         $"You are already using the latest icon set (v.{DisplayVersion(postSnap.IconVersion)})." + missingNote,
                         "Icons Up to Date");
                 }
-                // else: Error/Idle — حالة الفشل تُعرَض عبر SyncIconsInBackgroundAsync نفسها.
+                // else: Error/Idle — the failure state is shown by SyncIconsInBackgroundAsync itself.
 
                 // Feature: a MANUAL check always ends with a force re-apply of icons to the ribbon —
                 // whether new icons were downloaded (Succeeded) or the set was already current
@@ -273,7 +273,7 @@ namespace mbiXaddin.UI.Commands
         // ════════════════════════════════════════════════════════════════════
         private void OnStateChanged(AddinSnapshot snap)
         {
-            // لا حاجة لـ Post — AddinState.Notify يضمن التنفيذ على UI Thread
+            // No need for Post — AddinState.Notify guarantees execution on the UI Thread
             RefreshUi(snap);
         }
 

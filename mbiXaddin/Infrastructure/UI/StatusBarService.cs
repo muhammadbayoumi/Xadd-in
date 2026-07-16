@@ -1,11 +1,11 @@
 ﻿/* ========================================================================================================
  * CLASS: StatusBarService (Infrastructure.UI)
  * --------------------------------------------------------------------------------------------------------
- * الفلسفة التصميمية المحدثة:
- * 1. Clean UI: إلغاء النصوص الزائدة مثل "DONE" و "Check Prompt".
- * 2. Visual Hierarchy: توحيد التنسيق ليصبح [Tool > Scope | Service | Detail].
- * 3. Debug Traceability: تسجيل كافة الطلبات المهملة (Skipped) في السجلات لضمان تتبع النظام.
- * 4. Resource Efficiency: تقليل التفاعل مع Excel API عبر فحص التغير الفعلي للنص.
+ * Updated design philosophy:
+ * 1. Clean UI: Remove redundant text such as "DONE" and "Check Prompt".
+ * 2. Visual Hierarchy: Unify the formatting to become [Tool > Scope | Service | Detail].
+ * 3. Debug Traceability: Log all skipped requests (Skipped) in the logs to ensure system traceability.
+ * 4. Resource Efficiency: Reduce interaction with the Excel API by checking for the actual text change.
  * ======================================================================================================== */
 
 using mbiXaddin.Core;
@@ -49,7 +49,7 @@ namespace mbiXaddin.Infrastructure.UI
         private string _currentService = string.Empty;
         private string _currentDetail = string.Empty;
         private string _lastRenderedText = string.Empty;
-        private string _lastPoppedScope = string.Empty; // لحفظ اسم الـ Scope عند حالة النجاح
+        private string _lastPoppedScope = string.Empty; // To preserve the Scope name in the success state
         private int _currentPercent = -1;
         private Guid _operationToken = Guid.Empty;
 
@@ -115,7 +115,7 @@ namespace mbiXaddin.Infrastructure.UI
 
             lock (_lock)
             {
-                // منع تكرار نفس الـ Scope في القمة
+                // Prevent duplicating the same Scope at the top
                 if (_scopeStack.Count > 0 && _scopeStack.Peek() == buttonName)
                 {
                     return new StatusScope(this);
@@ -138,7 +138,7 @@ namespace mbiXaddin.Infrastructure.UI
 
             lock (_lock)
             {
-                // إذا كان الشريط فارغاً بالفعل، لا ترهق النظام بأوامر COM
+                // If the bar is already empty, don't burden the system with COM calls
                 if (_scopeStack.Count == 0 && string.IsNullOrEmpty(_currentService) && !_isShowingDoneState) return;
 
                 _scopeStack.Clear();
@@ -169,10 +169,10 @@ namespace mbiXaddin.Infrastructure.UI
 
             lock (_lock)
             {
-                // منع التحديث إذا كان النص متطابقاً (تحسين أداء)
+                // Prevent the update if the text is identical (performance optimization)
                 if (finalMessage == _lastRenderedText) return;
 
-                // تطبيق ThrottleMs للعمليات السريعة جداً إلا في الحالات الحرجة
+                // Apply ThrottleMs for very fast operations except in critical cases
                 if (!force && (now - _lastUpdate).TotalMilliseconds < ThrottleMs) return;
 
                 _lastRenderedText = finalMessage;
@@ -187,7 +187,7 @@ namespace mbiXaddin.Infrastructure.UI
                 {
                     if (_isDisposed || _operationToken != capturedToken) return;
 
-                    // تفعيل شريط الحالة إذا كان مخفياً
+                    // Activate the status bar if it is hidden
                     if (!_excelApp.DisplayStatusBar) _excelApp.DisplayStatusBar = true;
 
                     _excelApp.StatusBar = finalMessage;
@@ -200,12 +200,12 @@ namespace mbiXaddin.Infrastructure.UI
         {
             lock (_lock)
             {
-                // لا نعرض شيئاً إذا لم يكن هناك Scope نشط أو حالة انتهاء
+                // Don't display anything if there is no active Scope or completion state
                 if (_scopeStack.Count == 0 && !_isShowingDoneState) return null;
 
                 string root = Identity.Product;
 
-                // 1. تحديد اسم الـ Scope (الحالي أو المحفوظ من حالة الانتهاء)
+                // 1. Determine the Scope name (the current one or the one saved from the completion state)
                 string activeScope = string.Empty;
                 if (_scopeStack.Count > 0)
                     activeScope = _scopeStack.Peek();
@@ -214,11 +214,11 @@ namespace mbiXaddin.Infrastructure.UI
 
                 string scopePart = !string.IsNullOrEmpty(activeScope) ? " > " + activeScope : "";
 
-                // 2. تحديد الخدمة (الرسالة الأساسية)
+                // 2. Determine the service (the primary message)
                 string displayService = _isShowingDoneState ? _cachedSuccessMessage : _currentService;
                 string svcPart = !string.IsNullOrEmpty(displayService) ? " | " + displayService : "";
 
-                // 3. شريط التقدم (إن وجد)
+                // 3. Progress bar (if any)
                 string progressPart = "";
                 if (!_isShowingDoneState && _currentPercent >= 0)
                 {
@@ -226,7 +226,7 @@ namespace mbiXaddin.Infrastructure.UI
                     progressPart = " | [" + new string('■', bars) + new string('□', 10 - bars) + "] " + _currentPercent + "%";
                 }
 
-                // 4. التفاصيل الإضافية
+                // 4. Additional details
                 string detailPart = (!_isShowingDoneState && !string.IsNullOrEmpty(_currentDetail)) ? " | " + _currentDetail : "";
 
                 return root + scopePart + svcPart + progressPart + detailPart;
@@ -237,23 +237,23 @@ namespace mbiXaddin.Infrastructure.UI
         {
             if (_excelApp == null || _isDisposed) return true;
 
-            // وضع الصمت
+            // Silent mode
             if (IsSilent)
             {
                 _logger?.LogDebug($"StatusBar Skip | Reason: Silent Mode | Svc: {service}", TraceSource);
                 return true;
             }
 
-            // استبعاد رسائل الأرقام المتكررة (مثل عدادات الصفوف السريعة جداً)
+            // Exclude repeated numeric messages (such as very fast row counters)
             if (service != null && service.StartsWith("0.00")) return true;
 
             lock (_lock)
             {
-                // إذا كان هناك Scope يدوي مفتوح، لا يتم التجاهل (أولوية قصوى)
+                // If there is a manual Scope open, it is not discarded (highest priority)
                 if (_scopeStack.Count > 0) return false;
             }
 
-            // إذا كان الطلب قادماً من عملية خلفية (Background) ولم يكن هناك Scope يدوي، يتم التجاهل
+            // If the request comes from a background operation (Background) and there is no manual Scope, it is discarded
             if (_state.Snapshot.Origin == AddinOrigin.Background)
             {
                 _logger?.LogDebug($"StatusBar Skip | Reason: Background Origin | Svc: {service} | Detail: {detail}", TraceSource);
@@ -305,14 +305,14 @@ namespace mbiXaddin.Infrastructure.UI
             if (poppedName != null)
                 _logger?.LogDebug("Scope Ended: " + poppedName, TraceSource);
 
-            // حالة النجاح للـ Scope الأخير
+            // Success state for the last Scope
             if (isLast && !string.IsNullOrEmpty(successMsg))
             {
                 lock (_lock)
                 {
                     _isShowingDoneState = true;
                     _cachedSuccessMessage = successMsg;
-                    _lastPoppedScope = poppedName; // حفظ الاسم لعرضه في التنسيق النهائي
+                    _lastPoppedScope = poppedName; // Save the name to display it in the final formatting
                     _currentService = string.Empty;
                     _currentDetail = string.Empty;
                     _currentPercent = -1;
@@ -320,7 +320,7 @@ namespace mbiXaddin.Infrastructure.UI
 
                 Refresh(true);
 
-                // مؤقت الاختفاء التلقائي (3 ثوانٍ)
+                // Auto-hide timer (3 seconds)
                 var token = _operationToken;
                 Task.Delay(3000).ContinueWith(t => {
                     bool shouldClear;
@@ -328,7 +328,7 @@ namespace mbiXaddin.Infrastructure.UI
                     {
                         shouldClear = (token == _operationToken && !_isDisposed);
                     }
-                    if (shouldClear) Clear(); // ← استدعاء Clear() خارج القفل
+                    if (shouldClear) Clear(); // ← Calling Clear() outside the lock
                 });
             }
             else if (isLast)
@@ -337,7 +337,7 @@ namespace mbiXaddin.Infrastructure.UI
             }
             else
             {
-                // تحديث الشريط للـ Scope الذي أصبح الآن في القمة
+                // Update the bar for the Scope that has now become the top
                 Refresh(true);
             }
         }
@@ -353,7 +353,7 @@ namespace mbiXaddin.Infrastructure.UI
             catch { /* [EXPECTED] Excel may already be tearing down. */ }
         }
 
-        // --- كائنات النطاق (Scope Objects) ---
+        // --- Scope Objects (Scope Objects) ---
 
         private sealed class StatusScope : IStatusScope
         {

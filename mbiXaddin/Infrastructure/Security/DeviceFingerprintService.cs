@@ -2,7 +2,7 @@
 using System.Linq;
 using System.Net.NetworkInformation;
 using Microsoft.Win32;
-using System.Management; // تأكد من إضافة مرجع System.Management في المشروع
+using System.Management; // Make sure to add the System.Management reference in the project
 using mbiXaddin.Core;
 using mbiXaddin.Core.Logging;
 using mbiXaddin.Infrastructure.UI;
@@ -45,13 +45,13 @@ namespace mbiXaddin.Infrastructure.Security
                 {
                     _statusBar?.SetMessage("Security", "Generating Permanent Hardware Identity...");
 
-                    // تجميع البيانات الصلبة (Hard-Anchors)
+                    // Collect the hard data (Hard-Anchors)
                     string rawData = BuildImmutableRawData();
 
-                    // التشفير باستخدام SHA256 — عبر HashUtility الموحد
+                    // Hashing using SHA256 — via the unified HashUtility
                     string fullHash = HashUtility.Sha256Hex(rawData).ToUpperInvariant();
 
-                    // تقليص الطول
+                    // Truncate the length
                     _cachedId = fullHash.Substring(0, Math.Min(fullHash.Length, FingerprintLength));
 
                     _logger?.LogInfo($"Fingerprint generated successfully.", SourceName);
@@ -59,7 +59,7 @@ namespace mbiXaddin.Infrastructure.Security
                 catch (Exception ex)
                 {
                     _logger?.LogError("Critical error in hardware identification.", ex, SourceName);
-                    // Fallback يعتمد على اسم الجهاز فقط في حالة الكوارث
+                    // Fallback relies only on the machine name in catastrophic cases
                     _cachedId = "FB-" + Environment.MachineName.GetHashCode().ToString("X");
                 }
 
@@ -71,28 +71,28 @@ namespace mbiXaddin.Infrastructure.Security
         {
             var components = new List<string>();
 
-            // 1. معرف الويندوز (ثابت ما لم يتم إعادة تثبيت نسخة ويندوز جديدة)
+            // 1. The Windows identifier (stable unless a new Windows copy is reinstalled)
             //components.Add(GetMachineGuid());
 
-            // 2. الرقم التسلسلي للوحة الأم (ثابت جداً - Motherboard Serial)
+            // 2. The motherboard serial number (very stable - Motherboard Serial)
             components.Add(GetMotherboardSerialNumber());
 
-            // 3. معرف المعالج (Processor ID)
+            // 3. The processor identifier (Processor ID)
             components.Add(GetProcessorId());
 
-            // 4. الرقم التسلسلي للقرص الصلب (OS Drive Serial)
+            // 4. The hard disk serial number (OS Drive Serial)
             //components.Add(GetDiskSerialNumber());
 
-            // 5. الماك أدرس الفيزيائي (بدون شرط الاتصال)
+            // 5. The physical MAC address (without requiring connectivity)
             //var macs = GetPhysicalMacAddresses();
             //if (macs.Any()) components.Add(string.Join("|", macs));
 
-            // دمج كل البيانات بفاصل لضمان عدم التداخل
+            // Merge all the data with a separator to guarantee no overlap
             return string.Join("::", components);
         }
 
         /// <summary>
-        /// يجلب الماك أدرس الحقيقي للقطع الفيزيائية فقط، ويتجاهل الحالة (حتى لو كان Offline)
+        /// Retrieves the real MAC address of physical hardware only, and ignores the state (even if Offline)
         /// </summary>
         private List<string> GetPhysicalMacAddresses()
         {
@@ -100,7 +100,7 @@ namespace mbiXaddin.Infrastructure.Security
             {
                 return NetworkInterface.GetAllNetworkInterfaces()
                     .Where(nic =>
-                        // لا نفحص الحالة (Up/Down) لضمان الثبات في الأوفلاين
+                        // We do not check the state (Up/Down) to ensure stability while offline
                         (nic.NetworkInterfaceType == NetworkInterfaceType.Ethernet ||
                          nic.NetworkInterfaceType == NetworkInterfaceType.Wireless80211) &&
                         !nic.Description.ToLower().Contains("virtual") &&
@@ -131,7 +131,7 @@ namespace mbiXaddin.Infrastructure.Security
 
         private string GetDiskSerialNumber()
         {
-            // يجلب سيريال القرص الصلب الأول (الذي غالباً ما يحتوي على الويندوز)
+            // Retrieves the serial of the first hard disk (which usually contains Windows)
             return GetWmiProperty("Win32_DiskDrive", "SerialNumber") ?? "NO_DISK_SERIAL";
         }
 
@@ -177,8 +177,8 @@ namespace mbiXaddin.Infrastructure.Security
         public string GetMacAddress() => GetPhysicalMacAddresses().FirstOrDefault() ?? "NO_MAC";
 
         /// <summary>
-        /// يُفوّض لـ HashUtility.Sha256Hex — مصدر حقيقة واحد.
-        /// موجود في الـ interface للتوافق العكسي فقط.
+        /// Delegates to HashUtility.Sha256Hex — a single source of truth.
+        /// Present in the interface for backward compatibility only.
         /// </summary>
         public string ComputeHash(string input) => HashUtility.Sha256Hex(input);
     }

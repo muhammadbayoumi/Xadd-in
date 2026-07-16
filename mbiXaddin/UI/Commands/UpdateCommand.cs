@@ -67,17 +67,17 @@ namespace mbiXaddin.UI.Commands
         {
             var snap = _state.Snapshot;
 
-            // 1. الأولوية: إعادة التشغيل
+            // 1. Priority: restart
             if (snap.UpdateState == UpdateStatus.RestartRequired)
             {
                 await HandleExcelRestart();
                 return;
             }
 
-            // 2. حماية من النقرات المتعددة
+            // 2. Guard against multiple clicks
             if (!await _gate.WaitAsync(0)) return;
 
-            try // [تعديل] تغليف العملية بالكامل بـ try لضمان الـ finally
+            try // [Modification] Wrap the entire operation in try to guarantee the finally
             {
                 _state.SetUpdateStatus(UpdateStatus.Checking);
 
@@ -91,18 +91,18 @@ namespace mbiXaddin.UI.Commands
                     await _network.RequestProbeAsync(userInvoked: true);
                 }
 
-                // [تحسين] التحقق من الإنترنت مع الحفاظ على حالة التحديث إذا كانت موجودة
+                // [Improvement] Check internet connectivity while preserving the update state if one exists
                 if (!_state.Snapshot.IsOnline)
                 {
-                    // 1. إظهار الرسالة فوراً للمستخدم لأن الطلب يدوي
+                    // 1. Show the message to the user immediately because the request is manual
                     DialogHelper.ShowWarning("Internet connection is required to check for updates.", "Connection Offline");
 
-                    // 2. إعادة الزر لحالته السابقة فوراً
+                    // 2. Return the button to its previous state immediately
                     _state.SetUpdateStatus(ComputeFallbackStatus());
                     return;
                 }
 
-                // المنطق الذكي: التثبيت المباشر أو الفحص
+                // Smart logic: direct installation or a check
                 bool updateAlreadyFound = (snap.UpdateState == UpdateStatus.UpdateAvailable);
                 await RunCheckSequence(bypassConfirm: updateAlreadyFound);
             }
@@ -111,14 +111,14 @@ namespace mbiXaddin.UI.Commands
                 _logger?.LogError("Update execution failed", ex, TraceSource);
                 _state.SetUpdateStatus(UpdateStatus.Error);
             }
-            finally // [تعديل جوهري] ضمان فك القفل وتنظيف الحالة
+            finally // [Essential modification] Ensure the lock is released and the state is cleaned up
             {
                 if (_state.Snapshot.UpdateState == UpdateStatus.Checking)
                 {
-                    // استعادة الحالة بذكاء: إذا كان هناك نسخة مكتشفة نتركها ظاهرة، وإلا نعود للوضع العادي
+                    // Restore the state intelligently: if a version was discovered we keep it visible, otherwise we return to the normal state
                     _state.SetUpdateStatus(ComputeFallbackStatus());
                 }
-                _gate.Release(); // فك القفل دائماً
+                _gate.Release(); // Always release the lock
             }
         }
 
@@ -139,14 +139,14 @@ namespace mbiXaddin.UI.Commands
                     {
                         scope?.Complete("Update found!");
 
-                        // المنطق الذكي: التثبيت الفوري أو طلب الإذن
+                        // Smart logic: immediate installation or requesting permission
                         if (bypassConfirm)
                         {
                             await RunInstallationSequence(result);
                         }
                         else
                         {
-                            // إعداد بيانات الرسالة بناءً على نوع التحديث
+                            // Prepare the message content based on the update type
                             string title = result.IsRequired ? "🚀 Critical Update Required" : "Update Available";
                             string body = $"A new version ({result.NewVersion}) is available.\n\n" +
                                           $"What's New:\n{result.ReleaseNotes}\n\n" +
@@ -157,7 +157,7 @@ namespace mbiXaddin.UI.Commands
                             var buttons = result.IsRequired ? MessageBoxButtons.OKCancel : MessageBoxButtons.YesNo;
                             var icon = result.IsRequired ? MessageBoxIcon.Warning : MessageBoxIcon.Information;
 
-                            // الحل الصحيح: استدعاء الرسالة مرة واحدة وتخزين النتيجة
+                            // The correct approach: invoke the dialog once and store the result
                             DialogResult userChoice = DialogHelper.ShowMessage(body, title, icon, buttons);
 
                             if (userChoice == DialogResult.Yes || userChoice == DialogResult.OK)
@@ -166,7 +166,7 @@ namespace mbiXaddin.UI.Commands
                             }
                             else
                             {
-                                // إذا رفض المستخدم التحديث، نعيد الزر لحالة Idle أو Available
+                                // If the user declines the update, we return the button to the Idle or Available state
                                 _state.SetUpdateStatus(UpdateStatus.UpdateAvailable);
                             }
                         }
@@ -199,7 +199,7 @@ namespace mbiXaddin.UI.Commands
                 catch (Exception ex)
                 {
                     _logger?.LogError("Manual update sequence failed", ex, TraceSource);
-                    // في حالة الخطأ، نعيد الزر للعمل بدلاً من بقائه Disable
+                    // On error, we re-enable the button instead of leaving it Disabled
                     _state.SetUpdateStatus(UpdateStatus.Error);
                 }
             }
@@ -215,7 +215,7 @@ namespace mbiXaddin.UI.Commands
                 try
                 {
                     await _updateService.ExecuteFullInstallAsync(result, scope);
-                    // لا توجد MessageBox هنا (تظهر حالة التثبيت في شريط الحالة فقط)
+                    // No MessageBox here (the installation state is shown in the status bar only)
                 }
                 catch (Exception ex)
                 {
@@ -279,7 +279,7 @@ namespace mbiXaddin.UI.Commands
                         "Unsaved Work Detected",
                         MessageBoxButtons.YesNo);
 
-                    if (result == DialogResult.Yes) return; // توقف للسماح للمستخدم بالحفظ
+                    if (result == DialogResult.Yes) return; // Stop to let the user save
                 }
 
                 // 3. Resolve the Excel executable path (dispose the transient Process handle).
@@ -349,7 +349,7 @@ namespace mbiXaddin.UI.Commands
 
         private void OnStateChanged(AddinSnapshot snap)
         {
-            // لا حاجة لـ Post — AddinState.Notify يضمن التنفيذ على UI Thread
+            // No need for Post — AddinState.Notify guarantees execution on the UI Thread
             RefreshUi(snap);
         }
 

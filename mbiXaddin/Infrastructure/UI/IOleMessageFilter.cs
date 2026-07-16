@@ -6,7 +6,7 @@ using mbiXaddin.Core.Logging;
 namespace mbiXaddin.Infrastructure.UI
 {
     // ═══════════════════════════════════════════════════════════════
-    // IOleMessageFilter — التعريف الرسمي من Microsoft
+    // IOleMessageFilter — the official definition from Microsoft
     // ═══════════════════════════════════════════════════════════════
     [ComImport, Guid("00000016-0000-0000-C000-000000000046"),
      InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -24,33 +24,33 @@ namespace mbiXaddin.Infrastructure.UI
     }
 
     // ═══════════════════════════════════════════════════════════════
-    // MessageFilter — يُسجّل مرة واحدة عند الإقلاع
+    // MessageFilter — registered once at startup
     // ═══════════════════════════════════════════════════════════════
     /// <summary>
-    /// فلتر رسائل COM يُسجّل مرة واحدة في ThisAddIn_Startup.
-    /// عندما يكون Excel مشغولاً، يطلب إعادة المحاولة تلقائياً
-    /// بدلاً من رمي COMException فوراً.
+    /// COM message filter registered once in ThisAddIn_Startup.
+    /// When Excel is busy, it automatically requests a retry
+    /// instead of throwing COMException immediately.
     /// 
-    /// الفرق عن التطبيق البسيط:
-    /// - حد زمني أقصى (3 ثوانٍ) لمنع التعليق اللانهائي
-    /// - تأخير تصاعدي (100ms → 200ms → 300ms) بدلاً من retry فوري
-    /// - تسجيل اختياري للأحداث عبر ILoggerService
+    /// The difference from the simple implementation:
+    /// - A maximum time limit (3 seconds) to prevent infinite hanging
+    /// - Escalating delay (100ms → 200ms → 300ms) instead of immediate retry
+    /// - Optional event logging via ILoggerService
     /// </summary>
     public sealed class MessageFilter : IOleMessageFilter
     {
-        // ─── ثوابت COM ───
+        // ─── COM constants ───
         private const int SERVERCALL_ISHANDLED = 0;
         private const int SERVERCALL_RETRYLATER = 2;
         private const int PENDINGMSG_WAITDEFPROCESS = 2;
 
-        // ─── إعدادات إعادة المحاولة ───
-        /// <summary>الحد الأقصى بالمللي ثانية قبل التخلي عن المحاولة</summary>
+        // ─── Retry settings ───
+        /// <summary>The maximum in milliseconds before giving up the attempt</summary>
         private const int MaxRetryMs = 3000;
 
-        /// <summary>التأخير الأولي بين المحاولات (يتصاعد تلقائياً)</summary>
+        /// <summary>The initial delay between attempts (escalates automatically)</summary>
         private const int BaseRetryDelayMs = 100;
 
-        // ─── حالة داخلية ───
+        // ─── Internal state ───
         private static IOleMessageFilter _oldFilter;
         private static ILoggerService _logger;
         private static volatile bool _isRegistered;
@@ -66,11 +66,11 @@ namespace mbiXaddin.Infrastructure.UI
         }
 
         // ═══════════════════════════════════════════════════════════
-        // API العامة
+        // Public API
         // ═══════════════════════════════════════════════════════════
 
         /// <summary>
-        /// تسجيل الفلتر على UI Thread. يُستدعى مرة واحدة في ThisAddIn_Startup.
+        /// Register the filter on the UI Thread. Called once in ThisAddIn_Startup.
         /// </summary>
         public static void Register(ILoggerService logger = null)
         {
@@ -84,7 +84,7 @@ namespace mbiXaddin.Infrastructure.UI
         }
 
         /// <summary>
-        /// إزالة الفلتر وإعادة السابق. يُستدعى في ThisAddIn_Shutdown.
+        /// Remove the filter and restore the previous one. Called in ThisAddIn_Shutdown.
         /// </summary>
         public static void Revoke()
         {
@@ -113,22 +113,22 @@ namespace mbiXaddin.Infrastructure.UI
         {
             if (dwRejectType == SERVERCALL_RETRYLATER)
             {
-                // dwTickCount = عدد المللي ثوانٍ منذ أول محاولة
+                // dwTickCount = number of milliseconds since the first attempt
                 if (dwTickCount < MaxRetryMs)
                 {
-                    // تأخير تصاعدي: 100ms, 200ms, 300ms, ...
+                    // Escalating delay: 100ms, 200ms, 300ms, ...
                     int delay = Math.Min(BaseRetryDelayMs + (dwTickCount / 3), 500);
                     return delay;
                 }
 
-                // تجاوز الحد — سجّل تحذير واتركه يرمي COMException
+                // Exceeded the limit — log a warning and let it throw COMException
                 _logger?.LogWarning(
                     $"COM retry timeout reached ({dwTickCount}ms). Operation will fail gracefully.",
                     "MessageFilter");
                 return -1;
             }
 
-            return -1; // رفض نهائي — لا إعادة محاولة
+            return -1; // Final rejection — no retry
         }
 
         int IOleMessageFilter.MessagePending(

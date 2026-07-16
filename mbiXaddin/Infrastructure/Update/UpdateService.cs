@@ -310,8 +310,8 @@ namespace mbiXaddin.Infrastructure.Update
                 string uri = GetCurrentManifestUri();
                 if (string.IsNullOrEmpty(uri)) return;
 
-                // تحقق: هل ملف .vsto موجود فعلاً على القرص؟
-                // إذا لم يكن موجوداً، VSTOInstaller سيفشل — نتخطى
+                // Verify: does the .vsto file actually exist on disk?
+                // If it does not exist, VSTOInstaller will fail — skip
                 try
                 {
                     string localPath = new Uri(uri).LocalPath;

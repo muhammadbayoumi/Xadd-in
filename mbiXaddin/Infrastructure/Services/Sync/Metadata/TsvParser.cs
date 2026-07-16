@@ -96,7 +96,7 @@ namespace mbiXaddin.Infrastructure.Services
 
             foreach (var prop in props)
             {
-                // FIX 1: تجاهل [JsonIgnore] — هذه properties محلولة بواسطة ConfigResolver
+                // FIX 1: Skip [JsonIgnore] — these properties are resolved by ConfigResolver
                 if (prop.GetCustomAttributes(typeof(Newtonsoft.Json.JsonIgnoreAttribute), false).Length > 0)
                     continue;
 

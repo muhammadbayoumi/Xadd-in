@@ -43,7 +43,7 @@ namespace mbiXaddin.Bootstrap
         public static IServiceProvider Provider => _provider;
 
         /// <summary>
-        /// يقوم ببناء حاوية الخدمات وتهيئة المكونات الأساسية.
+        /// Builds the service container and initializes the core components.
         /// </summary>
         public static void Initialize(Excel.Application excelApp)
         {
@@ -63,11 +63,11 @@ namespace mbiXaddin.Bootstrap
                 var services = new ServiceCollection();
                 services.AddSingleton(excelApp);
 
-                // 1. إدارة الحالة والأمان
+                // 1. State management and security
                 services.AddSingleton<IAddinState, AddinStateService>();
                 services.AddSingleton<ISecurityContext, SecurityContextService>();
 
-                // 2. البنية التحتية الأساسية
+                // 2. Core infrastructure
                 services.AddSingleton<ILoggerService, LoggerService>();
                 services.AddSingleton<IStorageService, StorageService>();
                 // ODC: neutral connectivity source of truth shared by HttpClientService (writer)
@@ -101,7 +101,7 @@ namespace mbiXaddin.Bootstrap
                 //services.AddSingleton<IIdentityIntelligence, IdentityIntelligence>();
                 services.AddSingleton<ITelemetryService, TelemetryService>();
 
-                // 3. خدمات واجهة المستخدم (StatusBar)
+                // 3. User-interface services (StatusBar)
                 services.AddSingleton<IStatusBarService>(sp =>
                     new StatusBarService(
                         excelApp,
@@ -113,14 +113,14 @@ namespace mbiXaddin.Bootstrap
                 _isInitialized = true;
             }
 
-            // ─── Orchestration خارج الـ lock تماماً ───
-            // excelApp متغير محلي من المعامل — آمن بدون حاجة لحقل static وسيط.
-            // لو أي خدمة علّقت هنا، الـ lock محرر والخيوط الأخرى تقدر تصل لـ Get<T>()
+            // ─── Orchestration completely outside the lock ───
+            // excelApp is a local variable from the parameter — safe without needing an intermediate static field.
+            // If any service hangs here, the lock is released and other threads can reach Get<T>()
             PerformOrchestration(excelApp);
         }
 
         /// <summary>
-        /// تنظيم بدء تشغيل الخدمات وترتيب الاعتماديات.
+        /// Orchestrates service startup and dependency ordering.
         /// </summary>
         private static void PerformOrchestration(Excel.Application excelApp)
         {
@@ -131,8 +131,8 @@ namespace mbiXaddin.Bootstrap
                 logger?.LogInfo(">>> Core Orchestration: Starting <<<", SourceName);
 
                 // ── 1. Paths + Storage ────────────────────────────────────
-                // Paths.Initialize() ينشئ المجلدات ويصنّف الفشل (حرج/اختياري).
-                // StorageService يستقبل النتيجة ويتفرغ لفحص الصلاحيات فقط — لا تكرار.
+                // Paths.Initialize() creates the folders and classifies failures (critical/optional).
+                // StorageService receives the result and focuses solely on permission checks — no duplication.
                 var pathsResult = Paths.Initialize();
 
                 var storage = SafeGet<IStorageService>();
@@ -224,7 +224,7 @@ namespace mbiXaddin.Bootstrap
         }
 
         /// <summary>
-        /// إغلاق كافة الخدمات وتحرير الموارد وجمع القمامة لضمان خروج نظيف من إكسل.
+        /// Shuts down all services, releases resources, and collects garbage to ensure a clean exit from Excel.
         /// </summary>
         public static void Shutdown()
         {
@@ -245,7 +245,7 @@ namespace mbiXaddin.Bootstrap
                 _isInitialized = false;
 
                 watch.Stop();
-                // لا نستطيع الـ log بعد Dispose، لذا نستخدم Debug.WriteLine
+                // We cannot log after Dispose, so we use Debug.WriteLine
                 Debug.WriteLine($"[Shutdown] Completed in {watch.ElapsedMilliseconds}ms");
             }
         }

@@ -12,7 +12,7 @@ using System.Threading;
 namespace mbiXaddin.Core
 {
     // ==============================================================================
-    // 1. الموديلات الأساسية (Enums & Models)
+    // 1. Core Models (Enums & Models)
     // ==============================================================================
 
     public enum AddinOrigin { Background, UserAction }
@@ -68,7 +68,7 @@ namespace mbiXaddin.Core
         }
     }
     // ==============================================================================
-    // 2. الحالة الداخلية القابلة للتعديل (Mutable State — internal only)
+    // 2. Internal Mutable State (Mutable State — internal only)
     // ==============================================================================
 
     internal sealed class MutableState
@@ -119,7 +119,7 @@ namespace mbiXaddin.Core
             = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>
-        /// نسخة عميقة من الحالة لضمان Thread-Safety.
+        /// Deep copy of the state to ensure Thread-Safety.
         /// </summary>
         public MutableState Clone()
         {
@@ -156,7 +156,7 @@ namespace mbiXaddin.Core
         }
 
         /// <summary>
-        /// بناء لقطة غير قابلة للتعديل من الحالة الحالية.
+        /// Build an immutable snapshot from the current state.
         /// </summary>
         public AddinSnapshot ToSnapshot()
         {
@@ -165,7 +165,7 @@ namespace mbiXaddin.Core
     }
 
     // ==============================================================================
-    // 3. لقطة الحالة الشاملة — غير قابلة للتعديل (Immutable Snapshot)
+    // 3. Comprehensive state snapshot — immutable (Immutable Snapshot)
     // ==============================================================================
 
     public sealed class AddinSnapshot
@@ -219,7 +219,7 @@ namespace mbiXaddin.Core
         public bool IsLicenseActive => User != null && User.IsActiveNow;
         public bool IsIconBusy => IsBusy || IconState == IconSyncStatus.Checking || IconState == IconSyncStatus.Syncing;
 
-        /// <summary>هل يجب تعطيل كل الواجهة بسبب تحديث إجباري؟</summary>
+        /// <summary>Should the entire UI be disabled due to a mandatory update?</summary>
         public bool IsBlockedByRequiredUpdate => UpdateState == UpdateStatus.UpdateAvailable && IsUpdateRequired;
 
         // ── Per-lane enable gates ──
@@ -256,7 +256,7 @@ namespace mbiXaddin.Core
             && UpdateState != UpdateStatus.Installing;
 
         /// <summary>
-        /// يُبنى فقط من MutableState — لا يوجد constructor عام بـ 22 معامل.
+        /// Built only from MutableState — no public constructor with 22 parameters.
         /// </summary>
         internal AddinSnapshot(MutableState s)
         {
@@ -306,7 +306,7 @@ namespace mbiXaddin.Core
     }
 
     // ==============================================================================
-    // 4. واجهة التحكم بالحالة (IAddinState Interface)
+    // 4. State control interface (IAddinState Interface)
     // ==============================================================================
 
     public interface IAddinState
@@ -334,7 +334,7 @@ namespace mbiXaddin.Core
     }
 
     // ==============================================================================
-    // 5. محرك إدارة الحالة (AddinStateService Implementation)
+    // 5. State management engine (AddinStateService Implementation)
     // ==============================================================================
 
     public sealed class AddinStateService : IAddinState, IDisposable
@@ -355,12 +355,12 @@ namespace mbiXaddin.Core
             _state = new MutableState();
             _currentSnapshot = _state.ToSnapshot();
 
-            // التقاط سياق UI عند الإنشاء — AddinStateService يُنشأ على UI Thread
-            // عبر DI Container في AddinServices.Initialize (الذي يُستدعى من ThisAddIn_Startup).
+            // Capture the UI context at creation — AddinStateService is created on the UI Thread
+            // via the DI Container in AddinServices.Initialize (which is called from ThisAddIn_Startup).
             _uiContext = SynchronizationContext.Current;
         }
 
-        // ─── نمط التحديث المركزي: عدّل خاصية واحدة فقط ───
+        // ─── Central update pattern: modify only one property ───
         private void Update(Action<MutableState> mutator)
         {
             AddinSnapshot newSnap;
@@ -484,10 +484,10 @@ namespace mbiXaddin.Core
         // ── Notification ──────────────────────────────────────────
 
         /// <summary>
-        /// إرسال إشعار التغيير للمشتركين.
-        /// يستخدم SynchronizationContext.Post لضمان تنفيذ المشتركين على UI Thread
-        /// بغض النظر عن أي thread استدعى Update().
-        /// Post (async) بدل Send (sync) لمنع deadlock مع الـ lock.
+        /// Send the change notification to subscribers.
+        /// Uses SynchronizationContext.Post to ensure subscribers run on the UI Thread
+        /// regardless of which thread called Update().
+        /// Post (async) instead of Send (sync) to prevent deadlock with the lock.
         /// </summary>
         private void Notify(AddinSnapshot snap)
         {
@@ -496,7 +496,7 @@ namespace mbiXaddin.Core
 
             if (_uiContext != null)
             {
-                // إرسال للـ UI Thread — آمن لتحديث Controls و Ribbon و StatusBar
+                // Post to the UI Thread — safe to update Controls, Ribbon, and StatusBar
                 _uiContext.Post(_ =>
                 {
                     try { handler.Invoke(snap); }
@@ -505,7 +505,7 @@ namespace mbiXaddin.Core
             }
             else
             {
-                // Fallback — لا يوجد UI context (unit tests أو إنشاء مبكر جداً)
+                // Fallback — no UI context (unit tests or very early creation)
                 try { handler.Invoke(snap); }
                 catch (Exception ex) { _logger?.LogError("Notify Failure (no UI context)", ex, "State"); }
             }

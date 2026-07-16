@@ -6,7 +6,7 @@ using System.Diagnostics;
 namespace mbiXaddin.Core
 {
     /// <summary>
-    /// نتيجة تهيئة المجلدات — تُبلّغ المستدعي بأي فشل بدلاً من إخفائه.
+    /// Directory initialization result — reports any failure to the caller instead of hiding it.
     /// </summary>
     public sealed class PathsInitResult
     {
@@ -55,11 +55,11 @@ namespace mbiXaddin.Core
         public static readonly string DatabaseFullPath =
             Path.Combine(DatabaseDir, $"{Identity.StorageKey}_Local.db");
 
-        // ─── تصنيف المجلدات حسب الأهمية ───
-        // حرجة: فشلها يعني إن الـ Add-in لن يعمل بشكل صحيح
+        // ─── Directory classification by importance ───
+        // Critical: their failure means the Add-in will not work correctly
         private static readonly string[] CriticalDirs = { DatabaseDir, LogsDir };
 
-        // اختيارية: فشلها مقبول — الخدمة المعنية ستتعامل مع الغياب
+        // Optional: their failure is acceptable — the relevant service will handle the absence
         private static readonly string[] OptionalDirs = { CacheDir, IconsDir, SheetsDir, LibraryDir, IngestStagingDir };
 
         /// <summary>
@@ -67,16 +67,16 @@ namespace mbiXaddin.Core
         /// Call this during Add-in startup.
         /// </summary>
         /// <returns>
-        /// نتيجة تحتوي على:
-        /// - <see cref="PathsInitResult.CriticalOk"/>: هل كل المجلدات الحرجة تم إنشاؤها بنجاح؟
-        /// - <see cref="PathsInitResult.Failures"/>: قائمة بالمجلدات التي فشل إنشاؤها (إن وُجدت).
+        /// A result containing:
+        /// - <see cref="PathsInitResult.CriticalOk"/>: were all critical directories created successfully?
+        /// - <see cref="PathsInitResult.Failures"/>: a list of the directories that failed to be created (if any).
         /// </returns>
         public static PathsInitResult Initialize()
         {
             bool criticalOk = true;
             var failures = new List<string>();
 
-            // 1. المجلدات الحرجة — فشلها يُبلَّغ كحالة حرجة
+            // 1. Critical directories — their failure is reported as a critical condition
             foreach (var dir in CriticalDirs)
             {
                 if (!TryEnsureDirectory(dir, out string error))
@@ -86,7 +86,7 @@ namespace mbiXaddin.Core
                 }
             }
 
-            // 2. المجلدات الاختيارية — فشلها يُسجّل فقط
+            // 2. Optional directories — their failure is only logged
             foreach (var dir in OptionalDirs)
             {
                 if (!TryEnsureDirectory(dir, out string error))
@@ -137,7 +137,7 @@ namespace mbiXaddin.Core
         }
 
         /// <summary>
-        /// محاولة إنشاء مجلد مع التقاط أي خطأ.
+        /// Attempts to create a directory while capturing any error.
         /// </summary>
         private static bool TryEnsureDirectory(string path, out string error)
         {
@@ -171,11 +171,11 @@ namespace mbiXaddin.Core
         }
 
         /// <summary>
-        /// يخفي مسار المستخدم من النصوص قبل تسجيلها في اللوج.
-        /// يمنع تسريب PII — اسم المستخدم مضمّن في مسار AppData.
-        /// 
-        /// مثال:
-        ///   "C:\Users\محمد\AppData\..." → "%USERPROFILE%\AppData\..."
+        /// Hides the user's path from text before it is written to the log.
+        /// Prevents PII leakage — the username is embedded in the AppData path.
+        ///
+        /// Example:
+        ///   "C:\Users\Muhammad\AppData\..." → "%USERPROFILE%\AppData\..."
         /// </summary>
         public static string SanitizePath(string path)
         {

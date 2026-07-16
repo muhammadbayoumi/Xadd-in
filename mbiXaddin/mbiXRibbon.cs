@@ -39,7 +39,7 @@ namespace mbiXaddin
     {
         private const string SourceName = "Ribbon";
 
-        // ─── الخدمات (resolved once in InitializeServices — single resolution point) ───
+        // ─── Services (resolved once in InitializeServices — single resolution point) ───
         private IAddinState _state;
         private ILoggerService _logger;
         private ITelemetryService _telemetry;
@@ -52,13 +52,13 @@ namespace mbiXaddin
         private RibbonControlService _ribbon;
         private IActionRouter _actionRouter;
 
-        // ─── الكوماندات ───
+        // ─── Commands ───
         private ISubscriptionCommand _subCommand;
         private IUpdateCommand _updateCommand;
         private IIconCommand _iconCommand;
         private IDataCommand _dataCommand;
 
-        // ─── حراس الحالة ───
+        // ─── State guards ───
         private volatile bool _isUIReady = false;
         private IconSyncStatus _lastIconStatus = IconSyncStatus.Idle;
         private string _lastAppliedIconVersion;          // ← Phase 3 / Decision 1-A (idempotency guard)
@@ -84,7 +84,7 @@ namespace mbiXaddin
                     item.Enabled = false;
                 }
 
-                // ── التحقق من جاهزية النظام ──
+                // ── System readiness check ──
                 if (!AddinServices.IsInitialized)
                 {
                     Debug.WriteLine("[WARN] Ribbon loaded BEFORE Bootstrapper. Deferring initialization...");
@@ -126,7 +126,7 @@ namespace mbiXaddin
         }
 
         // ═══════════════════════════════════════════════════════════
-        // تهيئة داخلية — نقطة الحل الوحيدة لكل الخدمات
+        // Internal initialization — the single resolution point for all services
         // ═══════════════════════════════════════════════════════════
 
         /// <summary>
@@ -228,9 +228,9 @@ namespace mbiXaddin
 
             _state.Changed += OnGlobalStateChanged;
             // ── Phase 3 / Decision 1-A ──
-            // Snapshot الحالة الأوّلية وتسجيل النسخة المُطبّقة إن كانت الحالة جاهزة بالفعل.
-            // هذا يمنع إعادة تطبيق الأيقونات فور الاشتراك إذا كانت قد طُبّقت مسبقاً
-            // عبر ApplyInitialIcons أثناء الإقلاع.
+            // Snapshot the initial state and record the applied version if the state is already ready.
+            // This prevents re-applying the icons right after subscribing if they were already applied
+            // via ApplyInitialIcons during startup.
             var snap = _state.Snapshot;
             _lastIconStatus = snap.IconState;
             if (IconApplicationPolicy.IsReady(snap.IconState))
@@ -239,7 +239,7 @@ namespace mbiXaddin
             if (_state != null) _state.SetOrigin(AddinOrigin.Background);
         }
         // ═══════════════════════════════════════════════════════════
-        // إدارة الحالة (State Management)
+        // State Management (State Management)
         // ═══════════════════════════════════════════════════════════
 
         private void OnGlobalStateChanged(AddinSnapshot snap)
@@ -248,7 +248,7 @@ namespace mbiXaddin
 
             try
             {
-                // لا حاجة لـ Post — AddinState.Notify يضمن التنفيذ على UI Thread
+                // No need for Post — AddinState.Notify guarantees execution on the UI Thread
                 HandleStateChange(snap);
             }
             catch (Exception ex)
@@ -378,20 +378,20 @@ namespace mbiXaddin
         private void HandleIconStateTransition(AddinSnapshot snap)
         {
             // ── Phase 3 / Decision 1-A ──
-            // منطق القرار مُستخرَج إلى IconApplicationPolicy (كلاس نقي قابل للاختبار).
-            // الدالة هنا مسؤولة فقط عن:
-            //   1. سؤال Policy: هل نُطبّق الأيقونات؟
-            //   2. تحديث الحرّاس المحليّة (_lastIconStatus, _lastAppliedIconVersion).
-            //   3. تنفيذ الـ apply على UI thread مع حماية من الاستدعاء المتداخل.
+            // The decision logic is extracted into IconApplicationPolicy (a pure, testable class).
+            // The method here is responsible only for:
+            //   1. Asking the Policy: should we apply the icons?
+            //   2. Updating the local guards (_lastIconStatus, _lastAppliedIconVersion).
+            //   3. Executing the apply on the UI thread with protection against re-entrant calls.
             var decision = IconApplicationPolicy.Decide(
                 previousTrackedStatus: _lastIconStatus,
                 lastAppliedVersion: _lastAppliedIconVersion,
                 currentStatus: snap.IconState,
                 currentVersion: snap.IconVersion);
 
-            // HOTFIX: حدّث الحرّاس فقط عندما Policy تريد ذلك.
-            // NoChange decisions تحمل default(status)/null ولا يجب كتابتها
-            // فوق القيم الفعلية — وإلا ستضيع حالة Succeeded + النسخة المُطبَّقة.
+            // HOTFIX: Update the guards only when the Policy wants it.
+            // NoChange decisions carry default(status)/null and must not be written
+            // over the actual values — otherwise the Succeeded state + the applied version will be lost.
             if (decision.UpdateTrackedState)
             {
                 _lastIconStatus = decision.NewTrackedStatus;
@@ -418,7 +418,7 @@ namespace mbiXaddin
         {
             if (!_isUIReady || _iconService == null) return;
 
-            // ── حماية من الاستدعاء المتداخل أثناء apply جارٍ ──
+            // ── Protection against re-entrant calls while an apply is in progress ──
             if (Interlocked.Exchange(ref _isApplyingIcons, 1) != 0)
             {
                 _logger?.LogDebug($"Apply icons skipped ({reason}) — apply already in progress.", SourceName);
@@ -514,12 +514,12 @@ namespace mbiXaddin
 
         private void ddRegion_SelectionChanged(object sender, RibbonControlEventArgs e)
         {
-            if (_state?.Snapshot.SystemBootState != BootStatus.Ready) return;   // ← أضف
+            if (_state?.Snapshot.SystemBootState != BootStatus.Ready) return;   // ← add
 
             var selected = ddRegion.SelectedItem;
             if (selected == null || _ribbon == null) return;
             _ribbon.CurrentRegion = selected.Tag?.ToString() ?? "ALL";
-            _ribbon.RebindAllButtons();  // تحديث الأزرار المنفردة بالـ region الجديد
+            _ribbon.RebindAllButtons();  // refresh the single buttons with the new region
         }
 
         /// <summary>
@@ -538,11 +538,11 @@ namespace mbiXaddin
         }
 
         // ═══════════════════════════════════════════════════════════
-        // أحداث الأزرار (Button Handlers)
+        // Button Events (Button Handlers)
         // ═══════════════════════════════════════════════════════════
 
-        // ── نمط موحد لتنفيذ أوامر الأزرار بأمان ──
-        // يضمن: telemetry + logging + حماية من الاستثناءات غير المتوقعة
+        // ── A unified pattern for safely executing button commands ──
+        // Guarantees: telemetry + logging + protection against unexpected exceptions
         private async void SafeExecuteAsync(
             Func<Task> command,
             string telemetryName,
@@ -603,7 +603,7 @@ namespace mbiXaddin
         }
 
         // ═══════════════════════════════════════════════════════════
-        // الإغلاق
+        // Shutdown
         // ═══════════════════════════════════════════════════════════
 
         public void Shutdown()
@@ -707,13 +707,13 @@ namespace mbiXaddin
 
         private void tglShowTabRepository_Click(object sender, RibbonControlEventArgs e)
         {
-            // 1. الحصول على الزر لمعرفة حالته (مضغوط أم لا)
+            // 1. Get the button to determine its state (pressed or not)
             Microsoft.Office.Tools.Ribbon.RibbonToggleButton btn = (Microsoft.Office.Tools.Ribbon.RibbonToggleButton)sender;
 
-            // 2. إظهار أو إخفاء التبويب بناءً على حالة الزر
+            // 2. Show or hide the tab based on the button's state
             this.tabRepository.Visible = btn.Checked;
 
-            // 3. (خطوة اختيارية ممتازة) نقل المستخدم فوراً إلى التبويب الجديد عند فتحه
+            // 3. (An excellent optional step) Move the user immediately to the new tab when it opens
             if (btn.Checked)
             {
                 // NOTE: ActivateTab(...) call is intentionally commented out above.

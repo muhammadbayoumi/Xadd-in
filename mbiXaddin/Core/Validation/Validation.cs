@@ -2,16 +2,16 @@
  * FILE: Validation.cs
  * NAMESPACE: mbiXaddin.Core.Validation
  * --------------------------------------------------------------------------------------------------------
- * المكونات:
- *   1. ValidationSeverity      → enum: درجة الخطورة
- *   2. ValidationResult        → struct: نتيجة حقل واحد (لا Heap allocation)
- *   3. IValidatableEntity      → interface: عقد التحقق لكل كيان
- *   4. ValidationContext       → class: سياق التحقق (صرامة، توقف عند الحرج)
- *   5. ValidationReport        → class: تقرير عملية تحقق كاملة
+ * Components:
+ *   1. ValidationSeverity      → enum: severity level
+ *   2. ValidationResult        → struct: single-field result (no Heap allocation)
+ *   3. IValidatableEntity      → interface: validation contract for each entity
+ *   4. ValidationContext       → class: validation context (strictness, stop on critical)
+ *   5. ValidationReport        → class: report for a complete validation operation
  *
- * القاعدة:
- *   ValidationResult  = نتيجة حقل واحد   (struct — خفيفة)
- *   ValidationReport  = نتيجة عملية كاملة (class — تُمرَّر بالمرجع)
+ * The rule:
+ *   ValidationResult  = single-field result   (struct — lightweight)
+ *   ValidationReport  = complete-operation result (class — passed by reference)
  * ======================================================================================================== */
 
 using System;
@@ -22,35 +22,35 @@ using mbiXaddin.Core.Constants;
 namespace mbiXaddin.Core.Validation
 {
     // ============================================================
-    // 1. درجة الخطورة
+    // 1. Severity level
     // ============================================================
 
     /// <summary>
-    /// درجة خطورة نتيجة التحقق.
-    /// الترتيب مهم: كل قيمة أعلى من السابقة في الخطورة.
+    /// Severity level of a validation result.
+    /// Order matters: each value is higher in severity than the previous one.
     /// </summary>
     public enum ValidationSeverity
     {
-        /// <summary>معلومة — لا تأثير على العملية.</summary>
+        /// <summary>Info — no effect on the operation.</summary>
         Info = 0,
 
-        /// <summary>تحذير — العملية تكمل لكن يُنصح بالمراجعة.</summary>
+        /// <summary>Warning — the operation completes but review is recommended.</summary>
         Warning = 1,
 
-        /// <summary>خطأ — البيانات غير صالحة لكن يمكن المتابعة مع الحذر.</summary>
+        /// <summary>Error — the data is invalid but processing can continue with caution.</summary>
         Error = 2,
 
-        /// <summary>حرج — يوقف العملية كلياً.</summary>
+        /// <summary>Critical — halts the operation entirely.</summary>
         Critical = 3
     }
 
     // ============================================================
-    // 2. نتيجة حقل واحد (struct — خفيفة الوزن)
+    // 2. Single-field result (struct — lightweight)
     // ============================================================
 
     /// <summary>
-    /// نتيجة التحقق على حقل واحد.
-    /// struct لأنها تُنشأ بالآلاف — لا Heap allocation.
+    /// Validation result for a single field.
+    /// struct because they are created by the thousands — no Heap allocation.
     /// </summary>
     // 'readonly struct': the type is already immutable (get-only members only). The modifier makes the
     // immutability compiler-enforced and, since these are created by the thousands, lets the JIT elide
@@ -75,24 +75,24 @@ namespace mbiXaddin.Core.Validation
 
         // --- Factory Methods ---
 
-        /// <summary>نتيجة ناجحة.</summary>
+        /// <summary>Successful result.</summary>
         public static ValidationResult Ok() =>
             new ValidationResult(true, ValidationSeverity.Info,
                 string.Empty, string.Empty, string.Empty);
 
-        /// <summary>تحذير — العملية تكمل.</summary>
+        /// <summary>Warning — the operation completes.</summary>
         public static ValidationResult Warn(string fieldName, string message,
             string errorCode = SystemConstants.ErrorCodes.InvalidFormat) =>
             new ValidationResult(false, ValidationSeverity.Warning,
                 errorCode, message, fieldName);
 
-        /// <summary>خطأ — البيانات غير صالحة.</summary>
+        /// <summary>Error — the data is invalid.</summary>
         public static ValidationResult Fail(string fieldName, string message,
             string errorCode = SystemConstants.ErrorCodes.InvalidFormat) =>
             new ValidationResult(false, ValidationSeverity.Error,
                 errorCode, message, fieldName);
 
-        /// <summary>خطأ حرج — يوقف العملية.</summary>
+        /// <summary>Critical error — halts the operation.</summary>
         public static ValidationResult Critical(string fieldName, string message,
             string errorCode = SystemConstants.ErrorCodes.MissingRequired) =>
             new ValidationResult(false, ValidationSeverity.Critical,
@@ -105,37 +105,37 @@ namespace mbiXaddin.Core.Validation
     }
 
     // ============================================================
-    // 3. عقد التحقق
+    // 3. Validation contract
     // ============================================================
 
     /// <summary>
-    /// كل كيان يريد دعم التحقق يُنفِّذ هذه الواجهة.
+    /// Every entity that wants to support validation implements this interface.
     /// </summary>
     public interface IValidatableEntity
     {
         /// <summary>
-        /// يُجري التحقق الكامل على حقول الكيان.
-        /// نتيجة فارغة = كل شيء صحيح.
+        /// Performs full validation on the entity's fields.
+        /// Empty result = everything is valid.
         /// </summary>
         IEnumerable<ValidationResult> Validate();
     }
 
     // ============================================================
-    // 4. سياق التحقق
+    // 4. Validation context
     // ============================================================
 
     /// <summary>
-    /// معلومات إضافية تُمرَّر للـ ValidationOrchestrator.
+    /// Additional information passed to the ValidationOrchestrator.
     /// </summary>
     public class ValidationContext
     {
-        /// <summary>هل نعامل التحذيرات كأخطاء؟</summary>
+        /// <summary>Do we treat warnings as errors?</summary>
         public bool IsStrict { get; set; } = false;
 
-        /// <summary>هل نوقف عند أول خطأ حرج؟</summary>
+        /// <summary>Do we stop at the first critical error?</summary>
         public bool StopOnCritical { get; set; } = true;
 
-        /// <summary>اسم العملية الحالية للتسجيل في اللوج.</summary>
+        /// <summary>Name of the current operation, for logging.</summary>
         public string OperationName { get; set; } = "Validation";
 
         public static ValidationContext Default =>
@@ -146,23 +146,23 @@ namespace mbiXaddin.Core.Validation
     }
 
     // ============================================================
-    // 5. تقرير العملية الكاملة
+    // 5. Full operation report
     // ============================================================
 
     /// <summary>
-    /// تقرير تحقق كامل لعملية واحدة أو مجموعة كيانات.
-    /// class لأنه يُنشأ مرة واحدة ويُمرَّر بالمرجع.
+    /// Full validation report for a single operation or a set of entities.
+    /// class because it is created once and passed by reference.
     /// </summary>
     public class ValidationReport
     {
-        // --- الخصائص ---
+        // --- Properties ---
         public string OperationName { get; }
         public DateTime StartedAt { get; } = DateTime.UtcNow;
         public DateTime? CompletedAt { get; private set; }
 
         public IReadOnlyList<ValidationResult> Results => _results;
 
-        // --- الخصائص المحسوبة ---
+        // --- Computed properties ---
         public bool IsValid =>
             !_results.Any(r => !r.IsValid && r.Severity >= ValidationSeverity.Error);
 
@@ -178,7 +178,7 @@ namespace mbiXaddin.Core.Validation
         public TimeSpan? Duration =>
             CompletedAt.HasValue ? CompletedAt.Value - StartedAt : (TimeSpan?)null;
 
-        // --- الحالة الداخلية ---
+        // --- Internal state ---
         private readonly List<ValidationResult> _results = new List<ValidationResult>();
 
         // --- Constructor ---
@@ -188,7 +188,7 @@ namespace mbiXaddin.Core.Validation
                 ? "Validation" : operationName;
         }
 
-        // --- إضافة النتائج ---
+        // --- Adding results ---
 
         public void Add(ValidationResult result)
         {
@@ -206,7 +206,7 @@ namespace mbiXaddin.Core.Validation
             CompletedAt = DateTime.UtcNow;
         }
 
-        // --- استخراج النتائج ---
+        // --- Extracting results ---
 
         public IEnumerable<ValidationResult> GetErrors() =>
             _results.Where(r => !r.IsValid && r.Severity >= ValidationSeverity.Error);
@@ -221,10 +221,10 @@ namespace mbiXaddin.Core.Validation
             _results.Where(r => string.Equals(r.FieldName, fieldName,
                 StringComparison.OrdinalIgnoreCase));
 
-        // --- ملخص ---
+        // --- Summary ---
 
         /// <summary>
-        /// مثال: "[Sync] ✅ Valid | Errors: 0 | Warnings: 2 | Duration: 5ms"
+        /// Example: "[Sync] ✅ Valid | Errors: 0 | Warnings: 2 | Duration: 5ms"
         /// </summary>
         public override string ToString()
         {

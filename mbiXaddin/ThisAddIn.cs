@@ -17,16 +17,16 @@ namespace mbiXaddin
         private int _isShutdownProcessed = 0;
 
         /// <summary>
-        /// نقطة الدخول عند تحميل إكسل للإضافة.
-        /// القاعدة الذهبية: هذا الميثود يجب ألا يرمي أي استثناء أبداً.
+        /// Entry point when Excel loads the add-in.
+        /// The golden rule: this method must never throw any exception.
         /// </summary>
         private void ThisAddIn_Startup(object sender, EventArgs e)
         {
             Debug.WriteLine("[TRACE] ThisAddIn_Startup fired by Excel.");
 
             // ── Global Safety Nets — MUST be first before any other code ──
-            // يمنع Excel من تعطيل الـ Add-in تلقائياً (hard-disable) عند أي استثناء غير ملتقط.
-            // بدون هذا: أي Task.Run بدون try/catch = الـ Add-in يختفي من الـ Ribbon.
+            // Prevents Excel from automatically disabling the Add-in (hard-disable) on any uncaught exception.
+            // Without this: any Task.Run without try/catch = the Add-in disappears from the Ribbon.
             AppDomain.CurrentDomain.UnhandledException += OnUnhandledException;
             TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
 
@@ -40,8 +40,8 @@ namespace mbiXaddin
             }
             catch (Exception ex)
             {
-                // التقاط كل شيء — إذا وصلنا هنا فالنظام في حالة سيئة
-                // لكن الأهم: لا نسمح للاستثناء بالوصول لإكسل أبداً
+                // Catch everything — if we reach here the system is in a bad state
+                // but most importantly: we never allow the exception to reach Excel
                 Debug.WriteLine($"[CRITICAL] {Identity.StorageKey} failed to start: {ex}");
 #if DEBUG
                 try
@@ -52,31 +52,31 @@ namespace mbiXaddin
                         System.Windows.Forms.MessageBoxButtons.OK,
                         System.Windows.Forms.MessageBoxIcon.Error);
                 }
-                catch { /* حتى MessageBox قد يفشل — تجاهل */ }
+                catch { /* even MessageBox may fail — ignore */ }
 #endif
             }
         }
 
         /// <summary>
-        /// نقطة الخروج عند إغلاق إكسل أو تعطيل الإضافة.
+        /// Exit point when Excel closes or the add-in is disabled.
         /// </summary>
         private void ThisAddIn_Shutdown(object sender, EventArgs e)
         {
-            // ضمان تشغيل منطق الإغلاق مرة واحدة فقط
+            // Ensure the shutdown logic runs only once
             if (Interlocked.Exchange(ref _isShutdownProcessed, 1) == 1) return;
 
             try
             {
-                // 1. إغلاق الـ Ribbon أولاً (فك الأحداث + تنظيف الكوماندات)
+                // 1. Shut down the Ribbon first (unhook events + clean up commands)
                 ShutdownRibbon();
 
-                // 2. إغلاق كافة الخدمات والمهام الخلفية
+                // 2. Shut down all services and background tasks
                 Bootstrapper.Shutdown();
 
-                // 3. إزالة فلتر COM (آخر شيء)
+                // 3. Remove the COM filter (last thing)
                 MessageFilter.Revoke();
 
-                // 4. فك ربط الـ global handlers
+                // 4. Unbind the global handlers
                 AppDomain.CurrentDomain.UnhandledException -= OnUnhandledException;
                 TaskScheduler.UnobservedTaskException -= OnUnobservedTaskException;
             }
@@ -140,7 +140,7 @@ namespace mbiXaddin
         }
 
         /// <summary>
-        /// تنظيف الـ Ribbon بأمان.
+        /// Clean up the Ribbon safely.
         /// </summary>
         private void ShutdownRibbon()
         {

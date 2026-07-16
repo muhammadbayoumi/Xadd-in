@@ -50,10 +50,10 @@ namespace mbiXaddin.Infrastructure.Services
                     context.EntityKey, _log);
                 map.TARGET_ATTRIBUTE_KEY = targetKey;
 
-                // 1. يجب جلب العمود أولاً
+                // 1. Must fetch the column first
                 var col = context.GetColumn(targetKey);
 
-                // 2. الآن نفحصه: إذا كان null (غير موجود في SchemaRules) نتخطاه فوراً
+                // 2. Now we inspect it: if it is null (not present in SchemaRules) we skip it immediately
                 if (col == null)
                 {
                     string msg =
@@ -67,7 +67,7 @@ namespace mbiXaddin.Infrastructure.Services
 
                     _log.LogWarning($"[{context.EntityKey}] Orphan mapping: '{map.TARGET_ATTRIBUTE_KEY}' — not in schema.\n{msg}", SourceName);
                     continue;
-                }                // 3. إذا وصلنا هنا، فالعمود موجود ونكمل العمل بأمان
+                }                // 3. If we reach here, the column exists and we continue safely
 
                 // Pinned-tier equivalent of _security.IsColumnAllowed — the mask decision must use
                 // the SAME entitlement snapshot the sync state will be stamped with (see RunEntitlement).
@@ -144,8 +144,8 @@ namespace mbiXaddin.Infrastructure.Services
                 validateSchema = scoped.Count > 0 ? scoped : null;
             }
 
-            // حساب رقم أول سطر بيانات في شيت جوجل:
-            // +1 للهيدر، +1 لأن العداد يبدأ من 1 وليس 0
+            // Compute the row number of the first data row in the Google sheet:
+            // +1 for the header, +1 because the counter starts at 1 not 0
             int currentLine = skipRows + 2;
 
             // Batches are flushed to the writer as they fill — only one batch of mapped rows is ever in

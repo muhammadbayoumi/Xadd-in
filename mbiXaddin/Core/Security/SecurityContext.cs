@@ -1,11 +1,11 @@
 /* ========================================================================================================
  * FILE: SecurityContext.cs (Core.Security)
  * --------------------------------------------------------------------------------------------------------
- * الفلسفة التصميمية المحدثة:
- * 1. Single Source of Truth: النواة هي المسؤولة الوحيدة عن قرار الوصول (Access Decision).
- * 2. Status-Locked: لا يتم منح أي صلاحية حتى لو كان المستخدم Admin إذا كانت الرخصة Expired.
- * 3. High Performance: الحفاظ على Inlining لضمان استجابة في أجزاء من الملي ثانية.
- * 4. Atomic Transitions: تبديل الحالات (Snapshots) يضمن عدم حدوث حالة متذبذبة أثناء الفحص.
+ * Updated design philosophy:
+ * 1. Single Source of Truth: the core is the sole authority for the access decision (Access Decision).
+ * 2. Status-Locked: no permission is granted even if the user is Admin when the license is Expired.
+ * 3. High Performance: keep Inlining to guarantee a sub-millisecond response.
+ * 4. Atomic Transitions: swapping states (Snapshots) guarantees no oscillating state occurs during the check.
  * --------------------------------------------------------------------------------------------------------
  * OWNERSHIP (A1): the authorization state now lives on the DI-registered SecurityContextService INSTANCE,
  * not a process-global static. The interface is therefore a real, substitutable, per-instance seam — the
@@ -68,8 +68,8 @@ namespace mbiXaddin.Core.Security
     {
         private const string SourceName = "SecurityContext";
 
-        // ── الثابت الوحيد لكلمة Global — لا تكتبها كنص حر في أي مكان آخر ──
-        private const string GlobalRegion = "GLOBAL";   // ← FIX: كانت "Global" في 3 أماكن
+        // ── The single constant for the word Global — do not write it as free text anywhere else ──
+        private const string GlobalRegion = "GLOBAL";   // ← FIX: was "Global" in 3 places
 
         private sealed class ContextSnapshot
         {
@@ -89,13 +89,13 @@ namespace mbiXaddin.Core.Security
                 Tier = Enum.IsDefined(typeof(LicenseTier), tier) ? tier : LicenseTier.Free;
                 Weight = (int)Tier;
 
-                // ── FIX 1: Default وقيمة IsGlobal كلاهما يستخدمان GlobalRegion (GLOBAL) ──
+                // ── FIX 1: Default and the IsGlobal value both use GlobalRegion (GLOBAL) ──
                 Region = string.IsNullOrWhiteSpace(region)
                     ? GlobalRegion
-                    : region.Trim().ToUpperInvariant();   // UserProfile يُرسل GLOBAL → يبقى GLOBAL
+                    : region.Trim().ToUpperInvariant();   // UserProfile sends GLOBAL → stays GLOBAL
 
                 IsActive = isActive;
-                IsGlobal = Region == GlobalRegion;        // ← FIX 2: كانت == "Global"
+                IsGlobal = Region == GlobalRegion;        // ← FIX 2: was == "Global"
                 IsAdmin = Tier == LicenseTier.Admin;
                 VerificationState = verification;
             }
@@ -178,7 +178,7 @@ namespace mbiXaddin.Core.Security
             }
         }
 
-        // ── محرك اتخاذ القرار (Decision Engine) ──
+        // ── Decision-making engine (Decision Engine) ──
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public LicenseTier GetCurrentTier() => _state.Tier;
@@ -209,9 +209,9 @@ namespace mbiXaddin.Core.Security
         }
 
         /// <summary>
-        /// Region-only check — لا تشترط رخصة فعالة.
-        /// مستخدمة في DataIngestionService للمصادر المجانية (Free tier).
-        /// عند انتهاء الرخصة → state.Region = "GLOBAL" → دائماً true.
+        /// Region-only check — does not require an active license.
+        /// Used in DataIngestionService for the free sources (Free tier).
+        /// When the license expires → state.Region = "GLOBAL" → always true.
         /// </summary>
         public bool IsRegionMatch(string sourceRegion)
             => IsRegionMatchInternal(_state, sourceRegion);
@@ -219,14 +219,14 @@ namespace mbiXaddin.Core.Security
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static bool IsRegionMatchInternal(ContextSnapshot state, string sourceRegion)
         {
-            // مصدر بلا قيد جغرافي → متاح للجميع
+            // A source with no geographic restriction → available to everyone
             if (string.IsNullOrWhiteSpace(sourceRegion)) return true;
 
-            // ── FIX 3: المقارنة بـ GLOBAL وليس "Global" ──
+            // ── FIX 3: compare against GLOBAL, not "Global" ──
             string srcUpper = sourceRegion.Trim().ToUpperInvariant();
-            if (srcUpper == GlobalRegion) return true;              // SOURCE_REGION="GLOBAL" → متاح للجميع
+            if (srcUpper == GlobalRegion) return true;              // SOURCE_REGION="GLOBAL" → available to everyone
 
-            if (state.IsAdmin || state.IsGlobal) return true;      // مستخدم Global/Admin → يصل لكل شيء
+            if (state.IsAdmin || state.IsGlobal) return true;      // Global/Admin user → reaches everything
 
             return string.Equals(state.Region, srcUpper, StringComparison.Ordinal);
         }
@@ -237,20 +237,20 @@ namespace mbiXaddin.Core.Security
  * ============================================================
  * USER GUIDE
  * ============================================================
- * القاعدة الذهبية — لا تكتب "Global" أو "global" كنص حر:
- *   ✅ استخدم الثابت: GlobalRegion  (داخل هذا الملف)
- *   ✅ أو قارن بعد ToUpperInvariant() == "GLOBAL"
+ * The golden rule — do not write "Global" or "global" as free text:
+ *   ✅ Use the constant: GlobalRegion  (inside this file)
+ *   ✅ Or compare after ToUpperInvariant() == "GLOBAL"
  *
- * مصدر البيانات الصحيح:
- *   Server  → يُرسل  "Global"  (mixed)
- *   UserProfile setter → يخزن "GLOBAL" (ToUpperInvariant)
- *   ContextSnapshot    → يُقارن بـ "GLOBAL" ← هذا الملف
+ * The correct data source:
+ *   Server  → sends  "Global"  (mixed)
+ *   UserProfile setter → stores "GLOBAL" (ToUpperInvariant)
+ *   ContextSnapshot    → compares against "GLOBAL" ← this file
  *
- * جدول قرار IsRegionMatch:
- *   SOURCE_REGION=""       → true  (بلا قيد)
- *   SOURCE_REGION="GLOBAL" → true  (متاح للجميع)
- *   user.IsGlobal=true     → true  (مستخدم عالمي)
- *   user.IsAdmin=true      → true  (مدير)
+ * IsRegionMatch decision table:
+ *   SOURCE_REGION=""       → true  (no restriction)
+ *   SOURCE_REGION="GLOBAL" → true  (available to everyone)
+ *   user.IsGlobal=true     → true  (global user)
+ *   user.IsAdmin=true      → true  (admin)
  *   user.Region="EG", src="EG" → true
  *   user.Region="SA", src="EG" → false
  * ============================================================

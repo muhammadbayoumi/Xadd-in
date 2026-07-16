@@ -104,8 +104,8 @@ namespace mbiXaddin.Infrastructure.Services
         private readonly Action<string> _sanitizerWarn;
 
         // Shared semaphore — throttles parallel HTTP downloads across ALL IngestEntityAsync calls.
-        // مشاركة هذا الـ semaphore بين كل الـ entities يضمن أن الحد الأقصى للطلبات المتزامنة
-        // هو MaxParallelDownloads على مستوى التطبيق كاملاً، وليس per-entity.
+        // Sharing this semaphore across all entities guarantees that the maximum concurrent requests
+        // is MaxParallelDownloads at the whole-application level, not per-entity.
         private static readonly SemaphoreSlim _httpSemaphore =
             new SemaphoreSlim(MaxParallelDownloads, MaxParallelDownloads);
 
@@ -210,15 +210,15 @@ namespace mbiXaddin.Infrastructure.Services
             // ══════════════════════════════════════════════════════════════
             // PHASE 1: PARALLEL PREPARATION
             // ──────────────────────────────────────────────────────────────
-            // كل مصدر يُحمَّل ويُحلَّل ويُربَط بالـ mappings بشكل متوازٍ.
-            // الـ semaphore يحدد 3 عمليات متزامنة كحد أقصى (MaxParallelDownloads).
-            // الـ I/O (HTTP download) هو الخانق الرئيسي — التوازي هنا يعطي 5-10x تسريع
-            // لجداول 3-5 مصادر.
+            // Each source is downloaded, parsed, and bound to its mappings in parallel.
+            // The semaphore caps concurrent operations at 3 maximum (MaxParallelDownloads).
+            // The I/O (HTTP download) is the main bottleneck — parallelism here gives a 5-10x speedup
+            // for tables with 3-5 sources.
             //
-            // كل PrepareSourceAsync مستقلة تماماً:
-            //   - لا تكتب للـ DB (منع data races)
-            //   - تفتح PipelineSession خاصة بها
-            //   - أي فشل في مصدر لا يوقف الباقين (try/catch داخلي)
+            // Each PrepareSourceAsync is fully independent:
+            //   - does not write to the DB (prevents data races)
+            //   - opens its own PipelineSession
+            //   - any single source's failure does not stop the others (internal try/catch)
             // ══════════════════════════════════════════════════════════════
 
             // Batch-load every source's sync state ONCE, instead of a GetSyncState per source in Phase 1
@@ -285,20 +285,20 @@ namespace mbiXaddin.Infrastructure.Services
             // ══════════════════════════════════════════════════════════════
             // PHASE 2: SEQUENTIAL DATABASE WRITES
             // ──────────────────────────────────────────────────────────────
-            // الكتابة للـ SQLite يجب أن تبقى متسلسلة لأسباب حرجة:
-            //   1. ReplaceAll state (Truncate مرة واحدة فقط قبل أول كتابة ناجحة)
-            //   2. _activeTransaction في LocalDbManager مشترك — التوازي يكسره
-            //   3. SQLite locking overhead عند الكتابة المتوازية
+            // Writing to SQLite must stay sequential for critical reasons:
+            //   1. ReplaceAll state (Truncate only once before the first successful write)
+            //   2. _activeTransaction in LocalDbManager is shared — parallelism breaks it
+            //   3. SQLite locking overhead under parallel writes
             //
-            // كل مصدر في الـ loop:
-            //   - إذا فشل/تُخُطِّي في Phase 1 → سجّل النتيجة واستمر
-            //   - إذا نجح → Truncate (إن لزم) ثم ApplySourceWrite ثم SaveSyncState
-            //   - أي crash هنا يُسجَّل ولا يوقف باقي المصادر
+            // Each source in the loop:
+            //   - if it failed/was skipped in Phase 1 → record the result and continue
+            //   - if it succeeded → Truncate (if needed), then ApplySourceWrite, then SaveSyncState
+            //   - any crash here is logged and does not stop the remaining sources
             // ══════════════════════════════════════════════════════════════
 
             foreach (var prep in prepared)
             {
-                // --- حالات لا تحتاج كتابة للـ DB ---
+                // --- Cases that do not need a DB write ---
                 if (prep.EarlyResult != null)
                 {
                     results.Add(prep.EarlyResult);
@@ -307,7 +307,7 @@ namespace mbiXaddin.Infrastructure.Services
                     continue;
                 }
 
-                // --- كتابة ناجحة: Truncate + Write + SaveState ---
+                // --- Successful write: Truncate + Write + SaveState ---
                 parentScope?.Update("Sync",
                     $"{context.DisplayName} ← {prep.Source.DISPLAY_LABEL ?? prep.Source.PROFILE_KEY}");
 
@@ -472,38 +472,38 @@ namespace mbiXaddin.Infrastructure.Services
         // ============================================================
         // CORE: TWO-PHASE SOURCE PIPELINE
         // ────────────────────────────────────────────────────────────
-        // التصميم: كل مصدر يمر بمرحلتين منفصلتين:
+        // Design: each source goes through two separate phases:
         //
         //   Phase 1 — PrepareSourceAsync (parallel)
         //     • Security gates + SyncFreq + DecisionHash check
         //     • HTTP download (throttled by _httpSemaphore)
         //     • Parse TSV + Map rows
-        //     • لا كتابة للـ DB
-        //     • يُنتج PreparedSource يحمل النتيجة
+        //     • No DB write
+        //     • Produces a PreparedSource carrying the result
         //
         //   Phase 2 — FinalizeSourceWrite (sequential)
-        //     • Truncate (ReplaceAll, إذا لزم)
+        //     • Truncate (ReplaceAll, if needed)
         //     • ApplySourceWrite (atomic SourceWriteSession — SQLite BulkInsert)
         //     • SaveSyncState (decision hash snapshot)
-        //     • يُغلق PipelineSession
+        //     • Closes the PipelineSession
         // ============================================================
 
         // RunEntitlement (the per-run license snapshot) lives in IngestionResult.cs.
 
         /// <summary>
-        /// نتيجة Phase 1 — تحمل إما (أ) نتيجة نهائية (skip/fail) بدون كتابة،
-        /// أو (ب) صفوف mapped جاهزة للكتابة في Phase 2.
+        /// Phase 1 result — carries either (a) a final result (skip/fail) with no write,
+        /// or (b) mapped rows ready to be written in Phase 2.
         /// </summary>
         private sealed class PreparedSource : IDisposable
         {
             public DataSourceEntity Source { get; set; }
             public System.Diagnostics.Stopwatch Stopwatch { get; set; }
 
-            // --- EarlyResult: إذا موجود، Phase 2 يتجاوز الكتابة ---
-            //     (skip بسبب security/freq/unchanged، أو fail بسبب download/parse)
+            // --- EarlyResult: if present, Phase 2 skips the write ---
+            //     (skip due to security/freq/unchanged, or fail due to download/parse)
             public IngestionResult EarlyResult { get; set; }
 
-            // --- Prepared payload (إذا EarlyResult == null): جاهز للكتابة ---
+            // --- Prepared payload (if EarlyResult == null): ready to write ---
             // Defect #7: Phase 1 STREAMS the source to a staging file and carries only its handle + the
             // compiled plan (not the parsed rows). Phase 2 reads that file row-by-row and maps+writes in
             // bounded batches, so neither the raw text nor the parsed/mapped rows are ever fully in memory.
@@ -530,9 +530,9 @@ namespace mbiXaddin.Infrastructure.Services
         }
 
         /// <summary>
-        /// Phase 1 — يُنفَّذ بالتوازي عبر كل المصادر.
-        /// مستقل تماماً: لا يكتب للـ DB، لا يشارك state مع مصادر أخرى.
-        /// الـ HTTP throttled عبر _httpSemaphore (3 طلبات متزامنة كحد أقصى).
+        /// Phase 1 — runs in parallel across all sources.
+        /// Fully independent: does not write to the DB, does not share state with other sources.
+        /// HTTP is throttled via _httpSemaphore (3 concurrent requests maximum).
         /// </summary>
         // Source-level eligibility (pinned tier, active flag, live region). A blocked source is excluded
         // from the table — it is NOT a failure. Shared by the pre-scan and the security gate below.
@@ -698,7 +698,7 @@ namespace mbiXaddin.Infrastructure.Services
                 // ── Per-source status scope (owned by prep, disposed by caller) ──
                 prep.Scope = _statusBar.BeginScope(context.DisplayName ?? context.EntityKey);
 
-                // تحقق من صحة الرابط قبل البدء
+                // Validate the URL before starting
                 if (string.IsNullOrWhiteSpace(source.SOURCE_URI))
                 {
                     // An EMPTY URI usually means a cache-built registry (URIs are excluded from
@@ -883,8 +883,8 @@ namespace mbiXaddin.Infrastructure.Services
         }
 
         /// <summary>
-        /// Phase 2 — يُنفَّذ بالتسلسل، يكتب البيانات المُحضَّرة للـ SQLite.
-        /// يُستدعى فقط إذا Phase 1 نجحت (prep.EarlyResult == null).
+        /// Phase 2 — runs sequentially, writes the prepared data to SQLite.
+        /// Called only if Phase 1 succeeded (prep.EarlyResult == null).
         /// </summary>
         private IngestionResult FinalizeSourceWrite(
             TableMetadataContext context,

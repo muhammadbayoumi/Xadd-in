@@ -2,18 +2,18 @@
  * FILE: SmartConverter.cs
  * NAMESPACE: mbiXaddin.Core.Utils
  * --------------------------------------------------------------------------------------------------------
- * الفلسفة: محوّل أنواع آمن وصامت.
- * لا يرمي Exceptions — يُعيد null عند الفشل.
- * يُستخدم في ParsedTsv و DataSanitizer و DataIngestionService.
+ * Philosophy: a safe and silent type converter.
+ * Does not throw Exceptions — returns null on failure.
+ * Used in ParsedTsv, DataSanitizer, and DataIngestionService.
  *
  * SECTIONS:
- *   1. NormalizeNumericString  → تطبيع الأرقام العربية/الهندية والرموز المالية
- *   2. ChangeType              → تحويل عام لأي نوع مدعوم
- *   3. ParseToDbValue          → تحويل نص خام لقيمة جاهزة للقاعدة
- *   4. IsTrue                  → تحويل نص لـ bool بذكاء
- *   5. ToDecimal               → تحويل نص لـ decimal مع دعم الفواصل والأرقام العربية
- *   6. ToDateTime              → تحويل نص لـ DateTime مع تعدد الصيغ
- *   7. ToGuid                  → تحويل نص لـ Guid
+ *   1. NormalizeNumericString  → Normalizes Arabic/Indic digits and financial symbols
+ *   2. ChangeType              → General conversion to any supported type
+ *   3. ParseToDbValue          → Converts raw text to a database-ready value
+ *   4. IsTrue                  → Smartly converts text to bool
+ *   5. ToDecimal               → Converts text to decimal with separator and Arabic-digit support
+ *   6. ToDateTime              → Converts text to DateTime with multiple formats
+ *   7. ToGuid                  → Converts text to Guid
  * ======================================================================================================== */
 
 using System;
@@ -25,34 +25,34 @@ using mbiXaddin.Core.Constants;
 namespace mbiXaddin.Core.Utils
 {
     /// <summary>
-    /// محوّل أنواع آمن وصامت.
-    /// جميع الدوال static — لا حاجة لإنشاء instance.
-    /// تُعيد null عند الفشل — لا Exceptions.
+    /// A safe and silent type converter.
+    /// All methods are static — no need to create an instance.
+    /// Returns null on failure — no Exceptions.
     /// </summary>
     public static class SmartConverter
     {
-        // ثابت: الثقافة المحايدة لضمان اتساق تحليل الأرقام
+        // Constant: the invariant culture to ensure consistent number parsing
         private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
 
         // Cached ar-SA culture for the last-chance decimal parse (step 5). Constructed once instead of per
         // call: the constructor overload is kept (useUserOverride:true) so parsing behaviour is unchanged.
         private static readonly CultureInfo ArabicSa = new CultureInfo("ar-SA");
 
-        // قيم True المقبولة (HashSet للبحث O(1))
+        // Accepted True values (HashSet for O(1) lookup)
         private static readonly System.Collections.Generic.HashSet<string> TrueValues =
             new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {
                 "1", "true", "yes", "y", "on", "نعم", "صح", "صحيح"
             };
 
-        // قيم False المقبولة
+        // Accepted False values
         private static readonly System.Collections.Generic.HashSet<string> FalseValues =
             new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {
                 "0", "false", "no", "n", "off", "لا", "خطأ", "غلط"
             };
 
-        // صيغ التواريخ المقبولة (بالترتيب من الأكثر شيوعاً)
+        // Accepted date formats (ordered from most to least common)
         private static readonly string[] DateFormats =
         {
             SystemConstants.Formats.DbDateTime,   // "yyyy-MM-dd HH:mm:ss"
@@ -66,21 +66,21 @@ namespace mbiXaddin.Core.Utils
         };
 
         // =============================================================
-        // SECTION 1: NormalizeNumericString — تطبيع الأرقام
+        // SECTION 1: NormalizeNumericString — Number normalization
         // =============================================================
 
         /// <summary>
-        /// يحول الأرقام العربية/الهندية (٠١٢٣٤٥٦٧٨٩) إلى أرقام إنجليزية (0123456789).
-        /// يُزيل رموز العملات والمسافات الزائدة.
-        /// يوحّد الفواصل العربية (٫ ٬) إلى الشكل القياسي (. ,).
+        /// Converts Arabic/Indic digits (٠١٢٣٤٥٦٧٨٩) to English digits (0123456789).
+        /// Removes currency symbols and extra whitespace.
+        /// Unifies the Arabic separators (٫ ٬) to the standard form (. ,).
         /// </summary>
-        /// <param name="value">النص المراد تطبيعه.</param>
-        /// <returns>نص رقمي موحّد جاهز للتحليل.</returns>
+        /// <param name="value">The text to normalize.</param>
+        /// <returns>A unified numeric string ready for parsing.</returns>
         private static string NormalizeNumericString(string value)
         {
             if (string.IsNullOrWhiteSpace(value)) return string.Empty;
 
-            // إزالة رموز العملات الشائعة أولاً
+            // Remove common currency symbols first
             value = value.Trim().TrimStart('$', '€', '£', '¥', '﷼', '+').Trim();
 
             var sb = new StringBuilder(value.Length);
@@ -89,17 +89,17 @@ namespace mbiXaddin.Core.Utils
             {
                 if (char.IsDigit(c))
                 {
-                    // char.GetNumericValue يُعيد double — نحوّله لـ int لضمان الدقة
+                    // char.GetNumericValue returns double — we convert it to int to ensure precision
                     sb.Append((int)char.GetNumericValue(c));
                 }
                 else if (c == '.' || c == ',' || c == '-' || c == '٫' || c == '٬')
                 {
                     sb.Append(c);
                 }
-                // نتجاهل أي رمز آخر (مسافات، رموز، إلخ)
+                // We ignore any other character (spaces, symbols, etc.)
             }
 
-            // توحيد الفواصل العربية إلى الشكل القياسي
+            // Unify the Arabic separators to the standard form
             return sb.ToString().Replace('٫', '.').Replace('٬', ',');
         }
 
@@ -121,16 +121,16 @@ namespace mbiXaddin.Core.Utils
         }
 
         // =============================================================
-        // SECTION 2: ChangeType — تحويل عام
+        // SECTION 2: ChangeType — General conversion
         // =============================================================
 
         /// <summary>
-        /// يحوّل نصاً لأي نوع مدعوم بأمان.
-        /// يُعيد null عند الفشل — لا Exception.
+        /// Safely converts text to any supported type.
+        /// Returns null on failure — no Exception.
         /// </summary>
-        /// <param name="value">النص المراد تحويله.</param>
-        /// <param name="targetType">النوع الهدف (int, decimal, bool, DateTime, Guid, string, enum).</param>
-        /// <returns>القيمة المحوّلة أو null عند الفشل.</returns>
+        /// <param name="value">The text to convert.</param>
+        /// <param name="targetType">The target type (int, decimal, bool, DateTime, Guid, string, enum).</param>
+        /// <returns>The converted value or null on failure.</returns>
         // Exact-type value converters. String, enum, and the Convert.ChangeType fallback are
         // handled inline in ChangeType because they aren't keyed on an exact runtime Type.
         // Keyed on an exact Type, so entry order is irrelevant (matches are mutually exclusive).
@@ -176,10 +176,10 @@ namespace mbiXaddin.Core.Utils
             if (string.IsNullOrWhiteSpace(value)) return null;
             if (targetType == null) return null;
 
-            // فك Nullable<T> للوصول للنوع الأساسي
+            // Unwrap Nullable<T> to reach the underlying type
             Type underlying = Nullable.GetUnderlyingType(targetType) ?? targetType;
 
-            // 1. String — لا تحويل مطلوب
+            // 1. String — no conversion required
             if (underlying == typeof(string))
                 return value.Trim();
 
@@ -206,16 +206,16 @@ namespace mbiXaddin.Core.Utils
         }
 
         // =============================================================
-        // SECTION 3: ParseToDbValue — تحويل لقيمة جاهزة للقاعدة
+        // SECTION 3: ParseToDbValue — Conversion to a database-ready value
         // =============================================================
 
         /// <summary>
-        /// يحوّل نصاً خاماً لقيمة مناسبة للتخزين في SQLite
-        /// بناءً على نوع البيانات المنطقي من SYS_SCHEMA_RULES.
+        /// Converts raw text to a value suitable for storage in SQLite
+        /// based on the logical data type from SYS_SCHEMA_RULES.
         /// </summary>
-        /// <param name="rawValue">النص الخام من الملف.</param>
-        /// <param name="dataType">نوع البيانات من SystemConstants.DataTypes.</param>
-        /// <returns>القيمة الجاهزة للتخزين أو null.</returns>
+        /// <param name="rawValue">The raw text from the file.</param>
+        /// <param name="dataType">The data type from SystemConstants.DataTypes.</param>
+        /// <returns>The value ready for storage or null.</returns>
         public static object ParseToDbValue(string rawValue, string dataType)
         {
             if (string.IsNullOrWhiteSpace(rawValue)) return null;
@@ -277,18 +277,18 @@ namespace mbiXaddin.Core.Utils
         private static object BoolToDb(string clean)
         {
             bool? b = IsTrue(clean);
-            // SQLite يخزن Boolean كـ 0/1
+            // SQLite stores Boolean as 0/1
             return b.HasValue ? (object)(b.Value ? 1 : 0) : null;
         }
 
         // =============================================================
-        // SECTION 4: IsTrue — تحويل نص لـ bool
+        // SECTION 4: IsTrue — Convert text to bool
         // =============================================================
 
         /// <summary>
-        /// يحوّل نصاً لـ bool بذكاء.
-        /// يقبل: 1/0, true/false, yes/no, نعم/لا, on/off, صح/خطأ.
-        /// يُعيد null إذا لم يتعرف على القيمة.
+        /// Smartly converts text to bool.
+        /// Accepts: 1/0, true/false, yes/no, نعم/لا, on/off, صح/خطأ.
+        /// Returns null if the value is not recognized.
         /// </summary>
         public static bool? IsTrue(string value)
         {
@@ -304,30 +304,30 @@ namespace mbiXaddin.Core.Utils
         }
 
         // =============================================================
-        // SECTION 5: ToDecimal — تحويل نص لـ decimal
+        // SECTION 5: ToDecimal — Convert text to decimal
         // =============================================================
 
         /// <summary>
-        /// يحوّل نصاً لـ decimal مع دعم كامل:
-        /// - الأرقام العربية/الهندية: ١٢٣٤ → 1234
-        /// - الفواصل الأوروبية: 1.234,56 → 1234.56
-        /// - الفواصل الإنجليزية: 1,234.56 → 1234.56
-        /// - رموز العملات: ﷼ 1,200 → 1200
-        /// - الفاصلة كفاصل آلاف: 1,200 → 1200 (لا 1.2)
+        /// Converts text to decimal with full support for:
+        /// - Arabic/Indic digits: ١٢٣٤ → 1234
+        /// - European separators: 1.234,56 → 1234.56
+        /// - English separators: 1,234.56 → 1234.56
+        /// - Currency symbols: ﷼ 1,200 → 1200
+        /// - Comma as a thousands separator: 1,200 → 1200 (not 1.2)
         /// </summary>
         public static decimal? ToDecimal(string value)
         {
             if (string.IsNullOrWhiteSpace(value)) return null;
 
-            // الخطوة 1: تطبيع الأرقام العربية وإزالة رموز العملات
+            // Step 1: Normalize Arabic digits and remove currency symbols
             string clean = NormalizeNumericString(value);
             if (string.IsNullOrEmpty(clean)) return null;
 
-            // الخطوة 2: محاولة مباشرة (النص نظيف بالفعل)
+            // Step 2: Direct attempt (the text is already clean)
             if (decimal.TryParse(clean, NumberStyles.Any, Invariant, out decimal result))
                 return result;
 
-            // الخطوة 3: معالجة الفواصل المختلطة (نقطة + فاصلة معاً)
+            // Step 3: Handle mixed separators (dot + comma together)
             if (clean.Contains(",") && clean.Contains("."))
             {
                 int commaIdx = clean.LastIndexOf(',');
@@ -335,20 +335,20 @@ namespace mbiXaddin.Core.Utils
 
                 if (commaIdx > dotIdx)
                 {
-                    // الفاصلة هي الفاصل العشري (نمط أوروبي: 1.234,56)
+                    // The comma is the decimal separator (European pattern: 1.234,56)
                     string normalized = clean.Replace(".", "").Replace(",", ".");
                     if (decimal.TryParse(normalized, NumberStyles.Any, Invariant, out decimal r1))
                         return r1;
                 }
                 else
                 {
-                    // النقطة هي الفاصل العشري (نمط إنجليزي: 1,234.56)
+                    // The dot is the decimal separator (English pattern: 1,234.56)
                     string normalized = clean.Replace(",", "");
                     if (decimal.TryParse(normalized, NumberStyles.Any, Invariant, out decimal r2))
                         return r2;
                 }
             }
-            // الخطوة 4: فاصلة وحيدة — نقرر هل هي آلاف أم عشرية
+            // Step 4: Single comma — we decide whether it is thousands or decimal
             else if (clean.Contains(",") && !clean.Contains("."))
             {
                 int commaIdx = clean.IndexOf(',');
@@ -356,19 +356,19 @@ namespace mbiXaddin.Core.Utils
 
                 if (digitsAfter == 3)
                 {
-                    // على الأرجح فاصل آلاف (مثل 1,200) → نحذفها
+                    // Most likely a thousands separator (e.g. 1,200) → we remove it
                     string asThousands = clean.Replace(",", "");
                     if (decimal.TryParse(asThousands, NumberStyles.Any, Invariant, out decimal r3))
                         return r3;
                 }
 
-                // قد تكون فاصلاً عشرياً (مثل 3,14) → نستبدلها بنقطة
+                // It may be a decimal separator (e.g. 3,14) → we replace it with a dot
                 string asDecimal = clean.Replace(",", ".");
                 if (decimal.TryParse(asDecimal, NumberStyles.Any, Invariant, out decimal r4))
                     return r4;
             }
 
-            // الخطوة 5: محاولة أخيرة بالثقافة العربية
+            // Step 5: Last attempt with the Arabic culture
             if (decimal.TryParse(clean, NumberStyles.Any, ArabicSa, out decimal resultAr))
                 return resultAr;
 
@@ -376,18 +376,18 @@ namespace mbiXaddin.Core.Utils
         }
 
         // =============================================================
-        // SECTION 6: ToDateTime — تحويل نص لـ DateTime
+        // SECTION 6: ToDateTime — Convert text to DateTime
         // =============================================================
 
         /// <summary>
-        /// يحوّل نصاً لـ DateTime مع دعم صيغ متعددة والأرقام العربية.
-        /// الصيغ المدعومة محددة في حقل DateFormats أعلاه.
+        /// Converts text to DateTime with support for multiple formats and Arabic digits.
+        /// The supported formats are defined in the DateFormats field above.
         /// </summary>
         public static DateTime? ToDateTime(string value)
         {
             if (string.IsNullOrWhiteSpace(value)) return null;
 
-            // تطبيع الأرقام العربية في التاريخ (مثل ٢٠٢٥-٠١-٠١) — دون إزالة فواصل التاريخ (/ : مسافة)
+            // Normalize Arabic digits in the date (e.g. ٢٠٢٥-٠١-٠١) — without removing date separators (/ : space)
             string clean = NormalizeDigitsOnly(value.Trim());
             if (string.IsNullOrEmpty(clean)) return null;
 
@@ -408,12 +408,12 @@ namespace mbiXaddin.Core.Utils
         }
 
         // =============================================================
-        // SECTION 7: ToGuid — تحويل نص لـ Guid
+        // SECTION 7: ToGuid — Convert text to Guid
         // =============================================================
 
         /// <summary>
-        /// يحوّل نصاً لـ Guid بأمان.
-        /// يقبل الصيغ: D, N, B, P, X.
+        /// Safely converts text to Guid.
+        /// Accepts the formats: D, N, B, P, X.
         /// </summary>
         public static Guid? ToGuid(string value)
         {

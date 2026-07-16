@@ -12,8 +12,8 @@
  * EXAMPLE USE CASE:
  *   Entity T_GARB_BOQ has columns: ITEM_NAME, UNIT, RATE_2018, RATE_2019, RATE_2020, RATE_2021
  *   ExportViews:
- *     VIEW_KEY=GARB_2018  → shows ITEM_NAME, UNIT, RATE_2018 (renamed to "الفئة")
- *     VIEW_KEY=GARB_2021  → shows ITEM_NAME, UNIT, RATE_2021 (renamed to "الفئة")
+ *     VIEW_KEY=GARB_2018  → shows ITEM_NAME, UNIT, RATE_2018 (renamed to "Rate")
+ *     VIEW_KEY=GARB_2021  → shows ITEM_NAME, UNIT, RATE_2021 (renamed to "Rate")
  *     VIEW_KEY=GARB_ALL   → shows all columns
  *
  * COLUMNS (14):
@@ -75,21 +75,21 @@ namespace mbiXaddin.Core.Entities
         /// <summary>
         /// Button label in the Ribbon sub-menu.
         /// Falls back to VIEW_KEY if null.
-        /// Example: "أسعار 2021"
+        /// Example: "Prices 2021"
         /// </summary>
         [JsonProperty("LABEL")]
         public string LABEL { get; set; }
 
         /// <summary>
         /// Tooltip header (bold text on hover).
-        /// Example: "فئات الهيئة لعام 2021"
+        /// Example: "Authority Rates for 2021"
         /// </summary>
         [JsonProperty("SCREEN_TIP")]
         public string SCREEN_TIP { get; set; }
 
         /// <summary>
         /// Tooltip body (detailed description). Supports \n for line breaks.
-        /// Example: "بناءً على القائمة الموحدة للهيئة العامة للطرق والكباري"
+        /// Example: "Based on the unified schedule of the General Authority for Roads and Bridges"
         /// </summary>
         [JsonProperty("SUPER_TIP")]
         public string SUPER_TIP { get; set; }
@@ -116,7 +116,7 @@ namespace mbiXaddin.Core.Entities
         /// <summary>
         /// JSON string mapping ATTRIBUTE_KEY → display alias.
         /// Used to rename column headers in Excel for this view.
-        /// Example: {"RATE_2021": "الفئة", "ITEM_NAME": "البند"}
+        /// Example: {"RATE_2021": "Rate", "ITEM_NAME": "Item"}
         /// </summary>
         [JsonProperty("ALIASES")]
         public string ALIASES_RAW { get; set; }
@@ -147,7 +147,7 @@ namespace mbiXaddin.Core.Entities
         /// <summary>
         /// Group name for organizing views into sub-menus.
         /// Views with the same GROUP_NAME appear together.
-        /// Example: "فئات سنوية" or "تحليلات"
+        /// Example: "Annual Rates" or "Analytics"
         /// </summary>
         [JsonProperty("GROUP_NAME")]
         public string GROUP_NAME { get; set; }
@@ -373,30 +373,30 @@ namespace mbiXaddin.Core.Entities
  *   Easy to enter — mostly plain text columns, only ALIASES and VIEW_CONFIG use JSON.
  *
  *   VIEW_KEY | ENTITY_KEY   | LABEL        | COLUMNS                    | ALIASES
- *   GARB_18  | T_GARB_BOQ   | أسعار 2018   | ITEM_NAME,UNIT,RATE_2018   | {"RATE_2018":"الفئة"}
- *   GARB_21  | T_GARB_BOQ   | أسعار 2021   | ITEM_NAME,UNIT,RATE_2021   | {"RATE_2021":"الفئة"}
- *   GARB_ALL | T_GARB_BOQ   | كل الفئات    |                            |
- *   GARB_EXP | T_GARB_BOQ   | بنود غالية   | ITEM_NAME,UNIT,RATE_2021   | {"RATE_2021":"الفئة"}
+ *   GARB_18  | T_GARB_BOQ   | Prices 2018   | ITEM_NAME,UNIT,RATE_2018   | {"RATE_2018":"Rate"}
+ *   GARB_21  | T_GARB_BOQ   | Prices 2021   | ITEM_NAME,UNIT,RATE_2021   | {"RATE_2021":"Rate"}
+ *   GARB_ALL | T_GARB_BOQ   | All Rates    |                            |
+ *   GARB_EXP | T_GARB_BOQ   | Expensive Items   | ITEM_NAME,UNIT,RATE_2021   | {"RATE_2021":"Rate"}
  *
  *   (continued)
  *   WHERE_FILTER    | SORT_BY        | GROUP_NAME   | SORT_ORDER | VIEW_CONFIG (JSON bag)
- *                   | ITEM_NAME ASC  | فئات سنوية   | 1          |
- *   RATE_2021 > 0   | RATE_2021 DESC | فئات سنوية   | 4          | {"FooterText":"المصدر: GARB 2021"}
+ *                   | ITEM_NAME ASC  | Annual Rates   | 1          |
+ *   RATE_2021 > 0   | RATE_2021 DESC | Annual Rates   | 4          | {"FooterText":"Source: GARB 2021"}
  *                   |                |              | 99         |
- *   RATE_2021 > 5000| RATE_2021 DESC | تحليلات       | 1          | {"FooterText":"بنود > 5000","FooterStyle":"Warning"}
+ *   RATE_2021 > 5000| RATE_2021 DESC | Analytics       | 1          | {"FooterText":"Items > 5000","FooterStyle":"Warning"}
  *
  * MENU RESULT (when ExpandViews=true):
- *   📁 بنود الهيئة ▼
- *   ├── 📁 فئات سنوية
- *   │   ├── أسعار 2018
- *   │   └── أسعار 2021
- *   ├── 📁 تحليلات
- *   │   └── بنود غالية
+ *   📁 Authority Items ▼
+ *   ├── 📁 Annual Rates
+ *   │   ├── Prices 2018
+ *   │   └── Prices 2021
+ *   ├── 📁 Analytics
+ *   │   └── Expensive Items
  *   ├── ─────────────
- *   └── كل الفئات
+ *   └── All Rates
  *
  * WHEN ExpandViews=false:
- *   ✅ بنود الهيئة      ← single button, shows all columns
+ *   ✅ Authority Items      ← single button, shows all columns
  *
  * LINKED ENTITIES EXAMPLE (inside VIEW_CONFIG):
  *   VIEW_CONFIG = {"LinkedEntities":"T_UNITS|METRIC_ONLY, T_RATES"}

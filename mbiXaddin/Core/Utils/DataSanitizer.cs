@@ -30,8 +30,8 @@ using Newtonsoft.Json.Linq;   // JToken — replaces hand-rolled Regex in JSON_E
 namespace mbiXaddin.Core.Utils
 {
     /// <summary>
-    /// منفذ سلسلة التحويلات (TRANSFORM_CHAIN).
-    /// Static — لا حاجة لإنشاء instance.
+    /// Executes the transformation chain (TRANSFORM_CHAIN).
+    /// Static — no need to create an instance.
     /// </summary>
     public static class DataSanitizer
     {
@@ -47,7 +47,7 @@ namespace mbiXaddin.Core.Utils
 
 
         // =============================================================
-        // SECTION 1: المدخل الرئيسي
+        // SECTION 1: Main entry
         // =============================================================
 
         /// <summary>
@@ -106,11 +106,11 @@ namespace mbiXaddin.Core.Utils
         }
 
         // =============================================================
-        // SECTION 2: تطبيق أمر واحد
+        // SECTION 2: Apply a single command
         // =============================================================
 
         /// <summary>
-        /// يُطبق أمراً واحداً على القيمة الحالية.
+        /// Applies a single command to the current value.
         /// </summary>
         private static object ApplySingle(
             string command,
@@ -118,7 +118,7 @@ namespace mbiXaddin.Core.Utils
             Func<string, object, object> unknownCallback,
             Action<string> logWarning = null)
         {
-            // استخراج اسم الأمر والمعاملات (مثل SUBSTRING:0:5)
+            // Extract the command name and parameters (e.g. SUBSTRING:0:5)
             string cmdUpper = command.ToUpperInvariant();
             string cmdName = cmdUpper.Contains(":")
                 ? cmdUpper.Substring(0, cmdUpper.IndexOf(':'))
@@ -126,7 +126,7 @@ namespace mbiXaddin.Core.Utils
 
             switch (cmdName)
             {
-                // --- نصية ---
+                // --- String ---
                 case "TRIM":
                     return ApplyTrim(current);
 
@@ -136,7 +136,7 @@ namespace mbiXaddin.Core.Utils
                 case "LOWER":
                     return ApplyLower(current);
 
-                // --- تحويل النوع ---
+                // --- Type conversion ---
                 case "TO_DECIMAL":
                     return ApplyToDecimal(current);
 
@@ -149,18 +149,18 @@ namespace mbiXaddin.Core.Utils
                 case "TO_BOOL":
                     return ApplyToBool(current);
 
-                // --- حسابية ---
+                // --- Arithmetic ---
                 case "ABS":
                     return ApplyAbs(current);
 
-                // --- نصية متقدمة ---
+                // --- Advanced string ---
                 case "SUBSTRING":
                     return ApplySubstring(command, current);
 
                 case "JSON_EXTRACT":
                     return ApplyJsonExtract(command, current);
 
-                // --- غير معروف ---
+                // --- Unknown ---
                 default:
                     if (unknownCallback != null)
                     {
@@ -184,7 +184,7 @@ namespace mbiXaddin.Core.Utils
         }
 
         // =============================================================
-        // SECTION 3: تنفيذ كل أمر
+        // SECTION 3: Execute each command
         // =============================================================
 
         // --- TRIM ---
@@ -213,10 +213,10 @@ namespace mbiXaddin.Core.Utils
         {
             if (value == null) return null;
 
-            // إذا كانت بالفعل decimal
+            // If already decimal
             if (value is decimal d) return d;
 
-            // تحويل من نص
+            // Convert from text
             string str = value.ToString();
             decimal? result = SmartConverter.ToDecimal(str);
             return result.HasValue ? (object)result.Value : null;
@@ -234,7 +234,7 @@ namespace mbiXaddin.Core.Utils
             if (int.TryParse(str, NumberStyles.Integer, Invariant, out int parsed))
                 return parsed;
 
-            // محاولة عبر decimal أولاً
+            // Attempt via decimal first
             decimal? d = SmartConverter.ToDecimal(str);
             return d.HasValue ? (object)(int)d.Value : null;
         }
@@ -249,7 +249,7 @@ namespace mbiXaddin.Core.Utils
             string str = value.ToString().Trim();
             DateTime? result = SmartConverter.ToDateTime(str);
 
-            // يُعيد النص بصيغة قاعدة البيانات
+            // Returns the text in database format
             return result.HasValue
                 ? result.Value.ToString(SystemConstants.Formats.DbDateOnly)
                 : null;
@@ -266,7 +266,7 @@ namespace mbiXaddin.Core.Utils
             string str = value.ToString().Trim();
             bool? result = SmartConverter.IsTrue(str);
 
-            // SQLite يخزن Bool كـ 0/1
+            // SQLite stores Bool as 0/1
             return result.HasValue ? (object)(result.Value ? 1 : 0) : null;
         }
 
@@ -281,15 +281,15 @@ namespace mbiXaddin.Core.Utils
             if (value is float flt) return Math.Abs(flt);
             if (value is long lng) return Math.Abs(lng);
 
-            // محاولة التحويل من نص
+            // Attempt conversion from text
             string str = value.ToString().Trim();
             decimal? d = SmartConverter.ToDecimal(str);
             return d.HasValue ? (object)Math.Abs(d.Value) : value;
         }
 
         // --- SUBSTRING ---
-        // صيغة الأمر: "SUBSTRING:start" أو "SUBSTRING:start:length"
-        // مثال: "SUBSTRING:0:3" يأخذ أول 3 أحرف
+        // Command format: "SUBSTRING:start" or "SUBSTRING:start:length"
+        // Example: "SUBSTRING:0:3" takes the first 3 characters
         private static object ApplySubstring(string command, object value)
         {
             if (value == null) return null;
@@ -366,7 +366,7 @@ namespace mbiXaddin.Core.Utils
         }
 
         // =============================================================
-        // SECTION 4: إعداد SUBSTRING
+        // SECTION 4: SUBSTRING configuration
         // =============================================================
 
         private sealed class SubstringConfig
@@ -375,10 +375,10 @@ namespace mbiXaddin.Core.Utils
             public int? Length { get; set; }
         }
 
-        /// <summary>يُحلل أمر SUBSTRING ويُعيد الإعداد.</summary>
+        /// <summary>Parses the SUBSTRING command and returns the configuration.</summary>
         private static SubstringConfig ParseSubstringConfig(string command)
         {
-            // صيغة: "SUBSTRING:0" أو "SUBSTRING:0:5"
+            // Format: "SUBSTRING:0" or "SUBSTRING:0:5"
             string[] parts = command.Split(':');
 
             if (parts.Length < 2) return null;
