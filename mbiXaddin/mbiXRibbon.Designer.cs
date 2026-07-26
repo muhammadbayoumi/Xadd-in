@@ -75,6 +75,8 @@
             this.mnuRepository = this.Factory.CreateRibbonMenu();
             this.grpCodesLibrary = this.Factory.CreateRibbonGroup();
             this.mnuEurocode = this.Factory.CreateRibbonMenu();
+            this.group11 = this.Factory.CreateRibbonGroup();
+            this.mnuEgypt = this.Factory.CreateRibbonMenu();
             this.grpDynamic.SuspendLayout();
             this.tabRateX.SuspendLayout();
             this.group1.SuspendLayout();
@@ -88,6 +90,7 @@
             this.tabRepository.SuspendLayout();
             this.group8.SuspendLayout();
             this.grpCodesLibrary.SuspendLayout();
+            this.group11.SuspendLayout();
             this.SuspendLayout();
             // 
             // grpDynamic
@@ -177,14 +180,14 @@
             this.btnDataExplorer.Name = "btnDataExplorer";
             this.btnDataExplorer.ShowImage = true;
             this.btnDataExplorer.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnDataExplorer_Click);
-            //
+            // 
             // btnETLinspector
-            //
+            // 
             this.btnETLinspector.Label = "ETL inspector";
             this.btnETLinspector.Name = "btnETLinspector";
             this.btnETLinspector.ShowImage = true;
             this.btnETLinspector.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnETLinspector_Click);
-            //
+            // 
             // tglShowTabRepository
             // 
             this.tglShowTabRepository.Label = "Repository";
@@ -356,6 +359,7 @@
             // 
             this.tabRepository.Groups.Add(this.group8);
             this.tabRepository.Groups.Add(this.grpCodesLibrary);
+            this.tabRepository.Groups.Add(this.group11);
             this.tabRepository.Label = "Repository";
             this.tabRepository.Name = "tabRepository";
             this.tabRepository.Position = this.Factory.RibbonPosition.BeforeOfficeId("TabInsert");
@@ -391,6 +395,21 @@
             this.mnuEurocode.ShowImage = true;
             this.mnuEurocode.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
             // 
+            // group11
+            // 
+            this.group11.Items.Add(this.mnuEgypt);
+            this.group11.Label = "Egypt";
+            this.group11.Name = "group11";
+            // 
+            // mnuEgypt
+            // 
+            this.mnuEgypt.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
+            this.mnuEgypt.Dynamic = true;
+            this.mnuEgypt.Label = "Egypt";
+            this.mnuEgypt.Name = "mnuEgypt";
+            this.mnuEgypt.ShowImage = true;
+            this.mnuEgypt.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
+            // 
             // mbiXRibbon
             // 
             this.Name = "mbiXRibbon";
@@ -424,6 +443,8 @@
             this.group8.PerformLayout();
             this.grpCodesLibrary.ResumeLayout(false);
             this.grpCodesLibrary.PerformLayout();
+            this.group11.ResumeLayout(false);
+            this.group11.PerformLayout();
             this.ResumeLayout(false);
 
         }
@@ -474,6 +495,8 @@
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnEmail;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnWhatsapp;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnYouTube;
+        internal Microsoft.Office.Tools.Ribbon.RibbonGroup group11;
+        internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuEgypt;
     }
 
     partial class ThisRibbonCollection
