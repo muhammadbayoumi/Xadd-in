@@ -114,6 +114,11 @@ namespace mbiXaddin
             ApplyInitialIcons();
             SubscribeToStateChanges();
 
+            // Tabs that depend on the selected region get their initial state here — the designer
+            // ships them hidden, so without this they would stay hidden until the user touches
+            // ddRegion (and stay hidden forever while RegionDrivenTabs is off).
+            ApplyRegionTabPolicy(_ribbon?.CurrentRegion);
+
             // The UI is now ready to receive events.
             _isUIReady = true;
 
@@ -515,21 +520,38 @@ namespace mbiXaddin
         private static readonly HashSet<string> GccCodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             { "SA", "AE", "KW", "QA", "BH", "OM" };
 
-        private void ddRegion_SelectionChanged(object sender, RibbonControlEventArgs e)
+        /// <summary>
+        /// TEMPORARILY OFF — region-driven visibility for tabEgypt/tabGCC.
+        ///
+        /// Switched off pending a proper fix: hiding the tab the user is currently ON left Excel
+        /// sitting on a dead tab (no fallback ActivateTab), and running the show/hide + ActivateTab
+        /// on every dropdown change made the ribbon feel sluggish. While this is false the two tabs
+        /// are simply always visible (see ApplyRegionTabPolicy), so nothing is unreachable.
+        ///
+        /// Flip to true to restore the region-driven behaviour — this flag is the only switch.
+        /// (static readonly, not const: a const would fold the branch away and trip CS0162.)
+        /// </summary>
+        private static readonly bool RegionDrivenTabs = false;
+
+        /// <summary>
+        /// Single point that decides whether tabEgypt/tabGCC are shown, for a given region code.
+        /// Called once at init (with the current region) and again on every region change.
+        /// </summary>
+        private void ApplyRegionTabPolicy(string regionCode)
         {
-            if (_state?.Snapshot.SystemBootState != BootStatus.Ready) return;   // ← add
+            if (!RegionDrivenTabs)
+            {
+                // Feature off: both tabs stay permanently available.
+                this.tabEgypt.Visible = true;
+                this.tabGCC.Visible = true;
+                return;
+            }
 
-            var selected = ddRegion.SelectedItem;
-            if (selected == null || _ribbon == null) return;
-            _ribbon.CurrentRegion = selected.Tag?.ToString() ?? "ALL";
-            _ribbon.RebindAllButtons();  // refresh the single buttons with the new region
-
-            string code = selected.Tag?.ToString() ?? "";
-            bool isEgypt = string.Equals(code, "EG", StringComparison.OrdinalIgnoreCase);
-            bool isGcc   = GccCodes.Contains(code);
+            bool isEgypt = string.Equals(regionCode, "EG", StringComparison.OrdinalIgnoreCase);
+            bool isGcc = GccCodes.Contains(regionCode ?? "");
 
             this.tabEgypt.Visible = isEgypt;
-            this.tabGCC.Visible   = isGcc;
+            this.tabGCC.Visible = isGcc;
 
             if (isEgypt || isGcc)
             {
@@ -540,6 +562,18 @@ namespace mbiXaddin
                     _logger?.LogDebug($"ActivateTab skipped: {ex.Message}", SourceName);
                 }
             }
+        }
+
+        private void ddRegion_SelectionChanged(object sender, RibbonControlEventArgs e)
+        {
+            if (_state?.Snapshot.SystemBootState != BootStatus.Ready) return;   // ← add
+
+            var selected = ddRegion.SelectedItem;
+            if (selected == null || _ribbon == null) return;
+            _ribbon.CurrentRegion = selected.Tag?.ToString() ?? "ALL";
+            _ribbon.RebindAllButtons();  // refresh the single buttons with the new region
+
+            ApplyRegionTabPolicy(selected.Tag?.ToString() ?? "");
         }
 
         /// <summary>

@@ -174,7 +174,7 @@ namespace mbiXaddin.UI.Commands
 
                 if (forThisControl.Count == 0)
                 {
-                    menu.Enabled = false;
+                    AddDisabled(menu, factory, "No items configured.");
                     return;
                 }
 
@@ -185,11 +185,9 @@ namespace mbiXaddin.UI.Commands
 
                 if (visible.Count == 0)
                 {
-                    menu.Enabled = false;
+                    AddDisabled(menu, factory, $"No items for region '{_currentRegion}'.");
                     return;
                 }
-
-                menu.Enabled = true;
 
                 // Build top-level items
                 var topLevel = visible
@@ -233,7 +231,7 @@ namespace mbiXaddin.UI.Commands
             catch (Exception ex)
             {
                 _log?.LogWarning($"FillMenu failed for '{controlKey}': {ex.Message}", SourceName);
-                menu.Enabled = false;
+                AddDisabled(menu, factory, "Error loading menu.");
             }
         }
 
