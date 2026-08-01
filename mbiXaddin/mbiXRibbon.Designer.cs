@@ -77,6 +77,13 @@
             this.mnuEurocode = this.Factory.CreateRibbonMenu();
             this.group11 = this.Factory.CreateRibbonGroup();
             this.mnuEgypt = this.Factory.CreateRibbonMenu();
+            this.group12 = this.Factory.CreateRibbonGroup();
+            this.mnuSaudiArabia = this.Factory.CreateRibbonMenu();
+            this.mnuUnitedArabEmirates = this.Factory.CreateRibbonMenu();
+            this.mnuOman = this.Factory.CreateRibbonMenu();
+            this.mnuKuwait = this.Factory.CreateRibbonMenu();
+            this.mnuQatar = this.Factory.CreateRibbonMenu();
+            this.mnuBahrain = this.Factory.CreateRibbonMenu();
             this.grpDynamic.SuspendLayout();
             this.tabRateX.SuspendLayout();
             this.group1.SuspendLayout();
@@ -91,6 +98,7 @@
             this.group8.SuspendLayout();
             this.grpCodesLibrary.SuspendLayout();
             this.group11.SuspendLayout();
+            this.group12.SuspendLayout();
             this.SuspendLayout();
             // 
             // grpDynamic
@@ -360,6 +368,7 @@
             this.tabRepository.Groups.Add(this.group8);
             this.tabRepository.Groups.Add(this.grpCodesLibrary);
             this.tabRepository.Groups.Add(this.group11);
+            this.tabRepository.Groups.Add(this.group12);
             this.tabRepository.Label = "Repository";
             this.tabRepository.Name = "tabRepository";
             this.tabRepository.Position = this.Factory.RibbonPosition.BeforeOfficeId("TabInsert");
@@ -398,7 +407,7 @@
             // group11
             // 
             this.group11.Items.Add(this.mnuEgypt);
-            this.group11.Label = "Egypt";
+            this.group11.Label = "Egypt | مصر";
             this.group11.Name = "group11";
             // 
             // mnuEgypt
@@ -409,6 +418,71 @@
             this.mnuEgypt.Name = "mnuEgypt";
             this.mnuEgypt.ShowImage = true;
             this.mnuEgypt.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
+            // 
+            // group12
+            // 
+            this.group12.Items.Add(this.mnuSaudiArabia);
+            this.group12.Items.Add(this.mnuUnitedArabEmirates);
+            this.group12.Items.Add(this.mnuKuwait);
+            this.group12.Items.Add(this.mnuQatar);
+            this.group12.Items.Add(this.mnuBahrain);
+            this.group12.Items.Add(this.mnuOman);
+            this.group12.Label = "Gulf Cooperation Council | مجلس التعاون الخليجي";
+            this.group12.Name = "group12";
+            // 
+            // mnuSaudiArabia
+            // 
+            this.mnuSaudiArabia.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
+            this.mnuSaudiArabia.Dynamic = true;
+            this.mnuSaudiArabia.Label = "Saudi Arabia";
+            this.mnuSaudiArabia.Name = "mnuSaudiArabia";
+            this.mnuSaudiArabia.ShowImage = true;
+            this.mnuSaudiArabia.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
+            // 
+            // mnuUnitedArabEmirates
+            // 
+            this.mnuUnitedArabEmirates.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
+            this.mnuUnitedArabEmirates.Dynamic = true;
+            this.mnuUnitedArabEmirates.Label = "United Arab Emirates";
+            this.mnuUnitedArabEmirates.Name = "mnuUnitedArabEmirates";
+            this.mnuUnitedArabEmirates.ShowImage = true;
+            this.mnuUnitedArabEmirates.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
+            // 
+            // mnuOman
+            // 
+            this.mnuOman.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
+            this.mnuOman.Dynamic = true;
+            this.mnuOman.Label = "Oman";
+            this.mnuOman.Name = "mnuOman";
+            this.mnuOman.ShowImage = true;
+            this.mnuOman.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
+            // 
+            // mnuKuwait
+            // 
+            this.mnuKuwait.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
+            this.mnuKuwait.Dynamic = true;
+            this.mnuKuwait.Label = "Kuwait";
+            this.mnuKuwait.Name = "mnuKuwait";
+            this.mnuKuwait.ShowImage = true;
+            this.mnuKuwait.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
+            // 
+            // mnuQatar
+            // 
+            this.mnuQatar.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
+            this.mnuQatar.Dynamic = true;
+            this.mnuQatar.Label = "Qatar";
+            this.mnuQatar.Name = "mnuQatar";
+            this.mnuQatar.ShowImage = true;
+            this.mnuQatar.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
+            // 
+            // mnuBahrain
+            // 
+            this.mnuBahrain.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
+            this.mnuBahrain.Dynamic = true;
+            this.mnuBahrain.Label = "Bahrain";
+            this.mnuBahrain.Name = "mnuBahrain";
+            this.mnuBahrain.ShowImage = true;
+            this.mnuBahrain.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
             // 
             // mbiXRibbon
             // 
@@ -445,6 +519,8 @@
             this.grpCodesLibrary.PerformLayout();
             this.group11.ResumeLayout(false);
             this.group11.PerformLayout();
+            this.group12.ResumeLayout(false);
+            this.group12.PerformLayout();
             this.ResumeLayout(false);
 
         }
@@ -497,6 +573,13 @@
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnYouTube;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group11;
         internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuEgypt;
+        internal Microsoft.Office.Tools.Ribbon.RibbonGroup group12;
+        internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuSaudiArabia;
+        internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuUnitedArabEmirates;
+        internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuKuwait;
+        internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuQatar;
+        internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuBahrain;
+        internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuOman;
     }
 
     partial class ThisRibbonCollection
