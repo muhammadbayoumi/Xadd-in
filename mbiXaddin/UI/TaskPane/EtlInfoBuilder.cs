@@ -512,7 +512,7 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
             body.Append(ConfigRow("SkipRows",
                 props != null && props.SkipRows > 0 ? props.SkipRows.ToString() : null,
                 props != null && props.SkipRows > 0 ? props.SkipRows.ToString() : null,
-                "Rows to skip at top of source file (default: 0)"));
+                "Leading metadata rows to skip before the header (default: 0)"));
 
             body.Append(ConfigRow("Encoding",
                 props?.Encoding,

@@ -10,21 +10,24 @@ namespace Sync.Tests
 {
     /// <summary>
     /// Exhaustive verification of the lazy TSV reader behind end-to-end streaming (defect #7). Two things
-    /// are pinned: (1) PARITY with the old DataIngestionService.ParseTsv for every realistic input (the
-    /// LegacyParse oracle below reproduces its exact logic), and (2) the deliberate BOM fix — a UTF-8 BOM is
-    /// stripped from the first header cell, which the old Encoding.UTF8.GetString path left in place.
+    /// are pinned: (1) SkipRows removes leading metadata rows before the real header, matching the public
+    /// SourceContextProps contract, and (2) the deliberate BOM fix — a UTF-8 BOM is stripped from the first
+    /// header cell, which the old Encoding.UTF8.GetString path left in place.
     /// </summary>
     public class StreamingTsvReaderTests
     {
-        // Reproduces the EXACT logic of the removed DataIngestionService.ParseTsv, used as the parity oracle.
-        private static (string[] headers, List<string[]> rows) LegacyParse(string tsv, int skipRows)
+        private static (string[] headers, List<string[]> rows) ExpectedParse(string tsv, int skipRows)
         {
-            var lines = tsv.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None);
-            if (lines.Length == 0)
+            if (skipRows < 0) throw new ArgumentOutOfRangeException(nameof(skipRows));
+            if (string.IsNullOrEmpty(tsv))
                 return (Array.Empty<string>(), new List<string[]>());
 
-            string[] headers = lines[0].Split('\t');
-            int dataStart = 1 + skipRows;
+            var lines = tsv.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None);
+            if (skipRows >= lines.Length)
+                return (Array.Empty<string>(), new List<string[]>());
+
+            string[] headers = lines[skipRows].Split('\t');
+            int dataStart = skipRows + 1;
             var rows = new List<string[]>();
             for (int i = dataStart; i < lines.Length; i++)
             {
@@ -36,8 +39,8 @@ namespace Sync.Tests
 
         private static (string[] headers, List<string[]> rows) Stream(string tsv, int skipRows)
         {
-            using (var r = new StreamingTsvReader(new StringReader(tsv)))
-                return (r.Headers, r.ReadDataRows(skipRows).ToList());
+            using (var r = new StreamingTsvReader(new StringReader(tsv), skipRows))
+                return (r.Headers, r.ReadDataRows().ToList());
         }
 
         private static void AssertRowsEqual(List<string[]> expected, List<string[]> actual)
@@ -47,7 +50,7 @@ namespace Sync.Tests
                 Assert.Equal(expected[i], actual[i]);
         }
 
-        // ── Parity with the legacy ParseTsv across realistic fixtures ────────────────────────────────────
+        // ── Configured leading-row semantics across realistic fixtures ──────────────────────────────────
 
         public static IEnumerable<object[]> ParityFixtures()
         {
@@ -55,7 +58,7 @@ namespace Sync.Tests
             yield return new object[] { "ID\tName\n1\tAlpha\n2\tBeta\n", 0 };               // trailing newline
             yield return new object[] { "ID\tName\r\n1\tAlpha\r\n2\tBeta\r\n", 0 };          // CRLF endings
             yield return new object[] { "ID\tName\n1\tAlpha\n\n2\tBeta\n   \n3\tGamma", 0 }; // blank/whitespace lines interspersed
-            yield return new object[] { "ID\tName\nskip1\nskip2\n1\tAlpha", 2 };            // skipRows drops post-header lines
+            yield return new object[] { "metadata 1\nmetadata 2\nID\tName\n1\tAlpha", 2 };    // skipRows drops pre-header lines
             yield return new object[] { "A\tB\tC\n1\t2\n9\t8\t7\t6", 0 };                    // ragged rows (missing/extra cols)
             yield return new object[] { "OnlyHeader\tX", 0 };                                // header only, no data
             yield return new object[] { "H1\tH2\n1\t2", 5 };                                 // skipRows > available data
@@ -64,9 +67,9 @@ namespace Sync.Tests
 
         [Theory]
         [MemberData(nameof(ParityFixtures))]
-        public void MatchesLegacyParseTsv(string tsv, int skipRows)
+        public void MatchesConfiguredLeadingRowSemantics(string tsv, int skipRows)
         {
-            var (expH, expR) = LegacyParse(tsv, skipRows);
+            var (expH, expR) = ExpectedParse(tsv, skipRows);
             var (actH, actR) = Stream(tsv, skipRows);
 
             Assert.Equal(expH, actH);
@@ -83,12 +86,31 @@ namespace Sync.Tests
         }
 
         [Fact]
-        public void SkipRows_DropsExactlyThatManyLinesAfterHeader()
+        public void SkipRows_DropsLeadingLines_ThenReadsRealHeader()
         {
-            var (_, rows) = Stream("H\ndrop-a\ndrop-b\nkeep-1\nkeep-2", skipRows: 2);
+            var (headers, rows) = Stream(
+                "title\ndescription\nID\tName\n1\tAlpha\n2\tBeta", skipRows: 2);
+
+            Assert.Equal(new[] { "ID", "Name" }, headers);
             Assert.Equal(2, rows.Count);
-            Assert.Equal(new[] { "keep-1" }, rows[0]);
-            Assert.Equal(new[] { "keep-2" }, rows[1]);
+            Assert.Equal(new[] { "1", "Alpha" }, rows[0]);
+            Assert.Equal(new[] { "2", "Beta" }, rows[1]);
+        }
+
+        [Fact]
+        public void SaudiContractorsLayout_UsesFourthLineAsHeader()
+        {
+            const string tsv =
+                "Muqawil Source Register — Latest 6 Available Months\n" +
+                "One row per language.\n" +
+                "\t\t\n" +
+                "Report_Month\tLanguage\tKey\tUI_Order\n" +
+                "2026-01-01\tEnglish\t2026-01|English\t1";
+
+            var (headers, rows) = Stream(tsv, skipRows: 3);
+
+            Assert.Equal(new[] { "Report_Month", "Language", "Key", "UI_Order" }, headers);
+            Assert.Equal(new[] { "2026-01-01", "English", "2026-01|English", "1" }, rows.Single());
         }
 
         [Fact]
@@ -127,8 +149,7 @@ namespace Sync.Tests
         [Fact]
         public void EmptyStream_EmptyHeaders_NoRows()
         {
-            // Divergence from LegacyParse (which returns headers=[""]) is intentional and benign: an empty
-            // download is rejected upstream before parsing. [] is the more accurate "no header" signal.
+            // An empty download is rejected upstream before parsing. [] is the accurate "no header" signal.
             var (h, rows) = Stream("", 0);
             Assert.Empty(h);
             Assert.Empty(rows);
@@ -137,7 +158,8 @@ namespace Sync.Tests
         [Fact]
         public void SkipRowsBeyondEnd_NoThrow_NoRows()
         {
-            var (_, rows) = Stream("H\nonly", skipRows: 10);
+            var (headers, rows) = Stream("H\nonly", skipRows: 10);
+            Assert.Empty(headers);
             Assert.Empty(rows);
         }
 
@@ -152,7 +174,7 @@ namespace Sync.Tests
             using (var r = StreamingTsvReader.FromStream(ms))
             {
                 Assert.Equal(new[] { "ID", "Name" }, r.Headers); // NOT "﻿ID"
-                var rows = r.ReadDataRows(0).ToList();
+                var rows = r.ReadDataRows().ToList();
                 Assert.Equal(new[] { "1", "Alpha" }, rows.Single());
             }
         }
@@ -169,13 +191,25 @@ namespace Sync.Tests
         }
 
         [Fact]
+        public void FromStream_SkipRowsBeforeHeader()
+        {
+            byte[] body = Encoding.UTF8.GetBytes("title\ndescription\nID\tName\n1\tAlpha");
+            using (var ms = new MemoryStream(body))
+            using (var r = StreamingTsvReader.FromStream(ms, skipRows: 2))
+            {
+                Assert.Equal(new[] { "ID", "Name" }, r.Headers);
+                Assert.Equal(new[] { "1", "Alpha" }, r.ReadDataRows().Single());
+            }
+        }
+
+        [Fact]
         public void FromStream_LeaveOpenTrue_DoesNotDisposeStream()
         {
             byte[] body = Encoding.UTF8.GetBytes("H\n1");
             using (var ms = new MemoryStream(body))
             {
                 using (var r = StreamingTsvReader.FromStream(ms, leaveOpen: true))
-                    r.ReadDataRows(0).ToList();
+                    r.ReadDataRows().ToList();
 
                 // Stream still usable after the reader is disposed.
                 Assert.True(ms.CanRead);
@@ -199,6 +233,13 @@ namespace Sync.Tests
         {
             Assert.Throws<ArgumentNullException>(() => new StreamingTsvReader(null));
             Assert.Throws<ArgumentNullException>(() => StreamingTsvReader.FromStream(null));
+        }
+
+        [Fact]
+        public void NegativeSkipRows_Throws()
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                new StreamingTsvReader(new StringReader("H\n1"), skipRows: -1));
         }
     }
 }

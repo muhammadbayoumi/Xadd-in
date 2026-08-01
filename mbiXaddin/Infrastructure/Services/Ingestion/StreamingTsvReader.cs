@@ -26,9 +26,10 @@ using System.Text;
 namespace mbiXaddin.Infrastructure.Services
 {
     /// <summary>
-    /// Streams a TSV payload one row at a time. The constructor reads the header line eagerly (exposed as
-    /// <see cref="Headers"/>); <see cref="ReadDataRows"/> lazily yields the remaining rows. The underlying
-    /// reader is forward-only, so ReadDataRows enumerates the source ONCE. Dispose closes the reader.
+    /// Streams a TSV payload one row at a time. The constructor skips any configured leading metadata rows,
+    /// then reads the header line eagerly (exposed as <see cref="Headers"/>); <see cref="ReadDataRows"/>
+    /// lazily yields the remaining rows. The underlying reader is forward-only, so ReadDataRows enumerates
+    /// the source ONCE. Dispose closes the reader.
     /// </summary>
     public sealed class StreamingTsvReader : IDisposable
     {
@@ -43,12 +44,24 @@ namespace mbiXaddin.Infrastructure.Services
         public string[] Headers { get; }
 
         /// <summary>
-        /// Wraps a TextReader and consumes its first line as the header. Takes ownership of the reader
-        /// (disposed by <see cref="Dispose"/>). Used directly by tests with a StringReader.
+        /// Wraps a TextReader, skips <paramref name="skipRows"/> leading metadata lines, and consumes the
+        /// following line as the header. Takes ownership of the reader (disposed by <see cref="Dispose"/>).
+        /// Used directly by tests with a StringReader.
         /// </summary>
-        public StreamingTsvReader(TextReader reader)
+        public StreamingTsvReader(TextReader reader, int skipRows = 0)
         {
-            _reader = reader ?? throw new ArgumentNullException(nameof(reader));
+            if (reader == null) throw new ArgumentNullException(nameof(reader));
+            if (skipRows < 0) throw new ArgumentOutOfRangeException(nameof(skipRows));
+            _reader = reader;
+
+            for (int i = 0; i < skipRows; i++)
+            {
+                if (_reader.ReadLine() == null)
+                {
+                    Headers = Array.Empty<string>();
+                    return;
+                }
+            }
 
             string headerLine = _reader.ReadLine();
             Headers = headerLine == null ? Array.Empty<string>() : headerLine.Split('\t');
@@ -57,12 +70,14 @@ namespace mbiXaddin.Infrastructure.Services
         /// <summary>
         /// Builds a UTF-8 reader over <paramref name="stream"/> with BOM detection (so a leading BOM is
         /// stripped) and consumes the header line. This is the production entry point used against a staged
-        /// source file. When <paramref name="leaveOpen"/> is false (default), disposing this reader also
-        /// disposes the stream.
+        /// source file. <paramref name="skipRows"/> leading metadata lines are consumed before the header.
+        /// When <paramref name="leaveOpen"/> is false (default), disposing this reader also disposes the
+        /// stream.
         /// </summary>
-        public static StreamingTsvReader FromStream(Stream stream, bool leaveOpen = false)
+        public static StreamingTsvReader FromStream(Stream stream, bool leaveOpen = false, int skipRows = 0)
         {
             if (stream == null) throw new ArgumentNullException(nameof(stream));
+            if (skipRows < 0) throw new ArgumentOutOfRangeException(nameof(skipRows));
 
             var sr = new StreamReader(
                 stream,
@@ -71,22 +86,15 @@ namespace mbiXaddin.Infrastructure.Services
                 bufferSize: ReadBufferBytes,
                 leaveOpen: leaveOpen);
 
-            return new StreamingTsvReader(sr);
+            return new StreamingTsvReader(sr, skipRows);
         }
 
         /// <summary>
-        /// Lazily yields each data row as its tab-split cells. Skips <paramref name="skipRows"/> lines right
-        /// after the header, then skips any whitespace-only line (never yielded), matching the old ParseTsv.
+        /// Lazily yields each post-header data row as its tab-split cells, skipping whitespace-only lines.
         /// Forward-only: enumerate at most once.
         /// </summary>
-        public IEnumerable<string[]> ReadDataRows(int skipRows)
+        public IEnumerable<string[]> ReadDataRows()
         {
-            for (int i = 0; i < skipRows; i++)
-            {
-                if (_reader.ReadLine() == null)
-                    yield break; // fewer lines than skipRows — nothing left to yield
-            }
-
             string line;
             while ((line = _reader.ReadLine()) != null)
             {

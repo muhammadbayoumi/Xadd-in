@@ -420,8 +420,8 @@ namespace mbiXaddin.Core.Entities
         public SyncFrequency SyncFreq { get; set; } = SyncFrequency.Manual;
 
         /// <summary>
-        /// Number of header rows to skip at the top of the source file.
-        /// Use when the first row(s) are metadata, not column headers.
+        /// Number of leading metadata rows to skip before reading the source column headers.
+        /// Use when the first row(s) are titles or descriptions rather than column headers.
         /// Default: 0
         /// </summary>
         public int SkipRows { get; set; } = 0;

@@ -780,7 +780,8 @@ namespace mbiXaddin.Infrastructure.Services
                 int skipRows = source.CONTEXT_PROPS?.SkipRows ?? 0;
 
                 string[] headers;
-                using (var headerReader = StreamingTsvReader.FromStream(File.OpenRead(stagedPath)))
+                using (var headerReader = StreamingTsvReader.FromStream(
+                    File.OpenRead(stagedPath), skipRows: skipRows))
                     headers = headerReader.Headers;
 
                 _log.LogDebug(
@@ -855,10 +856,11 @@ namespace mbiXaddin.Infrastructure.Services
             string sourceKey = prep.Source.SOURCE_KEY;
             try
             {
-                using (var reader = StreamingTsvReader.FromStream(File.OpenRead(prep.StagedFile.FilePath)))
+                using (var reader = StreamingTsvReader.FromStream(
+                    File.OpenRead(prep.StagedFile.FilePath), skipRows: prep.SkipRows))
                 {
                     var result = ExecuteMapping(
-                        reader.ReadDataRows(prep.SkipRows), prep.Plan, context.EntityKey, context.Columns,
+                        reader.ReadDataRows(), prep.Plan, context.EntityKey, context.Columns,
                         sourceKey, prep.SkipRows,
                         MappingBatchSize,
                         batch =>

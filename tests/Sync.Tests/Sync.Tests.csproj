@@ -38,7 +38,7 @@
     <Compile Include="..\..\mbiXaddin\Infrastructure\Services\Ingestion\BatchAccumulator.cs" Link="BatchAccumulator.cs" />
     <!-- StreamingTsvReader is the pure, dependency-free lazy TSV parser behind end-to-end streaming
          (defect #7). File-links into net8 to test the header/skip/whitespace/BOM semantics directly with a
-         StringReader/MemoryStream, proving parity with the old ParseTsv without the DataIngestionService. -->
+         StringReader/MemoryStream, including leading metadata rows before the real header. -->
     <Compile Include="..\..\mbiXaddin\Infrastructure\Services\Ingestion\StreamingTsvReader.cs" Link="StreamingTsvReader.cs" />
     <!-- StagedSourceFile is the pure IDisposable that owns a streamed download's temp file (defect #7),
          deleting it on every exit path. File-links into net8 to test the delete/idempotency/error-hook
