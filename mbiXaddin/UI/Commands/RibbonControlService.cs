@@ -174,7 +174,7 @@ namespace mbiXaddin.UI.Commands
 
                 if (forThisControl.Count == 0)
                 {
-                    AddDisabled(menu, factory, "No items configured.");
+                    menu.Enabled = false;
                     return;
                 }
 
@@ -185,9 +185,11 @@ namespace mbiXaddin.UI.Commands
 
                 if (visible.Count == 0)
                 {
-                    AddDisabled(menu, factory, $"No items for region '{_currentRegion}'.");
+                    menu.Enabled = false;
                     return;
                 }
+
+                menu.Enabled = true;
 
                 // Build top-level items
                 var topLevel = visible
@@ -231,7 +233,7 @@ namespace mbiXaddin.UI.Commands
             catch (Exception ex)
             {
                 _log?.LogWarning($"FillMenu failed for '{controlKey}': {ex.Message}", SourceName);
-                AddDisabled(menu, factory, "Error loading menu.");
+                menu.Enabled = false;
             }
         }
 
@@ -542,7 +544,7 @@ namespace mbiXaddin.UI.Commands
         private static readonly Dictionary<string, string> DefaultRegionLabels =
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
-                ["ALL"] = "All Regions",
+                ["ALL"] = "Global",
                 ["EG"] = "Egypt",
                 ["SA"] = "Saudi Arabia",
                 ["AE"] = "United Arab Emirates",

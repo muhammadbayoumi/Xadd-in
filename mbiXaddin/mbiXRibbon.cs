@@ -512,6 +512,9 @@ namespace mbiXaddin
         //  (RibbonControlService)
         // ═══════════════════════════════════════════════════════════
 
+        private static readonly HashSet<string> GccCodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            { "SA", "AE", "KW", "QA", "BH", "OM" };
+
         private void ddRegion_SelectionChanged(object sender, RibbonControlEventArgs e)
         {
             if (_state?.Snapshot.SystemBootState != BootStatus.Ready) return;   // ← add
@@ -520,6 +523,23 @@ namespace mbiXaddin
             if (selected == null || _ribbon == null) return;
             _ribbon.CurrentRegion = selected.Tag?.ToString() ?? "ALL";
             _ribbon.RebindAllButtons();  // refresh the single buttons with the new region
+
+            string code = selected.Tag?.ToString() ?? "";
+            bool isEgypt = string.Equals(code, "EG", StringComparison.OrdinalIgnoreCase);
+            bool isGcc   = GccCodes.Contains(code);
+
+            this.tabEgypt.Visible = isEgypt;
+            this.tabGCC.Visible   = isGcc;
+
+            if (isEgypt || isGcc)
+            {
+                string tabId = isEgypt ? "tabEgypt" : "tabGCC";
+                try { this.RibbonUI.ActivateTab(tabId); }
+                catch (Exception ex)
+                {
+                    _logger?.LogDebug($"ActivateTab skipped: {ex.Message}", SourceName);
+                }
+            }
         }
 
         /// <summary>
