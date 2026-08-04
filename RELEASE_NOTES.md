@@ -9,6 +9,11 @@ previously published rather than shipping a blank prompt.
 
 ---
 
+## 1.0.1.71
+
+• Test release — verifying the automated update pipeline on an already-installed machine.
+• No functional changes from 1.0.1.70.
+
 ## 1.0.1.70
 
 • Fixed data sources whose header row sits below a title block — the affected table was importing zero rows.

@@ -129,11 +129,32 @@ jobs:
               throw 'No .vsto in the publish output - the installer locates the manifest by recursive search.'
           }
 
+          # Stage a copy so the ClickOnce bootstrapper can be dropped. setup.exe is several MB and the
+          # updater never touches it: UpdateService locates the .vsto by recursive search and hands it to
+          # VSTOInstaller /Install. Nothing in the update path references setup.exe or the bootstrapper.
+          # This matches what the owner has been shipping by hand.
+          $stageRoot = Join-Path $env:RUNNER_TEMP 'pkg'
+          if (Test-Path $stageRoot) { Remove-Item $stageRoot -Recurse -Force }
+          $stage = Join-Path $stageRoot $v
+          New-Item -ItemType Directory -Path $stage -Force | Out-Null
+          Copy-Item "$publishDir\*" -Destination $stage -Recurse -Force
+
+          $dropped = @(Get-ChildItem $stage -Filter *.exe -Recurse -File)
+          $saved = ($dropped | Measure-Object -Property Length -Sum).Sum
+          $dropped | Remove-Item -Force
+          Write-Host ("Excluded {0} bootstrapper file(s), {1:N0} bytes: {2}" -f `
+                      $dropped.Count, $saved, (($dropped | ForEach-Object { $_.Name }) -join ', '))
+
+          # The manifest is what the installer actually runs - if dropping the exe took it, stop now.
+          if (-not (Get-ChildItem $stage -Filter *.vsto -Recurse -File)) {
+              throw 'No .vsto left after excluding executables - the package would not install.'
+          }
+
           # Zip the version folder ITSELF, matching the layout of the shipped v1.0.0.50 asset. Do not
-          # hand-assemble it: the internal names come from MSBuild's publish target.
+          # hand-assemble the contents: the internal names come from MSBuild's publish target.
           $zip = "$v.zip"
           if (Test-Path $zip) { Remove-Item $zip -Force }
-          Compress-Archive -Path $publishDir -DestinationPath $zip
+          Compress-Archive -Path $stage -DestinationPath $zip
 
           $sha = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
           if ([string]::IsNullOrWhiteSpace($sha)) { throw 'Empty SHA-256.' }
@@ -147,9 +168,12 @@ jobs:
         shell: pwsh
         run: |
           # Shown VERBATIM to end users, so it is authored, never generated from commit subjects.
+          # -Encoding utf8 is explicit at every hop: the notes carry bullets and dashes, and a default
+          # ANSI read turns them into mojibake that would ship straight into the user's update prompt.
+          $text = ''
           $file = 'RELEASE_NOTES.md'
           if (Test-Path $file) {
-              $lines = Get-Content $file
+              $lines = Get-Content $file -Encoding utf8
               $body  = @()
               $seen  = $false
               foreach ($l in $lines) {
@@ -162,7 +186,16 @@ jobs:
               $text = (Invoke-RestMethod "https://raw.githubusercontent.com/${{ env.DELIVERY_REPO }}/main/version.json").notes
               Write-Host '::warning::RELEASE_NOTES.md had no top section - keeping the previously published notes.'
           }
-          $text | Out-File release-notes.txt -Encoding utf8
+
+          # Tripwire for an encoding regression anywhere in this chain. These sequences are what UTF-8
+          # bullets and dashes decay into when read as ANSI; shipping them is a visible product defect.
+          foreach ($bad in @([char]0xFFFD, 'Ã¢', 'â€', 'Ã©')) {
+              if ($text.Contains($bad)) {
+                  throw "Release notes look mis-decoded (found '$bad'). Check the -Encoding on every read/write in this step before publishing."
+              }
+          }
+
+          $text | Out-File release-notes.txt -Encoding utf8 -NoNewline
           Write-Host $text
 
       - name: Upload artifact for inspection
@@ -209,7 +242,7 @@ jobs:
           $manifest = [ordered]@{
               version    = $v
               url        = "https://github.com/${{ env.DELIVERY_REPO }}/releases/download/$tag/$zip"
-              notes      = (Get-Content release-notes.txt -Raw).Trim()
+              notes      = (Get-Content release-notes.txt -Raw -Encoding utf8).Trim()
               sha256     = '${{ steps.pkg.outputs.sha }}'
               isRequired = $false
           }
