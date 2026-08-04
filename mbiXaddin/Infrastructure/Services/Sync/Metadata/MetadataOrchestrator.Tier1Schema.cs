@@ -86,7 +86,13 @@ namespace mbiXaddin.Infrastructure.Services
         /// Offline/fallback callers pass false so a schema-drift never wipes the cache with no way to
         /// re-fetch — the real migration is deferred to the next online sync.
         /// </summary>
-        private void EnsureTier1Tables(bool allowDestructiveRebuild)
+        /// <param name="insideCallerTransaction">
+        /// True when the caller already owns the shared connection's transaction (PersistTier1ToSqlite).
+        /// The rebuild then JOINS that transaction instead of opening its own — LocalDbManager has a single
+        /// non-reentrant transaction, so demanding a second one always failed. It also makes a rebuild
+        /// failure propagate, because the caller's rollback is the only thing that can undo a partial drop.
+        /// </param>
+        private void EnsureTier1Tables(bool allowDestructiveRebuild, bool insideCallerTransaction = false)
         {
             if (_tier1TablesReady) return;
 
@@ -146,7 +152,7 @@ namespace mbiXaddin.Infrastructure.Services
                     _log.LogInfo(
                         $"TIER-1 schema drift: stored=[{Trunc8(storedHash)}] -> current=[{Trunc8(currentHash)}]. Rebuilding system tables.",
                         SourceName);
-                    RebuildTier1Tables(ddl, currentHash, storedHash);
+                    RebuildTier1Tables(ddl, currentHash, storedHash, insideCallerTransaction);
                 }
 
                 // Belt and suspenders: the fingerprint sees DDL changes; this sees the OTHER drift
@@ -158,6 +164,10 @@ namespace mbiXaddin.Infrastructure.Services
             catch (Exception ex)
             {
                 _log.LogError("Failed to create TIER-1 tables.", ex, SourceName);
+
+                // When the caller owns the transaction, swallowing here is not an option: execution would
+                // continue and COMMIT a half-migrated schema. Let it out so the caller rolls back.
+                if (insideCallerTransaction) throw;
             }
         }
 
@@ -215,9 +225,17 @@ namespace mbiXaddin.Infrastructure.Services
         /// never dropped. TIER-1 data is re-fetched on the next online sync (existing behavior: an
         /// offline boot right after a schema change sees empty metadata until that sync).
         /// </summary>
-        private void RebuildTier1Tables(string ddl, string currentHash, string storedHash)
+        private void RebuildTier1Tables(string ddl, string currentHash, string storedHash, bool insideCallerTransaction)
         {
-            if (!_db.BeginTransaction())
+            // LocalDbManager.BeginTransaction is NOT reentrant — it returns false when one is already
+            // active. The ONLY caller that enables the destructive rebuild (PersistTier1ToSqlite) opens a
+            // transaction first, so unconditionally demanding our own made this path fail every single
+            // time: offline runs deferred the rebuild and online runs threw, leaving the fingerprint
+            // un-advanced and the migration permanently stuck. Joining the caller's transaction is also
+            // what that caller already documents — a crash between rebuild and refill rolls back cleanly.
+            bool ownTransaction = !insideCallerTransaction;
+
+            if (ownTransaction && !_db.BeginTransaction())
                 throw new InvalidOperationException("TIER-1 rebuild aborted: could not begin transaction.");
 
             try
@@ -229,12 +247,14 @@ namespace mbiXaddin.Infrastructure.Services
                 EnsureAlertColumns();   // additive ALTER on the non-dropped alerts table
                 SaveTier1Fingerprint(currentHash, "SCHEMA_REBUILT");
 
-                if (!_db.Commit())
+                if (ownTransaction && !_db.Commit())
                     throw new InvalidOperationException("TIER-1 rebuild commit failed (rolled back).");
             }
             catch
             {
-                _db.Rollback();   // no-op when Commit already rolled back
+                // Only roll back what we opened. Rolling back the caller's transaction here would leave it
+                // committing against a dead transaction; its own catch owns that.
+                if (ownTransaction) _db.Rollback();   // no-op when Commit already rolled back
                 throw;
             }
 
@@ -355,7 +375,7 @@ namespace mbiXaddin.Infrastructure.Services
             {
                 // Fresh TIER-1 data is in hand, so a destructive rebuild is safe — and being inside
                 // the transaction, even a crash between rebuild and refill rolls back cleanly.
-                EnsureTier1Tables(allowDestructiveRebuild: true);
+                EnsureTier1Tables(allowDestructiveRebuild: true, insideCallerTransaction: true);
 
                 PersistTable("_SYS_DEFINITIONS", defs.Select(e => EntityToRow(e)).ToList());
                 PersistTable("_SYS_SCHEMA_RULES", cols.Select(e => EntityToRow(e)).ToList());
