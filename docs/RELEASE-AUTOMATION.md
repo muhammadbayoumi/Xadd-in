@@ -6,8 +6,9 @@ How this add-in is built, released and delivered to users, and what you have to 
 see afterwards. Every trap in [§11 Troubleshooting](#11-troubleshooting) is something that actually broke
 during setup, not a hypothetical.
 
-**Setting up a second machine?** Almost everything is already done — jump to
-[§6 Adding another build machine](#6-adding-another-build-machine).
+**Setting up a second machine?** Follow the standalone checklist in
+[SETUP-NEW-MACHINE.md](SETUP-NEW-MACHINE.md) — it is self-contained and does not require reading this
+document first. [§6](#6-adding-another-build-machine) below explains the reasoning behind it.
 
 ---
 
@@ -18,7 +19,7 @@ during setup, not a hypothetical.
 | Write code, run tests, open PRs | Nothing beyond Git and the SDK |
 | Change an icon and ship it | Nothing — [§7](#7-everyday-tasks) |
 | Release from a machine that is set up | Push a tag — [§7](#7-everyday-tasks) |
-| Release from a **new** machine | [§6](#6-adding-another-build-machine), ~45 min |
+| Release from a **new** machine | [SETUP-NEW-MACHINE.md](SETUP-NEW-MACHINE.md), ~45 min |
 | Understand the certificate | [§4](#4-the-signing-certificate) |
 
 ### Words used here
