@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Text.RegularExpressions;
 using Newtonsoft.Json.Linq;
@@ -41,28 +41,28 @@ namespace Core.Tests
             return File.ReadAllText(path);
         }
 
-        private static string MbiVersion()
+        private static string addinVersion()
         {
             var m = Regex.Match(ReadRepoFile("Directory.Build.props"),
-                                @"<MbiVersion>\s*([^<\s]+)\s*</MbiVersion>");
-            Assert.True(m.Success, "Directory.Build.props does not declare <MbiVersion>.");
+                                @"<addinVersion>\s*([^<\s]+)\s*</addinVersion>");
+            Assert.True(m.Success, "Directory.Build.props does not declare <addinVersion>.");
             return m.Groups[1].Value;
         }
 
         [Fact]
-        public void MbiVersion_IsAFourPartVersion()
+        public void addinVersion_IsAFourPartVersion()
         {
-            string raw = MbiVersion();
+            string raw = addinVersion();
 
-            Assert.True(Version.TryParse(raw, out Version parsed), $"MbiVersion '{raw}' is not a valid version.");
+            Assert.True(Version.TryParse(raw, out Version parsed), $"addinVersion '{raw}' is not a valid version.");
             Assert.True(parsed.Revision >= 0,
-                $"MbiVersion '{raw}' must have four parts — ClickOnce and AssemblyFileVersion both expect a.b.c.d.");
+                $"addinVersion '{raw}' must have four parts — ClickOnce and AssemblyFileVersion both expect a.b.c.d.");
         }
 
         [Fact]
-        public void AssemblyAttributes_MatchMbiVersion()
+        public void AssemblyAttributes_MatchaddinVersion()
         {
-            string expected = MbiVersion();
+            string expected = addinVersion();
             string info = ReadRepoFile("mbiXaddin", "Properties", "AssemblyInfo.cs");
 
             // Only uncommented attributes count — AssemblyInfo.cs keeps a commented-out "1.0.*" example.
@@ -76,26 +76,26 @@ namespace Core.Tests
 
             // AssemblyFileVersion is the one UpdatePolicy compares, via Identity.Version.
             Assert.True(file.Groups[1].Value == expected,
-                $"AssemblyFileVersion is {file.Groups[1].Value} but MbiVersion is {expected}. " +
+                $"AssemblyFileVersion is {file.Groups[1].Value} but addinVersion is {expected}. " +
                 "A manifest advertising a version the installed artifact never reports reinstalls forever.");
 
             Assert.True(asm.Groups[1].Value == expected,
-                $"AssemblyVersion is {asm.Groups[1].Value} but MbiVersion is {expected}.");
+                $"AssemblyVersion is {asm.Groups[1].Value} but addinVersion is {expected}.");
         }
 
         [Fact]
-        public void ClickOnceProperties_DeriveFromMbiVersion_RatherThanRepeatingIt()
+        public void ClickOnceProperties_DeriveFromaddinVersion_RatherThanRepeatingIt()
         {
             string csproj = ReadRepoFile("mbiXaddin", "mbiXaddin.csproj");
 
             // Literal values here are how the two series diverged in the first place: the property must be
             // referenced, so there is nothing to forget to update.
-            Assert.Contains("<ApplicationVersion>$(MbiVersion)</ApplicationVersion>", csproj);
-            Assert.Contains("$(MbiVersion)", Regex.Match(csproj, @"<PublishUrl>[^<]*</PublishUrl>").Value);
+            Assert.Contains("<ApplicationVersion>$(addinVersion)</ApplicationVersion>", csproj);
+            Assert.Contains("$(addinVersion)", Regex.Match(csproj, @"<PublishUrl>[^<]*</PublishUrl>").Value);
         }
 
         [Fact]
-        public void MbiVersion_IsNotBelowThePublishedRelease()
+        public void addinVersion_IsNotBelowThePublishedRelease()
         {
             // version.json is the manifest clients actually poll. Building a version at or below what is
             // already published means either the release does nothing, or — worse — a client on the newer
@@ -108,11 +108,11 @@ namespace Core.Tests
             Assert.True(Version.TryParse(publishedRaw, out Version published),
                 $"version.json declares an unparseable version '{publishedRaw}'.");
 
-            var current = Version.Parse(MbiVersion());
+            var current = Version.Parse(addinVersion());
 
             Assert.True(current >= published,
-                $"MbiVersion {current} is below the published {published} in version.json. " +
-                "Bump MbiVersion, or you are about to build something older than what users already have.");
+                $"addinVersion {current} is below the published {published} in version.json. " +
+                "Bump addinVersion, or you are about to build something older than what users already have.");
         }
     }
 }

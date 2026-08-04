@@ -1,4 +1,4 @@
-<Project>
+﻿<Project>
 
   <!--
     THE PRODUCT VERSION. One number, one place.
@@ -28,7 +28,7 @@
 
     Bumping
     =======
-    Edit MbiVersion here, then update Properties/AssemblyInfo.cs to match. VersionConsistencyTests
+    Edit addinVersion here, then update Properties/AssemblyInfo.cs to match. VersionConsistencyTests
     fails the build if they drift apart again - legacy (non-SDK) projects cannot generate assembly
     attributes from a property without a custom build step, and adding one to a VSTO publish pipeline
     is a bigger risk than a test that cannot be ignored.
@@ -38,7 +38,7 @@
   -->
 
   <PropertyGroup>
-    <MbiVersion>1.0.1.71</MbiVersion>
+    <addinVersion>1.0.1.71</addinVersion>
   </PropertyGroup>
 
 </Project>

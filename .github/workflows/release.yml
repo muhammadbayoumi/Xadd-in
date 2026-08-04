@@ -1,4 +1,4 @@
-name: Release
+﻿name: Release
 
 # Builds the add-in, publishes it as a GitHub Release in the PUBLIC delivery repo, and rewrites the
 # version.json that installed clients poll.
@@ -50,16 +50,16 @@ jobs:
         uses: actions/checkout@v4
 
       # ── Resolve the single source of truth ───────────────────────────────────────────────────────────
-      - name: Read MbiVersion
+      - name: Read addinVersion
         id: ver
         shell: pwsh
         run: |
           $props = Get-Content 'Directory.Build.props' -Raw
-          if ($props -notmatch '<MbiVersion>\s*([^<\s]+)\s*</MbiVersion>') {
-              throw 'Directory.Build.props does not declare <MbiVersion>.'
+          if ($props -notmatch '<addinVersion>\s*([^<\s]+)\s*</addinVersion>') {
+              throw 'Directory.Build.props does not declare <addinVersion>.'
           }
           $v = $Matches[1]
-          if (-not [version]::TryParse($v, [ref]$null)) { throw "MbiVersion '$v' is not a valid version." }
+          if (-not [version]::TryParse($v, [ref]$null)) { throw "addinVersion '$v' is not a valid version." }
 
           "version=$v"        >> $env:GITHUB_OUTPUT
           "tag=v$v"           >> $env:GITHUB_OUTPUT
@@ -68,14 +68,14 @@ jobs:
 
       # A tag that disagrees with the source is the exact shape of the e8dde0c incident: a manifest
       # advertising a version no artifact reports, and an update that reinstalls forever.
-      - name: Guard - tag matches MbiVersion
+      - name: Guard - tag matches addinVersion
         if: startsWith(github.ref, 'refs/tags/')
         shell: pwsh
         run: |
           $tag = '${{ github.ref_name }}'
           $expected = '${{ steps.ver.outputs.tag }}'
           if ($tag -ne $expected) {
-              throw "Tag $tag does not match MbiVersion ($expected). Bump Directory.Build.props and AssemblyInfo.cs, or retag."
+              throw "Tag $tag does not match addinVersion ($expected). Bump Directory.Build.props and AssemblyInfo.cs, or retag."
           }
 
       - name: Guard - version is newer than what is published
@@ -85,7 +85,7 @@ jobs:
           $current = [version]'${{ steps.ver.outputs.version }}'
           Write-Host "published=$published  building=$current"
           if ($current -le [version]$published) {
-              throw "MbiVersion $current is not greater than the published $published. Clients would never update, or would be told to downgrade."
+              throw "addinVersion $current is not greater than the published $published. Clients would never update, or would be told to downgrade."
           }
 
       # ── Build ────────────────────────────────────────────────────────────────────────────────────────
@@ -105,9 +105,9 @@ jobs:
           & $msbuild mbiXaddin\mbiXaddin.csproj /t:Publish /p:Configuration=Release /nologo /v:m
           if ($LASTEXITCODE -ne 0) { throw "Publish failed with exit code $LASTEXITCODE." }
 
-      # The last chance to catch AssemblyInfo drifting from MbiVersion. UpdatePolicy compares the manifest
+      # The last chance to catch AssemblyInfo drifting from addinVersion. UpdatePolicy compares the manifest
       # against the DLL's FileVersion, so if they disagree the update fires on every startup, forever.
-      - name: Guard - built assembly reports MbiVersion
+      - name: Guard - built assembly reports addinVersion
         shell: pwsh
         run: |
           $expected = '${{ steps.ver.outputs.version }}'
