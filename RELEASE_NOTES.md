@@ -9,6 +9,12 @@ previously published rather than shipping a blank prompt.
 
 ---
 
+## 1.0.1.73
+
+- The Egypt and Gulf ribbon tabs are hidden for now.
+- Two data-button states that were showing the wrong icon now have their own: "Up to Date" and "Deferred".
+- Icon preloading accepts a whole folder, not only single files.
+
 ## 1.0.1.72
 
 - Internal change only: the add-in now fetches its updates, icons and plan list from the new mbiX hub.

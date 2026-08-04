@@ -438,7 +438,19 @@ namespace mbiXaddin.Infrastructure.Icon
             {
                 foreach (var assetFile in config.PreloadAssets)
                 {
-                    if (!string.IsNullOrEmpty(assetFile) && seen.Add(assetFile))
+                    if (string.IsNullOrEmpty(assetFile)) continue;
+
+                    // A trailing slash means the author wrote a FOLDER. raw.githubusercontent.com has no
+                    // directory listing, so a client cannot expand it — fetching "Copy/" as a file just
+                    // 404s, and the failure is recorded as a permanent retry that never clears. Folders
+                    // are expanded into their files when the manifest is authored (tools expand them and
+                    // PreloadAssetsAreExpandedTests enforces it); skipping here is the safety net for a
+                    // manifest that slipped through unexpanded.
+                    if (assetFile.EndsWith("/", StringComparison.Ordinal) ||
+                        assetFile.EndsWith("\\", StringComparison.Ordinal))
+                        continue;
+
+                    if (seen.Add(assetFile))
                     {
                         items.Add(new IconMapItem { FileName = assetFile, ForceRefresh = config.ForceRefresh });
                         preloadQueued.Add(assetFile);

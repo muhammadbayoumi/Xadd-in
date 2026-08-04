@@ -534,6 +534,20 @@ namespace mbiXaddin
         private static readonly bool RegionDrivenTabs = false;
 
         /// <summary>
+        /// TEMPORARILY FALSE — hides tabEgypt and tabGCC outright.
+        ///
+        /// Only consulted while <see cref="RegionDrivenTabs"/> is off, and it decides the fixed state the
+        /// two tabs sit in: false hides them, true leaves them permanently visible (the previous
+        /// behaviour). Flip to true to bring them back; flip RegionDrivenTabs to true instead to restore
+        /// the region-driven show/hide, in which case this flag is ignored.
+        ///
+        /// NOTE: while this is false, every group and menu that lives ONLY on those two tabs is
+        /// unreachable from the ribbon. That is the intended, temporary state.
+        /// (static readonly, not const: a const would fold the branch away and trip CS0162.)
+        /// </summary>
+        private static readonly bool ShowRegionTabs = false;
+
+        /// <summary>
         /// Single point that decides whether tabEgypt/tabGCC are shown, for a given region code.
         /// Called once at init (with the current region) and again on every region change.
         /// </summary>
@@ -541,9 +555,9 @@ namespace mbiXaddin
         {
             if (!RegionDrivenTabs)
             {
-                // Feature off: both tabs stay permanently available.
-                this.tabEgypt.Visible = true;
-                this.tabGCC.Visible = true;
+                // Feature off. ShowRegionTabs then decides the fixed state both tabs sit in.
+                this.tabEgypt.Visible = ShowRegionTabs;
+                this.tabGCC.Visible = ShowRegionTabs;
                 return;
             }
 
