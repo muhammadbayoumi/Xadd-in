@@ -101,14 +101,23 @@ function Select-MirroredPaths {
     return $wanted
 }
 
-function Test-LocallyModified {
-    param([string]$RelativePath)
+# Computed ONCE, not per file. Two reasons: 288 git invocations is needlessly slow, and under
+# $ErrorActionPreference='Stop' PowerShell 5.1 turns any native command's stderr output into a terminating
+# NativeCommandError -- `git ls-files --error-unmatch` on an untracked path writes to stderr by design, so
+# the per-file form aborted the whole run on the first new icon.
+function Get-LocallyModifiedSet {
     Push-Location $RepoRoot
     try {
-        $null = git ls-files --error-unmatch -- $RelativePath 2>$null
-        if ($LASTEXITCODE -ne 0) { return $false }          # untracked: nothing committed to lose
-        $diff = git diff --name-only -- $RelativePath 2>$null
-        return -not [string]::IsNullOrWhiteSpace($diff)
+        $previous = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        $output = git diff --name-only 2>$null
+        $ErrorActionPreference = $previous
+
+        $set = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+        foreach ($line in @($output)) {
+            if (-not [string]::IsNullOrWhiteSpace($line)) { [void]$set.Add($line.Trim()) }
+        }
+        return $set     # git reports forward slashes, matching the remote paths we compare against
     }
     finally { Pop-Location }
 }
@@ -185,7 +194,8 @@ try {
 
     # -- 4. Refuse to clobber uncommitted work ----------------------------------------------------------
     if (-not $Force) {
-        $dirty = @($changed | Where-Object { Test-LocallyModified $_.Path })
+        $modified = Get-LocallyModifiedSet
+        $dirty = @($changed | Where-Object { $modified.Contains($_.Path) })
         if ($dirty.Count -gt 0) {
             Write-Host "`nRefusing to overwrite locally modified file(s):" -ForegroundColor Red
             $dirty | ForEach-Object { Write-Host "  $($_.Path)" }
