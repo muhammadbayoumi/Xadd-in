@@ -8,9 +8,11 @@
  * antidote to OutOfMemory on 32-bit Office). Replaces the old DataIngestionService.ParseTsv, which split the
  * whole payload into a List<string[]> up front.
  *
- * Line/skip semantics are kept identical to the old ParseTsv: the first line is the header, `skipRows`
- * lines after it are dropped, and whitespace-only lines are skipped (never yielded). BOM handling is the
- * ONE deliberate change: FromStream builds a StreamReader with byte-order-mark detection, so a UTF-8 BOM is
+ * Line/skip semantics DIFFER from the old ParseTsv — do NOT "restore parity": `skipRows` leading metadata
+ * lines are dropped FIRST, the line after them is the header, and whitespace-only lines are skipped (never
+ * yielded). The old ParseTsv took line 1 as the header and dropped `skipRows` lines AFTER it, so a source
+ * with a title block above its header matched no columns at all and ingested zero rows. BOM handling is the
+ * other deliberate change: FromStream builds a StreamReader with byte-order-mark detection, so a UTF-8 BOM is
  * stripped from the first header cell (the old Encoding.UTF8.GetString path left it, silently breaking the
  * first column's header match — defect #7 test decision).
  *
@@ -40,7 +42,10 @@ namespace mbiXaddin.Infrastructure.Services
         private readonly TextReader _reader;
         private bool _disposed;
 
-        /// <summary>The header cells (first line split on tab). Empty when the source had no lines at all.</summary>
+        /// <summary>
+        /// The header cells: the line following any skipped rows, split on tab. Empty when the source ran
+        /// out of lines before the header was reached.
+        /// </summary>
         public string[] Headers { get; }
 
         /// <summary>
