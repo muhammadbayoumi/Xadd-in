@@ -37,14 +37,21 @@ concurrency:
 permissions:
   contents: read
 
-# Each endpoint has its OWN layout, so the mapping is per repo: "<repo>|<icons dir>|<plans path>".
+# Each endpoint has its OWN layout, so the mapping is per repo:
+#   "<repo>|<icons dir>|<plans path>|<manifest path>"
+#
+# The manifest path is separate from the icons dir on purpose, and forgetting that shipped a real bug:
+# the hub keeps its three JSON files together under Xadd-in/json/, while icons_map.json travels inside
+# the Icons/ folder that gets copied. Without an explicit destination the copy left a FRESH manifest at
+# Xadd-in/icons/icons_map.json and a STALE one at Xadd-in/json/icons_map.json - which is the path
+# endpoints.json actually points at. The workflow reported success and 1.0.1.72 clients saw nothing.
 #
 #   mbi-addin  - legacy. Installed clients build asset URLs as <IconsBaseUrl><FileName>, and their
 #                IconsBaseUrl is compiled in as .../mbi-addin/main/Icons/. The directory NAME must
 #                therefore stay Icons/ there forever; only its internal structure follows the manifest.
 #   mbiX-hub   - the ecosystem layout, where the add-in is one product among four.
 env:
-  DELIVERY_TARGETS: 'muhammadbayoumi/mbi-addin|Icons|plans.json muhammadbayoumi/mbiX-hub|Xadd-in/icons|Xadd-in/json/plans.json'
+  DELIVERY_TARGETS: 'muhammadbayoumi/mbi-addin|Icons|plans.json|Icons/icons_map.json muhammadbayoumi/mbiX-hub|Xadd-in/icons|Xadd-in/json/plans.json|Xadd-in/json/icons_map.json'
 
 jobs:
   publish:
@@ -75,21 +82,34 @@ jobs:
             exit 0
           fi
 
-          # Checked against EVERY endpoint: a client reading either one would skip.
+          # Per endpoint: does its manifest already carry this Version? An endpoint that is already
+          # current is fine - it just has nothing to gain. The run only fails when NO endpoint would
+          # gain anything, because then the publish reaches nobody.
+          #
+          # Getting this wrong the other way blocked a legitimate fix: one endpoint had already been
+          # updated, so an "any endpoint matches" rule refused to repair the one that had not.
+          STALE=0
           for TARGET in $DELIVERY_TARGETS; do
-            REPO="${TARGET%%|*}"; REST="${TARGET#*|}"; ICONS_DIR="${REST%%|*}"
-            PUBLISHED=$(curl -fsSL "https://raw.githubusercontent.com/${REPO}/main/${ICONS_DIR}/icons_map.json" 2>/dev/null \
+            IFS='|' read -r REPO ICONS_DIR PLANS_PATH MANIFEST_PATH <<< "$TARGET"
+            # Read the manifest a CLIENT reads, which is not necessarily the copy inside the icons dir.
+            PUBLISHED=$(curl -fsSL "https://raw.githubusercontent.com/${REPO}/main/${MANIFEST_PATH}" 2>/dev/null \
                         | jq -r '.Version // empty' || echo "")
-            echo "${REPO} (${ICONS_DIR}) publishes: ${PUBLISHED:-<none>}"
 
-            if [ -n "$PUBLISHED" ] && [ "$LOCAL_VERSION" = "$PUBLISHED" ]; then
-              echo "::error::The manifest Version is still '${LOCAL_VERSION}' on ${REPO} and nothing is flagged ForceRefresh, so every client there will skip this sync and never see the change."
-              echo "Fix it in one of two ways:"
-              echo "  - one or two icons: add  \"ForceRefresh\": true  to those entries (cheap - only they re-download)"
-              echo "  - many changes:     bump the top-level \"Version\" (every client re-downloads all assets)"
-              exit 1
+            if [ -z "$PUBLISHED" ] || [ "$LOCAL_VERSION" != "$PUBLISHED" ]; then
+              echo "${REPO} (${MANIFEST_PATH}) publishes '${PUBLISHED:-<none>}' -> will be updated"
+              STALE=$((STALE + 1))
+            else
+              echo "${REPO} (${MANIFEST_PATH}) already at '${PUBLISHED}' -> nothing to gain"
             fi
           done
+
+          if [ "$STALE" -eq 0 ]; then
+            echo "::error::Every endpoint already publishes Version '${LOCAL_VERSION}' and nothing is flagged ForceRefresh, so every client will skip this sync and never see the change."
+            echo "Fix it in one of two ways:"
+            echo "  - one or two icons: add  \"ForceRefresh\": true  to those entries (cheap - only they re-download)"
+            echo "  - many changes:     bump the top-level \"Version\" (every client re-downloads all assets)"
+            exit 1
+          fi
 
       - name: Publish to each delivery repo
         shell: bash
@@ -98,7 +118,7 @@ jobs:
         run: |
           set -euo pipefail
           for TARGET in $DELIVERY_TARGETS; do
-            REPO="${TARGET%%|*}"; REST="${TARGET#*|}"; ICONS_DIR="${REST%%|*}"; PLANS_PATH="${REST#*|}"
+            IFS='|' read -r REPO ICONS_DIR PLANS_PATH MANIFEST_PATH <<< "$TARGET"
             echo "::group::${REPO} -> ${ICONS_DIR}"
             DIR="delivery-$(echo "$REPO" | tr '/' '_')"
             rm -rf "$DIR"
@@ -110,9 +130,21 @@ jobs:
             #
             # The manifest and the files it names always move together, so a client that re-downloads
             # after a Version bump finds every path exactly where the new manifest says.
-            mkdir -p "$DIR/${ICONS_DIR}" "$(dirname "$DIR/${PLANS_PATH}")"
+            mkdir -p "$DIR/${ICONS_DIR}" "$(dirname "$DIR/${PLANS_PATH}")" "$(dirname "$DIR/${MANIFEST_PATH}")"
             cp -r Icons/. "$DIR/${ICONS_DIR}/"
             cp plans.json "$DIR/${PLANS_PATH}"
+
+            # icons_map.json rides inside Icons/ but its published home may be elsewhere. Move it, so
+            # there is exactly ONE manifest per endpoint and it is the one clients actually fetch.
+            if [ "${MANIFEST_PATH}" != "${ICONS_DIR}/icons_map.json" ]; then
+              mv "$DIR/${ICONS_DIR}/icons_map.json" "$DIR/${MANIFEST_PATH}"
+            fi
+
+            # Fail loudly rather than publish a manifest a client will never read.
+            if [ ! -f "$DIR/${MANIFEST_PATH}" ]; then
+              echo "::error::${REPO}: no manifest at ${MANIFEST_PATH} after copying."
+              exit 1
+            fi
 
             pushd "$DIR" >/dev/null
             if [ -z "$(git status --porcelain)" ]; then
