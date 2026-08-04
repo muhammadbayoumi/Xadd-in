@@ -97,20 +97,28 @@ namespace Sync.Tests
             Assert.Equal(new[] { "2", "Beta" }, rows[1]);
         }
 
+        /// <summary>
+        /// The layout that motivated the fix: a title block above the real header row. The preamble content
+        /// below is illustrative — this test pins the LINE ARITHMETIC (skip 3, header on the 4th), not any
+        /// particular source's file. The production layout it stands in for is recorded in the developer log,
+        /// where the same source read "Muqawil Source Register …" as its header before the fix and
+        /// "Report_Month, Language, Bulletin_Title, …" after it. Do not re-title this test after a live
+        /// source: the fixture is not captured from one and cannot prove that source's preamble length.
+        /// </summary>
         [Fact]
-        public void SaudiContractorsLayout_UsesFourthLineAsHeader()
+        public void ThreeMetadataLines_HeaderOnFourthLine()
         {
             const string tsv =
-                "Muqawil Source Register — Latest 6 Available Months\n" +
+                "Report title — latest 6 available months\n" +
                 "One row per language.\n" +
                 "\t\t\n" +
-                "Report_Month\tLanguage\tKey\tUI_Order\n" +
-                "2026-01-01\tEnglish\t2026-01|English\t1";
+                "Report_Month\tLanguage\tKey\n" +
+                "2026-01-01\tEnglish\t2026-01|English";
 
             var (headers, rows) = Stream(tsv, skipRows: 3);
 
-            Assert.Equal(new[] { "Report_Month", "Language", "Key", "UI_Order" }, headers);
-            Assert.Equal(new[] { "2026-01-01", "English", "2026-01|English", "1" }, rows.Single());
+            Assert.Equal(new[] { "Report_Month", "Language", "Key" }, headers);
+            Assert.Equal(new[] { "2026-01-01", "English", "2026-01|English" }, rows.Single());
         }
 
         [Fact]
