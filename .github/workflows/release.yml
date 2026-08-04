@@ -46,7 +46,10 @@ permissions:
 # Each repo gets its OWN release and its own version.json pointing at its OWN asset, so neither depends on
 # the other surviving. Retiring mbi-addin later is then a deletion, not a migration.
 env:
-  DELIVERY_REPOS: 'muhammadbayoumi/mbi-addin muhammadbayoumi/mbiX-hub'
+  # <repo>|<path to version.json in that repo>. The path differs per endpoint: the legacy repo serves
+  # it from the root because that URL is compiled into installed clients, while the hub keeps its three
+  # JSON files together under Xadd-in/json/. Writing to the wrong one publishes where nobody reads.
+  DELIVERY_TARGETS: 'muhammadbayoumi/mbi-addin|version.json muhammadbayoumi/mbiX-hub|Xadd-in/json/version.json'
 
 jobs:
   release:
@@ -95,9 +98,10 @@ jobs:
           $current = [version]'${{ steps.ver.outputs.version }}'
           $highest = [version]'0.0.0.0'
 
-          foreach ($repo in ('${{ env.DELIVERY_REPOS }}' -split ' ' | Where-Object { $_ })) {
+          foreach ($target in ('${{ env.DELIVERY_TARGETS }}' -split ' ' | Where-Object { $_ })) {
+              $repo, $manifestPath = $target -split '\|', 2
               try {
-                  $p = [version](Invoke-RestMethod "https://raw.githubusercontent.com/$repo/main/version.json").version
+                  $p = [version](Invoke-RestMethod "https://raw.githubusercontent.com/$repo/main/$manifestPath").version
                   Write-Host "$repo publishes $p"
                   if ($p -gt $highest) { $highest = $p }
               }
@@ -212,8 +216,9 @@ jobs:
               $text = ($body -join "`n").Trim()
           }
           if ([string]::IsNullOrWhiteSpace($text)) {
-              $first = ('${{ env.DELIVERY_REPOS }}' -split ' ' | Where-Object { $_ })[0]
-              $text = (Invoke-RestMethod "https://raw.githubusercontent.com/$first/main/version.json").notes
+              $first = ('${{ env.DELIVERY_TARGETS }}' -split ' ' | Where-Object { $_ })[0]
+              $firstRepo, $firstPath = $first -split '\|', 2
+              $text = (Invoke-RestMethod "https://raw.githubusercontent.com/$firstRepo/main/$firstPath").notes
               Write-Host '::warning::RELEASE_NOTES.md had no top section - keeping the previously published notes.'
           }
 
@@ -249,7 +254,7 @@ jobs:
           GH_TOKEN: ${{ secrets.DELIVERY_REPO_TOKEN }}
         run: |
           $tag = '${{ steps.ver.outputs.tag }}'
-          foreach ($repo in ('${{ env.DELIVERY_REPOS }}' -split ' ' | Where-Object { $_ })) {
+          foreach ($repo in ('${{ env.DELIVERY_TARGETS }}' -split ' ' | Where-Object { $_ })) {
               Write-Host "Creating $tag in $repo"
               gh release create $tag '${{ steps.pkg.outputs.zip }}' `
                  --repo $repo --title $tag --notes-file release-notes.txt
@@ -268,9 +273,10 @@ jobs:
           $tag   = '${{ steps.ver.outputs.tag }}'
           $zip   = '${{ steps.pkg.outputs.zip }}'
           $notes = (Get-Content release-notes.txt -Raw -Encoding utf8).Trim()
-          $repos = '${{ env.DELIVERY_REPOS }}' -split ' ' | Where-Object { $_ }
+          $targets = '${{ env.DELIVERY_TARGETS }}' -split ' ' | Where-Object { $_ }
 
-          foreach ($repo in $repos) {
+          foreach ($target in $targets) {
+              $repo, $manifestPath = $target -split '\|', 2
               # Each manifest points at ITS OWN repo's asset, so no endpoint depends on another surviving.
               # isRequired is ALWAYS false here and stays a deliberate manual edit: it locks the ribbon for
               # every user until they update, which no commit keyword should be able to do.
@@ -287,7 +293,7 @@ jobs:
               # -EscapeHandling keeps the JSON ASCII-safe: a cp1252 byte published here once already made
               # version.json invalid UTF-8 in production.
               $json = $manifest | ConvertTo-Json -Depth 3 -EscapeHandling EscapeNonAscii
-              Write-Host "--- $repo ---"
+              Write-Host "--- $repo -> $manifestPath ---"
               Write-Host $json
 
               $tmp = Join-Path $env:RUNNER_TEMP ('delivery-' + ($repo -replace '[^\w]', '_'))
@@ -295,16 +301,17 @@ jobs:
               git clone --depth 1 "https://x-access-token:$env:GH_TOKEN@github.com/$repo.git" $tmp
               if ($LASTEXITCODE -ne 0) { throw "Could not clone $repo." }
 
-              [System.IO.File]::WriteAllText((Join-Path $tmp 'version.json'), $json, `
-                  (New-Object System.Text.UTF8Encoding $false))
+              $dest = Join-Path $tmp $manifestPath
+              New-Item -ItemType Directory -Path (Split-Path $dest -Parent) -Force | Out-Null
+              [System.IO.File]::WriteAllText($dest, $json, (New-Object System.Text.UTF8Encoding $false))
 
               Push-Location $tmp
               git config user.name  'mbiXaddin release'
               git config user.email 'noreply@github.com'
-              git add version.json
+              git add $manifestPath
               git commit -m "release: $v"
               git push
-              if ($LASTEXITCODE -ne 0) { Pop-Location; throw "Could not push version.json to $repo." }
+              if ($LASTEXITCODE -ne 0) { Pop-Location; throw "Could not push $manifestPath to $repo." }
               Pop-Location
           }
 
@@ -315,5 +322,5 @@ jobs:
           $dry = '${{ steps.ver.outputs.dry }}'
           $v   = '${{ steps.ver.outputs.version }}'
           $s   = if ($dry -eq 'true') { "DRY RUN - $v built and verified, nothing published." }
-                 else { "Published $v to ${{ env.DELIVERY_REPOS }} and updated each version.json." }
+                 else { "Published $v to ${{ env.DELIVERY_TARGETS }} and updated each version.json." }
           $s | Out-File $env:GITHUB_STEP_SUMMARY -Append
