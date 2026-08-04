@@ -122,6 +122,48 @@ jobs:
         shell: pwsh
         run: nuget restore mbiXaddin.slnx
 
+      # ClickOnce signing resolves <ManifestCertificateThumbprint> from the CURRENT USER's certificate
+      # store — NOT from the .pfx on disk, despite ManifestKeyFile also being set. The runner runs as a
+      # service account whose store is empty, so the build fails with MSB3323 "Unable to find manifest
+      # signing certificate in the certificate store" even though the .pfx sits right there in the repo.
+      #
+      # The certificate is therefore imported into whatever account the runner uses, for the duration of
+      # this job only, and removed again in the cleanup step below whatever happens.
+      - name: Import the signing certificate
+        shell: pwsh
+        env:
+          CERT_B64: ${{ secrets.SIGNING_CERT_BASE64 }}
+          CERT_PW:  ${{ secrets.SIGNING_CERT_PASSWORD }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:CERT_B64)) {
+              throw 'SIGNING_CERT_BASE64 is not set. See docs/RELEASE-AUTOMATION.md, "The signing certificate".'
+          }
+
+          $expected = (Select-String -Path 'mbiXaddin\mbiXaddin.csproj' `
+                        -Pattern '<ManifestCertificateThumbprint>([^<]+)').Matches[0].Groups[1].Value.Trim()
+
+          $tmp = Join-Path $env:RUNNER_TEMP 'signing.pfx'
+          [System.IO.File]::WriteAllBytes($tmp, [Convert]::FromBase64String($env:CERT_B64))
+
+          try {
+              $pw = ConvertTo-SecureString $env:CERT_PW -AsPlainText -Force
+              $imported = Import-PfxCertificate -FilePath $tmp -CertStoreLocation Cert:\CurrentUser\My -Password $pw
+          }
+          finally {
+              # The decoded key must not survive this step, success or failure.
+              Remove-Item $tmp -Force -ErrorAction SilentlyContinue
+          }
+
+          # A certificate that signs correctly but is not the one the project pins would produce a
+          # package Windows treats as a different publisher - installs would break rather than update.
+          if ($imported.Thumbprint -ne $expected) {
+              throw "Imported certificate $($imported.Thumbprint) does not match the thumbprint pinned in the csproj ($expected)."
+          }
+
+          Write-Host "Imported $($imported.Subject), expires $($imported.NotAfter.ToString('yyyy-MM-dd'))."
+          $days = [int]($imported.NotAfter - (Get-Date)).TotalDays
+          if ($days -lt 45) { Write-Host "::warning::The signing certificate expires in $days day(s). Releases stop building after that." }
+
       - name: Publish (Release)
         shell: pwsh
         run: |
@@ -314,6 +356,22 @@ jobs:
               if ($LASTEXITCODE -ne 0) { Pop-Location; throw "Could not push $manifestPath to $repo." }
               Pop-Location
           }
+
+      # Runs whatever happened above. A private key left in the store of a machine that keeps building
+      # is exactly the exposure that keeping it out of the repository was meant to avoid.
+      - name: Remove the signing certificate
+        if: always()
+        shell: pwsh
+        run: |
+          $expected = (Select-String -Path 'mbiXaddin\mbiXaddin.csproj' `
+                        -Pattern '<ManifestCertificateThumbprint>([^<]+)').Matches[0].Groups[1].Value.Trim()
+
+          Get-ChildItem Cert:\CurrentUser\My |
+              Where-Object { $_.Thumbprint -eq $expected } |
+              ForEach-Object {
+                  Remove-Item $_.PSPath -Force
+                  Write-Host "Removed $($_.Thumbprint) from the runner's certificate store."
+              }
 
       - name: Summary
         if: always()
