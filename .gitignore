@@ -363,3 +363,6 @@ MigrationBackup/
 FodyWeavers.xsd
 # NDepend analysis output (generated)
 NDependOut/
+
+# Claude Code session artifacts (agent worktrees, local settings) — never part of the product
+.claude/
