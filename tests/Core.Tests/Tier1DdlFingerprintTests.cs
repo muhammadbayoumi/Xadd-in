@@ -19,7 +19,14 @@ namespace Core.Tests
     {
         private static readonly string[] Guarded = { "_SYS_ALPHA", "_SYS_BETA" };
 
-        private const string SyntheticDdl = @"
+        // Normalized to LF deliberately. .gitattributes sets `* text=auto`, so this source file is checked
+        // out with CRLF on Windows and LF elsewhere — and a verbatim string literal captures whichever the
+        // working copy has. Tests below edit the DDL by searching for text that includes a newline, which
+        // silently matched NOTHING on a CRLF checkout: the "edited" DDL came back identical, the two
+        // fingerprints compared equal, and the assertion failed on CI while passing locally.
+        private static readonly string SyntheticDdl = RawSyntheticDdl.Replace("\r\n", "\n");
+
+        private const string RawSyntheticDdl = @"
 -- header comment
 CREATE TABLE IF NOT EXISTS [_SYS_ALPHA] (
     KEY_COL   TEXT PRIMARY KEY NOT NULL,   -- the key
