@@ -123,7 +123,12 @@ jobs:
         shell: pwsh
         run: |
           $v = '${{ steps.ver.outputs.version }}'
-          $publishDir = "mbiXaddin\publish\$v"
+
+          # MSBuild's Publish target writes to bin\Release\app.publish - NOT to PublishUrl. PublishUrl
+          # (publish\<version>\) is where the Visual Studio IDE copies afterwards, which is why the old
+          # hand-made packages live there. Verified during the first manual publish of 1.0.1.71: the
+          # command reported success while publish\1.0.1.71 was never created.
+          $publishDir = "mbiXaddin\bin\Release\app.publish"
           if (-not (Test-Path $publishDir)) { throw "Expected publish output at $publishDir." }
           if (-not (Get-ChildItem $publishDir -Filter *.vsto -Recurse)) {
               throw 'No .vsto in the publish output - the installer locates the manifest by recursive search.'

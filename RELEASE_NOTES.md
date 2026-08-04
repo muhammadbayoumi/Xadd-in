@@ -11,8 +11,9 @@ previously published rather than shipping a blank prompt.
 
 ## 1.0.1.71
 
-• Test release — verifying the automated update pipeline on an already-installed machine.
-• No functional changes from 1.0.1.70.
+• Test release — checking that the update reaches a machine that already has the add-in installed.
+• Includes this cycle's fixes: data sources whose header sits below a title block, a sync that imports no
+  valid rows no longer reported as success, and clearer messages when a server returns a web page.
 
 ## 1.0.1.70
 
