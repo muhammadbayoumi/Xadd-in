@@ -1,56 +1,62 @@
 {
-  "Version": "mbi 04JULY2026",
+  "Version": "3Aug2026",
   "ForceRefresh": false,
   "PreloadAssets": [
+    "Copy/",
+    "File/table.png",
+    "File/file.png",
     "noun-geodetic-equipment.png",
     "noun-spring-coil.png",
-    "GARB/Gemini_Generated_Image_eha5zoeha5zoeha5.png"
+    "GARB/Gemini_Generated_Image_eha5zoeha5zoeha5.png",
+    "EUROCODE/symbol.png"
   ],
   "Icons": [
+    { "ControlName": "mnuEgypt", "FileName": "EGYPT/map_14464993.png" },
+    { "ControlName": "mnuSaudiArabia", "FileName": "GCC/world_16396791.png" },
     {
       "ControlName": "btnSubscription",
       "FileName": "shield-search.png",
       "ForceRefresh": false,
       "StateIcons": {
-        "License Locked": "",
-        "Checking License...": "",
-        "Retry Verification": "",
+        "License Locked": "shield-exclamation.png",
+        "Checking License...": "shield-search.png",
+        "Retry Verification": "shield-exclamation.png",
         "Offline": "shield.png",
         "Expired": "shield-exclamation.png",
-        "Suspended": "",
+        "Suspended": "shield-exclamation.png",
         "Subscribe": "bell.png",
         "Free": "shield.png",
         "Standard": "shield-half.png",
         "Premium": "shield-half.png",
-        "Admin": "",
-        "Free (Grace)": "",
-        "Standard (Grace)": "",
-        "Premium (Grace)": "",
-        "Admin (Grace)": "",
-        "Free (Unverified)": "",
-        "Standard (Unverified)": "",
-        "Premium (Unverified)": "",
-        "Admin (Unverified)": ""
+        "Admin": "shield-half.png",
+        "Free (Grace)": "shield.png",
+        "Standard (Grace)": "shield-half.png",
+        "Premium (Grace)": "shield-half.png",
+        "Admin (Grace)": "shield-half.png",
+        "Free (Unverified)": "shield.png",
+        "Standard (Unverified)": "shield-half.png",
+        "Premium (Unverified)": "shield-half.png",
+        "Admin (Unverified)": "shield-half.png"
       }
     },
     {
       "ControlName": "splitbtnData",
-      "FileName": "cloud-search.png",
+      "FileName": "Cloud/cloud-search.png",
       "ForceRefresh": false,
       "StateIcons": {
-        "Data Locked": "",
-        "Loading Data...": "",
-        "Syncing Data...": "",
-        "No Data": "",
-        "Offline": "cloud.png",
+        "Data Locked": "Cloud/cloud-lock.png",
+        "Loading Data...": "Cloud/cloud-down.png",
+        "Syncing Data...": "Cloud/cloud-down.png",
+        "No Data": "Cloud/cloud-x.png",
+        "Offline": "Cloud/cloud-off.png",
         "Frozen": "warning-orange.png",
-        "Sync Failed": "",
-        "Data Updated": "",
-        "No Changes": "",
-        "Limited Access": "",
-        "Synchronized": "",
-        "Ready": "",
-        "Awaiting Sync": ""
+        "Sync Failed": "Cloud/cloud-exclamation.png",
+        "Data Updated": "Cloud/cloud-plus.png",
+        "No Changes": "Cloud/cloud (f).png",
+        "Limited Access": "Cloud/cloud-bolt.png",
+        "Synchronized": "Cloud/cloud-check.png",
+        "Ready": "Cloud/cloud.png",
+        "Awaiting Sync": "Cloud/cloud-exclamation.png"
       }
     },
     {
@@ -65,9 +71,12 @@
     },
 
     {
-      "ControlName": "menu1",
-      "FileName": "file-spreadsheet.svg",
+      "ControlName": "mnuEurocode",
+      "FileName": "EUROCODE/european-union.png",
       "ForceRefresh": false
+    },
+        {
+      "ControlName": "mnuRepository","FileName": "Repository/folder.png",
     },
     {
       "ControlName": "button1",
@@ -92,7 +101,7 @@
         "Synchronize Icons": "",
         "Icons Locked": "",
         "Checking Icons...": "",
-        "Downloading Icons...": "",
+        "Downloading Icons...": "sort-descending-shapes.png",
         "Offline Icons": "",
         "Cached Icons": "icons.png",
         "Icon Sync Failed": "",
