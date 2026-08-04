@@ -9,6 +9,10 @@ previously published rather than shipping a blank prompt.
 
 ---
 
+## 1.0.1.74
+
+- First release built by the automated pipeline. No functional changes.
+
 ## 1.0.1.73
 
 - The Egypt and Gulf ribbon tabs are hidden for now.
