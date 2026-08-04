@@ -78,6 +78,15 @@
          header matching + row-filter operator table. Dependency-light (DataMapEntity + TextDistance +
          ILoggerService, all already linked here), so the previously-untested match/filter logic is pinned. -->
     <Compile Include="..\..\mbiXaddin\Infrastructure\Services\Ingestion\MappingHelpers.cs" Link="MappingHelpers.cs" />
+    <!-- SourceIntegrityGate = the pure pre-ingestion payload/header-alignment policy extracted from
+         DataIngestionService so the "HTML page committed as 80 all-null rows" regression can be pinned.
+         Deps: MapSourceType (DataMapEntity, already linked) + System.IO — DataIngestionService itself drags
+         LocalDbManager/Office and cannot be file-linked, which is exactly why the policy lives apart. -->
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Services\Ingestion\SourceIntegrityGate.cs" Link="SourceIntegrityGate.cs" />
+    <!-- StreamingTsvReader (pure, System.IO only — also linked in Sync.Tests) lets the regression test drive
+         the REAL parser over the real HTML payload, so the incident chain is reproduced end to end rather
+         than asserted on a hand-built header array. -->
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Services\Ingestion\StreamingTsvReader.cs" Link="StreamingTsvReader.cs" />
     <!-- TsvParser = the pure reflection-based TSV->entity parser extracted from MetadataOrchestrator (#10).
          Needs its FetchResult DTOs (MetadataFetch) + SmartConverter (already linked here). -->
     <Compile Include="..\..\mbiXaddin\Infrastructure\Services\Sync\Metadata\TsvParser.cs" Link="TsvParser.cs" />
