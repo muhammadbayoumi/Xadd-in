@@ -17,7 +17,7 @@
   ],
 
   "bases": {
-    "githubRaw": "https://raw.githubusercontent.com/muhammadbayoumi/mbi-addin/main",
+    "githubRaw": "https://raw.githubusercontent.com/muhammadbayoumi/mbiX-hub/main",
     "googleSheetPub": "https://docs.google.com/spreadsheets/d/e/2PACX-1vTg9_7sw453ZaaHA-56WxQKIXwmpOkryauPiz9dUK688dXhXIXskHzsadUoCy86kkikrFPdwybHYNf0/pub",
     "googleScriptExec": "https://script.google.com/macros/s/AKfycbw_21RKtbSCbWFK-5exIQYfFm9tKV0vTTFqg3JE_-Jrs2TmxKLwlA-CWqA8tR7ro7g/exec"
   },

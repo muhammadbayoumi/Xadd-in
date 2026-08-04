@@ -9,6 +9,12 @@ previously published rather than shipping a blank prompt.
 
 ---
 
+## 1.0.1.72
+
+- Internal change only: the add-in now fetches its updates, icons and plan list from the new mbiX hub.
+- No change to how anything works. If you notice icons or the update check behaving differently, please
+  report it.
+
 ## 1.0.1.71
 
 • Test release — checking that the update reaches a machine that already has the add-in installed.

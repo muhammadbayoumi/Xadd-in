@@ -35,8 +35,12 @@ namespace mbiXaddin.Core
     {
         // ── Compiled last-resort baseline. These are the literals Endpoints shipped before the JSON
         //    existed; they are what makes the type-initializer trap above unreachable. Keep them.
+        // Cutover in 1.0.1.72: mbi-addin -> mbiX-hub. Both endpoints serve identical content and both
+        // receive every release, so a client on either one keeps working. mbi-addin cannot be retired
+        // until telemetry (app_version) shows nobody left below this build — the old URL is compiled into
+        // their assemblies and cannot be changed remotely.
         private const string DefaultGithubRaw =
-            "https://raw.githubusercontent.com/muhammadbayoumi/mbi-addin/main";
+            "https://raw.githubusercontent.com/muhammadbayoumi/mbiX-hub/main";
 
         private const string DefaultGoogleSheetPub =
             "https://docs.google.com/spreadsheets/d/e/2PACX-1vTg9_7sw453ZaaHA-56WxQKIXwmpOkryauPiz9dUK688dXhXIXskHzsadUoCy86kkikrFPdwybHYNf0/pub";
