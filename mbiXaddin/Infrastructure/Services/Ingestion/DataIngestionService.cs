@@ -414,6 +414,22 @@ namespace mbiXaddin.Infrastructure.Services
                             "Rebuild rolled back (a source's write failed).");
                     }
 
+                    // Same data-integrity guard the single-source path applies before committing: rows were
+                    // parsed and every one was dropped, so this source's mapping is broken. Without this the
+                    // rebuild committed anyway, truncating the entity down to whatever the sibling sources
+                    // contributed AND stamping this source's new DECISION_HASH with ROW_COUNT 0 — after which
+                    // the fingerprint reports "unchanged" and the source never retries.
+                    if (mr.totalMapped == 0 && p.TotalRowsParsed > 0)
+                    {
+                        _log.LogError(
+                            $"[REBUILD ABORT] '{context.EntityKey}': source '{p.Source.SOURCE_KEY}' processed " +
+                            $"{p.TotalRowsParsed} raw rows but ZERO were valid — rolled back. " +
+                            $"Profile='{p.Source.PROFILE_KEY}'. Check: mapping alignment, mandatory columns, type matches.",
+                            null, SourceName);
+                        return FinishAbortedRebuild(prepared, results, context.EntityKey,
+                            $"Rebuild rolled back (source '{p.Source.SOURCE_KEY}' produced no valid rows).");
+                    }
+
                     writerCounts[p.Source.SOURCE_KEY] = (mr.totalMapped, mr.skipped);
                     session.StampState(BuildSyncStateRecord(
                         context, p.Source, mr.totalMapped, p.NewDecisionHash, isTeaser: false, stampTier: ent.Tier));
@@ -959,11 +975,30 @@ namespace mbiXaddin.Infrastructure.Services
                         // Zero valid rows: do NOT commit (Dispose rolls back any truncate). The existing
                         // data is preserved and the version is not advanced — matches the prior behavior.
                         prep.Stopwatch.Stop();
-                        _log.LogError(
-                            $"[DATA INTEGRITY FAIL] Table '{context.EntityKey}': processed {prep.TotalRowsParsed} raw rows but ZERO valid. " +
-                            $"Profile='{prep.Source.PROFILE_KEY}'. Check: mapping alignment, mandatory columns, type matches.",
-                            null, SourceName);
-                        prep.Scope?.Complete("No valid rows");
+
+                        // Two very different situations reach this point, and they must not report alike:
+                        //   • rows were parsed and ALL were dropped → the source or its mapping is broken
+                        //     (this is the shape the SkipRows header defect produced: 12 raw, 0 valid).
+                        //   • nothing was parsed at all → a header-only/empty sheet, which is not an error.
+                        // Returning Ok for the first case made SyncManager count it in SourcesSynced, so the
+                        // ribbon reported "Data Updated" and the report showed a bare [OK] after ingesting
+                        // nothing — the exact symptom the operator needed to see.
+                        if (prep.TotalRowsParsed > 0)
+                        {
+                            string integrityMsg =
+                                $"Processed {prep.TotalRowsParsed} raw rows but ZERO were valid — table not updated.";
+                            _log.LogError(
+                                $"[DATA INTEGRITY FAIL] Table '{context.EntityKey}': {integrityMsg} " +
+                                $"Profile='{prep.Source.PROFILE_KEY}'. Check: mapping alignment, mandatory columns, type matches.",
+                                null, SourceName);
+                            prep.Scope?.Complete("No valid rows");
+                            return IngestionResult.Fail(sourceKey, context.EntityKey, integrityMsg);
+                        }
+
+                        _log.LogWarning(
+                            $"Table '{context.EntityKey}': the source contained no data rows below its header. " +
+                            "Existing data preserved and the version not advanced.", SourceName);
+                        prep.Scope?.Complete("No rows in source");
                         return IngestionResult.Ok(sourceKey, context.EntityKey, 0, skipped, prep.Stopwatch.Elapsed);
                     }
 
