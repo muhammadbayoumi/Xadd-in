@@ -65,10 +65,10 @@ namespace mbiXaddin.Core
         private static readonly Dictionary<string, string> DefaultPaths =
             new Dictionary<string, string>(StringComparer.Ordinal)
             {
-                { "versionCheck", "/version.json"           },
-                { "iconsMap",     "/Icons/icons_map.json"   },
-                { "iconsBase",    "/Icons/"                 },
-                { "plans",        "/plans.json"             },
+                { "versionCheck", "/Xadd-in/json/version.json"    },
+                { "iconsMap",     "/Xadd-in/json/icons_map.json"  },
+                { "iconsBase",    "/Xadd-in/icons/"               },
+                { "plans",        "/Xadd-in/json/plans.json"      },
             };
 
         /// <summary>The embedded resource holding the authored values.</summary>

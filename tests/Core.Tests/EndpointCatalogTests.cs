@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using Newtonsoft.Json.Linq;
 using mbiXaddin.Core;
 using Xunit;
 
@@ -131,12 +132,23 @@ namespace Core.Tests
 
         // ── Per-key fallback: one bad value must not take the others down ─────────────────────────────
 
+        /// <summary>
+        /// Mutates one key STRUCTURALLY rather than by string replacement. The first version of these
+        /// tests replaced literal text such as "versionCheck": "/version.json" — when the paths moved to
+        /// the ecosystem layout the anchor stopped matching, nothing was mutated, and three tests failed
+        /// while asserting nothing. A test that silently stops testing is worse than one that fails.
+        /// </summary>
+        private static string WithValue(string section, string key, string value)
+        {
+            var root = JObject.Parse(AuthoredJson());
+            root[section][key] = value;
+            return root.ToString();
+        }
+
         [Fact]
         public void ABadBase_FallsBackAlone()
         {
-            string json = AuthoredJson().Replace(
-                "\"googleScriptExec\": \"https://script.google.com",
-                "\"googleScriptExec\": \"ftp://script.google.com");
+            string json = WithValue("bases", "googleScriptExec", "ftp://script.google.com/macros/x/exec");
 
             var c = EndpointCatalog.Parse(json);
             var d = EndpointCatalog.Defaults();
@@ -153,8 +165,7 @@ namespace Core.Tests
         [Fact]
         public void ANonNumericGid_FallsBackAlone()
         {
-            string json = AuthoredJson().Replace("\"sysDataMap\": \"2085184385\"", "\"sysDataMap\": \"oops\"");
-            var c = EndpointCatalog.Parse(json);
+            var c = EndpointCatalog.Parse(WithValue("sheetGids", "sysDataMap", "oops"));
 
             Assert.Single(c.Diagnostics);
             Assert.Contains("sheetGids.sysDataMap", c.Diagnostics[0]);
@@ -167,9 +178,7 @@ namespace Core.Tests
         [InlineData("")]
         public void APathThatIsNotARootedRelativePath_FallsBack(string bad)
         {
-            string json = AuthoredJson().Replace("\"versionCheck\": \"/version.json\"",
-                                                 "\"versionCheck\": \"" + bad + "\"");
-            var c = EndpointCatalog.Parse(json);
+            var c = EndpointCatalog.Parse(WithValue("paths", "versionCheck", bad));
 
             Assert.Contains(c.Diagnostics, m => m.Contains("paths.versionCheck"));
             Assert.Equal(EndpointCatalog.Defaults().VersionCheck, c.VersionCheck);
@@ -190,11 +199,11 @@ namespace Core.Tests
         [Fact]
         public void ATrailingSlashOnTheBase_DoesNotDoubleUpInComposedUrls()
         {
-            string json = AuthoredJson().Replace(
-                "/muhammadbayoumi/mbi-addin/main\"",
-                "/muhammadbayoumi/mbi-addin/main/\"");
-
-            var c = EndpointCatalog.Parse(json);
+            // Take whatever base is authored today and add a trailing slash to it, rather than naming a
+            // host. The literal-replacement version of this test went vacuous the moment the base changed:
+            // it passed while mutating nothing.
+            string authoredBase = (string)JObject.Parse(AuthoredJson())["bases"]["githubRaw"];
+            var c = EndpointCatalog.Parse(WithValue("bases", "githubRaw", authoredBase + "/"));
 
             Assert.Empty(c.Diagnostics);
             Assert.DoesNotContain("main//", c.VersionCheck.ToString());

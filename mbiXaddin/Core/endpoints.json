@@ -32,12 +32,12 @@
     "sysRibbonControls": "1089316777"
   },
 
-  "_pathsComment": "Appended to githubRaw. iconsBase keeps its trailing slash - IconService concatenates onto it.",
+  "_pathsComment": "Appended to githubRaw. iconsBase keeps its trailing slash - IconService concatenates onto it. These follow the mbiX-hub ecosystem layout, where the add-in is one product of four.",
   "paths": {
-    "versionCheck": "/version.json",
-    "iconsMap": "/Icons/icons_map.json",
-    "iconsBase": "/Icons/",
-    "plans": "/plans.json"
+    "versionCheck": "/Xadd-in/json/version.json",
+    "iconsMap": "/Xadd-in/json/icons_map.json",
+    "iconsBase": "/Xadd-in/icons/",
+    "plans": "/Xadd-in/json/plans.json"
   },
 
   "_linksComment": "Public contact details surfaced in the activation dialog. Not secrets.",
