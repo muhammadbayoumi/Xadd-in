@@ -1,0 +1,48 @@
+{
+  "_comment": [
+    "Authored source of truth for every remote endpoint the add-in talks to.",
+    "Shipped as an EmbeddedResource inside the signed assembly - NOT a loose file. Two reasons:",
+    "  1. The six Google Sheet URLs are deliberately kept off disk (SchemaGuard excludes SOURCE_URI from",
+    "     _SYS_DATA_SOURCES and SqlBuilderService states it is RAM-only). A loose JSON listing them would",
+    "     quietly reverse that decision.",
+    "  2. The first read happens on Excel's UI thread during a boot step documented as doing no I/O.",
+    "Changing any value here requires a rebuild. That is the intended trade.",
+    "",
+    "Every value is validated on load. Anything missing or malformed falls back INDIVIDUALLY to the",
+    "compiled literal in EndpointCatalog.Defaults(), and the substitution is reported - a typo degrades",
+    "one endpoint, it never leaves the add-in silently offline.",
+    "",
+    "SECURITY: googleScriptExec gates license verification AND carries telemetry. It is extractable from",
+    "the assembly either way, so real protection is server-side auth and rate limiting, exactly as before."
+  ],
+
+  "bases": {
+    "githubRaw": "https://raw.githubusercontent.com/muhammadbayoumi/mbi-addin/main",
+    "googleSheetPub": "https://docs.google.com/spreadsheets/d/e/2PACX-1vTg9_7sw453ZaaHA-56WxQKIXwmpOkryauPiz9dUK688dXhXIXskHzsadUoCy86kkikrFPdwybHYNf0/pub",
+    "googleScriptExec": "https://script.google.com/macros/s/AKfycbw_21RKtbSCbWFK-5exIQYfFm9tKV0vTTFqg3JE_-Jrs2TmxKLwlA-CWqA8tR7ro7g/exec"
+  },
+
+  "_sheetGidsComment": "Tab ids within googleSheetPub. Composed as {base}?gid={gid}&single=true&output=tsv.",
+  "sheetGids": {
+    "sysDefinitions": "1974308164",
+    "sysSchemaRules": "1666369555",
+    "sysDataSources": "434807667",
+    "sysDataMap": "2085184385",
+    "sysExportViews": "756534895",
+    "sysRibbonControls": "1089316777"
+  },
+
+  "_pathsComment": "Appended to githubRaw. iconsBase keeps its trailing slash - IconService concatenates onto it.",
+  "paths": {
+    "versionCheck": "/version.json",
+    "iconsMap": "/Icons/icons_map.json",
+    "iconsBase": "/Icons/",
+    "plans": "/plans.json"
+  },
+
+  "_linksComment": "Public contact details surfaced in the activation dialog. Not secrets.",
+  "links": {
+    "website": "https://muhammadbayoumi.github.io/mbiXsite/",
+    "supportWhatsApp": "00201146712982"
+  }
+}

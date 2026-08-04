@@ -410,6 +410,7 @@
     <Compile Include="Core\UI\LibraryMenuTree.cs" />
     <Compile Include="Bootstrap\Bootstrapper.cs" />
     <Compile Include="Infrastructure\Security\DeviceFingerprintService.cs" />
+    <Compile Include="Core\EndpointCatalog.cs" />
     <Compile Include="Core\Endpoints.cs" />
     <Compile Include="Core\Network\IRemoteTextFetcher.cs" />
     <Compile Include="Core\Updates\UpdateDomain.cs" />
@@ -442,6 +443,10 @@
     <Compile Include="UI\Commands\SubscriptionCommand.cs" />
     <Compile Include="Core\Licensing\UserProfile.cs" />
     <Compile Include="Core\Licensing\LicenseProfileMapper.cs" />
+    <!-- Authored endpoint values. Embedded (not Content) so the six Google Sheet URLs never land on disk,
+         and so the first read on the UI thread at boot is memory-only. Resource name is derived from the
+         root namespace + folder: mbiXaddin.Core.endpoints.json — EndpointCatalog.ResourceName must match. -->
+    <EmbeddedResource Include="Core\endpoints.json" />
     <EmbeddedResource Include="mbiXRibbon.resx">
       <DependentUpon>mbiXRibbon.cs</DependentUpon>
     </EmbeddedResource>

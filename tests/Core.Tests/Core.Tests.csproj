@@ -87,6 +87,10 @@
          handling only — MetadataOrchestrator drags LocalDbManager/Office and cannot be file-linked, which is
          why the extraction lives apart. Pins that a rebuild fires for what a rebuild can actually repair. -->
     <Compile Include="..\..\mbiXaddin\Infrastructure\Database\Tier1DdlFingerprint.cs" Link="Tier1DdlFingerprint.cs" />
+    <!-- EndpointCatalog = the pure resolver behind Endpoints. Deps: Newtonsoft only. The tests exercise
+         Parse against the AUTHORED Core/endpoints.json read from disk: the embedded resource lives in the
+         add-in assembly, so a linked copy here would only ever hit the fallback path. -->
+    <Compile Include="..\..\mbiXaddin\Core\EndpointCatalog.cs" Link="EndpointCatalog.cs" />
     <!-- ApiErrorMessage = the pure shaping of a failed HTTP body into a user-safe message. Lives here rather
          than Network.Tests because it reuses SourceIntegrityGate.LooksLikeMarkup (already linked above) as
          the single definition of "web page, not data". HttpClientService drags HttpClient/sockets/UI. -->
