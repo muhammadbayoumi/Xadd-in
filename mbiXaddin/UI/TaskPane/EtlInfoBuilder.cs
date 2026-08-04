@@ -514,20 +514,24 @@ namespace mbiXaddin.UI.TaskPane.Views.EtlInspector
                 props != null && props.SkipRows > 0 ? props.SkipRows.ToString() : null,
                 "Leading metadata rows to skip before the header (default: 0)"));
 
+            // The next three are DECLARED but never read by the pipeline: StreamingTsvReader is hardcoded to
+            // UTF-8 (with BOM detection) and to splitting on tab, and no HTTP path consults TimeoutSeconds.
+            // Presenting them as live settings sent operators chasing a value that does nothing — the same
+            // defect class as the SkipRows wiring bug, one row below it in this very panel.
             body.Append(ConfigRow("Encoding",
                 props?.Encoding,
                 props?.Encoding != "UTF-8" ? props?.Encoding : null,
-                "UTF-8 | windows-1256 | ISO-8859-1"));
+                "NOT APPLIED — the parser always reads UTF-8 (BOM auto-detected)"));
 
             body.Append(ConfigRow("Delimiter",
                 props?.Delimiter,
                 props?.Delimiter != "," ? props?.Delimiter : null,
-                "Column separator for CSV: , | ; | \\t"));
+                "NOT APPLIED — the parser always splits on tab"));
 
             body.Append(ConfigRow("TimeoutSeconds",
                 props != null && props.TimeoutSeconds != 30 ? props.TimeoutSeconds.ToString() : null,
                 props != null && props.TimeoutSeconds != 30 ? $"{props.TimeoutSeconds}s" : null,
-                "HTTP request timeout (default: 30)"));
+                "NOT APPLIED — the HTTP client uses its own timeout"));
 
             body.Append(ConfigRow("ActionUrl",
                 props?.ActionUrl,

@@ -401,8 +401,8 @@ namespace mbiXaddin.UI.TaskPane.Views
               "Pre TASK-004: typo becomes Free. Should be >= table tier. Lower: user sees empty table. Higher: user can't sync."),
             C("IS_ACTIVE","R","BOOL","Enable/disable source","false = SyncManager skips entirely.","true | false","false on old year sources","true",
               "SyncManager filter, HasActiveSources, DiagnosticsPanel","Stays active.","N/A.","Unrecognized \u2192 true. All inactive: table empty, DiagnosticsPanel warns."),
-            C("CONTEXT_PROPS","I","JSON","Fetch & parse settings","SourceType, SyncFreq, SkipRows, Encoding, Delimiter, Timeout. Note: SourceType/SyncFreq not actively used yet.",
-              "JSON or {\"$preset\":\"SRC_GOOGLE_TSV\"}","{\"$preset\":\"SRC_GOOGLE_TSV\",\"TimeoutSeconds\":60}","null \u2014 GoogleSheetTsv, Manual, UTF-8, 30s",
+            C("CONTEXT_PROPS","I","JSON","Fetch & parse settings","SkipRows is the ONLY key the pipeline reads (metadata rows above the header). SourceType, SyncFreq, Encoding, Delimiter and TimeoutSeconds are accepted and stored but not applied.",
+              "Inline JSON \u2014 the $preset mechanism was retired","{\"SkipRows\":3}","null \u2014 UTF-8, tab-delimited, header on line 1",
               "ConfigResolver \u2192 SourceContextProps","Defaults \u2014 works for Google Sheets.","N/A.","Invalid JSON: warned, defaults.",
               "FUTURE: AuthHeader, RetryCount, ProxyUri. SyncFreq activation in SyncManager."),
         };
