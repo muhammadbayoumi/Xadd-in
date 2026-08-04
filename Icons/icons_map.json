@@ -1,82 +1,88 @@
 {
-  "Version": "3Aug2026",
+  "Version": "4Aug2026-restructure",
   "ForceRefresh": false,
   "PreloadAssets": [
-    "Copy/",
-    "File/table.png",
-    "File/file.png",
-    "noun-geodetic-equipment.png",
-    "noun-spring-coil.png",
-    "GARB/Gemini_Generated_Image_eha5zoeha5zoeha5.png",
-    "EUROCODE/symbol.png"
+    "_library/Copy/",
+    "_library/EUROCODE/symbol.png",
+    "_library/File/file.png",
+    "_library/File/table.png",
+    "_library/GARB/Gemini_Generated_Image_eha5zoeha5zoeha5.png",
+    "_library/noun-geodetic-equipment.png",
+    "_library/noun-spring-coil.png"
   ],
   "Icons": [
-    { "ControlName": "mnuEgypt", "FileName": "EGYPT/map_14464993.png" },
-    { "ControlName": "mnuSaudiArabia", "FileName": "GCC/world_16396791.png" },
+    {
+      "ControlName": "mnuEgypt",
+      "FileName": "mnuEgypt/map_14464993.png"
+    },
+    {
+      "ControlName": "mnuSaudiArabia",
+      "FileName": "mnuSaudiArabia/world_16396791.png"
+    },
     {
       "ControlName": "btnSubscription",
-      "FileName": "shield-search.png",
+      "FileName": "btnSubscription/shield-search.png",
       "ForceRefresh": false,
       "StateIcons": {
-        "License Locked": "shield-exclamation.png",
-        "Checking License...": "shield-search.png",
-        "Retry Verification": "shield-exclamation.png",
-        "Offline": "shield.png",
-        "Expired": "shield-exclamation.png",
-        "Suspended": "shield-exclamation.png",
-        "Subscribe": "bell.png",
-        "Free": "shield.png",
-        "Standard": "shield-half.png",
-        "Premium": "shield-half.png",
-        "Admin": "shield-half.png",
-        "Free (Grace)": "shield.png",
-        "Standard (Grace)": "shield-half.png",
-        "Premium (Grace)": "shield-half.png",
-        "Admin (Grace)": "shield-half.png",
-        "Free (Unverified)": "shield.png",
-        "Standard (Unverified)": "shield-half.png",
-        "Premium (Unverified)": "shield-half.png",
-        "Admin (Unverified)": "shield-half.png"
+        "License Locked": "btnSubscription/shield-exclamation.png",
+        "Checking License...": "btnSubscription/shield-search.png",
+        "Retry Verification": "btnSubscription/shield-exclamation.png",
+        "Offline": "btnSubscription/shield.png",
+        "Expired": "btnSubscription/shield-exclamation.png",
+        "Suspended": "btnSubscription/shield-exclamation.png",
+        "Subscribe": "btnSubscription/bell.png",
+        "Free": "btnSubscription/shield.png",
+        "Standard": "btnSubscription/shield-half.png",
+        "Premium": "btnSubscription/shield-half.png",
+        "Admin": "btnSubscription/shield-half.png",
+        "Free (Grace)": "btnSubscription/shield.png",
+        "Standard (Grace)": "btnSubscription/shield-half.png",
+        "Premium (Grace)": "btnSubscription/shield-half.png",
+        "Admin (Grace)": "btnSubscription/shield-half.png",
+        "Free (Unverified)": "btnSubscription/shield.png",
+        "Standard (Unverified)": "btnSubscription/shield-half.png",
+        "Premium (Unverified)": "btnSubscription/shield-half.png",
+        "Admin (Unverified)": "btnSubscription/shield-half.png"
       }
     },
     {
       "ControlName": "splitbtnData",
-      "FileName": "Cloud/cloud-search.png",
+      "FileName": "splitbtnData/cloud-search.png",
       "ForceRefresh": false,
       "StateIcons": {
-        "Data Locked": "Cloud/cloud-lock.png",
-        "Loading Data...": "Cloud/cloud-down.png",
-        "Syncing Data...": "Cloud/cloud-down.png",
-        "No Data": "Cloud/cloud-x.png",
-        "Offline": "Cloud/cloud-off.png",
-        "Frozen": "warning-orange.png",
-        "Sync Failed": "Cloud/cloud-exclamation.png",
-        "Data Updated": "Cloud/cloud-plus.png",
-        "No Changes": "Cloud/cloud (f).png",
-        "Limited Access": "Cloud/cloud-bolt.png",
-        "Synchronized": "Cloud/cloud-check.png",
-        "Ready": "Cloud/cloud.png",
-        "Awaiting Sync": "Cloud/cloud-exclamation.png"
+        "Data Locked": "splitbtnData/cloud-lock.png",
+        "Loading Data...": "splitbtnData/cloud-down.png",
+        "Syncing Data...": "splitbtnData/cloud-down.png",
+        "No Data": "splitbtnData/cloud-x.png",
+        "Offline": "splitbtnData/cloud-off.png",
+        "Frozen": "splitbtnData/warning-orange.png",
+        "Sync Failed": "splitbtnData/cloud-exclamation.png",
+        "Data Updated": "splitbtnData/cloud-plus.png",
+        "No Changes": "splitbtnData/cloud (f).png",
+        "Limited Access": "splitbtnData/cloud-bolt.png",
+        "Synchronized": "splitbtnData/cloud-check.png",
+        "Ready": "splitbtnData/cloud.png",
+        "Awaiting Sync": "splitbtnData/cloud-exclamation.png"
       }
     },
     {
       "ControlName": "btnDataExplorer",
-      "FileName": "folder-search.png",
+      "FileName": "btnDataExplorer/folder-search.png",
       "ForceRefresh": false
     },
     {
       "ControlName": "btnETLinspector",
-      "FileName": "database-search.png",
+      "FileName": "btnETLinspector/database-search.png",
       "ForceRefresh": false
     },
-
     {
       "ControlName": "mnuEurocode",
-      "FileName": "EUROCODE/european-union.png",
+      "FileName": "mnuEurocode/european-union.png",
       "ForceRefresh": false
     },
-        {
-      "ControlName": "mnuRepository","FileName": "Repository/folder.png",
+    {
+      "ControlName": "mnuRepository",
+      "FileName": "mnuRepository/folder.png"
     },
     {
       "ControlName": "button1",
@@ -85,61 +91,93 @@
     },
     {
       "ControlName": "btnLiquidBitumen",
-      "FileName": "oil-barrel.png",
+      "FileName": "btnLiquidBitumen/oil-barrel.png",
       "ForceRefresh": false
     },
     {
       "ControlName": "btnDiesel",
-      "FileName": "diesel.png",
+      "FileName": "btnDiesel/diesel.png",
       "ForceRefresh": false
     },
     {
       "ControlName": "btnSyncIcons",
-      "FileName": "icons.png",
+      "FileName": "btnSyncIcons/icons.png",
       "ForceRefresh": false,
       "StateIcons": {
         "Synchronize Icons": "",
         "Icons Locked": "",
         "Checking Icons...": "",
-        "Downloading Icons...": "sort-descending-shapes.png",
+        "Downloading Icons...": "btnSyncIcons/sort-descending-shapes.png",
         "Offline Icons": "",
-        "Cached Icons": "icons.png",
+        "Cached Icons": "btnSyncIcons/icons.png",
         "Icon Sync Failed": "",
-        "Icons Updated": "sort-descending-shapes.png",
+        "Icons Updated": "btnSyncIcons/sort-descending-shapes.png",
         "Latest Icon Set": ""
       }
     },
     {
       "ControlName": "btnCheckUpdates",
-      "FileName": "source-code.png",
+      "FileName": "btnCheckUpdates/source-code.png",
       "ForceRefresh": false,
       "StateIcons": {
         "Checking Updates...": "",
         "Installing Update...": "",
-        "Restart Excel": "alert-square.svg",
+        "Restart Excel": "btnCheckUpdates/alert-square.svg",
         "Updates Offline": "",
         "Update Check Failed": "",
-        "Critical Update": "bomb (filled).png",
-        "Update Available": "file-download (Filled).png",
-        "Up to Date": "brand-tabler.png",
-        "Check for Updates": "search (Filled).png"
+        "Critical Update": "btnCheckUpdates/bomb (filled).png",
+        "Update Available": "btnCheckUpdates/file-download (Filled).png",
+        "Up to Date": "btnCheckUpdates/brand-tabler.png",
+        "Check for Updates": "btnCheckUpdates/search (Filled).png"
       }
     },
-    { "ControlName": "tglShowTabRepository", "FileName": "device-gamepad-2 (Filled).png" },
-    { "ControlName": "mnuMaterial", "FileName": "shovel.png" },
-    { "ControlName": "mnuEquipment", "FileName": "excavator (1).png" },
-    { "ControlName": "mnuLabor", "FileName": "life-vest_15995885.png" },
-    { "ControlName": "mnuBOQ", "FileName": "BOQ/icons8-bill-96.png" },
-    { "ControlName": "btnLinkedin", "FileName": "Connect/icons8-linkedin-64.png" },
-    { "ControlName": "btnWebsite", "FileName": "Connect/icons8-website-100.png" },
-    { "ControlName": "btnEmail", "FileName": "Connect/icons8-email-100.png" },
-    { "ControlName": "btnGithub", "FileName": "brand-github.png" },
-    { "ControlName": "btnWhatsapp", "FileName": "Connect/icons8-whatsapp-50.png" },
-    { "ControlName": "btnYouTube", "FileName": "Connect/icons8-youtube-squared-50.png" },
-
+    {
+      "ControlName": "tglShowTabRepository",
+      "FileName": "tglShowTabRepository/device-gamepad-2 (Filled).png"
+    },
+    {
+      "ControlName": "mnuMaterial",
+      "FileName": "mnuMaterial/shovel.png"
+    },
+    {
+      "ControlName": "mnuEquipment",
+      "FileName": "mnuEquipment/excavator (1).png"
+    },
+    {
+      "ControlName": "mnuLabor",
+      "FileName": "mnuLabor/life-vest_15995885.png"
+    },
+    {
+      "ControlName": "mnuBOQ",
+      "FileName": "mnuBOQ/icons8-bill-96.png"
+    },
+    {
+      "ControlName": "btnLinkedin",
+      "FileName": "btnLinkedin/icons8-linkedin-64.png"
+    },
+    {
+      "ControlName": "btnWebsite",
+      "FileName": "btnWebsite/icons8-website-100.png"
+    },
+    {
+      "ControlName": "btnEmail",
+      "FileName": "btnEmail/icons8-email-100.png"
+    },
+    {
+      "ControlName": "btnGithub",
+      "FileName": "btnGithub/brand-github.png"
+    },
+    {
+      "ControlName": "btnWhatsapp",
+      "FileName": "btnWhatsapp/icons8-whatsapp-50.png"
+    },
+    {
+      "ControlName": "btnYouTube",
+      "FileName": "btnYouTube/icons8-youtube-squared-50.png"
+    },
     {
       "ControlName": "button2",
-      "FileName": "crown.png",
+      "FileName": "button2/crown.png",
       "ForceRefresh": false
     }
   ]

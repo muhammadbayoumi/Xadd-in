@@ -37,8 +37,14 @@ concurrency:
 permissions:
   contents: read
 
+# Each endpoint has its OWN layout, so the mapping is per repo: "<repo>|<icons dir>|<plans path>".
+#
+#   mbi-addin  - legacy. Installed clients build asset URLs as <IconsBaseUrl><FileName>, and their
+#                IconsBaseUrl is compiled in as .../mbi-addin/main/Icons/. The directory NAME must
+#                therefore stay Icons/ there forever; only its internal structure follows the manifest.
+#   mbiX-hub   - the ecosystem layout, where the add-in is one product among four.
 env:
-  DELIVERY_REPOS: 'muhammadbayoumi/mbi-addin muhammadbayoumi/mbiX-hub'
+  DELIVERY_TARGETS: 'muhammadbayoumi/mbi-addin|Icons|plans.json muhammadbayoumi/mbiX-hub|Xadd-in/icons|Xadd-in/json/plans.json'
 
 jobs:
   publish:
@@ -70,10 +76,11 @@ jobs:
           fi
 
           # Checked against EVERY endpoint: a client reading either one would skip.
-          for REPO in $DELIVERY_REPOS; do
-            PUBLISHED=$(curl -fsSL "https://raw.githubusercontent.com/${REPO}/main/Icons/icons_map.json" 2>/dev/null \
+          for TARGET in $DELIVERY_TARGETS; do
+            REPO="${TARGET%%|*}"; REST="${TARGET#*|}"; ICONS_DIR="${REST%%|*}"
+            PUBLISHED=$(curl -fsSL "https://raw.githubusercontent.com/${REPO}/main/${ICONS_DIR}/icons_map.json" 2>/dev/null \
                         | jq -r '.Version // empty' || echo "")
-            echo "${REPO} publishes: ${PUBLISHED:-<none>}"
+            echo "${REPO} (${ICONS_DIR}) publishes: ${PUBLISHED:-<none>}"
 
             if [ -n "$PUBLISHED" ] && [ "$LOCAL_VERSION" = "$PUBLISHED" ]; then
               echo "::error::The manifest Version is still '${LOCAL_VERSION}' on ${REPO} and nothing is flagged ForceRefresh, so every client there will skip this sync and never see the change."
@@ -90,8 +97,9 @@ jobs:
           GH_TOKEN: ${{ secrets.DELIVERY_REPO_TOKEN }}
         run: |
           set -euo pipefail
-          for REPO in $DELIVERY_REPOS; do
-            echo "::group::${REPO}"
+          for TARGET in $DELIVERY_TARGETS; do
+            REPO="${TARGET%%|*}"; REST="${TARGET#*|}"; ICONS_DIR="${REST%%|*}"; PLANS_PATH="${REST#*|}"
+            echo "::group::${REPO} -> ${ICONS_DIR}"
             DIR="delivery-$(echo "$REPO" | tr '/' '_')"
             rm -rf "$DIR"
             git clone --depth 1 "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" "$DIR"
@@ -99,9 +107,12 @@ jobs:
             # Add and overwrite only. Deleting remote-only files is deliberately NOT automated: the add-in
             # tolerates unreferenced assets, and a bad path filter that wipes published icons is
             # unrecoverable for clients already pointing at them. Orphans are reported instead.
-            mkdir -p "$DIR/Icons"
-            cp -r Icons/. "$DIR/Icons/"
-            cp plans.json "$DIR/plans.json"
+            #
+            # The manifest and the files it names always move together, so a client that re-downloads
+            # after a Version bump finds every path exactly where the new manifest says.
+            mkdir -p "$DIR/${ICONS_DIR}" "$(dirname "$DIR/${PLANS_PATH}")"
+            cp -r Icons/. "$DIR/${ICONS_DIR}/"
+            cp plans.json "$DIR/${PLANS_PATH}"
 
             pushd "$DIR" >/dev/null
             if [ -z "$(git status --porcelain)" ]; then
@@ -109,10 +120,10 @@ jobs:
             else
               git config user.name  'mbiXaddin assets'
               git config user.email 'noreply@github.com'
-              git add Icons plans.json
+              git add -A
               git commit -m "assets: sync from mbiXaddin@${GITHUB_SHA::7}"
               git push
-              echo "::notice::Assets published to ${REPO}."
+              echo "::notice::Assets published to ${REPO}/${ICONS_DIR}."
             fi
             popd >/dev/null
             echo '::endgroup::'
@@ -123,13 +134,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for REPO in $DELIVERY_REPOS; do
+          for TARGET in $DELIVERY_TARGETS; do
+            REPO="${TARGET%%|*}"; REST="${TARGET#*|}"; ICONS_DIR="${REST%%|*}"
             DIR="delivery-$(echo "$REPO" | tr '/' '_')"
-            [ -d "$DIR/Icons" ] || continue
+            [ -d "$DIR/${ICONS_DIR}" ] || continue
 
-            # Anything under Icons/ that this repo no longer has. Never deleted automatically - listed so
-            # the owner can remove it deliberately if it is genuinely dead.
-            comm -13 <(cd Icons && find . -type f | sort) <(cd "$DIR/Icons" && find . -type f | sort) > orphans.txt || true
+            # Anything under the icons dir that this repo no longer has. Never deleted automatically -
+            # listed so the owner can remove it deliberately if it is genuinely dead. After the
+            # restructure this will list the entire OLD flat layout; that is expected, and clearing it
+            # is a one-off manual cleanup once no client is on a pre-restructure manifest.
+            comm -13 <(cd Icons && find . -type f | sort) <(cd "$DIR/${ICONS_DIR}" && find . -type f | sort) > orphans.txt || true
             if [ -s orphans.txt ]; then
               {
                 echo "### Present in ${REPO} but not here"
