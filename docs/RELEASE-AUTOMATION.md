@@ -3,7 +3,7 @@
 How this add-in is built, released and delivered to users, and what you have to do to take part.
 
 **Written for someone who has never done any of this.** Every command says what it does and what you should
-see afterwards. Every trap in [§10 Troubleshooting](#10-troubleshooting) is something that actually broke
+see afterwards. Every trap in [§11 Troubleshooting](#11-troubleshooting) is something that actually broke
 during setup, not a hypothetical.
 
 **Setting up a second machine?** Almost everything is already done — jump to
@@ -480,9 +480,154 @@ which may force users to reinstall rather than update, so plan it early.
 
 Set two reminders now: **2027-02-01** (certificate) and **2027-07-01** (token).
 
+Both renewal procedures are written out in full in [§10 Renewals](#10-renewals) — the certificate one
+changes the publisher identity, so read it before the day you need it.
+
 ---
 
-## 10. Troubleshooting
+## 10. Renewals
+
+Two things expire. Both procedures are here in full so you do not have to reconstruct them under pressure.
+
+### 10.1 Renewing the signing certificate
+
+Do this **before** 2027-03-12, or any time the key is compromised or you move to a paid certificate.
+
+> #### ⚠️ Read this first
+> Changing the certificate changes the **publisher identity**. ClickOnce may treat the new build as a
+> different application: users can be asked to uninstall and reinstall rather than updating in place.
+>
+> Plan it for a release you are ready to support, not as an emergency fix on the day it expires. Renewing
+> **early** is free — the old certificate keeps working until its date, and packages signed while it was
+> valid stay valid afterwards.
+
+**Step 1 — Create the new certificate.** On the machine where you keep the key, in PowerShell:
+
+```powershell
+$cert = New-SelfSignedCertificate `
+    -Type CodeSigningCert `
+    -Subject "CN=mbiX" `
+    -CertStoreLocation Cert:\CurrentUser\My `
+    -KeyAlgorithm RSA -KeyLength 2048 `
+    -KeyExportPolicy Exportable `
+    -NotAfter (Get-Date).AddYears(3)
+
+$cert.Thumbprint
+```
+
+> `-KeyExportPolicy Exportable` is **not optional**. Without it the private key can never be exported
+> again, and you could not upload it as a secret or move it to another machine. The current certificate is
+> exportable, which is the only reason this project could switch to secrets without the original password.
+>
+> Pick a `-Subject` you are happy for users to see. The current one, `CN=RUH-503126\User01`, is a machine
+> and account name — `CN=mbiX` or your company name reads better in a publisher prompt.
+
+Copy the thumbprint it prints.
+
+**Step 2 — Pin it in the project.**
+
+Edit `mbiXaddin/mbiXaddin.csproj`:
+
+```xml
+<ManifestCertificateThumbprint>NEW-THUMBPRINT-HERE</ManifestCertificateThumbprint>
+```
+
+Leave `<ManifestKeyFile>` alone — it is unused while a thumbprint is set, but removing it changes behaviour
+you do not need to change.
+
+**Step 3 — Export it and update the two secrets.**
+
+```powershell
+$pw = Read-Host -AsSecureString "choose a NEW password for the exported file"
+Export-PfxCertificate -Cert $cert -FilePath "$env:TEMP\signing.pfx" -Password $pw | Out-Null
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:TEMP\signing.pfx")) | Set-Content "$env:TEMP\cert.b64" -NoNewline
+
+Get-Content "$env:TEMP\cert.b64" -Raw | gh secret set SIGNING_CERT_BASE64 --repo muhammadbayoumi/Xadd-in
+gh secret set SIGNING_CERT_PASSWORD --repo muhammadbayoumi/Xadd-in
+
+Remove-Item "$env:TEMP\signing.pfx","$env:TEMP\cert.b64" -Force
+```
+
+The second command prompts for the value — type the same new password. Do not use `--body`; it would put
+the password in your shell history.
+
+**Step 4 — Verify before releasing anything.**
+
+```bash
+git add mbiXaddin/mbiXaddin.csproj
+git commit -m "chore: renew the signing certificate"
+git push
+```
+
+Then `Actions` → **Release** → **Run workflow** → **dry_run = true**.
+
+The import step compares the imported thumbprint against the csproj and **fails loudly** if they disagree —
+so a mismatch is caught before anything is published.
+
+**Step 5 — Update the calendar.** Note the new expiry (3 years from step 1) and set a reminder six weeks
+before it.
+
+<details>
+<summary>If the old certificate is gone and builds already fail</summary>
+
+Nothing installed breaks — signatures made while the certificate was valid stay valid. Follow steps 1–4 as
+written. The only cost is that the publisher identity changes, so warn users that this update may ask them
+to reinstall.
+</details>
+
+---
+
+### 10.2 Renewing the delivery token
+
+Do this **before** 2027-07-30, or immediately if the value is ever exposed — in a screenshot, a commit, a
+chat message, or a shared screen.
+
+**The fast path — regenerate in place.** The token keeps its name, scopes and repository list, so nothing
+else needs changing:
+
+1. `github.com` → avatar → **Settings** → **Developer settings**
+2. **Personal access tokens** → **Fine-grained tokens**
+3. Click **mbiX delivery** → **Regenerate token**
+4. Choose an expiry — **write the new date down** — and confirm
+5. Copy the new value (**shown once**)
+
+Then replace the secret:
+
+```powershell
+gh secret set DELIVERY_REPO_TOKEN --repo muhammadbayoumi/Xadd-in
+```
+
+It prompts for the value — paste it there. The old value stops working the moment you regenerate, so do
+both steps together.
+
+**If you create a brand-new token instead** — same settings as the original:
+
+| field | value |
+|---|---|
+| Resource owner | `muhammadbayoumi` |
+| Repository access | **Only select repositories** → `mbi-addin` **and** `mbiX-hub` |
+| Repository permissions | **Contents → Read and write** |
+
+`Metadata: Read-only` appears automatically. Do **not** grant access to the source repo — the workflows
+already run inside it and use the built-in token for that.
+
+**Verify it works** without touching a release: `Actions` → **Publish assets** → **Run workflow**.
+
+That job clones and pushes to both delivery repos, so it exercises the token end to end. If the token is
+wrong you get:
+
+```
+remote: Invalid username or token
+fatal: Authentication failed for '.../mbi-addin.git'
+```
+
+> If the assets workflow refuses with *"every endpoint already publishes Version …"*, that is the icon
+> guard, not the token — it means there is nothing new to publish. Test with a real release instead, or
+> bump the manifest `Version` when you next change an icon.
+
+---
+
+## 11. Troubleshooting
 
 Every row is a failure that actually happened during setup.
 
@@ -533,7 +678,7 @@ gh api repos/muhammadbayoumi/mbiX-hub/contents/Xadd-in/json/version.json --jq '.
 
 ---
 
-## 11. The manifest contract
+## 12. The manifest contract
 
 `version.json` is the only thing that tells a client an update exists. The code deserializes these five
 names **exactly** — rename one and every client fails with *"Invalid server version."* while the build
