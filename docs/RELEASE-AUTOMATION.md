@@ -3,43 +3,34 @@
 How this add-in is built, released and delivered to users, and what you have to do to take part.
 
 **Written for someone who has never done any of this.** Every command says what it does and what you should
-see afterwards. Follow it top to bottom the first time. Afterwards you only need
-[§6 Everyday tasks](#6-everyday-tasks).
+see afterwards. Every trap in [§10 Troubleshooting](#10-troubleshooting) is something that actually broke
+during setup, not a hypothetical.
+
+**Setting up a second machine?** Almost everything is already done — jump to
+[§6 Adding another build machine](#6-adding-another-build-machine).
 
 ---
 
-## 0. Before you start
+## 0. Quick map
 
-**Time:** about 45 minutes, once per machine.
-
-### Prerequisites for a machine that builds releases
-
-| # | what | why |
-|---|---|---|
-| 1 | Visual Studio with the **Office/SharePoint development** workload | Builds the VSTO project |
-| 2 | Microsoft **Excel** installed | The project reads Excel's type library from the registry |
-| 3 | **PowerShell 7** — installed **machine-wide** | The workflows run `shell: pwsh` |
-| 4 | **NuGet CLI** on the **machine** PATH | `packages.config` restore |
-| 5 | **`mbiXaddin_Key.pfx`** in `mbiXaddin/` | Signs the deployment — see [§3](#3-the-signing-certificate-pfx) |
-| 6 | Git, and access to the three repositories | — |
-
-> **Items 3 and 4 must be machine-wide, not per-user.** The runner executes as a Windows service under
-> `NT AUTHORITY\NETWORK SERVICE`, which cannot see anything installed only for your account. This is the
-> single most common reason a first run fails — see [§9 Troubleshooting](#9-troubleshooting).
-
-**If you only write code or change icons, you need none of the above.** Skip to
-[§7 Working with more than one machine](#7-working-with-more-than-one-machine).
+| you want to… | you need |
+|---|---|
+| Write code, run tests, open PRs | Nothing beyond Git and the SDK |
+| Change an icon and ship it | Nothing — [§7](#7-everyday-tasks) |
+| Release from a machine that is set up | Push a tag — [§7](#7-everyday-tasks) |
+| Release from a **new** machine | [§6](#6-adding-another-build-machine), ~45 min |
+| Understand the certificate | [§4](#4-the-signing-certificate) |
 
 ### Words used here
 
 | term | what it means |
 |---|---|
 | **workflow** | An automated job GitHub runs for you, defined by a `.yml` file in `.github/workflows/`. |
-| **runner** | The computer a workflow runs on. GitHub lends free Linux/Windows ones; a **self-hosted** runner is your own machine. |
+| **runner** | The computer a workflow runs on. GitHub lends free ones; a **self-hosted** runner is your own machine. |
 | **PAT** | Personal Access Token — a password-like string that lets a workflow act on your behalf. |
-| **secret** | A value stored encrypted in GitHub. Workflows can read it; people cannot. |
-| **manifest** | `version.json` — the small file that tells an installed add-in an update exists. |
-| **ClickOnce / VSTO** | Microsoft's deployment system for Office add-ins. It requires every deployment to be digitally signed. |
+| **secret** | A value stored encrypted in GitHub. Workflows read it; people cannot. |
+| **manifest** | `version.json` — the file that tells an installed add-in an update exists. |
+| **ClickOnce / VSTO** | Microsoft's deployment system for Office add-ins. It requires every deployment to be signed. |
 
 ---
 
@@ -59,9 +50,9 @@ duplication — it is the only way this works.
 
 ### Why `mbi-addin` still exists
 
-Each installed copy of the add-in asks a URL that is **compiled into it**. Version 1.0.1.71 and older ask
-`mbi-addin`; 1.0.1.72 and newer ask `mbiX-hub`. You cannot tell an old copy about a new address — it only
-learns about updates *from the old address*.
+Each installed copy asks a URL that is **compiled into it**. Version 1.0.1.71 and older ask `mbi-addin`;
+1.0.1.72 and newer ask `mbiX-hub`. You cannot tell an old copy about a new address — it only learns about
+updates *from the old address*.
 
 > ### ⚠️ Do not delete `mbi-addin`
 > Retire it only when telemetry shows **zero** devices below 1.0.1.72 in the last 90 days (`app_version`
@@ -76,294 +67,344 @@ learns about updates *from the old address*.
 |---|---|---|---|
 | `ci.yml` | every push and PR to `main` | GitHub's runner | Runs the test suite |
 | `publish-assets.yml` | a push touching `Icons/**` or `plans.json` | GitHub's runner | Publishes icons and plans to both delivery repos |
-| `release.yml` | a `v*` tag, or you click Run | **your machine** | Builds the add-in, creates the releases, rewrites `version.json` |
+| `release.yml` | a `v*` tag, or you click Run | **a self-hosted runner** | Builds, signs, releases, rewrites `version.json` |
 
-### Why `release.yml` must run on your own machine
+### Why `release.yml` needs your own machine
 
-GitHub's runners **cannot** build this project:
-
-- The project resolves Excel's type library from the Windows registry, so **Office must be installed**.
-  GitHub's runners have no Office.
-- Signing needs `mbiXaddin_Key.pfx`, which is deliberately not in the repository and must never be
-  uploaded as a secret.
-
-The other two workflows need neither, so they run on GitHub's free runners.
+GitHub's runners cannot build this project: it resolves Excel's type library from the Windows registry, so
+**Office must be installed**, and hosted runners have none.
 
 ---
 
-## 3. The signing certificate (`.pfx`)
+## 3. Project-level setup (once, ever)
 
-If you have never dealt with code signing, read this section before touching anything.
+**This is already done.** It is recorded so it can be repeated or audited, not because you need to redo it.
+
+Three secrets exist on `Xadd-in`:
+
+| secret | what it is |
+|---|---|
+| `DELIVERY_REPO_TOKEN` | Fine-grained PAT with **Contents: Read and write** on `mbi-addin` **and** `mbiX-hub` |
+| `SIGNING_CERT_BASE64` | The signing certificate, exported and base64-encoded |
+| `SIGNING_CERT_PASSWORD` | The password chosen when exporting it |
+
+<details>
+<summary>How the delivery token was created</summary>
+
+`github.com` → avatar → **Settings** → **Developer settings** → **Personal access tokens** →
+**Fine-grained tokens** → **Generate new token**
+
+| field | value |
+|---|---|
+| Token name | `mbiX delivery` |
+| Expiration | 1 year |
+| Resource owner | `muhammadbayoumi` |
+| Repository access | **Only select repositories** → `mbi-addin` and `mbiX-hub` |
+| Repository permissions | **Contents → Read and write** |
+
+`Metadata: Read-only` is added automatically and is required. Do **not** grant access to the source repo.
+
+Then `Xadd-in` → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**, named
+exactly `DELIVERY_REPO_TOKEN`.
+</details>
+
+> Never put a token in a commit, a chat message, or a screenshot. If one leaks: regenerate it and update
+> the secret — the name stays the same, so nothing else changes.
+
+---
+
+## 4. The signing certificate
+
+If you have never dealt with code signing, read this before touching anything.
 
 ### What it actually is
 
-`mbiXaddin/mbiXaddin_Key.pfx` is a single file holding two things:
+A `.pfx` file holds two things:
 
 1. a **private key** — a secret number only you have;
-2. a **certificate** — a public statement of who the key belongs to.
+2. a **certificate** — a public statement of who that key belongs to.
 
 ### What it does
 
-ClickOnce (the system that installs Office add-ins) refuses to install anything unsigned. During the build,
-MSBuild uses the private key to compute a **digital signature** over the deployment manifests
-(`mbiXaddin.vsto` and `mbiXaddin.dll.manifest`).
+ClickOnce refuses to install anything unsigned. During the build, MSBuild uses the private key to compute a
+**digital signature** over the deployment manifests. When a user installs or updates, Windows recomputes
+it. If the files changed after signing — a broken download, or tampering — the numbers disagree and
+installation is refused.
 
-When a user installs or updates, Windows recomputes that signature. If the files were altered after signing
-— by a broken download, or by someone tampering — the numbers do not match and installation is refused.
+**It does not encrypt anything and does not protect your source code.** It answers one question: *did this
+package come from the same publisher as the last one, unmodified?*
 
-**The certificate does not encrypt anything and does not protect your source code.** It answers one
-question: *did this package come from the same publisher as the last one, unmodified?*
-
-### Your certificate, specifically
+### This project's certificate
 
 Read out of the signed manifest of release 1.0.1.73:
 
 | property | value |
 |---|---|
 | Subject | `CN=RUH-503126\User01` |
-| Issuer | `CN=RUH-503126\User01` — **same as Subject, so it is self-signed** |
+| Issuer | `CN=RUH-503126\User01` — same as Subject, so **self-signed** |
 | Thumbprint | `28BB254EE25047B70BC4D082165AE9D8E965FEA3` |
-| Valid from | 2026-03-12 |
-| **Expires** | **2027-03-12** |
+| Valid | 2026-03-12 → **2027-03-12** |
 
 **Self-signed** means no public authority vouches for it — you vouched for yourself. It satisfies
-ClickOnce's requirement that a package be signed, and it proves that update N came from whoever published
-update N−1. It does **not** make Windows show your add-in as from a verified publisher; users may still see
-an unknown-publisher warning on first install. Paying a certificate authority for a code-signing
-certificate is what removes that, and it is a separate decision.
+ClickOnce's requirement and proves continuity of publisher. It does **not** make Windows show a verified
+publisher; users may still see an unknown-publisher warning on first install. Removing that requires a
+paid certificate from a certificate authority, which is a separate decision.
 
-### Why it is not in Git
+### ⚠️ The thing that is easy to get wrong
 
-`.gitignore` excludes `*.pfx`. Committing a private key to a repository — even a private one — means
-everyone who ever clones it can sign packages as you, permanently, and Git history makes that hard to undo.
-
-It also must **never** become a GitHub secret. A workflow that can read the key is a workflow that can leak
-it; that is precisely why releases build on your own machine instead.
-
-### The thumbprint is pinned
-
-`mbiXaddin.csproj` contains:
+`mbiXaddin.csproj` sets **both** of these:
 
 ```xml
+<ManifestKeyFile>mbiXaddin_Key.pfx</ManifestKeyFile>
 <ManifestCertificateThumbprint>28BB254EE25047B70BC4D082165AE9D8E965FEA3</ManifestCertificateThumbprint>
 ```
 
-The build looks for *that exact certificate*. A different `.pfx` — even a new one you generate yourself —
-will not build until you update this line. That is deliberate: it stops a build silently signing with the
-wrong identity.
+When a thumbprint is present, **MSBuild looks the certificate up in the Windows certificate store of the
+account running the build — it does not read the `.pfx` file.** Having the `.pfx` sitting in the folder
+changes nothing.
 
-### Moving it to another machine
+That is why the build works when *you* run it (your store has the certificate, imported once long ago) and
+fails on the runner with:
 
-The `.pfx` file itself is all you need — copy it to `mbiXaddin/` in the clone on the second machine. Do not
-email it, do not put it in a chat, do not commit it. Use a USB stick or an encrypted transfer, and delete
-any intermediate copy afterwards.
+```
+error MSB3323: Unable to find manifest signing certificate in the certificate store.
+```
 
-> If Windows asks for a password when you double-click the file, that password protects the private key
-> inside it. **You need it only if you import the certificate into the Windows certificate store.** MSBuild
-> reads the file directly during the build and does not prompt.
+The runner service runs as `NT AUTHORITY\NETWORK SERVICE`, whose store is empty.
+
+### How this project solves it
+
+The certificate is stored as two GitHub secrets. `release.yml` imports it into the runner account's store
+before the build and **removes it again afterwards**, in a step that runs whether the build succeeded or
+failed. The decoded `.pfx` is deleted in a `finally` block, so it does not survive a failed import either.
+
+The workflow also checks that the imported thumbprint matches the one pinned in the csproj. A certificate
+that signs correctly but is not the pinned one would produce a package Windows treats as a **different
+publisher** — installs would break rather than update.
+
+<details>
+<summary>How the certificate secrets were created — and how to redo them</summary>
+
+You do **not** need the original `.pfx` password. The certificate is already in your user store with an
+exportable private key, so you export it again with a **new password of your choosing**.
+
+```powershell
+$pw = Read-Host -AsSecureString "choose a NEW password for the exported file"
+$c = Get-ChildItem Cert:\CurrentUser\My | Where-Object { $_.Thumbprint -eq '28BB254EE25047B70BC4D082165AE9D8E965FEA3' }
+Export-PfxCertificate -Cert $c -FilePath "$env:TEMP\signing.pfx" -Password $pw | Out-Null
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:TEMP\signing.pfx")) | Set-Content "$env:TEMP\cert.b64" -NoNewline
+```
+
+Upload — note the **pipe**, not `<`; PowerShell has no input redirection:
+
+```powershell
+Get-Content "$env:TEMP\cert.b64" -Raw | gh secret set SIGNING_CERT_BASE64 --repo muhammadbayoumi/Xadd-in
+gh secret set SIGNING_CERT_PASSWORD --repo muhammadbayoumi/Xadd-in
+```
+
+The second prompts for the value. Do not use `--body`: that puts the password in your shell history.
+
+Then delete the traces immediately:
+
+```powershell
+Remove-Item "$env:TEMP\signing.pfx","$env:TEMP\cert.b64" -Force
+```
+</details>
+
+### The trade-off, stated honestly
+
+Storing a signing key as a CI secret is a normal industry pattern, and it is also a real exposure: **anyone
+with write access to the repository can extract it via a workflow.**
+
+The alternative is running the runner service under a user account whose store already holds the
+certificate — no secret needed. That requires the machine's Windows password and was not available here.
+
+For this project the exposure is bounded: the certificate is self-signed, so its only power is to sign
+packages that appear to continue this publisher's line, and distributing them would also require write
+access to a delivery repo. If it ever leaks, generate a new certificate and update the thumbprint in the
+csproj — see below.
 
 ### When it expires (2027-03-12)
 
-Builds stop. Nothing already installed breaks — a signature stays valid for packages signed while the
-certificate was live — but you cannot publish a new release until you have a new certificate:
+Builds stop. Nothing already installed breaks, but you cannot publish until you have a new certificate:
 
-1. Create one (Visual Studio: project properties → Signing → *Create Test Certificate*, or PowerShell's
-   `New-SelfSignedCertificate`).
-2. Put the new `.pfx` in `mbiXaddin/`.
-3. Update `<ManifestCertificateThumbprint>` in `mbiXaddin.csproj` to the new thumbprint.
-4. Copy it to every build machine.
+1. Create one — Visual Studio: project properties → Signing → *Create Test Certificate*, or PowerShell's
+   `New-SelfSignedCertificate`.
+2. Update `<ManifestCertificateThumbprint>` in `mbiXaddin.csproj`.
+3. Re-export and re-upload the two secrets (see the collapsed section above).
 
-> Changing the certificate changes the publisher identity. Existing installations may require a manual
-> uninstall and reinstall rather than updating in place. Plan this before the expiry date, not after.
+> Changing the certificate changes the publisher identity. Existing installations may need a manual
+> uninstall and reinstall rather than updating in place. Plan it before the date, not after.
 
 ---
 
-## 4. One-time setup — GitHub side
+## 5. First-machine setup
 
-Do this **once for the project**, not once per machine.
+Only needed if no machine is set up yet. **One is already registered** (`RUH-503126`).
 
-### Step 1 — Create the delivery token
+Everything below is the same as [§6](#6-adding-another-build-machine) — go there.
 
-The publishing workflows write into **other** repositories. GitHub's built-in token cannot do that.
+---
 
-1. `github.com` → your avatar (top right) → **Settings**
-2. Bottom of the left menu → **Developer settings**
-3. **Personal access tokens** → **Fine-grained tokens** → **Generate new token**
+## 6. Adding another build machine
 
-| field | value |
+The common case: you have a work machine and want to release from home too.
+
+### First: you may not need one
+
+**The runner belongs to the repository, not to a person or a machine.** Push a tag from any computer with
+nothing installed, and the build happens on whichever registered runner is online:
+
+```bash
+git tag v1.0.1.75
+git push origin v1.0.1.75
+```
+
+The only condition is that **at least one runner machine is switched on**, with the service running. That
+is why it is installed as a service rather than run from a console window.
+
+Set up a second machine only if you want to release when the first is off.
+
+### What the second machine does **not** need
+
+| | why |
 |---|---|
-| Token name | `mbiX delivery` |
-| Expiration | 1 year — **write the date in your calendar** |
-| Resource owner | `muhammadbayoumi` |
-| Repository access | **Only select repositories** |
-| Select repositories | `mbi-addin` **and** `mbiX-hub` |
+| The `.pfx` file | The certificate comes from the repository secrets at build time |
+| A new PAT | `DELIVERY_REPO_TOKEN` is per-repository and already exists |
+| Any GitHub configuration | Secrets are shared by every runner on the repo |
 
-4. **Repository permissions** → **Contents** → **Read and write**
-5. **Generate token**
+### Checklist
 
-**What you should see:** a confirmation listing **2 permissions for 2 repositories** — `Contents: Read and
-write` and `Metadata: Read-only`. Metadata is added automatically and is required.
+#### 1. Visual Studio + Excel
 
-6. Copy the token. **It is shown once and never again.**
+Install Visual Studio with the **Office/SharePoint development** workload, and Microsoft Excel.
 
-> Do **not** grant access to the source repo. The token only needs to write to the two delivery repos.
+#### 2. Clone the repo
 
-### Step 2 — Store the token as a secret
-
-`Xadd-in` → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**
-
-```
-Name:   DELIVERY_REPO_TOKEN
-Secret: <paste the token>
+```bash
+git clone https://github.com/muhammadbayoumi/Xadd-in.git
 ```
 
-**What you should see:** `DELIVERY_REPO_TOKEN` listed under Repository secrets.
-
-The name must match **exactly** — the workflows look it up by that name.
-
-> Paste it straight into GitHub. Never put a token in a commit, a chat message, or a screenshot. If one
-> leaks: **Developer settings → Fine-grained tokens → the token → Regenerate token**, then update the
-> secret. The name stays the same, so nothing else changes.
-
----
-
-## 5. Per-machine setup
-
-Repeat this on **every** machine that should be able to build releases.
-
-### Step 1 — Install NuGet, machine-wide
-
-`release.yml` starts with `nuget restore`. This project stores its dependency list in `packages.config`,
-which MSBuild cannot restore on its own.
+#### 3. NuGet — **machine-wide**
 
 ```powershell
 mkdir C:\Tools -Force
 Invoke-WebRequest -Uri https://dist.nuget.org/win-x86-commandline/latest/nuget.exe -OutFile C:\Tools\nuget.exe
 ```
 
-Add it to the **machine** PATH, in an **Administrator** PowerShell:
+Then in an **Administrator** PowerShell:
 
 ```powershell
 $m = [Environment]::GetEnvironmentVariable('Path','Machine')
 if ($m -notlike '*C:\Tools*') { [Environment]::SetEnvironmentVariable('Path', "$m;C:\Tools", 'Machine') }
 ```
 
-> #### ⚠️ Two mistakes to avoid here
+> #### ⚠️ Two mistakes to avoid
 >
 > **Do not use `$env:Path`.** It is the *combined* machine and user value. Writing it back into either
-> scope duplicates every entry from the other one. On the first machine set up this way, that turned 10
-> user PATH entries into 34.
+> scope copies every entry from the other one. Doing this once turned 10 user PATH entries into 34.
 >
-> **Do not use the `'User'` scope.** The runner is a service running as `NT AUTHORITY\NETWORK SERVICE`. It
-> never sees your personal PATH. `nuget` will work when *you* type it and fail inside the workflow.
+> **Do not use the `'User'` scope.** The runner is a service under `NT AUTHORITY\NETWORK SERVICE` and never
+> sees your personal PATH. `nuget` will work when *you* type it and fail inside the workflow.
 >
 > Always read the same scope you write.
 
-Close and reopen PowerShell, then verify:
+Open a **new** PowerShell and verify:
 
 ```powershell
 nuget help
 ```
 
-**Success:** several screens of help text.
+#### 4. PowerShell 7 — **machine-wide**
 
-### Step 2 — Install PowerShell 7, machine-wide
-
-The workflows use `shell: pwsh`. GitHub's runners ship it; a normal Windows machine does not.
+The workflows run `shell: pwsh`. GitHub's runners ship it; a normal Windows machine does not.
 
 In an **Administrator** PowerShell:
 
 ```powershell
 winget install --id Microsoft.PowerShell --source winget --scope machine --accept-package-agreements --accept-source-agreements
-```
-
-Verify it landed machine-wide:
-
-```powershell
 Test-Path 'C:\Program Files\PowerShell\7\pwsh.exe'
 ```
 
-**This must print `True`.**
+**That must print `True`.**
 
-> #### ⚠️ If it prints `False`
-> winget silently installed the per-user package instead — `pwsh` resolves under
-> `C:\Users\<you>\AppData\Local\Microsoft\WindowsApps\`, which the service account cannot reach. It works
-> when you type `pwsh`, and the workflow still fails with `pwsh: command not found`.
+> #### ⚠️ If it prints `False`, or winget fails with `0x80070005`
+> winget may install the **per-user** package instead, which resolves under
+> `C:\Users\<you>\AppData\Local\Microsoft\WindowsApps\` — invisible to the service account. It works when
+> you type `pwsh` and the workflow still fails with `pwsh: command not found`.
 >
-> Re-run the command elevated with `--force` added, then check the path again.
+> Install the MSI directly instead — deterministic, and it writes a log you can read:
+>
+> ```powershell
+> Invoke-WebRequest -Uri https://github.com/PowerShell/PowerShell/releases/download/v7.6.4/PowerShell-7.6.4-win-x64.msi -OutFile C:\Tools\ps7.msi
+> msiexec /i C:\Tools\ps7.msi /qn /norestart /l*v C:\Tools\ps7-install.log
+> Test-Path 'C:\Program Files\PowerShell\7\pwsh.exe'
+> ```
 
-### Step 3 — Put the certificate in place
+#### 5. Register the runner
 
-Copy `mbiXaddin_Key.pfx` into the `mbiXaddin/` folder of your clone. See [§3](#3-the-signing-certificate-pfx).
+`Xadd-in` → **Settings** → **Actions** → **Runners** → **New self-hosted runner** → **Windows**
 
-### Step 4 — Register the runner
-
-1. `Xadd-in` → **Settings** → **Actions** → **Runners** → **New self-hosted runner** → **Windows**
-2. GitHub shows three blocks: **Download**, **Configure**, **Run**.
-
-Run the **Download** block as shown, but put the runner somewhere stable rather than wherever your prompt
-happens to be:
+GitHub shows three blocks — **Download**, **Configure**, **Run**. Put the runner somewhere stable rather
+than wherever your prompt happens to be:
 
 ```powershell
 mkdir C:\actions-runner -Force
 cd C:\actions-runner
 ```
 
-then the `Invoke-WebRequest`, checksum and extract lines exactly as GitHub gives them — the version number
-changes, so copy *your* page's commands.
+then run *your page's* `Invoke-WebRequest`, checksum and extract lines — the version number changes, so
+copy them from your own page.
 
-> Ignore the `$` at the start of each line on the page. It is a prompt marker, not part of the command.
+> Ignore the `$` at the start of each line on the web page; it is a prompt marker, not part of the command.
 >
 > Keep the checksum line even though GitHub calls it optional. It verifies you downloaded what GitHub
-> published, and this is a program that will run on your machine with permissions.
+> published — this is a program that will run on your machine with permissions.
 
-3. Run the **Configure** line, then answer:
+Then the **Configure** line, and answer:
 
 | prompt | what to type |
 |---|---|
 | Enter the name of the runner group | press **Enter** |
-| Enter the name of this runner | a name, or **Enter** for the machine name |
+| Enter the name of this runner | e.g. `HOME-PC`, or **Enter** for the machine name |
 | Enter any additional labels | press **Enter** |
 | Enter name of work folder | press **Enter** |
-| **Run the runner as service?** | **`Y`** |
-| User account for the service | press **Enter** (`NT AUTHORITY\NETWORK SERVICE`) |
+| Run the runner as service? | **`Y`** |
+| User account for the service | press **Enter** |
 
-> The **runner group** question is *not* asking for a name for your machine. Groups are an
-> organisation-level feature and you have none — pressing Enter is the only correct answer. Typing a name
-> there aborts the setup with *"Could not find any self-hosted runner group named …"*.
+> #### ⚠️ The runner-group question is not asking for a name for your machine
+> Groups are an organisation-level feature and you have none. Pressing Enter is the only correct answer.
+> Typing a name aborts setup with *"Could not find any self-hosted runner group named …"*.
 >
-> You can leave **labels** empty: the runner already gets `self-hosted`, `Windows` and `X64` automatically,
-> and `release.yml` asks for `[self-hosted, windows]`. Label matching is **not case-sensitive**, so
+> **Labels can be left empty.** The runner automatically gets `self-hosted`, `Windows` and `X64`.
+> `release.yml` asks for `[self-hosted, windows]`, and label matching is **not case-sensitive**, so
 > `Windows` satisfies `windows`.
 
-**Success:** `Service actions.runner.… started successfully`, and under Settings → Actions → Runners the
-runner appears with a green dot and status **Idle**.
+**Success:** `Service … started successfully`, and under Settings → Actions → Runners the new runner shows
+a green dot and **Idle**.
 
-### Step 5 — Restart the service after any PATH change
+#### 6. Prove it before trusting it
 
-The service reads its environment once, when it starts.
+`Actions` → **Release** → **Run workflow** → leave **dry_run** = `true` → **Run workflow**
 
-```powershell
-Restart-Service actions.runner.*
-```
+This builds, signs and packages but **publishes nothing**, attaching the package as an artifact.
 
-### Step 6 — Prove it works before trusting it
+**Success:** green tick and an artifact. On 1.0.1.74 the artifact was 5,939,470 bytes — GitHub re-compresses
+artifacts, so it will not match a locally built zip byte for byte. Compare the ballpark, not the exact size.
 
-`Xadd-in` → **Actions** → **Release** → **Run workflow** → leave **dry_run** = `true` → **Run workflow**
-
-This builds and verifies but **publishes nothing**, and attaches the package as an artifact.
-
-**Success:** green tick, plus an **Artifact** at the bottom of the run page. Download it and compare its
-size against the last known good release — 1.0.1.73 was **5,853,725 bytes**.
+> With two runners registered, GitHub picks whichever is free — you cannot choose. To be sure the *new* one
+> is exercised, stop the other machine's service first:
+> ```powershell
+> Stop-Service actions.runner.*
+> ```
 
 ---
 
-## 6. Everyday tasks
+## 7. Everyday tasks
 
 ### Change or add an icon
 
-1. Put the image in `Icons/<ControlName>/` — one folder per ribbon control — or in `Icons/_library/` if no
-   control uses it yet.
+1. Put the image in `Icons/<ControlName>/` — one folder per ribbon control — or in `Icons/_library/`.
 2. Edit `Icons/icons_map.json` to point at it.
 3. **Make clients actually fetch it.** Pick one:
    - **one or two icons changed:** add `"ForceRefresh": true` to those entries — only they re-download;
@@ -376,10 +417,9 @@ installed on your machine**.
 > #### Why step 3 is not optional
 > The add-in skips the whole icon sync when the manifest `Version` is unchanged and nothing is flagged
 > `ForceRefresh`. Publish without step 3 and the files land correctly but **no client ever looks at them**.
-> The workflow therefore **fails on purpose** in that situation. A silent no-op is worse than a red build.
+> The workflow therefore **fails on purpose**. A silent no-op is worse than a red build.
 
-Remove the `ForceRefresh` flags once the change has gone out, or those icons re-download on every sync
-forever.
+Remove the `ForceRefresh` flags once the change has gone out, or those icons re-download on every sync.
 
 ### Cut a release
 
@@ -393,15 +433,15 @@ forever.
 2. Write the notes at the **top** of `RELEASE_NOTES.md`, under a `## <version>` heading. **This text is
    shown to end users word for word.** No file paths, no commit hashes, no internal names.
 3. Commit and push.
-4. Tag and push the tag:
+4. Tag:
 
    ```bash
-   git tag v1.0.1.74
-   git push origin v1.0.1.74
+   git tag v1.0.1.75
+   git push origin v1.0.1.75
    ```
 
-> Forgetting one of the two version files cannot ship: `VersionConsistencyTests` fails the build and prints
-> both numbers, and `release.yml` compares the **built DLL's** version against the tag before publishing.
+> Forgetting one of the two version files cannot ship: `VersionConsistencyTests` fails the build, and
+> `release.yml` compares the **built DLL's** version against the tag before publishing.
 
 #### Why two files instead of one
 
@@ -410,115 +450,69 @@ build step, and adding one to a VSTO publishing pipeline is riskier than a test 
 
 ---
 
-## 7. Working with more than one machine
+## 8. What a release actually does
 
-The common case: a work machine and a home machine.
-
-### What every machine can do with no setup at all
-
-- Write code, run `dotnet test`, open pull requests. `ci.yml` runs on every push.
-- **Change icons.** `publish-assets.yml` runs on GitHub's runners, so a push from any machine publishes
-  assets with nothing installed locally.
-
-### Releasing from a machine that is not set up
-
-**You do not need a runner on every machine.** The runner belongs to the **repository**, not to a person or
-a computer. Push a tag from your laptop in a café, and the build happens on whichever registered runner is
-online.
-
-```bash
-# from ANY machine, with nothing installed
-git tag v1.0.1.74
-git push origin v1.0.1.74
-```
-
-The one condition: **at least one runner machine must be switched on**, with the service running. That is
-why Step 4 installs it as a service rather than using `run.cmd` — it survives reboots and needs nobody
-logged in.
-
-### Adding a second full build machine
-
-Worth doing if you want to release when the other machine is off.
-
-1. Clone the repo:
-   ```bash
-   git clone https://github.com/muhammadbayoumi/Xadd-in.git
-   ```
-2. Install Visual Studio with the **Office/SharePoint development** workload, and Excel.
-3. Do [§5 Per-machine setup](#5-per-machine-setup) — NuGet, PowerShell 7, certificate, runner.
-   All of it, machine-wide.
-4. Register the runner exactly the same way. **Give it a distinct name** (e.g. `HOME-PC`) so you can tell
-   them apart in the Runners list.
-
-**No extra GitHub configuration is needed.** The token and the secret are per-repository and already exist.
-
-### How GitHub chooses between runners
-
-Any runner whose labels satisfy `runs-on` can take the job. With two identical Windows runners:
-
-- both online → GitHub picks either one; you cannot predict which;
-- one online → that one takes it;
-- none online → the job **queues silently** until one appears. It does not fail and does not warn.
-
-### Things that must be identical on both machines
-
-| | why |
-|---|---|
-| `mbiXaddin_Key.pfx` — the **same file** | The csproj pins the thumbprint; a different certificate will not build |
-| PowerShell 7, machine-wide | The workflows run `shell: pwsh` |
-| NuGet on the **machine** PATH | The service account cannot see your user PATH |
-| Visual Studio with the Office workload | Provides the VSTO build targets |
-| Excel | The build reads its type library from the registry |
-
-### Things that do **not** need to match
-
-Windows version, Visual Studio edition, folder layout, your Git identity. The build output is determined by
-the repository, not the machine.
-
-### Before you travel
-
-If you are about to work from the other location and want to release from there, either leave the first
-machine powered on, or finish setting up the second one first. Otherwise the tag pushes, the workflow
-starts, and the job waits in the queue with no error.
+1. Reads `addinVersion` from `Directory.Build.props`.
+2. Refuses to continue unless it is **newer than every** published endpoint.
+3. `nuget restore`.
+4. Imports the signing certificate from secrets; verifies the thumbprint matches the csproj.
+5. `msbuild /t:Publish`.
+6. Refuses to continue unless the **built DLL** reports that exact version.
+7. Zips the publish output, **excluding `setup.exe`** (the ClickOnce bootstrapper — the updater never uses
+   it, and dropping it saves ~966 KB).
+8. Computes SHA-256; refuses an empty hash.
+9. Creates a release in **each** delivery repo.
+10. Writes `version.json` **at each repo's own path**, pointing at **that repo's own asset**.
+11. Removes the certificate from the store, whatever happened.
 
 ---
 
-## 8. Maintenance calendar
+## 9. Maintenance calendar
 
-| date | what expires | what breaks | how long you get |
-|---|---|---|---|
-| **2027-03-12** | Signing certificate `mbiXaddin_Key.pfx` | Releases stop building. Installed copies keep working. | see [§3](#3-the-signing-certificate-pfx) |
-| **2027-07-30** | `DELIVERY_REPO_TOKEN` | Publishing fails with an authentication error | Regenerate + update the secret, 2 minutes |
-| when telemetry allows | — | Retire `mbi-addin` | — |
+| date | what expires | what breaks |
+|---|---|---|
+| **2027-03-12** | Signing certificate | Releases stop building. Installed copies keep working. |
+| **2027-07-30** | `DELIVERY_REPO_TOKEN` | Publishing fails with an authentication error |
+| when telemetry allows | — | Retire `mbi-addin` |
 
-**The certificate expires first — about 4½ months before the token.** Renewing it changes the publisher
-identity, which may force users to reinstall rather than update, so plan it well before the date rather
-than discovering it on a failed build.
+**The certificate expires first — 4½ months before the token.** Renewing it changes the publisher identity,
+which may force users to reinstall rather than update, so plan it early.
 
-Set two calendar reminders now: **2027-02-01** (certificate) and **2027-07-01** (token).
+Set two reminders now: **2027-02-01** (certificate) and **2027-07-01** (token).
 
 ---
 
-## 9. Troubleshooting
+## 10. Troubleshooting
 
-Every row below is a failure that actually happened while setting this up.
+Every row is a failure that actually happened during setup.
 
 | what you see | why | fix |
 |---|---|---|
-| `pwsh: command not found` | PowerShell 7 missing, or installed per-user so the service cannot see it | §5 Step 2 — verify `C:\Program Files\PowerShell\7\pwsh.exe` exists |
-| `nuget : The term 'nuget' is not recognized` **in the workflow** | NuGet on the *user* PATH, not the machine PATH | §5 Step 1 — then `Restart-Service actions.runner.*` |
-| `nuget` not recognised **when you type it** | Not downloaded, or the shell predates the PATH change | Check `C:\Tools\nuget.exe` exists; open a **new** window |
-| `Could not find any self-hosted runner group named "…"` | A name was typed at the *runner group* prompt | Re-run `config.cmd`; press Enter at that question |
+| `error MSB3323: Unable to find manifest signing certificate` | The build reads the certificate **store**, not the `.pfx`; the runner account's store is empty | §4 — the workflow imports it from secrets |
+| `pwsh: command not found` | PowerShell 7 missing, or installed per-user | §6 step 4 — `C:\Program Files\PowerShell\7\pwsh.exe` must exist |
+| winget install fails `0x80070005` | It removed the per-user package then could not write machine-wide | §6 step 4 — use the MSI |
+| `nuget` not recognised **in the workflow** | On the *user* PATH, not the machine PATH | §6 step 3, then `Restart-Service actions.runner.*` |
+| `nuget` not recognised **when you type it** | Not downloaded, or the shell predates the PATH change | Check `C:\Tools\nuget.exe`; open a **new** window |
+| Service will not start: *"unable to log on … password is incorrect"* | The account was changed to a user whose password is unknown (Windows Hello PIN ≠ password) | Revert: `sc.exe config <svc> obj= "NT AUTHORITY\NETWORK SERVICE"` then `Start-Service` |
+| The service is not in `services.msc` | It sorts by **display name** — look under **G**: *GitHub Actions Runner (…)* | — |
+| `Could not find any self-hosted runner group named "…"` | A name was typed at the *runner group* prompt | Re-run `config.cmd`; press Enter there |
 | `config.cmd/` — not recognized | The slash goes at the **front**: `./config.cmd` | — |
+| `Invalid registration token` | Runner registration tokens expire in about an hour | Refresh the GitHub runner page |
 | Release job queues forever, no error | No runner online, or none whose labels match | Settings → Actions → Runners; start the service |
-| `Invalid registration token` | Runner registration tokens expire in about an hour | Refresh the GitHub runner page for a new one |
-| `Authentication failed for '...mbi-addin.git'` | `DELIVERY_REPO_TOKEN` missing, expired, or lacks one of the repos | §4 Steps 1–2 |
-| Assets workflow fails: *"every client will skip this sync"* | `Version` unchanged and no `ForceRefresh` | §6 Change an icon, step 3 |
-| Workflow is **green** but users see nothing | Published to a path clients do not read | Compare the manifest path per endpoint in `DELIVERY_TARGETS` |
+| `Authentication failed for '...mbi-addin.git'` | `DELIVERY_REPO_TOKEN` missing, expired, or lacks a repo | §3 |
+| Assets workflow: *"every client will skip this sync"* | `Version` unchanged and no `ForceRefresh` | §7 |
+| Workflow **green** but users see nothing | Published to a path clients do not read | Check the per-repo manifest path in `DELIVERY_TARGETS` |
 | Update prompt returns after every restart | Manifest version ≠ the version the installed DLL reports | The two version files must match |
 | Garbled characters in the update prompt | PowerShell or Python defaulted to the ANSI codepage | Keep release notes ASCII; the workflow has a tripwire |
-| CI red, but all tests pass locally | `dotnet test` pointed at the solution — it exits 1 because of the VSTO project | List the test projects instead; `ci.yml` already does |
-| Your user PATH suddenly has dozens of entries | `$env:Path` was written back into the `'User'` scope | §5 Step 1 warning — the callout there prints a cleaned value |
+| CI red, tests pass locally | `dotnet test` pointed at the solution — exits 1 via the VSTO project | List the test projects; `ci.yml` already does |
+| Your user PATH suddenly has dozens of entries | `$env:Path` written into the `'User'` scope | §6 step 3 warning |
+
+### The pattern behind most of these
+
+Three separate failures had the same root cause: **the runner service does not run as you.** It runs as
+`NT AUTHORITY\NETWORK SERVICE`, which has its own PATH, its own certificate store, and no access to
+anything installed only for your account. When something works in your terminal and fails in the workflow,
+check the scope first.
 
 ### Always check what clients actually receive
 
@@ -529,8 +523,8 @@ curl -s https://raw.githubusercontent.com/muhammadbayoumi/mbiX-hub/main/Xadd-in/
 curl -s https://raw.githubusercontent.com/muhammadbayoumi/mbi-addin/main/version.json
 ```
 
-`raw.githubusercontent.com` caches for a few minutes, so immediately after publishing it still shows the
-old content. Read the API instead — it is never cached:
+`raw.githubusercontent.com` caches for a few minutes, so right after publishing it still shows the old
+content. Read the API instead — never cached:
 
 ```bash
 gh api repos/muhammadbayoumi/mbiX-hub/contents/Xadd-in/json/version.json --jq '.content' \
@@ -539,7 +533,7 @@ gh api repos/muhammadbayoumi/mbiX-hub/contents/Xadd-in/json/version.json --jq '.
 
 ---
 
-## 10. The manifest contract
+## 11. The manifest contract
 
 `version.json` is the only thing that tells a client an update exists. The code deserializes these five
 names **exactly** — rename one and every client fails with *"Invalid server version."* while the build
@@ -547,8 +541,8 @@ stays green.
 
 ```json
 {
-  "version": "1.0.1.73",
-  "url": "https://github.com/muhammadbayoumi/mbiX-hub/releases/download/v1.0.1.73/1.0.1.73.zip",
+  "version": "1.0.1.74",
+  "url": "https://github.com/muhammadbayoumi/mbiX-hub/releases/download/v1.0.1.74/1.0.1.74.zip",
   "notes": "shown to the user word for word",
   "sha256": "…",
   "isRequired": false
@@ -559,5 +553,5 @@ stays green.
   installs.
 - `isRequired` is always written `false` by the workflow. It locks the ribbon until the user updates, so it
   stays a deliberate manual edit in the delivery repo.
-- Each delivery repo gets its **own** `version.json` pointing at its **own** release asset, so neither
-  endpoint depends on the other surviving.
+- Each delivery repo gets its **own** `version.json` at its **own** path, pointing at its **own** release
+  asset, so neither endpoint depends on the other surviving.
