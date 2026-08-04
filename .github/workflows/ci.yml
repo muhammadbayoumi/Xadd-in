@@ -1,0 +1,77 @@
+name: CI
+
+# Runs the test suite on every push and pull request to main.
+#
+# WHY THIS ENUMERATES PROJECTS INSTEAD OF USING THE SOLUTION:
+#   `dotnet test mbiXaddin.slnx` PASSES every test and still exits 1. The solution includes the VSTO
+#   add-in project, which cannot be built by the dotnet CLI at all — it fails MSB4019 looking for
+#   Microsoft.VisualStudio.Tools.Office.targets under the dotnet SDK. A CI job pointed at the solution is
+#   therefore red forever, no matter how healthy the code is. Do not "simplify" this back to the solution.
+#
+# WHAT THIS DELIBERATELY DOES NOT DO:
+#   It does not build the add-in itself. That needs Office installed (the csproj resolves Excel's type
+#   library from the registry) and the signing certificate, neither of which exists on a hosted runner.
+#   Building and publishing the product is the release workflow's job, on a self-hosted runner.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# A newer push to the same branch makes an in-flight run pointless.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test suite
+    # Pinned, not windows-latest: the image moves, and one project targets net48.
+    runs-on: windows-2022
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('tests/**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      # Every project is run even when an earlier one fails, so a red build reports EVERY broken area
+      # instead of only the first. SyncDb.Tests targets net48 and needs the Windows runner.
+      - name: Run tests
+        shell: pwsh
+        run: |
+          $projects = Get-ChildItem -Path tests -Filter *.csproj -Recurse | Sort-Object FullName
+          if ($projects.Count -eq 0) { Write-Error 'No test projects found under tests/.'; exit 1 }
+
+          Write-Host "Discovered $($projects.Count) test project(s)."
+          $failed = @()
+
+          foreach ($p in $projects) {
+              $name = [System.IO.Path]::GetFileNameWithoutExtension($p.Name)
+              Write-Host "::group::$name"
+              dotnet test $p.FullName --configuration Release --nologo --verbosity quiet
+              if ($LASTEXITCODE -ne 0) { $failed += $name }
+              Write-Host '::endgroup::'
+          }
+
+          if ($failed.Count -gt 0) {
+              Write-Host "::error::Failing test projects: $($failed -join ', ')"
+              exit 1
+          }
+          Write-Host "All $($projects.Count) test project(s) passed."

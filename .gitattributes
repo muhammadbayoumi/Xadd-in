@@ -40,9 +40,18 @@
 #
 # image files are treated as binary by default.
 ###############################################################################
-#*.jpg   binary
-#*.png   binary
-#*.gif   binary
+# Enabled before mirroring the icon assets from mbi-addin: `* text=auto` at the top of this file would
+# otherwise treat them as text and corrupt them on checkout by rewriting byte sequences that happen to
+# look like line endings.
+*.jpg   binary
+*.jpeg  binary
+*.png   binary
+*.gif   binary
+*.ico   binary
+*.bmp   binary
+
+# SVG is XML — keep it diffable, but pin the line endings so a mirrored file round-trips unchanged.
+*.svg   text eol=lf
 
 ###############################################################################
 # diff behavior for common document formats

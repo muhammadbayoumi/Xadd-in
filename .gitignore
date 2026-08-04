@@ -366,3 +366,6 @@ NDependOut/
 
 # Claude Code session artifacts (agent worktrees, local settings) — never part of the product
 .claude/
+
+# Mirror tool output (diagnostic, regenerated on every run)
+tools/mirror-report.txt
