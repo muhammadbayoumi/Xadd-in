@@ -413,6 +413,7 @@
     <Compile Include="Core\Endpoints.cs" />
     <Compile Include="Core\Network\IRemoteTextFetcher.cs" />
     <Compile Include="Core\Updates\UpdateDomain.cs" />
+    <Compile Include="Infrastructure\Network\ApiErrorMessage.cs" />
     <Compile Include="Infrastructure\Network\HappyEyeballsHandler.cs" />
     <Compile Include="Infrastructure\Network\HttpClientService.cs" />
     <Compile Include="Core\Logging\LogDomain.cs" />

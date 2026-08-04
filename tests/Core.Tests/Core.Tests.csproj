@@ -87,6 +87,10 @@
          handling only — MetadataOrchestrator drags LocalDbManager/Office and cannot be file-linked, which is
          why the extraction lives apart. Pins that a rebuild fires for what a rebuild can actually repair. -->
     <Compile Include="..\..\mbiXaddin\Infrastructure\Database\Tier1DdlFingerprint.cs" Link="Tier1DdlFingerprint.cs" />
+    <!-- ApiErrorMessage = the pure shaping of a failed HTTP body into a user-safe message. Lives here rather
+         than Network.Tests because it reuses SourceIntegrityGate.LooksLikeMarkup (already linked above) as
+         the single definition of "web page, not data". HttpClientService drags HttpClient/sockets/UI. -->
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Network\ApiErrorMessage.cs" Link="ApiErrorMessage.cs" />
     <!-- StreamingTsvReader (pure, System.IO only — also linked in Sync.Tests) lets the regression test drive
          the REAL parser over the real HTML payload, so the incident chain is reproduced end to end rather
          than asserted on a hand-built header array. -->

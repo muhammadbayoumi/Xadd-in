@@ -516,7 +516,21 @@ namespace mbiXaddin.Infrastructure.Network
                             {
                                 // NOTE: ReadAsStringAsync has no CT overload on .NET FW 4.8 — see GetBytesAsync comment.
                                 string err = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
-                                return ApiResponse.Fail($"Server Error ({response.StatusCode}): {err}", (int)response.StatusCode);
+
+                                // The body is DIAGNOSTIC material and goes to the log; the caller gets a
+                                // summary safe to show. This message can reach a dialog (LicenseService
+                                // renders it verbatim), and an unpublished Google Apps Script answers 404
+                                // with a full HTML page — which is how a wall of markup ended up in the
+                                // License Security box.
+                                _logger?.LogWarning(
+                                    $"[HTTP {(int)response.StatusCode}] {url} returned a non-success body " +
+                                    $"({(err == null ? 0 : err.Length)} chars): " +
+                                    ApiErrorMessage.Clip(err, ApiErrorMessage.LogChars),
+                                    SourceName);
+
+                                return ApiResponse.Fail(
+                                    $"Server Error ({response.StatusCode}){ApiErrorMessage.Describe(err)}",
+                                    (int)response.StatusCode);
                             }
                         }
                     }
