@@ -83,6 +83,10 @@
          Deps: MapSourceType (DataMapEntity, already linked) + System.IO — DataIngestionService itself drags
          LocalDbManager/Office and cannot be file-linked, which is exactly why the policy lives apart. -->
     <Compile Include="..\..\mbiXaddin\Infrastructure\Services\Ingestion\SourceIntegrityGate.cs" Link="SourceIntegrityGate.cs" />
+    <!-- Tier1DdlFingerprint = the pure DDL-isolation policy behind the TIER-1 drift trigger. Deps: string
+         handling only — MetadataOrchestrator drags LocalDbManager/Office and cannot be file-linked, which is
+         why the extraction lives apart. Pins that a rebuild fires for what a rebuild can actually repair. -->
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Database\Tier1DdlFingerprint.cs" Link="Tier1DdlFingerprint.cs" />
     <!-- StreamingTsvReader (pure, System.IO only — also linked in Sync.Tests) lets the regression test drive
          the REAL parser over the real HTML payload, so the incident chain is reproduced end to end rather
          than asserted on a hand-built header array. -->

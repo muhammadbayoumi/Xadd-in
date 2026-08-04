@@ -65,9 +65,11 @@ namespace mbiXaddin.Infrastructure.Services
 
         /// <summary>
         /// Optional FORCE lever for TIER-1 rebuilds. The rebuild trigger is the schema FINGERPRINT —
-        /// a SHA-256 of the full TIER-1 DDL text — so any edit to BuildTier1Setup() (table/column
-        /// added, removed or renamed) triggers the rebuild automatically. Bump this only to force a
-        /// rebuild WITHOUT a DDL change (the value is folded into the fingerprint text).
+        /// a SHA-256 over the CREATE TABLE bodies of the SchemaGuardMap tables only (comments and
+        /// whitespace normalized away by Tier1DdlFingerprint), so a column added, removed, renamed or
+        /// retyped in a table the rebuild recreates triggers it automatically, while a comment edit or a
+        /// change to a never-dropped table does not. Bump this only to force a rebuild WITHOUT a schema
+        /// change (the value is folded into the fingerprint text).
         /// History: v4→v5 SYS_RIBBON_CONTROLS; v5→v6 alerts +COLUMN_KEY/CODE; v6→v7 VIEW_CONFIG bag;
         /// v7→v8 switch to fingerprint-based detection (this bump forces the one migration rebuild).
         /// </summary>
@@ -75,7 +77,7 @@ namespace mbiXaddin.Infrastructure.Services
 
         /// <summary>
         /// Creates or rebuilds the entity-backed TIER-1 system tables (SchemaGuardMap) when their
-        /// structure changed. Detection is DYNAMIC: the SHA-256 fingerprint of the current DDL is
+        /// structure changed. Detection is DYNAMIC: the SHA-256 fingerprint of the guarded tables' DDL is
         /// compared with the one stored in _SYS_SYNC_STATE[_TIER1_SCHEMA].SchemaHash — mirroring the
         /// TIER-2 EnsurePhysicalSchema pattern (the old manual RowCount version compare is retired).
         /// TIER-1 is a pure metadata cache — safe to drop; data is re-fetched from the master source.
@@ -99,7 +101,29 @@ namespace mbiXaddin.Infrastructure.Services
             try
             {
                 string ddl = SqlBuilderService.BuildTier1Setup();
-                string currentHash = HashUtility.Sha256Hex(ddl + "|v" + Tier1SchemaVersion);
+
+                // Fingerprint ONLY the tables the rebuild actually drops and recreates. Hashing the whole
+                // DDL text meant a comment edit, a re-indent, or a change to a never-dropped table
+                // (_SYS_PIPELINE_LOG, _SYS_PERSISTENT_ALERTS) triggered a destructive rebuild that could not
+                // fix anything. Falling back to the full text when extraction fails is deliberate: an extra
+                // rebuild is wasteful, but hashing a subset that quietly lost a table would hide real drift.
+                var guardedTables = new List<string>();
+                foreach (var entry in SchemaGuardMap.Entries)
+                    guardedTables.Add(entry.TableName);
+
+                string fingerprintText;
+                List<string> missingTables;
+                if (!Tier1DdlFingerprint.TryBuildGuardedSchemaText(
+                        ddl, guardedTables, out fingerprintText, out missingTables))
+                {
+                    _log.LogWarning(
+                        "[SCHEMA] Could not isolate the guarded TIER-1 DDL " +
+                        $"(not found: {string.Join(", ", missingTables)}). Falling back to the full DDL text — " +
+                        "drift detection stays correct but may over-trigger.", SourceName);
+                    fingerprintText = ddl;
+                }
+
+                string currentHash = HashUtility.Sha256Hex(fingerprintText + "|v" + Tier1SchemaVersion);
 
                 string storedHash = null;
                 bool anchorTableExists = false;
