@@ -779,6 +779,20 @@ namespace mbiXaddin.Infrastructure.Services
                 prep.Scope.Update("Sync", "Preparing...");
                 int skipRows = source.CONTEXT_PROPS?.SkipRows ?? 0;
 
+                // Validate BEFORE opening the staged file: StreamingTsvReader throws on a negative skipRows,
+                // and the call site below evaluates File.OpenRead(...) first — so letting it throw there
+                // orphans the FileStream and names neither the setting nor the source in the message.
+                if (skipRows < 0)
+                {
+                    string skipMsg =
+                        $"Source '{source.SOURCE_KEY}': CONTEXT_PROPS.SkipRows is {skipRows}, but it must be " +
+                        "an integer >= 0 (the count of leading metadata rows ABOVE the header row). " +
+                        "Correct the SkipRows value in SYS_DATA_SOURCES.CONTEXT_PROPS.";
+                    _log.LogError($"[CONFIG] {skipMsg}", null, SourceName);
+                    prep.EarlyResult = IngestionResult.Fail(source.SOURCE_KEY, context.EntityKey, skipMsg);
+                    return prep;
+                }
+
                 string[] headers;
                 using (var headerReader = StreamingTsvReader.FromStream(
                     File.OpenRead(stagedPath), skipRows: skipRows))
