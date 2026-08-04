@@ -791,6 +791,36 @@ namespace mbiXaddin.Infrastructure.Services
                     return prep;
                 }
 
+                // ── Payload-shape guard: reject a markup document BEFORE it reaches the TSV parser ──
+                // A Google Sheets URL missing '?output=tsv' returns the sheet's HTML *viewer page* with HTTP
+                // 200. That payload downloads fine, is non-empty and under the size ceiling, and the TSV
+                // reader happily parses '<!DOCTYPE html>…' as a one-column header — after which every header
+                // mapping misses and the run writes all-null rows over real data. Sniffing the first bytes
+                // stops it at the source and names the actual fix. Deliberately independent of SkipRows: the
+                // document opening is at byte 0 no matter how many metadata rows the profile skips.
+                using (var sniffStream = File.OpenRead(stagedPath))
+                {
+                    if (SourceIntegrityGate.SniffLooksLikeMarkup(sniffStream))
+                    {
+                        string markupMsg =
+                            $"🔴 Fatal Error: Source '{source.SOURCE_KEY}' returned a web page, not data.\n" +
+                            $"   The server replied with an HTML/XML document where tab-separated values were expected,\n" +
+                            $"   so NOTHING was imported and the existing data for '{context.EntityKey}' was left untouched.\n\n" +
+                            $"   Most likely cause: SOURCE_URI is missing the export parameter.\n" +
+                            $"   Action Required:\n" +
+                            $"   1. Open SYS_DATA_SOURCES in the Google Sheet.\n" +
+                            $"   2. Check SOURCE_URI for '{source.SOURCE_KEY}' — it must contain '?output=tsv' or '&output=tsv'.\n" +
+                            $"   3. If the URL is correct, confirm the sheet is shared as 'Anyone with the link' " +
+                            $"(a sign-in page is also HTML).";
+
+                        _log.LogError($"[PAYLOAD GUARD] Source '{source.SOURCE_KEY}' returned markup, not TSV.\n{markupMsg}",
+                            null, SourceName);
+                        prep.EarlyResult = IngestionResult.Fail(source.SOURCE_KEY, context.EntityKey,
+                            "Source returned a web page, not TSV (check '?output=tsv').");
+                        return prep;
+                    }
+                }
+
                 // ── Step 2: Read the header only (Phase 1) — the row body is streamed in Phase 2 ──
                 prep.Scope.Update("Sync", "Preparing...");
                 int skipRows = source.CONTEXT_PROPS?.SkipRows ?? 0;
@@ -1415,6 +1445,41 @@ namespace mbiXaddin.Infrastructure.Services
             string ek = context.EntityKey;
             bool hasFatalError = false;
 
+            // ── CHECK 0: does the source's header row match this profile AT ALL? ──
+            // The structural backstop. If the profile declares N header-bound columns and not ONE of them is
+            // present in the file, the file is not the file we think it is (wrong tab, wrong URL, or a web
+            // page served instead of data) and every row it produces would be entirely null. This is FATAL
+            // for every storage strategy: the downstream zero-valid-rows guard counts rows, and all-null rows
+            // still count, so a ReplaceAll table would otherwise truncate real data and commit the nulls.
+            // Crucially this check does not depend on a PK, so it also protects a table that has none —
+            // the case CHECK 1 structurally cannot cover.
+            var bindings = new List<SourceIntegrityGate.HeaderBinding>(plan.Count);
+            foreach (var a in plan)
+                bindings.Add(new SourceIntegrityGate.HeaderBinding(
+                    a.Map.TARGET_ATTRIBUTE_KEY, a.Map.SOURCE_TYPE, a.SourceIndex));
+
+            if (SourceIntegrityGate.IsTotalHeaderMismatch(bindings, out int declaredHeaderBindings))
+            {
+                string msg =
+                    $"🔴 Fatal Error: The data file does not match the mapping for table '{ek}'.\n" +
+                    $"   All {declaredHeaderBindings} mapped column(s) were expected in the file's header row, " +
+                    $"but NOT ONE of them was found.\n" +
+                    $"   Importing would overwrite the existing data with empty rows, so the sync was stopped " +
+                    $"and nothing was changed.\n\n" +
+                    $"   Possible Causes:\n" +
+                    $"   • SOURCE_URI points at the wrong sheet or the wrong tab (check the 'gid=' parameter).\n" +
+                    $"   • The URL returns a web page instead of data (SOURCE_URI must contain 'output=tsv').\n" +
+                    $"   • Every column in the sheet was renamed, or SKIP_ROWS is set wrong so the header row is " +
+                    $"not where it is expected.\n\n" +
+                    $"   Action Required: Open the SOURCE_URI in a browser and confirm the first line lists the " +
+                    $"column names in SYS_DATA_MAP.";
+
+                _log.LogError(
+                    $"[{ek}] FATAL: header mismatch — 0 of {declaredHeaderBindings} mapped column(s) found in the source.\n{msg}",
+                    null, SourceName);
+                hasFatalError = true;
+            }
+
             // ── CHECK 1: PK mapped? ──
             var pkCol = context.PrimaryKeyColumn;
             if (pkCol != null)
@@ -1455,9 +1520,13 @@ namespace mbiXaddin.Infrastructure.Services
             }
 
             // ── CHECK 2: Mandatory columns without mapping ──
-            var mappedTargets = new HashSet<string>(
-                plan.Select(a => a.Map.TARGET_ATTRIBUTE_KEY),
-                StringComparer.OrdinalIgnoreCase);
+            // "Mapped" means the mapping can actually PRODUCE a value, not merely that a SYS_DATA_MAP row
+            // exists: a header-bound mapping whose header was not found in the file delivers nothing. The
+            // old presence-only test let a mandatory column with a missing header pass this gate, and the
+            // failure only surfaced far downstream as every row being dropped on the critical-null check.
+            var mappedTargets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var b in bindings)
+                if (b.IsBound) mappedTargets.Add(b.TargetKey);
 
             foreach (var col in context.PersistedColumns)
             {
@@ -1465,15 +1534,33 @@ namespace mbiXaddin.Infrastructure.Services
 
                 if (col.IS_MANDATORY)
                 {
+                    // Distinguish "no SYS_DATA_MAP row at all" from "a row exists but its header was not
+                    // found in the file" — the fix is different, and telling someone to add a row that is
+                    // already there sends them looking in the wrong place.
+                    bool hasMapRow = mappings.Any(m =>
+                        string.Equals(m.TARGET_ATTRIBUTE_KEY, col.ATTRIBUTE_KEY, StringComparison.OrdinalIgnoreCase));
+
+                    string action = hasMapRow
+                        ? $"   Action Required:\n" +
+                          $"   1. Open SYS_DATA_MAP in the Google Sheet.\n" +
+                          $"   2. The mapping row for '{col.ATTRIBUTE_KEY}' exists, but its SOURCE_EXPRESSION does not " +
+                          $"match any column in the data file.\n" +
+                          $"   3. Correct SOURCE_EXPRESSION to the exact column name in the file (see the " +
+                          $"'[MAPPING ERROR]' entry above for the columns that were found)."
+                        : $"   Action Required:\n" +
+                          $"   1. Open SYS_DATA_MAP in the Google Sheet.\n" +
+                          $"   2. Add a mapping row: TARGET_ATTRIBUTE_KEY='{col.ATTRIBUTE_KEY}'.\n" +
+                          $"   3. Set SOURCE_EXPRESSION to the exact column name in your data file.";
+
                     string msg =
                         $"🔴 Error: The mandatory field '{col.ATTRIBUTE_KEY}' ({col.DISPLAY_HEADER}) is missing from the data file.\n" +
                         $"   This field is required (IS_MANDATORY=true). Without it, all rows will be rejected.\n\n" +
-                        $"   Action Required:\n" +
-                        $"   1. Open SYS_DATA_MAP in the Google Sheet.\n" +
-                        $"   2. Add a mapping row: TARGET_ATTRIBUTE_KEY='{col.ATTRIBUTE_KEY}'.\n" +
-                        $"   3. Set SOURCE_EXPRESSION to the exact column name in your data file.";
+                        action;
 
-                    _log.LogError($"[{ek}] Mandatory column '{col.ATTRIBUTE_KEY}' has no mapping.\n{msg}", null, SourceName);
+                    _log.LogError(
+                        $"[{ek}] Mandatory column '{col.ATTRIBUTE_KEY}' " +
+                        $"{(hasMapRow ? "is mapped but its header was not found in the source" : "has no mapping")}.\n{msg}",
+                        null, SourceName);
                     hasFatalError = true;
                 }
                 else
