@@ -113,7 +113,16 @@ namespace mbiXaddin.Infrastructure.Services
             AppendField(sb, "LICREQ", minLicense);
             AppendField(sb, "PRF", profileKey);
             AppendField(sb, "URI", sourceUri);
-            AppendField(sb, "SKIP", skipRows.ToString(CultureInfo.InvariantCulture));
+            // The "/h" suffix records WHICH READING of skipRows produced the stored rows: since the header
+            // fix, N counts metadata lines ABOVE the header; before it, the same N dropped rows BELOW the
+            // header. Without the tag the number hashes identically under both readings, so a source already
+            // synced under the old meaning reports "unchanged" forever and keeps mis-parsed rows. Tagging
+            // ONLY when skipRows > 0 is deliberate: at 0 the two readings coincide, so every skipRows=0
+            // source keeps a byte-identical hash and nothing re-downloads except the sources that changed
+            // meaning. This is why V2Prefix is NOT bumped — a blanket bump would re-ingest all 16 sources.
+            AppendField(sb, "SKIP", skipRows > 0
+                ? skipRows.ToString(CultureInfo.InvariantCulture) + "/h"
+                : skipRows.ToString(CultureInfo.InvariantCulture));
             AppendField(sb, "CTX", contextStableHash);
 
             // Deterministic order — mapping rows are order-independent inputs.
