@@ -400,6 +400,59 @@ namespace mbiXaddin.Core.UI
     }
 
     /// <summary>
+    /// Copy for the mandatory-update task pane (SimpleUpdateView). It lives HERE, beside
+    /// <see cref="UpdateLabels"/>, for one reason: on a required update every ribbon control is
+    /// disabled except btnCheckUpdates, so the panel's instruction has to name that button exactly.
+    /// It used to spell the name out ("Install Update") while the button actually read
+    /// "Critical Update" — the panel pointed at a control that does not exist. Composing the
+    /// sentence from the constant makes the two impossible to drift apart.
+    /// <para>
+    /// Being here also makes the copy testable: the view itself is WinForms and cannot be linked
+    /// into the net8 test projects, and this path has never run in production (isRequired has been
+    /// false in every manifest ever published), so nothing else would have caught the mismatch.
+    /// </para>
+    /// </summary>
+    public static class RequiredUpdateCopy
+    {
+        /// <summary>
+        /// The panel heading — the SAME words as the button, deliberately. A required update and a
+        /// "Critical Update" are one state (<c>UpdatePhaseResolver</c> maps isUpdateRequired straight
+        /// to <see cref="UpdateButtonPhase.CriticalUpdate"/>), and it used to be called "Update
+        /// Required" here and "Critical Update" on the ribbon — two names for one thing, both on
+        /// screen at once. Repeating the label in the heading and the instruction is what lets the
+        /// user match the panel to the one control still enabled.
+        /// </summary>
+        public static string Title => UpdateLabels.Critical;
+
+        /// <summary>
+        /// Why the entire ribbon is greyed out. This is the panel's reason to exist, so it is ALWAYS
+        /// shown — see <see cref="Details"/>.
+        /// </summary>
+        public const string LockExplanation =
+            "Every feature stays disabled until this update is installed.";
+
+        /// <summary>Names the one control still enabled — never hard-coded, always the live label.</summary>
+        public static string Instruction => "Click '" + UpdateLabels.Critical + "' in the Ribbon to continue";
+
+        /// <summary>Headline for the alert card. Degrades to a version-free sentence rather than "Version  is ready".</summary>
+        public static string VersionLine(string newVersion)
+            => string.IsNullOrWhiteSpace(newVersion)
+                ? "A required update is ready"
+                : "Version " + newVersion + " is ready";
+
+        /// <summary>
+        /// The details block. Was <c>releaseNotes ?? LockExplanation</c>, which showed the explanation
+        /// only when the notes were MISSING — and the release pipeline always publishes notes, so the
+        /// one sentence explaining the lock would never have reached a user. The explanation now leads
+        /// and the notes are appended.
+        /// </summary>
+        public static string Details(string releaseNotes)
+            => string.IsNullOrWhiteSpace(releaseNotes)
+                ? LockExplanation
+                : LockExplanation + Environment.NewLine + Environment.NewLine + releaseNotes;
+    }
+
+    /// <summary>
     /// Coarse presentation phase for the Update button, computed by UpdateCommand from the snapshot.
     /// Kept separate from UpdateStatus (which lives in the non-linkable AddinState.cs) so this view is
     /// net8-linkable. NOTE: NotChecked (Idle, online, ready) is DISTINCT from UpToDate (a real

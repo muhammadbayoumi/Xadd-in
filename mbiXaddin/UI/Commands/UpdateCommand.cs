@@ -147,7 +147,11 @@ namespace mbiXaddin.UI.Commands
                         else
                         {
                             // Prepare the message content based on the update type
-                            string title = result.IsRequired ? "🚀 Critical Update Required" : "Update Available";
+                            // Both titles are the ribbon button's own label (see UpdateLabels): the
+                            // dialog, the button and the required-update pane must name one state one way.
+                            string title = result.IsRequired
+                                ? "🚀 " + UpdateLabels.Critical
+                                : UpdateLabels.Available;
                             string body = $"A new version ({result.NewVersion}) is available.\n\n" +
                                           $"What's New:\n{result.ReleaseNotes}\n\n" +
                                           (result.IsRequired
@@ -410,7 +414,7 @@ namespace mbiXaddin.UI.Commands
                            $"🕒 Last Attempt: {lastCheck}";
 
                 case UpdateButtonPhase.CriticalUpdate:
-                    return $"🚀 MANDATORY VERSION {snap.NewVersion} IS READY.\n" +
+                    return $"🚀 {UpdateLabels.Critical} — VERSION {snap.NewVersion} IS READY.\n" +
                            $"{snap.UpdateNotes ?? "Security and stability fixes."}\n\n" +
                            "This update contains critical security or stability fixes.\n\n" +
                            "Please click to install immediately to ensure the Add-in continues to function correctly.\n\n" +

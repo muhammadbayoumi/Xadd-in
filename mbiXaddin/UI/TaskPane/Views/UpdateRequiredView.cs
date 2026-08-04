@@ -4,8 +4,14 @@
 // absolute positioning), and every GDI resource is disposed. The previous version created a dead
 // iconPanel and re-parented its label, allocated a new Pen on every Paint (a leak in the paint loop),
 // never disposed its Fonts, and wired two separate Resize handlers.
+//
+// Every user-visible string now comes from Core.UI.RequiredUpdateCopy. This control is WinForms and
+// cannot be linked into the net8 test projects, and the whole path is dormant (no manifest has ever
+// shipped isRequired:true), so wording written inline here is wording nothing can verify — which is
+// how it came to name a ribbon button that does not exist.
 
 using mbiXaddin.Core.Logging;
+using mbiXaddin.Core.UI;
 using mbiXaddin.Infrastructure.Update;
 using System.Drawing;
 using System.Windows.Forms;
@@ -45,12 +51,20 @@ namespace mbiXaddin.UI.TaskPane.Views
             BackColor = SurfaceWhite;
             Padding = new Padding(24);
 
+            // AutoScroll + a Top-docked AutoSize stack, so content taller than the pane scrolls instead
+            // of being silently cut. Dock=Fill on an AutoSize TableLayoutPanel is self-cancelling — Fill
+            // pins it to the client height, so the stack can never report that it needs more room and
+            // nothing ever scrolls. Release notes are server-supplied and unbounded, and a task pane on
+            // a laptop is often under 500px tall, so "it fits today" is not a property this panel has.
+            AutoScroll = true;
+
             var layout = new TableLayoutPanel
             {
-                Dock = DockStyle.Fill,
+                Dock = DockStyle.Top,
                 ColumnCount = 1,
                 RowCount = 4,
                 AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 BackColor = SurfaceWhite
             };
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
@@ -70,7 +84,7 @@ namespace mbiXaddin.UI.TaskPane.Views
 
             var lblTitle = new Label
             {
-                Text = "Update Required",
+                Text = RequiredUpdateCopy.Title,
                 Font = _titleFont,
                 ForeColor = TextPrimary,
                 Dock = DockStyle.Fill,
@@ -97,7 +111,7 @@ namespace mbiXaddin.UI.TaskPane.Views
 
             var lblVersion = new Label
             {
-                Text = $"Version {_updateInfo?.NewVersion} is ready",
+                Text = RequiredUpdateCopy.VersionLine(_updateInfo?.NewVersion),
                 Font = _versionFont,
                 ForeColor = TextPrimary,
                 AutoSize = true,
@@ -106,7 +120,7 @@ namespace mbiXaddin.UI.TaskPane.Views
             };
             var lblInstruction = new Label
             {
-                Text = "Click 'Install Update' in the Ribbon to continue",
+                Text = RequiredUpdateCopy.Instruction,
                 Font = _bodyFont,
                 ForeColor = TextSecondary,
                 AutoSize = true,
@@ -118,8 +132,7 @@ namespace mbiXaddin.UI.TaskPane.Views
 
             var lblDetails = new Label
             {
-                Text = _updateInfo?.ReleaseNotes
-                    ?? "This update includes security improvements and bug fixes. All features are temporarily disabled until the update is installed.",
+                Text = RequiredUpdateCopy.Details(_updateInfo?.ReleaseNotes),
                 Font = _bodyFont,
                 ForeColor = TextSecondary,
                 AutoSize = true,
@@ -134,7 +147,24 @@ namespace mbiXaddin.UI.TaskPane.Views
 
             Controls.Add(layout);
 
-            // Single Resize handler: keep the details text wrapping to the available width.
+            // Keep every wrapping label inside the width it actually has.
+            //
+            // lblVersion and lblInstruction were AutoSize labels with no MaximumSize: an AutoSize label
+            // takes its one-line preferred width and does NOT wrap, so the instruction rendered ~297px
+            // wide inside the card's 270px content box and its last glyphs were shaved off at the
+            // default 350px pane width. Measured, not theoretical. Bounding them makes the text wrap.
+            //
+            // The card sizes them (it owns the padding they must fit inside); the UserControl sizes the
+            // details block. Both fire on every layout pass, including the one AutoScroll triggers when
+            // a scrollbar appears and takes ~17px of width.
+            card.SizeChanged += (s, e) =>
+            {
+                int inner = card.ClientSize.Width - card.Padding.Horizontal;
+                if (inner <= 0) return;
+                lblVersion.MaximumSize = new Size(inner, 0);
+                lblInstruction.MaximumSize = new Size(inner, 0);
+            };
+
             Resize += (s, e) =>
             {
                 int max = ClientSize.Width - Padding.Horizontal;

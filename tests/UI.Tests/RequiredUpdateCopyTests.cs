@@ -1,0 +1,117 @@
+using mbiXaddin.Core;
+using mbiXaddin.Core.UI;
+using Xunit;
+
+namespace UI.Tests
+{
+    // Guards for the mandatory-update task pane's copy (RequiredUpdateCopy → SimpleUpdateView).
+    //
+    // Why this file exists: on a required update mbiXRibbon disables EVERY ribbon control except
+    // btnCheckUpdates, and this panel is the only thing that tells the user what happened and which
+    // control still works. The path has never run for a user — isRequired has been false in every
+    // manifest ever published — so nothing but a test can keep it honest.
+    //
+    // Two real defects it locks down:
+    //   1. The instruction named a button that does not exist ("Install Update"; the button reads
+    //      "Critical Update"), so the user was sent looking for a control that was never there.
+    //   2. The sentence explaining WHY everything is greyed out was the fallback for missing release
+    //      notes — and the pipeline always publishes notes, so it would never have been shown.
+    public class RequiredUpdateCopyTests
+    {
+        // ── 1. The instruction must name the button the user can actually still click ──
+
+        [Fact]
+        public void Instruction_names_the_ribbon_button_label_verbatim()
+        {
+            string buttonLabel = UpdateButtonView.From(UpdateButtonPhase.CriticalUpdate, "1.2.3", true).Label;
+            Assert.Contains("'" + buttonLabel + "'", RequiredUpdateCopy.Instruction);
+        }
+
+        // Renaming the label must not be able to strand the panel again: the sentence has to be
+        // composed from the constant, not a copy of its current value. Asserting against the phase's
+        // rendered label (above) plus the constant (here) fails the moment someone re-types the words.
+        [Fact]
+        public void Instruction_is_composed_from_the_label_constant()
+            => Assert.Contains(UpdateLabels.Critical, RequiredUpdateCopy.Instruction);
+
+        [Fact]
+        public void Instruction_does_not_name_any_other_update_button_state()
+        {
+            // "Install Update..." was the wording that broke this; the real labels for the other
+            // update states must not appear either — only one control is enabled.
+            Assert.DoesNotContain("Install Update", RequiredUpdateCopy.Instruction);
+            Assert.DoesNotContain(UpdateLabels.Available, RequiredUpdateCopy.Instruction);
+            Assert.DoesNotContain(UpdateLabels.RestartExcel, RequiredUpdateCopy.Instruction);
+            Assert.DoesNotContain(UpdateLabels.CheckForUpdates, RequiredUpdateCopy.Instruction);
+        }
+
+        // ── 2. The lock explanation is unconditional ──
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData("")]
+        [InlineData("   ")]
+        [InlineData("- Fixed a crash on startup.")]
+        public void Details_always_explains_the_lock(string releaseNotes)
+            => Assert.Contains(RequiredUpdateCopy.LockExplanation, RequiredUpdateCopy.Details(releaseNotes));
+
+        [Fact]
+        public void Details_appends_the_release_notes_when_the_server_sent_any()
+        {
+            string details = RequiredUpdateCopy.Details("- Fixed a crash on startup.");
+            Assert.Contains("- Fixed a crash on startup.", details);
+            // The explanation leads; the notes follow. Order matters — the reason the ribbon is dead
+            // must be the first thing read, not something scrolled past.
+            Assert.True(details.IndexOf(RequiredUpdateCopy.LockExplanation, System.StringComparison.Ordinal)
+                        < details.IndexOf("- Fixed a crash", System.StringComparison.Ordinal));
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData("")]
+        [InlineData("   ")]
+        public void Details_shows_no_empty_notes_block(string blank)
+            => Assert.Equal(RequiredUpdateCopy.LockExplanation, RequiredUpdateCopy.Details(blank));
+
+        // ── 3. Version line ──
+
+        [Fact]
+        public void VersionLine_states_the_version_when_known()
+            => Assert.Contains("1.0.1.75", RequiredUpdateCopy.VersionLine("1.0.1.75"));
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData("")]
+        [InlineData("   ")]
+        public void VersionLine_never_renders_a_hole_where_the_version_should_be(string missing)
+        {
+            // Was $"Version {null} is ready" → "Version  is ready".
+            string line = RequiredUpdateCopy.VersionLine(missing);
+            Assert.DoesNotContain("Version  ", line);
+            Assert.False(line.TrimEnd().EndsWith("Version", System.StringComparison.Ordinal));
+            Assert.NotEqual(0, line.Trim().Length);
+        }
+
+        // ── 4. One state, one name ──
+
+        // A required update IS the "Critical Update" state — UpdatePhaseResolver maps the flag
+        // straight to it. The panel heading and the button label must therefore be the same words.
+        [Fact]
+        public void Panel_heading_matches_the_button_label()
+        {
+            var phase = UpdatePhaseResolver.Resolve(
+                UpdateStatus.UpdateAvailable, isUpdateReady: true, isOnline: true, isUpdateRequired: true);
+
+            Assert.Equal(UpdateButtonPhase.CriticalUpdate, phase);
+            Assert.Equal(UpdateButtonView.From(phase, "1.2.3", true).Label, RequiredUpdateCopy.Title);
+        }
+
+        [Fact]
+        public void Every_panel_string_is_non_empty()
+        {
+            Assert.False(string.IsNullOrWhiteSpace(RequiredUpdateCopy.Title));
+            Assert.False(string.IsNullOrWhiteSpace(RequiredUpdateCopy.Instruction));
+            Assert.False(string.IsNullOrWhiteSpace(RequiredUpdateCopy.LockExplanation));
+        }
+    }
+}
