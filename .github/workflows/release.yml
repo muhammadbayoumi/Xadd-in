@@ -1,0 +1,243 @@
+name: Release
+
+# Builds the add-in, publishes it as a GitHub Release in the PUBLIC delivery repo, and rewrites the
+# version.json that installed clients poll.
+#
+# WHY A SELF-HOSTED RUNNER:
+#   A GitHub-hosted runner cannot build this project. mbiXaddin.csproj resolves Excel's type library from
+#   HKCR\TypeLib (the tlbimp branch, since useofficeinterop is never defined), which needs Office actually
+#   installed; and SignManifests=true needs a .pfx that is gitignored and must never become a secret.
+#   The owner's machine already has VS18, Excel and the certificate. Register it under
+#   Settings > Actions > Runners with the labels: self-hosted, windows.
+#
+# WHY NOT ON EVERY PUSH:
+#   Every release prompts every user to restart Excel mid-session. main stays release-ready; a release is
+#   an explicit act. Clients are told by version.json, not by the merge.
+#
+# REQUIRED SECRET:
+#   DELIVERY_REPO_TOKEN - a fine-grained PAT with Contents: read/write on muhammadbayoumi/mbi-addin.
+#   The default GITHUB_TOKEN cannot write to another repository.
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Build and verify only - publish nothing'
+        type: boolean
+        default: true
+  push:
+    tags: ['v*']
+
+# Two releases at once would race on version.json.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  DELIVERY_REPO: muhammadbayoumi/mbi-addin
+
+jobs:
+  release:
+    name: Build and publish
+    runs-on: [self-hosted, windows]
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # ── Resolve the single source of truth ───────────────────────────────────────────────────────────
+      - name: Read MbiVersion
+        id: ver
+        shell: pwsh
+        run: |
+          $props = Get-Content 'Directory.Build.props' -Raw
+          if ($props -notmatch '<MbiVersion>\s*([^<\s]+)\s*</MbiVersion>') {
+              throw 'Directory.Build.props does not declare <MbiVersion>.'
+          }
+          $v = $Matches[1]
+          if (-not [version]::TryParse($v, [ref]$null)) { throw "MbiVersion '$v' is not a valid version." }
+
+          "version=$v"        >> $env:GITHUB_OUTPUT
+          "tag=v$v"           >> $env:GITHUB_OUTPUT
+          "dry=${{ inputs.dry_run || false }}" >> $env:GITHUB_OUTPUT
+          Write-Host "Releasing $v"
+
+      # A tag that disagrees with the source is the exact shape of the e8dde0c incident: a manifest
+      # advertising a version no artifact reports, and an update that reinstalls forever.
+      - name: Guard - tag matches MbiVersion
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        run: |
+          $tag = '${{ github.ref_name }}'
+          $expected = '${{ steps.ver.outputs.tag }}'
+          if ($tag -ne $expected) {
+              throw "Tag $tag does not match MbiVersion ($expected). Bump Directory.Build.props and AssemblyInfo.cs, or retag."
+          }
+
+      - name: Guard - version is newer than what is published
+        shell: pwsh
+        run: |
+          $published = (Invoke-RestMethod "https://raw.githubusercontent.com/${{ env.DELIVERY_REPO }}/main/version.json").version
+          $current = [version]'${{ steps.ver.outputs.version }}'
+          Write-Host "published=$published  building=$current"
+          if ($current -le [version]$published) {
+              throw "MbiVersion $current is not greater than the published $published. Clients would never update, or would be told to downgrade."
+          }
+
+      # ── Build ────────────────────────────────────────────────────────────────────────────────────────
+      # packages.config style: the packages folder is untracked and the csproj hard-errors without it.
+      - name: NuGet restore
+        shell: pwsh
+        run: nuget restore mbiXaddin.slnx
+
+      - name: Publish (Release)
+        shell: pwsh
+        run: |
+          $msbuild = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" `
+                        -latest -requires Microsoft.Component.MSBuild -find MSBuild\**\Bin\MSBuild.exe |
+                     Select-Object -First 1
+          if (-not $msbuild) { throw 'MSBuild not found via vswhere.' }
+          Write-Host "Using $msbuild"
+          & $msbuild mbiXaddin\mbiXaddin.csproj /t:Publish /p:Configuration=Release /nologo /v:m
+          if ($LASTEXITCODE -ne 0) { throw "Publish failed with exit code $LASTEXITCODE." }
+
+      # The last chance to catch AssemblyInfo drifting from MbiVersion. UpdatePolicy compares the manifest
+      # against the DLL's FileVersion, so if they disagree the update fires on every startup, forever.
+      - name: Guard - built assembly reports MbiVersion
+        shell: pwsh
+        run: |
+          $expected = '${{ steps.ver.outputs.version }}'
+          $dll = Get-ChildItem 'mbiXaddin\bin\Release\mbiXaddin.dll' -ErrorAction Stop
+          $actual = $dll.VersionInfo.FileVersion
+          Write-Host "FileVersion=$actual expected=$expected"
+          if ($actual -ne $expected) {
+              throw "The built assembly reports $actual but the release claims $expected. AssemblyInfo.cs is out of step."
+          }
+
+      - name: Package
+        id: pkg
+        shell: pwsh
+        run: |
+          $v = '${{ steps.ver.outputs.version }}'
+          $publishDir = "mbiXaddin\publish\$v"
+          if (-not (Test-Path $publishDir)) { throw "Expected publish output at $publishDir." }
+          if (-not (Get-ChildItem $publishDir -Filter *.vsto -Recurse)) {
+              throw 'No .vsto in the publish output - the installer locates the manifest by recursive search.'
+          }
+
+          # Zip the version folder ITSELF, matching the layout of the shipped v1.0.0.50 asset. Do not
+          # hand-assemble it: the internal names come from MSBuild's publish target.
+          $zip = "$v.zip"
+          if (Test-Path $zip) { Remove-Item $zip -Force }
+          Compress-Archive -Path $publishDir -DestinationPath $zip
+
+          $sha = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ([string]::IsNullOrWhiteSpace($sha)) { throw 'Empty SHA-256.' }
+
+          "zip=$zip"  >> $env:GITHUB_OUTPUT
+          "sha=$sha"  >> $env:GITHUB_OUTPUT
+          Write-Host "$zip  $((Get-Item $zip).Length) bytes  sha256=$sha"
+
+      - name: Read release notes
+        id: notes
+        shell: pwsh
+        run: |
+          # Shown VERBATIM to end users, so it is authored, never generated from commit subjects.
+          $file = 'RELEASE_NOTES.md'
+          if (Test-Path $file) {
+              $lines = Get-Content $file
+              $body  = @()
+              $seen  = $false
+              foreach ($l in $lines) {
+                  if ($l -match '^##\s') { if ($seen) { break }; $seen = $true; continue }
+                  if ($seen) { $body += $l }
+              }
+              $text = ($body -join "`n").Trim()
+          }
+          if ([string]::IsNullOrWhiteSpace($text)) {
+              $text = (Invoke-RestMethod "https://raw.githubusercontent.com/${{ env.DELIVERY_REPO }}/main/version.json").notes
+              Write-Host '::warning::RELEASE_NOTES.md had no top section - keeping the previously published notes.'
+          }
+          $text | Out-File release-notes.txt -Encoding utf8
+          Write-Host $text
+
+      - name: Upload artifact for inspection
+        uses: actions/upload-artifact@v4
+        with:
+          name: mbiXaddin-${{ steps.ver.outputs.version }}
+          path: ${{ steps.pkg.outputs.zip }}
+          retention-days: 14
+
+      - name: Stop here (dry run)
+        if: steps.ver.outputs.dry == 'true'
+        shell: pwsh
+        run: |
+          Write-Host '::notice::Dry run - built and verified, nothing published. The zip is attached as an artifact.'
+
+      # ── Publish ──────────────────────────────────────────────────────────────────────────────────────
+      - name: Create the release in the delivery repo
+        if: steps.ver.outputs.dry != 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.DELIVERY_REPO_TOKEN }}
+        run: |
+          $tag = '${{ steps.ver.outputs.tag }}'
+          gh release create $tag '${{ steps.pkg.outputs.zip }}' `
+             --repo '${{ env.DELIVERY_REPO }}' `
+             --title $tag `
+             --notes-file release-notes.txt
+          if ($LASTEXITCODE -ne 0) { throw 'gh release create failed.' }
+
+      # version.json is the ONLY thing that tells a client an update exists. It is rewritten last, so a
+      # failure earlier leaves clients pointed at the previous, still-downloadable release.
+      - name: Rewrite version.json in the delivery repo
+        if: steps.ver.outputs.dry != 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.DELIVERY_REPO_TOKEN }}
+        run: |
+          $v   = '${{ steps.ver.outputs.version }}'
+          $tag = '${{ steps.ver.outputs.tag }}'
+          $zip = '${{ steps.pkg.outputs.zip }}'
+
+          # isRequired is ALWAYS false here and stays a deliberate manual edit in the delivery repo: it
+          # locks the ribbon for every user until they update, which no commit keyword should be able to do.
+          $manifest = [ordered]@{
+              version    = $v
+              url        = "https://github.com/${{ env.DELIVERY_REPO }}/releases/download/$tag/$zip"
+              notes      = (Get-Content release-notes.txt -Raw).Trim()
+              sha256     = '${{ steps.pkg.outputs.sha }}'
+              isRequired = $false
+          }
+
+          # These five names are the UpdateService.ServerManifest contract. A rename deserializes to nulls
+          # and every client fails with "Invalid server version." while the build stays green.
+          $json = $manifest | ConvertTo-Json -Depth 3
+          Write-Host $json
+
+          $tmp = Join-Path $env:RUNNER_TEMP 'delivery'
+          if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }
+          git clone --depth 1 "https://x-access-token:$env:GH_TOKEN@github.com/${{ env.DELIVERY_REPO }}.git" $tmp
+          $json | Out-File (Join-Path $tmp 'version.json') -Encoding utf8
+
+          Push-Location $tmp
+          git config user.name  'mbiXaddin release'
+          git config user.email 'noreply@github.com'
+          git add version.json
+          git commit -m "release: $v"
+          git push
+          Pop-Location
+
+      - name: Summary
+        if: always()
+        shell: pwsh
+        run: |
+          $dry = '${{ steps.ver.outputs.dry }}'
+          $v   = '${{ steps.ver.outputs.version }}'
+          $s   = if ($dry -eq 'true') { "DRY RUN - $v built and verified, nothing published." }
+                 else { "Published $v to ${{ env.DELIVERY_REPO }} and updated version.json." }
+          $s | Out-File $env:GITHUB_STEP_SUMMARY -Append

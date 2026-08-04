@@ -1,0 +1,121 @@
+name: Publish assets
+
+# Pushes Icons/ and plans.json from this repo to the PUBLIC delivery repo, so adding or changing an icon
+# does not require an application release.
+#
+# WHY IT IS SEPARATE FROM release.yml:
+#   Icons are data, not code. Tying an icon swap to a full release would force every user to reinstall the
+#   add-in and restart Excel for a picture. This workflow ships assets only; release.yml ships the product.
+#
+# WHY A HOSTED RUNNER IS FINE HERE:
+#   Nothing is built. It is a file copy plus a commit, so it needs neither Office nor the certificate.
+#
+# WHAT IT DELIBERATELY DOES NOT TOUCH:
+#   version.json. That belongs to release.yml, which writes the URL and SHA-256 of a specific build. Two
+#   writers would race and one would clobber the other's release.
+#
+# REQUIRED SECRET:
+#   DELIVERY_REPO_TOKEN - a fine-grained PAT with Contents: read/write on muhammadbayoumi/mbi-addin.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'Icons/**'
+      - 'plans.json'
+  workflow_dispatch:
+
+concurrency:
+  group: publish-assets
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  DELIVERY_REPO: muhammadbayoumi/mbi-addin
+
+jobs:
+  publish:
+    name: Publish to the delivery repo
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # The add-in SKIPS the whole icon sync when the manifest Version is unchanged and nothing is flagged
+      # ForceRefresh (IconService: "Sync Skipped: Versions match and no ForceRefresh flagged"). Publishing
+      # in that state is a silent no-op: the files land in the delivery repo and reach nobody. Failing here
+      # costs ten seconds; not failing costs a bug report a week later.
+      - name: Guard - will clients actually see this change?
+        shell: bash
+        run: |
+          set -euo pipefail
+          LOCAL_VERSION=$(jq -r '.Version // empty' Icons/icons_map.json)
+          FORCED=$(jq '[.. | objects | select(has("ForceRefresh")) | select(.ForceRefresh == true)] | length' Icons/icons_map.json)
+
+          PUBLISHED=$(curl -fsSL "https://raw.githubusercontent.com/${DELIVERY_REPO}/main/Icons/icons_map.json" \
+                      | jq -r '.Version // empty' || echo "")
+
+          echo "published Version : ${PUBLISHED:-<none>}"
+          echo "local Version     : ${LOCAL_VERSION:-<none>}"
+          echo "ForceRefresh flags: ${FORCED}"
+
+          if [ -n "$PUBLISHED" ] && [ "$LOCAL_VERSION" = "$PUBLISHED" ] && [ "$FORCED" -eq 0 ]; then
+            echo "::error::The manifest Version is still '${LOCAL_VERSION}' and nothing is flagged ForceRefresh, so every client will skip this sync and never see the change."
+            echo "Fix it in one of two ways:"
+            echo "  - one or two icons: add  \"ForceRefresh\": true  to those entries (cheap - only they re-download)"
+            echo "  - many changes:     bump the top-level \"Version\" (every client re-downloads all assets)"
+            exit 1
+          fi
+
+      - name: Copy assets into the delivery repo
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.DELIVERY_REPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          git clone --depth 1 "https://x-access-token:${GH_TOKEN}@github.com/${DELIVERY_REPO}.git" delivery
+
+          # Add and overwrite only. Deleting remote-only files is deliberately NOT automated: the add-in
+          # tolerates unreferenced assets, and a bad path filter that wipes published icons is unrecoverable
+          # for clients already pointing at them. Report them instead.
+          mkdir -p delivery/Icons
+          cp -r Icons/. delivery/Icons/
+          cp plans.json delivery/plans.json
+
+          cd delivery
+          ORPHANS=$(git status --porcelain=v1 | wc -l)
+          echo "changed paths in the delivery repo: ${ORPHANS}"
+
+          if git diff --quiet && git diff --cached --quiet && [ -z "$(git status --porcelain)" ]; then
+            echo "::notice::The delivery repo already matches - nothing to publish."
+            exit 0
+          fi
+
+          git config user.name  'mbiXaddin assets'
+          git config user.email 'noreply@github.com'
+          git add Icons plans.json
+          git commit -m "assets: sync from mbiXaddin@${GITHUB_SHA::7}"
+          git push
+          echo "::notice::Assets published to ${DELIVERY_REPO}."
+
+      - name: Report files present only in the delivery repo
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.DELIVERY_REPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          cd delivery
+          # Anything under Icons/ that this repo no longer has. Never deleted automatically - listed so the
+          # owner can remove it deliberately if it is genuinely dead.
+          comm -13 <(cd ../Icons && find . -type f | sort) <(cd Icons && find . -type f | sort) > /tmp/orphans.txt || true
+          if [ -s /tmp/orphans.txt ]; then
+            echo "### Present in the delivery repo but not here" >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            cat /tmp/orphans.txt >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            echo "Not deleted automatically. Remove them in the delivery repo if they are dead." >> "$GITHUB_STEP_SUMMARY"
+          fi
