@@ -1,0 +1,44 @@
+<Project>
+
+  <!--
+    THE PRODUCT VERSION. One number, one place.
+
+    Why this file exists
+    ====================
+    The add-in carried TWO version series that had silently diverged:
+
+        AssemblyFileVersion  1.0.1.50   <- what UpdatePolicy.Decide compares against Identity.Version
+        ApplicationVersion   1.0.0.50   <- what names the .vsto identity, the publish folder and the zip
+
+    They mean different things to different consumers, and nothing kept them in step. The live
+    version.json still shows the consequence: it advertises "version": "1.0.1.50" while pointing at
+    tag v1.0.0.50 and asset 1.0.0.50.zip.
+
+    That has already caused one incident. Commit e8dde0c advertised 1.0.1.51 against the 1.0.0.50
+    package and was reverted an hour later - shipped, it would have been an infinite reinstall loop:
+    the manifest promises a version that the installed artifact never reports, so the update check
+    fires again on every startup, forever.
+
+    The 1.0.1.70 jump
+    =================
+    Deliberately above BOTH series, with headroom:
+      - greater than 1.0.1.50, so UpdatePolicy.Decide fires for every currently installed client;
+      - greater than 1.0.0.50, so ClickOnce sees a genuinely new application identity.
+    One intentional discontinuity, then lockstep forever.
+
+    Bumping
+    =======
+    Edit MbiVersion here, then update Properties/AssemblyInfo.cs to match. VersionConsistencyTests
+    fails the build if they drift apart again - legacy (non-SDK) projects cannot generate assembly
+    attributes from a property without a custom build step, and adding one to a VSTO publish pipeline
+    is a bigger risk than a test that cannot be ignored.
+
+    A source bump alone reaches NO USER. Clients are told about a release by version.json in the
+    public mbi-addin repo; until that is republished, nothing changes for anyone.
+  -->
+
+  <PropertyGroup>
+    <MbiVersion>1.0.1.70</MbiVersion>
+  </PropertyGroup>
+
+</Project>
