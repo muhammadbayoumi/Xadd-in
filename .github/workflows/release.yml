@@ -296,7 +296,11 @@ jobs:
           GH_TOKEN: ${{ secrets.DELIVERY_REPO_TOKEN }}
         run: |
           $tag = '${{ steps.ver.outputs.tag }}'
-          foreach ($repo in ('${{ env.DELIVERY_TARGETS }}' -split ' ' | Where-Object { $_ })) {
+          foreach ($target in ('${{ env.DELIVERY_TARGETS }}' -split ' ' | Where-Object { $_ })) {
+              # Each entry is "<repo>|<manifest path>". Only the repo half belongs in an API call - passing
+              # the whole entry sends the pipe to the API URL-encoded and yields a confusing 404 on a
+              # repository name that does not exist.
+              $repo = ($target -split '\|', 2)[0]
               Write-Host "Creating $tag in $repo"
               gh release create $tag '${{ steps.pkg.outputs.zip }}' `
                  --repo $repo --title $tag --notes-file release-notes.txt
@@ -380,5 +384,9 @@ jobs:
           $dry = '${{ steps.ver.outputs.dry }}'
           $v   = '${{ steps.ver.outputs.version }}'
           $s   = if ($dry -eq 'true') { "DRY RUN - $v built and verified, nothing published." }
-                 else { "Published $v to ${{ env.DELIVERY_TARGETS }} and updated each version.json." }
+                 else {
+                     $repos = ('${{ env.DELIVERY_TARGETS }}' -split ' ' | Where-Object { $_ } |
+                               ForEach-Object { ($_ -split '\|', 2)[0] }) -join ', '
+                     "Published $v to $repos and updated each version.json."
+                 }
           $s | Out-File $env:GITHUB_STEP_SUMMARY -Append
