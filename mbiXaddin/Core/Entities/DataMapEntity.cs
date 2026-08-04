@@ -185,8 +185,8 @@ namespace mbiXaddin.Core.Entities
         // ============================================================
 
         /// <summary>
-        /// Raw JSON stored in DB. Accepts $preset or direct JSON.
-        /// Example: {"$preset": "MAP_PRICE"} or {"NullStrategy": "UseDefault", "DefaultValue": "0"}
+        /// Raw JSON stored in DB. Direct JSON only ($preset was retired).
+        /// Example: {"NullStrategy": "UseDefault", "DefaultValue": "0"}
         /// </summary>
         [JsonProperty("PROCESS_CONFIG")]
         public string PROCESS_CONFIG_RAW { get; set; }
@@ -547,7 +547,7 @@ namespace mbiXaddin.Core.Entities
  * │ PROCESS_CONFIG  │ 🟡 USEFUL                                                                  │
  * ├─────────────────┼───────────────────────────────────────────────────────────────────────────┤
  * │ Role            │ Controls how DataIngestionService handles null values and parse errors.    │
- * │ Input           │ {"$preset": "MAP_PRICE"} / {"NullStrategy": "UseDefault", ...} / mixed    │
+ * │ Input           │ {"NullStrategy": "UseDefault", ...}   ($preset retired — ignored)         │
  * ├─────────────────┼───────────────────────────────────────────────────────────────────────────┤
  * │ NullStrategy    │ "Skip" (default) — insert null, continue                                  │
  * │                 │ "UseDefault"     — insert DefaultValue instead                             │
@@ -573,7 +573,7 @@ namespace mbiXaddin.Core.Entities
  *  MATCH_MODE            🟠        Exact     Exact|Contains|StartsWith|Regex|Fuzzy
  *  SOURCE_EXPRESSION     🔴        (req)     Header name / row index / context key / value / formula
  *  TRANSFORM_CHAIN       🟠        null      Pipe-separated: "TRIM|TO_DECIMAL|ABS"
- *  PROCESS_CONFIG        🟡        null      JSON direct | {"$preset":"KEY"} | mixed
+ *  PROCESS_CONFIG        🟡        null      JSON direct only ($preset retired)
  *  ──────────────────────────────────────────────────────────────────────────────────────────────
  *
  * ════════════════════════════════════════════════════════════════════════════════════════════════════

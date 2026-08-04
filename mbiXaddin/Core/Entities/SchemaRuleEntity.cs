@@ -336,8 +336,8 @@ namespace mbiXaddin.Core.Entities
         // --- UX_CONFIG ---
 
         /// <summary>
-        /// Raw JSON stored in DB. Accepts $preset or direct JSON.
-        /// Example: {"$preset": "COL_PRICE"} or {"Width": 120, "Format": "#,##0.00"}
+        /// Raw JSON stored in DB. Direct JSON only ($preset was retired).
+        /// Example: {"Width": 120, "Format": "#,##0.00"}
         /// </summary>
         [JsonProperty("UX_CONFIG")]
         public string UX_CONFIG_RAW { get; set; }
@@ -360,8 +360,8 @@ namespace mbiXaddin.Core.Entities
         // --- LOGIC_CONFIG ---
 
         /// <summary>
-        /// Raw JSON stored in DB. Accepts $preset or direct JSON.
-        /// Example: {"$preset": "LOGIC_PRICE"} or {"Min": 0, "Max": 999999, "Formula": "..."}
+        /// Raw JSON stored in DB. Direct JSON only ($preset was retired).
+        /// Example: {"Min": 0, "Max": 999999, "Formula": "..."}
         /// </summary>
         [JsonProperty("LOGIC_CONFIG")]
         public string LOGIC_CONFIG_RAW { get; set; }
@@ -841,9 +841,9 @@ namespace mbiXaddin.Core.Entities
  * │ UX_CONFIG  │ 🟡 USEFUL                                                                        │
  * ├────────────┼──────────────────────────────────────────────────────────────────────────────────┤
  * │ Role       │ Controls how this column looks in the Excel sheet.                                │
- * │ Input      │ Option 1: {"$preset": "COL_PRICE"}                                               │
+ * │ Input      │ Direct JSON only — {"$preset":"KEY"} was retired and is ignored                  │
  * │            │ Option 2: {"Width": 120, "Format": "#,##0.00", "Align": "Right"}                 │
- * │            │ Option 3: {"$preset": "COL_PRICE", "Width": 200}                                 │
+ * │            │ Example: {"Width": 200}                                                          │
  * ├────────────┼──────────────────────────────────────────────────────────────────────────────────┤
  * │ Width      │ Column width in characters. Example: 10 (narrow) / 25 (wide)                    │
  * │ Format     │ Excel number/date format. "#,##0.00" / "dd/MM/yyyy" / "@" (text)                │
@@ -860,7 +860,7 @@ namespace mbiXaddin.Core.Entities
  * │ LOGIC_CONFIG     │ 🟠 IMPORTANT for engine and validation                                     │
  * ├──────────────────┼────────────────────────────────────────────────────────────────────────────┤
  * │ Role             │ Controls validation rules and calculation formulas for this column.         │
- * │ Input            │ Same 3 options as UX_CONFIG ($preset / direct / mixed)                    │
+ * │ Input            │ Direct JSON, same as UX_CONFIG ($preset retired)                          │
  * ├──────────────────┼────────────────────────────────────────────────────────────────────────────┤
  * │ Min / Max        │ Value range for DECIMAL and INT columns.                                   │
  * │                  │ Example: {"Min": 0, "Max": 1000000}                                        │
@@ -894,8 +894,8 @@ namespace mbiXaddin.Core.Entities
  *  IS_VIRTUAL      🟡         false      true | false — not stored in DB
  *  IS_DERIVED      🟡         false      true | false — calculated, not from TSV
  *  IS_VISIBLE      🟡         true       true | false — hidden from Excel sheet
- *  UX_CONFIG       🟡         null       JSON direct | {"$preset":"KEY"} | mixed
- *  LOGIC_CONFIG    🟠         null       JSON direct | {"$preset":"KEY"} | mixed
+ *  UX_CONFIG       🟡         null       JSON direct only ($preset retired)
+ *  LOGIC_CONFIG    🟠         null       JSON direct only ($preset retired)
  *  ──────────────────────────────────────────────────────────────────────────────────────────────
  *  * SEMANTIC_ROLE is CRITICAL only for columns used in engine calculations.
  *    General reference columns can safely use NONE.

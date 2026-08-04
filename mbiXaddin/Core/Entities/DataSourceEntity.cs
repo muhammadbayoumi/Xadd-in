@@ -182,7 +182,7 @@ namespace mbiXaddin.Core.Entities
 
         /// <summary>
         /// Raw JSON stored in DB.
-        /// Accepts: {"$preset": "GOOGLE_TSV"} or direct JSON or mixed.
+        /// Accepts direct JSON only. (The {"$preset":"KEY"} form was retired with SYS_CONFIG_PRESETS.)
         /// Example: {"SourceType": "GoogleSheetTsv", "SyncFreq": "Daily", "SkipRows": 1}
         /// </summary>
         [JsonProperty("CONTEXT_PROPS")]
@@ -581,9 +581,9 @@ namespace mbiXaddin.Core.Entities
  * │ CONTEXT_PROPS    │ 🟠 IMPORTANT                                                               │
  * ├──────────────────┼────────────────────────────────────────────────────────────────────────────┤
  * │ Role             │ Controls HOW SyncManager fetches and parses the source.                    │
- * │ Input            │ Option 1: {"$preset": "GOOGLE_TSV"}                                        │
- * │                  │ Option 2: {"SourceType": "GoogleSheetTsv", "SyncFreq": "Daily"}            │
- * │                  │ Option 3: {"$preset": "GOOGLE_TSV", "SyncFreq": "Weekly"}                  │
+ * │ Input            │ Direct JSON: {"SkipRows": 3}                                               │
+ * │                  │ The {"$preset":"KEY"} form was RETIRED — it is ignored and raises          │
+ * │                  │ an UNKNOWN_KEY validation warning.                                         │
  * ├──────────────────┼────────────────────────────────────────────────────────────────────────────┤
  * │ SourceType       │ GoogleSheetTsv (default) | LocalCsv | RestApi | LocalSqlite                │
  * │ SyncFreq         │ Manual (default) | OnStartup | Daily | Weekly                              │
@@ -630,7 +630,7 @@ namespace mbiXaddin.Core.Entities
  *  DISPLAY_LABEL     🟠         (required)       Any text — shown in logs and UI
  *  MIN_LICENSE_REQ   🔴         Free             Free | Standard | Premium | Admin
  *  IS_ACTIVE         🔴         true             true | false
- *  CONTEXT_PROPS     🟠         null             JSON direct | {"$preset":"KEY"} | mixed
+ *  CONTEXT_PROPS     🟠         null             JSON direct only ($preset retired)
  *  RIBBON_CONFIG     🟢         null             JSON — Label, ScreenTip, Icon, Group, ActionClass...
  *  SOURCE_REGION     🟡         "GLOBAL"         2-letter ISO code or "GLOBAL"
  *  ──────────────────────────────────────────────────────────────────────────────────────────────

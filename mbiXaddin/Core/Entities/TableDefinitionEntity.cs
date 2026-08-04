@@ -5,7 +5,7 @@
  * Represents a single record from SYS_DEFINITIONS.
  *
  * HYBRID PATTERN for JSON Bags (UX_CONFIG / SYS_CONFIG):
- *   - RAW  string  → stored in DB, accepts {"$preset":"..."} or direct JSON
+ *   - RAW  string  → stored in DB, direct JSON only ($preset was retired)
  *   - Resolved class → built once by ConfigResolver, read directly with no parsing cost
  *
  * ENUMS (defined here):
@@ -233,15 +233,15 @@ namespace mbiXaddin.Core.Entities
         // ============================================================
         // SECTION 5: JSON BAGS — HYBRID PATTERN
         // ============================================================
-        // RAW  = stored in DB, accepts {"$preset":"..."} or direct JSON
+        // RAW  = stored in DB, direct JSON only ($preset was retired)
         // Resolved = built ONCE by ConfigResolver — zero parse cost on every read
 
         // --- UX_CONFIG ---
 
         /// <summary>
         /// Raw JSON string stored in the database.
-        /// Accepts: {"$preset": "TABLE_COST"} or {"TabColor": "#FF0000"}
-        /// or mixed:  {"$preset": "TABLE_COST", "ZoomLevel": 90}
+        /// Accepts direct JSON: {"TabColor": "#FF0000", "ZoomLevel": 90}
+        /// ($preset was retired — it is ignored and raises an UNKNOWN_KEY warning.)
         /// Set by: TSV parser / DataIngestionService
         /// </summary>
         [JsonProperty("UX_CONFIG")]
@@ -269,7 +269,7 @@ namespace mbiXaddin.Core.Entities
 
         /// <summary>
         /// Raw JSON string stored in the database.
-        /// Accepts: {"$preset": "TABLE_SYS"} or {"AllowEdit": false}
+        /// Accepts direct JSON: {"AllowEdit": false}   ($preset retired)
         /// Set by: TSV parser / DataIngestionService
         /// </summary>
         [JsonProperty("SYS_CONFIG")]
@@ -803,9 +803,9 @@ namespace mbiXaddin.Core.Entities
  * │ Input format │ Option 1 — Direct JSON:                                                         │
  * │              │   {"TabColor": "#4472C4", "ZoomLevel": 85, "Direction": "RTL"}                  │
  * │              │ Option 2 — Preset reference:                                                    │
- * │              │   {"$preset": "SHEET_COST"}                                                     │
+ * │              │   {"TabColor": "#FF0000"}                                                       │
  * │              │ Option 3 — Preset with local override:                                          │
- * │              │   {"$preset": "SHEET_COST", "ZoomLevel": 90}                                    │
+ * │              │   {"TabColor": "#FF0000", "ZoomLevel": 90}                                      │
  * ├──────────────┼────────────────────────────────────────────────────────────────────────────────┤
  * │ TabColor     │ Excel sheet tab color. Hex format: "#RRGGBB"                                    │
  * │              │ Example: "#4472C4" (blue)  /  "#FF0000" (red)  /  "#70AD47" (green)            │
@@ -818,7 +818,7 @@ namespace mbiXaddin.Core.Entities
  * │ Future keys  │ AutoFilter: true/false — auto-enable Excel filters on load                     │
  * │ (add to class│ HeaderColor: "#RRGGBB" — header row background color                           │
  * │  + Preset    │ PrintArea: "A1:Z100" — define print range                                      │
- * │  Sheet)      │ Effect: add property to TableUxConfig + add key to SYS_CONFIG_PRESETS.         │
+ * │  Sheet)      │ Effect: add the property to TableUxConfig.                                     │
  * │              │ No code change needed in ConfigResolver or DataIngestionService.               │
  * └──────────────┴────────────────────────────────────────────────────────────────────────────────┘
  *
@@ -826,7 +826,7 @@ namespace mbiXaddin.Core.Entities
  * │ SYS_CONFIG   │ 🟢 OPTIONAL                                                                    │
  * ├──────────────┼────────────────────────────────────────────────────────────────────────────────┤
  * │ Role         │ Controls system-level behavior for this table.                                  │
- * │ Input format │ Same 3 options as UX_CONFIG above ($preset / direct / mixed)                   │
+ * │ Input format │ Direct JSON, same as UX_CONFIG above ($preset retired)                         │
  * ├──────────────┼────────────────────────────────────────────────────────────────────────────────┤
  * │ AllowEdit    │ true = users can edit data directly in the Excel sheet.                         │
  * │              │ false = sheet is read-only (default, recommended for synced data).              │
@@ -834,7 +834,7 @@ namespace mbiXaddin.Core.Entities
  * │ Future keys  │ CacheExpiry: int (minutes) — how long to keep local data before re-sync        │
  * │ (add to class│ BackupOnSync: true/false — save snapshot before overwriting                    │
  * │  + Preset    │ NotifyOnChange: true/false — alert user when remote data has changed           │
- * │  Sheet)      │ Effect: add property to TableSysConfig + add key to SYS_CONFIG_PRESETS.        │
+ * │  Sheet)      │ Effect: add the property to TableSysConfig.                                    │
  * │              │ Zero impact on existing tables that don't use the new key.                     │
  * └──────────────┴────────────────────────────────────────────────────────────────────────────────┘
  *
@@ -900,7 +900,7 @@ namespace mbiXaddin.Core.Entities
  *   HeaderFontColor (string)  — header row font color "#FFFFFF".
  *   DefaultRowHeight(int?)    — row height in points.
  *   PrintArea       (string)  — Excel print area "A1:Z100".
- *   To add: property in class + row in SYS_CONFIG_PRESETS + handle in ExportEngine.
+ *   To add: property in the class + handle it in ExportEngine.
  *   No changes needed in: ConfigResolver, TsvParser, MetadataOrchestrator, DB schema.
  *
  * ── TableSysConfig — future properties ───────────────────────────────────────────────────────────
