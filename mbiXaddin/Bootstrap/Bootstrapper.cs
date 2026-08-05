@@ -61,6 +61,17 @@ namespace mbiXaddin.Bootstrap
         private static UpdatePromptService _updatePrompt;
 
         /// <summary>
+        /// Bridges the required-update pane to the ribbon's update command. Returns a completed task
+        /// when the ribbon is not up yet, so the pane simply does nothing rather than throwing at the
+        /// user during a startup race.
+        /// </summary>
+        private static Task RunUpdateFromRibbon()
+        {
+            var ribbon = Globals.Ribbons?.mbiXRibbon;
+            return ribbon != null ? ribbon.RunUpdateAsync() : Task.CompletedTask;
+        }
+
+        /// <summary>
         /// The main entry point when the add-in starts.
         /// Designed to be very lightweight to ensure a fast Excel startup.
         /// </summary>
@@ -479,7 +490,12 @@ namespace mbiXaddin.Bootstrap
                     if (onUiThread)
                     {
                         var taskPaneManager = Get<ITaskPaneManager>();
-                        _updatePrompt?.ShowUpdatePromptIfNeeded(taskPaneManager);
+
+                        // The install is driven by IUpdateCommand, which the ribbon owns and binds to
+                        // its own button, so it is not resolvable from the container. Bootstrapper is
+                        // the add-in-level seam that can see both, and it hands the pane a way to run
+                        // the update instead of only telling the user where to click.
+                        _updatePrompt?.ShowUpdatePromptIfNeeded(taskPaneManager, RunUpdateFromRibbon);
                     }
                     else
                     {

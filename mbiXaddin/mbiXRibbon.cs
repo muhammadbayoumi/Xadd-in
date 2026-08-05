@@ -760,7 +760,7 @@ namespace mbiXaddin
             // A separate view key keeps this out of the way of a genuine required update in the same
             // session (HostControl caches one instance per key).
             _taskPaneManager?.Show("update_required_preview",
-                () => new SimpleUpdateView(BuildPreviewUpdateInfo(), _logger),
+                () => new SimpleUpdateView(BuildPreviewUpdateInfo(), _logger, RunUpdateAsync),
                 width: 350);
         }
 
@@ -789,6 +789,14 @@ namespace mbiXaddin
                 IsRequired = true
             };
         }
+
+        /// <summary>
+        /// Runs the update — the same command the ribbon's own button runs, so the pane's install
+        /// button and the ribbon cannot diverge in behaviour. Exposed because the ribbon owns
+        /// IUpdateCommand (it is constructed bound to btnCheckUpdates) and nothing else can resolve it.
+        /// </summary>
+        internal Task RunUpdateAsync()
+            => _updateCommand?.ExecuteAsync() ?? Task.CompletedTask;
 
         /// <summary>
         /// Bumps the last component of a version string, for the preview pane only. Returns the input

@@ -472,6 +472,21 @@ namespace mbiXaddin.Core.UI
 
         /// <summary>True when the server sent notes worth giving a section to.</summary>
         public static bool HasNotes(string releaseNotes) => Notes(releaseNotes).Length > 0;
+
+        // ── The install button ─────────────────────────────────────────────────────────────────────
+        //
+        // The pane now installs directly instead of directing the user to the ribbon. Note the irony
+        // this closes: "Install Update" was the wording that broke this panel originally, because it
+        // named a control that did not exist. It exists now, and this is its label.
+
+        public const string ButtonInstall = "Install Update";
+        public const string ButtonInstalling = "Installing…";
+
+        /// <summary>
+        /// Fallback for when the pane has no way to start the install — it then has to point at the
+        /// ribbon instead, and <see cref="Instruction"/> is that sentence.
+        /// </summary>
+        public static bool CanInstallInPlace(bool hasInvoker) => hasInvoker;
     }
 
     /// <summary>

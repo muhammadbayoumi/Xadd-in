@@ -17,8 +17,8 @@
 //
 // ZERO GDI BEYOND FONTS. The card's border is a Panel with 1px padding whose child fills everything
 // except that ring. There is no Paint handler, so the Pen-per-paint leak this file used to carry is
-// not fixed but structurally impossible. Ledger: Font x6 (owned, disposed), Pen x0, Brush x0,
-// GraphicsPath x0.
+// not fixed but structurally impossible. Ledger: Font x5 (owned, disposed), Pen x0, Brush x0,
+// GraphicsPath x0 — FluentButton owns and disposes its own cached GDI.
 
 using mbiXaddin.Core;
 using mbiXaddin.Core.Logging;
@@ -34,15 +34,13 @@ namespace mbiXaddin.UI.TaskPane.Views
     {
         private readonly UpdateCheckResult _updateInfo;
         private readonly ILoggerService _logger;
+        private readonly System.Func<System.Threading.Tasks.Task> _onInstall;
 
-        // Segoe MDL2 Assets "Warning". Written as an escape sequence, not a pasted character: a raw
-        // private-use codepoint is invisible to text tooling and is exactly what this machine's
-        // ANSI-vs-UTF-8 traps corrupt silently.
-        private const string WarningGlyph = "\uE7BA";
+        private FluentButton _btnInstall;
+        private bool _installStarted;
 
         // Fonts are owned by this control and disposed below — WinForms does NOT dispose a Font that
         // was assigned to a control's Font property.
-        private readonly Font _glyphFont = new Font("Segoe MDL2 Assets", 14f, FontStyle.Regular);
         private readonly Font _titleFont = DialogTheme.FontTitle();
         private readonly Font _bodyFont = DialogTheme.FontBody();
         private readonly Font _bodyStrongFont = DialogTheme.FontBodyStrong();
@@ -55,10 +53,16 @@ namespace mbiXaddin.UI.TaskPane.Views
         private Label _lblInstruction;
         private Label _lblNotes;
 
-        public SimpleUpdateView(UpdateCheckResult updateInfo, ILoggerService logger)
+        /// <param name="onInstall">
+        /// Runs the update. Null when the caller has no way to start one — the pane then points at the
+        /// ribbon instead of showing a button it cannot honour.
+        /// </param>
+        public SimpleUpdateView(UpdateCheckResult updateInfo, ILoggerService logger,
+                                System.Func<System.Threading.Tasks.Task> onInstall = null)
         {
             _updateInfo = updateInfo;
             _logger = logger;
+            _onInstall = onInstall;
 
             // DoubleBuffered alone only buffers this control's own painting. OptimizedDoubleBuffer plus
             // AllPaintingInWmPaint stops WinForms erasing the background in a separate message first —
@@ -81,11 +85,9 @@ namespace mbiXaddin.UI.TaskPane.Views
             // task pane on a laptop is often under 500px tall.
             AutoScroll = true;
 
-            // Four blocks, two boundaries. An earlier draft had six dividing elements and three section
-            // headers on a 350px column — rules above a bordered card whose fill already separated it,
-            // plus rules between two one-line rows. Each was defensible alone; together they chopped a
-            // short pane into pieces and read as clutter. The card's own edge and the accent stripe are
-            // the only divisions left, and every block is separated by space instead.
+            // Four blocks, one boundary. An earlier draft had six dividing elements and three section
+            // headers on a 350px column; each was defensible alone, but together they chopped a short
+            // pane into pieces. Only the card's own edge is left, and blocks are separated by space.
             var stack = NewStack(1);
             stack.Dock = DockStyle.Top;
 
@@ -104,49 +106,21 @@ namespace mbiXaddin.UI.TaskPane.Views
 
         // ── Sections ──────────────────────────────────────────────────────────────────────────────
 
-        private Control BuildHeader()
+        /// <summary>
+        /// The heading, and nothing else. No warning glyph: the word "Critical" already carries the
+        /// severity, and an icon that only repeats the title costs a column and a colour.
+        /// No summary line either — it read "Version 1.0.1.75 is ready" directly above a card whose
+        /// Available row states the same number, beside the version you are actually on.
+        /// </summary>
+        private Control BuildHeader() => new Label
         {
-            var header = new BufferedTable
-            {
-                Dock = DockStyle.Fill,
-                AutoSize = true,
-                AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                BackColor = DialogTheme.Surface,
-                Margin = Padding.Empty,
-                ColumnCount = 2,
-                RowCount = 1
-            };
-            header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            header.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-
-            var glyph = new Label
-            {
-                Text = WarningGlyph,
-                Font = _glyphFont,
-                ForeColor = DialogTheme.AccentWarn,
-                AutoSize = true,
-                Anchor = AnchorStyles.Top | AnchorStyles.Left,
-                Margin = new Padding(0, DialogTheme.Scale(2), DialogTheme.Scale(10), 0)
-            };
-
-            // No summary line. It read "Version 1.0.1.75 is ready" directly above a card whose
-            // Available row states the same number — and states it better, beside the version you are
-            // actually on.
-            var title = new Label
-            {
-                Text = RequiredUpdateCopy.Title,
-                Font = _titleFont,
-                ForeColor = DialogTheme.Body,
-                AutoSize = true,
-                Anchor = AnchorStyles.Left,
-                Margin = new Padding(0, 0, 0, DialogTheme.Scale(14))
-            };
-
-            header.Controls.Add(glyph, 0, 0);
-            header.Controls.Add(title, 1, 0);
-            return header;
-        }
+            Text = RequiredUpdateCopy.Title,
+            Font = _titleFont,
+            ForeColor = DialogTheme.Body,
+            AutoSize = true,
+            Anchor = AnchorStyles.Left,
+            Margin = new Padding(0, 0, 0, DialogTheme.Scale(14))
+        };
 
         /// <summary>
         /// The bordered facts card. The border is the frame Panel's 1px padding — the child fills
@@ -196,8 +170,67 @@ namespace mbiXaddin.UI.TaskPane.Views
             return frame;
         }
 
-        /// <summary>The one thing the user must do, marked by the only saturated colour on the panel.</summary>
+        /// <summary>
+        /// The one thing the user must do. A real button when this pane was given a way to run the
+        /// install, and only then — otherwise it falls back to pointing at the ribbon.
+        /// <para>
+        /// That condition is not defensive padding. A button that looks live and does nothing is worse
+        /// than a sentence, and this panel already shipped once naming a control that did not exist.
+        /// </para>
+        /// </summary>
         private Control BuildAction()
+        {
+            if (_onInstall != null) return BuildInstallButton();
+            return BuildRibbonPointer();
+        }
+
+        private Control BuildInstallButton()
+        {
+            _btnInstall = new FluentButton
+            {
+                Text = RequiredUpdateCopy.ButtonInstall,
+                IsPrimary = true,
+                AccentColor = DialogTheme.AccentQuestion,
+                AutoSize = false,
+                Height = DialogTheme.ButtonHeight,
+                Width = DialogTheme.Scale(150),
+                Anchor = AnchorStyles.Left,
+                Margin = new Padding(0, DialogTheme.Scale(16), 0, 0),
+                UseVisualStyleBackColor = false
+            };
+            _btnInstall.Click += OnInstallClicked;
+            return _btnInstall;
+        }
+
+        private async void OnInstallClicked(object sender, System.EventArgs e)
+        {
+            if (_onInstall == null || _installStarted) return;
+
+            // Latch before awaiting. Without it a second click during the download starts a second
+            // install; the button is disabled below, but the latch is what makes that a guarantee
+            // rather than a timing assumption.
+            _installStarted = true;
+            _btnInstall.Enabled = false;
+            _btnInstall.Text = RequiredUpdateCopy.ButtonInstalling;
+
+            try
+            {
+                await _onInstall();
+            }
+            catch (System.Exception ex)
+            {
+                // The command owns user-facing error reporting; re-arm so the user can retry.
+                _logger?.LogError("Install from the update pane failed.", ex, "UpdatePane");
+                _installStarted = false;
+                if (!_btnInstall.IsDisposed)
+                {
+                    _btnInstall.Enabled = true;
+                    _btnInstall.Text = RequiredUpdateCopy.ButtonInstall;
+                }
+            }
+        }
+
+        private Control BuildRibbonPointer()
         {
             var action = new BufferedTable
             {
@@ -402,7 +435,6 @@ namespace mbiXaddin.UI.TaskPane.Views
         {
             if (disposing)
             {
-                _glyphFont?.Dispose();
                 _titleFont?.Dispose();
                 _bodyFont?.Dispose();
                 _bodyStrongFont?.Dispose();

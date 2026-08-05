@@ -579,16 +579,16 @@ namespace mbiXaddin.Infrastructure.Update
         /// Shows the required-update TaskPane view when appropriate. Called from FinalizeStartup on the
         /// UI thread (it builds a TaskPane view).
         /// </summary>
-        public void ShowUpdatePromptIfNeeded(ITaskPaneManager taskPaneManager)
+        public void ShowUpdatePromptIfNeeded(ITaskPaneManager taskPaneManager, Func<Task> onInstall = null)
         {
             var snap = _state?.Snapshot;
             if (snap == null || snap.UpdateState != UpdateStatus.UpdateAvailable) return;
 
             if (snap.IsUpdateRequired)
-                ShowRequiredUpdateView(snap, taskPaneManager);
+                ShowRequiredUpdateView(snap, taskPaneManager, onInstall);
         }
 
-        private void ShowRequiredUpdateView(AddinSnapshot snap, ITaskPaneManager taskPaneManager)
+        private void ShowRequiredUpdateView(AddinSnapshot snap, ITaskPaneManager taskPaneManager, Func<Task> onInstall)
         {
             _logger?.LogInfo("Required update detected. Opening informational View in TaskPane.", SourceName);
 
@@ -603,7 +603,7 @@ namespace mbiXaddin.Infrastructure.Update
             };
 
             taskPaneManager.Show("update_required_view",
-                () => new mbiXaddin.UI.TaskPane.Views.SimpleUpdateView(updateInfo, _logger),
+                () => new mbiXaddin.UI.TaskPane.Views.SimpleUpdateView(updateInfo, _logger, onInstall),
                 width: 350);
         }
     }
