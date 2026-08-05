@@ -17,7 +17,16 @@
 
 # -Screenshot <path> renders the window to a PNG and exits instead of opening it. Useful for pasting
 # the pane into a message, and for checking the harness still works without a display.
-param([string]$Screenshot)
+#
+# -Notes / -Height pick the starting case. In screenshot mode they decide what gets captured, so a
+# specific case can be reproduced from a command line instead of described in words.
+#   -Notes  0 none | 1 short | 2 the real 1.0.1.73 notes | 3 eight bullets
+#   -Height 380 | 420 | 490 | 700
+param(
+    [string]$Screenshot,
+    [ValidateRange(0, 3)][int]$Notes = 2,
+    [ValidateSet(380, 420, 490, 700)][int]$Height = 490
+)
 
 $ErrorActionPreference = 'Stop'
 
@@ -97,11 +106,15 @@ public static class UpdatePanePreview
     const int PaneWidth = 350;
 
     static string _shot;
+    static int _notesIndex;
+    static int _heightIndex;
 
-    public static void Run(string dir, string screenshotPath)
+    public static void Run(string dir, string screenshotPath, int notesIndex, int heightIndex)
     {
         _dir = dir;
         _shot = screenshotPath;
+        _notesIndex = notesIndex;
+        _heightIndex = heightIndex;
         var t = new System.Threading.Thread(delegate() { RunCore(); });
         t.SetApartmentState(System.Threading.ApartmentState.STA);
         t.Start();
@@ -147,7 +160,7 @@ public static class UpdatePanePreview
             "real - the 1.0.1.73 notes",
             "very long - eight bullets"
         });
-        _notes.SelectedIndex = 2;
+        _notes.SelectedIndex = _notesIndex;
         _notes.SelectedIndexChanged += delegate { Rebuild(); };
         side.Controls.Add(_notes);
         y += 40;
@@ -162,7 +175,7 @@ public static class UpdatePanePreview
             "490 - typical 1366x768 laptop",
             "700 - tall monitor"
         });
-        _height.SelectedIndex = 2;
+        _height.SelectedIndex = _heightIndex;
         _height.SelectedIndexChanged += delegate { Rebuild(); };
         side.Controls.Add(_height);
         y += 40;
@@ -284,13 +297,18 @@ public static class UpdatePanePreview
 
         // Measure the inner stack, not the outer panel: a Dock=Fill AutoSize panel is pinned to the
         // client height and always reports that it fits while its children are cut off inside it.
+        //
+        // Deliberately NOT counting the view's bottom Padding. Padding is breathing room, and clipping
+        // it hides nothing a reader needs. Counting it produced a confident "CONTENT HIDDEN" on a 420px
+        // pane whose every line was in fact fully visible -- the overflow was exactly the 24px padding.
+        // A measurement that cries wolf is worse than none, because it gets acted on.
         int content = 0;
         if (view.Controls.Count > 0)
         {
             Control stack = view.Controls[0];
             foreach (Control c in stack.Controls)
                 content = Math.Max(content, c.Bottom + c.Margin.Bottom);
-            content += stack.Top - view.AutoScrollPosition.Y + view.Padding.Bottom;
+            content += stack.Top - view.AutoScrollPosition.Y;
         }
 
         int visible = view.ClientSize.Height;
@@ -308,4 +326,5 @@ public static class UpdatePanePreview
 
 Add-Type -TypeDefinition $source -ReferencedAssemblies 'System.Windows.Forms', 'System.Drawing' | Out-Null
 
-[UpdatePanePreview]::Run($dllDir, $Screenshot)
+$heightIndex = @{ 380 = 0; 420 = 1; 490 = 2; 700 = 3 }[$Height]
+[UpdatePanePreview]::Run($dllDir, $Screenshot, $Notes, $heightIndex)
