@@ -465,17 +465,13 @@
     <None Include="Country\countriesV4.json" />
     <None Include="GUIDE\ExportService — Test Checklist.md" />
     <None Include="GUIDE\Bugs.md" />
-    <None Include="GUIDE\mbiXaddin — AddinState &amp; Notify Pattern Guide.md" />
     <None Include="GUIDE\vivid-weaving-fairy.md" />
     <None Include="GUIDE\[GUIDE] Log.md" />
     <None Include="mbiXaddin_Key.pfx" />
     <None Include="GUIDE\[Guide] Claude.md" />
-    <None Include="GUIDE\mbiXaddin — Conventions &amp; Coding Rules.md" />
     <None Include="GUIDE\[Guide] Exportservice.md" />
     <None Include="GUIDE\[GUIDE] RibbonContentBuilder.md" />
     <None Include="GUIDE\[Guide] RibbonControlService.md" />
-    <None Include="mbiXaddin_TemporaryKey.pfx" />
-    <None Include="mbiXaddin_ٍSapac-C_TemporaryKey.pfx" />
     <None Include="packages.config" />
     <None Include="Properties\Settings.settings">
       <Generator>SettingsSingleFileGenerator</Generator>
