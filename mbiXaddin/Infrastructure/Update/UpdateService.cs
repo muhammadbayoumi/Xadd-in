@@ -604,7 +604,7 @@ namespace mbiXaddin.Infrastructure.Update
 
             taskPaneManager.Show("update_required_view",
                 () => new mbiXaddin.UI.TaskPane.Views.SimpleUpdateView(updateInfo, _logger),
-                width: 350, title: mbiXaddin.Core.UI.RequiredUpdateCopy.Title);
+                width: 350);
         }
     }
 }

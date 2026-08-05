@@ -36,15 +36,8 @@ namespace mbiXaddin.UI.TaskPane
     public interface ITaskPaneManager : IDisposable
     {
         bool IsVisible { get; }
-
-        /// <summary>
-        /// Shows <paramref name="viewKey"/>, optionally under its own pane <paramref name="title"/>.
-        /// Passing a title that differs from the current one silently recreates the pane — see
-        /// <c>TaskPaneManager.RecreateWithTitle</c> for why that is the only way.
-        /// </summary>
-        void Show(string viewKey, Func<UserControl> viewFactory, int? width = null, string title = null);
-
-        void Toggle(string viewKey = null, Func<UserControl> viewFactory = null, string title = null);
+        void Show(string viewKey, Func<UserControl> viewFactory, int? width = null);
+        void Toggle(string viewKey = null, Func<UserControl> viewFactory = null);
         void Hide();
         void Attach(CustomTaskPaneCollection paneCollection);
     }
@@ -99,7 +92,7 @@ namespace mbiXaddin.UI.TaskPane
         // SHOW
         // ============================================================
 
-        public void Show(string viewKey, Func<UserControl> viewFactory, int? width = null, string title = null)
+        public void Show(string viewKey, Func<UserControl> viewFactory, int? width = null)
         {
             if (string.IsNullOrWhiteSpace(viewKey))
                 throw new ArgumentNullException(nameof(viewKey));
@@ -108,10 +101,7 @@ namespace mbiXaddin.UI.TaskPane
 
             try
             {
-                var pane = GetOrCreateTaskPaneForActiveWindow(title);
-                if (pane == null) return;
-
-                pane = RecreateWithTitle(pane, ComposeTitle(title));
+                var pane = GetOrCreateTaskPaneForActiveWindow();
                 if (pane == null) return;
 
                 var host = (HostControl)pane.Control;
@@ -145,7 +135,7 @@ namespace mbiXaddin.UI.TaskPane
         // TOGGLE
         // ============================================================
 
-        public void Toggle(string viewKey = null, Func<UserControl> viewFactory = null, string title = null)
+        public void Toggle(string viewKey = null, Func<UserControl> viewFactory = null)
         {
             try
             {
@@ -154,7 +144,7 @@ namespace mbiXaddin.UI.TaskPane
                 if (pane == null)
                 {
                     if (viewKey != null && viewFactory != null)
-                        Show(viewKey, viewFactory, null, title);
+                        Show(viewKey, viewFactory);
                     return;
                 }
 
@@ -168,16 +158,16 @@ namespace mbiXaddin.UI.TaskPane
                     return;
                 }
 
-                // Switching views goes through Show so the title follows the view. Navigating in place
-                // would keep whatever title the pane was created with.
                 if (pane.Visible && viewKey != null && viewFactory != null)
                 {
-                    Show(viewKey, viewFactory, null, title);
+                    host.Navigate(viewKey, viewFactory);
+                    host.Tag = viewKey;
+                    _logger?.LogDebug($"TaskPane switched → view '{viewKey}'.", SourceName);
                     return;
                 }
 
                 if (viewKey != null && viewFactory != null)
-                    Show(viewKey, viewFactory, null, title);
+                    Show(viewKey, viewFactory);
                 else
                 {
                     pane.Visible = true;
@@ -188,7 +178,7 @@ namespace mbiXaddin.UI.TaskPane
             {
                 HandleDisposedPane();
                 if (viewKey != null && viewFactory != null)
-                    Show(viewKey, viewFactory, null, title);
+                    Show(viewKey, viewFactory);
             }
             catch (COMException ex)
             {
@@ -285,110 +275,7 @@ namespace mbiXaddin.UI.TaskPane
             }
         }
 
-        // ============================================================
-        // PER-VIEW TITLE
-        // ============================================================
-
-        /// <summary>The pane caption for a view, falling back to the product name.</summary>
-        private static string ComposeTitle(string title)
-            => string.IsNullOrWhiteSpace(title) ? PaneTitle : title;
-
-        /// <summary>
-        /// Gives the pane a different caption, by replacing it.
-        /// <para>
-        /// <c>CustomTaskPane.Title</c> is read-only — verified against the shipping assembly, not
-        /// assumed — so the caption is fixed at <c>Add()</c> time and the only way to change it is to
-        /// remove the pane and add another. Every ordering rule below is load-bearing:
-        /// </para>
-        /// <list type="bullet">
-        /// <item>The HostControl is captured BEFORE Remove(). <c>CustomTaskPaneImpl.get_Control</c>
-        /// throws ObjectDisposedException once the pane is removed, so afterwards you can no longer
-        /// reach your own control through it.</item>
-        /// <item>Width, dock position and visibility are snapshotted first for the same reason — every
-        /// accessor on a removed pane throws.</item>
-        /// <item>The SAME HostControl is re-hosted rather than rebuilt. VSTO's Remove() disposes the
-        /// COM pane but never touches the control, so its view cache survives; building a fresh host
-        /// would throw away every view the user has already opened.</item>
-        /// <item>Visible is restored LAST, so Office lays the pane out once instead of flickering.</item>
-        /// </list>
-        /// Returns the existing pane unchanged when the caption already matches, and null only if the
-        /// replacement could not be created.
-        /// </summary>
-        private CustomTaskPane RecreateWithTitle(CustomTaskPane pane, string title)
-        {
-            if (pane == null) return null;
-
-            try
-            {
-                if (string.Equals(pane.Title, title, StringComparison.Ordinal))
-                    return pane;
-            }
-            catch (Exception ex)
-            {
-                _logger?.LogDebug($"Could not read pane title: {ex.Message}", SourceName);
-                return pane;
-            }
-
-            var hwnd = GetActiveWindowHwnd();
-            if (hwnd == 0) return pane;
-
-            // ── snapshot everything BEFORE the pane dies ──
-            HostControl host;
-            int width;
-            Microsoft.Office.Core.MsoCTPDockPosition dock;
-            bool wasVisible;
-            try
-            {
-                host = pane.Control as HostControl;
-                width = pane.Width;
-                dock = pane.DockPosition;
-                wasVisible = pane.Visible;
-            }
-            catch (Exception ex)
-            {
-                _logger?.LogWarning($"Pane state unreadable, keeping current title: {ex.Message}", SourceName);
-                return pane;
-            }
-
-            object activeWindow = null;
-            try
-            {
-                _panesByHwnd.Remove(hwnd);
-                try { _paneCollection.Remove(pane); }
-                catch (Exception ex) { _logger?.LogDebug($"Old pane removal: {ex.Message}", SourceName); }
-
-                // The control outlives the pane, but a disposed one cannot be re-hosted.
-                if (host == null || host.IsDisposed) host = new HostControl();
-
-                activeWindow = Globals.ThisAddIn.Application.ActiveWindow;
-                if (activeWindow == null)
-                {
-                    _logger?.LogWarning("Cannot retitle pane: ActiveWindow is not ready.", SourceName);
-                    return null;
-                }
-
-                var fresh = _paneCollection.Add(host, title, activeWindow);
-                fresh.Visible = false;
-                fresh.Width = width;
-                fresh.DockPosition = dock;
-                fresh.Visible = wasVisible;
-
-                _panesByHwnd[hwnd] = fresh;
-                _logger?.LogDebug($"TaskPane retitled → '{title}'.", SourceName);
-                return fresh;
-            }
-            catch (Exception ex)
-            {
-                _logger?.LogError("Failed to retitle TaskPane.", ex, SourceName);
-                return null;
-            }
-            finally
-            {
-                ComInterop.Release(activeWindow);
-            }
-        }
-
-        private CustomTaskPane GetOrCreateTaskPaneForActiveWindow(string title = null)
+        private CustomTaskPane GetOrCreateTaskPaneForActiveWindow()
         {
             if (_paneCollection == null)
                 throw new InvalidOperationException(
@@ -412,7 +299,7 @@ namespace mbiXaddin.UI.TaskPane
                 }
 
                 var host = new HostControl();
-                var newPane = _paneCollection.Add(host, ComposeTitle(title), activeWindow);
+                var newPane = _paneCollection.Add(host, PaneTitle, activeWindow);
                 newPane.Width = DefaultWidth;
                 newPane.DockPosition = Microsoft.Office.Core.MsoCTPDockPosition.msoCTPDockPositionRight;
                 newPane.Visible = false;

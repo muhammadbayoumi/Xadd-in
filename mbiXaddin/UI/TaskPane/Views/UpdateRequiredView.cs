@@ -236,12 +236,15 @@ namespace mbiXaddin.UI.TaskPane.Views
             // action row to ~100px tall and opened a gap under the card.
             var bar = new Panel
             {
-                Size = new Size(DialogTheme.Scale(3), DialogTheme.Scale(1)),
+                Size = new Size(DialogTheme.Scale(4), DialogTheme.Scale(1)),
                 Dock = DockStyle.Fill,
                 BackColor = DialogTheme.AccentQuestion,
-                Margin = new Padding(0, 0, DialogTheme.Scale(10), 0)
+                Margin = new Padding(0, 0, DialogTheme.Scale(12), 0)
             };
 
+            // The stripe takes its height from this label's margins, so the vertical padding here is
+            // what makes it readable. Without it the row is exactly one line tall and the only
+            // accent on the panel shrinks to a tick mark nobody notices.
             _lblInstruction = new Label
             {
                 Text = RequiredUpdateCopy.Instruction,
@@ -249,7 +252,7 @@ namespace mbiXaddin.UI.TaskPane.Views
                 ForeColor = DialogTheme.Body,
                 AutoSize = true,
                 Anchor = AnchorStyles.Left,
-                Margin = Padding.Empty
+                Margin = new Padding(0, DialogTheme.Scale(3), 0, DialogTheme.Scale(3))
             };
 
             action.Controls.Add(bar, 0, 0);

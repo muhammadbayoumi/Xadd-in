@@ -728,7 +728,7 @@ namespace mbiXaddin
 
         private void btnUserGuide_Click(object sender, RibbonControlEventArgs e)
         {
-            _taskPaneManager?.Toggle("guide", title: "User Guide", viewFactory: () =>
+            _taskPaneManager?.Toggle("guide", () =>
             {
                 var view = new UserGuideView();
                 view.AddPage("schema", "📋 Schema Reference (System Tables)", () => new SchemaGuidePanel());
@@ -739,8 +739,8 @@ namespace mbiXaddin
         // Developer-only (button is hidden outside a Developer build). Live config review — no pipeline DB.
         private void btnETLinspector_Click(object sender, RibbonControlEventArgs e)
         {
-            _taskPaneManager?.Toggle("etl", title: "ETL Inspector",
-                viewFactory: () => new EtlInspectorView(_registry, _db, _security));
+            _taskPaneManager?.Toggle("etl", () =>
+                new EtlInspectorView(_registry, _db, _security));
         }
 
         /// <summary>
@@ -761,7 +761,7 @@ namespace mbiXaddin
             // session (HostControl caches one instance per key).
             _taskPaneManager?.Show("update_required_preview",
                 () => new SimpleUpdateView(BuildPreviewUpdateInfo(), _logger),
-                width: 350, title: RequiredUpdateCopy.Title);
+                width: 350);
         }
 
         /// <summary>
@@ -832,8 +832,8 @@ namespace mbiXaddin
 
         private void btnDataExplorer_Click(object sender, RibbonControlEventArgs e)
         {
-            _taskPaneManager?.Toggle("explorer", title: "Data Explorer",
-                viewFactory: () => new DataExplorerPanel(_db, _logger, Globals.ThisAddIn.Application));
+            _taskPaneManager?.Toggle("explorer", () =>
+                new DataExplorerPanel(_db, _logger, Globals.ThisAddIn.Application));
         }
 
         private void tglShowTabRepository_Click(object sender, RibbonControlEventArgs e)
