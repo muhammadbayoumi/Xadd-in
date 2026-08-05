@@ -1,7 +1,7 @@
 ﻿// UpdateRequiredView.cs — the mandatory-update panel shown in the task pane.
 //
-// Rebuilt as a status sheet: a heading, a bordered card of labelled rows stating the facts, the one
-// action, and the release notes in their own delimited region. The previous layout was an alert
+// Rebuilt as a status sheet: a heading, a bordered card stating the facts, the one action, and the
+// release notes. Four blocks separated by space, not by rules. The previous layout was an alert
 // dialog — a 32pt centred glyph and an 18pt centred bold title over a pastel orange card — which told
 // the user something had gone wrong. Nothing had; the add-in is simply locked until an update installs.
 //
@@ -15,10 +15,10 @@
 // written inline here is something nothing can verify — which is how it came to name a ribbon button
 // that does not exist.
 //
-// ZERO GDI BEYOND FONTS. Rules are 1px Panels, and the card's border is a Panel with 1px padding whose
-// child fills everything except that ring. There is no Paint handler, so the Pen-per-paint leak this
-// file used to carry is not fixed but structurally impossible. Ledger: Font x5 (owned, disposed),
-// Pen x0, Brush x0, GraphicsPath x0.
+// ZERO GDI BEYOND FONTS. The card's border is a Panel with 1px padding whose child fills everything
+// except that ring. There is no Paint handler, so the Pen-per-paint leak this file used to carry is
+// not fixed but structurally impossible. Ledger: Font x6 (owned, disposed), Pen x0, Brush x0,
+// GraphicsPath x0.
 
 using mbiXaddin.Core;
 using mbiXaddin.Core.Logging;
@@ -51,7 +51,6 @@ namespace mbiXaddin.UI.TaskPane.Views
 
         // Labels that wrap. Their MaximumSize is bound to the live content width on every layout pass;
         // an AutoSize label with no MaximumSize takes its one-line preferred width and does not wrap.
-        private Label _lblSummary;
         private Label _lblReason;
         private Label _lblInstruction;
         private Label _lblNotes;
@@ -82,19 +81,20 @@ namespace mbiXaddin.UI.TaskPane.Views
             // task pane on a laptop is often under 500px tall.
             AutoScroll = true;
 
+            // Four blocks, two boundaries. An earlier draft had six dividing elements and three section
+            // headers on a 350px column — rules above a bordered card whose fill already separated it,
+            // plus rules between two one-line rows. Each was defensible alone; together they chopped a
+            // short pane into pieces and read as clutter. The card's own edge and the accent stripe are
+            // the only divisions left, and every block is separated by space instead.
             var stack = NewStack(1);
             stack.Dock = DockStyle.Top;
 
             stack.Controls.Add(BuildHeader());
-            stack.Controls.Add(NewRule(DialogTheme.HairLine, top: 14, bottom: 14));
             stack.Controls.Add(BuildFactsCard());
             stack.Controls.Add(BuildAction());
 
             if (RequiredUpdateCopy.HasNotes(_updateInfo?.ReleaseNotes))
-            {
-                stack.Controls.Add(NewRule(DialogTheme.HairLine, top: 18, bottom: 12));
                 stack.Controls.Add(BuildNotes());
-            }
 
             Controls.Add(stack);
 
@@ -114,11 +114,10 @@ namespace mbiXaddin.UI.TaskPane.Views
                 BackColor = DialogTheme.Surface,
                 Margin = Padding.Empty,
                 ColumnCount = 2,
-                RowCount = 2
+                RowCount = 1
             };
             header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            header.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             header.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
             var glyph = new Label
@@ -131,6 +130,9 @@ namespace mbiXaddin.UI.TaskPane.Views
                 Margin = new Padding(0, DialogTheme.Scale(2), DialogTheme.Scale(10), 0)
             };
 
+            // No summary line. It read "Version 1.0.1.75 is ready" directly above a card whose
+            // Available row states the same number — and states it better, beside the version you are
+            // actually on.
             var title = new Label
             {
                 Text = RequiredUpdateCopy.Title,
@@ -138,23 +140,11 @@ namespace mbiXaddin.UI.TaskPane.Views
                 ForeColor = DialogTheme.Body,
                 AutoSize = true,
                 Anchor = AnchorStyles.Left,
-                Margin = Padding.Empty
-            };
-
-            _lblSummary = new Label
-            {
-                Text = RequiredUpdateCopy.VersionLine(_updateInfo?.NewVersion),
-                Font = _labelFont,
-                ForeColor = DialogTheme.Label,
-                AutoSize = true,
-                Anchor = AnchorStyles.Top | AnchorStyles.Left,
-                Margin = new Padding(0, DialogTheme.Scale(2), 0, 0)
+                Margin = new Padding(0, 0, 0, DialogTheme.Scale(14))
             };
 
             header.Controls.Add(glyph, 0, 0);
-            header.SetRowSpan(glyph, 2);
             header.Controls.Add(title, 1, 0);
-            header.Controls.Add(_lblSummary, 1, 1);
             return header;
         }
 
@@ -180,38 +170,25 @@ namespace mbiXaddin.UI.TaskPane.Views
             card.Padding = new Padding(DialogTheme.Scale(12), DialogTheme.Scale(10),
                                        DialogTheme.Scale(12), DialogTheme.Scale(12));
 
+            // Two one-line rows do not need a rule between them — spacing is enough, and a rule per row
+            // is what made the card look like a table of many things instead of two facts.
             card.Controls.Add(NewFieldRow(RequiredUpdateCopy.FieldInstalled, Identity.Version));
 
             // Conditional, never hidden: an invisible control still contributes its margins.
             string offered = _updateInfo?.NewVersion;
             if (!string.IsNullOrWhiteSpace(offered))
-            {
-                card.Controls.Add(NewRule(DialogTheme.RowSeparator, top: 8, bottom: 8));
                 card.Controls.Add(NewFieldRow(RequiredUpdateCopy.FieldAvailable, offered));
-            }
 
-            card.Controls.Add(NewRule(DialogTheme.RowSeparator, top: 8, bottom: 8));
-
-            // Prose gets a stacked key above a full-width value — a narrow value column shreds a
-            // sentence at 350px.
-            card.Controls.Add(new Label
-            {
-                Text = RequiredUpdateCopy.FieldReason,
-                Font = _labelFont,
-                ForeColor = DialogTheme.Label,
-                AutoSize = true,
-                Anchor = AnchorStyles.Left,
-                Margin = new Padding(0, 0, 0, DialogTheme.Scale(3))
-            });
-
+            // No "Why this is required" label above it. The sentence explains itself, and a caption
+            // that only restates what follows costs a line and adds a division.
             _lblReason = new Label
             {
                 Text = RequiredUpdateCopy.LockExplanation,
                 Font = _bodyFont,
-                ForeColor = DialogTheme.Body,
+                ForeColor = DialogTheme.Label,
                 AutoSize = true,
                 Anchor = AnchorStyles.Left,
-                Margin = Padding.Empty
+                Margin = new Padding(0, DialogTheme.Scale(10), 0, 0)
             };
             card.Controls.Add(_lblReason);
 
@@ -270,6 +247,7 @@ namespace mbiXaddin.UI.TaskPane.Views
         {
             var notes = NewStack(1);
             notes.Dock = DockStyle.Fill;
+            notes.Margin = new Padding(0, DialogTheme.Scale(18), 0, 0);
 
             notes.Controls.Add(new Label
             {
@@ -328,15 +306,6 @@ namespace mbiXaddin.UI.TaskPane.Views
                 t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F / columns));
             return t;
         }
-
-        /// <summary>A 1px rule. A coloured Panel, so no Pen is ever allocated.</summary>
-        private static Panel NewRule(Color color, int top, int bottom) => new BufferedPanel
-        {
-            Dock = DockStyle.Top,
-            Height = DialogTheme.Scale(1),
-            BackColor = color,
-            Margin = new Padding(0, DialogTheme.Scale(top), 0, DialogTheme.Scale(bottom))
-        };
 
         /// <summary>A short key/value pair side by side — for values that cannot wrap, like a version.</summary>
         private Control NewFieldRow(string key, string value)
@@ -401,8 +370,7 @@ namespace mbiXaddin.UI.TaskPane.Views
             SuspendLayout();
             try
             {
-                Bind(_lblSummary, content - DialogTheme.Scale(24));   // less the glyph gutter
-                Bind(_lblNotes, content);
+                    Bind(_lblNotes, content);
 
                 // Inside the card: less its 1px frame and its horizontal padding.
                 int cardInner = content - DialogTheme.Scale(2) - DialogTheme.Scale(24);

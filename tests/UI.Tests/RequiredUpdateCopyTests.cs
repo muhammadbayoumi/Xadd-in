@@ -73,25 +73,6 @@ namespace UI.Tests
         public void Details_shows_no_empty_notes_block(string blank)
             => Assert.Equal(RequiredUpdateCopy.LockExplanation, RequiredUpdateCopy.Details(blank));
 
-        // ── 3. Version line ──
-
-        [Fact]
-        public void VersionLine_states_the_version_when_known()
-            => Assert.Contains("1.0.1.75", RequiredUpdateCopy.VersionLine("1.0.1.75"));
-
-        [Theory]
-        [InlineData(null)]
-        [InlineData("")]
-        [InlineData("   ")]
-        public void VersionLine_never_renders_a_hole_where_the_version_should_be(string missing)
-        {
-            // Was $"Version {null} is ready" → "Version  is ready".
-            string line = RequiredUpdateCopy.VersionLine(missing);
-            Assert.DoesNotContain("Version  ", line);
-            Assert.False(line.TrimEnd().EndsWith("Version", System.StringComparison.Ordinal));
-            Assert.NotEqual(0, line.Trim().Length);
-        }
-
         // ── 4. One state, one name ──
 
         // A required update IS the "Critical Update" state — UpdatePhaseResolver maps the flag
@@ -114,7 +95,6 @@ namespace UI.Tests
             Assert.False(string.IsNullOrWhiteSpace(RequiredUpdateCopy.LockExplanation));
             Assert.False(string.IsNullOrWhiteSpace(RequiredUpdateCopy.FieldInstalled));
             Assert.False(string.IsNullOrWhiteSpace(RequiredUpdateCopy.FieldAvailable));
-            Assert.False(string.IsNullOrWhiteSpace(RequiredUpdateCopy.FieldReason));
             Assert.False(string.IsNullOrWhiteSpace(RequiredUpdateCopy.SectionWhatsNew));
         }
 

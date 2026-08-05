@@ -434,12 +434,6 @@ namespace mbiXaddin.Core.UI
         /// <summary>Names the one control still enabled — never hard-coded, always the live label.</summary>
         public static string Instruction => "Click '" + UpdateLabels.Critical + "' in the Ribbon to continue";
 
-        /// <summary>Headline for the alert card. Degrades to a version-free sentence rather than "Version  is ready".</summary>
-        public static string VersionLine(string newVersion)
-            => string.IsNullOrWhiteSpace(newVersion)
-                ? "A required update is ready"
-                : "Version " + newVersion + " is ready";
-
         /// <summary>
         /// The details block. Was <c>releaseNotes ?? LockExplanation</c>, which showed the explanation
         /// only when the notes were MISSING — and the release pipeline always publishes notes, so the
@@ -460,7 +454,6 @@ namespace mbiXaddin.Core.UI
 
         public const string FieldInstalled = "Installed";
         public const string FieldAvailable = "Available";
-        public const string FieldReason = "Why this is required";
 
         /// <summary>Stored already uppercase on purpose — ToUpper() at runtime is culture-sensitive.</summary>
         public const string SectionWhatsNew = "WHAT'S NEW";
