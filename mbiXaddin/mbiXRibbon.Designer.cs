@@ -45,6 +45,7 @@
             this.splitbtnData = this.Factory.CreateRibbonSplitButton();
             this.btnDataExplorer = this.Factory.CreateRibbonButton();
             this.btnETLinspector = this.Factory.CreateRibbonButton();
+            this.btnUpdatePanePreview = this.Factory.CreateRibbonButton();
             this.tglShowTabRepository = this.Factory.CreateRibbonToggleButton();
             this.group6 = this.Factory.CreateRibbonGroup();
             this.group7 = this.Factory.CreateRibbonGroup();
@@ -202,6 +203,7 @@
             // 
             this.splitbtnData.Items.Add(this.btnDataExplorer);
             this.splitbtnData.Items.Add(this.btnETLinspector);
+            this.splitbtnData.Items.Add(this.btnUpdatePanePreview);
             this.splitbtnData.Label = "Data";
             this.splitbtnData.Name = "splitbtnData";
             this.splitbtnData.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.splitbtnData_Click);
@@ -219,6 +221,13 @@
             this.btnETLinspector.Name = "btnETLinspector";
             this.btnETLinspector.ShowImage = true;
             this.btnETLinspector.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnETLinspector_Click);
+            //
+            // btnUpdatePanePreview
+            //
+            this.btnUpdatePanePreview.Label = "Update pane (preview)";
+            this.btnUpdatePanePreview.Name = "btnUpdatePanePreview";
+            this.btnUpdatePanePreview.ShowImage = true;
+            this.btnUpdatePanePreview.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnUpdatePanePreview_Click);
             // 
             // tglShowTabRepository
             // 
@@ -691,6 +700,7 @@
         internal Microsoft.Office.Tools.Ribbon.RibbonSplitButton splitbtnData;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group3;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnETLinspector;
+        internal Microsoft.Office.Tools.Ribbon.RibbonButton btnUpdatePanePreview;
         internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuExport;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group5;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnDiesel;
