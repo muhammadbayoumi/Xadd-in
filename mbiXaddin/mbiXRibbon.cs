@@ -79,10 +79,6 @@ namespace mbiXaddin
                 // ETL Inspector is a developer-only diagnostic surface — hidden in the shipped User build.
                 this.btnETLinspector.Visible = LogMode.Current == RuntimeMode.Developer;
 
-                // Same gate: the mandatory-update pane otherwise only appears when a manifest ships
-                // isRequired:true, which is not something to trigger on real users to look at a layout.
-                this.btnUpdatePanePreview.Visible = LogMode.Current == RuntimeMode.Developer;
-
                 this.group3.Visible = false;
                 foreach (var item in this.group3.Items)
                 {
@@ -744,53 +740,6 @@ namespace mbiXaddin
         }
 
         /// <summary>
-        /// Developer-only. Opens the mandatory-update pane on demand so its design can be worked on.
-        /// <para>
-        /// In production this view appears only when a manifest ships isRequired:true — a switch that
-        /// locks every ribbon control for every user who checks in. There was no way to look at the
-        /// pane without doing that to yourself first, which is why its copy pointed at a ribbon button
-        /// that had never existed.
-        /// </para>
-        /// </summary>
-        private void btnUpdatePanePreview_Click(object sender, RibbonControlEventArgs e)
-        {
-            // Show, not Toggle, and width 350 — the exact call UpdatePromptService makes. Toggle would
-            // fall back to the manager's 420px default, and a design reviewed at the wrong width is
-            // worth less than no preview: the clipped instruction line was a width problem.
-            // A separate view key keeps this out of the way of a genuine required update in the same
-            // session (HostControl caches one instance per key).
-            _taskPaneManager?.Show("update_required_preview",
-                () => new SimpleUpdateView(BuildPreviewUpdateInfo(), _logger, PreviewInstallAsync),
-                width: 350);
-        }
-
-        /// <summary>
-        /// Content for the preview pane: whatever the server really offered this session, so the design
-        /// is judged against real copy. Falls back to representative multi-line notes when no update is
-        /// pending — an empty pane exercises none of the layout that actually breaks.
-        /// </summary>
-        private UpdateCheckResult BuildPreviewUpdateInfo()
-        {
-            var snap = _state?.Snapshot;
-            bool hasReal = snap != null && !string.IsNullOrWhiteSpace(snap.NewVersion);
-
-            return new UpdateCheckResult
-            {
-                // Falling back to Identity.Version was wrong: the pane now shows Installed beside
-                // Available, so it would have read "Installed 1.0.1.74 / Available 1.0.1.74" — an
-                // update to the version you are already on. A synthetic NEXT version keeps the preview
-                // honest about what the layout is for.
-                NewVersion = hasReal ? snap.NewVersion : NextVersionOf(Identity.Version),
-                ReleaseNotes = hasReal && !string.IsNullOrWhiteSpace(snap.UpdateNotes)
-                    ? snap.UpdateNotes
-                    : "- A representative release note, long enough to wrap onto a second line.\n" +
-                      "- A second change.\n" +
-                      "- A third change, so the block is tall enough to test a short task pane.",
-                IsRequired = true
-            };
-        }
-
-        /// <summary>
         /// Runs the update — the same command the ribbon's own button runs, so the pane's install
         /// button and the ribbon cannot diverge in behaviour. Exposed because the ribbon owns
         /// IUpdateCommand (it is constructed bound to btnCheckUpdates) and nothing else can resolve it.
@@ -798,33 +747,6 @@ namespace mbiXaddin
         internal Task RunUpdateAsync()
             => _updateCommand?.ExecuteAsync() ?? Task.CompletedTask;
 
-        /// <summary>
-        /// What the PREVIEW pane's button does: pause long enough to show the "Installing…" state, and
-        /// nothing else.
-        /// <para>
-        /// It used to call the real command, which was wrong twice over. A design preview must not
-        /// touch the network or install anything — and because no update is actually pending, the
-        /// command ran a live check that ended in a modal dialog owned by the Excel window. That
-        /// dialog surfaces behind the pane, so the pane simply looked frozen. The freeze was the
-        /// preview doing real work, not a deadlock.
-        /// </para>
-        /// </summary>
-        private async Task PreviewInstallAsync()
-        {
-            _logger?.LogDebug("Update pane preview: install button clicked (no real work).", SourceName);
-            await Task.Delay(1200).ConfigureAwait(true);
-        }
-
-        /// <summary>
-        /// Bumps the last component of a version string, for the preview pane only. Returns the input
-        /// unchanged if it does not parse — a preview must never invent a version that looks real but
-        /// is malformed.
-        /// </summary>
-        private static string NextVersionOf(string version)
-        {
-            if (!Version.TryParse(version, out var v)) return version;
-            return new Version(v.Major, v.Minor, v.Build, v.Revision + 1).ToString();
-        }
 
         // ═══════════════════════════════════════════════════════════
         // Update-Table Menu (per-table sync — lives under the Data split-button)

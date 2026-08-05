@@ -481,12 +481,6 @@ namespace mbiXaddin.Core.UI
 
         public const string ButtonInstall = "Install Update";
         public const string ButtonInstalling = "Installing…";
-
-        /// <summary>
-        /// Fallback for when the pane has no way to start the install — it then has to point at the
-        /// ribbon instead, and <see cref="Instruction"/> is that sentence.
-        /// </summary>
-        public static bool CanInstallInPlace(bool hasInvoker) => hasInvoker;
     }
 
     /// <summary>
