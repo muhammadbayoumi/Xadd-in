@@ -3,6 +3,7 @@ using mbiXaddin.Bootstrap;
 using mbiXaddin.Core.Licensing;
 using mbiXaddin.Core.Models;
 using mbiXaddin.Core.Security;
+using mbiXaddin.Core.UI;                   // RequiredUpdateCopy (pane captions/copy)
 using mbiXaddin.Infrastructure.Icon;
 using mbiXaddin.Infrastructure.Database;
 using mbiXaddin.Core.Logging;
@@ -727,7 +728,7 @@ namespace mbiXaddin
 
         private void btnUserGuide_Click(object sender, RibbonControlEventArgs e)
         {
-            _taskPaneManager?.Toggle("guide", () =>
+            _taskPaneManager?.Toggle("guide", title: "User Guide", viewFactory: () =>
             {
                 var view = new UserGuideView();
                 view.AddPage("schema", "📋 Schema Reference (System Tables)", () => new SchemaGuidePanel());
@@ -738,8 +739,8 @@ namespace mbiXaddin
         // Developer-only (button is hidden outside a Developer build). Live config review — no pipeline DB.
         private void btnETLinspector_Click(object sender, RibbonControlEventArgs e)
         {
-            _taskPaneManager?.Toggle("etl", () =>
-                new EtlInspectorView(_registry, _db, _security));
+            _taskPaneManager?.Toggle("etl", title: "ETL Inspector",
+                viewFactory: () => new EtlInspectorView(_registry, _db, _security));
         }
 
         /// <summary>
@@ -760,7 +761,7 @@ namespace mbiXaddin
             // session (HostControl caches one instance per key).
             _taskPaneManager?.Show("update_required_preview",
                 () => new SimpleUpdateView(BuildPreviewUpdateInfo(), _logger),
-                width: 350);
+                width: 350, title: RequiredUpdateCopy.Title);
         }
 
         /// <summary>
@@ -775,7 +776,11 @@ namespace mbiXaddin
 
             return new UpdateCheckResult
             {
-                NewVersion = hasReal ? snap.NewVersion : Identity.Version,
+                // Falling back to Identity.Version was wrong: the pane now shows Installed beside
+                // Available, so it would have read "Installed 1.0.1.74 / Available 1.0.1.74" — an
+                // update to the version you are already on. A synthetic NEXT version keeps the preview
+                // honest about what the layout is for.
+                NewVersion = hasReal ? snap.NewVersion : NextVersionOf(Identity.Version),
                 ReleaseNotes = hasReal && !string.IsNullOrWhiteSpace(snap.UpdateNotes)
                     ? snap.UpdateNotes
                     : "- A representative release note, long enough to wrap onto a second line.\n" +
@@ -783,6 +788,17 @@ namespace mbiXaddin
                       "- A third change, so the block is tall enough to test a short task pane.",
                 IsRequired = true
             };
+        }
+
+        /// <summary>
+        /// Bumps the last component of a version string, for the preview pane only. Returns the input
+        /// unchanged if it does not parse — a preview must never invent a version that looks real but
+        /// is malformed.
+        /// </summary>
+        private static string NextVersionOf(string version)
+        {
+            if (!Version.TryParse(version, out var v)) return version;
+            return new Version(v.Major, v.Minor, v.Build, v.Revision + 1).ToString();
         }
 
         // ═══════════════════════════════════════════════════════════
@@ -816,8 +832,8 @@ namespace mbiXaddin
 
         private void btnDataExplorer_Click(object sender, RibbonControlEventArgs e)
         {
-            _taskPaneManager?.Toggle("explorer", () =>
-                new DataExplorerPanel(_db, _logger, Globals.ThisAddIn.Application));
+            _taskPaneManager?.Toggle("explorer", title: "Data Explorer",
+                viewFactory: () => new DataExplorerPanel(_db, _logger, Globals.ThisAddIn.Application));
         }
 
         private void tglShowTabRepository_Click(object sender, RibbonControlEventArgs e)

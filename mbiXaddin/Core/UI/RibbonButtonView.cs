@@ -450,6 +450,35 @@ namespace mbiXaddin.Core.UI
             => string.IsNullOrWhiteSpace(releaseNotes)
                 ? LockExplanation
                 : LockExplanation + Environment.NewLine + Environment.NewLine + releaseNotes;
+
+        // ── Field labels for the status-sheet layout ───────────────────────────────────────────────
+        //
+        // The pane now states the versions as labelled rows instead of one sentence. "Installed" is
+        // the only genuinely new information on the screen: a locked-out user could previously see
+        // what was coming but not what they had, so a one-patch bump and a year-behind install looked
+        // identical.
+
+        public const string FieldInstalled = "Installed";
+        public const string FieldAvailable = "Available";
+        public const string FieldReason = "Why this is required";
+
+        /// <summary>Stored already uppercase on purpose — ToUpper() at runtime is culture-sensitive.</summary>
+        public const string SectionWhatsNew = "WHAT'S NEW";
+
+        /// <summary>
+        /// Just the server's release notes, or empty when it sent none.
+        /// <para>
+        /// The status sheet shows <see cref="LockExplanation"/> in its own labelled row, so rendering
+        /// <see cref="Details"/> underneath would print that sentence twice. This is the honest way to
+        /// ask for the notes alone — deriving them by subtracting the explanation back out of
+        /// Details() would silently break the day either string changes.
+        /// </para>
+        /// </summary>
+        public static string Notes(string releaseNotes)
+            => string.IsNullOrWhiteSpace(releaseNotes) ? string.Empty : releaseNotes.Trim();
+
+        /// <summary>True when the server sent notes worth giving a section to.</summary>
+        public static bool HasNotes(string releaseNotes) => Notes(releaseNotes).Length > 0;
     }
 
     /// <summary>

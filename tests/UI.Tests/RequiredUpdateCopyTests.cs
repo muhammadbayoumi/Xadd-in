@@ -112,6 +112,57 @@ namespace UI.Tests
             Assert.False(string.IsNullOrWhiteSpace(RequiredUpdateCopy.Title));
             Assert.False(string.IsNullOrWhiteSpace(RequiredUpdateCopy.Instruction));
             Assert.False(string.IsNullOrWhiteSpace(RequiredUpdateCopy.LockExplanation));
+            Assert.False(string.IsNullOrWhiteSpace(RequiredUpdateCopy.FieldInstalled));
+            Assert.False(string.IsNullOrWhiteSpace(RequiredUpdateCopy.FieldAvailable));
+            Assert.False(string.IsNullOrWhiteSpace(RequiredUpdateCopy.FieldReason));
+            Assert.False(string.IsNullOrWhiteSpace(RequiredUpdateCopy.SectionWhatsNew));
+        }
+
+        // ── 5. Notes(), used by the status-sheet layout ──
+
+        // The sheet shows LockExplanation in its own labelled row, so the notes section must NOT
+        // repeat it. Details() keeps its old behaviour for anyone still rendering one block.
+        [Fact]
+        public void Notes_does_not_repeat_the_lock_explanation()
+        {
+            string notes = RequiredUpdateCopy.Notes("- Fixed a crash on startup.");
+            Assert.DoesNotContain(RequiredUpdateCopy.LockExplanation, notes);
+            Assert.Contains("- Fixed a crash on startup.", notes);
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData("")]
+        [InlineData("   ")]
+        public void Notes_is_empty_when_the_server_sent_none(string blank)
+        {
+            Assert.Equal(string.Empty, RequiredUpdateCopy.Notes(blank));
+            Assert.False(RequiredUpdateCopy.HasNotes(blank));
+        }
+
+        [Fact]
+        public void HasNotes_gates_the_whole_section()
+        {
+            // The view builds the "WHAT'S NEW" header, its rule and its text only when this is true.
+            // If it disagreed with Notes(), the pane would render an empty titled section.
+            Assert.True(RequiredUpdateCopy.HasNotes("- Something."));
+            Assert.True(RequiredUpdateCopy.Notes("- Something.").Length > 0);
+        }
+
+        [Fact]
+        public void Section_header_is_stored_uppercase_not_uppercased_at_runtime()
+        {
+            // ToUpper() at runtime is culture-sensitive; this codebase has a live bug class from that.
+            Assert.Equal(RequiredUpdateCopy.SectionWhatsNew, RequiredUpdateCopy.SectionWhatsNew.ToUpperInvariant());
+        }
+
+        [Fact]
+        public void Details_still_leads_with_the_explanation_for_any_single_block_caller()
+        {
+            // Notes() is additive - Details() must not have changed shape.
+            string d = RequiredUpdateCopy.Details("- A note.");
+            Assert.StartsWith(RequiredUpdateCopy.LockExplanation, d);
+            Assert.Contains("- A note.", d);
         }
     }
 }

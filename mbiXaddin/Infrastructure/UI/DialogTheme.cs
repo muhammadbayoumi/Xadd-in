@@ -63,6 +63,43 @@ namespace mbiXaddin.Infrastructure.UI
         public static readonly Color SelectionBg = Color.FromArgb(215, 236, 226);  // green highlight (list hover/selection)
         public static readonly Color RowSeparator = Color.FromArgb(238, 238, 238); // hairline between list rows
 
+        // ════════════════════════════════════════════════════════════
+        // TYPE SCALE
+        // ════════════════════════════════════════════════════════════
+        //
+        // This file called itself the single source of truth for the design system while owning no
+        // typography, so every dialog picked its own sizes: body text existed at 9f, 9.5f and 10f, and
+        // titles at 11f, 13f and 13.5f Semibold — differences too small to read as intent and too large
+        // to be accidental. Typography is most of what makes an interface look current or dated, so the
+        // scale belongs here with the colours. The values below are the ones already dominant in the
+        // codebase, promoted rather than invented.
+        //
+        // Point sizes are NOT passed through Scale(). GDI+ measures fonts in points, which Windows
+        // already resolves against the display DPI; scaling them here would apply DPI twice.
+        //
+        // Each method returns a NEW Font that the CALLER OWNS AND MUST DISPOSE. Shared static Font
+        // instances were rejected deliberately: WinForms does not dispose a Font assigned to
+        // Control.Font, so the existing controls all dispose their own — and one caller disposing a
+        // shared instance would corrupt every other dialog.
+
+        private const string UiFamily = "Segoe UI";
+        private const string UiSemibold = "Segoe UI Semibold";
+
+        /// <summary>Panel or dialog heading. Semibold carries the weight — do not add FontStyle.Bold on top.</summary>
+        public static Font FontTitle() => new Font(UiSemibold, 13.5f, FontStyle.Regular);
+
+        /// <summary>Default reading text.</summary>
+        public static Font FontBody() => new Font(UiFamily, 9.5f, FontStyle.Regular);
+
+        /// <summary>Body text that carries weight — a value beside its label, or the one actionable sentence.</summary>
+        public static Font FontBodyStrong() => new Font(UiSemibold, 9.5f, FontStyle.Regular);
+
+        /// <summary>Secondary text: field keys, captions, anything subordinate to body.</summary>
+        public static Font FontLabel() => new Font(UiFamily, 9f, FontStyle.Regular);
+
+        /// <summary>Small uppercase section header. Store the text already uppercased — never ToUpper() at runtime.</summary>
+        public static Font FontSection() => new Font(UiFamily, 8.25f, FontStyle.Bold);
+
         // ── Shared control metrics (one button size across every dialog) ──
         public static int ButtonWidth => Scale(84);
         public static int ButtonHeight => Scale(28);
