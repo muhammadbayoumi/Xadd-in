@@ -60,7 +60,13 @@ namespace mbiXaddin.UI.TaskPane.Views
         {
             _updateInfo = updateInfo;
             _logger = logger;
+
+            // DoubleBuffered alone only buffers this control's own painting. OptimizedDoubleBuffer plus
+            // AllPaintingInWmPaint stops WinForms erasing the background in a separate message first —
+            // that erase is the white flash seen while dragging the pane wider.
             DoubleBuffered = true;
+            SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint, true);
+
             InitializeUI();
         }
 
@@ -100,7 +106,7 @@ namespace mbiXaddin.UI.TaskPane.Views
 
         private Control BuildHeader()
         {
-            var header = new TableLayoutPanel
+            var header = new BufferedTable
             {
                 Dock = DockStyle.Fill,
                 AutoSize = true,
@@ -158,7 +164,7 @@ namespace mbiXaddin.UI.TaskPane.Views
         /// </summary>
         private Control BuildFactsCard()
         {
-            var frame = new Panel
+            var frame = new BufferedPanel
             {
                 Dock = DockStyle.Fill,
                 AutoSize = true,
@@ -216,7 +222,7 @@ namespace mbiXaddin.UI.TaskPane.Views
         /// <summary>The one thing the user must do, marked by the only saturated colour on the panel.</summary>
         private Control BuildAction()
         {
-            var action = new TableLayoutPanel
+            var action = new BufferedTable
             {
                 Dock = DockStyle.Fill,
                 AutoSize = true,
@@ -234,7 +240,7 @@ namespace mbiXaddin.UI.TaskPane.Views
             // The explicit Size is load-bearing: an AutoSize row measures a Panel by its PREFERRED
             // size, and a Panel's default is 200x100 — without this the stripe silently forced the
             // action row to ~100px tall and opened a gap under the card.
-            var bar = new Panel
+            var bar = new BufferedPanel
             {
                 Size = new Size(DialogTheme.Scale(4), DialogTheme.Scale(1)),
                 Dock = DockStyle.Fill,
@@ -290,9 +296,27 @@ namespace mbiXaddin.UI.TaskPane.Views
 
         // ── Builders ──────────────────────────────────────────────────────────────────────────────
 
+        /// <summary>
+        /// TableLayoutPanel does not double-buffer. Dragging the task pane wider fires dozens of Resize
+        /// events a second, each rebinding label widths and repainting every nested panel — which is
+        /// exactly what the flicker was. WinForms exposes DoubleBuffered as protected, so a subclass is
+        /// the supported way to turn it on; the reflection trick people reach for is the same thing
+        /// through a keyhole.
+        /// </summary>
+        private sealed class BufferedTable : TableLayoutPanel
+        {
+            public BufferedTable() { DoubleBuffered = true; }
+        }
+
+        /// <summary>Same reason as <see cref="BufferedTable"/> — used for the card frame and the rules.</summary>
+        private sealed class BufferedPanel : Panel
+        {
+            public BufferedPanel() { DoubleBuffered = true; }
+        }
+
         private static TableLayoutPanel NewStack(int columns)
         {
-            var t = new TableLayoutPanel
+            var t = new BufferedTable
             {
                 AutoSize = true,
                 AutoSizeMode = AutoSizeMode.GrowAndShrink,
@@ -306,7 +330,7 @@ namespace mbiXaddin.UI.TaskPane.Views
         }
 
         /// <summary>A 1px rule. A coloured Panel, so no Pen is ever allocated.</summary>
-        private static Panel NewRule(Color color, int top, int bottom) => new Panel
+        private static Panel NewRule(Color color, int top, int bottom) => new BufferedPanel
         {
             Dock = DockStyle.Top,
             Height = DialogTheme.Scale(1),
@@ -317,7 +341,7 @@ namespace mbiXaddin.UI.TaskPane.Views
         /// <summary>A short key/value pair side by side — for values that cannot wrap, like a version.</summary>
         private Control NewFieldRow(string key, string value)
         {
-            var row = new TableLayoutPanel
+            var row = new BufferedTable
             {
                 Dock = DockStyle.Fill,
                 AutoSize = true,
@@ -365,16 +389,36 @@ namespace mbiXaddin.UI.TaskPane.Views
             int content = ClientSize.Width - Padding.Horizontal;
             if (content <= 0) return;
 
-            Bind(_lblSummary, content - DialogTheme.Scale(24));   // less the glyph gutter
-            Bind(_lblNotes, content);
+            // Bail out when nothing moved. Dragging the pane wider fires Resize dozens of times a
+            // second and several of those arrive at the same width; without this each one still ran a
+            // layout pass. This is the cheapest of the three anti-flicker measures and the one that
+            // removes the most work.
+            if (content == _lastBoundWidth) return;
+            _lastBoundWidth = content;
 
-            // Inside the card: less its 1px frame and its horizontal padding.
-            int cardInner = content - DialogTheme.Scale(2) - DialogTheme.Scale(24);
-            Bind(_lblReason, cardInner);
+            // One layout pass for all four labels instead of one per label. Each MaximumSize
+            // assignment would otherwise re-run layout for the whole nested tree beneath us.
+            SuspendLayout();
+            try
+            {
+                Bind(_lblSummary, content - DialogTheme.Scale(24));   // less the glyph gutter
+                Bind(_lblNotes, content);
 
-            // Beside the accent stripe and its gap.
-            Bind(_lblInstruction, content - DialogTheme.Scale(13));
+                // Inside the card: less its 1px frame and its horizontal padding.
+                int cardInner = content - DialogTheme.Scale(2) - DialogTheme.Scale(24);
+                Bind(_lblReason, cardInner);
+
+                // Beside the accent stripe and its gap.
+                Bind(_lblInstruction, content - DialogTheme.Scale(13));
+            }
+            finally
+            {
+                ResumeLayout(true);
+            }
         }
+
+        /// <summary>Last content width the labels were bound to; -1 until the first pass.</summary>
+        private int _lastBoundWidth = -1;
 
         /// <summary>The inequality guard matters: reassigning MaximumSize unconditionally re-triggers layout.</summary>
         private static void Bind(Label label, int width)
