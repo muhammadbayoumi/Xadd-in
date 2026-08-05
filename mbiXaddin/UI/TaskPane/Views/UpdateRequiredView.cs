@@ -18,7 +18,7 @@
 // ZERO GDI BEYOND FONTS. The card's border is a Panel with 1px padding whose child fills everything
 // except that ring. There is no Paint handler, so the Pen-per-paint leak this file used to carry is
 // not fixed but structurally impossible. Ledger: Font x5 (owned, disposed), Pen x0, Brush x0,
-// GraphicsPath x0 — FluentButton owns and disposes its own cached GDI.
+// GraphicsPath x0. The install button is a native FlatStyle.System Button — no custom paint at all.
 
 using mbiXaddin.Core;
 using mbiXaddin.Core.Logging;
@@ -36,7 +36,7 @@ namespace mbiXaddin.UI.TaskPane.Views
         private readonly ILoggerService _logger;
         private readonly System.Func<System.Threading.Tasks.Task> _onInstall;
 
-        private FluentButton _btnInstall;
+        private Button _btnInstall;
         private bool _installStarted;
 
         // Fonts are owned by this control and disposed below — WinForms does NOT dispose a Font that
@@ -184,19 +184,34 @@ namespace mbiXaddin.UI.TaskPane.Views
             return BuildRibbonPointer();
         }
 
+        /// <summary>
+        /// A native button, deliberately — not the FluentButton the dialogs use.
+        /// <para>
+        /// FluentButton clears itself to <c>Parent.BackColor</c> before painting, and this pane's
+        /// containers are <c>Color.Transparent</c>, so filling with a transparent brush left BLACK
+        /// edges around it. Office task panes are also chrome the user reads as part of Excel rather
+        /// than as our dialog surface, so FlatStyle.System — the real Windows button — belongs here
+        /// more than a custom-painted one does.
+        /// </para>
+        /// <para>
+        /// AutoSize with GrowAndShrink is what keeps the width stable: a fixed Width inside a
+        /// percent-width TableLayoutPanel column was being re-stretched on resize.
+        /// </para>
+        /// </summary>
         private Control BuildInstallButton()
         {
-            _btnInstall = new FluentButton
+            _btnInstall = new Button
             {
                 Text = RequiredUpdateCopy.ButtonInstall,
-                IsPrimary = true,
-                AccentColor = DialogTheme.AccentQuestion,
-                AutoSize = false,
-                Height = DialogTheme.ButtonHeight,
-                Width = DialogTheme.Scale(150),
+                FlatStyle = FlatStyle.System,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Padding = new Padding(DialogTheme.Scale(14), DialogTheme.Scale(4),
+                                      DialogTheme.Scale(14), DialogTheme.Scale(4)),
+                MinimumSize = new Size(DialogTheme.Scale(120), DialogTheme.ButtonHeight),
                 Anchor = AnchorStyles.Left,
                 Margin = new Padding(0, DialogTheme.Scale(16), 0, 0),
-                UseVisualStyleBackColor = false
+                UseVisualStyleBackColor = true
             };
             _btnInstall.Click += OnInstallClicked;
             return _btnInstall;

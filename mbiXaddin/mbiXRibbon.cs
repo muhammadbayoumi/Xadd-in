@@ -760,7 +760,7 @@ namespace mbiXaddin
             // A separate view key keeps this out of the way of a genuine required update in the same
             // session (HostControl caches one instance per key).
             _taskPaneManager?.Show("update_required_preview",
-                () => new SimpleUpdateView(BuildPreviewUpdateInfo(), _logger, RunUpdateAsync),
+                () => new SimpleUpdateView(BuildPreviewUpdateInfo(), _logger, PreviewInstallAsync),
                 width: 350);
         }
 
@@ -797,6 +797,23 @@ namespace mbiXaddin
         /// </summary>
         internal Task RunUpdateAsync()
             => _updateCommand?.ExecuteAsync() ?? Task.CompletedTask;
+
+        /// <summary>
+        /// What the PREVIEW pane's button does: pause long enough to show the "Installing…" state, and
+        /// nothing else.
+        /// <para>
+        /// It used to call the real command, which was wrong twice over. A design preview must not
+        /// touch the network or install anything — and because no update is actually pending, the
+        /// command ran a live check that ended in a modal dialog owned by the Excel window. That
+        /// dialog surfaces behind the pane, so the pane simply looked frozen. The freeze was the
+        /// preview doing real work, not a deadlock.
+        /// </para>
+        /// </summary>
+        private async Task PreviewInstallAsync()
+        {
+            _logger?.LogDebug("Update pane preview: install button clicked (no real work).", SourceName);
+            await Task.Delay(1200).ConfigureAwait(true);
+        }
 
         /// <summary>
         /// Bumps the last component of a version string, for the preview pane only. Returns the input
