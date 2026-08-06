@@ -15,6 +15,7 @@
 using mbiXaddin.Core;
 using mbiXaddin.Core.Assets;
 using mbiXaddin.Core.Logging;
+using mbiXaddin.Infrastructure.Icon;      // IIconService — the manifest decides each state's icon
 using mbiXaddin.Infrastructure.Network;
 using Microsoft.Office.Tools.Ribbon;
 using System;
@@ -35,13 +36,28 @@ namespace mbiXaddin.UI.Commands
         /// <summary>How long the outcome stays on the button before it settles back to the version.</summary>
         private const int OutcomeDwellMs = 4000;
 
+        /// <summary>The control this command owns, as named in icons_map.json.</summary>
+        private const string ControlName = "btnSyncAssets";
+
+        // State keys, NOT labels. The captions carry counts ("3 Assets Updated"), so there is no fixed
+        // string StateIcons could match on — icons_map.json keys these names instead.
+        private const string StateUnprovisioned = "unprovisioned";
+        private const string StateReady = "ready";
+        private const string StateChecking = "checking";
+        private const string StateUpdated = "updated";
+        private const string StateUpToDate = "uptodate";
+        private const string StateOffline = "offline";
+        private const string StateFailed = "failed";
+
         private readonly RibbonButton _btn;
         private readonly IAssetService _assets;
         private readonly INetworkMonitor _network;
         private readonly IAddinState _state;
+        private readonly IIconService _icons;
         private readonly ILoggerService _log;
 
         private readonly SynchronizationContext _ui;
+        private string _appliedState;   // last icon state applied, so an unchanged render costs no COM write
         private int _isRunning;
         private bool _disposed;
 
@@ -50,12 +66,14 @@ namespace mbiXaddin.UI.Commands
             IAssetService assets,
             INetworkMonitor network,
             IAddinState state,
+            IIconService icons,
             ILoggerService logger)
         {
             _btn = button ?? throw new ArgumentNullException(nameof(button));
             _assets = assets;
             _network = network;
             _state = state;
+            _icons = icons;
             _log = logger;
 
             // Captured at construction, which happens on the UI thread during ribbon init — the check
@@ -89,13 +107,14 @@ namespace mbiXaddin.UI.Commands
                     _btn.Label = "Checking Assets...";
                     _btn.ScreenTip = "Checking for newer asset files";
                     _btn.SuperTip = "Comparing the published manifest against what is installed.";
+                    ApplyIconState(StateChecking);
                 });
 
                 if (_network != null && !_network.Current.IsOnline)
                 {
                     // Not a failure: the downloaded copies are still the answer. The button stays
                     // ENABLED so the user can retry the moment they are back — same rule as Sync Icons.
-                    OnUi(() => Settle("Assets Offline", "No connection — the installed files are still in use."));
+                    OnUi(() => Settle("Assets Offline", "No connection — the installed files are still in use.", StateOffline));
                     _log?.LogInfo("Asset check skipped — offline.", SourceName);
                     return;
                 }
@@ -104,40 +123,45 @@ namespace mbiXaddin.UI.Commands
                 // what they are trying to bypass. The background lane uses force:false.
                 var result = await _assets.CheckAndDownloadAsync(force: true).ConfigureAwait(false);
 
-                string caption, detail;
+                string caption, detail, iconState;
                 if (!result.Success)
                 {
                     caption = "Assets Check Failed";
                     detail = result.FailReason ?? "The check could not be completed.";
+                    iconState = StateFailed;
                 }
                 else if (result.Offline)
                 {
                     caption = "Assets Offline";
                     detail = "No connection — the installed files are still in use.";
+                    iconState = StateOffline;
                 }
                 else if (result.Failed > 0)
                 {
                     caption = $"{Count(result.Failed, "Asset")} Failed";
                     detail = $"{Count(result.Failed, "file")} could not be downloaded. The previous " +
                              "copies are untouched — try again when the connection is steady.";
+                    iconState = StateFailed;
                 }
                 else if (result.Downloaded > 0)
                 {
                     caption = $"{Count(result.Downloaded, "Asset")} Updated";
                     detail = $"{Count(result.Downloaded, "file")} refreshed to version {result.RemoteVersion}.";
+                    iconState = StateUpdated;
                 }
                 else
                 {
                     caption = "Assets Up to Date";
                     detail = $"Nothing to fetch — already on version {result.LocalVersion}.";
+                    iconState = StateUpToDate;
                 }
 
-                OnUi(() => Settle(caption, detail));
+                OnUi(() => Settle(caption, detail, iconState));
             }
             catch (Exception ex)
             {
                 _log?.LogError("Asset check failed.", ex, SourceName);
-                OnUi(() => Settle("Assets Check Failed", ex.Message));
+                OnUi(() => Settle("Assets Check Failed", ex.Message, StateFailed));
             }
             finally
             {
@@ -157,13 +181,29 @@ namespace mbiXaddin.UI.Commands
         /// <summary>"1 Asset" / "3 Assets" — the count with its noun agreeing.</summary>
         private static string Count(int n, string noun) => n == 1 ? $"1 {noun}" : $"{n} {noun}s";
 
+        /// <summary>
+        /// Switches the button to the icon its manifest entry gives for this state.
+        ///
+        /// A STATE key, not the label: the captions carry counts ("3 Assets Updated"), so there is no
+        /// fixed string for StateIcons to match on. icons_map.json still decides which file each state
+        /// uses — changing an icon stays a manifest edit. Same mechanism the notification menu uses.
+        /// </summary>
+        private void ApplyIconState(string state)
+        {
+            if (_icons == null || state == _appliedState) return;
+
+            _icons.RefreshIconForControl(_btn, ControlName, state);
+            _appliedState = state;
+        }
+
         /// <summary>Shows the outcome briefly, then returns to the resting caption.</summary>
-        private void Settle(string outcome, string detail)
+        private void Settle(string outcome, string detail, string iconState)
         {
             SetEnabled(true);
             _btn.Label = outcome;
             _btn.ScreenTip = outcome;
             _btn.SuperTip = detail;
+            ApplyIconState(iconState);
 
             // Fire-and-forget: the outcome is transient information, and if the add-in is torn down
             // before it elapses the disposed guard in OnUi drops the callback.
@@ -184,6 +224,7 @@ namespace mbiXaddin.UI.Commands
                   "they can be corrected without shipping a new add-in. Click to check for a newer set."
                 : "The reference files have not been downloaded yet. They are fetched rather than " +
                   "installed, which keeps the add-in small. Click to get them.";
+            ApplyIconState(provisioned ? StateReady : StateUnprovisioned);
         }
 
         /// <summary>

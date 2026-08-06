@@ -1,0 +1,183 @@
+name: Publish data assets
+
+# Pushes Assets/ from this repo to the mbiX-hub delivery repo, so a reference dataset can be corrected
+# without shipping a new add-in.
+#
+# WHY A SEPARATE WORKFLOW FROM publish-assets.yml:
+#   Different destination, different manifest, different version line. Folding this into the icon
+#   publisher would mean an icon change re-publishing datasets and a dataset change re-publishing icons,
+#   and its guard reads Icons/icons_map.json — a rule that says nothing about whether an ASSET change
+#   will reach anybody. Keeping them apart also means a bug here cannot break icon delivery, which
+#   already works.
+#
+# WHY ONLY mbiX-hub:
+#   endpoints.json builds every asset URL from githubRaw, which is mbiX-hub. The legacy mbi-addin
+#   endpoint has no asset support compiled into any client that reads it, so publishing there would add
+#   files to a public repo that nothing will ever fetch.
+#
+# MANUAL ONLY, FOR NOW:
+#   No push trigger yet — this pipeline has never run. Once a dispatch has been seen to work end to end,
+#   add the push trigger below so an edit to Assets/ publishes itself:
+#
+#     push:
+#       branches: [main]
+#       paths:
+#         - 'Assets/**'
+#
+# REQUIRED SECRET:
+#   DELIVERY_REPO_TOKEN — the same fine-grained PAT publish-assets.yml uses. It already carries
+#   Contents: read/write on mbiX-hub, so no new secret is needed.
+
+on:
+  workflow_dispatch:
+
+# Shares a group with the icon publisher: both clone and push the same delivery repo, and two writers
+# would race with one clobbering the other.
+concurrency:
+  group: publish-assets
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  DELIVERY_REPO: 'muhammadbayoumi/mbiX-hub'
+  ASSETS_DIR: 'Xadd-in/assets'
+  MANIFEST_PATH: 'Xadd-in/json/assets_map.json'
+
+jobs:
+  publish:
+    name: Publish assets to mbiX-hub
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # The client compares one Version string and skips everything when it matches. Publishing in that
+      # state puts files in the delivery repo that reach nobody, and reports success while doing it.
+      - name: Guard - will clients actually see this change?
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [ ! -f Assets/assets_map.json ]; then
+            echo "::error::Assets/assets_map.json is missing - there is nothing to publish."
+            exit 1
+          fi
+
+          if ! jq empty Assets/assets_map.json 2>/dev/null; then
+            echo "::error::Assets/assets_map.json is not valid JSON."
+            exit 1
+          fi
+
+          LOCAL_VERSION=$(jq -r '.Version // empty' Assets/assets_map.json)
+          FORCED=$(jq '[.Assets[]? | select(.ForceRefresh == true)] | length' Assets/assets_map.json)
+
+          echo "local Version     : ${LOCAL_VERSION:-<none>}"
+          echo "ForceRefresh flags: ${FORCED}"
+
+          if [ -z "$LOCAL_VERSION" ]; then
+            echo "::error::The manifest has no top-level \"Version\". Clients key the whole check on it."
+            exit 1
+          fi
+
+          # Every file the manifest names must actually be here, or clients get a 404 for a path their
+          # own manifest told them to fetch.
+          MISSING=0
+          while IFS= read -r f; do
+            [ -z "$f" ] && continue
+            if [ ! -f "Assets/$f" ]; then
+              echo "::error::Manifest names 'Assets/${f}' but it is not in the repo."
+              MISSING=$((MISSING + 1))
+            fi
+          done < <(jq -r '.Assets[]?.FileName // empty' Assets/assets_map.json)
+          [ "$MISSING" -eq 0 ] || exit 1
+
+          if [ "$FORCED" -gt 0 ]; then
+            echo "::notice::${FORCED} entry(ies) flagged ForceRefresh - clients will pick those up."
+            exit 0
+          fi
+
+          PUBLISHED=$(curl -fsSL "https://raw.githubusercontent.com/${DELIVERY_REPO}/main/${MANIFEST_PATH}" 2>/dev/null \
+                      | jq -r '.Version // empty' || echo "")
+
+          if [ "$LOCAL_VERSION" = "$PUBLISHED" ]; then
+            echo "::error::${DELIVERY_REPO} already publishes Version '${LOCAL_VERSION}' and nothing is flagged ForceRefresh, so every client will skip this check and never see the change."
+            echo "Fix it in one of two ways:"
+            echo "  - one file:     add  \"ForceRefresh\": true  to that entry (only it re-downloads)"
+            echo "  - a real change: bump the top-level \"Version\""
+            exit 1
+          fi
+
+          echo "${DELIVERY_REPO} publishes '${PUBLISHED:-<none>}' -> will be updated to '${LOCAL_VERSION}'"
+
+      - name: Publish to mbiX-hub
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.DELIVERY_REPO_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          DIR="delivery-hub"
+          rm -rf "$DIR"
+          git clone --depth 1 "https://x-access-token:${GH_TOKEN}@github.com/${DELIVERY_REPO}.git" "$DIR"
+
+          # Add and overwrite only. Deleting remote-only files is deliberately NOT automated: a bad path
+          # filter that wipes published assets is unrecoverable for clients already pointing at them.
+          # Orphans are reported below instead.
+          mkdir -p "$DIR/${ASSETS_DIR}" "$(dirname "$DIR/${MANIFEST_PATH}")"
+          cp -r Assets/. "$DIR/${ASSETS_DIR}/"
+
+          # assets_map.json rides inside Assets/ but its published home is the shared json/ folder, which
+          # is the path endpoints.json actually points at. Moving it leaves exactly ONE manifest, and it
+          # is the one clients fetch. The icon publisher shipped a real bug by getting this wrong: a
+          # fresh manifest in the assets dir, a stale one where clients look, and a green run.
+          if [ "${MANIFEST_PATH}" != "${ASSETS_DIR}/assets_map.json" ]; then
+            mv "$DIR/${ASSETS_DIR}/assets_map.json" "$DIR/${MANIFEST_PATH}"
+          fi
+
+          if [ ! -f "$DIR/${MANIFEST_PATH}" ]; then
+            echo "::error::No manifest at ${MANIFEST_PATH} after copying."
+            exit 1
+          fi
+
+          pushd "$DIR" >/dev/null
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "::notice::${DELIVERY_REPO} already matches - nothing to publish."
+          else
+            git config user.name  'mbiXaddin assets'
+            git config user.email 'noreply@github.com'
+            git add -A
+            git commit -m "assets: sync data assets from mbiXaddin@${GITHUB_SHA::7}"
+            git push
+            echo "::notice::Data assets published to ${DELIVERY_REPO}/${ASSETS_DIR}."
+          fi
+          popd >/dev/null
+
+      - name: Report files present only in the delivery repo
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          DIR="delivery-hub"
+          [ -d "$DIR/${ASSETS_DIR}" ] || exit 0
+
+          # Never deleted automatically - listed so they can be removed deliberately. An asset a client
+          # still references must not disappear because a path filter changed.
+          ORPHANS=0
+          while IFS= read -r f; do
+            REL="${f#"$DIR/${ASSETS_DIR}/"}"
+            [ "$REL" = "assets_map.json" ] && continue
+            if [ ! -f "Assets/${REL}" ]; then
+              echo "  only in ${DELIVERY_REPO}: ${ASSETS_DIR}/${REL}"
+              ORPHANS=$((ORPHANS + 1))
+            fi
+          done < <(find "$DIR/${ASSETS_DIR}" -type f 2>/dev/null)
+
+          if [ "$ORPHANS" -gt 0 ]; then
+            echo "::notice::${ORPHANS} file(s) exist only in the delivery repo. Remove them there if they are genuinely dead."
+          else
+            echo "No orphans."
+          fi

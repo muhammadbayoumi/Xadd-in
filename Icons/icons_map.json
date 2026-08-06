@@ -9,10 +9,7 @@
     "_library/File/table.png",
     "_library/GARB/Gemini_Generated_Image_eha5zoeha5zoeha5.png",
     "_library/noun-geodetic-equipment.png",
-    "_library/noun-spring-coil.png",
-    "_library/info.png",
-    "_library/alert-square (Filled).png",
-    "_library/alert-triangle (Filled).png"
+    "_library/noun-spring-coil.png"
   ],
   "Icons": [
     {
@@ -191,9 +188,29 @@
       "FileName": "_library/info.png",
       "ForceRefresh": false,
       "StateIcons": {
-        "idle": "_library/info.png",
+        "idle": "",
         "pending": "_library/alert-square (Filled).png",
         "error": "_library/alert-triangle (Filled).png"
+      }
+    },
+    {
+      "_comment": [
+        "Keys here are STATE NAMES, not labels. AssetCommand's captions carry a count -",
+        "'3 Assets Updated' - so there is no fixed label to key on. It calls",
+        "RefreshIconForControl(control, 'btnSyncAssets', state) and this table decides the file.",
+        "Same mechanism mnuNotifications uses, for the same reason."
+      ],
+      "ControlName": "btnSyncAssets",
+      "FileName": "_library/box.png",
+      "ForceRefresh": false,
+      "StateIcons": {
+        "unprovisioned": "_library/download.png",
+        "ready": "",
+        "checking": "_library/cloud-search__root.png",
+        "updated": "_library/cloud-online.png",
+        "uptodate": "",
+        "offline": "_library/cloud-offline.png",
+        "failed": "_library/file-alert.png"
       }
     }
   ]
