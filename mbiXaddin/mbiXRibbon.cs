@@ -65,6 +65,18 @@ namespace mbiXaddin
         private string _lastAppliedIconVersion;          // ← Phase 3 / Decision 1-A (idempotency guard)
         private int _isApplyingIcons = 0;
 
+        // ─── First-icon-apply instrumentation ───
+        // Between mbiXRibbon_Load and the first successful apply the ribbon is already on screen with
+        // unstyled buttons — the "buttons briefly have no icons" the user sees. Nothing measured that
+        // window, so its real length was unknown. Started at Load, stopped by the first apply from
+        // EITHER site (ApplyInitialIcons when the prewarm already finished, ApplyIconsGuarded when the
+        // post-prewarm state event drives it). Reported once per session.
+        private readonly Stopwatch _sinceRibbonLoad = new Stopwatch();
+        private int _iconApplyReported = 0;
+
+        // Above this, the unstyled window is long enough for a user to notice and report it.
+        private const long SlowIconApplyMs = 1000;
+
         // 5-A: captured UI SynchronizationContext, used to marshal
         // IMetadataRegistry.OnRegistryRebuilt (raised on a background thread) back onto the
         // UI thread before touching any Ribbon/COM object.
@@ -72,6 +84,10 @@ namespace mbiXaddin
 
         private void mbiXRibbon_Load(object sender, RibbonUIEventArgs e)
         {
+            // Office has the ribbon on screen from here on — start the clock that measures how long it
+            // stays unstyled. Before any early return below, so a deferred init is timed too.
+            _sinceRibbonLoad.Restart();
+
             try
             {
                 this.group1.Label = $"{Environment.UserName}";
@@ -211,11 +227,36 @@ namespace mbiXaddin
             if (_iconService?.AreIconsReady == true)
             {
                 _iconService.ApplyAndAuditIcons(this);
+                ReportFirstIconApply("prewarm already complete at load");
             }
             else
             {
                 _logger?.LogDebug("Icons not pre-rendered yet — will apply after prewarm (state event).", SourceName);
             }
+        }
+
+        /// <summary>
+        /// Reports, ONCE per session, how long the ribbon was on screen before its icons appeared.
+        ///
+        /// Both apply sites call this — ApplyInitialIcons (icons were already warm when the ribbon
+        /// loaded) and ApplyIconsGuarded (the usual path: the prewarm finished later and a state event
+        /// drove the apply). Whichever runs first wins; the rest are no-ops, so a later re-apply after
+        /// an icon sync does not overwrite the startup measurement.
+        ///
+        /// Warning past the threshold rather than Info, for the same reason as the menu-build timer:
+        /// the file sink drops anything below Error in shipped builds, so only a Warning survives — via
+        /// the breadcrumb ring attached to the next error report — in the builds users report from.
+        /// </summary>
+        private void ReportFirstIconApply(string reason)
+        {
+            if (Interlocked.Exchange(ref _iconApplyReported, 1) != 0) return;
+
+            _sinceRibbonLoad.Stop();
+            long ms = _sinceRibbonLoad.ElapsedMilliseconds;
+            string msg = $"Icons applied {ms} ms after ribbon load ({reason}).";
+
+            if (ms >= SlowIconApplyMs) _logger?.LogWarning(msg, SourceName);
+            else _logger?.LogInfo(msg, SourceName);
         }
 
         private void SubscribeToStateChanges()
@@ -435,6 +476,7 @@ namespace mbiXaddin
             {
                 _logger?.LogDebug($"Applying icons to Ribbon ({reason}).", SourceName);
                 _iconService.ApplyAndAuditIcons(this);
+                ReportFirstIconApply(reason);
 
                 try
                 {
