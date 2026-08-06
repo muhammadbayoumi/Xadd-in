@@ -17,9 +17,18 @@ namespace mbiXaddin.UI.Commands
     /// Add new engines here without touching Ribbon code.
     ///
     /// READINESS GATE:
-    ///   Every Execute call is gated by IsSystemReady(). If the add-in's boot pipeline isn't
-    ///   complete, the call is silently ignored. This is defense-in-depth — buttons are also
-    ///   visually disabled in mbiXRibbon.ApplyStateToControls.
+    ///   Every Execute call is gated by IsDataUsable(): the metadata registry must be populated.
+    ///   That is the actual precondition — every action resolves its entity through the registry,
+    ///   and the SQLite connection is opened before the registry is primed from it.
+    ///
+    ///   It deliberately does NOT wait for the whole boot pipeline. The pipeline finishes only after
+    ///   the network sync and the validation of every entity: measured at 14.3 s and 35.6 s on two
+    ///   consecutive starts. The registry is primed from the local cache about 3.5 s in — the
+    ///   bootstrapper logs "UI usable immediately" at that point — so gating on BootStatus.Ready left
+    ///   a menu that opened and rendered normally but swallowed every click for another half minute.
+    ///   Actions are safe in that window: they read data that is already on disk. If the sync then
+    ///   changes a table the user just acted on, that is a staleness notification to raise, not a
+    ///   reason to make the ribbon inert while it runs.
     ///
     /// 2-A: this used to be a static service-locator class (it pulled engines from
     /// AddinServices.Get at call time). It is now an injectable singleton with explicit
@@ -29,7 +38,7 @@ namespace mbiXaddin.UI.Commands
     public interface IActionRouter
     {
         /// <summary>Routes an action by name to the matching engine. Safe to call from any
-        /// Ribbon handler — no-ops until the add-in boot pipeline reports Ready.</summary>
+        /// Ribbon handler — no-ops until the metadata registry has been primed.</summary>
         void Execute(string actionName, string key);
 
         /// <summary>
@@ -79,9 +88,13 @@ namespace mbiXaddin.UI.Commands
             // ── Readiness Gate (centralized for ALL callers) ──
             // Every caller (Ribbon clicks, Sheet-driven menus, future shortcuts) is protected
             // automatically without repeating the check at each site.
-            if (!IsSystemReady())
+            if (!IsDataUsable())
             {
-                _logger.LogDebug($"Action '{actionName}' ignored — system not ready.", SourceName);
+                // Warning, not Debug: a dropped click leaves no other trace — the control looks
+                // enabled and simply does nothing — and Debug is stripped from the shipped file log,
+                // so this was previously invisible in exactly the builds users report from.
+                _logger.LogWarning(
+                    $"Action '{actionName}' ignored — the metadata registry is still empty.", SourceName);
                 return;
             }
 
@@ -128,15 +141,18 @@ namespace mbiXaddin.UI.Commands
         /// True when the add-in is fully booted and ready for data actions.
         /// Single source of truth for "are we ready?" — used by all Router callers.
         /// </summary>
-        private bool IsSystemReady()
+        private bool IsDataUsable()
         {
             try
             {
-                return _state.Snapshot.SystemBootState == BootStatus.Ready;
+                // Registry populated ⇒ the local cache was primed ⇒ SQLite is connected and every
+                // entity key an action can name is resolvable. Nothing an action does needs the
+                // network sync that BootStatus.Ready waits for.
+                return _registry.Count > 0;
             }
             catch
             {
-                // If the state itself isn't usable yet, the system is certainly not ready.
+                // If the registry itself isn't usable yet, no action can resolve its entity.
                 return false;
             }
         }
@@ -253,9 +269,10 @@ namespace mbiXaddin.UI.Commands
         public async Task ExecuteExportFilteredAsync(
             string entityKey, IReadOnlyList<ExportFilterStep> path)
         {
-            if (!IsSystemReady())
+            if (!IsDataUsable())
             {
-                _logger.LogDebug($"Filtered export of '{entityKey}' ignored - system not ready.", SourceName);
+                _logger.LogWarning(
+                    $"Filtered export of '{entityKey}' ignored — the metadata registry is still empty.", SourceName);
                 return;
             }
 
