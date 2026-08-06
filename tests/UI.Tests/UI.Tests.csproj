@@ -24,6 +24,9 @@
     <Compile Include="..\..\mbiXaddin\Core\UI\RibbonButtonView.cs" Link="RibbonButtonView.cs" />
     <!-- Pure N-level document-library menu tree builder (no VSTO deps) — tested directly. -->
     <Compile Include="..\..\mbiXaddin\Core\UI\LibraryMenuTree.cs" Link="LibraryMenuTree.cs" />
+    <!-- Pure export-tree builder: distinct column values -> menu nodes, each carrying a
+         parameterized filter path. No VSTO deps - tested directly. -->
+    <Compile Include="..\..\mbiXaddin\Core\UI\ExportTreeBuilder.cs" Link="ExportTreeBuilder.cs" />
     <!-- Pure Google Drive share → direct-download URL converter (MENU_DRIVE_URL role). -->
     <Compile Include="..\..\mbiXaddin\Core\Utils\DriveUrlResolver.cs" Link="DriveUrlResolver.cs" />
     <Compile Include="..\..\mbiXaddin\Infrastructure\Icon\IconDomain.cs" Link="IconDomain.cs" />

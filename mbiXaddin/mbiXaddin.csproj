@@ -408,6 +408,7 @@
     <Compile Include="Core\AddinState.cs" />
     <Compile Include="Core\UI\RibbonButtonView.cs" />
     <Compile Include="Core\UI\LibraryMenuTree.cs" />
+    <Compile Include="Core\UI\ExportTreeBuilder.cs" />
     <Compile Include="Bootstrap\Bootstrapper.cs" />
     <Compile Include="Infrastructure\Security\DeviceFingerprintService.cs" />
     <Compile Include="Core\EndpointCatalog.cs" />

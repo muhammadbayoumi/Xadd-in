@@ -114,7 +114,26 @@ namespace mbiXaddin.Core.Entities
         /// nest the menu to ANY depth: the builder orders them by ORDINAL_POS and creates one
         /// sub-menu level per column. Example: UIGroup(10) + Discipline(20) + PartTitle(30) → 3 levels.
         /// </summary>
-        MENU_GROUP
+        MENU_GROUP,
+
+        /// <summary>
+        /// Grouping column for an EXPORT TREE — the second repeatable role, and the aggregate twin of
+        /// <see cref="MENU_GROUP"/>. Tag one or more columns to turn their DISTINCT VALUES into menu
+        /// levels, where every node exports the rows beneath it.
+        /// <para>
+        /// Deliberately separate from MENU_GROUP even though both mean "one nesting level per column".
+        /// MENU_GROUP makes folders around rows that are each their own menu item; EXPORT_GROUP makes
+        /// menu items out of the values themselves. Keeping them apart lets one table be both a
+        /// document library and an export tree, grouped differently.
+        /// </para>
+        /// <para>
+        /// Replaces hand-authored pairs of rows. A category menu used to cost one SYS_EXPORT_VIEWS row
+        /// plus one SYS_RIBBON_CONTROLS row per distinct value — 30 rows for a 14-category table, all
+        /// of it derivable from SELECT DISTINCT, and all of it silently stale the moment the source
+        /// adds a category.
+        /// </para>
+        /// </summary>
+        EXPORT_GROUP
 
         // ── FUTURE VALUES (add when needed — zero impact on existing data) ──
         // WEIGHT,           // Item weight — used by LogisticsCalculator for shipping cost
