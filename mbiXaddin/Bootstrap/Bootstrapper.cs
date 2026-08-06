@@ -177,25 +177,19 @@ namespace mbiXaddin.Bootstrap
 
             try
             {
-                // ── Stage 0a: Seed entitlement from the signed offline proof ──
-                // UNCONDITIONAL and FIRST — before the registry prime, the ribbon, the probe and the
-                // lanes. The fully-offline boot never reaches CheckLicenseAsync (Stages 3-4 are gated
-                // on IsOnline), so without this seed a paying user would silently run at the Free
-                // safe-default. Idempotent: a later live verification simply upgrades the snapshot.
-                if (_license != null)
-                {
-                    await _license.InitializeFromCacheAsync().ConfigureAwait(false);
-                }
-
-                // ── Stage 1: Apply Local Icons — STARTED HERE, JOINED AFTER STAGE 0 ──
-                // Measured 6 Aug 2026: icons landed 5461 ms and 5247 ms after the ribbon appeared
-                // (10.1 s on a cold start). About 3.5 s of that was this stage queued behind the
-                // metadata prime below — the ribbon sat on screen, interactive, with unstyled buttons
-                // the whole time. IconService takes http, storage, logger, state and the status bar;
-                // it touches neither the registry nor the database, so it has no reason to wait for
-                // them. Starting it here overlaps the render with the prime instead of following it.
+                // ── Stage 1: Apply Local Icons — STARTED FIRST, JOINED AFTER STAGE 0 ──
+                // The ribbon is already on screen by now, with unstyled buttons, and stays that way
+                // until this finishes. Measured: 5.5-6.9 s after the ribbon appeared. Started before
+                // EVERYTHING else because it shares nothing with them — IconService takes http,
+                // storage, logger, state and the status bar, and touches neither the licence, the
+                // registry, nor the database.
                 //
-                // Nothing is awaited yet: InitializeAsync runs while Stage 0 does its SQLite work.
+                // Moving it above the metadata prime cut ~3.5 s and left ~2.8 s of the gap still ahead
+                // of it, which turned out to be the licence seed below opening SQLite. Hence "first"
+                // rather than "before the prime": every await between the pipeline starting and this
+                // starting is time the user spends looking at a blank ribbon, whatever it is waiting on.
+                //
+                // Nothing is awaited yet — InitializeAsync runs while the stages below do their work.
                 CancellationTokenSource stage1Cts = null;
                 Task iconInitTask = null;
                 if (_icons != null)
@@ -207,6 +201,19 @@ namespace mbiXaddin.Bootstrap
                     // never while the cancelled work might still touch its token.
                     stage1Cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
                     iconInitTask = _icons.InitializeAsync(stage1Cts.Token);
+                }
+
+                // ── Stage 0a: Seed entitlement from the signed offline proof ──
+                // Before the registry prime, the probe and the lanes. The fully-offline boot never
+                // reaches CheckLicenseAsync (Stages 3-4 are gated on IsOnline), so without this seed a
+                // paying user would silently run at the Free safe-default. Idempotent: a later live
+                // verification simply upgrades the snapshot.
+                //
+                // No longer literally first — the icon stage above only STARTS, it does not await, so
+                // this still runs before anything that reads entitlement. Icons do not read it.
+                if (_license != null)
+                {
+                    await _license.InitializeFromCacheAsync().ConfigureAwait(false);
                 }
 
                 // ── Stage 0: Prime metadata Registry from local cache (5-A) ──

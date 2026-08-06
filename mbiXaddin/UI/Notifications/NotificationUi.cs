@@ -26,7 +26,7 @@ using mbiXaddin.Core;
 using mbiXaddin.Core.Logging;
 using mbiXaddin.Core.Notifications;
 using mbiXaddin.Core.UI;                  // RibbonText.Clamp — the ribbon 1024-char text limit
-using mbiXaddin.Infrastructure.Icon;      // IIconService, IconRef
+using mbiXaddin.Infrastructure.Icon;      // IIconService
 using mbiXaddin.Infrastructure.Interop;   // InteropConstants.IsExcelBusy
 using mbiXaddin.Infrastructure.UI;        // DialogHelper
 using mbiXaddin.UI.Commands;              // IActionRouter
@@ -46,12 +46,16 @@ namespace mbiXaddin.UI.Notifications
     {
         private const string SourceName = "Notify";
 
-        // The state is carried by the ICON, not the label — the label is fixed so the group never
-        // re-flows. StateIcons in icons_map.json cannot do this: that mechanism keys off the control's
-        // LABEL, which is exactly what no longer changes. So the icon is chosen here instead.
-        private const string IconIdle = "mnuNotifications/info.png";
-        private const string IconPending = "mnuNotifications/alert-square (Filled).png";
-        private const string IconError = "mnuNotifications/alert-triangle (Filled).png";
+        // The control this presenter owns, as named in icons_map.json.
+        private const string ControlName = "mnuNotifications";
+
+        // State keys, NOT filenames. The label is fixed so the ribbon group never re-flows, which means
+        // the icon carries the state — and StateIcons normally keys off the label. So the icon engine
+        // takes an explicit state key instead, and icons_map.json stays the one place that says which
+        // file each state uses. Changing an icon is a manifest edit; this file only names the states.
+        private const string StateIdle = "idle";
+        private const string StatePending = "pending";
+        private const string StateError = "error";
 
         private readonly RibbonMenu _menu;
         private readonly INotificationCenter _centre;
@@ -61,7 +65,7 @@ namespace mbiXaddin.UI.Notifications
         private readonly ILoggerService _log;
 
         private bool _attached;
-        private string _appliedIcon;   // last icon set, so an unchanged render costs no COM write
+        private string _appliedState;   // last state applied, so an unchanged render costs no COM write
 
         /// <param name="ui">
         /// The UI SynchronizationContext, captured by the ribbon during load. Used to marshal renders
@@ -135,12 +139,12 @@ namespace mbiXaddin.UI.Notifications
                     _menu.ScreenTip = "No notifications";
                     _menu.SuperTip = "Nothing to report. This lights up when the add-in has something " +
                                      "to tell you that is not worth interrupting you for.";
-                    ApplyIcon(IconIdle);
+                    ApplyIconState(StateIdle);
                     return;
                 }
 
                 bool anyError = pending.Any(n => n.Level == NoticeLevel.Error);
-                ApplyIcon(anyError ? IconError : IconPending);
+                ApplyIconState(anyError ? StateError : StatePending);
 
                 // The label is left exactly as the designer set it. A count in it would re-flow the
                 // group every time one arrives or is read, dragging neighbouring controls sideways
@@ -166,17 +170,19 @@ namespace mbiXaddin.UI.Notifications
         }
 
         /// <summary>
-        /// Swaps the control's icon for the current state. Skipped when it has not changed — a render
-        /// runs on every Post and every Dismiss, and each icon write is a COM round trip plus a ribbon
-        /// invalidation. A missing file is not worth reporting twice, so a failure just leaves the
-        /// previous icon in place; IconRef already logs it.
+        /// Switches the control to the icon its manifest entry gives for this state. Skipped when the
+        /// state has not changed — a render runs on every Post and every Dismiss, and each apply is a
+        /// COM round trip plus a ribbon invalidation.
+        ///
+        /// Resolution belongs to IconService: this passes a state NAME, and icons_map.json decides the
+        /// file. An unknown state or a missing entry falls back to the control's default icon there.
         /// </summary>
-        private void ApplyIcon(string icon)
+        private void ApplyIconState(string state)
         {
-            if (_icons == null || icon == _appliedIcon) return;
+            if (_icons == null || state == _appliedState) return;
 
-            if (IconRef.Apply(_menu, icon, _icons, _log, SourceName))
-                _appliedIcon = icon;
+            _icons.RefreshIconForControl(_menu, ControlName, state);
+            _appliedState = state;
         }
 
         // ── The list ────────────────────────────────────────────────────────────────────────────────

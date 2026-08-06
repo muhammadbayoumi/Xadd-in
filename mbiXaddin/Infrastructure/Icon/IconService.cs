@@ -68,7 +68,12 @@ namespace mbiXaddin.Infrastructure.Icon
         Image GetIcon(string fileName, bool isLarge);
         Task<List<IconMapItem>> GetCurrentMapAsync();
         void ApplyAndAuditIcons(RibbonBase ribbon);
-        void RefreshIconForControl(object control, string controlName);
+        /// <param name="stateKey">
+        /// Optional StateIcons key, used INSTEAD of the control's label to pick the variant. For a
+        /// control whose caption is deliberately fixed, so its state cannot be read from the label.
+        /// Null keeps the normal label-driven behaviour.
+        /// </param>
+        void RefreshIconForControl(object control, string controlName, string stateKey = null);
         bool IsManifestLoaded { get; }
 
         /// <summary>
@@ -872,7 +877,7 @@ namespace mbiXaddin.Infrastructure.Icon
                 _logger.LogDebug("Binding validation: every manifest icon binding maps to a ribbon control.", CtxAudit);
         }
 
-        public void RefreshIconForControl(object control, string controlName)
+        public void RefreshIconForControl(object control, string controlName, string stateKey = null)
         {
             if (control == null || string.IsNullOrEmpty(controlName)) return;
 
@@ -881,7 +886,7 @@ namespace mbiXaddin.Infrastructure.Icon
 
             try
             {
-                ApplyIconToControl(control, iconEntry, controlName, "DirectRefresh");
+                ApplyIconToControl(control, iconEntry, controlName, "DirectRefresh", explicitState: stateKey);
 
                 if (control is RibbonControl ribbonCtrl && ribbonCtrl.Ribbon != null)
                 {
@@ -907,7 +912,12 @@ namespace mbiXaddin.Infrastructure.Icon
         /// Returns true if an icon was successfully applied.
         /// Decision 4-A: no more per-method switch statements.
         /// </summary>
-        private bool ApplyIconToControl(object control, IconMapItem iconEntry, string fieldName, string context, bool cacheOnly = false)
+        /// <param name="explicitState">
+        /// A StateIcons key chosen by the caller, used INSTEAD of the control's label. For controls
+        /// whose caption is fixed on purpose and whose state therefore cannot be inferred from it.
+        /// </param>
+        private bool ApplyIconToControl(object control, IconMapItem iconEntry, string fieldName, string context,
+                                        bool cacheOnly = false, string explicitState = null)
         {
             var accessor = RibbonControlAccessor.For(control);
             if (accessor == null)
@@ -919,19 +929,32 @@ namespace mbiXaddin.Infrastructure.Icon
             // 1. Default filename for the control
             string target = iconEntry.FileName;
 
-            // 2. StateIcons override based on the control's current Label. An EMPTY StateIcons value
-            //    means "no specific icon for this state" — fall back to the control's FileName default
-            //    (never blank the icon). Only a NON-EMPTY value overrides the default. This is what
-            //    lets every button show its default icon immediately at boot even while its state keys
-            //    are left unassigned in the manifest.
-            string currentLabel = accessor.GetLabel(control);
-            if (!string.IsNullOrEmpty(currentLabel) &&
+            // 2. StateIcons override. The key is normally the control's current LABEL, which works for
+            //    every control whose caption already names its state ("Sync Failed", "Premium").
+            //
+            //    A control may instead name its state EXPLICITLY via explicitState. That exists because
+            //    label-matching cannot serve a control whose caption is deliberately fixed — the
+            //    notification menu keeps one label so the ribbon group never re-flows, and carries its
+            //    state in the icon alone. Without this the only way to vary that icon was to bypass the
+            //    manifest and hard-code filenames in the caller, which takes the map out of the loop
+            //    and leaves an editor changing icons_map.json wondering why nothing happens.
+            //
+            //    An EMPTY StateIcons value means "no specific icon for this state" — fall back to the
+            //    FileName default rather than blanking the icon. That is what lets every button show
+            //    its default at boot while its state keys are still unassigned in the manifest.
+            string stateKey = !string.IsNullOrEmpty(explicitState)
+                ? explicitState
+                : accessor.GetLabel(control);
+
+            if (!string.IsNullOrEmpty(stateKey) &&
                 iconEntry.StateIcons != null &&
-                iconEntry.StateIcons.TryGetValue(currentLabel, out string stateIconFileName) &&
+                iconEntry.StateIcons.TryGetValue(stateKey, out string stateIconFileName) &&
                 !string.IsNullOrEmpty(stateIconFileName))
             {
                 target = stateIconFileName;
-                _logger.LogDebug($"   -> Label Match Found: Using {target} for label '{currentLabel}'", context);
+                _logger.LogDebug(
+                    $"   -> {(string.IsNullOrEmpty(explicitState) ? "Label" : "State")} Match Found: " +
+                    $"Using {target} for '{stateKey}'", context);
             }
 
             if (string.IsNullOrEmpty(target)) return false;
@@ -1414,15 +1437,33 @@ namespace mbiXaddin.Infrastructure.Icon
                 foreach (var item in icons)
                 {
                     if (_shutdownCts.IsCancellationRequested) return;
-                    if (string.IsNullOrEmpty(item.ControlName)) continue;
 
                     // Warm the default icon AND every state-variant (Online/Offline/Premium/…), at BOTH
                     // sizes, so whatever the UI-thread apply asks for is already cached. The control's
                     // size and current label are only known on the UI thread, so we cover all of them.
+                    //
+                    // No ControlName filter: an entry without one is still a renderable file, and it is
+                    // exactly the kind an icon authored in _SYS_RIBBON_CONTROLS.ICON or a library's
+                    // MENU_ICON column produces. Skipping those left the ONE path that can rasterize on
+                    // the UI thread — a dynamic menu building its rows — permanently cold.
                     WarmOne(item.FileName);
                     if (item.StateIcons != null)
                         foreach (var stateFile in item.StateIcons.Values)
                             WarmOne(stateFile);
+                }
+
+                // PreloadAssets are downloaded by IconSyncPlanner but were never rendered, so they sat
+                // on disk and still cost a UI-thread rasterize at first use. This is the supported way
+                // to pre-render an icon that no control declares — put a data-driven icon name here and
+                // it is both fetched and warmed.
+                var preload = _localConfig?.PreloadAssets;
+                if (preload != null)
+                {
+                    foreach (var assetFile in preload)
+                    {
+                        if (_shutdownCts.IsCancellationRequested) return;
+                        WarmOne(assetFile);
+                    }
                 }
 
                 // Signal readiness only when there is actually something cached to apply.

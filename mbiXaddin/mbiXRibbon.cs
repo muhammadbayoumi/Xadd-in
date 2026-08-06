@@ -55,6 +55,11 @@ namespace mbiXaddin
         // the notifier turns finished syncs into notices. The ribbon only constructs and forwards.
         private NotificationPresenter _notificationUi;
         private StaleDataNotifier _staleNotifier;
+
+        // Controls switched off by the required-update sweep, so clearing the block can switch exactly
+        // those back on. Holding the references is safe: the ribbon owns these controls anyway, the set
+        // is bounded by the control count, and it is emptied on restore.
+        private readonly List<RibbonControl> _blockedControls = new List<RibbonControl>();
         private ISecurityContext _security;
         private LocalDbManager _db;
         private ExportEngine _export;
@@ -415,19 +420,31 @@ namespace mbiXaddin
                 // additionally gated by ActionRouter (no-op until SystemBootState==Ready), and the
                 // blocked-loop below still hard-locks them (and every other control) on a required update.
 
+                // A required update hard-locks every control except the one that installs it — and the
+                // lock is REVERSIBLE. It used to be a bare `if (blocked)` with no else, so one transient
+                // IsBlockedByRequiredUpdate left ddRegion and all 21 menus dead for the rest of the
+                // session: a disabled dynamic menu never raises ItemsLoading, so it could not re-enable
+                // itself, and nothing else re-enabled it either.
+                //
+                // Only the controls this sweep actually switched off are restored. Anything disabled for
+                // its own reasons — a button with no row for the region, the notification control with
+                // nothing pending — keeps that state, because its owner decides it, not this loop.
                 if (blocked)
                 {
                     foreach (var tab in this.Tabs)
-                    {
                         foreach (var group in tab.Groups)
-                        {
                             foreach (var item in group.Items)
                             {
                                 if (item == this.btnCheckUpdates) continue;
+                                if (!item.Enabled) continue;          // already off — not ours to restore
                                 item.Enabled = false;
+                                _blockedControls.Add(item);
                             }
-                        }
-                    }
+                }
+                else if (_blockedControls.Count > 0)
+                {
+                    foreach (var item in _blockedControls) item.Enabled = true;
+                    _blockedControls.Clear();
                 }
 
                 HandleIconStateTransition(snap);

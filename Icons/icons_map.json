@@ -9,7 +9,10 @@
     "_library/File/table.png",
     "_library/GARB/Gemini_Generated_Image_eha5zoeha5zoeha5.png",
     "_library/noun-geodetic-equipment.png",
-    "_library/noun-spring-coil.png"
+    "_library/noun-spring-coil.png",
+    "_library/info.png",
+    "_library/alert-square (Filled).png",
+    "_library/alert-triangle (Filled).png"
   ],
   "Icons": [
     {
@@ -185,8 +188,13 @@
     },
     {
       "ControlName": "mnuNotifications",
-      "FileName": "mnuNotifications/info.png",
-      "ForceRefresh": false
+      "FileName": "_library/info.png",
+      "ForceRefresh": false,
+      "StateIcons": {
+        "idle": "_library/info.png",
+        "pending": "_library/alert-square (Filled).png",
+        "error": "_library/alert-triangle (Filled).png"
+      }
     }
   ]
 }

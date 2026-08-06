@@ -22,61 +22,32 @@ Status legend: 🔴 live · 🟡 dormant (real, but currently unreachable) · �
 | 9 | `report.Complete()` before `ToSnapshot` — every `DataSyncReport` had `FinishedAt = null` and `Duration = 0`, so the status bar always read "Done (0.0s)" | `a9cbd44` |
 | 10 | Notification list: always-visible control, one row per notice, per-row dismissal, state carried by the icon; 5 files consolidated to 3 | `f50d51e` |
 | 11 | `IsUserAction` carried to `DataSyncReport`; no staleness notice for a sync the user started | `ae6707b` |
+| 12 | **A** — icon stage moved to first in the pipeline (it was still behind the licence seed opening SQLite) | below |
+| 13 | **B** — `PrewarmIconCache` now warms `PreloadAssets` and entries without a `ControlName` | below |
+| 14 | **C** — required-update sweep made reversible; only what it switched off is restored | below |
+| 15 | **D** — zero filename collisions in the repo | below |
+| 16 | **E** — `IsExportTreeNode` excluded from the footer count | below |
+| 17 | **F** — "Update Table" now reports its outcome via `SetDataSync` | below |
+| 18 | `StateIcons` can key off an explicit state instead of the label, so a fixed-label control keeps the manifest as its source of truth | below |
 
 ---
 
 ## 🔴 Open — measured, worth doing
 
-### A. Icons appear ~5.3 s after the ribbon does — ✅ FIXED in `72b17b4`, awaiting confirmation
-Kept here until a log confirms the new gap. Expect ~2 s (the render itself) instead of 5–6 s.
-The original analysis follows.
+_Items A-F are all fixed; see the Done table. What follows is what remains._
 
+### Confirm the icon gap on a real start
+The stage was moved twice: first ahead of the metadata prime (~3.5 s), then ahead of the licence
+seed that opens SQLite (~1.4 s more). Measured before the second move: 5642 ms, of which 2.8 s was
+everything ahead of the stage and 2.6 s the icon work itself. Expect roughly 3 s now, and the floor
+is the render — cutting further means rendering fewer icons at startup, not reordering.
 
-**Measured:** 5461 ms and 5247 ms on two consecutive starts (10.1 s on a cold one). The ribbon is
-on screen and interactive that whole time with unstyled buttons.
-
-**Cause:** [`Bootstrapper.cs:194`](mbiXaddin/Bootstrap/Bootstrapper.cs) awaits Stage 0 (metadata
-prime: SQLite + 17 entities) *before* Stage 1 (icons). Icons need only the local manifest and files
-on disk — no dependency on metadata. Session 4 breakdown: ribbon at 20:29:00.71, Stage 1 not
-starting until 20:29:04.26, icons applied 20:29:06.17. **~3.5 s of the 5.4 is pure waiting**;
-actual rendering is ~1.65 s.
-
-**Fix:** run Stage 1 concurrently with Stage 0. The Stage 1 comment already promises
-"ZERO network dependency" and "within <1 second".
-
-**Not yet done.** Only measured so far.
-
-### B. Data-driven menu icons are never prewarmed
-`PrewarmIconCache` skips any icon without a `ControlName`
-([`IconService.cs:1417`](mbiXaddin/Infrastructure/Icon/IconService.cs)), but menu icons come from
-`_SYS_RIBBON_CONTROLS.ICON` and `MENU_ICON` — which have none. So they rasterize SVG on the UI
-thread on first menu open, and the **Sync Icons button does not fix this** (it warms the wrong set).
-
-Confirmed critical by verification. Bounded per distinct icon, so it shows up as a one-off hitch.
-
-### C. Blocked-update sweep is a one-way latch
-[`mbiXRibbon.cs:355`](mbiXaddin/mbiXRibbon.cs) — `if (blocked) { …disable everything… }` with no
-`else`. One transient `IsBlockedByRequiredUpdate` disables `ddRegion` and all 21 menus for the rest
-of the session; a disabled dynamic menu never raises `ItemsLoading`, so it cannot self-heal.
-Confirmed. Pre-existing, rarely reached, but unrecoverable when it happens.
-
-### D. 33 duplicate icon files on disk
-Every icon exists twice — root and control folder — so `FindIconPath` warns
-`Only the first entry will be reachable`. The copy inside the control folder is unreachable, so
-updating it has no effect. Asset cleanup, not code; likely leftovers from `5e41901`.
-
-### E. Footer count includes export-tree nodes
-[`RibbonControlService.cs:240`](mbiXaddin/UI/Commands/RibbonControlService.cs) excludes
-`IsMenuContainer` and `IsLibraryNode` but not `IsExportTreeNode`, though an export tree is a
-container just like a library. `IsExportTreeNode` was added at lines 203/210/218/223/614/619 and
-missed here. One line.
-
-### F. Manual sync reports no completion state
-`SyncEntityAsync` → `RunEntitySyncCoreAsync` never calls `SetDataSync`. Only the full sync does
-(lines 200/304/315/321). So after "Update Table" the ribbon never learns a sync happened. Found
-while designing cache invalidation; independent of it.
-
----
+### Runtime icon duplicates
+The repo now has zero colliding basenames, but the log showed 33 in the **user's runtime folder**
+(`%LOCALAPPDATA%\MBI\mbiXaddin\Icons`) — every icon present both at the root and in a control folder,
+left over from `5e41901`. `FindIconPath` keys on basename alone, so the root copy wins and the
+control-folder copy is unreachable. Harmless today because the files are identical; it becomes a real
+bug the moment one of them is updated. Cleanup is on the delivery side, not in this repo.
 
 ## 🟡 Dormant — real, but currently unreachable
 

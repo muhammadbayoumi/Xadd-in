@@ -248,8 +248,10 @@ namespace mbiXaddin.UI.Commands
                     }
                 }
 
-                // Footer count (clickable leaves only — Menu containers and Library folders excluded)
-                int count = visible.Count(x => !x.IsMenuContainer && !x.IsLibraryNode);
+                // Footer count — clickable leaves only. Menu containers, Library folders and export
+                // trees are all containers that render a subtree, so none of them is a thing the user
+                // can click; counting them made the footer overstate what the menu offers.
+                int count = visible.Count(x => !x.IsMenuContainer && !x.IsLibraryNode && !x.IsExportTreeNode);
                 if (count > 5) AddFooter(menu, factory, count);
             }
             catch (Exception ex)

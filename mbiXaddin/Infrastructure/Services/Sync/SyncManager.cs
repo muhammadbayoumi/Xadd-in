@@ -360,8 +360,24 @@ namespace mbiXaddin.Infrastructure.Services
                 return new EntitySyncResult
                 { EntityKey = entityKey, Skipped = true, FailReason = "Not in registry." };
 
+            EntitySyncResult result;
             using (var scope = _statusBar.BeginScope(context.DisplayName ?? entityKey))
-                return await IngestEntitySafeAsync(context, scope, ct: ct).ConfigureAwait(false);
+                result = await IngestEntitySafeAsync(context, scope, ct: ct).ConfigureAwait(false);
+
+            // "Update Table" used to finish without telling the state anything — SetDataSync is only
+            // called by the full-sync path — so the ribbon never learned a sync had happened and the
+            // data button kept whatever it last showed. Reported here as a one-entity run, flagged as a
+            // user action so the staleness notice stays quiet for it (they asked for this update).
+            var report = new SyncReport { IsUserAction = true, MetadataSynced = _network.Current.IsOnline };
+            report.Add(result);
+            report.Complete();
+
+            _addinState.SetDataSync(
+                result.Success ? DataSyncStatus.Succeeded : DataSyncStatus.Failed,
+                result.Success ? null : result.FailReason,
+                report.ToSnapshot());
+
+            return result;
         }
 
         // ============================================================
