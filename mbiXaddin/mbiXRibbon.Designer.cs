@@ -261,6 +261,7 @@
             // 
             // mnuVendor
             // 
+            this.mnuVendor.Dynamic = true;
             this.mnuVendor.Label = "Vendor";
             this.mnuVendor.Name = "mnuVendor";
             this.mnuVendor.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
@@ -280,6 +281,7 @@
             // 
             // mnuSubContractor
             // 
+            this.mnuSubContractor.Dynamic = true;
             this.mnuSubContractor.Label = "Sub-Contractor";
             this.mnuSubContractor.Name = "mnuSubContractor";
             this.mnuSubContractor.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
