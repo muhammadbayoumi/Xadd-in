@@ -9,6 +9,14 @@ previously published rather than shipping a blank prompt.
 
 ---
 
+## 1.0.1.75
+
+- The Schema Reference guide was showing an old configuration format the add-in no longer reads. Its
+  examples now match what actually works.
+- The screen shown when an update is mandatory has been rebuilt. It now tells you which version you
+  have alongside the one on offer, and installs directly instead of sending you to the ribbon. You
+  will not see this screen in normal use.
+
 ## 1.0.1.74
 
 - First release built by the automated pipeline. No functional changes.
