@@ -53,6 +53,10 @@ namespace mbiXaddin.Core
         public static readonly Uri IconsMapUri = Catalog.IconsMap;
         public static readonly string IconsBaseUrl = Catalog.IconsBase;
 
+        // Managed DATA assets — same delivery model as icons, own manifest and own version line.
+        public static readonly Uri AssetsMapUri = Catalog.AssetsMap;
+        public static readonly string AssetsBaseUrl = Catalog.AssetsBase;
+
         /// <summary>
         /// License plans catalog (names + prices) shown in the activation dialog. Owner-authored JSON on the
         /// repo root - same pattern as icons_map.json. Fetched in the background and cached locally.

@@ -338,6 +338,8 @@
     <Compile Include="UI\Commands\LibraryMenuBuilder.cs" />
     <Compile Include="UI\Commands\ExportTreeMenuBuilder.cs" />
     <Compile Include="UI\Commands\MenuRowReader.cs" />
+    <Compile Include="Core\Assets\Assets.cs" />
+    <Compile Include="Infrastructure\Assets\AssetService.cs" />
     <Compile Include="Core\Notifications\Notifications.cs" />
     <Compile Include="Infrastructure\Notifications\NotificationCenter.cs" />
     <Compile Include="UI\Notifications\NotificationUi.cs" />
@@ -466,10 +468,6 @@
       <AutoGen>True</AutoGen>
       <DependentUpon>Resources.resx</DependentUpon>
     </Compile>
-    <None Include="Country\countriesV2.json" />
-    <None Include="Country\countriesV3.1.json" />
-    <None Include="Country\countriesV3.json" />
-    <None Include="Country\countriesV4.json" />
     <None Include="GUIDE\ExportService — Test Checklist.md" />
     <None Include="GUIDE\Bugs.md" />
     <None Include="GUIDE\vivid-weaving-fairy.md" />

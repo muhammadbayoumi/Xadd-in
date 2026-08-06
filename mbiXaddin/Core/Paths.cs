@@ -35,6 +35,13 @@ namespace mbiXaddin.Core
         public static readonly string CacheDir = Path.Combine(LocalRoot, "Cache");
         public static readonly string LogsDir = Path.Combine(LocalRoot, "Logs");
         public static readonly string IconsDir = Path.Combine(LocalRoot, "Icons");
+
+        /// <summary>
+        /// Managed DATA assets — files the add-in needs but does not ship in the installer, fetched and
+        /// version-tracked the same way icons are. Its own root, not a subfolder of Icons: the two have
+        /// separate manifests and separate version lines so a data fix never triggers an icon re-check.
+        /// </summary>
+        public static readonly string AssetsDir = Path.Combine(LocalRoot, "Assets");
         public static readonly string SheetsDir = Path.Combine(LocalRoot, "Sheets");
 
         /// <summary>

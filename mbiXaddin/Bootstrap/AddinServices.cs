@@ -16,7 +16,9 @@ using mbiXaddin.Infrastructure.Engines;
 using mbiXaddin.Infrastructure.Pipeline;
 using mbiXaddin.Infrastructure.Storage;
 using mbiXaddin.Infrastructure.Telemetry;
+using mbiXaddin.Core.Assets;
 using mbiXaddin.Core.Notifications;
+using mbiXaddin.Infrastructure.Assets;
 using mbiXaddin.Infrastructure.Notifications;
 using mbiXaddin.Infrastructure.UI;
 using mbiXaddin.UI.Commands;
@@ -75,6 +77,8 @@ namespace mbiXaddin.Bootstrap
                 // is the same kind of dependency: anything may post to it, and it must exist before the
                 // services that do.
                 services.AddSingleton<INotificationCenter, NotificationCenter>();
+                // Managed data assets — fetched and version-tracked like icons, own manifest and folder.
+                services.AddSingleton<IAssetService, AssetService>();
                 services.AddSingleton<IStorageService, StorageService>();
                 // ODC: neutral connectivity source of truth shared by HttpClientService (writer)
                 // and NetworkMonitor (observer) — registered first to avoid a resolution cycle.

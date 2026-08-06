@@ -37,6 +37,8 @@
     "versionCheck": "/Xadd-in/json/version.json",
     "iconsMap": "/Xadd-in/json/icons_map.json",
     "iconsBase": "/Xadd-in/icons/",
+    "assetsMap": "/Xadd-in/json/assets_map.json",
+    "assetsBase": "/Xadd-in/assets/",
     "plans": "/Xadd-in/json/plans.json"
   },
 

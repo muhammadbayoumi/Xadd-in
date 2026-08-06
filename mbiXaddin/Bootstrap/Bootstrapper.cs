@@ -2,6 +2,7 @@
 // and runs the add-in boot sequence in order.
 
 using mbiXaddin.Core;
+using mbiXaddin.Core.Assets;
 using mbiXaddin.Infrastructure.Icon;
 using mbiXaddin.Core.Logging;
 using mbiXaddin.Infrastructure.Network;
@@ -58,6 +59,7 @@ namespace mbiXaddin.Bootstrap
         private static ILicenseService _license;
         private static IUpdateService _updateService;
         private static IIconService _icons;
+        private static IAssetService _assets;
         private static UpdatePromptService _updatePrompt;
 
         /// <summary>
@@ -99,6 +101,7 @@ namespace mbiXaddin.Bootstrap
                 _license = Get<ILicenseService>();
                 _updateService = Get<IUpdateService>();
                 _icons = Get<IIconService>();
+                _assets = Get<IAssetService>();
 
                 _updatePrompt = new UpdatePromptService(_state, _logger);
 
@@ -203,6 +206,11 @@ namespace mbiXaddin.Bootstrap
                     iconInitTask = _icons.InitializeAsync(stage1Cts.Token);
                 }
 
+                // Load the local asset manifest so TryGetAssetPath can answer immediately. Local only,
+                // no network — the remote check is Lane D, later. Fire-and-forget alongside the icon
+                // init for the same reason: nothing below depends on it, so nothing should wait for it.
+                Task assetInitTask = _assets?.InitializeAsync(ct) ?? Task.CompletedTask;
+
                 // ── Stage 0a: Seed entitlement from the signed offline proof ──
                 // Before the registry prime, the probe and the lanes. The fully-offline boot never
                 // reaches CheckLicenseAsync (Stages 3-4 are gated on IsOnline), so without this seed a
@@ -252,6 +260,11 @@ namespace mbiXaddin.Bootstrap
                         t => { var observed = t.Exception; stage1Cts.Dispose(); },
                         TaskScheduler.Default);
                 }
+
+                // Observe the asset manifest load so a failure cannot surface as an unobserved task
+                // exception. It already logs its own problems and startup does not depend on it.
+                var assetInitObserved = assetInitTask.ContinueWith(
+                    t => { var observed = t.Exception; }, TaskScheduler.Default);
 
                 if (ct.IsCancellationRequested) return;
 
@@ -394,8 +407,29 @@ namespace mbiXaddin.Bootstrap
                         }
                     }, laneCt);
 
-                    // ── Wait for all 3 lanes (with global timeout) — shared policy (2-B) ──
-                    var allLanes = Task.WhenAll(licenseAndSyncTask, updateTask, iconSyncTask);
+                    // ── Lane D: Managed data assets (independent) ──
+                    // Same shape as Lane C and equally optional: a failure here leaves whatever was
+                    // downloaded before in place, and the feature that reads an asset handles "not
+                    // provisioned yet" as a normal state. No lane flag — nothing gates a button on it.
+                    var assetSyncTask = Task.Run(async () =>
+                    {
+                        try
+                        {
+                            if (_assets != null)
+                            {
+                                _logger?.LogDebug("[Lane D] Checking data assets...", SourceName);
+                                await _assets.CheckAndDownloadAsync(force: false, ct: laneCt).ConfigureAwait(false);
+                            }
+                        }
+                        catch (OperationCanceledException) { throw; }
+                        catch (Exception ex)
+                        {
+                            _logger?.LogError("[Lane D] Asset check failed.", ex, SourceName);
+                        }
+                    }, laneCt);
+
+                    // ── Wait for all 4 lanes (with global timeout) — shared policy (2-B) ──
+                    var allLanes = Task.WhenAll(licenseAndSyncTask, updateTask, iconSyncTask, assetSyncTask);
                     if (!await AwaitAllOrTimeoutAsync(allLanes, CloudSyncTimeoutMs, ct).ConfigureAwait(false))
                     {
                         // 4-A: actually stop the stragglers instead of leaving them running detached.

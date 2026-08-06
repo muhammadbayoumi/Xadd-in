@@ -68,6 +68,8 @@ namespace mbiXaddin.Core
                 { "versionCheck", "/Xadd-in/json/version.json"    },
                 { "iconsMap",     "/Xadd-in/json/icons_map.json"  },
                 { "iconsBase",    "/Xadd-in/icons/"               },
+                { "assetsMap",    "/Xadd-in/json/assets_map.json" },
+                { "assetsBase",   "/Xadd-in/assets/"              },
                 { "plans",        "/Xadd-in/json/plans.json"      },
             };
 
@@ -89,6 +91,8 @@ namespace mbiXaddin.Core
         public Uri SysRibbonControls { get; private set; }
         public Uri IconsMap { get; private set; }
         public string IconsBase { get; private set; }
+        public Uri AssetsMap { get; private set; }
+        public string AssetsBase { get; private set; }
         public Uri Plans { get; private set; }
         public Uri Website { get; private set; }
         public string SupportWhatsApp { get; private set; }
@@ -221,6 +225,8 @@ namespace mbiXaddin.Core
             VersionCheck = new Uri(githubRaw + paths["versionCheck"]);
             IconsMap = new Uri(githubRaw + paths["iconsMap"]);
             IconsBase = githubRaw + paths["iconsBase"];
+            AssetsMap = new Uri(githubRaw + paths["assetsMap"]);
+            AssetsBase = githubRaw + paths["assetsBase"];
             Plans = new Uri(githubRaw + paths["plans"]);
 
             LicenseApi = new Uri(scriptExec);
