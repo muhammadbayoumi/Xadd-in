@@ -261,12 +261,15 @@ namespace mbiXaddin.UI.Commands
             {
                 // finally, not a tail call: FillMenu returns early from five separate branches.
                 sw.Stop();
-                if (sw.ElapsedMilliseconds >= SlowMenuBuildMs)
-                {
-                    _log?.LogWarning(
-                        $"Slow menu build: '{controlKey}' took {sw.ElapsedMilliseconds} ms " +
-                        $"(region '{_currentRegion}', {menu.Items.Count} top-level items).", SourceName);
-                }
+                string timing =
+                    $"'{controlKey}' built in {sw.ElapsedMilliseconds} ms " +
+                    $"(region '{_currentRegion}', {menu.Items.Count} top-level items).";
+
+                // Every build is timed at Debug so a diagnostic session yields a real number per open —
+                // "no warning" only tells you it was under the threshold, which is not a measurement.
+                // Warning above it, because that is the lowest level the shipped file log still carries.
+                if (sw.ElapsedMilliseconds >= SlowMenuBuildMs) _log?.LogWarning("Slow menu build: " + timing, SourceName);
+                else _log?.LogDebug("Menu build: " + timing, SourceName);
             }
         }
 
