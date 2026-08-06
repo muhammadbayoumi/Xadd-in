@@ -185,6 +185,18 @@ namespace mbiXaddin.UI.Commands
         {
             lock (_usedLock)
             {
+                // Diagnostic for the "table changed but no notice" case: without both sides printed,
+                // a miss is indistinguishable from a key-format mismatch, an empty record, or a report
+                // that never carried the entity. Debug-level — one line per finished sync.
+                var ingestedLines = (report?.Entries ?? new List<DataSyncEntityLine>())
+                    .Where(e => e.RowsIngested > 0)
+                    .Select(e => e.EntityKey + ":" + e.RowsIngested);
+
+                _logger.LogDebug(
+                    "Staleness check — used: [" + string.Join(", ", _entitiesUsed) + "] | " +
+                    "ingested: [" + string.Join(", ", ingestedLines) + "]",
+                    SourceName);
+
                 if (_entitiesUsed.Count == 0) return Array.Empty<string>();
 
                 // Only entities this run actually re-ingested rows for. A source that was unchanged,

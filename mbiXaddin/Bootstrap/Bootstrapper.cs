@@ -187,13 +187,36 @@ namespace mbiXaddin.Bootstrap
                     await _license.InitializeFromCacheAsync().ConfigureAwait(false);
                 }
 
+                // ── Stage 1: Apply Local Icons — STARTED HERE, JOINED AFTER STAGE 0 ──
+                // Measured 6 Aug 2026: icons landed 5461 ms and 5247 ms after the ribbon appeared
+                // (10.1 s on a cold start). About 3.5 s of that was this stage queued behind the
+                // metadata prime below — the ribbon sat on screen, interactive, with unstyled buttons
+                // the whole time. IconService takes http, storage, logger, state and the status bar;
+                // it touches neither the registry nor the database, so it has no reason to wait for
+                // them. Starting it here overlaps the render with the prime instead of following it.
+                //
+                // Nothing is awaited yet: InitializeAsync runs while Stage 0 does its SQLite work.
+                CancellationTokenSource stage1Cts = null;
+                Task iconInitTask = null;
+                if (_icons != null)
+                {
+                    _logger?.LogDebug($"Stage 1: Applying cached local icons ({IconManifestTimeoutMs}ms timeout)...", SourceName);
+
+                    // 4-A: the timeout CANCELS the init instead of leaving it running detached.
+                    // The stage CTS is disposed only once the task actually finishes (continuation),
+                    // never while the cancelled work might still touch its token.
+                    stage1Cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    iconInitTask = _icons.InitializeAsync(stage1Cts.Token);
+                }
+
                 // ── Stage 0: Prime metadata Registry from local cache (5-A) ──
-                // FIRST — this is a fast LOCAL operation that needs NO network: it creates the
-                // TIER-1 tables (via EnsureTier1Tables) and loads the registry from the SQLite
-                // cache. Running it before the icon/probe stages guarantees the tables exist and
-                // the dynamic ribbon works within the first second, even if the user interacts
-                // (or closes Excel) before the slower network stages finish. When online, the
-                // sync pipeline below refreshes the registry on top of this baseline.
+                // Before the NETWORK stages — this is a fast LOCAL operation that needs no network:
+                // it creates the TIER-1 tables (via EnsureTier1Tables) and loads the registry from
+                // the SQLite cache, so the tables exist and the dynamic ribbon works within the first
+                // second, even if the user interacts (or closes Excel) before the slower network
+                // stages finish. It no longer precedes the icon stage: the two are independent and now
+                // run concurrently, since making icons wait on this was costing ~3.5 s of unstyled
+                // ribbon. When online, the sync pipeline below refreshes the registry on this baseline.
                 // LoadFromSqliteAsync also raises IMetadataRegistry.OnRegistryRebuilt, which the
                 // Ribbon listens to in order to repopulate its dynamic content.
                 var metaOrchPrime = Get<MetadataOrchestrator>();
@@ -206,21 +229,13 @@ namespace mbiXaddin.Bootstrap
                         SourceName);
                 }
 
-                if (ct.IsCancellationRequested) return;
-
-                // ── Stage 1: Apply Local Icons IMMEDIATELY ──
-                // Icons cached on disk from previous sessions are applied right away
-                // so the Ribbon looks complete within <1 second — ZERO network dependency.
-                // Network sync (checking for NEW icons) happens later in Stage 4.
-                if (_icons != null)
+                // ── Stage 1 (join) ──
+                // Awaited only now, so the icon render overlapped the prime above. Whatever it still
+                // needs is what the user actually waits for; usually it has already finished.
+                // Joined BEFORE the cancellation check so the token source cannot be left undisposed
+                // on an early return.
+                if (iconInitTask != null)
                 {
-                    _logger?.LogDebug($"Stage 1: Applying cached local icons ({IconManifestTimeoutMs}ms timeout)...", SourceName);
-
-                    // 4-A: the timeout now CANCELS the init instead of leaving it running detached.
-                    // The stage CTS is disposed only once the task actually finishes (continuation),
-                    // never while the cancelled work might still touch its token.
-                    var stage1Cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                    var iconInitTask = _icons.InitializeAsync(stage1Cts.Token);
                     if (await Task.WhenAny(iconInitTask, Task.Delay(IconManifestTimeoutMs, ct)).ConfigureAwait(false) != iconInitTask)
                     {
                         stage1Cts.Cancel();

@@ -49,6 +49,11 @@ namespace mbiXaddin
         private IIconService _iconService;
         private IMetadataRegistry _registry;
         private INotificationCenter _notifications;
+
+        // FinishedAt of the last sync run already measured for the staleness notice — see
+        // NotifyIfUsedDataChanged. Identifies the RUN, so repeated snapshots of the same run are
+        // ignored while a genuinely new run is not.
+        private DateTime? _lastReportedSyncAt;
         private ISecurityContext _security;
         private LocalDbManager _db;
         private ExportEngine _export;
@@ -939,8 +944,20 @@ namespace mbiXaddin
             if (snap.DataSync.Status != DataSyncStatus.Succeeded) return;
             if (_actionRouter == null || _notifications == null) return;
 
+            // Act on the TRANSITION into Succeeded, not on the state. HandleStateChange runs for every
+            // snapshot — icon status, licence, update lane — and the sync status stays Succeeded
+            // between syncs, so without this each unrelated change would call TakeStaleEntities again.
+            // That drains the router's record of what the user has touched SINCE the sync (so the next
+            // real change goes unreported) and re-measures those actions against the previous run's
+            // report (so a stale notice can fire for a sync that predates them). FinishedAt identifies
+            // the run; a null one has not finished and is not ours to report.
+            var report = snap.DataSync.LastReport;
+            if (report?.FinishedAt == null) return;
+            if (_lastReportedSyncAt == report.FinishedAt) return;
+            _lastReportedSyncAt = report.FinishedAt;
+
             // Clears the record even when it returns nothing, so this run cannot be re-reported.
-            var stale = _actionRouter.TakeStaleEntities(snap.DataSync.LastReport);
+            var stale = _actionRouter.TakeStaleEntities(report);
             if (stale == null || stale.Count == 0) return;
 
             string names = string.Join(", ", stale);
