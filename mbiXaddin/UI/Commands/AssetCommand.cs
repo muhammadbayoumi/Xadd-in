@@ -2,7 +2,7 @@
  * FILE: AssetCommand.cs
  * NAMESPACE: mbiXaddin.UI.Commands
  * --------------------------------------------------------------------------------------------------------
- * The "Data Assets" toolbar button: check the manifest, download whatever changed, and say what happened.
+ * The "Assets" toolbar button: check the manifest, download whatever changed, and say what happened.
  *
  * The sibling of IconCommand, and deliberately much smaller. IconCommand carries the icon engine's own
  * readiness policy, its manifest state and its re-apply signal; this button has one job and no state of
@@ -38,6 +38,7 @@ namespace mbiXaddin.UI.Commands
         private readonly RibbonButton _btn;
         private readonly IAssetService _assets;
         private readonly INetworkMonitor _network;
+        private readonly IAddinState _state;
         private readonly ILoggerService _log;
 
         private readonly SynchronizationContext _ui;
@@ -48,11 +49,13 @@ namespace mbiXaddin.UI.Commands
             RibbonButton button,
             IAssetService assets,
             INetworkMonitor network,
+            IAddinState state,
             ILoggerService logger)
         {
             _btn = button ?? throw new ArgumentNullException(nameof(button));
             _assets = assets;
             _network = network;
+            _state = state;
             _log = logger;
 
             // Captured at construction, which happens on the UI thread during ribbon init — the check
@@ -80,12 +83,19 @@ namespace mbiXaddin.UI.Commands
 
             try
             {
-                OnUi(() => { _btn.Enabled = false; _btn.Label = "Checking data..."; });
+                OnUi(() =>
+                {
+                    SetEnabled(false);
+                    _btn.Label = "Checking Assets...";
+                    _btn.ScreenTip = "Checking for newer asset files";
+                    _btn.SuperTip = "Comparing the published manifest against what is installed.";
+                });
 
                 if (_network != null && !_network.Current.IsOnline)
                 {
-                    // Not a failure: the downloaded copies are still the answer.
-                    OnUi(() => Settle("Offline"));
+                    // Not a failure: the downloaded copies are still the answer. The button stays
+                    // ENABLED so the user can retry the moment they are back — same rule as Sync Icons.
+                    OnUi(() => Settle("Assets Offline", "No connection — the installed files are still in use."));
                     _log?.LogInfo("Asset check skipped — offline.", SourceName);
                     return;
                 }
@@ -94,19 +104,40 @@ namespace mbiXaddin.UI.Commands
                 // what they are trying to bypass. The background lane uses force:false.
                 var result = await _assets.CheckAndDownloadAsync(force: true).ConfigureAwait(false);
 
-                string caption =
-                    !result.Success ? "Check failed" :
-                    result.Offline ? "Offline" :
-                    result.Failed > 0 ? $"{result.Failed} failed" :
-                    result.Downloaded > 0 ? $"Updated ({result.Downloaded})" :
-                                             "Up to date";
+                string caption, detail;
+                if (!result.Success)
+                {
+                    caption = "Assets Check Failed";
+                    detail = result.FailReason ?? "The check could not be completed.";
+                }
+                else if (result.Offline)
+                {
+                    caption = "Assets Offline";
+                    detail = "No connection — the installed files are still in use.";
+                }
+                else if (result.Failed > 0)
+                {
+                    caption = $"{Count(result.Failed, "Asset")} Failed";
+                    detail = $"{Count(result.Failed, "file")} could not be downloaded. The previous " +
+                             "copies are untouched — try again when the connection is steady.";
+                }
+                else if (result.Downloaded > 0)
+                {
+                    caption = $"{Count(result.Downloaded, "Asset")} Updated";
+                    detail = $"{Count(result.Downloaded, "file")} refreshed to version {result.RemoteVersion}.";
+                }
+                else
+                {
+                    caption = "Assets Up to Date";
+                    detail = $"Nothing to fetch — already on version {result.LocalVersion}.";
+                }
 
-                OnUi(() => Settle(caption));
+                OnUi(() => Settle(caption, detail));
             }
             catch (Exception ex)
             {
                 _log?.LogError("Asset check failed.", ex, SourceName);
-                OnUi(() => Settle("Check failed"));
+                OnUi(() => Settle("Assets Check Failed", ex.Message));
             }
             finally
             {
@@ -115,28 +146,56 @@ namespace mbiXaddin.UI.Commands
         }
 
         // ── Caption ─────────────────────────────────────────────────────────────────────────────────
+        //
+        // Every caption says "Asset(s)" and none says "data". The Data split-button next to this one
+        // already owns that word for the SYNC pipeline ("Syncing Data...", "Data Updated"), and two
+        // neighbouring buttons both reporting on "data" would be read as one feature misbehaving.
+        //
+        // Counts are written out with the noun agreeing — "1 Asset Updated", "3 Assets Updated" —
+        // because "1 Assets" reads like a bug in the very control whose job is to inspire confidence.
+
+        /// <summary>"1 Asset" / "3 Assets" — the count with its noun agreeing.</summary>
+        private static string Count(int n, string noun) => n == 1 ? $"1 {noun}" : $"{n} {noun}s";
 
         /// <summary>Shows the outcome briefly, then returns to the resting caption.</summary>
-        private void Settle(string outcome)
+        private void Settle(string outcome, string detail)
         {
-            _btn.Enabled = true;
+            SetEnabled(true);
             _btn.Label = outcome;
+            _btn.ScreenTip = outcome;
+            _btn.SuperTip = detail;
 
             // Fire-and-forget: the outcome is transient information, and if the add-in is torn down
             // before it elapses the disposed guard in OnUi drops the callback.
             _ = Task.Delay(OutcomeDwellMs).ContinueWith(_ => OnUi(ShowIdle), TaskScheduler.Default);
         }
 
-        /// <summary>Resting caption — the version on disk, or an invitation when nothing is provisioned.</summary>
+        /// <summary>Resting caption — provisioned or not, and the version behind it.</summary>
         private void ShowIdle()
         {
             string version = _assets?.LocalVersion;
-            _btn.Enabled = true;
-            _btn.Label = string.IsNullOrEmpty(version) ? "Get data" : $"Data {version}";
-            _btn.ScreenTip = "Check for updated data files";
-            _btn.SuperTip = string.IsNullOrEmpty(version)
-                ? "The reference data has not been downloaded yet. Click to fetch it."
-                : $"Reference data version {version}. Click to check for a newer one.";
+            bool provisioned = !string.IsNullOrEmpty(version);
+
+            SetEnabled(true);
+            _btn.Label = provisioned ? "Assets Ready" : "Get Assets";
+            _btn.ScreenTip = provisioned ? "Check for newer asset files" : "Download the asset files";
+            _btn.SuperTip = provisioned
+                ? $"Reference files, version {version}. These are fetched rather than installed, so " +
+                  "they can be corrected without shipping a new add-in. Click to check for a newer set."
+                : "The reference files have not been downloaded yet. They are fetched rather than " +
+                  "installed, which keeps the add-in small. Click to get them.";
+        }
+
+        /// <summary>
+        /// The one place Enabled is written. A required update hard-locks the whole ribbon, and the
+        /// sweep in ApplyStateToControls records what it switched off so it can restore exactly that —
+        /// so the settle timer firing four seconds later must not quietly re-enable this button behind
+        /// the block's back.
+        /// </summary>
+        private void SetEnabled(bool enabled)
+        {
+            if (enabled && _state?.Snapshot?.IsBlockedByRequiredUpdate == true) return;
+            _btn.Enabled = enabled;
         }
 
         /// <summary>

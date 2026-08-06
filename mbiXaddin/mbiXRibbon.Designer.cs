@@ -344,7 +344,7 @@
             // 
             // btnSyncAssets — sibling of btnSyncIcons: checks the DATA manifest, not the icon one.
             // Label, tooltip and enabled state are owned entirely by AssetCommand.
-            this.btnSyncAssets.Label = "Get data";
+            this.btnSyncAssets.Label = "Get Assets";
             this.btnSyncAssets.Name = "btnSyncAssets";
             this.btnSyncAssets.ShowImage = true;
             //
