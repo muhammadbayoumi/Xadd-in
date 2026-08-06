@@ -1334,6 +1334,121 @@ namespace mbiXaddin.Infrastructure.Icon
         // ═══════════════════════════════════════════════════════════
 
         /// <summary>
+        /// Deletes the stale copies behind a filename collision, so the path the manifest actually
+        /// names is the one that resolves.
+        ///
+        /// WHY THIS IS NEEDED. FindIconPath keys on BASENAME alone — the folder inside a manifest path
+        /// is decorative. When the same basename exists twice on disk, whichever the directory scan
+        /// reaches first wins, and the other is permanently unreachable. That is how a runtime folder
+        /// ends up with 33 collisions after a reorganisation like "one folder per control": the old
+        /// root-level copies are still there, still winning, and updating the properly-placed file has
+        /// no effect at all. Harmless only while the copies happen to be identical.
+        ///
+        /// SAFETY. A copy is deleted ONLY when the manifest unambiguously names one of the colliding
+        /// paths — that one survives and the rest go. If the manifest names none of them, or more than
+        /// one, nothing is deleted and the collision is just reported as before: an ambiguous case is
+        /// not one to resolve by guessing. Deletion is confined to the managed icons directory, every
+        /// removal is logged, and a file that cannot be deleted (open, read-only) is skipped without
+        /// failing the rebuild — the next sync re-downloads anything removed in error.
+        /// </summary>
+        private void ResolveCollisions(
+            Dictionary<string, List<string>> collisions,
+            ConcurrentDictionary<string, string> pathCache)
+        {
+            var declared = BuildDeclaredPathSet();
+
+            foreach (var kvp in collisions)
+            {
+                string basename = kvp.Key;
+                var paths = kvp.Value;
+
+                var keep = paths.Where(p => declared.Contains(RelativeIconPath(p))).ToList();
+
+                if (keep.Count != 1)
+                {
+                    // Nothing to go on, or two manifest entries claim the same basename (which is a
+                    // manifest bug, not a disk one). Report and leave the files alone.
+                    _logger?.LogWarning(
+                        $"Filename collision: '{basename}' appears in {paths.Count} paths on disk: " +
+                        string.Join(" | ", paths.Select(RelativeIconPath)) +
+                        (keep.Count == 0
+                            ? ". None is named by the manifest — only the first will be reachable."
+                            : $". {keep.Count} manifest entries claim this basename — fix the manifest."),
+                        CtxSync);
+                    continue;
+                }
+
+                string winner = keep[0];
+                int removed = 0;
+
+                foreach (var loser in paths.Where(p => !string.Equals(p, winner, StringComparison.OrdinalIgnoreCase)))
+                {
+                    try
+                    {
+                        // Belt and braces: never delete outside the managed icons directory.
+                        if (!loser.StartsWith(Paths.IconsDir, StringComparison.OrdinalIgnoreCase)) continue;
+
+                        File.Delete(loser);
+                        removed++;
+                        _logger?.LogInfo(
+                            $"Removed shadowing icon copy '{RelativeIconPath(loser)}' — the manifest names " +
+                            $"'{RelativeIconPath(winner)}'.", CtxSync);
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger?.LogWarning(
+                            $"Could not remove shadowing icon copy '{RelativeIconPath(loser)}': {ex.Message}. " +
+                            $"'{basename}' may still resolve to the wrong file.", CtxSync);
+                    }
+                }
+
+                // Point the cache at the survivor regardless of how many deletions succeeded — the
+                // manifest-named path is the correct answer either way.
+                if (removed > 0 || !string.Equals(pathCache[basename], winner, StringComparison.OrdinalIgnoreCase))
+                    pathCache[basename] = winner;
+            }
+        }
+
+        /// <summary>
+        /// Every relative path the manifest names: control defaults, state variants and PreloadAssets.
+        /// Normalised to backslashes so it can be compared against on-disk relative paths.
+        /// </summary>
+        private HashSet<string> BuildDeclaredPathSet()
+        {
+            var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var config = _localConfig;
+            if (config == null) return set;
+
+            void AddIfFile(string p)
+            {
+                // An entry with no dot is an Office image id, not a file on disk.
+                if (!string.IsNullOrEmpty(p) && p.Contains("."))
+                    set.Add(p.Replace('/', '\\'));
+            }
+
+            if (config.Icons != null)
+            {
+                foreach (var item in config.Icons)
+                {
+                    AddIfFile(item.FileName);
+                    if (item.StateIcons != null)
+                        foreach (var v in item.StateIcons.Values) AddIfFile(v);
+                }
+            }
+
+            if (config.PreloadAssets != null)
+                foreach (var p in config.PreloadAssets) AddIfFile(p);
+
+            return set;
+        }
+
+        /// <summary>An absolute icon path as the manifest would write it, relative to the icons root.</summary>
+        private static string RelativeIconPath(string fullPath)
+            => fullPath.Length > Paths.IconsDir.Length && fullPath.StartsWith(Paths.IconsDir, StringComparison.OrdinalIgnoreCase)
+                ? fullPath.Substring(Paths.IconsDir.Length).TrimStart('\\', '/')
+                : fullPath;
+
+        /// <summary>
         /// Rebuilds ALL derived indices in one shot:
         ///   • _pathCache      (filename → full path, from disk scan)
         ///   • _mapByControlName (ControlName → IconMapItem, from _localConfig)
@@ -1379,16 +1494,7 @@ namespace mbiXaddin.Infrastructure.Icon
             }
 
             if (collisions.Count > 0)
-            {
-                foreach (var kvp in collisions)
-                {
-                    _logger?.LogWarning(
-                        $"Filename collision: '{kvp.Key}' appears in {kvp.Value.Count} paths on disk: " +
-                        string.Join(" | ", kvp.Value.Select(p => p.Substring(Paths.IconsDir.Length).TrimStart('\\', '/'))) +
-                        ". Only the first entry will be reachable via FindIconPath.",
-                        CtxSync);
-                }
-            }
+                ResolveCollisions(collisions, freshPathCache);
 
             Interlocked.Exchange(ref _pathCache, freshPathCache);
 
