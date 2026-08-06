@@ -31,7 +31,6 @@ using mbiXaddin.Infrastructure.Services;
 using Microsoft.Office.Tools.Ribbon;
 using System;
 using System.Collections.Generic;
-using System.Data;
 using System.Globalization;
 using System.Linq;
 
@@ -139,33 +138,18 @@ namespace mbiXaddin.UI.Commands
         // DATA
         // ════════════════════════════════════════════════════════════
 
+        /// <summary>
+        /// The grouping columns this tree needs (plus MENU_ORDER when tagged). The SELECT itself is
+        /// MenuRowReader's job — the two menu builders share it. No view filter here: an export tree
+        /// always spans the whole entity, and each node exports the rows beneath it.
+        /// </summary>
         private static List<IReadOnlyDictionary<string, string>> ReadRows(
             LocalDbManager db, string entityKey, IReadOnlyList<string> groupCols, string orderCol)
         {
             var cols = groupCols
-                .Concat(string.IsNullOrEmpty(orderCol) ? Enumerable.Empty<string>() : new[] { orderCol })
-                .Where(c => !string.IsNullOrEmpty(c))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToList();
+                .Concat(string.IsNullOrEmpty(orderCol) ? Enumerable.Empty<string>() : new[] { orderCol });
 
-            string select = string.Join(", ", cols.Select(c => $"[{SqlBuilderService.Sanitize(c)}]"));
-            string sql = $"SELECT {select} FROM [{SqlBuilderService.Sanitize(entityKey)}];";
-
-            var dt = db.ExecuteDataTable(sql);
-            var result = new List<IReadOnlyDictionary<string, string>>(dt?.Rows.Count ?? 0);
-            if (dt == null) return result;
-
-            foreach (DataRow row in dt.Rows)
-            {
-                var d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                foreach (DataColumn c in dt.Columns)
-                {
-                    var v = row[c];
-                    d[c.ColumnName] = (v == null || v == DBNull.Value) ? null : v.ToString();
-                }
-                result.Add(d);
-            }
-            return result;
+            return MenuRowReader.Read(db, entityKey, cols);
         }
 
         // ════════════════════════════════════════════════════════════

@@ -337,6 +337,7 @@
     <Compile Include="UI\Commands\RibbonContentBuilder.cs" />
     <Compile Include="UI\Commands\LibraryMenuBuilder.cs" />
     <Compile Include="UI\Commands\ExportTreeMenuBuilder.cs" />
+    <Compile Include="UI\Commands\MenuRowReader.cs" />
     <Compile Include="Core\Validation\ValidationLogBridge.cs" />
     <Compile Include="Infrastructure\Engines\ExportEngine.cs" />
     <Compile Include="Infrastructure\Engines\WorksheetRenderer.cs" />
