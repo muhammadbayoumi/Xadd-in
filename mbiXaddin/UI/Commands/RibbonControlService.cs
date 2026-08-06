@@ -674,7 +674,7 @@ namespace mbiXaddin.UI.Commands
                 // Fire-and-forget, exactly like the click handlers: the ribbon callback cannot await,
                 // and the router owns its own error reporting.
                 (key, path) => { _ = _router.ExecuteExportFilteredAsync(key, path); },
-                _iconService, logger: _log);
+                _iconService, logger: _log, rootLabel: ResolveDisplay(item, registry).Label);
         }
 
         /// <summary>Wraps an export tree in a labeled folder sub-menu, for when it sits beside other nodes.</summary>

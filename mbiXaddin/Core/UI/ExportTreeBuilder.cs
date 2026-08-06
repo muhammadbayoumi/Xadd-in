@@ -130,6 +130,32 @@ namespace mbiXaddin.Core.UI
         public const int DefaultMaxNodesPerLevel = 50;
     }
 
+    /// <summary>
+    /// Wording for export-tree menu items. Pure, so the one thing that is easy to get silently wrong —
+    /// writing "1 rows" — is covered by a test rather than by care.
+    /// </summary>
+    public static class ExportTreeText
+    {
+        /// <summary>"(1 row)" or "(12 rows)". Always parenthesised, always agreeing in number.</summary>
+        public static string RowCount(int count)
+            => "(" + count.ToString(CultureInfo.InvariantCulture) + (count == 1 ? " row)" : " rows)");
+
+        /// <summary>
+        /// The clickable item that exports a whole scope: "Export Water proofing  (12 rows)".
+        /// <para>
+        /// It names the scope instead of saying "Export all", because the same two words meant the
+        /// whole table at the root and one category inside a folder, and nothing in the text said which.
+        /// </para>
+        /// </summary>
+        public static string ExportItem(string scope, int count)
+            => (string.IsNullOrWhiteSpace(scope) ? "Export" : "Export " + scope.Trim())
+               + "  " + RowCount(count);
+
+        /// <summary>A value that exports directly: "Concrete repairing  (2 rows)".</summary>
+        public static string ValueItem(string label, int count)
+            => (label ?? string.Empty) + "  " + RowCount(count);
+    }
+
     /// <summary>Builds an export tree from rows. Pure and deterministic — same input, same output.</summary>
     public static class ExportTreeBuilder
     {

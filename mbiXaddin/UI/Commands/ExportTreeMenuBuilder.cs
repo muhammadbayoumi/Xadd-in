@@ -56,7 +56,8 @@ namespace mbiXaddin.UI.Commands
             string entityKey,
             Action<string, IReadOnlyList<ExportFilterStep>> exportFiltered,
             IIconService iconService = null,
-            ILoggerService logger = null)
+            ILoggerService logger = null,
+            string rootLabel = null)
         {
             if (menu == null || registry == null || exportFiltered == null) return;
 
@@ -116,8 +117,11 @@ namespace mbiXaddin.UI.Commands
                         $"column, or add a further EXPORT_GROUP level to split them.", SourceName);
                 }
 
-                AddExportItem(menu, factory, "Export all", tree.TotalRows,
-                              entityKey, new List<ExportFilterStep>(), exportFiltered);
+                // The root scope is named from what the author already wrote: the ribbon row's LABEL,
+                // then the entity's display name, then the key. "Export Sika" beats "Export all".
+                string scope = FirstNonBlank(rootLabel, ctx.DisplayName, entityKey);
+                AddExportItem(menu, factory, ExportTreeText.ExportItem(scope, tree.TotalRows),
+                              tree.TotalRows, entityKey, new List<ExportFilterStep>(), exportFiltered);
 
                 if (tree.Nodes.Count > 0) menu.Items.Add(factory.CreateRibbonSeparator());
 
@@ -176,18 +180,22 @@ namespace mbiXaddin.UI.Commands
             {
                 if (node.Children == null || node.Children.Count == 0)
                 {
-                    // A last-level value: one button that exports it.
-                    AddExportItem(menu, factory, node.Label, node.RowCount, entityKey, node.Path, exportFiltered);
+                    // A last-level value: clickable, so it carries the count.
+                    AddExportItem(menu, factory, ExportTreeText.ValueItem(node.Label, node.RowCount),
+                                  node.RowCount, entityKey, node.Path, exportFiltered);
                     continue;
                 }
 
                 // A value that nests further. Office cannot make a menu itself clickable, so its own
                 // export lives as the first item inside it.
+                // A folder is navigation, not an action — so it carries NO count. The number lives on
+                // the items you can actually click, and putting it here too printed it twice, adjacent.
                 var sub = factory.CreateRibbonMenu();
-                sub.Label = $"{node.Label}  ({node.RowCount.ToString(CultureInfo.InvariantCulture)})";
+                sub.Label = node.Label;
                 IconRef.Apply(sub, GroupIconMso, icons, logger: null, context: SourceName, isLarge: false);
 
-                AddExportItem(sub, factory, "Export all", node.RowCount, entityKey, node.Path, exportFiltered);
+                AddExportItem(sub, factory, ExportTreeText.ExportItem(node.Label, node.RowCount),
+                              node.RowCount, entityKey, node.Path, exportFiltered);
                 sub.Items.Add(factory.CreateRibbonSeparator());
 
                 Render(sub, factory, node.Children, entityKey, exportFiltered, icons);
@@ -205,8 +213,8 @@ namespace mbiXaddin.UI.Commands
             Action<string, IReadOnlyList<ExportFilterStep>> exportFiltered)
         {
             var btn = factory.CreateRibbonButton();
-            btn.Label = $"{label}  ({count.ToString(CultureInfo.InvariantCulture)})";
-            btn.ScreenTip = RibbonText.Clamp($"Export {count.ToString(CultureInfo.InvariantCulture)} row(s) to a new sheet");
+            btn.Label = label;   // already composed by ExportTreeText - one place decides the wording
+            btn.ScreenTip = RibbonText.Clamp("Exports " + ExportTreeText.RowCount(count) + " to a new sheet");
 
             // The path is carried as an OBJECT on the Tag, never encoded into a string. That is the
             // whole point of the design: a scraped value must not make a round trip through text that
@@ -223,6 +231,9 @@ namespace mbiXaddin.UI.Commands
         // ════════════════════════════════════════════════════════════
         // HELPERS
         // ════════════════════════════════════════════════════════════
+
+        private static string FirstNonBlank(params string[] candidates)
+            => candidates?.FirstOrDefault(c => !string.IsNullOrWhiteSpace(c))?.Trim();
 
         private static void AddDisabled(RibbonMenu menu, RibbonFactory factory, string text)
         {
