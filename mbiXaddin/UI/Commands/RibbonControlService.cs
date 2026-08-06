@@ -67,6 +67,12 @@ namespace mbiXaddin.UI.Commands
     {
         private const string SourceName = "RibbonCtrl";
 
+        // A menu build slower than this is reported. ~150 ms is roughly where a dropdown stops feeling
+        // instant. Warning (not Debug) on purpose: Debug is dropped from the file log in shipped builds,
+        // whereas a Warning reaches the log directly in diagnostic builds and otherwise still lands in the
+        // 25-entry breadcrumb ring that is attached to the next error report.
+        private const long SlowMenuBuildMs = 150;
+
         // ── Dependencies ──
         // Lazy Func<> for db and registry to survive startup ordering issues.
         // IIconService is eager (non-Func) because it's a resolved DI singleton
@@ -162,6 +168,12 @@ namespace mbiXaddin.UI.Commands
 
             var factory = Globals.Factory.GetRibbonFactory();
 
+            // Every branch below runs on the UI thread inside Office's getContent callback, so its cost
+            // IS the delay before the dropdown paints. The cost scales with the user's data volume, which
+            // cannot be known from the source, so measure it instead of guessing: one Stopwatch, reported
+            // only when it crosses the threshold a user would actually perceive.
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+
             try
             {
                 EnsureLoaded();
@@ -244,6 +256,17 @@ namespace mbiXaddin.UI.Commands
             {
                 _log?.LogWarning($"FillMenu failed for '{controlKey}': {ex.Message}", SourceName);
                 AddDisabled(menu, factory, "Error loading menu.");
+            }
+            finally
+            {
+                // finally, not a tail call: FillMenu returns early from five separate branches.
+                sw.Stop();
+                if (sw.ElapsedMilliseconds >= SlowMenuBuildMs)
+                {
+                    _log?.LogWarning(
+                        $"Slow menu build: '{controlKey}' took {sw.ElapsedMilliseconds} ms " +
+                        $"(region '{_currentRegion}', {menu.Items.Count} top-level items).", SourceName);
+                }
             }
         }
 
