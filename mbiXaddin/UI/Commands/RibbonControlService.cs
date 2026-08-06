@@ -363,8 +363,24 @@ namespace mbiXaddin.UI.Commands
                 }
             }
 
-            if (dropdown.Items.Count > 0)
-                dropdown.SelectedItemIndex = 0;
+            if (dropdown.Items.Count == 0) return;
+
+            // The stored region is gone from the reloaded list, so fall back to the first entry — and
+            // ADOPT it. Previously the selection moved without _currentRegion following, leaving the
+            // dropdown reading "Global" while FillMenu and PickRowForCurrentRegion kept filtering on a
+            // code the user could no longer see. Writing it through the property keeps every consumer
+            // — menus, bound buttons, the country tabs — agreeing with what is on screen.
+            dropdown.SelectedItemIndex = 0;
+
+            string fallback = dropdown.Items[0].Tag?.ToString();
+            if (!string.IsNullOrEmpty(fallback) &&
+                !string.Equals(fallback, _currentRegion, StringComparison.OrdinalIgnoreCase))
+            {
+                _log?.LogWarning(
+                    $"Region '{_currentRegion}' is no longer available — falling back to '{fallback}'.",
+                    SourceName);
+                CurrentRegion = fallback;
+            }
         }
 
         /// <summary>
