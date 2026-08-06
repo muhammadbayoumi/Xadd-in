@@ -12,13 +12,15 @@ namespace UI.Tests
     // correct only for as long as someone kept editing it, and went silently stale otherwise.
     public class ExportTreeBuilderTests
     {
-        private const string CAT = "category", SUB = "sub", ORD = "ord";
+        private const string CAT = "category", SUB = "sub", ORD = "ord", LEAF = "leaf";
 
-        private static IReadOnlyDictionary<string, string> Row(string cat, string sub = null, string ord = null)
+        private static IReadOnlyDictionary<string, string> Row(
+            string cat, string sub = null, string ord = null, string leaf = null)
         {
             var d = new Dictionary<string, string>(System.StringComparer.OrdinalIgnoreCase) { [CAT] = cat };
             if (sub != null) d[SUB] = sub;
             if (ord != null) d[ORD] = ord;
+            if (leaf != null) d[LEAF] = leaf;
             return d;
         }
 
@@ -47,6 +49,56 @@ namespace UI.Tests
             Assert.Equal(2, tree.Nodes[0].RowCount);
         }
 
+        // THE defect this API shape exists to prevent. A node that merges spellings must hand the
+        // consumer EVERY spelling, or the parameterized export returns fewer rows than the node
+        // counted and the remainder are unreachable from the menu. SQLite compares TEXT under
+        // BINARY collation, so one normalized value would not match the others.
+        [Fact]
+        public void A_merged_node_carries_every_raw_spelling_it_counted()
+        {
+            var tree = ExportTreeBuilder.Build(
+                new[] { Row("Epoxy"), Row("EPOXY"), Row("epoxy") }, Opts());
+
+            var node = Assert.Single(tree.Nodes);
+            Assert.Equal(3, node.RowCount);
+            Assert.Equal(3, node.Path.Single().Values.Count);
+            Assert.Contains("Epoxy", node.Path.Single().Values);
+            Assert.Contains("EPOXY", node.Path.Single().Values);
+            Assert.Contains("epoxy", node.Path.Single().Values);
+        }
+
+        // Grouping trims; matching must not. Trimming at ingest is opt-in per column, so a padded
+        // value genuinely reaches the table and a trimmed filter would miss it.
+        [Fact]
+        public void Padded_values_group_together_but_are_matched_untrimmed()
+        {
+            var tree = ExportTreeBuilder.Build(new[] { Row("Epoxy"), Row(" Epoxy ") }, Opts());
+
+            var node = Assert.Single(tree.Nodes);
+            Assert.Equal(2, node.RowCount);
+            Assert.Contains(" Epoxy ", node.Path.Single().Values);
+            Assert.Contains("Epoxy", node.Path.Single().Values);
+        }
+
+        [Fact]
+        public void Values_are_deduplicated_but_never_normalized()
+        {
+            var tree = ExportTreeBuilder.Build(new[] { Row("Epoxy"), Row("Epoxy") }, Opts());
+            Assert.Equal(new[] { "Epoxy" }, Assert.Single(tree.Nodes).Path.Single().Values);
+        }
+
+        // The label used to be the group key, i.e. whichever spelling the database happened to
+        // return first, so the same data rendered a different menu depending on row order.
+        [Fact]
+        public void Label_does_not_depend_on_row_order()
+        {
+            var a = ExportTreeBuilder.Build(new[] { Row("EPOXY"), Row("Epoxy"), Row("Epoxy") }, Opts());
+            var b = ExportTreeBuilder.Build(new[] { Row("Epoxy"), Row("Epoxy"), Row("EPOXY") }, Opts());
+
+            Assert.Equal(a.Nodes.Single().Label, b.Nodes.Single().Label);
+            Assert.Equal("Epoxy", a.Nodes.Single().Label);   // the majority spelling
+        }
+
         // ── 2. The filter path is data, never SQL ──
 
         [Fact]
@@ -56,7 +108,7 @@ namespace UI.Tests
             var step = tree.Nodes.Single().Path.Single();
 
             Assert.Equal(CAT, step.Column);
-            Assert.Equal("Water proofing", step.Value);
+            Assert.Equal(new[] { "Water proofing" }, step.Values);
         }
 
         // A real Sika category. If the path were ever flattened into a SQL string this is the value that
@@ -67,7 +119,7 @@ namespace UI.Tests
             var tree = ExportTreeBuilder.Build(
                 new[] { Row("Epoxy & Cement Flooring"), Row("Bob's Mix") }, Opts());
 
-            var values = tree.Nodes.Select(n => n.Path.Single().Value).ToList();
+            var values = tree.Nodes.SelectMany(n => n.Path.Single().Values).ToList();
             Assert.Contains("Epoxy & Cement Flooring", values);
             Assert.Contains("Bob's Mix", values);
         }
@@ -81,9 +133,9 @@ namespace UI.Tests
             var child = tree.Nodes.Single().Children.Single();
             Assert.Equal(2, child.Path.Count);
             Assert.Equal(CAT, child.Path[0].Column);
-            Assert.Equal("Chemicals", child.Path[0].Value);
+            Assert.Equal(new[] { "Chemicals" }, child.Path[0].Values);
             Assert.Equal(SUB, child.Path[1].Column);
-            Assert.Equal("Epoxy", child.Path[1].Value);
+            Assert.Equal(new[] { "Epoxy" }, child.Path[1].Values);
         }
 
         // ── 3. Depth follows the columns ──
@@ -171,8 +223,10 @@ namespace UI.Tests
             Assert.Equal(0, tree.HiddenNodes);
         }
 
+        // ChildrenHidden must mean THIS node's own children. Deriving it by differencing the
+        // whole-tree counter around the recursive call made every ancestor claim the same losses.
         [Fact]
-        public void Truncation_deeper_down_is_attributed_to_the_parent_that_lost_children()
+        public void Hidden_children_are_attributed_only_to_the_parent_that_lost_them()
         {
             var rows = Enumerable.Range(1, 8).Select(i => Row("A", "sub" + i)).ToArray();
             var opts = Opts(CAT, SUB);
@@ -185,19 +239,102 @@ namespace UI.Tests
             Assert.True(parent.ChildrenTruncated);
             Assert.Equal(3, parent.ChildrenHidden);
             Assert.Equal(3, tree.HiddenNodes);
+
+            // The grandchild level lost nothing, so no child may claim a loss.
+            Assert.All(parent.Children, ch =>
+            {
+                Assert.False(ch.ChildrenTruncated);
+                Assert.Equal(0, ch.ChildrenHidden);
+            });
+        }
+
+        [Fact]
+        public void A_deep_loss_is_not_charged_to_every_ancestor()
+        {
+            // One category, one sub, eight leaves, cap 5 -> only the SUB node lost children.
+            var rows = Enumerable.Range(1, 8).Select(i => Row("A", "S1", leaf: "L" + i)).ToArray();
+            var opts = new ExportTreeOptions { GroupCols = new[] { CAT, SUB, LEAF }, MaxNodesPerLevel = 5 };
+
+            var tree = ExportTreeBuilder.Build(rows, opts);
+            var cat = tree.Nodes.Single();
+            var sub = cat.Children.Single();
+
+            Assert.Equal(3, tree.HiddenNodes);
+            Assert.Equal(0, cat.ChildrenHidden);      // it kept its only child
+            Assert.False(cat.ChildrenTruncated);
+            Assert.Equal(3, sub.ChildrenHidden);      // the loss belongs here
+            Assert.True(sub.ChildrenTruncated);
         }
 
         // ── 7. Determinism ──
 
+        // Building the same array twice cannot fail for any deterministic implementation, so it
+        // proved nothing. The determinism that matters is across ROW ORDER: the database makes no
+        // ordering promise, and a menu that reshuffles between syncs is the real risk.
         [Fact]
-        public void Same_input_gives_the_same_tree()
+        public void Result_does_not_depend_on_the_order_rows_come_back_in()
         {
-            var rows = new[] { Row("B", ord: "2"), Row("A", ord: "1"), Row("B") };
-            var a = ExportTreeBuilder.Build(rows, Opts());
-            var b = ExportTreeBuilder.Build(rows, Opts());
+            var rows = new[] { Row("B", ord: "2"), Row("A", ord: "1"), Row("B"), Row("c") };
+            var forward = ExportTreeBuilder.Build(rows, Opts());
+            var reversed = ExportTreeBuilder.Build(rows.Reverse().ToArray(), Opts());
 
-            Assert.Equal(a.Nodes.Select(n => n.Label), b.Nodes.Select(n => n.Label));
-            Assert.Equal(a.Nodes.Select(n => n.RowCount), b.Nodes.Select(n => n.RowCount));
+            Assert.Equal(forward.Nodes.Select(n => n.Label), reversed.Nodes.Select(n => n.Label));
+            Assert.Equal(forward.Nodes.Select(n => n.RowCount), reversed.Nodes.Select(n => n.RowCount));
+            Assert.Equal(forward.Nodes.Select(n => string.Join("|", n.Path.Single().Values)),
+                         reversed.Nodes.Select(n => string.Join("|", n.Path.Single().Values)));
+        }
+
+        [Fact]
+        public void Options_must_be_supplied()
+            => Assert.Throws<System.ArgumentNullException>(
+                   () => ExportTreeBuilder.Build(new[] { Row("A") }, null));
+
+        [Fact]
+        public void Null_rows_inside_the_sequence_are_skipped_not_counted()
+        {
+            var tree = ExportTreeBuilder.Build(new[] { Row("A"), null, Row("B") }, Opts());
+            Assert.Equal(2, tree.TotalRows);
+            Assert.Equal(2, tree.Nodes.Count);
+        }
+
+        [Fact]
+        public void A_null_order_column_is_not_an_error()
+        {
+            var tree = ExportTreeBuilder.Build(new[] { Row("B"), Row("A") },
+                new ExportTreeOptions { GroupCols = new[] { CAT } });   // OrderCol left null
+            Assert.Equal(new[] { "A", "B" }, tree.Nodes.Select(n => n.Label));
+        }
+
+        [Fact]
+        public void The_default_cap_is_fifty()
+        {
+            var rows = Enumerable.Range(1, 51).Select(i => Row("c" + i.ToString("D3"))).ToArray();
+            var tree = ExportTreeBuilder.Build(rows, new ExportTreeOptions { GroupCols = new[] { CAT } });
+
+            Assert.Equal(50, tree.Nodes.Count);
+            Assert.Equal(1, tree.HiddenNodes);
+        }
+
+        [Fact]
+        public void Parent_row_count_includes_rows_with_no_value_deeper_down()
+        {
+            // The parent exports everything beneath it, including rows the child level cannot show.
+            var tree = ExportTreeBuilder.Build(new[] { Row("A", "S1"), Row("A") }, Opts(CAT, SUB));
+
+            var parent = tree.Nodes.Single();
+            Assert.Equal(2, parent.RowCount);
+            Assert.Single(parent.Children);
+            Assert.Equal(1, parent.Children[0].RowCount);
+        }
+
+        [Fact]
+        public void Parent_nodes_carry_a_usable_filter_path_too()
+        {
+            var tree = ExportTreeBuilder.Build(new[] { Row("A", "S1") }, Opts(CAT, SUB));
+            var parent = tree.Nodes.Single();
+
+            Assert.Equal(CAT, parent.Path.Single().Column);
+            Assert.Equal(new[] { "A" }, parent.Path.Single().Values);
         }
 
         [Fact]

@@ -26,20 +26,38 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 
 namespace mbiXaddin.Core.UI
 {
-    /// <summary>One column/value pair on the path from the root to a node. The unit of a parameterized filter.</summary>
+    /// <summary>
+    /// One step on the path from the root to a node: a column, and EVERY raw value that belongs to it.
+    /// The unit of a parameterized filter.
+    /// <para>
+    /// It carries a LIST, not a single value, and that is the whole point. Nodes are grouped
+    /// case-insensitively and on trimmed text, so one node can legitimately span several spellings —
+    /// "Epoxy", "EPOXY", " Epoxy ". Emitting one normalized value for the consumer to bind would make
+    /// the node lie: SQLite compares TEXT under BINARY collation (no column in this database declares
+    /// NOCASE), so <c>[col] = @p</c> would return a subset of the rows the node counted, and the rest
+    /// would be unreachable from the menu — the exact silent gap this feature exists to close.
+    /// </para>
+    /// <para>
+    /// The consumer binds every entry: <c>[col] IN (@p0, @p1, …)</c>. Values are the raw text as stored,
+    /// never normalized, so they match.
+    /// </para>
+    /// </summary>
     public sealed class ExportFilterStep
     {
         public string Column { get; }
-        public string Value { get; }
 
-        public ExportFilterStep(string column, string value)
+        /// <summary>Every raw value in this group, exactly as stored. Bind them all.</summary>
+        public IReadOnlyList<string> Values { get; }
+
+        public ExportFilterStep(string column, IReadOnlyList<string> values)
         {
             Column = column;
-            Value = value;
+            Values = values ?? new List<string>();
         }
     }
 
@@ -63,10 +81,15 @@ namespace mbiXaddin.Core.UI
         /// <summary>Deeper levels, empty when this is the last grouping column.</summary>
         public IReadOnlyList<ExportTreeNode> Children { get; set; }
 
-        /// <summary>True when nodes were dropped at this level by <see cref="ExportTreeOptions.MaxNodesPerLevel"/>.</summary>
+        /// <summary>True when THIS node's own direct children were capped.</summary>
         public bool ChildrenTruncated { get; set; }
 
-        /// <summary>How many children were dropped. Zero unless <see cref="ChildrenTruncated"/>.</summary>
+        /// <summary>
+        /// How many of this node's DIRECT children were dropped by the cap — not what was lost deeper
+        /// down. An earlier version derived this by differencing the whole-tree counter around the
+        /// recursive call, which returned "hidden anywhere in my subtree" and attributed the same
+        /// dropped nodes to every ancestor.
+        /// </summary>
         public int ChildrenHidden { get; set; }
     }
 
@@ -144,47 +167,82 @@ namespace mbiXaddin.Core.UI
                 .GroupBy(r => GetVal(r, col), StringComparer.OrdinalIgnoreCase)
                 .Select(g => new
                 {
-                    Label = g.Key,
+                    Label = PickLabel(g, col),
+                    // Every raw spelling in this group, so the consumer's IN(...) matches exactly the
+                    // rows RowCount claims. The group key alone would be one normalized spelling.
+                    Values = g.Select(r => RawVal(r, col))
+                              .Where(v => v != null)
+                              .Distinct(StringComparer.Ordinal)
+                              .OrderBy(v => v, StringComparer.Ordinal)
+                              .ToList(),
                     MinOrder = g.Min(r => GetOrder(r, options.OrderCol)),
                     Rows = g.ToList()
                 })
                 .OrderBy(g => g.MinOrder)
                 .ThenBy(g => g.Label, StringComparer.OrdinalIgnoreCase)
+                // Ordinal last resort: two labels equal under OrdinalIgnoreCase must still have a
+                // stable relative order, or the menu reshuffles between runs.
+                .ThenBy(g => g.Label, StringComparer.Ordinal)
                 .ToList();
 
             int cap = options.MaxNodesPerLevel > 0 ? options.MaxNodesPerLevel : int.MaxValue;
-            int hidden = Math.Max(0, grouped.Count - cap);
-            if (hidden > 0)
+            int hiddenHere = Math.Max(0, grouped.Count - cap);
+            if (hiddenHere > 0)
             {
                 tree.Truncated = true;
-                tree.HiddenNodes += hidden;
+                tree.HiddenNodes += hiddenHere;
                 grouped = grouped.Take(cap).ToList();
             }
 
             var nodes = new List<ExportTreeNode>(grouped.Count);
             foreach (var g in grouped)
             {
-                var path = new List<ExportFilterStep>(pathSoFar) { new ExportFilterStep(col, g.Label) };
+                var path = new List<ExportFilterStep>(pathSoFar) { new ExportFilterStep(col, g.Values) };
 
                 var node = new ExportTreeNode
                 {
                     Label = g.Label,
                     RowCount = g.Rows.Count,
-                    Path = path,
-                    ChildrenHidden = 0
+                    Path = path
                 };
 
-                var childrenBefore = tree.HiddenNodes;
                 node.Children = BuildLevel(g.Rows, options, cols, depth + 1, path, tree);
-                node.ChildrenHidden = tree.HiddenNodes - childrenBefore;
+
+                // Read the child level's OWN drop from the child level, not by differencing the
+                // whole-tree counter around the recursive call — that returned "hidden anywhere in my
+                // subtree" and attributed the same dropped nodes to every ancestor above them.
+                node.ChildrenHidden = LastLevelHidden;
                 node.ChildrenTruncated = node.ChildrenHidden > 0;
 
                 nodes.Add(node);
             }
 
+            LastLevelHidden = hiddenHere;
             return nodes;
         }
 
+        /// <summary>
+        /// How many nodes the most recently completed <see cref="BuildLevel"/> call dropped at ITS OWN
+        /// level. Set on the way out of the recursion and read by the immediate caller, so a parent
+        /// learns what its direct children level lost without seeing anything deeper.
+        /// </summary>
+        [ThreadStatic] private static int LastLevelHidden;
+
+        /// <summary>
+        /// The spelling shown in the menu when a group spans several. Most frequent wins; ties break
+        /// ordinally so the answer never depends on the order the database returned rows in. Taking the
+        /// group key instead meant "Epoxy" or "EPOXY" depending on which row came back first.
+        /// </summary>
+        private static string PickLabel(IEnumerable<IReadOnlyDictionary<string, string>> rows, string col)
+            => rows.Select(r => GetVal(r, col))
+                   .Where(v => v != null)
+                   .GroupBy(v => v, StringComparer.Ordinal)
+                   .OrderByDescending(g => g.Count())
+                   .ThenBy(g => g.Key, StringComparer.Ordinal)
+                   .Select(g => g.Key)
+                   .FirstOrDefault();
+
+        /// <summary>Normalized for grouping and display: trimmed, blank treated as absent.</summary>
         private static string GetVal(IReadOnlyDictionary<string, string> row, string col)
         {
             if (row == null || string.IsNullOrEmpty(col)) return null;
@@ -193,11 +251,30 @@ namespace mbiXaddin.Core.UI
             return string.IsNullOrWhiteSpace(v) ? null : v.Trim();
         }
 
+        /// <summary>
+        /// The value EXACTLY as stored — untrimmed. This is what goes into the filter, because the
+        /// query has to match the column, and trimming is opt-in per column at ingest (so " Epoxy "
+        /// genuinely reaches the table). Grouping uses the trimmed form; matching uses this one.
+        /// </summary>
+        private static string RawVal(IReadOnlyDictionary<string, string> row, string col)
+        {
+            if (row == null || string.IsNullOrEmpty(col)) return null;
+            string v;
+            if (!row.TryGetValue(col, out v)) return null;
+            return string.IsNullOrWhiteSpace(v) ? null : v;
+        }
+
+        /// <summary>
+        /// Parses MENU_ORDER. InvariantCulture is mandatory: this is machine data read from SQLite, and
+        /// parsing it against the ambient culture makes the menu order depend on the user's Windows
+        /// locale — the same class of defect as the ar-SA parsing bug already on record in this repo.
+        /// </summary>
         private static int GetOrder(IReadOnlyDictionary<string, string> row, string orderCol)
         {
             string s = GetVal(row, orderCol);
             int i;
-            return (s != null && int.TryParse(s, out i)) ? i : int.MaxValue;
+            return (s != null && int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out i))
+                ? i : int.MaxValue;
         }
     }
 }
