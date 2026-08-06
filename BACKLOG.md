@@ -18,12 +18,20 @@ Status legend: 🔴 live · 🟡 dormant (real, but currently unreachable) · �
 | 5 | Log every menu build at Debug, not only slow ones — a threshold alone is not a measurement | `3a18a2c` |
 | 6 | Actions gated on the registry being primed instead of full boot; both rejection paths promoted Debug → Warning | `61793f8` |
 | 7 | `INotificationCenter` + ribbon notification button; staleness notice as its first caller | `738c89d` |
+| 8 | Icons render concurrently with the registry prime instead of after it (~3.5 s off startup) | `72b17b4` |
+| 9 | `report.Complete()` before `ToSnapshot` — every `DataSyncReport` had `FinishedAt = null` and `Duration = 0`, so the status bar always read "Done (0.0s)" | `a9cbd44` |
+| 10 | Notification list: always-visible control, one row per notice, per-row dismissal, state carried by the icon; 5 files consolidated to 3 | `f50d51e` |
+| 11 | `IsUserAction` carried to `DataSyncReport`; no staleness notice for a sync the user started | `ae6707b` |
 
 ---
 
 ## 🔴 Open — measured, worth doing
 
-### A. Icons appear ~5.3 s after the ribbon does
+### A. Icons appear ~5.3 s after the ribbon does — ✅ FIXED in `72b17b4`, awaiting confirmation
+Kept here until a log confirms the new gap. Expect ~2 s (the render itself) instead of 5–6 s.
+The original analysis follows.
+
+
 **Measured:** 5461 ms and 5247 ms on two consecutive starts (10.1 s on a cold one). The ribbon is
 on screen and interactive that whole time with unstyled buttons.
 
@@ -138,9 +146,16 @@ Each was rejected by a verifier reading the real code.
 Two traps that cost time; both now in memory.
 
 1. **Excel loads `bin\Debug`**, per `HKCU:\…\Excel\Addins\mbiXaddin`. Building Release verifies
-   nothing. The manifest must be re-signed too, or a newer DLL will not load —
-   `/p:SignManifests=true /p:ManifestKeyFile=mbiXaddin_1_TemporaryKey.pfx
-   /p:ManifestCertificateThumbprint=A637613DD593304E781D3623E669329B9EA870C0`.
-2. **Visual Studio rewrites the designer and the csproj.** It has silently deleted a property
-   (`btnDiesel.ControlSize`) inside a 500-line reorder, and it swaps the real signing certificate for
-   its temporary key. Diff the designer order-insensitively; check the csproj before every commit.
+   nothing. The manifest must be re-signed too, or a newer DLL will not load — check that
+   `.dll.manifest` and `.vsto` are newer than `.dll` after every build.
+2. **The csproj carries a local signing override.** `ManifestKeyFile` points at
+   `mbiXaddin_1_TemporaryKey.pfx` in the working tree — that is the developer's own setup so they can
+   build and run locally; the real `mbiXaddin_Key.pfx` is not on the machine. **Do not revert it.**
+   Leave it in the working tree and keep it out of commits, since the committed csproj must keep the
+   real certificate for releases.
+3. **Visual Studio rewrites the designer.** It once silently deleted a property
+   (`btnDiesel.ControlSize`) inside a 500-line reorder. Diff that file order-insensitively — sort the
+   trimmed non-comment lines of both versions and compare the multisets — never line by line.
+4. **Grepping a DLL for a string literal fails with ASCII tools.** .NET stores literals as UTF-16, so
+   `grep "Slow menu build"` finds nothing even when present, while type names (UTF-8) do match — which
+   makes the result look inconsistent. This cost an hour of wrong conclusions; search UTF-16 bytes.
