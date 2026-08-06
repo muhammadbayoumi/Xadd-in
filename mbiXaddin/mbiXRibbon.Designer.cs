@@ -63,7 +63,7 @@
             this.btnCheckUpdates = this.Factory.CreateRibbonButton();
             this.btnSyncIcons = this.Factory.CreateRibbonButton();
             this.btnLog = this.Factory.CreateRibbonButton();
-            this.btnNotifications = this.Factory.CreateRibbonButton();
+            this.mnuNotifications = this.Factory.CreateRibbonMenu();
             this.group3 = this.Factory.CreateRibbonGroup();
             this.mnuExport = this.Factory.CreateRibbonMenu();
             this.btnLinkedin = this.Factory.CreateRibbonButton();
@@ -322,7 +322,7 @@
             this.group2.Items.Add(this.btnCheckUpdates);
             this.group2.Items.Add(this.btnSyncIcons);
             this.group2.Items.Add(this.btnLog);
-            this.group2.Items.Add(this.btnNotifications);
+            this.group2.Items.Add(this.mnuNotifications);
             this.group2.Label = "mbiX add-in";
             this.group2.Name = "group2";
             // 
@@ -344,16 +344,24 @@
             this.btnLog.Name = "btnLog";
             this.btnLog.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnLog_Click);
             //
-            // btnNotifications
+            // mnuNotifications
             //
-            // The one place the add-in can tell the user something without interrupting them. Hidden
-            // while nothing is pending; shown until they click it. Everything about its visible state
-            // is owned by RenderNotifications — post through INotificationCenter, never set it here.
-            this.btnNotifications.Label = "Notifications";
-            this.btnNotifications.Name = "btnNotifications";
-            this.btnNotifications.ShowImage = true;
-            this.btnNotifications.Visible = false;
-            this.btnNotifications.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnNotifications_Click);
+            // The one place the add-in can tell the user something without interrupting them. ALWAYS
+            // visible, so its absence never has to be explained; greyed out while nothing is pending.
+            // Enabled and Label are owned by RenderNotifications and the item rows by
+            // mnuNotifications_ItemsLoading — post through INotificationCenter, never set them here.
+            //
+            // Dynamic is load-bearing: without it VSTO emits no getContent and the rows never build.
+            // Enabled is only ever written from RenderNotifications, i.e. OUTSIDE this control's own
+            // callback — writing it from inside ItemsLoading is the self-latching trap that a disabled
+            // dynamic menu can never recover from, since Office stops asking it for content.
+            this.mnuNotifications.Dynamic = true;
+            this.mnuNotifications.Enabled = false;
+            this.mnuNotifications.Label = "Notifications";
+            this.mnuNotifications.Name = "mnuNotifications";
+            this.mnuNotifications.ShowImage = true;
+            // ItemsLoading is wired by NotificationPresenter.Attach(), not here — the presenter owns
+            // this control end to end, so its subscription and its rendering cannot drift apart.
             //
             // group3
             // 
@@ -729,7 +737,7 @@
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group4;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group9;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnLog;
-        internal Microsoft.Office.Tools.Ribbon.RibbonButton btnNotifications;
+        internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuNotifications;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group7;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group10;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnLinkedin;

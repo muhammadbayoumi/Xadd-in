@@ -182,6 +182,11 @@
       "ControlName": "button2",
       "FileName": "button2/crown.png",
       "ForceRefresh": false
+    },
+    {
+      "ControlName": "mnuNotifications",
+      "FileName": "mnuNotifications/info.png",
+      "ForceRefresh": false
     }
   ]
 }

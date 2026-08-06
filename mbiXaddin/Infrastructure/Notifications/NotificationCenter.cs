@@ -60,6 +60,19 @@ namespace mbiXaddin.Infrastructure.Notifications
             Raise();
         }
 
+        public void Dismiss(Notice notice)
+        {
+            if (notice == null) return;
+
+            lock (_lock)
+            {
+                // Reference match: Pending hands out the very instances held here, so the row the user
+                // clicked identifies its notice without needing an id. Already gone → nothing to do.
+                if (!_pending.Remove(notice)) return;
+            }
+            Raise();
+        }
+
         public void Clear()
         {
             lock (_lock)

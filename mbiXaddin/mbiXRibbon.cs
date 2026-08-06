@@ -18,6 +18,7 @@ using mbiXaddin.Infrastructure.Telemetry;
 using mbiXaddin.Infrastructure.UI;
 using mbiXaddin.Infrastructure.Update;
 using mbiXaddin.UI.Commands;
+using mbiXaddin.UI.Notifications;
 using mbiXaddin.UI.TaskPane;
 using mbiXaddin.UI.TaskPane.Views;
 using Microsoft.Extensions.DependencyInjection;
@@ -50,10 +51,10 @@ namespace mbiXaddin
         private IMetadataRegistry _registry;
         private INotificationCenter _notifications;
 
-        // FinishedAt of the last sync run already measured for the staleness notice — see
-        // NotifyIfUsedDataChanged. Identifies the RUN, so repeated snapshots of the same run are
-        // ignored while a genuinely new run is not.
-        private DateTime? _lastReportedSyncAt;
+        // The notification feature lives in UI/Notifications: the presenter owns the ribbon control,
+        // the notifier turns finished syncs into notices. The ribbon only constructs and forwards.
+        private NotificationPresenter _notificationUi;
+        private StaleDataNotifier _staleNotifier;
         private ISecurityContext _security;
         private LocalDbManager _db;
         private ExportEngine _export;
@@ -279,12 +280,15 @@ namespace mbiXaddin
             // on cached-only ("frozen") data.
             if (_registry != null) _registry.OnRegistryRebuilt += HandleRegistryRebuilt;
 
-            // The notification button reflects the centre and nothing else, so it re-renders on every
-            // change — posted from any thread; RenderNotifications marshals.
-            if (_notifications != null)
+            // Notifications: hand the control to its presenter and start it. Attach renders once, so a
+            // notice posted during startup — before anything was listening — still shows.
+            if (_notifications != null && _actionRouter != null)
             {
-                _notifications.Changed += RenderNotifications;
-                RenderNotifications();   // catch anything posted before the ribbon was ready
+                _notificationUi = new NotificationPresenter(
+                    this.mnuNotifications, _notifications, this.Factory, _uiContext, _iconService, _logger);
+                _notificationUi.Attach();
+
+                _staleNotifier = new StaleDataNotifier(_actionRouter, _notifications);
             }
 
             if (_state == null) return;
@@ -332,7 +336,7 @@ namespace mbiXaddin
                 // longer driven from DataSync.Succeeded here, because that transition never
                 // occurs offline and left the ribbon empty on cached-only ("frozen") data.
 
-                NotifyIfUsedDataChanged(snap);
+                _staleNotifier?.OnStateChanged(snap);
             }
             catch (COMException comEx) when (InteropConstants.IsExcelBusy(comEx))
             {
@@ -745,7 +749,7 @@ namespace mbiXaddin
 
                 if (_state != null) _state.Changed -= OnGlobalStateChanged;
                 if (_registry != null) _registry.OnRegistryRebuilt -= HandleRegistryRebuilt;   // 5-A
-                if (_notifications != null) _notifications.Changed -= RenderNotifications;
+                _notificationUi?.Detach();
                 if (_iconCommand != null) _iconCommand.RefreshRequested -= OnIconRefreshRequested;
 
                 _subCommand?.Dispose();
@@ -870,121 +874,6 @@ namespace mbiXaddin
         private void btnLog_Click(object sender, RibbonControlEventArgs e)
         {
             LogViewerPanel.ShowWindow();
-        }
-
-        // ═══════════════════════════════════════════════════════════
-        // Notifications — the ribbon end of INotificationCenter
-        // ═══════════════════════════════════════════════════════════
-
-        /// <summary>
-        /// Draws the notification button from whatever the centre currently holds. This is the ONLY
-        /// place its visible state is decided: anything that wants to reach the user posts a Notice,
-        /// so there is never a second component deciding what the ribbon shows.
-        ///
-        /// Marshals to the UI thread itself — notices are posted from background syncs and engines, and
-        /// the centre deliberately knows nothing about threading or COM.
-        /// </summary>
-        private void RenderNotifications()
-        {
-            if (!_isUIReady || _notifications == null) return;
-
-            var ctx = _uiContext;
-            if (ctx != null && SynchronizationContext.Current != ctx)
-            {
-                ctx.Post(_ => RenderNotifications(), null);
-                return;
-            }
-
-            try
-            {
-                var pending = _notifications.Pending;
-                if (pending.Count == 0)
-                {
-                    this.btnNotifications.Visible = false;
-                    return;
-                }
-
-                var newest = pending[pending.Count - 1];
-                bool anyError = pending.Any(n => n.Level == NoticeLevel.Error);
-
-                this.btnNotifications.Label = pending.Count == 1 ? "1 notice" : $"{pending.Count} notices";
-                this.btnNotifications.ScreenTip = anyError ? "Something needs your attention" : newest.Title;
-                this.btnNotifications.SuperTip = RibbonText.Clamp(
-                    string.Join("\n\n", pending.Reverse().Select(FormatNotice)) +
-                    "\n\nClick to review and dismiss.");
-                this.btnNotifications.Visible = true;
-            }
-            catch (COMException comEx) when (InteropConstants.IsExcelBusy(comEx))
-            {
-                _logger?.LogWarning("Notification render deferred — Excel busy.", SourceName);
-            }
-            catch (Exception ex)
-            {
-                _logger?.LogWarning($"RenderNotifications failed: {ex.Message}", SourceName);
-            }
-        }
-
-        private static string FormatNotice(Notice n)
-        {
-            string head = $"[{n.At:HH:mm}] {n.Title}";
-            return string.IsNullOrWhiteSpace(n.Detail) ? head : head + "\n" + n.Detail;
-        }
-
-        /// <summary>
-        /// Turns a finished sync into a notice when it re-ingested a table the user had already pulled
-        /// from. Actions run as soon as the local registry is primed (see ActionRouter), so a user can
-        /// export a table seconds before the boot sync replaces its rows — this is how they find out,
-        /// without an interruption to dismiss mid-task.
-        ///
-        /// The router decides WHAT went stale; this only phrases it. A sync that changed nothing the
-        /// user had touched posts nothing.
-        /// </summary>
-        private void NotifyIfUsedDataChanged(AddinSnapshot snap)
-        {
-            if (snap.DataSync.Status != DataSyncStatus.Succeeded) return;
-            if (_actionRouter == null || _notifications == null) return;
-
-            // Act on the TRANSITION into Succeeded, not on the state. HandleStateChange runs for every
-            // snapshot — icon status, licence, update lane — and the sync status stays Succeeded
-            // between syncs, so without this each unrelated change would call TakeStaleEntities again.
-            // That drains the router's record of what the user has touched SINCE the sync (so the next
-            // real change goes unreported) and re-measures those actions against the previous run's
-            // report (so a stale notice can fire for a sync that predates them). FinishedAt identifies
-            // the run; a null one has not finished and is not ours to report.
-            var report = snap.DataSync.LastReport;
-            if (report?.FinishedAt == null) return;
-            if (_lastReportedSyncAt == report.FinishedAt) return;
-            _lastReportedSyncAt = report.FinishedAt;
-
-            // Clears the record even when it returns nothing, so this run cannot be re-reported.
-            var stale = _actionRouter.TakeStaleEntities(report);
-            if (stale == null || stale.Count == 0) return;
-
-            string names = string.Join(", ", stale);
-            _notifications.Info(
-                stale.Count == 1 ? "A table you used has new data" : $"{stale.Count} tables you used have new data",
-                $"The sync replaced the rows in: {names}. Anything you exported or opened from these " +
-                "beforehand came from the previous copy — re-run it to pick up the new data.",
-                key: "data-refreshed");   // one line however many syncs land
-        }
-
-        /// <summary>
-        /// Shows everything pending, then clears it. The button stays up until the user does this —
-        /// that is the point of it over a status-bar message that scrolls away unnoticed.
-        /// </summary>
-        private void btnNotifications_Click(object sender, RibbonControlEventArgs e)
-        {
-            if (_notifications == null) return;
-
-            var pending = _notifications.Pending;
-            if (pending.Count > 0)
-            {
-                DialogHelper.ShowInfo(
-                    string.Join("\n\n", pending.Reverse().Select(FormatNotice)),
-                    pending.Count == 1 ? "Notification" : $"Notifications ({pending.Count})");
-            }
-
-            _notifications.Clear();   // raises Changed → RenderNotifications hides the button
         }
     }
 }
