@@ -62,6 +62,7 @@
             this.group2 = this.Factory.CreateRibbonGroup();
             this.btnCheckUpdates = this.Factory.CreateRibbonButton();
             this.btnSyncIcons = this.Factory.CreateRibbonButton();
+            this.btnSyncAssets = this.Factory.CreateRibbonButton();
             this.btnLog = this.Factory.CreateRibbonButton();
             this.mnuNotifications = this.Factory.CreateRibbonMenu();
             this.group3 = this.Factory.CreateRibbonGroup();
@@ -321,6 +322,7 @@
             // 
             this.group2.Items.Add(this.btnCheckUpdates);
             this.group2.Items.Add(this.btnSyncIcons);
+            this.group2.Items.Add(this.btnSyncAssets);
             this.group2.Items.Add(this.btnLog);
             this.group2.Items.Add(this.mnuNotifications);
             this.group2.Label = "mbiX add-in";
@@ -340,6 +342,14 @@
             // 
             // btnLog
             // 
+            // btnSyncAssets — sibling of btnSyncIcons: checks the DATA manifest, not the icon one.
+            // Label, tooltip and enabled state are owned entirely by AssetCommand.
+            this.btnSyncAssets.Label = "Get data";
+            this.btnSyncAssets.Name = "btnSyncAssets";
+            this.btnSyncAssets.ShowImage = true;
+            //
+            // btnLog
+            //
             this.btnLog.Label = "Log";
             this.btnLog.Name = "btnLog";
             this.btnLog.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnLog_Click);
@@ -739,6 +749,7 @@
         internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuRepository;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group4;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group9;
+        internal Microsoft.Office.Tools.Ribbon.RibbonButton btnSyncAssets;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnLog;
         internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuNotifications;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group7;

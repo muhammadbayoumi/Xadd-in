@@ -70,6 +70,7 @@ namespace mbiXaddin
         private ISubscriptionCommand _subCommand;
         private IUpdateCommand _updateCommand;
         private IIconCommand _iconCommand;
+        private IAssetCommand _assetCommand;
         private IDataCommand _dataCommand;
 
         // ─── State guards ───
@@ -200,6 +201,7 @@ namespace mbiXaddin
             _subCommand = ActivatorUtilities.CreateInstance<SubscriptionCommand>(AddinServices.Provider, this.btnSubscription);
             _updateCommand = ActivatorUtilities.CreateInstance<UpdateCommand>(AddinServices.Provider, this.btnCheckUpdates);
             _iconCommand = ActivatorUtilities.CreateInstance<IconCommand>(AddinServices.Provider, this.btnSyncIcons);
+            _assetCommand = ActivatorUtilities.CreateInstance<AssetCommand>(AddinServices.Provider, this.btnSyncAssets);
             _dataCommand = ActivatorUtilities.CreateInstance<DataCommand>(AddinServices.Provider, this.splitbtnData);
 
             // Force a ribbon icon re-apply after every MANUAL icon check (feature), even when the
@@ -800,6 +802,7 @@ namespace mbiXaddin
                 _subCommand?.Dispose();
                 _updateCommand?.Dispose();
                 _iconCommand?.Dispose();
+                _assetCommand?.Dispose();
                 _dataCommand?.Dispose();
             }
             catch (Exception ex)
