@@ -28,7 +28,9 @@ Status legend: 🔴 live · 🟡 dormant (real, but currently unreachable) · �
 | 15 | **D** — zero filename collisions in the repo | below |
 | 16 | **E** — `IsExportTreeNode` excluded from the footer count | below |
 | 17 | **F** — "Update Table" now reports its outcome via `SetDataSync` | below |
-| 18 | `StateIcons` can key off an explicit state instead of the label, so a fixed-label control keeps the manifest as its source of truth | below |
+| 18 | `StateIcons` can key off an explicit state instead of the label, so a fixed-label control keeps the manifest as its source of truth | `7f51e32` |
+| 19 | Filename collisions are now RESOLVED, not just logged — the manifest names the survivor and the stale copies are deleted | `ee9db73` |
+| 20 | Region-driven country tabs restored, with all nine dormant defects fixed as part of it | `47b9f1f` |
 
 ---
 
@@ -42,30 +44,43 @@ seed that opens SQLite (~1.4 s more). Measured before the second move: 5642 ms, 
 everything ahead of the stage and 2.6 s the icon work itself. Expect roughly 3 s now, and the floor
 is the render — cutting further means rendering fewer icons at startup, not reordering.
 
-### Runtime icon duplicates
-The repo now has zero colliding basenames, but the log showed 33 in the **user's runtime folder**
-(`%LOCALAPPDATA%\MBI\mbiXaddin\Icons`) — every icon present both at the root and in a control folder,
-left over from `5e41901`. `FindIconPath` keys on basename alone, so the root copy wins and the
-control-folder copy is unreachable. Harmless today because the files are identical; it becomes a real
-bug the moment one of them is updated. Cleanup is on the delivery side, not in this repo.
+### ~~Runtime icon duplicates~~ — ✅ fixed in `ee9db73`
+`RebuildIndices` detected collisions and only logged them; it now resolves them. The manifest names
+which relative path is correct, that copy survives and the rest are deleted — and only when the
+manifest names exactly one of them, so an ambiguous case is never resolved by guessing.
 
-## 🟡 Dormant — real, but currently unreachable
+Dry-run against the real runtime folder before shipping: 103 files, 49 colliding basenames, **all 49
+resolved unambiguously**, none ambiguous, none unnamed. 103 → 54, matching the manifest exactly.
 
-All of these return the moment `RegionDrivenTabs` or `ShowRegionTabs` is flipped on.
+Tracked with the startup gap in [#13](https://github.com/muhammadbayoumi/Xadd-in/issues/13).
 
-| Item | Where |
-|------|-------|
-| `ALL` hides both country tabs — it matches neither `EG` nor the GCC set, yet it is the default *and* the fallback selection. Contradicts `IsVisibleInRegion`, where ALL means show everything. **This is the root of the original tab bug.** | `mbiXRibbon.cs:566` |
-| No fallback `ActivateTab` when hiding — hiding the active tab leaves Excel on a dead tab | `mbiXRibbon.cs:570` |
-| Region never persisted, never seeded from the licensed region — so region-driven tabs can never be right at startup | `RibbonControlService.cs:84` |
-| `RibbonUI` dereferenced without a null check at both `ActivateTab` sites | `mbiXRibbon.cs:576` |
-| `ActivateTab` given hard-coded literals instead of `tab.Name` | `mbiXRibbon.cs:575` |
-| `ActivateTab` failures logged at Debug — invisible in shipped builds | `mbiXRibbon.cs:579` |
-| Region policy stops at tabs, never reaches groups — the 9 country groups are always visible | `mbiXRibbon.cs:556` |
-| Country list duplicated in three places, one of which hard-codes the GCC grouping | `mbiXRibbon.cs:520` |
-| Three tabs share one position anchor, so tab order is unspecified as tabs show/hide | Designer |
+## 🟡 Dormant — ✅ all fixed and the feature is back on (47b9f1f)
 
----
+The two parking flags are gone. Every item below was fixed as part of re-enabling, not just
+unparked.
+
+| Item | Resolution |
+|------|-----------|
+| `ALL` hid both country tabs — **the root bug** | ALL now shows both, matching `IsVisibleInRegion` |
+| No fallback `ActivateTab` when hiding | A tab about to be hidden hands focus to `tabRateX` first |
+| `RibbonUI` dereferenced without a null check | `ActivateTabSafely` null-guards it |
+| Hard-coded `"tabEgypt"` literals | Uses `tab.Name` |
+| `ActivateTab` failures logged at Debug | Now Warning, so they survive the shipped file log |
+| Country list duplicated | `TabForRegion` is the single region→tab map |
+| `RefreshDynamicRibbon` never re-applied the policy | It does now |
+| Dropdown could desync from `_currentRegion` | `PopulateRegionDropdown` adopts its fallback and logs it |
+| Tabs vanish permanently if init fails | They ship visible; ALL shows both anyway |
+
+The Repository toggle had the same three activation defects and now routes through the same helper.
+
+Still open from that cluster:
+
+- **Region is never persisted, nor seeded from the licensed region.** `_currentRegion` starts at
+  `"ALL"` every session. `ISecurityContext.GetCurrentRegion()` already knows the licensed region and
+  the ribbon never reads it, so an Egypt-licensed user starts on Global every time.
+- **Region policy stops at tabs and never reaches groups** — the 9 country groups inside tabGCC are
+  all visible regardless of which Gulf country is selected.
+- **Three tabs share one position anchor**, so their order is unspecified as they show and hide.
 
 ## 🔴 Open — lower value
 
