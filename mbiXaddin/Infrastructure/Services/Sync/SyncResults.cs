@@ -97,7 +97,12 @@ namespace mbiXaddin.Infrastructure.Services
         public TimeSpan Duration => FinishedAt.HasValue ? FinishedAt.Value - StartedAt : TimeSpan.Zero;
 
         internal void Add(EntitySyncResult r) { if (r != null) _results.Add(r); }
-        internal void Complete() { FinishedAt = DateTime.Now; }
+        /// <summary>
+        /// Stamps the finish time. Set-once: STEP 5 calls this before snapshotting the report (so the
+        /// snapshot carries a real FinishedAt and a real Duration), and the finally block calls it
+        /// again to cover the paths that never reach STEP 5. The first call is the one that counts.
+        /// </summary>
+        internal void Complete() { if (!FinishedAt.HasValue) FinishedAt = DateTime.Now; }
 
         public override string ToString()
         {

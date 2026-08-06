@@ -301,6 +301,14 @@ namespace mbiXaddin.Infrastructure.Services
                     }
 
                     // ── STEP 5: Complete ──
+                    // Stamp the finish time BEFORE snapshotting. ToSnapshot copies FinishedAt and
+                    // Duration, and the finally block below used to be the first thing to set them —
+                    // so every snapshot the UI ever received carried FinishedAt = null and
+                    // Duration = 0, which is also why the status bar always read "Done (0.0s)".
+                    // Complete() is set-once, so the finally call still covers the paths that never
+                    // get here and cannot overwrite this stamp.
+                    report.Complete();
+
                     _addinState.SetDataSync(
                         report.Failed == 0 ? DataSyncStatus.Succeeded : DataSyncStatus.Failed,
                         report.Failed > 0 ? $"{report.Failed} failed." : null,
