@@ -46,6 +46,7 @@ using System.Collections.Generic;
 using System.Data;
 using System.Drawing;
 using System.Linq;
+using mbiXaddin.Core.UI;            // ExportFilterQuery (generated, parameterized filter)
 using System.Threading.Tasks;
 using System.Runtime.InteropServices;
 using mbiXaddin.Core.Security;
@@ -117,6 +118,36 @@ namespace mbiXaddin.Infrastructure.Engines
             return sheet;
         }
 
+        /// <summary>
+        /// Renders an entity filtered by a GENERATED, parameterized predicate — the export-tree path.
+        /// <para>
+        /// Deliberately separate from the viewKey overload. That one applies SYS_EXPORT_VIEWS.WHERE_FILTER,
+        /// which is text a human authored and the engine may interpolate. This one carries values that
+        /// came out of the data itself (scraped category names, one of which is already
+        /// "Epoxy &amp; Cement Flooring"), so they are BOUND and never concatenated. Two trust levels,
+        /// two code paths, no chance of one being mistaken for the other.
+        /// </para>
+        /// </summary>
+        public Worksheet RenderFilteredToSheet(
+            string entityKey, ExportFilterQuery filter, bool includeLinked = false)
+        {
+            var ctx = ResolveContext(entityKey);
+            var data = LoadFromSqlite(entityKey, view: null, filter: filter);
+            var sheet = CreateSheet(ctx, null);
+            RenderInternal(sheet, ctx, data);
+
+            if (includeLinked) RenderLinkedEntities(ctx, null);
+            return sheet;
+        }
+
+        /// <summary>Async wrapper mirroring SafeRenderToSheetAsync, for the same UI-thread reasons.</summary>
+        public async Task<Worksheet> SafeRenderFilteredToSheetAsync(
+            string entityKey, ExportFilterQuery filter, bool includeLinked = false)
+        {
+            await EnsureRegistryReadyAsync(entityKey).ConfigureAwait(true);
+            return RenderFilteredToSheet(entityKey, filter, includeLinked);
+        }
+
         /// <summary>Renders to an EXISTING worksheet (clears first).</summary>
         public void RenderToSheet(string entityKey, Worksheet sheet)
         {
@@ -173,7 +204,20 @@ namespace mbiXaddin.Infrastructure.Engines
             string viewKey = null,
             bool includeLinked = false)
         {
-            // Ensure Registry is populated (best-effort local fallback).
+            await EnsureRegistryReadyAsync(entityKey).ConfigureAwait(true);
+
+            // RenderToSheet touches Excel interop → must remain on UI thread.
+            // ConfigureAwait(true) above guarantees we are back on UI thread here.
+            return RenderToSheet(entityKey, viewKey, includeLinked);
+        }
+
+        /// <summary>
+        /// Shared readiness guard for every async render entry point: primes the registry from SQLite if
+        /// it is still empty, then refuses clearly rather than rendering an empty sheet. Extracted so the
+        /// view path and the filtered path cannot drift into different notions of "ready".
+        /// </summary>
+        private async Task EnsureRegistryReadyAsync(string entityKey)
+        {
             if (_registry.Count == 0)
             {
                 try
@@ -182,10 +226,10 @@ namespace mbiXaddin.Infrastructure.Engines
                 }
                 catch (Exception ex)
                 {
-                    // Not fatal — we fall through to the Count==0 check below.
-                    // This path is hit on first-run or when SQLite is still being initialized.
+                    // Not fatal — the Count==0 check below turns it into a clear message.
+                    // Hit on first run, or while SQLite is still initializing.
                     _log.LogWarning(
-                        $"SafeRenderToSheetAsync: fallback Registry load failed. Reason: {ex.Message}",
+                        $"EnsureRegistryReadyAsync: fallback Registry load failed. Reason: {ex.Message}",
                         SourceName);
                 }
             }
@@ -197,10 +241,6 @@ namespace mbiXaddin.Infrastructure.Engines
             if (!_registry.Contains(entityKey))
                 throw new InvalidOperationException(
                     $"Table '{entityKey}' is not available. Wait for sync to complete or check the entity key.");
-
-            // RenderToSheet touches Excel interop → must remain on UI thread.
-            // ConfigureAwait(true) above guarantees we are back on UI thread here.
-            return RenderToSheet(entityKey, viewKey, includeLinked);
         }
 
         // ════════════════════════════════════════════════════════════
@@ -1219,11 +1259,17 @@ namespace mbiXaddin.Infrastructure.Engines
             return new UnifiedData(list);
         }
 
-        private UnifiedData LoadFromSqlite(string entityKey, ExportViewEntity view = null)
+        private UnifiedData LoadFromSqlite(
+            string entityKey, ExportViewEntity view = null, ExportFilterQuery filter = null)
         {
             try
             {
-                string whereFilter = view != null && view.HasFilter ? view.WHERE_FILTER : null;
+                // A generated filter and an authored view filter are mutually exclusive by construction:
+                // the export-tree path never carries a viewKey. If both ever arrived, the generated one
+                // wins, because it is the one whose values are bound.
+                string whereFilter = filter != null && !string.IsNullOrEmpty(filter.Where)
+                    ? filter.Where
+                    : (view != null && view.HasFilter ? view.WHERE_FILTER : null);
                 string sortBy = view != null && view.HasSortBy ? view.SORT_BY : null;
                 // Cap the read at MaxExportRows so the DataTable can never grow unbounded. The +1 is a
                 // truncation probe: if the table has more than the cap, one extra row comes back and
@@ -1231,7 +1277,12 @@ namespace mbiXaddin.Infrastructure.Engines
                 // RenderInternal detects to show the "showing first N rows" notice.
                 var sql = ExportQuerySql.BuildSelect(entityKey, whereFilter, sortBy, MaxExportRows + 1);
 
-                var dt = _db.ExecuteDataTable(sql);
+                // The generated fragment references only parameter NAMES; the values are bound here and
+                // never touch the SQL text.
+                var dt = (filter != null && filter.Parameters != null && filter.Parameters.Count > 0)
+                    ? _db.ExecuteDataTable(sql, filter.Parameters.Select(
+                          kv => new System.Data.SQLite.SQLiteParameter(kv.Key, kv.Value)).ToArray())
+                    : _db.ExecuteDataTable(sql);
                 // Defect #8: BuildSelect is SELECT *, so drop the hidden row-provenance column before it
                 // can leak into the exported sheet — it is bookkeeping, not user data.
                 if (dt != null && dt.Columns.Contains(LocalDbManager.ProvenanceColumn))

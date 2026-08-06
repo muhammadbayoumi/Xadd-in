@@ -124,7 +124,10 @@ namespace mbiXaddin.Core.UI
         /// distinct values would produce a menu nobody can use. Whatever is dropped is COUNTED and
         /// reported — a silent cap reads as "this is everything", which is the one thing it is not.
         /// </summary>
-        public int MaxNodesPerLevel { get; set; } = 50;
+        public int MaxNodesPerLevel { get; set; } = DefaultMaxNodesPerLevel;
+
+        /// <summary>The default cap, named so a message about it cannot drift from the value.</summary>
+        public const int DefaultMaxNodesPerLevel = 50;
     }
 
     /// <summary>Builds an export tree from rows. Pure and deterministic — same input, same output.</summary>

@@ -263,6 +263,21 @@ namespace mbiXaddin.Core.Entities
         public bool IsLibraryNode =>
             string.Equals(ACTION_CLASS, "Library", StringComparison.OrdinalIgnoreCase);
 
+        /// <summary>
+        /// True if this row is an EXPORT-TREE action (ACTION_CLASS="ExportTree") — the aggregate peer of
+        /// <see cref="IsLibraryNode"/>. A library turns each ROW into a menu item; an export tree turns
+        /// each distinct VALUE of the entity's EXPORT_GROUP columns into one, and every item exports the
+        /// rows beneath it.
+        /// <para>
+        /// One row replaces the pair-per-value authoring it supersedes: a fourteen-category table needed
+        /// fourteen SYS_EXPORT_VIEWS rows and fifteen SYS_RIBBON_CONTROLS rows, all of them derivable
+        /// from the data and all of them stale the moment the source added a category.
+        /// </para>
+        /// </summary>
+        [JsonIgnore]
+        public bool IsExportTreeNode =>
+            string.Equals(ACTION_CLASS, "ExportTree", StringComparison.OrdinalIgnoreCase);
+
         /// <summary>True if this is a top-level item (no parent).</summary>
         [JsonIgnore]
         public bool IsTopLevel => string.IsNullOrEmpty(PARENT_KEY);

@@ -206,12 +206,24 @@ namespace mbiXaddin.UI.Commands
                     return;
                 }
 
+                // Same rule for an export tree: sole node → render it flat into the control.
+                if (topLevel.Count == 1 && topLevel[0].IsExportTreeNode)
+                {
+                    FillExportTreeInto(menu, topLevel[0], registry);
+                    return;
+                }
+
                 foreach (var item in topLevel)
                 {
                     if (item.IsLibraryNode)
                     {
                         var lib = BuildLibrarySubMenu(factory, item, registry);
                         if (lib != null) menu.Items.Add(lib);
+                    }
+                    else if (item.IsExportTreeNode)
+                    {
+                        var tree = BuildExportTreeSubMenu(factory, item, registry);
+                        if (tree != null) menu.Items.Add(tree);
                     }
                     else if (item.IsMenuContainer)
                     {
@@ -604,6 +616,11 @@ namespace mbiXaddin.UI.Commands
                     var lib = BuildLibrarySubMenu(factory, child, registry);
                     if (lib != null) sub.Items.Add(lib);
                 }
+                else if (child.IsExportTreeNode)
+                {
+                    var tree = BuildExportTreeSubMenu(factory, child, registry);
+                    if (tree != null) sub.Items.Add(tree);
+                }
                 else if (child.IsMenuContainer)
                 {
                     var nested = BuildSubMenu(factory, child, allVisible, registry);
@@ -646,6 +663,32 @@ namespace mbiXaddin.UI.Commands
         // the pure LibraryMenuTree + LibraryMenuBuilder adapter). Per-leaf action comes from the row's
         // MENU_ACTION column (default "Download"); ViewKeyFromTag applies a SYS_EXPORT_VIEWS filter.
         // ────────────────────────────────────────────────────────────
+
+        /// <summary>Fills <paramref name="target"/> DIRECTLY with the export tree (flat — no wrapper).
+        /// Used when a control's sole top-level node is an ExportTree action.</summary>
+        private void FillExportTreeInto(
+            RibbonMenu target, RibbonControlEntity item, IMetadataRegistry registry)
+        {
+            ExportTreeMenuBuilder.Fill(
+                target, registry, _getDb(), item.EntityKeyFromTag,
+                // Fire-and-forget, exactly like the click handlers: the ribbon callback cannot await,
+                // and the router owns its own error reporting.
+                (key, path) => { _ = _router.ExecuteExportFilteredAsync(key, path); },
+                _iconService, logger: _log);
+        }
+
+        /// <summary>Wraps an export tree in a labeled folder sub-menu, for when it sits beside other nodes.</summary>
+        private RibbonMenu BuildExportTreeSubMenu(
+            RibbonFactory factory, RibbonControlEntity item, IMetadataRegistry registry)
+        {
+            var sub = factory.CreateRibbonMenu();
+            var display = ResolveDisplay(item, registry);
+            sub.Label = display.Label ?? item.EntityKeyFromTag ?? "(export tree)";
+            if (!string.IsNullOrEmpty(display.ScreenTip)) sub.ScreenTip = display.ScreenTip;
+            ApplyIcon(sub, display.Icon);
+            FillExportTreeInto(sub, item, registry);
+            return sub;
+        }
 
         /// <summary>Fills <paramref name="target"/> DIRECTLY with the library's data-tree (flat — no
         /// wrapper). Used when a control's sole top-level node is a Library action.</summary>

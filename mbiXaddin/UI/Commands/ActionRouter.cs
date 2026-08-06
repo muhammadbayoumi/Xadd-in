@@ -1,6 +1,8 @@
 using mbiXaddin.Core;
 using mbiXaddin.Core.Entities;
 using mbiXaddin.Core.Logging;
+using mbiXaddin.Core.UI;              // ExportFilterStep / ExportFilterSql
+using System.Collections.Generic;
 using mbiXaddin.Infrastructure.Services;
 using mbiXaddin.Infrastructure.Engines;
 using mbiXaddin.Infrastructure.UI;
@@ -29,6 +31,13 @@ namespace mbiXaddin.UI.Commands
         /// <summary>Routes an action by name to the matching engine. Safe to call from any
         /// Ribbon handler — no-ops until the add-in boot pipeline reports Ready.</summary>
         void Execute(string actionName, string key);
+
+        /// <summary>
+        /// Exports an entity filtered by an export-tree node. Separate from <see cref="Execute"/> on
+        /// purpose: the filter is column/value data that gets BOUND, and flattening it into the string
+        /// key that Execute takes would put scraped values back into SQL text.
+        /// </summary>
+        Task ExecuteExportFilteredAsync(string entityKey, IReadOnlyList<ExportFilterStep> path);
     }
 
     public sealed class ActionRouter : IActionRouter
@@ -231,6 +240,45 @@ namespace mbiXaddin.UI.Commands
         // ═══════════════════════════════════════════════════════════
         // Export
         // ═══════════════════════════════════════════════════════════
+
+        /// <summary>
+        /// Exports an entity filtered by an export-tree node — the generated, parameterized path.
+        /// <para>
+        /// It does NOT go through Execute(actionName, key). That signature carries a string, and the
+        /// whole point of this path is that the filter never becomes one: the node hands over column
+        /// and value objects, and they are bound. Squeezing them into "entityKey|something" would
+        /// reintroduce exactly the escaping problem the design removes.
+        /// </para>
+        /// </summary>
+        public async Task ExecuteExportFilteredAsync(
+            string entityKey, IReadOnlyList<ExportFilterStep> path)
+        {
+            if (!IsSystemReady())
+            {
+                _logger.LogDebug($"Filtered export of '{entityKey}' ignored - system not ready.", SourceName);
+                return;
+            }
+
+            using (_state.BeginUserAction())
+            try
+            {
+                var filter = ExportFilterSql.Build(path);
+                _logger.LogDebug(
+                    $"Filtered export '{entityKey}': WHERE {(string.IsNullOrEmpty(filter.Where) ? "(all rows)" : filter.Where)} " +
+                    $"with {filter.Parameters.Count} bound value(s).", SourceName);
+
+                await _export.SafeRenderFilteredToSheetAsync(entityKey, filter, includeLinked: true)
+                    .ConfigureAwait(true);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning($"Filtered export failed for '{entityKey}': {ex.Message}", SourceName);
+                DialogHelper.ShowError(
+                    $"Failed to export from '{entityKey}'." + Environment.NewLine + Environment.NewLine +
+                    $"Details: {ex.Message}",
+                    "Export Failed");
+            }
+        }
 
         private async Task ExecuteExportAsync(string key)
         {
