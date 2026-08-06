@@ -59,13 +59,28 @@ namespace mbiXaddin.Core
 
         public IReadOnlyList<DataSyncEntityLine> Entries { get; }
 
+        /// <summary>
+        /// True when the user started this run themselves — the Data button or "Update Table" — rather
+        /// than it being the boot sync or a scheduled one.
+        ///
+        /// Some messages are only worth showing for a run the user did not ask for. Someone who just
+        /// clicked "Update Data" already knows the data is changing; telling them so is noise, and noise
+        /// is what teaches people to ignore the notification that mattered.
+        /// </summary>
+        public bool IsUserAction { get; }
+
+        /// <param name="isUserAction">
+        /// Trailing and optional so the existing positional call sites keep compiling; there is only one
+        /// real producer (SyncReport.ToSnapshot) and it passes this explicitly.
+        /// </param>
         public DataSyncReport(
             DateTime? finishedAt, TimeSpan duration, bool isAborted,
             int totalEntities, int passed, int failed, int skipped, int teasers,
             int totalSources, int sourcesSynced, int sourcesUnchanged, int sourcesNotDue,
             int sourcesDeferred, int sourcesBlocked, int sourcesFailed,
             int orphansRemoved, int licensePurged, int regionPurged,
-            IReadOnlyList<DataSyncEntityLine> entries)
+            IReadOnlyList<DataSyncEntityLine> entries,
+            bool isUserAction = false)
         {
             FinishedAt = finishedAt;
             Duration = duration;
@@ -86,6 +101,7 @@ namespace mbiXaddin.Core
             LicensePurged = licensePurged;
             RegionPurged = regionPurged;
             Entries = entries ?? new List<DataSyncEntityLine>();
+            IsUserAction = isUserAction;
         }
     }
 }

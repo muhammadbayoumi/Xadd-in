@@ -62,6 +62,14 @@ namespace mbiXaddin.Infrastructure.Services
         public bool MetadataSynced { get; set; }
         public string FailReason { get; set; }
 
+        /// <summary>
+        /// True when the user started this run themselves (the Data button, "Update Table") rather than
+        /// it being the boot sync or a scheduled one. Carried through to the UI snapshot because some
+        /// messages are only worth showing for a run the user did not ask for — someone who just clicked
+        /// "Update Data" already knows the data is changing.
+        /// </summary>
+        public bool IsUserAction { get; set; }
+
         // Reconciliation stats
         public int OrphansRemoved { get; set; }
         public int LicensePurged { get; set; }

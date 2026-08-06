@@ -332,8 +332,16 @@ namespace mbiXaddin.UI.Notifications
             _lastReportedSyncAt = report.FinishedAt;
 
             // Clears the record even when it returns nothing, so this run cannot be re-reported.
+            // Taken BEFORE the user-action check: a run the user started still consumes what they had
+            // touched, or those actions would be measured again against the NEXT sync and reported late.
             var stale = _router.TakeStaleEntities(report);
             if (stale == null || stale.Count == 0) return;
+
+            // Nothing to say about a sync the user started themselves. The value of this notice is
+            // proportional to surprise: a background run changing data under them is a surprise;
+            // clicking "Update Data" and getting updated data is not. Staying quiet here is what keeps
+            // the notice worth reading when it does appear.
+            if (report.IsUserAction) return;
 
             // ONE notice per table, not one combined line. Two tables changing is two things the user has
             // to act on separately — re-exporting Sika says nothing about Bitumen — and a single row

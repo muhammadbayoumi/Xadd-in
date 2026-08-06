@@ -193,7 +193,7 @@ namespace mbiXaddin.Infrastructure.Services
             bool isUserAction,
             CancellationToken ct)
         {
-            var report = new SyncReport();
+            var report = new SyncReport { IsUserAction = isUserAction };
 
             using (var scope = _statusBar.BeginScope("Sync"))
             {

@@ -35,7 +35,8 @@ namespace mbiXaddin.Infrastructure.Services
                 report.TotalSources, report.SourcesSynced, report.SourcesUnchanged, report.SourcesNotDue,
                 report.SourcesDeferred, report.SourcesBlocked, report.SourcesFailed,
                 report.OrphansRemoved, report.LicensePurged, report.RegionPurged,
-                entries);
+                entries,
+                report.IsUserAction);
         }
     }
 }
