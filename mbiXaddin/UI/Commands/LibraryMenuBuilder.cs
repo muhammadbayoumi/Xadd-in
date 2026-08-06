@@ -23,6 +23,7 @@
  * ======================================================================================================== */
 
 using mbiXaddin.Core.Entities;
+using mbiXaddin.Core.Logging;
 using mbiXaddin.Core.Models;
 using mbiXaddin.Core.UI;               // LibraryMenuTreeBuilder, MenuNode, LibraryRoleMap, RibbonText
 using mbiXaddin.Infrastructure.Database;
@@ -38,6 +39,8 @@ namespace mbiXaddin.UI.Commands
 {
     public static class LibraryMenuBuilder
     {
+        private const string SourceName = "LibraryMenuBuilder";
+
         // Office built-in "folder" icon applied to EVERY group sub-menu. Group nodes are derived from
         // column VALUES (not rows), so there is no per-group icon to author — a uniform folder icon makes
         // the hierarchy readable. Change this one id to restyle every library folder.
@@ -56,7 +59,8 @@ namespace mbiXaddin.UI.Commands
             string entityKey,
             Action<string, string> action,
             IIconService iconService = null,
-            string viewKey = null)
+            string viewKey = null,
+            ILoggerService logger = null)
         {
             if (menu == null || registry == null || action == null) return;
 
@@ -71,14 +75,14 @@ namespace mbiXaddin.UI.Commands
                 {
                     Unavailable(menu, factory,
                         $"No _SYS_RIBBON_CONTROLS binding for control '{menu.Name}'. " +
-                        $"Add a row (CONTROL_KEY='{menu.Name}', ACTION_TAG=ENTITY_KEY).");
+                        $"Add a row (CONTROL_KEY='{menu.Name}', ACTION_TAG=ENTITY_KEY).", logger);
                     return;
                 }
 
                 var ctx = registry.Get(entityKey);
                 if (ctx == null)
                 {
-                    Unavailable(menu, factory, $"Library entity '{entityKey}' is not registered in the metadata registry.");
+                    Unavailable(menu, factory, $"Library entity '{entityKey}' is not registered in the metadata registry.", logger);
                     return;
                 }
 
@@ -86,7 +90,7 @@ namespace mbiXaddin.UI.Commands
                 if (string.IsNullOrEmpty(roles.KeyCol))
                 {
                     Unavailable(menu, factory,
-                        $"'{entityKey}' has no MENU_KEY column or primary key — tag the key column in SYS_SCHEMA_RULES.");
+                        $"'{entityKey}' has no MENU_KEY column or primary key — tag the key column in SYS_SCHEMA_RULES.", logger);
                     return;
                 }
 
@@ -101,12 +105,13 @@ namespace mbiXaddin.UI.Commands
                 }
 
                 var tree = LibraryMenuTreeBuilder.BuildTree(rows, roles);
+                WarnAboutMissingActions(tree, ctx.EntityKey, roles, logger);
                 Render(menu, factory, tree, ctx.EntityKey, action, iconService);
                 AddFooter(menu, factory, tree.Sum(n => n.LeafCount));
             }
             catch (Exception ex)
             {
-                Unavailable(menu, factory, $"Error loading library '{entityKey}': {ex}");
+                Unavailable(menu, factory, $"Error loading library '{entityKey}': {ex}", logger);
             }
         }
 
@@ -214,7 +219,20 @@ namespace mbiXaddin.UI.Commands
             if (!string.IsNullOrEmpty(node.ScreenTip)) btn.ScreenTip = node.ScreenTip;
             if (!string.IsNullOrEmpty(node.SuperTip)) btn.SuperTip = RibbonText.Clamp(node.SuperTip);
 
-            IconRef.Apply(btn, node.Icon, icons, logger: null, context: "LibraryMenuBuilder", isLarge: false);
+            IconRef.Apply(btn, node.Icon, icons, logger: null, context: SourceName, isLarge: false);
+
+            // No MENU_ACTION means the row was never told what to DO. Rendering it live would fire the
+            // router with an empty action and pop "No action configured" at the user - so it is shown
+            // disabled, and the ScreenTip says why rather than leaving a dead-looking entry.
+            if (string.IsNullOrWhiteSpace(node.Action))
+            {
+                btn.Enabled = false;
+                btn.ScreenTip = "Not available";
+                btn.SuperTip = RibbonText.Clamp(
+                    "This document has no action configured." + Environment.NewLine + Environment.NewLine +
+                    "Set the MENU_ACTION column for this row (e.g. Download).");
+                return btn;
+            }
 
             // Tag = "action|ENTITY_KEY|ROW_KEY". On click we pass (action, "ENTITY_KEY|ROW_KEY") so the
             // router resolves the file URL from the entity (Phase 4).
@@ -251,10 +269,47 @@ namespace mbiXaddin.UI.Commands
         /// the debug trace only — developer-facing details never leak into the ribbon. Debug.WriteLine is
         /// compiled out of Release builds.
         /// </summary>
-        private static void Unavailable(RibbonMenu menu, RibbonFactory factory, string devDetail)
+        private static void Unavailable(RibbonMenu menu, RibbonFactory factory, string devDetail,
+                                        ILoggerService logger = null)
         {
-            System.Diagnostics.Debug.WriteLine($"[LibraryMenuBuilder] {devDetail}");
+            // Debug.WriteLine alone was the whole record, and it is compiled out of Release builds - so a
+            // metadata typo produced an empty menu and NO trace of why, anywhere. The logger is the
+            // durable channel; the user still sees only the neutral notice.
+            logger?.LogWarning(devDetail, SourceName);
+            System.Diagnostics.Debug.WriteLine($"[{SourceName}] {devDetail}");
             AddDisabled(menu, factory, "No documents available.");
+        }
+
+        /// <summary>
+        /// Reports rows whose MENU_ACTION is missing. There is deliberately no default action: guessing
+        /// "Download" hid the authoring gap and made a misconfigured library look correct. The leaves
+        /// still render - disabled, with the reason on the button - so the document is visibly present
+        /// but visibly not wired.
+        /// </summary>
+        private static void WarnAboutMissingActions(
+            IReadOnlyList<MenuNode> tree, string entityKey, LibraryRoleMap roles, ILoggerService logger)
+        {
+            int missing = CountActionless(tree);
+            if (missing == 0) return;
+
+            string why = string.IsNullOrEmpty(roles.ActionCol)
+                ? $"'{entityKey}' has no column tagged MENU_ACTION"
+                : $"'{entityKey}' has {missing} row(s) with an empty [{roles.ActionCol}]";
+
+            logger?.LogWarning(
+                $"{why} - those items are shown disabled. Tag the column in SYS_SCHEMA_RULES " +
+                $"(SEMANTIC_ROLE = MENU_ACTION) and give every row a value.", SourceName);
+        }
+
+        private static int CountActionless(IReadOnlyList<MenuNode> nodes)
+        {
+            if (nodes == null) return 0;
+            int n = 0;
+            foreach (var node in nodes)
+                n += node.IsLeaf
+                    ? (string.IsNullOrWhiteSpace(node.Action) ? 1 : 0)
+                    : CountActionless(node.Children);
+            return n;
         }
 
         private static void AddFooter(RibbonMenu menu, RibbonFactory factory, int count)

@@ -41,7 +41,10 @@ namespace mbiXaddin.Core.UI
         /// <summary>Column for the icon (MENU_ICON).</summary>
         public string IconCol { get; set; }
 
-        /// <summary>Column for the action name (MENU_ACTION). Falls back to <see cref="DefaultAction"/>.</summary>
+        /// <summary>
+        /// Column for the action name (MENU_ACTION). There is NO fallback: a row with no action leaves
+        /// <see cref="MenuNode.Action"/> null, and the renderer surfaces that as a misconfiguration.
+        /// </summary>
         public string ActionCol { get; set; }
 
         /// <summary>Column for the download/open URL (MENU_URL).</summary>
@@ -56,8 +59,6 @@ namespace mbiXaddin.Core.UI
         /// </summary>
         public IReadOnlyList<string> GroupCols { get; set; } = new List<string>();
 
-        /// <summary>Action used when a row has no MENU_ACTION value.</summary>
-        public string DefaultAction { get; set; } = "Download";
     }
 
     /// <summary>
@@ -178,7 +179,7 @@ namespace mbiXaddin.Core.UI
                 ScreenTip = GetVal(row, roles.ScreenTipCol),
                 SuperTip = GetVal(row, roles.SuperTipCol),
                 Icon = GetVal(row, roles.IconCol),
-                Action = GetVal(row, roles.ActionCol) ?? roles.DefaultAction,
+                Action = GetVal(row, roles.ActionCol),   // null when untagged — never guessed
                 Url = GetVal(row, roles.UrlCol)
             };
 

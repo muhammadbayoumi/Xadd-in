@@ -194,13 +194,33 @@ namespace UI.Tests
             Assert.Equal("K", LibraryMenuTreeBuilder.BuildTree(new[] { noLabel }, Roles()).Single().Label);
         }
 
+        // There is deliberately NO default action. Guessing "Download" made a library whose MENU_ACTION
+        // column was never tagged look correctly configured, so the authoring gap stayed invisible.
+        // Null instead, and the renderer shows those rows disabled with the reason.
         [Fact]
-        public void Action_falls_back_to_default_when_missing()
+        public void Action_is_null_when_missing_and_never_guessed()
         {
-            var row = Row("K", "L", action: null);
+            var leaf = LibraryMenuTreeBuilder.BuildTree(new[] { Row("K", "L", action: null) }, Roles()).Single();
+            Assert.Null(leaf.Action);
+        }
+
+        [Theory]
+        [InlineData("")]
+        [InlineData("   ")]
+        public void Action_is_null_for_a_blank_cell_too(string blank)
+        {
+            // A blank cell and an untagged column are the same authoring gap — they must not differ.
+            var leaf = LibraryMenuTreeBuilder.BuildTree(new[] { Row("K", "L", action: blank) }, Roles()).Single();
+            Assert.Null(leaf.Action);
+        }
+
+        [Fact]
+        public void Action_is_null_when_the_column_is_not_tagged_at_all()
+        {
             var roles = Roles();
-            roles.DefaultAction = "Stream";
-            Assert.Equal("Stream", LibraryMenuTreeBuilder.BuildTree(new[] { row }, roles).Single().Action);
+            roles.ActionCol = null;
+            var leaf = LibraryMenuTreeBuilder.BuildTree(new[] { Row("K", "L", action: "Download") }, roles).Single();
+            Assert.Null(leaf.Action);
         }
 
         [Fact]

@@ -170,8 +170,11 @@ namespace mbiXaddin.Core.Entities
         /// NOTE: "Menu" and "Library" are valid only when CONTROL_KEY refers to a RibbonMenu.
         /// Single-button controls cannot use ACTION_CLASS = "Menu" or "Library".
         /// </summary>
+        // The default was "ExportEntity" — a spelling the ActionRouter has never accepted. A row that
+        // omitted ACTION_CLASS therefore fell through to "no action configured" while the default
+        // implied it would export.
         [JsonProperty("ACTION_CLASS")]
-        public string ACTION_CLASS { get; set; } = "ExportEntity";
+        public string ACTION_CLASS { get; set; } = "Export";
 
         /// <summary>
         /// Parameter passed to the action handler.

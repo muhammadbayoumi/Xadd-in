@@ -58,6 +58,13 @@ namespace mbiXaddin.UI.Commands
             _sync = sync ?? throw new ArgumentNullException(nameof(sync));
         }
 
+        /// <summary>
+        /// The only accepted action names, in their canonical spelling. Used by the switch below for
+        /// the error message, so the list a misconfigured author is shown can never drift from the
+        /// list the router actually honours.
+        /// </summary>
+        private static readonly string[] KnownActions = { "Download", "Stream", "Export", "UpdateTable" };
+
         public void Execute(string actionName, string key)
         {
             // ── Readiness Gate (centralized for ALL callers) ──
@@ -69,10 +76,14 @@ namespace mbiXaddin.UI.Commands
                 return;
             }
 
+            // ONE canonical spelling per action. The aliases ExportService and DownloadService were
+            // removed once the sheet was unified on Export — three spellings of the same action (24
+            // ExportService, 18 Export, 2 EXPORT) made every query over this column a trap, and an
+            // alias that only some rows use is drift waiting to happen. Comparison stays
+            // case-insensitive, so Export / EXPORT / export all still route.
             switch ((actionName ?? "").ToUpperInvariant())
             {
                 case "DOWNLOAD":
-                case "DOWNLOADSERVICE":
                     _ = ExecuteDownloadAsync(key, DownloadMode.Cached);
                     break;
 
@@ -80,7 +91,6 @@ namespace mbiXaddin.UI.Commands
                     _ = ExecuteDownloadAsync(key, DownloadMode.Stream);
                     break;
 
-                case "EXPORTSERVICE":
                 case "EXPORT":
                     _ = ExecuteExportAsync(key);
                     break;
@@ -90,10 +100,16 @@ namespace mbiXaddin.UI.Commands
                     break;
 
                 default:
+                    // Logged as well as shown. The dialog reaches whoever is at the keyboard; the log is
+                    // what survives to be read later, and it is the only record in a Release build.
+                    _logger.LogWarning(
+                        $"Unknown ACTION_CLASS/onAction '{actionName}' for key '{key}'. " +
+                        $"Valid: {string.Join(", ", KnownActions)}.", SourceName);
+
                     DialogHelper.ShowWarning(
                         $"No action configured for '{actionName}'.\n\n" +
                         "Please set the 'onAction' column in the Google Sheet.\n\n" +
-                        "Available actions: Download, Stream, Export, UpdateTable",
+                        $"Available actions: {string.Join(", ", KnownActions)}",
                         "Unknown Action");
                     break;
             }

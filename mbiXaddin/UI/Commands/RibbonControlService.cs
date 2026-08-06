@@ -654,7 +654,7 @@ namespace mbiXaddin.UI.Commands
         {
             LibraryMenuBuilder.Fill(
                 target, registry, _getDb(), item.EntityKeyFromTag,
-                _router.Execute, _iconService, viewKey: item.ViewKeyFromTag);
+                _router.Execute, _iconService, viewKey: item.ViewKeyFromTag, logger: _log);
         }
 
         /// <summary>Wraps a library in a labeled folder sub-menu (its own data-tree). Used when a Library
