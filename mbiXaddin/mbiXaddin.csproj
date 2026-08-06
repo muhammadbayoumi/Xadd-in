@@ -338,6 +338,9 @@
     <Compile Include="UI\Commands\LibraryMenuBuilder.cs" />
     <Compile Include="UI\Commands\ExportTreeMenuBuilder.cs" />
     <Compile Include="UI\Commands\MenuRowReader.cs" />
+    <Compile Include="Core\Notifications\Notice.cs" />
+    <Compile Include="Core\Notifications\INotificationCenter.cs" />
+    <Compile Include="Infrastructure\Notifications\NotificationCenter.cs" />
     <Compile Include="Core\Validation\ValidationLogBridge.cs" />
     <Compile Include="Infrastructure\Engines\ExportEngine.cs" />
     <Compile Include="Infrastructure\Engines\WorksheetRenderer.cs" />

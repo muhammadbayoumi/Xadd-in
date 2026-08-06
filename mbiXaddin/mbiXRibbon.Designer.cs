@@ -63,6 +63,7 @@
             this.btnCheckUpdates = this.Factory.CreateRibbonButton();
             this.btnSyncIcons = this.Factory.CreateRibbonButton();
             this.btnLog = this.Factory.CreateRibbonButton();
+            this.btnNotifications = this.Factory.CreateRibbonButton();
             this.group3 = this.Factory.CreateRibbonGroup();
             this.mnuExport = this.Factory.CreateRibbonMenu();
             this.btnLinkedin = this.Factory.CreateRibbonButton();
@@ -321,6 +322,7 @@
             this.group2.Items.Add(this.btnCheckUpdates);
             this.group2.Items.Add(this.btnSyncIcons);
             this.group2.Items.Add(this.btnLog);
+            this.group2.Items.Add(this.btnNotifications);
             this.group2.Label = "mbiX add-in";
             this.group2.Name = "group2";
             // 
@@ -341,7 +343,18 @@
             this.btnLog.Label = "Log";
             this.btnLog.Name = "btnLog";
             this.btnLog.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnLog_Click);
-            // 
+            //
+            // btnNotifications
+            //
+            // The one place the add-in can tell the user something without interrupting them. Hidden
+            // while nothing is pending; shown until they click it. Everything about its visible state
+            // is owned by RenderNotifications — post through INotificationCenter, never set it here.
+            this.btnNotifications.Label = "Notifications";
+            this.btnNotifications.Name = "btnNotifications";
+            this.btnNotifications.ShowImage = true;
+            this.btnNotifications.Visible = false;
+            this.btnNotifications.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnNotifications_Click);
+            //
             // group3
             // 
             this.group3.Items.Add(this.mnuExport);
@@ -716,6 +729,7 @@
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group4;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group9;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnLog;
+        internal Microsoft.Office.Tools.Ribbon.RibbonButton btnNotifications;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group7;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group10;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnLinkedin;

@@ -16,6 +16,8 @@ using mbiXaddin.Infrastructure.Engines;
 using mbiXaddin.Infrastructure.Pipeline;
 using mbiXaddin.Infrastructure.Storage;
 using mbiXaddin.Infrastructure.Telemetry;
+using mbiXaddin.Core.Notifications;
+using mbiXaddin.Infrastructure.Notifications;
 using mbiXaddin.Infrastructure.UI;
 using mbiXaddin.UI.Commands;
 using mbiXaddin.UI.TaskPane;
@@ -69,6 +71,10 @@ namespace mbiXaddin.Bootstrap
 
                 // 2. Core infrastructure
                 services.AddSingleton<ILoggerService, LoggerService>();
+                // The single gateway for user-facing notices. Registered next to the logger because it
+                // is the same kind of dependency: anything may post to it, and it must exist before the
+                // services that do.
+                services.AddSingleton<INotificationCenter, NotificationCenter>();
                 services.AddSingleton<IStorageService, StorageService>();
                 // ODC: neutral connectivity source of truth shared by HttpClientService (writer)
                 // and NetworkMonitor (observer) — registered first to avoid a resolution cycle.

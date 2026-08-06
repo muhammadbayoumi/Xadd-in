@@ -42,6 +42,17 @@ namespace mbiXaddin.UI.Commands
         void Execute(string actionName, string key);
 
         /// <summary>
+        /// The entities the user has acted on that <paramref name="report"/> has since re-ingested,
+        /// and clears the record so each sync is reported once.
+        ///
+        /// Actions are allowed to run before the boot sync finishes, against data already on disk.
+        /// That is safe, but it means a table can be re-ingested moments after the user pulled from
+        /// it — this is how the UI learns which of the user's own actions the sync just superseded.
+        /// Entities the sync left untouched are not reported, so an ordinary no-change sync is silent.
+        /// </summary>
+        IReadOnlyList<string> TakeStaleEntities(DataSyncReport report);
+
+        /// <summary>
         /// Exports an entity filtered by an export-tree node. Separate from <see cref="Execute"/> on
         /// purpose: the filter is column/value data that gets BOUND, and flattening it into the string
         /// key that Execute takes would put scraped values back into SQL text.
@@ -59,6 +70,13 @@ namespace mbiXaddin.UI.Commands
         private readonly ILoggerService _logger;
         private readonly IMetadataRegistry _registry;
         private readonly SyncManager _sync;
+
+        // Entities the user has acted on since the last sync was reported. Read on the UI thread when
+        // a sync finishes, written on whatever thread served the action, hence the lock. Bounded by
+        // the number of distinct entities, and emptied by every TakeStaleEntities call.
+        private readonly HashSet<string> _entitiesUsed =
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private readonly object _usedLock = new object();
 
         public ActionRouter(
             ExportEngine export,
@@ -97,6 +115,11 @@ namespace mbiXaddin.UI.Commands
                     $"Action '{actionName}' ignored — the metadata registry is still empty.", SourceName);
                 return;
             }
+
+            // Recorded once here rather than in each branch: every action below reads the entity named
+            // by the leading segment of the key, so this is the one place that knows the user touched
+            // it. See TakeStaleEntities.
+            NoteEntityUsed(key);
 
             // ONE canonical spelling per action. The aliases ExportService and DownloadService were
             // removed once the sheet was unified on Export — three spellings of the same action (24
@@ -141,6 +164,49 @@ namespace mbiXaddin.UI.Commands
         /// True when the add-in is fully booted and ready for data actions.
         /// Single source of truth for "are we ready?" — used by all Router callers.
         /// </summary>
+        /// <summary>
+        /// Records the entity a key names. Every action key is either "ENTITY_KEY" or
+        /// "ENTITY_KEY|SOMETHING" (row key for downloads, view key for exports), so the leading
+        /// segment is the entity in all forms.
+        /// </summary>
+        private void NoteEntityUsed(string key)
+        {
+            if (string.IsNullOrWhiteSpace(key)) return;
+
+            int sep = key.IndexOf('|');
+            string entityKey = (sep > 0 ? key.Substring(0, sep) : key).Trim();
+            if (entityKey.Length == 0) return;
+
+            lock (_usedLock) _entitiesUsed.Add(entityKey);
+        }
+
+        /// <inheritdoc />
+        public IReadOnlyList<string> TakeStaleEntities(DataSyncReport report)
+        {
+            lock (_usedLock)
+            {
+                if (_entitiesUsed.Count == 0) return Array.Empty<string>();
+
+                // Only entities this run actually re-ingested rows for. A source that was unchanged,
+                // not due, or skipped left the user's data exactly as they saw it — reporting those
+                // would make the notice fire on every sync and train the user to ignore it.
+                var changed = report?.Entries?
+                    .Where(e => e.RowsIngested > 0 && !string.IsNullOrEmpty(e.EntityKey))
+                    .Select(e => e.EntityKey);
+
+                var stale = changed == null
+                    ? Array.Empty<string>()
+                    : changed.Where(_entitiesUsed.Contains)
+                             .Distinct(StringComparer.OrdinalIgnoreCase)
+                             .ToArray();
+
+                // Cleared whether or not anything was stale: these actions have now been measured
+                // against a completed sync, so they must not be re-evaluated by the next one.
+                _entitiesUsed.Clear();
+                return stale;
+            }
+        }
+
         private bool IsDataUsable()
         {
             try
@@ -275,6 +341,8 @@ namespace mbiXaddin.UI.Commands
                     $"Filtered export of '{entityKey}' ignored — the metadata registry is still empty.", SourceName);
                 return;
             }
+
+            NoteEntityUsed(entityKey);
 
             using (_state.BeginUserAction())
             try
