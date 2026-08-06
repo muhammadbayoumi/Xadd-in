@@ -9,6 +9,13 @@ previously published rather than shipping a blank prompt.
 
 ---
 
+## 1.0.1.76
+
+- Nothing changes in day-to-day use. This release adds a way to build category menus directly from your
+  data, so a menu can no longer fall behind the table it lists.
+- Menus that download documents: an item whose action was never configured is now shown greyed out
+  rather than quietly behaving as a download.
+
 ## 1.0.1.75
 
 - The Schema Reference guide was showing an old configuration format the add-in no longer reads. Its
