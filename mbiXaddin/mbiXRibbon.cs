@@ -144,10 +144,10 @@ namespace mbiXaddin
             ApplyInitialIcons();
             SubscribeToStateChanges();
 
-            // Tabs that depend on the selected region get their initial state here — the designer
-            // ships them hidden, so without this they would stay hidden until the user touches ddRegion.
-            // activate:false — startup must not steal the tab Excel opened on.
-            ApplyRegionTabPolicy(_ribbon?.CurrentRegion, activate: false);
+            // Give the country tabs their initial state. The starting region is "ALL", which owns
+            // neither tab, so in the normal case this simply confirms the hidden state the designer
+            // already ships — it matters when a region was restored or seeded to a country.
+            ApplyRegionTabPolicy(_ribbon?.CurrentRegion);
 
             // The UI is now ready to receive events.
             _isUIReady = true;
@@ -387,9 +387,8 @@ namespace mbiXaddin
 
                 // A rebuild can MOVE the selected region: PopulateRegionDropdown falls back to index 0
                 // when the previous code is gone from the reloaded list. Re-applying keeps the tabs
-                // agreeing with the dropdown. activate:false — a background sync must never move the
-                // user's active tab.
-                ApplyRegionTabPolicy(_ribbon.CurrentRegion, activate: false);
+                // agreeing with the dropdown.
+                ApplyRegionTabPolicy(_ribbon.CurrentRegion);
             }
             catch (COMException comEx) when (InteropConstants.IsExcelBusy(comEx))
             {
@@ -622,32 +621,23 @@ namespace mbiXaddin
         }
 
         /// <summary>
-        /// Shows the country tabs the selected region owns, and opens the one just selected.
+        /// Shows the country tab the selected region owns, and hides the rest.
         ///
-        /// "ALL" SHOWS BOTH. It matches neither EG nor the GCC set, and the previous version therefore
-        /// hid both — for the region that is the default, sorts first, and is what PopulateRegionDropdown
-        /// falls back to. Picking "Global" made every country tab vanish, which is the opposite of what
-        /// the label promises. RibbonControlEntity.IsVisibleInRegion has always treated ALL as "show
-        /// everything"; this now matches it rather than inventing a second, contradictory rule.
+        /// A country tab appears ONLY for its own country. "Global" (ALL) shows neither: it is not a
+        /// country, so no country tab belongs to it.
         ///
-        /// Hiding the tab the user is standing on would leave Excel on a dead tab, so a tab that is
-        /// about to disappear hands focus back to tabRateX first.
+        /// The tab is never ACTIVATED. Appearing is the signal; taking the user somewhere they did not
+        /// ask to go is not. Hiding is the one case that must move focus — leaving the user on a tab
+        /// that is about to disappear would strand them on a dead tab — so a tab about to be hidden
+        /// hands focus back to tabRateX first.
         /// </summary>
-        /// <param name="activate">
-        /// True only for a real user-driven region change. PopulateRegionDropdown reassigns
-        /// SelectedItemIndex on every registry rebuild, which can re-raise SelectionChanged — without
-        /// this gate a background sync could yank the user off the tab they are working on.
-        /// </param>
-        private void ApplyRegionTabPolicy(string regionCode, bool activate)
+        private void ApplyRegionTabPolicy(string regionCode)
         {
             try
             {
-                bool isAll = string.IsNullOrWhiteSpace(regionCode)
-                             || string.Equals(regionCode, "ALL", StringComparison.OrdinalIgnoreCase);
-
                 var owned = TabForRegion(regionCode);
-                bool showEgypt = isAll || owned == this.tabEgypt;
-                bool showGcc = isAll || owned == this.tabGCC;
+                bool showEgypt = owned == this.tabEgypt;
+                bool showGcc = owned == this.tabGCC;
 
                 // Leave a tab that is about to be hidden BEFORE hiding it.
                 if ((this.tabEgypt.Visible && !showEgypt) || (this.tabGCC.Visible && !showGcc))
@@ -656,10 +646,6 @@ namespace mbiXaddin
                 // Change-guarded: an unchanged region costs no COM writes and no ribbon invalidation.
                 if (this.tabEgypt.Visible != showEgypt) this.tabEgypt.Visible = showEgypt;
                 if (this.tabGCC.Visible != showGcc) this.tabGCC.Visible = showGcc;
-
-                // Only open a tab the user actually selected a country for. On "ALL" both are visible
-                // but neither is "the" tab, so nothing is activated and the user stays where they are.
-                if (activate && owned != null) ActivateTabSafely(owned);
             }
             catch (COMException comEx) when (InteropConstants.IsExcelBusy(comEx))
             {
@@ -698,22 +684,20 @@ namespace mbiXaddin
 
         private void ddRegion_SelectionChanged(object sender, RibbonControlEventArgs e)
         {
-            if (_state?.Snapshot.SystemBootState != BootStatus.Ready) return;   // ← add
+            // Gated on the ribbon being initialised, NOT on the boot pipeline finishing. The old gate
+            // was BootStatus.Ready, which the bootstrapper sets only at the very end — measured at 14 s
+            // and 36 s on two starts — so for that whole window changing the region did nothing at all:
+            // no tab appeared, no button rebound, and no message said why. Everything this handler
+            // touches (_ribbon, the tabs) exists as soon as InitializeRibbonCore has run.
+            if (!_isUIReady || _ribbon == null) return;
 
             var selected = ddRegion.SelectedItem;
-            if (selected == null || _ribbon == null) return;
+            if (selected == null) return;
 
-            string code = selected.Tag?.ToString() ?? "ALL";
-
-            // Whether this is a REAL change has to be read before CurrentRegion is written, since the
-            // setter is what makes them equal. A programmatic re-select of the same region must not
-            // move the user's active tab.
-            bool changed = !string.Equals(_ribbon.CurrentRegion, code, StringComparison.OrdinalIgnoreCase);
-
-            _ribbon.CurrentRegion = code;
+            _ribbon.CurrentRegion = selected.Tag?.ToString() ?? "ALL";
             _ribbon.RebindAllButtons();  // refresh the single buttons with the new region
 
-            ApplyRegionTabPolicy(code, activate: changed);
+            ApplyRegionTabPolicy(_ribbon.CurrentRegion);
         }
 
         /// <summary>

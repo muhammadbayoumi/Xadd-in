@@ -622,11 +622,10 @@
             this.tabEgypt.Label = "Egypt";
             this.tabEgypt.Name = "tabEgypt";
             this.tabEgypt.Position = this.Factory.RibbonPosition.BeforeOfficeId("TabInsert");
-            // Ships VISIBLE. ApplyRegionTabPolicy owns this from init onward, and the starting region
-            // is "ALL", which shows both country tabs — so this matches the first state the policy
-            // would set and there is no flash. Shipping hidden meant a failed or abandoned
-            // initialization left both tabs gone for the session with no way to reach their groups.
-            this.tabEgypt.Visible = true;
+            // Ships HIDDEN. ApplyRegionTabPolicy owns this from init onward, and the starting region is
+            // "ALL", which owns no country tab — so hidden is the state the policy would set anyway,
+            // and shipping visible would flash the tab open on every start before hiding it again.
+            this.tabEgypt.Visible = false;
             // 
             // tabGCC
             // 
@@ -639,7 +638,7 @@
             this.tabGCC.Label = "GCC";
             this.tabGCC.Name = "tabGCC";
             this.tabGCC.Position = this.Factory.RibbonPosition.BeforeOfficeId("TabInsert");
-            this.tabGCC.Visible = true;   // see tabEgypt — owned by ApplyRegionTabPolicy from init
+            this.tabGCC.Visible = false;   // see tabEgypt — owned by ApplyRegionTabPolicy from init
             // 
             // mbiXRibbon
             // 
