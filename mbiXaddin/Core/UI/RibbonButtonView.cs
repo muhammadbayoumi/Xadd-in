@@ -657,4 +657,110 @@ namespace mbiXaddin.Core.UI
             return new RibbonButtonView(label, screenTip, enabled);
         }
     }
+
+    // ════════════════════════════════════════════════════════════════════════════════════════════════
+    // Assets button (btnSyncAssets)
+    // ════════════════════════════════════════════════════════════════════════════════════════════════
+
+    /// <summary>
+    /// StateIcons keys for btnSyncAssets. STATE NAMES, not labels: the captions carry a count
+    /// ("3 Assets Updated"), so no fixed label exists for the icon engine to match on. icons_map.json
+    /// keys its StateIcons by these exact strings.
+    /// </summary>
+    public static class AssetStates
+    {
+        public const string Unprovisioned = "unprovisioned";
+        public const string Ready = "ready";
+        public const string Checking = "checking";
+        public const string Updated = "updated";
+        public const string UpToDate = "uptodate";
+        public const string Offline = "offline";
+        public const string Failed = "failed";
+    }
+
+    /// <summary>Everything the Assets button should show for one state.</summary>
+    public readonly struct AssetButtonState
+    {
+        public RibbonButtonView View { get; }
+        public string SuperTip { get; }
+        public string IconState { get; }
+
+        public AssetButtonState(RibbonButtonView view, string superTip, string iconState)
+        {
+            View = view;
+            SuperTip = superTip;
+            IconState = iconState;
+        }
+    }
+
+    /// <summary>
+    /// The Assets button's captions as a pure function of outcome — no VSTO, no COM — so the wording
+    /// and the singular/plural agreement are unit-testable without Excel, the way IconButtonView is.
+    ///
+    /// Nothing here says "data". The Data split-button in the same ribbon group already owns that word
+    /// for the sync pipeline ("Syncing Data...", "Data Updated"), and two neighbouring buttons both
+    /// reporting on "data" read as one feature misbehaving rather than two features working.
+    /// </summary>
+    public static class AssetButtonView
+    {
+        /// <summary>"1 Asset" / "3 Assets" — the count with its noun agreeing.</summary>
+        public static string Count(int n, string noun) => n == 1 ? "1 " + noun : n + " " + noun + "s";
+
+        /// <summary>Resting: provisioned at a version, or nothing fetched yet.</summary>
+        public static AssetButtonState Idle(string localVersion)
+        {
+            bool provisioned = !string.IsNullOrEmpty(localVersion);
+
+            return new AssetButtonState(
+                new RibbonButtonView(
+                    provisioned ? "Assets Ready" : "Get Assets",
+                    provisioned ? "Check for newer asset files" : "Download the asset files",
+                    enabled: true),
+                provisioned
+                    ? $"Reference files, version {localVersion}. These are fetched rather than installed, " +
+                      "so they can be corrected without shipping a new add-in. Click to check for a newer set."
+                    : "The reference files have not been downloaded yet. They are fetched rather than " +
+                      "installed, which keeps the add-in small. Click to get them.",
+                provisioned ? AssetStates.Ready : AssetStates.Unprovisioned);
+        }
+
+        /// <summary>A check is in flight — the only state that disables the button.</summary>
+        public static AssetButtonState Checking() => new AssetButtonState(
+            new RibbonButtonView("Checking Assets...", "Checking for newer asset files", enabled: false),
+            "Comparing the published manifest against what is installed.",
+            AssetStates.Checking);
+
+        /// <summary>No connection. Not a failure — the installed files are still the answer.</summary>
+        public static AssetButtonState Offline() => new AssetButtonState(
+            new RibbonButtonView("Assets Offline", "No connection", enabled: true),
+            "No connection — the installed files are still in use. Click to retry once you are back online.",
+            AssetStates.Offline);
+
+        /// <summary>The check itself could not complete.</summary>
+        public static AssetButtonState CheckFailed(string reason) => new AssetButtonState(
+            new RibbonButtonView("Assets Check Failed", "The check could not be completed", enabled: true),
+            string.IsNullOrWhiteSpace(reason)
+                ? "The check could not be completed. The installed files are untouched."
+                : reason + " The installed files are untouched.",
+            AssetStates.Failed);
+
+        /// <summary>Some files could not be downloaded; the previous copies survive.</summary>
+        public static AssetButtonState Failed(int failed) => new AssetButtonState(
+            new RibbonButtonView($"{Count(failed, "Asset")} Failed", "Some files could not be downloaded", enabled: true),
+            $"{Count(failed, "file")} could not be downloaded. The previous copies are untouched — " +
+            "try again when the connection is steady.",
+            AssetStates.Failed);
+
+        /// <summary>Files were refreshed.</summary>
+        public static AssetButtonState Updated(int downloaded, string version) => new AssetButtonState(
+            new RibbonButtonView($"{Count(downloaded, "Asset")} Updated", "Asset files were refreshed", enabled: true),
+            $"{Count(downloaded, "file")} refreshed to version {version}.",
+            AssetStates.Updated);
+
+        /// <summary>Checked, nothing to fetch.</summary>
+        public static AssetButtonState UpToDate(string version) => new AssetButtonState(
+            new RibbonButtonView("Assets Up to Date", "Already on the published version", enabled: true),
+            $"Nothing to fetch — already on version {version}.",
+            AssetStates.UpToDate);
+    }
 }

@@ -23,6 +23,9 @@ namespace mbiXaddin.UI.Commands
         private readonly IIconService _icons;
         private readonly ILoggerService _logger;
 
+        /// <summary>Last state key applied, for callers that pass one. Null for label-driven controls.</summary>
+        private string _appliedState;
+
         public RibbonButtonApplier(object control, string controlName, IIconService icons, ILoggerService logger)
         {
             _control = control ?? throw new ArgumentNullException(nameof(control));
@@ -37,7 +40,13 @@ namespace mbiXaddin.UI.Commands
         /// label via StateIcons). Never throws — a rendering glitch must not bubble into the
         /// state-notification path.
         /// </summary>
-        public void Apply(RibbonButtonView view, string superTip)
+        /// <param name="stateKey">
+        /// Optional StateIcons key for a control whose LABEL cannot identify its state — because the
+        /// label is deliberately fixed, or because it carries a count. Passing one also changes WHEN
+        /// the icon refreshes: by the state rather than by the label, since two different states can
+        /// legitimately share a caption. Null keeps the label-driven behaviour every other button uses.
+        /// </param>
+        public void Apply(RibbonButtonView view, string superTip, string stateKey = null)
         {
             try
             {
@@ -46,14 +55,19 @@ namespace mbiXaddin.UI.Commands
 
                 WriteProperties(view, superTip);
 
-                // Directed icon refresh: only when the label changed AND the manifest is loaded.
+                bool changed = stateKey == null
+                    ? !string.Equals(oldLabel, view.Label, StringComparison.Ordinal)
+                    : !string.Equals(_appliedState, stateKey, StringComparison.Ordinal);
+
+                // Directed icon refresh: only when it actually changed AND the manifest is loaded.
                 // Guarded because the icon manifest may not be ready yet during early boot.
-                if (!string.Equals(oldLabel, view.Label, StringComparison.Ordinal)
+                if (changed
                     && _icons != null
                     && _icons.IsManifestLoaded
                     && !string.IsNullOrEmpty(_controlName))
                 {
-                    _icons.RefreshIconForControl(_control, _controlName);
+                    _icons.RefreshIconForControl(_control, _controlName, stateKey);
+                    _appliedState = stateKey;
                 }
             }
             catch (Exception ex)
