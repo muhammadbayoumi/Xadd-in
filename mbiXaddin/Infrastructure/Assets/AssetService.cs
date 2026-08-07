@@ -104,18 +104,41 @@ namespace mbiXaddin.Infrastructure.Assets
                 var response = await _http.GetAsync(Endpoints.AssetsMapUri.ToString(), ct: ct).ConfigureAwait(false);
                 if (!response.Success || string.IsNullOrWhiteSpace(response.Data))
                 {
-                    // Offline or the endpoint is down. The local copies stay valid and usable.
-                    result.Success = true;
-                    result.Offline = true;
-                    _log?.LogInfo("Asset check skipped — no response. Using local copies.", SourceName);
+                    // "No answer" and "an answer that says no" are different, and the button says so.
+                    // A transport failure — no DNS, no route, timeout — arrives with StatusCode 0; the
+                    // server replying 404/403/500 arrives with that code. Reporting a 404 as Offline
+                    // told a perfectly connected user to check their connection, on every retry,
+                    // forever, while the real cause was an unpublished or renamed manifest.
+                    bool serverAnswered = response.StatusCode > 0;
+                    result.Success = !serverAnswered;
+                    result.Offline = !serverAnswered;
+
+                    if (serverAnswered)
+                    {
+                        result.FailReason = $"The asset manifest is unavailable (HTTP {response.StatusCode}).";
+                        _log?.LogWarning(result.FailReason + " Using local copies.", SourceName);
+                    }
+                    else
+                    {
+                        _log?.LogInfo("Asset check skipped — no response. Using local copies.", SourceName);
+                    }
+
                     return result;
                 }
 
                 var remote = JsonConvert.DeserializeObject<AssetManifest>(response.Data);
-                if (remote == null || remote.Assets == null)
+
+                // An EMPTY Assets list is rejected as firmly as a null one. Deserializing "{}" yields a
+                // non-null manifest with an empty list, which would otherwise sail through: no asset is
+                // downloaded, Failed stays 0, and the manifest is persisted — so every client silently
+                // becomes unprovisioned and TryGetAssetPath answers false for everything, while the
+                // files sit untouched on disk. One truncated publish would do that to every install.
+                if (remote?.Assets == null || remote.Assets.Count == 0)
                 {
                     result.Success = false;
-                    result.FailReason = "The remote asset manifest is empty or malformed.";
+                    result.FailReason = remote == null
+                        ? "The remote asset manifest is malformed."
+                        : "The remote asset manifest names no assets.";
                     _log?.LogWarning(result.FailReason, SourceName);
                     return result;
                 }
@@ -134,9 +157,13 @@ namespace mbiXaddin.Infrastructure.Assets
                     // Manifest-supplied relative path — never trust it to stay inside the folder.
                     if (!IconPathGuard.TryResolveWithin(Paths.AssetsDir, asset.FileName, out string localPath))
                     {
+                        // Skipped WITHOUT counting as a failure — the same rule IconService.cs:438-445
+                        // writes down for the identical guard. This is a permanent manifest defect, not
+                        // a transient one, and Failed gates PersistManifestAsync below: counting it
+                        // would mean the manifest is never persisted, LocalVersion never advances, and
+                        // every start re-downloads every asset forever over one bad path.
                         _log?.LogWarning(
                             $"Rejected unsafe asset path (escapes the assets directory): {asset.FileName}", SourceName);
-                        result.Failed++;
                         continue;
                     }
 
@@ -221,7 +248,10 @@ namespace mbiXaddin.Infrastructure.Assets
         /// <summary>Stores the manifest verbatim, so what is on disk is exactly what the server served.</summary>
         private async Task PersistManifestAsync(AssetManifest manifest, string rawJson, CancellationToken ct)
         {
-            if (!Directory.Exists(Paths.AssetsDir)) Directory.CreateDirectory(Paths.AssetsDir);
+            // The root directory is created by Paths.Initialize, which classifies and reports a failure
+            // through PathsInitResult. Creating it here instead would be the silent directory-creation
+            // failure that class was written to stop. Per-file subfolders are still made on demand in
+            // DownloadOneAsync, matching IconService.
             await _storage.WriteTextAsync(Path.Combine(Paths.AssetsDir, ManifestFileName), rawJson, ct)
                           .ConfigureAwait(false);
 

@@ -67,7 +67,7 @@ namespace mbiXaddin.Core
         private static readonly string[] CriticalDirs = { DatabaseDir, LogsDir };
 
         // Optional: their failure is acceptable — the relevant service will handle the absence
-        private static readonly string[] OptionalDirs = { CacheDir, IconsDir, SheetsDir, LibraryDir, IngestStagingDir };
+        private static readonly string[] OptionalDirs = { CacheDir, IconsDir, AssetsDir, SheetsDir, LibraryDir, IngestStagingDir };
 
         /// <summary>
         /// Ensures all required application directories exist.
