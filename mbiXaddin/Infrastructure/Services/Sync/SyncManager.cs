@@ -170,7 +170,8 @@ namespace mbiXaddin.Infrastructure.Services
 
                 if (request.Kind == SyncKind.Entity)
                 {
-                    var entityResult = await RunEntitySyncCoreAsync(request.EntityKey, ct).ConfigureAwait(false);
+                    var entityResult = await RunEntitySyncCoreAsync(
+                        request.EntityKey, request.IsUserAction, ct).ConfigureAwait(false);
                     return SyncOutcome.ForEntity(entityResult, !online);
                 }
 
@@ -343,13 +344,24 @@ namespace mbiXaddin.Infrastructure.Services
         // ENTITY SYNC CORE ("Update Table")
         // ============================================================
 
-        private async Task<EntitySyncResult> RunEntitySyncCoreAsync(string entityKey, CancellationToken ct)
+        private async Task<EntitySyncResult> RunEntitySyncCoreAsync(
+            string entityKey, bool isUserAction, CancellationToken ct)
         {
+            // Built BEFORE the work, not after. SyncReport stamps StartedAt in its field initializer and
+            // Duration is FinishedAt - StartedAt, so constructing it once everything was already done
+            // made every "Update Table" tooltip read "0.0s" regardless of how long the ingest took.
+            //
+            // MetadataSynced now records the decision made on the next line rather than re-reading
+            // connectivity afterwards — it means "a metadata refresh was attempted", which is what the
+            // tooltip claims, and a connection dropping mid-run no longer rewrites history.
+            bool online = _network.Current.IsOnline;
+            var report = new SyncReport { IsUserAction = isUserAction, MetadataSynced = online };
+
             // Defect #2: "Update Table" must see the latest PUBLISHED version, not a possibly-stale
             // cached registry. Refresh metadata LIVE first (the SYS_* sheets are interlinked, so the
             // whole registry is rebuilt), THEN look up the entity. Offline/failed refresh falls back
             // to the cached registry inside SyncMetadataAsync, so the button still ingests what it has.
-            if (_network.Current.IsOnline)
+            if (online)
             {
                 using (var metaScope = _statusBar.BeginScope("Refreshing metadata..."))
                     await SyncMetadataAsync(force: true, metaScope).ConfigureAwait(false);
@@ -366,9 +378,9 @@ namespace mbiXaddin.Infrastructure.Services
 
             // "Update Table" used to finish without telling the state anything — SetDataSync is only
             // called by the full-sync path — so the ribbon never learned a sync had happened and the
-            // data button kept whatever it last showed. Reported here as a one-entity run, flagged as a
-            // user action so the staleness notice stays quiet for it (they asked for this update).
-            var report = new SyncReport { IsUserAction = true, MetadataSynced = _network.Current.IsOnline };
+            // data button kept whatever it last showed. Reported here as a one-entity run; the caller's
+            // IsUserAction is what keeps the staleness notice quiet for a click (they asked for this
+            // update) while a future background caller would still be reported honestly.
             report.Add(result);
             report.Complete();
 
