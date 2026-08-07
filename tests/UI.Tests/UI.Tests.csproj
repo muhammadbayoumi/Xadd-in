@@ -31,6 +31,9 @@
     <!-- Pure Google Drive share → direct-download URL converter (MENU_DRIVE_URL role). -->
     <Compile Include="..\..\mbiXaddin\Core\Utils\DriveUrlResolver.cs" Link="DriveUrlResolver.cs" />
     <Compile Include="..\..\mbiXaddin\Infrastructure\Icon\IconDomain.cs" Link="IconDomain.cs" />
+    <!-- AssetSyncStatus, read by AssetButtonView.From — same reason IconDomain.cs is linked above.
+         Assets.cs is net8-clean: Newtonsoft, System.Collections.Generic and System.Threading only. -->
+    <Compile Include="..\..\mbiXaddin\Core\Assets\Assets.cs" Link="Assets.cs" />
     <!-- 13A: UpdateStatus (read by UpdatePhaseResolver, which now lives in RibbonButtonView.cs). -->
     <Compile Include="..\..\mbiXaddin\Core\Updates\UpdateDomain.cs" Link="UpdateDomain.cs" />
     <!-- Q4: EtlStyles.RelativeDate (culture-safe "time ago") + its deps. EtlStyles is a pure HTML/string

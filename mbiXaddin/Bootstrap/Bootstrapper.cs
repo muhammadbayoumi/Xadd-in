@@ -435,6 +435,14 @@ namespace mbiXaddin.Bootstrap
                         // 4-A: actually stop the stragglers instead of leaving them running detached.
                         lanesCts.Cancel();
                         _logger?.LogWarning("Cloud pipeline timed out — remaining lanes cancelled.", SourceName);
+
+                        // ...and clear what they left mid-flight. Cancelling here raises no exception
+                        // that escapes this try, so neither catch below runs and the two ResetStuckStates
+                        // calls there never fire on THIS path. A lane cancelled at CloudSyncTimeoutMs
+                        // therefore stayed on its running status forever: IconState = Checking keeps
+                        // btnSyncIcons disabled through IconButtonPolicy (isIconBusy), and the asset
+                        // status added above would do the same to btnSyncAssets.
+                        ResetStuckStates();
                     }
 
                     // Observe any post-timeout cancellation faults and dispose the linked CTS only
@@ -491,6 +499,13 @@ namespace mbiXaddin.Bootstrap
             var iconState = _state?.Snapshot.IconState;
             if (iconState == IconSyncStatus.Checking || iconState == IconSyncStatus.Syncing)
                 _state.SetIconSyncStatus(IconSyncStatus.Idle);
+
+            // Assets: the service publishes Checking on entry and rethrows cancellation WITHOUT a
+            // terminal publish, so a cancelled Lane D would otherwise leave the button disabled on
+            // "Checking Assets..." for the rest of the session. Idle falls back to the version, which
+            // is sticky — the caption returns to Ready/Get rather than inventing an outcome.
+            if (_state?.Snapshot.AssetSync?.Status == AssetSyncStatus.Checking)
+                _state.SetAssetSync(AssetSyncStatus.Idle);
         }
 
         /// <summary>
@@ -701,6 +716,10 @@ namespace mbiXaddin.Bootstrap
                     var syncTasks = Task.WhenAll(
                         _updateService.CheckForUpdatesAsync(),
                         _icons.SyncIconsInBackgroundAsync(token),   // ← pass the reconnect token
+                        // Assets were the one delivery channel missing here: a boot that started offline
+                        // left them unchecked, and nothing re-checked them when the network returned, so
+                        // the button kept reporting "Assets Offline" until the next Excel restart.
+                        _assets != null ? _assets.CheckAndDownloadAsync(force: false, ct: token) : Task.FromResult<AssetSyncResult>(null),
                         // Defect #5: network just returned — fetch metadata LIVE (never the stale TTL
                         // cache) so freshly-published sheet changes are detected on reconnect.
                         syncManager != null ? syncManager.RunAsync(forceMetaRefresh: true, isUserAction: false, token) : Task.CompletedTask

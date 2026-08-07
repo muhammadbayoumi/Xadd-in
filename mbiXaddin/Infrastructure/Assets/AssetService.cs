@@ -41,19 +41,28 @@ namespace mbiXaddin.Infrastructure.Assets
 
         private readonly IHttpClientService _http;
         private readonly IStorageService _storage;
+        private readonly IAddinState _state;
         private readonly ILoggerService _log;
 
         private AssetManifest _manifest;
         private readonly object _lock = new object();
 
-        public AssetService(IHttpClientService http, IStorageService storage, ILoggerService log = null)
+        /// <summary>
+        /// Single-flight. Lane D calls this service DIRECTLY (Bootstrapper), not through the button, so
+        /// a startup check and a click can genuinely overlap. Two overlapping runs used to be a harmless
+        /// duplicate download; now that each publishes state, they would interleave and the loser's
+        /// terminal write would land after the winner's.
+        /// </summary>
+        private int _inFlight;
+
+        public AssetService(
+            IHttpClientService http, IStorageService storage, IAddinState state = null, ILoggerService log = null)
         {
             _http = http ?? throw new ArgumentNullException(nameof(http));
             _storage = storage ?? throw new ArgumentNullException(nameof(storage));
+            _state = state;
             _log = log;
         }
-
-        public event Action Changed;
 
         public string LocalVersion { get { lock (_lock) return _manifest?.Version; } }
 
@@ -82,6 +91,11 @@ namespace mbiXaddin.Infrastructure.Assets
 
                 lock (_lock) _manifest = parsed;
                 _log?.LogInfo($"Assets ready: v{parsed.Version} with {parsed.Assets?.Count ?? 0} entries.", SourceName);
+
+                // Publish the version WITHOUT touching the status. This runs fire-and-forget from the
+                // bootstrapper, so it can land after a check has already started; writing Idle here
+                // would reset a live "Checking" and repaint the button as ready mid-check.
+                PublishVersionOnly(parsed.Version);
             }
             catch (OperationCanceledException) { throw; }
             catch (Exception ex)
@@ -95,7 +109,63 @@ namespace mbiXaddin.Infrastructure.Assets
         // Check + download
         // ════════════════════════════════════════════════════════════
 
+        /// <summary>
+        /// Publishes Checking, runs the pass, publishes the outcome. The publish is in a wrapper rather
+        /// than at each `return result` inside the core: there are four such returns today, the compiler
+        /// cannot tell when a fifth forgets to publish, and forgetting means the button stays disabled
+        /// on "Checking Assets..." for the rest of the session.
+        ///
+        /// Cancellation is deliberately exempt — it rethrows without publishing, because the canceller
+        /// is the boot timeout and Bootstrapper.ResetStuckStates owns clearing state for a lane it
+        /// cancelled. Publishing a terminal state here would race that.
+        /// </summary>
         public async Task<AssetSyncResult> CheckAndDownloadAsync(bool force = false, CancellationToken ct = default)
+        {
+            if (Interlocked.Exchange(ref _inFlight, 1) == 1)
+            {
+                _log?.LogDebug("Asset check already running — skipping this request.", SourceName);
+                return new AssetSyncResult { Success = true, LocalVersion = LocalVersion };
+            }
+
+            try
+            {
+                _state?.SetAssetSync(AssetSyncStatus.Checking);
+
+                var result = await CheckAndDownloadCoreAsync(force, ct).ConfigureAwait(false);
+                Publish(result);
+                return result;
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _inFlight, 0);
+            }
+        }
+
+        /// <summary>Mirrors the result into central state, so every consumer reads one source.</summary>
+        private void Publish(AssetSyncResult r)
+        {
+            if (_state == null || r == null) return;
+
+            _state.SetAssetSync(
+                r.Status,
+                // RemoteVersion is what the user now HAS on a successful download; LocalVersion is only
+                // advanced when nothing failed. Fall back through both, then to sticky (null).
+                r.Status == AssetSyncStatus.Succeeded ? (r.LocalVersion ?? r.RemoteVersion) : r.LocalVersion,
+                r.Downloaded, r.Failed, r.FailReason);
+        }
+
+        /// <summary>Records a version learned from disk without disturbing an in-flight status.</summary>
+        private void PublishVersionOnly(string version)
+        {
+            if (_state == null || string.IsNullOrEmpty(version)) return;
+
+            var current = _state.Snapshot?.AssetSync;
+            if (current != null && current.Status == AssetSyncStatus.Checking) return;
+
+            _state.SetAssetSync(current?.Status ?? AssetSyncStatus.Idle, version);
+        }
+
+        private async Task<AssetSyncResult> CheckAndDownloadCoreAsync(bool force, CancellationToken ct)
         {
             var result = new AssetSyncResult { LocalVersion = LocalVersion };
 
@@ -201,8 +271,6 @@ namespace mbiXaddin.Infrastructure.Assets
 
                 result.Success = true;
                 _log?.LogInfo(result.ToString(), SourceName);
-
-                if (result.Downloaded > 0) Raise();
                 return result;
             }
             catch (OperationCanceledException) { throw; }
@@ -280,22 +348,6 @@ namespace mbiXaddin.Infrastructure.Assets
 
             fullPath = resolved;
             return true;
-        }
-
-        /// <summary>A throwing subscriber must not take down the background check that raised this.</summary>
-        private void Raise()
-        {
-            var handler = Changed;
-            if (handler == null) return;
-
-            foreach (var sub in handler.GetInvocationList())
-            {
-                try { ((Action)sub)(); }
-                catch (Exception ex)
-                {
-                    _log?.LogWarning($"Asset subscriber '{sub.Method?.Name}' threw: {ex.Message}", SourceName);
-                }
-            }
         }
     }
 }

@@ -22,13 +22,44 @@
  * ======================================================================================================== */
 
 using Newtonsoft.Json;
-using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 
 namespace mbiXaddin.Core.Assets
 {
+    /// <summary>
+    /// Lifecycle of the asset delivery channel, surfaced through <c>AddinSnapshot</c> and read by
+    /// <c>AssetButtonView.From</c>. Every member exists because <see cref="AssetSyncResult.Status"/>
+    /// can produce it — that, not symmetry with <c>IconSyncStatus</c>, is why the set is this size.
+    /// The icon enum is a useful cross-reference, not the specification: it carries a Syncing member
+    /// this one does not, because icons report per-file progress and this channel has no such phase.
+    ///
+    /// Declared here rather than in AddinState.cs for the same reason IconSyncStatus lives in
+    /// IconDomain.cs — AddinState.cs pulls usings that cannot be linked into the net8 test projects,
+    /// and AssetButtonView.From has to be testable.
+    /// </summary>
+    public enum AssetSyncStatus
+    {
+        /// <summary>No check has run yet this session. The version decides Ready vs. Unprovisioned.</summary>
+        Idle,
+
+        /// <summary>A check is in flight. The only status that disables the button.</summary>
+        Checking,
+
+        /// <summary>The pass finished and changed something — Downloaded and/or Failed are non-zero.</summary>
+        Succeeded,
+
+        /// <summary>Checked against the server; nothing to fetch.</summary>
+        UpToDate,
+
+        /// <summary>Nothing answered. The local copies stay in use, so this is not a failure.</summary>
+        Offline,
+
+        /// <summary>The check could not complete: the server refused, the manifest was malformed, or it threw.</summary>
+        Error
+    }
+
     /// <summary>One managed file: a stable key, the path it currently lives at, and how it is refreshed.</summary>
     public sealed class AssetItem
     {
@@ -75,11 +106,31 @@ namespace mbiXaddin.Core.Assets
         /// <summary>True when the check ran and found nothing to do — the common case.</summary>
         public bool NoChanges => Success && Downloaded == 0 && Failed == 0;
 
+        /// <summary>
+        /// The one outcome-to-status ladder. It lives on the result rather than in the command so the
+        /// state the service publishes and the line it logs cannot drift apart — <see cref="ToString"/>
+        /// reads it too.
+        ///
+        /// A partial failure is Succeeded carrying Failed &gt; 0, not Error: files did move, and the
+        /// caption branches on the count. Error is reserved for "the check itself did not complete".
+        /// </summary>
+        public AssetSyncStatus Status =>
+              !Success ? AssetSyncStatus.Error
+            : Offline ? AssetSyncStatus.Offline
+            : NoChanges ? AssetSyncStatus.UpToDate
+            : AssetSyncStatus.Succeeded;
+
         public override string ToString()
-            => !Success ? $"Assets: failed — {FailReason}"
-             : Offline ? "Assets: offline, using local copies"
-             : NoChanges ? $"Assets: up to date (v{LocalVersion})"
-             : $"Assets: {Downloaded} downloaded, {Failed} failed (v{LocalVersion} → v{RemoteVersion})";
+        {
+            switch (Status)
+            {
+                case AssetSyncStatus.Error: return $"Assets: failed — {FailReason}";
+                case AssetSyncStatus.Offline: return "Assets: offline, using local copies";
+                case AssetSyncStatus.UpToDate: return $"Assets: up to date (v{LocalVersion})";
+                default:
+                    return $"Assets: {Downloaded} downloaded, {Failed} failed (v{LocalVersion} → v{RemoteVersion})";
+            }
+        }
     }
 
     /// <summary>
@@ -108,8 +159,5 @@ namespace mbiXaddin.Core.Assets
 
         /// <summary>Version of the local manifest, or null before the first successful download.</summary>
         string LocalVersion { get; }
-
-        /// <summary>Raised after a check changes something, so the UI can refresh its caption.</summary>
-        event Action Changed;
     }
 }

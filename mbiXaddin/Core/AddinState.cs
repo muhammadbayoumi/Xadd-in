@@ -1,6 +1,7 @@
 ﻿// AddinState.cs — shared add-in lifecycle state: connectivity/sync/update status enums plus the
 // observable state service (notify pattern) that UI and services subscribe to.
 
+using mbiXaddin.Core.Assets;
 using mbiXaddin.Core.Licensing;
 using mbiXaddin.Core.Updates;
 using mbiXaddin.Core.Logging;
@@ -67,6 +68,34 @@ namespace mbiXaddin.Core
             LastReport = report;
         }
     }
+
+    /// <summary>
+    /// The managed-asset delivery slice. A COMPOSITE, like <see cref="DataSyncState"/>, rather than the
+    /// seven loose fields the icon block uses: one mutator and one atomic write. The icon block's split
+    /// writes can render an intermediate frame where the version has already moved but the status has
+    /// not; a composite cannot.
+    /// </summary>
+    public sealed class AssetSyncState
+    {
+        public AssetSyncStatus Status { get; }
+
+        /// <summary>Local manifest version. Null or empty means nothing has been fetched yet.</summary>
+        public string Version { get; }
+
+        public int Downloaded { get; }
+        public int Failed { get; }
+        public string Error { get; }
+
+        public AssetSyncState(
+            AssetSyncStatus status, string version = null, int downloaded = 0, int failed = 0, string error = null)
+        {
+            Status = status;
+            Version = version;
+            Downloaded = downloaded;
+            Failed = failed;
+            Error = error;
+        }
+    }
     // ==============================================================================
     // 2. Internal Mutable State (Mutable State — internal only)
     // ==============================================================================
@@ -114,6 +143,9 @@ namespace mbiXaddin.Core
         public int IconsMissing { get; set; }
         public int IconsOrphan { get; set; }
 
+        // ── Managed assets (delivery-only: fetch and verify, gates nothing) ──
+        public AssetSyncState AssetSync { get; set; } = new AssetSyncState(AssetSyncStatus.Idle);
+
         // ── Extra ──
         public Dictionary<string, string> Extra { get; set; }
             = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -151,6 +183,7 @@ namespace mbiXaddin.Core
                 IconsFound = IconsFound,
                 IconsMissing = IconsMissing,
                 IconsOrphan = IconsOrphan,
+                AssetSync = AssetSync,
                 Extra = new Dictionary<string, string>(Extra, StringComparer.OrdinalIgnoreCase)
             };
         }
@@ -207,6 +240,9 @@ namespace mbiXaddin.Core
         public int IconsFound { get; }
         public int IconsMissing { get; }
         public int IconsOrphan { get; }
+
+        // ── Managed assets ──
+        public AssetSyncState AssetSync { get; }
 
         // ── Extra ──
         public IReadOnlyDictionary<string, string> Extra { get; }
@@ -287,6 +323,7 @@ namespace mbiXaddin.Core
             IconsFound = s.IconsFound;
             IconsMissing = s.IconsMissing;
             IconsOrphan = s.IconsOrphan;
+            AssetSync = s.AssetSync;
             Extra = new ReadOnlyDictionary<string, string>(
                 new Dictionary<string, string>(s.Extra, StringComparer.OrdinalIgnoreCase));
         }
@@ -331,6 +368,14 @@ namespace mbiXaddin.Core
         void SetIconSyncProgress(int total, int downloaded);
         void SetIconVersion(string version);
         void SetIconStats(int found, int missing, int orphan);
+
+        /// <summary>
+        /// Publishes the asset channel's state in one atomic write. Passing a null
+        /// <paramref name="version"/> KEEPS the version already on record — "Checking" and "Offline"
+        /// know the status but not a new version, and must not blank the one the user has.
+        /// </summary>
+        void SetAssetSync(
+            AssetSyncStatus status, string version = null, int downloaded = 0, int failed = 0, string error = null);
     }
 
     // ==============================================================================
@@ -467,6 +512,16 @@ namespace mbiXaddin.Core
 
         public void SetIconStats(int found, int missing, int orphan)
             => Update(s => { s.IconsFound = found; s.IconsMissing = missing; s.IconsOrphan = orphan; });
+
+        // ── Managed assets ────────────────────────────────────────
+
+        public void SetAssetSync(
+            AssetSyncStatus status, string version = null, int downloaded = 0, int failed = 0, string error = null)
+            => Update(s => s.AssetSync = new AssetSyncState(
+                status,
+                // Sticky: only a caller that actually learned a version overwrites it.
+                version ?? s.AssetSync?.Version,
+                downloaded, failed, error));
 
         // ── Extra ─────────────────────────────────────────────────
 

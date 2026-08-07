@@ -5,7 +5,8 @@
 // command layer only adapts the AddinSnapshot into these primitives and pushes the result to COM.
 
 using System;
-using mbiXaddin.Core;   // IconSyncStatus (pure, linkable — lives in Infrastructure/Icon/IconDomain.cs)
+using mbiXaddin.Core;          // IconSyncStatus (pure, linkable — lives in Infrastructure/Icon/IconDomain.cs)
+using mbiXaddin.Core.Assets;   // AssetSyncStatus (same reason — Core/Assets/Assets.cs is net8-clean)
 
 namespace mbiXaddin.Core.UI
 {
@@ -717,6 +718,39 @@ namespace mbiXaddin.Core.UI
     /// </summary>
     public static class AssetButtonView
     {
+        /// <summary>
+        /// The whole button as a function of central state — the single entry point the command uses,
+        /// mirroring IconButtonView.From. BRANCH ORDER IS THE SPECIFICATION: the required-update lock
+        /// outranks everything (every other caption is enabled:true), then an in-flight check, then the
+        /// outcome. Each branch returns a factory below, so Enabled is decided once, inside the state
+        /// it belongs to, and no caller can hand back a locked-but-clickable button.
+        /// </summary>
+        public static AssetButtonState From(
+            AssetSyncStatus status,
+            bool blocked,
+            string version,
+            int downloaded = 0,
+            int failed = 0,
+            string error = null)
+        {
+            if (blocked) return Locked();
+
+            switch (status)
+            {
+                case AssetSyncStatus.Checking: return Checking();
+                case AssetSyncStatus.Offline: return Offline();
+                case AssetSyncStatus.Error: return CheckFailed(error);
+                case AssetSyncStatus.UpToDate: return UpToDate(version);
+
+                case AssetSyncStatus.Succeeded:
+                    // A partial failure is still a Succeeded pass; the count decides which story wins,
+                    // and the failure is the one the user needs to act on.
+                    return failed > 0 ? Failed(failed) : Updated(downloaded, version);
+
+                default: return Idle(version);
+            }
+        }
+
         /// <summary>"1 Asset" / "3 Assets" — the count with its noun agreeing.</summary>
         public static string Count(int n, string noun) => n == 1 ? "1 " + noun : n + " " + noun + "s";
 

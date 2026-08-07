@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using mbiXaddin.Core.Assets;
 using mbiXaddin.Core.UI;
 using Xunit;
 
@@ -170,6 +171,82 @@ namespace UI.Tests
                 Assert.False(string.IsNullOrWhiteSpace(s.View.Label));
                 Assert.False(string.IsNullOrWhiteSpace(s.View.ScreenTip));
                 Assert.False(string.IsNullOrWhiteSpace(s.SuperTip));
+            }
+        }
+
+        // ── From(): the ladder the command actually calls ────────────────────────────────────────────
+
+        // Branch ORDER is the specification. These pin it, because a reordering compiles fine and fails
+        // only in a way a user notices: a locked button that still looks clickable, or an outcome
+        // caption painted over a check that is still running.
+        [Fact]
+        public void From_blocked_outranks_every_status()
+        {
+            foreach (AssetSyncStatus s in Enum.GetValues(typeof(AssetSyncStatus)))
+            {
+                var v = AssetButtonView.From(s, blocked: true, version: "v1", downloaded: 5, failed: 2);
+                Assert.Equal(AssetStates.Locked, v.IconState);
+                Assert.False(v.View.Enabled, $"blocked must disable, but status '{s}' came back clickable");
+            }
+        }
+
+        [Theory]
+        [InlineData(AssetSyncStatus.Checking, AssetStates.Checking)]
+        [InlineData(AssetSyncStatus.Offline, AssetStates.Offline)]
+        [InlineData(AssetSyncStatus.Error, AssetStates.Failed)]
+        [InlineData(AssetSyncStatus.UpToDate, AssetStates.UpToDate)]
+        [InlineData(AssetSyncStatus.Idle, AssetStates.Ready)]
+        public void From_maps_each_status_to_its_state(AssetSyncStatus status, string expected)
+            => Assert.Equal(expected, AssetButtonView.From(status, blocked: false, version: "v1").IconState);
+
+        [Fact]
+        public void From_idle_without_a_version_is_unprovisioned()
+            => Assert.Equal(AssetStates.Unprovisioned,
+                AssetButtonView.From(AssetSyncStatus.Idle, blocked: false, version: null).IconState);
+
+        [Fact]
+        public void From_succeeded_reports_the_download_when_nothing_failed()
+        {
+            var v = AssetButtonView.From(AssetSyncStatus.Succeeded, blocked: false, version: "v2", downloaded: 3);
+            Assert.Equal(AssetStates.Updated, v.IconState);
+            Assert.Equal("3 Assets Updated", v.View.Label);
+        }
+
+        // A partial failure is still a Succeeded pass. The failure is the half the user must act on,
+        // so it wins the caption even though files did move.
+        [Fact]
+        public void From_succeeded_with_failures_reports_the_failure()
+        {
+            var v = AssetButtonView.From(AssetSyncStatus.Succeeded, blocked: false, version: "v2", downloaded: 3, failed: 1);
+            Assert.Equal(AssetStates.Failed, v.IconState);
+            Assert.Equal("1 Asset Failed", v.View.Label);
+        }
+
+        [Fact]
+        public void From_error_carries_the_reason_into_the_supertip()
+            => Assert.Contains("HTTP 404",
+                AssetButtonView.From(AssetSyncStatus.Error, blocked: false, version: "v1", error: "HTTP 404").SuperTip);
+
+        // Checking is the only unblocked status that may disable. If a new status ever disables without
+        // the caller expecting it, the button goes dead with no way back.
+        [Fact]
+        public void From_disables_only_while_checking()
+        {
+            foreach (AssetSyncStatus s in Enum.GetValues(typeof(AssetSyncStatus)))
+            {
+                var v = AssetButtonView.From(s, blocked: false, version: "v1");
+                Assert.Equal(s != AssetSyncStatus.Checking, v.View.Enabled);
+            }
+        }
+
+        [Fact]
+        public void From_covers_every_declared_status()
+        {
+            foreach (AssetSyncStatus s in Enum.GetValues(typeof(AssetSyncStatus)))
+            {
+                var v = AssetButtonView.From(s, blocked: false, version: "v1");
+                Assert.False(string.IsNullOrWhiteSpace(v.View.Label), $"status '{s}' produced no label");
+                Assert.False(string.IsNullOrWhiteSpace(v.IconState), $"status '{s}' produced no icon state");
             }
         }
 
