@@ -17,6 +17,7 @@
  *     OnUi/Guarded marshaller to solve the problem it had just created.
  * ======================================================================================================== */
 
+using mbiXaddin.Core;                     // IAddinState / AddinSnapshot
 using mbiXaddin.Core.Assets;
 using mbiXaddin.Core.Logging;
 using mbiXaddin.Core.UI;                  // AssetButtonView / AssetStates
@@ -42,6 +43,7 @@ namespace mbiXaddin.UI.Commands
         private readonly RibbonButton _btn;
         private readonly IAssetService _assets;
         private readonly INetworkMonitor _network;
+        private readonly IAddinState _state;
         private readonly ILoggerService _log;
         private readonly RibbonButtonApplier _applier;
 
@@ -52,19 +54,27 @@ namespace mbiXaddin.UI.Commands
             RibbonButton button,
             IAssetService assets,
             INetworkMonitor network,
+            IAddinState state,
             IIconService icons,
             ILoggerService logger)
         {
             _btn = button ?? throw new ArgumentNullException(nameof(button));
             _assets = assets;
             _network = network;
+            _state = state;
             _log = logger;
             _applier = new RibbonButtonApplier(_btn, ControlName, icons, logger);
 
             _btn.Click += OnClick;
             if (_assets != null) _assets.Changed += OnAssetsChanged;
 
-            Show(AssetButtonView.Idle(_assets?.LocalVersion));
+            // Subscribed here, inside InitializeCommands, which runs BEFORE the ribbon subscribes to the
+            // same event. That order matters: this handler disables the button first, so the ribbon's
+            // sweep sees an already-off control, skips it, and never records it for the blind restore —
+            // exactly how the Data/Icon/Subscription buttons stay correct through a lock.
+            if (_state != null) _state.Changed += OnStateChanged;
+
+            ShowResting();
         }
 
         private void OnClick(object sender, RibbonControlEventArgs e) => _ = ExecuteAsync();
@@ -77,12 +87,34 @@ namespace mbiXaddin.UI.Commands
         private void OnAssetsChanged()
         {
             if (Volatile.Read(ref _isRunning) == 1) return;
-            Show(AssetButtonView.Idle(_assets?.LocalVersion));
+            ShowResting();
         }
+
+        /// <summary>
+        /// Only the required-update lock is of interest here — engaging it must grey the button, and
+        /// clearing it must give the button back, since the ribbon's sweep will have skipped it.
+        /// AddinState.Notify already guarantees the UI thread, so no Post.
+        /// </summary>
+        private void OnStateChanged(AddinSnapshot snap)
+        {
+            if (Volatile.Read(ref _isRunning) == 1) return;
+            ShowResting();
+        }
+
+        /// <summary>The caption with no operation in flight: locked, or the local version.</summary>
+        private void ShowResting() => Show(AssetButtonView.Idle(_assets?.LocalVersion));
 
         public async Task ExecuteAsync()
         {
             if (_assets == null || _disposed) return;
+
+            // A click can still arrive while locked — the disable and the click race, and Lane D calls
+            // this directly. Refuse the work, not just the appearance.
+            if (_state?.Snapshot?.IsBlockedByRequiredUpdate == true)
+            {
+                Show(AssetButtonView.Locked());
+                return;
+            }
 
             // Single-flight. The button is also disabled below, but this covers the startup lane and a
             // double-click racing each other.
@@ -140,10 +172,14 @@ namespace mbiXaddin.UI.Commands
         /// next background change — an earlier version reverted it on a 4-second timer, which had no
         /// cancellation, so a stale callback could land between a newer check's start and its result
         /// and repaint the button with the previous outcome.
+        ///
+        /// The lock is applied HERE rather than at each of the six call sites: every caption below is
+        /// enabled:true, so any of them rendered mid-lock would silently unlock the button.
         /// </summary>
         private void Show(AssetButtonState state)
         {
             if (_disposed) return;
+            if (_state?.Snapshot?.IsBlockedByRequiredUpdate == true) state = AssetButtonView.Locked();
             _applier.Apply(state.View, state.SuperTip, state.IconState);
         }
 
@@ -154,6 +190,7 @@ namespace mbiXaddin.UI.Commands
 
             _btn.Click -= OnClick;
             if (_assets != null) _assets.Changed -= OnAssetsChanged;
+            if (_state != null) _state.Changed -= OnStateChanged;
         }
     }
 }

@@ -663,12 +663,26 @@ namespace mbiXaddin.Core.UI
     // ════════════════════════════════════════════════════════════════════════════════════════════════
 
     /// <summary>
+    /// StateIcons keys for mnuNotifications. STATE NAMES, not labels: the label is deliberately fixed so
+    /// the ribbon group never re-flows under the user's pointer, which leaves the icon carrying the
+    /// state — and StateIcons normally keys off the label. icons_map.json is the one place that says
+    /// which file each state uses; this only names the states.
+    /// </summary>
+    public static class NotificationStates
+    {
+        public const string Idle = "idle";
+        public const string Pending = "pending";
+        public const string Error = "error";
+    }
+
+    /// <summary>
     /// StateIcons keys for btnSyncAssets. STATE NAMES, not labels: the captions carry a count
     /// ("3 Assets Updated"), so no fixed label exists for the icon engine to match on. icons_map.json
     /// keys its StateIcons by these exact strings.
     /// </summary>
     public static class AssetStates
     {
+        public const string Locked = "locked";
         public const string Unprovisioned = "unprovisioned";
         public const string Ready = "ready";
         public const string Checking = "checking";
@@ -705,6 +719,15 @@ namespace mbiXaddin.Core.UI
     {
         /// <summary>"1 Asset" / "3 Assets" — the count with its noun agreeing.</summary>
         public static string Count(int n, string noun) => n == 1 ? "1 " + noun : n + " " + noun + "s";
+
+        /// <summary>
+        /// A required add-in update is in force. Outranks every other state, because all of them are
+        /// enabled:true and would otherwise hand back a button the ribbon's sweep had just locked.
+        /// </summary>
+        public static AssetButtonState Locked() => new AssetButtonState(
+            new RibbonButtonView("Assets Locked", "A required update must be installed first", enabled: false),
+            "A required add-in update must be installed before asset actions are available.",
+            AssetStates.Locked);
 
         /// <summary>Resting: provisioned at a version, or nothing fetched yet.</summary>
         public static AssetButtonState Idle(string localVersion)

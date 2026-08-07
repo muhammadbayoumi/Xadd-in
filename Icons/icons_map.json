@@ -1,5 +1,5 @@
 {
-  "Version": "4Aug2026-b",
+  "Version": "7Aug2026-b",
   "ForceRefresh": false,
   "PreloadAssets": [
     "_library/Copy/copy (copied).png",
@@ -204,6 +204,7 @@
       "FileName": "_library/box.png",
       "ForceRefresh": false,
       "StateIcons": {
+        "locked": "btnSubscription/shield-exclamation.png",
         "unprovisioned": "_library/download.png",
         "ready": "",
         "checking": "_library/cloud-search__root.png",

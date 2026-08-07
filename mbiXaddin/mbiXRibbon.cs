@@ -59,7 +59,10 @@ namespace mbiXaddin
         // Controls switched off by the required-update sweep, so clearing the block can switch exactly
         // those back on. Holding the references is safe: the ribbon owns these controls anyway, the set
         // is bounded by the control count, and it is emptied on restore.
-        private readonly List<RibbonControl> _blockedControls = new List<RibbonControl>();
+        //
+        // A SET, not a list: the sweep now runs more than once inside a single block (RefreshDynamicRibbon
+        // re-asserts it after a rebind), so the same control can be recorded repeatedly.
+        private readonly HashSet<RibbonControl> _blockedControls = new HashSet<RibbonControl>();
         private ISecurityContext _security;
         private LocalDbManager _db;
         private ExportEngine _export;
@@ -292,7 +295,7 @@ namespace mbiXaddin
             if (_notifications != null && _actionRouter != null)
             {
                 _notificationUi = new NotificationPresenter(
-                    this.mnuNotifications, _notifications, this.Factory, _uiContext, _iconService, _logger);
+                    this.mnuNotifications, _notifications, this.Factory, _uiContext, _iconService, _logger, _state);
                 _notificationUi.Attach();
 
                 _staleNotifier = new StaleDataNotifier(_actionRouter, _notifications);
@@ -391,6 +394,15 @@ namespace mbiXaddin
                 // when the previous code is gone from the reloaded list. Re-applying keeps the tabs
                 // agreeing with the dropdown.
                 ApplyRegionTabPolicy(_ribbon.CurrentRegion);
+
+                // RebindAllButtons writes Enabled from the _SYS_RIBBON_CONTROLS row, with no idea a
+                // required update is in force — so it hands back buttons the sweep had just locked.
+                // That really is clickable: ActionRouter gates on the registry having rows, not on the
+                // block, so this sweep is the only thing holding those controls shut. It happens without
+                // any user input, because Lane B (update check) can finish before Lane A (data sync), and
+                // Lane A's registry rebuild is what triggers this refresh.
+                var snap = _state?.Snapshot;
+                if (snap != null && snap.IsBlockedByRequiredUpdate) ApplyStateToControls(snap);
             }
             catch (COMException comEx) when (InteropConstants.IsExcelBusy(comEx))
             {

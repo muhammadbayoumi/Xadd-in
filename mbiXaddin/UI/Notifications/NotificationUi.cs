@@ -49,13 +49,12 @@ namespace mbiXaddin.UI.Notifications
         // The control this presenter owns, as named in icons_map.json.
         private const string ControlName = "mnuNotifications";
 
-        // State keys, NOT filenames. The label is fixed so the ribbon group never re-flows, which means
-        // the icon carries the state — and StateIcons normally keys off the label. So the icon engine
-        // takes an explicit state key instead, and icons_map.json stays the one place that says which
-        // file each state uses. Changing an icon is a manifest edit; this file only names the states.
-        private const string StateIdle = "idle";
-        private const string StatePending = "pending";
-        private const string StateError = "error";
+        // State keys live in Core/UI beside AssetStates, the other explicit-state control, so the test
+        // that checks icons_map.json covers every state has ONE place to look. See NotificationStates
+        // for why these exist at all.
+        private const string StateIdle = NotificationStates.Idle;
+        private const string StatePending = NotificationStates.Pending;
+        private const string StateError = NotificationStates.Error;
 
         private readonly RibbonMenu _menu;
         private readonly INotificationCenter _centre;
@@ -63,6 +62,7 @@ namespace mbiXaddin.UI.Notifications
         private readonly SynchronizationContext _ui;
         private readonly IIconService _icons;
         private readonly ILoggerService _log;
+        private readonly IAddinState _state;
 
         private bool _attached;
         private string _appliedState;   // last state applied, so an unchanged render costs no COM write
@@ -71,13 +71,19 @@ namespace mbiXaddin.UI.Notifications
         /// The UI SynchronizationContext, captured by the ribbon during load. Used to marshal renders
         /// triggered by background posts; null means "assume we are already on the UI thread".
         /// </param>
+        /// <param name="state">
+        /// Consulted for one thing only: whether a required update is hard-locking the ribbon, so a
+        /// notice arriving mid-lock does not re-enable this menu. Optional — null simply means the
+        /// menu never defers to a lock.
+        /// </param>
         public NotificationPresenter(
             RibbonMenu menu,
             INotificationCenter centre,
             RibbonFactory factory,
             SynchronizationContext ui,
             IIconService icons = null,
-            ILoggerService log = null)
+            ILoggerService log = null,
+            IAddinState state = null)
         {
             _menu = menu ?? throw new ArgumentNullException(nameof(menu));
             _centre = centre ?? throw new ArgumentNullException(nameof(centre));
@@ -85,6 +91,7 @@ namespace mbiXaddin.UI.Notifications
             _ui = ui;
             _icons = icons;
             _log = log;
+            _state = state;
         }
 
         /// <summary>
@@ -150,7 +157,14 @@ namespace mbiXaddin.UI.Notifications
                 // group every time one arrives or is read, dragging neighbouring controls sideways
                 // under the user's pointer; the count goes in the list instead, and the ICON carries
                 // the state.
-                _menu.Enabled = true;
+                //
+                // ...but never re-enable through a required-update lock. This menu is in group2, so the
+                // ribbon's sweep owns it, and the sweep restores blind — it cannot tell that this line
+                // switched the control back on behind it. The two really do interleave: the sweep runs
+                // in ApplyStateToControls, which then calls StaleDataNotifier, which posts a notice,
+                // which re-enters Render on the very same stack. Only the enable is gated; the disable
+                // above is always correct.
+                _menu.Enabled = _state?.Snapshot?.IsBlockedByRequiredUpdate != true;
                 _menu.ScreenTip = anyError
                     ? "Something needs your attention"
                     : pending[pending.Count - 1].Title;
@@ -337,17 +351,22 @@ namespace mbiXaddin.UI.Notifications
             if (_lastReportedSyncAt == report.FinishedAt) return;
             _lastReportedSyncAt = report.FinishedAt;
 
+            // Nothing to say about a sync the user started themselves. The value of this notice is
+            // proportional to surprise: a background run changing data under them is a surprise;
+            // clicking "Update Data" and getting updated data is not.
+            //
+            // Checked BEFORE consuming the router's record, which is the opposite of what this did at
+            // first. That earlier order was safe only while a full sync was the only thing producing a
+            // report. Once "Update Table" started producing one too, every single-table click drained
+            // the record of everything the user had touched and then returned without reporting any of
+            // it: export Sika, click Update Table on Bitumen, and a later background sync that really
+            // does change Sika has nothing left to compare against.
+            if (report.IsUserAction) return;
+
             // Clears the record even when it returns nothing, so this run cannot be re-reported.
-            // Taken BEFORE the user-action check: a run the user started still consumes what they had
-            // touched, or those actions would be measured again against the NEXT sync and reported late.
             var stale = _router.TakeStaleEntities(report);
             if (stale == null || stale.Count == 0) return;
 
-            // Nothing to say about a sync the user started themselves. The value of this notice is
-            // proportional to surprise: a background run changing data under them is a surprise;
-            // clicking "Update Data" and getting updated data is not. Staying quiet here is what keeps
-            // the notice worth reading when it does appear.
-            if (report.IsUserAction) return;
 
             // ONE notice per table, not one combined line. Two tables changing is two things the user has
             // to act on separately — re-exporting Sika says nothing about Bitumen — and a single row

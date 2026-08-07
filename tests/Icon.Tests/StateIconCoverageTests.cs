@@ -34,6 +34,19 @@ namespace Icon.Tests
                 { "IconLabels",    "btnSyncIcons"    },
             };
 
+        /// <summary>
+        /// Controls whose icon is keyed by an EXPLICIT state string rather than by the label — because
+        /// the label is fixed (mnuNotifications) or carries a count (btnSyncAssets), so it cannot
+        /// identify the state. The failure mode is identical to the label-keyed controls: an unmatched
+        /// key falls back silently and the button just shows the wrong picture.
+        /// </summary>
+        private static readonly Dictionary<string, string> ControlOfStateClass =
+            new Dictionary<string, string>
+            {
+                { "NotificationStates", "mnuNotifications" },
+                { "AssetStates",        "btnSyncAssets"    },
+            };
+
         private static string RepoRoot()
         {
             var dir = new DirectoryInfo(AppContext.BaseDirectory);
@@ -78,6 +91,27 @@ namespace Icon.Tests
                 }
 
                 result[name] = plain;
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// Every state name each *States class declares. Simpler than LabelsByClass: no suffix
+        /// composition, because these are opaque keys rather than displayed text.
+        /// </summary>
+        private static Dictionary<string, HashSet<string>> StatesByClass()
+        {
+            string src = File.ReadAllText(Path.Combine(RepoRoot(), "mbiXaddin", "Core", "UI", "RibbonButtonView.cs"));
+            var result = new Dictionary<string, HashSet<string>>();
+
+            foreach (Match cls in Regex.Matches(src, @"public static class (\w*States)\b(.*?)\n    \}", RegexOptions.Singleline))
+            {
+                var values = new HashSet<string>(StringComparer.Ordinal);
+                foreach (Match c in Regex.Matches(cls.Groups[2].Value, @"public const string \w+\s*=\s*""([^""]*)"""))
+                    values.Add(c.Groups[1].Value);
+
+                result[cls.Groups[1].Value] = values;
             }
 
             return result;
@@ -129,6 +163,39 @@ namespace Icon.Tests
             foreach (var kv in ControlOfLabelClass)
                 foreach (string extra in icons[kv.Value].Except(labels[kv.Key]).OrderBy(x => x))
                     problems.Add($"{kv.Value}: StateIcons key \"{extra}\" is never produced by {kv.Key} — dead weight, or a renamed label.");
+
+            Assert.True(problems.Count == 0, string.Join("\n", problems));
+        }
+
+        [Fact]
+        public void EveryExplicitState_HasAnIcon()
+        {
+            var states = StatesByClass();
+            var icons = StateIconsByControl();
+            var problems = new List<string>();
+
+            foreach (var kv in ControlOfStateClass)
+            {
+                Assert.True(states.ContainsKey(kv.Key), $"RibbonButtonView.cs no longer declares {kv.Key}.");
+                Assert.True(icons.ContainsKey(kv.Value), $"icons_map.json has no entry for {kv.Value}.");
+
+                foreach (string missing in states[kv.Key].Except(icons[kv.Value]).OrderBy(x => x))
+                    problems.Add($"{kv.Value}: state \"{missing}\" has no StateIcons entry — it will fall back silently.");
+            }
+
+            Assert.True(problems.Count == 0, string.Join("\n", problems));
+        }
+
+        [Fact]
+        public void NoExplicitStateIconExists_ThatNoStateCanProduce()
+        {
+            var states = StatesByClass();
+            var icons = StateIconsByControl();
+            var problems = new List<string>();
+
+            foreach (var kv in ControlOfStateClass)
+                foreach (string extra in icons[kv.Value].Except(states[kv.Key]).OrderBy(x => x))
+                    problems.Add($"{kv.Value}: StateIcons key \"{extra}\" is never produced by {kv.Key} — dead weight, or a renamed state.");
 
             Assert.True(problems.Count == 0, string.Join("\n", problems));
         }
