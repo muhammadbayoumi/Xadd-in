@@ -31,12 +31,27 @@ Status legend: 🔴 live · 🟡 dormant (real, but currently unreachable) · �
 | 18 | `StateIcons` can key off an explicit state instead of the label, so a fixed-label control keeps the manifest as its source of truth | `7f51e32` |
 | 19 | Filename collisions are now RESOLVED, not just logged — the manifest names the survivor and the stale copies are deleted | `ee9db73` |
 | 20 | Region-driven country tabs restored, with all nine dormant defects fixed as part of it | `47b9f1f` |
+| 21 | Assets button driven through `RibbonButtonView` + `RibbonButtonApplier` like its four siblings — drops a hand-rolled UI marshaller, an uncancellable settle timer and the missing `RibbonText.Clamp` (277 → 159 lines) | `3a164b6` |
+| 22 | A 404 on the asset manifest no longer reports "No connection" — `StatusCode` was carried and discarded | `9278330` |
+| 23 | Owners could re-enable controls **through** a required-update lock (`RebindAllButtons`, `NotificationPresenter.Render`); the blind restore could not undo it | `84df11c` |
+| 24 | "Update Table" tooltip always claimed 0.0s — the report was built after the work it was timing | `fc3db85` |
+| 25 | `StateIconCoverageTests` extended to the explicit-state controls; `AssetButtonView` covered (21 cases) | `84df11c`, `88cdd89` |
 
 ---
 
 ## 🔴 Open — measured, worth doing
 
 _Items A-F are all fixed; see the Done table. What follows is what remains._
+
+### The asset channel has no consumer — needs a decision
+`countriesV4.json` is published, downloaded, version-checked and reachable through
+`TryGetAssetPath("countries")`, and **nothing calls it**. The country data still loads from the copy
+compiled into the add-in, so today the whole channel is machinery that runs on every start and
+changes nothing a user can see. That is the one finding from the critical review that code cannot
+settle — either point the country loader at `TryGetAssetPath` (with the embedded copy as the
+fallback for an unprovisioned install), or park the channel until there is a file that genuinely
+needs it. Leaving it half-wired is the only option worth ruling out: it costs a network check per
+start and reads as a working feature to whoever finds it next.
 
 ### Confirm the icon gap on a real start
 The stage was moved twice: first ahead of the metadata prime (~3.5 s), then ahead of the licence
@@ -112,6 +127,8 @@ Each was rejected by a verifier reading the real code.
 | Region predicate duplicated in two shapes | Genuine but trivial |
 | `_boundButtons` is a "half-registry" | Correct observation, wrong conclusion |
 | Tab findings (4 of them) | Dead code behind `RegionDrivenTabs = false` |
+| `AssetService` is a copy of `IconService` | **Wrong-abstraction trade, not duplication.** The two share HTTP, storage and the traversal guard through the services they both call; only the version compare is written twice, deliberately, so a data fix never forces an icon re-check. `IconService` is ~1500 lines because it also renders and caches bitmaps — none of which applies to a JSON dataset. |
+| `RunEntitySyncCoreAsync` hard-codes `IsUserAction = true`, so reports lie | **Refuted as a present bug** — every production caller already passes `true`. Real as a latent trap (both entry points are public), so the parameter was plumbed through anyway in `fc3db85`. The genuine defect the same review found was the 0.0s duration. |
 
 ---
 
