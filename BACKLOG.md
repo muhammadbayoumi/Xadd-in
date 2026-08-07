@@ -43,15 +43,18 @@ Status legend: 🔴 live · 🟡 dormant (real, but currently unreachable) · �
 
 _Items A-F are all fixed; see the Done table. What follows is what remains._
 
-### The asset channel has no consumer — needs a decision
-`countriesV4.json` is published, downloaded, version-checked and reachable through
-`TryGetAssetPath("countries")`, and **nothing calls it**. The country data still loads from the copy
-compiled into the add-in, so today the whole channel is machinery that runs on every start and
-changes nothing a user can see. That is the one finding from the critical review that code cannot
-settle — either point the country loader at `TryGetAssetPath` (with the embedded copy as the
-fallback for an unprovisioned install), or park the channel until there is a file that genuinely
-needs it. Leaving it half-wired is the only option worth ruling out: it costs a network check per
-start and reads as a working feature to whoever finds it next.
+### The asset channel is delivery-only — that is the design, not a gap
+A review agent flagged "nothing consumes `TryGetAssetPath`" as critical and it was escalated without
+checking the premise. It is wrong. The channel was specified as **delivery only**: verify on each
+start that the files on the machine match what is published, fetch what changed, and let the button
+report it. Each file is then read by a different feature, and those features may not exist yet. An
+unconsumed asset is a normal state here, exactly as an unread icon is.
+
+What the channel deliberately does NOT do, unlike icons: no rendering, no assignment, no cache warm,
+no gate in the boot pipeline. Lane D runs alongside the others and opens nothing.
+
+Real remaining work: `countriesV4.json`'s first intended consumer is the country-name translation
+behind `ddRegion`, which today reads from a table plus hard-coded values in code.
 
 ### Confirm the icon gap on a real start
 The stage was moved twice: first ahead of the metadata prime (~3.5 s), then ahead of the licence
