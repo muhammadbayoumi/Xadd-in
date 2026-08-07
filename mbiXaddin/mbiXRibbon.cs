@@ -1,4 +1,4 @@
-﻿using mbiXaddin.Core;
+using mbiXaddin.Core;
 using mbiXaddin.Bootstrap;
 using mbiXaddin.Core.Licensing;
 using mbiXaddin.Core.Models;
@@ -721,6 +721,9 @@ namespace mbiXaddin
         /// FillMenu reads _SYS_RIBBON_CONTROLS by sender.Name and dispatches each row by ACTION_CLASS:
         /// Menu → sub-menu container, Library → data-tree browse action, else → a click button. So every
         /// such control is wired to THIS one handler in the designer (6-A) — no per-menu duplicate methods.
+        ///
+        /// A menu with ItemSize=Large (mnuRepository) renders the SAME content as Data-Types-style
+        /// tiles (32px icon on top, label below) with each library group as a titled separator header.
         /// </summary>
         private void mnuDynamic_ItemsLoading(object sender, RibbonControlEventArgs e)
         {

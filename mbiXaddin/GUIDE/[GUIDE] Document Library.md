@@ -369,4 +369,42 @@ GroupCols = GetColumnsByRole(MENU_GROUP).OrderBy(ORDINAL_POS).Select(ATTRIBUTE_K
 
 ---
 
+## 15. وضع البلاطات الكبيرة — `ItemSize=Large` (شكل Data Types)
+
+أي قائمة `RibbonMenu` ديناميكية يمكن عرضها بشكل مجموعة **Data Types** في Excel (أيقونة 32px +
+هيدر باسم المجموعة) بسطر واحد في الـ Designer — بلا أي تغيير في البيانات أو الربط:
+
+```csharp
+this.mnuX.ItemSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
+```
+
+**السلوك عندها** (مطبَّق حالياً على `mnuRepository`؛ `mnuEurocode` تبقى Regular بنفس الكود):
+
+- `FillMenu` يقرأ `menu.ItemSize` ويمرّر `largeItems` لأسفل السلسلة (`BuildButton` → `ApplyIcon`،
+  و`FillLibraryInto` → `LibraryMenuBuilder.Fill`).
+- الشجرة تُرسَم **مسطّحة** عبر `LibraryMenuBuilder.RenderFlat`: كل مجموعة ← **فاصل بعنوان**
+  (`RibbonSeparator.Title` — مكان "Highlighted" في Data Types) وأوراقها تتبعه مباشرة.
+- تعدّد المستويات: الهيدر يحمل **المسار الكامل** مفصولاً بـ `▸` (مثال: `Technical Office ▸ Survey`).
+- الأيقونات تُرسَم 32px (تُمرَّر صراحة — حجم العنصر يتبع `ItemSize` للقائمة لا `ControlSize` للزر).
+- عدّاد المستندات (footer) يُتخطّى في هذا الوضع (سيظهر كبلاطة توحي أنها مستند).
+
+**حدود المنصة (لا يمكن تعديلها من VSTO ولا Ribbon XML):** محاذاة النص الرأسية داخل العنصر
+(يرسمه Office أعلى الصف)، عدد الأعمدة، حجم الخط، ألوان الهيدر.
+
+### تعديلات `RenderFlat` المتاحة عند الطلب (غير مُنفَّذة — سجل مرجعي)
+
+1. **صيغة الهيدر** — المسار الكامل (الحالي) ↔ اسم آخر مستوى فقط ↔ رمز فاصل مختلف (`›`، `—`).
+2. **شكل الهيدر** — زر معطّل بارز بأيقونة فولدر بدل الفاصل النحيف.
+3. **فاصل إضافي** فوق كل هيدر لتباين الأقسام.
+4. **أيقونة افتراضية موحّدة** لأي مستند بلا `ICON_KEY`.
+5. **المستندات بلا action** — تظهر معطّلة (الحالي) ↔ تُخفى تماماً ↔ تتجمّع في قسم "قيد التجهيز".
+6. **إرجاع عدّاد المستندات** كفاصل بعنوان في ذيل القائمة.
+7. **تحديد عمق التسطيح** — مستوى 1 هيدر + المستويات الأعمق قوائم فرعية متداخلة (هجين).
+8. **ترتيب مخصص** — المجموعات أولاً ثم الأوراق السائبة، أو العكس.
+
+> لتفعيل أي بند: عدّل `RenderFlat`/`CreateLeafButton` في `LibraryMenuBuilder.cs` — نقطة الرسم الوحيدة.
+
+---
+
 > **إضافة نوع مكتبة جديد مستقبلاً = صف تعريف + توسيم أعمدة + عنصر Ribbon موصول بـ `mnuDynamic_ItemsLoading` + صف ربط `_SYS_RIBBON_CONTROLS` بـ `ACTION_CLASS="Library"`. لا كود.**
+

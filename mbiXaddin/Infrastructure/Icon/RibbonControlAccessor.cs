@@ -1,4 +1,4 @@
-﻿using mbiXaddin.Core.Logging;
+using mbiXaddin.Core.Logging;
 using Microsoft.Office.Core;
 using Microsoft.Office.Tools.Ribbon;
 using System;
@@ -44,6 +44,7 @@ namespace mbiXaddin.Infrastructure.Icon
                 [typeof(RibbonSplitButton)] = new SplitButtonAccessor(),
                 [typeof(RibbonToggleButton)] = new ToggleAccessor(),
                 [typeof(RibbonMenu)] = new MenuAccessor(),
+                [typeof(RibbonGallery)] = new GalleryAccessor(),
             };
             _registry = dict;
             SupportedTypes = dict.Keys.ToArray();
@@ -140,6 +141,19 @@ namespace mbiXaddin.Infrastructure.Icon
                 menu.Image = image;
                 if (officeImageId != null) menu.OfficeImageId = officeImageId;
                 // NOTE: RibbonMenu has no ShowImage property — matches original behavior.
+            }
+        }
+
+        private sealed class GalleryAccessor : RibbonControlAccessor
+        {
+            public override string GetLabel(object control) => ((RibbonGallery)control).Label;
+            public override RibbonControlSize GetSize(object control) => ((RibbonGallery)control).ControlSize;
+            public override void SetIcon(object control, Image image, string officeImageId)
+            {
+                var gallery = (RibbonGallery)control;
+                gallery.Image = image;
+                if (officeImageId != null) gallery.OfficeImageId = officeImageId;
+                gallery.ShowImage = true;
             }
         }
     }

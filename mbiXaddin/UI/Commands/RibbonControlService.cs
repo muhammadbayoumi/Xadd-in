@@ -1,4 +1,4 @@
-﻿/* ========================================================================================================
+/* ========================================================================================================
  * FILE: RibbonControlService.cs
  * NAMESPACE: mbiXaddin.UI.Commands
  * --------------------------------------------------------------------------------------------------------
@@ -166,6 +166,11 @@ namespace mbiXaddin.UI.Commands
 
             menu.Items.Clear();
 
+            // Large menus (ItemSize=Large, e.g. mnuRepository) render their dropdown as
+            // Data-Types-style tiles: every item gets a 32px icon and library groups become
+            // titled separator headers instead of nested sub-menus.
+            bool largeItems = menu.ItemSize == Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
+
             var factory = Globals.Factory.GetRibbonFactory();
 
             // Every branch below runs on the UI thread inside Office's getContent callback, so its cost
@@ -214,7 +219,7 @@ namespace mbiXaddin.UI.Commands
                 // Eurocode/Repository menus. Mixed/multiple nodes → each Library becomes a folder sub-menu.
                 if (topLevel.Count == 1 && topLevel[0].IsLibraryNode)
                 {
-                    FillLibraryInto(menu, topLevel[0], registry);
+                    FillLibraryInto(menu, topLevel[0], registry, largeItems);
                     return;
                 }
 
@@ -244,7 +249,7 @@ namespace mbiXaddin.UI.Commands
                     }
                     else
                     {
-                        menu.Items.Add(BuildButton(factory, item, registry));
+                        menu.Items.Add(BuildButton(factory, item, registry, largeItems));
                     }
                 }
 
@@ -682,7 +687,8 @@ namespace mbiXaddin.UI.Commands
         private RibbonButton BuildButton(
             RibbonFactory factory,
             RibbonControlEntity item,
-            IMetadataRegistry registry)
+            IMetadataRegistry registry,
+            bool largeIcon = false)
         {
             var display = ResolveDisplay(item, registry);
             var btn = factory.CreateRibbonButton();
@@ -690,7 +696,9 @@ namespace mbiXaddin.UI.Commands
             btn.Label = display.Label ?? item.ITEM_KEY;
             if (!string.IsNullOrEmpty(display.ScreenTip)) btn.ScreenTip = display.ScreenTip;
             if (!string.IsNullOrEmpty(display.SuperTip)) btn.SuperTip = RibbonText.Clamp(display.SuperTip);
-            ApplyIcon(btn, display.Icon);
+            // In a Large menu the parent forces big tiles; the item's own ControlSize stays
+            // Regular, so the icon size must be passed explicitly instead of derived.
+            ApplyIcon(btn, display.Icon, largeIcon);
 
             string actionClass = item.ACTION_CLASS ?? "ExportEntity";
             string actionTag = item.ACTION_TAG ?? "";
@@ -737,11 +745,12 @@ namespace mbiXaddin.UI.Commands
         /// <summary>Fills <paramref name="target"/> DIRECTLY with the library's data-tree (flat — no
         /// wrapper). Used when a control's sole top-level node is a Library action.</summary>
         private void FillLibraryInto(
-            RibbonMenu target, RibbonControlEntity item, IMetadataRegistry registry)
+            RibbonMenu target, RibbonControlEntity item, IMetadataRegistry registry, bool largeItems = false)
         {
             LibraryMenuBuilder.Fill(
                 target, registry, _getDb(), item.EntityKeyFromTag,
-                _router.Execute, _iconService, viewKey: item.ViewKeyFromTag, logger: _log);
+                _router.Execute, _iconService, viewKey: item.ViewKeyFromTag, logger: _log,
+                largeItems: largeItems);
         }
 
         /// <summary>Wraps a library in a labeled folder sub-menu (its own data-tree). Used when a Library
@@ -972,8 +981,8 @@ namespace mbiXaddin.UI.Commands
         /// a local implementation with INVERTED precedence (dot-check first, no fallback) plus three
         /// hand-rolled type-switches now covered by the RibbonControlAccessor registry.
         /// </summary>
-        private void ApplyIcon(object control, string icon)
-            => IconRef.Apply(control, icon, _iconService, _log, SourceName);
+        private void ApplyIcon(object control, string icon, bool? isLarge = null)
+            => IconRef.Apply(control, icon, _iconService, _log, SourceName, isLarge);
 
         private static void AddDisabled(RibbonMenu menu, RibbonFactory factory, string text)
         {
