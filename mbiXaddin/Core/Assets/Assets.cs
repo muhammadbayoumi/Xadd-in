@@ -11,8 +11,10 @@
  *
  * SEPARATE FROM ICONS ON PURPOSE. Same capability, own manifest, own folder, own version line, own
  * button. An icon set and a data set have nothing to say to each other, and coupling them would mean a
- * data fix forces an icon re-check and vice versa. What they DO share — HTTP, storage, the download
- * decision — is shared through the services they both call, not through a common owner.
+ * data fix forces an icon re-check and vice versa. What they DO share is HTTP, storage and the traversal
+ * guard, reached through the services they both call rather than through a common owner. The
+ * version-compare logic is NOT shared — each side writes its own, which is the deliberate cost of
+ * keeping them independent.
  *
  * KEYS, NOT FILENAMES. A consumer asks for "countries" and the manifest decides which file that is
  * today. That is what makes countriesV4 → countriesV5 a manifest edit rather than a code change, and it

@@ -1,0 +1,190 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using mbiXaddin.Core.UI;
+using Xunit;
+
+namespace UI.Tests
+{
+    // Regression guards for the Assets button captions (AssetButtonView). The button reports on files
+    // fetched at runtime rather than shipped, so its states have to stay distinguishable: "nothing
+    // downloaded yet" is not "up to date", and "the server said no" is not "you are offline".
+    public class AssetButtonViewTests
+    {
+        // ── Count agreement ─────────────────────────────────────────────────────────────────────────
+
+        [Theory]
+        [InlineData(1, "1 Asset")]
+        [InlineData(2, "2 Assets")]
+        [InlineData(0, "0 Assets")]
+        public void Count_agrees_with_its_noun(int n, string expected)
+            => Assert.Equal(expected, AssetButtonView.Count(n, "Asset"));
+
+        // ── Resting states ──────────────────────────────────────────────────────────────────────────
+
+        [Fact]
+        public void Unprovisioned_asks_for_the_download()
+        {
+            var s = AssetButtonView.Idle(null);
+            Assert.Equal("Get Assets", s.View.Label);
+            Assert.Equal(AssetStates.Unprovisioned, s.IconState);
+            Assert.True(s.View.Enabled);
+        }
+
+        [Fact]
+        public void Provisioned_reports_ready_and_names_the_version()
+        {
+            var s = AssetButtonView.Idle("9Aug2026");
+            Assert.Equal("Assets Ready", s.View.Label);
+            Assert.Equal(AssetStates.Ready, s.IconState);
+            Assert.Contains("9Aug2026", s.SuperTip);
+        }
+
+        // An empty string is what a manifest with no Version deserializes to, and it means the same
+        // thing as null: nothing has been fetched. Treating it as a version would show "Assets Ready"
+        // for an install that has no files.
+        [Fact]
+        public void Empty_version_counts_as_unprovisioned()
+            => Assert.Equal(AssetStates.Unprovisioned, AssetButtonView.Idle("").IconState);
+
+        // ── Enabled discipline ──────────────────────────────────────────────────────────────────────
+
+        [Fact]
+        public void Checking_is_the_only_busy_state_and_it_disables()
+        {
+            var s = AssetButtonView.Checking();
+            Assert.False(s.View.Enabled);
+            Assert.Equal(AssetStates.Checking, s.IconState);
+        }
+
+        [Fact]
+        public void Locked_disables_because_a_required_update_outranks_everything()
+        {
+            var s = AssetButtonView.Locked();
+            Assert.False(s.View.Enabled);
+            Assert.Equal(AssetStates.Locked, s.IconState);
+        }
+
+        // Offline is NOT a failure: the downloaded copies are still the answer, and the user must be
+        // able to retry the moment the connection returns without restarting Excel.
+        [Fact]
+        public void Offline_stays_clickable()
+        {
+            var s = AssetButtonView.Offline();
+            Assert.True(s.View.Enabled);
+            Assert.Equal(AssetStates.Offline, s.IconState);
+        }
+
+        [Fact]
+        public void Every_outcome_except_checking_and_locked_stays_clickable()
+        {
+            foreach (var s in Outcomes().Where(x => x.IconState != AssetStates.Checking
+                                                 && x.IconState != AssetStates.Locked))
+                Assert.True(s.View.Enabled, $"state '{s.IconState}' must stay clickable so a retry is possible");
+        }
+
+        // ── Outcomes ────────────────────────────────────────────────────────────────────────────────
+
+        [Fact]
+        public void Updated_reports_the_count_and_the_new_version()
+        {
+            var s = AssetButtonView.Updated(3, "9Aug2026");
+            Assert.Equal("3 Assets Updated", s.View.Label);
+            Assert.Equal(AssetStates.Updated, s.IconState);
+            Assert.Contains("9Aug2026", s.SuperTip);
+        }
+
+        [Fact]
+        public void Updated_uses_the_singular_for_one_file()
+            => Assert.Equal("1 Asset Updated", AssetButtonView.Updated(1, "v").View.Label);
+
+        [Fact]
+        public void Failed_says_the_previous_copies_survived()
+        {
+            var s = AssetButtonView.Failed(2);
+            Assert.Equal("2 Assets Failed", s.View.Label);
+            Assert.Equal(AssetStates.Failed, s.IconState);
+            Assert.Contains("untouched", s.SuperTip, StringComparison.OrdinalIgnoreCase);
+        }
+
+        [Fact]
+        public void CheckFailed_surfaces_the_reason_when_there_is_one()
+            => Assert.Contains("HTTP 404", AssetButtonView.CheckFailed("HTTP 404").SuperTip);
+
+        // A null/blank reason must still produce a usable sentence rather than a dangling fragment —
+        // exceptions do sometimes arrive with an empty Message.
+        [Theory]
+        [InlineData(null)]
+        [InlineData("")]
+        [InlineData("   ")]
+        public void CheckFailed_without_a_reason_still_reads_as_a_sentence(string reason)
+        {
+            var tip = AssetButtonView.CheckFailed(reason).SuperTip;
+            Assert.False(string.IsNullOrWhiteSpace(tip));
+            Assert.DoesNotContain("  ", tip);
+        }
+
+        [Fact]
+        public void UpToDate_is_distinct_from_updated()
+        {
+            var up = AssetButtonView.UpToDate("v1");
+            Assert.Equal(AssetStates.UpToDate, up.IconState);
+            Assert.NotEqual(AssetButtonView.Updated(1, "v1").View.Label, up.View.Label);
+        }
+
+        // ── Cross-cutting invariants ────────────────────────────────────────────────────────────────
+
+        // The Data split-button sits in the same ribbon group and already owns the word "data" for the
+        // sync pipeline ("Syncing Data...", "Data Updated"). Two neighbouring buttons both reporting on
+        // "data" read as one feature misbehaving rather than two features working.
+        [Fact]
+        public void No_caption_says_data()
+        {
+            foreach (var s in Outcomes())
+            {
+                Assert.DoesNotContain("data", s.View.Label, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("data", s.View.ScreenTip, StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        [Fact]
+        public void Every_state_produced_is_declared_in_AssetStates()
+        {
+            var declared = typeof(AssetStates)
+                .GetFields(BindingFlags.Public | BindingFlags.Static)
+                .Where(f => f.IsLiteral && f.FieldType == typeof(string))
+                .Select(f => (string)f.GetRawConstantValue())
+                .ToHashSet(StringComparer.Ordinal);
+
+            foreach (var s in Outcomes())
+                Assert.True(declared.Contains(s.IconState),
+                    $"'{s.IconState}' is produced but not declared in AssetStates, so icons_map.json is never checked for it");
+        }
+
+        [Fact]
+        public void Every_state_has_a_label_a_screentip_and_a_supertip()
+        {
+            foreach (var s in Outcomes())
+            {
+                Assert.False(string.IsNullOrWhiteSpace(s.View.Label));
+                Assert.False(string.IsNullOrWhiteSpace(s.View.ScreenTip));
+                Assert.False(string.IsNullOrWhiteSpace(s.SuperTip));
+            }
+        }
+
+        /// <summary>Every state the button can reach, so the invariants above cannot miss one.</summary>
+        private static IEnumerable<AssetButtonState> Outcomes() => new[]
+        {
+            AssetButtonView.Locked(),
+            AssetButtonView.Idle(null),
+            AssetButtonView.Idle("9Aug2026"),
+            AssetButtonView.Checking(),
+            AssetButtonView.Offline(),
+            AssetButtonView.CheckFailed("boom"),
+            AssetButtonView.Failed(2),
+            AssetButtonView.Updated(3, "9Aug2026"),
+            AssetButtonView.UpToDate("9Aug2026"),
+        };
+    }
+}
