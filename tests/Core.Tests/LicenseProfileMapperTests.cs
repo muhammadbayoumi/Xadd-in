@@ -19,6 +19,77 @@ namespace Core.Tests
             out LicenseTier tier, out bool overrideFired)
             => LicenseProfileMapper.Resolve(status, plan, expiry, Now, out tier, out overrideFired);
 
+        private static bool PlanUnrecognised(string plan, out LicenseTier tier)
+        {
+            LicenseProfileMapper.Resolve("active", plan, null, Now, out tier, out _, out bool unknown);
+            return unknown;
+        }
+
+        // ── The silent demotion ──
+        //
+        // An unrecognised plan falls back to Free, which is the right call — a tier we cannot name must
+        // not grant access. But the fallback is invisible everywhere below: the licence check SUCCEEDS,
+        // the kernel is marked Verified, and a paying subscriber silently receives the Free table
+        // subset, indistinguishable from a genuine Free account. These pin the one signal that can still
+        // tell the difference.
+
+        [Theory]
+        [InlineData("Pro")]          // a plan name that exists on the server but not in LicenseTier
+        [InlineData("Premuim")]      // a typo
+        [InlineData("Gold")]
+        [InlineData("Premium Plus")] // a plan renamed on the server without a matching build change
+        public void AnUnrecognisedPlan_FallsBackToFree_AndIsReported(string plan)
+        {
+            Assert.True(PlanUnrecognised(plan, out var tier),
+                $"Plan '{plan}' resolves to Free but nothing reports it, so a paid user is demoted in silence.");
+            Assert.Equal(LicenseTier.Free, tier);
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData("")]
+        [InlineData("   ")]
+        public void AMissingPlan_IsNotReported_BecauseAbsenceOfAPlanIsFree(string plan)
+        {
+            // Warning on every free account would be noise, and noise is what teaches people to ignore
+            // the warning that mattered.
+            Assert.False(PlanUnrecognised(plan, out var tier));
+            Assert.Equal(LicenseTier.Free, tier);
+        }
+
+        [Theory]
+        [InlineData("Premium", LicenseTier.Premium)]
+        [InlineData("premium", LicenseTier.Premium)]   // case-insensitive by design
+        [InlineData("PREMIUM", LicenseTier.Premium)]
+        [InlineData(" Premium ", LicenseTier.Premium)] // Enum.TryParse trims — padding is NOT a demotion
+        [InlineData("Standard", LicenseTier.Standard)]
+        [InlineData("Free", LicenseTier.Free)]
+        [InlineData("Admin", LicenseTier.Admin)]
+        public void AKnownPlan_IsNeverReported(string plan, LicenseTier expected)
+        {
+            Assert.False(PlanUnrecognised(plan, out var tier));
+            Assert.Equal(expected, tier);
+        }
+
+        [Fact]
+        public void AnUndefinedNumericPlan_IsRejected_NotSilentlyCastToTheEnum()
+        {
+            // Enum.TryParse accepts numeric strings and returns TRUE for values outside the enum, so
+            // "7" would otherwise become an undefined LicenseTier that no comparison handles sensibly.
+            Assert.True(PlanUnrecognised("7", out var tier));
+            Assert.Equal(LicenseTier.Free, tier);
+        }
+
+        [Fact]
+        public void TheOldOverload_StillResolvesTheSameTier()
+        {
+            // The 6-argument form is kept so existing call sites compile; it must not drift.
+            var a = LicenseProfileMapper.Resolve("active", "Pro", null, Now, out var t1, out _);
+            var b = LicenseProfileMapper.Resolve("active", "Pro", null, Now, out var t2, out _, out _);
+            Assert.Equal(a, b);
+            Assert.Equal(t1, t2);
+        }
+
         [Fact]
         public void Active_WithPastExpiry_IsOverriddenToExpired()
         {

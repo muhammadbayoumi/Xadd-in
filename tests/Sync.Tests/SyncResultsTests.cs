@@ -81,6 +81,52 @@ namespace Sync.Tests
         public void SyncReport_StatusBar_NothingToSync_WhenEmpty()
             => Assert.Equal("Nothing to sync", new SyncReport().ToStatusBarString());
 
+        // ── Withheld run: the licence tier was unknown, so nothing was ingested ──
+
+        [Fact]
+        public void SyncReport_StatusBar_WithheldLeads_AndDoesNotAlsoSayUnverified()
+        {
+            // A withheld run is unverified BY DEFINITION, so both flags are set together. If the chain
+            // were two appends instead of an else-if, the bar would read
+            // "held — licence not confirmed | cached — license unverified | ..." — two explanations for
+            // one fact, the weaker one contradicting the stronger.
+            var rep = new SyncReport { SyncWithheld = true, LicenseUnverified = true };
+
+            var s = rep.ToStatusBarString();
+            Assert.StartsWith("held", s);
+            Assert.DoesNotContain("license unverified", s);
+        }
+
+        [Fact]
+        public void SyncReport_StatusBar_WithheldOutranksGrace()
+        {
+            // Defensive: these two should never co-occur (grace IS a known tier and therefore ingests),
+            // but if they ever did, "we synced nothing" outranks "we synced on a cached entitlement".
+            var rep = new SyncReport { SyncWithheld = true, LicenseCachedGrace = true };
+
+            var s = rep.ToStatusBarString();
+            Assert.StartsWith("held", s);
+            Assert.DoesNotContain("grace", s);
+        }
+
+        [Fact]
+        public void SyncReport_StatusBar_GraceRunIsNotReportedAsWithheld()
+        {
+            // The owner's ruling, guarded from the other side: a signed offline proof DOES ingest, so it
+            // must never print the withheld prefix.
+            var rep = new SyncReport { LicenseCachedGrace = true, LicenseUnverified = true };
+            rep.Add(Ent("A", success: true, synced: 1, total: 1));
+
+            var s = rep.ToStatusBarString();
+            Assert.DoesNotContain("held", s);
+            Assert.Contains("grace", s);
+            Assert.Contains("1 synced", s);
+        }
+
+        [Fact]
+        public void SyncReport_WithheldFlag_DefaultsToFalse()
+            => Assert.False(new SyncReport().SyncWithheld);
+
         [Theory]
         [InlineData(false, false, false, "[FAIL]")]
         [InlineData(true, false, true, "[TEASER]")]

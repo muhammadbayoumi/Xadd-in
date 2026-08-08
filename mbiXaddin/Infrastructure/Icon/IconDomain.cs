@@ -232,8 +232,12 @@ namespace mbiXaddin.Infrastructure.Icon
         /// <summary>
         /// Whether the "Sync Icons" button should be enabled.
         /// </summary>
-        /// <param name="isBusy">Snapshot IsBusy (booting / connectivity check / network recovery).</param>
-        /// <param name="isIconBusy">Snapshot IsIconBusy (already covers Checking/Syncing).</param>
+        /// <param name="isBusy">
+        /// The ICON lane has not finished its first pass yet (caller passes !IsIconReady). Named
+        /// "isBusy" for history; it is NOT the snapshot's global IsBusy and must never be — gating this
+        /// button on the whole pipeline is the coupling decision 7-A removed.
+        /// </param>
+        /// <param name="isIconBusy">The icon lane is actively Checking or Syncing.</param>
         /// <param name="isBlockedByRequiredUpdate">A mandatory update is blocking the whole UI.</param>
         public static bool ComputeEnabled(bool isBusy, bool isIconBusy, bool isBlockedByRequiredUpdate)
         {

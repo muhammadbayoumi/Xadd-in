@@ -20,6 +20,7 @@ using mbiXaddin.Core.Assets;
 using mbiXaddin.Core.Logging;
 using mbiXaddin.Core.UI;                  // AssetButtonView
 using mbiXaddin.Infrastructure.Icon;
+using mbiXaddin.Infrastructure.Network;   // INetworkMonitor — probe before declaring "offline"
 using Microsoft.Office.Tools.Ribbon;
 using System;
 using System.Threading;
@@ -40,6 +41,7 @@ namespace mbiXaddin.UI.Commands
         private readonly RibbonButton _btn;
         private readonly IAssetService _assets;
         private readonly IAddinState _state;
+        private readonly INetworkMonitor _network;
         private readonly ILoggerService _log;
         private readonly RibbonButtonApplier _applier;
 
@@ -62,11 +64,13 @@ namespace mbiXaddin.UI.Commands
             IAssetService assets,
             IAddinState state,
             IIconService icons,
-            ILoggerService logger)
+            ILoggerService logger,
+            INetworkMonitor network = null)
         {
             _btn = button ?? throw new ArgumentNullException(nameof(button));
             _assets = assets;
             _state = state;
+            _network = network;
             _log = logger;
             _applier = new RibbonButtonApplier(_btn, ControlName, icons, logger);
 
@@ -100,28 +104,52 @@ namespace mbiXaddin.UI.Commands
             // A click can still land while locked: the disable and the click race.
             if (snap?.IsBlockedByRequiredUpdate == true) return;
 
-            // Offline is read from the SNAPSHOT, not from INetworkMonitor — the same source and the same
-            // guard IconCommand uses. Without it a click offline would sit on "Checking Assets..." for
-            // the full HTTP timeout before the service could classify it.
-            if (snap != null && !snap.IsOnline)
+            // Declare the user action for the whole operation, like every sibling command. Two things
+            // depend on it: the status bar stays silent under a Background origin, and the boot-timeout
+            // cleanup uses it to know this lane's status belongs to a running user operation and must
+            // not be cleared out from under it.
+            using (_state?.BeginUserAction())
             {
-                _log?.LogInfo("Asset check skipped — offline.", SourceName);
-                _state.SetAssetSync(AssetSyncStatus.Offline);
-                return;
-            }
+                // PROBE FIRST, then decide — the same thing the three sibling commands do. This used to
+                // publish a terminal Offline straight from the connectivity snapshot, which is a value
+                // ANOTHER lane last wrote and may never have been resolved at all: ConnectivityStatus
+                // starts Unknown, and !IsOnline is true for Unknown, so an early click reported the
+                // machine offline without one network request having been made. Worse, it wrote that
+                // verdict into this lane's own terminal state, so the button then claimed a checked fact.
+                if (_network != null)
+                    await _network.RequestProbeAsync(userInvoked: true).ConfigureAwait(true);
+                else
+                    // Never silent. Without the monitor this falls back to the inherited verdict, which
+                    // is the defect this block exists to remove — say so rather than quietly regress.
+                    _log?.LogWarning(
+                        "No network monitor injected — the asset check is deciding 'offline' from the " +
+                        "last value another lane wrote, without probing.", SourceName);
 
-            try
-            {
-                // 18-A: no ConfigureAwait(false). The continuation touches nothing on this thread today,
-                // but the rule is the file-level convention and a future line here would be a UI write.
-                await Task.Run(() => _assets.CheckAndDownloadAsync(force: false));
-            }
-            catch (Exception ex)
-            {
-                // The service publishes Error for anything it catches; this is the escape hatch for
-                // anything it did not, so the button cannot be left on "Checking Assets...".
-                _log?.LogError("Asset check failed.", ex, SourceName);
-                _state?.SetAssetSync(AssetSyncStatus.Error, error: ex.Message);
+                snap = _state?.Snapshot;
+
+                // Now the answer is this run's, not an inherited one. Still worth keeping: without it a
+                // click offline sits on "Checking Assets..." for the full HTTP timeout.
+                if (snap != null && !snap.IsOnline)
+                {
+                    _log?.LogInfo("Asset check skipped — the probe found no connection.", SourceName);
+                    _state.SetAssetSync(AssetSyncStatus.Offline);
+                    return;
+                }
+
+                try
+                {
+                    // 18-A: no ConfigureAwait(false). The continuation touches nothing on this thread
+                    // today, but the rule is the file-level convention and a future line here would be
+                    // a UI write.
+                    await Task.Run(() => _assets.CheckAndDownloadAsync(force: false));
+                }
+                catch (Exception ex)
+                {
+                    // The service publishes Error for anything it catches; this is the escape hatch for
+                    // anything it did not, so the button cannot be left on "Checking Assets...".
+                    _log?.LogError("Asset check failed.", ex, SourceName);
+                    _state?.SetAssetSync(AssetSyncStatus.Error, error: ex.Message);
+                }
             }
         }
 

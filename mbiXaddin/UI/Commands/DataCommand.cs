@@ -119,10 +119,19 @@ namespace mbiXaddin.UI.Commands
             // 1. Retain a snapshot of the current state
             var snap = _state.Snapshot;
 
-            // 2. Guard check: prevent execution if the system is busy or a sync is already running
-            if (snap.IsBusy || snap.DataSync.Status == DataSyncStatus.Running)
+            // 2. Guard check: lane-scoped, matching the ENABLE path.
+            //    DataButtonView.From decides this button's Enabled from the DATA lane alone (decision
+            //    7-A), so gating the CLICK on the global IsBusy applied 7-A to the button's appearance
+            //    and not to its behaviour: the data lane latches ready while the icon and asset lanes are
+            //    still downloading, the button reads "Up to Date" and is clickable, and every click is
+            //    discarded with only a log line until the slowest unrelated lane finishes. The same
+            //    happened for the whole reconnect window via IsRecoveringNetwork.
+            //    DataSync.Status == Running is the condition that actually matters, it already covers the
+            //    reconnect resync (SyncManager publishes Running), and SyncManager single-flights every
+            //    entry point regardless — so this is a race backstop, not the lock.
+            if (snap.DataSync.Status == DataSyncStatus.Running)
             {
-                _logger.LogWarning("Sync execution blocked — system is busy or sync is already in progress.", SourceName);
+                _logger.LogWarning("Sync execution blocked — a sync is already in progress.", SourceName);
                 return;
             }
 
@@ -170,9 +179,19 @@ namespace mbiXaddin.UI.Commands
                     }
                     catch (Exception ex)
                     {
+                        _logger.LogWarning($"Non-fatal: License pre-check encountered an issue: {ex.Message}. Proceeding with cached state.", SourceName);
+                    }
+                    finally
+                    {
+                        // In a FINALLY, not the catch. This command writes another lane's state (it sets
+                        // Running above), and CheckLicenseAsync has a no-throw, no-publish early return
+                        // when connectivity drops mid-call — the one path a catch can never cover. The
+                        // lane then stayed Running with nobody to clear it: btnSubscription disabled and
+                        // reading "Checking License..." for the rest of the session, on a button the
+                        // user never touched. SubscriptionCommand, the lane's own owner, already uses a
+                        // finally for exactly this; this copy did not.
                         if (_state.Snapshot.LicenseCheck.Status == LicenseSyncStatus.Running)
                             _state.SetLicense(LicenseSyncStatus.Idle);
-                        _logger.LogWarning($"Non-fatal: License pre-check encountered an issue: {ex.Message}. Proceeding with cached state.", SourceName);
                     }
 
                     // ── Phase Three: actual data synchronization (Data Sync) ──
@@ -313,7 +332,8 @@ namespace mbiXaddin.UI.Commands
                 sourcesUnchanged: report.SourcesUnchanged,
                 sourcesBlocked: report.SourcesBlocked,
                 sourcesNotDue: report.SourcesNotDue,
-                sourcesDeferred: report.SourcesDeferred);
+                sourcesDeferred: report.SourcesDeferred,
+                syncWithheld: report.SyncWithheld);
         }
 
         /// <summary>
@@ -330,6 +350,19 @@ namespace mbiXaddin.UI.Commands
 
             if (snap.DataSync.Status == DataSyncStatus.Running)
                 return "Downloading and processing data from the server.\nCheck the Excel status bar for progress.";
+
+            // Mirrors DataButtonView.From's ordering — the withheld branch sits above connectivity there
+            // too. The first sentence is load-bearing: it answers "did you delete my data?" before the
+            // user has to ask it.
+            if (snap.DataSync.LastReport != null && snap.DataSync.LastReport.SyncWithheld)
+                return hasLocalData
+                    ? $"Your data is here and fully usable ({tableCount} tables) — nothing was hidden or removed.\n\n" +
+                      "No NEW data was downloaded: your licence tier could not be confirmed, and syncing at the " +
+                      "wrong tier would load the wrong set of tables.\n\n" +
+                      "Click to verify your licence and sync now."
+                    : "No data has been downloaded yet: your licence tier could not be confirmed, and syncing at " +
+                      "the wrong tier would load the wrong set of tables.\n\n" +
+                      "Click to verify your licence and sync now.";
 
             if (!snap.IsOnline)
             {

@@ -83,6 +83,17 @@ namespace mbiXaddin.Infrastructure.Services
         public bool LicenseCachedGrace { get; set; }
         public bool MetadataStale { get; set; }
 
+        /// <summary>
+        /// The run ingested NOTHING because the licence tier was genuinely unknown — no verified verdict
+        /// this session and no valid signed offline proof, so the kernel was on the Free safe default.
+        ///
+        /// Distinct from <see cref="LicenseUnverified"/>, which means "we DID ingest, at a known tier
+        /// that simply was not re-verified online". A withheld run is unverified too, so both flags are
+        /// true together — which is why the status-bar chain below is an else-if and this one leads.
+        /// Cached data is untouched and fully readable; only new ingestion was withheld.
+        /// </summary>
+        public bool SyncWithheld { get; set; }
+
         public IReadOnlyList<EntitySyncResult> Results => _results;
 
         public int TotalEntities => _results.Count;
@@ -130,7 +141,11 @@ namespace mbiXaddin.Infrastructure.Services
         {
             var parts = new System.Text.StringBuilder();
             // Lead with the degraded-mode note so a data-preserving skip is the first thing the user sees.
-            if (LicenseCachedGrace) parts.Append("offline entitlement (grace) | ");
+            // SyncWithheld outranks the other two: they mean "we synced, on a tier we trust but did not
+            // re-verify", this means "we synced nothing at all". A withheld run also sets
+            // LicenseUnverified, so appending both would read "held ... | cached — license unverified".
+            if (SyncWithheld) parts.Append("held — licence not confirmed | ");
+            else if (LicenseCachedGrace) parts.Append("offline entitlement (grace) | ");
             else if (LicenseUnverified) parts.Append("cached — license unverified | ");
             else if (MetadataStale) parts.Append("cached metadata | ");
             if (SourcesSynced > 0) parts.Append(SourcesSynced).Append(" synced | ");

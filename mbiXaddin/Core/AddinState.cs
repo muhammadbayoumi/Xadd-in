@@ -248,12 +248,26 @@ namespace mbiXaddin.Core
         public IReadOnlyDictionary<string, string> Extra { get; }
 
         // ── Computed Properties ──
+
+        /// <summary>
+        /// The boot pipeline is still running, connectivity is being resolved, or a reconnect resync is
+        /// in flight. A GLOBAL fact — for a global indicator (status bar, a whole-window spinner).
+        ///
+        /// NEVER gate a per-lane control on this. SystemBootState stays Initializing until EVERY lane
+        /// finishes, so a button gated on it waits for work it does not depend on: decision 7-A removed
+        /// exactly that from three buttons' enable path after each stayed disabled for the whole boot,
+        /// and the same mistake later reappeared in their CLICK paths, where it was worse — the button
+        /// looked alive and silently discarded the click.
+        ///
+        /// There used to be three conveniences here — IsUpdateBusy / IsLicenseBusy / IsIconBusy — each
+        /// folding this global flag into one lane's own status. They are deliberately GONE: their only
+        /// effect was to make the re-coupling look like the obvious thing to reach for. A lane gates on
+        /// its own status (UpdateState, LicenseCheck.Status, IconState) and nothing else.
+        /// </summary>
         public bool IsBusy => SystemBootState == BootStatus.Initializing || Connectivity == ConnectivityStatus.Checking || IsRecoveringNetwork;
-        public bool IsUpdateBusy => IsBusy || UpdateState == UpdateStatus.Checking || UpdateState == UpdateStatus.Installing;
-        public bool IsLicenseBusy => IsBusy || LicenseCheck.Status == LicenseSyncStatus.Running;
+
         public bool IsOnline => Connectivity == ConnectivityStatus.Online;
         public bool IsLicenseActive => User != null && User.IsActiveNow;
-        public bool IsIconBusy => IsBusy || IconState == IconSyncStatus.Checking || IconState == IconSyncStatus.Syncing;
 
         /// <summary>Should the entire UI be disabled due to a mandatory update?</summary>
         public bool IsBlockedByRequiredUpdate => UpdateState == UpdateStatus.UpdateAvailable && IsUpdateRequired;

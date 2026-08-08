@@ -69,10 +69,23 @@ namespace mbiXaddin.Core
         /// </summary>
         public bool IsUserAction { get; }
 
+        /// <summary>
+        /// True when this run deliberately ingested NOTHING because the licence tier was unknown — no
+        /// verified verdict this session and no valid signed offline proof. The cached data is untouched
+        /// and fully usable; only new ingestion was withheld.
+        ///
+        /// Carried on the report rather than read from the licence lane's status, because the flag has to
+        /// come from the code that MADE the decision. LicenseCheck.Status is written by several UI
+        /// commands, so a render landing mid-click could flip the button into this state during a
+        /// perfectly healthy sync.
+        /// </summary>
+        public bool SyncWithheld { get; }
+
         /// <param name="isUserAction">
         /// Trailing and optional so the existing positional call sites keep compiling; there is only one
         /// real producer (SyncReport.ToSnapshot) and it passes this explicitly.
         /// </param>
+        /// <param name="syncWithheld">Trailing and optional for the same reason.</param>
         public DataSyncReport(
             DateTime? finishedAt, TimeSpan duration, bool isAborted,
             int totalEntities, int passed, int failed, int skipped, int teasers,
@@ -80,7 +93,8 @@ namespace mbiXaddin.Core
             int sourcesDeferred, int sourcesBlocked, int sourcesFailed,
             int orphansRemoved, int licensePurged, int regionPurged,
             IReadOnlyList<DataSyncEntityLine> entries,
-            bool isUserAction = false)
+            bool isUserAction = false,
+            bool syncWithheld = false)
         {
             FinishedAt = finishedAt;
             Duration = duration;
@@ -102,6 +116,7 @@ namespace mbiXaddin.Core
             RegionPurged = regionPurged;
             Entries = entries ?? new List<DataSyncEntityLine>();
             IsUserAction = isUserAction;
+            SyncWithheld = syncWithheld;
         }
     }
 }

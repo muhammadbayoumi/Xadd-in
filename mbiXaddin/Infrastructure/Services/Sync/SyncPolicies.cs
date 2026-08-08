@@ -188,6 +188,54 @@ namespace mbiXaddin.Infrastructure.Services
     }
 
     // ============================================================
+    // INGESTION TRUST POLICY — may this run write data at all?
+    // ============================================================
+
+    /// <summary>
+    /// Pure decision for "is the licence tier KNOWN well enough to ingest?".
+    ///
+    /// WHY INGESTION NEEDS ITS OWN GATE. The tier decides WHICH tables are pulled
+    /// (<c>_registry.GetVisible(tierNow)</c>) and is stamped onto every row that lands. When nobody has
+    /// answered for this device, the security kernel falls back to the Free safe default — correct for
+    /// READ access, but ingesting on it writes the wrong subset and stamps it as if it were the truth.
+    /// So the safe default that protects reads is exactly the wrong basis for a write.
+    ///
+    /// THE LINE IS DRAWN ON TRUST, NOT ON TIER. Three states, and only the first is unknown:
+    ///   • Unverified  — nobody answered: no signed live verdict this session AND no valid signed
+    ///                   offline proof (first-ever boot, or the grace window lapsed). BLOCK.
+    ///   • CachedGrace — an RSA-signed proof named the user's REAL tier; only the network failed. ALLOW.
+    ///   • Verified    — a signed live answer landed this session. ALLOW.
+    ///
+    /// A VERIFIED FREE USER IS NEVER BLOCKED, and neither is a verified-expired one: both carry tier
+    /// Free with IsActive=false, which makes them indistinguishable from the unknown default on the
+    /// tier and IsActive axes. Only the verification axis separates them — which is why this predicate
+    /// reads that axis and nothing else. A "simplification" to <c>IsUserActive</c> or
+    /// <c>GetCurrentTier() == Free</c> silently blocks paying-but-expired and legitimately-free users.
+    ///
+    /// Weights are ints ((int)TierVerification) to keep this file dependency-free for the net8 tests —
+    /// the same idiom <see cref="IngestionSkipPolicy"/> uses. The enum-to-int binding is not enforced by
+    /// the compiler, so it is pinned by IngestionTrustContractTests in Core.Tests, the one project that
+    /// links both this file and SecurityContext.cs. That test is not optional: reordering the enum
+    /// without it would silently invert the rule.
+    /// </summary>
+    public static class IngestionTrustPolicy
+    {
+        /// <summary>
+        /// (int)TierVerification.CachedGrace — the lowest trust level that still names the user's REAL
+        /// tier, and therefore the lowest one that may be written to disk.
+        /// </summary>
+        public const int MinTrustedVerificationWeight = 1;
+
+        /// <summary>True when the tier is genuinely unknown and NEW ingestion must be withheld.</summary>
+        public static bool ShouldWithholdIngestion(int verificationWeight)
+            => verificationWeight < MinTrustedVerificationWeight;
+
+        /// <summary>Exact inverse of <see cref="ShouldWithholdIngestion"/>, for readable call sites.</summary>
+        public static bool AllowsIngestion(int verificationWeight)
+            => !ShouldWithholdIngestion(verificationWeight);
+    }
+
+    // ============================================================
     // METADATA FRESHNESS / ORIGIN POLICY (defect #1 — cache-vs-live provenance)
     // ============================================================
 

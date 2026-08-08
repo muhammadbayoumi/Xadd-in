@@ -298,8 +298,11 @@ namespace mbiXaddin
             // notice posted during startup — before anything was listening — still shows.
             if (_notifications != null && _actionRouter != null)
             {
+                // The SAME latch instance the sweep uses — the presenter co-owns this menu's Enabled, so
+                // the two must read one source of truth or they will disagree about "locked".
                 _notificationUi = new NotificationPresenter(
-                    this.mnuNotifications, _notifications, this.Factory, _uiContext, _iconService, _logger, _state);
+                    this.mnuNotifications, _notifications, this.Factory, _uiContext, _iconService, _logger,
+                    _state, _requiredUpdateLock);
                 _notificationUi.Attach();
 
                 _staleNotifier = new StaleDataNotifier(_actionRouter, _notifications);
@@ -405,8 +408,13 @@ namespace mbiXaddin
                 // block, so this sweep is the only thing holding those controls shut. It happens without
                 // any user input, because Lane B (update check) can finish before Lane A (data sync), and
                 // Lane A's registry rebuild is what triggers this refresh.
+                // Gated on the LATCH, not on IsBlockedByRequiredUpdate. The sweep below engages on the
+                // latch, and the raw flag drops for the whole Checking / Installing / Error / Idle
+                // window while the lock is still engaged — so this re-assert was skipped in exactly the
+                // window where a rebind had just handed the buttons back, leaving btnDiesel and
+                // btnLiquidBitumen clickable inside an engaged lock.
                 var snap = _state?.Snapshot;
-                if (snap != null && snap.IsBlockedByRequiredUpdate) ApplyStateToControls(snap);
+                if (snap != null && _requiredUpdateLock.IsLocked) ApplyStateToControls(snap);
             }
             catch (COMException comEx) when (InteropConstants.IsExcelBusy(comEx))
             {
@@ -417,6 +425,24 @@ namespace mbiXaddin
                 _logger?.LogWarning($"Dynamic ribbon refresh failed: {ex.Message}", SourceName);
             }
         }
+
+        /// <summary>
+        /// Does another object decide this control's Enabled? If so the lock's release must NOT write it
+        /// — the owner already has, or will on the next notification it listens to.
+        ///
+        /// Kept as an explicit list rather than a heuristic because being wrong in either direction is
+        /// silent: claim an owner that does not exist and the control stays dead for the session; miss
+        /// a real owner and the release overwrites a state the owner deliberately chose. Every entry
+        /// here is a control whose Enabled is written somewhere else in this codebase.
+        /// </summary>
+        private bool HasOwner(RibbonComponent item)
+            => item == this.btnSubscription      // SubscriptionCommand  (CanUseLicense)
+            || item == this.splitbtnData         // DataCommand          (DataButtonView)
+            || item == this.btnSyncIcons         // IconCommand          (IconButtonPolicy)
+            || item == this.btnSyncAssets        // AssetCommand         (AssetButtonView)
+            || item == this.mnuNotifications     // NotificationPresenter
+            || item == this.btnDiesel            // RibbonControlService.RebindAllButtons
+            || item == this.btnLiquidBitumen;    //   ""  (re-asserted by RefreshDynamicRibbon)
 
         private void ApplyStateToControls(AddinSnapshot snap)
         {
@@ -473,15 +499,34 @@ namespace mbiXaddin
                 }
                 else if (_blockedControls.Count > 0)
                 {
-                    // Restoring is a HANDOVER, not a decision. Membership was fixed when the sweep ran,
-                    // so a control whose owner disabled it DURING the lock — a data-driven button with no
-                    // row for the current region, say — would be force-enabled here on a state its owner
-                    // never chose. Re-enable, then immediately let the owners re-assert; whoever disables
-                    // a control for its own reasons gets the last word.
-                    foreach (var item in _blockedControls) item.Enabled = true;
+                    // Restoring is a HANDOVER, not a decision — and it has to actually BE one.
+                    //
+                    // It used to write Enabled = true for everything the sweep had recorded, then call
+                    // RefreshDynamicRibbon and call that the mitigation. It is not: RefreshDynamicRibbon
+                    // re-asserts only the BindButton-registered controls (btnDiesel, btnLiquidBitumen).
+                    // The five owner-managed controls were simply force-enabled on a state their owner
+                    // never chose — and because the commands subscribe to _state.Changed BEFORE the
+                    // ribbon does, the owner had already rendered the CORRECT value earlier in this very
+                    // notification, which this loop then overwrote. Releasing the lock mid-sync
+                    // re-enabled splitbtnData while it was labelled "Syncing Data...".
+                    //
+                    // So: skip the controls that have an owner and let the value they just wrote stand;
+                    // blind-restore only the ones nobody owns (menus, ddRegion, static buttons), which
+                    // genuinely have no other way back on. A disabled dynamic menu never raises
+                    // ItemsLoading, so it cannot re-enable itself — that is why the blind branch exists
+                    // at all, and why a bare `if (blocked)` with no else once left 21 menus dead.
+                    int restored = 0, handed = 0;
+                    foreach (var item in _blockedControls)
+                    {
+                        if (HasOwner(item)) { handed++; continue; }
+                        item.Enabled = true;
+                        restored++;
+                    }
                     _blockedControls.Clear();
 
-                    _logger?.LogInfo("Required-update lock released — handing control back to the owners.", SourceName);
+                    _logger?.LogInfo(
+                        $"Required-update lock released — {restored} unowned control(s) re-enabled, " +
+                        $"{handed} left to their owners.", SourceName);
                     RefreshDynamicRibbon();
                 }
 

@@ -147,10 +147,18 @@ namespace mbiXaddin.UI.Commands
 
             try
             {
+                // Lane-scoped, deliberately: IsIconBusy folds in the GLOBAL IsBusy, which stays true for
+                // the whole boot. The ENABLE path (IconButtonPolicy) is lane-scoped and unlocks this
+                // button the moment the icon lane finishes — decision 7-A — so reading the global flag
+                // here made the button look alive and silently swallow every click until the slowest
+                // unrelated lane finished. The lane's own two statuses are the ones that matter, and the
+                // atomic gate above already covers a second click on this instance.
                 var snap = _state.Snapshot;
-                if (snap.IsIconBusy)
+                if (snap.IconState == IconSyncStatus.Checking || snap.IconState == IconSyncStatus.Syncing)
                 {
-                    _logger?.LogDebug("Icon sync skipped — background sync already in progress.", TraceSource);
+                    // LogWarning, not LogDebug: Debug is stripped from the shipped log, so a dropped
+                    // click left no trace anywhere — the house rule ActionRouter already follows.
+                    _logger?.LogWarning("Icon sync skipped — a sync is already in progress.", TraceSource);
                     return;
                 }
 

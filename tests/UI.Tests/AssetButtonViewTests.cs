@@ -77,6 +77,50 @@ namespace UI.Tests
             Assert.Equal(AssetStates.Offline, s.IconState);
         }
 
+        // The tooltip used to say "the installed files are still in use" whatever the machine held. On
+        // a machine that never downloaded them that describes files which do not exist — it tells a user
+        // the feature is working when they have never received it, and there is nothing on screen that
+        // would contradict it.
+        [Fact]
+        public void Offline_does_not_claim_files_are_in_use_when_none_were_downloaded()
+        {
+            var tip = AssetButtonView.Offline(localVersion: null).SuperTip;
+            Assert.DoesNotContain("still in use", tip);
+            Assert.Contains("not been downloaded", tip);
+        }
+
+        [Fact]
+        public void Offline_names_the_installed_version_when_there_is_one()
+        {
+            var tip = AssetButtonView.Offline("9Aug2026").SuperTip;
+            Assert.Contains("still in use", tip);
+            Assert.Contains("9Aug2026", tip);
+        }
+
+        [Fact]
+        public void CheckFailed_does_not_reassure_about_files_that_do_not_exist()
+        {
+            // "The installed files are untouched" is only reassuring if there is something to leave
+            // untouched.
+            var tip = AssetButtonView.CheckFailed("HTTP 500", localVersion: null).SuperTip;
+            Assert.DoesNotContain("installed files are untouched", tip);
+            Assert.Contains("Nothing has been downloaded", tip);
+        }
+
+        [Fact]
+        public void The_offline_state_flows_the_version_through_From()
+        {
+            // Guards the wiring, not just the factory: From() must hand the version down, or the
+            // honest branch above is unreachable in production.
+            var provisioned = AssetButtonView.From(
+                AssetSyncStatus.Offline, blocked: false, version: "9Aug2026");
+            var bare = AssetButtonView.From(
+                AssetSyncStatus.Offline, blocked: false, version: null);
+
+            Assert.Contains("9Aug2026", provisioned.SuperTip);
+            Assert.Contains("not been downloaded", bare.SuperTip);
+        }
+
         [Fact]
         public void Every_outcome_except_checking_and_locked_stays_clickable()
         {

@@ -65,7 +65,8 @@
         "Ready": "splitbtnData/cloud.png",
         "Awaiting Sync": "splitbtnData/cloud-exclamation.png",
         "Deferred": "splitbtnData/cloud-pause.png",
-        "Up to Date": "splitbtnData/cloud (f).png"
+        "Up to Date": "splitbtnData/cloud (f).png",
+        "Awaiting License": "splitbtnData/cloud-lock.png"
       }
     },
     {

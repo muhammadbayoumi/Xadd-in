@@ -212,13 +212,23 @@ namespace mbiXaddin.Infrastructure.Services
                         bool offline = await TryOfflineLoadAsync().ConfigureAwait(false);
                         report.MetadataSynced = false;
 
+                        // Every exit from here MUST publish a terminal status. SetDataSync(Running) was
+                        // published above, and this return used to skip it — leaving the Data button
+                        // frozen on "Syncing Data..." and DISABLED until a boot-timeout cleanup happened
+                        // to rescue it, or for the whole session if none did.
+                        report.Complete();
+
                         if (!offline)
                         {
                             report.FailReason = "No network and no local data.";
+                            _addinState.SetDataSync(DataSyncStatus.Failed, report.FailReason, report.ToSnapshot());
                             scope.Complete("Offline — no data");
                         }
                         else
                         {
+                            // Idle, not Succeeded: the cache was loaded, but nothing was synced, and
+                            // Succeeded would tell the stale-entity notifier a real run had happened.
+                            _addinState.SetDataSync(DataSyncStatus.Idle, null, report.ToSnapshot());
                             scope.Complete("Loaded from local storage");
                         }
                         return report;
@@ -253,7 +263,11 @@ namespace mbiXaddin.Infrastructure.Services
 
                     if (metaOutcome == MetadataOutcome.Failed || _registry.Count == 0)
                     {
+                        // Terminal status required here too — same frozen-button trap as the offline
+                        // return above.
                         report.FailReason = "Metadata sync failed or empty.";
+                        report.Complete();
+                        _addinState.SetDataSync(DataSyncStatus.Failed, report.FailReason, report.ToSnapshot());
                         scope.Complete("Metadata unavailable");
                         return report;
                     }
@@ -279,10 +293,48 @@ namespace mbiXaddin.Infrastructure.Services
                     report.LicenseCachedGrace = _security.Verification == TierVerification.CachedGrace;
                     report.MetadataStale = !gate.MetadataFresh;
 
+                    // Captured HERE, with the tier and for the same reason: one run, one trust decision.
+                    // Sampling it at the point of use would let a verdict landing mid-run ingest under a
+                    // trust level the reconcile above never saw.
+                    bool withholdIngestion =
+                        IngestionTrustPolicy.ShouldWithholdIngestion((int)_security.Verification);
+
                     scope.Update(SourceName, "Reconciling...");
                     _reconciler.Reconcile(report, gate, tierNow, metaOutcome);
 
                     ct.ThrowIfCancellationRequested();
+
+                    // ── STEP 3b: INGESTION TRUST ──
+                    // Nobody has answered for this device — no signed verdict this session and no valid
+                    // signed offline proof — so the kernel is sitting on the Free safe default. That
+                    // default is right for READS and wrong for a WRITE: GetVisible(Free) below would
+                    // select the wrong table subset and stamp every row with a tier nobody confirmed.
+                    //
+                    // Placed AFTER metadata and reconcile on purpose. Both are tier-independent (the
+                    // registry stores every entity with its own REQUIRED_TIER and filters at read time;
+                    // orphan cleanup walks GetAll()), they are what keeps the ribbon populated, and the
+                    // destructive steps are already closed because ReconciliationGate fails closed
+                    // without a verified licence. Only the tier-dependent write stops here.
+                    //
+                    // Idle, NOT Succeeded: nothing failed, but nothing was ingested either, and
+                    // Succeeded drives the stale-entity notifier (NotificationUi.OnStateChanged), which
+                    // would drain the record of what the user has touched on behalf of a run that
+                    // touched nothing. Idle also clears Running, so the button does not freeze — the
+                    // defect the offline return above still has.
+                    if (withholdIngestion)
+                    {
+                        report.SyncWithheld = true;
+                        report.Complete();
+
+                        _log.LogWarning(
+                            "Ingestion WITHHELD: the licence tier is unknown (no verified verdict this " +
+                            "session and no valid signed offline proof). Cached data stays fully readable; " +
+                            "nothing new was ingested and nothing was removed.", SourceName);
+
+                        _addinState.SetDataSync(DataSyncStatus.Idle, null, report.ToSnapshot());
+                        scope.Complete($"Held — {report.ToStatusBarString()}");
+                        return report;
+                    }
 
                     // ── STEP 4: Ingest ──
                     var contexts = _registry.GetVisible(tierNow);
@@ -371,6 +423,26 @@ namespace mbiXaddin.Infrastructure.Services
             if (context == null)
                 return new EntitySyncResult
                 { EntityKey = entityKey, Skipped = true, FailReason = "Not in registry." };
+
+            // Same trust rule as the full sync. This path never consulted the security kernel at all, so
+            // guarding only the full sync would leave one "Update Table" click able to write the very
+            // subset the rule exists to prevent. The metadata refresh above is tier-independent and has
+            // already run, so the table's definition is still current — only the row write stops.
+            // This text reaches the user verbatim in a dialog (ActionRouter), so it reads as English.
+            if (IngestionTrustPolicy.ShouldWithholdIngestion((int)_security.Verification))
+            {
+                _log.LogWarning(
+                    $"Update Table WITHHELD for '{entityKey}': the licence tier is unknown. " +
+                    "The table keeps its cached data.", SourceName);
+
+                return new EntitySyncResult
+                {
+                    EntityKey = entityKey,
+                    Skipped = true,
+                    FailReason = "Your licence could not be confirmed, so this table was not updated. " +
+                                 "It still shows its cached data and will update once the licence verifies."
+                };
+            }
 
             EntitySyncResult result;
             using (var scope = _statusBar.BeginScope(context.DisplayName ?? entityKey))

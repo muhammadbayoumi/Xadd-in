@@ -829,7 +829,7 @@ namespace mbiXaddin.UI.Commands
                 button.Label = display.Label ?? pick.ITEM_KEY;
                 button.ScreenTip = display.ScreenTip ?? button.ScreenTip;
                 button.SuperTip = RibbonText.Clamp(display.SuperTip ?? button.SuperTip);
-                ApplyIcon(button, display.Icon);
+                ApplyOwnedIcon(button, display.Icon);
 
                 // Action via Tag (reuse OnDynamicButtonClick)
                 string actionClass = pick.ACTION_CLASS ?? "ExportEntity";
@@ -974,6 +974,19 @@ namespace mbiXaddin.UI.Commands
         /// </summary>
         private void ApplyIcon(object control, string icon)
             => IconRef.Apply(control, icon, _iconService, _log, SourceName);
+
+        /// <summary>
+        /// Applies a data-row icon to a NAMED ribbon control and claims ownership of it, so the icon
+        /// service's bulk audit stops re-applying the manifest default over the sheet's choice.
+        ///
+        /// Ownership is released when the row carries no icon, because then the manifest default IS the
+        /// right answer and the audit should keep maintaining it.
+        /// </summary>
+        private void ApplyOwnedIcon(RibbonButton button, string icon)
+        {
+            ApplyIcon(button, icon);
+            _iconService?.SetIconOwnedByData(button.Name, !string.IsNullOrWhiteSpace(icon));
+        }
 
         private static void AddDisabled(RibbonMenu menu, RibbonFactory factory, string text)
         {

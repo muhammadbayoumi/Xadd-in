@@ -234,7 +234,11 @@ namespace mbiXaddin.UI.Commands
                 ? snap.LicenseCheck.UtcTime.ToLocalTime().ToString("dd MMM, hh:mm:tt")
                 : "Never";
 
-            if (snap.IsBusy)
+            // Lane-scoped, like the label this SuperTip is supposed to match. The global IsBusy stays
+            // true for the whole boot, so this claimed "Connecting to Secure Server..." while the icon
+            // or asset lane was downloading and the licence lane had long since finished — a tooltip
+            // describing another lane's work on a button that was already enabled and telling the truth.
+            if (snap.LicenseCheck.Status == LicenseSyncStatus.Running)
                 return "Connecting to Secure Server...\n\nPlease wait while we verify your account entitlements.";
 
             // Honest verification state (mirrors LicenseButtonView): live-verified, offline grace proof,

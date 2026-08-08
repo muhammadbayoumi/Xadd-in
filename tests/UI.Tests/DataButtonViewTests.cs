@@ -14,8 +14,9 @@ namespace UI.Tests
 
         private static DataReportSummary Report(
             int synced = 0, int unchanged = 0, int teasers = 0, int blocked = 0,
-            int failed = 0, int passed = 0, bool aborted = false, int notDue = 0, int deferred = 0)
-            => new DataReportSummary(true, aborted, passed, failed, teasers, synced, unchanged, blocked, notDue, deferred);
+            int failed = 0, int passed = 0, bool aborted = false, int notDue = 0, int deferred = 0,
+            bool withheld = false)
+            => new DataReportSummary(true, aborted, passed, failed, teasers, synced, unchanged, blocked, notDue, deferred, withheld);
 
         // ── Busy / disabled ──
         [Fact]
@@ -40,6 +41,57 @@ namespace UI.Tests
             var v = D(running: true);
             Assert.Equal(DataLabels.Syncing, v.Label);
             Assert.False(v.Enabled);
+        }
+
+        // ── Withheld: the licence tier was unknown, so nothing was ingested ──
+        //
+        // The owner's rule made visible. These guard the two ways the truth could be lost: rendering a
+        // deliberate withhold as a FAILURE, or letting the offline branch below claim the cache is
+        // merely stale when the real reason the data did not arrive is the licence.
+
+        [Fact]
+        public void Withheld_run_says_the_cached_data_is_still_here()
+        {
+            var v = D(hasLocalData: true, report: Report(withheld: true));
+            Assert.Equal(DataLabels.AwaitingLicense, v.Label);
+            Assert.Contains("cached data", v.ScreenTip);
+            Assert.True(v.Enabled, "The click IS the retry — the manual path re-checks the licence first.");
+        }
+
+        [Fact]
+        public void Withheld_run_with_no_cache_says_the_sync_is_waiting()
+        {
+            var v = D(hasLocalData: false, report: Report(withheld: true));
+            Assert.Equal(DataLabels.AwaitingLicense, v.Label);
+            Assert.Contains("waits for the licence", v.ScreenTip);
+            Assert.True(v.Enabled);
+        }
+
+        [Fact]
+        public void Withheld_is_never_reported_as_a_failure()
+        {
+            // Nothing failed. Labelling a correct, data-preserving withhold "Sync Failed" would send
+            // the user hunting for a problem that does not exist.
+            var v = D(hasLocalData: true, report: Report(withheld: true));
+            Assert.NotEqual(DataLabels.SyncFailed, v.Label);
+        }
+
+        [Fact]
+        public void Withheld_outranks_the_offline_story()
+        {
+            // A withheld report can only come from a run that WAS online (the offline path returns
+            // before the trust gate). If the connection dropped afterwards, "Connection Lost" would
+            // blame the wrong thing and hide the one fact that explains the missing data.
+            var v = D(online: false, hasLocalData: true, report: Report(withheld: true));
+            Assert.Equal(DataLabels.AwaitingLicense, v.Label);
+        }
+
+        [Fact]
+        public void Withheld_does_not_outrank_a_running_sync_or_the_update_lock()
+        {
+            // The retry is already in flight, or the ribbon is locked — both are more urgent facts.
+            Assert.Equal(DataLabels.Syncing, D(running: true, report: Report(withheld: true)).Label);
+            Assert.Equal(DataLabels.Locked, D(blocked: true, report: Report(withheld: true)).Label);
         }
 
         // ── Offline ──
@@ -128,7 +180,8 @@ namespace UI.Tests
                 D(report: Report(synced: 2)).Label, D(report: Report(unchanged: 3)).Label,
                 D(report: Report(notDue: 2)).Label, D(report: Report(deferred: 2)).Label,
                 D(report: Report(blocked: 2)).Label, D(report: Report()).Label,
-                D(hasLocalData: true).Label, D().Label
+                D(hasLocalData: true).Label, D().Label,
+                D(report: Report(withheld: true)).Label
             };
             Assert.Equal(labels.Length, new System.Collections.Generic.HashSet<string>(labels).Count);
         }

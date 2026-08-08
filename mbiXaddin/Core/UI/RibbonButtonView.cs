@@ -136,6 +136,7 @@ namespace mbiXaddin.Core.UI
         public const string Deferred = "Deferred";             // couldn't reach some sources yet (no URL available)
         public const string Ready = "Ready";                   // cached data present, no sync yet this session
         public const string AwaitingSync = "Awaiting Sync";    // connected, no data yet, sync pending
+        public const string AwaitingLicense = "Awaiting License"; // tier unknown — sync withheld, cache intact
     }
 
     // ==============================================================================
@@ -269,11 +270,17 @@ namespace mbiXaddin.Core.UI
         public int SourcesNotDue { get; }
         public int SourcesDeferred { get; }
 
-        // sourcesNotDue/sourcesDeferred are optional (default 0) so existing callers keep compiling.
+        /// <summary>
+        /// The run deliberately ingested nothing because the licence tier was unknown. Cached data is
+        /// untouched — this is a withheld run, not a failed one, and must never render as a failure.
+        /// </summary>
+        public bool SyncWithheld { get; }
+
+        // sourcesNotDue/sourcesDeferred/syncWithheld are optional (default 0/false) so existing callers keep compiling.
         public DataReportSummary(
             bool hasReport, bool isAborted, int passed, int failed,
             int teasers, int sourcesSynced, int sourcesUnchanged, int sourcesBlocked,
-            int sourcesNotDue = 0, int sourcesDeferred = 0)
+            int sourcesNotDue = 0, int sourcesDeferred = 0, bool syncWithheld = false)
         {
             HasReport = hasReport;
             IsAborted = isAborted;
@@ -285,11 +292,12 @@ namespace mbiXaddin.Core.UI
             SourcesBlocked = sourcesBlocked;
             SourcesNotDue = sourcesNotDue;
             SourcesDeferred = sourcesDeferred;
+            SyncWithheld = syncWithheld;
         }
 
         /// <summary>No report available (no sync completed yet this session).</summary>
         public static DataReportSummary None
-            => new DataReportSummary(false, false, 0, 0, 0, 0, 0, 0, 0, 0);
+            => new DataReportSummary(false, false, 0, 0, 0, 0, 0, 0, 0, 0, false);
     }
 
     /// <summary>
@@ -322,6 +330,19 @@ namespace mbiXaddin.Core.UI
                 return new RibbonButtonView(DataLabels.Loading, "System Initializing", false);
             if (running)
                 return new RibbonButtonView(DataLabels.Syncing, "Synchronization in Progress", false);
+
+            // The last run was WITHHELD: the licence tier was unknown, so nothing new was ingested and
+            // nothing was removed. Ranked above connectivity deliberately — a withheld report can only be
+            // produced by a run that was ONLINE (the offline path returns before the trust gate), so if
+            // the connection has since dropped, "Connection Lost" would blame the wrong thing and hide
+            // the one fact that explains the missing data. Enabled: the click IS the retry, because the
+            // manual path re-checks the licence before syncing.
+            if (report.HasReport && report.SyncWithheld)
+                return new RibbonButtonView(
+                    DataLabels.AwaitingLicense,
+                    hasLocalData ? "Showing cached data — licence not confirmed"
+                                 : "No data yet — the sync waits for the licence",
+                    true);
 
             // Offline: No Data (no cache) / Offline (synced this session) / Frozen (stale cache).
             if (!online)
@@ -738,8 +759,8 @@ namespace mbiXaddin.Core.UI
             switch (status)
             {
                 case AssetSyncStatus.Checking: return Checking();
-                case AssetSyncStatus.Offline: return Offline();
-                case AssetSyncStatus.Error: return CheckFailed(error);
+                case AssetSyncStatus.Offline: return Offline(version);
+                case AssetSyncStatus.Error: return CheckFailed(error, version);
                 case AssetSyncStatus.UpToDate: return UpToDate(version);
 
                 case AssetSyncStatus.Succeeded:
@@ -787,19 +808,34 @@ namespace mbiXaddin.Core.UI
             "Comparing the published manifest against what is installed.",
             AssetStates.Checking);
 
-        /// <summary>No connection. Not a failure — the installed files are still the answer.</summary>
-        public static AssetButtonState Offline() => new AssetButtonState(
+        /// <summary>
+        /// No connection. Not a failure — but what it can honestly say depends on whether anything was
+        /// ever downloaded. It used to claim "the installed files are still in use" unconditionally,
+        /// which on an unprovisioned machine describes files that do not exist: the user is told the
+        /// feature is working when they have never received it.
+        /// </summary>
+        public static AssetButtonState Offline(string localVersion = null) => new AssetButtonState(
             new RibbonButtonView("Assets Offline", "No connection", enabled: true),
-            "No connection — the installed files are still in use. Click to retry once you are back online.",
+            string.IsNullOrEmpty(localVersion)
+                ? "No connection, and the reference files have not been downloaded yet. " +
+                  "Click to retry once you are back online."
+                : $"No connection — the installed files (version {localVersion}) are still in use. " +
+                  "Click to retry once you are back online.",
             AssetStates.Offline);
 
         /// <summary>The check itself could not complete.</summary>
-        public static AssetButtonState CheckFailed(string reason) => new AssetButtonState(
-            new RibbonButtonView("Assets Check Failed", "The check could not be completed", enabled: true),
-            string.IsNullOrWhiteSpace(reason)
-                ? "The check could not be completed. The installed files are untouched."
-                : reason + " The installed files are untouched.",
-            AssetStates.Failed);
+        public static AssetButtonState CheckFailed(string reason, string localVersion = null)
+        {
+            // "Untouched" is only reassuring if there is something to leave untouched.
+            string tail = string.IsNullOrEmpty(localVersion)
+                ? " Nothing has been downloaded yet."
+                : " The installed files are untouched.";
+
+            return new AssetButtonState(
+                new RibbonButtonView("Assets Check Failed", "The check could not be completed", enabled: true),
+                (string.IsNullOrWhiteSpace(reason) ? "The check could not be completed." : reason) + tail,
+                AssetStates.Failed);
+        }
 
         /// <summary>Some files could not be downloaded; the previous copies survive.</summary>
         public static AssetButtonState Failed(int failed) => new AssetButtonState(

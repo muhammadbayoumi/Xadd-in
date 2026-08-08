@@ -5,6 +5,7 @@ using mbiXaddin.Core;
 using mbiXaddin.Core.Assets;
 using mbiXaddin.Infrastructure.Icon;
 using mbiXaddin.Core.Logging;
+using mbiXaddin.Core.Security;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.Security;
 using mbiXaddin.Infrastructure.Services;
@@ -28,9 +29,13 @@ namespace mbiXaddin.Bootstrap
         private const string SourceName = "Bootstrapper";
 
         // ─── Strict per-stage time limits (in milliseconds) ───
+        private const int LicenseCacheSeedTimeoutMs = 10_000;
+        private const int RegistryPrimeTimeoutMs = 15_000;
         private const int NetworkProbeTimeoutMs = 10_000;
         private const int IconManifestTimeoutMs = 10_000;
         private const int LicenseCheckTimeoutMs = 30_000;
+        /// <summary>Extra wait for a late licence verdict AFTER a sync was withheld for an unknown tier.</summary>
+        private const int LicenseVerdictGraceMs = 15_000;
         private const int CloudSyncTimeoutMs = 50_000;
         private const int ReconnectDebounceMs = 3_000;
         private const int ReconnectSyncTimeoutMs = 15_000;
@@ -221,7 +226,19 @@ namespace mbiXaddin.Bootstrap
                 // this still runs before anything that reads entitlement. Icons do not read it.
                 if (_license != null)
                 {
-                    await _license.InitializeFromCacheAsync().ConfigureAwait(false);
+                    // BOUNDED. This used to be a bare await with no timeout and no cancellation token,
+                    // in a method whose header promises "a strict time limit to ensure startup never
+                    // freezes". If it never returned, no lane latched, FinalizeStartup (a continuation
+                    // on the whole pipeline) never ran, BootStatus stayed Initializing, and every gate
+                    // stayed closed for good — four grey buttons and "Starting services..." with
+                    // nothing to explain it and no way out but restarting Excel.
+                    // Timing out only means the entitlement seed is missing, and the ingestion trust
+                    // gate already refuses to write on an unknown tier — so continuing is safe.
+                    if (!await RunBoundedAsync(
+                            _license.InitializeFromCacheAsync(), LicenseCacheSeedTimeoutMs, ct).ConfigureAwait(false))
+                        _logger?.LogWarning(
+                            $"Entitlement seed from the offline proof exceeded {LicenseCacheSeedTimeoutMs}ms — " +
+                            "continuing; the tier stays unknown until the live check lands.", SourceName);
                 }
 
                 // ── Stage 0: Prime metadata Registry from local cache (5-A) ──
@@ -237,11 +254,26 @@ namespace mbiXaddin.Bootstrap
                 var metaOrchPrime = Get<MetadataOrchestrator>();
                 if (metaOrchPrime != null)
                 {
-                    bool primed = await metaOrchPrime.LoadFromSqliteAsync().ConfigureAwait(false);
-                    _logger?.LogInfo(primed
-                        ? "Registry primed from local cache — UI usable immediately."
-                        : "No local cache to prime — registry will populate after first sync.",
-                        SourceName);
+                    // BOUNDED, for the same reason as Stage 0a — and this one is the likelier hang: it
+                    // opens SQLite, and that file can be held by another Excel instance, OneDrive or an
+                    // antivirus scanner. A blocked open froze the entire boot with no timeout, no
+                    // message and no recovery.
+                    var primeTask = metaOrchPrime.LoadFromSqliteAsync();
+                    if (await RunBoundedAsync(primeTask, RegistryPrimeTimeoutMs, ct).ConfigureAwait(false))
+                    {
+                        _logger?.LogInfo(primeTask.Result
+                            ? "Registry primed from local cache — UI usable immediately."
+                            : "No local cache to prime — registry will populate after first sync.",
+                            SourceName);
+                    }
+                    else
+                    {
+                        _logger?.LogWarning(
+                            $"Registry prime from the local cache exceeded {RegistryPrimeTimeoutMs}ms — " +
+                            "continuing without it. The ribbon stays sparse until the network sync " +
+                            "rebuilds the registry. Usual cause: the SQLite file is held by another " +
+                            "process (a second Excel, a sync client, or antivirus).", SourceName);
+                    }
                 }
 
                 // ── Stage 1 (join) ──
@@ -312,10 +344,14 @@ namespace mbiXaddin.Bootstrap
                         try
                         {
                             // 3a: License Check (must complete before data sync)
+                            // Hoisted out of the if-block: when the bounded wait below gives up, the check
+                            // is NOT cancelled and keeps running. 3c needs the handle so a verdict that
+                            // lands late can still be waited on before the lane gives up on ingesting.
+                            Task licenseTask = null;
                             if (_license != null)
                             {
                                 _logger?.LogDebug($"[Lane A] License check ({LicenseCheckTimeoutMs}ms timeout)...", SourceName);
-                                var licenseTask = _license.CheckLicenseAsync();
+                                licenseTask = _license.CheckLicenseAsync();
                                 if (await Task.WhenAny(licenseTask, Task.Delay(LicenseCheckTimeoutMs, laneCt)).ConfigureAwait(false) != licenseTask)
                                 {
                                     _logger?.LogWarning("[Lane A] License check timed out. Continuing with cached state.", SourceName);
@@ -344,7 +380,43 @@ namespace mbiXaddin.Bootstrap
                                     // seen immediately and the v2 fingerprint can act on it. The 24h TTL
                                     // cache stays as the offline fallback (SyncMetadataAsync catches a
                                     // failed live fetch and loads it).
-                                    await syncManager.RunAsync(forceMetaRefresh: true, isUserAction: false, ct: laneCt).ConfigureAwait(false);
+                                    var syncReport = await syncManager
+                                        .RunAsync(forceMetaRefresh: true, isUserAction: false, ct: laneCt)
+                                        .ConfigureAwait(false);
+
+                                    // The licence wait above is BOUNDED but does not cancel the check, so
+                                    // on a slow endpoint the sync starts while the verdict is still in
+                                    // flight and the trust gate correctly withholds ingestion. Nothing
+                                    // else would retry it: the reconnect handler fires on a CONNECTIVITY
+                                    // transition, not a licence one, and the boot sync suppresses the
+                                    // coordinator's own licence pre-check. Without this, a slow-but-online
+                                    // first boot ends with an empty add-in until the user clicks Sync.
+                                    if (syncReport != null && syncReport.SyncWithheld
+                                        && licenseTask != null && !laneCt.IsCancellationRequested)
+                                    {
+                                        await Task.WhenAny(licenseTask, Task.Delay(LicenseVerdictGraceMs, laneCt))
+                                                  .ConfigureAwait(false);
+
+                                        var security = Get<ISecurityContext>();
+                                        if (security != null
+                                            && IngestionTrustPolicy.AllowsIngestion((int)security.Verification)
+                                            && !laneCt.IsCancellationRequested)
+                                        {
+                                            _logger?.LogInfo(
+                                                "[Lane A] Licence verdict landed after the withheld sync — ingesting now.",
+                                                SourceName);
+                                            await syncManager
+                                                .RunAsync(forceMetaRefresh: false, isUserAction: false, ct: laneCt)
+                                                .ConfigureAwait(false);
+                                        }
+                                        else
+                                        {
+                                            _logger?.LogWarning(
+                                                "[Lane A] Sync was withheld and the licence still has no verdict — " +
+                                                "cached data only until the licence verifies or the user syncs.",
+                                                SourceName);
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -484,10 +556,31 @@ namespace mbiXaddin.Bootstrap
         }
 
         /// <summary>
-        /// Reset stuck states back to Idle (extracted to avoid duplication)
+        /// Resets lanes left mid-flight by ABANDONED BOOT WORK back to Idle, so a cancelled or failed
+        /// pipeline does not leave a button disabled on "Checking..." for the session.
+        ///
+        /// It deliberately does nothing while a USER action is in flight. This routine is fired by the
+        /// single global cloud timeout and by the two pipeline catches — none of which knows which lane
+        /// actually got stuck — and the boot timeout cancels only the Bootstrapper's own lane tasks. A
+        /// check the user started goes through a command with its own token and is NOT cancelled, so
+        /// clearing its status told the user "Assets Ready" while their download was still running, and
+        /// re-enabled the button so the next click hit the service's single-flight and did nothing.
+        ///
+        /// A command that owns a lane publishes its own terminal status in its finally, so nothing is
+        /// left stuck by deferring here — the only cost is that a genuinely abandoned boot lane waits
+        /// for the next cleanup instead of this one.
         /// </summary>
         private static void ResetStuckStates()
         {
+            if (_state?.Snapshot.Origin == AddinOrigin.UserAction)
+            {
+                _logger?.LogInfo(
+                    "Stuck-state cleanup skipped — a user-initiated operation is in flight and owns its " +
+                    "lane's status. Clearing it here would report work as finished while it is still running.",
+                    SourceName);
+                return;
+            }
+
             if (_state?.Snapshot.LicenseCheck.Status == LicenseSyncStatus.Running)
                 _state.SetLicense(LicenseSyncStatus.Idle);
             if (_state?.Snapshot.DataSync.Status == DataSyncStatus.Running)
@@ -803,6 +896,38 @@ namespace mbiXaddin.Bootstrap
             {
                 // Expected: OperationCanceledException surfacing from the cancelled work.
             }
+        }
+
+        /// <summary>
+        /// Runs a boot stage under a time limit it cannot enforce for itself. Returns true if the stage
+        /// finished, false if the limit elapsed first.
+        ///
+        /// The stages this wraps take no CancellationToken (their interfaces do not offer one), so a
+        /// straggler CANNOT be cancelled — it is left running and its exception is observed so it cannot
+        /// surface later as an unobserved-task crash. That is the whole trade: the boot stops waiting,
+        /// the work does not stop. It is still strictly better than the bare await it replaces, where
+        /// one blocked call froze every lane, every button and the status bar for the session.
+        ///
+        /// A stage that COMPLETES with an exception rethrows here, so the caller's own catch sees it
+        /// exactly as it did before.
+        /// </summary>
+        private static async Task<bool> RunBoundedAsync(Task work, int timeoutMs, CancellationToken ct)
+        {
+            if (work == null) return true;
+
+            if (await Task.WhenAny(work, Task.Delay(timeoutMs, ct)).ConfigureAwait(false) == work)
+            {
+                await work.ConfigureAwait(false);   // observe / rethrow, same as the bare await did
+                return true;
+            }
+
+            var _ = work.ContinueWith(
+                t => { var observed = t.Exception; },
+                CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
+
+            return false;
         }
 
         private static T Get<T>() where T : class

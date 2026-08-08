@@ -657,8 +657,22 @@ yQIDAQAB
             // expired -> Expired" backstop) lives in the pure, unit-tested LicenseProfileMapper (T4).
             p.Status = LicenseProfileMapper.Resolve(
                 dto.Status, dto.Plan, p.ExpiryDate, DateTime.UtcNow,
-                out var tier, out bool expiryOverrideFired);
+                out var tier, out bool expiryOverrideFired, out bool planUnrecognised);
             p.Tier = tier;
+
+            // A plan name this build cannot resolve falls back to Free. That fallback is correct — a tier
+            // we cannot name must not grant access — but it is otherwise SILENT and indistinguishable
+            // from a genuine Free account: the check succeeds, the kernel is marked Verified, and a
+            // paying subscriber quietly receives the Free table subset. A typo on the server, a plan
+            // renamed there without a matching build, or one added there but never added to LicenseTier
+            // all land here. This is the only place that can still tell the difference, so it says so.
+            // (Case and surrounding whitespace are NOT causes — Enum.TryParse handles both.)
+            if (planUnrecognised)
+                _logger?.LogWarning(
+                    $"[LicenseService] Server returned Plan='{dto.Plan}', which this build does not " +
+                    $"recognise. Falling back to Free — the user will only receive Free-tier tables. " +
+                    $"Known plans: {string.Join(", ", Enum.GetNames(typeof(LicenseTier)))}.",
+                    SourceName);
 
             if (expiryOverrideFired)
                 _logger?.LogWarning(

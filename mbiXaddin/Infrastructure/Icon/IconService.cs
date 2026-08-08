@@ -74,6 +74,19 @@ namespace mbiXaddin.Infrastructure.Icon
         /// Null keeps the normal label-driven behaviour.
         /// </param>
         void RefreshIconForControl(object control, string controlName, string stateKey = null);
+
+        /// <summary>
+        /// Declares that this control's icon is chosen by DATA (its _SYS_RIBBON_CONTROLS ICON column),
+        /// not by the manifest, so the bulk audit must leave it alone.
+        ///
+        /// Without this there is no precedence rule between the two writers and it is simply
+        /// last-writer-wins, driven by unrelated lanes: the rebind runs on a registry rebuild or a
+        /// region change, the audit on an icon-lane transition. The sheet edit appears to work and then
+        /// silently un-works later in the same session. The conflict is invisible today only because
+        /// the apply no-ops on an empty ICON column — i.e. it appears the moment the feature is used.
+        /// </summary>
+        void SetIconOwnedByData(string controlName, bool owned);
+
         bool IsManifestLoaded { get; }
 
         /// <summary>
@@ -174,6 +187,20 @@ namespace mbiXaddin.Infrastructure.Icon
         private readonly ConcurrentDictionary<string, Image> _imageRamCache
             = new ConcurrentDictionary<string, Image>();
         private readonly object _renderGate = new object();
+
+        // ── What the bulk audit must NOT decide for itself ────────────────────────────────────────
+        // The audit re-applies every control's manifest icon on an icon-lane transition. That is right
+        // for a control whose icon this service alone chooses, and wrong for the two cases below, where
+        // someone else already made the decision. Both were silent reverts: the icon changed back and
+        // nothing said so.
+
+        /// <summary>Last explicit StateIcons key per control, so the audit re-resolves the same state.</summary>
+        private readonly ConcurrentDictionary<string, string> _explicitStates
+            = new ConcurrentDictionary<string, string>(StringComparer.Ordinal);
+
+        /// <summary>Controls whose icon comes from their _SYS_RIBBON_CONTROLS row — the audit skips them.</summary>
+        private readonly ConcurrentDictionary<string, bool> _dataOwnedIcons
+            = new ConcurrentDictionary<string, bool>(StringComparer.Ordinal);
 
         // Masters replaced by a re-download (new icon version) are RETIRED here instead of being
         // disposed immediately — a control may still be displaying the old one until the post-sync
@@ -796,11 +823,31 @@ namespace mbiXaddin.Infrastructure.Icon
                         continue;
                     }
 
+                    // The icon on this control was chosen from its data row, not from the manifest.
+                    // Re-applying the manifest default here is the "sheet edit that silently un-works"
+                    // — it worked at the rebind and reverted on the next icon-lane transition, with no
+                    // log line naming the conflict. The data row is the more specific decision and wins.
+                    if (_dataOwnedIcons.ContainsKey(field.Name))
+                    {
+                        foundCount++;
+                        continue;
+                    }
+
                     try
                     {
                         // cacheOnly: the bulk apply runs on the UI thread, so it may ONLY assign
                         // already-rendered images — never render here (prewarm did all rendering).
-                        bool applied = ApplyIconToControl(control, iconEntry, field.Name, CtxAudit, cacheOnly: true);
+                        //
+                        // The explicit state is REPLAYED, not re-derived. Without it this audit falls
+                        // back to matching the control's LABEL, which is exactly wrong for the controls
+                        // that carry their state in the icon alone (btnSyncAssets, mnuNotifications):
+                        // their StateIcons keys are lowercase state names, never labels, so every audit
+                        // silently reverted them to the default icon — permanently, because the owner's
+                        // "already applied" cache still matched and it never repainted.
+                        _explicitStates.TryGetValue(field.Name, out string explicitState);
+
+                        bool applied = ApplyIconToControl(control, iconEntry, field.Name, CtxAudit,
+                                                          cacheOnly: true, explicitState: explicitState);
                         if (applied)
                             foundCount++;
                         else
@@ -877,12 +924,28 @@ namespace mbiXaddin.Infrastructure.Icon
                 _logger.LogDebug("Binding validation: every manifest icon binding maps to a ribbon control.", CtxAudit);
         }
 
+        public void SetIconOwnedByData(string controlName, bool owned)
+        {
+            if (string.IsNullOrEmpty(controlName)) return;
+
+            if (owned) _dataOwnedIcons[controlName] = true;
+            else _dataOwnedIcons.TryRemove(controlName, out _);
+        }
+
         public void RefreshIconForControl(object control, string controlName, string stateKey = null)
         {
             if (control == null || string.IsNullOrEmpty(controlName)) return;
 
             var mapIndex = Volatile.Read(ref _mapByControlName);
             if (!mapIndex.TryGetValue(controlName, out var iconEntry)) return;
+
+            // Remember the caller's state key so the BULK AUDIT can re-resolve with it later. The audit
+            // walks every ribbon field and re-applies from the manifest; it only ever knew the
+            // label-driven rule, so for a control that names its state explicitly it fell back to the
+            // default icon and quietly undid this call. Worse, the owner could not recover: its own
+            // "already applied this state" cache still matched, so it never repainted.
+            if (string.IsNullOrEmpty(stateKey)) _explicitStates.TryRemove(controlName, out _);
+            else _explicitStates[controlName] = stateKey;
 
             try
             {

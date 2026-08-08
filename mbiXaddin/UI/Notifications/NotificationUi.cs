@@ -63,6 +63,7 @@ namespace mbiXaddin.UI.Notifications
         private readonly IIconService _icons;
         private readonly ILoggerService _log;
         private readonly IAddinState _state;
+        private readonly RequiredUpdateLock _ribbonLock;
 
         private bool _attached;
         private string _appliedState;   // last state applied, so an unchanged render costs no COM write
@@ -72,9 +73,17 @@ namespace mbiXaddin.UI.Notifications
         /// triggered by background posts; null means "assume we are already on the UI thread".
         /// </param>
         /// <param name="state">
-        /// Consulted for one thing only: whether a required update is hard-locking the ribbon, so a
-        /// notice arriving mid-lock does not re-enable this menu. Optional — null simply means the
-        /// menu never defers to a lock.
+        /// Subscribed to so this menu re-renders when the ribbon-wide lock releases. Without it the
+        /// presenter only ever woke on a notification-centre change, so a lock that released while the
+        /// pending list was unchanged left this menu disabled with nothing to reopen it.
+        /// </param>
+        /// <param name="ribbonLock">
+        /// The ribbon's required-update latch — the SAME instance the sweep uses, so the two can never
+        /// disagree about whether the ribbon is locked. This used to read
+        /// <c>IsBlockedByRequiredUpdate</c> instead, which drops on Checking / Installing / Error /
+        /// Idle while the required update is still in force: clicking Install re-enabled this menu for
+        /// the length of the network round trip, and a failed install re-enabled it for the session.
+        /// Optional — null means the menu never defers to a lock.
         /// </param>
         public NotificationPresenter(
             RibbonMenu menu,
@@ -83,7 +92,8 @@ namespace mbiXaddin.UI.Notifications
             SynchronizationContext ui,
             IIconService icons = null,
             ILoggerService log = null,
-            IAddinState state = null)
+            IAddinState state = null,
+            RequiredUpdateLock ribbonLock = null)
         {
             _menu = menu ?? throw new ArgumentNullException(nameof(menu));
             _centre = centre ?? throw new ArgumentNullException(nameof(centre));
@@ -92,6 +102,7 @@ namespace mbiXaddin.UI.Notifications
             _icons = icons;
             _log = log;
             _state = state;
+            _ribbonLock = ribbonLock;
         }
 
         /// <summary>
@@ -106,6 +117,13 @@ namespace mbiXaddin.UI.Notifications
 
             _centre.Changed += Render;
             _menu.ItemsLoading += OnItemsLoading;
+
+            // Every other ribbon owner listens to the state; this one did not, so it woke ONLY when the
+            // pending list changed. The ribbon-wide lock engages and releases on update-lane
+            // transitions, which change nothing in the notification centre — so a menu disabled by the
+            // sweep stayed disabled until an unrelated notice happened to arrive.
+            if (_state != null) _state.Changed += OnAddinStateChanged;
+
             Render();
         }
 
@@ -116,7 +134,10 @@ namespace mbiXaddin.UI.Notifications
 
             _centre.Changed -= Render;
             _menu.ItemsLoading -= OnItemsLoading;
+            if (_state != null) _state.Changed -= OnAddinStateChanged;
         }
+
+        private void OnAddinStateChanged(AddinSnapshot snap) => Render();
 
         // ── The control ─────────────────────────────────────────────────────────────────────────────
 
@@ -159,12 +180,18 @@ namespace mbiXaddin.UI.Notifications
                 // the state.
                 //
                 // ...but never re-enable through a required-update lock. This menu is in group2, so the
-                // ribbon's sweep owns it, and the sweep restores blind — it cannot tell that this line
-                // switched the control back on behind it. The two really do interleave: the sweep runs
-                // in ApplyStateToControls, which then calls StaleDataNotifier, which posts a notice,
-                // which re-enters Render on the very same stack. Only the enable is gated; the disable
-                // above is always correct.
-                _menu.Enabled = _state?.Snapshot?.IsBlockedByRequiredUpdate != true;
+                // ribbon's sweep also writes it. The two really do interleave: the sweep runs in
+                // ApplyStateToControls, which then calls StaleDataNotifier, which posts a notice, which
+                // re-enters Render on the very same stack. Only the enable is gated; the disable above
+                // is always correct.
+                //
+                // Read from the LATCH, not from IsBlockedByRequiredUpdate. That flag is
+                // `UpdateAvailable && IsUpdateRequired`, so it drops the moment the update lane leaves
+                // UpdateAvailable — Checking, Installing, Error, Idle — none of which means the required
+                // update went away. Reading it here re-enabled this menu the instant the user clicked
+                // Install, and left it live for the rest of the session if the install failed. The latch
+                // is the same instance the sweep uses, so the two cannot disagree.
+                _menu.Enabled = _ribbonLock?.IsLocked != true;
                 _menu.ScreenTip = anyError
                     ? "Something needs your attention"
                     : pending[pending.Count - 1].Title;

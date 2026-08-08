@@ -364,15 +364,27 @@ Without `IsBusy`:
 bool busy = snap.SystemBootState == BootStatus.Initializing
          || snap.Connectivity == ConnectivityStatus.Checking
          || snap.IsRecoveringNetwork;
-_button.Enabled = !busy;
+_statusBar.ShowSpinner(busy);
 ```
 
 With `IsBusy`:
 ```csharp
-_button.Enabled = !snap.IsBusy;
+_statusBar.ShowSpinner(snap.IsBusy);
 ```
 
 Cleaner, harder to forget a case, easier to update logic in one place.
+
+> **`IsBusy` is for GLOBAL indicators only — never for a button.**
+> `SystemBootState` stays `Initializing` until *every* lane finishes, so
+> `_button.Enabled = !snap.IsBusy` makes a control wait for work it does not depend on.
+> That shipped once: three buttons stayed disabled for the whole boot (decision 7-A), and the same
+> read later reappeared in their *click* handlers, where it was worse — the button looked alive and
+> discarded the click in silence.
+>
+> A control gates on **its own lane**: `CanUseData`, `CanUseLicense`, `CanUseUpdates`,
+> `IconButtonPolicy`. The old `IsUpdateBusy` / `IsLicenseBusy` / `IsIconBusy` conveniences were
+> **deleted** for this reason — each one folded the global flag into a single lane and made the
+> re-coupling look like the obvious thing to reach for.
 
 ### Snapshots Are Read-Only — Always
 
