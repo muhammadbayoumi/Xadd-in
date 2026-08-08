@@ -63,6 +63,26 @@ namespace mbiXaddin.UI.Commands
             RefreshUi(_state.Snapshot);
         }
 
+        /// <summary>
+        /// Shows one piece of shared copy. The tone decides the icon, so a warning can never be raised
+        /// through an Info box.
+        /// </summary>
+        private static void Say(DialogCopy copy)
+        {
+            switch (copy.Tone)
+            {
+                case DialogTone.Error: DialogHelper.ShowError(copy.Body, copy.Title); break;
+                case DialogTone.Warning: DialogHelper.ShowWarning(copy.Body, copy.Title); break;
+                default: DialogHelper.ShowInfo(copy.Body, copy.Title); break;
+            }
+        }
+
+        /// <summary>When the last click actually started work — the debounce anchor.</summary>
+        private DateTime _lastRunStarted = DateTime.MinValue;
+
+        /// <summary>Matches the other four, so the five buttons throttle alike.</summary>
+        private const double DebounceSeconds = 3.0;
+
         public async Task ExecuteAsync()
         {
             var snap = _state.Snapshot;
@@ -75,7 +95,37 @@ namespace mbiXaddin.UI.Commands
             }
 
             // 2. Guard against multiple clicks
-            if (!await _gate.WaitAsync(0)) return;
+            if (!await _gate.WaitAsync(0))
+            {
+                // Was a bare return with no log line at all — a swallowed click that left no trace
+                // anywhere, which is the shape this whole surface review exists to remove.
+                _logger?.LogWarning("Update click ignored — this button is already working.", TraceSource);
+                return;
+            }
+
+            // The gate stops OVERLAPPING clicks, not CONSECUTIVE ones. An update check against an
+            // unchanged server returns in well under a second, so without this a user can fire a full
+            // network round trip as fast as they can click. Skipped once an update has been FOUND: that
+            // click installs rather than re-checks, and throttling it would block the whole point.
+            if (snap.UpdateState != UpdateStatus.UpdateAvailable)
+            {
+                var sinceLast = DateTime.Now - _lastRunStarted;
+                if (sinceLast.TotalSeconds < DebounceSeconds)
+                {
+                    int wait = (int)Math.Ceiling(DebounceSeconds - sinceLast.TotalSeconds);
+                    _logger?.LogWarning($"Update check debounced — {wait}s remaining.", TraceSource);
+
+                    Say(new DialogCopy(
+                        "Just a moment",
+                        $"{CommandDialogCopy.Product} checked for updates a few seconds ago.\n\n" +
+                        $"Try again in {wait} second{(wait == 1 ? "" : "s")}.",
+                        DialogTone.Info));
+
+                    _gate.Release();
+                    return;
+                }
+                _lastRunStarted = DateTime.Now;
+            }
 
             try // [Modification] Wrap the entire operation in try to guarantee the finally
             {
@@ -108,7 +158,7 @@ namespace mbiXaddin.UI.Commands
                     if (!online)
                     {
                         // 1. Show the message to the user immediately because the request is manual
-                        DialogHelper.ShowWarning("Internet connection is required to check for updates.", "Connection Offline");
+                        Say(CommandDialogCopy.Offline("check for updates"));
 
                         // 2. Return the button to its previous state immediately
                         _state.SetUpdateStatus(ComputeFallbackStatus());
@@ -200,17 +250,18 @@ namespace mbiXaddin.UI.Commands
                         if (string.IsNullOrEmpty(result.ErrorMessage))
                         {
                             scope?.Complete("System up to date.");
-                            DialogHelper.ShowInfo("You are currently using the latest version of MBI Add-in.",
-                                "No Updates Found");
+
+                            // The product name comes from Identity.Product. This line hard-coded
+                            // "MBI Add-in" — a THIRD spelling, matching neither Identity.Product
+                            // ("mbiX add-in") nor the ribbon. The version proves the check reached the
+                            // server rather than merely returning.
+                            Say(CommandDialogCopy.UpToDate(
+                                "add-in", Core.Identity.Version, "the published release"));
                         }
                         else
                         {
                             scope?.Complete("Update check failed.");
-                            DialogHelper.ShowWarning(
-                                "Could not check for updates right now.\n\n" +
-                                $"Details: {result.ErrorMessage}\n\n" +
-                                "Please try again later.",
-                                "Update Check Failed");
+                            Say(CommandDialogCopy.Failed("check for updates", result.ErrorMessage));
                         }
                     }
                 }
@@ -239,6 +290,11 @@ namespace mbiXaddin.UI.Commands
                 {
                     _logger?.LogError("Installation failed", ex, TraceSource);
                     _state.SetUpdateError(ex.Message);
+
+                    // A failed INSTALL said nothing at all — the user had just answered a dialog asking
+                    // permission to install, and got silence plus a changed caption. The check failing
+                    // is a shrug; the install failing is the one they consented to.
+                    Say(CommandDialogCopy.Failed("install the update", ex.Message));
                 }
             }
         }

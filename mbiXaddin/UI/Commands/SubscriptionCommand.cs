@@ -34,6 +34,26 @@ namespace mbiXaddin.UI.Commands
         private readonly IRemoteTextFetcher _http;
 
         private readonly SemaphoreSlim _gate = new SemaphoreSlim(1, 1);
+
+        /// <summary>When the last click actually started work — the debounce anchor.</summary>
+        private DateTime _lastRunStarted = DateTime.MinValue;
+
+        /// <summary>Matches the other four, so the five buttons throttle alike.</summary>
+        private const double DebounceSeconds = 3.0;
+
+        /// <summary>
+        /// Shows one piece of shared copy. The tone decides the icon, so a warning can never be raised
+        /// through an Info box.
+        /// </summary>
+        private static void Say(DialogCopy copy)
+        {
+            switch (copy.Tone)
+            {
+                case DialogTone.Error: DialogHelper.ShowError(copy.Body, copy.Title); break;
+                case DialogTone.Warning: DialogHelper.ShowWarning(copy.Body, copy.Title); break;
+                default: DialogHelper.ShowInfo(copy.Body, copy.Title); break;
+            }
+        }
         private readonly string _hwid;
         private readonly string _pcName;
 
@@ -99,7 +119,31 @@ namespace mbiXaddin.UI.Commands
                 // Bail out BEFORE touching license state. Previously Running was set before the gate,
                 // so an early return here left the license stuck in Running (the reset finally lives
                 // inside the scope below, which this return never reaches).
-                if (!await _gate.WaitAsync(0)) return;
+                if (!await _gate.WaitAsync(0))
+                {
+                    _logger?.LogWarning(
+                        "Subscription click ignored — this button is already working.", "Subscription");
+                    return;
+                }
+
+                // Same throttle as the other four. A licence check is a full network round trip and
+                // returns quickly, so without this a user can fire one per click.
+                var sinceLast = DateTime.Now - _lastRunStarted;
+                if (sinceLast.TotalSeconds < DebounceSeconds)
+                {
+                    int wait = (int)Math.Ceiling(DebounceSeconds - sinceLast.TotalSeconds);
+                    _logger?.LogWarning($"Subscription check debounced — {wait}s remaining.", "Subscription");
+
+                    Say(new DialogCopy(
+                        "Just a moment",
+                        $"{CommandDialogCopy.Product} checked your subscription a few seconds ago.\n\n" +
+                        $"Try again in {wait} second{(wait == 1 ? "" : "s")}.",
+                        DialogTone.Info));
+
+                    _gate.Release();
+                    return;
+                }
+                _lastRunStarted = DateTime.Now;
 
                 using (var scope = _statusBar.BeginScope("Subscription"))
                 {
@@ -114,10 +158,14 @@ namespace mbiXaddin.UI.Commands
                         if (!_state.Snapshot.IsOnline)
                         {
                             _state.SetLicense(LicenseSyncStatus.Failed);
-                            DialogHelper.ShowError(
-                                "Unable to reach the licensing server.\n\n" +
-                                "Please check your internet connection and try again.",
-                                "Connection Failed");
+
+                            // Was the only one of the five to call being offline an ERROR, with its own
+                            // title. Being offline is not a failure of the add-in, and a red box for the
+                            // fact four neighbours reported in yellow is the drift this shared copy
+                            // exists to end.
+                            Say(CommandDialogCopy.Offline(
+                                "verify your subscription",
+                                "Your current plan stays active on this device in the meantime."));
                             // We don't call Complete here because the state is Failed; Dispose will perform the normal cleanup
                             return;
                         }
@@ -135,13 +183,17 @@ namespace mbiXaddin.UI.Commands
                         // 3. Handle the results and show the Dialogs
                         if (snap.IsLicenseActive)
                         {
+                            // KEPT as an account card, by the owner's decision. This is the one dialog
+                            // of the five that is not "nothing to report" — the user clicks precisely to
+                            // SEE these values, and nothing else in the add-in surfaces them. Only the
+                            // exclamation mark went, to match the register of the other four.
                             DialogHelper.ShowInfo(
-                                $"Welcome, {user.RegisteredName}!\n\n" +
+                                $"Welcome, {user.RegisteredName}\n\n" +
                                 $"Plan: {user.Tier}\n" +
                                 $"Region: {FormatRegion(user.RegionCode)}\n" +
                                 $"Expires: {FormatDate(user.ExpiryDate)}\n\n" +
                                 "Your subscription is active and all features are available.",
-                                "Subscription Active");
+                                "Subscription active");
                         }
                         else if (user.Status == LicenseStatus.Expired)
                         {
