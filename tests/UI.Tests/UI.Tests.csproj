@@ -29,6 +29,11 @@
     <Compile Include="..\..\mbiXaddin\Core\UI\ExportTreeBuilder.cs" Link="ExportTreeBuilder.cs" />
     <Compile Include="..\..\mbiXaddin\Core\UI\ExportFilterSql.cs" Link="ExportFilterSql.cs" />
     <Compile Include="..\..\mbiXaddin\Core\UI\RequiredUpdateLock.cs" Link="RequiredUpdateLock.cs" />
+    <!-- The lane enum, moved out of AddinState.cs so it references nothing and can be linked here;
+         and the pure ref-counting behind BeginUserAction, which decides whether a SERVICE may
+         interrupt the user with a dialog about ITS lane. -->
+    <Compile Include="..\..\mbiXaddin\Core\BootLane.cs" Link="BootLane.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\UI\UserActionTracker.cs" Link="UserActionTracker.cs" />
     <!-- Pure Google Drive share → direct-download URL converter (MENU_DRIVE_URL role). -->
     <Compile Include="..\..\mbiXaddin\Core\Utils\DriveUrlResolver.cs" Link="DriveUrlResolver.cs" />
     <Compile Include="..\..\mbiXaddin\Infrastructure\Icon\IconDomain.cs" Link="IconDomain.cs" />

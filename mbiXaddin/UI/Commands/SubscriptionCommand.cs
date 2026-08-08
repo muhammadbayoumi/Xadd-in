@@ -1,4 +1,4 @@
-﻿using mbiXaddin.Core;
+using mbiXaddin.Core;
 using mbiXaddin.Core.Licensing;
 using mbiXaddin.Core.UI;
 using mbiXaddin.Infrastructure.Icon;
@@ -94,7 +94,7 @@ namespace mbiXaddin.UI.Commands
 
         public async Task ExecuteAsync()
         {
-            using (_state.BeginUserAction())
+            using (_state.BeginUserAction(BootLane.License))
             {
                 // Bail out BEFORE touching license state. Previously Running was set before the gate,
                 // so an early return here left the license stuck in Running (the reset finally lives
@@ -226,12 +226,21 @@ namespace mbiXaddin.UI.Commands
 
         private string BuildDetailedSuperTip(AddinSnapshot snap)
         {
+            // FIRST, like the label — and like the three sibling buttons, all of which lead with the
+            // lock sentence. Without this the button read "License Locked", was disabled, and its
+            // tooltip still showed the whole account panel ending in "Click to manually refresh" — a
+            // call to action on a control that cannot be clicked, with no mention of the lock at all.
+            if (snap.IsBlockedByRequiredUpdate)
+                return "A required add-in update must be installed before licence actions are available.";
+
             var user = snap.User;
             string netStatus = snap.IsOnline ? "Online" : "Offline";
 
-            // Fetch the time of the last check attempt from the state engine
+            // Fetch the time of the last check attempt from the state engine.
+            // "hh:mm tt", not "hh:mm:tt" — the stray colon rendered "03:15:PM" on this button while
+            // every other tooltip in the same ribbon group printed "03:15 PM".
             string lastCheckStr = snap.LicenseCheck.UtcTime > DateTime.MinValue
-                ? snap.LicenseCheck.UtcTime.ToLocalTime().ToString("dd MMM, hh:mm:tt")
+                ? snap.LicenseCheck.UtcTime.ToLocalTime().ToString("dd MMM, hh:mm tt")
                 : "Never";
 
             // Lane-scoped, like the label this SuperTip is supposed to match. The global IsBusy stays
@@ -271,10 +280,17 @@ namespace mbiXaddin.UI.Commands
             if (snap.IsLicenseActive)
                 return info + "Click to manually refresh your subscription status.";
 
-            if (user.Status == LicenseStatus.Suspended)
+            // The `verified` guard the LABEL has and this did not. LicenseButtonView refuses to announce
+            // a suspension or an expiry the server has not confirmed THIS session — deliberately, so a
+            // stale cached profile can never accuse a paying customer. The tooltip asserted it anyway:
+            // the button read "Retry Verification" or "Subscribe" while the tooltip underneath it said
+            // "EXPIRED: Your access has ended".
+            bool verified = snap.LicenseCheck.Status == LicenseSyncStatus.Succeeded;
+
+            if (verified && user.Status == LicenseStatus.Suspended)
                 return info + "⛔ SUSPENDED: Your account is on hold. Please contact support.";
 
-            if (user.Status == LicenseStatus.Expired)
+            if (verified && user.Status == LicenseStatus.Expired)
                 return info + "⚠️ EXPIRED: Your access has ended. Click to check for renewal.";
 
             if (snap.LicenseCheck.Status == LicenseSyncStatus.Failed && snap.IsOnline)

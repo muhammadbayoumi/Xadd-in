@@ -166,6 +166,14 @@ namespace mbiXaddin.UI.Commands
                 // busy-skip used to debounce-lock the next click even though nothing had run.
                 _lastSyncAttempt = DateTime.Now;
 
+                // Declares the user action for the ICON lane, for the whole operation. This command was
+                // the only one of the five that never did, with two consequences: every status scope it
+                // and IconService opened was a SilentScope, so the bar stayed blank through a download
+                // that can take many seconds; and IconService's own failure dialog — which asks whether
+                // the user is driving THIS lane — could never fire on a manual click.
+                using (_state.BeginUserAction(BootLane.Icon))
+                {
+
                 _state.SetIconSyncStatus(IconSyncStatus.Checking);
                 _logger?.LogInfo("Manual icon sync triggered by user.", TraceSource);
 
@@ -245,6 +253,8 @@ namespace mbiXaddin.UI.Commands
                 // one glitched), even when the IconApplicationPolicy would otherwise skip a no-change
                 // event. Raised here (after the network check ran); the ribbon marshals to the UI thread.
                 RefreshRequested?.Invoke();
+
+                }   // end of the BootLane.Icon user-action scope
             }
             catch (OperationCanceledException)
             {
@@ -316,15 +326,13 @@ namespace mbiXaddin.UI.Commands
             }
             catch (Exception ex)
             {
-                _logger?.LogDebug($"RefreshUi failure (non-fatal, button falls back to default label): {ex.Message}", TraceSource);
-
-                // 20-c: the fallback assignment itself touches the Ribbon (COM) and can throw too
-                // (Excel busy / shutting down) — it must never escape this catch.
-                try { _btn.Label = IconLabels.Idle; }
-                catch (Exception labelEx)
-                {
-                    _logger?.LogDebug($"Fallback label set failed (Ribbon unavailable): {labelEx.Message}", TraceSource);
-                }
+                // Keep the LAST GOOD state instead of relabelling. Writing only the Label leaves
+                // ScreenTip and SuperTip describing whatever was rendered before the failure, so the
+                // button contradicts its own tooltip — worse than a slightly stale but internally
+                // consistent one. Data, Assets and Licence already behave this way. LogWarning, not
+                // LogDebug: Debug is stripped from the shipped log, so this failure left no trace at all.
+                _logger?.LogWarning(
+                    $"IconCommand.RefreshUi failed — keeping the last rendered state: {ex.Message}", TraceSource);
             }
         }
 

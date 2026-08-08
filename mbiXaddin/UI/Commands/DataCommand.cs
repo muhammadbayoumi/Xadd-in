@@ -1,4 +1,4 @@
-﻿/* ========================================================================================================
+/* ========================================================================================================
  * FILE: DataCommand.cs
  * NAMESPACE: mbiXaddin.UI.Commands
  * --------------------------------------------------------------------------------------------------------
@@ -143,7 +143,7 @@ namespace mbiXaddin.UI.Commands
             try
             {
                 // 4. Most important step: switch the state to UserAction to allow background messages to appear in the status bar
-                using (_state.BeginUserAction())
+                using (_state.BeginUserAction(BootLane.Data))
                 // 5. Open a unified scope (Sync) that wraps all operations to ensure an immediate visual response for the user
                 using (var scope = _statusBar.BeginScope("Sync"))
                 {
@@ -203,16 +203,23 @@ namespace mbiXaddin.UI.Commands
                         .ConfigureAwait(false);
 
 
-                    // Check the operation result
-                    if (lastReport != null && !lastReport.IsAborted)
+                    // The verb comes from the SAME ladder the button label uses, so the bar and the
+                    // button can no longer tell the user two different stories about one run. Selecting
+                    // on !IsAborted alone wrote "Success (2.3s) — ... 3 failed" while the button beside
+                    // it switched to "Sync Failed", both reading the same report.
+                    if (lastReport != null)
                     {
-                        _logger.LogInfo($"Manual sync successfully completed. Details: {lastReport}", SourceName);
-                        scope.Complete($"Success ({lastReport.Duration.TotalSeconds:F1}s) — {lastReport.ToStatusBarString()}");
-                    }
-                    else if (lastReport != null && lastReport.IsAborted)
-                    {
-                        _logger.LogWarning($"Sync operation was aborted. Reason: {lastReport.FailReason}", SourceName);
-                        scope.Complete("Sync aborted.");
+                        // ToSnapshot maps the Infrastructure report onto the Core DTO the pure view
+                        // consumes — the same boundary crossing SyncManager itself uses.
+                        var outcome = DataButtonView.ReportView(BuildReportSummary(lastReport.ToSnapshot()));
+
+                        if (lastReport.IsAborted)
+                            _logger.LogWarning($"Sync aborted. Reason: {lastReport.FailReason}", SourceName);
+                        else
+                            _logger.LogInfo($"Manual sync completed. Details: {lastReport}", SourceName);
+
+                        scope.Complete(
+                            $"{outcome.Label} ({lastReport.Duration.TotalSeconds:F1}s) — {lastReport.ToStatusBarString()}");
                     }
                 }
             }
@@ -220,7 +227,12 @@ namespace mbiXaddin.UI.Commands
             {
                 _logger.LogInfo("Sync operation was cancelled by the user.", SourceName);
                 _state.SetDataSync(DataSyncStatus.Idle);
-                _statusBar.SetMessage("Sync cancelled.");
+
+                // Re-declared, because this catch sits OUTSIDE the using above: by the time it runs the
+                // origin is back to Background and the status bar discards everything written under it.
+                // This line was on screen for nobody.
+                using (_state.BeginUserAction(BootLane.Data))
+                    _statusBar.SetMessage("Sync cancelled.");
             }
             catch (ThreadAbortException)
             {
@@ -233,8 +245,12 @@ namespace mbiXaddin.UI.Commands
                 _logger.LogError("Critical failure encountered during manual sync pipeline.", ex, SourceName);
                 _state.SetDataSync(DataSyncStatus.Failed, ex.Message);
 
-                // Show the error reason to the user in the status bar before it disappears (for transparency)
-                _statusBar.SetMessage("Sync Failed", ex.Message);
+                // Show the error reason to the user in the status bar before it disappears (for
+                // transparency). Same reason as the cancel branch above — this catch is outside the
+                // user-action scope, so without re-declaring it the bar simply blanked and a failed sync
+                // looked exactly like one that had finished and auto-cleared.
+                using (_state.BeginUserAction(BootLane.Data))
+                    _statusBar.SetMessage("Sync Failed", ex.Message);
 
                 DialogHelper.ShowError(
                     "Data synchronization could not be completed.\n\n" +
@@ -402,12 +418,15 @@ namespace mbiXaddin.UI.Commands
         {
             var sb = new StringBuilder();
 
-            if (report.IsAborted)
-                sb.AppendLine("SYNC ABORTED");
-            else if (report.Failed > 0)
-                sb.AppendLine("SYNC COMPLETED WITH ISSUES");
-            else
-                sb.AppendLine("SYNC COMPLETED SUCCESSFULLY");
+            // ONE ladder, not two. This headline used to classify the run three ways (aborted / issues /
+            // success) against DataButtonView.ReportView's seven, so on four outcomes the tooltip
+            // contradicted the label it was attached to: a run where every source was blocked labelled
+            // the button "Limited Access" and opened its tooltip with "SYNC COMPLETED SUCCESSFULLY".
+            // Same for Deferred, Up to Date and a withheld run. Asking the view for the headline makes
+            // that impossible by construction — and it is the tested ladder.
+            var outcome = DataButtonView.ReportView(BuildReportSummary(report));
+            sb.AppendLine(outcome.Label.ToUpperInvariant());
+            sb.AppendLine(outcome.ScreenTip);
 
             sb.AppendLine(new string('-', 35));
 

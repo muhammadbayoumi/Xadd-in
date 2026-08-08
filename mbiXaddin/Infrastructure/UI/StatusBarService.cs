@@ -115,10 +115,20 @@ namespace mbiXaddin.Infrastructure.UI
 
             lock (_lock)
             {
-                // Prevent duplicating the same Scope at the top
+                // Prevent duplicating the same Scope at the top. The caller JOINS the frame already on
+                // the stack rather than pushing a second one — and, crucially, does not own it.
+                //
+                // owns:false is the whole fix. This scope used to be indistinguishable from a real one,
+                // so the joiner's Complete/Dispose popped a frame it never pushed. That is not
+                // theoretical: DataCommand opens "Sync" and calls SyncManager, which opens "Sync" again;
+                // SyncManager's Complete popped DataCommand's frame, and DataCommand then completed on
+                // an empty stack — which is why a sync visibly printed its summary twice, in two
+                // different words. The same collision exists on "Subscription" (SubscriptionCommand vs
+                // LicenseService) and on "Connectivity" (IconCommand vs NetworkMonitor).
                 if (_scopeStack.Count > 0 && _scopeStack.Peek() == buttonName)
                 {
-                    return new StatusScope(this);
+                    _logger?.LogDebug($"Scope Joined (not owned): {buttonName}", TraceSource);
+                    return new StatusScope(this, owns: false);
                 }
 
                 _scopeStack.Push(buttonName ?? "Action");
@@ -129,7 +139,7 @@ namespace mbiXaddin.Infrastructure.UI
 
                 _logger?.LogDebug("Scope Started: " + buttonName, TraceSource);
             }
-            return new StatusScope(this);
+            return new StatusScope(this, owns: true);
         }
 
         public void Clear()
@@ -358,9 +368,20 @@ namespace mbiXaddin.Infrastructure.UI
         private sealed class StatusScope : IStatusScope
         {
             private readonly StatusBarService _svc;
+            private readonly bool _owns;
             private int _isCompleted = 0;
 
-            public StatusScope(StatusBarService svc) => _svc = svc;
+            /// <param name="owns">
+            /// False when this scope JOINED a frame someone else pushed (same name already on top).
+            /// A joiner may still write progress — it is doing the work the user is watching — but it
+            /// must never pop, because the frame belongs to its caller and popping it early leaves the
+            /// owner completing onto an empty stack.
+            /// </param>
+            public StatusScope(StatusBarService svc, bool owns)
+            {
+                _svc = svc;
+                _owns = owns;
+            }
 
             public void Update(string s, string d = null)
             {
@@ -376,13 +397,19 @@ namespace mbiXaddin.Infrastructure.UI
 
             public void Complete(string m = null)
             {
-                if (Interlocked.Exchange(ref _isCompleted, 1) == 0)
-                    _svc.EndScope(m);
+                if (Interlocked.Exchange(ref _isCompleted, 1) != 0) return;
+
+                // A joiner's terminal message was being thrown away anyway (EndScope only renders it on
+                // the LAST frame), so it never reached the user — it just popped the owner's frame on
+                // the way past. Write it as a normal update instead: the owner's own Complete still has
+                // the last word.
+                if (_owns) _svc.EndScope(m);
+                else if (!string.IsNullOrEmpty(m)) _svc.SetMessage(m);
             }
 
             public void Dispose()
             {
-                if (Interlocked.Exchange(ref _isCompleted, 1) == 0)
+                if (Interlocked.Exchange(ref _isCompleted, 1) == 0 && _owns)
                     _svc.EndScope(null);
             }
         }

@@ -647,7 +647,11 @@ namespace mbiXaddin.Infrastructure.Icon
                         _logger.LogError("Critical Failure in Sync Pipeline", ex, CtxSync);
                         _state.SetIconSyncStatus(IconSyncStatus.Error);
 
-                        if (_state.Snapshot.Origin == AddinOrigin.UserAction)
+                        // Per-lane, not the global origin. Boot and reconnect run four services at once;
+                        // the global flag only says SOME user action is in flight, so a click on any
+                        // other button during that window let this box interrupt the user about an icon
+                        // sync they never started.
+                        if (_state.Snapshot.IsUserActionFor(BootLane.Icon))
                         {
                             DialogHelper.ShowMessage(
                                 "Icon synchronization failed. Some icons might not appear correctly.",

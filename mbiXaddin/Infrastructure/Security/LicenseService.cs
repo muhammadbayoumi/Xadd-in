@@ -437,7 +437,11 @@ yQIDAQAB
             _state.SetLicense(LicenseSyncStatus.Failed, _currentUser, error);
             _logger?.LogWarning($"License verification failed: {error}", SourceName);
 
-            if (_state.Snapshot.Origin == AddinOrigin.UserAction)
+            // Per-lane, not the global origin. This box used to appear whenever ANY user action was in
+            // flight — so a Data click, which re-verifies the licence inside its own scope, popped a red
+            // "License Security" dialog on the Data button, and a background reconnect check could
+            // interrupt a user who had clicked something else entirely.
+            if (_state.Snapshot.IsUserActionFor(BootLane.License))
             {
                 ShowSafeMessage(
                     $"Unable to verify license: {error}\nPlease check your internet connection.",

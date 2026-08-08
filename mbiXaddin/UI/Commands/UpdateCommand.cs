@@ -1,4 +1,4 @@
-﻿using mbiXaddin.Core;
+using mbiXaddin.Core;
 using mbiXaddin.Core.UI;
 using mbiXaddin.Infrastructure.Interop;
 using mbiXaddin.Core.Logging;
@@ -81,30 +81,44 @@ namespace mbiXaddin.UI.Commands
             {
                 _state.SetUpdateStatus(UpdateStatus.Checking);
 
-                using (var scope = _statusBar.BeginScope("Network"))
+                // The user action is declared HERE, around the whole operation — it used to be opened
+                // only deep inside RunCheckSequence, so the probe scope below sat outside it and the
+                // status bar handed back a SilentScope. Its "Validating server access..." line was
+                // written on every click and never once reached a user. Ref-counted now, so the inner
+                // scopes RunCheckSequence and RunInstallationSequence open are harmless.
+                using (_state.BeginUserAction(BootLane.Update))
                 {
-                    scope.Update("Connectivity", "Validating server access...");
-                    // 7A: no ConfigureAwait(false) — this is a UI-initiated flow that goes on to show
-                    // dialogs (DialogHelper needs the Excel owner HWND) and drive UI state, so the
-                    // continuation must stay on the UI thread. Heavy install work is pushed off the UI
-                    // thread explicitly instead (see UpdateService.ExecuteFullInstallAsync, 14A).
-                    await _network.RequestProbeAsync(userInvoked: true);
+                    bool online;
+                    using (var scope = _statusBar.BeginScope("Network"))
+                    {
+                        scope.Update("Connectivity", "Validating server access...");
+                        // 7A: no ConfigureAwait(false) — this is a UI-initiated flow that goes on to show
+                        // dialogs (DialogHelper needs the Excel owner HWND) and drive UI state, so the
+                        // continuation must stay on the UI thread. Heavy install work is pushed off the UI
+                        // thread explicitly instead (see UpdateService.ExecuteFullInstallAsync, 14A).
+                        await _network.RequestProbeAsync(userInvoked: true);
+
+                        online = _state.Snapshot.IsOnline;
+                        // Terminal text on BOTH paths. Letting the scope dispose without one blanks the
+                        // bar, so a failed check and a completed one that has auto-cleared look identical.
+                        scope.Complete(online ? "Connected." : "No connection.");
+                    }
+
+                    // [Improvement] Check internet connectivity while preserving the update state if one exists
+                    if (!online)
+                    {
+                        // 1. Show the message to the user immediately because the request is manual
+                        DialogHelper.ShowWarning("Internet connection is required to check for updates.", "Connection Offline");
+
+                        // 2. Return the button to its previous state immediately
+                        _state.SetUpdateStatus(ComputeFallbackStatus());
+                        return;
+                    }
+
+                    // Smart logic: direct installation or a check
+                    bool updateAlreadyFound = (snap.UpdateState == UpdateStatus.UpdateAvailable);
+                    await RunCheckSequence(bypassConfirm: updateAlreadyFound);
                 }
-
-                // [Improvement] Check internet connectivity while preserving the update state if one exists
-                if (!_state.Snapshot.IsOnline)
-                {
-                    // 1. Show the message to the user immediately because the request is manual
-                    DialogHelper.ShowWarning("Internet connection is required to check for updates.", "Connection Offline");
-
-                    // 2. Return the button to its previous state immediately
-                    _state.SetUpdateStatus(ComputeFallbackStatus());
-                    return;
-                }
-
-                // Smart logic: direct installation or a check
-                bool updateAlreadyFound = (snap.UpdateState == UpdateStatus.UpdateAvailable);
-                await RunCheckSequence(bypassConfirm: updateAlreadyFound);
             }
             catch (Exception ex)
             {
@@ -126,7 +140,7 @@ namespace mbiXaddin.UI.Commands
         {
             _state.SetUpdateStatus(UpdateStatus.Checking);
 
-            using (_state.BeginUserAction())
+            using (_state.BeginUserAction(BootLane.Update))
             using (var scope = _statusBar.BeginScope("Updater"))
             {
                 try
@@ -213,7 +227,7 @@ namespace mbiXaddin.UI.Commands
         {
             _state.SetUpdateStatus(UpdateStatus.Installing);
 
-            using (_state.BeginUserAction())
+            using (_state.BeginUserAction(BootLane.Update))
             using (var scope = _statusBar.BeginScope("Installer"))
             {
                 try
@@ -234,7 +248,14 @@ namespace mbiXaddin.UI.Commands
             try
             {
                 _logger?.LogInfo("Initiating Full Excel Relaunch Sequence...", TraceSource);
-                _statusBar.SetMessage("System", "Saving workbooks and forcing restart...");
+
+                // Declared here because this method is reached from paths where the origin has already
+                // returned to Background, so this line was discarded and the user watched the add-in
+                // force-save their workbooks and kill Excel with nothing on screen explaining it. No
+                // scope: a scope auto-clears after three seconds and the process is about to end anyway
+                // — the message needs to stay up until it does.
+                using (_state.BeginUserAction(BootLane.Update))
+                    _statusBar.SetMessage("System", "Saving workbooks and forcing restart...");
 
                 // 1. Save every workbook that has a known path, and detect never-saved (Book1) files in
                 //    the SAME pass. 15A: the Workbooks collection and each Workbook are COM RCWs we
@@ -378,12 +399,14 @@ namespace mbiXaddin.UI.Commands
             }
             catch (Exception ex)
             {
-                _logger?.LogDebug($"UpdateCommand.RefreshUi failed: {ex.Message}", TraceSource);
-                try { _btn.Label = "Update"; }
-                catch (Exception labelEx)
-                {
-                    _logger?.LogDebug($"Update fallback label set failed: {labelEx.Message}", TraceSource);
-                }
+                // Keep the LAST GOOD label rather than writing a fallback. "Update" belongs to no label
+                // vocabulary and is not a StateIcons key, so it silently dropped the button to its
+                // default icon — and because it wrote the Label without touching ScreenTip or SuperTip,
+                // the tooltip went on describing whatever state was rendered before the failure. A
+                // stale-but-coherent button beats a fresh-but-contradictory one. Data, Assets and
+                // Licence already behave this way.
+                _logger?.LogWarning(
+                    $"UpdateCommand.RefreshUi failed — keeping the last rendered state: {ex.Message}", TraceSource);
             }
         }
 

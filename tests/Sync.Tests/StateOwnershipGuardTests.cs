@@ -63,15 +63,57 @@ namespace Sync.Tests
         }
 
         [Fact]
-        public void TheTwoTokenlessCommandsDeclareTheirUserAction()
+        public void EveryCommandDeclaresItsUserActionWithItsOwnLane()
         {
-            // The guard above is only worth anything if the commands actually set the origin. These two
-            // were the ones that did not — which is exactly why they were the vulnerable pair.
-            Assert.True(
-                Dense("mbiXaddin", "UI", "Commands", "AssetCommand.cs")
-                    .IndexOf("_state?.BeginUserAction()", StringComparison.Ordinal) >= 0,
-                "AssetCommand no longer declares its user action, so the stuck-state cleanup cannot tell " +
-                "its running download from abandoned boot work.");
+            // Two things depend on this. (1) The stuck-state cleanup above needs to know a running
+            // operation is the user's. (2) A SERVICE asks IsUserActionFor(lane) before interrupting with
+            // a dialog — so a command that declares no lane can never show its own service's failure
+            // box, and a command that declares the WRONG lane authorises someone else's.
+            var expected = new (string File, string Lane)[]
+            {
+                ("AssetCommand.cs",        "BootLane.Asset"),
+                ("IconCommand.cs",         "BootLane.Icon"),
+                ("DataCommand.cs",         "BootLane.Data"),
+                ("UpdateCommand.cs",       "BootLane.Update"),
+                ("SubscriptionCommand.cs", "BootLane.License"),
+            };
+
+            foreach (var (file, lane) in expected)
+            {
+                string dense = Dense("mbiXaddin", "UI", "Commands", file);
+
+                Assert.True(dense.IndexOf($"BeginUserAction({lane})", StringComparison.Ordinal) >= 0,
+                    $"{file} no longer opens BeginUserAction({lane}). Without it the stuck-state cleanup " +
+                    "cannot tell its work from abandoned boot work, and its service's dialog can never fire.");
+
+                // The parameterless overload is for lane-less work (export, download) only. Using it here
+                // would restore the global flag that let one lane's click authorise another's modal.
+                Assert.True(dense.IndexOf("BeginUserAction()", StringComparison.Ordinal) < 0,
+                    $"{file} uses the lane-less BeginUserAction(). A ribbon command owns exactly one lane " +
+                    "and must name it, or a background failure on another lane can interrupt the user.");
+            }
+        }
+
+        // ── The status bar: a joiner must not pop a frame it never pushed ────────────────────────
+
+        [Fact]
+        public void AJoinedStatusScopeDoesNotOwnTheFrame()
+        {
+            // BeginScope returns a NON-PUSHING scope when the name already tops the stack, but the scope
+            // it handed back was indistinguishable from a real one — so the joiner's Complete popped its
+            // CALLER's frame. DataCommand opens "Sync" and calls SyncManager, which opens "Sync" again;
+            // SyncManager's Complete popped DataCommand's frame and DataCommand then completed onto an
+            // empty stack, which is why one sync printed its summary twice in two different words. The
+            // same collision exists on "Subscription" and "Connectivity".
+            string code = Dense("mbiXaddin", "Infrastructure", "UI", "StatusBarService.cs");
+
+            Assert.True(code.IndexOf("newStatusScope(this,owns:false)", StringComparison.Ordinal) >= 0,
+                "BeginScope no longer marks a joined scope as non-owning, so a nested service can pop " +
+                "its caller's status frame again.");
+            Assert.True(code.IndexOf("newStatusScope(this,owns:true)", StringComparison.Ordinal) >= 0,
+                "The pushing branch no longer claims ownership, so nothing would ever pop the frame.");
+            Assert.True(code.IndexOf("if(_owns)_svc.EndScope(m);", StringComparison.Ordinal) >= 0,
+                "StatusScope.Complete pops unconditionally again.");
         }
 
         // ── Icons: two writers, no precedence rule ───────────────────────────────────────────────

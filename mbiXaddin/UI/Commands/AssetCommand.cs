@@ -118,7 +118,7 @@ namespace mbiXaddin.UI.Commands
             // depend on it: the status bar stays silent under a Background origin, and the boot-timeout
             // cleanup uses it to know this lane's status belongs to a running user operation and must
             // not be cleared out from under it.
-            using (_state?.BeginUserAction())
+            using (_state?.BeginUserAction(BootLane.Asset))
             {
                 // PROBE FIRST, then decide — the same thing the three sibling commands do. This used to
                 // publish a terminal Offline straight from the connectivity snapshot, which is a value

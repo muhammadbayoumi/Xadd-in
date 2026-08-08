@@ -419,6 +419,8 @@
     <Compile Include="Core\UI\ExportTreeBuilder.cs" />
     <Compile Include="Core\UI\ExportFilterSql.cs" />
     <Compile Include="Core\UI\RequiredUpdateLock.cs" />
+    <Compile Include="Core\BootLane.cs" />
+    <Compile Include="Core\UI\UserActionTracker.cs" />
     <Compile Include="Bootstrap\Bootstrapper.cs" />
     <Compile Include="Infrastructure\Security\DeviceFingerprintService.cs" />
     <Compile Include="Core\EndpointCatalog.cs" />

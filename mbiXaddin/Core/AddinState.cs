@@ -1,10 +1,11 @@
-﻿// AddinState.cs — shared add-in lifecycle state: connectivity/sync/update status enums plus the
+// AddinState.cs — shared add-in lifecycle state: connectivity/sync/update status enums plus the
 // observable state service (notify pattern) that UI and services subscribe to.
 
 using mbiXaddin.Core.Assets;
 using mbiXaddin.Core.Licensing;
 using mbiXaddin.Core.Updates;
 using mbiXaddin.Core.Logging;
+using mbiXaddin.Core.UI;      // UserActionTracker - the pure ref-counting this service publishes
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -24,7 +25,9 @@ namespace mbiXaddin.Core
     // deletion gate reads SecurityContext.IsTierVerified, never this enum. Success stays false.
     public enum LicenseSyncStatus { Idle, Running, Succeeded, Failed, CachedGrace }
     public enum BootStatus { Initializing, Ready }
-    public enum BootLane { License, Data, Update, Icon, Asset }
+    // NOTE: BootLane was moved to Core/BootLane.cs (same namespace) so it references nothing and can be
+    // file-linked into the net8 test projects — the same reason UpdateStatus and IconSyncStatus moved out.
+    // Without that, nothing keyed on a lane could be unit-tested, including the user-action tracker.
     // NOTE: UpdateStatus was moved to Core/Updates/UpdateStatus.cs (same namespace) so it is net8-linkable
     // for the phase-resolver tests (13A).
     // NOTE: IconSyncStatus lives in Infrastructure/Icon/IconDomain.cs (still namespace mbiXaddin.Core)
@@ -104,6 +107,9 @@ namespace mbiXaddin.Core
     {
         // ── Core ──
         public AddinOrigin Origin { get; set; } = AddinOrigin.Background;
+
+        /// <summary>Bit per <see cref="BootLane"/> whose work the user is currently driving.</summary>
+        public int UserActionLanes { get; set; } = 0;
         public ConnectivityStatus Connectivity { get; set; } = ConnectivityStatus.Unknown;
         public BootStatus SystemBootState { get; set; } = BootStatus.Initializing;
         public bool IsRecoveringNetwork { get; set; } = false;
@@ -159,6 +165,7 @@ namespace mbiXaddin.Core
             return new MutableState
             {
                 Origin = Origin,
+                UserActionLanes = UserActionLanes,
                 Connectivity = Connectivity,
                 SystemBootState = SystemBootState,
                 IsRecoveringNetwork = IsRecoveringNetwork,
@@ -207,6 +214,21 @@ namespace mbiXaddin.Core
     {
         // ── Core ──
         public AddinOrigin Origin { get; }
+
+        /// <summary>Bit per <see cref="BootLane"/> whose work the user is currently driving.</summary>
+        public int UserActionLanes { get; }
+
+        /// <summary>
+        /// Is the user driving THIS lane right now? Ask this before showing a dialog from a service.
+        ///
+        /// <see cref="Origin"/> alone answers "is SOME user action in flight", which is a different
+        /// question and the wrong one for a modal. Boot and reconnect run four services at once; if the
+        /// user clicked any button during that window, the global flag was true and a background icon or
+        /// licence failure interrupted them with a box about a lane they never touched. It also meant a
+        /// Data click, which re-verifies the licence, could pop a red "License Security" dialog on the
+        /// Data button.
+        /// </summary>
+        public bool IsUserActionFor(BootLane lane) => UserActionTracker.MaskHas(UserActionLanes, lane);
         public ConnectivityStatus Connectivity { get; }
         public BootStatus SystemBootState { get; }
         public bool IsRecoveringNetwork { get; }
@@ -321,6 +343,7 @@ namespace mbiXaddin.Core
         internal AddinSnapshot(MutableState s)
         {
             Origin = s.Origin;
+            UserActionLanes = s.UserActionLanes;
             Connectivity = s.Connectivity;
             SystemBootState = s.SystemBootState;
             IsRecoveringNetwork = s.IsRecoveringNetwork;
@@ -385,6 +408,8 @@ namespace mbiXaddin.Core
         void SetDataSync(DataSyncStatus status, string error = null, DataSyncReport report = null);
         void SetExtra(string key, string value);
         IDisposable BeginUserAction();
+        /// <summary>Ref-counted, lane-tagged user action — a service asks IsUserActionFor(lane) before interrupting.</summary>
+        IDisposable BeginUserAction(BootLane lane);
         void SetBootStatus(BootStatus status);
         void SetUpdateStatus(UpdateStatus status);
         void SetUpdateResult(UpdateAvailability info);
@@ -556,10 +581,67 @@ namespace mbiXaddin.Core
 
         // ── User Action Scope ─────────────────────────────────────
 
-        public IDisposable BeginUserAction()
+        /// <summary>
+        /// Declares a user-driven operation that belongs to no single lane (an export, a download).
+        /// Ref-counted — see <see cref="BeginUserAction(BootLane)"/> for why that matters.
+        /// </summary>
+        public IDisposable BeginUserAction() => Enter(null);
+
+        /// <summary>
+        /// Declares a user-driven operation on ONE lane. Two things were wrong with the old
+        /// single-flag version, and both reached the user as an interruption:
+        ///
+        /// NOT REF-COUNTED. The returned scope set the origin straight back to Background on dispose,
+        /// whoever else was still inside one. UpdateCommand opens a scope for its check and another,
+        /// nested, for the install; closing the inner one silenced the outer, so text written after it
+        /// was discarded by the status bar with nothing to show that it had been.
+        ///
+        /// NOT PER-LANE. Services ask "is a user action in flight?" before showing a dialog. During boot
+        /// or a reconnect four services run at once, so one click on any button answered yes for all of
+        /// them, and a background icon-sync or licence failure interrupted the user about a lane they
+        /// never touched. The same flaw made a Data click — which re-verifies the licence — able to pop a
+        /// red "License Security" box on the Data button.
+        /// </summary>
+        public IDisposable BeginUserAction(BootLane lane) => Enter(lane);
+
+        // The counting itself lives in the PURE tracker so it can be unit-tested; this class owns only the
+        // lock and the publish. _originGate is separate from Update's own lock and is never held across
+        // the Update call, so the two cannot deadlock.
+        private readonly object _originGate = new object();
+        private readonly UserActionTracker _actions = new UserActionTracker();
+
+        private IDisposable Enter(BootLane? lane)
         {
-            SetOrigin(AddinOrigin.UserAction);
-            return new ActionScope(() => SetOrigin(AddinOrigin.Background));
+            lock (_originGate)
+            {
+                if (lane.HasValue) _actions.Enter(lane.Value);
+                else _actions.Enter();
+            }
+
+            PublishOrigin();
+            return new ActionScope(() =>
+            {
+                lock (_originGate)
+                {
+                    if (lane.HasValue) _actions.Exit(lane.Value);
+                    else _actions.Exit();
+                }
+                PublishOrigin();
+            });
+        }
+
+        private void PublishOrigin()
+        {
+            AddinOrigin origin;
+            int lanes;
+
+            lock (_originGate)
+            {
+                origin = _actions.IsActive ? AddinOrigin.UserAction : AddinOrigin.Background;
+                lanes = _actions.LaneMask;
+            }
+
+            Update(s => { s.Origin = origin; s.UserActionLanes = lanes; });
         }
 
         // ── Notification ──────────────────────────────────────────

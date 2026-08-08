@@ -132,7 +132,13 @@ namespace mbiXaddin.Core.UI
         public const string NoChanges = "No Changes";          // everything already current
         public const string LimitedAccess = "Limited Access";  // all sources blocked (plan/region/teaser)
         public const string Synchronized = "Synchronized";     // generic successful sync
-        public const string NotDue = "Up to Date";             // unchanged AND schedule (SyncFreq) not elapsed
+        // "Current Data", NOT "Up to Date". Labels are also StateIcons keys, so two states sharing a
+        // label share an icon entry and cannot be told apart. UpdateLabels.UpToDate already owns the
+        // phrase, and the icon vocabulary honours that rule on purpose — IconLabels reads "Latest Icon
+        // Set" for the same reason. The Data button was the one that broke it, so a user could see
+        // "Up to Date" on the Update button and "Up to Date" on the Data button meaning two unrelated
+        // things: the binary was server-verified, versus the rows were unchanged and not due a re-check.
+        public const string NotDue = "Current Data";           // unchanged AND schedule (SyncFreq) not elapsed
         public const string Deferred = "Deferred";             // couldn't reach some sources yet (no URL available)
         public const string Ready = "Ready";                   // cached data present, no sync yet this session
         public const string AwaitingSync = "Awaiting Sync";    // connected, no data yet, sync pending
