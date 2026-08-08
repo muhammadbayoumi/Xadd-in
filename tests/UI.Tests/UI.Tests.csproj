@@ -28,6 +28,7 @@
          parameterized filter path. No VSTO deps - tested directly. -->
     <Compile Include="..\..\mbiXaddin\Core\UI\ExportTreeBuilder.cs" Link="ExportTreeBuilder.cs" />
     <Compile Include="..\..\mbiXaddin\Core\UI\ExportFilterSql.cs" Link="ExportFilterSql.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\UI\RequiredUpdateLock.cs" Link="RequiredUpdateLock.cs" />
     <!-- Pure Google Drive share → direct-download URL converter (MENU_DRIVE_URL role). -->
     <Compile Include="..\..\mbiXaddin\Core\Utils\DriveUrlResolver.cs" Link="DriveUrlResolver.cs" />
     <Compile Include="..\..\mbiXaddin\Infrastructure\Icon\IconDomain.cs" Link="IconDomain.cs" />

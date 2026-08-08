@@ -1,0 +1,122 @@
+using mbiXaddin.Core;
+using mbiXaddin.Core.UI;
+using Xunit;
+
+namespace UI.Tests
+{
+    // The required update lock disables every ribbon control except the one that installs the update.
+    // Mirroring IsBlockedByRequiredUpdate released it on any state transition, which produced three
+    // separate ways to end up with a fully live ribbon on a build the server declared mandatory. These
+    // tests are that regression, written as the three scenarios that actually occurred.
+    public class RequiredUpdateLockTests
+    {
+        private static RequiredUpdateLock Locked()
+        {
+            var gate = new RequiredUpdateLock();
+            Assert.True(gate.Observe(blockedNow: true, UpdateStatus.UpdateAvailable));
+            return gate;
+        }
+
+        [Fact]
+        public void It_starts_unlocked()
+            => Assert.False(new RequiredUpdateLock().IsLocked);
+
+        [Fact]
+        public void Seeing_the_block_locks_it()
+            => Assert.True(Locked().IsLocked);
+
+        // 1. Clicking the install button sets Checking BEFORE awaiting the network probe. Mirroring the
+        //    flag left the whole ribbon clickable for the length of that round trip.
+        [Fact]
+        public void Checking_for_the_update_does_not_unlock_the_ribbon()
+        {
+            var gate = Locked();
+            Assert.True(gate.Observe(blockedNow: false, UpdateStatus.Checking));
+        }
+
+        [Fact]
+        public void Installing_does_not_unlock_the_ribbon()
+        {
+            var gate = Locked();
+            Assert.True(gate.Observe(blockedNow: false, UpdateStatus.Installing));
+        }
+
+        [Fact]
+        public void Waiting_for_the_restart_does_not_unlock_the_ribbon()
+        {
+            var gate = Locked();
+            Assert.True(gate.Observe(blockedNow: false, UpdateStatus.RestartRequired));
+        }
+
+        // 2. A failed install lands on Error. The lock used to never come back for the session.
+        [Fact]
+        public void A_failed_install_leaves_the_ribbon_locked()
+        {
+            var gate = Locked();
+            Assert.True(gate.Observe(blockedNow: false, UpdateStatus.Error));
+        }
+
+        // 3. A reconnect check against an unreachable server lands on Idle, with NO user action at all.
+        //    Idle means the check did not complete - it is deliberately distinct from UpToDate.
+        [Fact]
+        public void An_incomplete_check_leaves_the_ribbon_locked()
+        {
+            var gate = Locked();
+            Assert.True(gate.Observe(blockedNow: false, UpdateStatus.Idle));
+        }
+
+        // The one honest release: a check reached the server and found nothing newer.
+        [Fact]
+        public void A_verified_no_update_releases_the_lock()
+        {
+            var gate = Locked();
+            Assert.False(gate.Observe(blockedNow: false, UpdateStatus.UpToDate));
+        }
+
+        [Fact]
+        public void The_lock_survives_a_whole_failed_install_attempt()
+        {
+            var gate = Locked();
+
+            gate.Observe(false, UpdateStatus.Checking);
+            gate.Observe(false, UpdateStatus.Installing);
+            gate.Observe(false, UpdateStatus.Error);
+            gate.Observe(false, UpdateStatus.Idle);
+
+            Assert.True(gate.IsLocked);   // still mandatory, still locked
+        }
+
+        [Fact]
+        public void Re_observing_the_block_keeps_it_locked()
+        {
+            var gate = Locked();
+            Assert.True(gate.Observe(blockedNow: true, UpdateStatus.UpdateAvailable));
+        }
+
+        // A block seen again after a release must lock again - the latch is not one-shot.
+        [Fact]
+        public void A_new_required_update_locks_again_after_a_release()
+        {
+            var gate = Locked();
+            Assert.False(gate.Observe(false, UpdateStatus.UpToDate));
+            Assert.True(gate.Observe(true, UpdateStatus.UpdateAvailable));
+        }
+
+        [Fact]
+        public void An_unblocked_session_never_locks_whatever_the_state()
+        {
+            var gate = new RequiredUpdateLock();
+
+            foreach (UpdateStatus s in System.Enum.GetValues(typeof(UpdateStatus)))
+                Assert.False(gate.Observe(blockedNow: false, s));
+        }
+
+        [Fact]
+        public void Reset_clears_the_latch()
+        {
+            var gate = Locked();
+            gate.Reset();
+            Assert.False(gate.IsLocked);
+        }
+    }
+}

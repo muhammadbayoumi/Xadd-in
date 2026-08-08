@@ -63,6 +63,10 @@ namespace mbiXaddin
         // A SET, not a list: the sweep now runs more than once inside a single block (RefreshDynamicRibbon
         // re-asserts it after a rebind), so the same control can be recorded repeatedly.
         private readonly HashSet<RibbonControl> _blockedControls = new HashSet<RibbonControl>();
+
+        // Latching gate for the lock. A field, not a local, because the decision spans state changes:
+        // IsBlockedByRequiredUpdate disappears while the update is still required.
+        private readonly RequiredUpdateLock _requiredUpdateLock = new RequiredUpdateLock();
         private ISecurityContext _security;
         private LocalDbManager _db;
         private ExportEngine _export;
@@ -439,16 +443,23 @@ namespace mbiXaddin
                 // additionally gated by ActionRouter (no-op until SystemBootState==Ready), and the
                 // blocked-loop below still hard-locks them (and every other control) on a required update.
 
-                // A required update hard-locks every control except the one that installs it — and the
-                // lock is REVERSIBLE. It used to be a bare `if (blocked)` with no else, so one transient
-                // IsBlockedByRequiredUpdate left ddRegion and all 21 menus dead for the rest of the
-                // session: a disabled dynamic menu never raises ItemsLoading, so it could not re-enable
-                // itself, and nothing else re-enabled it either.
+                // A required update hard-locks every control except the one that installs it, and the
+                // lock is REVERSIBLE — a bare `if (blocked)` with no else left ddRegion and all 21 menus
+                // dead for the rest of the session, because a disabled dynamic menu never raises
+                // ItemsLoading and so cannot re-enable itself.
                 //
-                // Only the controls this sweep actually switched off are restored. Anything disabled for
-                // its own reasons — a button with no row for the region, the notification control with
-                // nothing pending — keeps that state, because its owner decides it, not this loop.
-                if (blocked)
+                // But `blocked` is NOT the release signal. It is
+                // `UpdateState == UpdateAvailable && IsUpdateRequired`, so it drops the moment the state
+                // machine leaves UpdateAvailable — for Checking, Installing, Error and Idle, none of
+                // which means the required update went away. Releasing on it produced three ways to end
+                // up with a live ribbon on a build the server called mandatory: clicking install (which
+                // sets Checking BEFORE awaiting the network), a failed install landing on Error, and a
+                // reconnect check against an unreachable server landing on Idle with no user action at
+                // all. RequiredUpdateLock latches instead, and releases only on UpToDate — the one
+                // status that means a check reached the server and found nothing newer.
+                bool lockRibbon = _requiredUpdateLock.Observe(blocked, snap.UpdateState);
+
+                if (lockRibbon)
                 {
                     foreach (var tab in this.Tabs)
                         foreach (var group in tab.Groups)
@@ -462,8 +473,16 @@ namespace mbiXaddin
                 }
                 else if (_blockedControls.Count > 0)
                 {
+                    // Restoring is a HANDOVER, not a decision. Membership was fixed when the sweep ran,
+                    // so a control whose owner disabled it DURING the lock — a data-driven button with no
+                    // row for the current region, say — would be force-enabled here on a state its owner
+                    // never chose. Re-enable, then immediately let the owners re-assert; whoever disables
+                    // a control for its own reasons gets the last word.
                     foreach (var item in _blockedControls) item.Enabled = true;
                     _blockedControls.Clear();
+
+                    _logger?.LogInfo("Required-update lock released — handing control back to the owners.", SourceName);
+                    RefreshDynamicRibbon();
                 }
 
                 HandleIconStateTransition(snap);
