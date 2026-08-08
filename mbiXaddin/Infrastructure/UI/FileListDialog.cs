@@ -86,7 +86,14 @@ namespace mbiXaddin.Infrastructure.UI
                 Left = Pad,
                 Top = listTop,
                 Width = ClientSize.Width - Pad * 2,
-                Height = ListHeight,
+
+                // Fixed is the CEILING, not the height. The ceiling is what keeps the dialog one size
+                // for a long manifest; applying it to a one-file result just produced a tall panel of
+                // empty grey with nothing to scroll. A floor of two rows stops a single-row list
+                // looking like a rendering accident.
+                Height = Math.Max(
+                    RowHeight * 2,
+                    Math.Min(ListHeight, _rows.Count * RowHeight + DialogTheme.Scale(2))),
                 BackColor = DialogTheme.FieldFill,
                 AutoScroll = true,
                 Padding = new Padding(0)
@@ -139,8 +146,12 @@ namespace mbiXaddin.Infrastructure.UI
         // Fixed widths rather than measured ones: every value in these three columns is the same shape
         // ("Already current", "08 Aug 2026"), so measuring per row would only make the columns jitter
         // as the user scrolls.
-        private static int StateWidth => DialogTheme.Scale(98);
-        private static int DateWidth => DialogTheme.Scale(84);
+        private static int StateWidth => DialogTheme.Scale(100);
+
+        // Wide enough for the HEADER, not just the value. "08 Aug 2026" fits in 84; "LAST CONFIRMED"
+        // does not, and it rendered as "LAST CONFIR" — a caption clipped mid-word reads as a rendering
+        // fault, which is worse than a slightly wider column.
+        private static int DateWidth => DialogTheme.Scale(104);
 
         /// <summary>
         /// One row: name, state, first seen, last confirmed. The two dates are muted whatever the row's
@@ -211,11 +222,18 @@ namespace mbiXaddin.Infrastructure.UI
                 int lastRight = width - pad;
                 int firstRight = lastRight - DateWidth;
                 int stateRight = firstRight - DateWidth;
+                int nameRight = stateRight - StateWidth;
 
                 g.DrawString("LAST CONFIRMED", font, brush,
                     new RectangleF(_list.Left + firstRight, y, DateWidth, DialogTheme.Scale(14)), right);
                 g.DrawString("FIRST SEEN", font, brush,
                     new RectangleF(_list.Left + stateRight, y, DateWidth, DialogTheme.Scale(14)), right);
+
+                // The state column had no caption at all, so "Already current" sat under blank space
+                // with nothing saying what it was.
+                g.DrawString("STATUS", font, brush,
+                    new RectangleF(_list.Left + nameRight, y, StateWidth, DialogTheme.Scale(14)), right);
+
                 g.DrawString("FILE", font, brush, _list.Left + pad, y);
             }
         }
