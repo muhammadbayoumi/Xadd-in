@@ -116,6 +116,20 @@ namespace mbiXaddin.UI.Commands
         // ════════════════════════════════════════════════════════════════════
         // ExecuteAsync — user-initiated sync
         // ════════════════════════════════════════════════════════════════════
+        /// <summary>
+        /// Shows one piece of shared copy. The tone decides the icon, so a warning can never be raised
+        /// through an Info box — which is exactly what the old partial-failure note did.
+        /// </summary>
+        private static void Say(DialogCopy copy)
+        {
+            switch (copy.Tone)
+            {
+                case DialogTone.Error: DialogHelper.ShowError(copy.Body, copy.Title); break;
+                case DialogTone.Warning: DialogHelper.ShowWarning(copy.Body, copy.Title); break;
+                default: DialogHelper.ShowInfo(copy.Body, copy.Title); break;
+            }
+        }
+
         public async Task ExecuteAsync()
         {
             // #1: Atomic gate enter — only one concurrent sync per instance.
@@ -130,11 +144,15 @@ namespace mbiXaddin.UI.Commands
             if (elapsed.TotalSeconds < DebounceSeconds)
             {
                 int waitSeconds = (int)Math.Ceiling(DebounceSeconds - elapsed.TotalSeconds);
-                _logger?.LogDebug($"Manual sync debounced — user must wait {waitSeconds}s.", TraceSource);
-                DialogHelper.ShowInfo(
-                    $"Please wait {waitSeconds} second{(waitSeconds == 1 ? "" : "s")} before checking again.\n\n" +
-                    "Rapid repeated syncs are throttled to reduce network load.",
-                    "Too Soon");
+                _logger?.LogWarning($"Manual sync debounced — user must wait {waitSeconds}s.", TraceSource);
+
+                // Sentence case and no scolding, like the rest of the vocabulary. "Too Soon" read as a
+                // reprimand for a click the button had invited by staying enabled.
+                Say(new DialogCopy(
+                    "Just a moment",
+                    $"{CommandDialogCopy.Product} checked for icons a few seconds ago.\n\n" +
+                    $"Try again in {waitSeconds} second{(waitSeconds == 1 ? "" : "s")}.",
+                    DialogTone.Info));
                 Interlocked.Exchange(ref _syncState, 0);
                 return;
             }
@@ -192,10 +210,12 @@ namespace mbiXaddin.UI.Commands
 
                 if (!_state.Snapshot.IsOnline)
                 {
-                    DialogHelper.ShowWarning(
-                        "Internet connection is required to sync icons.\n\n" +
-                        "The ribbon will use cached icons if available.",
-                        "Connection Offline");
+                    // Shared copy: same title, same tone, same closing sentence as its four siblings.
+                    // This used to be a third hand-written wording of one event.
+                    Say(CommandDialogCopy.Offline(
+                        "check for new icons",
+                        "The ribbon keeps using the icons already downloaded."));
+
                     _state.SetIconSyncStatus(IconSyncStatus.Idle);
                     reachedTerminalState = true;
                     return;
@@ -216,36 +236,39 @@ namespace mbiXaddin.UI.Commands
                 var postSnap = _state.Snapshot;
                 reachedTerminalState = IsTerminalState(postSnap.IconState);
 
+                // 17-A: a partial sync also ends Succeeded (the downloaded icons ARE applied), and a
+                // failed RETRY of the missing-assets ledger ends UpToDate — in both cases the user must
+                // still learn that some icons are missing. That note used to be appended INSIDE an
+                // Information box with a warning triangle typed into the body: a dialog contradicting
+                // its own icon. A shortfall is now its own Warning, raised after the outcome.
+                int pending = _iconService?.PendingRetryCount ?? 0;
+
                 if (postSnap.IconState == IconSyncStatus.Succeeded)
                 {
-                    // 17-A: a partial sync also ends Succeeded (the downloaded icons ARE applied) —
-                    // but the user/developer must see that some assets are still missing.
-                    int pending = _iconService?.PendingRetryCount ?? 0;
-                    string pendingNote = pending > 0
-                        ? $"\n\n⚠ {pending} asset(s) could not be downloaded (manifest defect — see log). " +
-                          "They will be retried automatically on the next sync."
-                        : "";
-
-                    DialogHelper.ShowInfo(
-                        $"Icons have been updated to v.{DisplayVersion(postSnap.IconVersion)}.\n\n" +
-                        "The ribbon will refresh automatically." + pendingNote,
-                        "Icons Updated");
+                    Say(CommandDialogCopy.Updated(
+                        "icons",
+                        new[]
+                        {
+                            CommandDialogCopy.Detail("Downloaded", postSnap.IconsDownloaded, "icon"),
+                            CommandDialogCopy.Detail("In the set", postSnap.IconsTotal, "icon"),
+                        },
+                        version: DisplayVersion(postSnap.IconVersion),
+                        footer: "The ribbon refreshes automatically."));
                 }
                 else if (postSnap.IconState == IconSyncStatus.UpToDate)
                 {
-                    // 17-A: a failed RETRY of the missing-assets ledger also ends UpToDate (nothing
-                    // changed) — the user must still see that the retry did not heal the gap.
-                    int stillMissing = _iconService?.PendingRetryCount ?? 0;
-                    string missingNote = stillMissing > 0
-                        ? $"\n\n⚠ {stillMissing} asset(s) are still missing (manifest defect — see log). " +
-                          "They will be retried automatically on the next sync."
-                        : "";
-
-                    DialogHelper.ShowInfo(
-                        $"You are already using the latest icon set (v.{DisplayVersion(postSnap.IconVersion)})." + missingNote,
-                        "Icons Up to Date");
+                    Say(CommandDialogCopy.UpToDate(
+                        "icons",
+                        DisplayVersion(postSnap.IconVersion),
+                        postSnap.IconsTotal > 0
+                            ? CommandDialogCopy.Count(postSnap.IconsTotal, "icon")
+                            : null));
                 }
                 // else: Error/Idle — the failure state is shown by SyncIconsInBackgroundAsync itself.
+
+                if (pending > 0)
+                    Say(CommandDialogCopy.Partial(pending, "icon",
+                        "They will be retried automatically on the next check."));
 
                 // Feature: a MANUAL check always ends with a force re-apply of icons to the ribbon —
                 // whether new icons were downloaded (Succeeded) or the set was already current

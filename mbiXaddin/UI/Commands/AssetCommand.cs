@@ -49,6 +49,25 @@ namespace mbiXaddin.UI.Commands
 
         private bool _disposed;
 
+        // ── Click protection ─────────────────────────────────────────────────────────────────────
+        // The button had NONE, and the service's single-flight did not stand in for it: a whole pass
+        // takes about 400 ms, so consecutive clicks never OVERLAP — they queue. The log recorded 13
+        // complete Checking→UpToDate cycles in 37 seconds, one dialog each, because every click found
+        // an idle service and started a fresh pass. IconCommand has both of these guards; this had
+        // neither.
+
+        /// <summary>0 = idle, 1 = a click is being served. Atomic, so two clicks cannot both pass.</summary>
+        private int _busy;
+
+        /// <summary>When the last click actually started work — the debounce anchor.</summary>
+        private DateTime _lastRunStarted = DateTime.MinValue;
+
+        /// <summary>
+        /// Matches IconCommand. Long enough to cover the whole ~400 ms pass plus the moment a hand takes
+        /// to click again, short enough that a user who genuinely wants to re-check is not blocked.
+        /// </summary>
+        private const double DebounceSeconds = 3.0;
+
         /// <summary>
         /// Last caption painted, so the log records TRANSITIONS rather than every snapshot. It exists
         /// because the defect this class was rewritten for was invisible: three log files and thirteen
@@ -115,6 +134,39 @@ namespace mbiXaddin.UI.Commands
                 _log?.LogWarning("Asset check ignored — the startup check has not run yet.", SourceName);
                 return;
             }
+
+            // ATOMIC GATE. Two clicks cannot both get past this, whatever the service is doing.
+            if (Interlocked.CompareExchange(ref _busy, 1, 0) != 0)
+            {
+                _log?.LogWarning("Asset check ignored — this button is already working.", SourceName);
+                return;
+            }
+
+            try
+            {
+            // DEBOUNCE. The gate alone is not enough: a pass finishes in about 400 ms, so a second
+            // click a second later finds the gate open and starts a whole new pass. That is what the
+            // log caught — 13 complete cycles, one dialog each.
+            var sinceLast = DateTime.Now - _lastRunStarted;
+            if (sinceLast.TotalSeconds < DebounceSeconds)
+            {
+                int wait = (int)Math.Ceiling(DebounceSeconds - sinceLast.TotalSeconds);
+                _log?.LogWarning($"Asset check debounced — {wait}s remaining.", SourceName);
+
+                Say(new DialogCopy(
+                    "Just a moment",
+                    $"{CommandDialogCopy.Product} checked your reference files a few seconds ago.\n\n" +
+                    $"Try again in {wait} second{(wait == 1 ? "" : "s")}.",
+                    DialogTone.Info));
+                return;
+            }
+            _lastRunStarted = DateTime.Now;
+
+            // DISABLE NOW, not after the probe. Checking is the only status that greys this button, and
+            // it used to be published by the service — i.e. AFTER a network round trip. The probe is
+            // exactly the window the user was clicking through. Publishing it here closes that window;
+            // the service publishes it again on entry, which is harmless.
+            _state?.SetAssetSync(AssetSyncStatus.Checking);
 
             // Declare the user action for the whole operation, like every sibling command. Two things
             // depend on it: the status bar stays silent under a Background origin, and the boot-timeout
@@ -193,6 +245,15 @@ namespace mbiXaddin.UI.Commands
                     _log?.LogError("Asset check failed.", ex, SourceName);
                     _state?.SetAssetSync(AssetSyncStatus.Error, error: ex.Message);
                 }
+            }
+            }
+            finally
+            {
+                // Released on EVERY exit — including the offline return and the debounce return above,
+                // which is why the gate wraps the whole body rather than just the network part. A gate
+                // that can be left closed is worse than no gate: the button would be dead for the
+                // session with nothing to reopen it.
+                Interlocked.Exchange(ref _busy, 0);
             }
         }
 

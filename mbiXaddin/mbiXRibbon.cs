@@ -842,6 +842,34 @@ namespace mbiXaddin
         {
             var states = new (string When, DialogCopy Copy)[]
             {
+                // ── ICONS (this round's subject) ──
+                ("I 1/5  Offline",
+                    CommandDialogCopy.Offline("check for new icons",
+                        "The ribbon keeps using the icons already downloaded.")),
+
+                ("I 2/5  Checked, nothing to do  ← the common case",
+                    CommandDialogCopy.UpToDate("icons", "12.4", "42 icons")),
+
+                ("I 3/5  Icons were updated",
+                    CommandDialogCopy.Updated("icons",
+                        new[]
+                        {
+                            CommandDialogCopy.Detail("Downloaded", 8, "icon"),
+                            CommandDialogCopy.Detail("In the set", 42, "icon"),
+                        },
+                        version: "12.4",
+                        footer: "The ribbon refreshes automatically.")),
+
+                ("I 4/5  Some icons are still missing  ← was an Info box carrying a warning",
+                    CommandDialogCopy.Partial(3, "icon",
+                        "They will be retried automatically on the next check.")),
+
+                ("I 5/5  Clicked again too soon  ← was titled \"Too Soon\"",
+                    new DialogCopy("Just a moment",
+                        $"{CommandDialogCopy.Product} checked for icons a few seconds ago.\n\n" +
+                        "Try again in 2 seconds.", DialogTone.Info)),
+
+                // ── REFERENCE FILES (already reviewed and shipped) ──
                 ("1/7  Offline, nothing downloaded yet",
                     CommandDialogCopy.Offline("check for new reference files")),
 
