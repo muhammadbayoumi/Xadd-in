@@ -46,6 +46,12 @@ namespace mbiXaddin.UI.Commands
     {
         private const string SourceName = "DataCommand";
 
+        /// <summary>When the last click actually started work — the debounce anchor.</summary>
+        private DateTime _lastRunStarted = DateTime.MinValue;
+
+        /// <summary>Matches IconCommand and AssetCommand, so the five buttons throttle alike.</summary>
+        private const double DebounceSeconds = 3.0;
+
         // ── Controls ──
         private readonly RibbonSplitButton _splitBtn;
 
@@ -136,7 +142,34 @@ namespace mbiXaddin.UI.Commands
             }
 
             // 3. Entry guard (Semaphore): prevent multiple concurrent clicks
-            if (!await _gate.WaitAsync(0)) return;
+            if (!await _gate.WaitAsync(0))
+            {
+                // Was a bare return. A swallowed click with no trace is what the whole surface audit was
+                // about — and on the Assets button it is what let 13 passes run before anyone noticed.
+                _logger.LogWarning("Sync click ignored — this button is already working.", SourceName);
+                return;
+            }
+
+            // The gate stops OVERLAPPING clicks; it does not stop CONSECUTIVE ones. A sync against an
+            // unchanged server finishes in well under a second, so without a throttle a user can re-run
+            // a full metadata round trip as fast as they can click — which is exactly what the log
+            // caught on the Assets button.
+            var sinceLast = DateTime.Now - _lastRunStarted;
+            if (sinceLast.TotalSeconds < DebounceSeconds)
+            {
+                int wait = (int)Math.Ceiling(DebounceSeconds - sinceLast.TotalSeconds);
+                _logger.LogWarning($"Sync debounced — {wait}s remaining.", SourceName);
+
+                Say(new DialogCopy(
+                    "Just a moment",
+                    $"{CommandDialogCopy.Product} synced your data a few seconds ago.\n\n" +
+                    $"Try again in {wait} second{(wait == 1 ? "" : "s")}.",
+                    DialogTone.Info));
+
+                _gate.Release();
+                return;
+            }
+            _lastRunStarted = DateTime.Now;
 
             _cts = new CancellationTokenSource();
 
@@ -157,11 +190,11 @@ namespace mbiXaddin.UI.Commands
                     if (!_state.Snapshot.IsOnline)
                     {
                         _logger.LogWarning("Manual sync aborted: Internet connection required.", SourceName);
-                        DialogHelper.ShowWarning(
-                            "Internet connection is required to sync data.\n\n" +
-                            "Locally cached data will be used if available.\n" +
-                            "The system will sync automatically when connection is restored.",
-                            "Connection Offline");
+
+                        // Shared copy — one title, one tone, one closing sentence across the five.
+                        Say(CommandDialogCopy.Offline(
+                            "sync your data",
+                            "Your saved data stays available and fully usable."));
                         // Reset the state to Failed to disable the loading indicator on the button
                         _state.SetDataSync(DataSyncStatus.Failed, "No network connection.");
                         return;
@@ -220,6 +253,10 @@ namespace mbiXaddin.UI.Commands
 
                         scope.Complete(
                             $"{outcome.Label} ({lastReport.Duration.TotalSeconds:F1}s) — {lastReport.ToStatusBarString()}");
+
+                        // ToSnapshot crosses the Infrastructure -> Core boundary, the same mapping
+                        // SyncManager uses to publish the report the button reads.
+                        AnnounceOutcome(lastReport.ToSnapshot());
                     }
                 }
             }
@@ -252,11 +289,7 @@ namespace mbiXaddin.UI.Commands
                 using (_state.BeginUserAction(BootLane.Data))
                     _statusBar.SetMessage("Sync Failed", ex.Message);
 
-                DialogHelper.ShowError(
-                    "Data synchronization could not be completed.\n\n" +
-                    $"Details: {ex.Message}\n\n" +
-                    "Click the sync button to try again.",
-                    "Sync Failed");
+                Say(CommandDialogCopy.Failed("sync your data", ex.Message));
             }
             finally
             {
@@ -333,6 +366,82 @@ namespace mbiXaddin.UI.Commands
         // ============================================================
         // VIEW-MODEL ADAPTERS
         // ============================================================
+
+        /// <summary>
+        /// Shows one piece of shared copy. The tone decides the icon, so a warning can never be raised
+        /// through an Info box.
+        /// </summary>
+        private static void Say(DialogCopy copy)
+        {
+            switch (copy.Tone)
+            {
+                case DialogTone.Error: DialogHelper.ShowError(copy.Body, copy.Title); break;
+                case DialogTone.Warning: DialogHelper.ShowWarning(copy.Body, copy.Title); break;
+                default: DialogHelper.ShowInfo(copy.Body, copy.Title); break;
+            }
+        }
+
+        /// <summary>
+        /// Answers the click. This button was the quietest of the five: a completed sync said NOTHING —
+        /// the label changed and the status bar auto-cleared after three seconds, so a user who looked
+        /// away had no way to tell a finished sync from a click that never registered.
+        ///
+        /// It reads the SAME ladder as the label (ReportView), so the dialog, the caption and the status
+        /// bar cannot tell three different stories about one run.
+        /// </summary>
+        private void AnnounceOutcome(DataSyncReport report)
+        {
+            if (report == null) return;
+
+            var summary = BuildReportSummary(report);
+            var outcome = DataButtonView.ReportView(summary);
+
+            // A withheld run has its own explanation and is not a sync outcome at all.
+            if (report.SyncWithheld)
+            {
+                Say(new DialogCopy(
+                    "Data not updated",
+                    $"{CommandDialogCopy.Product} did not download anything because your licence could " +
+                    "not be confirmed.\n\nYour saved data is here and fully usable — nothing was hidden " +
+                    "or removed.\n\nClick again once you are signed in to sync.",
+                    DialogTone.Warning));
+                return;
+            }
+
+            if (report.IsAborted || report.Failed > 0)
+            {
+                Say(CommandDialogCopy.Failed("sync your data",
+                    report.Failed > 0
+                        ? CommandDialogCopy.Count(report.Failed, "table") + " could not be updated."
+                        : null));
+                return;
+            }
+
+            if (report.SourcesSynced > 0)
+            {
+                Say(CommandDialogCopy.Updated(
+                    "data",
+                    new[]
+                    {
+                        CommandDialogCopy.Detail("Updated", report.SourcesSynced, "source"),
+                        CommandDialogCopy.Detail("Unchanged", report.SourcesUnchanged, "source"),
+                        CommandDialogCopy.Detail("Not due yet", report.SourcesNotDue, "source"),
+                        CommandDialogCopy.Detail("Could not be reached", report.SourcesDeferred, "source"),
+                        CommandDialogCopy.Detail("Needs a higher plan", report.SourcesBlocked, "source"),
+                        CommandDialogCopy.Detail("Tables", report.TotalEntities, "table"),
+                    },
+                    footer: "The new data is in your sheets immediately."));
+                return;
+            }
+
+            // Nothing came down. The label already distinguishes WHY (Limited Access, Deferred, Current
+            // Data) — the dialog carries the same word so the two agree, and the counts prove the check
+            // actually ran rather than merely returning.
+            Say(CommandDialogCopy.UpToDate(
+                "data",
+                null,
+                CommandDialogCopy.Count(report.TotalEntities, "table") + ", " + outcome.ScreenTip.ToLowerInvariant()));
+        }
 
         /// <summary>Projects a DataSyncReport into the dependency-free summary the pure view consumes.</summary>
         private static DataReportSummary BuildReportSummary(DataSyncReport report)
