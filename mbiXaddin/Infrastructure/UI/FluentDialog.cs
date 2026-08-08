@@ -122,7 +122,61 @@ namespace mbiXaddin.Infrastructure.UI
 
             DrawBorder(g);
             PaintContent(g);
+            DrawSignature(g);
             DrawCloseButton(g);
+        }
+
+        /// <summary>
+        /// Height every dialog leaves free at the bottom for the signature. Derived classes size
+        /// themselves against this so the mark can never sit on top of a control.
+        /// </summary>
+        protected static int SignatureHeight => DialogTheme.Scale(22);
+
+        /// <summary>
+        /// Set false for a dialog where the mark would be noise — a two-line confirmation, say.
+        /// </summary>
+        protected virtual bool ShowSignature => true;
+
+        /// <summary>
+        /// The product signature: the name, small, light, and low-contrast, bottom-right.
+        ///
+        /// It is deliberately QUIET. The purpose is that a user who meets one of these boxes on top of
+        /// a spreadsheet knows instantly which add-in is speaking — Excel hosts many, and an unattributed
+        /// dialog reads as the sheet itself misbehaving. Anything louder than that competes with the
+        /// message it is supposed to be labelling, so: the muted grey the theme already reserves for
+        /// secondary text, and the smallest font in the system.
+        ///
+        /// BOTTOM-LEFT, opposite the buttons. The action sits bottom-right, which is where the eye goes
+        /// to finish with the dialog; putting the mark there makes the two compete for the same corner
+        /// and the signature reads as something clickable. On the far left it occupies the one part of
+        /// the footer nothing else uses, and the two balance instead of crowding.
+        /// </summary>
+        private void DrawSignature(Graphics g)
+        {
+            if (!ShowSignature) return;
+
+            string mark = Core.Identity.Product;
+            if (string.IsNullOrWhiteSpace(mark)) return;
+
+            using (var font = DialogTheme.FontLabel())
+            using (var brush = new SolidBrush(DialogTheme.TextMuted))
+            using (var fmt = new StringFormat
+            {
+                Alignment = StringAlignment.Near,
+                LineAlignment = StringAlignment.Center,
+                FormatFlags = StringFormatFlags.NoWrap
+            })
+            {
+                int margin = DialogTheme.Scale(16);
+
+                var rect = new RectangleF(
+                    margin,
+                    ClientSize.Height - SignatureHeight,
+                    ClientSize.Width - margin * 2,
+                    SignatureHeight);
+
+                g.DrawString(mark, font, brush, rect, fmt);
+            }
         }
 
         private void DrawBorder(Graphics g)

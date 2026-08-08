@@ -1,4 +1,4 @@
-﻿<Project ToolsVersion="18.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+<Project ToolsVersion="18.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
   <!--
     This section defines project-level properties.
@@ -312,6 +312,7 @@
     <Compile Include="Core\Validation\SourceUriValidator.cs" />
     <Compile Include="Infrastructure\Engines\DownloadEngine.cs" />
     <Compile Include="Core\Licensing\LicensePlan.cs" />
+    <Compile Include="Infrastructure\UI\FileListDialog.cs" />
     <Compile Include="Infrastructure\UI\DialogHelper.cs" />
     <Compile Include="Infrastructure\UI\DialogTheme.cs" />
     <Compile Include="Infrastructure\UI\FluentButton.cs">
@@ -421,6 +422,7 @@
     <Compile Include="Core\UI\RequiredUpdateLock.cs" />
     <Compile Include="Core\BootLane.cs" />
     <Compile Include="Core\UI\UserActionTracker.cs" />
+    <Compile Include="Core\UI\CommandDialogCopy.cs" />
     <Compile Include="Bootstrap\Bootstrapper.cs" />
     <Compile Include="Infrastructure\Security\DeviceFingerprintService.cs" />
     <Compile Include="Core\EndpointCatalog.cs" />

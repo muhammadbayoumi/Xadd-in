@@ -123,8 +123,19 @@ namespace mbiXaddin.Infrastructure.Assets
         {
             if (Interlocked.Exchange(ref _inFlight, 1) == 1)
             {
-                _log?.LogDebug("Asset check already running — skipping this request.", SourceName);
-                return new AssetSyncResult { Success = true, LocalVersion = LocalVersion };
+                // Flagged, not disguised as a completed check. This branch returns BEFORE Checking is
+                // published, so the button does not change — from the user's side the click did nothing
+                // at all. The caller has to be able to tell that apart from "checked, nothing to do",
+                // and LogWarning because Debug is stripped from the shipped log.
+                _log?.LogWarning(
+                    "Asset check refused — a check is already in flight. The request did not run.", SourceName);
+
+                return new AssetSyncResult
+                {
+                    Success = true,
+                    AlreadyRunning = true,
+                    LocalVersion = LocalVersion
+                };
             }
 
             try
@@ -241,6 +252,14 @@ namespace mbiXaddin.Infrastructure.Assets
                     if (!force && !versionMismatch && !asset.ForceRefresh && exists)
                     {
                         result.UpToDate++;
+                        // Recorded alongside the count, on the same line that decides it, so the list
+                        // and the totals cannot disagree — the UI shows both and a mismatch would be
+                        // visible to the user before it was visible to us.
+                        result.Files.Add(new AssetFileOutcome
+                        {
+                            FileName = asset.FileName,
+                            State = AssetFileState.AlreadyCurrent
+                        });
                         continue;
                     }
 
@@ -250,9 +269,23 @@ namespace mbiXaddin.Infrastructure.Assets
                                   : "MissingFile";
 
                     if (await DownloadOneAsync(asset, localPath, reason, ct).ConfigureAwait(false))
+                    {
                         result.Downloaded++;
+                        result.Files.Add(new AssetFileOutcome
+                        {
+                            FileName = asset.FileName,
+                            State = AssetFileState.Downloaded
+                        });
+                    }
                     else
+                    {
                         result.Failed++;
+                        result.Files.Add(new AssetFileOutcome
+                        {
+                            FileName = asset.FileName,
+                            State = AssetFileState.Failed
+                        });
+                    }
                 }
 
                 // The manifest is written LAST and only when every file made it. Writing it earlier would

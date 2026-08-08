@@ -830,6 +830,92 @@ namespace mbiXaddin
                 "Subscription");
         }
 
+        // ════════════════════════════════════════════════════════════════════════════════════════
+        // TEMPORARY REVIEW BUTTON — DELETE THIS WHOLE REGION AFTER THE OWNER HAS SEEN THE STATES
+        //
+        // Walks every dialog the reviewed feature can raise, in the order a user could meet them, so the
+        // wording is judged in Excel rather than read in a diff. It shows COPY ONLY: no service is
+        // called, no state is written, nothing is downloaded. First subject: the reference-files button.
+        // ════════════════════════════════════════════════════════════════════════════════════════
+
+        private void btnPreviewDialogs_Click(object sender, RibbonControlEventArgs e)
+        {
+            var states = new (string When, DialogCopy Copy)[]
+            {
+                ("1/7  Offline, nothing downloaded yet",
+                    CommandDialogCopy.Offline("check for new reference files")),
+
+                ("2/7  Offline, files already on the machine",
+                    CommandDialogCopy.Offline("check for new reference files",
+                        "The files already downloaded stay available and in use.")),
+
+                ("3/7  Checked, nothing to do  ← the common case",
+                    CommandDialogCopy.UpToDate("reference files", "9Aug2026", "18 files checked")),
+
+                ("5/7  Some files failed",
+                    CommandDialogCopy.Partial(3, "file",
+                        "They will be retried automatically on the next check.")),
+
+                ("6/7  The check itself failed",
+                    CommandDialogCopy.Failed("check for new reference files", "HTTP 503 from the server")),
+
+                ("7/7  A check was already running  ← the silent click you hit",
+                    CommandDialogCopy.AlreadyRunning("reference files")),
+            };
+
+            // State 4 is the one outcome that lists FILES, so it is a real dialog with a scrolling
+            // panel rather than a message box: "8 files updated" answers how many, not which. Shown
+            // with more rows than fit on purpose, so the scrollbar and the fixed height are visible.
+            var files = new List<FileListRow>
+            {
+                new FileListRow("countries/countriesV4.json",        "Downloaded", highlight: true),
+                new FileListRow("materials/sika-catalogue.json",     "Downloaded", highlight: true),
+                new FileListRow("regions/eg-governorates.json",      "Downloaded", highlight: true),
+                new FileListRow("rates/fx-google-2026-08.json",      "Downloaded", highlight: true),
+                new FileListRow("standards/eurocode-index.json",     "Downloaded", highlight: true),
+                new FileListRow("materials/diesel-prices.json",      "Downloaded", highlight: true),
+                new FileListRow("materials/bitumen-grades.json",     "Downloaded", highlight: true),
+                new FileListRow("units/si-conversions.json",         "Downloaded", highlight: true),
+                new FileListRow("countries/iso-codes.json",          "Already current"),
+                new FileListRow("regions/gcc-zones.json",            "Already current"),
+                new FileListRow("standards/astm-index.json",         "Already current"),
+                new FileListRow("standards/bs-index.json",           "Already current"),
+                new FileListRow("units/imperial-conversions.json",   "Already current"),
+                new FileListRow("rates/fx-google-2026-07.json",      "Already current"),
+                new FileListRow("materials/cement-types.json",       "Already current"),
+                new FileListRow("materials/aggregate-grading.json",  "Already current"),
+                new FileListRow("regions/eg-zones.json",             "Already current"),
+                new FileListRow("standards/en-index.json",           "Already current"),
+            };
+
+            FileListDialog.Show(
+                "Update complete",
+                "Your reference files have been updated to version 9Aug2026.\n" +
+                "Downloaded: 8 files      Already current: 10 files\n" +
+                "The new files are in use immediately.",
+                files);
+
+            foreach (var (when, copy) in states)
+            {
+                // The caption carries the scenario so a reviewer can tell WHICH state they are looking
+                // at; the body below the rule is exactly what a user would see.
+                DialogHelper.ShowInfo(
+                    when + "\n" + new string('─', 46) + "\n\n" +
+                    "TITLE:  " + copy.Title + "\n" +
+                    "TONE:   " + copy.Tone + "\n\n" +
+                    copy.Body,
+                    "Preview — Reference Files");
+            }
+
+            DialogHelper.ShowInfo(
+                "That was every dialog the reference-files button can raise.\n\n" +
+                "Tell me which wording to change, then I will apply the same shapes to the other four " +
+                "buttons and delete this preview button.",
+                "Preview — done");
+        }
+
+        // ════════════════════════════════ END OF TEMPORARY REGION ════════════════════════════════
+
         private void btnCheckUpdates_Click(object sender, RibbonControlEventArgs e)
         {
             if (_updateCommand == null) return;

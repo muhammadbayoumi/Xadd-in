@@ -63,6 +63,7 @@
             this.btnCheckUpdates = this.Factory.CreateRibbonButton();
             this.btnSyncIcons = this.Factory.CreateRibbonButton();
             this.btnSyncAssets = this.Factory.CreateRibbonButton();
+            this.btnPreviewDialogs = this.Factory.CreateRibbonButton();   // TEMPORARY — delete after review
             this.btnLog = this.Factory.CreateRibbonButton();
             this.mnuNotifications = this.Factory.CreateRibbonMenu();
             this.group3 = this.Factory.CreateRibbonGroup();
@@ -323,6 +324,7 @@
             this.group2.Items.Add(this.btnCheckUpdates);
             this.group2.Items.Add(this.btnSyncIcons);
             this.group2.Items.Add(this.btnSyncAssets);
+            this.group2.Items.Add(this.btnPreviewDialogs);   // TEMPORARY — delete after review
             this.group2.Items.Add(this.btnLog);
             this.group2.Items.Add(this.mnuNotifications);
             this.group2.Label = "mbiX add-in";
@@ -347,6 +349,17 @@
             this.btnSyncAssets.Label = "Get Assets";
             this.btnSyncAssets.Name = "btnSyncAssets";
             this.btnSyncAssets.ShowImage = true;
+            //
+            // ══ btnPreviewDialogs — TEMPORARY REVIEW BUTTON, DELETE AFTER THE OWNER HAS SEEN THE STATES
+            // Shows every dialog the reviewed button can raise, in order, so the wording can be judged in
+            // Excel rather than read in a diff. Nothing else references it; removing it is four lines
+            // here plus the handler in mbiXRibbon.cs.
+            //
+            this.btnPreviewDialogs.Label = "Preview States";
+            this.btnPreviewDialogs.Name = "btnPreviewDialogs";
+            this.btnPreviewDialogs.ShowImage = false;
+            this.btnPreviewDialogs.ScreenTip = "TEMPORARY: show every dialog this feature can raise";
+            this.btnPreviewDialogs.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnPreviewDialogs_Click);
             //
             // btnLog
             //
@@ -750,6 +763,7 @@
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group4;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group9;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnSyncAssets;
+        internal Microsoft.Office.Tools.Ribbon.RibbonButton btnPreviewDialogs;   // TEMPORARY — delete after review
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnLog;
         internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuNotifications;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group7;

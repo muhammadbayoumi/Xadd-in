@@ -21,8 +21,10 @@ using mbiXaddin.Core.Logging;
 using mbiXaddin.Core.UI;                  // AssetButtonView
 using mbiXaddin.Infrastructure.Icon;
 using mbiXaddin.Infrastructure.Network;   // INetworkMonitor — probe before declaring "offline"
+using mbiXaddin.Infrastructure.UI;        // DialogHelper — this button used to answer nothing at all
 using Microsoft.Office.Tools.Ribbon;
 using System;
+using System.Collections.Generic;   // FileListRow list for the per-file outcome dialog
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -143,6 +145,14 @@ namespace mbiXaddin.UI.Commands
                 {
                     _log?.LogInfo("Asset check skipped — the probe found no connection.", SourceName);
                     _state.SetAssetSync(AssetSyncStatus.Offline);
+
+                    // This button used to be the only one of the five that said NOTHING here, so an
+                    // offline click read as a dead button. Same title, same tone as its four siblings.
+                    Say(CommandDialogCopy.Offline(
+                        "check for new reference files",
+                        _state.Snapshot.AssetSync?.Version != null
+                            ? "The files already downloaded stay available and in use."
+                            : null));
                     return;
                 }
 
@@ -151,7 +161,30 @@ namespace mbiXaddin.UI.Commands
                     // 18-A: no ConfigureAwait(false). The continuation touches nothing on this thread
                     // today, but the rule is the file-level convention and a future line here would be
                     // a UI write.
-                    await Task.Run(() => _assets.CheckAndDownloadAsync(force: false));
+                    var result = await Task.Run(() => _assets.CheckAndDownloadAsync(force: false));
+
+                    // Every outcome now answers the click. Silence was the whole complaint: the button
+                    // did not disable on a refused request and never spoke on any path, so a click that
+                    // did nothing and a click that succeeded looked identical.
+                    if (result == null)
+                        return;
+                    else if (result.AlreadyRunning)
+                        // The one case where NOTHING ran — the service refused before publishing
+                        // Checking, so the button never even flickered.
+                        Say(CommandDialogCopy.AlreadyRunning("reference files"));
+                    else if (!result.Success)
+                        Say(CommandDialogCopy.Failed("check for new reference files", result.FailReason));
+                    else if (result.Failed > 0)
+                        Say(CommandDialogCopy.Partial(result.Failed, "file",
+                            "They will be retried automatically on the next check."));
+                    else if (result.Downloaded > 0)
+                        // The files themselves, not just the counts. "8 files updated" answers how many
+                        // and not which — and the user has just had files replaced underneath them.
+                        ShowUpdatedFiles(result);
+                    else
+                        Say(CommandDialogCopy.UpToDate(
+                            "reference files", result.LocalVersion,
+                            CommandDialogCopy.Count(result.UpToDate, "file") + " checked"));
                 }
                 catch (Exception ex)
                 {
@@ -160,6 +193,74 @@ namespace mbiXaddin.UI.Commands
                     _log?.LogError("Asset check failed.", ex, SourceName);
                     _state?.SetAssetSync(AssetSyncStatus.Error, error: ex.Message);
                 }
+            }
+        }
+
+        /// <summary>
+        /// The one outcome that lists files rather than counting them. Falls back to the plain template
+        /// when the service reported no per-file detail, so an older or partial result still says
+        /// something rather than opening an empty box.
+        /// </summary>
+        private static void ShowUpdatedFiles(AssetSyncResult result)
+        {
+            if (result.Files == null || result.Files.Count == 0)
+            {
+                Say(CommandDialogCopy.Updated(
+                    "reference files",
+                    new[]
+                    {
+                        CommandDialogCopy.Detail("Downloaded", result.Downloaded, "file"),
+                        CommandDialogCopy.Detail("Already current", result.UpToDate, "file"),
+                        CommandDialogCopy.Detail("Failed", result.Failed, "file"),
+                    },
+                    version: result.RemoteVersion,
+                    footer: "The new files are in use immediately."));
+                return;
+            }
+
+            var rows = new List<FileListRow>();
+
+            // Downloaded first: the rows the user opened this dialog to see. Sorting by outcome rather
+            // than by name means the answer is at the top even when the manifest is long.
+            foreach (var f in result.Files)
+                if (f.State == AssetFileState.Downloaded)
+                    rows.Add(new FileListRow(f.FileName, "Downloaded", highlight: true));
+
+            foreach (var f in result.Files)
+                if (f.State == AssetFileState.Failed)
+                    rows.Add(new FileListRow(f.FileName, "Failed", highlight: true));
+
+            foreach (var f in result.Files)
+                if (f.State == AssetFileState.AlreadyCurrent)
+                    rows.Add(new FileListRow(f.FileName, "Already current"));
+
+            string summary = "Your reference files have been updated";
+            if (!string.IsNullOrWhiteSpace(result.RemoteVersion))
+                summary += $" to version {result.RemoteVersion}";
+            summary += ".\n" +
+                       $"Downloaded: {CommandDialogCopy.Count(result.Downloaded, "file")}" +
+                       (result.UpToDate > 0
+                           ? $"      Already current: {CommandDialogCopy.Count(result.UpToDate, "file")}"
+                           : "") +
+                       (result.Failed > 0
+                           ? $"      Failed: {CommandDialogCopy.Count(result.Failed, "file")}"
+                           : "");
+
+            FileListDialog.Show("Update complete", summary, rows);
+        }
+
+        /// <summary>
+        /// Shows one piece of shared copy. The tone decides the icon, so a warning can never be raised
+        /// through an Info box — which is how the icon command's partial-failure message ended up
+        /// carrying a warning triangle inside an Information dialog.
+        /// </summary>
+        private static void Say(DialogCopy copy)
+        {
+            switch (copy.Tone)
+            {
+                case DialogTone.Error: DialogHelper.ShowError(copy.Body, copy.Title); break;
+                case DialogTone.Warning: DialogHelper.ShowWarning(copy.Body, copy.Title); break;
+                default: DialogHelper.ShowInfo(copy.Body, copy.Title); break;
             }
         }
 

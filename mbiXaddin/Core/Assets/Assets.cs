@@ -92,6 +92,29 @@ namespace mbiXaddin.Core.Assets
     }
 
     /// <summary>What a check actually did — enough for a button caption and a log line.</summary>
+    /// <summary>What a single pass did to a single file. Ordered as the manifest lists them.</summary>
+    public enum AssetFileState
+    {
+        /// <summary>Fetched this pass — the rows the user is actually here to see.</summary>
+        Downloaded,
+        /// <summary>Already present at the right version; nothing was written.</summary>
+        AlreadyCurrent,
+        /// <summary>The fetch was attempted and did not succeed. The previous copy is untouched.</summary>
+        Failed
+    }
+
+    /// <summary>One file's outcome, carried on <see cref="AssetSyncResult"/> for the UI to list.</summary>
+    public sealed class AssetFileOutcome
+    {
+        /// <summary>Path under the assets root, e.g. "countries/countriesV4.json".</summary>
+        public string FileName { get; set; }
+
+        public AssetFileState State { get; set; }
+
+        /// <summary>Why it failed, when it did. Null otherwise.</summary>
+        public string Error { get; set; }
+    }
+
     public sealed class AssetSyncResult
     {
         public bool Success { get; set; }
@@ -103,8 +126,29 @@ namespace mbiXaddin.Core.Assets
         public string RemoteVersion { get; set; }
         public string FailReason { get; set; }
 
+        /// <summary>
+        /// The request was REFUSED because a check was already in flight — it did not run at all.
+        ///
+        /// Distinct from every other outcome, and the distinction is the point: the single-flight branch
+        /// used to return Success=true with the stale version, which is indistinguishable from "checked,
+        /// nothing to do". It also returns BEFORE publishing Checking, so the button never changed and
+        /// the click produced no state, no text and no dialog — a dead button, with only a Debug line
+        /// that Release strips. Callers must not report this as a completed check.
+        /// </summary>
+        public bool AlreadyRunning { get; set; }
+
+        /// <summary>
+        /// What happened to each file, in manifest order. The counts answer HOW MANY; a user who has
+        /// just had files replaced under them wants to know WHICH, and nothing else in the system can
+        /// reconstruct that after the fact.
+        ///
+        /// Never null — an empty list means the pass never got as far as looking at a file.
+        /// </summary>
+        public System.Collections.Generic.List<AssetFileOutcome> Files { get; }
+            = new System.Collections.Generic.List<AssetFileOutcome>();
+
         /// <summary>True when the check ran and found nothing to do — the common case.</summary>
-        public bool NoChanges => Success && Downloaded == 0 && Failed == 0;
+        public bool NoChanges => Success && !AlreadyRunning && Downloaded == 0 && Failed == 0;
 
         /// <summary>
         /// The one outcome-to-status ladder. It lives on the result rather than in the command so the
