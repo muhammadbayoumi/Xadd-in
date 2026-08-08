@@ -46,12 +46,16 @@ namespace mbiXaddin.UI.Commands
         private bool _disposed;
 
         /// <summary>
-        /// Last status painted, so the log records TRANSITIONS rather than every snapshot. It exists
+        /// Last caption painted, so the log records TRANSITIONS rather than every snapshot. It exists
         /// because the defect this class was rewritten for was invisible: three log files and thirteen
         /// startups contained no line from here at all, so there was no way to tell a button that was
         /// reporting correctly from one that was never asked to.
+        ///
+        /// STATUS AND VERSION, not status alone. Learning the version is a real repaint on its own —
+        /// it is what turns "Get Assets" into "Assets Ready" on a provisioned machine — and keying the
+        /// log on status only made exactly that transition invisible in the first run that used it.
         /// </summary>
-        private AssetSyncStatus? _painted;
+        private string _painted;
 
         public AssetCommand(
             RibbonButton button,
@@ -131,9 +135,10 @@ namespace mbiXaddin.UI.Commands
                 var a = snap?.AssetSync;
                 var status = a?.Status ?? AssetSyncStatus.Idle;
 
-                if (_painted != status)
+                string painted = status + "|" + (a?.Version ?? "none");
+                if (!string.Equals(_painted, painted, StringComparison.Ordinal))
                 {
-                    _painted = status;
+                    _painted = painted;
                     _log?.LogDebug($"Assets button -> {status} (v{a?.Version ?? "none"}).", SourceName);
                 }
 
