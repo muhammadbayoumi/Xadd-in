@@ -302,6 +302,11 @@ namespace mbiXaddin.Infrastructure.Assets
                         $"v{result.LocalVersion ?? "none"} so the next check retries them.", SourceName);
                 }
 
+                // Per-file dates. Recorded from the outcome list rather than inside the loop so there is
+                // ONE place that decides what "seen" and "confirmed" mean, and it is the pure, tested
+                // AssetHistory — not five call sites that could drift.
+                await StampHistoryAsync(result, ct).ConfigureAwait(false);
+
                 result.Success = true;
                 _log?.LogInfo(result.ToString(), SourceName);
                 return result;
@@ -347,6 +352,72 @@ namespace mbiXaddin.Infrastructure.Assets
         }
 
         /// <summary>Stores the manifest verbatim, so what is on disk is exactly what the server served.</summary>
+        /// <summary>Side-car name. Not the manifest: that file is a byte copy of the server's response.</summary>
+        private const string HistoryFileName = "assets-history.json";
+
+        /// <summary>
+        /// Reads the per-file history, records this pass against it, writes it back, and stamps the two
+        /// dates onto the result so the UI never has to touch storage.
+        ///
+        /// Non-fatal throughout. These dates are a nicety on a dialog; a corrupt or unreadable side-car
+        /// must never turn a successful asset check into a failed one. On a read failure the pass starts
+        /// from an empty history, which costs the FirstSeen dates and nothing else.
+        /// </summary>
+        private async Task StampHistoryAsync(AssetSyncResult result, CancellationToken ct)
+        {
+            if (result?.Files == null || result.Files.Count == 0) return;
+
+            string path = Path.Combine(Paths.AssetsDir, HistoryFileName);
+            AssetHistory history = null;
+
+            try
+            {
+                string json = await _storage.ReadTextAsync(path, ct).ConfigureAwait(false);
+                if (!string.IsNullOrWhiteSpace(json))
+                    history = JsonConvert.DeserializeObject<AssetHistory>(json);
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex)
+            {
+                _log?.LogWarning($"Asset history could not be read ({ex.Message}) — starting fresh.", SourceName);
+            }
+
+            history = history ?? new AssetHistory();
+
+            var now = DateTime.UtcNow;
+            var live = new List<string>(result.Files.Count);
+
+            foreach (var f in result.Files)
+            {
+                // A FAILED file was not confirmed and did not arrive — recording it would claim a
+                // check succeeded on a file the user can see listed as failed.
+                if (f.State != AssetFileState.Failed)
+                    history.Record(f.FileName, f.State == AssetFileState.Downloaded, now);
+
+                live.Add(f.FileName);
+            }
+
+            history.Prune(live);
+
+            foreach (var f in result.Files)
+            {
+                var entry = history.For(f.FileName);
+                f.FirstSeenUtc = entry.FirstSeenUtc;
+                f.LastConfirmedUtc = entry.LastConfirmedUtc;
+            }
+
+            try
+            {
+                await _storage.WriteTextAsync(
+                    path, JsonConvert.SerializeObject(history, Formatting.Indented), ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex)
+            {
+                _log?.LogWarning($"Asset history could not be saved: {ex.Message}", SourceName);
+            }
+        }
+
         private async Task PersistManifestAsync(AssetManifest manifest, string rawJson, CancellationToken ct)
         {
             // The root directory is created by Paths.Initialize, which classifies and reports a failure

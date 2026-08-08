@@ -20,21 +20,30 @@ using System.Windows.Forms;
 
 namespace mbiXaddin.Infrastructure.UI
 {
-    /// <summary>One row of the list: what the file is called and what happened to it.</summary>
+    /// <summary>One row of the list: what the file is called, what happened to it, and its two dates.</summary>
     public sealed class FileListRow
     {
         public string Name { get; }
 
-        /// <summary>"Downloaded", "Already current", "Failed" — short enough to sit in a right column.</summary>
+        /// <summary>"Downloaded", "Already current", "Failed" — short enough to sit in a column.</summary>
         public string State { get; }
+
+        /// <summary>When this machine first saw the file arrive, already formatted. "—" when unknown.</summary>
+        public string FirstSeen { get; }
+
+        /// <summary>When a check last confirmed it, already formatted.</summary>
+        public string LastConfirmed { get; }
 
         /// <summary>Draws the state in the accent colour. For the rows the user is here to see.</summary>
         public bool Highlight { get; }
 
-        public FileListRow(string name, string state, bool highlight = false)
+        public FileListRow(string name, string state, string firstSeen = null,
+                           string lastConfirmed = null, bool highlight = false)
         {
             Name = name ?? string.Empty;
             State = state ?? string.Empty;
+            FirstSeen = firstSeen ?? "—";
+            LastConfirmed = lastConfirmed ?? "—";
             Highlight = highlight;
         }
     }
@@ -60,10 +69,14 @@ namespace mbiXaddin.Infrastructure.UI
 
             SuppressBuzz = true;
             StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(DialogTheme.Scale(460), DialogTheme.Scale(360));
+            // Widened for the two date columns. At 460 the three right-hand columns squeezed the name
+            // to about half a path, and a truncated file name is the one thing this list must not do.
+            ClientSize = new Size(DialogTheme.Scale(600), DialogTheme.Scale(360));
 
             int summaryLines = CountLines(_summary);
-            int listTop = Pad + DialogTheme.Scale(34) + summaryLines * DialogTheme.Scale(18) + DialogTheme.Scale(12);
+            // + 18 for the column captions, which sit between the summary and the panel.
+            int listTop = Pad + DialogTheme.Scale(34) + summaryLines * DialogTheme.Scale(18)
+                        + DialogTheme.Scale(12) + DialogTheme.Scale(18);
 
             // The recessed, scrolling list. AutoScroll on a panel with an explicit Size is what makes the
             // scrollbar appear only when the content exceeds it — the panel must NOT be AutoSize, or it
@@ -115,41 +128,95 @@ namespace mbiXaddin.Infrastructure.UI
                 };
 
                 var captured = row;
-                panel.Paint += (s, e) =>
-                {
-                    var g = e.Graphics;
-                    g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
-
-                    using (var body = DialogTheme.FontBody())
-                    using (var label = DialogTheme.FontLabel())
-                    using (var nameBrush = new SolidBrush(DialogTheme.Body))
-                    using (var stateBrush = new SolidBrush(
-                               captured.Highlight ? DialogTheme.Body : DialogTheme.TextMuted))
-                    using (var line = new Pen(DialogTheme.RowSeparator))
-                    {
-                        var stateSize = g.MeasureString(captured.State, label);
-                        int stateLeft = panel.Width - (int)stateSize.Width - DialogTheme.Scale(10);
-
-                        // The name is clipped to where the state begins, so a long path truncates
-                        // instead of running underneath it.
-                        var nameRect = new RectangleF(
-                            DialogTheme.Scale(10), DialogTheme.Scale(4),
-                            stateLeft - DialogTheme.Scale(16), RowHeight);
-
-                        using (var fmt = new StringFormat
-                        {
-                            Trimming = StringTrimming.EllipsisPath,
-                            FormatFlags = StringFormatFlags.NoWrap
-                        })
-                            g.DrawString(captured.Name, body, nameBrush, nameRect, fmt);
-
-                        g.DrawString(captured.State, label, stateBrush, stateLeft, DialogTheme.Scale(5));
-                        g.DrawLine(line, 0, panel.Height - 1, panel.Width, panel.Height - 1);
-                    }
-                };
+                panel.Paint += (s, e) => PaintRow(e.Graphics, panel.Width, captured);
 
                 _list.Controls.Add(panel);
                 y += RowHeight;
+            }
+        }
+
+        // Column geometry, measured from the RIGHT edge so the name column absorbs whatever is left.
+        // Fixed widths rather than measured ones: every value in these three columns is the same shape
+        // ("Already current", "08 Aug 2026"), so measuring per row would only make the columns jitter
+        // as the user scrolls.
+        private static int StateWidth => DialogTheme.Scale(98);
+        private static int DateWidth => DialogTheme.Scale(84);
+
+        /// <summary>
+        /// One row: name, state, first seen, last confirmed. The two dates are muted whatever the row's
+        /// outcome — they are context, and highlighting them would compete with the state column, which
+        /// is the thing the user is scanning for.
+        /// </summary>
+        private static void PaintRow(Graphics g, int width, FileListRow row)
+        {
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+
+            using (var body = DialogTheme.FontBody())
+            using (var label = DialogTheme.FontLabel())
+            using (var nameBrush = new SolidBrush(DialogTheme.Body))
+            using (var stateBrush = new SolidBrush(row.Highlight ? DialogTheme.Body : DialogTheme.TextMuted))
+            using (var dateBrush = new SolidBrush(DialogTheme.TextMuted))
+            using (var line = new Pen(DialogTheme.RowSeparator))
+            using (var right = new StringFormat
+            {
+                Alignment = StringAlignment.Far,
+                FormatFlags = StringFormatFlags.NoWrap
+            })
+            using (var nameFmt = new StringFormat
+            {
+                // EllipsisPath keeps the file name and eats the folder — ".../sika-catalogue.json" is
+                // more use than "materials/sika-cat…".
+                Trimming = StringTrimming.EllipsisPath,
+                FormatFlags = StringFormatFlags.NoWrap
+            })
+            {
+                int pad = DialogTheme.Scale(10);
+                int top = DialogTheme.Scale(5);
+
+                int lastRight = width - pad;
+                int firstRight = lastRight - DateWidth;
+                int stateRight = firstRight - DateWidth;
+                int nameRight = stateRight - StateWidth;
+
+                g.DrawString(row.LastConfirmed, label, dateBrush,
+                    new RectangleF(firstRight, top, DateWidth, RowHeight), right);
+                g.DrawString(row.FirstSeen, label, dateBrush,
+                    new RectangleF(stateRight, top, DateWidth, RowHeight), right);
+                g.DrawString(row.State, label, stateBrush,
+                    new RectangleF(nameRight, top, StateWidth, RowHeight), right);
+
+                g.DrawString(row.Name, body, nameBrush,
+                    new RectangleF(pad, DialogTheme.Scale(4), nameRight - pad - DialogTheme.Scale(6), RowHeight),
+                    nameFmt);
+
+                g.DrawLine(line, 0, RowHeight - 1, width, RowHeight - 1);
+            }
+        }
+
+        /// <summary>The column captions, drawn once above the list rather than scrolling with it.</summary>
+        private void PaintColumnHeaders(Graphics g)
+        {
+            using (var font = DialogTheme.FontSection())
+            using (var brush = new SolidBrush(DialogTheme.TextMuted))
+            using (var right = new StringFormat
+            {
+                Alignment = StringAlignment.Far,
+                FormatFlags = StringFormatFlags.NoWrap
+            })
+            {
+                int width = _list.Width - SystemInformation.VerticalScrollBarWidth;
+                int y = _list.Top - DialogTheme.Scale(15);
+                int pad = DialogTheme.Scale(10);
+
+                int lastRight = width - pad;
+                int firstRight = lastRight - DateWidth;
+                int stateRight = firstRight - DateWidth;
+
+                g.DrawString("LAST CONFIRMED", font, brush,
+                    new RectangleF(_list.Left + firstRight, y, DateWidth, DialogTheme.Scale(14)), right);
+                g.DrawString("FIRST SEEN", font, brush,
+                    new RectangleF(_list.Left + stateRight, y, DateWidth, DialogTheme.Scale(14)), right);
+                g.DrawString("FILE", font, brush, _list.Left + pad, y);
             }
         }
 
@@ -174,6 +241,9 @@ namespace mbiXaddin.Infrastructure.UI
                 // AutoScroll panel is painted inside the scrollable area and slides away when scrolled.
                 g.DrawRectangle(border, _list.Left - 1, _list.Top - 1, _list.Width + 1, _list.Height + 1);
             }
+
+            // Outside the scrolling panel, so the captions stay put while the rows move under them.
+            PaintColumnHeaders(g);
         }
 
         private static int CountLines(string s)

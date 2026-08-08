@@ -340,6 +340,7 @@
     <Compile Include="UI\Commands\ExportTreeMenuBuilder.cs" />
     <Compile Include="UI\Commands\MenuRowReader.cs" />
     <Compile Include="Core\Assets\Assets.cs" />
+    <Compile Include="Core\Assets\AssetHistory.cs" />
     <Compile Include="Infrastructure\Assets\AssetService.cs" />
     <Compile Include="UI\Commands\AssetCommand.cs" />
     <Compile Include="Core\Notifications\Notifications.cs" />

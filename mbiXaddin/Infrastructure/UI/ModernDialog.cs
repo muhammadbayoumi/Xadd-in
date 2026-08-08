@@ -149,7 +149,11 @@ namespace mbiXaddin.Infrastructure.UI
 
             int contentHeight = Math.Max(IconAreaSize, bodySize.Height);
             int formWidth = DialogTheme.Clamp(ContentPad + textBlockWidth + ContentPad, MinFormWidth, MaxFormWidth);
-            int formHeight = _layoutTopY + contentHeight + ContentPad + BtnPanelHeight;
+            // + SignatureHeight: the base class paints the product mark in a band at the very bottom.
+            // Without reserving it the band fell inside the button panel — which is a CONTROL, and a
+            // control paints over the form's OnPaint, so the signature was drawn and then covered. It
+            // was not missing; it was underneath.
+            int formHeight = _layoutTopY + contentHeight + ContentPad + BtnPanelHeight + SignatureHeight;
 
             ClientSize = new Size(formWidth, formHeight);
 

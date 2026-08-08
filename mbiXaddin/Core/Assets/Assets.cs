@@ -113,6 +113,12 @@ namespace mbiXaddin.Core.Assets
 
         /// <summary>Why it failed, when it did. Null otherwise.</summary>
         public string Error { get; set; }
+
+        /// <summary>When this machine first observed the file arriving. Null when it was already here.</summary>
+        public System.DateTime? FirstSeenUtc { get; set; }
+
+        /// <summary>When a check last found it present and correct — always set once a pass has run.</summary>
+        public System.DateTime? LastConfirmedUtc { get; set; }
     }
 
     public sealed class AssetSyncResult

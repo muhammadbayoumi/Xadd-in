@@ -233,6 +233,10 @@ namespace mbiXaddin.UI.Commands
                         // The files themselves, not just the counts. "8 files updated" answers how many
                         // and not which — and the user has just had files replaced underneath them.
                         ShowUpdatedFiles(result);
+                    else if (result.Files != null && result.Files.Count > 0)
+                        // The SAME window as the updated case, per the owner: the user sees their files
+                        // and their dates every time they click, not only when something changed.
+                        ShowUpdatedFiles(result);
                     else
                         Say(CommandDialogCopy.UpToDate(
                             "reference files", result.LocalVersion,
@@ -283,31 +287,43 @@ namespace mbiXaddin.UI.Commands
 
             // Downloaded first: the rows the user opened this dialog to see. Sorting by outcome rather
             // than by name means the answer is at the top even when the manifest is long.
-            foreach (var f in result.Files)
-                if (f.State == AssetFileState.Downloaded)
-                    rows.Add(new FileListRow(f.FileName, "Downloaded", highlight: true));
+            void Add(AssetFileState state, string caption, bool highlight)
+            {
+                foreach (var f in result.Files)
+                    if (f.State == state)
+                        rows.Add(new FileListRow(
+                            f.FileName, caption,
+                            AssetHistory.Format(f.FirstSeenUtc),
+                            AssetHistory.Format(f.LastConfirmedUtc),
+                            highlight));
+            }
 
-            foreach (var f in result.Files)
-                if (f.State == AssetFileState.Failed)
-                    rows.Add(new FileListRow(f.FileName, "Failed", highlight: true));
+            Add(AssetFileState.Downloaded, "Downloaded", true);
+            Add(AssetFileState.Failed, "Failed", true);
+            Add(AssetFileState.AlreadyCurrent, "Already current", false);
 
-            foreach (var f in result.Files)
-                if (f.State == AssetFileState.AlreadyCurrent)
-                    rows.Add(new FileListRow(f.FileName, "Already current"));
+            // The headline follows the outcome, because the same window now serves both: nothing
+            // changed, and something did. Saying "updated" over a list of unchanged files would be the
+            // status bar saying Success while the button says Failed, one layer up.
+            bool changed = result.Downloaded > 0;
+            string version = result.RemoteVersion ?? result.LocalVersion;
 
-            string summary = "Your reference files have been updated";
-            if (!string.IsNullOrWhiteSpace(result.RemoteVersion))
-                summary += $" to version {result.RemoteVersion}";
-            summary += ".\n" +
-                       $"Downloaded: {CommandDialogCopy.Count(result.Downloaded, "file")}" +
-                       (result.UpToDate > 0
-                           ? $"      Already current: {CommandDialogCopy.Count(result.UpToDate, "file")}"
-                           : "") +
-                       (result.Failed > 0
-                           ? $"      Failed: {CommandDialogCopy.Count(result.Failed, "file")}"
-                           : "");
+            string summary = changed
+                ? "Your reference files have been updated"
+                : "Your reference files are current";
+            if (!string.IsNullOrWhiteSpace(version)) summary += $" (version {version})";
+            summary += ".\n";
 
-            FileListDialog.Show("Update complete", summary, rows);
+            summary += changed
+                ? $"Downloaded: {CommandDialogCopy.Count(result.Downloaded, "file")}"
+                : $"Checked: {CommandDialogCopy.Count(result.UpToDate, "file")}";
+
+            if (changed && result.UpToDate > 0)
+                summary += $"      Already current: {CommandDialogCopy.Count(result.UpToDate, "file")}";
+            if (result.Failed > 0)
+                summary += $"      Failed: {CommandDialogCopy.Count(result.Failed, "file")}";
+
+            FileListDialog.Show(changed ? "Update complete" : "You're up to date", summary, rows);
         }
 
         /// <summary>

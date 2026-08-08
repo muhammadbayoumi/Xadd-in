@@ -894,34 +894,43 @@ namespace mbiXaddin
             // State 4 is the one outcome that lists FILES, so it is a real dialog with a scrolling
             // panel rather than a message box: "8 files updated" answers how many, not which. Shown
             // with more rows than fit on purpose, so the scrollbar and the fixed height are visible.
+            // Deliberately mixed: files this machine watched arrive (a real First seen) and files that
+            // were already here when the feature shipped (a dash). The dash is the case the owner ruled
+            // on, so the preview has to show it rather than a tidy table of invented dates.
             var files = new List<FileListRow>
             {
-                new FileListRow("countries/countriesV4.json",        "Downloaded", highlight: true),
-                new FileListRow("materials/sika-catalogue.json",     "Downloaded", highlight: true),
-                new FileListRow("regions/eg-governorates.json",      "Downloaded", highlight: true),
-                new FileListRow("rates/fx-google-2026-08.json",      "Downloaded", highlight: true),
-                new FileListRow("standards/eurocode-index.json",     "Downloaded", highlight: true),
-                new FileListRow("materials/diesel-prices.json",      "Downloaded", highlight: true),
-                new FileListRow("materials/bitumen-grades.json",     "Downloaded", highlight: true),
-                new FileListRow("units/si-conversions.json",         "Downloaded", highlight: true),
-                new FileListRow("countries/iso-codes.json",          "Already current"),
-                new FileListRow("regions/gcc-zones.json",            "Already current"),
-                new FileListRow("standards/astm-index.json",         "Already current"),
-                new FileListRow("standards/bs-index.json",           "Already current"),
-                new FileListRow("units/imperial-conversions.json",   "Already current"),
-                new FileListRow("rates/fx-google-2026-07.json",      "Already current"),
-                new FileListRow("materials/cement-types.json",       "Already current"),
-                new FileListRow("materials/aggregate-grading.json",  "Already current"),
-                new FileListRow("regions/eg-zones.json",             "Already current"),
-                new FileListRow("standards/en-index.json",           "Already current"),
+                new FileListRow("countries/countriesV4.json",       "Downloaded", "01 Aug 2026", "09 Aug 2026", true),
+                new FileListRow("materials/sika-catalogue.json",    "Downloaded", "—",           "09 Aug 2026", true),
+                new FileListRow("regions/eg-governorates.json",     "Downloaded", "14 Jul 2026", "09 Aug 2026", true),
+                new FileListRow("rates/fx-google-2026-08.json",     "Downloaded", "09 Aug 2026", "09 Aug 2026", true),
+                new FileListRow("standards/eurocode-index.json",    "Downloaded", "—",           "09 Aug 2026", true),
+                new FileListRow("materials/diesel-prices.json",     "Downloaded", "02 Jun 2026", "09 Aug 2026", true),
+                new FileListRow("materials/bitumen-grades.json",    "Downloaded", "02 Jun 2026", "09 Aug 2026", true),
+                new FileListRow("units/si-conversions.json",        "Downloaded", "—",           "09 Aug 2026", true),
+                new FileListRow("countries/iso-codes.json",         "Already current", "—",           "09 Aug 2026"),
+                new FileListRow("regions/gcc-zones.json",           "Already current", "12 May 2026", "09 Aug 2026"),
+                new FileListRow("standards/astm-index.json",        "Already current", "—",           "09 Aug 2026"),
+                new FileListRow("standards/bs-index.json",          "Already current", "—",           "09 Aug 2026"),
+                new FileListRow("units/imperial-conversions.json",  "Already current", "12 May 2026", "09 Aug 2026"),
+                new FileListRow("rates/fx-google-2026-07.json",     "Already current", "01 Jul 2026", "09 Aug 2026"),
+                new FileListRow("materials/cement-types.json",      "Already current", "—",           "09 Aug 2026"),
+                new FileListRow("materials/aggregate-grading.json", "Already current", "12 May 2026", "09 Aug 2026"),
+                new FileListRow("regions/eg-zones.json",            "Already current", "—",           "09 Aug 2026"),
+                new FileListRow("standards/en-index.json",          "Already current", "12 May 2026", "09 Aug 2026"),
             };
 
             FileListDialog.Show(
                 "Update complete",
-                "Your reference files have been updated to version 9Aug2026.\n" +
-                "Downloaded: 8 files      Already current: 10 files\n" +
-                "The new files are in use immediately.",
+                "Your reference files have been updated (version 9Aug2026).\n" +
+                "Downloaded: 8 files      Already current: 10 files",
                 files);
+
+            // The SAME window with nothing changed — the owner asked for the box on both outcomes.
+            FileListDialog.Show(
+                "You're up to date",
+                "Your reference files are current (version 9Aug2026).\n" +
+                "Checked: 18 files",
+                files.GetRange(8, 10));
 
             foreach (var (when, copy) in states)
             {
