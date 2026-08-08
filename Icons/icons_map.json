@@ -206,6 +206,7 @@
       "ForceRefresh": false,
       "StateIcons": {
         "locked": "btnSubscription/shield-exclamation.png",
+        "initializing": "",
         "unprovisioned": "_library/download.png",
         "ready": "",
         "checking": "_library/cloud-search__root.png",

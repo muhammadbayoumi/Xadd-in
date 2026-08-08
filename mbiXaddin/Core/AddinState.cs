@@ -24,7 +24,7 @@ namespace mbiXaddin.Core
     // deletion gate reads SecurityContext.IsTierVerified, never this enum. Success stays false.
     public enum LicenseSyncStatus { Idle, Running, Succeeded, Failed, CachedGrace }
     public enum BootStatus { Initializing, Ready }
-    public enum BootLane { License, Data, Update, Icon }
+    public enum BootLane { License, Data, Update, Icon, Asset }
     // NOTE: UpdateStatus was moved to Core/Updates/UpdateStatus.cs (same namespace) so it is net8-linkable
     // for the phase-resolver tests (13A).
     // NOTE: IconSyncStatus lives in Infrastructure/Icon/IconDomain.cs (still namespace mbiXaddin.Core)
@@ -116,6 +116,7 @@ namespace mbiXaddin.Core
         public bool IsDataReady { get; set; } = false;
         public bool IsUpdateReady { get; set; } = false;
         public bool IsIconReady { get; set; } = false;
+        public bool IsAssetReady { get; set; } = false;
 
         // ── License ──
         public LicenseSyncState LicenseCheck { get; set; } = LicenseSyncState.NotChecked;
@@ -165,6 +166,7 @@ namespace mbiXaddin.Core
                 IsDataReady = IsDataReady,
                 IsUpdateReady = IsUpdateReady,
                 IsIconReady = IsIconReady,
+                IsAssetReady = IsAssetReady,
                 LicenseCheck = LicenseCheck,
                 User = User,
                 DataSync = DataSync,
@@ -214,6 +216,14 @@ namespace mbiXaddin.Core
         public bool IsDataReady { get; }
         public bool IsUpdateReady { get; }
         public bool IsIconReady { get; }
+
+        /// <summary>
+        /// The asset lane has finished its first boot pass. Until then the Assets button is disabled:
+        /// before this existed the button rendered from AssetSyncStatus.Idle — which is genuinely
+        /// "no check has run yet" — and Idle reads as Ready/Get, so it sat there enabled and inviting a
+        /// click in the seconds before its lane's turn came round.
+        /// </summary>
+        public bool IsAssetReady { get; }
 
         // ── License ──
         public LicenseSyncState LicenseCheck { get; }
@@ -318,6 +328,7 @@ namespace mbiXaddin.Core
             IsDataReady = s.IsDataReady;
             IsUpdateReady = s.IsUpdateReady;
             IsIconReady = s.IsIconReady;
+            IsAssetReady = s.IsAssetReady;
 
             LicenseCheck = s.LicenseCheck;
             User = s.User;
@@ -454,6 +465,7 @@ namespace mbiXaddin.Core
                 case BootLane.Data: s.IsDataReady = true; break;
                 case BootLane.Update: s.IsUpdateReady = true; break;
                 case BootLane.Icon: s.IsIconReady = true; break;
+                case BootLane.Asset: s.IsAssetReady = true; break;
             }
         });
 

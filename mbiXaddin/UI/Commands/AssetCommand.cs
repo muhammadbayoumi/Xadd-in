@@ -104,6 +104,16 @@ namespace mbiXaddin.UI.Commands
             // A click can still land while locked: the disable and the click race.
             if (snap?.IsBlockedByRequiredUpdate == true) return;
 
+            // Same race, one lane over. The button is disabled until the asset lane has had its turn,
+            // but a click already in flight would otherwise start a second check alongside the boot one.
+            // The service single-flights, so this is a backstop — but a silent no-op is what the whole
+            // audit was about, so it says why.
+            if (snap != null && !snap.IsAssetReady)
+            {
+                _log?.LogWarning("Asset check ignored — the startup check has not run yet.", SourceName);
+                return;
+            }
+
             // Declare the user action for the whole operation, like every sibling command. Two things
             // depend on it: the status bar stays silent under a Background origin, and the boot-timeout
             // cleanup uses it to know this lane's status belongs to a running user operation and must
@@ -163,7 +173,11 @@ namespace mbiXaddin.UI.Commands
                 var a = snap?.AssetSync;
                 var status = a?.Status ?? AssetSyncStatus.Idle;
 
-                string painted = status + "|" + (a?.Version ?? "none");
+                // The readiness latch is part of the key: without it the Initializing -> Idle transition
+                // (the button coming to life at the end of the lane's first pass) left no log line at
+                // all, which is the same blind spot the version was added here to close.
+                string painted = status + "|" + (a?.Version ?? "none")
+                               + "|" + (snap?.IsAssetReady == true ? "ready" : "booting");
                 if (!string.Equals(_painted, painted, StringComparison.Ordinal))
                 {
                     _painted = painted;
@@ -176,7 +190,10 @@ namespace mbiXaddin.UI.Commands
                     version: a?.Version,
                     downloaded: a?.Downloaded ?? 0,
                     failed: a?.Failed ?? 0,
-                    error: a?.Error);
+                    error: a?.Error,
+                    // The asset lane's OWN latch — not the global boot flag. This button still does not
+                    // wait for data, icons or the licence; it waits only for its own turn.
+                    ready: snap?.IsAssetReady == true);
 
                 _applier.Apply(view.View, view.SuperTip, view.IconState);
             }

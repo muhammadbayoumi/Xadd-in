@@ -77,6 +77,55 @@ namespace UI.Tests
             Assert.Equal(AssetStates.Offline, s.IconState);
         }
 
+        // ── Before the lane's turn ──
+        //
+        // The status at that moment is Idle, which genuinely means "no check has run yet" — and Idle
+        // renders as Ready/Get, enabled. So the button sat there inviting a click in the first seconds
+        // of a boot, before its own lane had even started.
+
+        [Fact]
+        public void Before_its_lane_runs_the_button_is_disabled()
+        {
+            var s = AssetButtonView.From(AssetSyncStatus.Idle, blocked: false, version: null, ready: false);
+            Assert.False(s.View.Enabled);
+            Assert.Equal(AssetStates.Initializing, s.IconState);
+        }
+
+        [Fact]
+        public void Before_its_lane_runs_a_provisioned_machine_still_waits()
+        {
+            // Having files already does not make a check safe to start — the boot check may be about to
+            // run, and Idle would otherwise read "Assets Ready" and enable the button.
+            var s = AssetButtonView.From(AssetSyncStatus.Idle, blocked: false, version: "9Aug2026", ready: false);
+            Assert.False(s.View.Enabled);
+            Assert.NotEqual("Assets Ready", s.View.Label);
+        }
+
+        [Fact]
+        public void The_update_lock_still_outranks_the_boot_wait()
+        {
+            var s = AssetButtonView.From(AssetSyncStatus.Idle, blocked: true, version: null, ready: false);
+            Assert.Equal(AssetStates.Locked, s.IconState);
+        }
+
+        [Fact]
+        public void Once_the_lane_is_ready_the_button_behaves_as_before()
+        {
+            // The latch must gate the boot window only — it is a per-lane wait, not a permanent one.
+            var s = AssetButtonView.From(AssetSyncStatus.Idle, blocked: false, version: "9Aug2026", ready: true);
+            Assert.True(s.View.Enabled);
+            Assert.Equal(AssetStates.Ready, s.IconState);
+        }
+
+        [Fact]
+        public void Initializing_is_a_different_state_from_checking()
+        {
+            // "Not started" and "running" are different facts and must not share a caption, or the log
+            // and the icon can no longer tell them apart.
+            Assert.NotEqual(AssetButtonView.Checking().View.Label, AssetButtonView.Initializing().View.Label);
+            Assert.NotEqual(AssetButtonView.Checking().IconState, AssetButtonView.Initializing().IconState);
+        }
+
         // The tooltip used to say "the installed files are still in use" whatever the machine held. On
         // a machine that never downloaded them that describes files which do not exist — it tells a user
         // the feature is working when they have never received it, and there is nothing on screen that

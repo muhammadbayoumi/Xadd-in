@@ -705,6 +705,7 @@ namespace mbiXaddin.Core.UI
     public static class AssetStates
     {
         public const string Locked = "locked";
+        public const string Initializing = "initializing";
         public const string Unprovisioned = "unprovisioned";
         public const string Ready = "ready";
         public const string Checking = "checking";
@@ -752,9 +753,18 @@ namespace mbiXaddin.Core.UI
             string version,
             int downloaded = 0,
             int failed = 0,
-            string error = null)
+            string error = null,
+            bool ready = true)
         {
             if (blocked) return Locked();
+
+            // The lane has not had its turn yet. Ranked directly under the update lock and above every
+            // status, because the status at this point is necessarily Idle — which means "no check has
+            // run yet" and renders as Ready/Get. That is technically true and practically misleading:
+            // the button sat there enabled and inviting a click in the first seconds of a boot, before
+            // its own lane had started. Disabled is the honest answer, and it is a per-lane latch, not
+            // the global boot flag — this button still does not wait for data, icons or the licence.
+            if (!ready) return Initializing();
 
             switch (status)
             {
@@ -783,6 +793,15 @@ namespace mbiXaddin.Core.UI
             new RibbonButtonView("Assets Locked", "A required update must be installed first", enabled: false),
             "A required add-in update must be installed before asset actions are available.",
             AssetStates.Locked);
+
+        /// <summary>
+        /// The asset lane has not finished its first boot pass. Distinct from <see cref="Checking"/>:
+        /// that one means a check is running, this one means it has not started.
+        /// </summary>
+        public static AssetButtonState Initializing() => new AssetButtonState(
+            new RibbonButtonView("Loading Assets...", "Starting up", enabled: false),
+            "The add-in is still starting. The reference files are checked once startup reaches them.",
+            AssetStates.Initializing);
 
         /// <summary>Resting: provisioned at a version, or nothing fetched yet.</summary>
         public static AssetButtonState Idle(string localVersion)

@@ -498,6 +498,13 @@ namespace mbiXaddin.Bootstrap
                         {
                             _logger?.LogError("[Lane D] Asset check failed.", ex, SourceName);
                         }
+                        finally
+                        {
+                            // Unstick the button on EVERY exit — success, failure, early return, cancel.
+                            // Same shape as the other three lanes, and for the same reason: a lane that
+                            // can disable a control must be unable to leave it disabled.
+                            _state?.SetLaneReady(BootLane.Asset);
+                        }
                     }, laneCt);
 
                     // ── Wait for all 4 lanes (with global timeout) — shared policy (2-B) ──
@@ -636,6 +643,7 @@ namespace mbiXaddin.Bootstrap
                     _state.SetLaneReady(BootLane.Data);
                     _state.SetLaneReady(BootLane.Update);
                     _state.SetLaneReady(BootLane.Icon);
+                    _state.SetLaneReady(BootLane.Asset);
                     _state.SetExtra("Boot.Phase", pipelineOk ? "Ready" : "Degraded");
                 }
 
