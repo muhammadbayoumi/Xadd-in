@@ -90,6 +90,14 @@ namespace mbiXaddin.UI.Commands
 
                 if (groupCols.Count == 0)
                 {
+                    // Named separately from the generic notice: a row that ALSO carries a MENU_LAYOUT
+                    // is an author who expected a shape and got an empty menu, and the missing tag is
+                    // the reason — not the layout.
+                    if (layout != MenuLayout.Nested)
+                        logger?.LogWarning(
+                            $"'{entityKey}' is set to {layout}, but the layout never applies: the entity " +
+                            $"has no EXPORT_GROUP column, so there is no tree to draw at all.", SourceName);
+
                     Unavailable(menu, factory, logger,
                         $"'{entityKey}' has no column tagged EXPORT_GROUP — there is nothing to group the " +
                         $"menu by. Tag one in SYS_SCHEMA_RULES (SEMANTIC_ROLE = EXPORT_GROUP); tag several " +
@@ -142,6 +150,24 @@ namespace mbiXaddin.UI.Commands
                         layout = MenuLayout.Grouped;
                     }
                 }
+
+                // A layout can only SHOW itself if the tree has something to reshape. With one
+                // EXPORT_GROUP column every node is a leaf — there are no groups to fold or to title —
+                // so Nested, Grouped and Flat all emit exactly the same list. The author fills the cell,
+                // reloads, sees no difference, and concludes the feature is broken. It is not; the data
+                // has one level. Say so, with the fix.
+                bool hasGroups = tree.Nodes.Any(n => n.Children != null && n.Children.Count > 0);
+
+                if (MenuLayoutParser.IsFlattened(layout) && !hasGroups)
+                    logger?.LogWarning(
+                        $"'{entityKey}' is set to {layout}, but its tree is ONE level deep — every value " +
+                        $"is directly clickable, so there are no groups to flatten and this renders " +
+                        $"identically to {MenuLayout.Nested}. Tag a second column EXPORT_GROUP in " +
+                        $"SYS_SCHEMA_RULES to get a level the layout can act on.", SourceName);
+
+                logger?.LogDebug(
+                    $"Export tree '{entityKey}': layout={layout}, top-level nodes={tree.Nodes.Count}, " +
+                    $"groups={(hasGroups ? "yes" : "none")}, rows={tree.TotalRows}.", SourceName);
 
                 if (MenuLayoutParser.IsFlattened(layout))
                     RenderFlat(menu, factory, tree.Nodes, entityKey, exportFiltered,

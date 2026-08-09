@@ -136,6 +136,22 @@ namespace mbiXaddin.UI.Commands
                     }
                 }
 
+                // Same honesty as the export tree: a flattened layout over a tree with no group nodes
+                // emits exactly what Nested does, and an author staring at an unchanged menu has no way
+                // to know the data — not the feature — is what has one level.
+                bool hasGroups = tree.Any(n => !n.IsLeaf);
+
+                if (MenuLayoutParser.IsFlattened(layout) && !hasGroups)
+                    logger?.LogWarning(
+                        $"'{entityKey}' is set to {layout}, but its tree has no groups — every row is a " +
+                        $"top-level document, so this renders identically to {MenuLayout.Nested}. Tag a " +
+                        $"MENU_GROUP column in SYS_SCHEMA_RULES to get a level the layout can act on.",
+                        SourceName);
+
+                logger?.LogDebug(
+                    $"Library '{ctx.EntityKey}': layout={layout}, top-level nodes={tree.Count}, " +
+                    $"groups={(hasGroups ? "yes" : "none")}.", SourceName);
+
                 if (MenuLayoutParser.IsFlattened(layout))
                 {
                     RenderFlat(menu, factory, tree, ctx.EntityKey, action, iconService,
