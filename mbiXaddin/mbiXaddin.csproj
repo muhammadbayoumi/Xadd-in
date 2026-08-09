@@ -424,6 +424,7 @@
     <Compile Include="Core\BootLane.cs" />
     <Compile Include="Core\UI\UserActionTracker.cs" />
     <Compile Include="Core\UI\CommandDialogCopy.cs" />
+    <Compile Include="Core\UI\MenuLayout.cs" />
     <Compile Include="Bootstrap\Bootstrapper.cs" />
     <Compile Include="Infrastructure\Security\DeviceFingerprintService.cs" />
     <Compile Include="Core\EndpointCatalog.cs" />

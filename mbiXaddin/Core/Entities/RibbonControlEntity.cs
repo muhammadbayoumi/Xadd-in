@@ -177,6 +177,27 @@ namespace mbiXaddin.Core.Entities
         public string ACTION_CLASS { get; set; } = "Export";
 
         /// <summary>
+        /// How the menu this row fills is DRAWN: Nested (default) · Grouped · Tiles · Flat.
+        ///
+        /// A separate axis from ACTION_CLASS, which says what an item DOES. The same library may want
+        /// tiles in one menu and nesting in another, and an export tree may want the same shape as a
+        /// library for a completely different action — folding shape into ACTION_CLASS would multiply
+        /// its values by the number of shapes, in the column that was just unified because three
+        /// spellings of one action made every query over it a trap.
+        ///
+        /// Read from the row that SUPPLIES a menu's content: the sole top-level Library/ExportTree row
+        /// for a whole menu, or an ACTION_CLASS="Menu" container row for a sub-menu. Blank means "no
+        /// opinion" and renders exactly as the add-in did before this column existed.
+        ///
+        /// A string, not an enum property: RibbonControlService.ParseRow reads every column back from
+        /// SQLite by hand, so a [JsonConverter] would be honoured on the sheet hop and silently bypassed
+        /// on the one that actually feeds the ribbon. Parsed once, at the point of use, by
+        /// MenuLayoutParser.
+        /// </summary>
+        [JsonProperty("MENU_LAYOUT")]
+        public string MENU_LAYOUT { get; set; } = null;
+
+        /// <summary>
         /// Parameter passed to the action handler.
         /// Format depends on ACTION_CLASS:
         ///

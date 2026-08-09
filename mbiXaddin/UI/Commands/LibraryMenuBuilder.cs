@@ -51,11 +51,13 @@ namespace mbiXaddin.UI.Commands
         /// Action receives (actionName, "ENTITY_KEY|ROW_KEY"). Safe: any failure shows a disabled
         /// notice instead of throwing into the ribbon.
         /// </summary>
-        /// <param name="largeItems">
-        /// True when the target menu has ItemSize=Large (Data-Types-style tiles): the tree is
-        /// rendered FLAT — every group becomes a titled separator header (its name on top, like
-        /// "Highlighted" in Excel's Data Types dropdown) followed by its leaves with 32px icons —
-        /// instead of nested sub-menus with 16px icons.
+        /// <param name="layout">
+        /// How to draw it — from the row's MENU_LAYOUT cell, not from the control.
+        ///
+        /// This replaced a `largeItems` bool read off the menu's ItemSize. That worked, but it put the
+        /// decision in mbiXRibbon.Designer.cs: reshaping one menu cost a code edit, a rebuild and a
+        /// release to every user. The shape is a property of the CONTENT, so it belongs on the row that
+        /// supplies the content, exactly as ACTION_CLASS already is.
         /// </param>
         public static void Fill(
             RibbonMenu menu,
@@ -66,7 +68,7 @@ namespace mbiXaddin.UI.Commands
             IIconService iconService = null,
             string viewKey = null,
             ILoggerService logger = null,
-            bool largeItems = false)
+            MenuLayout layout = MenuLayout.Nested)
         {
             if (menu == null || registry == null || action == null) return;
 
@@ -113,17 +115,43 @@ namespace mbiXaddin.UI.Commands
                 var tree = LibraryMenuTreeBuilder.BuildTree(rows, roles);
                 WarnAboutMissingActions(tree, ctx.EntityKey, roles, logger);
 
-                if (largeItems)
+                // Tiles needs the menu itself to be Large — the icon size alone only picks a bitmap;
+                // it is ItemSize that makes Office lay the item out as a tile. Safe to set HERE and
+                // only here: this runs from ItemsLoading, and a menu the ribbon created at runtime is
+                // not frozen (its Dynamic parent leaves IsContentReadOnly false). A DESIGNER-declared
+                // menu is frozen and throws, so the try is not decoration — it is the difference
+                // between a top-level menu and a sub-menu, and the caller cannot know which it holds.
+                if (MenuLayoutParser.UsesLargeIcons(layout))
                 {
-                    // Flat tile layout; the count footer is skipped — as a large tile it would read
-                    // as one more document rather than a status line.
-                    RenderFlat(menu, factory, tree, ctx.EntityKey, action, iconService, parentPath: null);
+                    try { menu.ItemSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge; }
+                    catch (Exception sizeEx)
+                    {
+                        logger?.LogWarning(
+                            $"'{entityKey}' asked for {layout} but this menu was declared in the Designer, " +
+                            $"where ItemSize is fixed at load ({sizeEx.Message}). Rendering as Grouped. " +
+                            $"To get tiles here, set ItemSize=Large on the control in mbiXRibbon.Designer.cs.",
+                            SourceName);
+
+                        layout = MenuLayout.Grouped;   // same structure, regular icons — never a silent lie
+                    }
+                }
+
+                if (MenuLayoutParser.IsFlattened(layout))
+                {
+                    RenderFlat(menu, factory, tree, ctx.EntityKey, action, iconService,
+                               parentPath: null,
+                               showHeaders: MenuLayoutParser.ShowsGroupHeaders(layout),
+                               isLarge: MenuLayoutParser.UsesLargeIcons(layout));
                 }
                 else
                 {
                     Render(menu, factory, tree, ctx.EntityKey, action, iconService);
-                    AddFooter(menu, factory, tree.Sum(n => n.LeafCount));
                 }
+
+                // Kept for every shape but Tiles, where it would render as one more tile and read as
+                // another document rather than a status line.
+                if (MenuLayoutParser.ShowsFooter(layout))
+                    AddFooter(menu, factory, tree.Sum(n => n.LeafCount));
             }
             catch (Exception ex)
             {
@@ -208,32 +236,46 @@ namespace mbiXaddin.UI.Commands
         }
 
         /// <summary>
-        /// Large-menu render (ItemSize=Large): the tree is flattened — every group node becomes a
-        /// TITLED SEPARATOR (the section header above its tiles, like "Highlighted" in Excel's Data
-        /// Types dropdown) and its leaves follow as large tiles (32px icon on top, label below).
-        /// Nested groups keep their full path in the header ("Group ▸ Subgroup").
+        /// The flattened render, shared by Grouped, Tiles and Flat — the tree is walked depth-first but
+        /// everything lands in ONE menu, so depth is read rather than clicked.
+        ///
+        /// The three shapes differ by two flags and nothing else, which is why they are one method:
+        ///   Grouped = headers, regular icons
+        ///   Tiles   = headers, 32px icons (the menu must also be ItemSize=Large — set by the caller)
+        ///   Flat    = no headers, regular icons
         /// </summary>
+        /// <param name="showHeaders">
+        /// Emit a titled separator per group, carrying the full path ("Group ▸ Subgroup") since a flat
+        /// list has no other way to say where a leaf came from. False drops grouping entirely.
+        /// </param>
         private static void RenderFlat(
             RibbonMenu menu, RibbonFactory factory, IReadOnlyList<MenuNode> nodes,
-            string entityKey, Action<string, string> action, IIconService icons, string parentPath)
+            string entityKey, Action<string, string> action, IIconService icons, string parentPath,
+            bool showHeaders, bool isLarge)
         {
             foreach (var node in nodes)
             {
                 if (node.IsLeaf)
                 {
-                    menu.Items.Add(CreateLeafButton(factory, node, entityKey, action, icons, isLarge: true));
+                    menu.Items.Add(CreateLeafButton(factory, node, entityKey, action, icons, isLarge: isLarge));
                     continue;
                 }
 
+                // Still accumulated when headers are off: a deeper group could re-enable them, and the
+                // path costs nothing to carry.
                 string path = string.IsNullOrEmpty(parentPath)
                     ? node.Label
                     : parentPath + " ▸ " + (node.Label ?? "");
 
-                var header = factory.CreateRibbonSeparator();
-                header.Title = string.IsNullOrEmpty(path) ? "(group)" : path;
-                menu.Items.Add(header);
+                if (showHeaders)
+                {
+                    var header = factory.CreateRibbonSeparator();
+                    header.Title = string.IsNullOrEmpty(path) ? "(group)" : path;
+                    menu.Items.Add(header);
+                }
 
-                RenderFlat(menu, factory, node.Children, entityKey, action, icons, path);
+                RenderFlat(menu, factory, node.Children, entityKey, action, icons, path,
+                           showHeaders, isLarge);
             }
         }
 

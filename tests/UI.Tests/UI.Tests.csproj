@@ -36,6 +36,7 @@
     <Compile Include="..\..\mbiXaddin\Core\UI\UserActionTracker.cs" Link="UserActionTracker.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Identity.cs" Link="Identity.cs" />
     <Compile Include="..\..\mbiXaddin\Core\UI\CommandDialogCopy.cs" Link="CommandDialogCopy.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\UI\MenuLayout.cs" Link="MenuLayout.cs" />
     <!-- Pure Google Drive share → direct-download URL converter (MENU_DRIVE_URL role). -->
     <Compile Include="..\..\mbiXaddin\Core\Utils\DriveUrlResolver.cs" Link="DriveUrlResolver.cs" />
     <Compile Include="..\..\mbiXaddin\Infrastructure\Icon\IconDomain.cs" Link="IconDomain.cs" />

@@ -219,7 +219,7 @@ namespace mbiXaddin.UI.Commands
                 // Eurocode/Repository menus. Mixed/multiple nodes → each Library becomes a folder sub-menu.
                 if (topLevel.Count == 1 && topLevel[0].IsLibraryNode)
                 {
-                    FillLibraryInto(menu, topLevel[0], registry, largeItems);
+                    FillLibraryInto(menu, topLevel[0], registry);
                     return;
                 }
 
@@ -482,8 +482,15 @@ namespace mbiXaddin.UI.Commands
                 REGION = SafeStr(row, "REGION") ?? "GLOBAL",
                 PARENT_KEY = SafeStr(row, "PARENT_KEY"),
                 ORDER = SafeInt(row, "ORDER"),
-                ACTION_CLASS = SafeStr(row, "ACTION_CLASS") ?? "ExportEntity",
+                // "Export" is the canonical name. The old default was a spelling ActionRouter has never
+                // accepted, so a row that omitted the column fell through to "no action configured"
+                // while the default implied it would export. Matches the entity's own default.
+                ACTION_CLASS = SafeStr(row, "ACTION_CLASS") ?? "Export",
                 ACTION_TAG = SafeStr(row, "ACTION_TAG"),
+
+                // This method hand-lists every column: a column added to the entity and the DDL but
+                // NOT here is loaded by SELECT * and then silently dropped on the floor.
+                MENU_LAYOUT = SafeStr(row, "MENU_LAYOUT"),
                 LABEL = SafeStr(row, "LABEL"),
                 SCREEN_TIP = SafeStr(row, "SCREEN_TIP"),
                 SUPER_TIP = SafeStr(row, "SUPER_TIP"),
@@ -700,7 +707,7 @@ namespace mbiXaddin.UI.Commands
             // Regular, so the icon size must be passed explicitly instead of derived.
             ApplyIcon(btn, display.Icon, largeIcon);
 
-            string actionClass = item.ACTION_CLASS ?? "ExportEntity";
+            string actionClass = item.ACTION_CLASS ?? "Export";
             string actionTag = item.ACTION_TAG ?? "";
             btn.Tag = $"{actionClass}|{actionTag}";
 
@@ -745,12 +752,38 @@ namespace mbiXaddin.UI.Commands
         /// <summary>Fills <paramref name="target"/> DIRECTLY with the library's data-tree (flat — no
         /// wrapper). Used when a control's sole top-level node is a Library action.</summary>
         private void FillLibraryInto(
-            RibbonMenu target, RibbonControlEntity item, IMetadataRegistry registry, bool largeItems = false)
+            RibbonMenu target, RibbonControlEntity item, IMetadataRegistry registry)
         {
             LibraryMenuBuilder.Fill(
                 target, registry, _getDb(), item.EntityKeyFromTag,
                 _router.Execute, _iconService, viewKey: item.ViewKeyFromTag, logger: _log,
-                largeItems: largeItems);
+                layout: ResolveLayout(item));
+        }
+
+        /// <summary>
+        /// Reads MENU_LAYOUT off the row that supplies this menu's content, and says so when the cell
+        /// holds something it cannot resolve.
+        ///
+        /// LogWarning, not LogDebug, and it names the valid spellings — mirroring how ActionRouter
+        /// reports an unknown ACTION_CLASS. A misconfigured cell that fails silently sends the author
+        /// hunting through the sheet for a shape that never applied; Debug is stripped from the shipped
+        /// log, so it would leave no trace at all.
+        ///
+        /// A BLANK cell is not a defect and is not reported: it means "no opinion", and the menu renders
+        /// exactly as it did before this column existed.
+        /// </summary>
+        private MenuLayout ResolveLayout(RibbonControlEntity item)
+        {
+            if (item == null) return MenuLayout.Nested;
+
+            var layout = MenuLayoutParser.Parse(item.MENU_LAYOUT, out bool unrecognised);
+
+            if (unrecognised)
+                _log?.LogWarning(
+                    $"Unknown MENU_LAYOUT '{item.MENU_LAYOUT}' on row '{item.ITEM_KEY}'. " +
+                    $"Valid: {MenuLayoutParser.ValidValues}. Rendering as {layout}.", SourceName);
+
+            return layout;
         }
 
         /// <summary>Wraps a library in a labeled folder sub-menu (its own data-tree). Used when a Library
@@ -841,7 +874,7 @@ namespace mbiXaddin.UI.Commands
                 ApplyOwnedIcon(button, display.Icon);
 
                 // Action via Tag (reuse OnDynamicButtonClick)
-                string actionClass = pick.ACTION_CLASS ?? "ExportEntity";
+                string actionClass = pick.ACTION_CLASS ?? "Export";
                 string actionTag = pick.ACTION_TAG ?? "";
                 button.Tag = $"{actionClass}|{actionTag}";
 
@@ -1021,7 +1054,7 @@ namespace mbiXaddin.UI.Commands
             string tag = btn?.Tag?.ToString() ?? "";
 
             int sep = tag.IndexOf('|');
-            string actionClass = sep > 0 ? tag.Substring(0, sep) : "ExportEntity";
+            string actionClass = sep > 0 ? tag.Substring(0, sep) : "Export";
             string actionTag = sep >= 0 ? tag.Substring(sep + 1) : tag;
 
             if (string.IsNullOrEmpty(actionTag))
