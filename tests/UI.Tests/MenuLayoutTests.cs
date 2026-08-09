@@ -10,17 +10,94 @@ namespace UI.Tests
     /// </summary>
     public class MenuLayoutTests
     {
-        // ── The four shapes ──
+        // ── The six shapes: three structures × two sizes ──
 
         [Theory]
         [InlineData("Nested", MenuLayout.Nested)]
+        [InlineData("NestedLarge", MenuLayout.NestedLarge)]
         [InlineData("Grouped", MenuLayout.Grouped)]
-        [InlineData("Tiles", MenuLayout.Tiles)]
+        [InlineData("GroupedLarge", MenuLayout.GroupedLarge)]
         [InlineData("Flat", MenuLayout.Flat)]
+        [InlineData("FlatLarge", MenuLayout.FlatLarge)]
         public void Each_shape_resolves_from_its_own_name(string raw, MenuLayout expected)
         {
             Assert.Equal(expected, MenuLayoutParser.Parse(raw, out bool unknown));
             Assert.False(unknown);
+        }
+
+        /// <summary>
+        /// A live sheet still holds "Tiles" from before the size became its own axis. A cell that worked
+        /// yesterday must not become an unrecognised value today — the rollout rule for this column has
+        /// always been reader first, cell second, and that runs in both directions.
+        /// </summary>
+        [Fact]
+        public void The_old_Tiles_spelling_still_parses_as_GroupedLarge()
+        {
+            Assert.Equal(MenuLayout.GroupedLarge, MenuLayoutParser.Parse("Tiles", out bool unknown));
+            Assert.False(unknown);
+        }
+
+        // ── The two axes are genuinely independent ──
+
+        [Theory]
+        [InlineData(MenuLayout.Nested, false, false, false, true)]
+        [InlineData(MenuLayout.NestedLarge, false, false, true, false)]
+        [InlineData(MenuLayout.Grouped, true, true, false, true)]
+        [InlineData(MenuLayout.GroupedLarge, true, true, true, false)]
+        [InlineData(MenuLayout.Flat, true, false, false, true)]
+        [InlineData(MenuLayout.FlatLarge, true, false, true, false)]
+        public void Structure_and_size_answer_separately(
+            MenuLayout layout, bool flattened, bool headers, bool large, bool footer)
+        {
+            Assert.Equal(flattened, MenuLayoutParser.IsFlattened(layout));
+            Assert.Equal(headers, MenuLayoutParser.ShowsGroupHeaders(layout));
+            Assert.Equal(large, MenuLayoutParser.UsesLargeIcons(layout));
+
+            // The footer follows SIZE, not structure: at 32px it renders as one more tile and reads as
+            // another document rather than a status line.
+            Assert.Equal(footer, MenuLayoutParser.ShowsFooter(layout));
+        }
+
+        [Theory]
+        [InlineData(MenuLayout.NestedLarge, MenuLayout.Nested)]
+        [InlineData(MenuLayout.GroupedLarge, MenuLayout.Grouped)]
+        [InlineData(MenuLayout.FlatLarge, MenuLayout.Flat)]
+        public void Dropping_the_size_keeps_the_structure(MenuLayout large, MenuLayout regular)
+        {
+            // When the platform refuses the size, the author's STRUCTURE survives. The first version
+            // fell back to Grouped from everything, which answered a size problem by silently reshaping
+            // the menu into something nobody asked for.
+            Assert.Equal(regular, MenuLayoutParser.WithoutLargeIcons(large));
+            Assert.Equal(large, MenuLayoutParser.WithLargeIcons(regular));
+        }
+
+        [Theory]
+        [InlineData(MenuLayout.Nested)]
+        [InlineData(MenuLayout.Grouped)]
+        [InlineData(MenuLayout.Flat)]
+        [InlineData(MenuLayout.NestedLarge)]
+        [InlineData(MenuLayout.GroupedLarge)]
+        [InlineData(MenuLayout.FlatLarge)]
+        public void The_size_switches_only_ever_move_the_size(MenuLayout any)
+        {
+            // They are PROJECTIONS onto a size, not inverses of each other — an earlier version of this
+            // test asserted a round trip and failed on correct code. What must hold is that applying
+            // either one lands in the same place no matter what size you started from: a menu nested
+            // inside a large parent and then refused by the platform must come out where the same menu
+            // would have, had it never been enlarged.
+            Assert.Equal(MenuLayoutParser.WithoutLargeIcons(any),
+                         MenuLayoutParser.WithoutLargeIcons(MenuLayoutParser.WithLargeIcons(any)));
+            Assert.Equal(MenuLayoutParser.WithLargeIcons(any),
+                         MenuLayoutParser.WithLargeIcons(MenuLayoutParser.WithoutLargeIcons(any)));
+
+            Assert.True(MenuLayoutParser.UsesLargeIcons(MenuLayoutParser.WithLargeIcons(any)));
+            Assert.False(MenuLayoutParser.UsesLargeIcons(MenuLayoutParser.WithoutLargeIcons(any)));
+
+            // Structure is preserved by both directions — the whole point of splitting the axes.
+            Assert.Equal(MenuLayoutParser.IsFlattened(any),
+                         MenuLayoutParser.IsFlattened(MenuLayoutParser.WithLargeIcons(any)));
+            Assert.Equal(MenuLayoutParser.ShowsGroupHeaders(any),
+                         MenuLayoutParser.ShowsGroupHeaders(MenuLayoutParser.WithoutLargeIcons(any)));
         }
 
         [Theory]

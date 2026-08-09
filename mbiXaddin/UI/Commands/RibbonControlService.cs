@@ -675,11 +675,17 @@ namespace mbiXaddin.UI.Commands
         // SECTION 4: MENU CONSTRUCTION (for multi-row CONTROL_KEY entries)
         // ════════════════════════════════════════════════════════════
 
+        /// <param name="inheritLarge">
+        /// The size the PARENT menu is being drawn at. Structure is per-row — a Grouped folder inside a
+        /// Nested menu is a legitimate mix and each row keeps its own say — but size is a property of the
+        /// menu the user is looking at, so it comes down from above and a child cannot shrink out of it.
+        /// </param>
         private RibbonMenu BuildSubMenu(
             RibbonFactory factory,
             RibbonControlEntity menuItem,
             List<RibbonControlEntity> allVisible,
-            IMetadataRegistry registry)
+            IMetadataRegistry registry,
+            bool inheritLarge = false)
         {
             // Find children (same CONTROL_KEY + this item as PARENT)
             var children = allVisible
@@ -708,6 +714,10 @@ namespace mbiXaddin.UI.Commands
             // row is the most natural thing an author can do (it is the row that IS a menu), and it did
             // nothing at all: no shape change, and a warning that wrongly called it a button row.
             var layout = ResolveLayout(menuItem);
+
+            // A parent drawn large makes this one large too, whatever its own cell says about size. The
+            // row still decides the STRUCTURE — only the size is inherited.
+            if (inheritLarge) layout = MenuLayoutParser.WithLargeIcons(layout);
 
             EmitAuthoredChildren(sub, factory, children, allVisible, registry,
                 ApplyTileSize(sub, menuItem, layout), parentPath: null);
@@ -811,7 +821,11 @@ namespace mbiXaddin.UI.Commands
                     // Nested — one behaviour, not two.
                     if (!flatten || grandChildren.Count == 0)
                     {
-                        var nested = BuildSubMenu(factory, child, allVisible, registry);
+                        // inheritLarge, not the child's own cell: the child resolves its own layout for
+                        // structure (a Grouped folder inside a Nested menu is a legitimate mix), but SIZE
+                        // is a property of the menu the user is looking at. A tree that changed size
+                        // halfway down would read as a rendering fault rather than a choice.
+                        var nested = BuildSubMenu(factory, child, allVisible, registry, inheritLarge: large);
                         if (nested != null) target.Items.Add(nested);
                         continue;
                     }

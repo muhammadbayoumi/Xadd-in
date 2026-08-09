@@ -146,12 +146,14 @@ namespace mbiXaddin.UI.Commands
                     {
                         logger?.LogWarning(
                             $"'{entityKey}' asked for {layout} but this menu was declared in the Designer, " +
-                            $"where ItemSize is fixed at load ({sizeEx.Message}). Rendering as Grouped — " +
-                            "same structure, regular icons. Tiles on a top-level menu are applied at " +
-                            "startup instead, so restart Excel once after setting the cell.",
+                            $"where ItemSize is fixed at load ({sizeEx.Message}). Rendering as " +
+                            $"{MenuLayoutParser.WithoutLargeIcons(layout)} — the structure you asked for, " +
+                            "at regular size. Large on a top-level menu is applied at startup instead, " +
+                            "so restart Excel once after setting the cell.",
                             SourceName);
 
-                        layout = MenuLayout.Grouped;
+                        // Give up the SIZE, never the structure.
+                        layout = MenuLayoutParser.WithoutLargeIcons(layout);
                     }
                 }
 
@@ -177,7 +179,8 @@ namespace mbiXaddin.UI.Commands
                     RenderFlat(menu, factory, tree.Nodes, entityKey, exportFiltered,
                                parentPath: null, showHeaders: MenuLayoutParser.ShowsGroupHeaders(layout));
                 else
-                    Render(menu, factory, tree.Nodes, entityKey, exportFiltered, iconService);
+                    Render(menu, factory, tree.Nodes, entityKey, exportFiltered, iconService,
+                           isLarge: MenuLayoutParser.UsesLargeIcons(layout));
 
                 if (tree.Truncated) AddDisabled(menu, factory, $"+{tree.HiddenNodes} more not shown");
             }
@@ -209,9 +212,15 @@ namespace mbiXaddin.UI.Commands
         // RENDER
         // ════════════════════════════════════════════════════════════
 
+        /// <param name="isLarge">
+        /// Carried into every sub-menu, not applied only at this level: a sub-menu has its own ItemSize,
+        /// so a NestedLarge tree would otherwise draw tiles at the top and regular rows one click in.
+        /// Every menu here is created at runtime, so none of them is frozen and the write always holds.
+        /// </param>
         private static void Render(
             RibbonMenu menu, RibbonFactory factory, IReadOnlyList<ExportTreeNode> nodes,
-            string entityKey, Action<string, IReadOnlyList<ExportFilterStep>> exportFiltered, IIconService icons)
+            string entityKey, Action<string, IReadOnlyList<ExportFilterStep>> exportFiltered,
+            IIconService icons, bool isLarge)
         {
             foreach (var node in nodes)
             {
@@ -229,13 +238,14 @@ namespace mbiXaddin.UI.Commands
                 // the items you can actually click, and putting it here too printed it twice, adjacent.
                 var sub = factory.CreateRibbonMenu();
                 sub.Label = node.Label;
-                IconRef.Apply(sub, GroupIconMso, icons, logger: null, context: SourceName, isLarge: false);
+                if (isLarge) sub.ItemSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
+                IconRef.Apply(sub, GroupIconMso, icons, logger: null, context: SourceName, isLarge: isLarge);
 
                 AddExportItem(sub, factory, ExportTreeText.ExportItem(node.Label, node.RowCount),
                               node.RowCount, entityKey, node.Path, exportFiltered);
                 sub.Items.Add(factory.CreateRibbonSeparator());
 
-                Render(sub, factory, node.Children, entityKey, exportFiltered, icons);
+                Render(sub, factory, node.Children, entityKey, exportFiltered, icons, isLarge);
 
                 if (node.ChildrenTruncated)
                     AddDisabled(sub, factory, $"+{node.ChildrenHidden} more not shown");

@@ -127,13 +127,18 @@ namespace mbiXaddin.UI.Commands
                     try { menu.ItemSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge; }
                     catch (Exception sizeEx)
                     {
+                        var fallback = MenuLayoutParser.WithoutLargeIcons(layout);
+
                         logger?.LogWarning(
-                            $"'{entityKey}' asked for {layout} but this menu was declared in the Designer, " +
-                            $"where ItemSize is fixed at load ({sizeEx.Message}). Rendering as Grouped. " +
-                            $"To get tiles here, set ItemSize=Large on the control in mbiXRibbon.Designer.cs.",
+                            $"'{entityKey}' asked for {layout} but this menu's ItemSize is fixed at load " +
+                            $"({sizeEx.Message}). Rendering as {fallback} — the structure you asked for, " +
+                            "at regular size. Large on a top-level menu is applied at startup instead, so " +
+                            "restart Excel once after setting the cell.",
                             SourceName);
 
-                        layout = MenuLayout.Grouped;   // same structure, regular icons — never a silent lie
+                        // Give up the SIZE, never the structure. Falling back to Grouped (as this did)
+                        // reshaped a NestedLarge or FlatLarge menu into something nobody asked for.
+                        layout = fallback;
                     }
                 }
 
@@ -158,7 +163,8 @@ namespace mbiXaddin.UI.Commands
                 }
                 else
                 {
-                    Render(menu, factory, tree, ctx.EntityKey, action, iconService);
+                    Render(menu, factory, tree, ctx.EntityKey, action, iconService,
+                           isLarge: MenuLayoutParser.UsesLargeIcons(layout));
                 }
 
                 // What was DRAWN, not what was decided. The two are different claims and only the
@@ -238,23 +244,30 @@ namespace mbiXaddin.UI.Commands
         // RENDER (tree → ribbon controls)
         // ════════════════════════════════════════════════════════════
 
+        /// <param name="isLarge">
+        /// Carried down into every sub-menu, not just applied at this level. A sub-menu has its own
+        /// ItemSize, so without this a NestedLarge menu would draw tiles at the top and regular rows one
+        /// click in — which reads as a rendering fault, not a choice. Safe to set on these: every menu
+        /// here is created at runtime, so none of them is frozen.
+        /// </param>
         private static void Render(
             RibbonMenu menu, RibbonFactory factory, IReadOnlyList<MenuNode> nodes,
-            string entityKey, Action<string, string> action, IIconService icons)
+            string entityKey, Action<string, string> action, IIconService icons, bool isLarge)
         {
             foreach (var node in nodes)
             {
                 if (node.IsLeaf)
                 {
-                    menu.Items.Add(CreateLeafButton(factory, node, entityKey, action, icons));
+                    menu.Items.Add(CreateLeafButton(factory, node, entityKey, action, icons, isLarge: isLarge));
                 }
                 else
                 {
                     var sub = factory.CreateRibbonMenu();
                     sub.Label = node.Label ?? "(group)";
+                    if (isLarge) sub.ItemSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
                     // Uniform folder icon on every group sub-menu (see GroupIconMso).
-                    IconRef.Apply(sub, GroupIconMso, icons, logger: null, context: "LibraryMenuBuilder.Group", isLarge: false);
-                    Render(sub, factory, node.Children, entityKey, action, icons);
+                    IconRef.Apply(sub, GroupIconMso, icons, logger: null, context: "LibraryMenuBuilder.Group", isLarge: isLarge);
+                    Render(sub, factory, node.Children, entityKey, action, icons, isLarge);
                     menu.Items.Add(sub);
                 }
             }
