@@ -149,10 +149,6 @@ namespace mbiXaddin.UI.Commands
                         $"MENU_GROUP column in SYS_SCHEMA_RULES to get a level the layout can act on.",
                         SourceName);
 
-                logger?.LogDebug(
-                    $"Library '{ctx.EntityKey}': layout={layout}, top-level nodes={tree.Count}, " +
-                    $"groups={(hasGroups ? "yes" : "none")}.", SourceName);
-
                 if (MenuLayoutParser.IsFlattened(layout))
                 {
                     RenderFlat(menu, factory, tree, ctx.EntityKey, action, iconService,
@@ -164,6 +160,18 @@ namespace mbiXaddin.UI.Commands
                 {
                     Render(menu, factory, tree, ctx.EntityKey, action, iconService);
                 }
+
+                // What was DRAWN, not what was decided. The two are different claims and only the
+                // second was ever logged, so every question about this feature so far — does the
+                // layout apply, does it revert, does it flatten every level — needed the counts added
+                // back temporarily before it could be answered. Permanent now: sub-menus=0 is the
+                // whole definition of a flattened render, and no other line in the log states it.
+                logger?.LogDebug(
+                    $"Library '{ctx.EntityKey}': layout={layout}, tree depth={Depth(tree)}, " +
+                    $"top-level nodes={tree.Count}, groups={(hasGroups ? "yes" : "none")} → drew " +
+                    $"{menu.Items.Count} items: {menu.Items.OfType<RibbonMenu>().Count()} sub-menus, " +
+                    $"{menu.Items.OfType<RibbonSeparator>().Count()} separators, " +
+                    $"{menu.Items.OfType<RibbonButton>().Count()} buttons.", SourceName);
 
                 // Kept for every shape but Tiles, where it would render as one more tile and read as
                 // another document rather than a status line.
@@ -265,6 +273,26 @@ namespace mbiXaddin.UI.Commands
         /// Emit a titled separator per group, carrying the full path ("Group ▸ Subgroup") since a flat
         /// list has no other way to say where a leaf came from. False drops grouping entirely.
         /// </param>
+        /// <summary>
+        /// How many levels the DATA has, which is the only honest answer to "why did nothing change".
+        /// A flattened layout over a one-level tree draws exactly what Nested draws, and the difference
+        /// between "the feature did nothing" and "there was nothing to do" is invisible in the menu.
+        /// </summary>
+        private static int Depth(IReadOnlyList<MenuNode> nodes)
+        {
+            if (nodes == null || nodes.Count == 0) return 0;
+
+            int deepest = 1;
+            foreach (var n in nodes)
+                if (!n.IsLeaf && n.Children != null)
+                {
+                    int below = 1 + Depth(n.Children);
+                    if (below > deepest) deepest = below;
+                }
+
+            return deepest;
+        }
+
         private static void RenderFlat(
             RibbonMenu menu, RibbonFactory factory, IReadOnlyList<MenuNode> nodes,
             string entityKey, Action<string, string> action, IIconService icons, string parentPath,
