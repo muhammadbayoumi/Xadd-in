@@ -369,3 +369,6 @@ NDependOut/
 
 # Mirror tool output (diagnostic, regenerated on every run)
 tools/mirror-report.txt
+
+# MSBuild leaves these next to the csproj on a VSTO build - outputs, not sources
+mbiXaddin/*.resources
