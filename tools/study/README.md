@@ -1,29 +1,38 @@
 # Icon-system study — how to resume it
 
-The study tracked in **issue #24** was cut short by a session limit: **2 of 9 agents finished**. Everything needed to finish it is in this folder.
+The study tracked in **issue #24** keeps being cut short by session limits. Everything needed to finish it is in this folder. **All finished results live on #24 as comments** — that is the durable copy, because the workflow's own journal sits in a session-scoped temp directory and does not survive.
 
 ## What is here
 
 | file | what it is |
 |---|---|
-| `icon-system-study.workflow.js` | the whole study as a Workflow script — 6 map agents, 1 design, 2 adversarial critiques |
+| `icon-system-study.workflow.js` | the original all-at-once study — 6 map agents, 1 design, 2 adversarial critiques |
+| `one-map.workflow.js` | **preferred.** Runs ONE dimension per invocation, passed as `args`. A limit then costs at most one agent |
 | `post-study-agents.js` | renders finished agent results into markdown ready for `gh issue comment` |
 
-## State when it stopped
+Running one at a time is what actually works here. The parallel version lost four agents and both critiques to a single limit; the survivors survived only because they had already been posted.
+
+```
+Workflow({ scriptPath: "tools/study/one-map.workflow.js", args: "model" })
+```
+Valid `args`: `pipeline` · `cache` · `apply` · `model` · `measured` · `failures`
+
+## State
 
 | phase | agent | status |
 |---|---|---|
 | Map | `map:pipeline` | ✅ done — posted to #24 |
 | Map | `map:cache` | ✅ done — posted to #24 |
-| Map | `map:apply` | ❌ not run |
+| Map | `map:failures` | ✅ done — posted to #24. **20 reverted approaches** — the highest-value output so far |
+| Map | `map:apply` | ✅ done — posted to #24, but **written by hand** after two agent attempts hit limits. Narrower than the others; re-run for completeness |
 | Map | `map:model` | ❌ not run |
 | Map | `map:measured` | ❌ not run |
-| Map | `map:failures` | ❌ not run |
 | Design | `design` | ❌ blocked — needs the maps |
 | Critique | `critique:facts` | ❌ blocked — needs the design |
 | Critique | `critique:proportion` | ❌ blocked — needs the design |
 
-The two finished maps are **not lost**: their full content is posted as comments on #24. That is the durable copy — the workflow's own journal lives in a session-scoped temp directory and does not survive.
+`one-map.workflow.js` carries a summary of what the finished maps established, so a new agent does not
+re-derive it — and is told to correct it if it finds it wrong. Keep that block current as more land.
 
 ## Resuming
 
