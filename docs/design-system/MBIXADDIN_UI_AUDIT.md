@@ -296,3 +296,777 @@ Only one true full-window form exists beyond dialogs: the **Log Viewer**.
 
 **Profile classification:** The Log Viewer cannot share a single profile with the narrow task panes. It justifies an **ADD-IN WINDOW PROFILE**.
 
+
+## 8. Data Grids / Tables
+
+### 8.1 Inventory
+
+| # | Surface | Technology | Purpose |
+|---|---------|------------|---------|
+| 1 | Data Explorer | `DataGridView` | Browse/preview SQLite tables |
+| 2 | Schema Guide (4 tabs) | `DataGridView` | Schema documentation |
+| 3 | Log Viewer | `ListView` (Details, owner-drawn) | Development log viewer |
+| 4 | ETL Inspector | `WebBrowser` + HTML `<table>` | ETL console / info tables |
+| 5 | License Activation plan picker | Owner-drawn `ListBox` | Plan selection |
+| 6 | Excel exports | `WorksheetRenderer` / `ExportEngine` → `ListObject` | Exported data tables |
+
+### 8.2 `DataExplorerPanel` Grid
+
+| Attribute | Value |
+|-----------|-------|
+| Technology | `System.Windows.Forms.DataGridView` bound to `DataTable` |
+| Read-only | Yes |
+| Selection | `CellSelect`, single-select |
+| Row height | 22 px |
+| Header height | 28 px |
+| Row header width | 40 px |
+| Alternating rows | `SystemColors.ControlLightLight` |
+| Column sizing | `AutoSizeColumnsMode.AllCells` then cap at 200 px, min 50 px |
+| Sorting/filtering | None |
+| Editing | None |
+| Empty state | `_lblInfo` text turns `IndianRed` |
+| Loading state | Overlay spinner label "● Loading..." |
+| Pagination/virtualization | None; hard preview cap of 200 rows |
+| Export | Full table to Excel `ListObject` via `WorksheetRenderer` |
+
+### 8.3 `SchemaGuidePanel` Grid
+
+| Attribute | Value |
+|-----------|-------|
+| Technology | `DataGridView` per tab, manually populated |
+| Read-only | Yes |
+| Selection | `FullRowSelect`, single-select |
+| Row height | 22 px |
+| Header height | 26 px |
+| Row headers | Hidden |
+| Columns | Fixed pixel widths (Column 115, Req 35, Type 60, Role 150) |
+| Priority colors | Hard-coded R/I/U colors (red/orange/yellow) |
+| Sorting/filtering | None |
+| Editing | None |
+
+### 8.4 `LogViewerPanel` Grid
+
+| Attribute | Value |
+|-----------|-------|
+| Technology | `ListView` (Details), `OwnerDraw = true` |
+| Columns | Time 76, Level 70, Source 130, Table 140, Message 620, Count 60 |
+| Row height | 24 px |
+| Selection | `FullRowSelect`, single-select |
+| Sorting/filtering | In-memory filtering by level/source/table/search; no sorting |
+| Editing | None |
+| Empty state | Status label "No entries match the current filter" |
+| Loading | Parse on thread-pool, UI updated via `Invoke` |
+| Export | Current filtered view to `.txt`/`.log` |
+| Visual | Owner-drawn pills/chips, level-colored rows, green-tint selection |
+
+### 8.5 ETL Inspector HTML Tables
+
+| Attribute | Value |
+|-----------|-------|
+| Technology | Generated HTML `<table>` inside `WebBrowser` |
+| CSS | Hand-written IE-compatible CSS from `EtlStyles.cs` |
+| Font size | 11.5 px data, 11 px headers |
+| Header background | `#F3F3F3` |
+| Row hover | `#F5F5F5` (standard), `#EFF6FC` (clickable rows) |
+| Clickable rows | Pseudo-URLs `entity:{key}` intercepted in `Navigating` |
+| Sorting/filtering | None |
+| Editing | None |
+
+### 8.6 Excel-Side Tables (`WorksheetRenderer` / `ExportEngine`)
+
+| Attribute | Value |
+|-----------|-------|
+| Technology | Excel `ListObject` (Excel Table) via COM interop |
+| Default style | `TableStyleMedium2` |
+| AutoFilter | Yes |
+| Freeze panes | Top row frozen |
+| AutoFit guard | Skips AutoFit above 5000 rows |
+| Export cap | `MaxExportRows + 1` to detect truncation |
+
+### 8.7 Grid Classification
+
+| Concept | Classification | Rationale |
+|---------|----------------|-----------|
+| Native `DataGridView` behavior | **NATIVE GRID IMPLEMENTATION** | Should remain platform-native; do not force web-table patterns. |
+| Header styling, row styling, selection colors | **ADD-IN DATA PROFILE** | Could share a WinForms-specific data profile without replacing the control. |
+| Empty/loading/error states | **ADD-IN DATA PROFILE** / **SHARED CONTRACT** | Concept of empty/loading states is global; WinForms implementation is add-in-specific. |
+| Excel `ListObject` output | **OFFICE-NATIVE** | Excel platform convention; do not standardize visually. |
+| ETL HTML tables | **PRODUCT-SPECIFIC** | Developer-only diagnostic surface. |
+
+---
+
+## 9. Component Inventory
+
+### 9.1 Actions
+
+| Component | Implementation | Classification |
+|-----------|----------------|----------------|
+| Standard button | WinForms `Button` (task panes) / `FluentButton` (dialogs) | **ADD-IN DIALOG PROFILE** / **NATIVE PLATFORM** |
+| Primary action | `FluentButton.IsPrimary = true` | **ADD-IN DIALOG PROFILE** |
+| Secondary action | `FluentButton` non-primary | **ADD-IN DIALOG PROFILE** |
+| Destructive action | Not explicit; severity color via `ModernDialog` accent | **PENDING** |
+| Toolbar action | WinForms `Button` in task-pane toolbars | **ADD-IN TASKPANE PROFILE** |
+| Icon action | Ribbon buttons with PNG/SVG/Mso icons | **OFFICE-NATIVE** |
+| Dialog action | `FluentButton` in `ModernDialog`/`LicenseActivationDialog` | **ADD-IN DIALOG PROFILE** |
+| Ribbon command | VSTO `RibbonButton`/`RibbonMenu`/`RibbonSplitButton` | **OFFICE-NATIVE** |
+
+### 9.2 Form Controls
+
+| Component | Implementation | Classification |
+|-----------|----------------|----------------|
+| Text field | WinForms `TextBox` (HWID, search, detail) | **NATIVE PLATFORM** |
+| Search | `TextBox` in Log Viewer | **ADD-IN WINDOW PROFILE** |
+| Combo/select | WinForms `ComboBox` (DropDownList) | **NATIVE PLATFORM** |
+| Checkbox | WinForms `CheckBox` (Log Viewer filters) | **NATIVE PLATFORM** |
+| Radio | Not found | — |
+| Toggle | Ribbon `RibbonToggleButton` (`tglShowTabRepository`) | **OFFICE-NATIVE** |
+| Numeric field | Not explicit | — |
+| Date/time control | Not found | — |
+| File picker | Native `SaveFileDialog` | **WINDOWS-NATIVE** |
+| Validation message | `_lblInfo` / status labels | **ADD-IN PROFILE** |
+
+### 9.3 Navigation
+
+| Component | Implementation | Classification |
+|-----------|----------------|----------------|
+| Tabs | `TabControl` (Schema Guide), custom label tabs (ETL), `ComboBox` (User Guide) | **PRODUCT-SPECIFIC** / **PENDING** |
+| Task-pane navigation | `HostControl` view switching | **ADD-IN TASKPANE PROFILE** |
+| Window navigation | N/A | — |
+| Tree navigation | Ribbon dynamic menus | **OFFICE-NATIVE** |
+| Accordion/disclosure | Collapsible header in `FileListDialog` | **ADD-IN DIALOG PROFILE** |
+| Ribbon groups | VSTO Ribbon groups | **OFFICE-NATIVE** |
+| Menus | Ribbon `RibbonMenu` | **OFFICE-NATIVE** |
+
+### 9.4 Containers
+
+| Component | Implementation | Classification |
+|-----------|----------------|----------------|
+| Panel | `Panel` everywhere | **NATIVE PLATFORM** |
+| Group box | Not found | — |
+| Card-like panel | `BufferedPanel` in `FileListDialog`, `SimpleUpdateView` facts card | **ADD-IN PROFILE** |
+| Section | Dialog content sections | **ADD-IN DIALOG PROFILE** |
+| Settings group | Not explicit | — |
+| Expandable configuration group | Collapsible file list header | **ADD-IN DIALOG PROFILE** |
+
+### 9.5 Feedback
+
+| Component | Implementation | Classification |
+|-----------|----------------|----------------|
+| Info | `ModernDialog` Information icon; `EtlStyles` alert | **ADD-IN DIALOG PROFILE** / **SHARED CONTRACT** |
+| Success | Green accent / `#107C10` status | **GLOBAL SEMANTIC CANDIDATE** |
+| Warning | Amber accent / `#F0A400` / `#FFB900` | **GLOBAL SEMANTIC CANDIDATE** |
+| Error | Red accent / `#DA3232` / `#D13438` | **GLOBAL SEMANTIC CANDIDATE** |
+| Offline | Ribbon state label + icon | **PRODUCT-SPECIFIC** |
+| Subscription state | Ribbon state + `LicenseActivationDialog` | **PRODUCT-SPECIFIC** |
+| Update state | Ribbon state + `SimpleUpdateView` | **PRODUCT-SPECIFIC** |
+| Validation state | `_lblInfo` / `EtlStyles` alerts | **ADD-IN PROFILE** |
+| Progress | ASCII progress bar in status bar; spinner label | **ADD-IN PROFILE** |
+| Loading | Spinner label; ribbon "Loading..." labels | **SHARED CONTRACT** |
+| Empty state | Labels in task panes | **SHARED CONTRACT** |
+
+### 9.6 Data
+
+| Component | Implementation | Classification |
+|-----------|----------------|----------------|
+| DataGridView / grid | Native WinForms | **NATIVE GRID IMPLEMENTATION** |
+| Table | Excel `ListObject`; HTML `<table>` | **OFFICE-NATIVE** / **PRODUCT-SPECIFIC** |
+| Row selection | `FullRowSelect` / `CellSelect` | **NATIVE PLATFORM** |
+| Column headers | Native / owner-drawn / HTML | **ADD-IN DATA PROFILE** |
+| Sorting | None implemented | **PENDING** |
+| Filtering | In-memory (Log Viewer); table selector (Data Explorer) | **ADD-IN DATA PROFILE** |
+| Status columns | Priority colors in Schema Guide; level pills in Log Viewer | **ADD-IN DATA PROFILE** |
+| Toolbar | Task-pane top bars | **ADD-IN TASKPANE PROFILE** |
+| Export action | "Export to Sheet" / `.txt` export | **ADD-IN DATA PROFILE** |
+| Scroll behavior | Control-dependent | **NATIVE PLATFORM** |
+| Row states | Selection, alternating rows, level-colored rows | **ADD-IN DATA PROFILE** |
+
+### 9.7 Overlays / Windows
+
+| Component | Implementation | Classification |
+|-----------|----------------|----------------|
+| Modal dialog | `FluentDialog` subclasses | **ADD-IN DIALOG PROFILE** |
+| Non-modal dialog | `LogViewerPanel` Form | **ADD-IN WINDOW PROFILE** |
+| Full form/window | `LogViewerPanel.ShowWindow()` | **ADD-IN WINDOW PROFILE** |
+| Confirmation | `ModernDialog` | **ADD-IN DIALOG PROFILE** |
+| Prompt | `ModernDialog` with input not found (only MessageBox-style) | **PENDING** |
+| Notification | Ribbon `RibbonMenu` + status bar | **OFFICE-NATIVE** |
+
+---
+
+## 10. Forms / Controls
+
+### 10.1 Dialog Form Patterns
+
+| Pattern | Implementation |
+|---------|----------------|
+| Borderless chrome | `FluentDialog` |
+| Owner-drawn content | `PaintContent(Graphics)` override |
+| Draggable header | `DragRegionBottom` virtual property |
+| Close button | Painted, mouse-only |
+| Escape to close | Base class handles |
+| Accept/Cancel buttons | Subclasses set `AcceptButton`/`CancelButton` |
+| DPI scaling | `DialogTheme.Scale(int)` |
+
+### 10.2 FluentButton
+
+| Attribute | Value |
+|-----------|-------|
+| Base | `Control` |
+| Rendering | GDI+ owner-drawn |
+| Height | 28 px (scaled) |
+| Width | 84 px default (scaled) |
+| Radius | 5 px |
+| Primary style | Filled accent background, white text |
+| Secondary style | White background, gray border, dark text |
+| Focus ring | White dotted outline (primary); 2 px accent border (secondary) |
+| Font | Hard-coded `Segoe UI 9.5f` |
+
+### 10.3 Native Controls Used
+
+- `ComboBox` (DropDownList)
+- `TextBox`
+- `Button` (standard WinForms in task panes)
+- `CheckBox`
+- `DataGridView`
+- `ListView`
+- `ListBox`
+- `TabControl`
+- `SplitContainer`
+- `TableLayoutPanel`
+- `Panel`
+- `Label`
+- `LinkLabel`
+- `SaveFileDialog`
+- `MessageBox`
+
+---
+
+## 11. Navigation
+
+### 11.1 Ribbon Navigation
+
+- 4 top-level tabs.
+- Groups within tabs.
+- Dynamic hierarchical menus populated from `_SYS_RIBBON_CONTROLS`.
+- Region dropdown drives tab visibility.
+
+### 11.2 Task Pane Navigation
+
+| View | Navigation Model |
+|------|------------------|
+| Data Explorer | Single `ComboBox` selects table |
+| ETL Inspector | Custom label tabs (Console / Info) + entity `ComboBox` |
+| Log Viewer | Session sidebar `ListBox` + filter controls |
+| Schema/User Guide | `ComboBox` page selector + `TabControl` tabs |
+| Required Update | Linear, scrollable content |
+
+### 11.3 Navigation Classification
+
+| Concept | Classification |
+|---------|----------------|
+| Ribbon tabs/groups/menus | **OFFICE-NATIVE** |
+| Task-pane view switching | **ADD-IN TASKPANE PROFILE** |
+| Task-pane tabs | **PENDING** — three different implementations |
+| Task-pane filters | **ADD-IN TASKPANE PROFILE** |
+| Breadcrumb/entity selector | **PRODUCT-SPECIFIC** |
+
+---
+
+## 12. Feedback / Status
+
+### 12.1 Status Vocabulary Found
+
+| Status | Where Used |
+|--------|------------|
+| `ready` / `up-to-date` | Ribbon update/data state |
+| `warning` | Ribbon icons, `EtlStyles`, `ModernDialog` |
+| `error` | Ribbon icons, `EtlStyles`, `ModernDialog`, Log Viewer |
+| `pending` | Ribbon sync states |
+| `loading` / `checking` / `syncing` / `downloading` | Ribbon button labels |
+| `expired` / `suspended` / `grace` | Subscription/license state |
+| `offline` | Connectivity state |
+| `updated` / `cached` | Icon/asset sync state |
+| `invalid` | Validation / ETL alerts |
+| `active` / `inactive` | Not explicit |
+| `connected` / `disconnected` | Network monitor |
+
+### 12.2 Status Presentation Layers
+
+| Layer | Mechanism |
+|-------|-----------|
+| Ribbon | `RibbonButtonView` labels + `icons_map.json` state icons |
+| Dialogs | `DialogTheme.AccentFor(MessageBoxIcon)` + severity icons |
+| HTML task pane | `EtlStyles.StatusVisuals` (badge + dot color) |
+| Status bar | Plain text + ASCII progress bar |
+| Task pane labels | `Color.IndianRed`, `SystemColors.Highlight` |
+| Log Viewer | Owner-drawn level pills + row backgrounds |
+
+### 12.3 Global Semantic Candidates
+
+The following status concepts are strong **GLOBAL SEMANTIC CANDIDATES** because they appear across Add-in surfaces and align with ScrapeX evidence (`ready`, `warning`, `error`, `pending`, `disabled`, `running`):
+
+- `success` / `ready`
+- `warning`
+- `error`
+- `pending` / `loading`
+- `disabled` / `inactive`
+- `information`
+
+Product-specific concepts:
+
+- `expired`, `suspended`, `grace` (licensing domain)
+- `cached`, `synced` (sync domain)
+- `teaser` (paywall domain)
+
+---
+
+## 13. Visual Foundation
+
+### 13.1 Brand Colors
+
+| Token | Value | Location | Notes |
+|-------|-------|----------|-------|
+| Excel Green (brand accent) | `#217346` | `DialogTheme.AccentPrimary` | Used in dialogs / log viewer |
+| Fluent Primary | `#0078D4` | `EtlStyles` | Used in HTML task pane |
+| Success green | `#107C10` | `EtlStyles` | HTML status |
+
+**Issue:** Two competing brand/success greens (`#217346` vs `#107C10`).
+
+### 13.2 Semantic Colors
+
+| Role | DialogTheme | EtlStyles (HTML) | ViewerTheme |
+|------|-------------|------------------|-------------|
+| Success/Info | `#217346` | `#107C10` | `#217346` |
+| Warning | `#F0A400` | `#FFB900` | `#F0A400` |
+| Error | `#DA3232` | `#D13438` | `#DA3232` |
+| Question/Info | `#0078D4` | `#0078D4` | `#0078D4` |
+
+### 13.3 Neutral / Surface Scales
+
+Three parallel neutral scales exist:
+
+- **DialogTheme:** `Surface #FFFFFF`, `FooterSurface #FAFAFA`, `HairLine #ECECEC`, `WindowBorder #D8D8D8`, `Body #323232`, `Label #5A5A5A`, `TextMuted #787878`.
+- **ViewerTheme:** `Background White`, `SurfaceAlt #FAFAFA`, `Border #E1E1E1`, `Text #202020`, `TextMuted #696969`.
+- **EtlStyles CSS:** `Background #FAFAFA`, `Card #FFFFFF`, `Border #E5E5E5`, `Text #242424`, `Label #5C5C5C`, `Muted #A0A0A0`.
+
+### 13.4 Typography
+
+**DialogTheme type scale:**
+
+| Token | Face / Size |
+|-------|-------------|
+| `FontTitle` | Segoe UI Semibold, 13.5 pt |
+| `FontBody` | Segoe UI, 9.5 pt |
+| `FontBodyStrong` | Segoe UI Semibold, 9.5 pt |
+| `FontLabel` | Segoe UI, 9 pt |
+| `FontSection` | Segoe UI, 8.25 pt Bold |
+
+**Hard-coded font outliers:** `ModernDialog` title `Segoe UI Semibold 13f Bold`, `FluentButton` font, `LicenseActivationDialog` private fonts, `SchemaGuidePanel`/`DataExplorerPanel` mixed `SystemFonts`.
+
+### 13.5 Spacing / Geometry
+
+| Token | Value |
+|-------|-------|
+| Dialog content padding | 24 px (scaled) |
+| Title top padding | 20 px (scaled) |
+| Button panel height | 56 px (scaled) |
+| Button width / height / spacing | 84 / 28 / 8 px (scaled) |
+| Window corner radius | 6 px (scaled) |
+| FluentButton radius | 5 px |
+| HTML card radius | 4 px |
+| Signature band height | 22 px (scaled) |
+
+### 13.6 Shadows / Elevation
+
+- WinForms: DWM drop shadow only on `FluentDialog`.
+- HTML: Subtle box-shadow on cards (`0 1px 2px rgba(0,0,0,0.04)`).
+
+### 13.7 Hard-Coded vs Centralized
+
+**Centralized:**
+- `DialogTheme.cs`
+- `EtlStyles.cs` (HTML/CSS)
+- `ViewerTheme` (inside `LogViewerPanel.cs`)
+- `IconService` / `RibbonControlAccessor` / `IconRef`
+
+**Hard-coded outliers:**
+- `ModernDialog` title/body fonts
+- `FluentButton` font
+- `EtlInspectorView` tab bar colors
+- `SchemaGuidePanel` priority colors
+- `DataExplorerPanel` `Color.IndianRed`
+- `ExportEngine` banner text colors
+- `EtlInfoBuilder` syntax-highlighting colors
+
+---
+
+## 14. Density
+
+### 14.1 Density by Surface
+
+| Surface | Profile | Density | Evidence |
+|---------|---------|---------|----------|
+| ModernDialog | Dialog | Comfortable | 24 px content padding, 56 px button panel, 9.5 pt body |
+| LicenseActivationDialog | Dialog | Comfortable | Similar metrics |
+| FileListDialog | Dialog | Compact | Tighter list, single OK button |
+| Data Explorer | Task pane | Compact/dense | 22 px row height, 28 px header, small padding |
+| Schema Guide | Task pane | Compact | 22 px rows, fixed columns |
+| ETL Inspector | Task pane | Compact | 11.5 px table text, 5–6 px cell padding |
+| Log Viewer | Window | Dense | 24 px rows, packed toolbar/filter bars, monospace detail |
+| SimpleUpdateView | Task pane | Comfortable/compact | Responsive wrapping, card layout |
+
+### 14.2 Measured Values
+
+| Control/Surface | Height/Size |
+|-----------------|-------------|
+| Data Explorer toolbar | 62 px |
+| Data Explorer grid row | 22 px |
+| Data Explorer grid header | 28 px |
+| Schema Guide workflow banner | 80 px |
+| Schema Guide grid row | 22 px |
+| Schema Guide grid header | 26 px |
+| ETL tab bar | 34 px |
+| ETL entity bar | 36 px |
+| Log Viewer top bar | 48 px |
+| Log Viewer stats bar | 60 px |
+| Log Viewer filters bar | 82 px |
+| Log Viewer row | 24 px |
+| FluentButton | 28 px |
+| Dialog content padding | 24 px |
+
+### 14.3 Density Classification
+
+| Profile | Suggested Density |
+|---------|-------------------|
+| ADD-IN DIALOG PROFILE | Comfortable / Compact |
+| ADD-IN TASKPANE PROFILE | Compact |
+| ADD-IN WINDOW PROFILE | Dense |
+| OFFICE-NATIVE (Ribbon) | Follow Office defaults |
+
+---
+
+## 15. Iconography
+
+### 15.1 Ribbon Icons
+
+- **~322 icon files** in `Icons/` (PNG, SVG).
+- Manifest-driven via `Icons/icons_map.json`.
+- Static controls have default icons + `StateIcons` per label.
+- Office built-in icons used via `Mso:<OfficeImageId>` fallback.
+- Rendered by `IconService` (DPI-aware, cached, SVG→Bitmap via `Svg` package).
+
+### 15.2 Dialog Icons
+
+- `ModernDialog` renders vector severity icons (info/warning/error/question) at 40×40 px.
+- `FileListDialog` and `LicenseActivationDialog` have no icon.
+
+### 15.3 Status Icons
+
+- ETL status: Unicode bullets (`&#9679;`/`&#9675;`) colored by status.
+- Ribbon menus: Emoji status icons (`✅`, `⚠`, `⏳`, `🔒`, `●`, `○`) alongside text.
+- Log Viewer: Owner-drawn level pills and count badges.
+
+### 15.4 Icon Classification
+
+| Concept | Classification |
+|---------|----------------|
+| Semantic icon concepts (info/warning/error/success) | **GLOBAL SEMANTIC CANDIDATE** |
+| Ribbon icon assets (PNG/SVG) | **ADD-IN PROFILE** / **PRODUCT-SPECIFIC** |
+| Office Mso icons | **OFFICE-NATIVE** |
+| WinForms severity icons | **ADD-IN DIALOG PROFILE** |
+| ETL status bullets | **PRODUCT-SPECIFIC** |
+
+---
+
+## 16. Accessibility
+
+### 16.1 Gaps Found
+
+| # | Issue | Severity | Evidence |
+|---|-------|----------|----------|
+| 1 | No `AccessibleName`/`AccessibleDescription`/`AccessibleRole` on custom owner-drawn controls | High | `FluentButton`, `CopyIconButton`, plan list, log list, session sidebar, file list |
+| 2 | Custom close button is mouse-only | Medium | `FluentDialog` handles click in `OnMouseDown`; no focus rectangle |
+| 3 | Tab order is implicit | Medium | No explicit `TabIndex` assignments |
+| 4 | Secondary `FluentButton` focus indicator is weak | Medium | Only accent border, no focus rectangle |
+| 5 | Custom lists lack focus rectangles | Medium | Owner-drawn `ListBox`/`ListView` |
+| 6 | HTML status dots are color-only | Medium | `EtlStyles.EntityStatusDot` |
+| 7 | No high-contrast / dark-mode support | Medium | Fixed light-theme hex values |
+| 8 | No Windows text-scaling accommodation | Medium | Fixed point sizes; `Scale()` only for layout |
+| 9 | No per-monitor DPI handling | Medium | `DialogTheme.Scale` caches primary-screen DPI once |
+| 10 | No keyboard shortcuts for custom task-pane tabs | Low | `EtlInspectorView` tabs are mouse-only |
+
+### 16.2 Strengths
+
+- `DataExplorerPanel` and `SchemaGuidePanel` use `SystemColors` and inherit Windows high-contrast behavior.
+- Ribbon menus combine icons + text + screen-tips, reducing color-only reliance.
+- `ModernDialog` and `LicenseActivationDialog` set `AcceptButton`/`CancelButton`.
+
+---
+
+## 17. Office / Windows Constraints
+
+### 17.1 Platform References
+
+The Add-in operates inside Microsoft Excel and should be evaluated against:
+
+- Microsoft Office Add-in design guidance
+- Microsoft Fluent 2 (as platform reference, not visual identity)
+- Windows WinForms conventions
+
+### 17.2 Constraints
+
+| Constraint | Implication |
+|------------|-------------|
+| VSTO Ribbon Designer API | Ribbon layout is code-generated; theming limited to Office Fluent defaults |
+| WinForms on .NET 4.8 | No built-in Fluent styling; custom drawing required for modern look |
+| Custom Task Pane width | Narrow (~420 px default); layouts must be compact |
+| Excel status bar | Plain text only; no custom controls |
+| Legacy `WebBrowser` (IE) | HTML/CSS limited to IE-compatible markup; no CSS variables, no modern layout |
+| ClickOnce deployment | No major runtime UI framework changes without deployment risk |
+
+### 17.3 What Should Stay Native
+
+- Excel Ribbon chrome and layout
+- DataGridView control behavior
+- Standard WinForms controls (ComboBox, TextBox, CheckBox)
+- System file dialogs (`SaveFileDialog`)
+- Standard `MessageBox` fallback
+- Excel `ListObject` tables
+- Native window title bars (for full-window forms)
+
+---
+
+## 18. Global Contract Candidates
+
+| Concept | Assessment | Rationale |
+|---------|------------|-----------|
+| Action / Button | **ADD-IN DIALOG PROFILE** | `FluentButton` is add-in-specific; semantic intent (primary/secondary/destructive) could be global. |
+| Input / Text field | **NATIVE PLATFORM** | WinForms `TextBox`; contract could define labels/validation only. |
+| Select / ComboBox | **NATIVE PLATFORM** | WinForms `ComboBox`; global contract for option semantics only. |
+| Checkbox | **NATIVE PLATFORM** | Standard WinForms. |
+| Dialog | **ADD-IN DIALOG PROFILE** / **SHARED CONTRACT** | Layout contract (title, body, buttons, signature) is reusable; chrome is platform-specific. |
+| Tabs | **PENDING** | Three different implementations; no shared contract yet. |
+| Accordion | **ADD-IN DIALOG PROFILE** | `FileListDialog` collapsible header. |
+| Panel / Card | **ADD-IN PROFILE** | Card-like panels appear in dialog and task pane. |
+| Status / Alert | **GLOBAL SEMANTIC CANDIDATE** | Status vocabulary maps to ScrapeX (`ready`, `warning`, `error`, `pending`, `disabled`, `running`). |
+| Progress | **SHARED CONTRACT** | Progress concept is global; ASCII bar / spinner are platform-specific. |
+| Table / Grid | **ADD-IN DATA PROFILE** / **NATIVE GRID** | Native grid behavior stays platform; header/row/selection styling could be profiled. |
+| Toolbar | **ADD-IN TASKPANE PROFILE** | Task-pane toolbars share compact density. |
+| Filter | **ADD-IN DATA PROFILE** | Filtering patterns in Data Explorer / Log Viewer could share intent. |
+| Empty State | **SHARED CONTRACT** | Empty-state concept is global; text + icon pattern reusable. |
+| Error State | **SHARED CONTRACT** | Error-state concept is global. |
+| Loading State | **SHARED CONTRACT** | Loading-state concept is global. |
+| Settings Group | **PENDING** | Not explicitly implemented. |
+| Navigation | **OFFICE-NATIVE** / **ADD-IN TASKPANE PROFILE** | Ribbon navigation is Office-native; task-pane view switching is add-in-specific. |
+
+---
+
+## 19. Add-in Profile Characteristics
+
+### 19.1 Add-in Dialog Profile
+
+- Borderless, DWM-rounded, shadowed chrome.
+- Accent-colored severity borders.
+- Title + optional icon + body message hierarchy.
+- Right-aligned primary/secondary buttons.
+- Bottom-left product signature band.
+- Fade-in + outside-click buzz.
+- `Segoe UI` typography, light neutrals.
+- Comfortable/compact density.
+
+### 19.2 Add-in Task Pane Profile
+
+- Hosted inside 350–420 px `CustomTaskPane`.
+- Compact density.
+- Top toolbar/header strip.
+- Native WinForms controls preferred.
+- `SystemColors` or shared `DialogTheme` tokens.
+- Root `AutoScroll` for overflow.
+- Consistent status/footer area.
+
+### 19.3 Add-in Window Profile
+
+- Standalone WinForms window (e.g., Log Viewer).
+- Dense layout.
+- Toolbar + filter bar + grid + detail/status areas.
+- Can use more screen real estate than task panes.
+
+### 19.4 Add-in Data Profile
+
+- Native `DataGridView` / `ListView` controls.
+- Header styling, row selection, alternating rows.
+- Empty/loading/error state labels.
+- Toolbar + export action.
+- Compact/dense row heights.
+
+---
+
+## 20. Product-Specific Characteristics
+
+The following are tightly coupled to the Add-in's domain and should remain product-specific:
+
+- **Licensing states:** `expired`, `suspended`, `grace`, `unverified`, plan tiers.
+- **Sync states:** `cached`, `synced`, `deferred`, `teaser`.
+- **ETL Inspector:** Developer-only HTML diagnostics; custom `EtlStyles.css` palette.
+- **Region/country-specific ribbon tabs:** Egypt, GCC country groups.
+- **BOQ / Resources / Procurement ribbon menus:** Domain-specific entity hierarchies.
+- **HWID-based activation flow:** `LicenseActivationDialog` content.
+- **Log Viewer:** Development-only diagnostic window.
+
+---
+
+## 21. Native Platform Boundaries
+
+The following should remain visually and behaviorally native to the platform:
+
+| Boundary | Rationale |
+|----------|-----------|
+| Excel Ribbon | Office Fluent UI; host owns rendering. |
+| VSTO Ribbon controls | `RibbonButton`, `RibbonMenu`, `RibbonDropDown`, `RibbonSplitButton`, `RibbonToggleButton`. |
+| WinForms standard controls | `ComboBox`, `TextBox`, `CheckBox`, `Button` (when not owner-drawn), `TabControl`, `SplitContainer`. |
+| `DataGridView` | Native grid behavior, keyboard navigation, accessibility. |
+| `ListView` | Native list behavior. |
+| System dialogs | `SaveFileDialog`, `MessageBox`. |
+| Excel `ListObject` tables | Excel platform convention. |
+| Excel status bar | Office-native text-only surface. |
+| Window chrome for full windows | Standard Windows title bar for non-Fluent forms. |
+
+The MbiX Design System should define **semantic intent**, **brand accents**, **spacing/density guidance**, and **component contracts** while respecting these boundaries.
+
+---
+
+## 22. Duplication / Technical Debt
+
+### 22.1 Theme Duplication
+
+| Duplication | Locations |
+|-------------|-----------|
+| Excel green brand accent | `DialogTheme.AccentPrimary`, `ViewerTheme.AccentExcelGreen` |
+| Neutral/text scales | `DialogTheme`, `ViewerTheme`, `EtlStyles.css` |
+| Semantic colors | `DialogTheme`, `EtlStyles`, `ViewerTheme` (close but not identical) |
+
+### 22.2 Typography Duplication
+
+- `ModernDialog` hard-codes title/body fonts that duplicate `DialogTheme`.
+- `FluentButton` hard-codes font.
+- Older task panes mix `SystemFonts` with hard-coded sizes.
+
+### 22.3 Dialog Layout Duplication
+
+- Title, icon, close button, and signature band logic re-measured in each subclass.
+- No shared "dialog header" control.
+- `LicenseActivationDialog` adds its own footer, risking signature overlap.
+
+### 22.4 Grid Setup Duplication
+
+- `DataExplorerPanel` and `SchemaGuidePanel` each configure `DataGridView` styling independently.
+- No shared WinForms grid style helper.
+
+### 22.5 Status Mapping Duplication
+
+- Ribbon: `RibbonButtonView` + `icons_map.json`.
+- HTML: `EtlStyles.StatusVisuals`.
+- Dialog: `DialogTheme.AccentFor(icon)`.
+- Status bar: Plain text.
+
+No single cross-layer status-to-color/status-to-icon mapping exists.
+
+### 22.6 Width/Scrolling Duplication
+
+- Each task pane invents its own header, scrolling, and width handling.
+- No shared task-pane chrome or layout helper.
+
+---
+
+## 23. Risks
+
+| # | Risk | Impact |
+|---|------|--------|
+| 1 | `LicenseActivationDialog` footer may overlap product signature band. | Visual defect / brand mark hidden. |
+| 2 | Three parallel neutral/semantic palettes make global theming impossible without refactoring. | High future Design System integration cost. |
+| 3 | Hard-coded pixel layouts in task panes break on high-DPI or narrow panes. | Clipping, unusable UI. |
+| 4 | No `AccessibleName` on custom controls blocks screen-reader users. | Accessibility compliance gap. |
+| 5 | Custom close button is not keyboard-focusable. | Keyboard-only users cannot close with mouse equivalent. |
+| 6 | Legacy `WebBrowser` (IE) limits ETL Inspector modernization. | Security and capability risk. |
+| 7 | `LogViewerPanel` is architecturally a task-pane view but requires a full window. | Maintenance confusion. |
+| 8 | Classic `MessageBox` fallback breaks the Fluent dialog family. | Inconsistent user experience. |
+| 9 | No shared task-pane theme means each new view re-invents styling. | Design debt accumulation. |
+| 10 | Status color/icon mapping is duplicated per presentation layer. | Inconsistent state communication. |
+
+---
+
+## 24. Recommended Future Mapping
+
+### 24.1 Profiles to Formalize
+
+1. **ADD-IN DIALOG PROFILE** — Consolidate `FluentDialog`, `DialogTheme`, `FluentButton` into a documented contract. Enforce title typography, border color/width, button sizing, signature band, and focus behavior.
+2. **ADD-IN TASKPANE PROFILE** — Create shared task-pane chrome, theme tokens, and layout helpers for 350–420 px hosted views. Standardize scrolling, headers, and status areas.
+3. **ADD-IN WINDOW PROFILE** — Define dense layout conventions for standalone WinForms windows like the Log Viewer.
+4. **ADD-IN DATA PROFILE** — Extract shared `DataGridView`/`ListView` styling helpers and empty/loading/error state patterns.
+
+### 24.2 Tokens to Consolidate
+
+- Single source of truth for brand green.
+- Unified semantic color scale (success/warning/error/info).
+- Unified neutral scale (or explicit decision to use `SystemColors` in task panes and custom tokens in dialogs).
+- Unified type scale consumed by all surfaces.
+
+### 24.3 Global Contracts to Explore
+
+- **Status semantics:** `ready`, `warning`, `error`, `pending`, `disabled`, `loading`, `information`.
+- **Empty state:** Text + optional icon + action pattern.
+- **Loading state:** Spinner/progress pattern.
+- **Error state:** Message + recovery action pattern.
+- **Dialog layout contract:** Title, body, actions, dismiss (platform-agnostic intent).
+
+### 24.4 Boundaries to Preserve
+
+- Office Ribbon rendering.
+- Native WinForms controls.
+- Native `DataGridView` / `ListView` behavior.
+- System file dialogs.
+- Excel `ListObject` output.
+
+### 24.5 What Should Never Be Standardized Globally
+
+- Excel-specific ribbon layouts.
+- Region/country-specific content groups.
+- HWID-based activation UI.
+- Developer-only ETL diagnostic HTML.
+- Domain-specific sync/licensing terminology.
+- WinForms owner-drawn control implementations (the contracts can be global; the implementations stay platform-specific).
+
+---
+
+## 25. Final Report Summary
+
+1. **Repository audited:** `C:/Users/User01/source/repos/mbiXaddin`.
+2. **Actual technology stack:** .NET Framework 4.8, C#, VSTO 4.0 for Excel, WinForms, VSTO Ribbon Designer API, legacy `WebBrowser` (IE/Trident), Svg NuGet for icon rendering, ClickOnce deployment.
+3. **UI technologies discovered:** WinForms dialogs, WinForms task-pane UserControls, VSTO Ribbon, Excel interop/status bar, native system dialogs, inline-generated HTML/CSS for one diagnostic view.
+4. **Number/types of UI surfaces:** 1 Ribbon, 5 task-pane views, 3 custom Fluent dialogs, 1 full-window log viewer, Excel worksheet tables, status bar, notification menu.
+5. **Dialog architecture:** Shared `FluentDialog` base + `DialogTheme` + `FluentButton`; subclasses partially diverge.
+6. **Task pane architecture:** `TaskPaneManager` + `HostControl` + cached views; no shared task-pane theme.
+7. **Full-window architecture:** Single standalone `LogViewerPanel` Form, dense layout, own `ViewerTheme`.
+8. **Data-grid architecture:** Native WinForms `DataGridView` and `ListView`; no shared grid helper; Excel output via `ListObject`.
+9. **Reusable concepts:** State-machine semantics, dialog layout contract, card-like panels, empty/loading/error states, icon-state mapping.
+10. **Density findings:** Dialogs = comfortable/compact; task panes = compact; full window = dense.
+11. **Global semantic candidates:** `ready`, `warning`, `error`, `pending`, `disabled`, `loading`, `information`.
+12. **Shared contract candidates:** Dialog layout, status semantics, empty/loading/error states, progress.
+13. **Add-in-specific contracts:** Add-in Dialog Profile, Add-in Task Pane Profile, Add-in Window Profile, Add-in Data Profile.
+14. **Native platform boundaries:** Ribbon, standard WinForms controls, `DataGridView`, `ListView`, system dialogs, Excel `ListObject`, status bar.
+15. **Accessibility findings:** Major gaps in screen-reader metadata, keyboard access to custom close button, tab order, focus visibility, high-contrast support.
+16. **Duplication/technical debt:** Parallel palettes, hard-coded fonts, duplicated grid setup, duplicated status mapping, inconsistent dialog subclass behavior.
+17. **What should never be standardized globally:** Excel ribbon layouts, region/country content, activation UI, ETL diagnostics, domain sync/licensing terms.
+18. **ScrapeX/Website findings supported by Add-in evidence:**
+    - Global status semantics (`ready`, `warning`, `error`, `pending`, `disabled`, `loading`) are supported.
+    - Reusable card/panel concepts are supported.
+    - Empty/loading/error state patterns are supported.
+19. **What still requires another application audit:**
+    - Whether the Website's comfortable/editorial density and cream/mint surfaces map to any Add-in surface (currently they do not).
+    - Whether ScrapeX's token-driven CSS architecture can inform a cross-platform token system.
+    - Whether a global `BrandGreen` should be `#217346` (Add-in/Excel) or a different value.
+    - Global typography scale, radii, shadows, and motion vocabulary across Website, ScrapeX, and Add-in.
+
+---
+
+*End of audit. No production code was modified.*

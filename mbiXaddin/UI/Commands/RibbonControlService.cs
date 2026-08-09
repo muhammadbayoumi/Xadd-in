@@ -206,6 +206,10 @@ namespace mbiXaddin.UI.Commands
                     return;
                 }
 
+                // A cell that can never take effect is worth a line in the log — the alternative is an
+                // author reloading Excel and finding nothing changed, with nothing to explain it.
+                WarnAboutMisplacedLayouts(visible);
+
                 // Build top-level items
                 var topLevel = visible
                     .Where(x => x.IsTopLevel)
@@ -733,7 +737,8 @@ namespace mbiXaddin.UI.Commands
                 // Fire-and-forget, exactly like the click handlers: the ribbon callback cannot await,
                 // and the router owns its own error reporting.
                 (key, path) => { _ = _router.ExecuteExportFilteredAsync(key, path); },
-                _iconService, logger: _log, rootLabel: ResolveDisplay(item, registry).Label);
+                _iconService, logger: _log, rootLabel: ResolveDisplay(item, registry).Label,
+                layout: ResolveLayout(item));
         }
 
         /// <summary>Wraps an export tree in a labeled folder sub-menu, for when it sits beside other nodes.</summary>
@@ -784,6 +789,35 @@ namespace mbiXaddin.UI.Commands
                     $"Valid: {MenuLayoutParser.ValidValues}. Rendering as {layout}.", SourceName);
 
             return layout;
+        }
+
+        /// <summary>
+        /// Reports a MENU_LAYOUT written on a row that renders no menu.
+        ///
+        /// The column shapes a MENU, so only a Library or ExportTree row can honour it. On an Export or
+        /// Download row it is a leaf button — there is no list to lay out — and the cell does nothing.
+        /// Without this the author fills a cell, reloads, sees no change, and has nothing anywhere to
+        /// tell them why. That happened on the first real use of this feature: three cells were filled,
+        /// two of them on button rows, and the add-in said nothing.
+        ///
+        /// Called once per menu build over the visible rows, so a misplaced cell is reported wherever it
+        /// sits rather than only when its own row happens to be rendered.
+        /// </summary>
+        private void WarnAboutMisplacedLayouts(IEnumerable<RibbonControlEntity> rows)
+        {
+            if (rows == null) return;
+
+            foreach (var row in rows)
+            {
+                if (row == null || string.IsNullOrWhiteSpace(row.MENU_LAYOUT)) continue;
+                if (row.IsLibraryNode || row.IsExportTreeNode) continue;
+
+                _log?.LogWarning(
+                    $"MENU_LAYOUT '{row.MENU_LAYOUT}' on row '{row.ITEM_KEY}' has no effect: it is a " +
+                    $"'{row.ACTION_CLASS}' row, which renders a single button, not a menu. The column " +
+                    $"shapes a menu's contents, so it only applies to a Library or ExportTree row.",
+                    SourceName);
+            }
         }
 
         /// <summary>Wraps a library in a labeled folder sub-menu (its own data-tree). Used when a Library

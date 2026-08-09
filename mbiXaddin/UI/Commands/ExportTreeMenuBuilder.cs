@@ -56,7 +56,8 @@ namespace mbiXaddin.UI.Commands
             Action<string, IReadOnlyList<ExportFilterStep>> exportFiltered,
             IIconService iconService = null,
             ILoggerService logger = null,
-            string rootLabel = null)
+            string rootLabel = null,
+            MenuLayout layout = MenuLayout.Nested)
         {
             if (menu == null || registry == null || exportFiltered == null) return;
 
@@ -124,7 +125,29 @@ namespace mbiXaddin.UI.Commands
 
                 if (tree.Nodes.Count > 0) menu.Items.Add(factory.CreateRibbonSeparator());
 
-                Render(menu, factory, tree.Nodes, entityKey, exportFiltered, iconService);
+                // Tiles needs the menu itself to be Large; a designer-declared menu is frozen at load
+                // and throws, so it degrades to Grouped and says how to fix it rather than rendering a
+                // shape the author did not ask for.
+                if (MenuLayoutParser.UsesLargeIcons(layout))
+                {
+                    try { menu.ItemSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge; }
+                    catch (Exception sizeEx)
+                    {
+                        logger?.LogWarning(
+                            $"'{entityKey}' asked for {layout} but this menu was declared in the Designer, " +
+                            $"where ItemSize is fixed at load ({sizeEx.Message}). Rendering as Grouped. " +
+                            $"To get tiles here, set ItemSize=Large on the control in mbiXRibbon.Designer.cs.",
+                            SourceName);
+
+                        layout = MenuLayout.Grouped;
+                    }
+                }
+
+                if (MenuLayoutParser.IsFlattened(layout))
+                    RenderFlat(menu, factory, tree.Nodes, entityKey, exportFiltered,
+                               parentPath: null, showHeaders: MenuLayoutParser.ShowsGroupHeaders(layout));
+                else
+                    Render(menu, factory, tree.Nodes, entityKey, exportFiltered, iconService);
 
                 if (tree.Truncated) AddDisabled(menu, factory, $"+{tree.HiddenNodes} more not shown");
             }
@@ -188,6 +211,54 @@ namespace mbiXaddin.UI.Commands
                     AddDisabled(sub, factory, $"+{node.ChildrenHidden} more not shown");
 
                 menu.Items.Add(sub);
+            }
+        }
+
+        /// <summary>
+        /// The flattened render — Grouped, Tiles and Flat. Everything lands in ONE menu, so depth is
+        /// read rather than clicked.
+        ///
+        /// An export tree flattens differently from a library, and the difference is not cosmetic: a
+        /// library's groups are pure navigation, but here EVERY node is clickable — a group's own
+        /// "Export all (N)" is a real action over the rows beneath it. Nesting hides that item inside
+        /// the sub-menu; flattening has to keep it, so a group contributes a header AND its own export
+        /// row. Dropping it would silently remove an action the nested shape offers.
+        /// </summary>
+        private static void RenderFlat(
+            RibbonMenu menu, RibbonFactory factory, IReadOnlyList<ExportTreeNode> nodes,
+            string entityKey, Action<string, IReadOnlyList<ExportFilterStep>> exportFiltered,
+            string parentPath, bool showHeaders)
+        {
+            foreach (var node in nodes)
+            {
+                if (node.Children == null || node.Children.Count == 0)
+                {
+                    AddExportItem(menu, factory, ExportTreeText.ValueItem(node.Label, node.RowCount),
+                                  node.RowCount, entityKey, node.Path, exportFiltered);
+                    continue;
+                }
+
+                string path = string.IsNullOrEmpty(parentPath)
+                    ? node.Label
+                    : parentPath + " ▸ " + (node.Label ?? "");
+
+                if (showHeaders)
+                {
+                    var header = factory.CreateRibbonSeparator();
+                    header.Title = string.IsNullOrEmpty(path) ? "(group)" : path;
+                    menu.Items.Add(header);
+                }
+
+                // The group's own export, kept — see the note above.
+                AddExportItem(menu, factory, ExportTreeText.ExportItem(node.Label, node.RowCount),
+                              node.RowCount, entityKey, node.Path, exportFiltered);
+
+                RenderFlat(menu, factory, node.Children, entityKey, exportFiltered, path, showHeaders);
+
+                // The cap notice follows the rows it applies to, rather than sitting inside a sub-menu
+                // the user would have to open to find it.
+                if (node.ChildrenTruncated)
+                    AddDisabled(menu, factory, $"+{node.ChildrenHidden} more not shown");
             }
         }
 
