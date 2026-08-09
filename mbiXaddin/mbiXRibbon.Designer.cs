@@ -525,7 +525,6 @@ namespace mbiXaddin
             // 
             this.mnuRepository.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
             this.mnuRepository.Dynamic = true;
-            this.mnuRepository.ItemSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
             this.mnuRepository.Label = "Repository";
             this.mnuRepository.Name = "mnuRepository";
             this.mnuRepository.ShowImage = true;

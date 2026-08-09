@@ -668,30 +668,116 @@ namespace mbiXaddin.UI.Commands
             if (!string.IsNullOrEmpty(display.SuperTip)) sub.SuperTip = RibbonText.Clamp(display.SuperTip);
             ApplyIcon(sub, display.Icon);
 
+            // An AUTHORED menu takes its shape from the same column a data-driven one does. Round one
+            // covered only Library and ExportTree, on the reasoning that those own their own renderers —
+            // but the sheet does not know that distinction. Filling MENU_LAYOUT on an ACTION_CLASS='Menu'
+            // row is the most natural thing an author can do (it is the row that IS a menu), and it did
+            // nothing at all: no shape change, and a warning that wrongly called it a button row.
+            var layout = ResolveLayout(menuItem);
+
+            if (MenuLayoutParser.UsesLargeIcons(layout))
+            {
+                // Same platform caveat as the data-driven builders, and it holds HERE by construction:
+                // BuildSubMenu always creates its menu at runtime, so ItemSize is never frozen. The try
+                // stays because "created at runtime" is an invariant of today's call sites, not of the API.
+                try { sub.ItemSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge; }
+                catch (Exception sizeEx)
+                {
+                    _log?.LogWarning(
+                        $"Row '{menuItem.ITEM_KEY}' asked for {layout}, but this menu's ItemSize is fixed " +
+                        $"at load ({sizeEx.Message}). Rendering as Grouped.", SourceName);
+                    layout = MenuLayout.Grouped;
+                }
+            }
+
+            EmitAuthoredChildren(sub, factory, children, allVisible, registry, layout, parentPath: null);
+
+            return sub.Items.Count > 0 ? sub : null;
+        }
+
+        /// <summary>
+        /// Writes an authored menu's children into <paramref name="target"/> in the shape
+        /// <paramref name="layout"/> asks for.
+        ///
+        /// Nested is the original behaviour verbatim: a child container becomes a sub-menu you click into.
+        /// Every other layout inlines that container's children here and turns the container itself into a
+        /// titled separator carrying its full path — the same trade the data-driven builders make, and the
+        /// same path glyph, so a flattened authored menu and a flattened library read identically.
+        ///
+        /// The layout is NOT re-resolved per child. A shape is a property of the menu the user opens, and
+        /// letting a nested container override it would produce a menu that is half flat and half folders
+        /// depending on which cells happened to be filled.
+        /// </summary>
+        private void EmitAuthoredChildren(
+            RibbonMenu target,
+            RibbonFactory factory,
+            List<RibbonControlEntity> children,
+            List<RibbonControlEntity> allVisible,
+            IMetadataRegistry registry,
+            MenuLayout layout,
+            string parentPath)
+        {
+            bool flatten = MenuLayoutParser.IsFlattened(layout);
+            bool showHeaders = MenuLayoutParser.ShowsGroupHeaders(layout);
+            bool large = MenuLayoutParser.UsesLargeIcons(layout);
+
             foreach (var child in children)
             {
                 if (child.IsLibraryNode)
                 {
                     var lib = BuildLibrarySubMenu(factory, child, registry);
-                    if (lib != null) sub.Items.Add(lib);
+                    if (lib != null) target.Items.Add(lib);
                 }
                 else if (child.IsExportTreeNode)
                 {
                     var tree = BuildExportTreeSubMenu(factory, child, registry);
-                    if (tree != null) sub.Items.Add(tree);
+                    if (tree != null) target.Items.Add(tree);
                 }
                 else if (child.IsMenuContainer)
                 {
-                    var nested = BuildSubMenu(factory, child, allVisible, registry);
-                    if (nested != null) sub.Items.Add(nested);
+                    var grandChildren = allVisible
+                        .Where(x => string.Equals(x.PARENT_KEY, child.ITEM_KEY, StringComparison.OrdinalIgnoreCase))
+                        .OrderBy(x => x.ORDER)
+                        .ToList();
+
+                    // An empty container has nothing to inline, so flattening it would delete it silently.
+                    // BuildSubMenu returns null for that case, which drops it with the same result as
+                    // Nested — one behaviour, not two.
+                    if (!flatten || grandChildren.Count == 0)
+                    {
+                        var nested = BuildSubMenu(factory, child, allVisible, registry);
+                        if (nested != null) target.Items.Add(nested);
+                        continue;
+                    }
+
+                    // The one case where a filled cell is deliberately ignored, so it says so. The child
+                    // container is being dissolved into this list; it has no menu of its own left to shape.
+                    if (!string.IsNullOrWhiteSpace(child.MENU_LAYOUT))
+                        _log?.LogWarning(
+                            $"MENU_LAYOUT '{child.MENU_LAYOUT}' on row '{child.ITEM_KEY}' is ignored: its " +
+                            $"parent menu is {layout}, so this group is flattened into the parent list and " +
+                            "no longer renders a menu of its own. Set the shape on the parent row instead.",
+                            SourceName);
+
+                    string label = ResolveDisplay(child, registry).Label ?? child.ITEM_KEY;
+                    string path = string.IsNullOrEmpty(parentPath) ? label : parentPath + " ▸ " + label;
+
+                    if (showHeaders)
+                    {
+                        var header = factory.CreateRibbonSeparator();
+                        header.Title = string.IsNullOrEmpty(path) ? "(group)" : path;
+                        target.Items.Add(header);
+                    }
+
+                    EmitAuthoredChildren(target, factory, grandChildren, allVisible, registry, layout, path);
                 }
                 else
                 {
-                    sub.Items.Add(BuildButton(factory, child, registry));
+                    // Tiles forces the parent menu Large; an item's own ControlSize stays Regular, so the
+                    // 32px icon has to be asked for explicitly or the tile renders with a 16px image in it.
+                    target.Items.Add(BuildButton(factory, child, registry, large));
                 }
             }
-
-            return sub.Items.Count > 0 ? sub : null;
         }
 
         private RibbonButton BuildButton(
@@ -793,11 +879,16 @@ namespace mbiXaddin.UI.Commands
         /// <summary>
         /// Reports a MENU_LAYOUT written on a row that renders no menu.
         ///
-        /// The column shapes a MENU, so only a Library or ExportTree row can honour it. On an Export or
-        /// Download row it is a leaf button — there is no list to lay out — and the cell does nothing.
-        /// Without this the author fills a cell, reloads, sees no change, and has nothing anywhere to
-        /// tell them why. That happened on the first real use of this feature: three cells were filled,
-        /// two of them on button rows, and the add-in said nothing.
+        /// The column shapes a MENU, so a row has to RENDER one to honour it: Library, ExportTree, or an
+        /// ACTION_CLASS='Menu' container. On an Export or Download row it is a leaf button — there is no
+        /// list to lay out — and the cell does nothing.
+        ///
+        /// Without this the author fills a cell, reloads, sees no change, and has nothing anywhere to tell
+        /// them why. That happened on the first real use of this feature: nine cells were filled, five of
+        /// them did nothing, and the add-in said nothing about any of them. Three of those five were
+        /// Menu-container rows — the most natural place an author would reach for, since that row IS a
+        /// menu — and this warning used to compound the problem by calling them button rows. They are
+        /// honoured now; only true leaf rows are reported here.
         ///
         /// Called once per menu build over the visible rows, so a misplaced cell is reported wherever it
         /// sits rather than only when its own row happens to be rendered.
@@ -809,12 +900,12 @@ namespace mbiXaddin.UI.Commands
             foreach (var row in rows)
             {
                 if (row == null || string.IsNullOrWhiteSpace(row.MENU_LAYOUT)) continue;
-                if (row.IsLibraryNode || row.IsExportTreeNode) continue;
+                if (row.IsLibraryNode || row.IsExportTreeNode || row.IsMenuContainer) continue;
 
                 _log?.LogWarning(
                     $"MENU_LAYOUT '{row.MENU_LAYOUT}' on row '{row.ITEM_KEY}' has no effect: it is a " +
                     $"'{row.ACTION_CLASS}' row, which renders a single button, not a menu. The column " +
-                    $"shapes a menu's contents, so it only applies to a Library or ExportTree row.",
+                    "shapes a menu's contents, so it applies to a Library, ExportTree or Menu row.",
                     SourceName);
             }
         }
