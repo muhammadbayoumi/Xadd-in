@@ -121,7 +121,8 @@ namespace mbiXaddin.UI.Commands
                 // not frozen (its Dynamic parent leaves IsContentReadOnly false). A DESIGNER-declared
                 // menu is frozen and throws, so the try is not decoration — it is the difference
                 // between a top-level menu and a sub-menu, and the caller cannot know which it holds.
-                if (MenuLayoutParser.UsesLargeIcons(layout))
+                if (MenuLayoutParser.UsesLargeIcons(layout)
+                    && menu.ItemSize != Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge)
                 {
                     try { menu.ItemSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge; }
                     catch (Exception sizeEx)

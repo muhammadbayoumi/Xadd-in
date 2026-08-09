@@ -133,18 +133,22 @@ namespace mbiXaddin.UI.Commands
 
                 if (tree.Nodes.Count > 0) menu.Items.Add(factory.CreateRibbonSeparator());
 
-                // Tiles needs the menu itself to be Large; a designer-declared menu is frozen at load
-                // and throws, so it degrades to Grouped and says how to fix it rather than rendering a
-                // shape the author did not ask for.
-                if (MenuLayoutParser.UsesLargeIcons(layout))
+                // Tiles needs the menu itself to be Large. Already Large is the normal case for a
+                // designer menu — ThisAddIn sets the size from this same column at phase 0, the only
+                // moment the property is still writable — and re-assigning it there would ask a frozen
+                // component to accept a write it may or may not short-circuit. Not asking is the only
+                // answer that cannot be wrong. Otherwise it degrades to Grouped and says why.
+                if (MenuLayoutParser.UsesLargeIcons(layout)
+                    && menu.ItemSize != Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge)
                 {
                     try { menu.ItemSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge; }
                     catch (Exception sizeEx)
                     {
                         logger?.LogWarning(
                             $"'{entityKey}' asked for {layout} but this menu was declared in the Designer, " +
-                            $"where ItemSize is fixed at load ({sizeEx.Message}). Rendering as Grouped. " +
-                            $"To get tiles here, set ItemSize=Large on the control in mbiXRibbon.Designer.cs.",
+                            $"where ItemSize is fixed at load ({sizeEx.Message}). Rendering as Grouped — " +
+                            "same structure, regular icons. Tiles on a top-level menu are applied at " +
+                            "startup instead, so restart Excel once after setting the cell.",
                             SourceName);
 
                         layout = MenuLayout.Grouped;

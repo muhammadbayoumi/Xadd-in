@@ -735,6 +735,15 @@ namespace mbiXaddin.UI.Commands
         {
             if (target == null || !MenuLayoutParser.UsesLargeIcons(layout)) return layout;
 
+            // Already Large — which is the NORMAL case for a designer menu now that ThisAddIn sets the
+            // size from the same column at phase 0. Assigning it again would ask a frozen component to
+            // accept a write; whether SetStaticValue short-circuits on an equal value is an
+            // implementation detail of VSTO, and if it does not, the catch below would downgrade to
+            // Grouped and render a NESTED structure inside a menu that is drawing tiles. Not asking is
+            // the only answer that cannot be wrong.
+            if (target.ItemSize == Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge)
+                return layout;
+
             try
             {
                 target.ItemSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;

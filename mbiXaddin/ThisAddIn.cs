@@ -16,6 +16,226 @@ namespace mbiXaddin
     {
         private int _isShutdownProcessed = 0;
 
+        // ════════════════════════════════════════════════════════════════════════════════════════
+        // TILE SIZE AT PHASE 0 — the one ribbon property that cannot be decided at menu-open time.
+        //
+        // Everything else about a menu's shape is read when the user opens it. `ItemSize` — the 32px
+        // "tiles" look — cannot be: it is frozen before any menu is ever opened, and there is no
+        // getItemSize callback anywhere in VSTO for Invalidate() to re-read. Setting it from
+        // ItemsLoading throws InvalidOperationException("Component is read only").
+        //
+        // So it is read HERE instead, once, from the same sheet column as every other shape. The
+        // trade is honest and small: a MENU_LAYOUT edit changes a menu's STRUCTURE on the next sync,
+        // and its SIZE on the next Excel start.
+        //
+        // WHY THIS METHOD AND NOWHERE ELSE. The read-only flag is not a flag anyone sets — it is
+        // RibbonComponentImpl.manager != null, first written inside OfficeRibbonImpl.RaiseLoadEvent,
+        // which stamps the ribbon, propagates the stamp to every child, and only THEN calls the Load
+        // handler. Load is therefore already past the deadline, as is ThisAddIn_Startup (the log
+        // shows the ribbon loading before the Bootstrapper finishes, every session). There is a
+        // second, earlier deadline as well: RibbonFactory.get_RibbonXml serialises itemSize once and
+        // caches the string, so a later write is a silent no-op even where it would not throw.
+        // CreateRibbonObjects() precedes both — it is the call that manufactures the ribbon, before
+        // any RibbonManagerImpl exists.
+        //
+        // WHY EVERY LINE IS GUARDED. VSTO invokes this from inside Office's ribbon query with no
+        // try/catch of its own, so an exception escaping here costs the ENTIRE ribbon, not just the
+        // tile size. The ribbon instance is therefore constructed first and returned on every path,
+        // including the catch. Measured live before shipping: the database was readable and the
+        // assignment succeeded, twice, at 145 ms and 158 ms.
+        // ════════════════════════════════════════════════════════════════════════════════════════
+
+        /// <summary>
+        /// What happened at phase 0, held until there is a logger to say it to. No ILoggerService
+        /// exists this early — <see cref="Bootstrapper"/> has not run — and a decision nobody can
+        /// see is exactly the failure the MENU_LAYOUT work has been chasing all along.
+        /// </summary>
+        private static readonly System.Collections.Generic.List<string> _startupNotes =
+            new System.Collections.Generic.List<string>();
+
+        protected override Microsoft.Office.Tools.Ribbon.IRibbonExtension[] CreateRibbonObjects()
+        {
+            var ribbon = new mbiXRibbon();
+
+            try
+            {
+                var sw = Stopwatch.StartNew();
+                var wantTiles = ReadTileControls();
+                sw.Stop();
+
+                if (wantTiles.Count == 0)
+                {
+                    // Not silent, but not noisy either: Debug-level, because "no menu asked for
+                    // tiles" is the normal state of a sheet with the column left blank.
+                    _startupNotes.Add($"DEBUG|No control asked for Tiles ({sw.ElapsedMilliseconds} ms).");
+                }
+                else
+                {
+                    ApplyTileSize(ribbon, wantTiles, sw.ElapsedMilliseconds);
+                }
+            }
+            catch (Exception ex)
+            {
+                _startupNotes.Add(
+                    $"WARN|Tile sizing skipped at startup: {ex.GetType().Name}: {ex.Message}. " +
+                    "Menus render at regular size; every other part of MENU_LAYOUT is unaffected.");
+            }
+
+            return new Microsoft.Office.Tools.Ribbon.IRibbonExtension[] { ribbon };
+        }
+
+        /// <summary>
+        /// Finds the menus by name and makes them Large, reporting each one either way.
+        ///
+        /// By reflection over the ribbon's own fields rather than a hard-coded list: the sheet decides
+        /// WHICH menus want tiles, so a hard-coded name here would put half the decision back in code
+        /// — the exact split this column exists to remove. A name in the sheet that matches no control
+        /// is reported rather than ignored, because a typo in CONTROL_KEY is otherwise indistinguishable
+        /// from the feature not working.
+        /// </summary>
+        private static void ApplyTileSize(
+            mbiXRibbon ribbon,
+            System.Collections.Generic.HashSet<string> wantTiles,
+            long readMs)
+        {
+            var byName = new System.Collections.Generic.Dictionary<string, Microsoft.Office.Tools.Ribbon.RibbonMenu>(
+                StringComparer.OrdinalIgnoreCase);
+
+            foreach (var f in typeof(mbiXRibbon).GetFields(
+                         System.Reflection.BindingFlags.Instance |
+                         System.Reflection.BindingFlags.NonPublic |
+                         System.Reflection.BindingFlags.Public))
+            {
+                if (!typeof(Microsoft.Office.Tools.Ribbon.RibbonMenu).IsAssignableFrom(f.FieldType)) continue;
+
+                var m = f.GetValue(ribbon) as Microsoft.Office.Tools.Ribbon.RibbonMenu;
+                if (m != null && !string.IsNullOrEmpty(m.Name)) byName[m.Name] = m;
+            }
+
+            var applied = new System.Collections.Generic.List<string>();
+
+            foreach (string control in wantTiles)
+            {
+                Microsoft.Office.Tools.Ribbon.RibbonMenu menu;
+                if (!byName.TryGetValue(control, out menu))
+                {
+                    _startupNotes.Add(
+                        $"WARN|MENU_LAYOUT=Tiles names control '{control}', which is not a menu on this " +
+                        "ribbon. Check CONTROL_KEY against the control names in mbiXRibbon.Designer.cs.");
+                    continue;
+                }
+
+                try
+                {
+                    menu.ItemSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
+                    applied.Add(control);
+                }
+                catch (Exception ex)
+                {
+                    _startupNotes.Add(
+                        $"WARN|'{control}' asked for Tiles but ItemSize was already frozen at startup " +
+                        $"({ex.Message}). It renders as Grouped — same structure, regular icons.");
+                }
+            }
+
+            if (applied.Count > 0)
+                _startupNotes.Add(
+                    $"INFO|Tiles applied at startup to {string.Join(", ", applied)} " +
+                    $"(read in {readMs} ms). A MENU_LAYOUT change to the tile SIZE takes effect on the " +
+                    "next Excel start; every other part of the shape applies on the next sync.");
+        }
+
+        /// <summary>
+        /// Which controls want tiles, straight from the sheet.
+        ///
+        /// The rule matches the renderer's exactly: a control whose content is ONE top-level row is
+        /// drawn directly into the control itself, so that row's layout governs the control. A control
+        /// with several top-level rows wraps each in a sub-menu the add-in creates at runtime — and
+        /// those are not frozen, so they already honour Tiles without any of this.
+        ///
+        /// Deliberately NOT via LocalDbManager, which is wrong for this moment twice over: its builder
+        /// sets FailIfMissing=false and it runs PRAGMA journal_mode=WAL, so it would CREATE and WRITE
+        /// a database inside a folder Paths.Initialize() has not made yet.
+        ///
+        /// FIRST RUN is the normal case here, not an edge case: on a fresh install the data folder does
+        /// not exist and _SYS_RIBBON_CONTROLS is created later by the background prime. Every miss
+        /// returns an empty set, which means regular size — the same thing a blank cell means.
+        /// </summary>
+        private static System.Collections.Generic.HashSet<string> ReadTileControls()
+        {
+            var result = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            if (!System.IO.File.Exists(Paths.DatabaseFullPath)) return result;
+
+            // Read Only + FailIfMissing guarantee no stray empty database is left behind. BusyTimeout
+            // caps the contended-file case (a second Excel, OneDrive, antivirus) the Bootstrapper
+            // already documents elsewhere.
+            using (var cn = new System.Data.SQLite.SQLiteConnection(
+                "Data Source=" + Paths.DatabaseFullPath +
+                ";Version=3;Read Only=True;FailIfMissing=True;Pooling=False;BusyTimeout=250"))
+            {
+                cn.Open();
+
+                using (var exists = cn.CreateCommand())
+                {
+                    exists.CommandText =
+                        "SELECT name FROM sqlite_master WHERE type='table' AND name='_SYS_RIBBON_CONTROLS'";
+                    if (exists.ExecuteScalar() == null) return result;
+                }
+
+                using (var cmd = cn.CreateCommand())
+                {
+                    // HAVING COUNT(*)=1 IS the "sole top-level row" rule; with one row, MAX() is that
+                    // row's own value. A control with two rows is excluded here rather than guessed at.
+                    cmd.CommandText =
+                        "SELECT CONTROL_KEY, MAX(MENU_LAYOUT) FROM _SYS_RIBBON_CONTROLS " +
+                        "WHERE IS_ACTIVE = 1 AND (PARENT_KEY IS NULL OR TRIM(PARENT_KEY) = '') " +
+                        "GROUP BY CONTROL_KEY HAVING COUNT(*) = 1";
+
+                    using (var r = cmd.ExecuteReader())
+                        while (r.Read())
+                        {
+                            if (r.IsDBNull(0) || r.IsDBNull(1)) continue;
+
+                            // The same parser the renderer uses, not a string compare: one definition
+                            // of what "Tiles" spells, so the size and the structure can never disagree
+                            // about what the cell said.
+                            bool unrecognised;
+                            var layout = Core.UI.MenuLayoutParser.Parse(r.GetString(1), out unrecognised);
+
+                            if (Core.UI.MenuLayoutParser.UsesLargeIcons(layout)) result.Add(r.GetString(0));
+                        }
+                }
+            }
+
+            return result;
+        }
+
+        /// <summary>Writes the phase-0 notes to the developer log, now that one exists.</summary>
+        private static void FlushStartupNotes()
+        {
+            if (_startupNotes.Count == 0) return;
+
+            try
+            {
+                var log = AddinServices.Get<Core.Logging.ILoggerService>();
+                if (log == null) return;
+
+                foreach (string note in _startupNotes)
+                {
+                    int bar = note.IndexOf('|');
+                    string level = bar > 0 ? note.Substring(0, bar) : "INFO";
+                    string text = bar > 0 ? note.Substring(bar + 1) : note;
+
+                    if (level == "WARN") log.LogWarning(text, "RibbonStartup");
+                    else if (level == "DEBUG") log.LogDebug(text, "RibbonStartup");
+                    else log.LogInfo(text, "RibbonStartup");
+                }
+            }
+            catch { /* a log line is never worth a startup failure */ }
+            finally { _startupNotes.Clear(); }
+        }
+
         /// <summary>
         /// Entry point when Excel loads the add-in.
         /// The golden rule: this method must never throw any exception.
@@ -37,6 +257,9 @@ namespace mbiXaddin
 
                 var taskPaneManager = AddinServices.Get<ITaskPaneManager>();
                 taskPaneManager.Attach(this.CustomTaskPanes);
+
+                // Phase 0 ran before any logger existed. Say now what was decided then.
+                FlushStartupNotes();
             }
             catch (Exception ex)
             {

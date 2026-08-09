@@ -35,52 +35,37 @@ namespace mbiXaddin
         private void InitializeComponent()
         {
             this.grpDynamic = this.Factory.CreateRibbonGroup();
+            this.mnuMaterial = this.Factory.CreateRibbonMenu();
+            this.mnuLabor = this.Factory.CreateRibbonMenu();
+            this.mnuEquipment = this.Factory.CreateRibbonMenu();
             this.ddRegion = this.Factory.CreateRibbonDropDown();
             this.tabRateX = this.Factory.CreateRibbonTab();
             this.group1 = this.Factory.CreateRibbonGroup();
-            this.group6 = this.Factory.CreateRibbonGroup();
-            this.group7 = this.Factory.CreateRibbonGroup();
-            this.group10 = this.Factory.CreateRibbonGroup();
-            this.group9 = this.Factory.CreateRibbonGroup();
-            this.group4 = this.Factory.CreateRibbonGroup();
-            this.group5 = this.Factory.CreateRibbonGroup();
-            this.group2 = this.Factory.CreateRibbonGroup();
-            this.group3 = this.Factory.CreateRibbonGroup();
-            this.tabRepository = this.Factory.CreateRibbonTab();
-            this.group8 = this.Factory.CreateRibbonGroup();
-            this.grpCodesLibrary = this.Factory.CreateRibbonGroup();
-            this.group11 = this.Factory.CreateRibbonGroup();
-            this.grpSaudiArabia = this.Factory.CreateRibbonGroup();
-            this.sepSA_1 = this.Factory.CreateRibbonSeparator();
-            this.grpUnitedArabEmirates = this.Factory.CreateRibbonGroup();
-            this.grpKuwait = this.Factory.CreateRibbonGroup();
-            this.grpQatar = this.Factory.CreateRibbonGroup();
-            this.grpBahrain = this.Factory.CreateRibbonGroup();
-            this.grpOman = this.Factory.CreateRibbonGroup();
-            this.grpEG_Housing = this.Factory.CreateRibbonGroup();
-            this.grpEG_CompensationRates = this.Factory.CreateRibbonGroup();
-            this.tabEgypt = this.Factory.CreateRibbonTab();
-            this.tabGCC = this.Factory.CreateRibbonTab();
             this.btnSubscription = this.Factory.CreateRibbonButton();
             this.splitbtnData = this.Factory.CreateRibbonSplitButton();
             this.btnDataExplorer = this.Factory.CreateRibbonButton();
             this.btnETLinspector = this.Factory.CreateRibbonButton();
             this.tglShowTabRepository = this.Factory.CreateRibbonToggleButton();
+            this.group6 = this.Factory.CreateRibbonGroup();
+            this.group7 = this.Factory.CreateRibbonGroup();
             this.mnuBOQ = this.Factory.CreateRibbonMenu();
-            this.mnuMaterial = this.Factory.CreateRibbonMenu();
-            this.mnuLabor = this.Factory.CreateRibbonMenu();
-            this.mnuEquipment = this.Factory.CreateRibbonMenu();
+            this.group10 = this.Factory.CreateRibbonGroup();
+            this.group9 = this.Factory.CreateRibbonGroup();
             this.mnuVendor = this.Factory.CreateRibbonMenu();
             this.mnuSupplier = this.Factory.CreateRibbonMenu();
+            this.group4 = this.Factory.CreateRibbonGroup();
             this.mnuSubContractor = this.Factory.CreateRibbonMenu();
+            this.group5 = this.Factory.CreateRibbonGroup();
             this.btnLiquidBitumen = this.Factory.CreateRibbonButton();
             this.btnDiesel = this.Factory.CreateRibbonButton();
             this.mnuFuel = this.Factory.CreateRibbonMenu();
+            this.group2 = this.Factory.CreateRibbonGroup();
             this.btnCheckUpdates = this.Factory.CreateRibbonButton();
             this.btnSyncIcons = this.Factory.CreateRibbonButton();
             this.btnSyncAssets = this.Factory.CreateRibbonButton();
             this.btnLog = this.Factory.CreateRibbonButton();
             this.mnuNotifications = this.Factory.CreateRibbonMenu();
+            this.group3 = this.Factory.CreateRibbonGroup();
             this.mnuExport = this.Factory.CreateRibbonMenu();
             this.btnLinkedin = this.Factory.CreateRibbonButton();
             this.btnWhatsapp = this.Factory.CreateRibbonButton();
@@ -88,19 +73,34 @@ namespace mbiXaddin
             this.btnEmail = this.Factory.CreateRibbonButton();
             this.btnGithub = this.Factory.CreateRibbonButton();
             this.btnWebsite = this.Factory.CreateRibbonButton();
+            this.tabRepository = this.Factory.CreateRibbonTab();
+            this.group8 = this.Factory.CreateRibbonGroup();
             this.mnuRepository = this.Factory.CreateRibbonMenu();
+            this.grpCodesLibrary = this.Factory.CreateRibbonGroup();
             this.mnuEurocode = this.Factory.CreateRibbonMenu();
+            this.group11 = this.Factory.CreateRibbonGroup();
             this.mnuEgypt = this.Factory.CreateRibbonMenu();
+            this.grpSaudiArabia = this.Factory.CreateRibbonGroup();
+            this.mnuSaudiArabia = this.Factory.CreateRibbonMenu();
+            this.sepSA_1 = this.Factory.CreateRibbonSeparator();
+            this.mnuSA_BuildingMaterialsPriceList = this.Factory.CreateRibbonMenu();
+            this.grpUnitedArabEmirates = this.Factory.CreateRibbonGroup();
+            this.mnuUnitedArabEmirates = this.Factory.CreateRibbonMenu();
+            this.grpKuwait = this.Factory.CreateRibbonGroup();
+            this.mnuKuwait = this.Factory.CreateRibbonMenu();
+            this.grpQatar = this.Factory.CreateRibbonGroup();
+            this.mnuQatar = this.Factory.CreateRibbonMenu();
+            this.grpBahrain = this.Factory.CreateRibbonGroup();
+            this.mnuBahrain = this.Factory.CreateRibbonMenu();
+            this.grpOman = this.Factory.CreateRibbonGroup();
+            this.mnuOman = this.Factory.CreateRibbonMenu();
+            this.grpEG_Housing = this.Factory.CreateRibbonGroup();
             this.mnuEG_BuildingMaterialsPriceList = this.Factory.CreateRibbonMenu();
             this.mnuEG_BusinessDirectory = this.Factory.CreateRibbonMenu();
+            this.grpEG_CompensationRates = this.Factory.CreateRibbonGroup();
             this.mnuEG_CompensationRates = this.Factory.CreateRibbonMenu();
-            this.mnuSaudiArabia = this.Factory.CreateRibbonMenu();
-            this.mnuSA_BuildingMaterialsPriceList = this.Factory.CreateRibbonMenu();
-            this.mnuUnitedArabEmirates = this.Factory.CreateRibbonMenu();
-            this.mnuKuwait = this.Factory.CreateRibbonMenu();
-            this.mnuQatar = this.Factory.CreateRibbonMenu();
-            this.mnuBahrain = this.Factory.CreateRibbonMenu();
-            this.mnuOman = this.Factory.CreateRibbonMenu();
+            this.tabEgypt = this.Factory.CreateRibbonTab();
+            this.tabGCC = this.Factory.CreateRibbonTab();
             this.grpDynamic.SuspendLayout();
             this.tabRateX.SuspendLayout();
             this.group1.SuspendLayout();
@@ -135,6 +135,33 @@ namespace mbiXaddin
             this.grpDynamic.Label = "Resources";
             this.grpDynamic.Name = "grpDynamic";
             // 
+            // mnuMaterial
+            // 
+            this.mnuMaterial.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
+            this.mnuMaterial.Dynamic = true;
+            this.mnuMaterial.Label = "Material";
+            this.mnuMaterial.Name = "mnuMaterial";
+            this.mnuMaterial.ShowImage = true;
+            this.mnuMaterial.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
+            // 
+            // mnuLabor
+            // 
+            this.mnuLabor.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
+            this.mnuLabor.Dynamic = true;
+            this.mnuLabor.Label = "Labor";
+            this.mnuLabor.Name = "mnuLabor";
+            this.mnuLabor.ShowImage = true;
+            this.mnuLabor.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
+            // 
+            // mnuEquipment
+            // 
+            this.mnuEquipment.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
+            this.mnuEquipment.Dynamic = true;
+            this.mnuEquipment.Label = "Equipment";
+            this.mnuEquipment.Name = "mnuEquipment";
+            this.mnuEquipment.ShowImage = true;
+            this.mnuEquipment.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
+            // 
             // ddRegion
             // 
             this.ddRegion.Label = "Region";
@@ -166,171 +193,6 @@ namespace mbiXaddin
             this.group1.Items.Add(this.tglShowTabRepository);
             this.group1.Label = "Profile";
             this.group1.Name = "group1";
-            // 
-            // group6
-            // 
-            this.group6.Items.Add(this.ddRegion);
-            this.group6.Label = "Region";
-            this.group6.Name = "group6";
-            // 
-            // group7
-            // 
-            this.group7.Items.Add(this.mnuBOQ);
-            this.group7.Label = "BOQ";
-            this.group7.Name = "group7";
-            // 
-            // group10
-            // 
-            this.group10.Label = "Crew";
-            this.group10.Name = "group10";
-            // 
-            // group9
-            // 
-            this.group9.Items.Add(this.mnuVendor);
-            this.group9.Items.Add(this.mnuSupplier);
-            this.group9.Label = "Procurement";
-            this.group9.Name = "group9";
-            // 
-            // group4
-            // 
-            this.group4.Items.Add(this.mnuSubContractor);
-            this.group4.Label = "Third Parties";
-            this.group4.Name = "group4";
-            // 
-            // group5
-            // 
-            this.group5.Items.Add(this.btnLiquidBitumen);
-            this.group5.Items.Add(this.btnDiesel);
-            this.group5.Items.Add(this.mnuFuel);
-            this.group5.Label = "Hydrocarbon and Energy Hub";
-            this.group5.Name = "group5";
-            // 
-            // group2
-            // 
-            this.group2.Items.Add(this.btnCheckUpdates);
-            this.group2.Items.Add(this.btnSyncIcons);
-            this.group2.Items.Add(this.btnSyncAssets);
-            this.group2.Items.Add(this.btnLog);
-            this.group2.Items.Add(this.mnuNotifications);
-            this.group2.Label = "mbiX add-in";
-            this.group2.Name = "group2";
-            // 
-            // group3
-            // 
-            this.group3.Items.Add(this.mnuExport);
-            this.group3.Items.Add(this.btnLinkedin);
-            this.group3.Items.Add(this.btnWhatsapp);
-            this.group3.Items.Add(this.btnYouTube);
-            this.group3.Items.Add(this.btnEmail);
-            this.group3.Items.Add(this.btnGithub);
-            this.group3.Items.Add(this.btnWebsite);
-            this.group3.Label = "Coming soon";
-            this.group3.Name = "group3";
-            // 
-            // tabRepository
-            // 
-            this.tabRepository.Groups.Add(this.group8);
-            this.tabRepository.Groups.Add(this.grpCodesLibrary);
-            this.tabRepository.Label = "Repository";
-            this.tabRepository.Name = "tabRepository";
-            this.tabRepository.Position = this.Factory.RibbonPosition.BeforeOfficeId("TabInsert");
-            this.tabRepository.Visible = false;
-            // 
-            // group8
-            // 
-            this.group8.Items.Add(this.mnuRepository);
-            this.group8.Label = "Repository";
-            this.group8.Name = "group8";
-            // 
-            // grpCodesLibrary
-            // 
-            this.grpCodesLibrary.Items.Add(this.mnuEurocode);
-            this.grpCodesLibrary.Label = "Codes Library";
-            this.grpCodesLibrary.Name = "grpCodesLibrary";
-            // 
-            // group11
-            // 
-            this.group11.Items.Add(this.mnuEgypt);
-            this.group11.Label = "Egypt | مصر";
-            this.group11.Name = "group11";
-            // 
-            // grpSaudiArabia
-            // 
-            this.grpSaudiArabia.Items.Add(this.mnuSaudiArabia);
-            this.grpSaudiArabia.Items.Add(this.sepSA_1);
-            this.grpSaudiArabia.Items.Add(this.mnuSA_BuildingMaterialsPriceList);
-            this.grpSaudiArabia.Label = "Saudi Arabia | المملكة العربية السعودية";
-            this.grpSaudiArabia.Name = "grpSaudiArabia";
-            // 
-            // sepSA_1
-            // 
-            this.sepSA_1.Name = "sepSA_1";
-            // 
-            // grpUnitedArabEmirates
-            // 
-            this.grpUnitedArabEmirates.Items.Add(this.mnuUnitedArabEmirates);
-            this.grpUnitedArabEmirates.Label = "UAE | الإمارات";
-            this.grpUnitedArabEmirates.Name = "grpUnitedArabEmirates";
-            // 
-            // grpKuwait
-            // 
-            this.grpKuwait.Items.Add(this.mnuKuwait);
-            this.grpKuwait.Label = "Kuwait | الكويت";
-            this.grpKuwait.Name = "grpKuwait";
-            // 
-            // grpQatar
-            // 
-            this.grpQatar.Items.Add(this.mnuQatar);
-            this.grpQatar.Label = "Qatar | قطر";
-            this.grpQatar.Name = "grpQatar";
-            // 
-            // grpBahrain
-            // 
-            this.grpBahrain.Items.Add(this.mnuBahrain);
-            this.grpBahrain.Label = "Bahrain | البحرين";
-            this.grpBahrain.Name = "grpBahrain";
-            // 
-            // grpOman
-            // 
-            this.grpOman.Items.Add(this.mnuOman);
-            this.grpOman.Label = "Oman | عُمان";
-            this.grpOman.Name = "grpOman";
-            // 
-            // grpEG_Housing
-            // 
-            this.grpEG_Housing.Items.Add(this.mnuEG_BuildingMaterialsPriceList);
-            this.grpEG_Housing.Items.Add(this.mnuEG_BusinessDirectory);
-            this.grpEG_Housing.Label = "وزارة الاسكان والمرافق والمجتمعات العمرانية";
-            this.grpEG_Housing.Name = "grpEG_Housing";
-            // 
-            // grpEG_CompensationRates
-            // 
-            this.grpEG_CompensationRates.Items.Add(this.mnuEG_CompensationRates);
-            this.grpEG_CompensationRates.Label = "Compensation Rates";
-            this.grpEG_CompensationRates.Name = "grpEG_CompensationRates";
-            // 
-            // tabEgypt
-            // 
-            this.tabEgypt.Groups.Add(this.group11);
-            this.tabEgypt.Groups.Add(this.grpEG_Housing);
-            this.tabEgypt.Groups.Add(this.grpEG_CompensationRates);
-            this.tabEgypt.Label = "Egypt";
-            this.tabEgypt.Name = "tabEgypt";
-            this.tabEgypt.Position = this.Factory.RibbonPosition.BeforeOfficeId("TabInsert");
-            this.tabEgypt.Visible = false;
-            // 
-            // tabGCC
-            // 
-            this.tabGCC.Groups.Add(this.grpSaudiArabia);
-            this.tabGCC.Groups.Add(this.grpUnitedArabEmirates);
-            this.tabGCC.Groups.Add(this.grpKuwait);
-            this.tabGCC.Groups.Add(this.grpQatar);
-            this.tabGCC.Groups.Add(this.grpBahrain);
-            this.tabGCC.Groups.Add(this.grpOman);
-            this.tabGCC.Label = "GCC";
-            this.tabGCC.Name = "tabGCC";
-            this.tabGCC.Position = this.Factory.RibbonPosition.BeforeOfficeId("TabInsert");
-            this.tabGCC.Visible = false;
             // 
             // btnSubscription
             // 
@@ -366,6 +228,18 @@ namespace mbiXaddin
             this.tglShowTabRepository.Name = "tglShowTabRepository";
             this.tglShowTabRepository.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.tglShowTabRepository_Click);
             // 
+            // group6
+            // 
+            this.group6.Items.Add(this.ddRegion);
+            this.group6.Label = "Region";
+            this.group6.Name = "group6";
+            // 
+            // group7
+            // 
+            this.group7.Items.Add(this.mnuBOQ);
+            this.group7.Label = "BOQ";
+            this.group7.Name = "group7";
+            // 
             // mnuBOQ
             // 
             this.mnuBOQ.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
@@ -375,32 +249,17 @@ namespace mbiXaddin
             this.mnuBOQ.ShowImage = true;
             this.mnuBOQ.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
             // 
-            // mnuMaterial
+            // group10
             // 
-            this.mnuMaterial.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
-            this.mnuMaterial.Dynamic = true;
-            this.mnuMaterial.Label = "Material";
-            this.mnuMaterial.Name = "mnuMaterial";
-            this.mnuMaterial.ShowImage = true;
-            this.mnuMaterial.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
+            this.group10.Label = "Crew";
+            this.group10.Name = "group10";
             // 
-            // mnuLabor
+            // group9
             // 
-            this.mnuLabor.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
-            this.mnuLabor.Dynamic = true;
-            this.mnuLabor.Label = "Labor";
-            this.mnuLabor.Name = "mnuLabor";
-            this.mnuLabor.ShowImage = true;
-            this.mnuLabor.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
-            // 
-            // mnuEquipment
-            // 
-            this.mnuEquipment.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
-            this.mnuEquipment.Dynamic = true;
-            this.mnuEquipment.Label = "Equipment";
-            this.mnuEquipment.Name = "mnuEquipment";
-            this.mnuEquipment.ShowImage = true;
-            this.mnuEquipment.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
+            this.group9.Items.Add(this.mnuVendor);
+            this.group9.Items.Add(this.mnuSupplier);
+            this.group9.Label = "Procurement";
+            this.group9.Name = "group9";
             // 
             // mnuVendor
             // 
@@ -416,12 +275,26 @@ namespace mbiXaddin
             this.mnuSupplier.Name = "mnuSupplier";
             this.mnuSupplier.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
             // 
+            // group4
+            // 
+            this.group4.Items.Add(this.mnuSubContractor);
+            this.group4.Label = "Third Parties";
+            this.group4.Name = "group4";
+            // 
             // mnuSubContractor
             // 
             this.mnuSubContractor.Dynamic = true;
             this.mnuSubContractor.Label = "Sub-Contractor";
             this.mnuSubContractor.Name = "mnuSubContractor";
             this.mnuSubContractor.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
+            // 
+            // group5
+            // 
+            this.group5.Items.Add(this.btnLiquidBitumen);
+            this.group5.Items.Add(this.btnDiesel);
+            this.group5.Items.Add(this.mnuFuel);
+            this.group5.Label = "Hydrocarbon and Energy Hub";
+            this.group5.Name = "group5";
             // 
             // btnLiquidBitumen
             // 
@@ -444,6 +317,16 @@ namespace mbiXaddin
             this.mnuFuel.Name = "mnuFuel";
             this.mnuFuel.ShowImage = true;
             this.mnuFuel.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
+            // 
+            // group2
+            // 
+            this.group2.Items.Add(this.btnCheckUpdates);
+            this.group2.Items.Add(this.btnSyncIcons);
+            this.group2.Items.Add(this.btnSyncAssets);
+            this.group2.Items.Add(this.btnLog);
+            this.group2.Items.Add(this.mnuNotifications);
+            this.group2.Label = "mbiX add-in";
+            this.group2.Name = "group2";
             // 
             // btnCheckUpdates
             // 
@@ -476,6 +359,18 @@ namespace mbiXaddin
             this.mnuNotifications.Label = "Notifications";
             this.mnuNotifications.Name = "mnuNotifications";
             this.mnuNotifications.ShowImage = true;
+            // 
+            // group3
+            // 
+            this.group3.Items.Add(this.mnuExport);
+            this.group3.Items.Add(this.btnLinkedin);
+            this.group3.Items.Add(this.btnWhatsapp);
+            this.group3.Items.Add(this.btnYouTube);
+            this.group3.Items.Add(this.btnEmail);
+            this.group3.Items.Add(this.btnGithub);
+            this.group3.Items.Add(this.btnWebsite);
+            this.group3.Label = "Coming soon";
+            this.group3.Name = "group3";
             // 
             // mnuExport
             // 
@@ -521,6 +416,21 @@ namespace mbiXaddin
             this.btnWebsite.Name = "btnWebsite";
             this.btnWebsite.ShowLabel = false;
             // 
+            // tabRepository
+            // 
+            this.tabRepository.Groups.Add(this.group8);
+            this.tabRepository.Groups.Add(this.grpCodesLibrary);
+            this.tabRepository.Label = "Repository";
+            this.tabRepository.Name = "tabRepository";
+            this.tabRepository.Position = this.Factory.RibbonPosition.BeforeOfficeId("TabInsert");
+            this.tabRepository.Visible = false;
+            // 
+            // group8
+            // 
+            this.group8.Items.Add(this.mnuRepository);
+            this.group8.Label = "Repository";
+            this.group8.Name = "group8";
+            // 
             // mnuRepository
             // 
             this.mnuRepository.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
@@ -529,6 +439,12 @@ namespace mbiXaddin
             this.mnuRepository.Name = "mnuRepository";
             this.mnuRepository.ShowImage = true;
             this.mnuRepository.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
+            // 
+            // grpCodesLibrary
+            // 
+            this.grpCodesLibrary.Items.Add(this.mnuEurocode);
+            this.grpCodesLibrary.Label = "Codes Library";
+            this.grpCodesLibrary.Name = "grpCodesLibrary";
             // 
             // mnuEurocode
             // 
@@ -539,6 +455,12 @@ namespace mbiXaddin
             this.mnuEurocode.ShowImage = true;
             this.mnuEurocode.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
             // 
+            // group11
+            // 
+            this.group11.Items.Add(this.mnuEgypt);
+            this.group11.Label = "Egypt | مصر";
+            this.group11.Name = "group11";
+            // 
             // mnuEgypt
             // 
             this.mnuEgypt.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
@@ -547,6 +469,118 @@ namespace mbiXaddin
             this.mnuEgypt.Name = "mnuEgypt";
             this.mnuEgypt.ShowImage = true;
             this.mnuEgypt.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
+            // 
+            // grpSaudiArabia
+            // 
+            this.grpSaudiArabia.Items.Add(this.mnuSaudiArabia);
+            this.grpSaudiArabia.Items.Add(this.sepSA_1);
+            this.grpSaudiArabia.Items.Add(this.mnuSA_BuildingMaterialsPriceList);
+            this.grpSaudiArabia.Label = "Saudi Arabia | المملكة العربية السعودية";
+            this.grpSaudiArabia.Name = "grpSaudiArabia";
+            // 
+            // mnuSaudiArabia
+            // 
+            this.mnuSaudiArabia.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
+            this.mnuSaudiArabia.Dynamic = true;
+            this.mnuSaudiArabia.Label = "Saudi Arabia";
+            this.mnuSaudiArabia.Name = "mnuSaudiArabia";
+            this.mnuSaudiArabia.ShowImage = true;
+            this.mnuSaudiArabia.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
+            // 
+            // sepSA_1
+            // 
+            this.sepSA_1.Name = "sepSA_1";
+            // 
+            // mnuSA_BuildingMaterialsPriceList
+            // 
+            this.mnuSA_BuildingMaterialsPriceList.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
+            this.mnuSA_BuildingMaterialsPriceList.Dynamic = true;
+            this.mnuSA_BuildingMaterialsPriceList.Label = "Building materials price list | نشرة أسعار مواد البناء";
+            this.mnuSA_BuildingMaterialsPriceList.Name = "mnuSA_BuildingMaterialsPriceList";
+            this.mnuSA_BuildingMaterialsPriceList.ShowImage = true;
+            this.mnuSA_BuildingMaterialsPriceList.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
+            // 
+            // grpUnitedArabEmirates
+            // 
+            this.grpUnitedArabEmirates.Items.Add(this.mnuUnitedArabEmirates);
+            this.grpUnitedArabEmirates.Label = "UAE | الإمارات";
+            this.grpUnitedArabEmirates.Name = "grpUnitedArabEmirates";
+            // 
+            // mnuUnitedArabEmirates
+            // 
+            this.mnuUnitedArabEmirates.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
+            this.mnuUnitedArabEmirates.Dynamic = true;
+            this.mnuUnitedArabEmirates.Label = "United Arab Emirates";
+            this.mnuUnitedArabEmirates.Name = "mnuUnitedArabEmirates";
+            this.mnuUnitedArabEmirates.ShowImage = true;
+            this.mnuUnitedArabEmirates.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
+            // 
+            // grpKuwait
+            // 
+            this.grpKuwait.Items.Add(this.mnuKuwait);
+            this.grpKuwait.Label = "Kuwait | الكويت";
+            this.grpKuwait.Name = "grpKuwait";
+            // 
+            // mnuKuwait
+            // 
+            this.mnuKuwait.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
+            this.mnuKuwait.Dynamic = true;
+            this.mnuKuwait.Label = "Kuwait";
+            this.mnuKuwait.Name = "mnuKuwait";
+            this.mnuKuwait.ShowImage = true;
+            this.mnuKuwait.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
+            // 
+            // grpQatar
+            // 
+            this.grpQatar.Items.Add(this.mnuQatar);
+            this.grpQatar.Label = "Qatar | قطر";
+            this.grpQatar.Name = "grpQatar";
+            // 
+            // mnuQatar
+            // 
+            this.mnuQatar.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
+            this.mnuQatar.Dynamic = true;
+            this.mnuQatar.Label = "Qatar";
+            this.mnuQatar.Name = "mnuQatar";
+            this.mnuQatar.ShowImage = true;
+            this.mnuQatar.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
+            // 
+            // grpBahrain
+            // 
+            this.grpBahrain.Items.Add(this.mnuBahrain);
+            this.grpBahrain.Label = "Bahrain | البحرين";
+            this.grpBahrain.Name = "grpBahrain";
+            // 
+            // mnuBahrain
+            // 
+            this.mnuBahrain.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
+            this.mnuBahrain.Dynamic = true;
+            this.mnuBahrain.Label = "Bahrain";
+            this.mnuBahrain.Name = "mnuBahrain";
+            this.mnuBahrain.ShowImage = true;
+            this.mnuBahrain.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
+            // 
+            // grpOman
+            // 
+            this.grpOman.Items.Add(this.mnuOman);
+            this.grpOman.Label = "Oman | عُمان";
+            this.grpOman.Name = "grpOman";
+            // 
+            // mnuOman
+            // 
+            this.mnuOman.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
+            this.mnuOman.Dynamic = true;
+            this.mnuOman.Label = "Oman";
+            this.mnuOman.Name = "mnuOman";
+            this.mnuOman.ShowImage = true;
+            this.mnuOman.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
+            // 
+            // grpEG_Housing
+            // 
+            this.grpEG_Housing.Items.Add(this.mnuEG_BuildingMaterialsPriceList);
+            this.grpEG_Housing.Items.Add(this.mnuEG_BusinessDirectory);
+            this.grpEG_Housing.Label = "وزارة الاسكان والمرافق والمجتمعات العمرانية";
+            this.grpEG_Housing.Name = "grpEG_Housing";
             // 
             // mnuEG_BuildingMaterialsPriceList
             // 
@@ -566,6 +600,12 @@ namespace mbiXaddin
             this.mnuEG_BusinessDirectory.ShowImage = true;
             this.mnuEG_BusinessDirectory.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
             // 
+            // grpEG_CompensationRates
+            // 
+            this.grpEG_CompensationRates.Items.Add(this.mnuEG_CompensationRates);
+            this.grpEG_CompensationRates.Label = "Compensation Rates";
+            this.grpEG_CompensationRates.Name = "grpEG_CompensationRates";
+            // 
             // mnuEG_CompensationRates
             // 
             this.mnuEG_CompensationRates.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
@@ -575,68 +615,28 @@ namespace mbiXaddin
             this.mnuEG_CompensationRates.ShowImage = true;
             this.mnuEG_CompensationRates.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
             // 
-            // mnuSaudiArabia
+            // tabEgypt
             // 
-            this.mnuSaudiArabia.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
-            this.mnuSaudiArabia.Dynamic = true;
-            this.mnuSaudiArabia.Label = "Saudi Arabia";
-            this.mnuSaudiArabia.Name = "mnuSaudiArabia";
-            this.mnuSaudiArabia.ShowImage = true;
-            this.mnuSaudiArabia.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
+            this.tabEgypt.Groups.Add(this.group11);
+            this.tabEgypt.Groups.Add(this.grpEG_Housing);
+            this.tabEgypt.Groups.Add(this.grpEG_CompensationRates);
+            this.tabEgypt.Label = "Egypt";
+            this.tabEgypt.Name = "tabEgypt";
+            this.tabEgypt.Position = this.Factory.RibbonPosition.BeforeOfficeId("TabInsert");
+            this.tabEgypt.Visible = false;
             // 
-            // mnuSA_BuildingMaterialsPriceList
+            // tabGCC
             // 
-            this.mnuSA_BuildingMaterialsPriceList.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
-            this.mnuSA_BuildingMaterialsPriceList.Dynamic = true;
-            this.mnuSA_BuildingMaterialsPriceList.Label = "Building materials price list | نشرة أسعار مواد البناء";
-            this.mnuSA_BuildingMaterialsPriceList.Name = "mnuSA_BuildingMaterialsPriceList";
-            this.mnuSA_BuildingMaterialsPriceList.ShowImage = true;
-            this.mnuSA_BuildingMaterialsPriceList.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
-            // 
-            // mnuUnitedArabEmirates
-            // 
-            this.mnuUnitedArabEmirates.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
-            this.mnuUnitedArabEmirates.Dynamic = true;
-            this.mnuUnitedArabEmirates.Label = "United Arab Emirates";
-            this.mnuUnitedArabEmirates.Name = "mnuUnitedArabEmirates";
-            this.mnuUnitedArabEmirates.ShowImage = true;
-            this.mnuUnitedArabEmirates.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
-            // 
-            // mnuKuwait
-            // 
-            this.mnuKuwait.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
-            this.mnuKuwait.Dynamic = true;
-            this.mnuKuwait.Label = "Kuwait";
-            this.mnuKuwait.Name = "mnuKuwait";
-            this.mnuKuwait.ShowImage = true;
-            this.mnuKuwait.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
-            // 
-            // mnuQatar
-            // 
-            this.mnuQatar.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
-            this.mnuQatar.Dynamic = true;
-            this.mnuQatar.Label = "Qatar";
-            this.mnuQatar.Name = "mnuQatar";
-            this.mnuQatar.ShowImage = true;
-            this.mnuQatar.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
-            // 
-            // mnuBahrain
-            // 
-            this.mnuBahrain.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
-            this.mnuBahrain.Dynamic = true;
-            this.mnuBahrain.Label = "Bahrain";
-            this.mnuBahrain.Name = "mnuBahrain";
-            this.mnuBahrain.ShowImage = true;
-            this.mnuBahrain.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
-            // 
-            // mnuOman
-            // 
-            this.mnuOman.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
-            this.mnuOman.Dynamic = true;
-            this.mnuOman.Label = "Oman";
-            this.mnuOman.Name = "mnuOman";
-            this.mnuOman.ShowImage = true;
-            this.mnuOman.ItemsLoading += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.mnuDynamic_ItemsLoading);
+            this.tabGCC.Groups.Add(this.grpSaudiArabia);
+            this.tabGCC.Groups.Add(this.grpUnitedArabEmirates);
+            this.tabGCC.Groups.Add(this.grpKuwait);
+            this.tabGCC.Groups.Add(this.grpQatar);
+            this.tabGCC.Groups.Add(this.grpBahrain);
+            this.tabGCC.Groups.Add(this.grpOman);
+            this.tabGCC.Label = "GCC";
+            this.tabGCC.Name = "tabGCC";
+            this.tabGCC.Position = this.Factory.RibbonPosition.BeforeOfficeId("TabInsert");
+            this.tabGCC.Visible = false;
             // 
             // mbiXRibbon
             // 

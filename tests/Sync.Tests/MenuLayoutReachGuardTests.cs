@@ -49,6 +49,55 @@ namespace Sync.Tests
                     $"{call} is never consulted here, so an authored menu cannot flatten.");
         }
 
+        /// <summary>
+        /// The tile size is decided in CreateRibbonObjects, the last moment ItemSize is writable. VSTO
+        /// calls it from inside Office's ribbon query with no try/catch of its own, so an exception
+        /// escaping costs the ENTIRE ribbon — every tab, every button — not just the tile size.
+        ///
+        /// Nothing else can catch this. The method cannot be unit-tested (it constructs a live VSTO
+        /// ribbon), and the failure does not appear in a build or a test run: the add-in simply has no
+        /// ribbon on the next Excel start, with the tile feature the least of what is missing.
+        /// </summary>
+        [Fact]
+        public void TheStartupTileHookCannotThrowIntoOffice()
+        {
+            string addin = Raw("mbiXaddin", "ThisAddIn.cs");
+
+            // Anchored on the DECLARATION, not the bare name: the name also appears in the comment
+            // above the method explaining why this hook point was chosen, and matching that instead
+            // sliced a body the assertions then judged. The first version of this guard did exactly
+            // that and failed on correct code.
+            const string Decl = "protected override Microsoft.Office.Tools.Ribbon.IRibbonExtension[] CreateRibbonObjects";
+
+            int at = addin.IndexOf(Decl, StringComparison.Ordinal);
+            if (at < 0) return;   // hook removed entirely — nothing to guard
+
+            // The method's own closing brace is the first one at class-member indentation.
+            int end = addin.IndexOf("\n        }", at, StringComparison.Ordinal);
+            string body = end > at ? addin.Substring(at, end - at) : addin.Substring(at);
+
+            Assert.True(body.IndexOf("try", StringComparison.Ordinal) >= 0
+                     && body.IndexOf("catch (Exception", StringComparison.Ordinal) >= 0,
+                "CreateRibbonObjects has no catch-all. VSTO invokes it from Office's ribbon query with " +
+                "no guard of its own, so anything thrown here removes the whole ribbon from Excel.");
+
+            // The ribbon must exist before the work starts, so the catch has something to hand back.
+            int made = body.IndexOf("new mbiXRibbon()", StringComparison.Ordinal);
+            int tried = body.IndexOf("try", StringComparison.Ordinal);
+            Assert.True(made >= 0 && made < tried,
+                "The ribbon must be constructed BEFORE the guarded block, or the catch path has no " +
+                "ribbon to return and Excel gets an empty array.");
+
+            Assert.True(addin.IndexOf("new LocalDbManager", StringComparison.Ordinal) < 0,
+                "ThisAddIn constructs a LocalDbManager. It must not be used at phase 0: its builder " +
+                "sets FailIfMissing=false and it runs PRAGMA journal_mode=WAL, so it would CREATE and " +
+                "WRITE a database inside a folder Paths.Initialize() has not made yet.");
+
+            Assert.True(addin.IndexOf("Read Only=True", StringComparison.Ordinal) >= 0,
+                "The phase-0 database read is not read-only. At this moment the add-in has no claim on " +
+                "the file and no folder of its own yet; a writable connection can create one.");
+        }
+
         [Fact]
         public void NoMenuIsGivenItsShapeInTheDesigner()
         {
