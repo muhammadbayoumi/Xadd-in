@@ -166,11 +166,6 @@ namespace mbiXaddin.UI.Commands
 
             menu.Items.Clear();
 
-            // Large menus (ItemSize=Large, e.g. mnuRepository) render their dropdown as
-            // Data-Types-style tiles: every item gets a 32px icon and library groups become
-            // titled separator headers instead of nested sub-menus.
-            bool largeItems = menu.ItemSize == Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
-
             var factory = Globals.Factory.GetRibbonFactory();
 
             // Every branch below runs on the UI thread inside Office's getContent callback, so its cost
@@ -252,8 +247,12 @@ namespace mbiXaddin.UI.Commands
 
                     if (direct.Count > 0)
                     {
+                        // This path fills a DESIGNER-declared menu, where ItemSize is frozen — unlike
+                        // BuildSubMenu, which always creates its own. Without the same attempt-and-report,
+                        // Tiles here would quietly render as Grouped: the one outcome this whole feature
+                        // exists to prevent.
                         EmitAuthoredChildren(menu, factory, direct, visible, registry,
-                            ResolveLayout(topLevel[0]), parentPath: null);
+                            ApplyTileSize(menu, topLevel[0], ResolveLayout(topLevel[0])), parentPath: null);
 
                         // Kept, unlike the Library/ExportTree fast paths: those builders write their own
                         // count line, this one does not, and dropping the footer here would silently
@@ -283,7 +282,12 @@ namespace mbiXaddin.UI.Commands
                     }
                     else
                     {
-                        menu.Items.Add(BuildButton(factory, item, registry, largeItems));
+                        // Regular icons, always. A top-level control has no row of its own, so nothing
+                        // can ask for tiles here. This used to read menu.ItemSize off the control, which
+                        // only ever answered true because mnuRepository was hard-coded Large in the
+                        // Designer; with that line gone the read could never be anything but false, and a
+                        // condition that cannot be true is worse than no condition at all.
+                        menu.Items.Add(BuildButton(factory, item, registry, largeIcon: false));
                     }
                 }
 
@@ -705,24 +709,47 @@ namespace mbiXaddin.UI.Commands
             // nothing at all: no shape change, and a warning that wrongly called it a button row.
             var layout = ResolveLayout(menuItem);
 
-            if (MenuLayoutParser.UsesLargeIcons(layout))
-            {
-                // Same platform caveat as the data-driven builders, and it holds HERE by construction:
-                // BuildSubMenu always creates its menu at runtime, so ItemSize is never frozen. The try
-                // stays because "created at runtime" is an invariant of today's call sites, not of the API.
-                try { sub.ItemSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge; }
-                catch (Exception sizeEx)
-                {
-                    _log?.LogWarning(
-                        $"Row '{menuItem.ITEM_KEY}' asked for {layout}, but this menu's ItemSize is fixed " +
-                        $"at load ({sizeEx.Message}). Rendering as Grouped.", SourceName);
-                    layout = MenuLayout.Grouped;
-                }
-            }
-
-            EmitAuthoredChildren(sub, factory, children, allVisible, registry, layout, parentPath: null);
+            EmitAuthoredChildren(sub, factory, children, allVisible, registry,
+                ApplyTileSize(sub, menuItem, layout), parentPath: null);
 
             return sub.Items.Count > 0 ? sub : null;
+        }
+
+        /// <summary>
+        /// Asks a menu to become Large when the layout wants tiles, and returns the layout that will
+        /// ACTUALLY be drawn — <see cref="MenuLayout.Grouped"/> if the platform refused.
+        ///
+        /// Two call sites need this and they differ in a way that matters: BuildSubMenu always creates its
+        /// menu at runtime, where ItemSize is free, while the sole-container fast path fills a menu the
+        /// Designer declared, where ItemSize was frozen the moment the ribbon registered its tree. Setting
+        /// it there throws InvalidOperationException("Component is read only"), and there is no
+        /// getItemSize callback anywhere in VSTO for Invalidate() to re-read — so the refusal is final,
+        /// not a retry-later.
+        ///
+        /// The exception is EXPECTED on that path, which is why it is caught rather than prevented: the
+        /// caller cannot tell a designer menu from a runtime one, and asking is the only way to find out.
+        /// A debugger set to break on thrown exceptions will still stop here; the warning line in the log
+        /// is the proof it was handled.
+        /// </summary>
+        private MenuLayout ApplyTileSize(RibbonMenu target, RibbonControlEntity row, MenuLayout layout)
+        {
+            if (target == null || !MenuLayoutParser.UsesLargeIcons(layout)) return layout;
+
+            try
+            {
+                target.ItemSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
+                return layout;
+            }
+            catch (Exception sizeEx)
+            {
+                _log?.LogWarning(
+                    $"Row '{row?.ITEM_KEY}' asked for {layout}, but this menu was declared in the Designer, " +
+                    $"where ItemSize is fixed at load ({sizeEx.Message}). Rendering as Grouped — same " +
+                    "structure, regular icons. Tiles need a menu the add-in creates itself, so nest this " +
+                    "content one level down.", SourceName);
+
+                return MenuLayout.Grouped;
+            }
         }
 
         /// <summary>
