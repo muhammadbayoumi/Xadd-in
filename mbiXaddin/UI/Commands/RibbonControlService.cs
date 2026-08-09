@@ -234,6 +234,36 @@ namespace mbiXaddin.UI.Commands
                     return;
                 }
 
+                // …and for an authored container, which had no such rule and needed one. mnuBOQ has
+                // exactly ONE top-level row, a Menu container: the loop below wrapped it in a folder, so
+                // opening BOQ showed a single folder whose only job was to be clicked before the real
+                // list appeared. A control with one child that is a menu IS that menu.
+                //
+                // This also puts the layout where the user can see it: inside a wrapper, a flattened
+                // container is flattened one click deeper than the dropdown being looked at, which reads
+                // as "the layout did nothing".
+                if (topLevel.Count == 1 && topLevel[0].IsMenuContainer
+                    && HasAnyButtons(topLevel[0].ITEM_KEY, visible))
+                {
+                    var direct = visible
+                        .Where(x => string.Equals(x.PARENT_KEY, topLevel[0].ITEM_KEY, StringComparison.OrdinalIgnoreCase))
+                        .OrderBy(x => x.ORDER)
+                        .ToList();
+
+                    if (direct.Count > 0)
+                    {
+                        EmitAuthoredChildren(menu, factory, direct, visible, registry,
+                            ResolveLayout(topLevel[0]), parentPath: null);
+
+                        // Kept, unlike the Library/ExportTree fast paths: those builders write their own
+                        // count line, this one does not, and dropping the footer here would silently
+                        // remove it from a menu that has always had one.
+                        int leaves = direct.Count(x => !x.IsMenuContainer && !x.IsLibraryNode && !x.IsExportTreeNode);
+                        if (leaves > 5) AddFooter(menu, factory, leaves);
+                        return;
+                    }
+                }
+
                 foreach (var item in topLevel)
                 {
                     if (item.IsLibraryNode)
