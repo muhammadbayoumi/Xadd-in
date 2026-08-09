@@ -465,7 +465,6 @@ namespace mbiXaddin.UI.Commands
                     var item = ParseRow(row);
                     if (item != null) _items.Add(item);
                 }
-
                 _log?.LogDebug($"Loaded {_items.Count} ribbon control rows.", SourceName);
             }
             catch (Exception ex)

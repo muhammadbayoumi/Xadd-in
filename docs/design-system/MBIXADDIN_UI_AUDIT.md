@@ -13,20 +13,20 @@
 
 The mbiXaddin is a VSTO Excel Add-in targeting **.NET Framework 4.8**. Its UI layer is built entirely on **WinForms** and the **VSTO Ribbon Designer API**; there is **no WPF/XAML** and **no WebView2**. A single legacy `WebBrowser` control (IE/Trident) is used inside one developer-only task pane to render inline-generated HTML/CSS.
 
-The codebase already shows evidence of a maturing, intentionally-consolidated **Add-in Dialog Profile**: a shared `FluentDialog` base, `DialogTheme` token file, and `FluentButton` control. However, that profile stops at the dialog boundary. Task panes, a full-window log viewer, the ETL Inspector HTML surface, and the Ribbon each carry their own visual systems, producing four parallel palettes and several duplicated constants.
+The codebase already shows evidence of a maturing, intentionally-consolidated **Add-in Dialog Profile**: a shared `FluentDialog` base, `DialogTheme` token file, and `FluentButton` control. However, that profile stops at the dialog boundary. Task panes, the full-window log viewer, the ETL Inspector HTML surface, and the Ribbon each carry their own visual systems, producing parallel palettes and several duplicated constants.
 
 Key findings:
 
 | Area | Finding |
 |------|---------|
 | **Stack** | VSTO 4.0 / Excel, .NET 4.8, WinForms, VSTO Ribbon Designer, legacy `WebBrowser`. |
-| **Surfaces** | 1 Ribbon, 5 task-pane views, 3 custom Fluent dialogs, 1 full-window log viewer, Excel worksheet tables, status bar, notification menu. |
-| **Dialog contract** | Partially formed (`FluentDialog` + `DialogTheme` + `FluentButton`) but subclasses still diverge in title typography, border color, button sizing, and focus handling. |
-| **Task pane profile** | Not yet justified as unified; views use three different theme systems (`SystemColors`, `DialogTheme`, `EtlStyles.css`, `ViewerTheme`). |
+| **Surfaces** | 1 Ribbon, **4 top-level task-pane destinations** (Data Explorer, ETL Inspector, User Guide hosting Schema Guide, Required Update), 1 full-window log viewer, 3 custom Fluent dialogs, Excel worksheet tables, status bar, notification menu. |
+| **Dialog contract** | Partially formed (`FluentDialog` + `DialogTheme` + `FluentButton`) but subclasses still diverge in title typography, border color, button sizing, and focus handling. An independent **Success** dialog role is not yet fully established; positive messages currently route through the **Information** path. |
+| **Task pane profile** | Not yet justified as unified; hosted views use three different theme systems (`SystemColors`, `DialogTheme`, `EtlStyles.css`). The Log Viewer is not a hosted task-pane view; it is an **ADD-IN WINDOW PROFILE** surface launched in a standalone Form. |
 | **Data grids** | All native WinForms `DataGridView` or `ListView`; no third-party grid library. Each grid duplicates configuration. |
-| **Visual foundation** | Competing brand greens (`#217346` vs `#107C10`), three neutral scales, no high-contrast/dark-mode support. |
+| **Visual foundation** | `#217346` is the **Excel host accent**, not the confirmed global MbiX brand color. The future global `brand` palette is pending finalization (preferred direction based on ScrapeX green). Three neutral/semantic scales coexist; custom owner-drawn surfaces lack full high-contrast support, while native task-pane grids inherit partial Windows high-contrast behavior through `SystemColors`. |
 | **Accessibility** | Major gaps: no `AccessibleName` on custom owner-drawn controls, custom close button is not keyboard-focusable, tab order is implicit, color-only status dots in HTML. |
-| **Global candidates** | State-machine semantics (`ready`, `warning`, `error`, `pending`, `loading`), dialog layout contract, and icon-state mapping are the strongest cross-product concepts. |
+| **Global candidates** | State-machine semantics across axes (health: `ready`/`warning`/`error`; activity: `checking`/`syncing`/`downloading`/`loading`; availability: `enabled`/`disabled`), dialog layout contract, and icon-state mapping are the strongest cross-product concepts. |
 
 ---
 
@@ -107,17 +107,18 @@ Key findings:
 | `tabEgypt` | Egypt-specific content |
 | `tabGCC` | GCC country content |
 
-### 3.2 Custom Task Pane Views
+### 3.2 Custom Task Pane Destinations
 
-Hosted inside a VSTO `CustomTaskPane` via `HostControl` + `TaskPaneManager`.
+Hosted inside a VSTO `CustomTaskPane` via `HostControl` + `TaskPaneManager`. The Add-in exposes **four top-level destinations**; `SchemaGuidePanel` is nested inside `UserGuideView` rather than being a separate top-level destination.
 
 | Surface | Purpose | Entry Class | Modal? | Reusable? | Native/Custom | Main Controls |
 |---------|---------|-------------|--------|-----------|---------------|---------------|
 | Data Explorer | Browse SQLite tables, preview rows, export | `DataExplorerPanel` | Non-modal | Cached per window | Custom UserControl | `ComboBox`, `DataGridView`, `Button`, `Label` |
 | ETL Inspector | Developer ETL diagnostics (fleet console + entity info) | `EtlInspectorView` | Non-modal | Cached | Custom UserControl | Custom tab bar, `ComboBox`, `WebBrowser` |
-| Log Viewer | Development log file explorer | `LogViewerPanel` | Non-modal (own Form) | New instance | Custom UserControl | `ComboBox`, `Button`s, owner-drawn `ListView`, `ListBox`, `TextBox` |
-| Schema / User Guide | System table documentation | `UserGuideView` + `SchemaGuidePanel` | Non-modal | Cached | Custom UserControl | `ComboBox`, `TabControl`, `DataGridView`, `SplitContainer`, `TextBox` |
+| User Guide (hosts Schema Guide) | System table documentation | `UserGuideView` + `SchemaGuidePanel` | Non-modal | Cached | Custom UserControl | `ComboBox`, `TabControl`, `DataGridView`, `SplitContainer`, `TextBox` |
 | Required Update | Mandatory update prompt | `SimpleUpdateView` (`UpdateRequiredView.cs`) | Non-modal | Cached | Custom UserControl | `Button`, `Label`s, `TableLayoutPanel` |
+
+The **Log Viewer** is implemented as a `UserControl` but is launched in a standalone Form via `LogViewerPanel.ShowWindow()`; see §7 (Full Windows / Forms).
 
 ### 3.3 Modal Dialogs
 
@@ -161,7 +162,7 @@ Hosted inside a VSTO `CustomTaskPane` via `HostControl` + `TaskPaneManager`.
 | Data Explorer | WinForms UserControl | Custom Task Pane | Non-modal | Yes | Custom | Compact/dense | **ADD-IN TASKPANE PROFILE** |
 | ETL Inspector | WinForms + `WebBrowser` HTML | Custom Task Pane | Non-modal | Yes | Custom | Compact | **ADD-IN TASKPANE PROFILE** / **PRODUCT-SPECIFIC** |
 | Log Viewer | WinForms UserControl in own Form | Standalone Form | Non-modal | Yes | Custom | Dense | **ADD-IN WINDOW PROFILE** |
-| Schema/User Guide | WinForms UserControl | Custom Task Pane | Non-modal | Yes | Custom | Compact | **ADD-IN TASKPANE PROFILE** |
+| User Guide (hosts Schema Guide) | WinForms UserControl | Custom Task Pane | Non-modal | Yes | Custom | Compact | **ADD-IN TASKPANE PROFILE** |
 | Required Update | WinForms UserControl | Custom Task Pane | Non-modal | Yes | Custom | Comfortable/compact | **ADD-IN TASKPANE PROFILE** |
 | ModernDialog | WinForms `FluentDialog` | Excel (modal) | Modal | Yes | Custom | Comfortable | **ADD-IN DIALOG PROFILE** |
 | License Activation | WinForms `FluentDialog` | Excel (modal) | Modal | Yes | Custom | Comfortable | **ADD-IN DIALOG PROFILE** |
@@ -243,22 +244,22 @@ The Add-in has the **beginnings** of an Add-in Dialog Contract, but it is not fu
 
 ### 6.2 Per-View Audit
 
+`SchemaGuidePanel` is nested inside `UserGuideView`; together they form one top-level destination. `LogViewerPanel` is not a hosted task-pane view (see §7).
+
 | View | Header Height | Width Assumption | Scrolling | Theme System |
 |------|---------------|------------------|-----------|--------------|
 | `DataExplorerPanel` | Toolbar 62 px | ~400–420 px | Grid scrolls; root no `AutoScroll` | `SystemColors` |
 | `EtlInspectorView` | Tab bar 34 px + entity bar 36 px | ~350–420 px | Browser scrolls | Inline `EtlStyles.css` |
-| `SchemaGuidePanel` | Workflow banner 80 px | ~360+ px | Grids scroll; root no `AutoScroll` | `SystemColors` + hard-coded priority colors |
-| `UserGuideView` | Header 56 px | ~300+ px | Depends on child | `SystemColors` |
+| `UserGuideView` (hosts `SchemaGuidePanel`) | Header 56 px + workflow banner 80 px | ~360+ px | Depends on child; grids scroll | `SystemColors` + hard-coded priority colors |
 | `SimpleUpdateView` | Auto-sized header | Responsive down to 350 px | Root `AutoScroll = true` | `DialogTheme` |
-| `LogViewerPanel` | Top 48 + stats 60 + filters 82 px | **~800+ px** (standalone window) | List/detail scroll; root no `AutoScroll` | Own `ViewerTheme` |
 
 ### 6.3 Task Pane Family Comparison
 
 | Issue | Evidence |
 |-------|----------|
-| **No shared task-pane theme** | `SystemColors`, `DialogTheme`, `ViewerTheme`, `EtlStyles.css` each define surfaces/accents independently. |
+| **No shared task-pane theme** | `SystemColors`, `DialogTheme`, and `EtlStyles.css` each define surfaces/accents independently. (The Log Viewer's `ViewerTheme` belongs to the separate ADD-IN WINDOW PROFILE.) |
 | **Scrolling inconsistent** | Only `SimpleUpdateView` sets root `AutoScroll`; others rely on child controls. |
-| **Width assumptions vary** | `SimpleUpdateView` is responsive; `LogViewerPanel` needs a full window. |
+| **Width assumptions vary** | `SimpleUpdateView` is responsive; hosted task panes target ~350–420 px. |
 | **Tab implementations differ** | `SchemaGuidePanel` uses `TabControl`; `EtlInspectorView` has custom label tabs; `UserGuideView` uses `ComboBox`. |
 | **Status sections differ** | Footer label, facts card, stats pills, HTML badges. |
 | **Sticky header heights not standardized** | 34, 36, 56, 62, 80 px. |
@@ -453,7 +454,7 @@ Only one true full-window form exists beyond dialogs: the **Log Viewer**.
 | Component | Implementation | Classification |
 |-----------|----------------|----------------|
 | Info | `ModernDialog` Information icon; `EtlStyles` alert | **ADD-IN DIALOG PROFILE** / **SHARED CONTRACT** |
-| Success | Green accent / `#107C10` status | **GLOBAL SEMANTIC CANDIDATE** |
+| Success / positive evidence | Green accent / `#107C10` status | **GLOBAL SEMANTIC CANDIDATE** — independent **Success** dialog role not yet fully established; positive evidence currently routes through **Information**. |
 | Warning | Amber accent / `#F0A400` / `#FFB900` | **GLOBAL SEMANTIC CANDIDATE** |
 | Error | Red accent / `#DA3232` / `#D13438` | **GLOBAL SEMANTIC CANDIDATE** |
 | Offline | Ribbon state label + icon | **PRODUCT-SPECIFIC** |
@@ -557,7 +558,7 @@ Only one true full-window form exists beyond dialogs: the **Log Viewer**.
 | Data Explorer | Single `ComboBox` selects table |
 | ETL Inspector | Custom label tabs (Console / Info) + entity `ComboBox` |
 | Log Viewer | Session sidebar `ListBox` + filter controls |
-| Schema/User Guide | `ComboBox` page selector + `TabControl` tabs |
+| User Guide (hosts Schema Guide) | `ComboBox` page selector + `TabControl` tabs |
 | Required Update | Linear, scrollable content |
 
 ### 11.3 Navigation Classification
@@ -574,21 +575,55 @@ Only one true full-window form exists beyond dialogs: the **Log Viewer**.
 
 ## 12. Feedback / Status
 
-### 12.1 Status Vocabulary Found
+### 12.1 Status Taxonomy (Semantic Axes)
 
-| Status | Where Used |
-|--------|------------|
-| `ready` / `up-to-date` | Ribbon update/data state |
-| `warning` | Ribbon icons, `EtlStyles`, `ModernDialog` |
-| `error` | Ribbon icons, `EtlStyles`, `ModernDialog`, Log Viewer |
-| `pending` | Ribbon sync states |
-| `loading` / `checking` / `syncing` / `downloading` | Ribbon button labels |
-| `expired` / `suspended` / `grace` | Subscription/license state |
-| `offline` | Connectivity state |
-| `updated` / `cached` | Icon/asset sync state |
-| `invalid` | Validation / ETL alerts |
-| `active` / `inactive` | Not explicit |
-| `connected` / `disconnected` | Network monitor |
+Do not treat all statuses as one flat enum. The Add-in evidence maps to independent semantic axes:
+
+#### Connectivity
+| Value | Add-in Evidence |
+|-------|-----------------|
+| `connected` | Network monitor healthy state |
+| `disconnected` / `offline` | Ribbon connectivity state, "Offline" labels |
+
+#### Health
+| Value | Add-in Evidence |
+|-------|-----------------|
+| `healthy` | ETL `SYNCED`, data up-to-date |
+| `warning` | `ModernDialog` Warning, ETL `PARTIAL`, ribbon warning states |
+| `error` | `ModernDialog` Error, ETL `FAILED`, Log Viewer ERROR level |
+
+#### Activity
+| Value | Add-in Evidence |
+|-------|-----------------|
+| `idle` | Default ribbon labels |
+| `checking` | Ribbon "Checking..." labels |
+| `syncing` | Ribbon "Syncing..." labels |
+| `downloading` | Ribbon "Downloading..." labels, icon/asset sync |
+| `loading` | Spinner label, table load states |
+
+#### Freshness
+| Value | Add-in Evidence |
+|-------|-----------------|
+| `current` / `up-to-date` | Ribbon data/update state |
+| `stale` | `StaleDataNotifier` |
+| `never-synced` | ETL status (`NEVER_SYNCED`) — **not** equivalent to `pending` |
+| `cached` | Icon/asset sync state |
+
+#### Availability
+| Value | Add-in Evidence |
+|-------|-----------------|
+| `enabled` / `disabled` | Disabled buttons, gray states |
+| `blocked` | Protected workbook blocks export |
+
+#### Readiness
+| Value | Add-in Evidence |
+|-------|-----------------|
+| `ready` | Positive/ready evidence in ribbon and ETL status |
+| `not-ready` | Update required, license issues |
+
+**Cautions:**
+- Do **not** map `NEVER_SYNCED` to `pending`; it is a freshness state, not an activity state.
+- Do **not** assume `up-to-date` always means `ready`; readiness depends on additional factors (license, connectivity, required updates).
 
 ### 12.2 Status Presentation Layers
 
@@ -603,20 +638,24 @@ Only one true full-window form exists beyond dialogs: the **Log Viewer**.
 
 ### 12.3 Global Semantic Candidates
 
-The following status concepts are strong **GLOBAL SEMANTIC CANDIDATES** because they appear across Add-in surfaces and align with ScrapeX evidence (`ready`, `warning`, `error`, `pending`, `disabled`, `running`):
+The following status concepts are strong **GLOBAL SEMANTIC CANDIDATES** because they appear across Add-in surfaces and align with ScrapeX evidence:
 
-- `success` / `ready`
-- `warning`
-- `error`
-- `pending` / `loading`
-- `disabled` / `inactive`
-- `information`
+- **Health:** `healthy`, `warning`, `error`
+- **Activity:** `idle`, `checking`, `syncing`, `downloading`, `loading`
+- **Readiness:** `ready`, `not-ready`
+- **Availability:** `enabled`, `disabled`
+- **Information** (as a separate semantic intent from success)
 
-Product-specific concepts:
+**Note:** `success` as an independent dialog/alert role is not yet fully established; positive evidence currently routes through the `Information` path in `ModernDialog`.
 
-- `expired`, `suspended`, `grace` (licensing domain)
-- `cached`, `synced` (sync domain)
-- `teaser` (paywall domain)
+### 12.4 Product-Specific Status Concepts
+
+The following remain product-specific and should not be global:
+
+- **Licensing:** `expired`, `suspended`, `grace`, `unverified`
+- **Sync domain:** `cached`, `synced`, `deferred`
+- **Paywall:** `teaser`
+- **Add-in connectivity terms tied to Excel host:** `offline` (concept is global, but Excel-specific presentation is not)
 
 ---
 
@@ -624,30 +663,39 @@ Product-specific concepts:
 
 ### 13.1 Brand Colors
 
-| Token | Value | Location | Notes |
-|-------|-------|----------|-------|
-| Excel Green (brand accent) | `#217346` | `DialogTheme.AccentPrimary` | Used in dialogs / log viewer |
-| Fluent Primary | `#0078D4` | `EtlStyles` | Used in HTML task pane |
-| Success green | `#107C10` | `EtlStyles` | HTML status |
+| Token | Value | Location | Classification | Notes |
+|-------|-------|----------|----------------|-------|
+| Excel Green (host accent) | `#217346` | `DialogTheme.AccentPrimary`, `ViewerTheme.AccentExcelGreen` | **ADD-IN / EXCEL HOST ACCENT** | Accent tied to the Excel host; used in custom dialogs and the Log Viewer window. |
+| Semantic success | `#107C10` | `EtlStyles` | **ADD-IN SEMANTIC SUCCESS** | Used for success status in the HTML ETL Inspector. Not a brand color. |
+| Fluent Primary | `#0078D4` | `EtlStyles`, `DialogTheme.AccentQuestion` | **WINDOWS/OFFICE-NATIVE REFERENCE** | Microsoft Fluent reference blue; used for info/question accents and ETL links. |
+| Future global `brand` | *pending finalization* | — | **GLOBAL BRAND (PENDING)** | Preferred direction is based on the ScrapeX green palette, but the exact global value is not finalized and must not be forced onto Office-native surfaces. |
+| Optional `blue` palette | *ScrapeX product option* | — | **PRODUCT OPTION (PENDING)** | Currently a ScrapeX product option; do not apply to the Add-in without a future explicit decision. |
 
-**Issue:** Two competing brand/success greens (`#217346` vs `#107C10`).
+**Observation:** `#217346` and `#107C10` serve different roles. `#217346` is the Add-in/Excel host accent; `#107C10` is a semantic success value used in one HTML surface. Neither is the confirmed global MbiX brand color.
 
 ### 13.2 Semantic Colors
 
+The Add-in uses semantic colors across three surfaces. Values are close but not identical, reflecting independent evolution rather than a shared token system.
+
 | Role | DialogTheme | EtlStyles (HTML) | ViewerTheme |
 |------|-------------|------------------|-------------|
-| Success/Info | `#217346` | `#107C10` | `#217346` |
+| Positive / ready evidence | `#217346` (host accent) | `#107C10` | `#217346` (host accent) |
 | Warning | `#F0A400` | `#FFB900` | `#F0A400` |
 | Error | `#DA3232` | `#D13438` | `#DA3232` |
-| Question/Info | `#0078D4` | `#0078D4` | `#0078D4` |
+| Information / question | `#0078D4` | `#0078D4` | `#0078D4` |
+
+**Note:** An independent **Success** semantic role is not yet fully established. Positive messages in `ModernDialog` currently route through `MessageBoxIcon.Information`, and the Information path is presented with the Excel host accent (`#217346`). The HTML layer uses `#107C10` for success/positive status. Global reconciliation is pending.
 
 ### 13.3 Neutral / Surface Scales
 
-Three parallel neutral scales exist:
+Multiple neutral/surface scales coexist. This is not automatically duplication to be replaced; some are appropriate native adapters for their host context.
 
-- **DialogTheme:** `Surface #FFFFFF`, `FooterSurface #FAFAFA`, `HairLine #ECECEC`, `WindowBorder #D8D8D8`, `Body #323232`, `Label #5A5A5A`, `TextMuted #787878`.
-- **ViewerTheme:** `Background White`, `SurfaceAlt #FAFAFA`, `Border #E1E1E1`, `Text #202020`, `TextMuted #696969`.
-- **EtlStyles CSS:** `Background #FAFAFA`, `Card #FFFFFF`, `Border #E5E5E5`, `Text #242424`, `Label #5C5C5C`, `Muted #A0A0A0`.
+- **DialogTheme:** Custom Fluent dialog tokens — `Surface #FFFFFF`, `FooterSurface #FAFAFA`, `HairLine #ECECEC`, `WindowBorder #D8D8D8`, `Body #323232`, `Label #5A5A5A`, `TextMuted #787878`.
+- **ViewerTheme:** Custom tokens for the standalone Log Viewer window — `Background White`, `SurfaceAlt #FAFAFA`, `Border #E1E1E1`, `Text #202020`, `TextMuted #696969`.
+- **EtlStyles CSS:** Inline-generated IE-compatible CSS for the ETL Inspector `WebBrowser` — `Background #FAFAFA`, `Card #FFFFFF`, `Border #E5E5E5`, `Text #242424`, `Label #5C5C5C`, `Muted #A0A0A0`.
+- **SystemColors:** Used by `DataExplorerPanel`, `SchemaGuidePanel`, and `UserGuideView` as a valid native adapter for Windows/Office-hosted task-pane surfaces.
+
+The Add-in profile may legitimately combine: `SystemColors` for native task panes, Add-in semantic tokens for custom dialogs, generated IE-compatible CSS for ETL HTML, and Window-profile tokens for dense standalone forms.
 
 ### 13.4 Typography
 
@@ -681,7 +729,27 @@ Three parallel neutral scales exist:
 - WinForms: DWM drop shadow only on `FluentDialog`.
 - HTML: Subtle box-shadow on cards (`0 1px 2px rgba(0,0,0,0.04)`).
 
-### 13.7 Hard-Coded vs Centralized
+### 13.7 Future Palette Registry Architecture (Cross-Product Clarification)
+
+The future MbiX palette system is intended as an **extensible registry**, not a single fixed color value:
+
+- **`brand`** — the default palette.
+- **`alternatives`** — an extensible collection of optional palettes.
+  - **`blue`** is currently the first registered alternative entry.
+  - Additional alternatives may be registered later without changing component contracts.
+
+Key implications for the Add-in:
+
+1. `blue` is a ScrapeX-originated palette registered under `alternatives`, not a unique hard-coded global exception.
+2. New palettes can be added without requiring Add-in component contracts to change.
+3. Every palette may provide both light and dark schemes.
+4. Add-in components must consume **semantic roles** (e.g., `success`, `warning`, `error`, `information`, `accent`, `border`, `surface`), not palette identifiers.
+5. The existence of a global palette registry **does not require** the Add-in to expose palette switching.
+6. Office-native surfaces and `SystemColors` remain authoritative where appropriate.
+7. Applying any alternative palette (including `blue`) to the Add-in requires a future explicit product decision.
+8. This is documentation-only; the registry is **not** to be implemented during this pass.
+
+### 13.8 Hard-Coded vs Centralized
 
 **Centralized:**
 - `DialogTheme.cs`
@@ -790,14 +858,15 @@ Three parallel neutral scales exist:
 | 4 | Secondary `FluentButton` focus indicator is weak | Medium | Only accent border, no focus rectangle |
 | 5 | Custom lists lack focus rectangles | Medium | Owner-drawn `ListBox`/`ListView` |
 | 6 | HTML status dots are color-only | Medium | `EtlStyles.EntityStatusDot` |
-| 7 | No high-contrast / dark-mode support | Medium | Fixed light-theme hex values |
+| 7 | No high-contrast / dark-mode support in custom owner-drawn surfaces | Medium | Fixed light-theme hex values in `DialogTheme`, `ViewerTheme`, and `EtlStyles.css`. `DataExplorerPanel` and `SchemaGuidePanel` inherit partial Windows high-contrast behavior through `SystemColors`. |
 | 8 | No Windows text-scaling accommodation | Medium | Fixed point sizes; `Scale()` only for layout |
 | 9 | No per-monitor DPI handling | Medium | `DialogTheme.Scale` caches primary-screen DPI once |
 | 10 | No keyboard shortcuts for custom task-pane tabs | Low | `EtlInspectorView` tabs are mouse-only |
 
 ### 16.2 Strengths
 
-- `DataExplorerPanel` and `SchemaGuidePanel` use `SystemColors` and inherit Windows high-contrast behavior.
+- `DataExplorerPanel` and `SchemaGuidePanel` use `SystemColors` and inherit partial Windows high-contrast behavior, which is a valid native adapter for Office-hosted task-pane surfaces.
+
 - Ribbon menus combine icons + text + screen-tips, reducing color-only reliance.
 - `ModernDialog` and `LicenseActivationDialog` set `AcceptButton`/`CancelButton`.
 
@@ -830,7 +899,7 @@ The Add-in operates inside Microsoft Excel and should be evaluated against:
 - DataGridView control behavior
 - Standard WinForms controls (ComboBox, TextBox, CheckBox)
 - System file dialogs (`SaveFileDialog`)
-- Standard `MessageBox` fallback
+- Standard `MessageBox` fallback as a **WINDOWS-NATIVE SAFETY FALLBACK** when the custom Fluent renderer cannot be used
 - Excel `ListObject` tables
 - Native window title bars (for full-window forms)
 
@@ -838,17 +907,19 @@ The Add-in operates inside Microsoft Excel and should be evaluated against:
 
 ## 18. Global Contract Candidates
 
+Only **semantic intent** may be global. WinForms controls, DWM chrome, `FluentButton` rendering, `DataGridView`/`ListView` behavior, Ribbon rendering, and exact pixel metrics remain Add-in implementations.
+
 | Concept | Assessment | Rationale |
 |---------|------------|-----------|
 | Action / Button | **ADD-IN DIALOG PROFILE** | `FluentButton` is add-in-specific; semantic intent (primary/secondary/destructive) could be global. |
 | Input / Text field | **NATIVE PLATFORM** | WinForms `TextBox`; contract could define labels/validation only. |
 | Select / ComboBox | **NATIVE PLATFORM** | WinForms `ComboBox`; global contract for option semantics only. |
 | Checkbox | **NATIVE PLATFORM** | Standard WinForms. |
-| Dialog | **ADD-IN DIALOG PROFILE** / **SHARED CONTRACT** | Layout contract (title, body, buttons, signature) is reusable; chrome is platform-specific. |
+| Dialog layout intent | **ADD-IN DIALOG PROFILE** / **SHARED CONTRACT** | Layout intent (title, body, actions, dismiss) is shareable; the Fluent/DWM chrome, `FluentButton` rendering, and WinForms implementation are Add-in-specific. An independent **Success** dialog role is not yet established. |
 | Tabs | **PENDING** | Three different implementations; no shared contract yet. |
 | Accordion | **ADD-IN DIALOG PROFILE** | `FileListDialog` collapsible header. |
 | Panel / Card | **ADD-IN PROFILE** | Card-like panels appear in dialog and task pane. |
-| Status / Alert | **GLOBAL SEMANTIC CANDIDATE** | Status vocabulary maps to ScrapeX (`ready`, `warning`, `error`, `pending`, `disabled`, `running`). |
+| Status / Alert intent | **GLOBAL SEMANTIC CANDIDATE** | Semantic axes (connectivity, health, activity, freshness, availability, readiness) are global. Only **semantic intent** may be global; WinForms rendering, DWM chrome, DataGridView/ListView behavior, Ribbon rendering, and exact pixel metrics remain Add-in implementations. |
 | Progress | **SHARED CONTRACT** | Progress concept is global; ASCII bar / spinner are platform-specific. |
 | Table / Grid | **ADD-IN DATA PROFILE** / **NATIVE GRID** | Native grid behavior stays platform; header/row/selection styling could be profiled. |
 | Toolbar | **ADD-IN TASKPANE PROFILE** | Task-pane toolbars share compact density. |
@@ -873,10 +944,12 @@ The Add-in operates inside Microsoft Excel and should be evaluated against:
 - Fade-in + outside-click buzz.
 - `Segoe UI` typography, light neutrals.
 - Comfortable/compact density.
+- **Note:** An independent **Success** dialog role is not yet fully established; positive messages currently route through **Information**.
 
 ### 19.2 Add-in Task Pane Profile
 
 - Hosted inside 350–420 px `CustomTaskPane`.
+- **Four top-level destinations:** Data Explorer, ETL Inspector, User Guide (hosts Schema Guide), Required Update.
 - Compact density.
 - Top toolbar/header strip.
 - Native WinForms controls preferred.
@@ -939,11 +1012,13 @@ The MbiX Design System should define **semantic intent**, **brand accents**, **s
 
 ### 22.1 Theme Duplication
 
-| Duplication | Locations |
-|-------------|-----------|
-| Excel green brand accent | `DialogTheme.AccentPrimary`, `ViewerTheme.AccentExcelGreen` |
-| Neutral/text scales | `DialogTheme`, `ViewerTheme`, `EtlStyles.css` |
-| Semantic colors | `DialogTheme`, `EtlStyles`, `ViewerTheme` (close but not identical) |
+| Duplication | Locations | Notes |
+|-------------|-----------|-------|
+| Excel green host accent | `DialogTheme.AccentPrimary`, `ViewerTheme.AccentExcelGreen` | `#217346` is the Add-in/Excel host accent, not the global brand color. |
+| Custom neutral/text scales | `DialogTheme`, `ViewerTheme`, `EtlStyles.css` | Three independent custom scales for dialogs, window, and HTML. |
+| Semantic colors | `DialogTheme`, `EtlStyles`, `ViewerTheme` | Values are close but not identical; needs reconciliation into a shared Add-in semantic scale. |
+
+**Not duplication:** Use of `SystemColors` in `DataExplorerPanel`, `SchemaGuidePanel`, and `UserGuideView` is a valid native adapter for Windows/Office-hosted task-pane surfaces and should not automatically be replaced.
 
 ### 22.2 Typography Duplication
 
@@ -989,7 +1064,7 @@ No single cross-layer status-to-color/status-to-icon mapping exists.
 | 5 | Custom close button is not keyboard-focusable. | Keyboard-only users cannot close with mouse equivalent. |
 | 6 | Legacy `WebBrowser` (IE) limits ETL Inspector modernization. | Security and capability risk. |
 | 7 | `LogViewerPanel` is architecturally a task-pane view but requires a full window. | Maintenance confusion. |
-| 8 | Classic `MessageBox` fallback breaks the Fluent dialog family. | Inconsistent user experience. |
+| 8 | Classic `MessageBox` fallback may break the Fluent dialog family when invoked. | Inconsistent user experience, but it remains an intentional **WINDOWS-NATIVE SAFETY FALLBACK**. |
 | 9 | No shared task-pane theme means each new view re-invents styling. | Design debt accumulation. |
 | 10 | Status color/icon mapping is duplicated per presentation layer. | Inconsistent state communication. |
 
@@ -1006,14 +1081,15 @@ No single cross-layer status-to-color/status-to-icon mapping exists.
 
 ### 24.2 Tokens to Consolidate
 
-- Single source of truth for brand green.
-- Unified semantic color scale (success/warning/error/info).
-- Unified neutral scale (or explicit decision to use `SystemColors` in task panes and custom tokens in dialogs).
-- Unified type scale consumed by all surfaces.
+- Clarify that `#217346` is the **Excel host accent**, not the global `brand` color. The future global `brand` palette is pending finalization (preferred direction: ScrapeX green).
+- Establish whether an independent **Success** semantic role is needed, or whether positive evidence continues to route through **Information**.
+- Reconcile semantic color scale (success/warning/error/info) across `DialogTheme`, `EtlStyles`, and `ViewerTheme`.
+- Decide neutral-scale strategy: explicit decision to use `SystemColors` for native task panes and custom tokens for dialogs/HTML/window profiles.
+- Unified type scale consumed by all custom surfaces (while respecting platform fonts such as `Segoe UI` on Windows).
 
 ### 24.3 Global Contracts to Explore
 
-- **Status semantics:** `ready`, `warning`, `error`, `pending`, `disabled`, `loading`, `information`.
+- **Status semantics:** Health (`healthy`, `warning`, `error`), activity (`idle`, `checking`, `syncing`, `downloading`, `loading`), readiness (`ready`, `not-ready`), availability (`enabled`, `disabled`), and `information`.
 - **Empty state:** Text + optional icon + action pattern.
 - **Loading state:** Spinner/progress pattern.
 - **Error state:** Message + recovery action pattern.
@@ -1026,6 +1102,7 @@ No single cross-layer status-to-color/status-to-icon mapping exists.
 - Native `DataGridView` / `ListView` behavior.
 - System file dialogs.
 - Excel `ListObject` output.
+- Native `MessageBox` as a **WINDOWS-NATIVE SAFETY FALLBACK** for cases where the custom Fluent renderer cannot be used.
 
 ### 24.5 What Should Never Be Standardized Globally
 
@@ -1043,28 +1120,28 @@ No single cross-layer status-to-color/status-to-icon mapping exists.
 1. **Repository audited:** `C:/Users/User01/source/repos/mbiXaddin`.
 2. **Actual technology stack:** .NET Framework 4.8, C#, VSTO 4.0 for Excel, WinForms, VSTO Ribbon Designer API, legacy `WebBrowser` (IE/Trident), Svg NuGet for icon rendering, ClickOnce deployment.
 3. **UI technologies discovered:** WinForms dialogs, WinForms task-pane UserControls, VSTO Ribbon, Excel interop/status bar, native system dialogs, inline-generated HTML/CSS for one diagnostic view.
-4. **Number/types of UI surfaces:** 1 Ribbon, 5 task-pane views, 3 custom Fluent dialogs, 1 full-window log viewer, Excel worksheet tables, status bar, notification menu.
+4. **Number/types of UI surfaces:** 1 Ribbon, **4 top-level task-pane destinations** (Data Explorer, ETL Inspector, User Guide hosting Schema Guide, Required Update), 1 full-window log viewer, 3 custom Fluent dialogs, Excel worksheet tables, status bar, notification menu.
 5. **Dialog architecture:** Shared `FluentDialog` base + `DialogTheme` + `FluentButton`; subclasses partially diverge.
 6. **Task pane architecture:** `TaskPaneManager` + `HostControl` + cached views; no shared task-pane theme.
 7. **Full-window architecture:** Single standalone `LogViewerPanel` Form, dense layout, own `ViewerTheme`.
 8. **Data-grid architecture:** Native WinForms `DataGridView` and `ListView`; no shared grid helper; Excel output via `ListObject`.
 9. **Reusable concepts:** State-machine semantics, dialog layout contract, card-like panels, empty/loading/error states, icon-state mapping.
 10. **Density findings:** Dialogs = comfortable/compact; task panes = compact; full window = dense.
-11. **Global semantic candidates:** `ready`, `warning`, `error`, `pending`, `disabled`, `loading`, `information`.
+11. **Global semantic candidates:** Health (`healthy`, `warning`, `error`), activity (`idle`, `checking`, `syncing`, `downloading`, `loading`), readiness (`ready`, `not-ready`), availability (`enabled`, `disabled`), and `information`. An independent **Success** dialog role is not yet fully established; positive evidence currently routes through **Information**.
 12. **Shared contract candidates:** Dialog layout, status semantics, empty/loading/error states, progress.
 13. **Add-in-specific contracts:** Add-in Dialog Profile, Add-in Task Pane Profile, Add-in Window Profile, Add-in Data Profile.
 14. **Native platform boundaries:** Ribbon, standard WinForms controls, `DataGridView`, `ListView`, system dialogs, Excel `ListObject`, status bar.
-15. **Accessibility findings:** Major gaps in screen-reader metadata, keyboard access to custom close button, tab order, focus visibility, high-contrast support.
-16. **Duplication/technical debt:** Parallel palettes, hard-coded fonts, duplicated grid setup, duplicated status mapping, inconsistent dialog subclass behavior.
+15. **Accessibility findings:** Major gaps in screen-reader metadata, keyboard access to custom close button, tab order, and focus visibility on custom owner-drawn surfaces. High-contrast support is partial: `DataExplorerPanel` and `SchemaGuidePanel` inherit Windows high-contrast behavior via `SystemColors`; custom Fluent dialogs, Log Viewer, and ETL HTML do not.
+16. **Duplication/technical debt:** Parallel custom palettes (`DialogTheme`, `ViewerTheme`, `EtlStyles.css`), duplicated Excel host accent, hard-coded fonts, duplicated grid setup, duplicated status mapping, inconsistent dialog subclass behavior. Use of `SystemColors` in native task panes is a valid native adapter, not duplication to replace.
 17. **What should never be standardized globally:** Excel ribbon layouts, region/country content, activation UI, ETL diagnostics, domain sync/licensing terms.
 18. **ScrapeX/Website findings supported by Add-in evidence:**
-    - Global status semantics (`ready`, `warning`, `error`, `pending`, `disabled`, `loading`) are supported.
+    - Global status semantics across axes (health, activity, readiness, availability) are supported. Examples include `ready`, `warning`, `error`, `checking`, `syncing`, `downloading`, `loading`, `disabled`.
     - Reusable card/panel concepts are supported.
     - Empty/loading/error state patterns are supported.
 19. **What still requires another application audit:**
     - Whether the Website's comfortable/editorial density and cream/mint surfaces map to any Add-in surface (currently they do not).
     - Whether ScrapeX's token-driven CSS architecture can inform a cross-platform token system.
-    - Whether a global `BrandGreen` should be `#217346` (Add-in/Excel) or a different value.
+    - Whether the global `brand` palette should adopt the Add-in/Excel host accent (`#217346`), the ScrapeX green direction, or a different value. `#217346` is classified as **ADD-IN / EXCEL HOST ACCENT**, not confirmed global brand color.
     - Global typography scale, radii, shadows, and motion vocabulary across Website, ScrapeX, and Add-in.
 
 ---
