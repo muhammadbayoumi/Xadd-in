@@ -51,6 +51,12 @@ namespace mbiXaddin.UI.Commands
         /// Action receives (actionName, "ENTITY_KEY|ROW_KEY"). Safe: any failure shows a disabled
         /// notice instead of throwing into the ribbon.
         /// </summary>
+        /// <param name="largeItems">
+        /// True when the target menu has ItemSize=Large (Data-Types-style tiles): the tree is
+        /// rendered FLAT — every group becomes a titled separator header (its name on top, like
+        /// "Highlighted" in Excel's Data Types dropdown) followed by its leaves with 32px icons —
+        /// instead of nested sub-menus with 16px icons.
+        /// </param>
         public static void Fill(
             RibbonMenu menu,
             IMetadataRegistry registry,
@@ -59,7 +65,8 @@ namespace mbiXaddin.UI.Commands
             Action<string, string> action,
             IIconService iconService = null,
             string viewKey = null,
-            ILoggerService logger = null)
+            ILoggerService logger = null,
+            bool largeItems = false)
         {
             if (menu == null || registry == null || action == null) return;
 
@@ -105,8 +112,18 @@ namespace mbiXaddin.UI.Commands
 
                 var tree = LibraryMenuTreeBuilder.BuildTree(rows, roles);
                 WarnAboutMissingActions(tree, ctx.EntityKey, roles, logger);
-                Render(menu, factory, tree, ctx.EntityKey, action, iconService);
-                AddFooter(menu, factory, tree.Sum(n => n.LeafCount));
+
+                if (largeItems)
+                {
+                    // Flat tile layout; the count footer is skipped — as a large tile it would read
+                    // as one more document rather than a status line.
+                    RenderFlat(menu, factory, tree, ctx.EntityKey, action, iconService, parentPath: null);
+                }
+                else
+                {
+                    Render(menu, factory, tree, ctx.EntityKey, action, iconService);
+                    AddFooter(menu, factory, tree.Sum(n => n.LeafCount));
+                }
             }
             catch (Exception ex)
             {
@@ -190,16 +207,46 @@ namespace mbiXaddin.UI.Commands
             }
         }
 
+        /// <summary>
+        /// Large-menu render (ItemSize=Large): the tree is flattened — every group node becomes a
+        /// TITLED SEPARATOR (the section header above its tiles, like "Highlighted" in Excel's Data
+        /// Types dropdown) and its leaves follow as large tiles (32px icon on top, label below).
+        /// Nested groups keep their full path in the header ("Group ▸ Subgroup").
+        /// </summary>
+        private static void RenderFlat(
+            RibbonMenu menu, RibbonFactory factory, IReadOnlyList<MenuNode> nodes,
+            string entityKey, Action<string, string> action, IIconService icons, string parentPath)
+        {
+            foreach (var node in nodes)
+            {
+                if (node.IsLeaf)
+                {
+                    menu.Items.Add(CreateLeafButton(factory, node, entityKey, action, icons, isLarge: true));
+                    continue;
+                }
+
+                string path = string.IsNullOrEmpty(parentPath)
+                    ? node.Label
+                    : parentPath + " ▸ " + (node.Label ?? "");
+
+                var header = factory.CreateRibbonSeparator();
+                header.Title = string.IsNullOrEmpty(path) ? "(group)" : path;
+                menu.Items.Add(header);
+
+                RenderFlat(menu, factory, node.Children, entityKey, action, icons, path);
+            }
+        }
+
         private static RibbonButton CreateLeafButton(
             RibbonFactory factory, MenuNode node, string entityKey,
-            Action<string, string> action, IIconService icons)
+            Action<string, string> action, IIconService icons, bool isLarge = false)
         {
             var btn = factory.CreateRibbonButton();
             btn.Label = node.Label ?? node.Key ?? "(untitled)";
             if (!string.IsNullOrEmpty(node.ScreenTip)) btn.ScreenTip = node.ScreenTip;
             if (!string.IsNullOrEmpty(node.SuperTip)) btn.SuperTip = RibbonText.Clamp(node.SuperTip);
 
-            IconRef.Apply(btn, node.Icon, icons, logger: null, context: SourceName, isLarge: false);
+            IconRef.Apply(btn, node.Icon, icons, logger: null, context: SourceName, isLarge: isLarge);
 
             // No MENU_ACTION means the row was never told what to DO. Rendering it live would fire the
             // router with an empty action and pop "No action configured" at the user - so it is shown
