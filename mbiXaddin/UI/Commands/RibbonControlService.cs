@@ -761,13 +761,20 @@ namespace mbiXaddin.UI.Commands
             }
             catch (Exception sizeEx)
             {
+                // WithoutLargeIcons, not a hardcoded Grouped. The other two renderers were corrected
+                // when the size became its own axis and this one was missed, which made the warning
+                // below a lie in two of the three cases: a refused NestedLarge or FlatLarge came out
+                // Grouped — a size problem answered by silently changing the structure. Any future
+                // *Large variant would have inherited it.
+                var fallback = MenuLayoutParser.WithoutLargeIcons(layout);
+
                 _log?.LogWarning(
                     $"Row '{row?.ITEM_KEY}' asked for {layout}, but this menu was declared in the Designer, " +
-                    $"where ItemSize is fixed at load ({sizeEx.Message}). Rendering as Grouped — same " +
-                    "structure, regular icons. Tiles need a menu the add-in creates itself, so nest this " +
-                    "content one level down.", SourceName);
+                    $"where ItemSize is fixed at load ({sizeEx.Message}). Rendering as {fallback} — the " +
+                    "structure you asked for, at regular size. Large on a top-level menu is applied at " +
+                    "startup instead, so restart Excel once after setting the cell.", SourceName);
 
-                return MenuLayout.Grouped;
+                return fallback;
             }
         }
 
