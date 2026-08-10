@@ -299,6 +299,29 @@ namespace mbiXaddin.Core.Entities
         public bool IsExportTreeNode =>
             string.Equals(ACTION_CLASS, "ExportTree", StringComparison.OrdinalIgnoreCase);
 
+        /// <summary>
+        /// True if this row is a VIEW-LIST action (ACTION_CLASS="ViewList") — the third menu-producing
+        /// action, and the twin of <see cref="IsExportTreeNode"/> with a different source.
+        ///
+        /// <para>
+        /// An export tree DERIVES its items from the data: one per distinct value of an EXPORT_GROUP
+        /// column. A view list reads a DECISION instead — one item per SYS_EXPORT_VIEWS row of the
+        /// entity, each already carrying the label, tooltips, icon and filter its author chose. The
+        /// two answer different questions, which is why neither can be expressed as the other: a tree
+        /// cannot know a view's chosen columns, and a view list cannot invent a category the author
+        /// never wrote down.
+        /// </para>
+        /// <para>
+        /// It replaces the same authoring the export tree replaced, one layer up. Two entities in the
+        /// live sheet carry 31 views between them and cost 35 hand-written SYS_RIBBON_CONTROLS rows —
+        /// a container plus one button per view, every one of them a restatement of a row that already
+        /// exists, and every one of them stale the moment a view is added.
+        /// </para>
+        /// </summary>
+        [JsonIgnore]
+        public bool IsViewListNode =>
+            string.Equals(ACTION_CLASS, "ViewList", StringComparison.OrdinalIgnoreCase);
+
         /// <summary>True if this is a top-level item (no parent).</summary>
         [JsonIgnore]
         public bool IsTopLevel => string.IsNullOrEmpty(PARENT_KEY);

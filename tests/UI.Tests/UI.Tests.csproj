@@ -39,6 +39,8 @@
     <Compile Include="..\..\mbiXaddin\Core\UI\MenuLayout.cs" Link="MenuLayout.cs" />
     <!-- Facets: which rows reach the tree, and who is hiding what this session. Pure, so the whole
          decision surface that can make a document disappear is testable without a ribbon. -->
+    <!-- View lists: how SYS_EXPORT_VIEWS rows are grouped and ordered into a menu. -->
+    <Compile Include="..\..\mbiXaddin\Core\UI\ViewMenuTree.cs" Link="ViewMenuTree.cs" />
     <Compile Include="..\..\mbiXaddin\Core\UI\MenuFacets.cs" Link="MenuFacets.cs" />
     <Compile Include="..\..\mbiXaddin\Core\UI\MenuFacetState.cs" Link="MenuFacetState.cs" />
     <!-- Pure Google Drive share → direct-download URL converter (MENU_DRIVE_URL role). -->

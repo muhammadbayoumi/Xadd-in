@@ -338,6 +338,7 @@
     <Compile Include="UI\Commands\RibbonContentBuilder.cs" />
     <Compile Include="UI\Commands\LibraryMenuBuilder.cs" />
     <Compile Include="UI\Commands\FacetBlockRenderer.cs" />
+    <Compile Include="UI\Commands\ViewListMenuBuilder.cs" />
     <Compile Include="UI\Commands\ExportTreeMenuBuilder.cs" />
     <Compile Include="UI\Commands\MenuRowReader.cs" />
     <Compile Include="Core\Assets\Assets.cs" />
@@ -425,6 +426,7 @@
     <Compile Include="Core\BootLane.cs" />
     <Compile Include="Core\UI\UserActionTracker.cs" />
     <Compile Include="Core\UI\CommandDialogCopy.cs" />
+    <Compile Include="Core\UI\ViewMenuTree.cs" />
     <Compile Include="Core\UI\MenuFacets.cs" />
     <Compile Include="Core\UI\MenuFacetState.cs" />
     <Compile Include="Core\UI\MenuLayout.cs" />

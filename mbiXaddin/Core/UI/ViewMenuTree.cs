@@ -1,0 +1,144 @@
+/* ========================================================================================================
+ * FILE: ViewMenuTree.cs
+ * NAMESPACE: mbiXaddin.Core.UI
+ * --------------------------------------------------------------------------------------------------------
+ * Arranges an entity's SYS_EXPORT_VIEWS rows into the one level a view list can have.
+ *
+ * WHY A DTO AND NOT ExportViewEntity. That entity is decorated for Newtonsoft and lives in Core.Entities;
+ * file-linking it into UI.Tests would drag the JSON dependency into a project that deliberately has none.
+ * The builder maps across at the boundary, and everything that DECIDES anything stays testable with
+ * System alone — the same split LibraryMenuTree and ExportTreeBuilder already keep.
+ *
+ * ONE LEVEL, NOT MANY. A library nests as deep as its tagged columns; an export tree the same. A view
+ * list has exactly one grouping column available — GROUP_NAME — so it has exactly one level, and saying
+ * so plainly is better than a depth parameter that can only ever be 1.
+ *
+ * PARTIAL GROUPING IS A DEFECT, NOT A SHAPE. If some views carry GROUP_NAME and others do not, the
+ * ungrouped ones have to go somewhere, and every available answer is a lie of some kind: invent a group
+ * they were never put in, or float them loose where they read as belonging to whatever precedes them.
+ * They are placed LAST, together, ungrouped — and the caller is told, so the author can finish the job
+ * rather than discover the arrangement by staring at it.
+ * ======================================================================================================== */
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace mbiXaddin.Core.UI
+{
+    /// <summary>One SYS_EXPORT_VIEWS row, reduced to what a menu item needs.</summary>
+    public sealed class ViewMenuItem
+    {
+        public string ViewKey { get; set; }
+        public string Label { get; set; }
+        public string ScreenTip { get; set; }
+        public string SuperTip { get; set; }
+        public string Icon { get; set; }
+        public string GroupName { get; set; }
+        public int SortOrder { get; set; }
+
+        /// <summary>What the button shows. The key is the last resort, never a blank item.</summary>
+        public string DisplayLabel =>
+            !string.IsNullOrWhiteSpace(Label) ? Label.Trim() : (ViewKey ?? "(view)");
+    }
+
+    /// <summary>A GROUP_NAME and its views. <see cref="Name"/> is null for the ungrouped remainder.</summary>
+    public sealed class ViewMenuGroup
+    {
+        public string Name { get; set; }
+        public IReadOnlyList<ViewMenuItem> Items { get; set; }
+        public bool IsUngrouped => string.IsNullOrWhiteSpace(Name);
+    }
+
+    public sealed class ViewMenuTree
+    {
+        public IReadOnlyList<ViewMenuGroup> Groups { get; set; }
+        public int TotalViews { get; set; }
+
+        /// <summary>True when at least one real group exists — i.e. when a layout has something to fold.</summary>
+        public bool HasGroups => Groups != null && Groups.Any(g => !g.IsUngrouped);
+
+        /// <summary>
+        /// Some views carry GROUP_NAME and some do not. Reported, never silently arranged around: the
+        /// menu is readable either way, so the author would have no reason to look.
+        /// </summary>
+        public bool IsPartiallyGrouped { get; set; }
+    }
+
+    public static class ViewMenuTreeBuilder
+    {
+        /// <summary>
+        /// Groups by GROUP_NAME, ordering groups and items by SORT_ORDER then label.
+        /// </summary>
+        /// <param name="applyGrouping">
+        /// False collapses everything into one ungrouped run — what MENU_LAYOUT=Flat asks for. The
+        /// grouping is dropped HERE rather than ignored by the renderer, so the shape the log reports
+        /// and the shape drawn are decided in one place.
+        /// </param>
+        public static ViewMenuTree Build(IEnumerable<ViewMenuItem> views, bool applyGrouping = true)
+        {
+            var all = (views ?? Enumerable.Empty<ViewMenuItem>()).Where(v => v != null).ToList();
+
+            if (all.Count == 0)
+                return new ViewMenuTree { Groups = new List<ViewMenuGroup>(), TotalViews = 0 };
+
+            bool anyGrouped = all.Any(v => !string.IsNullOrWhiteSpace(v.GroupName));
+            bool anyUngrouped = all.Any(v => string.IsNullOrWhiteSpace(v.GroupName));
+
+            if (!applyGrouping || !anyGrouped)
+                return new ViewMenuTree
+                {
+                    Groups = new List<ViewMenuGroup>
+                    {
+                        new ViewMenuGroup { Name = null, Items = Order(all) }
+                    },
+                    TotalViews = all.Count,
+
+                    // Not a defect when grouping was switched off, or when nothing is grouped at all —
+                    // both are coherent states an author can have meant.
+                    IsPartiallyGrouped = false,
+                };
+
+            var groups = all
+                .Where(v => !string.IsNullOrWhiteSpace(v.GroupName))
+                .GroupBy(v => v.GroupName.Trim(), StringComparer.OrdinalIgnoreCase)
+                .Select(g => new
+                {
+                    Name = g.Key,
+                    // A group inherits the earliest SORT_ORDER inside it, so ordering a view also
+                    // orders its group and an author never has to number the groups separately.
+                    MinOrder = g.Min(v => v.SortOrder),
+                    Items = Order(g),
+                })
+                .OrderBy(g => g.MinOrder)
+                .ThenBy(g => g.Name, StringComparer.OrdinalIgnoreCase)
+                .Select(g => new ViewMenuGroup { Name = g.Name, Items = g.Items })
+                .ToList();
+
+            // Last, together: an ungrouped view floating between two groups reads as belonging to
+            // whichever one precedes it.
+            if (anyUngrouped)
+                groups.Add(new ViewMenuGroup
+                {
+                    Name = null,
+                    Items = Order(all.Where(v => string.IsNullOrWhiteSpace(v.GroupName))),
+                });
+
+            return new ViewMenuTree
+            {
+                Groups = groups,
+                TotalViews = all.Count,
+                IsPartiallyGrouped = anyUngrouped,
+            };
+        }
+
+        /// <summary>
+        /// SORT_ORDER, then label. The tiebreak is not decoration: SORT_ORDER is 0 on every view in the
+        /// live sheet, so without it the menu order would be whatever SQLite returned that day.
+        /// </summary>
+        private static IReadOnlyList<ViewMenuItem> Order(IEnumerable<ViewMenuItem> items)
+            => items.OrderBy(v => v.SortOrder)
+                    .ThenBy(v => v.DisplayLabel, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+    }
+}

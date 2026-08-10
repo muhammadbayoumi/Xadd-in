@@ -73,6 +73,7 @@ draw the identical menu. The add-in says so in the log rather than leaving you g
 |---|---|---|
 | Library (`ACTION_CLASS=Library`) | `MENU_GROUP` | **two** levels — groups, then the files |
 | Export tree (`ACTION_CLASS=ExportTree`) | `EXPORT_GROUP` | **one** level — every value is directly clickable |
+| View list (`ACTION_CLASS=ViewList`) | *(none — `GROUP_NAME` in `SYS_EXPORT_VIEWS`)* | **one** level, at most |
 | Authored menu (`ACTION_CLASS=Menu`) | *(none — you build it with `PARENT_KEY`)* | one level per nested `Menu` row |
 
 An export tree therefore needs a **second** `EXPORT_GROUP` column before any layout shows a difference.
@@ -148,6 +149,58 @@ If anyone ever asks *"where did that file go?"*, the developer log answers at **
 [INFO] [RibbonCtrl] Facet 'Status=SUPERSEDED' on 'mnuEurocode' is now HIDDEN.
                     1 value(s) hidden in this session; restarting Excel clears them all.
 ```
+
+---
+
+## 3 · `ACTION_CLASS = ViewList` — one row instead of one row per view
+
+Set `ACTION_CLASS = ViewList` and `ACTION_TAG = ENTITY_KEY`. The menu is then built from that entity's
+**`SYS_EXPORT_VIEWS` rows** — one item per view. Clicking one exports it.
+
+That is the whole configuration. **One ribbon row replaces a container plus one button per view.**
+
+| Entity | Views | Hand-written ribbon rows it replaces |
+|---|---|---|
+| `T_EG_GARB_BOQ` | 17 | 18 |
+| `T_SIKAEGSHOP` | 14 | 15 |
+
+Each item takes its `LABEL`, `SCREEN_TIP`, `SUPER_TIP` and `ICON` from the view row itself, ordered by
+`SORT_ORDER` then label. `IS_ACTIVE = 0` removes a view from the menu entirely — a retired view is not
+something the user can switch back on, so it is absent rather than greyed.
+
+### ViewList or ExportTree?
+
+| | Items come from |
+|---|---|
+| `ExportTree` | **The data** — one per distinct value of an `EXPORT_GROUP` column. New category in the source → new item, automatically. |
+| `ViewList` | **Your decision** — one per view row, with the label, icon, columns and filter you chose. |
+
+Neither can be written as the other. A tree cannot know a view's chosen columns; a view list cannot
+invent a category nobody wrote down.
+
+### Grouping a view list
+
+`GROUP_NAME` in `SYS_EXPORT_VIEWS` is the single grouping level, and `MENU_LAYOUT` decides what happens
+to it:
+
+| `MENU_LAYOUT` | Result |
+|---|---|
+| `Nested` | one folder per `GROUP_NAME` |
+| `Grouped` | one titled separator per `GROUP_NAME`, all in one list |
+| `Flat` | `GROUP_NAME` ignored entirely — one plain list |
+
+`GROUP_NAME` is **empty on every view today**, so all layouts currently draw the same list. The log says
+so rather than leaving you to conclude the cell is broken.
+
+**Fill it on all your views, or on none.** A partly-grouped list has to put the ungrouped ones somewhere,
+and every option misleads: they are placed last and together, and the log warns you — because the menu
+reads perfectly well either way, so nothing else would tell you.
+
+### Running it beside the rows it replaces
+
+A `ViewList` leaf fires exactly what a hand-written per-view button fires — `Export` with
+`ENTITY_KEY|VIEW_KEY`. The items move; what a click does does not. So you can point one new control at
+an entity, compare it against the existing buttons, and delete the old rows only once you are satisfied.
 
 ---
 

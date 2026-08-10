@@ -229,6 +229,14 @@ namespace mbiXaddin.UI.Commands
                     return;
                 }
 
+                // …and for a view list. This is the case the feature exists for: ONE row replacing a
+                // container plus one hand-written button per view.
+                if (topLevel.Count == 1 && topLevel[0].IsViewListNode)
+                {
+                    FillViewListInto(menu, topLevel[0], registry);
+                    return;
+                }
+
                 // …and for an authored container, which had no such rule and needed one. mnuBOQ has
                 // exactly ONE top-level row, a Menu container: the loop below wrapped it in a folder, so
                 // opening BOQ showed a single folder whose only job was to be clicked before the real
@@ -257,7 +265,7 @@ namespace mbiXaddin.UI.Commands
                         // Kept, unlike the Library/ExportTree fast paths: those builders write their own
                         // count line, this one does not, and dropping the footer here would silently
                         // remove it from a menu that has always had one.
-                        int leaves = direct.Count(x => !x.IsMenuContainer && !x.IsLibraryNode && !x.IsExportTreeNode);
+                        int leaves = direct.Count(x => !x.IsMenuContainer && !x.IsLibraryNode && !x.IsExportTreeNode && !x.IsViewListNode);
                         if (leaves > 5) AddFooter(menu, factory, leaves);
                         return;
                     }
@@ -274,6 +282,11 @@ namespace mbiXaddin.UI.Commands
                     {
                         var tree = BuildExportTreeSubMenu(factory, item, registry);
                         if (tree != null) menu.Items.Add(tree);
+                    }
+                    else if (item.IsViewListNode)
+                    {
+                        var views = BuildViewListSubMenu(factory, item, registry);
+                        if (views != null) menu.Items.Add(views);
                     }
                     else if (item.IsMenuContainer)
                     {
@@ -294,7 +307,7 @@ namespace mbiXaddin.UI.Commands
                 // Footer count — clickable leaves only. Menu containers, Library folders and export
                 // trees are all containers that render a subtree, so none of them is a thing the user
                 // can click; counting them made the footer overstate what the menu offers.
-                int count = visible.Count(x => !x.IsMenuContainer && !x.IsLibraryNode && !x.IsExportTreeNode);
+                int count = visible.Count(x => !x.IsMenuContainer && !x.IsLibraryNode && !x.IsExportTreeNode && !x.IsViewListNode);
                 if (count > 5) AddFooter(menu, factory, count);
             }
             catch (Exception ex)
@@ -816,6 +829,11 @@ namespace mbiXaddin.UI.Commands
                     var tree = BuildExportTreeSubMenu(factory, child, registry);
                     if (tree != null) target.Items.Add(tree);
                 }
+                else if (child.IsViewListNode)
+                {
+                    var views = BuildViewListSubMenu(factory, child, registry);
+                    if (views != null) target.Items.Add(views);
+                }
                 else if (child.IsMenuContainer)
                 {
                     var grandChildren = allVisible
@@ -913,6 +931,38 @@ namespace mbiXaddin.UI.Commands
                 layout: ResolveLayout(item),
                 facetState: _facets.HiddenFor(target?.Name ?? item.CONTROL_KEY),
                 onToggleFacet: key => ToggleFacet(target?.Name ?? item.CONTROL_KEY, key));
+        }
+
+        /// <summary>
+        /// Fills <paramref name="target"/> DIRECTLY with the entity's export views — one item each.
+        ///
+        /// Routes through Execute("Export", "ENTITY|VIEW"), the tag ActionRouter has always parsed and
+        /// exactly what the hand-authored per-view buttons send today. The items move; what a click does
+        /// does not. That is what makes a ViewList row safe to run beside the rows it replaces.
+        /// </summary>
+        private void FillViewListInto(
+            RibbonMenu target, RibbonControlEntity item, IMetadataRegistry registry)
+        {
+            ViewListMenuBuilder.Fill(
+                target, registry, item.EntityKeyFromTag,
+                tag => _router.Execute("Export", tag),
+                _iconService, logger: _log,
+                layout: ResolveLayout(item));
+        }
+
+        /// <summary>Wraps a view list in a labeled folder sub-menu, for when it sits beside other nodes.</summary>
+        private RibbonMenu BuildViewListSubMenu(
+            RibbonFactory factory, RibbonControlEntity item, IMetadataRegistry registry)
+        {
+            var sub = factory.CreateRibbonMenu();
+            var display = ResolveDisplay(item, registry);
+            sub.Label = display.Label ?? item.EntityKeyFromTag ?? "(views)";
+            if (!string.IsNullOrEmpty(display.ScreenTip)) sub.ScreenTip = display.ScreenTip;
+            if (!string.IsNullOrEmpty(display.SuperTip)) sub.SuperTip = RibbonText.Clamp(display.SuperTip);
+            ApplyIcon(sub, display.Icon);
+
+            FillViewListInto(sub, item, registry);
+            return sub;
         }
 
         /// <summary>Wraps an export tree in a labeled folder sub-menu, for when it sits beside other nodes.</summary>
@@ -1029,7 +1079,7 @@ namespace mbiXaddin.UI.Commands
             foreach (var row in rows)
             {
                 if (row == null || string.IsNullOrWhiteSpace(row.MENU_LAYOUT)) continue;
-                if (row.IsLibraryNode || row.IsExportTreeNode || row.IsMenuContainer) continue;
+                if (row.IsLibraryNode || row.IsExportTreeNode || row.IsViewListNode || row.IsMenuContainer) continue;
 
                 _log?.LogWarning(
                     $"MENU_LAYOUT '{row.MENU_LAYOUT}' on row '{row.ITEM_KEY}' has no effect: it is a " +
