@@ -910,7 +910,9 @@ namespace mbiXaddin.UI.Commands
                 // and the router owns its own error reporting.
                 (key, path) => { _ = _router.ExecuteExportFilteredAsync(key, path); },
                 _iconService, logger: _log, rootLabel: ResolveDisplay(item, registry).Label,
-                layout: ResolveLayout(item));
+                layout: ResolveLayout(item),
+                facetState: _facets.HiddenFor(target?.Name ?? item.CONTROL_KEY),
+                onToggleFacet: key => ToggleFacet(target?.Name ?? item.CONTROL_KEY, key));
         }
 
         /// <summary>Wraps an export tree in a labeled folder sub-menu, for when it sits beside other nodes.</summary>
@@ -931,11 +933,51 @@ namespace mbiXaddin.UI.Commands
         private void FillLibraryInto(
             RibbonMenu target, RibbonControlEntity item, IMetadataRegistry registry)
         {
+            // The facet state is keyed by the CONTROL, not the entity: the same library bound to two
+            // controls is two menus a reader filters independently, and the control is what they are
+            // looking at when they click.
+            string controlKey = target?.Name ?? item.CONTROL_KEY;
+
             LibraryMenuBuilder.Fill(
                 target, registry, _getDb(), item.EntityKeyFromTag,
                 _router.Execute, _iconService, viewKey: item.ViewKeyFromTag, logger: _log,
-                layout: ResolveLayout(item));
+                layout: ResolveLayout(item),
+                facetState: _facets.HiddenFor(controlKey),
+                onToggleFacet: key => ToggleFacet(controlKey, key));
         }
+
+        /// <summary>
+        /// Which facet values each control is currently hiding. Session-only and per control, by
+        /// design — see MenuFacetState for why that is the whole mitigation, not a shortcut.
+        /// </summary>
+        private readonly MenuFacetState _facets = new MenuFacetState();
+
+        /// <summary>
+        /// Flips one switch and records it at INFO, not Debug.
+        ///
+        /// This is the only place in the ribbon where a user action makes data disappear from a menu, so
+        /// it is the only place where the shipped log — Debug is stripped from it — must be able to
+        /// answer "why can I not see that document". Without this line the evidence would be an unticked
+        /// box scrolled off the top of a menu that is closed.
+        /// </summary>
+        private void ToggleFacet(string controlKey, string facetKey)
+        {
+            bool nowHidden = _facets.Toggle(controlKey, facetKey);
+
+            _log?.LogInfo(
+                $"Facet '{facetKey?.Replace('', '=')}' on '{controlKey}' is now " +
+                $"{(nowHidden ? "HIDDEN" : "shown")}. {_facets.Count} value(s) hidden in this session; " +
+                "restarting Excel clears them all.", SourceName);
+        }
+
+        /// <summary>
+        /// Everything visible again, after a data sync.
+        ///
+        /// A hidden key names a VALUE, and a sync can retire the value it names. The filter would then
+        /// go on applying to nothing, invisibly, with no switch left in the menu to turn it off — a
+        /// setting with no control. Clearing is the only state that cannot strand the reader.
+        /// </summary>
+        public void ClearFacetFilters() => _facets.ClearAll();
 
         /// <summary>
         /// Reads MENU_LAYOUT off the row that supplies this menu's content, and says so when the cell

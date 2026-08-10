@@ -57,7 +57,9 @@ namespace mbiXaddin.UI.Commands
             IIconService iconService = null,
             ILoggerService logger = null,
             string rootLabel = null,
-            MenuLayout layout = MenuLayout.Nested)
+            MenuLayout layout = MenuLayout.Nested,
+            IReadOnlyCollection<string> facetState = null,
+            Action<string> onToggleFacet = null)
         {
             if (menu == null || registry == null || exportFiltered == null) return;
 
@@ -107,10 +109,27 @@ namespace mbiXaddin.UI.Commands
 
                 string orderCol = ctx.GetColumnByRole(SemanticRole.MENU_ORDER)?.ATTRIBUTE_KEY;
 
-                var rows = ReadRows(db, ctx.EntityKey, groupCols, orderCol);
+                // Attributes, not levels — they never shape the tree, only decide which rows reach it.
+                var facetCols = ctx.GetColumnsByRole(SemanticRole.MENU_FACET)
+                                   .OrderBy(c => c.ORDINAL_POS)
+                                   .Select(c => c.ATTRIBUTE_KEY)
+                                   .ToList();
+
+                var rows = ReadRows(db, ctx.EntityKey, groupCols, orderCol, facetCols);
                 if (rows.Count == 0) { AddDisabled(menu, factory, "No data — run a sync first."); return; }
 
-                var tree = ExportTreeBuilder.Build(rows, new ExportTreeOptions
+                // Before the tree, not after: a hidden row must not reach it, or a node survives with a
+                // count that no longer matches what its export would produce — a number that lies.
+                var facets = MenuFacets.Build(rows, facetCols, facetState);
+                FacetBlockRenderer.Draw(menu, factory, facets, onToggleFacet, logger, ctx.EntityKey, SourceName);
+
+                if (facets.Rows.Count == 0)
+                {
+                    AddDisabled(menu, factory, $"Every row is filtered out ({facets.TotalRows} hidden).");
+                    return;
+                }
+
+                var tree = ExportTreeBuilder.Build(facets.Rows, new ExportTreeOptions
                 {
                     GroupCols = groupCols,
                     OrderCol = orderCol
@@ -200,10 +219,14 @@ namespace mbiXaddin.UI.Commands
         /// always spans the whole entity, and each node exports the rows beneath it.
         /// </summary>
         private static List<IReadOnlyDictionary<string, string>> ReadRows(
-            LocalDbManager db, string entityKey, IReadOnlyList<string> groupCols, string orderCol)
+            LocalDbManager db, string entityKey, IReadOnlyList<string> groupCols, string orderCol,
+            IReadOnlyList<string> facetCols = null)
         {
             var cols = groupCols
-                .Concat(string.IsNullOrEmpty(orderCol) ? Enumerable.Empty<string>() : new[] { orderCol });
+                .Concat(string.IsNullOrEmpty(orderCol) ? Enumerable.Empty<string>() : new[] { orderCol })
+                // Facet columns must be SELECTed or the facet pass sees null on every row and draws
+                // nothing — a tagged column that silently does not work.
+                .Concat(facetCols ?? Enumerable.Empty<string>());
 
             return MenuRowReader.Read(db, entityKey, cols);
         }

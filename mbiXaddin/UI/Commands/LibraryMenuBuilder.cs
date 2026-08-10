@@ -68,7 +68,9 @@ namespace mbiXaddin.UI.Commands
             IIconService iconService = null,
             string viewKey = null,
             ILoggerService logger = null,
-            MenuLayout layout = MenuLayout.Nested)
+            MenuLayout layout = MenuLayout.Nested,
+            IReadOnlyCollection<string> facetState = null,
+            Action<string> onToggleFacet = null)
         {
             if (menu == null || registry == null || action == null) return;
 
@@ -112,7 +114,19 @@ namespace mbiXaddin.UI.Commands
                     return;
                 }
 
-                var tree = LibraryMenuTreeBuilder.BuildTree(rows, roles);
+                // Facets run BEFORE the tree is built, not after it is drawn. A hidden row must not
+                // reach the tree at all, or an empty group survives its own emptiness — a folder you
+                // click into to find nothing, which reads as a broken menu rather than a filter.
+                var facets = MenuFacets.Build(rows, roles.FacetCols, facetState);
+                FacetBlockRenderer.Draw(menu, factory, facets, onToggleFacet, logger, ctx.EntityKey, SourceName);
+
+                if (facets.Rows.Count == 0)
+                {
+                    AddDisabled(menu, factory, $"Every document is filtered out ({facets.TotalRows} hidden).");
+                    return;
+                }
+
+                var tree = LibraryMenuTreeBuilder.BuildTree(facets.Rows, roles);
                 WarnAboutMissingActions(tree, ctx.EntityKey, roles, logger);
 
                 // Tiles needs the menu itself to be Large — the icon size alone only picks a bitmap;
@@ -215,6 +229,12 @@ namespace mbiXaddin.UI.Commands
                 GroupCols = ctx.GetColumnsByRole(SemanticRole.MENU_GROUP)
                                .OrderBy(c => c.ORDINAL_POS)
                                .Select(c => c.ATTRIBUTE_KEY)
+                               .ToList(),
+
+                // Attributes, not levels. These never touch the tree — they decide which rows reach it.
+                FacetCols = ctx.GetColumnsByRole(SemanticRole.MENU_FACET)
+                               .OrderBy(c => c.ORDINAL_POS)
+                               .Select(c => c.ATTRIBUTE_KEY)
                                .ToList()
             };
         }
@@ -235,7 +255,11 @@ namespace mbiXaddin.UI.Commands
                 roles.KeyCol, roles.LabelCol, roles.ScreenTipCol, roles.SuperTipCol,
                 roles.IconCol, roles.ActionCol, roles.UrlCol, roles.OrderCol
             }
-            .Concat(roles.GroupCols ?? Enumerable.Empty<string>());
+            .Concat(roles.GroupCols ?? Enumerable.Empty<string>())
+            // Facet columns must be SELECTed or the facet pass sees null for every row and draws
+            // nothing — a tagged column that silently does not work, which is the failure mode this
+            // whole column has spent the week eliminating.
+            .Concat(roles.FacetCols ?? Enumerable.Empty<string>());
 
             return MenuRowReader.Read(db, entityKey, cols, whereFilter);
         }

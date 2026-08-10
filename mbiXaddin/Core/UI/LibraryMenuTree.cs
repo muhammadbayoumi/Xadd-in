@@ -54,6 +54,12 @@ namespace mbiXaddin.Core.UI
         public string OrderCol { get; set; }
 
         /// <summary>
+        /// Facet columns (MENU_FACET), ordered by ORDINAL_POS. These are ATTRIBUTES, not levels: they
+        /// never shape the tree, they only decide which rows reach it. Empty is the normal state.
+        /// </summary>
+        public IReadOnlyList<string> FacetCols { get; set; }
+
+        /// <summary>
         /// Grouping columns already ordered by ORDINAL_POS (one nested sub-menu level each).
         /// Empty = a flat list of leaves.
         /// </summary>

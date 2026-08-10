@@ -37,6 +37,10 @@
     <Compile Include="..\..\mbiXaddin\Core\Identity.cs" Link="Identity.cs" />
     <Compile Include="..\..\mbiXaddin\Core\UI\CommandDialogCopy.cs" Link="CommandDialogCopy.cs" />
     <Compile Include="..\..\mbiXaddin\Core\UI\MenuLayout.cs" Link="MenuLayout.cs" />
+    <!-- Facets: which rows reach the tree, and who is hiding what this session. Pure, so the whole
+         decision surface that can make a document disappear is testable without a ribbon. -->
+    <Compile Include="..\..\mbiXaddin\Core\UI\MenuFacets.cs" Link="MenuFacets.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\UI\MenuFacetState.cs" Link="MenuFacetState.cs" />
     <!-- Pure Google Drive share → direct-download URL converter (MENU_DRIVE_URL role). -->
     <Compile Include="..\..\mbiXaddin\Core\Utils\DriveUrlResolver.cs" Link="DriveUrlResolver.cs" />
     <Compile Include="..\..\mbiXaddin\Infrastructure\Icon\IconDomain.cs" Link="IconDomain.cs" />
