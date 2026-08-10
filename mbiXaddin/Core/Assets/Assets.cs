@@ -9,12 +9,34 @@
  * open. Icons already solved this: a manifest names the files, the client compares versions on startup
  * and fetches only what changed. This is the same idea for data.
  *
- * SEPARATE FROM ICONS ON PURPOSE. Same capability, own manifest, own folder, own version line, own
- * button. An icon set and a data set have nothing to say to each other, and coupling them would mean a
- * data fix forces an icon re-check and vice versa. What they DO share is HTTP, storage and the traversal
- * guard, reached through the services they both call rather than through a common owner. The
- * version-compare logic is NOT shared — each side writes its own, which is the deliberate cost of
- * keeping them independent.
+ * SEPARATE FROM ICONS ON PURPOSE — and the resemblance is a WAY OF WORKING, not a relationship.
+ * This channel was asked for as "like the icon one". That meant the same shape of solution, NOT the two
+ * being joined, and NOT this growing into a copy of IconService. Stated by the owner, and recorded here
+ * because a reviewer reading the two side by side reliably mistakes the resemblance for duplication —
+ * one already filed it as critical duplication, and it was refuted.
+ *
+ *   Alike, in what the feature DOES (not in code):
+ *     - a JSON manifest naming the files
+ *     - fetching those files onto the user's machine
+ *     - checking at startup that what is installed matches what is published
+ *     - a button that, on click, re-checks and reports what it found
+ *
+ *   Different, and the difference is the whole point:
+ *     - IconService does one MORE job — it renders the images and distributes them to the ribbon
+ *       controls. That is why it is ~1700 lines. None of it applies to a JSON dataset.
+ *     - This channel is delivery only. Whatever reads a downloaded file is a separate feature, and
+ *       may not exist yet. An unconsumed asset is a normal state here.
+ *
+ * So: two entirely separate buttons, two entirely separate services. They share HTTP and storage through
+ * the services they both call, never through a common owner. The version-compare logic is written twice
+ * on purpose — that duplication is the price of letting a data fix never force an icon re-check.
+ *
+ * The one genuine exception today is IconPathGuard.TryResolveWithin, used here for the traversal check.
+ * It is a path guard with nothing icon-specific about it and belongs in Core.Paths; the move is tracked
+ * in issue #18. Nothing else in this namespace may depend on Infrastructure.Icon.
+ *
+ * (The Assets BUTTON's own icon is served by IconService through icons_map.json. That is the icon system
+ * doing its job for a ribbon control, exactly as it does for every other button — not a coupling.)
  *
  * KEYS, NOT FILENAMES. A consumer asks for "countries" and the manifest decides which file that is
  * today. That is what makes countriesV4 → countriesV5 a manifest edit rather than a code change, and it

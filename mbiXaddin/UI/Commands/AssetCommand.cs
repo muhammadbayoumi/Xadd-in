@@ -354,12 +354,17 @@ namespace mbiXaddin.UI.Commands
                 // The readiness latch is part of the key: without it the Initializing -> Idle transition
                 // (the button coming to life at the end of the lane's first pass) left no log line at
                 // all, which is the same blind spot the version was added here to close.
-                string painted = status + "|" + (a?.Version ?? "none")
-                               + "|" + (snap?.IsAssetReady == true ? "ready" : "booting");
+                //
+                // It is also part of the MESSAGE, and has to be. Keying on a field the text does not
+                // print makes the latch flip emit a line byte-identical to the one before it — the log
+                // for 2026-08-08 19:42:19.904 carries two "-> UpToDate (v2026-08-06)" entries at the
+                // same millisecond, which reads as a double-render rather than the state change it is.
+                string phase = snap?.IsAssetReady == true ? "ready" : "booting";
+                string painted = status + "|" + (a?.Version ?? "none") + "|" + phase;
                 if (!string.Equals(_painted, painted, StringComparison.Ordinal))
                 {
                     _painted = painted;
-                    _log?.LogDebug($"Assets button -> {status} (v{a?.Version ?? "none"}).", SourceName);
+                    _log?.LogDebug($"Assets button -> {status} (v{a?.Version ?? "none"}, {phase}).", SourceName);
                 }
 
                 var view = AssetButtonView.From(
