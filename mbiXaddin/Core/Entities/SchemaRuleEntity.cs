@@ -133,7 +133,33 @@ namespace mbiXaddin.Core.Entities
         /// adds a category.
         /// </para>
         /// </summary>
-        EXPORT_GROUP
+        EXPORT_GROUP,
+
+        /// <summary>
+        /// An ATTRIBUTE of a row, not a level of its hierarchy — the column a Faceted menu turns into
+        /// tick rows the reader can switch off.
+        ///
+        /// <para>
+        /// The distinction this role exists to draw, found in the live data: T_EUROCODE_LIB has a
+        /// Status column reading CURRENT on 50 rows and SUPERSEDED on 13, and the same 13 also carry
+        /// UISubGroup = 'Superseded drafts'. That subgroup value spans EIGHT different UIGroup parents
+        /// while every other value in that column sits under exactly one — the signature of an
+        /// attribute smuggled into a hierarchy column.
+        /// </para>
+        /// <para>
+        /// No arrangement can rescue it, which is why a role was needed rather than another layout:
+        /// Nested buries the 13 across 8 folders, Grouped scatters them across 18 separators, and Flat
+        /// hides them entirely. A hierarchy answers WHERE a row lives; a facet answers WHAT IT IS, and
+        /// a row has exactly one of the first and any number of the second.
+        /// </para>
+        /// <para>
+        /// Repeatable, like the two grouping roles: tag several columns to get several tick blocks.
+        /// Ordered by ORDINAL_POS. Untagged is the normal state — a table with no facet column renders
+        /// exactly as it does today, and MENU_LAYOUT=Faceted on such a table says so in the log rather
+        /// than drawing an empty block.
+        /// </para>
+        /// </summary>
+        MENU_FACET
 
         // ── FUTURE VALUES (add when needed — zero impact on existing data) ──
         // WEIGHT,           // Item weight — used by LogisticsCalculator for shipping cost
