@@ -394,6 +394,13 @@ namespace mbiXaddin
             try
             {
                 _ribbon.Refresh();                                  // invalidate cached rows
+
+                // Facet filters are cleared with the rows they filtered. A hidden facet key names a
+                // VALUE, and a sync can retire it — the filter would then go on applying to nothing,
+                // invisibly, with no switch left in the menu to turn it off. A setting with no control
+                // is worse than no setting; clearing is the only state that cannot strand the reader.
+                _ribbon.ClearFacetFilters();
+
                 _ribbon.PopulateRegionDropdown(ddRegion, this.Factory);
                 _ribbon.RebindAllButtons();
 
