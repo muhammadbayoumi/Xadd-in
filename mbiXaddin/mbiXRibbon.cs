@@ -150,6 +150,11 @@ namespace mbiXaddin
             InitializeServices();
             InitializeCommands();
             ApplyInitialIcons();
+
+            // AFTER ApplyInitialIcons, which is what determines whether this is a first run at all, and
+            // BEFORE subscribing — so the very first state event can already find something to reveal.
+            EnterBootPresentationIfNeeded();
+
             SubscribeToStateChanges();
 
             // Give the country tabs their initial state. The starting region is "ALL", which owns
@@ -239,6 +244,134 @@ namespace mbiXaddin
             // and RefreshDynamicRibbon). Add a BindButton line for any further data-driven single button.
             _ribbon.BindButton(this.btnDiesel);
             _ribbon.BindButton(this.btnLiquidBitumen);
+        }
+
+        // ═══════════════════════════════════════════════════════════
+        // First-run boot presentation (Issue 11)
+        // ═══════════════════════════════════════════════════════════
+
+        /// <summary>Groups hidden while the first-run icon download runs. Empty on every later launch.</summary>
+        private readonly System.Collections.Generic.List<Microsoft.Office.Tools.Ribbon.RibbonGroup>
+            _hiddenAtBoot = new System.Collections.Generic.List<Microsoft.Office.Tools.Ribbon.RibbonGroup>();
+
+        /// <summary>When the ribbon was reduced, for the time backstop. Null means it never was.</summary>
+        private DateTime? _bootPresentationStartedUtc;
+
+        /// <summary>
+        /// The backstop's own clock, and the reason the guaranteed exit is actually guaranteed.
+        ///
+        /// <para>
+        /// Checking elapsed time inside the state handler is not enough: that handler only runs when an
+        /// event ARRIVES. A pipeline that dies, a lane that throws before publishing any state, a machine
+        /// so slow the sync is still going — in every one of those the handler is never called, and a
+        /// time check that is never reached bounds nothing. This fires on the UI thread whether or not
+        /// anything else happens.
+        /// </para>
+        /// </summary>
+        private System.Windows.Forms.Timer _bootRevealTimer;
+
+        /// <summary>
+        /// On a FIRST run only, hides every group except the one holding the icon button, so the wait
+        /// reads as an add-in starting rather than an add-in broken.
+        ///
+        /// <para>
+        /// Groups, not individual controls: hiding a group is one COM write instead of forty, and Office
+        /// re-flows the tab cleanly. The group containing btnSyncIcons stays, because it is the only
+        /// thing telling the user anything.
+        /// </para>
+        /// </summary>
+        private void EnterBootPresentationIfNeeded()
+        {
+            if (!BootPresentation.ShouldHideUntilReady(_iconService?.AreIconsReady == true)) return;
+
+            try
+            {
+                var keep = this.btnSyncIcons?.Parent as Microsoft.Office.Tools.Ribbon.RibbonGroup;
+
+                foreach (var tab in this.Tabs)
+                    foreach (var group in tab.Groups)
+                    {
+                        if (ReferenceEquals(group, keep) || !group.Visible) continue;
+                        group.Visible = false;
+                        _hiddenAtBoot.Add(group);
+                    }
+
+                if (_hiddenAtBoot.Count == 0) return;
+
+                _bootPresentationStartedUtc = DateTime.UtcNow;
+
+                // The independent exit. Ticks on the UI thread regardless of whether any icon state is
+                // ever published, so a lane that dies silently cannot leave the ribbon reduced.
+                _bootRevealTimer = new System.Windows.Forms.Timer
+                {
+                    Interval = (int)BootPresentation.RevealBackstop.TotalMilliseconds
+                };
+                _bootRevealTimer.Tick += (s, e) => RevealAllHiddenGroups("backstop timer");
+                _bootRevealTimer.Start();
+
+                _logger?.LogInfo(
+                    $"First run: {_hiddenAtBoot.Count} ribbon group(s) hidden until the icon set arrives. " +
+                    $"They return on any terminal icon state, or after " +
+                    $"{BootPresentation.RevealBackstop.TotalSeconds:F0}s regardless.", SourceName);
+            }
+            catch (Exception ex)
+            {
+                // A ribbon that failed to hide is the OLD behaviour, which is survivable. A ribbon left
+                // half-hidden is not — so undo whatever was done before giving up.
+                _logger?.LogWarning($"Boot presentation skipped: {ex.Message}", SourceName);
+                RevealAllHiddenGroups("hide failed part-way");
+            }
+        }
+
+        /// <summary>
+        /// Restores the full ribbon when the icon lane reaches any terminal state, or when the backstop
+        /// expires. Called from the icon-state handler and from the ready latch, so no single source of
+        /// events can strand the reduced view.
+        /// </summary>
+        private void RevealIfBootPresentationIsOver(IconSyncStatus state)
+        {
+            if (_hiddenAtBoot.Count == 0 || _bootPresentationStartedUtc == null) return;
+
+            TimeSpan elapsed = DateTime.UtcNow - _bootPresentationStartedUtc.Value;
+            if (!BootPresentation.ShouldReveal(state, elapsed)) return;
+
+            RevealAllHiddenGroups(
+                elapsed >= BootPresentation.RevealBackstop
+                    ? $"backstop after {elapsed.TotalSeconds:F0}s — the icon lane never reported"
+                    : $"icon lane reached {state}");
+        }
+
+        private void RevealAllHiddenGroups(string reason)
+        {
+            // Stop the timer FIRST and unconditionally, so an early reveal cannot leave a timer running
+            // to fire into a session that no longer has anything hidden.
+            if (_bootRevealTimer != null)
+            {
+                try { _bootRevealTimer.Stop(); _bootRevealTimer.Dispose(); }
+                catch (Exception ex)
+                {
+                    // A timer that will not stop is harmless — its Tick finds nothing hidden and returns.
+                    _logger?.LogDebug($"Boot reveal timer teardown: {ex.Message}", SourceName);
+                }
+                _bootRevealTimer = null;
+            }
+
+            if (_hiddenAtBoot.Count == 0) return;
+
+            int restored = 0;
+            foreach (var group in _hiddenAtBoot)
+            {
+                // Per-group try: one control that refuses must not strand the other twenty.
+                try { group.Visible = true; restored++; }
+                catch (Exception ex)
+                {
+                    _logger?.LogWarning($"Could not restore ribbon group: {ex.Message}", SourceName);
+                }
+            }
+
+            _hiddenAtBoot.Clear();
+            _bootPresentationStartedUtc = null;
+            _logger?.LogInfo($"Ribbon restored ({restored} group(s)) — {reason}.", SourceName);
         }
 
         private void ApplyInitialIcons()
@@ -559,6 +692,10 @@ namespace mbiXaddin
             //   1. Asking the Policy: should we apply the icons?
             //   2. Updating the local guards (_lastIconStatus, _lastAppliedIconVersion).
             //   3. Executing the apply on the UI thread with protection against re-entrant calls.
+            // The reduced first-run ribbon comes back here — BEFORE the apply decision, so a state that
+            // does not warrant applying icons (Error above all) still ends the reduced view.
+            RevealIfBootPresentationIsOver(snap.IconState);
+
             var decision = IconApplicationPolicy.Decide(
                 previousTrackedStatus: _lastIconStatus,
                 lastAppliedVersion: _lastAppliedIconVersion,
@@ -879,6 +1016,20 @@ namespace mbiXaddin
             try
             {
                 StopDeferTimer();
+
+                // The first-run backstop, if Excel closes inside the boot window. A WinForms timer owns
+                // a window handle, so leaving it running is a leak in the teardown path that everything
+                // else in this session has been about keeping clean.
+                if (_bootRevealTimer != null)
+                {
+                    try { _bootRevealTimer.Stop(); _bootRevealTimer.Dispose(); }
+                    catch (Exception ex)
+                    {
+                        // Shutdown must not be blocked by a timer that will not close.
+                        _logger?.LogDebug($"Boot reveal timer teardown: {ex.Message}", SourceName);
+                    }
+                    _bootRevealTimer = null;
+                }
 
                 if (_state != null) _state.Changed -= OnGlobalStateChanged;
                 if (_registry != null) _registry.OnRegistryRebuilt -= HandleRegistryRebuilt;   // 5-A

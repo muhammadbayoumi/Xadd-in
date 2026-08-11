@@ -631,14 +631,26 @@ namespace mbiXaddin.Core.UI
     /// </summary>
     public static class IconButtonView
     {
+        /// <param name="connectivity">
+        /// The full connectivity fact, NOT a bool. This took an <c>isOnline</c> flag derived from
+        /// <c>Connectivity == Online</c>, which silently folded "nobody has looked yet" (Unknown) in
+        /// with "confirmed unreachable" (Offline) — so between ribbon load and the first probe an online
+        /// machine was told "Offline Icons". Tolerable when the rest of the ribbon contradicted it;
+        /// not tolerable once this button became the only control on screen during a first run.
+        /// </param>
         public static RibbonButtonView From(
             IconSyncStatus state,
             bool blocked,
-            bool isOnline,
+            ConnectivityStatus connectivity,
             bool enabled,
             int percent,
             string displayVersion)
         {
+            // Only a CONFIRMED offline machine gets the offline message. Unknown and Checking fall
+            // through to the state-based labels below, which say "Synchronize Icons" — accurate, because
+            // that is exactly what the button will do once the probe lands.
+            bool isOnline = connectivity != ConnectivityStatus.Offline;
+
             string label;
             string screenTip;
 

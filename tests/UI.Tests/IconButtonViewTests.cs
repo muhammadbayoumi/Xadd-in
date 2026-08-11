@@ -9,10 +9,16 @@ namespace UI.Tests
     // Cached state ("Cached Icons"), and blocked ("Icons Locked") is distinct from idle.
     public class IconButtonViewTests
     {
+        // `online: false` now means CONFIRMED offline. The parameter used to be a bool derived from
+        // Connectivity == Online, which folded "not probed yet" in with "unreachable"; these tests keep
+        // reading as before because the two states they exercise are the two unambiguous ones.
         private static RibbonButtonView I(
             IconSyncStatus state, bool blocked = false, bool online = true,
             bool enabled = true, int percent = 0, string ver = "1.0")
-            => IconButtonView.From(state, blocked, online, enabled, percent, ver);
+            => IconButtonView.From(
+                state, blocked,
+                online ? ConnectivityStatus.Online : ConnectivityStatus.Offline,
+                enabled, percent, ver);
 
         [Fact]
         public void Blocked_shows_locked()

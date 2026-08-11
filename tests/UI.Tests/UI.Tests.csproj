@@ -33,6 +33,7 @@
          and the pure ref-counting behind BeginUserAction, which decides whether a SERVICE may
          interrupt the user with a dialog about ITS lane. -->
     <Compile Include="..\..\mbiXaddin\Core\BootLane.cs" Link="BootLane.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\ConnectivityStatus.cs" Link="ConnectivityStatus.cs" />
     <Compile Include="..\..\mbiXaddin\Core\UI\UserActionTracker.cs" Link="UserActionTracker.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Identity.cs" Link="Identity.cs" />
     <Compile Include="..\..\mbiXaddin\Core\UI\CommandDialogCopy.cs" Link="CommandDialogCopy.cs" />
@@ -41,6 +42,7 @@
          decision surface that can make a document disappear is testable without a ribbon. -->
     <!-- View lists: how SYS_EXPORT_VIEWS rows are grouped and ordered into a menu. -->
     <Compile Include="..\..\mbiXaddin\Core\UI\ViewMenuTree.cs" Link="ViewMenuTree.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\UI\BootPresentation.cs" Link="BootPresentation.cs" />
     <Compile Include="..\..\mbiXaddin\Core\UI\MenuFacets.cs" Link="MenuFacets.cs" />
     <Compile Include="..\..\mbiXaddin\Core\UI\MenuFacetState.cs" Link="MenuFacetState.cs" />
     <!-- Pure Google Drive share → direct-download URL converter (MENU_DRIVE_URL role). -->

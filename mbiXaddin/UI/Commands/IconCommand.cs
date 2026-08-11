@@ -341,7 +341,9 @@ namespace mbiXaddin.UI.Commands
                 var view = IconButtonView.From(
                     state: snap.IconState,
                     blocked: snap.IsBlockedByRequiredUpdate,
-                    isOnline: snap.IsOnline,
+                    // The full fact, not snap.IsOnline — that collapses Unknown into "not online" and
+                    // made this button say "Offline Icons" before the first probe had even returned.
+                    connectivity: snap.Connectivity,
                     enabled: ComputeEnabled(snap),
                     percent: percent,
                     displayVersion: DisplayVersion(snap.IconVersion));

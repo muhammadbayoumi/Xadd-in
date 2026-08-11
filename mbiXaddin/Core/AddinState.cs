@@ -18,7 +18,6 @@ namespace mbiXaddin.Core
     // ==============================================================================
 
     public enum AddinOrigin { Background, UserAction }
-    public enum ConnectivityStatus { Unknown, Checking, Online, Offline }
     public enum DataSyncStatus { Idle, Running, Succeeded, Failed }
     // CachedGrace: license could not be re-verified online, but a signed offline proof restored the
     // last-known tier within the grace window (Signed Entitlement Kernel). UI-facing only — the
