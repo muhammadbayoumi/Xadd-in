@@ -22,16 +22,33 @@ namespace UI.Tests
         // ── Hiding at all ──
 
         [Fact]
-        public void A_machine_with_icons_already_cached_hides_nothing()
+        public void A_machine_that_already_has_an_icon_set_hides_nothing()
         {
             // Second run onwards. There is no wait to explain, so there is nothing to hide.
-            Assert.False(BootPresentation.ShouldHideUntilReady(iconsReady: true));
+            Assert.False(BootPresentation.ShouldHideUntilReady(hasLocalIconSet: true));
         }
 
         [Fact]
-        public void A_first_run_hides_until_something_is_ready()
+        public void A_machine_with_no_icon_set_at_all_hides_until_one_arrives()
         {
-            Assert.True(BootPresentation.ShouldHideUntilReady(iconsReady: false));
+            Assert.True(BootPresentation.ShouldHideUntilReady(hasLocalIconSet: false));
+        }
+
+        [Fact]
+        public void Hiding_keys_on_HAVING_icons_not_on_having_RENDERED_them()
+        {
+            // The regression this feature shipped with, stated as a test. Rendering completes in the
+            // background AFTER the ribbon loads — every session logs "Icons not pre-rendered yet",
+            // warm or cold — so keying on readiness hid the entire ribbon on EVERY launch. The owner
+            // reported it as the add-in not appearing in Excel at all, which is exactly what it looks
+            // like.
+            //
+            // Read the parameter name: it must remain a question about POSSESSION, not readiness.
+            var parameter = typeof(BootPresentation)
+                .GetMethod(nameof(BootPresentation.ShouldHideUntilReady))
+                .GetParameters()[0];
+
+            Assert.Equal("hasLocalIconSet", parameter.Name);
         }
 
         // ── Exit 1: the lane reported a terminal outcome ──

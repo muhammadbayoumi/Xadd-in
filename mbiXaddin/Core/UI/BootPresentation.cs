@@ -43,10 +43,26 @@ namespace mbiXaddin.Core.UI
         // that is fixed at the source, in IconButtonView, and asserted there.
 
         /// <summary>
-        /// True when the ribbon should start reduced. Only ever on a first run: once icons are cached
-        /// there is no wait to explain, so a second launch is untouched by any of this.
+        /// True when the ribbon should start reduced — i.e. this machine has NO icon set at all yet.
         /// </summary>
-        public static bool ShouldHideUntilReady(bool iconsReady) => !iconsReady;
+        /// <param name="hasLocalIconSet">
+        /// Whether a local icon manifest with entries exists. NOT "are the icons rendered yet".
+        ///
+        /// <para>
+        /// That distinction is the whole correctness of this feature, and the first version got it
+        /// wrong. Rendering finishes in the background AFTER the ribbon loads — the log says
+        /// "Icons not pre-rendered yet" on every single session, warm or cold — so keying on readiness
+        /// hid the entire ribbon on EVERY launch instead of only the first. An add-in whose ribbon
+        /// vanishes on every start is indistinguishable from one that failed to install.
+        /// </para>
+        /// <para>
+        /// Having a manifest is the honest test for "there is nothing to show yet": on a fresh install
+        /// there is no manifest and no files, and on every later launch both are on disk before the
+        /// ribbon's Load handler runs. If the race is ever lost, the cost is bounded — the first icon
+        /// state event or the backstop reveals within seconds.
+        /// </para>
+        /// </summary>
+        public static bool ShouldHideUntilReady(bool hasLocalIconSet) => !hasLocalIconSet;
 
         /// <summary>
         /// True when the full ribbon must come back. Either exit is sufficient.

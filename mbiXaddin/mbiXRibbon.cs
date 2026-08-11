@@ -282,7 +282,10 @@ namespace mbiXaddin
         /// </summary>
         private void EnterBootPresentationIfNeeded()
         {
-            if (!BootPresentation.ShouldHideUntilReady(_iconService?.AreIconsReady == true)) return;
+            // IsManifestLoaded, NOT AreIconsReady. Rendering finishes in the background after this runs,
+            // so AreIconsReady is false on every launch — keying on it hid the whole ribbon every time,
+            // which looks exactly like an add-in that failed to install.
+            if (!BootPresentation.ShouldHideUntilReady(_iconService?.IsManifestLoaded == true)) return;
 
             try
             {
