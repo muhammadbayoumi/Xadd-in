@@ -35,15 +35,30 @@ namespace UI.Tests
         // ── Ordering ──
 
         [Fact]
-        public void Equal_sort_orders_fall_back_to_the_label()
+        public void Equal_sort_orders_keep_the_order_the_author_wrote()
         {
-            // SORT_ORDER is 0 on every live view, so without the tiebreak the menu order would be
-            // whatever SQLite happened to return that day.
+            // Regression: this used to fall back to the label, which on the very data the feature exists
+            // for sorted seventeen dated views alphabetically BY MONTH NAME — Apr 2024, Apr 2025,
+            // Dec 2016, Dec 2017. SORT_ORDER is 0 on every live view, so the tiebreak IS the menu order.
+            // The sheet is already newest-first; a stable sort is all it takes to keep it that way.
             var tree = ViewMenuTreeBuilder.Build(LiveShape());
 
             Assert.Equal(
-                new[] { "GARB BOQ [Apr 2025]", "GARB BOQ [Jan 2024]", "GARB BOQ [Oct 2025]" },
+                new[] { "GARB BOQ [Oct 2025]", "GARB BOQ [Apr 2025]", "GARB BOQ [Jan 2024]" },
                 tree.Groups.Single().Items.Select(i => i.DisplayLabel));
+        }
+
+        [Fact]
+        public void Groups_with_equal_sort_orders_keep_first_appearance_order()
+        {
+            // Same rule one level up: no alphabetical tiebreak on group names either.
+            var tree = ViewMenuTreeBuilder.Build(new[]
+            {
+                V("a", "A", group: "Zebra"),
+                V("b", "B", group: "Apple"),
+            });
+
+            Assert.Equal(new[] { "Zebra", "Apple" }, tree.Groups.Select(g => g.Name));
         }
 
         [Fact]

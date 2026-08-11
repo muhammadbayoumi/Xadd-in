@@ -259,8 +259,11 @@ namespace mbiXaddin.UI.Commands
                         // BuildSubMenu, which always creates its own. Without the same attempt-and-report,
                         // Tiles here would quietly render as Grouped: the one outcome this whole feature
                         // exists to prevent.
+                        var rootLayout = ApplyTileSize(menu, topLevel[0], ResolveLayout(topLevel[0]));
+                        WarnIfNothingToFlatten(topLevel[0].ITEM_KEY, direct, rootLayout);
+
                         EmitAuthoredChildren(menu, factory, direct, visible, registry,
-                            ApplyTileSize(menu, topLevel[0], ResolveLayout(topLevel[0])), parentPath: null);
+                            rootLayout, parentPath: null);
 
                         // Kept, unlike the Library/ExportTree fast paths: those builders write their own
                         // count line, this one does not, and dropping the footer here would silently
@@ -732,10 +735,47 @@ namespace mbiXaddin.UI.Commands
             // row still decides the STRUCTURE — only the size is inherited.
             if (inheritLarge) layout = MenuLayoutParser.WithLargeIcons(layout);
 
-            EmitAuthoredChildren(sub, factory, children, allVisible, registry,
-                ApplyTileSize(sub, menuItem, layout), parentPath: null);
+            var drawn = ApplyTileSize(sub, menuItem, layout);
+            WarnIfNothingToFlatten(menuItem.ITEM_KEY, children, drawn);
+
+            EmitAuthoredChildren(sub, factory, children, allVisible, registry, drawn, parentPath: null);
 
             return sub.Items.Count > 0 ? sub : null;
+        }
+
+        /// <summary>
+        /// Reports a flattening layout that has nothing to flatten — an authored menu whose children are
+        /// all leaves, where Grouped, Flat and Nested all draw the identical list.
+        ///
+        /// <para>
+        /// LibraryMenuBuilder, ExportTreeMenuBuilder and ViewListMenuBuilder each own this warning for
+        /// their own source. The authored path was the one that did not, and it is the likeliest place to
+        /// hit the problem: filling MENU_LAYOUT on the row that IS a menu is the most natural thing an
+        /// author can do. They would set Grouped, see no change, and have nothing to read — the exact
+        /// silence the other three pay to avoid.
+        /// </para>
+        /// <para>
+        /// Called only at the two ENTRY points, never inside the recursion, so a deep menu reports once
+        /// about the level the author actually set the cell on.
+        /// </para>
+        /// </summary>
+        private void WarnIfNothingToFlatten(
+            string itemKey, List<RibbonControlEntity> children, MenuLayout layout)
+        {
+            if (!MenuLayoutParser.IsFlattened(layout)) return;      // Nested asks nothing of the levels
+            if (children == null || children.Count == 0) return;    // an empty menu is its own report
+
+            // Only a nested Menu CONTAINER can be folded. A Library/ExportTree/ViewList child renders as
+            // its own sub-menu and carries its own shape, so it is not a level this layout can dissolve.
+            if (children.Any(c => c.IsMenuContainer)) return;
+
+            _log?.LogWarning(
+                $"MENU_LAYOUT '{layout}' on row '{itemKey}' has no effect: none of its {children.Count} " +
+                "children is an ACTION_CLASS='Menu' container, so there is no group to fold and this " +
+                "renders exactly as Nested would. " +
+                "A layout folds levels; it does not create them. Add a child row with " +
+                "ACTION_CLASS='Menu' and PARENT_KEY set to this row to give it a level to act on.",
+                SourceName);
         }
 
         /// <summary>

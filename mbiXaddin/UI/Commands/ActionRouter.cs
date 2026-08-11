@@ -147,14 +147,22 @@ namespace mbiXaddin.UI.Commands
                 default:
                     // Logged as well as shown. The dialog reaches whoever is at the keyboard; the log is
                     // what survives to be read later, and it is the only record in a Release build.
+                    // Both vocabularies, kept apart. A menu class is equally valid in ACTION_CLASS but is
+                    // never routed here — it is read when the menu is built — so listing all eight
+                    // together would imply Library is clickable. Listing only the four the router owns is
+                    // what sent an author who mistyped "ViewList" looking for a feature that does exist.
+                    string menuClasses = string.Join(", ", RibbonControlEntity.MenuActionClasses);
+
                     _logger.LogWarning(
                         $"Unknown ACTION_CLASS/onAction '{actionName}' for key '{key}'. " +
-                        $"Valid: {string.Join(", ", KnownActions)}.", SourceName);
+                        $"Clickable: {string.Join(", ", KnownActions)}. " +
+                        $"Menu-producing (not routed here): {menuClasses}.", SourceName);
 
                     DialogHelper.ShowWarning(
                         $"No action configured for '{actionName}'.\n\n" +
-                        "Please set the 'onAction' column in the Google Sheet.\n\n" +
-                        $"Available actions: {string.Join(", ", KnownActions)}",
+                        "Please set the 'ACTION_CLASS' column in the Google Sheet.\n\n" +
+                        $"Actions that run on click: {string.Join(", ", KnownActions)}\n\n" +
+                        $"Classes that build a menu instead: {menuClasses}",
                         "Unknown Action");
                     break;
             }

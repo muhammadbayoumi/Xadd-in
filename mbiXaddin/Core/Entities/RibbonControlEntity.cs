@@ -322,6 +322,20 @@ namespace mbiXaddin.Core.Entities
         public bool IsViewListNode =>
             string.Equals(ACTION_CLASS, "ViewList", StringComparison.OrdinalIgnoreCase);
 
+        /// <summary>
+        /// The ACTION_CLASS values that produce a MENU rather than a click. Declared beside the four
+        /// predicates above because it must list exactly what they recognise, and a name that drifts out
+        /// of this array is a name an author is told does not exist.
+        ///
+        /// <para>
+        /// ActionRouter reads it for its "Unknown Action" message. That message used to list only the
+        /// router's own four clickable actions, which is true but not the whole truth: an author who
+        /// mistyped "ViewList" was shown a list without ViewList in it and could only conclude the
+        /// feature was not real. A test pins this array against the predicates.
+        /// </para>
+        /// </summary>
+        public static readonly string[] MenuActionClasses = { "Menu", "Library", "ExportTree", "ViewList" };
+
         /// <summary>True if this is a top-level item (no parent).</summary>
         [JsonIgnore]
         public bool IsTopLevel => string.IsNullOrEmpty(PARENT_KEY);

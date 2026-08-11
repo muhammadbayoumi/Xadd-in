@@ -110,8 +110,9 @@ namespace mbiXaddin.Core.UI
                     MinOrder = g.Min(v => v.SortOrder),
                     Items = Order(g),
                 })
+                // No name tiebreak, for the same reason as the items: GroupBy yields keys in
+                // first-appearance order, and a stable OrderBy leaves them there.
                 .OrderBy(g => g.MinOrder)
-                .ThenBy(g => g.Name, StringComparer.OrdinalIgnoreCase)
                 .Select(g => new ViewMenuGroup { Name = g.Name, Items = g.Items })
                 .ToList();
 
@@ -133,12 +134,22 @@ namespace mbiXaddin.Core.UI
         }
 
         /// <summary>
-        /// SORT_ORDER, then label. The tiebreak is not decoration: SORT_ORDER is 0 on every view in the
-        /// live sheet, so without it the menu order would be whatever SQLite returned that day.
+        /// SORT_ORDER, and NOTHING else — the stability of the sort is the second key.
+        ///
+        /// <para>
+        /// This deliberately has no label tiebreak. SORT_ORDER is 0 on every live view, so a tiebreak is
+        /// what actually decides the menu, and sorting by label is worse than useless on the data this
+        /// feature exists for: seventeen "GARB BOQ [Oct 2025]"-style views came out alphabetically BY
+        /// MONTH NAME — Apr 2024, Apr 2025, Dec 2016, Dec 2017 — which is not an order anyone can read.
+        /// </para>
+        /// <para>
+        /// The rows arrive in the order the author wrote them in the sheet, and both this sort and the
+        /// context's own OrderBy(GROUP_NAME).ThenBy(SORT_ORDER) are stable, so that order survives all
+        /// the way to the menu untouched. It is the author's most direct statement of intent and it costs
+        /// them nothing to express — the seventeen views are already newest-first in the sheet.
+        /// </para>
         /// </summary>
         private static IReadOnlyList<ViewMenuItem> Order(IEnumerable<ViewMenuItem> items)
-            => items.OrderBy(v => v.SortOrder)
-                    .ThenBy(v => v.DisplayLabel, StringComparer.OrdinalIgnoreCase)
-                    .ToList();
+            => items.OrderBy(v => v.SortOrder).ToList();
     }
 }
