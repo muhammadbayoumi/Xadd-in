@@ -233,7 +233,8 @@ namespace UI.Tests
                     var view = IconButtonView.From(s, blocked: false, firstRun: true,
                         connectivity: c, enabled: true, percent: 0, displayVersion: "1");
 
-                    Assert.Equal(IconLabels.FirstRun, view.Label);
+                    // StartsWith, not Equal: the caption carries the progress bar after the prefix.
+                    Assert.StartsWith(IconLabels.FirstRun, view.Label);
                 }
         }
 

@@ -201,6 +201,47 @@ namespace Icon.Tests
         }
 
         [Fact]
+        public void TheFirstRunKey_MustStayUnset_BecauseItsLabelCarriesAPercent()
+        {
+            // Every other label here is rendered verbatim, so IconService can match it against a
+            // StateIcons key. The first-run caption is not: it renders as
+            // "Setting Up mbiX... [■■■■□□□□□□] 40%", and no fixed key can ever equal that.
+            //
+            // The empty value is therefore not a placeholder waiting to be filled — it is the ONLY
+            // correct value, because empty already means "use the control's default icon" and that is
+            // exactly what this state gets. Point it at a file and the file will never be shown, with
+            // nothing in the log to say why. The key itself must stay: EveryProducibleLabel_HasAnIcon
+            // reads the constant, not the rendered caption, and would fail without it.
+            var icons = StateIconsByControlWithValues();
+
+            Assert.True(icons.TryGetValue("btnSyncIcons", out var states),
+                "icons_map.json has no entry for btnSyncIcons.");
+            Assert.True(states.TryGetValue("Setting Up mbiX...", out string file),
+                "btnSyncIcons lost its 'Setting Up mbiX...' StateIcons key.");
+
+            Assert.True(string.IsNullOrEmpty(file),
+                $"'Setting Up mbiX...' points at \"{file}\", which can never be selected: the rendered " +
+                "label appends a progress bar, so it never equals this key. Leave it empty — that " +
+                "already resolves to the control's default icon, which is what this state shows today.");
+        }
+
+        private static Dictionary<string, Dictionary<string, string>> StateIconsByControlWithValues()
+        {
+            string json = File.ReadAllText(Path.Combine(RepoRoot(), "Icons", "icons_map.json"));
+            using var doc = JsonDocument.Parse(json);
+
+            var result = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
+            foreach (var entry in doc.RootElement.GetProperty("Icons").EnumerateArray())
+            {
+                var map = new Dictionary<string, string>(StringComparer.Ordinal);
+                if (entry.TryGetProperty("StateIcons", out var states) && states.ValueKind == JsonValueKind.Object)
+                    foreach (var p in states.EnumerateObject()) map[p.Name] = p.Value.GetString();
+                result[entry.GetProperty("ControlName").GetString()] = map;
+            }
+            return result;
+        }
+
+        [Fact]
         public void EveryFileTheManifestNames_ExistsOnDisk()
         {
             string root = RepoRoot();

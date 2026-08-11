@@ -457,22 +457,22 @@ namespace mbiXaddin.UI.Commands
         /// so it answers their three questions instead. How far along? How long? Is this every time?
         ///
         /// <para>
-        /// ONE bar for the whole first run, per the owner's rule — not one per file. The count is shown
-        /// beside it, because a bar that has not moved in four seconds is only reassuring if something
-        /// next to it is counting.
+        /// NO progress bar here. There is exactly one, and it is on the label — see IconButtonView. This
+        /// text carries only what the bar cannot say: the file count, which keeps moving during the four
+        /// or five seconds a ten-percent segment takes to fill, and the promise that this is a one-time
+        /// wait rather than how the add-in always starts.
         /// </para>
         /// </summary>
         private string BuildFirstRunTip(AddinSnapshot snap)
         {
             int total = snap.IconsTotal;
             int done = snap.IconsDownloaded;
-            int percent = total > 0 ? (done * 100) / total : 0;
 
             // Before the manifest lands there is no total, so a "0 of 0 files" line would be worse than
             // silence — it reads as nothing to do rather than not counted yet.
-            string counted = total > 0 ? $"\n{done} of {total} files" : string.Empty;
+            string counted = total > 0 ? $"{done} of {total} files\n\n" : string.Empty;
 
-            return ProgressBarText.Bracketed(percent) + counted + "\n\n" +
+            return counted +
                    "Setting up for first use — the icons are being downloaded once and kept on this " +
                    "computer.\n" +
                    "The rest of the ribbon appears as soon as this finishes. It will not happen again.";
@@ -484,8 +484,11 @@ namespace mbiXaddin.UI.Commands
             int done = snap.IconsDownloaded;
             int percent = total > 0 ? (done * 100) / total : 0;
 
+            // The bar is concatenated rather than interpolated on purpose: a source-text guard proves this
+            // file still renders through the shared ProgressBarText, and an interpolated call is inside a
+            // string literal, which that guard scrubs away before it looks.
             return $"Progress: {done} of {total} files\n" +
-                   $"{ProgressBarText.Bracketed(percent)}\n\n" +
+                   ProgressBarText.Bracketed(percent) + "\n\n" +
                    $"Target version: v.{DisplayVersion(snap.IconVersion)}\n" +
                    "Streaming directly to local storage — please wait.";
         }
