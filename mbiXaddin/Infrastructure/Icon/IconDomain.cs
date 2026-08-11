@@ -287,30 +287,148 @@ namespace mbiXaddin.Infrastructure.Icon
     /// opened — the exact cost the prewarm was added to remove.
     /// </para>
     /// <para>
-    /// The basename is the system's real notion of identity: the path index is keyed by it, and
-    /// collision resolution deletes duplicates so it stays unique. Stating it once, here, is what keeps
-    /// the cache and the resolver from drifting apart again. Deliberately NOT the resolved full path:
-    /// resolving costs a File.Exists, and the cache is read on the UI thread before any I/O is allowed.
+    /// IDENTITY IS THE MANIFEST-RELATIVE PATH, NOT THE BASENAME. It was the basename, on the stated
+    /// grounds that "the path index is keyed by it, and collision resolution deletes duplicates so it
+    /// stays unique" — which described the limitation rather than justified it. Two icons named
+    /// plan.png in _library/GARB and _library/EUROCODE are two icons; under a basename identity they
+    /// were one, and the library is organised in exactly those per-topic folders. The whole lookup
+    /// layer moved to path keys with this, so the cache and the resolver still agree by construction.
+    /// </para>
+    /// <para>
+    /// Deliberately still NOT the resolved ABSOLUTE path: resolving costs a File.Exists, and this key
+    /// is read on the UI thread before any I/O is allowed.
     /// </para>
     /// </summary>
     public static class IconIdentity
     {
         /// <summary>
-        /// The RAM-cache key for a request. Two spellings of one file must produce one key.
+        /// The manifest-relative path reduced to one canonical spelling: separators unified, empty and
+        /// "." segments dropped, cased down (Windows paths are case-insensitive, and a cache that thinks
+        /// Bell.png and bell.png differ is a bug in a new spelling). Null when nothing is left.
+        /// </summary>
+        /// <remarks>
+        /// ".." is deliberately NOT collapsed. <see cref="IconPathGuard"/> rejects traversal before any
+        /// such file can exist, so folding it here would only invent a path nobody asked for — and it
+        /// would let two different requests, one legal and one rejected, share a cache slot.
+        /// </remarks>
+        public static string NormalizeRelative(string fileName)
+        {
+            if (string.IsNullOrWhiteSpace(fileName)) return null;
+
+            // A trailing separator names a DIRECTORY, and a directory has no icon. Checked before the
+            // segments are folded, because folding silently drops the empty last segment and would turn
+            // "folder/" into the perfectly good-looking key "folder".
+            string trimmed = fileName.Trim();
+            if (trimmed.EndsWith("/", StringComparison.Ordinal) ||
+                trimmed.EndsWith("\\", StringComparison.Ordinal)) return null;
+
+            var canonical = new System.Text.StringBuilder(trimmed.Length);
+
+            foreach (string raw in trimmed.Replace('\\', '/').Split('/'))
+            {
+                string part = raw.Trim();
+                if (part.Length == 0 || part == ".") continue;   // "a//b.png", "./a.png", " a / b.png"
+
+                if (canonical.Length > 0) canonical.Append('/');
+                canonical.Append(part);
+            }
+
+            return canonical.Length == 0 ? null : canonical.ToString().ToLowerInvariant();
+        }
+
+        /// <summary>
+        /// The RAM-cache key for a request. Two spellings of one file must produce one key, and two
+        /// different files must never produce the same one.
+        ///
+        /// <para>
+        /// This string is ALSO the file name of the on-disk render (see IconService.RenderCachePath), so
+        /// it has to survive as a Windows file name. Sanitising a path into one is where naive schemes
+        /// re-introduce the very collision they set out to fix — "a/b.png" and "a_b.png" both become
+        /// "a_b.png" — so the sanitised text is only a readable prefix and a hash of the UNsanitised
+        /// path carries the identity.
+        /// </para>
         /// </summary>
         public static string CacheKey(string fileName, int size)
         {
-            // IsNullOrWhiteSpace, not IsNullOrEmpty: Path.GetFileName("   ") returns "   ", so a
-            // whitespace-only request would otherwise mint a real-looking cache key for no file at all.
-            if (string.IsNullOrWhiteSpace(fileName)) return null;
+            string relative = NormalizeRelative(fileName);
+            if (relative == null) return null;
 
-            // Path.GetFileName is exactly what the resolver applies, so the two agree by construction
-            // rather than by coincidence. Lower-cased because Windows paths are case-insensitive and a
-            // cache that thinks Bell.png and bell.png differ is the same bug in a new spelling.
-            string basename = System.IO.Path.GetFileName(fileName);
-            if (string.IsNullOrWhiteSpace(basename)) return null;
+            return "UI_Icon_" + FileNameSafe(relative) + "_" + StableHash(relative) + "_" + size;
+        }
 
-            return "UI_Icon_" + basename.ToLowerInvariant() + "_" + size;
+        /// <summary>
+        /// Every spelling that could legitimately refer to one file, longest first:
+        /// <c>_library/eurocode/symbol.png</c> → itself, <c>eurocode/symbol.png</c>, <c>symbol.png</c>.
+        ///
+        /// <para>
+        /// This is the half that a pure key cannot do. PreloadAssets declares
+        /// <c>_library/EUROCODE/symbol.png</c> while the _SYS_RIBBON_CONTROLS rows declare
+        /// <c>EUROCODE/symbol.png</c> — one file, two authors, two spellings — and treating those as two
+        /// icons costs two renders, two permanent masters, and a prewarm that warms a key no menu ever
+        /// asks for, so the icon rasterizes on the UI THREAD when the menu opens. The index registers
+        /// every suffix, so both spellings resolve; the KEY is then built from the canonical path, so two
+        /// genuinely different files never share a slot. Collapsing to the basename did the first job by
+        /// giving up the second.
+        /// </para>
+        /// </summary>
+        public static IEnumerable<string> Spellings(string normalizedRelative)
+        {
+            if (string.IsNullOrEmpty(normalizedRelative)) yield break;
+
+            string rest = normalizedRelative;
+            yield return rest;
+
+            int cut;
+            while ((cut = rest.IndexOf('/')) >= 0)
+            {
+                rest = rest.Substring(cut + 1);
+                if (rest.Length > 0) yield return rest;
+            }
+        }
+
+        /// <summary>Longest sanitised prefix kept in a key — the hash, not this, carries the identity.</summary>
+        private const int MaxReadablePrefix = 48;
+
+        /// <summary>
+        /// A readable, Windows-safe rendering of the path. Lossy BY DESIGN: it exists so a human can
+        /// recognise a file in the cache folder, and the hash beside it keeps the key unique.
+        /// </summary>
+        private static string FileNameSafe(string relative)
+        {
+            var safe = new System.Text.StringBuilder(relative.Length);
+
+            foreach (char c in relative)
+            {
+                if (safe.Length >= MaxReadablePrefix) break;
+                bool keep = (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '.';
+                safe.Append(keep ? c : '_');
+            }
+
+            return safe.ToString();
+        }
+
+        /// <summary>
+        /// FNV-1a, 32-bit, written out rather than taken from the runtime.
+        ///
+        /// <para>
+        /// string.GetHashCode is randomised per process on .NET Core — this file is linked into a net8
+        /// test project — so a key built on it would differ between runs. The on-disk render cache is
+        /// looked up by this key across SESSIONS, so an unstable hash would silently turn every start
+        /// into a cold one and leave the old files behind forever.
+        /// </para>
+        /// </summary>
+        private static string StableHash(string text)
+        {
+            unchecked
+            {
+                uint hash = 2166136261;
+                foreach (char c in text)
+                {
+                    hash ^= c;
+                    hash *= 16777619;
+                }
+                return hash.ToString("x8", System.Globalization.CultureInfo.InvariantCulture);
+            }
         }
     }
 
@@ -360,9 +478,18 @@ namespace mbiXaddin.Infrastructure.Icon
         /// version-scoped delete into a wipe of the whole cache directory.
         /// </para>
         /// </summary>
+        /// <summary>
+        /// Bumped whenever <see cref="IconIdentity.CacheKey"/> changes shape. The folder name is the only
+        /// thing that invalidates a whole generation of renders — PrepareRenderCache deletes every folder
+        /// that is not the current one — so without this bump the previous format's PNGs would sit in the
+        /// cache directory forever: never read, because no key spells their name any more, and never
+        /// deleted, because the manifest version did not change.
+        /// </summary>
+        private const string KeyFormat = "k2";
+
         public static string FolderNameFor(string version)
         {
-            const string fallback = "unversioned";
+            string fallback = "unversioned-" + KeyFormat;
             if (string.IsNullOrWhiteSpace(version)) return fallback;
 
             var safe = new System.Text.StringBuilder(version.Length);
@@ -373,7 +500,7 @@ namespace mbiXaddin.Infrastructure.Icon
             }
 
             string result = safe.ToString().Trim('_');
-            return string.IsNullOrEmpty(result) ? fallback : result;
+            return string.IsNullOrEmpty(result) ? fallback : result + "-" + KeyFormat;
         }
     }
 

@@ -242,11 +242,38 @@ namespace mbiXaddin.Infrastructure.Icon
         }
 
         /// <summary>
-        /// Delegates to the single definition of icon identity. It used to build the key from the
-        /// caller's raw spelling while FindIconPath resolved by basename — so one file could occupy two
-        /// cache slots, and the prewarm could warm a key no menu ever asked for. See IconIdentity.
+        /// The cache key for a request, built from the CANONICAL relative path rather than from whatever
+        /// the caller spelled.
+        ///
+        /// <para>
+        /// Both halves matter and neither works alone. Keying on the caller's raw spelling gave one file
+        /// two cache slots — two renders, two masters, and a prewarm warming a key no menu asked for, so
+        /// the icon rasterized on the UI thread when the menu opened. Keying on the basename fixed that
+        /// by declaring two different files to be one, which is how <c>_library/GARB/plan.png</c> and
+        /// <c>_library/EUROCODE/plan.png</c> would have become a single icon. Resolving the spelling
+        /// through the index first gives both: every spelling of one file lands on one key, and no two
+        /// files ever share one.
+        /// </para>
+        /// <para>
+        /// A dictionary read, no I/O — safe on the UI thread, where this is called. Before the first
+        /// index build, or for a path on no disk, it falls back to the caller's own spelling: a
+        /// self-consistent key for something that will fail to resolve anyway.
+        /// </para>
         /// </summary>
-        private string GetCacheKey(string fileName, int size) => IconIdentity.CacheKey(fileName, size);
+        private string GetCacheKey(string fileName, int size)
+            => IconIdentity.CacheKey(CanonicalRelativePath(fileName) ?? fileName, size);
+
+        /// <summary>The indexed relative path this spelling refers to, or null when nothing answers to it.</summary>
+        private string CanonicalRelativePath(string fileName)
+        {
+            string spelling = IconIdentity.NormalizeRelative(fileName);
+            if (spelling == null) return null;
+
+            var cache = Volatile.Read(ref _pathCache);
+            return cache.TryGetValue(spelling, out string full)
+                ? IconIdentity.NormalizeRelative(RelativeIconPath(full))
+                : null;
+        }
 
         private CancellationTokenSource LinkWithShutdown(CancellationToken externalCt)
         {
@@ -1487,50 +1514,18 @@ namespace mbiXaddin.Infrastructure.Icon
                 string basename = kvp.Key;
                 var paths = kvp.Value;
 
-                var keep = paths.Where(p => declared.Contains(RelativeIconPath(p))).ToList();
+                // Every one of these is reachable now — the index is keyed by relative path, so each
+                // file answers to its own. Nothing is deleted: a duplicated basename used to mean one
+                // file was permanently unfetchable, and the deletion was the workaround for that. The
+                // limitation is gone, so removing a downloaded file over it would be pure loss.
+                int named = paths.Count(p => declared.Contains(RelativeIconPath(p)));
 
-                if (keep.Count != 1)
-                {
-                    // Nothing to go on, or two manifest entries claim the same basename (which is a
-                    // manifest bug, not a disk one). Report and leave the files alone.
-                    _logger?.LogWarning(
-                        $"Filename collision: '{basename}' appears in {paths.Count} paths on disk: " +
-                        string.Join(" | ", paths.Select(RelativeIconPath)) +
-                        (keep.Count == 0
-                            ? ". None is named by the manifest — only the first will be reachable."
-                            : $". {keep.Count} manifest entries claim this basename — fix the manifest."),
-                        CtxSync);
-                    continue;
-                }
-
-                string winner = keep[0];
-                int removed = 0;
-
-                foreach (var loser in paths.Where(p => !string.Equals(p, winner, StringComparison.OrdinalIgnoreCase)))
-                {
-                    try
-                    {
-                        // Belt and braces: never delete outside the managed icons directory.
-                        if (!loser.StartsWith(Paths.IconsDir, StringComparison.OrdinalIgnoreCase)) continue;
-
-                        File.Delete(loser);
-                        removed++;
-                        _logger?.LogInfo(
-                            $"Removed shadowing icon copy '{RelativeIconPath(loser)}' — the manifest names " +
-                            $"'{RelativeIconPath(winner)}'.", CtxSync);
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger?.LogWarning(
-                            $"Could not remove shadowing icon copy '{RelativeIconPath(loser)}': {ex.Message}. " +
-                            $"'{basename}' may still resolve to the wrong file.", CtxSync);
-                    }
-                }
-
-                // Point the cache at the survivor regardless of how many deletions succeeded — the
-                // manifest-named path is the correct answer either way.
-                if (removed > 0 || !string.Equals(pathCache[basename], winner, StringComparison.OrdinalIgnoreCase))
-                    pathCache[basename] = winner;
+                _logger?.LogDebug(
+                    $"Shared basename: '{basename}' names {paths.Count} files — " +
+                    string.Join(" | ", paths.Select(RelativeIconPath)) +
+                    $". All are reachable by their full relative path ({named} named by the manifest); " +
+                    "only a lookup by the bare name is ambiguous, and that one resolves to nothing.",
+                    CtxSync);
             }
         }
 
@@ -1597,6 +1592,10 @@ namespace mbiXaddin.Infrastructure.Icon
 
             var collisions = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
 
+            // PASS 1 — the real key: the manifest-relative path. Two files that share a basename in
+            // different folders are two entries here, so both stay reachable. Under the old
+            // basename-only index one of them could never be fetched at all: the manifest could name it,
+            // the sync could download it, and FindIconPath would hand back the other file's bytes.
             foreach (var file in allFiles)
             {
                 string basename = Path.GetFileName(file);
@@ -1606,17 +1605,37 @@ namespace mbiXaddin.Infrastructure.Icon
                 if (string.Equals(basename, MapFileName, StringComparison.OrdinalIgnoreCase))
                     continue;
 
-                if (!freshPathCache.TryAdd(basename, file))
+                string relative = IconIdentity.NormalizeRelative(RelativeIconPath(file));
+                if (relative == null) continue;
+
+                freshPathCache[relative] = file;
+
+                // Tally every SHORTER spelling of this file. Two authors write the same icon two ways
+                // (see IconIdentity.Spellings), so a suffix must resolve — but only when exactly one
+                // file answers to it.
+                foreach (string spelling in IconIdentity.Spellings(relative))
                 {
-                    // Collision — track for a single summary log line.
-                    if (!collisions.TryGetValue(basename, out var paths))
+                    if (string.Equals(spelling, relative, StringComparison.Ordinal)) continue;
+
+                    if (!collisions.TryGetValue(spelling, out var paths))
                     {
-                        paths = new List<string> { freshPathCache[basename] };
-                        collisions[basename] = paths;
+                        paths = new List<string>();
+                        collisions[spelling] = paths;
                     }
                     paths.Add(file);
                 }
             }
+
+            // PASS 2 — register the unambiguous short spellings. TryAdd, not [], so a real file whose
+            // own relative path happens to equal another's suffix always wins its own name.
+            foreach (var kvp in collisions)
+                if (kvp.Value.Count == 1) freshPathCache.TryAdd(kvp.Key, kvp.Value[0]);
+
+            // An ambiguous short spelling is registered NOWHERE, so it resolves to nothing: a missing
+            // icon is visible and the audit reports it, while the wrong icon looks like a working
+            // add-in. Only those are worth a report.
+            foreach (var single in collisions.Where(c => c.Value.Count == 1).Select(c => c.Key).ToList())
+                collisions.Remove(single);
 
             if (collisions.Count > 0)
                 ResolveCollisions(collisions, freshPathCache);
@@ -1991,14 +2010,15 @@ namespace mbiXaddin.Infrastructure.Icon
         /// </summary>
         private string FindIconPath(string fileName)
         {
-            string basename = Path.GetFileName(fileName);
-            if (string.IsNullOrEmpty(basename)) return null;
-
             var cache = Volatile.Read(ref _pathCache);
-            if (cache.TryGetValue(basename, out string cachedPath))
-                return File.Exists(cachedPath) ? cachedPath : null;
 
-            return null;
+            // One lookup: the index already holds the full relative path AND every unambiguous shorter
+            // spelling of it, so this answers "EUROCODE/symbol.png" and "_library/EUROCODE/symbol.png"
+            // alike — and answers an AMBIGUOUS short spelling with nothing, which is the honest reply.
+            string spelling = IconIdentity.NormalizeRelative(fileName);
+            if (spelling == null) return null;
+
+            return cache.TryGetValue(spelling, out string full) && File.Exists(full) ? full : null;
         }
 
         public void Dispose()
