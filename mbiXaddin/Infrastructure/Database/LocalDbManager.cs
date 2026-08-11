@@ -936,7 +936,13 @@ namespace mbiXaddin.Infrastructure.Database
         private void SafeLogShutdown(string message)
         {
             try { _log?.LogError(message, null, SourceName); }
-            catch { try { System.Diagnostics.Debug.WriteLine($"[{SourceName}] {message}"); } catch { } }
+            catch
+            {
+                // The logger itself failed — sinks are being torn down at the same moment. Debug.WriteLine
+                // needs no file and no queue, so it is the last thing still able to say anything.
+                try { System.Diagnostics.Debug.WriteLine($"[{SourceName}] {message}"); }
+                catch { /* Nothing is left to try. Throwing from here would block Excel from closing. */ }
+            }
         }
     }
 }

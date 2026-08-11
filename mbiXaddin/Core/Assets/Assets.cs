@@ -113,6 +113,29 @@ namespace mbiXaddin.Core.Assets
         [JsonProperty("Assets")] public List<AssetItem> Assets { get; set; } = new List<AssetItem>();
     }
 
+    /// <summary>
+    /// When the manifest read from disk at startup may be installed.
+    ///
+    /// <para>
+    /// The startup read is fire-and-forget, so on a slow disk it can finish AFTER the network sync has
+    /// already installed a newer manifest. The install used to be unconditional, so the older file
+    /// silently replaced the newer one and the user saw a previous version's asset list — no error, no
+    /// log line, nothing failed. A wrong answer that is believed.
+    /// </para>
+    /// <para>
+    /// The rule is NOT "install whichever is newer". <see cref="AssetManifest.Version"/> is a free-form
+    /// string ("7Aug2026-b") compared only for equality; there is no ordering to appeal to, and
+    /// inventing one would decide wrongly the first time the format changed. Priming is by definition
+    /// what you do when nothing is loaded yet — and a file on disk can never be fresher than a sync that
+    /// just wrote that same file.
+    /// </para>
+    /// </summary>
+    public static class AssetManifestPolicy
+    {
+        public static bool ShouldPrimeFromDisk(AssetManifest current, AssetManifest fromDisk)
+            => fromDisk != null && current == null;
+    }
+
     /// <summary>What a check actually did — enough for a button caption and a log line.</summary>
     /// <summary>What a single pass did to a single file. Ordered as the manifest lists them.</summary>
     public enum AssetFileState

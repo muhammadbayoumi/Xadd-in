@@ -275,6 +275,45 @@ namespace mbiXaddin.Infrastructure.Icon
     // directory (arbitrary-file-write → potential auto-loaded add-in). This guard confines every
     // resolved path strictly inside the icons directory.
     // ════════════════════════════════════════════════════════════════════════════
+    /// <summary>
+    /// What makes two icon requests the SAME icon.
+    ///
+    /// <para>
+    /// There were two answers to that question and they disagreed. The RAM cache keyed on whatever the
+    /// caller spelled, while path resolution keyed on the basename — so `_library/EUROCODE/symbol.png`
+    /// and `EUROCODE/symbol.png` were one file on disk and two entries in the cache: two renders, two
+    /// permanent masters, and a prewarm that warmed a key the menus never asked for. Six such pairs
+    /// existed in production, and their icons therefore rasterized ON THE UI THREAD every time a menu
+    /// opened — the exact cost the prewarm was added to remove.
+    /// </para>
+    /// <para>
+    /// The basename is the system's real notion of identity: the path index is keyed by it, and
+    /// collision resolution deletes duplicates so it stays unique. Stating it once, here, is what keeps
+    /// the cache and the resolver from drifting apart again. Deliberately NOT the resolved full path:
+    /// resolving costs a File.Exists, and the cache is read on the UI thread before any I/O is allowed.
+    /// </para>
+    /// </summary>
+    public static class IconIdentity
+    {
+        /// <summary>
+        /// The RAM-cache key for a request. Two spellings of one file must produce one key.
+        /// </summary>
+        public static string CacheKey(string fileName, int size)
+        {
+            // IsNullOrWhiteSpace, not IsNullOrEmpty: Path.GetFileName("   ") returns "   ", so a
+            // whitespace-only request would otherwise mint a real-looking cache key for no file at all.
+            if (string.IsNullOrWhiteSpace(fileName)) return null;
+
+            // Path.GetFileName is exactly what the resolver applies, so the two agree by construction
+            // rather than by coincidence. Lower-cased because Windows paths are case-insensitive and a
+            // cache that thinks Bell.png and bell.png differ is the same bug in a new spelling.
+            string basename = System.IO.Path.GetFileName(fileName);
+            if (string.IsNullOrWhiteSpace(basename)) return null;
+
+            return "UI_Icon_" + basename.ToLowerInvariant() + "_" + size;
+        }
+    }
+
     public static class IconPathGuard
     {
         /// <summary>

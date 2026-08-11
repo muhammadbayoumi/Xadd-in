@@ -105,6 +105,7 @@
     <Compile Include="..\..\mbiXaddin\Infrastructure\Services\Sync\Metadata\MetadataFetch.cs" Link="MetadataFetch.cs" />
     <Compile Include="..\..\mbiXaddin\Infrastructure\Services\Ingestion\DecisionFingerprint.cs" Link="DecisionFingerprint.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Paths.cs" Link="Paths.cs" />
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Storage\StorageService.cs" Link="StorageService.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Identity.cs" Link="Identity.cs" />
     <Compile Include="..\..\mbiXaddin\Core\PiiScrubber.cs" Link="PiiScrubber.cs" />
     <!-- ReconciliationExecutor (arch review T3) = sync STEP 3, extracted from SyncManager into a focused,

@@ -89,7 +89,26 @@ namespace mbiXaddin.Infrastructure.Assets
                     return;
                 }
 
-                lock (_lock) _manifest = parsed;
+                // Install ONLY if nothing is loaded yet. This runs fire-and-forget from the bootstrapper,
+                // so on a slow disk it can land after the network sync has already installed a newer
+                // manifest — and the unconditional assignment this replaces would then silently put the
+                // older one back, leaving the user with a previous version's file list and no error
+                // anywhere. See AssetManifestPolicy for why this is not a version comparison.
+                bool installed;
+                lock (_lock)
+                {
+                    installed = AssetManifestPolicy.ShouldPrimeFromDisk(_manifest, parsed);
+                    if (installed) _manifest = parsed;
+                }
+
+                if (!installed)
+                {
+                    _log?.LogInfo(
+                        $"Local asset manifest v{parsed.Version} ignored — a manifest is already loaded " +
+                        "(the sync got there first).", SourceName);
+                    return;
+                }
+
                 _log?.LogInfo($"Assets ready: v{parsed.Version} with {parsed.Assets?.Count ?? 0} entries.", SourceName);
 
                 // Publish the version WITHOUT touching the status. This runs fire-and-forget from the
@@ -339,7 +358,16 @@ namespace mbiXaddin.Infrastructure.Assets
                 string dir = Path.GetDirectoryName(localPath);
                 if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir)) Directory.CreateDirectory(dir);
 
-                await _storage.WriteBytesAsync(localPath, file.Data, ct).ConfigureAwait(false);
+                // CHECKED. Reporting a download that never reached disk is worse than reporting a
+                // failure: the caller marks the asset current and stops retrying it.
+                if (!await _storage.WriteBytesAsync(localPath, file.Data, ct).ConfigureAwait(false))
+                {
+                    _log?.LogWarning(
+                        $"Asset '{asset.Key}' downloaded but could not be written to disk — " +
+                        "left pending so the next sync retries it.", SourceName);
+                    return false;
+                }
+
                 _log?.LogInfo($"Asset '{asset.Key}' updated ({file.Data.Length / 1024} KB).", SourceName);
                 return true;
             }

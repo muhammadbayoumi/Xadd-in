@@ -193,7 +193,7 @@ namespace mbiXaddin.Infrastructure.Network
                     // (AttemptAsync completes with null-or-stream, never faults) → no unobserved exceptions.
                     budgetCts.Cancel();
                     foreach (var t in attempts)
-                        _ = t.ContinueWith(x => { try { x.Result?.Dispose(); } catch { } },   // fire-and-forget cleanup
+                        _ = t.ContinueWith(x => { try { x.Result?.Dispose(); } catch { /* Disposing a losing socket. Nothing to report and no one to report to: the winner is already serving the request, and this continuation has no caller. */ } },
                             CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
                 }
 
@@ -238,7 +238,7 @@ namespace mbiXaddin.Infrastructure.Network
             var tcp = new TcpClient(ip.AddressFamily);
             try
             {
-                using (ct.Register(() => { try { tcp.Close(); } catch { } }))
+                using (ct.Register(() => { try { tcp.Close(); } catch { /* Closing a socket to abort a connect that is being cancelled. Any failure here is the socket already being dead, which is the outcome we wanted. */ } }))
                 {
                     await tcp.ConnectAsync(ip, port).ConfigureAwait(false);
                 }
@@ -247,7 +247,7 @@ namespace mbiXaddin.Infrastructure.Network
                 var ssl = new SslStream(tcp.GetStream(), leaveInnerStreamOpen: false);
                 try
                 {
-                    using (ct.Register(() => { try { ssl.Dispose(); } catch { } }))
+                    using (ct.Register(() => { try { ssl.Dispose(); } catch { /* Same as the TCP close above: tearing down a cancelled TLS handshake. A throw here means it is already torn down. */ } }))
                     {
                         await ssl.AuthenticateAsClientAsync(host, null, _sslProtocols, checkCertificateRevocation: false)
                             .ConfigureAwait(false);
@@ -257,7 +257,7 @@ namespace mbiXaddin.Infrastructure.Network
                 }
                 catch { ssl.Dispose(); throw; }
             }
-            catch { try { tcp.Close(); } catch { } throw; }
+            catch { try { tcp.Close(); } catch { /* Best-effort cleanup on a failed connect. The ORIGINAL exception is rethrown below and is the one worth reporting - swallowing a close failure keeps it from masking the real cause. */ } throw; }
         }
 
         private static List<IPAddress> Interleave(List<IPAddress> a, List<IPAddress> b)
@@ -668,7 +668,7 @@ namespace mbiXaddin.Infrastructure.Network
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) { try { _ssl.Dispose(); } catch { } try { _tcp.Close(); } catch { } }
+            if (disposing) { try { _ssl.Dispose(); } catch { /* Dispose must not throw. A stream that fails to close is already unusable, and there is no logger reachable from here. */ } try { _tcp.Close(); } catch { /* As above - the socket is being abandoned either way. */ } }
             base.Dispose(disposing);
         }
 

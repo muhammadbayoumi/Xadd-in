@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Concurrent;
 using System.IO;
 using System.Text;
@@ -23,7 +23,7 @@ namespace mbiXaddin.Infrastructure.Storage
         Task WriteTextAsync(string path, string content, CancellationToken ct = default);
         Task<string> ReadTextAsync(string path, CancellationToken ct = default);
 
-        Task WriteBytesAsync(string path, byte[] content, CancellationToken ct = default);
+        Task<bool> WriteBytesAsync(string path, byte[] content, CancellationToken ct = default);
         byte[] ReadBytes(string path);
 
         string GetCacheFilePath(string key, string extension = "json");
@@ -141,11 +141,29 @@ namespace mbiXaddin.Infrastructure.Storage
             }, "Read:" + Path.GetFileName(path), ct).ConfigureAwait(false);
         }
 
-        public async Task WriteBytesAsync(string path, byte[] content, CancellationToken ct = default)
+        /// <summary>
+        /// Writes bytes atomically. Returns TRUE only if the bytes reached disk.
+        ///
+        /// <para>
+        /// This returned <c>Task</c> and the guard below returned early in silence, so a caller could not
+        /// tell "written" from "storage is disabled". IconService did exactly that: it awaited, then
+        /// counted a download, evicted the RAM cache, and let the manifest version advance — so on a
+        /// machine with a full disk or denied permissions the NEXT session believed icons were on disk
+        /// that had never been written. The retry policy already produced this bool; two layers were
+        /// dropping it on the floor.
+        /// </para>
+        /// </summary>
+        public async Task<bool> WriteBytesAsync(string path, byte[] content, CancellationToken ct = default)
         {
-            if (!IsOperational || string.IsNullOrWhiteSpace(path) || content == null || content.Length == 0) return;
+            if (!IsOperational || string.IsNullOrWhiteSpace(path) || content == null || content.Length == 0)
+            {
+                _logger?.LogWarning(
+                    $"WriteBytes refused for '{Paths.SanitizePath(path)}': " +
+                    (IsOperational ? "empty path or content." : "storage is not operational."), "Storage");
+                return false;
+            }
 
-            await AtomicWriteAsync(path, async (tempPath, token) =>
+            return await AtomicWriteAsync(path, async (tempPath, token) =>
             {
                 using (var fs = new FileStream(tempPath, FileMode.Create, FileAccess.Write,
                     FileShare.None, 4096, FileOptions.Asynchronous))
@@ -210,7 +228,12 @@ namespace mbiXaddin.Infrastructure.Storage
         /// <param name="writeAction">A function that writes the content to the temporary path.</param>
         /// <param name="context">Description of the operation for the log.</param>
         /// <param name="ct">The cancellation token.</param>
-        private async Task AtomicWriteAsync(
+        /// <summary>
+        /// Returns TRUE only when the temp file was written AND swapped into place. The bool comes
+        /// straight from RetryPolicyAsync, which has always produced it — this signature used to be
+        /// <c>Task</c>, which discarded it before any caller could see it.
+        /// </summary>
+        private async Task<bool> AtomicWriteAsync(
             string targetPath,
             Func<string, CancellationToken, Task> writeAction,
             string context,
@@ -219,7 +242,7 @@ namespace mbiXaddin.Infrastructure.Storage
             string tempPath = targetPath + ".tmp";
             string backupPath = targetPath + ".bak";
 
-            await RetryPolicyAsync(async () =>
+            return await RetryPolicyAsync(async () =>
             {
                 ct.ThrowIfCancellationRequested();
                 EnsureDirectoryInternal(Path.GetDirectoryName(targetPath));

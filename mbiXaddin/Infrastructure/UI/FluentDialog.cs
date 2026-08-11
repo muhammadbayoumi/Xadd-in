@@ -282,7 +282,11 @@ namespace mbiXaddin.Infrastructure.UI
         private void RemoveMouseHook()
         {
             if (_mouseHook == IntPtr.Zero) return;
-            try { NativeMethods.UnhookWindowsHookEx(_mouseHook); } catch { }
+            // Releasing a Win32 hook while the dialog closes. The handle is cleared either way on the
+            // next line, so a failure here changes nothing that can still be acted on — and Windows
+            // reclaims the hook with the process. A logger call inside a teardown path is a risk this
+            // does not need to take.
+            try { NativeMethods.UnhookWindowsHookEx(_mouseHook); } catch { /* see above */ }
             _mouseHook = IntPtr.Zero;
             _mouseProc = null;
         }

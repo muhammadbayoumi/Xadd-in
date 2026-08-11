@@ -241,7 +241,12 @@ namespace mbiXaddin.Infrastructure.Icon
             _statusBar = statusBar;
         }
 
-        private string GetCacheKey(string fileName, int size) => $"UI_Icon_{fileName}_{size}";
+        /// <summary>
+        /// Delegates to the single definition of icon identity. It used to build the key from the
+        /// caller's raw spelling while FindIconPath resolved by basename — so one file could occupy two
+        /// cache slots, and the prewarm could warm a key no menu ever asked for. See IconIdentity.
+        /// </summary>
+        private string GetCacheKey(string fileName, int size) => IconIdentity.CacheKey(fileName, size);
 
         private CancellationTokenSource LinkWithShutdown(CancellationToken externalCt)
         {
@@ -495,9 +500,29 @@ namespace mbiXaddin.Infrastructure.Icon
                                             if (!string.IsNullOrEmpty(localDir) && !Directory.Exists(localDir))
                                                 Directory.CreateDirectory(localDir);
 
-                                            await _storage.WriteBytesAsync(localPath, fileResponse.Data, linkedCt).ConfigureAwait(false);
-                                            Interlocked.Increment(ref downloadCount);
-                                            EvictCachedImages(icon.FileName);
+                                            // CHECKED. This used to be awaited and ignored: a storage
+                                            // layer that refuses (full disk, denied permissions) wrote
+                                            // nothing while the file was counted as downloaded, the
+                                            // cache was evicted, and the manifest version advanced — so
+                                            // the next session believed the icon was on disk.
+                                            bool written = await _storage
+                                                .WriteBytesAsync(localPath, fileResponse.Data, linkedCt)
+                                                .ConfigureAwait(false);
+
+                                            if (written)
+                                            {
+                                                Interlocked.Increment(ref downloadCount);
+                                                EvictCachedImages(icon.FileName);
+                                            }
+                                            else
+                                            {
+                                                Interlocked.Increment(ref failedCount);
+                                                failedFiles.Enqueue(icon.FileName);
+                                                _logger.LogWarning(
+                                                    $"Downloaded '{icon.FileName}' but could not write it " +
+                                                    "to disk — keeping the cached image and leaving the " +
+                                                    "file pending for the next sync.", CtxSync);
+                                            }
                                         }
                                         else
                                         {
@@ -682,6 +707,11 @@ namespace mbiXaddin.Infrastructure.Icon
             string ext = Path.GetExtension(fileName).ToLowerInvariant();
             int targetSize = (isLarge || ext == ".svg") ? 32 : 16;
             string cacheKey = GetCacheKey(fileName, targetSize);
+
+            // Null means the request names no file at all (a bare directory, or whitespace). The old key
+            // builder could not return null, so this branch is new: without it a null key would reach
+            // ConcurrentDictionary and throw from a ribbon callback.
+            if (cacheKey == null) return null;
 
             // Hot path: lock-free cache hit. The caller BORROWS this shared master — it must NOT
             // dispose it (the cache owns every master and frees them once, on shutdown).
@@ -1071,7 +1101,10 @@ namespace mbiXaddin.Infrastructure.Icon
             {
                 foreach (int size in sizes)
                 {
-                    if (_imageRamCache.TryRemove(GetCacheKey(fileName, size), out Image old) && old != null)
+                    string key = GetCacheKey(fileName, size);
+                    if (key == null) continue;   // names no file — nothing could have been cached under it
+
+                    if (_imageRamCache.TryRemove(key, out Image old) && old != null)
                         _retiredImages.Add(old);
                 }
             }
