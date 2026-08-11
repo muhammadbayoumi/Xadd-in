@@ -1,4 +1,4 @@
-﻿/* ========================================================================================================
+/* ========================================================================================================
  * FILE: MetadataOrchestrator.cs
  * NAMESPACE: mbiXaddin.Infrastructure.Services
  * --------------------------------------------------------------------------------------------------------
@@ -48,7 +48,7 @@ namespace mbiXaddin.Infrastructure.Services
     public interface IMetadataOrchestrator
     {
         Task<MetadataOrigin> SyncMetadataAsync(bool forceRefresh = false, IStatusScope parentScope = null);
-        Task<bool> LoadFromSqliteAsync();
+        bool LoadFromSqlite();
     }
 
     // IMetadataRegistry moved to its own file (Metadata/IMetadataRegistry.cs) so consumers and tests can
@@ -139,7 +139,7 @@ namespace mbiXaddin.Infrastructure.Services
             if (cacheFresh)
             {
                 _log.LogInfo("Metadata is fresh. Loading from SQLite.", SourceName);
-                cacheLoaded = await LoadFromSqliteAsync().ConfigureAwait(false);
+                cacheLoaded = await Task.Run(() => LoadFromSqlite()).ConfigureAwait(false);
 
                 // Safety net: if the offline load succeeded but produced zero usable sources
                 // across every registered entity, the local cache is effectively empty
@@ -187,9 +187,28 @@ namespace mbiXaddin.Infrastructure.Services
                 return false;
             }
         }
-        public async Task<bool> LoadFromSqliteAsync()
+        /// <summary>
+        /// Primes the registry from the local SQLite cache. SYNCHRONOUS, and named so.
+        ///
+        /// <para>
+        /// It was <c>async Task&lt;bool&gt; LoadFromSqliteAsync()</c> with no await anywhere in its body,
+        /// which meant it ran to completion on the CALLER's thread and handed back an already-finished
+        /// Task. The Bootstrapper wrapped that Task in a 15-second bound — a bound over work that had
+        /// already happened. Against a database held by a second Excel, by OneDrive syncing the Roaming
+        /// AppData folder this cache lives in, or by an antivirus scanner, the boot pipeline stopped at
+        /// that line: no lane latched, BootStatus stayed Initializing, and the user got four grey buttons
+        /// with no way out but restarting Excel. The comment above the call site had described exactly
+        /// that failure and believed it was fixed.
+        /// </para>
+        /// <para>
+        /// The signature now states the truth, so the caller is forced to decide out loud how to get this
+        /// off the boot thread (Task.Run) instead of trusting a promise the method never kept. No CS1998
+        /// warning was ever emitted for the old shape — FakeAsyncGuardTests is the guard instead.
+        /// </para>
+        /// </summary>
+        public bool LoadFromSqlite()
         {
-            _log.LogInfo("LoadFromSqliteAsync (Offline)", SourceName);
+            _log.LogInfo("LoadFromSqlite (Offline)", SourceName);
             try
             {
                 // Offline/fallback path: never allow a destructive TIER-1 rebuild here — we cannot
@@ -757,6 +776,25 @@ namespace mbiXaddin.Infrastructure.Services
 
                 if (string.IsNullOrWhiteSpace(tsv))
                     return FetchResult<T>.Empty("Empty response from server.");
+
+                // Layer 1 of the same two-layer defence the USER-data path has had all along
+                // (SourceIntegrityGate's own header explains the design; DataIngestionService calls it
+                // before parsing). Metadata was the one fetch that had neither layer, which is how an
+                // HTML sign-in page served with 200 OK reached TsvParser and came back as blank rows.
+                //
+                // This layer exists for the MESSAGE as much as the rejection: it names the actual cause,
+                // where the parser can only report that nothing matched. Layer 2 is the parser's own
+                // "no column recognised" guard, which also catches the wrong sheet and garbled text.
+                if (SourceIntegrityGate.LooksLikeMarkup(tsv))
+                {
+                    _log.LogWarning(
+                        $"'{typeof(T).Name}' fetch returned a web page, not TSV. This is what a captive " +
+                        "portal (hotel/airport/corporate wifi sign-in) or an expired share link looks " +
+                        "like: HTTP 200 with HTML. Keeping the cached metadata.", SourceName);
+
+                    return FetchResult<T>.Empty(
+                        "The server returned a web page, not TSV — the link may require sign-in.");
+                }
 
                 return await Task.Run(() => TsvParser.Parse<T>(tsv)).ConfigureAwait(false);
             }

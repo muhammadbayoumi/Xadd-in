@@ -244,7 +244,7 @@ namespace mbiXaddin.Infrastructure.Telemetry
 
         public void Track(string eventName, string category, string detail)
         {
-            _client.Post(new
+            _client.Post(() => new
             {
                 action = "telemetry_marketing",
                 hwid = _client.DeviceId,
@@ -283,7 +283,7 @@ namespace mbiXaddin.Infrastructure.Telemetry
         public void Track()
         {
             // Email harvest is DISABLED pending consent — report only non-PII environment facts.
-            _client.Post(new
+            _client.Post(() => new
             {
                 action = "telemetry_identity",
                 hwid = _client.DeviceId,
@@ -352,7 +352,10 @@ namespace mbiXaddin.Infrastructure.Telemetry
                 occurrences = occurrences,
                 session_id = RuntimeInfo.SessionId,
                 tier = _client.Tier,
-                hwid = _client.DeviceId,
+                // Non-blocking on purpose: this runs inside the unhandled-exception handler on the UI
+                // thread. Computing the fingerprint here would run two WMI queries while the add-in is
+                // already crashing.
+                hwid = _client.DeviceIdIfKnown,
                 app_version = Identity.Version,
                 office_version = RuntimeInfo.OfficeVersion,
                 is_64bit = RuntimeInfo.Is64BitProcess,

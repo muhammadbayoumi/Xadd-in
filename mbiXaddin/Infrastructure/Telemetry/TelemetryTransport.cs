@@ -48,6 +48,18 @@ namespace mbiXaddin.Infrastructure.Telemetry
         /// <summary>Anonymous, stable device identifier (hardware fingerprint hash).</summary>
         public string DeviceId => _device?.GetDeviceID();
 
+        /// <summary>
+        /// The fingerprint only if it is already known — never runs WMI, never blocks.
+        ///
+        /// <para>
+        /// Used by the DURABLE (crash) path. That one cannot move to a background thread the way Post
+        /// did, because surviving the crash is its entire purpose: it must be written to SQLite before
+        /// the process dies. So instead of moving the work, this removes it — a crash report missing one
+        /// field beats a crash handler that hangs on WMI while the add-in is already failing.
+        /// </para>
+        /// </summary>
+        public string DeviceIdIfKnown => _device?.CachedDeviceIdOrNull;
+
         /// <summary>Current license tier as a string, or "Unknown".</summary>
         public string Tier => _state?.Snapshot?.User?.Tier.ToString() ?? "Unknown";
 
@@ -55,21 +67,42 @@ namespace mbiXaddin.Infrastructure.Telemetry
         public string Breadcrumbs => _logger?.GetBreadcrumbs() ?? string.Empty;
 
         /// <summary>
-        /// Fire-and-forget POST of a payload object. No-ops when offline. Never propagates an
-        /// exception to the caller. The send OUTCOME is logged so it is verifiable:
+        /// Fire-and-forget POST. Takes a FACTORY, not a payload — the object is built on the background
+        /// thread that sends it. No-ops when offline. Never propagates an exception to the caller. The
+        /// send OUTCOME is logged so it is verifiable:
         ///   - success           → Debug ("... sent OK (HTTP n)")
         ///   - server rejection  → Warning (non-2xx; PostAsync returns Fail, it does NOT throw)
         ///   - transport failure → Warning (exception)
+        ///
+        /// <para>
+        /// WHY A FACTORY. This used to take a constructed <c>object</c>, and callers naturally wrote
+        /// <c>Post(new { hwid = DeviceId, ... })</c>. An anonymous object passed as an argument is
+        /// evaluated by the CALLER, before this method is entered — so <c>DeviceId</c>, which runs two
+        /// WMI queries with no timeout, executed on whatever thread called it. At startup that thread is
+        /// Excel's UI thread, and on a machine where endpoint-security software hooks WMI it meant tens
+        /// of seconds of frozen ribbon on every single launch. The <c>IsOnline</c> check below could not
+        /// help: it runs after the argument has already been built, so an offline Excel paid it too.
+        /// </para>
+        /// <para>
+        /// A factory moves the whole payload — every current member and every one added later — behind
+        /// the thread boundary. That is why the signature changed rather than one property being cached:
+        /// caching DeviceId would fix today's field and leave the shape that produced it intact.
+        /// </para>
         /// </summary>
-        public void Post(object payload, string label)
+        public void Post(Func<object> buildPayload, string label)
         {
+            if (buildPayload == null) return;
             if (!IsOnline) return;
+
             Task.Run(async () =>
             {
                 try
                 {
-                    var resp = await _http.PostAsync(_endpointUrl, JsonConvert.SerializeObject(payload))
-                        .ConfigureAwait(false);
+                    // Built HERE, on the pool. Everything expensive a payload can touch — the WMI
+                    // fingerprint, the state snapshot, the breadcrumb trail — is now this thread's cost.
+                    string json = JsonConvert.SerializeObject(buildPayload());
+
+                    var resp = await _http.PostAsync(_endpointUrl, json).ConfigureAwait(false);
 
                     if (resp != null && resp.Success)
                         _logger?.LogDebug($"{label}: sent OK (HTTP {resp.StatusCode}).", Src);

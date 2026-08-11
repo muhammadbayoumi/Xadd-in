@@ -1,4 +1,4 @@
-﻿/* ========================================================================================================
+/* ========================================================================================================
  * FILE: ExportEngine.cs
  * NAMESPACE: mbiXaddin.Infrastructure.Services
  * --------------------------------------------------------------------------------------------------------
@@ -222,7 +222,7 @@ namespace mbiXaddin.Infrastructure.Engines
             {
                 try
                 {
-                    await _metaOrchestrator.LoadFromSqliteAsync().ConfigureAwait(true);
+                    await Task.Run(() => _metaOrchestrator.LoadFromSqlite()).ConfigureAwait(true);
                 }
                 catch (Exception ex)
                 {

@@ -90,7 +90,9 @@ namespace mbiXaddin.UI.Commands
             // 1. Priority: restart
             if (snap.UpdateState == UpdateStatus.RestartRequired)
             {
-                await HandleExcelRestart();
+                // Not awaited, because it is not asynchronous. See HandleExcelRestart's own note: it is
+                // COM work that MUST stay on this thread, and it ends by terminating the process.
+                HandleExcelRestart();
                 return;
             }
 
@@ -299,7 +301,20 @@ namespace mbiXaddin.UI.Commands
             }
         }
 
-        private async Task HandleExcelRestart()
+        /// <summary>
+        /// SYNCHRONOUS, and deliberately so — the opposite conclusion to the boot-time SQLite prime,
+        /// from the same audit.
+        ///
+        /// <para>
+        /// It was declared <c>async Task</c> with no await, which was misleading in a way that mattered:
+        /// this method walks the Excel Workbooks collection and calls Save() on COM RCWs, and COM objects
+        /// are apartment-bound. Anyone reading `async Task` and "helpfully" moving the body onto the
+        /// thread pool would get cross-apartment calls on the user's open workbooks. The signature now
+        /// says what is true — this belongs on the UI thread and nowhere else — so the next reader is
+        /// told rather than left to infer it.
+        /// </para>
+        /// </summary>
+        private void HandleExcelRestart()
         {
             try
             {

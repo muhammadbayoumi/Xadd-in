@@ -61,8 +61,17 @@ namespace Core.Tests
         [Fact]
         public void Parse_JsonIgnoreProperty_IsNotMapped()
         {
-            var r = TsvParser.Parse<Row>("Ignored\nshould-not-bind");
-            Assert.Null(r.Valid.Single().Ignored);
+            // Paired with a BINDABLE column on purpose. A sheet whose only column is [JsonIgnore] maps
+            // nothing at all, and that is now a hard failure — it is indistinguishable from a
+            // captive-portal page or the wrong sheet, both of which used to come back as blank rows with
+            // no errors (see TsvParserMarkupTests). This keeps the assertion this test exists for —
+            // JsonIgnore does not bind — while testing it on input that is otherwise valid data.
+            var r = TsvParser.Parse<Row>("id\tIgnored\n3\tshould-not-bind");
+
+            var row = r.Valid.Single();
+            Assert.Null(row.Ignored);
+            Assert.Equal(3, row.Id);       // the rest of the row still bound normally
+            Assert.False(r.FetchFailed);
         }
 
         [Fact]

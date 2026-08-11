@@ -13,6 +13,14 @@ namespace mbiXaddin.Infrastructure.Security
     public interface IDeviceFingerprintService
     {
         string GetDeviceID();
+
+        /// <summary>
+        /// The fingerprint if already computed, otherwise null — never runs WMI and never blocks.
+        /// On the interface because the callers that need it (the crash handler) hold the interface,
+        /// and the whole point is that they cannot accidentally reach the blocking one.
+        /// </summary>
+        string CachedDeviceIdOrNull { get; }
+
         string GetMacAddress();
         string ComputeHash(string input);
     }
@@ -32,6 +40,20 @@ namespace mbiXaddin.Infrastructure.Security
             _logger = logger;
             _statusBar = statusBar;
         }
+
+        /// <summary>
+        /// The fingerprint IF it has already been computed, otherwise null. Never runs WMI, never takes
+        /// the lock, never blocks.
+        ///
+        /// <para>
+        /// For callers that must not stall under any circumstances — above all the unhandled-exception
+        /// handler, which runs on the UI thread while the add-in is already failing. Running two WMI
+        /// queries there can turn a crash report into a hang, and a crash handler that hangs is worse
+        /// than a crash report missing one field. In practice the startup prewarm has filled this long
+        /// before any such call, so the field is populated in all but the first second of a session.
+        /// </para>
+        /// </summary>
+        public string CachedDeviceIdOrNull => _cachedId;
 
         public string GetDeviceID()
         {

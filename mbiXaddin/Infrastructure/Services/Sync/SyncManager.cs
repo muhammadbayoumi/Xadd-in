@@ -1,4 +1,4 @@
-﻿/* ========================================================================================================
+/* ========================================================================================================
  * FILE: SyncManager.cs
  * NAMESPACE: mbiXaddin.Infrastructure.Services
  * --------------------------------------------------------------------------------------------------------
@@ -560,7 +560,7 @@ namespace mbiXaddin.Infrastructure.Services
         {
             try
             {
-                bool loaded = await _metaOrchestrator.LoadFromSqliteAsync().ConfigureAwait(false);
+                bool loaded = await Task.Run(() => _metaOrchestrator.LoadFromSqlite()).ConfigureAwait(false);
                 // Fallback loaded the LAST-KNOWN metadata from SQLite: usable for reads, but NOT a
                 // fresh server truth — so reconciliation must not treat it as authoritative (no
                 // orphan deletion). Returning Stale (not Fresh) is what enforces that downstream.
@@ -572,7 +572,7 @@ namespace mbiXaddin.Infrastructure.Services
                 // Never swallow the fallback failure: SQLite corruption / disk / permission errors
                 // must be observable, otherwise this returns the same value as a handled failure and
                 // root-cause analysis becomes impossible.
-                _log.LogError("Fallback LoadFromSqliteAsync also failed.", fallbackEx, SourceName);
+                _log.LogError("Fallback LoadFromSqlite also failed.", fallbackEx, SourceName);
                 return MetadataOutcome.Failed;
             }
         }
@@ -746,7 +746,7 @@ namespace mbiXaddin.Infrastructure.Services
         {
             try
             {
-                return await _metaOrchestrator.LoadFromSqliteAsync().ConfigureAwait(false);
+                return await Task.Run(() => _metaOrchestrator.LoadFromSqlite()).ConfigureAwait(false);
             }
             catch (Exception ex)
             {

@@ -237,43 +237,22 @@ namespace mbiXaddin.UI.Commands
                     return;
                 }
 
-                // …and for an authored container, which had no such rule and needed one. mnuBOQ has
-                // exactly ONE top-level row, a Menu container: the loop below wrapped it in a folder, so
-                // opening BOQ showed a single folder whose only job was to be clicked before the real
-                // list appeared. A control with one child that is a menu IS that menu.
+                // An AUTHORED container is NOT inlined, and the three fast paths above are the reason it
+                // looked like it should be. A Library/ExportTree/ViewList node names a DATA SOURCE:
+                // rendering it inside a wrapper produces "Eurocodes ▸ Eurocodes", a folder whose only job
+                // is to be clicked. An ACTION_CLASS='Menu' row is the opposite — it exists to carry a
+                // name, and Validate() REQUIRES its LABEL precisely because "menus cannot inherit
+                // labels". Dissolving one therefore always discards something an author wrote.
                 //
-                // This also puts the layout where the user can see it: inside a wrapper, a flattened
-                // container is flattened one click deeper than the dropdown being looked at, which reads
-                // as "the layout did nothing".
-                if (topLevel.Count == 1 && topLevel[0].IsMenuContainer
-                    && HasAnyButtons(topLevel[0].ITEM_KEY, visible))
-                {
-                    var direct = visible
-                        .Where(x => string.Equals(x.PARENT_KEY, topLevel[0].ITEM_KEY, StringComparison.OrdinalIgnoreCase))
-                        .OrderBy(x => x.ORDER)
-                        .ToList();
-
-                    if (direct.Count > 0)
-                    {
-                        // This path fills a DESIGNER-declared menu, where ItemSize is frozen — unlike
-                        // BuildSubMenu, which always creates its own. Without the same attempt-and-report,
-                        // Tiles here would quietly render as Grouped: the one outcome this whole feature
-                        // exists to prevent.
-                        var rootLayout = ApplyTileSize(menu, topLevel[0], ResolveLayout(topLevel[0]));
-                        WarnIfNothingToFlatten(topLevel[0].ITEM_KEY, direct, rootLayout);
-
-                        EmitAuthoredChildren(menu, factory, direct, visible, registry,
-                            rootLayout, parentPath: null);
-
-                        // Kept, unlike the Library/ExportTree fast paths: those builders write their own
-                        // count line, this one does not, and dropping the footer here would silently
-                        // remove it from a menu that has always had one.
-                        int leaves = direct.Count(x => !x.IsMenuContainer && !x.IsLibraryNode && !x.IsExportTreeNode && !x.IsViewListNode);
-                        if (leaves > 5) AddFooter(menu, factory, leaves);
-                        return;
-                    }
-                }
-
+                // It was inlined for one release and mnuBOQ showed what that costs: the folder
+                // '[EG] GARB BOQs' vanished along with its icon and both tooltips, and eighteen dated
+                // exports were dealt straight onto a menu named 'Standard BOQ' with nothing left saying
+                // whose BOQs they were. The shape was unstable too — authoring a second top-level
+                // container would have brought the folder back, so the menu changed depth according to
+                // how many siblings happened to exist.
+                //
+                // The wrapper does cost a click when there is exactly one container. That click is what
+                // the author asked for by naming it.
                 foreach (var item in topLevel)
                 {
                     if (item.IsLibraryNode)

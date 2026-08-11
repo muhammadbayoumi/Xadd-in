@@ -1,4 +1,4 @@
-﻿/* ========================================================================================================
+/* ========================================================================================================
  * FILE: LocalDbManager.cs
  * NAMESPACE: mbiXaddin.Infrastructure.Database
  * --------------------------------------------------------------------------------------------------------
@@ -117,9 +117,19 @@ namespace mbiXaddin.Infrastructure.Database
         /// Executes a read operation under ReadLock with standardized error handling.
         /// Concurrent reads are allowed — UI panels won't block each other or during sync reads.
         /// </summary>
+        /// <summary>
+        /// How long a read waits for the read lock before giving up. Three read paths run on the Excel
+        /// UI THREAD — ThisAddIn.CreateRibbonObjects (inside Office's ribbon query), the ribbon Load
+        /// handler, and every dynamic menu open — and an untimed `lock` in front of a timed statement
+        /// bounds nothing: the thread never reaches the statement. Sized to outlast a legitimate slow
+        /// read on a cold file while still being far below what a user would call a freeze.
+        /// </summary>
+        private const int ReadLockTimeoutMs = 8000;
+
         private T ReadOp<T>(Func<T> action, T fallback, string context)
         {
-            lock (_readLock)
+            T value;
+            bool acquired = BoundedMonitor.TryRun(_readLock, ReadLockTimeoutMs, () =>
             {
                 try
                 {
@@ -130,16 +140,35 @@ namespace mbiXaddin.Infrastructure.Database
                     _log.LogError($"{context} failed.", ex, SourceName);
                     return fallback;
                 }
-            }
+            }, out value);
+
+            if (acquired) return value;
+
+            // Refused, not silently empty. The caller gets the same fallback a failed read gives, but the
+            // log distinguishes the two: an empty table and a lock we never got are different answers, and
+            // only one of them means the machine is in trouble.
+            _log.LogError(
+                $"{context} gave up after {ReadLockTimeoutMs} ms waiting for the read lock — a write is " +
+                "still running, or a previous operation did not release it.", null, SourceName);
+
+            return fallback;
         }
 
         /// <summary>
         /// Executes a write operation under WriteLock with standardized error handling.
         /// Exclusive access — blocks all readers and writers until complete.
         /// </summary>
+        /// <summary>
+        /// How long a write waits for the write lock. Longer than the read bound because a legitimate
+        /// ingest holds this lock for its whole transaction. The UI thread reaches this path too — the
+        /// sync-state table check runs during menu construction — so it cannot be unbounded either.
+        /// </summary>
+        private const int WriteLockTimeoutMs = 120_000;
+
         private T WriteOp<T>(Func<T> action, T fallback, string context)
         {
-            lock (_writeLock)
+            T value;
+            bool acquired = BoundedMonitor.TryRun(_writeLock, WriteLockTimeoutMs, () =>
             {
                 try
                 {
@@ -150,7 +179,15 @@ namespace mbiXaddin.Infrastructure.Database
                     _log.LogError($"{context} failed.", ex, SourceName);
                     return fallback;
                 }
-            }
+            }, out value);
+
+            if (acquired) return value;
+
+            _log.LogError(
+                $"{context} gave up after {WriteLockTimeoutMs} ms waiting for the write lock.",
+                null, SourceName);
+
+            return fallback;
         }
 
         /// <summary>
@@ -158,7 +195,7 @@ namespace mbiXaddin.Infrastructure.Database
         /// </summary>
         private void WriteOp(Action action, string context)
         {
-            lock (_writeLock)
+            bool acquired = BoundedMonitor.TryRun(_writeLock, WriteLockTimeoutMs, () =>
             {
                 try
                 {
@@ -168,7 +205,12 @@ namespace mbiXaddin.Infrastructure.Database
                 {
                     _log.LogError($"{context} failed.", ex, SourceName);
                 }
-            }
+            });
+
+            if (!acquired)
+                _log.LogError(
+                    $"{context} gave up after {WriteLockTimeoutMs} ms waiting for the write lock.",
+                    null, SourceName);
         }
 
         // ============================================================
@@ -226,6 +268,41 @@ namespace mbiXaddin.Infrastructure.Database
         }
 
         /// <summary>
+        /// How long SQLite's own busy handler waits for a locked database before giving up. Small on
+        /// purpose: three read paths run on the Excel UI THREAD — ThisAddIn.CreateRibbonObjects (inside
+        /// Office's ribbon query), the ribbon Load handler, and every dynamic menu open — so a wait long
+        /// enough to notice is a wait the user calls a freeze.
+        /// </summary>
+        private const int BusyTimeoutMs = 1500;
+
+        /// <summary>
+        /// The ceiling on a single statement, in seconds. Without it the provider's managed retry loop
+        /// falls back to its 30-second default, which is what a contended file (a second Excel, OneDrive
+        /// syncing Roaming AppData where this database lives, an antivirus scanner) actually costs today.
+        /// </summary>
+        private const int CommandTimeoutSeconds = 10;
+
+        /// <summary>
+        /// The single definition of how this add-in connects to its database — extracted so the timeout
+        /// contract is stated in one place and can be asserted directly by tests, rather than being four
+        /// property assignments buried inside a lazy-open method where a missing one is invisible.
+        /// </summary>
+        internal static string BuildConnectionString(string dbPath)
+            => new SQLiteConnectionStringBuilder
+            {
+                DataSource = dbPath,
+                Version = 3,
+                FailIfMissing = false,
+
+                // Pooling off so Dispose really closes the file. With pooling on, a "closed" Excel keeps
+                // the handle and the next process finds the database locked.
+                Pooling = false,
+
+                BusyTimeout = BusyTimeoutMs,
+                DefaultTimeout = CommandTimeoutSeconds,
+            }.ToString();
+
+        /// <summary>
         /// Opens (or reopens) the given connection with the shared connection string + pragmas.
         /// Used for both the write and read connections (5-A). Caller holds the matching lock.
         /// </summary>
@@ -234,16 +311,7 @@ namespace mbiXaddin.Infrastructure.Database
             try
             {
                 if (conn == null)
-                {
-                    var builder = new SQLiteConnectionStringBuilder
-                    {
-                        DataSource = _dbPath,
-                        Version = 3,
-                        FailIfMissing = false,
-                        Pooling = false
-                    };
-                    conn = new SQLiteConnection(builder.ToString());
-                }
+                    conn = new SQLiteConnection(BuildConnectionString(_dbPath));
 
                 if (conn.State != ConnectionState.Open)
                 {
@@ -814,8 +882,16 @@ namespace mbiXaddin.Infrastructure.Database
             if (_disposed) return;
             _disposed = true;
 
-            // 5-A: tear down both connections under their respective locks.
-            lock (_writeLock)
+            // 5-A: tear down both connections under their respective locks — BOUNDED, because this runs
+            // on the Excel UI thread at shutdown. An untimed wait here is how a ghost EXCEL.EXE is made:
+            // Excel's window closes, this blocks behind a write that will never finish (or a lock that
+            // was stranded), and the process stays resident holding the database file and 250 MB. The
+            // user sees Excel "closed"; the next launch finds its own database locked.
+            //
+            // On timeout the connections are abandoned rather than closed. That is the correct trade: a
+            // leaked handle dies with the process seconds later, whereas a blocked Dispose means the
+            // process never dies at all.
+            bool writeClosed = BoundedMonitor.TryRun(_writeLock, DisposeLockTimeoutMs, () =>
             {
                 _activeTransaction?.Dispose();
                 _activeTransaction = null;
@@ -827,9 +903,9 @@ namespace mbiXaddin.Infrastructure.Database
                     _connection.Dispose();
                     _connection = null;
                 }
-            }
+            });
 
-            lock (_readLock)
+            bool readClosed = BoundedMonitor.TryRun(_readLock, DisposeLockTimeoutMs, () =>
             {
                 if (_readConnection != null)
                 {
@@ -838,7 +914,29 @@ namespace mbiXaddin.Infrastructure.Database
                     _readConnection.Dispose();
                     _readConnection = null;
                 }
-            }
+            });
+
+            if (!writeClosed || !readClosed)
+                SafeLogShutdown(
+                    $"Database shutdown timed out after {DisposeLockTimeoutMs} ms " +
+                    $"(write closed: {writeClosed}, read closed: {readClosed}). Connections abandoned so " +
+                    "Excel can exit; the operating system reclaims them with the process.");
+        }
+
+        /// <summary>
+        /// Two seconds. Excel is closing and the user is waiting on it — this is a last chance to close
+        /// cleanly, not a wait for work to finish.
+        /// </summary>
+        private const int DisposeLockTimeoutMs = 2000;
+
+        /// <summary>
+        /// Logging during shutdown must never be the thing that prevents shutdown: the log sinks are
+        /// being torn down at the same moment, so a throw here is entirely plausible.
+        /// </summary>
+        private void SafeLogShutdown(string message)
+        {
+            try { _log?.LogError(message, null, SourceName); }
+            catch { try { System.Diagnostics.Debug.WriteLine($"[{SourceName}] {message}"); } catch { } }
         }
     }
 }

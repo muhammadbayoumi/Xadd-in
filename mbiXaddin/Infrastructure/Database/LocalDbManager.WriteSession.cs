@@ -186,6 +186,13 @@ namespace mbiXaddin.Infrastructure.Database
         /// </summary>
         public sealed class SourceWriteSession : IDisposable
         {
+            /// <summary>
+            /// How long a write waits for the lock before refusing. Generous, because a legitimate large
+            /// ingest holds it for the whole transaction and must not be cut off — this is a backstop
+            /// against a lock nobody will ever release, not a fairness policy.
+            /// </summary>
+            private const int WriteLockTimeoutMs = 120_000;
+
             private readonly LocalDbManager _mgr;
             private readonly string _tableName;
             private readonly bool _replaceOnConflict;
@@ -206,19 +213,41 @@ namespace mbiXaddin.Infrastructure.Database
                 _truncateRequested = truncateFirst;
                 _replaceOnConflict = replaceOnConflict;
 
-                Monitor.Enter(mgr._writeLock);
-                _lockHeld = true;
+                // Monitor.Enter(obj, ref flag) is ATOMIC — the runtime sets the flag only if the lock was
+                // actually taken. The two-statement form it replaces could be interrupted between the
+                // enter and the assignment, leaving the monitor owned while Dispose believed it was not.
+                // TryEnter's timeout is the second half: a lock stranded by some path not foreseen here
+                // must surface as a refused write, not as an Excel that never closes.
+                Monitor.TryEnter(mgr._writeLock, WriteLockTimeoutMs, ref _lockHeld);
 
-                if (mgr._activeTransaction != null)
+                if (!_lockHeld)
                 {
-                    mgr._log.LogError(
-                        $"BeginSourceWrite('{tableName}') refused: a transaction is already active.",
-                        null, SourceName);
-                    return;   // _started stays false; Dispose releases the lock
+                    // No lock, so no transaction and nothing to unwind — _started stays false and the
+                    // caller gets TransactionConflict. Logged without the logger being able to strand
+                    // anything, because there is nothing held to strand.
+                    SafeLogError(mgr,
+                        $"BeginSourceWrite('{tableName}') timed out after {WriteLockTimeoutMs} ms waiting " +
+                        "for the write lock. Another write is still running, or a previous one did not " +
+                        "release it.");
+                    return;
                 }
 
+                // EVERYTHING below runs inside try/catch. The refusal branch used to sit outside one and
+                // called the logger directly: a logger that throws — full disk, locked log file, faulted
+                // sink — escaped the CONSTRUCTOR. Callers use `using (var s = BeginSourceWrite(...))`, so
+                // a throwing constructor leaves the variable unassigned, Dispose never runs, and the
+                // monitor stays owned by a thread that then exits. Every later write blocks forever, and
+                // LocalDbManager.Dispose() takes the same lock on the UI thread at Excel exit — which is
+                // how a ghost EXCEL.EXE is born.
                 try
                 {
+                    if (mgr._activeTransaction != null)
+                    {
+                        SafeLogError(mgr,
+                            $"BeginSourceWrite('{tableName}') refused: a transaction is already active.");
+                        return;   // _started stays false; Dispose releases the lock
+                    }
+
                     mgr._activeTransaction = mgr.Connection.BeginTransaction();
 
                     // Empty-snapshot guard can only fire at Commit (the total row count is unknown until
@@ -234,9 +263,24 @@ namespace mbiXaddin.Infrastructure.Database
                 }
                 catch (Exception ex)
                 {
-                    mgr._log.LogError($"BeginSourceWrite failed for '{tableName}'.", ex, SourceName);
+                    SafeLogError(mgr, $"BeginSourceWrite failed for '{tableName}'.", ex);
                     try { mgr.RollbackInternal(); } catch { /* best effort */ }
                     _started = false;
+                }
+            }
+
+            /// <summary>
+            /// Logs without ever letting the logger throw out of the constructor. A failure to WRITE a
+            /// message must not cost the lock — the two are unrelated, and one of them can strand Excel.
+            /// Debug.WriteLine is the last resort because it needs nothing that can be full or locked.
+            /// </summary>
+            private static void SafeLogError(LocalDbManager mgr, string message, Exception ex = null)
+            {
+                try { mgr._log?.LogError(message, ex, SourceName); }
+                catch (Exception logEx)
+                {
+                    try { System.Diagnostics.Debug.WriteLine($"[{SourceName}] {message} ({logEx.Message})"); }
+                    catch { /* nothing left to try */ }
                 }
             }
 

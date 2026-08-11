@@ -249,7 +249,7 @@ namespace mbiXaddin.Bootstrap
                 // stages finish. It no longer precedes the icon stage: the two are independent and now
                 // run concurrently, since making icons wait on this was costing ~3.5 s of unstyled
                 // ribbon. When online, the sync pipeline below refreshes the registry on this baseline.
-                // LoadFromSqliteAsync also raises IMetadataRegistry.OnRegistryRebuilt, which the
+                // LoadFromSqlite also raises IMetadataRegistry.OnRegistryRebuilt, which the
                 // Ribbon listens to in order to repopulate its dynamic content.
                 var metaOrchPrime = Get<MetadataOrchestrator>();
                 if (metaOrchPrime != null)
@@ -258,7 +258,14 @@ namespace mbiXaddin.Bootstrap
                     // opens SQLite, and that file can be held by another Excel instance, OneDrive or an
                     // antivirus scanner. A blocked open froze the entire boot with no timeout, no
                     // message and no recovery.
-                    var primeTask = metaOrchPrime.LoadFromSqliteAsync();
+                    //
+                    // Task.Run IS the bound here, and it is not decoration. LoadFromSqlite is synchronous
+                    // — it used to be named ...Async and declared async with no await inside, so calling
+                    // it ran the whole SQLite read on THIS thread and handed RunBoundedAsync a Task that
+                    // had already finished. The timeout below was inert for exactly the failure the
+                    // paragraph above describes. Handing the work to the pool is what gives the bound
+                    // something still running to time out.
+                    var primeTask = Task.Run(() => metaOrchPrime.LoadFromSqlite());
                     if (await RunBoundedAsync(primeTask, RegistryPrimeTimeoutMs, ct).ConfigureAwait(false))
                     {
                         _logger?.LogInfo(primeTask.Result
@@ -650,7 +657,14 @@ namespace mbiXaddin.Bootstrap
                 // 3. Telemetry + Update Prompt — only if the pipeline succeeded.
                 if (pipelineOk)
                 {
-                    // Telemetry is background/network work — safe off the UI thread.
+                    // These two calls run ON the UI thread — FinalizeStartup is the continuation
+                    // scheduled onto uiScheduler above, so "safe off the UI thread" (what this comment
+                    // used to say) was the opposite of true. The SEND is off-thread, but the payload used
+                    // to be built right here, and it contained the WMI hardware fingerprint.
+                    //
+                    // It is safe now because TelemetryClient.Post takes a factory evaluated on the
+                    // sending thread. Anything added to a payload later is therefore also off-thread by
+                    // construction — which is why the fix was the signature and not a cached field.
                     var telemetry = Get<ITelemetryService>();
                     if (telemetry != null)
                     {

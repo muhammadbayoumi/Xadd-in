@@ -365,6 +365,7 @@
     <Compile Include="Infrastructure\Database\LocalDbManager.WriteSession.cs" />
     <Compile Include="Infrastructure\Database\LocalDbManager.SyncState.cs" />
     <Compile Include="Infrastructure\Database\LocalDbTypes.cs" />
+    <Compile Include="Infrastructure\Database\BoundedMonitor.cs" />
     <Compile Include="Infrastructure\Database\SqlIdentifier.cs" />
     <Compile Include="Infrastructure\Database\SqlBuilderService.cs" />
     <Compile Include="Infrastructure\Database\Tier1DdlFingerprint.cs" />

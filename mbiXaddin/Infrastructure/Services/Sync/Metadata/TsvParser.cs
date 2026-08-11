@@ -40,6 +40,25 @@ namespace mbiXaddin.Infrastructure.Services
             string cacheKey = typeof(T).FullName + "|" + string.Join("\t", headers);
             var propMap = _mapCache.GetOrAdd(cacheKey, _ => BuildPropertyMap<T>(headers));
 
+            // A header row that matches NOTHING is not a sheet with unfamiliar columns — it is not this
+            // sheet at all. Without this the loop below still runs: every cell is skipped by the
+            // TryGetValue `continue`, and a blank T is added to Valid with Errors left empty. One blank
+            // row per input line, reported as a clean parse.
+            //
+            // That is how a captive portal poisons the cache. A hotel or airport wifi answers the
+            // metadata URL with 200 OK and an HTML login page; nothing checks Content-Type, so the body
+            // arrives here, multi-line HTML clears the `lines.Length < 2` guard above, and ~80 blank
+            // entities come back looking like a successful fetch. The callers then truncate and refill
+            // TIER-1 with them and stamp a 24-hour freshness marker over the result.
+            //
+            // Keyed on "nothing matched", never on "something didn't match": a sheet that GAINS a column
+            // this build does not know about is normal and must keep working.
+            if (propMap.Count == 0)
+                return FetchResult<T>.Empty(
+                    $"The response does not look like {typeof(T).Name} data — none of its " +
+                    $"{headers.Length} column(s) is recognised. First column: '{Preview(headers)}'. " +
+                    "A captive portal or sign-in page answering with 200 OK looks exactly like this.");
+
             for (int i = 1; i < lines.Length; i++)
             {
                 string line = lines[i];
@@ -84,6 +103,16 @@ namespace mbiXaddin.Infrastructure.Services
             }
 
             return result;
+        }
+
+        /// <summary>
+        /// A short, safe echo of what actually arrived, for the failure reason. Truncated because the
+        /// first "column" of an HTML page is a whole tag, and the reason string is logged.
+        /// </summary>
+        private static string Preview(string[] headers)
+        {
+            string first = headers.Length > 0 ? (headers[0] ?? string.Empty) : string.Empty;
+            return first.Length <= 40 ? first : first.Substring(0, 40) + "…";
         }
 
         private static Dictionary<int, System.Reflection.PropertyInfo> BuildPropertyMap<T>(string[] headers)

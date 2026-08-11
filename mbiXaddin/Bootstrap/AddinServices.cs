@@ -165,10 +165,19 @@ namespace mbiXaddin.Bootstrap
 
                 // ── 3b. Warm the hardware fingerprint OFF the UI thread (1-A) ──
                 // DeviceFingerprintService.GetDeviceID() runs WMI queries (Win32_BaseBoard/Processor)
-                // that can take seconds on some machines. Computing it lazily on the UI thread later
-                // (e.g. via TrackIdentity during FinalizeStartup, or the telemetry shutdown flush)
-                // would jank the ribbon. Pre-compute it on a background thread so every consumer —
-                // license check, telemetry, shutdown — hits the cache. Failures fall back internally.
+                // that can take seconds on some machines. Pre-compute it on a background thread so every
+                // consumer — license check, telemetry, shutdown — hits the cache. Failures fall back
+                // internally.
+                //
+                // THIS PREWARM IS NOT A GUARANTEE, and the comment here used to claim it was. It is a
+                // head start in a race: for years the very next telemetry call built its payload — with
+                // `hwid = DeviceId` in it — as an ARGUMENT, which C# evaluates on THIS thread before the
+                // callee is even entered. So the UI thread either ran WMI itself or blocked on the
+                // fingerprint's lock waiting for this task, on every launch on every machine.
+                //
+                // Two changes make the guarantee real, and both are enforced by TelemetryPayloadThreadTests:
+                // TelemetryClient.Post now takes a payload FACTORY evaluated on the sending thread, and
+                // the durable crash path reads DeviceIdIfKnown, which never runs WMI at all.
                 var fingerprint = SafeGet<IDeviceFingerprintService>();
                 if (fingerprint != null)
                     System.Threading.Tasks.Task.Run(() =>
