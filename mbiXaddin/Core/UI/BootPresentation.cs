@@ -24,6 +24,7 @@
  * ======================================================================================================== */
 
 using System;
+using System.Collections.Generic;
 
 namespace mbiXaddin.Core.UI
 {
@@ -92,5 +93,45 @@ namespace mbiXaddin.Core.UI
             }
         }
 
+        /// <summary>
+        /// Which controls of the surviving group must be hidden so that ONLY the one explaining the wait
+        /// is left on screen. Hiding whole groups is not enough: the icon button shares its group with
+        /// four siblings, and four buttons with blank placeholder icons is the same confusing picture the
+        /// reduced ribbon exists to remove — just smaller.
+        /// </summary>
+        /// <param name="keep">
+        /// The one control that must survive. If it is NOT among <paramref name="siblings"/> — nested one
+        /// level deeper, or simply the wrong group — this returns nothing at all. Hiding the rest in that
+        /// case would leave a group that is empty AND silent, which is strictly worse than the blank
+        /// icons; refusing to act is the only safe answer to a shape we do not recognise.
+        /// </param>
+        /// <remarks>
+        /// Generic over a reference type rather than typed to the ribbon: identity is the entire rule, and
+        /// keeping it free of Microsoft.Office.Tools lets it be proven without an Office host.
+        /// </remarks>
+        public static IReadOnlyList<T> SiblingsToHide<T>(IEnumerable<T> siblings, T keep) where T : class
+        {
+            var hide = new List<T>();
+            if (siblings == null || keep == null) return hide;
+
+            bool keepWasFound = false;
+
+            foreach (var control in siblings)
+            {
+                // A null slot is not something to hide, and calling through it would take the whole
+                // boot presentation down the catch path for no gain.
+                if (control == null) continue;
+
+                if (ReferenceEquals(control, keep))
+                {
+                    keepWasFound = true;
+                    continue;
+                }
+
+                hide.Add(control);
+            }
+
+            return keepWasFound ? (IReadOnlyList<T>)hide : new List<T>();
+        }
     }
 }

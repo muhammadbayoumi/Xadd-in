@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using mbiXaddin.Core;
 using mbiXaddin.Core.UI;
 using Xunit;
@@ -85,6 +86,88 @@ namespace UI.Tests
         public void The_backstop_is_short_enough_to_be_a_wait_and_not_an_outage()
         {
             Assert.InRange(BootPresentation.RevealBackstop.TotalSeconds, 5, 60);
+        }
+
+        // ── Reducing to ONE control, not one group ──
+        //
+        // Hiding whole groups left the icon button's four room-mates on screen wearing blank
+        // placeholders. These prove the second level of hiding, and — far more importantly — that it
+        // cannot swallow the one control the whole feature is built around.
+
+        private sealed class Ctl
+        {
+            public Ctl(string name) { Name = name; }
+            public string Name { get; }
+            public override string ToString() => Name;
+        }
+
+        [Fact]
+        public void The_button_that_explains_the_wait_is_never_among_the_hidden()
+        {
+            var keep = new Ctl("btnSyncIcons");
+            var group = new[] { new Ctl("btnCheckUpdates"), keep, new Ctl("btnLog") };
+
+            Assert.DoesNotContain(keep, BootPresentation.SiblingsToHide(group, keep));
+        }
+
+        [Fact]
+        public void Every_other_control_in_the_group_is_hidden()
+        {
+            // The five controls of group2, as the designer declares them.
+            var keep = new Ctl("btnSyncIcons");
+            var group = new[]
+            {
+                new Ctl("btnCheckUpdates"), keep, new Ctl("btnSyncAssets"),
+                new Ctl("btnLog"), new Ctl("mnuNotifications")
+            };
+
+            var hidden = BootPresentation.SiblingsToHide(group, keep);
+
+            Assert.Equal(4, hidden.Count);
+            Assert.Equal(
+                new[] { "btnCheckUpdates", "btnSyncAssets", "btnLog", "mnuNotifications" },
+                hidden.Select(c => c.Name));
+        }
+
+        [Fact]
+        public void A_group_that_does_not_contain_the_kept_control_is_left_completely_alone()
+        {
+            // The dangerous shape: someone nests btnSyncIcons inside a RibbonBox, so it is no longer a
+            // direct item of the group. Hiding "everything except it" would then hide EVERYTHING, and the
+            // reduced ribbon becomes an empty ribbon — the exact outage this feature exists to prevent.
+            // Refusing to act is the only safe answer to a layout the rule does not recognise.
+            var group = new[] { new Ctl("someBox"), new Ctl("btnLog") };
+
+            Assert.Empty(BootPresentation.SiblingsToHide(group, new Ctl("btnSyncIcons")));
+        }
+
+        [Fact]
+        public void A_missing_group_or_a_missing_button_hides_nothing()
+        {
+            Assert.Empty(BootPresentation.SiblingsToHide<Ctl>(null, new Ctl("btnSyncIcons")));
+            Assert.Empty(BootPresentation.SiblingsToHide(new[] { new Ctl("btnLog") }, null));
+        }
+
+        [Fact]
+        public void A_null_slot_in_the_group_is_skipped_rather_than_hidden()
+        {
+            // Ribbon collections are built at runtime; a null entry must not reach the COM write, where
+            // it would throw and take the whole boot presentation down the catch path.
+            var keep = new Ctl("btnSyncIcons");
+            var hidden = BootPresentation.SiblingsToHide(new[] { null, keep, new Ctl("btnLog") }, keep);
+
+            Assert.Equal(new[] { "btnLog" }, hidden.Select(c => c.Name));
+        }
+
+        [Fact]
+        public void Identity_is_reference_equality_not_a_lookalike()
+        {
+            // Two distinct controls could carry the same name. Only the instance actually on the ribbon
+            // may survive; a namesake must still be hidden, or two buttons stay visible.
+            var keep = new Ctl("btnSyncIcons");
+            var twin = new Ctl("btnSyncIcons");
+
+            Assert.Equal(new[] { twin }, BootPresentation.SiblingsToHide(new[] { keep, twin }, keep));
         }
 
         // ── The label, which is the only thing on screen while hidden ──

@@ -250,9 +250,26 @@ namespace mbiXaddin
         // First-run boot presentation (Issue 11)
         // ═══════════════════════════════════════════════════════════
 
-        /// <summary>Groups hidden while the first-run icon download runs. Empty on every later launch.</summary>
+        /// <summary>Whole groups hidden while the first-run icon download runs. Empty on every later launch.</summary>
         private readonly System.Collections.Generic.List<Microsoft.Office.Tools.Ribbon.RibbonGroup>
-            _hiddenAtBoot = new System.Collections.Generic.List<Microsoft.Office.Tools.Ribbon.RibbonGroup>();
+            _hiddenGroupsAtBoot = new System.Collections.Generic.List<Microsoft.Office.Tools.Ribbon.RibbonGroup>();
+
+        /// <summary>
+        /// The icon button's own siblings, hidden one by one — the four controls that share its group and
+        /// would otherwise sit beside it wearing blank placeholders.
+        ///
+        /// <para>
+        /// A second list rather than one, because the ribbon object model forces it: RibbonGroup and
+        /// RibbonControl are unrelated interfaces, and their only shared ancestor — RibbonComponent — does
+        /// not declare Visible. Verified by reflection over Microsoft.Office.Tools.Common, not assumed.
+        /// </para>
+        /// </summary>
+        private readonly System.Collections.Generic.List<Microsoft.Office.Tools.Ribbon.RibbonControl>
+            _hiddenControlsAtBoot = new System.Collections.Generic.List<Microsoft.Office.Tools.Ribbon.RibbonControl>();
+
+        /// <summary>True when the ribbon is whole — nothing was reduced, or everything already came back.</summary>
+        private bool NothingIsHiddenAtBoot
+            => _hiddenGroupsAtBoot.Count == 0 && _hiddenControlsAtBoot.Count == 0;
 
         /// <summary>When the ribbon was reduced, for the time backstop. Null means it never was.</summary>
         private DateTime? _bootPresentationStartedUtc;
@@ -271,13 +288,14 @@ namespace mbiXaddin
         private System.Windows.Forms.Timer _bootRevealTimer;
 
         /// <summary>
-        /// On a FIRST run only, hides every group except the one holding the icon button, so the wait
-        /// reads as an add-in starting rather than an add-in broken.
+        /// On a FIRST run only, reduces the ribbon to the single button that says what is happening, so
+        /// the wait reads as an add-in starting rather than an add-in broken.
         ///
         /// <para>
-        /// Groups, not individual controls: hiding a group is one COM write instead of forty, and Office
-        /// re-flows the tab cleanly. The group containing btnSyncIcons stays, because it is the only
-        /// thing telling the user anything.
+        /// Two levels, because one is not enough. Every OTHER group is hidden whole — one COM write
+        /// instead of forty, and Office re-flows the tab cleanly. Inside the icon button's OWN group the
+        /// hiding goes per control, because that group holds five buttons and leaving four of them beside
+        /// it, each wearing a blank placeholder, is the same confusing picture in miniature.
         /// </para>
         /// </summary>
         private void EnterBootPresentationIfNeeded()
@@ -289,17 +307,35 @@ namespace mbiXaddin
 
             try
             {
-                var keep = this.btnSyncIcons?.Parent as Microsoft.Office.Tools.Ribbon.RibbonGroup;
+                var keep = this.btnSyncIcons;
+                var keepGroup = keep?.Parent as Microsoft.Office.Tools.Ribbon.RibbonGroup;
+
+                // No home for the one control that must survive means no safe way to reduce anything:
+                // the loop below would hide all 19 groups including its own, and the user would be left
+                // with an empty tab and no explanation. Ship the old, ugly, working ribbon instead.
+                if (keepGroup == null)
+                {
+                    _logger?.LogWarning(
+                        "Boot presentation skipped: the icon button has no parent group, so there is " +
+                        "nothing that could stay visible to explain the wait.", SourceName);
+                    return;
+                }
 
                 foreach (var tab in this.Tabs)
                     foreach (var group in tab.Groups)
                     {
-                        if (ReferenceEquals(group, keep) || !group.Visible) continue;
+                        if (ReferenceEquals(group, keepGroup))
+                        {
+                            HideSiblingsOfTheIconButton(group, keep);
+                            continue;
+                        }
+
+                        if (!group.Visible) continue;
                         group.Visible = false;
-                        _hiddenAtBoot.Add(group);
+                        _hiddenGroupsAtBoot.Add(group);
                     }
 
-                if (_hiddenAtBoot.Count == 0) return;
+                if (NothingIsHiddenAtBoot) return;
 
                 _bootPresentationStartedUtc = DateTime.UtcNow;
 
@@ -309,20 +345,51 @@ namespace mbiXaddin
                 {
                     Interval = (int)BootPresentation.RevealBackstop.TotalMilliseconds
                 };
-                _bootRevealTimer.Tick += (s, e) => RevealAllHiddenGroups("backstop timer");
+                _bootRevealTimer.Tick += (s, e) => RestoreTheReducedRibbon("backstop timer");
                 _bootRevealTimer.Start();
 
                 _logger?.LogInfo(
-                    $"First run: {_hiddenAtBoot.Count} ribbon group(s) hidden until the icon set arrives. " +
-                    $"They return on any terminal icon state, or after " +
-                    $"{BootPresentation.RevealBackstop.TotalSeconds:F0}s regardless.", SourceName);
+                    $"First run: {_hiddenGroupsAtBoot.Count} ribbon group(s) and " +
+                    $"{_hiddenControlsAtBoot.Count} sibling control(s) hidden — only '{keep.Label}' " +
+                    $"remains until the icon set arrives. Everything returns on any terminal icon state, " +
+                    $"or after {BootPresentation.RevealBackstop.TotalSeconds:F0}s regardless.", SourceName);
             }
             catch (Exception ex)
             {
                 // A ribbon that failed to hide is the OLD behaviour, which is survivable. A ribbon left
                 // half-hidden is not — so undo whatever was done before giving up.
                 _logger?.LogWarning($"Boot presentation skipped: {ex.Message}", SourceName);
-                RevealAllHiddenGroups("hide failed part-way");
+                RestoreTheReducedRibbon("hide failed part-way");
+            }
+        }
+
+        /// <summary>
+        /// Hides everything sharing the icon button's group, so that button is alone on the tab.
+        /// The membership rule itself is pure and proven in <see cref="BootPresentation.SiblingsToHide"/>;
+        /// all that happens here is the COM write and the bookkeeping needed to undo it.
+        /// </summary>
+        private void HideSiblingsOfTheIconButton(
+            Microsoft.Office.Tools.Ribbon.RibbonGroup group,
+            Microsoft.Office.Tools.Ribbon.RibbonControl keep)
+        {
+            var toHide = BootPresentation.SiblingsToHide(group.Items, keep);
+
+            // Nothing to hide in a group that plainly HAS siblings means the rule refused: the icon button
+            // is not a direct item of it (nested in a box, say). Worth a line — the reduced ribbon will
+            // look wrong to whoever reshapes the designer, and this says why without a debugger.
+            if (toHide.Count == 0 && group.Items.Count > 1)
+            {
+                _logger?.LogDebug(
+                    $"Boot presentation left group '{group.Name}' intact — the icon button is not one of " +
+                    "its direct items, so hiding the rest could have emptied it.", SourceName);
+                return;
+            }
+
+            foreach (var control in toHide)
+            {
+                if (!control.Visible) continue;
+                control.Visible = false;
+                _hiddenControlsAtBoot.Add(control);
             }
         }
 
@@ -333,18 +400,18 @@ namespace mbiXaddin
         /// </summary>
         private void RevealIfBootPresentationIsOver(IconSyncStatus state)
         {
-            if (_hiddenAtBoot.Count == 0 || _bootPresentationStartedUtc == null) return;
+            if (NothingIsHiddenAtBoot || _bootPresentationStartedUtc == null) return;
 
             TimeSpan elapsed = DateTime.UtcNow - _bootPresentationStartedUtc.Value;
             if (!BootPresentation.ShouldReveal(state, elapsed)) return;
 
-            RevealAllHiddenGroups(
+            RestoreTheReducedRibbon(
                 elapsed >= BootPresentation.RevealBackstop
                     ? $"backstop after {elapsed.TotalSeconds:F0}s — the icon lane never reported"
                     : $"icon lane reached {state}");
         }
 
-        private void RevealAllHiddenGroups(string reason)
+        private void RestoreTheReducedRibbon(string reason)
         {
             // Stop the timer FIRST and unconditionally, so an early reveal cannot leave a timer running
             // to fire into a session that no longer has anything hidden.
@@ -359,22 +426,40 @@ namespace mbiXaddin
                 _bootRevealTimer = null;
             }
 
-            if (_hiddenAtBoot.Count == 0) return;
+            if (NothingIsHiddenAtBoot) return;
 
+            // Controls first, then their groups: a control restored inside a still-hidden group is fine,
+            // but the reverse order would briefly show a group whose contents are still coming back.
+            int restored = RestoreEach(_hiddenControlsAtBoot, c => c.Visible = true, "control");
+            restored += RestoreEach(_hiddenGroupsAtBoot, g => g.Visible = true, "group");
+
+            _bootPresentationStartedUtc = null;
+            _logger?.LogInfo($"Ribbon restored ({restored} item(s)) — {reason}.", SourceName);
+        }
+
+        /// <summary>
+        /// Shows every item in one hidden-list and empties it, reporting how many actually came back.
+        /// Generic because RibbonGroup and RibbonControl share no ancestor that declares Visible, and
+        /// two hand-copied loops would be two places for the next fix to miss one.
+        /// </summary>
+        private int RestoreEach<T>(System.Collections.Generic.List<T> hidden, Action<T> show, string kind)
+        {
             int restored = 0;
-            foreach (var group in _hiddenAtBoot)
+
+            foreach (var item in hidden)
             {
-                // Per-group try: one control that refuses must not strand the other twenty.
-                try { group.Visible = true; restored++; }
+                // Per-item try: one control that refuses must not strand the other twenty.
+                try { show(item); restored++; }
                 catch (Exception ex)
                 {
-                    _logger?.LogWarning($"Could not restore ribbon group: {ex.Message}", SourceName);
+                    _logger?.LogWarning($"Could not restore a hidden ribbon {kind}: {ex.Message}", SourceName);
                 }
             }
 
-            _hiddenAtBoot.Clear();
-            _bootPresentationStartedUtc = null;
-            _logger?.LogInfo($"Ribbon restored ({restored} group(s)) — {reason}.", SourceName);
+            // Cleared either way. An item that would not come back will not come back on a retry, and
+            // keeping it here would make NothingIsHiddenAtBoot lie for the rest of the session.
+            hidden.Clear();
+            return restored;
         }
 
         private void ApplyInitialIcons()
