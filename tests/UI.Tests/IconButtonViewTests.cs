@@ -14,9 +14,9 @@ namespace UI.Tests
         // reading as before because the two states they exercise are the two unambiguous ones.
         private static RibbonButtonView I(
             IconSyncStatus state, bool blocked = false, bool online = true,
-            bool enabled = true, int percent = 0, string ver = "1.0")
+            bool enabled = true, int percent = 0, string ver = "1.0", bool firstRun = false)
             => IconButtonView.From(
-                state, blocked,
+                state, blocked, firstRun,
                 online ? ConnectivityStatus.Online : ConnectivityStatus.Offline,
                 enabled, percent, ver);
 

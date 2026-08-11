@@ -172,10 +172,11 @@ namespace UI.Tests
 
         // ── The label, which is the only thing on screen while hidden ──
 
-        private static string IconLabel(ConnectivityStatus connectivity) =>
+        private static string IconLabel(ConnectivityStatus connectivity, bool firstRun = false) =>
             IconButtonView.From(
                 state: IconSyncStatus.Idle,
                 blocked: false,
+                firstRun: firstRun,
                 connectivity: connectivity,
                 enabled: true,
                 percent: 0,
@@ -207,11 +208,71 @@ namespace UI.Tests
             foreach (IconSyncStatus s in Enum.GetValues(typeof(IconSyncStatus)))
                 foreach (ConnectivityStatus c in Enum.GetValues(typeof(ConnectivityStatus)))
                     foreach (bool blocked in new[] { true, false })
-                    {
-                        var view = IconButtonView.From(s, blocked, c, true, 0, "1");
-                        Assert.False(string.IsNullOrWhiteSpace(view.Label),
-                            $"Empty label for state={s}, connectivity={c}, blocked={blocked}.");
-                    }
+                        foreach (bool firstRun in new[] { true, false })
+                        {
+                            var view = IconButtonView.From(s, blocked, firstRun, c, true, 0, "1");
+                            Assert.False(string.IsNullOrWhiteSpace(view.Label),
+                                $"Empty label for state={s}, connectivity={c}, blocked={blocked}, firstRun={firstRun}.");
+                        }
+        }
+
+        // ── The first-run caption ──
+        //
+        // The button speaks for the whole add-in while it is alone on the ribbon, so it must NOT narrate
+        // the icon lane. These pin that down: one caption for the entire wait, whatever the lane is doing.
+
+        [Fact]
+        public void The_first_run_caption_replaces_every_icon_lane_state()
+        {
+            // Idle -> Checking -> Syncing -> Succeeded all pass in the ~13 s a first run takes. Without
+            // this the user watches four captions they have no context for, on the only button they can
+            // see. Connectivity varied too, because "Offline Icons" is just as wrong here.
+            foreach (IconSyncStatus s in Enum.GetValues(typeof(IconSyncStatus)))
+                foreach (ConnectivityStatus c in Enum.GetValues(typeof(ConnectivityStatus)))
+                {
+                    var view = IconButtonView.From(s, blocked: false, firstRun: true,
+                        connectivity: c, enabled: true, percent: 0, displayVersion: "1");
+
+                    Assert.Equal(IconLabels.FirstRun, view.Label);
+                }
+        }
+
+        [Fact]
+        public void A_required_update_still_outranks_the_first_run_caption()
+        {
+            // The one state that must survive: its caption is an instruction. Hidden behind the setup
+            // message, a blocked user sees one button, one soothing sentence, and no way forward.
+            Assert.Equal(IconLabels.Locked,
+                IconButtonView.From(IconSyncStatus.Idle, blocked: true, firstRun: true,
+                    connectivity: ConnectivityStatus.Online, enabled: false, percent: 0, displayVersion: "1").Label);
+        }
+
+        [Fact]
+        public void The_caption_returns_to_the_real_state_the_moment_the_first_run_ends()
+        {
+            // The failure this guards is a caption frozen on "Setting Up mbiX..." after the ribbon came
+            // back — which is what deriving the flag from "no local manifest" would have produced on a
+            // failed download, since a failed download never writes a manifest.
+            Assert.Equal(IconLabels.Error,
+                IconButtonView.From(IconSyncStatus.Error, blocked: false, firstRun: false,
+                    connectivity: ConnectivityStatus.Online, enabled: true, percent: 0, displayVersion: "1").Label);
+        }
+
+        [Fact]
+        public void The_first_run_caption_is_not_one_of_the_icon_lane_captions()
+        {
+            // It has to read as the add-in starting, not as an icon operation. Also protects the
+            // StateIcons contract: labels are keys in icons_map.json, so a duplicate would silently
+            // share another state's icon.
+            var laneLabels = new[]
+            {
+                IconLabels.Locked, IconLabels.Checking, IconLabels.Syncing, IconLabels.Offline,
+                IconLabels.Cached, IconLabels.Error, IconLabels.Succeeded, IconLabels.UpToDate,
+                IconLabels.Idle
+            };
+
+            Assert.DoesNotContain(IconLabels.FirstRun, laneLabels);
+            Assert.DoesNotContain("Icon", IconLabels.FirstRun);
         }
     }
 }

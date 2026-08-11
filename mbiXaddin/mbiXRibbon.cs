@@ -348,6 +348,13 @@ namespace mbiXaddin
                 _bootRevealTimer.Tick += (s, e) => RestoreTheReducedRibbon("backstop timer");
                 _bootRevealTimer.Start();
 
+                // Tell the rest of the add-in what the user is looking at, so the one remaining button
+                // can say "Setting Up mbiX..." instead of narrating the icon lane to someone who has no
+                // idea what an icon lane is. Set AFTER the hiding succeeded — this announces a fact, it
+                // does not request one. Safe here: Notify posts to the message loop rather than calling
+                // back synchronously, and the ribbon's own initial push happens later in InitializeRibbonCore.
+                _state?.SetFirstRunSetup(true);
+
                 _logger?.LogInfo(
                     $"First run: {_hiddenGroupsAtBoot.Count} ribbon group(s) and " +
                     $"{_hiddenControlsAtBoot.Count} sibling control(s) hidden — only '{keep.Label}' " +
@@ -435,6 +442,11 @@ namespace mbiXaddin
 
             _bootPresentationStartedUtc = null;
             _logger?.LogInfo($"Ribbon restored ({restored} item(s)) — {reason}.", SourceName);
+
+            // LAST, after the lists are cleared. This publishes a state change, which comes back through
+            // the message loop as another OnGlobalStateChanged — and by then NothingIsHiddenAtBoot is
+            // true, so the re-entry stops at the guard above instead of looping.
+            _state?.SetFirstRunSetup(false);
         }
 
         /// <summary>

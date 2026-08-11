@@ -622,6 +622,23 @@ namespace mbiXaddin.Core.UI
         public const string Succeeded = "Icons Updated";
         public const string UpToDate = "Latest Icon Set";
         public const string Idle = "Synchronize Icons";
+
+        /// <summary>
+        /// FIRST RUN ONLY, and the one label here that deliberately breaks this class's own rules.
+        ///
+        /// <para>
+        /// It does not say "Icon" because at this moment the button is not reporting on icons — it is the
+        /// only control left on the ribbon, standing in for the whole add-in while the first download
+        /// runs. It names the product because a brand-new user has never seen this button before and
+        /// "Checking Icons..." tells them nothing about what they are waiting for, or that they will
+        /// only ever wait once.
+        /// </para>
+        /// <para>
+        /// STILL a StateIcons key like every other label — add "Setting Up mbiX..." to btnSyncIcons in
+        /// icons_map.json or this state falls back to the control's default icon.
+        /// </para>
+        /// </summary>
+        public const string FirstRun = "Setting Up mbiX...";
     }
 
     /// <summary>
@@ -638,9 +655,15 @@ namespace mbiXaddin.Core.UI
         /// machine was told "Offline Icons". Tolerable when the rest of the ribbon contradicted it;
         /// not tolerable once this button became the only control on screen during a first run.
         /// </param>
+        /// <param name="firstRun">
+        /// The ribbon is currently reduced to this one button (AddinSnapshot.IsFirstRunSetup). Required,
+        /// not defaulted: a caller who silently gets <c>false</c> renders an icon-lane caption to someone
+        /// looking at an otherwise empty ribbon, and nothing would fail to compile to say so.
+        /// </param>
         public static RibbonButtonView From(
             IconSyncStatus state,
             bool blocked,
+            bool firstRun,
             ConnectivityStatus connectivity,
             bool enabled,
             int percent,
@@ -658,6 +681,16 @@ namespace mbiXaddin.Core.UI
             {
                 // A required add-in update blocks the whole ribbon (parity with License/Data).
                 label = IconLabels.Locked; screenTip = "Locked — update the add-in first";
+            }
+            else if (firstRun)
+            {
+                // Ranked directly under the update lock and above every icon state, deliberately. During
+                // a first run this button IS the ribbon, so it speaks for the add-in, not for its own
+                // lane: Idle → Checking → Syncing → Succeeded would otherwise flicker four unexplained
+                // captions past someone who has never seen the product. Below `blocked` because that
+                // state's caption is an instruction the user has to act on, and burying it here would
+                // leave them stuck on a screen with one button and no way forward.
+                label = IconLabels.FirstRun; screenTip = "Preparing the add-in for first use";
             }
             else if (state == IconSyncStatus.Checking)
             {

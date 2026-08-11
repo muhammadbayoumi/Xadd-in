@@ -341,6 +341,9 @@ namespace mbiXaddin.UI.Commands
                 var view = IconButtonView.From(
                     state: snap.IconState,
                     blocked: snap.IsBlockedByRequiredUpdate,
+                    // Published by the ribbon when it reduces itself, cleared when it restores — so the
+                    // caption can never describe a first run the user is no longer looking at.
+                    firstRun: snap.IsFirstRunSetup,
                     // The full fact, not snap.IsOnline — that collapses Unknown into "not online" and
                     // made this button say "Offline Icons" before the first probe had even returned.
                     connectivity: snap.Connectivity,
@@ -386,6 +389,9 @@ namespace mbiXaddin.UI.Commands
         {
             if (snap.IsBlockedByRequiredUpdate)
                 return "A required add-in update must be installed before icon actions are available.";
+            if (snap.IsFirstRunSetup)
+                return "This happens once. The add-in is downloading what it needs; " +
+                       "the full ribbon appears when it is ready.";
             if (snap.IconState == IconSyncStatus.Checking) return BuildCheckingTip(snap);
             if (snap.IconState == IconSyncStatus.Syncing) return BuildSyncingTip(snap);
             if (!snap.IsOnline) return BuildOfflineTip(snap);
