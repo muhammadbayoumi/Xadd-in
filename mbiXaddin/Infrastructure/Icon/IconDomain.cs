@@ -314,6 +314,69 @@ namespace mbiXaddin.Infrastructure.Icon
         }
     }
 
+    /// <summary>
+    /// When a bitmap already rendered to disk may be reused instead of decoded and resized again.
+    ///
+    /// <para>
+    /// WHY THE CACHE EXISTS. Nothing rendered was ever persisted: the RAM cache is built empty on every
+    /// launch, so all ~125 decode+resize operations ran again in every session, forever. That is
+    /// 335-1054 ms on a fast desktop and around 2.4 s on the 2012 dual-core whose owner reported the
+    /// add-in as hanging — paid on every single start, for work whose answer never changed. And the
+    /// count is not fixed: every icon added makes it worse.
+    /// </para>
+    /// <para>
+    /// WHY THE MANIFEST VERSION IS THE KEY. Reuse is safe only when the icon set is provably the same
+    /// set, and the sync ALREADY treats Version equality as authoritative for exactly that — its fast
+    /// path skips downloading anything when versions match. Borrowing that answer means this cache is
+    /// exactly as strong as the mechanism already trusted with the source files, and introduces no new
+    /// way to be wrong. Anything weaker (file dates, sizes, a count) would eventually show a user icons
+    /// belonging to a different release, with nothing anywhere reporting a fault.
+    /// </para>
+    /// </summary>
+    public static class RenderCachePolicy
+    {
+        /// <summary>
+        /// True only when both versions are known AND identical. "I do not know" resolves to re-render:
+        /// rendering again costs a second, while reusing wrongly costs a ribbon nobody can explain.
+        /// </summary>
+        public static bool CanReuse(string cachedVersion, string currentVersion)
+        {
+            if (string.IsNullOrWhiteSpace(cachedVersion)) return false;
+            if (string.IsNullOrWhiteSpace(currentVersion)) return false;
+
+            // Ordinal, case-SENSITIVE: the version is an opaque token its publisher controls, not a word.
+            // Deciding that two spellings mean one thing would be a guess about someone else's format.
+            return string.Equals(cachedVersion, currentVersion, System.StringComparison.Ordinal);
+        }
+
+        /// <summary>
+        /// The directory name holding renders for one manifest version. Keying the FOLDER is what makes
+        /// invalidation a whole-directory delete instead of a per-file sweep that can miss one.
+        ///
+        /// <para>
+        /// The version arrives inside a DOWNLOADED manifest and is about to become a path segment, so it
+        /// is untrusted input: anything that could traverse ("..") or break out (":", separators) is
+        /// replaced. Never returns empty — an empty name would put bitmaps in the cache root and turn the
+        /// version-scoped delete into a wipe of the whole cache directory.
+        /// </para>
+        /// </summary>
+        public static string FolderNameFor(string version)
+        {
+            const string fallback = "unversioned";
+            if (string.IsNullOrWhiteSpace(version)) return fallback;
+
+            var safe = new System.Text.StringBuilder(version.Length);
+            foreach (char c in version)
+            {
+                if (char.IsLetterOrDigit(c) || c == '-' || c == '_') safe.Append(c);
+                else safe.Append('_');
+            }
+
+            string result = safe.ToString().Trim('_');
+            return string.IsNullOrEmpty(result) ? fallback : result;
+        }
+    }
+
     public static class IconPathGuard
     {
         /// <summary>

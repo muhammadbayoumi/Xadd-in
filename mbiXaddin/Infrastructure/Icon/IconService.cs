@@ -289,6 +289,9 @@ namespace mbiXaddin.Infrastructure.Icon
                     // UI-thread apply that the state event triggers only ever ASSIGNS cached images —
                     // it never renders on the UI thread, so icons can never stall/hang Excel.
                     RebuildIndices("InitializeAsync");
+                    // Point the render cache at THIS manifest version (and drop every other) before
+                    // warming, so the prewarm below reads last session's work instead of redoing it.
+                    PrepareRenderCache(_localConfig?.Version);
                     PrewarmIconCache();
 
                     if (_localConfig.Icons.Count > 0)
@@ -623,7 +626,10 @@ namespace mbiXaddin.Infrastructure.Icon
                             // Warm the RAM image cache INLINE (we are on the background sync thread)
                             // BEFORE signaling Succeeded, so the UI-thread apply triggered by that
                             // state event only ASSIGNS cached images and never renders on the UI thread.
-                            PrewarmIconCache();
+                            // Point the render cache at THIS manifest version (and drop every other) before
+                    // warming, so the prewarm below reads last session's work instead of redoing it.
+                    PrepareRenderCache(_localConfig?.Version);
+                    PrewarmIconCache();
                         }
 
                         _state.SetIconVersion(remoteConfig.Version);
@@ -1106,6 +1112,25 @@ namespace mbiXaddin.Infrastructure.Icon
 
                     if (_imageRamCache.TryRemove(key, out Image old) && old != null)
                         _retiredImages.Add(old);
+
+                    // The DISK render must go too. A ForceRefresh at the SAME manifest version
+                    // re-downloads the source and evicts RAM — but the persisted bitmap is keyed by
+                    // version, so it would survive and be adopted on the next warm. The user would then
+                    // be looking at the OLD icon with nothing anywhere reporting a fault: a wrong answer
+                    // that is believed, which is exactly the risk this cache had to be worth.
+                    string rendered = RenderCachePath(fileName, size);
+                    if (rendered != null && File.Exists(rendered))
+                    {
+                        try { File.Delete(rendered); }
+                        catch (Exception ex)
+                        {
+                            // Failing to delete would silently serve the stale render forever, so this
+                            // one is reported rather than swallowed.
+                            _logger?.LogWarning(
+                                $"Could not evict stale render for {fileName} @ {size}px — it may be " +
+                                $"reused next session: {ex.Message}", CtxEngine);
+                        }
+                    }
                 }
             }
         }
@@ -1683,11 +1708,256 @@ namespace mbiXaddin.Infrastructure.Icon
         }
 
         /// <summary>Renders one icon file at both sizes into the cache (skips internal Office ids).</summary>
+        /// <summary>
+        /// Renders both sizes of one file from a SINGLE decode.
+        ///
+        /// <para>
+        /// This used to be two independent GetIcon calls, and each of them opened the file, read every
+        /// byte, and ran Image.FromStream from scratch before resizing. The decode is the expensive half
+        /// — resizing an already-decoded bitmap is cheap — so half of the entire prewarm was spent
+        /// decoding the same 62 files a second time. On the machine that reported the add-in as slow,
+        /// that is over a second of startup with nothing to show for it.
+        /// </para>
+        /// <para>
+        /// Raster formats only. An .ico is extracted at a size and an .svg is rasterised at a size, so
+        /// neither has a shared decoded intermediate to reuse — they keep the simple path.
+        /// </para>
+        /// </summary>
         private void WarmOne(string fileName)
         {
             if (string.IsNullOrEmpty(fileName) || !fileName.Contains(".")) return; // internal id — nothing to render
-            GetIcon(fileName, isLarge: true);
-            GetIcon(fileName, isLarge: false);
+
+            string ext = Path.GetExtension(fileName).ToLowerInvariant();
+            if (ext == ".svg" || ext == ".ico")
+            {
+                // .svg is forced to 32 by GetIcon, so the second call is already a cache hit.
+                GetIcon(fileName, isLarge: true);
+                GetIcon(fileName, isLarge: false);
+                return;
+            }
+
+            if (!WarmBothSizesFromOneDecode(fileName))
+            {
+                // Anything unexpected — a missing file, an unreadable image — falls back to the original
+                // path so a warm failure can never be worse than not having tried.
+                GetIcon(fileName, isLarge: true);
+                GetIcon(fileName, isLarge: false);
+            }
+        }
+
+        /// <summary>
+        /// Decodes once and caches 32px and 16px masters from that one bitmap. Returns false if it could
+        /// not do so, leaving the caller to fall back.
+        /// </summary>
+        private bool WarmBothSizesFromOneDecode(string fileName)
+        {
+            string key32 = GetCacheKey(fileName, 32);
+            string key16 = GetCacheKey(fileName, 16);
+            if (key32 == null || key16 == null) return false;
+
+            bool need32 = !_imageRamCache.ContainsKey(key32);
+            bool need16 = !_imageRamCache.ContainsKey(key16);
+            if (!need32 && !need16) return true;   // already warm
+
+            // Disk cache first: a master rendered by a PREVIOUS session under this same manifest version
+            // costs a file read instead of a decode plus a resize. This is the whole point of the cache
+            // — the work never changes between sessions, so it should not be repeated between them.
+            if (need32 && TryAdoptRendered(key32, fileName, 32)) need32 = false;
+            if (need16 && TryAdoptRendered(key16, fileName, 16)) need16 = false;
+            if (!need32 && !need16) return true;
+
+            string path = FindIconPath(fileName);
+            if (path == null) return false;
+
+            try
+            {
+                byte[] fileBytes = _storage.ReadBytes(path);
+                if (fileBytes == null || fileBytes.Length == 0) return false;
+
+                // Same render gate as GetIcon: GDI+ is never touched from two threads at once.
+                lock (_renderGate)
+                {
+                    using (var ms = new MemoryStream(fileBytes))
+                    using (var rawImg = Image.FromStream(ms))
+                    {
+                        // Re-check inside the lock — GetIcon may have rendered one of these meanwhile.
+                        if (need32 && !_imageRamCache.ContainsKey(key32)) CacheMaster(key32, fileName, 32, rawImg);
+                        if (need16 && !_imageRamCache.ContainsKey(key16)) CacheMaster(key16, fileName, 16, rawImg);
+                    }
+                }
+
+                return true;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning($"Single-decode warm failed for {fileName}: {ex.Message}", CtxEngine);
+                return false;
+            }
+        }
+
+        // ═══════════════════════════════════════════════════════════
+        // Rendered-bitmap disk cache (Issue 16)
+        // ═══════════════════════════════════════════════════════════
+
+        /// <summary>
+        /// Where this session's renders live, or null when there is no manifest version to key them by
+        /// (a first run) — in which case nothing is written and nothing is read. Resolved once per
+        /// sync so a version bump moves the whole cache to a new folder rather than editing one.
+        /// </summary>
+        private string _renderCacheDir;
+
+        /// <summary>
+        /// Points the render cache at the current manifest version and deletes every other version's
+        /// folder. Called after the indices are rebuilt, on the background thread.
+        ///
+        /// <para>
+        /// Deleting the OTHER folders is what keeps this bounded: without it the cache grows by one full
+        /// icon set on every manifest bump, forever, in a directory nobody ever looks at.
+        /// </para>
+        /// </summary>
+        private void PrepareRenderCache(string manifestVersion)
+        {
+            _renderCacheDir = null;
+            if (string.IsNullOrWhiteSpace(manifestVersion)) return;
+
+            try
+            {
+                string folder = RenderCachePolicy.FolderNameFor(manifestVersion);
+                string dir = Path.Combine(Paths.RenderCacheDir, folder);
+                Directory.CreateDirectory(dir);
+
+                if (Directory.Exists(Paths.RenderCacheDir))
+                    foreach (string stale in Directory.GetDirectories(Paths.RenderCacheDir))
+                    {
+                        if (string.Equals(Path.GetFileName(stale), folder, StringComparison.Ordinal)) continue;
+
+                        // Per-folder try: one undeletable leftover (a file still open, a lock) must not
+                        // stop the cache from working for the version that matters.
+                        try { Directory.Delete(stale, recursive: true); }
+                        catch (Exception ex)
+                        {
+                            _logger?.LogDebug(
+                                $"Could not delete stale render cache '{Path.GetFileName(stale)}': {ex.Message}",
+                                CtxEngine);
+                        }
+                    }
+
+                _renderCacheDir = dir;
+            }
+            catch (Exception ex)
+            {
+                // A render cache that cannot be prepared is a slower start, not a failure. Everything
+                // below is written so that _renderCacheDir == null simply means "render as before".
+                _logger?.LogWarning($"Render cache unavailable — rendering every session: {ex.Message}", CtxEngine);
+                _renderCacheDir = null;
+            }
+        }
+
+        /// <summary>The on-disk file for one master, or null when the cache is unavailable.</summary>
+        private string RenderCachePath(string fileName, int size)
+        {
+            if (_renderCacheDir == null) return null;
+
+            string key = IconIdentity.CacheKey(fileName, size);
+            if (key == null) return null;
+
+            // The identity key already collapses spellings and case, so it is a safe, stable file name.
+            return Path.Combine(_renderCacheDir, key + ".png");
+        }
+
+        /// <summary>
+        /// Loads a previously rendered master, or null. A corrupt or half-written file is deleted and
+        /// treated as a miss — the source is still on disk, so re-rendering always recovers.
+        /// </summary>
+        private Image TryLoadRendered(string fileName, int size)
+        {
+            string path = RenderCachePath(fileName, size);
+            if (path == null || !File.Exists(path)) return null;
+
+            try
+            {
+                // Read the bytes and decode from memory: Image.FromFile keeps the file locked for the
+                // lifetime of the Image, which would stop the next version's cleanup from deleting it.
+                byte[] bytes = File.ReadAllBytes(path);
+                using (var ms = new MemoryStream(bytes))
+                    return new Bitmap(Image.FromStream(ms));
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogDebug($"Discarding unreadable render cache entry for {fileName}: {ex.Message}", CtxEngine);
+                try { File.Delete(path); } catch { /* Best effort: the next write overwrites it anyway. */ }
+                return null;
+            }
+        }
+
+        /// <summary>Writes a rendered master for the next session. Best effort — never fails a render.</summary>
+        private void TrySaveRendered(string fileName, int size, Image master)
+        {
+            string path = RenderCachePath(fileName, size);
+            if (path == null || master == null) return;
+
+            try
+            {
+                // Write to a temp name and move, so a session that dies mid-write cannot leave a
+                // truncated PNG that the next start would read as a real icon.
+                string temp = path + ".tmp";
+                master.Save(temp, System.Drawing.Imaging.ImageFormat.Png);
+                if (File.Exists(path)) File.Delete(path);
+                File.Move(temp, path);
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogDebug($"Could not persist render for {fileName}: {ex.Message}", CtxEngine);
+            }
+        }
+
+        /// <summary>
+        /// Puts a master rendered by a previous session straight into the RAM cache. Returns false on a
+        /// miss, so the caller decodes as before — the disk cache is an optimisation, never a dependency.
+        /// </summary>
+        private bool TryAdoptRendered(string cacheKey, string fileName, int size)
+        {
+            var cached = TryLoadRendered(fileName, size);
+            if (cached == null) return false;
+
+            lock (_renderGate)
+            {
+                // Another thread may have rendered it while this one was reading the file. Keep theirs
+                // and dispose ours: the cache owns exactly one master per key, and a second one would be
+                // handed to a control that nobody would ever free.
+                if (_imageRamCache.ContainsKey(cacheKey)) { cached.Dispose(); return true; }
+
+                if (_imageRamCache.Count >= MaxCachedImages) { cached.Dispose(); return false; }
+
+                _imageRamCache[cacheKey] = cached;
+            }
+
+            _logger.LogDebug($"Reused cached render: [{fileName}] @ {size}px.", CtxEngine);
+            return true;
+        }
+
+        /// <summary>Resizes the shared decoded image into one master and caches it. Caller holds _renderGate.</summary>
+        private void CacheMaster(string cacheKey, string fileName, int size, Image decoded)
+        {
+            if (_imageRamCache.Count >= MaxCachedImages)
+            {
+                _logger.LogWarning(
+                    $"Image cache cap ({MaxCachedImages}) reached — skipping warm of [{fileName}] @ {size}px.",
+                    CtxEngine);
+                return;
+            }
+
+            // ResizeImage always returns a NEW bitmap, so the two masters never alias each other or the
+            // shared decoded source — which is disposed with the using block above.
+            var master = ResizeImage(decoded, size);
+            if (master == null) return;
+
+            _imageRamCache[cacheKey] = master;
+            _logger.LogDebug($"Rendered + cached: [{fileName}] @ {size}px.", CtxEngine);
+
+            // Persist for the NEXT session. Best effort by design: a failure here costs a slower start
+            // once, never a wrong icon, because a missing entry simply renders again.
+            TrySaveRendered(fileName, size, master);
         }
 
         /// <summary>

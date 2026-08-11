@@ -37,6 +37,15 @@ namespace mbiXaddin.Core
         public static readonly string IconsDir = Path.Combine(LocalRoot, "Icons");
 
         /// <summary>
+        /// Post-resize bitmaps, so a session does not decode and resize the same files again. Under
+        /// CacheDir on purpose: everything here is REGENERATED from IconsDir, so losing it costs one
+        /// slow start and nothing else — unlike IconsDir, which holds the only copy of the downloads.
+        /// One subfolder per manifest version (see RenderCachePolicy) so invalidation is a whole-folder
+        /// delete rather than a per-file sweep that can miss one.
+        /// </summary>
+        public static readonly string RenderCacheDir = Path.Combine(CacheDir, "Renders");
+
+        /// <summary>
         /// Managed DATA assets — files the add-in needs but does not ship in the installer, fetched and
         /// version-tracked the same way icons are. Its own root, not a subfolder of Icons: the two have
         /// separate manifests and separate version lines so a data fix never triggers an icon re-check.
