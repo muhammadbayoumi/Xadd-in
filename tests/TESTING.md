@@ -1,0 +1,88 @@
+# How this project is tested
+
+Two rules, both adopted after a pre-release audit found six shipped defects in code that had 1,005
+passing tests. Neither is about coverage percentage; both are about whether a test can tell you
+anything.
+
+---
+
+## 1. A test that does not fail does not work
+
+Write the test first, **watch it fail, and keep the failure output**. Only then write the fix.
+
+This is not ceremony. Two of the defects found in that audit were guarded by green tests:
+
+- `Equal_sort_orders_fall_back_to_the_label` asserted that seventeen dated export views should sort
+  alphabetically **by month name** — Apr 2024, Apr 2025, Dec 2016. It passed for as long as it existed,
+  documenting nonsense as the specification.
+- `Parse_JsonIgnoreProperty_IsNotMapped` fed the parser a sheet whose only column was ignored, and
+  asserted it produced one blank row. That is precisely the degenerate case a captive portal exploits
+  to overwrite the metadata cache with empty rows.
+
+Both were written *after* the code, so both recorded **what it did** rather than **what it should do**.
+Green made them look like guards while they were witnesses for the defence.
+
+When a fix and its test are written together, the test cannot have been seen failing. Prove it anyway:
+
+```bash
+git stash push -q -- <the-production-file> && dotnet test --filter <TheTest> ; git stash pop -q
+```
+
+That is how the boot-timeout, telemetry, icon-identity and lock-leak guards in this suite were each
+confirmed to be real. Twice it exposed a guard that was too narrow to catch its own defect — the
+async scanner reported its own doc comment, and the telemetry scanner missed `PostDurable`.
+
+---
+
+## 2. Extract the decision, then test the decision
+
+Six files hold ~6,500 lines and cannot be unit-tested at all: they touch COM, GDI+, SQLite and HTTP,
+so they cannot be file-linked into a `net8` test project.
+
+    IconService.cs · mbiXRibbon.cs · HttpClientService.cs
+    Bootstrapper.cs · SyncManager.cs · LicenseService.cs
+
+Every defect in the audit lived in one of them. The fix is not a coverage campaign — it is that **each
+repair lifts its decision into a pure class first**, and tests that. Done during the audit:
+
+| Extracted | Decides | Tested in |
+|---|---|---|
+| `IconIdentity` | when two requests are the same icon | `Icon.Tests` |
+| `BoundedMonitor` | a lock that refuses instead of waiting | `SyncDb.Tests` |
+| `BootPresentation` | when the reduced first-run ribbon comes back | `UI.Tests` |
+| `AssetManifestPolicy` | when a manifest from disk may be installed | `UI.Tests` |
+| `ConnectivityStatus` | *(moved to its own file so it could be linked)* | `UI.Tests` |
+
+Coverage then grows where there is real pain, and never blocks a release.
+
+---
+
+## 3. Guards for shapes a compiler cannot see
+
+Three defects had no compiler diagnostic at all — one of them, an `async` method with no `await`, does
+not even produce CS1998 here. Each is now a source-scanning test:
+
+| Test | Rejects |
+|---|---|
+| `FakeAsyncGuardTests` | `async` with no `await` — the body runs on the caller's thread and any timeout around it is inert |
+| `TelemetryPayloadThreadTests` | a telemetry payload built at the call site, which evaluates it on the UI thread |
+| `BootTimeoutGuardTests` | a boot timeout that is declared but never applied, or long enough to read as a hang |
+
+A source scanner has one failure mode — matching nothing and passing forever — so each carries a test
+that the scanner still recognises the shape it hunts.
+
+---
+
+## 4. Every external resource gets a failure test
+
+Not every failure — one per **resource**, because the class is what recurs:
+
+| Resource | Says no by | Covered in |
+|---|---|---|
+| Disk | storage refusing a write | `StorageWriteResultTests` |
+| Lock | a monitor stranded by a throwing logger | `WriteSessionLockLeakTests` |
+| Network | a captive portal answering with HTML | `TsvParserMarkupTests` |
+| Excel/COM | rejecting a call while a cell is edited | `ExcelBusyRecognitionTests` |
+
+The happy path was thoroughly covered before the audit. Every defect it found was on a branch that was
+not.
