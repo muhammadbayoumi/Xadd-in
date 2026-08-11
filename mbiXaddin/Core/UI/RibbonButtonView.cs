@@ -85,6 +85,49 @@ namespace mbiXaddin.Core.UI
     }
 
     // ==============================================================================
+    // The text progress bar.
+    // ==============================================================================
+
+    /// <summary>
+    /// The one renderer for the add-in's text progress bar — <c>[■■■■□□□□□□] 40%</c>.
+    ///
+    /// <para>
+    /// It was written twice, in <c>StatusBarService</c> and in <c>IconCommand</c>, with the same ten
+    /// segments and the same two glyphs copied out by hand. Neither copy was tested, and neither could
+    /// be: both sit in files that carry COM and cannot be linked into a test project. Pulling the
+    /// arithmetic here makes it provable once and makes the two surfaces agree by construction rather
+    /// than by coincidence.
+    /// </para>
+    /// </summary>
+    public static class ProgressBarText
+    {
+        /// <summary>Ten segments, so one segment is exactly ten percent — no rounding to explain.</summary>
+        public const int Segments = 10;
+
+        public const char FilledGlyph = '■';
+        public const char EmptyGlyph = '□';
+
+        /// <summary>
+        /// Percent forced into 0..100. A caller computing <c>done * 100 / total</c> against a stale total
+        /// can hand over 137, and an unclamped bar would then be built with a negative empty count and
+        /// throw inside a tooltip — a crash in the one control a first-run user can see.
+        /// </summary>
+        public static int ClampPercent(int percent)
+            => percent < 0 ? 0 : (percent > 100 ? 100 : percent);
+
+        /// <summary>The bar alone, no brackets and no number: always exactly <see cref="Segments"/> glyphs.</summary>
+        public static string Bar(int percent)
+        {
+            int filled = ClampPercent(percent) / (100 / Segments);
+            return new string(FilledGlyph, filled) + new string(EmptyGlyph, Segments - filled);
+        }
+
+        /// <summary>The bar as both surfaces render it: <c>[■■■■□□□□□□] 40%</c>.</summary>
+        public static string Bracketed(int percent)
+            => "[" + Bar(percent) + "] " + ClampPercent(percent) + "%";
+    }
+
+    // ==============================================================================
     // Centralized label strings (Decision 4-A).
     // ==============================================================================
 
@@ -690,7 +733,12 @@ namespace mbiXaddin.Core.UI
                 // captions past someone who has never seen the product. Below `blocked` because that
                 // state's caption is an instruction the user has to act on, and burying it here would
                 // leave them stuck on a screen with one button and no way forward.
-                label = IconLabels.FirstRun; screenTip = "Preparing the add-in for first use";
+                // ONE bar for the whole first run, not one per file: `percent` is the icon lane's
+                // downloaded-of-total, and the icon lane reaching a terminal state is precisely what ends
+                // the reduced ribbon. So this bar filling to 100% and the full ribbon returning are the
+                // same event described twice — which is the only honest thing a progress bar can promise.
+                label = IconLabels.FirstRun;
+                screenTip = "Preparing the add-in — " + ProgressBarText.Bracketed(percent);
             }
             else if (state == IconSyncStatus.Checking)
             {

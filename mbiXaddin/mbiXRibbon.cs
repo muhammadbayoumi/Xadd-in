@@ -357,8 +357,8 @@ namespace mbiXaddin
 
                 _logger?.LogInfo(
                     $"First run: {_hiddenGroupsAtBoot.Count} ribbon group(s) and " +
-                    $"{_hiddenControlsAtBoot.Count} sibling control(s) hidden — only '{keep.Label}' " +
-                    $"remains until the icon set arrives. Everything returns on any terminal icon state, " +
+                    $"{_hiddenControlsAtBoot.Count} sibling control(s) hidden — only '{keep.Name}' remains, " +
+                    $"about to be captioned '{IconLabels.FirstRun}'. Everything returns on any terminal icon state, " +
                     $"or after {BootPresentation.RevealBackstop.TotalSeconds:F0}s regardless.", SourceName);
             }
             catch (Exception ex)

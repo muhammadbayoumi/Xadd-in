@@ -10,6 +10,7 @@
 
 using mbiXaddin.Core;
 using mbiXaddin.Core.Logging;
+using mbiXaddin.Core.UI;
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -232,8 +233,9 @@ namespace mbiXaddin.Infrastructure.UI
                 string progressPart = "";
                 if (!_isShowingDoneState && _currentPercent >= 0)
                 {
-                    int bars = Math.Max(0, Math.Min(10, _currentPercent / 10));
-                    progressPart = " | [" + new string('■', bars) + new string('□', 10 - bars) + "] " + _currentPercent + "%";
+                    // The shared renderer (Core/UI). It also clamps the NUMBER, which this line did not:
+                    // a stale total could print "137%" beside a bar that had been full for a while.
+                    progressPart = " | " + ProgressBarText.Bracketed(_currentPercent);
                 }
 
                 // 4. Additional details

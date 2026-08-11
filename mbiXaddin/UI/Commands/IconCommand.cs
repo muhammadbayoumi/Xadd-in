@@ -389,9 +389,7 @@ namespace mbiXaddin.UI.Commands
         {
             if (snap.IsBlockedByRequiredUpdate)
                 return "A required add-in update must be installed before icon actions are available.";
-            if (snap.IsFirstRunSetup)
-                return "This happens once. The add-in is downloading what it needs; " +
-                       "the full ribbon appears when it is ready.";
+            if (snap.IsFirstRunSetup) return BuildFirstRunTip(snap);
             if (snap.IconState == IconSyncStatus.Checking) return BuildCheckingTip(snap);
             if (snap.IconState == IconSyncStatus.Syncing) return BuildSyncingTip(snap);
             if (!snap.IsOnline) return BuildOfflineTip(snap);
@@ -452,6 +450,34 @@ namespace mbiXaddin.UI.Commands
                    "This usually takes 1–3 seconds.";
         }
 
+        /// <summary>
+        /// The first-run tip. Deliberately NOT BuildSyncingTip: that one is written for someone who chose
+        /// to sync icons and wants the file count and the target version. This reader has never seen the
+        /// add-in, did not ask for anything, and is looking at one button on an otherwise empty ribbon —
+        /// so it answers their three questions instead. How far along? How long? Is this every time?
+        ///
+        /// <para>
+        /// ONE bar for the whole first run, per the owner's rule — not one per file. The count is shown
+        /// beside it, because a bar that has not moved in four seconds is only reassuring if something
+        /// next to it is counting.
+        /// </para>
+        /// </summary>
+        private string BuildFirstRunTip(AddinSnapshot snap)
+        {
+            int total = snap.IconsTotal;
+            int done = snap.IconsDownloaded;
+            int percent = total > 0 ? (done * 100) / total : 0;
+
+            // Before the manifest lands there is no total, so a "0 of 0 files" line would be worse than
+            // silence — it reads as nothing to do rather than not counted yet.
+            string counted = total > 0 ? $"\n{done} of {total} files" : string.Empty;
+
+            return ProgressBarText.Bracketed(percent) + counted + "\n\n" +
+                   "Setting up for first use — the icons are being downloaded once and kept on this " +
+                   "computer.\n" +
+                   "The rest of the ribbon appears as soon as this finishes. It will not happen again.";
+        }
+
         private string BuildSyncingTip(AddinSnapshot snap)
         {
             int total = snap.IconsTotal;
@@ -459,7 +485,7 @@ namespace mbiXaddin.UI.Commands
             int percent = total > 0 ? (done * 100) / total : 0;
 
             return $"Progress: {done} of {total} files\n" +
-                   $"[{BuildProgressBar(percent)}] {percent}%\n\n" +
+                   $"{ProgressBarText.Bracketed(percent)}\n\n" +
                    $"Target version: v.{DisplayVersion(snap.IconVersion)}\n" +
                    "Streaming directly to local storage — please wait.";
         }
@@ -566,13 +592,6 @@ namespace mbiXaddin.UI.Commands
             return version;
         }
 
-        private static string BuildProgressBar(int percent)
-        {
-            int bars = percent / 10;
-            if (bars < 0) bars = 0;
-            if (bars > 10) bars = 10;
-            return new string('■', bars) + new string('□', 10 - bars);
-        }
 
         // ════════════════════════════════════════════════════════════════════
         // Disposal — cancel in-flight sync and release resources [#A]
