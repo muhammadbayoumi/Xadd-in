@@ -72,6 +72,7 @@ namespace mbiXaddin
             this.btnWhatsapp = this.Factory.CreateRibbonButton();
             this.btnYouTube = this.Factory.CreateRibbonButton();
             this.btnEmail = this.Factory.CreateRibbonButton();
+            this.btnEmailIntegration = this.Factory.CreateRibbonButton();
             this.btnGithub = this.Factory.CreateRibbonButton();
             this.btnWebsite = this.Factory.CreateRibbonButton();
             this.tabRepository = this.Factory.CreateRibbonTab();
@@ -371,6 +372,7 @@ namespace mbiXaddin
             this.grpConsole.Items.Add(this.btnLog);
             this.grpConsole.Items.Add(this.btnETLinspector);
             this.grpConsole.Items.Add(this.btnDataExplorer);
+            this.grpConsole.Items.Add(this.btnEmailIntegration);
             this.grpConsole.Items.Add(this.mnuExport);
             this.grpConsole.Items.Add(this.btnLinkedin);
             this.grpConsole.Items.Add(this.btnWhatsapp);
@@ -380,6 +382,13 @@ namespace mbiXaddin
             this.grpConsole.Items.Add(this.btnWebsite);
             this.grpConsole.Label = "Console";
             this.grpConsole.Name = "grpConsole";
+            // btnEmailIntegration
+            // 
+            this.btnEmailIntegration.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
+            this.btnEmailIntegration.Label = "Email Integration";
+            this.btnEmailIntegration.Name = "btnEmailIntegration";
+            this.btnEmailIntegration.ShowImage = true;
+            this.btnEmailIntegration.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnEmailIntegration_Click);
             // 
             // mnuExport
             // 
@@ -758,6 +767,7 @@ namespace mbiXaddin
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnGithub;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnWebsite;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnEmail;
+        internal Microsoft.Office.Tools.Ribbon.RibbonButton btnEmailIntegration;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnWhatsapp;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnYouTube;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group11;

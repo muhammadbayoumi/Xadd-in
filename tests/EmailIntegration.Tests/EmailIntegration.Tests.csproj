@@ -35,11 +35,17 @@
     <Compile Include="..\..\mbiXaddin.EmailIntegration\Diagnostics\EnvironmentInfo.cs" Link="EnvironmentInfo.cs" />
     <Compile Include="..\..\mbiXaddin.EmailIntegration\Diagnostics\IEmailIntegrationLogger.cs" Link="IEmailIntegrationLogger.cs" />
     <Compile Include="..\..\mbiXaddin.EmailIntegration\Diagnostics\NullEmailIntegrationLogger.cs" Link="NullEmailIntegrationLogger.cs" />
+    <Compile Include="..\..\mbiXaddin.EmailIntegration\Diagnostics\IEmailIntegrationTelemetryService.cs" Link="IEmailIntegrationTelemetryService.cs" />
+    <Compile Include="..\..\mbiXaddin.EmailIntegration\Diagnostics\EmailIntegrationTelemetryService.cs" Link="EmailIntegrationTelemetryService.cs" />
+    <Compile Include="..\..\mbiXaddin.EmailIntegration\Diagnostics\EmailIntegrationLogger.cs" Link="EmailIntegrationLogger.cs" />
     <Compile Include="..\..\mbiXaddin.EmailIntegration\Infrastructure\ComScope.cs" Link="ComScope.cs" />
     <Compile Include="..\..\mbiXaddin.EmailIntegration\Infrastructure\FileCopyHelper.cs" Link="FileCopyHelper.cs" />
     <Compile Include="..\..\mbiXaddin.EmailIntegration\Infrastructure\StaTaskScheduler.cs" Link="StaTaskScheduler.cs" />
     <Compile Include="..\..\mbiXaddin.EmailIntegration\Infrastructure\SqliteConnectionFactory.cs" Link="SqliteConnectionFactory.cs" />
     <Compile Include="..\..\mbiXaddin.EmailIntegration\Infrastructure\BinaryStringExtractor.cs" Link="BinaryStringExtractor.cs" />
+    <Compile Include="..\..\mbiXaddin.EmailIntegration\Infrastructure\EmailIntegrationPaths.cs" Link="EmailIntegrationPaths.cs" />
+    <Compile Include="..\..\mbiXaddin.EmailIntegration\Infrastructure\EmailIntegrationPathResolver.cs" Link="EmailIntegrationPathResolver.cs" />
+    <Compile Include="..\..\mbiXaddin.EmailIntegration\Infrastructure\EmailIntegrationDeviceInfoService.cs" Link="EmailIntegrationDeviceInfoService.cs" />
     <Compile Include="..\..\mbiXaddin.EmailIntegration\Providers\OutlookEmailProvider.cs" Link="OutlookEmailProvider.cs" />
     <Compile Include="..\..\mbiXaddin.EmailIntegration\Providers\OutlookCacheProvider.cs" Link="OutlookCacheProvider.cs" />
     <Compile Include="..\..\mbiXaddin.EmailIntegration\Providers\ChromeEmailProvider.cs" Link="ChromeEmailProvider.cs" />
@@ -52,6 +58,7 @@
 
   <ItemGroup>
     <Reference Include="Microsoft.CSharp" />
+    <Reference Include="System.Management" />
     <Reference Include="System.Security" />
     <Reference Include="System.Data.SQLite">
       <HintPath>..\..\packages\Stub.System.Data.SQLite.Core.NetFramework.1.0.119.0\lib\net46\System.Data.SQLite.dll</HintPath>

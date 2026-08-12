@@ -18,6 +18,8 @@ using mbiXaddin.Infrastructure.Telemetry;
 using mbiXaddin.Infrastructure.UI;
 using mbiXaddin.Infrastructure.Update;
 using mbiXaddin.UI.Commands;
+using mbiXaddin.EmailIntegration.UI;
+using mbiXaddin.EmailIntegration.Diagnostics;
 using mbiXaddin.UI.Notifications;
 using mbiXaddin.UI.TaskPane;
 using mbiXaddin.UI.TaskPane.Views;
@@ -79,6 +81,7 @@ namespace mbiXaddin
         private IIconCommand _iconCommand;
         private IAssetCommand _assetCommand;
         private IDataCommand _dataCommand;
+        private IEmailIntegrationCommand _emailIntegrationCommand;
 
         // ─── State guards ───
         private volatile bool _isUIReady = false;
@@ -224,6 +227,10 @@ namespace mbiXaddin
             _iconCommand = ActivatorUtilities.CreateInstance<IconCommand>(AddinServices.Provider, this.btnSyncIcons);
             _assetCommand = ActivatorUtilities.CreateInstance<AssetCommand>(AddinServices.Provider, this.btnSyncAssets);
             _dataCommand = ActivatorUtilities.CreateInstance<DataCommand>(AddinServices.Provider, this.splitbtnData);
+            _emailIntegrationCommand = EmailIntegrationCommand.Create(
+                this.btnEmailIntegration,
+                AddinServices.Provider,
+                AddinServices.Provider.GetService<IEmailIntegrationLogger>());
 
             // Force a ribbon icon re-apply after every MANUAL icon check (feature), even when the
             // check found nothing new and the policy would otherwise skip it.
@@ -1193,6 +1200,7 @@ namespace mbiXaddin
                 _iconCommand?.Dispose();
                 _assetCommand?.Dispose();
                 _dataCommand?.Dispose();
+                _emailIntegrationCommand?.Dispose();
             }
             catch (Exception ex)
             {
@@ -1205,6 +1213,7 @@ namespace mbiXaddin
                 _updateCommand = null;
                 _iconCommand = null;
                 _dataCommand = null;
+                _emailIntegrationCommand = null;
 
                 _state = null;
                 _logger = null;
@@ -1308,6 +1317,21 @@ namespace mbiXaddin
         private void btnLog_Click(object sender, RibbonControlEventArgs e)
         {
             LogViewerPanel.ShowWindow();
+        }
+
+        /// <summary>
+        /// Developer-only: runs the EmailIntegration harvest cycle on demand.
+        /// The button lives in grpConsole, which is only visible in developer builds,
+        /// so this is the explicit host-side integration boundary for the module.
+        /// </summary>
+        private void btnEmailIntegration_Click(object sender, RibbonControlEventArgs e)
+        {
+            if (_emailIntegrationCommand == null) return;
+            SafeExecuteAsync(
+                () => _emailIntegrationCommand.ExecuteAsync(),
+                "EmailIntegration_Click", "User triggered email integration harvest",
+                "Email Integration",
+                "An unexpected error occurred during email integration harvest.");
         }
     }
 }

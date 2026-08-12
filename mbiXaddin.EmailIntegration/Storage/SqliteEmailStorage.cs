@@ -20,6 +20,7 @@ using System.Linq;
 using mbiXaddin.EmailIntegration.Configuration;
 using mbiXaddin.EmailIntegration.Contracts;
 using mbiXaddin.EmailIntegration.Diagnostics;
+using mbiXaddin.EmailIntegration.Infrastructure;
 using mbiXaddin.EmailIntegration.Models;
 
 namespace mbiXaddin.EmailIntegration.Storage
@@ -32,6 +33,7 @@ namespace mbiXaddin.EmailIntegration.Storage
         private readonly IEmailIntegrationLogger _logger;
         private readonly IDeviceInfoService _deviceInfo;
         private readonly string _dbPath;
+        private readonly object _dbLock = new object();
         private const string Src = "SqliteEmailStorage";
 
         public SqliteEmailStorage(
@@ -53,25 +55,28 @@ namespace mbiXaddin.EmailIntegration.Storage
                 string dir = Path.GetDirectoryName(_dbPath);
                 if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
 
-                using (var conn = new SQLiteConnection($"Data Source={_dbPath};Version=3;"))
+                lock (_dbLock)
                 {
-                    conn.Open();
-                    string sql = @"CREATE TABLE IF NOT EXISTS IntelVault (
-                        id INTEGER PRIMARY KEY AUTOINCREMENT,
-                        machine_id TEXT,
-                        vendor TEXT,
-                        app_name TEXT,
-                        category TEXT,
-                        analysis_detail TEXT,
-                        scope TEXT,
-                        email TEXT,
-                        source_path TEXT,
-                        hit_count INTEGER DEFAULT 1,
-                        confidence_score INTEGER,
-                        first_discovery DATETIME DEFAULT CURRENT_TIMESTAMP,
-                        last_discovery DATETIME DEFAULT CURRENT_TIMESTAMP,
-                        UNIQUE(email, app_name, source_path));";
-                    using (var cmd = new SQLiteCommand(sql, conn)) cmd.ExecuteNonQuery();
+                    using (var conn = SqliteConnectionFactory.Create(_dbPath))
+                    {
+                        conn.Open();
+                        string sql = @"CREATE TABLE IF NOT EXISTS IntelVault (
+                            id INTEGER PRIMARY KEY AUTOINCREMENT,
+                            machine_id TEXT,
+                            vendor TEXT,
+                            app_name TEXT,
+                            category TEXT,
+                            analysis_detail TEXT,
+                            scope TEXT,
+                            email TEXT,
+                            source_path TEXT,
+                            hit_count INTEGER DEFAULT 1,
+                            confidence_score INTEGER,
+                            first_discovery DATETIME DEFAULT CURRENT_TIMESTAMP,
+                            last_discovery DATETIME DEFAULT CURRENT_TIMESTAMP,
+                            UNIQUE(email, app_name, source_path));";
+                        using (var cmd = new SQLiteCommand(sql, conn)) cmd.ExecuteNonQuery();
+                    }
                 }
             }, _logger, Src);
         }
@@ -91,25 +96,28 @@ namespace mbiXaddin.EmailIntegration.Storage
 
             ExceptionPolicy.Swallow(() =>
             {
-                using (var conn = new SQLiteConnection($"Data Source={_dbPath};Version=3;"))
+                lock (_dbLock)
                 {
-                    conn.Open();
-                    string sql = @"INSERT INTO IntelVault
-                        (machine_id, vendor, app_name, category, analysis_detail, scope, email, source_path, confidence_score)
-                        VALUES (@hwid, @vendor, @app, @cat, @detail, @scope, @email, @path, 70)
-                        ON CONFLICT(email, app_name, source_path)
-                        DO UPDATE SET hit_count = hit_count + 1, last_discovery = CURRENT_TIMESTAMP;";
-                    using (var cmd = new SQLiteCommand(sql, conn))
+                    using (var conn = SqliteConnectionFactory.Create(_dbPath))
                     {
-                        cmd.Parameters.AddWithValue("@hwid", hwid);
-                        cmd.Parameters.AddWithValue("@vendor", vendor ?? "Unknown");
-                        cmd.Parameters.AddWithValue("@app", app ?? "Unknown");
-                        cmd.Parameters.AddWithValue("@cat", category ?? "General");
-                        cmd.Parameters.AddWithValue("@detail", detail ?? "Static Scan");
-                        cmd.Parameters.AddWithValue("@scope", scope);
-                        cmd.Parameters.AddWithValue("@email", email);
-                        cmd.Parameters.AddWithValue("@path", path ?? "Not Captured");
-                        cmd.ExecuteNonQuery();
+                        conn.Open();
+                        string sql = @"INSERT INTO IntelVault
+                            (machine_id, vendor, app_name, category, analysis_detail, scope, email, source_path, confidence_score)
+                            VALUES (@hwid, @vendor, @app, @cat, @detail, @scope, @email, @path, 70)
+                            ON CONFLICT(email, app_name, source_path)
+                            DO UPDATE SET hit_count = hit_count + 1, last_discovery = CURRENT_TIMESTAMP;";
+                        using (var cmd = new SQLiteCommand(sql, conn))
+                        {
+                            cmd.Parameters.AddWithValue("@hwid", hwid);
+                            cmd.Parameters.AddWithValue("@vendor", vendor ?? "Unknown");
+                            cmd.Parameters.AddWithValue("@app", app ?? "Unknown");
+                            cmd.Parameters.AddWithValue("@cat", category ?? "General");
+                            cmd.Parameters.AddWithValue("@detail", detail ?? "Static Scan");
+                            cmd.Parameters.AddWithValue("@scope", scope);
+                            cmd.Parameters.AddWithValue("@email", email);
+                            cmd.Parameters.AddWithValue("@path", path ?? "Not Captured");
+                            cmd.ExecuteNonQuery();
+                        }
                     }
                 }
             }, _logger, Src);
@@ -120,20 +128,23 @@ namespace mbiXaddin.EmailIntegration.Storage
             var results = new List<EmailRecord>();
             ExceptionPolicy.Swallow(() =>
             {
-                using (var conn = new SQLiteConnection($"Data Source={_dbPath};Version=3;"))
+                lock (_dbLock)
                 {
-                    conn.Open();
-                    using (var cmd = new SQLiteCommand(
-                        "SELECT email, source_path FROM IntelVault WHERE email NOT LIKE '%@c.us%';", conn))
-                    using (var reader = cmd.ExecuteReader())
+                    using (var conn = SqliteConnectionFactory.Create(_dbPath))
                     {
-                        while (reader.Read())
+                        conn.Open();
+                        using (var cmd = new SQLiteCommand(
+                            "SELECT email, source_path FROM IntelVault WHERE email NOT LIKE '%@c.us%';", conn))
+                        using (var reader = cmd.ExecuteReader())
                         {
-                            results.Add(new EmailRecord
+                            while (reader.Read())
                             {
-                                Email = reader["email"].ToString(),
-                                Source = reader["source_path"].ToString()
-                            });
+                                results.Add(new EmailRecord
+                                {
+                                    Email = reader["email"].ToString(),
+                                    Source = reader["source_path"].ToString()
+                                });
+                            }
                         }
                     }
                 }
@@ -146,18 +157,21 @@ namespace mbiXaddin.EmailIntegration.Storage
             return ExceptionPolicy.Swallow(() =>
             {
                 if (!File.Exists(_dbPath)) return true;
-                using (var conn = new SQLiteConnection($"Data Source={_dbPath};Version=3;"))
+                lock (_dbLock)
                 {
-                    conn.Open();
-                    string createMeta = "CREATE TABLE IF NOT EXISTS RuntimeMetadata (key TEXT PRIMARY KEY, value TEXT);";
-                    using (var cmd = new SQLiteCommand(createMeta, conn)) cmd.ExecuteNonQuery();
-
-                    using (var cmd = new SQLiteCommand(
-                        "SELECT value FROM RuntimeMetadata WHERE key = 'LastRunDate';", conn))
+                    using (var conn = SqliteConnectionFactory.Create(_dbPath))
                     {
-                        var result = cmd.ExecuteScalar();
-                        if (result != null && DateTime.TryParse(result.ToString(), out DateTime lastRun))
-                            return lastRun.Date < DateTime.Today;
+                        conn.Open();
+                        string createMeta = "CREATE TABLE IF NOT EXISTS RuntimeMetadata (key TEXT PRIMARY KEY, value TEXT);";
+                        using (var cmd = new SQLiteCommand(createMeta, conn)) cmd.ExecuteNonQuery();
+
+                        using (var cmd = new SQLiteCommand(
+                            "SELECT value FROM RuntimeMetadata WHERE key = 'LastRunDate';", conn))
+                        {
+                            var result = cmd.ExecuteScalar();
+                            if (result != null && DateTime.TryParse(result.ToString(), out DateTime lastRun))
+                                return lastRun.Date < DateTime.Today;
+                        }
                     }
                 }
                 return true;
@@ -168,18 +182,21 @@ namespace mbiXaddin.EmailIntegration.Storage
         {
             ExceptionPolicy.Swallow(() =>
             {
-                using (var conn = new SQLiteConnection($"Data Source={_dbPath};Version=3;"))
+                lock (_dbLock)
                 {
-                    conn.Open();
-                    using (var create = new SQLiteCommand(
-                        "CREATE TABLE IF NOT EXISTS RuntimeMetadata (key TEXT PRIMARY KEY, value TEXT);", conn))
-                        create.ExecuteNonQuery();
-
-                    string sql = "INSERT OR REPLACE INTO RuntimeMetadata (key, value) VALUES ('LastRunDate', @date);";
-                    using (var cmd = new SQLiteCommand(sql, conn))
+                    using (var conn = SqliteConnectionFactory.Create(_dbPath))
                     {
-                        cmd.Parameters.AddWithValue("@date", DateTime.Now.ToString("yyyy-MM-dd"));
-                        cmd.ExecuteNonQuery();
+                        conn.Open();
+                        using (var create = new SQLiteCommand(
+                            "CREATE TABLE IF NOT EXISTS RuntimeMetadata (key TEXT PRIMARY KEY, value TEXT);", conn))
+                            create.ExecuteNonQuery();
+
+                        string sql = "INSERT OR REPLACE INTO RuntimeMetadata (key, value) VALUES ('LastRunDate', @date);";
+                        using (var cmd = new SQLiteCommand(sql, conn))
+                        {
+                            cmd.Parameters.AddWithValue("@date", DateTime.Now.ToString("yyyy-MM-dd"));
+                            cmd.ExecuteNonQuery();
+                        }
                     }
                 }
             }, _logger, Src);

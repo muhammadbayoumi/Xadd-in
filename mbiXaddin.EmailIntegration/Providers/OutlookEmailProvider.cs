@@ -35,7 +35,12 @@ namespace mbiXaddin.EmailIntegration.Providers
         {
             if (!ScanActiveStores || context?.Settings == null) return;
             const string src = "OutlookEmailProvider";
-            ExceptionPolicy.Swallow(() => HarvestActiveStores(context, src), context.Logger, src);
+            ExceptionPolicy.Swallow(() =>
+            {
+                // Outlook COM requires an STA apartment; the host runs providers on thread-pool (MTA)
+                // threads, so marshal the COM work to a dedicated STA thread.
+                StaTaskScheduler.RunSta<object>(() => { HarvestActiveStores(context, src); return null; });
+            }, context.Logger, src);
         }
 
         private void HarvestActiveStores(IEmailProviderContext context, string src)
@@ -45,14 +50,30 @@ namespace mbiXaddin.EmailIntegration.Providers
             try
             {
                 try { outlookApp = Marshal.GetActiveObject("Outlook.Application"); }
+                catch (COMException comEx)
+                {
+                    // Outlook is running but not accessible from this COM context (e.g. different process bitness
+                    // or a protected process). Do not try to create a new instance; just skip gracefully.
+                    context.Logger?.LogDebug($"Outlook active instance is not accessible ({comEx.Message}); skipping harvest.", src);
+                    return;
+                }
                 catch
                 {
-                    Type t = Type.GetTypeFromProgID("Outlook.Application");
-                    if (t != null)
+                    try
                     {
-                        outlookApp = Activator.CreateInstance(t);
-                        isNew = true;
+                        Type t = Type.GetTypeFromProgID("Outlook.Application");
+                        if (t != null)
+                        {
+                            outlookApp = Activator.CreateInstance(t);
+                            isNew = true;
+                        }
                     }
+                    catch (COMException comEx)
+                    {
+                        context.Logger?.LogDebug($"Unable to start Outlook COM instance ({comEx.Message}); skipping harvest.", src);
+                        return;
+                    }
+                    catch { /* no Outlook installed or COM disabled */ return; }
                 }
 
                 if (outlookApp == null) return;
@@ -63,6 +84,10 @@ namespace mbiXaddin.EmailIntegration.Providers
                     try { RecursiveCrawl(context, store.GetRootFolder(), store.DisplayName, src); }
                     catch { /* store-level best-effort */ }
                 }
+            }
+            catch (COMException comEx)
+            {
+                context.Logger?.LogDebug($"Outlook COM access failed during harvest ({comEx.Message}); aborting provider.", src);
             }
             finally
             {
