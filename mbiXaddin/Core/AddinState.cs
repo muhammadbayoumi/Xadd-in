@@ -681,21 +681,36 @@ namespace mbiXaddin.Core
         /// </summary>
         private void Notify(AddinSnapshot snap)
         {
-            var handler = Changed;
-            if (handler == null) return;
-
             if (_uiContext != null)
             {
-                // Post to the UI Thread — safe to update Controls, Ribbon, and StatusBar
+                // Post to the UI Thread — safe to update Controls, Ribbon, and StatusBar.
+                //
+                // The subscriber list is read INSIDE the callback, at delivery time. It used to be
+                // captured out here, before the Post, which quietly dropped every subscriber that
+                // arrived in between — and during startup that gap is real work: the ribbon subscribes
+                // partway through its own initialization while the boot lanes are already publishing.
+                // A state raised microseconds earlier was then never delivered to it at all, with no
+                // replay and no second chance. The icon lane hit exactly this and needed its own
+                // backstop; the hole itself was general.
+                //
+                // Deliberately NOT short-circuited on a null handler out here either: "nobody has
+                // subscribed yet" is the very case this exists to survive.
                 _uiContext.Post(_ =>
                 {
-                    try { handler.Invoke(snap); }
+                    var handlerNow = Changed;
+                    if (handlerNow == null) return;
+
+                    try { handlerNow.Invoke(snap); }
                     catch (Exception ex) { _logger?.LogError("UI Notify Failure", ex, "State"); }
                 }, null);
             }
             else
             {
-                // Fallback — no UI context (unit tests or very early creation)
+                // Fallback — no UI context (unit tests or very early creation). Delivery is synchronous
+                // here, so there is no window to lose a subscriber in.
+                var handler = Changed;
+                if (handler == null) return;
+
                 try { handler.Invoke(snap); }
                 catch (Exception ex) { _logger?.LogError("Notify Failure (no UI context)", ex, "State"); }
             }

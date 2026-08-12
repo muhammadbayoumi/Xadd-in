@@ -1,4 +1,4 @@
-﻿using mbiXaddin.Core;
+using mbiXaddin.Core;
 using mbiXaddin.Core.Logging;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.Storage;
@@ -870,6 +870,7 @@ namespace mbiXaddin.Infrastructure.Icon
 
                 int foundCount = 0;
                 int brokenCount = 0;                      // configured but the file is absent / failed to render — the real problem
+                int dataOwnedCount = 0;                   // painted from a data row — NOT by this pass, see below
                 var unconfigured = new List<string>();    // controls with NO manifest entry — usually intentional
 
                 // Snapshot the index dictionary reference once. RebuildIndices swaps
@@ -896,7 +897,11 @@ namespace mbiXaddin.Infrastructure.Icon
                     // log line naming the conflict. The data row is the more specific decision and wins.
                     if (_dataOwnedIcons.ContainsKey(field.Name))
                     {
-                        foundCount++;
+                        // Its OWN tally, not foundCount. Folding these in made "Found: 25, Missing: 0"
+                        // unable to say whether a control was painted by this pass or merely delegated
+                        // to someone else — so a data row with an empty ICON cell left a blank control
+                        // that the audit reported as healthy. The two facts are now separable in the log.
+                        dataOwnedCount++;
                         continue;
                     }
 
@@ -946,11 +951,22 @@ namespace mbiXaddin.Infrastructure.Icon
                 // Decision 12-A: orphan count cached post-rebuild; only recomputed when invalidated.
                 int orphanCount = GetOrComputeOrphanCount(map, CtxAudit);
 
-                // "Missing" reported to the UI now means BROKEN (configured but file absent) — the
-                // actionable number — not "no config".
-                _state.SetIconStats(foundCount, brokenCount, orphanCount);
+                // Separate line, because the two numbers answer different questions. The user-facing
+                // count below is "how many controls carry an icon", which data-owned ones do; this is
+                // "how many THIS pass painted", which is what matters when the ribbon looks wrong.
+                if (dataOwnedCount > 0)
+                    _logger.LogDebug(
+                        $"Audit painted {foundCount}, delegated {dataOwnedCount} to _SYS_RIBBON_CONTROLS " +
+                        "rows (their ICON cell decides, and an empty one leaves the control blank).",
+                        CtxAudit);
 
-                InvalidateRibbon(ribbon, foundCount, brokenCount, orphanCount, CtxAudit);
+                // "Missing" reported to the UI now means BROKEN (configured but file absent) — the
+                // actionable number — not "no config". Data-owned controls are added back here on
+                // purpose: this number is what the tooltip calls "Buttons linked", and those buttons
+                // are linked — just by a different authority.
+                _state.SetIconStats(foundCount + dataOwnedCount, brokenCount, orphanCount);
+
+                InvalidateRibbon(ribbon, foundCount + dataOwnedCount, brokenCount, orphanCount, CtxAudit);
             }
             catch (Exception ex)
             {
@@ -1899,7 +1915,20 @@ namespace mbiXaddin.Infrastructure.Icon
                 // lifetime of the Image, which would stop the next version's cleanup from deleting it.
                 byte[] bytes = File.ReadAllBytes(path);
                 using (var ms = new MemoryStream(bytes))
-                    return new Bitmap(Image.FromStream(ms));
+                using (var decoded = Image.FromStream(ms))   // `using`: this used to leak one Image per adopt
+                {
+                    var master = new Bitmap(decoded);
+
+                    // Restore the DPI stamp ResizeImage applies (see the SetResolution in ResizeImage).
+                    // PNG round-trips the PIXELS faithfully and the stamp not at all — GDI+ hands every
+                    // decode back at 96 dpi. On a 150% display a 32px logical icon is rendered at 48
+                    // real pixels, so an adopted master would come back claiming to BE 48 logical px:
+                    // every icon inflated by the scale factor, and only from the SECOND session onward,
+                    // because session one renders and never reads the cache. Dormant at 100%, which is
+                    // exactly how it would have shipped unnoticed.
+                    master.SetResolution(96f * _dpiScale, 96f * _dpiScale);
+                    return master;
+                }
             }
             catch (Exception ex)
             {
@@ -1919,8 +1948,19 @@ namespace mbiXaddin.Infrastructure.Icon
             {
                 // Write to a temp name and move, so a session that dies mid-write cannot leave a
                 // truncated PNG that the next start would read as a real icon.
-                string temp = path + ".tmp";
+                //
+                // The temp name is UNIQUE per write. It was `path + ".tmp"`, one fixed name in a folder
+                // two Excel instances share: open a second workbook while the first is warming and both
+                // write the same temp file and race the Delete/Move pair, so one of them saves a
+                // half-written PNG over the other's finished one — or throws and loses the render. The
+                // cost was never a wrong icon (a bad file is discarded on read) but it defeated the
+                // cache precisely when two workbooks are open, which is the normal way this add-in is used.
+                string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
                 master.Save(temp, System.Drawing.Imaging.ImageFormat.Png);
+
+                // Move can still lose to the other instance publishing first. Its file is as good as
+                // ours — same pixels, same version — so losing the race is not an error; drop our temp
+                // and let theirs stand.
                 if (File.Exists(path)) File.Delete(path);
                 File.Move(temp, path);
             }

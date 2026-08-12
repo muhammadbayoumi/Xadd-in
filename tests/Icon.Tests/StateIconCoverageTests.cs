@@ -25,6 +25,16 @@ namespace Icon.Tests
         // Tier names double as labels (LicenseButtonView uses the tier as the label when active).
         private static readonly string[] Tiers = { "Free", "Standard", "Premium", "Admin" };
 
+        /// <summary>
+        /// Labels that are deliberately NOT StateIcons keys. Exactly one, and the reason is the whole
+        /// point: the first-run caption renders with a live progress bar appended
+        /// ("Setting Up mbiX... [■■■■□□□□□□] 40%"), so no fixed key could ever equal it. That state
+        /// names its icon through IconStates.FirstRun instead. Any OTHER entry added here is almost
+        /// certainly a bug being suppressed rather than a rule being stated.
+        /// </summary>
+        private static readonly HashSet<string> LabelsKeyedByStateInstead =
+            new HashSet<string>(StringComparer.Ordinal) { "Setting Up mbiX..." };
+
         private static readonly Dictionary<string, string> ControlOfLabelClass =
             new Dictionary<string, string>
             {
@@ -45,6 +55,10 @@ namespace Icon.Tests
             {
                 { "NotificationStates", "mnuNotifications" },
                 { "AssetStates",        "btnSyncAssets"    },
+
+                // btnSyncIcons is the one control fed by BOTH schemes: every state is label-keyed
+                // except the first-run caption, which carries a live percentage no fixed key can equal.
+                { "IconStates",         "btnSyncIcons"     },
             };
 
         private static string RepoRoot()
@@ -146,23 +160,49 @@ namespace Icon.Tests
                 Assert.True(labels.ContainsKey(kv.Key), $"RibbonButtonView.cs no longer declares {kv.Key}.");
                 Assert.True(icons.ContainsKey(kv.Value), $"icons_map.json has no entry for {kv.Value}.");
 
-                foreach (string missing in labels[kv.Key].Except(icons[kv.Value]).OrderBy(x => x))
+                foreach (string missing in labels[kv.Key]
+                             .Except(icons[kv.Value])
+                             .Except(LabelsKeyedByStateInstead)
+                             .OrderBy(x => x))
                     problems.Add($"{kv.Value}: label \"{missing}\" has no StateIcons entry — it will fall back silently.");
             }
 
             Assert.True(problems.Count == 0, string.Join("\n", problems));
         }
 
-        [Fact]
-        public void NoStateIconExists_ThatNoLabelCanProduce()
+        /// <summary>
+        /// Every key a control's icons may legitimately carry: its label class, its explicit-state class,
+        /// or both. btnSyncIcons is fed by both, so the two "no dead keys" checks had to become one —
+        /// separately they each called the OTHER scheme's keys dead weight.
+        /// </summary>
+        private static HashSet<string> ExpectedKeys(string control)
         {
             var labels = LabelsByClass();
+            var states = StatesByClass();
+            var expected = new HashSet<string>(StringComparer.Ordinal);
+
+            foreach (var kv in ControlOfLabelClass)
+                if (kv.Value == control && labels.ContainsKey(kv.Key)) expected.UnionWith(labels[kv.Key]);
+
+            foreach (var kv in ControlOfStateClass)
+                if (kv.Value == control && states.ContainsKey(kv.Key)) expected.UnionWith(states[kv.Key]);
+
+            return expected;
+        }
+
+        [Fact]
+        public void NoStateIconKeyExists_ThatNothingCanProduce()
+        {
             var icons = StateIconsByControl();
             var problems = new List<string>();
 
-            foreach (var kv in ControlOfLabelClass)
-                foreach (string extra in icons[kv.Value].Except(labels[kv.Key]).OrderBy(x => x))
-                    problems.Add($"{kv.Value}: StateIcons key \"{extra}\" is never produced by {kv.Key} — dead weight, or a renamed label.");
+            var controls = ControlOfLabelClass.Values.Concat(ControlOfStateClass.Values).Distinct();
+
+            foreach (string control in controls)
+                foreach (string extra in icons[control].Except(ExpectedKeys(control)).OrderBy(x => x))
+                    problems.Add(
+                        $"{control}: StateIcons key \"{extra}\" is produced by no label and no state name " +
+                        "— dead weight, or something renamed in code and not in the manifest.");
 
             Assert.True(problems.Count == 0, string.Join("\n", problems));
         }
@@ -186,43 +226,25 @@ namespace Icon.Tests
             Assert.True(problems.Count == 0, string.Join("\n", problems));
         }
 
-        [Fact]
-        public void NoExplicitStateIconExists_ThatNoStateCanProduce()
-        {
-            var states = StatesByClass();
-            var icons = StateIconsByControl();
-            var problems = new List<string>();
-
-            foreach (var kv in ControlOfStateClass)
-                foreach (string extra in icons[kv.Value].Except(states[kv.Key]).OrderBy(x => x))
-                    problems.Add($"{kv.Value}: StateIcons key \"{extra}\" is never produced by {kv.Key} — dead weight, or a renamed state.");
-
-            Assert.True(problems.Count == 0, string.Join("\n", problems));
-        }
 
         [Fact]
-        public void TheFirstRunKey_MustStayUnset_BecauseItsLabelCarriesAPercent()
+        public void TheFirstRunCaption_IsNamedByItsState_NotByItsLabel()
         {
-            // Every other label here is rendered verbatim, so IconService can match it against a
-            // StateIcons key. The first-run caption is not: it renders as
-            // "Setting Up mbiX... [■■■■□□□□□□] 40%", and no fixed key can ever equal that.
-            //
-            // The empty value is therefore not a placeholder waiting to be filled — it is the ONLY
-            // correct value, because empty already means "use the control's default icon" and that is
-            // exactly what this state gets. Point it at a file and the file will never be shown, with
-            // nothing in the log to say why. The key itself must stay: EveryProducibleLabel_HasAnIcon
-            // reads the constant, not the rendered caption, and would fail without it.
+            // The first-run caption renders as "Setting Up mbiX... [■■■■□□□□□□] 40%", so a key spelling
+            // the bare label could never match it — the icon would silently fall back to the control's
+            // default forever, with nothing in the log. It is keyed by an explicit STATE instead, which
+            // IconCommand passes and the audit replays, exactly like btnSyncAssets and mnuNotifications.
             var icons = StateIconsByControlWithValues();
 
             Assert.True(icons.TryGetValue("btnSyncIcons", out var states),
                 "icons_map.json has no entry for btnSyncIcons.");
-            Assert.True(states.TryGetValue("Setting Up mbiX...", out string file),
-                "btnSyncIcons lost its 'Setting Up mbiX...' StateIcons key.");
 
-            Assert.True(string.IsNullOrEmpty(file),
-                $"'Setting Up mbiX...' points at \"{file}\", which can never be selected: the rendered " +
-                "label appends a progress bar, so it never equals this key. Leave it empty — that " +
-                "already resolves to the control's default icon, which is what this state shows today.");
+            Assert.True(states.ContainsKey("firstrun"),
+                "btnSyncIcons lost its 'firstrun' StateIcons key, so the first-run icon can never resolve.");
+
+            Assert.False(states.ContainsKey("Setting Up mbiX..."),
+                "The first-run LABEL is back as a StateIcons key. It can never match — the rendered " +
+                "caption always carries a progress bar — so any file behind it would never be shown.");
         }
 
         private static Dictionary<string, Dictionary<string, string>> StateIconsByControlWithValues()

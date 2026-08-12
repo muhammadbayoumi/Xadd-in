@@ -350,7 +350,11 @@ namespace mbiXaddin.UI.Commands
                     enabled: ComputeEnabled(snap),
                     percent: percent,
                     displayVersion: DisplayVersion(snap.IconVersion));
-                _applier.Apply(view, BuildIconSuperTip(snap));
+                // The first-run caption carries a live percentage, so no fixed StateIcons key can ever
+                // equal it. Name the state explicitly for that one branch and let every other state stay
+                // label-keyed, the way this button has always worked.
+                _applier.Apply(view, BuildIconSuperTip(snap),
+                    snap.IsFirstRunSetup ? IconStates.FirstRun : null);
             }
             catch (Exception ex)
             {

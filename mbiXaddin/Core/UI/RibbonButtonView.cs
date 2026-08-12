@@ -678,13 +678,23 @@ namespace mbiXaddin.Core.UI
         /// </para>
         /// <para>
         /// A PREFIX, not the finished caption: the rendered label appends the progress bar, so it reads
-        /// "Setting Up mbiX... [■■■■□□□□□□] 40%". That means it is the one label here that can never
-        /// match a StateIcons key, since the key would have to contain a percentage. It costs nothing —
-        /// the key's value is deliberately empty, which already means "use the control's default icon" —
-        /// but the emptiness is now load-bearing rather than incidental, and a test says so.
+        /// "Setting Up mbiX... [■■■■□□□□□□] 40%". It is therefore the one label here that could never
+        /// match a StateIcons key — no fixed key contains a percentage. That is why this state names its
+        /// icon EXPLICITLY through <see cref="IconStates.FirstRun"/> instead, exactly as btnSyncAssets
+        /// and mnuNotifications already do for captions that carry a count or are deliberately fixed.
         /// </para>
         /// </summary>
         public const string FirstRun = "Setting Up mbiX...";
+    }
+
+    /// <summary>
+    /// StateIcons keys for btnSyncIcons that its LABEL cannot express. Every other icon state is
+    /// label-keyed (see <see cref="IconLabels"/>); this exists for the one whose caption carries a
+    /// live percentage, which no fixed key can equal.
+    /// </summary>
+    public static class IconStates
+    {
+        public const string FirstRun = "firstrun";
     }
 
     /// <summary>
