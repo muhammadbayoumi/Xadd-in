@@ -50,11 +50,12 @@ namespace EmailIntegration.Tests
             var storage = CreateStorage();
             storage.Initialize();
 
-            storage.SaveEmail("user@example.com", "Vendor", "App", "Category", "Detail", "Unclassified", "source");
+            storage.SaveEmail("user@example.com", "Vendor", "App", "TestEngine", "Category", "Detail", "Unclassified", "source");
             var emails = storage.ReadEmails().ToList();
 
             Assert.Single(emails);
             Assert.Equal("user@example.com", emails[0].Email);
+            Assert.Equal("TestEngine", emails[0].Engine);
             Assert.Equal("source", emails[0].Source);
         }
 
@@ -64,7 +65,7 @@ namespace EmailIntegration.Tests
             var storage = CreateStorage();
             storage.Initialize();
 
-            storage.SaveEmail("not-an-email", "Vendor", "App", "Category", "Detail", "Unclassified", "source");
+            storage.SaveEmail("not-an-email", "Vendor", "App", "TestEngine", "Category", "Detail", "Unclassified", "source");
             Assert.Empty(storage.ReadEmails());
         }
 

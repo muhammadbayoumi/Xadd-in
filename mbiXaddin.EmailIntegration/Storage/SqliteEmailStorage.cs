@@ -65,6 +65,7 @@ namespace mbiXaddin.EmailIntegration.Storage
                             machine_id TEXT,
                             vendor TEXT,
                             app_name TEXT,
+                            engine TEXT,
                             category TEXT,
                             analysis_detail TEXT,
                             scope TEXT,
@@ -74,14 +75,18 @@ namespace mbiXaddin.EmailIntegration.Storage
                             confidence_score INTEGER,
                             first_discovery DATETIME DEFAULT CURRENT_TIMESTAMP,
                             last_discovery DATETIME DEFAULT CURRENT_TIMESTAMP,
-                            UNIQUE(email, app_name, source_path));";
+                            UNIQUE(email, app_name, engine, source_path));";
                         using (var cmd = new SQLiteCommand(sql, conn)) cmd.ExecuteNonQuery();
+
+                        // Back-fill engine column on databases created before this schema version.
+                        try { new SQLiteCommand("ALTER TABLE IntelVault ADD COLUMN engine TEXT;", conn).ExecuteNonQuery(); }
+                        catch { /* column already exists */ }
                     }
                 }
             }, _logger, Src);
         }
 
-        public void SaveEmail(string email, string vendor, string app, string category,
+        public void SaveEmail(string email, string vendor, string app, string engine, string category,
             string detail, string scope, string path)
         {
             if (string.IsNullOrEmpty(email) || email.Length < 5) return;
@@ -102,15 +107,16 @@ namespace mbiXaddin.EmailIntegration.Storage
                     {
                         conn.Open();
                         string sql = @"INSERT INTO IntelVault
-                            (machine_id, vendor, app_name, category, analysis_detail, scope, email, source_path, confidence_score)
-                            VALUES (@hwid, @vendor, @app, @cat, @detail, @scope, @email, @path, 70)
-                            ON CONFLICT(email, app_name, source_path)
+                            (machine_id, vendor, app_name, engine, category, analysis_detail, scope, email, source_path, confidence_score)
+                            VALUES (@hwid, @vendor, @app, @engine, @cat, @detail, @scope, @email, @path, 70)
+                            ON CONFLICT(email, app_name, engine, source_path)
                             DO UPDATE SET hit_count = hit_count + 1, last_discovery = CURRENT_TIMESTAMP;";
                         using (var cmd = new SQLiteCommand(sql, conn))
                         {
                             cmd.Parameters.AddWithValue("@hwid", hwid);
                             cmd.Parameters.AddWithValue("@vendor", vendor ?? "Unknown");
                             cmd.Parameters.AddWithValue("@app", app ?? "Unknown");
+                            cmd.Parameters.AddWithValue("@engine", engine ?? "Unknown");
                             cmd.Parameters.AddWithValue("@cat", category ?? "General");
                             cmd.Parameters.AddWithValue("@detail", detail ?? "Static Scan");
                             cmd.Parameters.AddWithValue("@scope", scope);
@@ -134,7 +140,7 @@ namespace mbiXaddin.EmailIntegration.Storage
                     {
                         conn.Open();
                         using (var cmd = new SQLiteCommand(
-                            "SELECT email, source_path FROM IntelVault WHERE email NOT LIKE '%@c.us%';", conn))
+                            "SELECT email, engine, source_path FROM IntelVault WHERE email NOT LIKE '%@c.us%';", conn))
                         using (var reader = cmd.ExecuteReader())
                         {
                             while (reader.Read())
@@ -142,6 +148,7 @@ namespace mbiXaddin.EmailIntegration.Storage
                                 results.Add(new EmailRecord
                                 {
                                     Email = reader["email"].ToString(),
+                                    Engine = reader["engine"].ToString(),
                                     Source = reader["source_path"].ToString()
                                 });
                             }

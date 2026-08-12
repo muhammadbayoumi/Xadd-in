@@ -144,7 +144,7 @@ namespace mbiXaddin.EmailIntegration.Providers
                 }
                 catch { /* no-op */ }
 
-                context.Storage.SaveEmail(sender, "Microsoft", "Outlook", "Forensic Graph", "Sender",
+                context.Storage.SaveEmail(sender, "Microsoft", "Outlook", Name, "Forensic Graph", "Sender",
                     "Unclassified", $"Store:[{store}] -> {item.Subject}");
 
                 foreach (dynamic recp in item.Recipients)
@@ -154,7 +154,7 @@ namespace mbiXaddin.EmailIntegration.Providers
                         string email = recp.Address;
                         if (string.IsNullOrEmpty(email) || email.StartsWith("/"))
                             email = recp.PropertyAccessor.GetProperty("http://schemas.microsoft.com/mapi/proptag/0x39FE001F");
-                        context.Storage.SaveEmail(email, "Microsoft", "Outlook", "Forensic Graph", "Recipient",
+                        context.Storage.SaveEmail(email, "Microsoft", "Outlook", Name, "Forensic Graph", "Recipient",
                             "Unclassified", $"Store:[{store}] -> {item.Subject}");
                     }
                     catch { /* recipient-level best-effort */ }

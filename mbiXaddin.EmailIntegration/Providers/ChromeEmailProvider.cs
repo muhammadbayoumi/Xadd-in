@@ -90,7 +90,7 @@ namespace mbiXaddin.EmailIntegration.Providers
                         {
                             while (reader.Read())
                             {
-                                context.Storage.SaveEmail(reader[0].ToString(), "Chromium", browser,
+                                context.Storage.SaveEmail(reader[0].ToString(), "Chromium", browser, Name,
                                     "Identity Mapping", "Vault", "Unclassified", reader[1].ToString());
                             }
                         }
@@ -122,7 +122,7 @@ namespace mbiXaddin.EmailIntegration.Providers
                             {
                                 foreach (Match m in EmailPatterns.Email.Matches(reader[0].ToString()))
                                 {
-                                    context.Storage.SaveEmail(m.Value, "Chromium", browser,
+                                    context.Storage.SaveEmail(m.Value, "Chromium", browser, Name,
                                         "Behavioral Trace", "History", "Unclassified", reader[1].ToString());
                                 }
                             }
@@ -153,7 +153,7 @@ namespace mbiXaddin.EmailIntegration.Providers
                         {
                             while (reader.Read())
                             {
-                                context.Storage.SaveEmail(reader[0].ToString(), "Chromium", browser,
+                                context.Storage.SaveEmail(reader[0].ToString(), "Chromium", browser, Name,
                                     "Autofill", "Extraction", "Personal", profile);
                             }
                         }

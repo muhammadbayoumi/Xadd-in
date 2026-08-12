@@ -10,7 +10,7 @@ namespace mbiXaddin.EmailIntegration.Contracts
     public interface IEmailStorageService : IDisposable
     {
         void Initialize();
-        void SaveEmail(string email, string vendor, string app, string category,
+        void SaveEmail(string email, string vendor, string app, string engine, string category,
             string detail, string scope, string path);
         IEnumerable<EmailRecord> ReadEmails();
         bool ShouldRunToday();

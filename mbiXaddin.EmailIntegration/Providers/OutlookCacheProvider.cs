@@ -60,7 +60,7 @@ namespace mbiXaddin.EmailIntegration.Providers
                     {
                         string content = BinaryStringExtractor.FromBytes(File.ReadAllBytes(temp));
                         foreach (Match m in EmailPatterns.Email.Matches(content))
-                            context.Storage.SaveEmail(m.Value, "Microsoft", "Outlook", "Interaction Cache",
+                            context.Storage.SaveEmail(m.Value, "Microsoft", "Outlook", Name, "Interaction Cache",
                                 "Cache Scraping", "Unclassified", file);
                     }
                     catch { /* no-op */ }
@@ -93,7 +93,7 @@ namespace mbiXaddin.EmailIntegration.Providers
                         {
                             string local = m.Value.Split('@')[0];
                             if (guidRegex.IsMatch(local)) continue;
-                            context.Storage.SaveEmail(m.Value, "Microsoft", "Outlook", "Corporate Directory",
+                            context.Storage.SaveEmail(m.Value, "Microsoft", "Outlook", Name, "Corporate Directory",
                                 "GAL Scraping", "Corporate", file);
                         }
                     }

@@ -55,7 +55,7 @@ namespace mbiXaddin.EmailIntegration.Providers
                     {
                         if (sub.Contains("@"))
                         {
-                            context.Storage.SaveEmail(sub, "Microsoft", "Windows", "Identity",
+                            context.Storage.SaveEmail(sub, "Microsoft", "Windows", Name, "Identity",
                                 "Registry", "Personal", winPath);
                         }
                     }
@@ -115,7 +115,7 @@ namespace mbiXaddin.EmailIntegration.Providers
                     {
                         foreach (Match m in EmailPatterns.Email.Matches(data))
                         {
-                            context.Storage.SaveEmail(m.Value, "Microsoft", "Office", "Registry",
+                            context.Storage.SaveEmail(m.Value, "Microsoft", "Office", Name, "Registry",
                                 "Deep Crawl", "Unclassified", path);
                         }
                     }

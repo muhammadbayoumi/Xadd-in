@@ -17,11 +17,11 @@ namespace EmailIntegration.Tests.Fakes
 
         public void Initialize() => Initialized = true;
 
-        public void SaveEmail(string email, string vendor, string app, string category,
+        public void SaveEmail(string email, string vendor, string app, string engine, string category,
             string detail, string scope, string path)
         {
             if (string.IsNullOrWhiteSpace(email)) return;
-            _emails.Add(new EmailRecord { Email = email, Source = path });
+            _emails.Add(new EmailRecord { Email = email, Engine = engine, Source = path });
         }
 
         public IEnumerable<EmailRecord> ReadEmails() => _emails.ToList();
