@@ -205,7 +205,6 @@ namespace mbiXaddin
             // 
             // splitbtnData
             // 
-            this.splitbtnData.Items.Add(this.btnDataExplorer);
             this.splitbtnData.Label = "Data";
             this.splitbtnData.Name = "splitbtnData";
             this.splitbtnData.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.splitbtnData_Click);
@@ -371,6 +370,7 @@ namespace mbiXaddin
             //
             this.grpConsole.Items.Add(this.btnLog);
             this.grpConsole.Items.Add(this.btnETLinspector);
+            this.grpConsole.Items.Add(this.btnDataExplorer);
             this.grpConsole.Items.Add(this.mnuExport);
             this.grpConsole.Items.Add(this.btnLinkedin);
             this.grpConsole.Items.Add(this.btnWhatsapp);
