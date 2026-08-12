@@ -126,8 +126,56 @@ namespace mbiXaddin.Infrastructure.Icon
     /// Idempotency guard: if the Ribbon already applied icons for this exact
     /// version while the state was Ready, we don't re-apply on duplicate events.
     /// </summary>
+    /// <summary>What the ribbon may record about icons once its startup apply attempt is over.</summary>
+    public readonly struct IconApplySeed
+    {
+        /// <summary>The status to track. Seeding a READY one the ribbon never painted is the defect.</summary>
+        public IconSyncStatus Tracked { get; }
+
+        /// <summary>The version considered applied, or null when nothing has been.</summary>
+        public string AppliedVersion { get; }
+
+        public IconApplySeed(IconSyncStatus tracked, string appliedVersion)
+        {
+            Tracked = tracked;
+            AppliedVersion = appliedVersion;
+        }
+    }
+
     public static class IconApplicationPolicy
     {
+        /// <summary>
+        /// What the ribbon should record after ApplyInitialIcons, given whether that call ACTUALLY
+        /// painted anything.
+        ///
+        /// <para>
+        /// THE BUG THIS REPLACES. The ribbon used to seed both values straight from the state snapshot,
+        /// on the assumption that a ready state meant ApplyInitialIcons had applied. The two are read at
+        /// different instants and nothing connected them. The icon lane publishes its ready state from a
+        /// background thread, and AddinState writes the snapshot synchronously under its lock — so if the
+        /// prewarm finishes in the few milliseconds between the apply attempt and the seed, the ribbon
+        /// records a version it never painted. Every route afterwards answers NoChange (the Cached /
+        /// UpToDate branch of <see cref="Decide"/> keys on the tracked status alone), ApplyAndAuditIcons
+        /// is never called again, and since it is the only painter of designer-declared controls, every
+        /// large button stays blank for the session. Silently: the sole traces are two Debug lines.
+        /// </para>
+        /// <para>
+        /// Today's disk render cache is what made it reachable — it collapsed the prewarm from 335-1054 ms
+        /// to a few ms, moving its finish from safely after ribbon construction to inside it.
+        /// </para>
+        /// </summary>
+        /// <param name="applied">
+        /// Whether ApplyAndAuditIcons was actually called. NOT "were the icons ready" — that is the
+        /// substitution that caused this.
+        /// </param>
+        public static IconApplySeed SeedAfterStartup(bool applied, IconSyncStatus stateNow, string versionNow)
+            => applied
+                ? new IconApplySeed(stateNow, versionNow)
+                // Idle, not the observed state: a ready status closes the Cached/UpToDate branch on its
+                // own, so recording the truthful-looking "Cached" here would suppress the very apply this
+                // path is waiting for. Nothing was painted, so nothing is tracked.
+                : new IconApplySeed(IconSyncStatus.Idle, null);
+
         /// <summary>
         /// Core decision. Called every time AddinState.Changed fires on the UI thread.
         /// </summary>
@@ -147,6 +195,10 @@ namespace mbiXaddin.Infrastructure.Icon
             IconSyncStatus currentStatus,
             string currentVersion)
         {
+            // NOTE for anyone seeding these arguments: `previousTrackedStatus` alone closes the
+            // Cached/UpToDate branch below, whatever the version says. Recording a ready status the
+            // ribbon did not actually paint is therefore enough to kill every apply for the session.
+            // See SeedAfterStartup.
             bool wasReady = IsReady(previousTrackedStatus);
             bool sameVersion = string.Equals(lastAppliedVersion, currentVersion,
                                               StringComparison.Ordinal)

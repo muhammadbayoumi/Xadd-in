@@ -149,13 +149,16 @@ namespace mbiXaddin
         {
             InitializeServices();
             InitializeCommands();
-            ApplyInitialIcons();
+
+            // Whether this PAINTED, not whether the icons happened to be ready — the two were treated as
+            // the same fact, and the gap between them is where a whole session's icons went missing.
+            bool iconsPainted = ApplyInitialIcons();
 
             // AFTER ApplyInitialIcons, which is what determines whether this is a first run at all, and
             // BEFORE subscribing — so the very first state event can already find something to reveal.
             EnterBootPresentationIfNeeded();
 
-            SubscribeToStateChanges();
+            SubscribeToStateChanges(iconsPainted);
 
             // Give the country tabs their initial state. The starting region is "ALL", which owns
             // neither tab, so in the normal case this simply confirms the hidden state the designer
@@ -167,6 +170,10 @@ namespace mbiXaddin
 
             // Initial state push.
             if (_state != null) ApplyStateToControls(_state.Snapshot);
+
+            // Last chance: the prewarm may have finished mid-initialization, and if it published before
+            // the subscription above, that event was never delivered to us at all.
+            ApplyIconsIfStillUnpainted();
 
             // 5-A: if the registry was primed before the UI was ready, reflect it now
             // (we may have missed the OnRegistryRebuilt event raised during priming).
@@ -474,7 +481,11 @@ namespace mbiXaddin
             return restored;
         }
 
-        private void ApplyInitialIcons()
+        /// <summary>
+        /// Paints the icons if the prewarm has already finished. Returns whether it actually did —
+        /// which is the fact SubscribeToStateChanges must seed from, and used to assume.
+        /// </summary>
+        private bool ApplyInitialIcons()
         {
             // Gate on AreIconsReady (NOT just IsManifestLoaded): only apply once the background prewarm
             // has rendered every bindable icon into the cache, so this UI-thread apply is a pure cache
@@ -484,11 +495,43 @@ namespace mbiXaddin
             {
                 _iconService.ApplyAndAuditIcons(this);
                 ReportFirstIconApply("prewarm already complete at load");
+                return true;
             }
-            else
-            {
-                _logger?.LogDebug("Icons not pre-rendered yet — will apply after prewarm (state event).", SourceName);
-            }
+
+            _logger?.LogDebug("Icons not pre-rendered yet — will apply after prewarm (state event).", SourceName);
+            return false;
+        }
+
+        /// <summary>
+        /// The last line of defence for the startup apply: paints the icons if the prewarm finished
+        /// DURING ribbon initialization and no apply has happened yet.
+        ///
+        /// <para>
+        /// The seed fix alone is not enough, because one interleaving loses the event outright.
+        /// <c>AddinStateService.Notify</c> captures the subscriber list BEFORE posting to the UI
+        /// thread, so a state published even a microsecond before <c>_state.Changed += ...</c> is never
+        /// delivered to this ribbon at all — there is no replay and no "read the latest snapshot"
+        /// path. Re-checking here, after the subscription and after the initial state push, closes
+        /// that hole with a dictionary-cheap test instead of a redesign of the notifier.
+        /// </para>
+        /// <para>
+        /// Runs AFTER ApplyStateToControls on purpose: state icons are selected by a control's current
+        /// LABEL, so the labels have to be settled before the audit reads them.
+        /// </para>
+        /// </summary>
+        private void ApplyIconsIfStillUnpainted()
+        {
+            // _iconApplyReported is set by ReportFirstIconApply, which BOTH apply sites call — so it is
+            // already the session's one answer to "has anything been painted?". A second flag here would
+            // be a second thing to keep in sync.
+            if (Volatile.Read(ref _iconApplyReported) != 0) return;
+
+            // Still warming: the post-prewarm state event will drive the apply, and the seed now leaves
+            // the door open for it.
+            if (_iconService?.AreIconsReady != true) return;
+
+            _iconService.ApplyAndAuditIcons(this);
+            ReportFirstIconApply("prewarm finished during ribbon initialization");
         }
 
         /// <summary>
@@ -515,7 +558,12 @@ namespace mbiXaddin
             else _logger?.LogInfo(msg, SourceName);
         }
 
-        private void SubscribeToStateChanges()
+        /// <param name="iconsPainted">
+        /// Whether <see cref="ApplyInitialIcons"/> actually painted. This used to be inferred from the
+        /// state snapshot instead, which is a different fact read at a different instant — see
+        /// IconApplicationPolicy.SeedAfterStartup for what that cost.
+        /// </param>
+        private void SubscribeToStateChanges(bool iconsPainted)
         {
             // 5-A: capture the UI context now (we are on the UI thread during Ribbon load)
             // so HandleRegistryRebuilt — raised on a background thread — can marshal back safely.
@@ -544,14 +592,16 @@ namespace mbiXaddin
             if (_state == null) return;
 
             _state.Changed += OnGlobalStateChanged;
-            // ── Phase 3 / Decision 1-A ──
-            // Snapshot the initial state and record the applied version if the state is already ready.
-            // This prevents re-applying the icons right after subscribing if they were already applied
-            // via ApplyInitialIcons during startup.
+
+            // ── Phase 3 / Decision 1-A, corrected ──
+            // Seed the idempotency guard from what was PAINTED, not from what the state says. Reading
+            // the snapshot here and assuming ApplyInitialIcons had acted on the same value is the race
+            // that could blank every large button for a whole session — the rule, and the reasoning,
+            // live in the pure IconApplicationPolicy.SeedAfterStartup.
             var snap = _state.Snapshot;
-            _lastIconStatus = snap.IconState;
-            if (IconApplicationPolicy.IsReady(snap.IconState))
-                _lastAppliedIconVersion = snap.IconVersion;
+            var seed = IconApplicationPolicy.SeedAfterStartup(iconsPainted, snap.IconState, snap.IconVersion);
+            _lastIconStatus = seed.Tracked;
+            _lastAppliedIconVersion = seed.AppliedVersion;
 
             if (_state != null) _state.SetOrigin(AddinOrigin.Background);
         }
