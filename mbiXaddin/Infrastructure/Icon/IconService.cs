@@ -413,6 +413,13 @@ namespace mbiXaddin.Infrastructure.Icon
 
                         _logger.LogInfo($"Version Check: Local[{_localConfig?.Version ?? "0"}] -> Remote[{remoteConfig.Version}]", CtxSync);
 
+                        // A ForceRefresh left switched on costs every user a full re-download on every
+                        // sync, silently, until somebody clears it. Warning level deliberately: the
+                        // shipped build's file sink drops anything below Error, so only a Warning
+                        // survives — through the breadcrumb ring attached to the next error report.
+                        string standingForce = IconSyncPlanner.DescribeStandingForceRefresh(remoteConfig);
+                        if (standingForce != null) _logger.LogWarning(standingForce, CtxSync);
+
                         if (!versionMismatch && !globalForce && !hasIndividualForce && !hasPendingRetry)
                         {
                             _logger.LogInfo("Sync Skipped: Versions match and no ForceRefresh flagged.", CtxSync);

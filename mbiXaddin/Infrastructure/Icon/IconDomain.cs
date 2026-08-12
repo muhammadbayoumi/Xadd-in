@@ -692,6 +692,51 @@ namespace mbiXaddin.Infrastructure.Icon
         /// Builds the ordered, de-duplicated download plan for a manifest. Null-safe: a null config
         /// or null Icons list yields an empty plan.
         /// </summary>
+        /// <summary>
+        /// The warning for a ForceRefresh left switched on, or null when none is.
+        ///
+        /// <para>
+        /// ForceRefresh is a VERB stored in a STATE file. It is written to mean "fetch this one again
+        /// now", but nothing clears it: the flag sits in the published manifest and re-downloads that
+        /// file on EVERY sync, for every user, forever — until somebody remembers. Set globally it does
+        /// that to all 63. There was no signal of any kind; the only trace is a per-file Debug line
+        /// reading "Reason: GlobalForce", in a build whose file sink drops everything below Error.
+        /// </para>
+        /// <para>
+        /// So this does not change the behaviour, it just stops the flag being silent. The message is
+        /// composed here, away from the sync, because a warning nobody can unit-test is the same class
+        /// of thing as a flag nobody can see.
+        /// </para>
+        /// </summary>
+        public static string DescribeStandingForceRefresh(IconConfig config)
+        {
+            if (config == null) return null;
+
+            if (config.ForceRefresh)
+                return "ForceRefresh is ON for the WHOLE manifest, so every icon is re-downloaded on " +
+                       "every sync by every user — not once, but until the flag is cleared. Set " +
+                       "\"ForceRefresh\": false at the root of icons_map.json once the change has shipped.";
+
+            var forced = new List<string>();
+            if (config.Icons != null)
+                foreach (var item in config.Icons)
+                    if (item != null && item.ForceRefresh && !string.IsNullOrEmpty(item.ControlName))
+                        forced.Add(item.ControlName);
+
+            if (forced.Count == 0) return null;
+
+            // Capped: this string reaches a log line, and a manifest with every item forced would
+            // otherwise print all of them.
+            const int shown = 10;
+            string names = string.Join(", ", forced.GetRange(0, Math.Min(shown, forced.Count)));
+            if (forced.Count > shown) names += $", +{forced.Count - shown} more";
+
+            return $"ForceRefresh is ON for {forced.Count} manifest entr{(forced.Count == 1 ? "y" : "ies")} " +
+                   $"({names}), so those files are re-downloaded on every sync by every user until the " +
+                   "flag is cleared. Set \"ForceRefresh\": false on those entries in icons_map.json " +
+                   "once the change has shipped.";
+        }
+
         public static IconDownloadPlan BuildDownloadPlan(IconConfig config)
         {
             var items = new List<IconMapItem>();
