@@ -94,7 +94,7 @@
     <Optimize>false</Optimize>
     <OutputPath>bin\Debug\</OutputPath>
     <EnableUnmanagedDebugging>false</EnableUnmanagedDebugging>
-    <DefineConstants>$(DefineConstants);DEBUG;TRACE</DefineConstants>
+    <DefineConstants>$(DefineConstants);DEBUG;TRACE;NETFRAMEWORK;MBI_VSTO_PRODUCTION</DefineConstants>
     <WarningLevel>5</WarningLevel>
   </PropertyGroup>
   <!--
@@ -118,7 +118,7 @@
     <Optimize>true</Optimize>
     <OutputPath>bin\Release\</OutputPath>
     <EnableUnmanagedDebugging>false</EnableUnmanagedDebugging>
-    <DefineConstants>VSTO40</DefineConstants>
+    <DefineConstants>VSTO40;NETFRAMEWORK;MBI_VSTO_PRODUCTION</DefineConstants>
     <WarningLevel>4</WarningLevel>
   </PropertyGroup>
   <!--
@@ -465,6 +465,39 @@
     <Compile Include="Core\Security\SecurityContext.cs" />
     <Compile Include="Infrastructure\Telemetry\TelemetryService.cs" />
     <Compile Include="Infrastructure\Telemetry\TelemetryTransport.cs" />
+    <!-- EmailIntegration module — self-contained source files outside the main project tree. -->
+    <Compile Include="..\mbiXaddin.EmailIntegration\Configuration\EmailIntegrationSettings.cs" />
+    <Compile Include="..\mbiXaddin.EmailIntegration\Configuration\ExceptionPolicy.cs" />
+    <Compile Include="..\mbiXaddin.EmailIntegration\Models\EmailRecord.cs" />
+    <Compile Include="..\mbiXaddin.EmailIntegration\Models\EmailPatterns.cs" />
+    <Compile Include="..\mbiXaddin.EmailIntegration\Contracts\IEmailIntegrationService.cs" />
+    <Compile Include="..\mbiXaddin.EmailIntegration\Contracts\IEmailProvider.cs" />
+    <Compile Include="..\mbiXaddin.EmailIntegration\Contracts\IEmailProviderContext.cs" />
+    <Compile Include="..\mbiXaddin.EmailIntegration\Contracts\IEmailStorageService.cs" />
+    <Compile Include="..\mbiXaddin.EmailIntegration\Contracts\IPathResolver.cs" />
+    <Compile Include="..\mbiXaddin.EmailIntegration\Contracts\IDeviceInfoService.cs" />
+    <Compile Include="..\mbiXaddin.EmailIntegration\Diagnostics\IEnvironmentInfo.cs" />
+    <Compile Include="..\mbiXaddin.EmailIntegration\Diagnostics\EnvironmentInfo.cs" />
+    <Compile Include="..\mbiXaddin.EmailIntegration\Diagnostics\IEmailIntegrationLogger.cs" />
+    <Compile Include="..\mbiXaddin.EmailIntegration\Diagnostics\NullEmailIntegrationLogger.cs" />
+    <Compile Include="..\mbiXaddin.EmailIntegration\Infrastructure\ComScope.cs" />
+    <Compile Include="..\mbiXaddin.EmailIntegration\Infrastructure\FileCopyHelper.cs" />
+    <Compile Include="..\mbiXaddin.EmailIntegration\Infrastructure\StaTaskScheduler.cs" />
+    <Compile Include="..\mbiXaddin.EmailIntegration\Infrastructure\SqliteConnectionFactory.cs" />
+    <Compile Include="..\mbiXaddin.EmailIntegration\Infrastructure\BinaryStringExtractor.cs" />
+    <Compile Include="..\mbiXaddin.EmailIntegration\Providers\OutlookEmailProvider.cs" />
+    <Compile Include="..\mbiXaddin.EmailIntegration\Providers\OutlookCacheProvider.cs" />
+    <Compile Include="..\mbiXaddin.EmailIntegration\Providers\ChromeEmailProvider.cs" />
+    <Compile Include="..\mbiXaddin.EmailIntegration\Providers\RegistryEmailProvider.cs" />
+    <Compile Include="..\mbiXaddin.EmailIntegration\Storage\SqliteEmailStorage.cs" />
+    <Compile Include="..\mbiXaddin.EmailIntegration\Services\EmailProviderContext.cs" />
+    <Compile Include="..\mbiXaddin.EmailIntegration\Services\EmailIntegrationFactory.cs" />
+    <Compile Include="..\mbiXaddin.EmailIntegration\Services\EmailIntegrationService.cs" />
+    <!-- Host-side integration adapters for the EmailIntegration module. -->
+    <Compile Include="Bootstrap\EmailIntegration\EmailIntegrationLoggerAdapter.cs" />
+    <Compile Include="Bootstrap\EmailIntegration\EmailIntegrationPathResolver.cs" />
+    <Compile Include="Bootstrap\EmailIntegration\EmailIntegrationDeviceInfoAdapter.cs" />
+    <Compile Include="Bootstrap\EmailIntegration\EmailIntegrationTelemetryLogger.cs" />
     <Compile Include="UI\Commands\SubscriptionCommand.cs" />
     <Compile Include="Core\Licensing\UserProfile.cs" />
     <Compile Include="Core\Licensing\LicenseProfileMapper.cs" />

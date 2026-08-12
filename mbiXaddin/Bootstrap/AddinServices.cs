@@ -1,4 +1,4 @@
-﻿// AddinServices.cs — DI composition root: registers every service in the container and exposes
+// AddinServices.cs — DI composition root: registers every service in the container and exposes
 // typed resolution (Get<T> / SafeGet<T>) used across the add-in.
 
 using mbiXaddin.Core;
@@ -16,6 +16,12 @@ using mbiXaddin.Infrastructure.Engines;
 using mbiXaddin.Infrastructure.Pipeline;
 using mbiXaddin.Infrastructure.Storage;
 using mbiXaddin.Infrastructure.Telemetry;
+using mbiXaddin.Bootstrap.EmailIntegration;
+using mbiXaddin.EmailIntegration.Configuration;
+using mbiXaddin.EmailIntegration.Contracts;
+using mbiXaddin.EmailIntegration.Diagnostics;
+using mbiXaddin.EmailIntegration.Services;
+using mbiXaddin.EmailIntegration.Storage;
 using mbiXaddin.Core.Assets;
 using mbiXaddin.Core.Notifications;
 using mbiXaddin.Infrastructure.Assets;
@@ -108,7 +114,19 @@ namespace mbiXaddin.Bootstrap
                 services.AddSingleton<DownloadEngine>();
                 services.AddSingleton<IActionRouter, ActionRouter>();
 
-                //services.AddSingleton<IIdentityIntelligence, IdentityIntelligence>();
+                // EmailIntegration module (self-contained; only these host adapters cross the boundary).
+                services.AddSingleton<EmailIntegrationSettings>();
+                services.AddSingleton<IPathResolver, EmailIntegrationPathResolver>();
+                services.AddSingleton<IDeviceInfoService, EmailIntegrationDeviceInfoAdapter>();
+                services.AddSingleton<IEnvironmentInfo, EnvironmentInfo>();
+                services.AddSingleton<IEmailStorageService, SqliteEmailStorage>();
+                services.AddSingleton<IEmailIntegrationLogger>(sp =>
+                    new EmailIntegrationTelemetryLogger(
+                        new EmailIntegrationLoggerAdapter(sp.GetRequiredService<ILoggerService>()),
+                        sp.GetRequiredService<ITelemetryService>(),
+                        sp.GetRequiredService<EmailIntegrationSettings>()));
+                services.AddSingleton<IEmailIntegrationService, EmailIntegrationService>();
+
                 services.AddSingleton<ITelemetryService, TelemetryService>();
 
                 // 3. User-interface services (StatusBar)
@@ -193,6 +211,13 @@ namespace mbiXaddin.Bootstrap
                 else
                     telemetry.TrackEvent("Addin_Startup", "System", "Initialization Successful");
 
+                // ── 4b. EmailIntegration module ───────────────────────────
+                var emailIntegration = SafeGet<IEmailIntegrationService>();
+                if (emailIntegration == null)
+                    logger?.LogWarning("EmailIntegration service unavailable.", SourceName);
+                else
+                    emailIntegration.Start();
+
                 // ── 5. Critical-service verification ────────────────────
                 var criticalServices = new (string Name, object Instance)[]
                 {
@@ -257,6 +282,9 @@ namespace mbiXaddin.Bootstrap
 
                 try { SafeGet<INetworkMonitor>()?.Stop(); }
                 catch { /* intentional: stopping the network monitor during shutdown is best-effort */ }
+
+                try { SafeGet<IEmailIntegrationService>()?.Stop(); }
+                catch { /* intentional: stopping the email-integration module during shutdown is best-effort */ }
 
                 if (_provider is IDisposable d) d.Dispose();
 

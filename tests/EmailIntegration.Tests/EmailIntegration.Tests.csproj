@@ -1,0 +1,78 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+    <LangVersion>latest</LangVersion>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+    <PackageReference Include="Xunit.SkippableFact" Version="1.5.61" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Test sources -->
+    <Compile Include="**\*.cs" Exclude="obj\**\*.cs;bin\**\*.cs" />
+
+    <!-- Production EmailIntegration module sources — no host infrastructure files. -->
+    <Compile Include="..\..\mbiXaddin.EmailIntegration\Configuration\EmailIntegrationSettings.cs" Link="EmailIntegrationSettings.cs" />
+    <Compile Include="..\..\mbiXaddin.EmailIntegration\Configuration\ExceptionPolicy.cs" Link="ExceptionPolicy.cs" />
+    <Compile Include="..\..\mbiXaddin.EmailIntegration\Models\EmailRecord.cs" Link="EmailRecord.cs" />
+    <Compile Include="..\..\mbiXaddin.EmailIntegration\Models\EmailPatterns.cs" Link="EmailPatterns.cs" />
+    <Compile Include="..\..\mbiXaddin.EmailIntegration\Contracts\IEmailIntegrationService.cs" Link="IEmailIntegrationService.cs" />
+    <Compile Include="..\..\mbiXaddin.EmailIntegration\Contracts\IEmailProvider.cs" Link="IEmailProvider.cs" />
+    <Compile Include="..\..\mbiXaddin.EmailIntegration\Contracts\IEmailProviderContext.cs" Link="IEmailProviderContext.cs" />
+    <Compile Include="..\..\mbiXaddin.EmailIntegration\Contracts\IEmailStorageService.cs" Link="IEmailStorageService.cs" />
+    <Compile Include="..\..\mbiXaddin.EmailIntegration\Contracts\IPathResolver.cs" Link="IPathResolver.cs" />
+    <Compile Include="..\..\mbiXaddin.EmailIntegration\Contracts\IDeviceInfoService.cs" Link="IDeviceInfoService.cs" />
+    <Compile Include="..\..\mbiXaddin.EmailIntegration\Diagnostics\IEnvironmentInfo.cs" Link="IEnvironmentInfo.cs" />
+    <Compile Include="..\..\mbiXaddin.EmailIntegration\Diagnostics\EnvironmentInfo.cs" Link="EnvironmentInfo.cs" />
+    <Compile Include="..\..\mbiXaddin.EmailIntegration\Diagnostics\IEmailIntegrationLogger.cs" Link="IEmailIntegrationLogger.cs" />
+    <Compile Include="..\..\mbiXaddin.EmailIntegration\Diagnostics\NullEmailIntegrationLogger.cs" Link="NullEmailIntegrationLogger.cs" />
+    <Compile Include="..\..\mbiXaddin.EmailIntegration\Infrastructure\ComScope.cs" Link="ComScope.cs" />
+    <Compile Include="..\..\mbiXaddin.EmailIntegration\Infrastructure\FileCopyHelper.cs" Link="FileCopyHelper.cs" />
+    <Compile Include="..\..\mbiXaddin.EmailIntegration\Infrastructure\StaTaskScheduler.cs" Link="StaTaskScheduler.cs" />
+    <Compile Include="..\..\mbiXaddin.EmailIntegration\Infrastructure\SqliteConnectionFactory.cs" Link="SqliteConnectionFactory.cs" />
+    <Compile Include="..\..\mbiXaddin.EmailIntegration\Infrastructure\BinaryStringExtractor.cs" Link="BinaryStringExtractor.cs" />
+    <Compile Include="..\..\mbiXaddin.EmailIntegration\Providers\OutlookEmailProvider.cs" Link="OutlookEmailProvider.cs" />
+    <Compile Include="..\..\mbiXaddin.EmailIntegration\Providers\OutlookCacheProvider.cs" Link="OutlookCacheProvider.cs" />
+    <Compile Include="..\..\mbiXaddin.EmailIntegration\Providers\ChromeEmailProvider.cs" Link="ChromeEmailProvider.cs" />
+    <Compile Include="..\..\mbiXaddin.EmailIntegration\Providers\RegistryEmailProvider.cs" Link="RegistryEmailProvider.cs" />
+    <Compile Include="..\..\mbiXaddin.EmailIntegration\Storage\SqliteEmailStorage.cs" Link="SqliteEmailStorage.cs" />
+    <Compile Include="..\..\mbiXaddin.EmailIntegration\Services\EmailProviderContext.cs" Link="EmailProviderContext.cs" />
+    <Compile Include="..\..\mbiXaddin.EmailIntegration\Services\EmailIntegrationFactory.cs" Link="EmailIntegrationFactory.cs" />
+    <Compile Include="..\..\mbiXaddin.EmailIntegration\Services\EmailIntegrationService.cs" Link="EmailIntegrationService.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="Microsoft.CSharp" />
+    <Reference Include="System.Security" />
+    <Reference Include="System.Data.SQLite">
+      <HintPath>..\..\packages\Stub.System.Data.SQLite.Core.NetFramework.1.0.119.0\lib\net46\System.Data.SQLite.dll</HintPath>
+    </Reference>
+    <Reference Include="System.Security.Cryptography.ProtectedData">
+      <HintPath>..\..\packages\System.Security.Cryptography.ProtectedData.10.0.1\lib\net462\System.Security.Cryptography.ProtectedData.dll</HintPath>
+    </Reference>
+    <Reference Include="Newtonsoft.Json">
+      <HintPath>..\..\packages\Newtonsoft.Json.13.0.4\lib\net45\Newtonsoft.Json.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="..\..\packages\Stub.System.Data.SQLite.Core.NetFramework.1.0.119.0\build\net46\x64\SQLite.Interop.dll">
+      <Link>x64\SQLite.Interop.dll</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\..\packages\Stub.System.Data.SQLite.Core.NetFramework.1.0.119.0\build\net46\x86\SQLite.Interop.dll">
+      <Link>x86\SQLite.Interop.dll</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
+</Project>
