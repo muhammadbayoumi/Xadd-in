@@ -65,7 +65,8 @@ namespace mbiXaddin
             this.btnSyncAssets = this.Factory.CreateRibbonButton();
             this.btnLog = this.Factory.CreateRibbonButton();
             this.mnuNotifications = this.Factory.CreateRibbonMenu();
-            this.group3 = this.Factory.CreateRibbonGroup();
+            this.grpNotifications = this.Factory.CreateRibbonGroup();
+            this.grpConsole = this.Factory.CreateRibbonGroup();
             this.mnuExport = this.Factory.CreateRibbonMenu();
             this.btnLinkedin = this.Factory.CreateRibbonButton();
             this.btnWhatsapp = this.Factory.CreateRibbonButton();
@@ -110,7 +111,8 @@ namespace mbiXaddin
             this.group4.SuspendLayout();
             this.group5.SuspendLayout();
             this.group2.SuspendLayout();
-            this.group3.SuspendLayout();
+            this.grpNotifications.SuspendLayout();
+            this.grpConsole.SuspendLayout();
             this.tabRepository.SuspendLayout();
             this.group8.SuspendLayout();
             this.grpCodesLibrary.SuspendLayout();
@@ -181,7 +183,8 @@ namespace mbiXaddin
             this.tabRateX.Groups.Add(this.group4);
             this.tabRateX.Groups.Add(this.group5);
             this.tabRateX.Groups.Add(this.group2);
-            this.tabRateX.Groups.Add(this.group3);
+            this.tabRateX.Groups.Add(this.grpNotifications);
+            this.tabRateX.Groups.Add(this.grpConsole);
             this.tabRateX.Label = "RateX";
             this.tabRateX.Name = "tabRateX";
             this.tabRateX.Position = this.Factory.RibbonPosition.AfterOfficeId("TabHome");
@@ -203,7 +206,6 @@ namespace mbiXaddin
             // splitbtnData
             // 
             this.splitbtnData.Items.Add(this.btnDataExplorer);
-            this.splitbtnData.Items.Add(this.btnETLinspector);
             this.splitbtnData.Label = "Data";
             this.splitbtnData.Name = "splitbtnData";
             this.splitbtnData.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.splitbtnData_Click);
@@ -312,6 +314,7 @@ namespace mbiXaddin
             // 
             // mnuFuel
             // 
+            this.mnuFuel.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
             this.mnuFuel.Dynamic = true;
             this.mnuFuel.Label = "Fuel";
             this.mnuFuel.Name = "mnuFuel";
@@ -323,8 +326,6 @@ namespace mbiXaddin
             this.group2.Items.Add(this.btnCheckUpdates);
             this.group2.Items.Add(this.btnSyncIcons);
             this.group2.Items.Add(this.btnSyncAssets);
-            this.group2.Items.Add(this.btnLog);
-            this.group2.Items.Add(this.mnuNotifications);
             this.group2.Label = "mbiX add-in";
             this.group2.Name = "group2";
             // 
@@ -359,18 +360,26 @@ namespace mbiXaddin
             this.mnuNotifications.Label = "Notifications";
             this.mnuNotifications.Name = "mnuNotifications";
             this.mnuNotifications.ShowImage = true;
-            // 
-            // group3
-            // 
-            this.group3.Items.Add(this.mnuExport);
-            this.group3.Items.Add(this.btnLinkedin);
-            this.group3.Items.Add(this.btnWhatsapp);
-            this.group3.Items.Add(this.btnYouTube);
-            this.group3.Items.Add(this.btnEmail);
-            this.group3.Items.Add(this.btnGithub);
-            this.group3.Items.Add(this.btnWebsite);
-            this.group3.Label = "Coming soon";
-            this.group3.Name = "group3";
+            //
+            // grpNotifications
+            //
+            this.grpNotifications.Items.Add(this.mnuNotifications);
+            this.grpNotifications.Label = "Notifications";
+            this.grpNotifications.Name = "grpNotifications";
+            //
+            // grpConsole
+            //
+            this.grpConsole.Items.Add(this.btnLog);
+            this.grpConsole.Items.Add(this.btnETLinspector);
+            this.grpConsole.Items.Add(this.mnuExport);
+            this.grpConsole.Items.Add(this.btnLinkedin);
+            this.grpConsole.Items.Add(this.btnWhatsapp);
+            this.grpConsole.Items.Add(this.btnYouTube);
+            this.grpConsole.Items.Add(this.btnEmail);
+            this.grpConsole.Items.Add(this.btnGithub);
+            this.grpConsole.Items.Add(this.btnWebsite);
+            this.grpConsole.Label = "Console";
+            this.grpConsole.Name = "grpConsole";
             // 
             // mnuExport
             // 
@@ -665,8 +674,10 @@ namespace mbiXaddin
             this.group5.PerformLayout();
             this.group2.ResumeLayout(false);
             this.group2.PerformLayout();
-            this.group3.ResumeLayout(false);
-            this.group3.PerformLayout();
+            this.grpNotifications.ResumeLayout(false);
+            this.grpNotifications.PerformLayout();
+            this.grpConsole.ResumeLayout(false);
+            this.grpConsole.PerformLayout();
             this.tabRepository.ResumeLayout(false);
             this.tabRepository.PerformLayout();
             this.group8.ResumeLayout(false);
@@ -713,7 +724,8 @@ namespace mbiXaddin
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnSyncIcons;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group2;
         internal Microsoft.Office.Tools.Ribbon.RibbonSplitButton splitbtnData;
-        internal Microsoft.Office.Tools.Ribbon.RibbonGroup group3;
+        internal Microsoft.Office.Tools.Ribbon.RibbonGroup grpNotifications;
+        internal Microsoft.Office.Tools.Ribbon.RibbonGroup grpConsole;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnETLinspector;
         internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuExport;
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group5;

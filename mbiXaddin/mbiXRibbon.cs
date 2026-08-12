@@ -113,14 +113,16 @@ namespace mbiXaddin
             {
                 this.group1.Label = $"{Environment.UserName}";
 
-                // ETL Inspector is a developer-only diagnostic surface — hidden in the shipped User build.
-                this.btnETLinspector.Visible = LogMode.Current == RuntimeMode.Developer;
-
-                this.group3.Visible = false;
-                foreach (var item in this.group3.Items)
-                {
-                    item.Enabled = false;
-                }
+                // The Console group is the add-in's diagnostic surface — the log viewer, the ETL
+                // inspector, and the unfinished buttons that used to sit in "Coming soon". One gate on
+                // the GROUP replaces the per-control checks: a diagnostic button added tomorrow is
+                // hidden in the shipped build by where it lives, not by remembering a line here.
+                //
+                // It also removes what "Coming soon" was doing — a visible group, hidden, whose seven
+                // items were then disabled one by one. Two mechanisms for one intent, and the disabling
+                // was permanent: a disabled dynamic menu never raises ItemsLoading, so nothing in that
+                // group could ever come back within the session.
+                this.grpConsole.Visible = LogMode.Current == RuntimeMode.Developer;
 
                 // ── System readiness check ──
                 if (!AddinServices.IsInitialized)
