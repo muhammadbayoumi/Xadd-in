@@ -1,5 +1,5 @@
 {
-  "Version": "7Aug2026-b",
+  "Version": "11Aug2026-a",
   "ForceRefresh": false,
   "PreloadAssets": [
     "_library/Copy/copy (copied).png",
@@ -101,6 +101,11 @@
     {
       "ControlName": "btnDiesel",
       "FileName": "btnDiesel/diesel.png",
+      "ForceRefresh": false
+    },
+    {
+      "ControlName": "mnuFuel",
+      "FileName": "_library/gas-station.png",
       "ForceRefresh": false
     },
     {
