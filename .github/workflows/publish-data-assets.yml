@@ -15,20 +15,24 @@ name: Publish data assets
 #   endpoint has no asset support compiled into any client that reads it, so publishing there would add
 #   files to a public repo that nothing will ever fetch.
 #
-# MANUAL ONLY, FOR NOW:
-#   No push trigger yet — this pipeline has never run. Once a dispatch has been seen to work end to end,
-#   add the push trigger below so an edit to Assets/ publishes itself:
+# AUTOMATIC, GATED ON CI:
+#   This was dispatch-only and had never run, so an edit to Assets/ reached nobody — it did not even
+#   fail, it simply did nothing, which is the worst way for a delivery lane to be broken. It now fires
+#   on a green CI run for main, exactly like the icon publisher.
 #
-#     push:
-#       branches: [main]
-#       paths:
-#         - 'Assets/**'
+#   Gated on CI rather than on the push because the guard below trusts the manifest, and the tests that
+#   check a manifest against reality live in CI. workflow_run carries no path filter, so the
+#   "did Assets/ actually change?" decision moved into the job.
 #
 # REQUIRED SECRET:
 #   DELIVERY_REPO_TOKEN — the same fine-grained PAT publish-assets.yml uses. It already carries
 #   Contents: read/write on mbiX-hub, so no new secret is needed.
 
 on:
+  workflow_run:
+    workflows: ['CI']
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
 
 # Shares a group with the icon publisher: both clone and push the same delivery repo, and two writers
@@ -51,13 +55,53 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
+    # A red CI must not publish. A manual dispatch is the deliberate override.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event.workflow_run.conclusion == 'success'
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # The commit CI verified, not whatever main is now.
+          ref: ${{ github.event.workflow_run.head_sha || github.ref }}
+          fetch-depth: 2
+
+      # workflow_run has no path filter, so the lane decides for itself whether it has anything to do.
+      # Without this every green CI run would clone and diff the delivery repo for nothing.
+      - name: Did Assets/ change?
+        id: changed
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [ "${{ github.event_name }}" = 'workflow_dispatch' ]; then
+            echo "assets=true" >> "$GITHUB_OUTPUT"
+            echo "Manual dispatch - publishing."
+            exit 0
+          fi
+
+          if git rev-parse --verify -q HEAD^ >/dev/null; then
+            FILES=$(git diff --name-only HEAD^ HEAD)
+          else
+            FILES=$(git ls-files)
+          fi
+
+          # Publish rather than skip when unsure: the copy is idempotent and the commit no-ops when
+          # nothing differs, so a needless run is cheap and a missed one is a dataset nobody receives.
+          if echo "$FILES" | grep -q '^Assets/'; then
+            echo "assets=true"  >> "$GITHUB_OUTPUT"
+            echo "Assets/ changed - publishing."
+          else
+            echo "assets=false" >> "$GITHUB_OUTPUT"
+            echo "Assets/ untouched - nothing to do."
+          fi
 
       # The client compares one Version string and skips everything when it matches. Publishing in that
       # state puts files in the delivery repo that reach nobody, and reports success while doing it.
       - name: Guard - will clients actually see this change?
+        if: steps.changed.outputs.assets == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -114,6 +158,7 @@ jobs:
           echo "${DELIVERY_REPO} publishes '${PUBLISHED:-<none>}' -> will be updated to '${LOCAL_VERSION}'"
 
       - name: Publish to mbiX-hub
+        if: steps.changed.outputs.assets == 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.DELIVERY_REPO_TOKEN }}

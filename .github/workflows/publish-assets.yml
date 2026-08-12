@@ -22,12 +22,19 @@ name: Publish assets
 # REQUIRED SECRET:
 #   DELIVERY_REPO_TOKEN - a fine-grained PAT with Contents: read/write on BOTH delivery repos.
 
+# GATED ON CI, NOT ON THE PUSH ITSELF:
+#   This and CI used to be two workflows racing the same push, and it showed: a publish reported success
+#   while CI was still running. The guards that matter live in CI — a manifest naming a file that does
+#   not exist, a StateIcons key nothing can produce — so publishing first meant a broken manifest could
+#   reach every user and CI turn red afterwards. A named-but-absent file is then recorded as a pending
+#   retry that re-fires on every sync, forever.
+#
+#   workflow_run cannot filter by path, so the path decision moved into the job below.
 on:
-  push:
+  workflow_run:
+    workflows: ['CI']
+    types: [completed]
     branches: [main]
-    paths:
-      - 'Icons/**'
-      - 'plans.json'
   workflow_dispatch:
 
 concurrency:
@@ -59,15 +66,73 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
+    # A red CI must not publish. A manual dispatch is the deliberate override.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event.workflow_run.conclusion == 'success'
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # The COMMIT CI verified, not whatever main happens to be now: a second push landing during
+          # the CI run would otherwise publish code nothing had tested.
+          ref: ${{ github.event.workflow_run.head_sha || github.ref }}
+          # Two, so the step below can diff against the parent. workflow_run carries no path filter and
+          # no changed-file list, so the lanes are separated here instead.
+          fetch-depth: 2
+
+      # WHICH LANES MOVED. Each publishes on its own, which is the whole requirement: adding an icon
+      # must not wait for a plans edit, and editing plans.json must not wait for an icon.
+      - name: What changed
+        id: changed
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [ "${{ github.event_name }}" = 'workflow_dispatch' ]; then
+            # A human asked for it. Publish everything and let the guards decide.
+            echo "icons=true"  >> "$GITHUB_OUTPUT"
+            echo "plans=true"  >> "$GITHUB_OUTPUT"
+            echo "any=true"    >> "$GITHUB_OUTPUT"
+            echo "Manual dispatch - publishing every lane."
+            exit 0
+          fi
+
+          # A first commit or a shallow edge leaves no parent; publish rather than skip, since the copy
+          # is idempotent and a missed publish is the expensive direction.
+          if git rev-parse --verify -q HEAD^ >/dev/null; then
+            FILES=$(git diff --name-only HEAD^ HEAD)
+          else
+            FILES=$(git ls-files)
+          fi
+
+          ICONS=false; PLANS=false
+          echo "$FILES" | grep -q '^Icons/'     && ICONS=true || true
+          echo "$FILES" | grep -qx 'plans.json' && PLANS=true || true
+
+          echo "icons=$ICONS" >> "$GITHUB_OUTPUT"
+          echo "plans=$PLANS" >> "$GITHUB_OUTPUT"
+          if [ "$ICONS" = true ] || [ "$PLANS" = true ]; then
+            echo "any=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "any=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          echo "icons changed: $ICONS"
+          echo "plans changed: $PLANS"
 
       # The add-in SKIPS the whole icon sync when the manifest Version is unchanged and nothing is flagged
       # ForceRefresh (IconService: "Sync Skipped: Versions match and no ForceRefresh flagged"). Publishing
       # in that state is a silent no-op: the files land in the delivery repos and reach nobody. Failing here
       # costs ten seconds; not failing costs a bug report a week later.
+      # ICONS ONLY. plans.json is fetched unconditionally by the client
+      # (LicensePlan.RefreshFromRemoteAsync — no version, no cache check), so it has nothing to gain
+      # from an icon manifest bump and nothing to lose without one. Running this guard for a
+      # plans-only edit FAILED THE RUN and blocked the publish outright: the icon Version had not
+      # moved, so the guard correctly concluded no client would see a change that was never about icons.
       - name: Guard - will clients actually see this change?
+        if: steps.changed.outputs.icons == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -111,7 +176,10 @@ jobs:
             exit 1
           fi
 
+      # Copies BOTH lanes whenever either moved. The copy is a full sync and the commit below no-ops
+      # when nothing differs, so this also repairs an endpoint left behind by an earlier failure.
       - name: Publish to each delivery repo
+        if: steps.changed.outputs.any == 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.DELIVERY_REPO_TOKEN }}
