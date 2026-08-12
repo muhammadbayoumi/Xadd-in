@@ -16,7 +16,7 @@ using mbiXaddin.Infrastructure.Engines;
 using mbiXaddin.Infrastructure.Pipeline;
 using mbiXaddin.Infrastructure.Storage;
 using mbiXaddin.Infrastructure.Telemetry;
-using mbiXaddin.Bootstrap.EmailIntegration;
+using mbiXaddin.EmailIntegration.Boot;
 using mbiXaddin.EmailIntegration.Configuration;
 using mbiXaddin.EmailIntegration.Contracts;
 using mbiXaddin.EmailIntegration.Diagnostics;

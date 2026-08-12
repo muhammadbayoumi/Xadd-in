@@ -1,7 +1,7 @@
 using mbiXaddin.Core;
 using mbiXaddin.EmailIntegration.Contracts;
 
-namespace mbiXaddin.Bootstrap.EmailIntegration
+namespace mbiXaddin.EmailIntegration.Boot
 {
     /// <summary>
     /// Resolves the EmailIntegration database path using the host's central path configuration.

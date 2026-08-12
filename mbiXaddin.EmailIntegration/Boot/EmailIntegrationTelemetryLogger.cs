@@ -4,7 +4,7 @@ using mbiXaddin.EmailIntegration.Configuration;
 using mbiXaddin.EmailIntegration.Diagnostics;
 using mbiXaddin.Infrastructure.Telemetry;
 
-namespace mbiXaddin.Bootstrap.EmailIntegration
+namespace mbiXaddin.EmailIntegration.Boot
 {
     /// <summary>
     /// Decorates the real module logger with debug-only telemetry. This is the only host-side

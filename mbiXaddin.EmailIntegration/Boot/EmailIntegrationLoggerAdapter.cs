@@ -2,7 +2,7 @@ using System;
 using mbiXaddin.Core.Logging;
 using mbiXaddin.EmailIntegration.Diagnostics;
 
-namespace mbiXaddin.Bootstrap.EmailIntegration
+namespace mbiXaddin.EmailIntegration.Boot
 {
     /// <summary>
     /// Bridges the module's logger to the host's <see cref="ILoggerService"/>.

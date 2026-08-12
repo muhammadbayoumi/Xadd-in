@@ -494,10 +494,10 @@
     <Compile Include="..\mbiXaddin.EmailIntegration\Services\EmailIntegrationFactory.cs" />
     <Compile Include="..\mbiXaddin.EmailIntegration\Services\EmailIntegrationService.cs" />
     <!-- Host-side integration adapters for the EmailIntegration module. -->
-    <Compile Include="Bootstrap\EmailIntegration\EmailIntegrationLoggerAdapter.cs" />
-    <Compile Include="Bootstrap\EmailIntegration\EmailIntegrationPathResolver.cs" />
-    <Compile Include="Bootstrap\EmailIntegration\EmailIntegrationDeviceInfoAdapter.cs" />
-    <Compile Include="Bootstrap\EmailIntegration\EmailIntegrationTelemetryLogger.cs" />
+    <Compile Include="..\mbiXaddin.EmailIntegration\Boot\EmailIntegrationLoggerAdapter.cs" />
+    <Compile Include="..\mbiXaddin.EmailIntegration\Boot\EmailIntegrationPathResolver.cs" />
+    <Compile Include="..\mbiXaddin.EmailIntegration\Boot\EmailIntegrationDeviceInfoAdapter.cs" />
+    <Compile Include="..\mbiXaddin.EmailIntegration\Boot\EmailIntegrationTelemetryLogger.cs" />
     <Compile Include="UI\Commands\SubscriptionCommand.cs" />
     <Compile Include="Core\Licensing\UserProfile.cs" />
     <Compile Include="Core\Licensing\LicenseProfileMapper.cs" />

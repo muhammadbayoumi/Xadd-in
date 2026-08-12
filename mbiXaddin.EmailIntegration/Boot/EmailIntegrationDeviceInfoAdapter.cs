@@ -1,7 +1,7 @@
 using mbiXaddin.EmailIntegration.Contracts;
 using mbiXaddin.Infrastructure.Security;
 
-namespace mbiXaddin.Bootstrap.EmailIntegration
+namespace mbiXaddin.EmailIntegration.Boot
 {
     /// <summary>
     /// Bridges the module's device-info contract to the host's fingerprint service.
