@@ -1,37 +1,66 @@
 # Icon pipeline — adversarial review
 
-> **Status: RAW AGENT OUTPUT, NOT YET ADJUDICATED.** Nothing here has been confirmed by hand.
-> One verdict already rejects a finding on the grounds that its cited evidence was fabricated, so
-> treat every claim below as a lead to verify, never as a fact. Fixes were NOT applied from this.
+Run `wf_6377237f-c1e`, complete. 17 agents, 6 lenses, 10 adversarial verdicts, 28 findings. Finished 2026-08-12 07:51.
 
-- Run `wf_6377237f-c1e`, captured 2026-08-11 17:48
-- 14 of 16 agents had reported at capture time
-- 28 findings from 6 independent lenses, 8 adversarial verdicts
+> Sections 1-3 are the ADJUDICATED result. The raw findings in section 4 are unverified agent output
+> kept for the next investigation; one verdict rejected a finding because its cited evidence was
+> fabricated, so treat every entry there as a lead, never as a fact.
 
 ## The report being investigated
 
 After several Excel launches on 2026-08-11, ONE session came up with icons missing: **every large
-ribbon button had no icon** (large = 32px), while **some** dynamic menu items were missing theirs and
-others were fine (menus = 16px). Other sessions the same afternoon were perfect. The developer log
-for all seven sessions that day contains no icon warning or error at all — the failure is silent.
+ribbon button had no icon** (32px), while **some** menu items were missing theirs and others were
+fine (16px). Other sessions the same afternoon were perfect, and the developer log for all seven
+contains no icon warning or error — the failure is silent.
 
-## Ruled out before the review, with evidence
+## 1. The conclusion
 
-| Hypothesis | Why not |
-| --- | --- |
-| Image cache cap | `MaxCachedImages` is 1000 against ~126 masters; never approached, never logged |
-| Colliding icon basenames | Zero collisions across all 63 manifest paths (checked by script) |
+`mbiXRibbon.cs:551` seeds `_lastAppliedIconVersion` from the STATE SNAPSHOT rather than from whether
+an apply actually happened. If the background prewarm publishes `Cached` in the few milliseconds
+between `ApplyInitialIcons()` (line 152) and that seed, the ribbon records a version it never
+applied — and from then on every route answers `NoChange`, so `ApplyAndAuditIcons` is dead for the
+whole session. That function is the only painter of designer-declared controls, and it applies with
+`cacheOnly: true` whose miss returns false silently. Every large button is a designer field, so all
+32px icons blank; runtime-built menu rows call `GetIcon(cacheOnly: false)` and render on demand, so
+they are fine; the 16px items that DO blank are the designer-declared ones.
 
-The basename-keyed *identity* was nevertheless a real latent trap and was fixed separately in
-`c43cd6a` — it does not explain this incident.
+Today's change is what armed it: the disk render cache collapsed the prewarm from 335-1054 ms to a
+few milliseconds, moving its completion from safely after ribbon construction to inside it.
 
-## Scoring
+## 2. What the log proves, and what it does not
 
-Ranked by how well a finding matches what was actually seen: **+4** if it explains the 32px/16px
-split, **+2** if it explains the intermittency, **+2/+1/0** for stated confidence. A finding that
-cannot produce this symptom is noise however true it is.
+All 7 sessions on 2026-08-11 ran the audit and applied — 7 sessions, 7 `Starting Global Icon Audit`,
+7 `Icons applied`. But SIX of them are structurally immune: the icon set had been renamed before each,
+so they booted `Idle`, not `Cached`. Only 14:10:18 was exposed, and it won the race:
 
-## Findings
+```
+18.739  Icons not pre-rendered yet - will apply after prewarm   <- no apply
+18.743  Ribbon deferred initialization completed                <- the seed is written
+18.748  Icon Engine Ready: v7Aug2026-b                          <- the publish
+18.751  Applying icons (Initial apply from cached manifest)
+```
+
+The window closed at 18.743 and the publish landed at 18.748 — **missed by 5 ms**. `Initial apply
+from cached manifest` is itself proof the seed was clean that time, since that branch requires
+`wasReady == false`. So the log establishes the window is real and razor-thin on this machine; it
+neither confirms nor refutes that the owner's bad session lost the race.
+
+**One launch settles it.** In a session with blank large icons, check for two Info lines:
+`"Icons applied N ms after ribbon load"` and `">>> Starting Global Icon Audit"`. Both absent =
+confirmed. Either present = this is wrong and the cause is downstream of a successful audit.
+A single click on Synchronize Icons repairs the ribbon instantly with no network traffic, because
+`OnIconRefreshRequested` bypasses the policy.
+
+## 3. Was label-driven StateIcons broken?
+
+**No.** `ApplyIconToControl` still resolves `stateKey = explicitState ?? accessor.GetLabel(control)`
+and every `IconLabels` / `UpdateLabels` / `DataLabels` constant still matches its manifest key
+verbatim; the 14:10 session logs it working. The one exception is the key added today: the rendered
+first-run label carries the progress bar, so `"Setting Up mbiX..."` can never match. Harmless while
+its value is empty (it falls through to the default file); assign a file and nothing happens,
+silently. Already documented and test-pinned, and reached independently by the review.
+
+## 4. Raw findings (unadjudicated)
 
 ### F1 — SubscribeToStateChanges records "already applied version V" without knowing an apply happened — the faster prewarm now lands inside that window and ApplyAndAuditIcons never runs all session
 
@@ -259,16 +288,13 @@ PrepareRenderCache sets `_renderCacheDir = null` (line 1839), then creates the n
 
 ResizeImage renders at PHYSICAL pixels `renderPx = logicalSize * _dpiScale` and then stamps `destImage.SetResolution(96f * _dpiScale, 96f * _dpiScale)` (1263, 1293) - the stamp is the only thing that makes a 48x48 bitmap mean "32 logical px" on a 150% display. TrySaveRendered writes that bitmap to PNG (1904), but TryLoadRendered reads it back as `new Bitmap(Image.FromStream(ms))` (1883). Bitmap(Image original) is implemented as Bitmap(original, original.Width, original.Height), which allocates a fresh Format32bppArgb bitmap at the DEFAULT resolution and draws into it - the pHYs-derived resolution is not carried over. So every adopted master reports 96 DPI regardless of what it was rendered at. On a machine where _dpiScale != 1 (ComputeDpiScale, 143-157), the first session after a manifest change renders fresh and is correct, while every later session adopts and hands Office a bitmap whose declared logical size is renderPx (e.g. 48 or 64) instead of 32. That is a wrong-size icon, and only becomes "no icon" if Office rejects the oversized picture for the large slot - which I cannot confirm from this codebase. Reported because it is real, entirely silent, new today, and switches on exactly the boundary the symptom sits on (first session vs. adopted sessions); it is NOT a demonstrated cause of a blank button. If the owner's display is at 100%, _dpiScale is 1 and this is inert.
 
-## Adversarial verdicts
-
-Each surviving finding faced two skeptics: one told to refute it from the code, one told to build the
-exact thread-by-thread sequence that produces the reported symptom. Both default to refuted.
+## 5. Adversarial verdicts
 
 ### V1 — refuted: **True**
 
 The race is real in the code but it demonstrably did not fire today, and the finding's own falsifiable prediction is contradicted 7/7 by the log. I confirmed the mechanism first: AreIconsReady (IconService.cs:177-178) is set at IconService.cs:1721 before SetIconVersion/SetIconSyncStatus(Cached) at IconService.cs:326-329; AddinState.cs:487-493 publishes _currentSnapshot synchronously under the lock and only then Posts (AddinState.cs:682-694), so Snapshot (AddinState.cs:470) can report Cached between mbiXRibbon.cs:483 and mbiXRibbon.cs:551; Decide(Cached, v, Cached, v) does return NoChange at IconDomain.cs:177-178; and ApplyAndAuditIcons has exactly two callers (mbiXRibbon.cs:485, :844), so there is no third repaint path. No guard, lock or re-check makes it impossible. It simply did not happen. The finding says "ApplyAndAuditIcons never even runs, so not one CtxAudit line is written". In C:\Users\User01\AppData\Local\MBI\mbiXaddin\Logs\mbiXaddin_20260811.log there are 7 ribbon loads and 7 ">>> Starting Global Icon Audit" lines; all 7 logged "Icons not pre-rendered yet" and 0 logged "prewarm already complete at load". Worse for the finding, 6 of the 7 booted with NO local manifest ("Manifest Discovery: No local icons found ... 'Standby' mode") -> SetIconSyncStatus(Idle) at IconService.cs:336, and _iconsReady stays false because of the Icons.Count > 0 gate at IconService.cs:1720; IsReady(Idle) is false, so mbiXRibbon.cs:553 never records a version and the poisoning is structurally impossible in those 6. The single cached boot (14:10:18) is the near-miss that proves both that the window exists and that it missed: "Icons not pre-rendered yet" at .739, prewarm still emitting "Reused cached render" until .748, "Icon Engine Ready" (logged after SetIconSyncStatus(Cached)) at .748, first handler decision "Tracking intermediate state: Idle" at .749, then "Applying icons to Ribbon (Initial apply from cached manifest)" at .751 -- a branch reachable only with wasReady == false (IconDomain.cs:187-191) -- ending "Ribbon Audit Complete. Found: 25, Missing: 0". The guard read Idle; the window was missed by about 5 ms. Two supporting arguments are also wrong. (1) 6 of 7 sessions ended in "Applying icons to Ribbon (New version downloaded)" -- Succeeded at a DIFFERENT version, which applies straight through a poisoned guard because IconDomain.cs:160-161 requires wasReady && sameVersion -- so even if the race had fired those sessions would have self-healed in ~10-13 s rather than staying broken all session, which is the opposite of the reported symptom. (2) The size-split story overreaches: btnDiesel and btnLiquidBitumen are large AND data-owned, so ApplyAndAuditIcons skips them anyway (IconService.cs:897-900), and the five command buttons repaint themselves through RefreshIconForControl (RibbonButtonApplier.cs:69, cacheOnly:false), so "EVERY large button blank" would not follow from a skipped audit alone.
 
-**Correction to the stated mechanism:** Narrowed to what survives: mbiXRibbon.cs:551-554 is a genuine latent race, not today's cause. It requires all three of (i) a boot that finds a non-empty local manifest so IconState becomes Cached rather than Idle, (ii) PrewarmIconCache crossing IconService.cs:1721 and :329 inside the ~4 ms window between mbiXRibbon.cs:483 and :551, and (iii) the later remote sync reporting UpToDate at the SAME version (IconService.cs:680), since a Succeeded at a new version repaints through the poisoned guard. Today's log satisfies (i) once out of seven, never satisfies (ii), and fails (iii) in six of seven. The correct fix is still to make :553 record only what mbiXRibbon.cs:483 actually applied -- set _lastAppliedIconVersion from the apply site, not from a second, later read of the snapshot. Separately, and a better fit for the reported symptom: IconService.cs:1114-1116 returns false on a cacheOnly miss with no warning at all, so an audit that DOES run can still leave individual controls blank silently -- which is the only shape consistent with all seven of today's sessions having run the audit.
+**Correction:** Narrowed to what survives: mbiXRibbon.cs:551-554 is a genuine latent race, not today's cause. It requires all three of (i) a boot that finds a non-empty local manifest so IconState becomes Cached rather than Idle, (ii) PrewarmIconCache crossing IconService.cs:1721 and :329 inside the ~4 ms window between mbiXRibbon.cs:483 and :551, and (iii) the later remote sync reporting UpToDate at the SAME version (IconService.cs:680), since a Succeeded at a new version repaints through the poisoned guard. Today's log satisfies (i) once out of seven, never satisfies (ii), and fails (iii) in six of seven. The correct fix is still to make :553 record only what mbiXRibbon.cs:483 actually applied -- set _lastAppliedIconVersion from the apply site, not from a second, later read of the snapshot. Separately, and a better fit for the reported symptom: IconService.cs:1114-1116 returns false on a cacheOnly miss with no warning at all, so an audit that DOES run can still leave individual controls blank silently -- which is the only shape consistent with all seven of today's sessions having run the audit.
 
 ### V2 — refuted: **True**
 
@@ -298,7 +324,7 @@ REFUTED — (1) The "deaf window" swallows nothing. AddinStateService.Notify pos
 
 (3) The claim's two halves are mutually exclusive. The snapshot is published under lock BEFORE Notify (AddinState.cs:487-493). The guard at mbiXRibbon.cs:551-554 can only be seeded to a ready status if the read at :551 ALREADY saw Cached — i.e. the change happened before the read, not "in the deaf window". If it had not yet happened, _lastIconStatus stays Idle and _lastAppliedIconVersion stays null, and the push at :169 (or the very next event) returns ShouldApply=true, "Initial apply from cached manifest" (Infrastructure/Icon/IconDomain.cs:187-191). The dropped-event story cannot produce a dead icon lane.
 
-**Correction to the stated mechanism:** The real path is a read-time race between mbiXRibbon.cs:152 and mbiXRibbon.cs:551, with no _isUIReady involvement at all:
+**Correction:** The real path is a read-time race between mbiXRibbon.cs:152 and mbiXRibbon.cs:551, with no _isUIReady involvement at all:
 
 1. ApplyInitialIcons reads _iconService.AreIconsReady == false (mbiXRibbon.cs:483) -> no apply; the only trace is LogDebug at :490.
 2. The pipeline thread finishes PrewarmIconCache and sets _iconsReady = true (IconService.cs:1721), then SetIconVersion + SetIconSyncStatus(Cached) back-to-back (IconService.cs:326-329). The failure needs that flip to land in the few-ms window between :152 and :551 — filled by EnterBootPresentationIfNeeded (19 group + 4 control COM writes) and NotificationPresenter.Attach.
@@ -325,7 +351,7 @@ The code path is real and I could not find a guard that closes it. Every link ho
 
 TIMING — measured from the live log, this is what today's change did. Cold session 13:59: Phase 1 at 13:59:13.239, prewarm still rendering at 13:59:25.1 (~12 s), ribbon declined at 13:59:13.582 → the publish landed ~11.5 s after the window closed, unreachable. Warm session 14:10 (render cache adopted, "Reused cached render"): Phase 1 at 14:10:18.438, prewarm ended 14:10:18.748 — 310 ms — and the ribbon declined at 14:10:18.739. Margin: 9 ms. The window's contents are the same order of magnitude: NotificationPresenter.Attach → Render → ApplyIconState → RefreshIconForControl → GetIcon, which takes `lock (_renderGate)` (IconService.cs:767) while the prewarm is hammering that same lock. So commit 60a95ea did not create the seeding bug (it dates to 2026-04-18) — it moved the Cached publish from 11 s outside InitializeRibbonCore to 9 ms inside it, which is what made an old latent race start firing. It is also silent: no warning or error on any branch.
 
-**Correction to the stated mechanism:** Three corrections; the first is serious.
+**Correction:** Three corrections; the first is serious.
 
 (a) THE LOG EVIDENCE IS NOT IN THE FILE. C:\Users\User01\AppData\Local\MBI\mbiXaddin\Logs\mbiXaddin_20260811.log contains 7 sessions (13:59:13, 14:10:18, 15:00:51, 15:02:47, 15:14:03, 15:20:25, 15:25:12) and its last line is 16:14:57.691. There are no 16:48:10 or 16:51:54 sessions, and there are not 13 sessions. `grep -c "Starting Global Icon Audit"` = 7 and there are 7 "Icons applied ... ms after ribbon load" lines — one per session. NO session today demonstrates the failure. The claim must be restated as "reachable and now near-miss", not "proven in the log".
 
@@ -339,7 +365,7 @@ TIMING — measured from the live log, this is what today's change did. Cold ses
 
 I could not find the guard, early return, lock or re-check that makes this impossible — there is none. Traced: mbiXRibbon.cs:483 applies ONLY if AreIconsReady; the else branch (490) is a bare LogDebug and sets no flag. mbiXRibbon.cs:551-554 then reads the snapshot directly and writes _lastIconStatus/_lastAppliedIconVersion purely from it, with nothing recording whether ApplyInitialIcons actually applied. IconService.InitializeAsync (291-302) sets _iconsReady = true at the end of PrewarmIconCache (1721) and then SetIconSyncStatus(Cached) microseconds later, both on the pipeline thread, while InitializeRibbonCore runs on the UI thread — so an interleaving where AreIconsReady is false at 152 and IconState is Cached at 551 is reachable. From there every route is closed: IconDomain.cs:177-178 returns NoChange for Cached/UpToDate when wasReady, line 169's ApplyStateToControls hits the same branch, and the Stage-4 Checking->UpToDate at the same version hits IconDomain.cs:184-185. ApplyAndAuditIcons has exactly two call sites (mbiXRibbon.cs:485 and :844) and both are then dead for the session. The symptom split checks out too: the audit is the sole painter of the 19 large designer controls (mbiXRibbon.Designer.cs — mnuMaterial/mnuLabor/mnuEquipment/mnuBOQ/mnuRepository/mnuEurocode/mnuEgypt/the country menus + btnDiesel/btnLiquidBitumen) and of the small designer buttons with no state icons, while btnSubscription/splitbtnData/btnSyncIcons/btnCheckUpdates/btnSyncAssets/mnuNotifications repaint themselves through RibbonButtonApplier.cs:64-71 -> IconService.RefreshIconForControl (1002-1024), gated on IsManifestLoaded rather than AreIconsReady, and runtime menu rows render on demand via IconRef.Apply -> GetIcon with cacheOnly false (RibbonControlAccessor.cs:230). None of the self-painting command buttons is large, so 'every large icon gone, some small ones gone, the rest fine' is exactly what this produces. It is silent: only Debug lines at mbiXRibbon.cs:490 and 816. Residual weakness I could not remove by reading alone: the window is only the few statements between 152 and 551, so this is a low-probability-per-launch race — the code cannot prove it fired today. The fingerprint the finding proposes is the right discriminator and both lines are LogInfo: 'Icons applied N ms after ribbon load' (mbiXRibbon.cs:512) and '>>> Starting Global Icon Audit' (IconService.cs:852) must both be absent in the broken session and present in the healthy ones.
 
-**Correction to the stated mechanism:** Two parts of the stated mechanism are wrong, neither of which rescues the ribbon. (1) The claim that c51ce78's EnterBootPresentationIfNeeded widens the gap is false in exactly the interleaving the defect needs: mbiXRibbon.cs:306 gates on BootPresentation.ShouldHideUntilReady(IsManifestLoaded), which is `!hasLocalIconSet` (BootPresentation.cs:66), and IsManifestLoaded is `_localConfig?.Icons?.Count > 0` (IconService.cs:169) — _localConfig is assigned before RebuildIndices/PrepareRenderCache/PrewarmIconCache, so during the prewarm tail the manifest IS loaded and line 156 returns immediately with zero COM writes. The window is really the LogDebug at 490 plus the registry hookup, `new NotificationPresenter(...)` and Attach() at mbiXRibbon.cs:528-539 before the snapshot read at 551 — milliseconds to tens of milliseconds, not the 23 Visible writes. (2) The finding assumes the posted Cached event still arrives and is turned away by the NoChange branch. AddinState.Notify captures `var handler = Changed;` BEFORE posting (AddinState.cs:683), so if that update's Notify ran before mbiXRibbon.cs:546 the ribbon is not in the captured invocation list and never receives the event at all — the outcome is identical, so the finding does not depend on that branch being reached. Also: the race is not new — the split between the 152 readiness gate and the 551 snapshot has always existed. What 60a95ea changed is only the probability, by collapsing the prewarm from hundreds of milliseconds to a few, so its completion instant now lands inside ribbon construction instead of well after it. The correct fix is to record the fact rather than infer it: have ApplyInitialIcons set a `_didInitialApply` flag and, at 551-554, seed _lastAppliedIconVersion only when that flag is set (leaving _lastIconStatus at a not-ready value otherwise), or re-check AreIconsReady after subscribing and apply if the apply never happened.
+**Correction:** Two parts of the stated mechanism are wrong, neither of which rescues the ribbon. (1) The claim that c51ce78's EnterBootPresentationIfNeeded widens the gap is false in exactly the interleaving the defect needs: mbiXRibbon.cs:306 gates on BootPresentation.ShouldHideUntilReady(IsManifestLoaded), which is `!hasLocalIconSet` (BootPresentation.cs:66), and IsManifestLoaded is `_localConfig?.Icons?.Count > 0` (IconService.cs:169) — _localConfig is assigned before RebuildIndices/PrepareRenderCache/PrewarmIconCache, so during the prewarm tail the manifest IS loaded and line 156 returns immediately with zero COM writes. The window is really the LogDebug at 490 plus the registry hookup, `new NotificationPresenter(...)` and Attach() at mbiXRibbon.cs:528-539 before the snapshot read at 551 — milliseconds to tens of milliseconds, not the 23 Visible writes. (2) The finding assumes the posted Cached event still arrives and is turned away by the NoChange branch. AddinState.Notify captures `var handler = Changed;` BEFORE posting (AddinState.cs:683), so if that update's Notify ran before mbiXRibbon.cs:546 the ribbon is not in the captured invocation list and never receives the event at all — the outcome is identical, so the finding does not depend on that branch being reached. Also: the race is not new — the split between the 152 readiness gate and the 551 snapshot has always existed. What 60a95ea changed is only the probability, by collapsing the prewarm from hundreds of milliseconds to a few, so its completion instant now lands inside ribbon construction instead of well after it. The correct fix is to record the fact rather than infer it: have ApplyInitialIcons set a `_didInitialApply` flag and, at 551-554, seed _lastAppliedIconVersion only when that flag is set (leaving _lastIconStatus at a not-ready value otherwise), or re-check AreIconsReady after subscribing and apply if the apply never happened.
 
 ### V6 — refuted: **True**
 
@@ -370,4 +396,156 @@ REDIRECTION FOR THE REAL SYMPTOM: the log shows 6 of the 7 sessions applied icon
 ### V8 — refuted: **True**
 
 Refuted by direct evidence plus two logical gaps. (1) The claim's load-bearing assertion is that ApplyAndAuditIcons is never called for the whole session. The developer log at C:\Users\User01\AppData\Local\MBI\mbiXaddin\Logs\mbiXaddin_20260811.log contains 7 "Starting Bootstrapper Initialization" lines (7 sessions) and exactly 7 ">>> Starting Global Icon Audit for ribbon: mbiXRibbon <<<" lines, each followed by "Ribbon Audit Complete. Found: 25, Missing: 0, Orphans: 8" (13:59:25.586, 14:10:18.754, 15:01:04.112, 15:02:57.398, 15:14:15.535, 15:20:37.924, 15:25:23.322). The bulk audit ran in every session today, with zero cacheOnly misses. (2) The poisoning precondition did not exist in 6 of the 7 sessions: "[IconInit] Manifest Discovery: No local icons found. Engine will start in 'Standby' mode." at 13:59:13, 15:00:50, 15:02:46, 15:14:03, 15:20:25 and 15:25:12 means IconService.cs:334 published Idle, not Cached, so IconApplicationPolicy.IsReady(snap.IconState) at mbiXRibbon.cs:553 was false and _lastAppliedIconVersion was never written; those sessions applied via Succeeded ("Icons applied ... (New version downloaded)"). (3) The single cached boot (14:10:18) is the tightest race in the record and still landed safely: "Icons not pre-rendered yet" at .739, "Icon Engine Ready: v7Aug2026-b" at .748 (a 9 ms gap), audit at .751, reason "Initial apply from cached manifest" — the IconDomain.cs:196-200 branch, which only executes when wasReady == false, proving the guard was not poisoned. (4) The claim's own timing premise fails: Cache\Renders\7Aug2026-b holds 124 rendered PNGs written from 14:10 onward, so sessions 3-7 all had the warm on-disk cache the claim says makes losing likely, and all 5 ran the audit. (5) Even granting the poisoning, it cannot produce the reported symptom: the claim itself establishes that every runtime-built dynamic menu item goes through IconRef.Apply -> GetIcon with cacheOnly:false (RibbonControlAccessor.cs:224-240) and is unaffected, yet the owner explicitly reported that SOME DYNAMIC MENU ITEMS had no icon. (6) The guard is also self-healing on any Succeeded transition: IconDomain.cs:163-172 applies after any intermediate state even at the same version, which is exactly what 6 of today's 7 sessions did. Residual (real but not this bug): mbiXRibbon.cs:551-554 does record "applied version V" from a snapshot without knowing an apply happened; the window between mbiXRibbon.cs:483 and 551 is measured at under 9 ms today, it did not fire in any session, and it leaves dynamic menu items untouched, so it cannot generate the reported picture.
+
+### V9 — refuted: **False**
+
+CONFIRMED — the sequence is constructible from the real code, and the dead-ribbon half is proven deterministically, not argued.
+
+THREAD-BY-THREAD SEQUENCE (one broken session)
+
+t0 — UI thread. ThisAddIn_Startup -> Bootstrapper.Initialize. Bootstrapper.cs:148 hands the whole pipeline to Task.Run and returns. From here the pipeline thread and Excel's UI thread run concurrently, by design.
+
+t1 — PIPELINE thread. Bootstrapper.cs:203-211: Stage 1 starts IconService.InitializeAsync WITHOUT awaiting it (the await is deferred to line 291). Inside InitializeAsync: :309 _localConfig = LoadLocalMapAsync (from here IsManifestLoaded is true), :318 RebuildIndices, :321 PrepareRenderCache, :322 PrewarmIconCache.
+
+t2 — UI thread. Office raises mbiXRibbon_Load -> InitializeRibbonCore (mbiXRibbon.cs:148). Line 152 ApplyInitialIcons reads _iconService.AreIconsReady at :483. The pipeline thread is still inside the prewarm loop, so it reads FALSE. No apply. One LogDebug at :490, nothing else.
+
+t3 — PIPELINE thread, INSIDE the window. PrewarmIconCache finishes its loop and sets _iconsReady = true at IconService.cs:1721. Then :326 SetIconVersion("7Aug2026-b") and :329 SetIconSyncStatus(Cached). AddinState.Update (AddinState.cs:484-494) mutates _currentSnapshot SYNCHRONOUSLY under the lock; only the Changed callback is deferred through _uiContext.Post (:690). So the snapshot reads Cached the instant :329 returns, on a thread that is not the UI thread.
+  Two sub-cases, both fatal, both measured above:
+   (a) the crossing lands before mbiXRibbon.cs:546 — Notify captures `var handler = Changed` (AddinState.cs:684) BEFORE the ribbon subscribes, so the ribbon is not in that invocation list at all and never receives this event;
+   (b) it lands between :546 and :551 — the ribbon is subscribed, but the callback is POSTED to the message loop and the UI thread is still executing InitializeRibbonCore, so it cannot run until after :551.
+
+t4 — UI thread. SubscribeToStateChanges reads the snapshot directly at mbiXRibbon.cs:551-554: _lastIconStatus = Cached, and because IconApplicationPolicy.IsReady(Cached) is true, _lastAppliedIconVersion = "7Aug2026-b". The ribbon has now recorded "I applied version 7Aug2026-b while ready" for an apply that never executed. Nothing anywhere records whether ApplyAndAuditIcons actually ran — there is no such flag.
+
+t5 — UI thread. :169 ApplyStateToControls(_state.Snapshot) -> HandleIconStateTransition -> Decide(Cached, "7Aug2026-b", Cached, "7Aug2026-b") -> wasReady true -> NoChange "Already ready; UpToDate/Cached is a no-op" (IconDomain.cs:177-178). LogDebug at :816.
+
+t6 — UI thread, later. The posted Changed from t3(b) drains: same inputs, same NoChange.
+
+t7 — PIPELINE thread, Stage 4. SyncIconsInBackgroundAsync sets Checking (:372) — tracked, version preserved (IconDomain.cs:196-205) — then hits the fast path at :416-419 and sets UpToDate at the SAME version. Decide(Checking, v, UpToDate, v): wasReady false but sameVersion true -> NoChange "Same version — no changes to apply" (IconDomain.cs:184-185). Offline instead? :379/:394 set Cached at the same version -> same NoChange. Only a genuine Succeeded (a new manifest version actually downloaded) breaks out.
+
+ApplyAndAuditIcons has exactly two callers in the whole solution — mbiXRibbon.cs:485 and :844 — and both are now closed for the session.
+
+WHY THE SIZE SPLIT IS EXACTLY WHAT THE OWNER SAW
+I enumerated every icon-bearing control against Icons/icons_map.json and mbiXRibbon.Designer.cs. There is no OfficeImageId anywhere in the designer, so a control the audit does not paint has no image at all.
+  • Painted ONLY by the dead audit, and LARGE (the 19 designer ControlSize=Large assignments): mnuMaterial, mnuLabor, mnuEquipment, mnuBOQ, mnuRepository, mnuEurocode, mnuEgypt, mnuSaudiArabia. Every configured large control on the ribbon. -> ALL 32px icons blank.
+  • Painted by their OWN command on a label change, via RibbonButtonApplier.cs:64-69 -> RefreshIconForControl -> ApplyIconToControl with cacheOnly FALSE (renders on demand): btnSubscription, splitbtnData, btnSyncIcons, btnCheckUpdates, btnSyncAssets, and mnuNotifications (NotificationUi.cs:225). None of these carry a designer ControlSize, so they are all 16px. -> they look FINE.
+  • Painted ONLY by the dead audit and 16px: btnDataExplorer (an item inside the splitbtnData dropdown), btnETLinspector (dev-only), tglShowTabRepository. -> a MINORITY of 16px icons blank, beside sibling menu rows that are fine.
+  • Runtime-built dynamic menu rows go through IconRef.Apply -> GetIcon(value, large), cacheOnly false (RibbonControlAccessor.cs:230) -> always painted.
+  • btnDiesel/btnLiquidBitumen are large but data-owned (RibbonControlService.cs:1340/1352, also cacheOnly false), so they can keep their icons — the one place "EVERY large button" is approximate.
+That is literally "all 32px gone, 16px partially gone", from one dead call.
+
+WHY TODAY, WITH IN-REPO EVIDENCE
+BootPresentation.cs:52-58 states as established fact that before this change the log said "Icons not pre-rendered yet" on EVERY session, warm or cold — i.e. AreIconsReady was reliably false at :483 and the crossing reliably landed AFTER the ribbon finished constructing, so the posted Cached event legitimately drove the apply every time. Commit 60a95ea's own measurement puts the old prewarm at 335-1054 ms of decode+resize for ~126 masters. With the disk cache, WarmBothSizesFromOneDecode short-circuits through TryAdoptRendered (IconService.cs:1784-1785 -> File.ReadAllBytes + new Bitmap at :1900-1902) — tens of milliseconds for the whole set. The completion instant moved forward by roughly an order of magnitude and now lands in the same tens-of-milliseconds neighbourhood as ribbon construction. Some launches now cross before :483 (healthy, apply at :485), some after :551 (healthy, event-driven), some inside (dead). That is the intermittency, and it is new.
+
+WHY IT IS SILENT
+The dead path emits LogDebug only (:490 and :816) and no Warning or Error anywhere. On a shipped User build the file sink is Error-only (LogSinks.cs:67), so nothing at all is written — consistent with "no icon warnings or errors in any of the 7 sessions" without that observation being evidence against the finding.
+
+TWO LIVE CHECKS THAT SETTLE IT IN EXCEL, NO LOG NEEDED
+1. In a broken session, hover Sync Icons: the SuperTip reads "Buttons linked: 0" (IconCommand.cs:573 reads snap.IconsFound, written ONLY by ApplyAndAuditIcons at IconService.cs:951). A healthy session reads ~20.
+2. Click Synchronize Icons once. OnIconRefreshRequested (mbiXRibbon.cs:867-873) calls ApplyIconsGuarded unconditionally, bypassing the policy — every icon returns instantly with no download. If one click with no network activity repairs the whole ribbon, the audit was dead, not the cache.
+
+**Correction:** The mechanism holds; five details in the write-up are wrong and should be corrected before it is acted on.
+
+1. LINE NUMBERS are from an older commit. At HEAD (c43cd6a) the InitializeAsync sequence is IconService.cs:318 RebuildIndices / :321 PrepareRenderCache / :322 PrewarmIconCache / :326 SetIconVersion / :329 SetIconSyncStatus; _iconsReady = true is :1721 (not 1702); TryAdoptRendered is called at :1784-1785 and loads at :1900-1902 (not 1765-1766/1881-1883); ApplyAndAuditIcons' cacheOnly:true is :916-917 (not 890) and its Info banner is :852 (not 825). AddinState.Update/Notify are :484-494 and :682-702 (not 682-695). The ribbon-side numbers (:483, :490, :506-516, :551-554, :816) are correct.
+
+2. THE WINDOW IS WIDER THAN CLAIMED, AND FOR A DIFFERENT REASON. The claim says the window is "a few milliseconds" between :152 and :551 and that EnterBootPresentationIfNeeded widens it. On any machine that already has icons, EnterBootPresentationIfNeeded is a NO-OP: BootPresentation.ShouldHideUntilReady is `!hasLocalIconSet` (BootPresentation.cs:66) and mbiXRibbon.cs:306 passes IsManifestLoaded, which is true by then. It widens the window only in the sub-case where the ribbon beat LoadLocalMapAsync — and in that sub-case it engages spuriously, which the owner would have SEEN as a one-button ribbon. The real width comes from SubscribeToStateChanges' own work between :483 and :551: the NotificationPresenter construction and Attach() (NotificationUi.cs:113-119 -> Render -> ApplyIconState -> RefreshIconForControl), which performs an actual on-demand render, a COM write and an InvalidateControl. That is milliseconds of genuine work, not a few instructions.
+
+3. THE DEAD REGION IS [:483, :551], NOT [:152, :551], AND IT IS DEAD FOR TWO DIFFERENT REASONS. Before :546 the ribbon is not yet in the Changed invocation list captured at AddinState.cs:684, so the Cached notification is LOST to the ribbon entirely; between :546 and :551 it is merely posted and cannot run before :551. My harness proves both sub-windows dead independently ("inside-window" and "sub-window" both = 0 calls).
+
+4. THE 16px EXAMPLES ARE WRONG. mnuNotifications is NOT among the blanked controls — NotificationUi.cs:225 repaints it on every Render via RefreshIconForControl — and mnuExport has no manifest entry at all, so it never had an icon in any session. The audit-only 16px set is btnDataExplorer, btnETLinspector (dev-only) and tglShowTabRepository. The claim's conclusion survives; its illustration does not.
+
+5. CACHEKEY IS NO LONGER BASENAME-BASED. Commit c43cd6a moved IconIdentity.CacheKey to the canonical manifest-relative path plus an FNV-1a hash (IconDomain.cs:351-357), and RenderCachePolicy.KeyFormat was bumped to "k2" to invalidate the previous generation. Any reasoning that leans on the basename key is stale.
+
+ALSO NOT EXPLAINED BY THIS FINDING: if the owner literally saw some ROWS inside a runtime-built dynamic menu (e.g. inside mnuMaterial) with no icon while sibling rows in the same menu had one, that part needs a different cause — those rows go through IconRef.Apply -> GetIcon with cacheOnly false and always render on demand. This finding explains the designer-declared controls only, which is exactly the "all 32px, some 16px" split as stated.
+
+### V10 — refuted: **True**
+
+REFUTED AS THE CAUSE OF TODAY'S SYMPTOM — but the race itself is real, unfixed, and missed firing by ~5 ms this afternoon. Details below, code first, then the log that breaks it.
+
+=== WHAT SURVIVED VERIFICATION (every step reproduces in code) ===
+Ordering: InitializeRibbonCore calls ApplyInitialIcons (mbiXRibbon.cs:471) → EnterBootPresentationIfNeeded (:475) → SubscribeToStateChanges (:477). ApplyInitialIcons applies ONLY if AreIconsReady, else logs LogDebug and returns (mbiXRibbon.cs:483-492). SubscribeToStateChanges then reads _state.Snapshot and writes _lastAppliedIconVersion = snap.IconVersion whenever IconApplicationPolicy.IsReady(snap.IconState) (mbiXRibbon.cs:551-554) — with no knowledge of whether an apply actually happened. On the background side, PrewarmIconCache sets _iconsReady = true (IconService.cs:1721), then InitializeAsync immediately does SetIconVersion(V) + SetIconSyncStatus(Cached) (IconService.cs:327-329). So a prewarm that completes between those two UI-thread reads poisons the guard.
+The poison then holds for the session: AddinStateService.Notify captures `var handler = Changed` BEFORE posting (AddinState.cs:684-694), so the Cached notification raised pre-subscription never reaches the ribbon at all; Lane C's Checking → UpToDate/Cached at the same V lands on IconDomain.cs:177-178 ("Already ready") or :184-185 ("Same version"), and ApplyAndAuditIcons has exactly TWO callers — mbiXRibbon.cs:485 and :844 (verified by repo-wide grep) — so it never runs.
+The size split is CORRECT and I re-derived it independently. icons_map.json has 27 ControlName bindings; mbiXRibbon.Designer.cs marks exactly these 10 of them RibbonControlSizeLarge: mnuEgypt, mnuSaudiArabia, mnuEurocode, mnuRepository, mnuMaterial, mnuEquipment, mnuLabor, mnuBOQ, btnDiesel, btnLiquidBitumen. No designer .Image / .OfficeImageId is assigned to ANY of the 27, so with no audit they are literally blank. None of the 10 has a second writer: btnDiesel/btnLiquidBitumen go through ApplyOwnedIcon → IconRef.Apply, which returns false on an empty ICON column (RibbonControlService.cs:1349-1352, RibbonControlAccessor.cs:209), and today's audit counted them (Found: 25), proving they are not data-owned. The 6 command-driven bindings (btnSubscription, splitbtnData, btnSyncIcons, btnCheckUpdates, btnSyncAssets, mnuNotifications) are ALL 16px and repaint themselves on label change via RibbonButtonApplier.cs:69 → RefreshIconForControl → ApplyIconToControl with cacheOnly:false, which renders on demand (IconService.cs:1017, 1102, 736-756) — the log even shows this working ("[DirectRefresh] Label Match Found: Using btnSyncIcons/icons.png for 'Cached Icons'" at 14:10:18.749). Runtime menu items likewise render on demand via IconRef.Apply → GetIcon (RibbonControlAccessor.cs:230). And it is silent: the cacheOnly miss deliberately does not warn (IconService.cs:1114-1115), the skip is LogDebug (mbiXRibbon.cs:816), ReportFirstIconApply never fires. So YES: label-driven StateIcons selection is intact, and this defect would produce "all large blank, some small blank, some small fine" with zero warnings.
+
+=== THE STEP THAT BREAKS: it demonstrably did not happen in any session today ===
+%LOCALAPPDATA%\MBI\mbiXaddin\Logs\mbiXaddin_20260811.log is a Debug-level developer log covering EXACTLY 7 sessions (13:59:13, 14:10:18, 15:00:50, 15:02:46, 15:14:03, 15:20:25, 15:25:12 — each bounded by "Core Orchestration: Starting" and "IconService disposed", no unaccounted gaps). The claim's necessary consequence is that ">>> Starting Global Icon Audit" (IconService.cs:852) never appears. It appears in ALL SEVEN, each followed by "Ribbon Audit Complete. Found: 25, Missing: 0, Orphans: 8" and an "Icons applied N ms after ribbon load" line. Missing: 0 means ApplyIconToControl returned true for all 25 live bindings — every large control got its image. The guard was never poisoned in any session the owner ran today.
+Worse for the claim: 6 of the 7 sessions were structurally IMMUNE. The owner was testing the first-run experience (there is an Icons.firstrun-bak folder beside Icons); those 6 booted with no local manifest, so InitializeAsync published Idle, not Cached (IconService.cs:334-336) — IsReady(Idle) is false, nothing to poison — and they ended on Succeeded ("New version downloaded"), which applies regardless of sameVersion when wasReady is false (IconDomain.cs:159-166). Only ONE session (14:10) was a cached boot and therefore exposed at all, and it applied correctly ("Initial apply from cached manifest", 450 ms after ribbon load).
+
+=== WHAT THE LOG DOES CONFIRM (keep this finding, do not close it) ===
+Session 14:10 is a near-miss measured in milliseconds, and it is exactly the window today's render cache opened. 18.739 ApplyInitialIcons reads AreIconsReady == false ("Icons not pre-rendered yet"); ~18.739-18.743 SubscribeToStateChanges reads the snapshot (still Idle — the ribbon logs "Tracking intermediate state: Idle" and "Ribbon deferred initialization completed" at 18.743); 18.748 the prewarm finishes and publishes Cached ("Icon Engine Ready"); 18.751 the apply runs off that event. The whole prewarm took ~310 ms of "Reused cached render" file reads instead of the previous multi-second decode+resize, and it landed 5 ms after the read it had to beat. One scheduling hiccup the other way and this session would have shown precisely the reported picture. The claim's failure is empirical (it did not happen today), not logical — and the owner's actual bad session must therefore have a cause downstream of an audit that reported success, because all 7 audits reported Found: 25, Missing: 0.
+
+## 6. Full synthesis
+
+## 1. The single most likely cause
+
+**`SubscribeToStateChanges` records an icon version as "applied" that was never applied — and today's on-disk render cache moved the prewarm's completion into the millisecond-wide window where that can happen.**
+
+`C:\Users\User01\source\repos\mbiXaddin\mbiXaddin\mbiXRibbon.cs:551-554`
+
+### Causal chain (every link read at HEAD c07beea)
+
+1. UI thread, `InitializeRibbonCore`: `ApplyInitialIcons()` (`mbiXRibbon.cs:152`) applies only if `_iconService.AreIconsReady` (`:483`). Not ready → one `LogDebug` at `:490`, **no flag recorded anywhere that the apply did not happen**.
+2. Background pipeline thread: `PrewarmIconCache()` sets `_iconsReady = true` (`IconService.cs:1721`), then three statements later `SetIconVersion` + `SetIconSyncStatus(Cached)` (`IconService.cs:326-329`).
+3. `AddinStateService.Update` writes `_currentSnapshot` **synchronously** under the lock and only then posts (`Core\AddinState.cs:484-494`, `:682-702`); `Snapshot` is a `Volatile.Read` (`:470`). So a UI-thread snapshot read sees `Cached` the instant `:329` returns.
+4. UI thread, ~3 ms later: `SubscribeToStateChanges` reads that snapshot and writes `_lastIconStatus = Cached` **and** `_lastAppliedIconVersion = V` (`mbiXRibbon.cs:551-554`) — from the state, never from the fact of an apply. The comment there ("prevents re-applying... they were already applied via ApplyInitialIcons") is the bug: the two reads are at different instants.
+5. Every recovery route is then closed. The `Cached` notification is lost outright if it was published before `:546` (`Notify` captures `var handler = Changed` before posting, `AddinState.cs:684`); if published between `:546` and `:551` it is merely queued and arrives after the poisoned seed. The catch-up push at `:169` and the queued event both reach `Decide(Cached, V, Cached, V)` → `NoChange` "Already ready" (`IconDomain.cs:177-178`). The Stage-4 sync goes `Checking → UpToDate/Cached` at the **same** version → `NoChange` "Same version" (`IconDomain.cs:184-185`). `ApplyAndAuditIcons` has exactly two callers (`mbiXRibbon.cs:485`, `:844`) and both are dead for the session.
+
+### Why it produces exactly this picture
+
+`ApplyAndAuditIcons` is the only painter of designer-declared fields, and it applies with `cacheOnly: true` (`IconService.cs:916-917`), whose miss returns false **without warning** (`:1114-1116`). Cross-referencing `mbiXRibbon.Designer.cs` against `Icons\icons_map.json`:
+
+- Audit-only **and Large**: mnuMaterial, mnuLabor, mnuEquipment, mnuBOQ, mnuRepository, mnuEurocode, mnuEgypt, mnuSaudiArabia — every configured large control (`MenuAccessor.GetSize` returns the real `ControlSize`, `RibbonControlAccessor.cs:137`, so these genuinely ask for 32px). All blank.
+- Audit-only **and 16px**: btnDataExplorer (inside the Data split-button dropdown), tglShowTabRepository, btnETLinspector, and the six social buttons. Blank.
+- Self-painting 16px: btnSubscription, splitbtnData, btnSyncIcons, btnCheckUpdates, btnSyncAssets via `RibbonButtonApplier.cs:69` → `RefreshIconForControl` (cacheOnly **false**, renders on demand), and mnuNotifications via `NotificationPresenter`. Fine.
+- Runtime-built menu rows: `RibbonControlAccessor.cs:229-230`, `GetIcon(..., cacheOnly:false)` — render on demand. Fine.
+
+"Every large button blank, some menu items blank, others in the same session fine." No warning, no error — only `LogDebug` at `mbiXRibbon.cs:490` and `:816`.
+
+### Why today, measured from the owner's own log
+
+`C:\Users\User01\AppData\Local\MBI\mbiXaddin\Logs\mbiXaddin_20260811.log`, session 14:10:18 — the **only** warm-manifest boot of the day:
+
+```
+18.739  Icons not pre-rendered yet — will apply after prewarm   (mbiXRibbon.cs:490)
+18.743  Ribbon deferred initialization completed                 (init finished; :546/:551/:166/:169 all done)
+18.748  Icon Engine Ready: v7Aug2026-b                           (IconService.cs:330, right after :329)
+18.751  Applying icons to Ribbon (Initial apply from cached manifest)
+```
+
+The vulnerable window is **~3 ms wide** and the publish missed it by **~6 ms**. The reason for `Initial apply from cached manifest` is itself proof the seed was clean that time — that branch (`IconDomain.cs:187-191`) requires `wasReady == false`.
+
+Before commit 60a95ea the prewarm spent 335–1054 ms decoding and resizing ~126 masters, so its completion landed hundreds of milliseconds after ribbon construction — never in the window. With the disk cache, `WarmBothSizesFromOneDecode` → `TryAdoptRendered` → `File.ReadAllBytes` + `new Bitmap` (`IconService.cs:1784-1785`, `:1900-1902`) collapses it to ~310 ms. A 3 ms window missed by 6 ms is a coin flip that GC, disk, or one more icon flips. Note also the k2 key change (c43cd6a) invalidates the whole disk cache, so the **first** launch of the new build renders cold and is safe; launches **two onward** are the exposed ones — which is precisely "after opening and closing Excel several times, one session came up wrong."
+
+### Honest limits of this conclusion
+
+This is **not proven from the log**. All 7 sessions in the only log file (13:59:13, 14:10:18, 15:00:50, 15:02:46, 15:14:03, 15:20:25, 15:25:12; file ends 16:14:57) ran the audit and reported `Found: 25, Missing: 0, Orphans: 8`. Six of them are structurally immune — the owner renamed the icon set (`Icons.firstrun-bak` exists, created 13:59) so they booted `Idle`, not `Cached`, and applied later on `Succeeded`. The one exposed session won the race by 6 ms. So the log neither confirms nor refutes; it establishes that the window is real and razor-thin on this machine.
+
+**Evidence that settles it in one launch, no code change:** in a session where the large icons are blank, check two Info lines — `"Icons applied N ms after ribbon load"` (`mbiXRibbon.cs:512`) and `">>> Starting Global Icon Audit"` (`IconService.cs:852`). Both absent → confirmed. Either present → this is wrong and the cause is downstream of a successful audit. Second, cheaper check: hover Sync Icons — `"Buttons linked: 0"` (`IconCommand.cs` reads `snap.IconsFound`, written only at `IconService.cs:951`) means the audit never ran. Third: one click on Synchronize Icons repairs the whole ribbon instantly with no network traffic, because `OnIconRefreshRequested` (`mbiXRibbon.cs:867-873`) bypasses the policy.
+
+## 2. Is label-driven StateIcons intact?
+
+**Yes — the mechanism is untouched, with one key made unreachable.**
+
+`ApplyIconToControl` still resolves `stateKey = explicitState ?? accessor.GetLabel(control)` and falls back to `iconEntry.FileName` when the key is absent or its value is empty (`IconService.cs:1075-1090`). The 14:10 session logs it working: `Label Match Found: Using btnSyncIcons/icons.png for 'Cached Icons'`, `btnSubscription/shield-search.png for 'Checking License...'`, `splitbtnData/cloud-down.png for 'Loading Data...'`. Every `IconLabels` / `UpdateLabels` / `DataLabels` constant still matches its manifest key verbatim.
+
+The one break: `RibbonButtonView.cs:748` now sets the first-run label to `IconLabels.FirstRun + " " + ProgressBarText.Bracketed(percent)` — e.g. `Setting Up mbiX... [■■■□□□□□□□] 30%`. The manifest key is the bare `"Setting Up mbiX..."`, so the lookup can never match it again. It is invisible today only because that key's value is `""`, which falls through to the default file. Assign a file to it and nothing will happen, silently.
+
+## Confirmed defects, most severe first
+
+1. **`C:\Users\User01\source\repos\mbiXaddin\mbiXaddin\mbiXRibbon.cs:551-554`** — the ribbon seeds `_lastIconStatus` / `_lastAppliedIconVersion` from the snapshot instead of from whether an apply happened; every later route then answers `NoChange` and the session never paints its designer-declared icons.
+   *Fix:* make `ApplyInitialIcons` return `bool` and seed `_lastAppliedIconVersion` at `:553-554` only when it returned true (leave `_lastIconStatus` at the not-ready value otherwise); after `_isUIReady = true`, re-check `AreIconsReady` and apply if no apply has occurred.
+
+2. **`C:\Users\User01\source\repos\mbiXaddin\mbiXaddin\Core\AddinState.cs:684`** — `Notify` captures `var handler = Changed` before posting, so any state published before `mbiXRibbon.cs:546` never reaches the ribbon at all; there is no "latest snapshot" re-read to recover it.
+   *Fix:* invoke the handler with `Volatile.Read(ref _currentSnapshot)` inside the posted callback rather than the captured payload, so a late subscriber's first delivery is never stale.
+
+3. **`C:\Users\User01\source\repos\mbiXaddin\mbiXaddin\Infrastructure\Icon\IconService.cs:1902`** — `new Bitmap(Image.FromStream(ms))` discards the DPI stamp `ResizeImage` set at `:1320`. Measured on this box: 48×48 saved at 144 dpi reloads as 48×48 at **96 dpi**. On any display scaled above 100%, session 1 renders correctly and every later session adopts masters whose logical size is inflated by the scale factor — silent, and it flips with session order. Dormant on the owner's machine (`_dpiScale == 1.0`; the cached PNGs are 32×32 @ 96 dpi), so it is not today's symptom.
+   *Fix:* after decoding, restore the resolution — `var bmp = new Bitmap(img); bmp.SetResolution(96f * _dpiScale, 96f * _dpiScale); return bmp;`
+
+4. **`C:\Users\User01\source\repos\mbiXaddin\mbiXaddin\Core\UI\RibbonButtonView.cs:748`** — appending the progress bar to the label makes the manifest key `"Setting Up mbiX..."` permanently unmatchable by `IconService.cs:1077-1081`.
+   *Fix:* have `IconCommand` pass an explicit `stateKey` (e.g. `"firstrun"`) for the first-run branch and rename that manifest key to the state name, as `btnSyncAssets` and `mnuNotifications` already do.
+
+5. **`C:\Users\User01\source\repos\mbiXaddin\mbiXaddin\Infrastructure\Icon\IconService.cs:897-901`** — a data-owned control increments `foundCount` without being painted, so `Found: 25 / Missing: 0` cannot distinguish "painted" from "someone else's job", and a data row with an empty ICON cell leaves a blank control the audit reports as healthy.
+   *Fix:* count data-owned controls in their own tally (`skipped`) and report it separately from `foundCount`.
+
+6. **`C:\Users\User01\source\repos\mbiXaddin\mbiXaddin\Infrastructure\Icon\IconService.cs:1922-1925`** — `TrySaveRendered` writes to a fixed `path + ".tmp"`, so two Excel instances warming the same icon collide on one temp file and on the `Delete`/`Move` pair; and `PrepareRenderCache` (`:1848-1862`) deletes another live instance's version folder out from under it. Cost is a silent re-render, never a wrong icon, but it defeats the cache exactly when two workbooks are open.
+   *Fix:* use a unique temp name (`path + "." + Guid.NewGuid().ToString("N") + ".tmp"`) and `File.Replace`/retry-once on the move.
 
