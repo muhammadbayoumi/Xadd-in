@@ -100,6 +100,50 @@ Still open from that cluster:
   all visible regardless of which Gulf country is selected.
 - **Three tabs share one position anchor**, so their order is unspecified as they show and hide.
 
+## 🔴 Open — after the first release
+
+### Icon delivery: let the server decide what changed, and retire `ForceRefresh`
+
+Tracked in [#25](https://github.com/muhammadbayoumi/Xadd-in/issues/25). Deliberately **not** before
+the release — the owner chose the minimum intervention, and `ba13cfc` shipped only the warning.
+
+Three coarsenesses, one cause: nothing knows whether an individual file changed.
+
+- `IconService.cs:509` — `versionMismatch` alone triggers a download, so bumping the manifest version
+  re-fetches **all 63 files** for every user. There is no per-file comparison.
+- `PrepareRenderCache` keys the render cache by manifest **version**, so the same bump also discards
+  126 good rendered masters. That session then re-renders cold: 335–1054 ms here, ~2.4 s on the 2012
+  dual-core a user reported from.
+- `ForceRefresh` is a **verb stored in a state file**. Written to mean "fetch this one again now",
+  nothing clears it, and it ships inside the published manifest — so it re-downloads on every sync,
+  for every user, until somebody remembers. It exists only because the system has to ask the author a
+  question the server can already answer.
+
+**The server already answers it.** Probed live: `raw.githubusercontent.com` returns
+`ETag: W/"0fad52…f3cb"` — 64 hex characters, the SHA-256 of the content — and honours
+`If-None-Match` with `304`. The content identity is on the wire for free.
+
+Proposal: store each file's ETag; on a version bump **only**, request each file conditionally; `304`
+means do not download *and* do not discard its render; key the render cache per file. Then delete
+`ForceRefresh` entirely.
+
+| Situation | Today | With this |
+|---|---|---|
+| Boot, version unchanged | 1 request, then stop | **1, then stop — identical** |
+| Boot, version changed | 1 + **63 full downloads** | 1 + 63 **conditional**, only changed files transfer |
+
+The fast path at `IconService.cs:416` returns before touching a file, so this adds **zero** requests
+to a normal start — the concern that prompted the design. Changing one icon becomes one download, one
+render, and 125 masters adopted from disk.
+
+Migration: the first bump after this ships has no stored ETags, so it behaves exactly as today. The
+saving starts with the bump after that.
+
+Rejected alternative: per-file SHA-256 written into the manifest by a publish script — one request
+instead of 63, verifiable offline, but **a forgotten step reproduces the `ForceRefresh` failure
+exactly**: a stale hash means a new icon silently never reaches anyone. The ETag leaves nothing to
+forget.
+
 ## 🔴 Open — lower value
 
 - **`RefreshDynamicRibbon` runs 2–3× per session** — clears the cache then immediately re-reads it.
