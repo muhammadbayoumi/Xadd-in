@@ -138,6 +138,42 @@ namespace Core.Tests
             Assert.Empty(SourceUriValidator.Validate(Key, uri));
         }
 
+        /// <summary>
+        /// The userinfo trick: everything before '@' is credentials, not the host. The server
+        /// contacted here is attacker.example. Uri.Host discards userinfo, so this is caught —
+        /// the assertion exists to keep it caught.
+        /// </summary>
+        [Fact]
+        public void Userinfo_before_at_sign_is_not_the_host()
+        {
+            var f = Assert.Single(SourceUriValidator.Validate(Key,
+                "https://docs.google.com@attacker.example/pub?output=tsv&gid=1"));
+
+            Assert.Equal(ValidationSeverity.Error, f.Severity);
+            Assert.Contains("attacker.example", f.Message);
+        }
+
+        /// <summary>Credentials attached to the REAL host are still the real host.</summary>
+        [Fact]
+        public void Userinfo_on_a_genuine_sheets_host_stays_clean()
+        {
+            Assert.Empty(SourceUriValidator.Validate(Key,
+                "https://user:pw@docs.google.com/pub?output=tsv&gid=1"));
+        }
+
+        /// <summary>
+        /// Shapes that are the same host once parsed: an explicit port, upper case, and the
+        /// trailing root dot of a fully-qualified name. None may be reported as an impostor.
+        /// </summary>
+        [Theory]
+        [InlineData("https://docs.google.com:443/pub?output=tsv&gid=1")]   // explicit port
+        [InlineData("https://DOCS.GOOGLE.COM/pub?output=tsv&gid=1")]       // upper case
+        [InlineData("https://docs.google.com./pub?output=tsv&gid=1")]      // trailing root dot (FQDN)
+        public void Equivalent_host_spellings_are_still_the_sheets_host(string uri)
+        {
+            Assert.Empty(SourceUriValidator.Validate(Key, uri));
+        }
+
         /// <summary>A plain third-party source is unaffected: it never mentions a Sheets host.</summary>
         [Fact]
         public void Unrelated_https_source_produces_no_sheets_finding()

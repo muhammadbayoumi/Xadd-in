@@ -5,7 +5,7 @@
  * Pure SOURCE_URI validation, extracted verbatim from DataSourceEntity.Validate() (Phase 2 SRP pass) so
  * the ~100 lines of URI rules are unit-testable in isolation and the entity's Validate() stays readable.
  *
- * RULES (unchanged):
+ * RULES:
  *   - missing            → Critical (sync cannot fetch anything)
  *   - neither http nor local path → Error (ftp/relative/bare names unsupported)
  *   - http without a domain dot   → Warning (likely a typo)
@@ -112,10 +112,19 @@ namespace mbiXaddin.Core.Validation
 
                 if (Uri.TryCreate(sourceUri, UriKind.Absolute, out Uri parsedUri))
                 {
-                    actualHost = parsedUri.Host;   // Uri normalises the host to lower case
+                    // Uri.Host lower-cases the host and strips any port and userinfo, so
+                    // 'https://DOCS.GOOGLE.COM:443/…' matches and the classic
+                    // 'https://docs.google.com@elsewhere.example/…' confusion does not.
+                    actualHost = parsedUri.Host;
+
+                    // A fully-qualified name may carry the trailing root dot ('docs.google.com.').
+                    // It resolves to the same host, so it is normalised away rather than reported
+                    // as an impostor — that would be a false alarm on a working URL.
+                    string comparableHost = actualHost.TrimEnd('.');
+
                     isGoogleSheets =
-                        actualHost.Equals(DocsHost, StringComparison.OrdinalIgnoreCase) ||
-                        actualHost.Equals(SpreadsheetsHost, StringComparison.OrdinalIgnoreCase);
+                        comparableHost.Equals(DocsHost, StringComparison.OrdinalIgnoreCase) ||
+                        comparableHost.Equals(SpreadsheetsHost, StringComparison.OrdinalIgnoreCase);
                 }
 
                 // ── Names a Sheets host but is not served by one ─────────────
