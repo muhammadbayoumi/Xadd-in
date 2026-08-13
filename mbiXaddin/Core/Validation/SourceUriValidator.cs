@@ -9,10 +9,29 @@
  *   - missing            → Critical (sync cannot fetch anything)
  *   - neither http nor local path → Error (ftp/relative/bare names unsupported)
  *   - http without a domain dot   → Warning (likely a typo)
+ *   - names a Sheets host but is not served by one   → Error (see "Host matching" below)
  *   - Google Sheets URL without output=tsv/format=tsv → Error (edit-view URL copied instead of the
  *     published TSV URL — the single most common data-entry mistake)
  *   - Google Sheets URL without gid=                  → Warning (always reads the first tab)
  *   - local path without .csv/.tsv/.txt              → Warning
+ *
+ * HOST MATCHING:
+ *   "Is this a Google Sheet?" is decided by PARSING the host, not by searching the whole string.
+ *   A substring search answered yes for 'https://example.net/x?ref=docs.google.com' and for
+ *   'https://docs.google.com.example.net/pub' — neither is Google serving a sheet, and the TSV/gid
+ *   advice below is wrong for both. It also answered NO for spreadsheets.google.com, a real Sheets
+ *   host, so the most valuable rule in this file (the edit-URL error) never fired for it.
+ *
+ *   Only the two hosts that actually serve published sheets qualify. drive.google.com and
+ *   script.google.com are Google but are NOT Sheets: their URLs legitimately carry no output=tsv
+ *   and no gid=, so matching them would raise a false error on URLs this add-in builds itself
+ *   (see Core/Utils/DriveUrlResolver.cs). This is why the rule is an exact host list and not a
+ *   '.google.com' suffix.
+ *
+ * SCOPE — this is a data-entry aid, NOT an access-control gate:
+ *   Nothing in this file restricts WHERE a source may be fetched from; any https:// URL validates
+ *   clean whether or not it mentions Google. Findings are advisory — MetadataOrchestrator raises
+ *   them as ETL alerts and ingests regardless. Do not read the Sheets branch as a trust boundary.
  * ======================================================================================================== */
 
 using System;
@@ -25,6 +44,10 @@ namespace mbiXaddin.Core.Validation
     public static class SourceUriValidator
     {
         private const string Field = "SOURCE_URI";
+
+        /// <summary>The only two hosts that serve a published Google Sheet. See the file header.</summary>
+        private const string DocsHost = "docs.google.com";
+        private const string SpreadsheetsHost = "spreadsheets.google.com";
 
         public static IEnumerable<ValidationResult> Validate(string sourceKey, string sourceUri)
         {
@@ -77,8 +100,40 @@ namespace mbiXaddin.Core.Validation
                 // ── Google Sheets — must be published as TSV ─────────────────
                 // The most common mistake: user copies the Sheet edit URL instead of
                 // the published TSV URL. The edit URL opens a login page, not data.
-                bool isGoogleSheets = sourceUri.IndexOf("docs.google.com",
-                    StringComparison.OrdinalIgnoreCase) >= 0;
+                //
+                // Decided on the PARSED host — see "Host matching" in the file header for why a
+                // substring search over the whole URI got this wrong in both directions.
+                bool mentionsSheetsHost =
+                    sourceUri.IndexOf(DocsHost, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    sourceUri.IndexOf(SpreadsheetsHost, StringComparison.OrdinalIgnoreCase) >= 0;
+
+                bool isGoogleSheets = false;
+                string actualHost = null;
+
+                if (Uri.TryCreate(sourceUri, UriKind.Absolute, out Uri parsedUri))
+                {
+                    actualHost = parsedUri.Host;   // Uri normalises the host to lower case
+                    isGoogleSheets =
+                        actualHost.Equals(DocsHost, StringComparison.OrdinalIgnoreCase) ||
+                        actualHost.Equals(SpreadsheetsHost, StringComparison.OrdinalIgnoreCase);
+                }
+
+                // ── Names a Sheets host but is not served by one ─────────────
+                // Reached by a mistyped domain, a wrapper/redirect URL that carries the real sheet
+                // address in its query string, or a look-alike domain. Named explicitly rather than
+                // quietly treated as "not a Google Sheet", because falling through would ALSO skip
+                // the TSV and gid checks below and the URI would be fetched with no comment at all.
+                if (!isGoogleSheets && mentionsSheetsHost)
+                {
+                    yield return ValidationResult.Fail(
+                        Field,
+                        $"[ERR_FORMAT] Source '{sourceKey}': SOURCE_URI names a Google Sheets host " +
+                        $"but is served by '{actualHost ?? "an unparseable host"}': '{sourceUri}'. " +
+                        "Only docs.google.com and spreadsheets.google.com serve published sheets. " +
+                        "Check the domain for a typo, and paste the published URL directly rather " +
+                        "than a redirect or wrapper link that carries it in a parameter.",
+                        SystemConstants.ErrorCodes.InvalidFormat);
+                }
 
                 if (isGoogleSheets)
                 {
