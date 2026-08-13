@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 
 namespace mbiXaddin.EmailIntegration.Infrastructure
@@ -25,7 +26,10 @@ namespace mbiXaddin.EmailIntegration.Infrastructure
             if (obj != null)
             {
                 try { Marshal.ReleaseComObject(obj); }
-                catch { /* release best-effort */ }
+                catch (Exception ex)
+                {
+                    Trace.WriteLine($"[ComScope] Failed to release COM object: {ex}");
+                }
             }
         }
     }

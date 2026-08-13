@@ -12,6 +12,8 @@
  * ==========================================================================================
  */
 
+using mbiXaddin.EmailIntegration.Constants;
+
 namespace mbiXaddin.EmailIntegration.Configuration
 {
     /// <summary>
@@ -36,6 +38,6 @@ namespace mbiXaddin.EmailIntegration.Configuration
         public int BaseThrottleMs { get; set; } = 35;
         public long MaxFileSize { get; set; } = 50 * 1024 * 1024; // 50MB
         public int MaxEmailsPerFolder { get; set; } = 500;
-        public string DatabaseName { get; set; } = "mbi_email_integration.db";
+        public string DatabaseName { get; set; } = ProviderPaths.DefaultDatabaseName;
     }
 }

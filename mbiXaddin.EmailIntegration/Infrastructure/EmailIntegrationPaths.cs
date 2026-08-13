@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 
 namespace mbiXaddin.EmailIntegration.Infrastructure
@@ -32,7 +33,10 @@ namespace mbiXaddin.EmailIntegration.Infrastructure
                 string dir = DatabaseDir;
                 if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
             }
-            catch { /* best-effort: storage layer will surface real failures */ }
+            catch (Exception ex)
+            {
+                Trace.WriteLine($"[EmailIntegrationPaths] Failed to ensure database directory: {ex}");
+            }
         }
     }
 }

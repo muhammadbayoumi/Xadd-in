@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using mbiXaddin.EmailIntegration.Providers;
 using Xunit;
 
@@ -13,7 +14,7 @@ namespace EmailIntegration.Tests
                 "Outlook is installed; skipping because it would launch the real application.");
 
             var provider = new OutlookEmailProvider();
-            var exception = Record.Exception(() => provider.Run(CreateContext()));
+            var exception = Record.Exception(() => provider.Run(CreateContext(), CancellationToken.None));
             Assert.Null(exception);
         }
 
@@ -24,7 +25,7 @@ namespace EmailIntegration.Tests
             {
                 ScanActiveStores = false
             };
-            provider.Run(CreateContext());
+            provider.Run(CreateContext(), CancellationToken.None);
             Assert.Empty(Storage.SavedEmails);
         }
     }

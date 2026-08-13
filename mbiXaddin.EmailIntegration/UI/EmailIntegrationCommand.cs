@@ -49,13 +49,13 @@ namespace mbiXaddin.EmailIntegration.UI
             _logger = logger;
         }
 
-        public Task ExecuteAsync()
+        public async Task ExecuteAsync()
         {
             if (_emailIntegration == null)
             {
                 _logger?.LogWarning("EmailIntegration service is not available.", SourceName);
                 MessageBox.Show("EmailIntegration service is not available.", "Email Integration", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return Task.CompletedTask;
+                return;
             }
 
             try
@@ -63,7 +63,7 @@ namespace mbiXaddin.EmailIntegration.UI
                 if (!_emailIntegration.IsEnabled)
                     _emailIntegration.Start();
 
-                var records = _emailIntegration.HarvestAllEmails();
+                var records = await _emailIntegration.HarvestAllEmailsAsync().ConfigureAwait(false);
                 _logger?.LogInfo($"EmailIntegration harvest completed: {records.Count} record(s).", SourceName);
                 MessageBox.Show(
                     $"EmailIntegration harvest completed.\nRecords collected: {records.Count}",
@@ -76,8 +76,6 @@ namespace mbiXaddin.EmailIntegration.UI
                 _logger?.LogError("EmailIntegration harvest failed.", ex, SourceName);
                 MessageBox.Show($"Harvest failed: {ex.Message}", "Email Integration", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
-
-            return Task.CompletedTask;
         }
 
         public void Dispose()

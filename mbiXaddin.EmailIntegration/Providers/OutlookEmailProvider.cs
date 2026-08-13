@@ -14,7 +14,9 @@
 
 using System;
 using System.Runtime.InteropServices;
+using System.Threading;
 using mbiXaddin.EmailIntegration.Configuration;
+using mbiXaddin.EmailIntegration.Constants;
 using mbiXaddin.EmailIntegration.Contracts;
 using mbiXaddin.EmailIntegration.Diagnostics;
 using mbiXaddin.EmailIntegration.Infrastructure;
@@ -31,24 +33,27 @@ namespace mbiXaddin.EmailIntegration.Providers
         // Test seam: skip the active Outlook COM scan in tests.
         internal bool ScanActiveStores { get; set; } = true;
 
-        public void Run(IEmailProviderContext context)
+        public void Run(IEmailProviderContext context, CancellationToken cancellationToken)
         {
-            if (!ScanActiveStores || context?.Settings == null) return;
+            if (!ScanActiveStores || context?.Settings == null || cancellationToken.IsCancellationRequested) return;
             const string src = "OutlookEmailProvider";
             ExceptionPolicy.Swallow(() =>
             {
                 // Outlook COM requires an STA apartment; the host runs providers on thread-pool (MTA)
-                // threads, so marshal the COM work to a dedicated STA thread.
-                StaTaskScheduler.RunSta<object>(() => { HarvestActiveStores(context, src); return null; });
-            }, context.Logger, src);
+                // threads, so marshal the COM work to a dedicated STA thread with a timeout so a
+                // stuck Outlook process cannot freeze Excel.
+                StaTaskScheduler.RunSta(() => HarvestActiveStores(context, src, cancellationToken), cancellationToken);
+            }, context.Logger, src, expected: true);
         }
 
-        private void HarvestActiveStores(IEmailProviderContext context, string src)
+        private void HarvestActiveStores(IEmailProviderContext context, string src, CancellationToken cancellationToken)
         {
             object outlookApp = null;
             bool isNew = false;
             try
             {
+                cancellationToken.ThrowIfCancellationRequested();
+
                 try { outlookApp = Marshal.GetActiveObject("Outlook.Application"); }
                 catch (COMException comEx)
                 {
@@ -57,7 +62,7 @@ namespace mbiXaddin.EmailIntegration.Providers
                     context.Logger?.LogDebug($"Outlook active instance is not accessible ({comEx.Message}); skipping harvest.", src);
                     return;
                 }
-                catch
+                catch (Exception)
                 {
                     try
                     {
@@ -73,17 +78,48 @@ namespace mbiXaddin.EmailIntegration.Providers
                         context.Logger?.LogDebug($"Unable to start Outlook COM instance ({comEx.Message}); skipping harvest.", src);
                         return;
                     }
-                    catch { /* no Outlook installed or COM disabled */ return; }
+                    catch (Exception innerEx)
+                    {
+                        context.Logger?.LogDebug($"No Outlook installed or COM disabled ({innerEx.Message}); skipping harvest.", src);
+                        return;
+                    }
                 }
 
                 if (outlookApp == null) return;
 
+                // Defensive check: even if we obtained an Outlook object, its Session may be
+                // inaccessible in this COM context (e.g. different bitness / protected process).
                 dynamic app = outlookApp;
-                foreach (dynamic store in app.Session.Stores)
+                try { _ = app.Session; }
+                catch (COMException sessionEx)
                 {
-                    try { RecursiveCrawl(context, store.GetRootFolder(), store.DisplayName, src); }
-                    catch { /* store-level best-effort */ }
+                    context.Logger?.LogDebug($"Outlook COM session is not accessible ({sessionEx.Message}); skipping harvest.", src);
+                    return;
                 }
+
+                cancellationToken.ThrowIfCancellationRequested();
+                foreach (object rawStore in app.Session.Stores)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    using (var storeScope = new ComScope(rawStore))
+                    {
+                        try
+                        {
+                            dynamic store = storeScope.As<object>();
+                            object rootFolder = store.GetRootFolder();
+                            string storeName = store.DisplayName;
+                            RecursiveCrawl(context, rootFolder, storeName, src, cancellationToken);
+                        }
+                        catch (Exception ex)
+                        {
+                            context.Logger?.LogDebug($"[{src}] Failed to read Outlook store: {ex.Message}", src);
+                        }
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                context.Logger?.LogDebug("Outlook provider cancelled.", src);
             }
             catch (COMException comEx)
             {
@@ -94,41 +130,85 @@ namespace mbiXaddin.EmailIntegration.Providers
                 if (isNew && outlookApp != null)
                 {
                     try { ((dynamic)outlookApp).Quit(); }
-                    catch { /* no-op */ }
+                    catch (Exception ex)
+                    {
+                        context.Logger?.LogDebug($"[{src}] Failed to quit Outlook instance: {ex.Message}", src);
+                    }
                 }
                 if (outlookApp != null)
                 {
                     try { Marshal.ReleaseComObject(outlookApp); }
-                    catch { /* no-op */ }
+                    catch (Exception ex)
+                    {
+                        context.Logger?.LogDebug($"[{src}] Failed to release Outlook COM object: {ex.Message}", src);
+                    }
                 }
             }
         }
 
-        private void RecursiveCrawl(IEmailProviderContext context, dynamic folder, string storeName, string src)
+        private void RecursiveCrawl(IEmailProviderContext context, object folderObj, string storeName, string src, CancellationToken cancellationToken)
         {
             try
             {
-                var items = folder.Items;
-                items.Sort("[ReceivedTime]", true);
-                int count = 0;
-                foreach (dynamic item in items)
+                cancellationToken.ThrowIfCancellationRequested();
+                using (var folderScope = new ComScope(folderObj))
                 {
-                    if (count++ > context.Settings.MaxEmailsPerFolder) break;
-                    ExtractParties(context, item, storeName, folder.Name, src);
-                    if (count % 50 == 0) OrganicSleep(context.Settings.BaseThrottleMs);
-                }
-
-                foreach (dynamic sub in folder.Folders)
-                {
-                    try
+                    dynamic folder = folderScope.As<object>();
+                    object itemsObj = null;
+                    try { itemsObj = folder.Items; }
+                    catch (Exception ex)
                     {
-                        if (!sub.Name.ToLowerInvariant().Contains("calendar"))
-                            RecursiveCrawl(context, sub, storeName, src);
+                        context.Logger?.LogDebug($"[{src}] Failed to read folder items: {ex.Message}", src);
+                        return;
                     }
-                    catch { /* folder-level best-effort */ }
+
+                    using (var itemsScope = new ComScope(itemsObj))
+                    {
+                        dynamic items = itemsScope.As<object>();
+                        try { items.Sort("[ReceivedTime]", true); }
+                        catch (Exception ex)
+                        {
+                            context.Logger?.LogDebug($"[{src}] Failed to sort items: {ex.Message}", src);
+                        }
+
+                        int count = 0;
+                        foreach (object rawItem in items)
+                        {
+                            cancellationToken.ThrowIfCancellationRequested();
+                            if (count++ > context.Settings.MaxEmailsPerFolder) break;
+                            using (var itemScope = new ComScope(rawItem))
+                            {
+                                dynamic item = itemScope.As<object>();
+                                ExtractParties(context, item, storeName, folder.Name, src);
+                            }
+                            if (count % 50 == 0) OrganicSleep(context.Settings.BaseThrottleMs);
+                        }
+                    }
+
+                    foreach (object rawSub in folder.Folders)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        try
+                        {
+                            dynamic sub = rawSub;
+                            if (!sub.Name.ToLowerInvariant().Contains("calendar"))
+                                RecursiveCrawl(context, rawSub, storeName, src, cancellationToken);
+                        }
+                        catch (Exception ex)
+                        {
+                            context.Logger?.LogDebug($"[{src}] Failed to read subfolder: {ex.Message}", src);
+                        }
+                    }
                 }
             }
-            catch { /* no-op */ }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                context.Logger?.LogDebug($"[{src}] Folder crawl failed: {ex.Message}", src);
+            }
         }
 
         private void ExtractParties(IEmailProviderContext context, dynamic item, string store, string folderName, string src)
@@ -140,27 +220,52 @@ namespace mbiXaddin.EmailIntegration.Providers
                 {
                     sender = item.SenderEmailAddress;
                     if (string.IsNullOrEmpty(sender) || sender.StartsWith("/"))
-                        sender = item.PropertyAccessor.GetProperty("http://schemas.microsoft.com/mapi/proptag/0x0065001F");
+                        sender = item.PropertyAccessor.GetProperty(MapiProperty.SenderSmtpAddress);
                 }
-                catch { /* no-op */ }
-
-                context.Storage.SaveEmail(sender, "Microsoft", "Outlook", Name, "Forensic Graph", "Sender",
-                    "Unclassified", $"Store:[{store}] -> {item.Subject}");
-
-                foreach (dynamic recp in item.Recipients)
+                catch (Exception ex)
                 {
-                    try
+                    context.Logger?.LogDebug($"[{src}] Item has no sender email address: {ex.Message}", src);
+                }
+
+                context.Storage.SaveEmail(sender, EmailClassification.Microsoft, EmailClassification.Outlook, Name, EmailClassification.ForensicGraph, EmailClassification.Sender,
+                    EmailClassification.Unclassified, $"Store:[{store}] -> {item.Subject}");
+
+                object recipientsObj = null;
+                try { recipientsObj = item.Recipients; }
+                catch (Exception ex)
+                {
+                    context.Logger?.LogDebug($"[{src}] Item has no recipients: {ex.Message}", src);
+                    return;
+                }
+
+                using (var recipientsScope = new ComScope(recipientsObj))
+                {
+                    dynamic recipients = recipientsScope.As<object>();
+                    foreach (object rawRecp in recipients)
                     {
-                        string email = recp.Address;
-                        if (string.IsNullOrEmpty(email) || email.StartsWith("/"))
-                            email = recp.PropertyAccessor.GetProperty("http://schemas.microsoft.com/mapi/proptag/0x39FE001F");
-                        context.Storage.SaveEmail(email, "Microsoft", "Outlook", Name, "Forensic Graph", "Recipient",
-                            "Unclassified", $"Store:[{store}] -> {item.Subject}");
+                        using (var recpScope = new ComScope(rawRecp))
+                        {
+                            try
+                            {
+                                dynamic recp = recpScope.As<object>();
+                                string email = recp.Address;
+                                if (string.IsNullOrEmpty(email) || email.StartsWith("/"))
+                                    email = recp.PropertyAccessor.GetProperty(MapiProperty.RecipientSmtpAddress);
+                                context.Storage.SaveEmail(email, EmailClassification.Microsoft, EmailClassification.Outlook, Name, EmailClassification.ForensicGraph, EmailClassification.Recipient,
+                                    EmailClassification.Unclassified, $"Store:[{store}] -> {item.Subject}");
+                            }
+                            catch (Exception ex)
+                            {
+                                context.Logger?.LogDebug($"[{src}] Failed to read recipient address: {ex.Message}", src);
+                            }
+                        }
                     }
-                    catch { /* recipient-level best-effort */ }
                 }
             }
-            catch { /* item-level best-effort */ }
+            catch (Exception ex)
+            {
+                context.Logger?.LogDebug($"[{src}] Failed to extract parties from item: {ex.Message}", src);
+            }
         }
 
         private static void OrganicSleep(int ms)

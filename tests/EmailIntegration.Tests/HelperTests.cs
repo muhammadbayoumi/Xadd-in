@@ -58,15 +58,13 @@ namespace EmailIntegration.Tests
         }
 
         [Fact]
-        public void StaTaskScheduler_RunSta_ReturnsValue()
+        public void StaTaskScheduler_RunSta_Timeout_ReturnsWithoutWaitingForever()
         {
-            int result = StaTaskScheduler.RunSta(() =>
-            {
-                Assert.Equal(ApartmentState.STA, Thread.CurrentThread.GetApartmentState());
-                return 42;
-            });
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            StaTaskScheduler.RunSta(() => Thread.Sleep(10000), timeoutMs: 100);
+            sw.Stop();
 
-            Assert.Equal(42, result);
+            Assert.True(sw.ElapsedMilliseconds < 1000, "Expected STA scheduler to return after timeout.");
         }
     }
 }

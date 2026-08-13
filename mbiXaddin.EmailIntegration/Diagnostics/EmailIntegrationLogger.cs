@@ -1,7 +1,9 @@
 using System;
 using System.Data.SQLite;
+using System.Diagnostics;
 using mbiXaddin.EmailIntegration.Configuration;
 using mbiXaddin.EmailIntegration.Contracts;
+using mbiXaddin.EmailIntegration.Constants;
 using mbiXaddin.EmailIntegration.Infrastructure;
 
 namespace mbiXaddin.EmailIntegration.Diagnostics
@@ -23,8 +25,8 @@ namespace mbiXaddin.EmailIntegration.Diagnostics
             EmailIntegrationSettings settings,
             IEmailIntegrationTelemetryService telemetry)
         {
-            _dbPath = pathResolver?.ResolveDatabasePath(settings?.DatabaseName ?? "mbi_email_integration.db")
-                ?? System.IO.Path.Combine(System.IO.Path.GetTempPath(), settings?.DatabaseName ?? "mbi_email_integration.db");
+            _dbPath = pathResolver?.ResolveDatabasePath(settings?.DatabaseName ?? ProviderPaths.DefaultDatabaseName)
+                ?? System.IO.Path.Combine(System.IO.Path.GetTempPath(), settings?.DatabaseName ?? ProviderPaths.DefaultDatabaseName);
             _settings = settings ?? new EmailIntegrationSettings();
             _telemetry = telemetry;
         }
@@ -82,7 +84,11 @@ namespace mbiXaddin.EmailIntegration.Diagnostics
                     }
                 }
             }
-            catch { /* Logging must not throw. */ }
+            catch (Exception ex)
+            {
+                // Logging must not throw. Use Trace as a last-resort fallback.
+                Trace.WriteLine($"[EmailIntegrationLogger] Failed to write log entry: {ex}");
+            }
         }
 
         private void EnsureTable()
@@ -106,7 +112,11 @@ namespace mbiXaddin.EmailIntegration.Diagnostics
                     }
                 }
             }
-            catch { /* Best-effort table creation. */ }
+            catch (Exception ex)
+            {
+                // Logging must not throw. Use Trace as a last-resort fallback.
+                Trace.WriteLine($"[EmailIntegrationLogger] Failed to ensure log table: {ex}");
+            }
         }
     }
 }

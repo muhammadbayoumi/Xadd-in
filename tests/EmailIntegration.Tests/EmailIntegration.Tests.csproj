@@ -20,9 +20,16 @@
     <!-- Test sources -->
     <Compile Include="**\*.cs" Exclude="obj\**\*.cs;bin\**\*.cs" />
 
+    <!-- Constants -->
+    <Compile Include="..\..\mbiXaddin.EmailIntegration\Constants\EmailClassification.cs" Link="Constants\EmailClassification.cs" />
+    <Compile Include="..\..\mbiXaddin.EmailIntegration\Constants\MapiProperty.cs" Link="Constants\MapiProperty.cs" />
+    <Compile Include="..\..\mbiXaddin.EmailIntegration\Constants\DatabaseSchema.cs" Link="Constants\DatabaseSchema.cs" />
+    <Compile Include="..\..\mbiXaddin.EmailIntegration\Constants\ProviderPaths.cs" Link="Constants\ProviderPaths.cs" />
+
     <!-- Production EmailIntegration module sources — no host infrastructure files. -->
     <Compile Include="..\..\mbiXaddin.EmailIntegration\Configuration\EmailIntegrationSettings.cs" Link="EmailIntegrationSettings.cs" />
     <Compile Include="..\..\mbiXaddin.EmailIntegration\Configuration\ExceptionPolicy.cs" Link="ExceptionPolicy.cs" />
+    <Compile Include="..\..\mbiXaddin.EmailIntegration\Models\EmailHarvestEntry.cs" Link="Models\EmailHarvestEntry.cs" />
     <Compile Include="..\..\mbiXaddin.EmailIntegration\Models\EmailRecord.cs" Link="EmailRecord.cs" />
     <Compile Include="..\..\mbiXaddin.EmailIntegration\Models\EmailPatterns.cs" Link="EmailPatterns.cs" />
     <Compile Include="..\..\mbiXaddin.EmailIntegration\Contracts\IEmailIntegrationService.cs" Link="IEmailIntegrationService.cs" />
@@ -38,6 +45,7 @@
     <Compile Include="..\..\mbiXaddin.EmailIntegration\Diagnostics\IEmailIntegrationTelemetryService.cs" Link="IEmailIntegrationTelemetryService.cs" />
     <Compile Include="..\..\mbiXaddin.EmailIntegration\Diagnostics\EmailIntegrationTelemetryService.cs" Link="EmailIntegrationTelemetryService.cs" />
     <Compile Include="..\..\mbiXaddin.EmailIntegration\Diagnostics\EmailIntegrationLogger.cs" Link="EmailIntegrationLogger.cs" />
+    <Compile Include="..\..\mbiXaddin.EmailIntegration\Infrastructure\TempFileProcessor.cs" Link="TempFileProcessor.cs" />
     <Compile Include="..\..\mbiXaddin.EmailIntegration\Infrastructure\ComScope.cs" Link="ComScope.cs" />
     <Compile Include="..\..\mbiXaddin.EmailIntegration\Infrastructure\FileCopyHelper.cs" Link="FileCopyHelper.cs" />
     <Compile Include="..\..\mbiXaddin.EmailIntegration\Infrastructure\StaTaskScheduler.cs" Link="StaTaskScheduler.cs" />
@@ -51,6 +59,9 @@
     <Compile Include="..\..\mbiXaddin.EmailIntegration\Providers\ChromeEmailProvider.cs" Link="ChromeEmailProvider.cs" />
     <Compile Include="..\..\mbiXaddin.EmailIntegration\Providers\RegistryEmailProvider.cs" Link="RegistryEmailProvider.cs" />
     <Compile Include="..\..\mbiXaddin.EmailIntegration\Storage\SqliteEmailStorage.cs" Link="SqliteEmailStorage.cs" />
+    <Compile Include="..\..\mbiXaddin.EmailIntegration\Storage\SqliteSchemaMigration.cs" Link="SqliteSchemaMigration.cs" />
+    <Compile Include="..\..\mbiXaddin.EmailIntegration\Storage\SqliteSchemaMigrator.cs" Link="SqliteSchemaMigrator.cs" />
+    <Compile Include="..\..\mbiXaddin.EmailIntegration\Storage\SqliteEmailMigrations.cs" Link="SqliteEmailMigrations.cs" />
     <Compile Include="..\..\mbiXaddin.EmailIntegration\Services\EmailProviderContext.cs" Link="EmailProviderContext.cs" />
     <Compile Include="..\..\mbiXaddin.EmailIntegration\Services\EmailIntegrationFactory.cs" Link="EmailIntegrationFactory.cs" />
     <Compile Include="..\..\mbiXaddin.EmailIntegration\Services\EmailIntegrationService.cs" Link="EmailIntegrationService.cs" />

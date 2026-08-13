@@ -13,10 +13,12 @@
  */
 
 using System;
-using System.Data.SQLite;
+using System.Collections.Generic;
 using System.IO;
 using System.Text.RegularExpressions;
+using System.Threading;
 using mbiXaddin.EmailIntegration.Configuration;
+using mbiXaddin.EmailIntegration.Constants;
 using mbiXaddin.EmailIntegration.Contracts;
 using mbiXaddin.EmailIntegration.Diagnostics;
 using mbiXaddin.EmailIntegration.Infrastructure;
@@ -37,41 +39,47 @@ namespace mbiXaddin.EmailIntegration.Providers
         private string GetLocalAppData()
             => LocalApplicationDataOverride ?? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
 
-        public void Run(IEmailProviderContext context)
+        public void Run(IEmailProviderContext context, CancellationToken cancellationToken)
         {
-            if (context?.Settings == null) return;
+            if (context?.Settings == null || cancellationToken.IsCancellationRequested) return;
             const string src = "OutlookCacheProvider";
 
-            ExceptionPolicy.Swallow(() => HarvestSocialGraph(context, src), context.Logger, src);
-            ExceptionPolicy.Swallow(() => HarvestCorporateDirectory(context, src), context.Logger, src);
+            ExceptionPolicy.Swallow(() => HarvestSocialGraph(context, src, cancellationToken), context.Logger, src, expected: true);
+            ExceptionPolicy.Swallow(() => HarvestCorporateDirectory(context, src, cancellationToken), context.Logger, src, expected: true);
         }
 
-        private void HarvestSocialGraph(IEmailProviderContext context, string src)
+        private void HarvestSocialGraph(IEmailProviderContext context, string src, CancellationToken cancellationToken)
         {
-            string path = Path.Combine(GetLocalAppData(), @"Microsoft\Outlook\RoamCache");
+            string path = Path.Combine(GetLocalAppData(), ProviderPaths.OutlookRoamCacheRelative);
             if (!Directory.Exists(path)) return;
 
-            foreach (var file in Directory.GetFiles(path, "Stream_*.dat"))
+            foreach (var file in Directory.GetFiles(path, ProviderPaths.RoamCacheFilePattern))
             {
-                string temp = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
-                if (FileCopyHelper.Clone(file, temp, context.Logger, src))
+                cancellationToken.ThrowIfCancellationRequested();
+                var entries = new List<EmailHarvestEntry>();
+                TempFileProcessor.ProcessCopy(file, temp =>
                 {
-                    try
-                    {
-                        string content = BinaryStringExtractor.FromBytes(File.ReadAllBytes(temp));
-                        foreach (Match m in EmailPatterns.Email.Matches(content))
-                            context.Storage.SaveEmail(m.Value, "Microsoft", "Outlook", Name, "Interaction Cache",
-                                "Cache Scraping", "Unclassified", file);
-                    }
-                    catch { /* no-op */ }
-                    finally { SecureCleanup(temp); }
-                }
+                    string content = BinaryStringExtractor.FromBytes(File.ReadAllBytes(temp));
+                    foreach (Match m in EmailPatterns.Email.Matches(content))
+                        entries.Add(new EmailHarvestEntry
+                        {
+                            Email = m.Value,
+                            Vendor = EmailClassification.Microsoft,
+                            App = EmailClassification.Outlook,
+                            Engine = Name,
+                            Category = EmailClassification.InteractionCache,
+                            Detail = EmailClassification.CacheScraping,
+                            Scope = EmailClassification.Unclassified,
+                            Path = file
+                        });
+                }, secureDelete: true, context.Logger, src);
+                context.Storage.SaveEmailBatch(entries);
             }
         }
 
-        private void HarvestCorporateDirectory(IEmailProviderContext context, string src)
+        private void HarvestCorporateDirectory(IEmailProviderContext context, string src, CancellationToken cancellationToken)
         {
-            string oabRoot = Path.Combine(GetLocalAppData(), @"Microsoft\Outlook\Offline Address Books");
+            string oabRoot = Path.Combine(GetLocalAppData(), ProviderPaths.OfflineAddressBooksRelative);
             if (!Directory.Exists(oabRoot)) return;
 
             var guidRegex = new Regex(@"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
@@ -79,46 +87,34 @@ namespace mbiXaddin.EmailIntegration.Providers
 
             foreach (var file in Directory.GetFiles(oabRoot, "*.*", SearchOption.AllDirectories))
             {
-                if (!file.EndsWith(".oab", StringComparison.OrdinalIgnoreCase) &&
-                    !file.EndsWith(".dat", StringComparison.OrdinalIgnoreCase))
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!file.EndsWith(ProviderPaths.OabExtension, StringComparison.OrdinalIgnoreCase) &&
+                    !file.EndsWith(ProviderPaths.DatExtension, StringComparison.OrdinalIgnoreCase))
                     continue;
 
-                string temp = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
-                if (FileCopyHelper.Clone(file, temp, context.Logger, src))
+                var entries = new List<EmailHarvestEntry>();
+                TempFileProcessor.ProcessCopy(file, temp =>
                 {
-                    try
+                    string content = BinaryStringExtractor.FromBytes(File.ReadAllBytes(temp));
+                    foreach (Match m in EmailPatterns.Email.Matches(content))
                     {
-                        string content = BinaryStringExtractor.FromBytes(File.ReadAllBytes(temp));
-                        foreach (Match m in EmailPatterns.Email.Matches(content))
+                        string local = m.Value.Split('@')[0];
+                        if (guidRegex.IsMatch(local)) continue;
+                        entries.Add(new EmailHarvestEntry
                         {
-                            string local = m.Value.Split('@')[0];
-                            if (guidRegex.IsMatch(local)) continue;
-                            context.Storage.SaveEmail(m.Value, "Microsoft", "Outlook", Name, "Corporate Directory",
-                                "GAL Scraping", "Corporate", file);
-                        }
+                            Email = m.Value,
+                            Vendor = EmailClassification.Microsoft,
+                            App = EmailClassification.Outlook,
+                            Engine = Name,
+                            Category = EmailClassification.CorporateDirectory,
+                            Detail = EmailClassification.GalScraping,
+                            Scope = EmailClassification.Corporate,
+                            Path = file
+                        });
                     }
-                    catch { /* no-op */ }
-                    finally { SecureCleanup(temp); }
-                }
+                }, secureDelete: true, context.Logger, src);
+                context.Storage.SaveEmailBatch(entries);
             }
-        }
-
-        private static void SecureCleanup(string filePath)
-        {
-            try
-            {
-                SQLiteConnection.ClearAllPools();
-                GC.Collect();
-                GC.WaitForPendingFinalizers();
-                if (File.Exists(filePath))
-                {
-                    byte[] dummy = new byte[4096];
-                    new Random().NextBytes(dummy);
-                    File.WriteAllBytes(filePath, dummy);
-                    File.Delete(filePath);
-                }
-            }
-            catch { /* cleanup best-effort */ }
         }
     }
 }

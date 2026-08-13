@@ -2,6 +2,7 @@ using System;
 using System.Data.SQLite;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using mbiXaddin.EmailIntegration.Providers;
 using Xunit;
 
@@ -29,7 +30,7 @@ namespace EmailIntegration.Tests
                 {
                     LocalApplicationDataOverride = tempLocal
                 };
-                provider.Run(CreateContext());
+                provider.Run(CreateContext(), CancellationToken.None);
 
                 Assert.Single(Storage.SavedEmails);
                 Assert.Equal("chrome.user@example.com", Storage.SavedEmails[0].Email);
@@ -50,7 +51,7 @@ namespace EmailIntegration.Tests
             {
                 LocalApplicationDataOverride = tempLocal
             };
-            provider.Run(CreateContext());
+            provider.Run(CreateContext(), CancellationToken.None);
 
             try { Directory.Delete(tempLocal, recursive: true); } catch { }
 

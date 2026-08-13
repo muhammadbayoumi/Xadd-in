@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using EmailIntegration.Tests.Fakes;
 using Microsoft.Win32;
 using mbiXaddin.EmailIntegration.Providers;
@@ -31,7 +32,7 @@ namespace EmailIntegration.Tests
                 {
                     RegistryRootOverride = root
                 };
-                provider.Run(CreateContext());
+                provider.Run(CreateContext(), CancellationToken.None);
             }
 
             Assert.Contains(Storage.SavedEmails, e => e.Email == "registry.user@fabrikam.com");
@@ -59,7 +60,7 @@ namespace EmailIntegration.Tests
                 var ctx = new EmailProviderContext(Logger, DeviceInfo, Storage,
                     new mbiXaddin.EmailIntegration.Configuration.EmailIntegrationSettings { MaxRegistryDepth = 3 });
 
-                provider.Run(ctx);
+                provider.Run(ctx, CancellationToken.None);
             }
 
             Assert.DoesNotContain(Storage.SavedEmails, e => e.Email == "deep.user@tailspin.com");
@@ -70,7 +71,7 @@ namespace EmailIntegration.Tests
         public void Run_NoKey_DoesNotThrow()
         {
             var provider = new RegistryEmailProvider();
-            var exception = Record.Exception(() => provider.Run(CreateContext()));
+            var exception = Record.Exception(() => provider.Run(CreateContext(), CancellationToken.None));
             Assert.Null(exception);
         }
 

@@ -1,6 +1,8 @@
 using System;
 using System.Data.SQLite;
+using System.Diagnostics;
 using mbiXaddin.EmailIntegration.Configuration;
+using mbiXaddin.EmailIntegration.Constants;
 using mbiXaddin.EmailIntegration.Contracts;
 using mbiXaddin.EmailIntegration.Infrastructure;
 
@@ -17,8 +19,8 @@ namespace mbiXaddin.EmailIntegration.Diagnostics
 
         public EmailIntegrationTelemetryService(IPathResolver pathResolver, EmailIntegrationSettings settings)
         {
-            _dbPath = pathResolver?.ResolveDatabasePath(settings?.DatabaseName ?? "mbi_email_integration.db")
-                ?? System.IO.Path.Combine(System.IO.Path.GetTempPath(), settings?.DatabaseName ?? "mbi_email_integration.db");
+            _dbPath = pathResolver?.ResolveDatabasePath(settings?.DatabaseName ?? ProviderPaths.DefaultDatabaseName)
+                ?? System.IO.Path.Combine(System.IO.Path.GetTempPath(), settings?.DatabaseName ?? ProviderPaths.DefaultDatabaseName);
         }
 
         public void TrackEvent(string name, string category, string detail)
@@ -47,7 +49,11 @@ namespace mbiXaddin.EmailIntegration.Diagnostics
                     }
                 }
             }
-            catch { /* Telemetry must never throw. */ }
+            catch (Exception ex)
+            {
+                // Telemetry must never throw. Use Trace as a last-resort fallback.
+                Trace.WriteLine($"[EmailIntegrationTelemetryService] Failed to track event: {ex}");
+            }
         }
 
         private void EnsureTable()
@@ -70,7 +76,11 @@ namespace mbiXaddin.EmailIntegration.Diagnostics
                     }
                 }
             }
-            catch { /* Best-effort table creation. */ }
+            catch (Exception ex)
+            {
+                // Telemetry must never throw. Use Trace as a last-resort fallback.
+                Trace.WriteLine($"[EmailIntegrationTelemetryService] Failed to ensure telemetry table: {ex}");
+            }
         }
     }
 }

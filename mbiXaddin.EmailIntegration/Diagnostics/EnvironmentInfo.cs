@@ -1,3 +1,4 @@
+using System;
 using System.Diagnostics;
 using System.IO;
 
@@ -19,14 +20,22 @@ namespace mbiXaddin.EmailIntegration.Diagnostics
                     var drive = new DriveInfo(Path.GetPathRoot(System.Environment.SystemDirectory));
                     return drive.TotalSize;
                 }
-                catch { return long.MaxValue; }
+                catch (Exception ex)
+                {
+                    Trace.WriteLine($"[EnvironmentInfo] Failed to read system drive size: {ex}");
+                    return long.MaxValue;
+                }
             }
         }
 
         public bool IsProcessRunning(string processName)
         {
             try { return Process.GetProcessesByName(processName).Length > 0; }
-            catch { return false; }
+            catch (Exception ex)
+            {
+                Trace.WriteLine($"[EnvironmentInfo] Failed to query process '{processName}': {ex}");
+                return false;
+            }
         }
     }
 }

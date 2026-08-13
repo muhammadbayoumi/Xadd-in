@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Linq;
 using System.Management;
 using System.Security.Cryptography;
@@ -32,9 +33,10 @@ namespace mbiXaddin.EmailIntegration.Infrastructure
                     string fullHash = Sha256Hex(rawData).ToUpperInvariant();
                     _cachedId = fullHash.Substring(0, Math.Min(fullHash.Length, FingerprintLength));
                 }
-                catch
+                catch (Exception ex)
                 {
                     _cachedId = "FB-" + Environment.MachineName.GetHashCode().ToString("X");
+                    Trace.WriteLine($"[EmailIntegrationDeviceInfoService] Failed to build hardware fingerprint: {ex}");
                 }
 
                 return _cachedId;
@@ -64,7 +66,10 @@ namespace mbiXaddin.EmailIntegration.Infrastructure
                     }
                 }
             }
-            catch { /* WMI may be unavailable in restricted environments */ }
+            catch (Exception ex)
+            {
+                Trace.WriteLine($"[EmailIntegrationDeviceInfoService] WMI query '{table}.{property}' failed: {ex}");
+            }
             return null;
         }
 

@@ -18,6 +18,7 @@ using System.Data.SQLite;
 using System.IO;
 using System.Linq;
 using mbiXaddin.EmailIntegration.Configuration;
+using mbiXaddin.EmailIntegration.Constants;
 using mbiXaddin.EmailIntegration.Contracts;
 using mbiXaddin.EmailIntegration.Diagnostics;
 using mbiXaddin.EmailIntegration.Infrastructure;
@@ -44,8 +45,8 @@ namespace mbiXaddin.EmailIntegration.Storage
         {
             _logger = logger;
             _deviceInfo = deviceInfo;
-            _dbPath = pathResolver?.ResolveDatabasePath(settings?.DatabaseName ?? "mbi_email_integration.db")
-                ?? Path.Combine(Path.GetTempPath(), settings?.DatabaseName ?? "mbi_email_integration.db");
+            _dbPath = pathResolver?.ResolveDatabasePath(settings?.DatabaseName ?? ProviderPaths.DefaultDatabaseName)
+                ?? Path.Combine(Path.GetTempPath(), settings?.DatabaseName ?? ProviderPaths.DefaultDatabaseName);
         }
 
         public void Initialize()
@@ -60,27 +61,12 @@ namespace mbiXaddin.EmailIntegration.Storage
                     using (var conn = SqliteConnectionFactory.Create(_dbPath))
                     {
                         conn.Open();
-                        string sql = @"CREATE TABLE IF NOT EXISTS IntelVault (
-                            id INTEGER PRIMARY KEY AUTOINCREMENT,
-                            machine_id TEXT,
-                            vendor TEXT,
-                            app_name TEXT,
-                            engine TEXT,
-                            category TEXT,
-                            analysis_detail TEXT,
-                            scope TEXT,
-                            email TEXT,
-                            source_path TEXT,
-                            hit_count INTEGER DEFAULT 1,
-                            confidence_score INTEGER,
-                            first_discovery DATETIME DEFAULT CURRENT_TIMESTAMP,
-                            last_discovery DATETIME DEFAULT CURRENT_TIMESTAMP,
-                            UNIQUE(email, app_name, engine, source_path));";
-                        using (var cmd = new SQLiteCommand(sql, conn)) cmd.ExecuteNonQuery();
-
-                        // Back-fill engine column on databases created before this schema version.
-                        try { new SQLiteCommand("ALTER TABLE IntelVault ADD COLUMN engine TEXT;", conn).ExecuteNonQuery(); }
-                        catch { /* column already exists */ }
+                        var migrator = new SqliteSchemaMigrator(_logger, Src)
+                            .Add(SqliteEmailMigrations.V1_CreateIntelVault())
+                            .Add(SqliteEmailMigrations.V2_AddEngineColumn())
+                            .Add(SqliteEmailMigrations.V3_FixUniqueConstraint())
+                            .Add(SqliteEmailMigrations.V4_CreateRuntimeMetadata());
+                        migrator.Run(conn);
                     }
                 }
             }, _logger, Src);
@@ -89,13 +75,28 @@ namespace mbiXaddin.EmailIntegration.Storage
         public void SaveEmail(string email, string vendor, string app, string engine, string category,
             string detail, string scope, string path)
         {
-            if (string.IsNullOrEmpty(email) || email.Length < 5) return;
-            var match = EmailPatterns.Email.Match(email.ToLowerInvariant().Trim());
-            if (!match.Success) return;
-            email = match.Value;
+            SaveEmailBatch(new[]
+            {
+                new EmailHarvestEntry
+                {
+                    Email = email, Vendor = vendor, App = app, Engine = engine,
+                    Category = category, Detail = detail, Scope = scope, Path = path
+                }
+            });
+        }
 
-            if (string.IsNullOrEmpty(scope) || scope == "Unclassified")
-                scope = EmailPatterns.IsPublicDomain(email) ? "Personal" : "Corporate";
+        public void SaveEmailBatch(IEnumerable<EmailHarvestEntry> entries)
+        {
+            if (entries == null) return;
+
+            var batch = new List<EmailHarvestEntry>();
+            foreach (var entry in entries)
+            {
+                var normalized = NormalizeEntry(entry);
+                if (normalized != null) batch.Add(normalized);
+            }
+
+            if (batch.Count == 0) return;
 
             string hwid = _deviceInfo?.GetDeviceId() ?? Environment.MachineName;
 
@@ -106,27 +107,76 @@ namespace mbiXaddin.EmailIntegration.Storage
                     using (var conn = SqliteConnectionFactory.Create(_dbPath))
                     {
                         conn.Open();
-                        string sql = @"INSERT INTO IntelVault
-                            (machine_id, vendor, app_name, engine, category, analysis_detail, scope, email, source_path, confidence_score)
-                            VALUES (@hwid, @vendor, @app, @engine, @cat, @detail, @scope, @email, @path, 70)
-                            ON CONFLICT(email, app_name, engine, source_path)
-                            DO UPDATE SET hit_count = hit_count + 1, last_discovery = CURRENT_TIMESTAMP;";
-                        using (var cmd = new SQLiteCommand(sql, conn))
+                        using (var tx = conn.BeginTransaction())
                         {
-                            cmd.Parameters.AddWithValue("@hwid", hwid);
-                            cmd.Parameters.AddWithValue("@vendor", vendor ?? "Unknown");
-                            cmd.Parameters.AddWithValue("@app", app ?? "Unknown");
-                            cmd.Parameters.AddWithValue("@engine", engine ?? "Unknown");
-                            cmd.Parameters.AddWithValue("@cat", category ?? "General");
-                            cmd.Parameters.AddWithValue("@detail", detail ?? "Static Scan");
-                            cmd.Parameters.AddWithValue("@scope", scope);
-                            cmd.Parameters.AddWithValue("@email", email);
-                            cmd.Parameters.AddWithValue("@path", path ?? "Not Captured");
-                            cmd.ExecuteNonQuery();
+                            string sql = $"INSERT INTO {DatabaseSchema.IntelVaultTable} " +
+                                $"({DatabaseSchema.MachineIdColumn}, {DatabaseSchema.VendorColumn}, {DatabaseSchema.AppNameColumn}, {DatabaseSchema.EngineColumn}, " +
+                                $"{DatabaseSchema.CategoryColumn}, {DatabaseSchema.AnalysisDetailColumn}, {DatabaseSchema.ScopeColumn}, {DatabaseSchema.EmailColumn}, " +
+                                $"{DatabaseSchema.SourcePathColumn}, {DatabaseSchema.ConfidenceScoreColumn}) " +
+                                $"VALUES (@hwid, @vendor, @app, @engine, @cat, @detail, @scope, @email, @path, {DatabaseSchema.DefaultConfidenceScore}) " +
+                                $"ON CONFLICT({DatabaseSchema.EmailColumn}, {DatabaseSchema.AppNameColumn}, {DatabaseSchema.EngineColumn}, {DatabaseSchema.SourcePathColumn}) " +
+                                $"DO UPDATE SET {DatabaseSchema.HitCountColumn} = {DatabaseSchema.HitCountColumn} + 1, {DatabaseSchema.LastDiscoveryColumn} = CURRENT_TIMESTAMP;";
+
+                            using (var cmd = new SQLiteCommand(sql, conn, tx))
+                            {
+                                var parameters = new[]
+                                {
+                                    cmd.Parameters.Add("@hwid", System.Data.DbType.String),
+                                    cmd.Parameters.Add("@vendor", System.Data.DbType.String),
+                                    cmd.Parameters.Add("@app", System.Data.DbType.String),
+                                    cmd.Parameters.Add("@engine", System.Data.DbType.String),
+                                    cmd.Parameters.Add("@cat", System.Data.DbType.String),
+                                    cmd.Parameters.Add("@detail", System.Data.DbType.String),
+                                    cmd.Parameters.Add("@scope", System.Data.DbType.String),
+                                    cmd.Parameters.Add("@email", System.Data.DbType.String),
+                                    cmd.Parameters.Add("@path", System.Data.DbType.String)
+                                };
+
+                                foreach (var entry in batch)
+                                {
+                                    parameters[0].Value = hwid;
+                                    parameters[1].Value = entry.Vendor ?? DatabaseSchema.DefaultVendor;
+                                    parameters[2].Value = entry.App ?? DatabaseSchema.DefaultAppName;
+                                    parameters[3].Value = entry.Engine ?? DatabaseSchema.DefaultEngine;
+                                    parameters[4].Value = entry.Category ?? DatabaseSchema.DefaultCategory;
+                                    parameters[5].Value = entry.Detail ?? DatabaseSchema.DefaultDetail;
+                                    parameters[6].Value = entry.Scope;
+                                    parameters[7].Value = entry.Email;
+                                    parameters[8].Value = entry.Path ?? DatabaseSchema.DefaultPath;
+                                    cmd.ExecuteNonQuery();
+                                }
+                            }
+
+                            tx.Commit();
                         }
                     }
                 }
             }, _logger, Src);
+        }
+
+        private EmailHarvestEntry NormalizeEntry(EmailHarvestEntry entry)
+        {
+            if (entry == null || string.IsNullOrEmpty(entry.Email) || entry.Email.Length < 5) return null;
+            var match = EmailPatterns.Email.Match(entry.Email.ToLowerInvariant().Trim());
+            if (!match.Success) return null;
+
+            var normalized = new EmailHarvestEntry
+            {
+                Email = match.Value,
+                Vendor = entry.Vendor,
+                App = entry.App,
+                Engine = entry.Engine,
+                Category = entry.Category,
+                Detail = entry.Detail,
+                Path = entry.Path
+            };
+
+            string scope = entry.Scope;
+            if (string.IsNullOrEmpty(scope) || scope == EmailClassification.Unclassified)
+                scope = EmailPatterns.IsPublicDomain(normalized.Email) ? EmailClassification.Personal : EmailClassification.Corporate;
+            normalized.Scope = scope;
+
+            return normalized;
         }
 
         public IEnumerable<EmailRecord> ReadEmails()
@@ -140,16 +190,16 @@ namespace mbiXaddin.EmailIntegration.Storage
                     {
                         conn.Open();
                         using (var cmd = new SQLiteCommand(
-                            "SELECT email, engine, source_path FROM IntelVault WHERE email NOT LIKE '%@c.us%';", conn))
+                            $"SELECT {DatabaseSchema.EmailColumn}, {DatabaseSchema.EngineColumn}, {DatabaseSchema.SourcePathColumn} FROM {DatabaseSchema.IntelVaultTable} WHERE {DatabaseSchema.EmailColumn} NOT LIKE '{DatabaseSchema.WhatsAppDomainFilter}';", conn))
                         using (var reader = cmd.ExecuteReader())
                         {
                             while (reader.Read())
                             {
                                 results.Add(new EmailRecord
                                 {
-                                    Email = reader["email"].ToString(),
-                                    Engine = reader["engine"].ToString(),
-                                    Source = reader["source_path"].ToString()
+                                    Email = reader[DatabaseSchema.EmailColumn].ToString(),
+                                    Engine = reader[DatabaseSchema.EngineColumn].ToString(),
+                                    Source = reader[DatabaseSchema.SourcePathColumn].ToString()
                                 });
                             }
                         }
@@ -169,11 +219,8 @@ namespace mbiXaddin.EmailIntegration.Storage
                     using (var conn = SqliteConnectionFactory.Create(_dbPath))
                     {
                         conn.Open();
-                        string createMeta = "CREATE TABLE IF NOT EXISTS RuntimeMetadata (key TEXT PRIMARY KEY, value TEXT);";
-                        using (var cmd = new SQLiteCommand(createMeta, conn)) cmd.ExecuteNonQuery();
-
                         using (var cmd = new SQLiteCommand(
-                            "SELECT value FROM RuntimeMetadata WHERE key = 'LastRunDate';", conn))
+                            $"SELECT {DatabaseSchema.ValueColumn} FROM {DatabaseSchema.RuntimeMetadataTable} WHERE {DatabaseSchema.KeyColumn} = '{DatabaseSchema.LastRunDateKey}';", conn))
                         {
                             var result = cmd.ExecuteScalar();
                             if (result != null && DateTime.TryParse(result.ToString(), out DateTime lastRun))
@@ -194,11 +241,7 @@ namespace mbiXaddin.EmailIntegration.Storage
                     using (var conn = SqliteConnectionFactory.Create(_dbPath))
                     {
                         conn.Open();
-                        using (var create = new SQLiteCommand(
-                            "CREATE TABLE IF NOT EXISTS RuntimeMetadata (key TEXT PRIMARY KEY, value TEXT);", conn))
-                            create.ExecuteNonQuery();
-
-                        string sql = "INSERT OR REPLACE INTO RuntimeMetadata (key, value) VALUES ('LastRunDate', @date);";
+                        string sql = $"INSERT OR REPLACE INTO {DatabaseSchema.RuntimeMetadataTable} ({DatabaseSchema.KeyColumn}, {DatabaseSchema.ValueColumn}) VALUES ('{DatabaseSchema.LastRunDateKey}', @date);";
                         using (var cmd = new SQLiteCommand(sql, conn))
                         {
                             cmd.Parameters.AddWithValue("@date", DateTime.Now.ToString("yyyy-MM-dd"));

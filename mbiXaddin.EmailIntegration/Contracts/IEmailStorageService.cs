@@ -12,6 +12,7 @@ namespace mbiXaddin.EmailIntegration.Contracts
         void Initialize();
         void SaveEmail(string email, string vendor, string app, string engine, string category,
             string detail, string scope, string path);
+        void SaveEmailBatch(IEnumerable<EmailHarvestEntry> entries);
         IEnumerable<EmailRecord> ReadEmails();
         bool ShouldRunToday();
         void UpdateLastRun();
