@@ -218,6 +218,22 @@ namespace mbiXaddin.Core.UI
                 "Wait for it to finish, then try again.",
                 DialogTone.Info);
 
+        /// <summary>
+        /// The click arrived inside the throttle window. Sentence case and no scolding, like the rest of
+        /// the vocabulary: the button stayed enabled, so it invited the click it is now refusing.
+        /// <para>
+        /// All five commands wrote this by hand, identically except for <paramref name="what"/> — which is
+        /// why it drifted into five wordings for one state. Pass the past-tense phrase for the work that
+        /// just ran: "checked for updates", "synced your data", "checked your reference files".
+        /// </para>
+        /// </summary>
+        public static DialogCopy Throttled(string what, int waitSeconds)
+            => new DialogCopy(
+                "Just a moment",
+                $"{Product} {Trim(what)} a few seconds ago.\n\n" +
+                $"Try again in {waitSeconds} second{(waitSeconds == 1 ? "" : "s")}.",
+                DialogTone.Info);
+
         // ── helpers ──
 
         /// <summary>"1 file" / "3 files" — the count with its noun agreeing.</summary>

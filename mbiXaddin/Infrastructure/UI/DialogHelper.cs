@@ -20,6 +20,7 @@
  *   var result = DialogHelper.ShowConfirm("Delete this item?");
  * ======================================================================================================== */
 
+using mbiXaddin.Core.UI;   // DialogCopy / DialogTone — the words Say() presents
 using System;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
@@ -86,6 +87,26 @@ namespace mbiXaddin.Infrastructure.UI
 
         public static void ShowSuccess(string message, string title = "Success")
             => ShowMessage(message, title, MessageBoxIcon.Information);
+
+        /// <summary>
+        /// Shows one piece of shared copy, letting the TONE choose the icon — so a warning can never be
+        /// raised through an Info box, and an Info result can never arrive wearing a red cross.
+        /// <para>
+        /// This lived as a private, byte-for-byte identical copy inside all five ribbon commands. It
+        /// belongs here: it is the step that turns a <see cref="DialogCopy"/> into a box, and the Show*
+        /// methods it dispatches to are right above it. Core.UI authors the words; this presents them.
+        /// </para>
+        /// </summary>
+        public static void Say(DialogCopy copy)
+        {
+            // No null guard: DialogCopy is a STRUCT, so there is nothing to guard against.
+            switch (copy.Tone)
+            {
+                case DialogTone.Error: ShowError(copy.Body, copy.Title); break;
+                case DialogTone.Warning: ShowWarning(copy.Body, copy.Title); break;
+                default: ShowInfo(copy.Body, copy.Title); break;
+            }
+        }
 
         /// <summary>
         /// Shows a confirmation dialog. Default button is Button2 (e.g. "No")

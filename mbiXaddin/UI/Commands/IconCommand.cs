@@ -44,7 +44,6 @@ namespace mbiXaddin.UI.Commands
     public sealed class IconCommand : IIconCommand
     {
         private const string TraceSource = "IconCommand";
-        private const int DebounceSeconds = 3;          // #B
 
         // ── Button labels (19-A) ──
         // The label strings (which are ALSO the StateIcons keys for btnSyncIcons in icons_map.json)
@@ -72,9 +71,10 @@ namespace mbiXaddin.UI.Commands
         private CancellationTokenSource _cts = new CancellationTokenSource();
 
         // ─── Debounce tracking ───────────────────────────────────────────── [#B]
-        // Tracks the timestamp of the last accepted sync attempt (whether
-        // the sync itself finished or not). Guards against rapid clicks.
-        private DateTime _lastSyncAttempt = DateTime.MinValue;
+        // The shared consecutive-click window (ClickThrottle), same as the other four buttons. This
+        // command is the one that stamps LATE — only once a sync attempt has actually proceeded past the
+        // busy-check — which is why ClickThrottle keeps ShouldThrottle and Stamp as separate calls.
+        private readonly ClickThrottle _throttle = new ClickThrottle();
 
         // ─── Session trackers for richer tooltips ──────────────────────── [#5]
         // Updated only on state TRANSITIONS via TrackTerminalTransition,
@@ -116,20 +116,6 @@ namespace mbiXaddin.UI.Commands
         // ════════════════════════════════════════════════════════════════════
         // ExecuteAsync — user-initiated sync
         // ════════════════════════════════════════════════════════════════════
-        /// <summary>
-        /// Shows one piece of shared copy. The tone decides the icon, so a warning can never be raised
-        /// through an Info box — which is exactly what the old partial-failure note did.
-        /// </summary>
-        private static void Say(DialogCopy copy)
-        {
-            switch (copy.Tone)
-            {
-                case DialogTone.Error: DialogHelper.ShowError(copy.Body, copy.Title); break;
-                case DialogTone.Warning: DialogHelper.ShowWarning(copy.Body, copy.Title); break;
-                default: DialogHelper.ShowInfo(copy.Body, copy.Title); break;
-            }
-        }
-
         public async Task ExecuteAsync()
         {
             // #1: Atomic gate enter — only one concurrent sync per instance.
@@ -139,20 +125,13 @@ namespace mbiXaddin.UI.Commands
                 return;
             }
 
-            // #B: Debounce — block rapid repeated clicks.
-            var elapsed = DateTime.Now - _lastSyncAttempt;
-            if (elapsed.TotalSeconds < DebounceSeconds)
+            // #B: Debounce — block rapid repeated clicks. Sentence case and no scolding, like the rest of
+            // the vocabulary: "Too Soon" read as a reprimand for a click the button had invited by
+            // staying enabled. The wording now comes from CommandDialogCopy.Throttled, shared with four.
+            if (_throttle.ShouldThrottle(DateTime.Now, out int waitSeconds))
             {
-                int waitSeconds = (int)Math.Ceiling(DebounceSeconds - elapsed.TotalSeconds);
                 _logger?.LogWarning($"Manual sync debounced — user must wait {waitSeconds}s.", TraceSource);
-
-                // Sentence case and no scolding, like the rest of the vocabulary. "Too Soon" read as a
-                // reprimand for a click the button had invited by staying enabled.
-                Say(new DialogCopy(
-                    "Just a moment",
-                    $"{CommandDialogCopy.Product} checked for icons a few seconds ago.\n\n" +
-                    $"Try again in {waitSeconds} second{(waitSeconds == 1 ? "" : "s")}.",
-                    DialogTone.Info));
+                DialogHelper.Say(CommandDialogCopy.Throttled("checked for icons", waitSeconds));
                 Interlocked.Exchange(ref _syncState, 0);
                 return;
             }
@@ -181,8 +160,10 @@ namespace mbiXaddin.UI.Commands
                 }
 
                 // #B (20-a): stamp only when a sync attempt actually PROCEEDS — stamping before the
-                // busy-skip used to debounce-lock the next click even though nothing had run.
-                _lastSyncAttempt = DateTime.Now;
+                // busy-skip used to debounce-lock the next click even though nothing had run. This is the
+                // placement the other four do NOT have, and the reason ClickThrottle.Stamp is a separate
+                // call rather than folded into ShouldThrottle.
+                _throttle.Stamp(DateTime.Now);
 
                 // Declares the user action for the ICON lane, for the whole operation. This command was
                 // the only one of the five that never did, with two consequences: every status scope it
@@ -212,7 +193,7 @@ namespace mbiXaddin.UI.Commands
                 {
                     // Shared copy: same title, same tone, same closing sentence as its four siblings.
                     // This used to be a third hand-written wording of one event.
-                    Say(CommandDialogCopy.Offline(
+                    DialogHelper.Say(CommandDialogCopy.Offline(
                         "check for new icons",
                         "The ribbon keeps using the icons already downloaded."));
 
@@ -245,7 +226,7 @@ namespace mbiXaddin.UI.Commands
 
                 if (postSnap.IconState == IconSyncStatus.Succeeded)
                 {
-                    Say(CommandDialogCopy.Updated(
+                    DialogHelper.Say(CommandDialogCopy.Updated(
                         "icons",
                         new[]
                         {
@@ -257,7 +238,7 @@ namespace mbiXaddin.UI.Commands
                 }
                 else if (postSnap.IconState == IconSyncStatus.UpToDate)
                 {
-                    Say(CommandDialogCopy.UpToDate(
+                    DialogHelper.Say(CommandDialogCopy.UpToDate(
                         "icons",
                         DisplayVersion(postSnap.IconVersion),
                         postSnap.IconsTotal > 0
@@ -267,7 +248,7 @@ namespace mbiXaddin.UI.Commands
                 // else: Error/Idle — the failure state is shown by SyncIconsInBackgroundAsync itself.
 
                 if (pending > 0)
-                    Say(CommandDialogCopy.Partial(pending, "icon",
+                    DialogHelper.Say(CommandDialogCopy.Partial(pending, "icon",
                         "They will be retried automatically on the next check."));
 
                 // Feature: a MANUAL check always ends with a force re-apply of icons to the ribbon —

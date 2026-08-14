@@ -59,14 +59,12 @@ namespace mbiXaddin.UI.Commands
         /// <summary>0 = idle, 1 = a click is being served. Atomic, so two clicks cannot both pass.</summary>
         private int _busy;
 
-        /// <summary>When the last click actually started work — the debounce anchor.</summary>
-        private DateTime _lastRunStarted = DateTime.MinValue;
-
         /// <summary>
-        /// Matches IconCommand. Long enough to cover the whole ~400 ms pass plus the moment a hand takes
-        /// to click again, short enough that a user who genuinely wants to re-check is not blocked.
+        /// The consecutive-click window, shared with the other four buttons (ClickThrottle). Long enough
+        /// to cover the whole ~400 ms pass plus the moment a hand takes to click again, short enough that
+        /// a user who genuinely wants to re-check is not blocked.
         /// </summary>
-        private const double DebounceSeconds = 3.0;
+        private readonly ClickThrottle _throttle = new ClickThrottle();
 
         /// <summary>
         /// Last caption painted, so the log records TRANSITIONS rather than every snapshot. It exists
@@ -147,20 +145,16 @@ namespace mbiXaddin.UI.Commands
             // DEBOUNCE. The gate alone is not enough: a pass finishes in about 400 ms, so a second
             // click a second later finds the gate open and starts a whole new pass. That is what the
             // log caught — 13 complete cycles, one dialog each.
-            var sinceLast = DateTime.Now - _lastRunStarted;
-            if (sinceLast.TotalSeconds < DebounceSeconds)
+            if (_throttle.ShouldThrottle(DateTime.Now, out int wait))
             {
-                int wait = (int)Math.Ceiling(DebounceSeconds - sinceLast.TotalSeconds);
                 _log?.LogWarning($"Asset check debounced — {wait}s remaining.", SourceName);
-
-                Say(new DialogCopy(
-                    "Just a moment",
-                    $"{CommandDialogCopy.Product} checked your reference files a few seconds ago.\n\n" +
-                    $"Try again in {wait} second{(wait == 1 ? "" : "s")}.",
-                    DialogTone.Info));
+                DialogHelper.Say(CommandDialogCopy.Throttled("checked your reference files", wait));
                 return;
             }
-            _lastRunStarted = DateTime.Now;
+
+            // Stamped immediately, as before — not after the probe below. See ClickThrottle's note on why
+            // each command keeps the placement it had.
+            _throttle.Stamp(DateTime.Now);
 
             // DISABLE NOW, not after the probe. Checking is the only status that greys this button, and
             // it used to be published by the service — i.e. AFTER a network round trip. The probe is
@@ -200,7 +194,7 @@ namespace mbiXaddin.UI.Commands
 
                     // This button used to be the only one of the five that said NOTHING here, so an
                     // offline click read as a dead button. Same title, same tone as its four siblings.
-                    Say(CommandDialogCopy.Offline(
+                    DialogHelper.Say(CommandDialogCopy.Offline(
                         "check for new reference files",
                         _state.Snapshot.AssetSync?.Version != null
                             ? "The files already downloaded stay available and in use."
@@ -223,11 +217,11 @@ namespace mbiXaddin.UI.Commands
                     else if (result.AlreadyRunning)
                         // The one case where NOTHING ran — the service refused before publishing
                         // Checking, so the button never even flickered.
-                        Say(CommandDialogCopy.AlreadyRunning("reference files"));
+                        DialogHelper.Say(CommandDialogCopy.AlreadyRunning("reference files"));
                     else if (!result.Success)
-                        Say(CommandDialogCopy.Failed("check for new reference files", result.FailReason));
+                        DialogHelper.Say(CommandDialogCopy.Failed("check for new reference files", result.FailReason));
                     else if (result.Failed > 0)
-                        Say(CommandDialogCopy.Partial(result.Failed, "file",
+                        DialogHelper.Say(CommandDialogCopy.Partial(result.Failed, "file",
                             "They will be retried automatically on the next check."));
                     else if (result.Downloaded > 0)
                         // The files themselves, not just the counts. "8 files updated" answers how many
@@ -238,7 +232,7 @@ namespace mbiXaddin.UI.Commands
                         // and their dates every time they click, not only when something changed.
                         ShowUpdatedFiles(result);
                     else
-                        Say(CommandDialogCopy.UpToDate(
+                        DialogHelper.Say(CommandDialogCopy.UpToDate(
                             "reference files", result.LocalVersion,
                             CommandDialogCopy.Count(result.UpToDate, "file") + " checked"));
                 }
@@ -270,7 +264,7 @@ namespace mbiXaddin.UI.Commands
         {
             if (result.Files == null || result.Files.Count == 0)
             {
-                Say(CommandDialogCopy.Updated(
+                DialogHelper.Say(CommandDialogCopy.Updated(
                     "reference files",
                     new[]
                     {
@@ -326,20 +320,6 @@ namespace mbiXaddin.UI.Commands
             FileListDialog.Show(changed ? "Update complete" : "You're up to date", summary, rows);
         }
 
-        /// <summary>
-        /// Shows one piece of shared copy. The tone decides the icon, so a warning can never be raised
-        /// through an Info box — which is how the icon command's partial-failure message ended up
-        /// carrying a warning triangle inside an Information dialog.
-        /// </summary>
-        private static void Say(DialogCopy copy)
-        {
-            switch (copy.Tone)
-            {
-                case DialogTone.Error: DialogHelper.ShowError(copy.Body, copy.Title); break;
-                case DialogTone.Warning: DialogHelper.ShowWarning(copy.Body, copy.Title); break;
-                default: DialogHelper.ShowInfo(copy.Body, copy.Title); break;
-            }
-        }
 
         /// <summary>The one place the control is written.</summary>
         private void RefreshUi(AddinSnapshot snap)

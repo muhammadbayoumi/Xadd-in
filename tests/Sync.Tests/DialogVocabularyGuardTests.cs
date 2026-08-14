@@ -87,14 +87,25 @@ namespace Sync.Tests
             // The live defect: 13 complete passes in 37 seconds, one dialog each, because a fast check
             // finishes before the next click arrives — so the re-entrancy gate never sees an overlap.
             // The gate is not the throttle, and every one of the five needs both.
-            var missing = Commands
-                .Where(f => SourceTextGuard.Dense(Code(f))
-                                .IndexOf("DebounceSeconds", StringComparison.Ordinal) < 0)
-                .ToList();
+            // The window moved out of a per-command DebounceSeconds constant into Core.UI.ClickThrottle,
+            // and it now takes TWO calls: ShouldThrottle asks, Stamp opens the window. BOTH are required.
+            // A command that only asks never throttles anything — a fresh route straight back to the
+            // defect above, and therefore exactly what this guard has to catch.
+            var missing = new List<string>();
+
+            foreach (string f in Commands)
+            {
+                string code = SourceTextGuard.Dense(Code(f));
+
+                if (code.IndexOf("ShouldThrottle", StringComparison.Ordinal) < 0)
+                    missing.Add($"{f} (never asks ShouldThrottle)");
+                else if (code.IndexOf(".Stamp(", StringComparison.Ordinal) < 0)
+                    missing.Add($"{f} (asks ShouldThrottle but never Stamps — the window never opens)");
+            }
 
             Assert.True(missing.Count == 0,
-                "These commands have no click throttle: " + string.Join(", ", missing) +
-                ". A gate stops OVERLAPPING clicks; only a debounce stops CONSECUTIVE ones.");
+                "These commands have no working click throttle: " + string.Join(", ", missing) +
+                ". A gate stops OVERLAPPING clicks; only a throttle stops CONSECUTIVE ones.");
         }
 
         [Fact]

@@ -199,5 +199,50 @@ namespace UI.Tests
             Assert.Equal("3 files", CommandDialogCopy.Count(3, "file"));
             Assert.Equal("0 files", CommandDialogCopy.Count(0, "file"));
         }
+
+        // ── Throttled ─────────────────────────────────────────────────────────────────────────────
+        // Written by hand in all five commands before this existed, identically except for the phrase —
+        // which is how one state acquired five wordings.
+
+        [Fact]
+        public void Throttled_is_one_title_and_tone_whatever_the_button()
+        {
+            var all = new[]
+            {
+                CommandDialogCopy.Throttled("checked for updates", 2),
+                CommandDialogCopy.Throttled("checked your subscription", 2),
+                CommandDialogCopy.Throttled("checked for icons", 2),
+                CommandDialogCopy.Throttled("synced your data", 2),
+                CommandDialogCopy.Throttled("checked your reference files", 2),
+            };
+
+            foreach (var c in all)
+            {
+                Assert.Equal("Just a moment", c.Title);
+                Assert.Equal(DialogTone.Info, c.Tone);          // nothing went wrong; it was simply early
+                Assert.Contains(CommandDialogCopy.Product, c.Body);
+                Assert.Contains("a few seconds ago", c.Body);
+            }
+        }
+
+        [Theory]
+        [InlineData(1, "Try again in 1 second.")]
+        [InlineData(2, "Try again in 2 seconds.")]
+        [InlineData(3, "Try again in 3 seconds.")]
+        public void Throttled_agrees_with_its_number(int waitSeconds, string expectedTail)
+        {
+            var c = CommandDialogCopy.Throttled("checked for updates", waitSeconds);
+            Assert.EndsWith(expectedTail, c.Body);
+        }
+
+        [Fact]
+        public void Throttled_places_the_phrase_after_the_product_name()
+        {
+            var c = CommandDialogCopy.Throttled("  synced your data  ", 1);
+
+            // The phrase is trimmed and reads as a sentence, so a caller cannot produce
+            // "mbiX add-in  synced your data  a few seconds ago" by passing padding.
+            Assert.StartsWith($"{CommandDialogCopy.Product} synced your data a few seconds ago.", c.Body);
+        }
     }
 }

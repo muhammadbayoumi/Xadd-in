@@ -37,6 +37,10 @@
     <Compile Include="..\..\mbiXaddin\Core\UI\UserActionTracker.cs" Link="UserActionTracker.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Identity.cs" Link="Identity.cs" />
     <Compile Include="..\..\mbiXaddin\Core\UI\CommandDialogCopy.cs" Link="CommandDialogCopy.cs" />
+    <!-- ClickThrottle = the consecutive-click window the five ribbon buttons share. It lived as five
+         copies inside classes each holding a VSTO RibbonButton, so no test could reach any of them.
+         Extracting it is the point of the change, and these are its first tests. -->
+    <Compile Include="..\..\mbiXaddin\Core\UI\ClickThrottle.cs" Link="ClickThrottle.cs" />
     <Compile Include="..\..\mbiXaddin\Core\UI\MenuLayout.cs" Link="MenuLayout.cs" />
     <!-- Facets: which rows reach the tree, and who is hiding what this session. Pure, so the whole
          decision surface that can make a document disappear is testable without a ribbon. -->

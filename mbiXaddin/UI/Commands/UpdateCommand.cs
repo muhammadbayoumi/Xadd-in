@@ -63,25 +63,8 @@ namespace mbiXaddin.UI.Commands
             RefreshUi(_state.Snapshot);
         }
 
-        /// <summary>
-        /// Shows one piece of shared copy. The tone decides the icon, so a warning can never be raised
-        /// through an Info box.
-        /// </summary>
-        private static void Say(DialogCopy copy)
-        {
-            switch (copy.Tone)
-            {
-                case DialogTone.Error: DialogHelper.ShowError(copy.Body, copy.Title); break;
-                case DialogTone.Warning: DialogHelper.ShowWarning(copy.Body, copy.Title); break;
-                default: DialogHelper.ShowInfo(copy.Body, copy.Title); break;
-            }
-        }
-
-        /// <summary>When the last click actually started work — the debounce anchor.</summary>
-        private DateTime _lastRunStarted = DateTime.MinValue;
-
-        /// <summary>Matches the other four, so the five buttons throttle alike.</summary>
-        private const double DebounceSeconds = 3.0;
+        /// <summary>The consecutive-click window. Shared with the other four buttons (ClickThrottle).</summary>
+        private readonly ClickThrottle _throttle = new ClickThrottle();
 
         public async Task ExecuteAsync()
         {
@@ -111,22 +94,19 @@ namespace mbiXaddin.UI.Commands
             // click installs rather than re-checks, and throttling it would block the whole point.
             if (snap.UpdateState != UpdateStatus.UpdateAvailable)
             {
-                var sinceLast = DateTime.Now - _lastRunStarted;
-                if (sinceLast.TotalSeconds < DebounceSeconds)
+                if (_throttle.ShouldThrottle(DateTime.Now, out int wait))
                 {
-                    int wait = (int)Math.Ceiling(DebounceSeconds - sinceLast.TotalSeconds);
                     _logger?.LogWarning($"Update check debounced — {wait}s remaining.", TraceSource);
-
-                    Say(new DialogCopy(
-                        "Just a moment",
-                        $"{CommandDialogCopy.Product} checked for updates a few seconds ago.\n\n" +
-                        $"Try again in {wait} second{(wait == 1 ? "" : "s")}.",
-                        DialogTone.Info));
+                    DialogHelper.Say(CommandDialogCopy.Throttled("checked for updates", wait));
 
                     _gate.Release();
                     return;
                 }
-                _lastRunStarted = DateTime.Now;
+
+                // Stamped here, immediately after the check — NOT after the guards below. IconCommand
+                // stamps late on purpose (see ClickThrottle's note); this one does not, and the two are
+                // left as they were rather than quietly normalised inside a refactor.
+                _throttle.Stamp(DateTime.Now);
             }
 
             try // [Modification] Wrap the entire operation in try to guarantee the finally
@@ -160,7 +140,7 @@ namespace mbiXaddin.UI.Commands
                     if (!online)
                     {
                         // 1. Show the message to the user immediately because the request is manual
-                        Say(CommandDialogCopy.Offline("check for updates"));
+                        DialogHelper.Say(CommandDialogCopy.Offline("check for updates"));
 
                         // 2. Return the button to its previous state immediately
                         _state.SetUpdateStatus(ComputeFallbackStatus());
@@ -257,13 +237,13 @@ namespace mbiXaddin.UI.Commands
                             // "MBI Add-in" — a THIRD spelling, matching neither Identity.Product
                             // ("mbiX add-in") nor the ribbon. The version proves the check reached the
                             // server rather than merely returning.
-                            Say(CommandDialogCopy.UpToDate(
+                            DialogHelper.Say(CommandDialogCopy.UpToDate(
                                 "add-in", Core.Identity.Version, "the published release"));
                         }
                         else
                         {
                             scope?.Complete("Update check failed.");
-                            Say(CommandDialogCopy.Failed("check for updates", result.ErrorMessage));
+                            DialogHelper.Say(CommandDialogCopy.Failed("check for updates", result.ErrorMessage));
                         }
                     }
                 }
@@ -296,7 +276,7 @@ namespace mbiXaddin.UI.Commands
                     // A failed INSTALL said nothing at all — the user had just answered a dialog asking
                     // permission to install, and got silence plus a changed caption. The check failing
                     // is a shrug; the install failing is the one they consented to.
-                    Say(CommandDialogCopy.Failed("install the update", ex.Message));
+                    DialogHelper.Say(CommandDialogCopy.Failed("install the update", ex.Message));
                 }
             }
         }
