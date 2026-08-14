@@ -335,6 +335,8 @@ namespace mbiXaddin.Infrastructure.Network
 
                 try
                 {
+                    int busyStatus;
+
                     using (var request = CreateRequest(HttpMethod.Get, url, payload: null, bypassCache: bypassCache))
                     using (var response = await _client.SendAsync(request, HttpCompletionOption.ResponseContentRead, ct).ConfigureAwait(false))
                     {
@@ -352,7 +354,11 @@ namespace mbiXaddin.Infrastructure.Network
 
                         if (!IsRetryable(response.StatusCode) || i == MaxRetries)
                             return ApiBytesResponse.Fail($"Server Error ({response.StatusCode})", (int)response.StatusCode);
+
+                        busyStatus = (int)response.StatusCode;
                     }
+
+                    await BackOffAsync(i, busyStatus, url, scope: null, ct: ct).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested)
                 {
@@ -406,6 +412,8 @@ namespace mbiXaddin.Infrastructure.Network
 
                 try
                 {
+                    int busyStatus;
+
                     // ResponseHeadersRead → we start streaming the body before it is fully
                     // received, so the payload is written to disk chunk-by-chunk and never
                     // held in memory in its entirety.
@@ -424,7 +432,11 @@ namespace mbiXaddin.Infrastructure.Network
 
                         if (!IsRetryable(response.StatusCode) || i == MaxRetries)
                             return ApiResponse.Fail($"Server Error ({response.StatusCode})", (int)response.StatusCode);
+
+                        busyStatus = (int)response.StatusCode;
                     }
+
+                    await BackOffAsync(i, busyStatus, url, scope, ct).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested)
                 {
@@ -500,6 +512,8 @@ namespace mbiXaddin.Infrastructure.Network
 
                     try
                     {
+                        int busyStatus;
+
                         using (var request = CreateRequest(method, url, payload, bypassCache))
                         using (var response = await _client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, opToken).ConfigureAwait(false))
                         {
@@ -532,7 +546,14 @@ namespace mbiXaddin.Infrastructure.Network
                                     $"Server Error ({response.StatusCode}){ApiErrorMessage.Describe(err)}",
                                     (int)response.StatusCode);
                             }
+
+                            busyStatus = (int)response.StatusCode;
                         }
+
+                        // ct, not opToken — the same rule the exception path follows and the note above
+                        // states: a backoff wait is not aborted mid-flight by the per-request timeout;
+                        // the next SendAsync on opToken is what fails fast instead.
+                        await BackOffAsync(i, busyStatus, url, scope, ct).ConfigureAwait(false);
                     }
                     catch (OperationCanceledException) when (ct.IsCancellationRequested)
                     {
@@ -651,6 +672,32 @@ namespace mbiXaddin.Infrastructure.Network
         private static int ComputeRetryDelay(int attempt)
         {
             return (int)Math.Pow(2, attempt) * 1000 + Jitter.Next(0, 500);
+        }
+
+        /// <summary>
+        /// Waits before re-sending, after the SERVER itself asked us to come back later — 408, 429, or
+        /// any 5xx.
+        /// <para>
+        /// This path used to have no wait whatsoever. The status check fell straight through to the next
+        /// loop iteration, so all three attempts fired within milliseconds, asked the SAME overloaded
+        /// node the same question, and burned the entire retry budget inside a second. A
+        /// raw.githubusercontent.com "Backend.max_conn reached" 503 — which clears on its own in a
+        /// moment — reached the user as a red error dialog instead. Only the EXCEPTION path backed off,
+        /// which is precisely the case where the server never answered at all.
+        /// </para>
+        /// <para>
+        /// Same schedule as that path (<see cref="ComputeRetryDelay"/>): ~2s then ~4s, plus jitter so a
+        /// fleet of clients that opened Excel together does not re-converge on the same instant and
+        /// recreate the overload it is backing off from.
+        /// </para>
+        /// </summary>
+        private async Task BackOffAsync(int attempt, int status, string url, IStatusScope scope, CancellationToken ct)
+        {
+            int delay = ComputeRetryDelay(attempt);
+            _logger?.LogWarning(
+                $"Retry {attempt}/{MaxRetries} for {url} after HTTP {status} — waiting {delay}ms.", SourceName);
+            scope?.Update($"Server busy. Retrying in {delay / 1000}s...");
+            await Task.Delay(delay, ct).ConfigureAwait(false);
         }
 
         /// <summary>
