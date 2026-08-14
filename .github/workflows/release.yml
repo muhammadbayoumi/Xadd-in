@@ -15,8 +15,7 @@
 #   an explicit act. Clients are told by version.json, not by the merge.
 #
 # REQUIRED SECRET:
-#   DELIVERY_REPO_TOKEN - a fine-grained PAT with Contents: read/write on BOTH delivery repos
-#   (muhammadbayoumi/mbi-addin and muhammadbayoumi/mbiX-hub).
+#   DELIVERY_REPO_TOKEN - a fine-grained PAT with Contents: read/write on muhammadbayoumi/mbiX-hub.
 #   The default GITHUB_TOKEN cannot write to another repository.
 
 on:
@@ -37,25 +36,37 @@ concurrency:
 permissions:
   contents: read
 
-# Both delivery repos receive every release, during the migration from the old endpoint to the new one.
+# ONE delivery endpoint: mbiX-hub. The legacy endpoint is no longer published to.
 #
-# Installed clients ask a URL that is COMPILED INTO their assembly, so the old endpoint cannot be switched
-# off by decree - only by every client updating to a build whose endpoints.json points at the new one.
-# Until telemetry (app_version) shows nobody left below that build, mbi-addin must keep working.
+# IT WAS RETIRED BY FREEZING, NOT BY DELETING - and the difference is the whole reason this note exists.
+# Installed clients ask a URL that is COMPILED INTO their assembly, so a client on 1.0.1.71 or older can
+# be reached through the old endpoint and nowhere else. Its version.json was left standing at 1.0.1.77
+# with a working asset, so every one of those clients still gets exactly one more update: the one that
+# moves it onto a build that reads mbiX-hub. The migration finishes itself, with nothing left to publish.
 #
-# Each repo gets its OWN release and its own version.json pointing at its OWN asset, so neither depends on
-# the other surviving. Retiring mbi-addin later is then a deletion, not a migration.
+# That holds only while the old REPOSITORY, its version.json and its v1.0.1.77 release asset all stay
+# alive. Deleting any of the three permanently strands every client that has not opened Excel since, with
+# no way left to reach them. Delete it only once telemetry (app_version) shows nobody below 1.0.1.72.
+#
+# The per-target loops below stay loops on purpose: another endpoint is one list entry away.
 env:
-  # <repo>|<path to version.json in that repo>. The path differs per endpoint: the legacy repo serves
-  # it from the root because that URL is compiled into installed clients, while the hub keeps its three
-  # JSON files together under Xadd-in/json/. Writing to the wrong one publishes where nobody reads.
-  DELIVERY_TARGETS: 'muhammadbayoumi/mbi-addin|version.json muhammadbayoumi/mbiX-hub|Xadd-in/json/version.json'
+  # <repo>|<path to version.json in that repo>. The hub keeps its three JSON files together under
+  # Xadd-in/json/ - writing to the wrong path publishes where nobody reads.
+  DELIVERY_TARGETS: 'muhammadbayoumi/mbiX-hub|Xadd-in/json/version.json'
+
+  # Which endpoint the repo-root version.json mirrors. Must be one of DELIVERY_TARGETS above.
+  MIRROR_REPO: 'muhammadbayoumi/mbiX-hub'
 
 jobs:
   release:
     name: Build and publish
     runs-on: [self-hosted, windows]
     timeout-minutes: 60
+
+    # Write, only because the last step commits the version.json mirror back to THIS repo. Every other
+    # step reads. Publishing to the delivery repos uses DELIVERY_REPO_TOKEN, not this token.
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout
@@ -342,6 +353,15 @@ jobs:
               Write-Host "--- $repo -> $manifestPath ---"
               Write-Host $json
 
+              # Keep the canonical endpoint's manifest for the mirror step below, so what is committed
+              # back to this repo is the SAME BYTES that were published rather than a re-derivation that
+              # can quietly drift out of step with this block.
+              if ($repo -eq $env:MIRROR_REPO) {
+                  [System.IO.File]::WriteAllText(
+                      (Join-Path $env:RUNNER_TEMP 'mirror-version.json'), $json,
+                      (New-Object System.Text.UTF8Encoding $false))
+              }
+
               $tmp = Join-Path $env:RUNNER_TEMP ('delivery-' + ($repo -replace '[^\w]', '_'))
               if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }
               git clone --depth 1 "https://x-access-token:$env:GH_TOKEN@github.com/$repo.git" $tmp
@@ -360,6 +380,48 @@ jobs:
               if ($LASTEXITCODE -ne 0) { Pop-Location; throw "Could not push $manifestPath to $repo." }
               Pop-Location
           }
+
+      # The repo-root version.json is a MIRROR of what clients are served, and VersionConsistencyTests
+      # reads it as the "already published" floor for addinVersion. Nothing ever wrote it: the step above
+      # publishes into the DELIVERY repos only, so the mirror froze at whatever release last synced it by
+      # hand. It sat at 1.0.1.74 while 1.0.1.75, .76 and .77 shipped - the floor check kept passing and
+      # had silently stopped guarding anything.
+      #
+      # Every failure here is a WARNING, never an error. The release is already published and every client
+      # can already see it by this point; a stale mirror is repo hygiene, not a shipping fault, and it must
+      # not turn a successful release red.
+      - name: Sync the version.json mirror back into this repo
+        if: steps.ver.outputs.dry != 'true'
+        shell: pwsh
+        run: |
+          $src = Join-Path $env:RUNNER_TEMP 'mirror-version.json'
+          if (-not (Test-Path $src)) {
+              Write-Host "::warning::No manifest was captured for $env:MIRROR_REPO - is it still listed in DELIVERY_TARGETS? Mirror not updated."
+              exit 0
+          }
+
+          # The checkout is at the TAG (detached HEAD); the mirror belongs on main.
+          git fetch origin main
+          if ($LASTEXITCODE -ne 0) { Write-Host '::warning::Could not fetch main - mirror not updated.'; exit 0 }
+          git checkout -B main origin/main
+          if ($LASTEXITCODE -ne 0) { Write-Host '::warning::Could not check out main - mirror not updated.'; exit 0 }
+
+          Copy-Item $src 'version.json' -Force
+
+          git config user.name  'mbiXaddin release'
+          git config user.email 'noreply@github.com'
+          git add version.json
+
+          git diff --cached --quiet
+          if ($LASTEXITCODE -eq 0) { Write-Host 'Mirror already matches the published manifest - nothing to commit.'; exit 0 }
+
+          git commit -m "chore: sync the version.json mirror to ${{ steps.ver.outputs.version }}"
+          git push origin main
+          if ($LASTEXITCODE -ne 0) {
+              Write-Host '::warning::Could not push the version.json mirror - main has probably moved. Copy it across by hand.'
+              exit 0
+          }
+          Write-Host "Mirror synced to ${{ steps.ver.outputs.version }}."
 
       # Runs whatever happened above. A private key left in the store of a machine that keeps building
       # is exactly the exposure that keeping it out of the repository was meant to avoid.

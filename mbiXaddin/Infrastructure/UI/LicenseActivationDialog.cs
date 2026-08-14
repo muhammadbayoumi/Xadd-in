@@ -23,6 +23,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using mbiXaddin.Core;
 using mbiXaddin.Core.Licensing;
@@ -51,15 +52,83 @@ namespace mbiXaddin.Infrastructure.UI
         private readonly Font _subFont = new Font("Segoe UI", 8.25f);
         private readonly Font _glyphFont = new Font("Segoe UI Semibold", 11f, FontStyle.Bold);
 
-        public LicenseActivationDialog(string hwid, string pcName)
+        /// <param name="plansTask">
+        /// The live plans read, ALREADY STARTED by the caller and deliberately NOT awaited by it. This
+        /// dialog opens at once saying "Loading plans…" and fills the picker when the answer lands.
+        /// <para>
+        /// It used to be a finished list, which meant the caller awaited the read before opening — and
+        /// that was measurably wrong. plans.json is served by raw.githubusercontent.com, which answers
+        /// 503 under load; the retry backoff (~2s, then ~4s) outran the caller's own six-second patience
+        /// budget, so the user watched nothing happen for six seconds and got an empty picker anyway.
+        /// Observed twice in one session. Nobody waits now, and all three attempts get to finish.
+        /// </para>
+        /// A null task, or one that yields nothing, lands on the same empty state as before.
+        /// </param>
+        public LicenseActivationDialog(string hwid, string pcName, Task<IReadOnlyList<LicensePlan>> plansTask)
         {
             _hwid = string.IsNullOrWhiteSpace(hwid) ? "N/A" : hwid.Trim();
             _pcName = string.IsNullOrWhiteSpace(pcName) ? Environment.MachineName : pcName.Trim();
-            _plans = LicensePlanCatalog.GetPlans().ToList();
-            _selectedIndex = PickDefaultIndex(_plans);
+            _plans = new List<LicensePlan>();
+            _selectedIndex = -1;
+            _plansPending = plansTask != null && !plansTask.IsCompleted;
 
             BuildUi();
             Shown += (s, e) => { if (_sendBtn != null) { ActiveControl = _sendBtn; _sendBtn.Focus(); } };
+            Shown += (s, e) => AwaitPlans(plansTask);
+        }
+
+        /// <summary>True until the plans read has settled, so the picker can say so instead of guessing.</summary>
+        private bool _plansPending;
+
+        /// <summary>
+        /// Fills the picker when the live read lands. <c>async void</c> is right here and almost nowhere
+        /// else: this is a Shown handler, so the continuation resumes on the WinForms UI thread and may
+        /// touch controls. FetchAsync never throws — every failure is already an empty list — so the
+        /// catch exists only for a task that faulted before reaching it.
+        /// </summary>
+        private async void AwaitPlans(Task<IReadOnlyList<LicensePlan>> plansTask)
+        {
+            IReadOnlyList<LicensePlan> plans = null;
+
+            if (plansTask != null)
+            {
+                try { plans = await plansTask; }
+                catch { /* [EXPECTED] a faulted task is still just "no plans" — the picker says so. */ }
+            }
+
+            // The user is free to close this dialog while the read is still in flight, and often will:
+            // it opens instantly now. Touching controls after that would throw on a disposed handle.
+            if (IsDisposed || Disposing) return;
+
+            ApplyPlans(plans);
+        }
+
+        /// <summary>Swaps in the plans that arrived and re-renders every control that depends on them.</summary>
+        private void ApplyPlans(IReadOnlyList<LicensePlan> plans)
+        {
+            _plansPending = false;
+
+            _plans.Clear();
+            if (plans != null) _plans.AddRange(plans);
+
+            _selectedIndex = PickDefaultIndex(_plans);
+            _hoverIndex = -1;
+
+            if (_planList != null && !_planList.IsDisposed)
+            {
+                _planList.Items.Clear();
+                foreach (var p in _plans) _planList.Items.Add(p);
+            }
+
+            if (_pickerBox != null && !_pickerBox.IsDisposed)
+            {
+                // Re-applied, not just set once at build time: the answer arrives after the control
+                // exists, and an empty picker must not offer a hand cursor it cannot honour.
+                _pickerBox.Cursor = _plans.Count > 0 ? Cursors.Hand : Cursors.Default;
+                _pickerBox.Invalidate();
+            }
+
+            UpdateCostLine();
         }
 
         protected override int DragRegionBottom => _headerHeight;
@@ -152,7 +221,11 @@ namespace mbiXaddin.Infrastructure.UI
                 Location = new Point(pad, y),
                 Size = new Size(width - pad * 2, DialogTheme.Scale(40)),
                 BackColor = DialogTheme.FieldFill,
-                Cursor = Cursors.Hand,
+                // An empty picker CANNOT open — ShowPlanList returns immediately on Count == 0 — so it
+                // must not offer a hand cursor promising otherwise. OnPaintPickerBox drops the chevron
+                // for the same reason. The box still reads "No plans available", which is the honest
+                // part; the cursor and the chevron were the part that lied.
+                Cursor = _plans.Count > 0 ? Cursors.Hand : Cursors.Default,
             };
             _pickerBox.Paint += OnPaintPickerBox;
             _pickerBox.Click += (s, e) => TogglePlanList();
@@ -313,8 +386,15 @@ namespace mbiXaddin.Infrastructure.UI
             var plan = SelectedPlan;
             if (plan == null)
             {
+                // THREE states, not two. Saying "No plans available" while the read is still in flight is
+                // a statement with a two-to-six-second shelf life, and it is the wrong one — the answer
+                // is on its way. This is the whole reason the dialog no longer waits for the fetch.
+                string message = _plansPending
+                    ? "Loading plans…"
+                    : "No plans available — see our website";
+
                 var textRect = new Rectangle(DialogTheme.Scale(12), 0, _pickerBox.Width - DialogTheme.Scale(30), _pickerBox.Height);
-                TextRenderer.DrawText(g, "No plans available — see our website", _subFont, textRect,
+                TextRenderer.DrawText(g, message, _subFont, textRect,
                     DialogTheme.TextMuted, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
             }
             else
@@ -322,7 +402,10 @@ namespace mbiXaddin.Infrastructure.UI
                 DrawPlanRow(g, _pickerBox.ClientRectangle, plan, twoLine: true);
             }
 
-            // Chevron
+            // Chevron — only when there is something to drop down. With no plans ShowPlanList returns
+            // straight away, so painting it would advertise an interaction that does nothing at all.
+            if (_plans.Count == 0) return;
+
             int cx = _pickerBox.Width - DialogTheme.Scale(18);
             int cy = _pickerBox.Height / 2;
             int cs = DialogTheme.Scale(4);
@@ -435,6 +518,9 @@ namespace mbiXaddin.Infrastructure.UI
         {
             var plan = SelectedPlan;
             if (plan != null && plan.Price > 0) { _costLabel.Text = "Price:  " + plan.PriceText; _costLabel.ForeColor = DialogTheme.Label; }
+            // Blank, not "Pricing available on our website", while the read is still running: pointing the
+            // user at the website is an answer, and we do not have one yet.
+            else if (_plansPending) { _costLabel.Text = string.Empty; _costLabel.ForeColor = DialogTheme.TextMuted; }
             else { _costLabel.Text = "Pricing available on our website"; _costLabel.ForeColor = DialogTheme.TextMuted; }
         }
 

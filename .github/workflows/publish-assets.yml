@@ -10,17 +10,17 @@ name: Publish assets
 # WHY A HOSTED RUNNER IS FINE HERE:
 #   Nothing is built. It is a file copy plus a commit, so it needs neither Office nor the certificate.
 #
-# WHY TWO REPOS:
-#   Installed clients ask a URL compiled into their assembly. mbi-addin cannot be switched off by decree,
-#   only by every client updating to a build whose endpoints.json points at mbiX-hub. Until telemetry
-#   (app_version) shows nobody left below that build, both endpoints must carry identical assets.
+# WHY ONE REPO:
+#   The legacy endpoint is no longer published to. Clients on 1.0.1.71 and older still read it, but its
+#   assets are frozen at what is already there - which is all they need to keep working until the update
+#   that moves them onto mbiX-hub. See release.yml for why that repository must nonetheless stay alive.
 #
 # WHAT IT DELIBERATELY DOES NOT TOUCH:
 #   version.json. That belongs to release.yml, which writes the URL and SHA-256 of a specific build. Two
 #   writers would race and one would clobber the other's release.
 #
 # REQUIRED SECRET:
-#   DELIVERY_REPO_TOKEN - a fine-grained PAT with Contents: read/write on BOTH delivery repos.
+#   DELIVERY_REPO_TOKEN - a fine-grained PAT with Contents: read/write on muhammadbayoumi/mbiX-hub.
 
 # GATED ON CI, NOT ON THE PUSH ITSELF:
 #   This and CI used to be two workflows racing the same push, and it showed: a publish reported success
@@ -53,12 +53,12 @@ permissions:
 # Xadd-in/icons/icons_map.json and a STALE one at Xadd-in/json/icons_map.json - which is the path
 # endpoints.json actually points at. The workflow reported success and 1.0.1.72 clients saw nothing.
 #
-#   mbi-addin  - legacy. Installed clients build asset URLs as <IconsBaseUrl><FileName>, and their
-#                IconsBaseUrl is compiled in as .../mbi-addin/main/Icons/. The directory NAME must
-#                therefore stay Icons/ there forever; only its internal structure follows the manifest.
-#   mbiX-hub   - the ecosystem layout, where the add-in is one product among four.
+#   mbiX-hub - the ecosystem layout, where the add-in is one product among four.
+#
+# The loop over targets is kept even at one entry: it is what made adding an endpoint, and later dropping
+# one, a single-line edit rather than a rewrite.
 env:
-  DELIVERY_TARGETS: 'muhammadbayoumi/mbi-addin|Icons|plans.json|Icons/icons_map.json muhammadbayoumi/mbiX-hub|Xadd-in/icons|Xadd-in/json/plans.json|Xadd-in/json/icons_map.json'
+  DELIVERY_TARGETS: 'muhammadbayoumi/mbiX-hub|Xadd-in/icons|Xadd-in/json/plans.json|Xadd-in/json/icons_map.json'
 
 jobs:
   publish:
@@ -126,8 +126,8 @@ jobs:
       # ForceRefresh (IconService: "Sync Skipped: Versions match and no ForceRefresh flagged"). Publishing
       # in that state is a silent no-op: the files land in the delivery repos and reach nobody. Failing here
       # costs ten seconds; not failing costs a bug report a week later.
-      # ICONS ONLY. plans.json is fetched unconditionally by the client
-      # (LicensePlan.RefreshFromRemoteAsync — no version, no cache check), so it has nothing to gain
+      # ICONS ONLY. plans.json is read live by the client every time the activation dialog opens
+      # (LicensePlanCatalog.FetchAsync — no version, no cache at all), so it has nothing to gain
       # from an icon manifest bump and nothing to lose without one. Running this guard for a
       # plans-only edit FAILED THE RUN and blocked the publish outright: the icon Version had not
       # moved, so the guard correctly concluded no client would see a change that was never about icons.

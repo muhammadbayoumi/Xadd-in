@@ -40,7 +40,7 @@
 #
 # image files are treated as binary by default.
 ###############################################################################
-# Enabled before mirroring the icon assets from mbi-addin: `* text=auto` at the top of this file would
+# Enabled before the icon assets were mirrored in: `* text=auto` at the top of this file would
 # otherwise treat them as text and corrupt them on checkout by rewriting byte sequences that happen to
 # look like line endings.
 *.jpg   binary

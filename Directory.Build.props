@@ -34,7 +34,7 @@
     is a bigger risk than a test that cannot be ignored.
 
     A source bump alone reaches NO USER. Clients are told about a release by version.json in the
-    public mbi-addin repo; until that is republished, nothing changes for anyone.
+    public mbiX-hub repo; until that is republished, nothing changes for anyone.
   -->
 
   <PropertyGroup>

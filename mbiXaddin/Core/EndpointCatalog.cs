@@ -35,10 +35,11 @@ namespace mbiXaddin.Core
     {
         // ── Compiled last-resort baseline. These are the literals Endpoints shipped before the JSON
         //    existed; they are what makes the type-initializer trap above unreachable. Keep them.
-        // Cutover in 1.0.1.72: mbi-addin -> mbiX-hub. Both endpoints serve identical content and both
-        // receive every release, so a client on either one keeps working. mbi-addin cannot be retired
-        // until telemetry (app_version) shows nobody left below this build — the old URL is compiled into
-        // their assemblies and cannot be changed remotely.
+        // Cutover in 1.0.1.72 moved this to mbiX-hub, and the old endpoint is no longer published to.
+        // It is still SERVED, frozen at 1.0.1.77, because the URL below is compiled into an assembly and
+        // cannot be changed remotely: a client older than 1.0.1.72 reads its own baked-in address and
+        // nothing else, so the frozen manifest is the only thing that can still hand it the update that
+        // brings it here. See .github/workflows/release.yml before deciding that endpoint is dead.
         private const string DefaultGithubRaw =
             "https://raw.githubusercontent.com/muhammadbayoumi/mbiX-hub/main";
 

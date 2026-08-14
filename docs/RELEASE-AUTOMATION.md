@@ -35,30 +35,40 @@ document first. [§6](#6-adding-another-build-machine) below explains the reason
 
 ---
 
-## 1. The three repositories
+## 1. The two repositories
 
 | repo | visibility | what it is |
 |---|---|---|
 | `muhammadbayoumi/Xadd-in` | **private** | Source of truth. Code, icons, workflows. *(renamed from `mbiXaddin`)* |
-| `muhammadbayoumi/mbiX-hub` | **public** | Delivery endpoint. Four product folders: `Xsite`, `Xadd-in`, `ScrapeX`, `Console`. |
-| `muhammadbayoumi/mbi-addin` | **public** | **Legacy** delivery endpoint. Still live. |
+| `muhammadbayoumi/mbiX-hub` | **public** | The delivery endpoint. Four product folders: `Xsite`, `Xadd-in`, `ScrapeX`, `Console`. |
 
-### Why three and not one
+### Why two and not one
 
 `raw.githubusercontent.com` refuses to serve files from a **private** repository. The source repo is
 private, so it can never be what an installed add-in downloads from. A separate public repo is not
 duplication — it is the only way this works.
 
-### Why `mbi-addin` still exists
+### The retired endpoint
 
-Each installed copy asks a URL that is **compiled into it**. Version 1.0.1.71 and older ask `mbi-addin`;
-1.0.1.72 and newer ask `mbiX-hub`. You cannot tell an old copy about a new address — it only learns about
-updates *from the old address*.
+There was a third: `muhammadbayoumi/mbi-addin`, the original delivery endpoint. **Nothing publishes to it
+any more** — it is out of `DELIVERY_TARGETS` in both workflows, and the script that mirrored assets out of
+it is gone.
 
-> ### ⚠️ Do not delete `mbi-addin`
-> Retire it only when telemetry shows **zero** devices below 1.0.1.72 in the last 90 days (`app_version`
-> is sent with every event). A laptop opened twice a year still reads it. Deleting early cuts those users
-> off from updates permanently, with no way to reach them.
+It was retired by **freezing, not deleting**, and that distinction is load-bearing. Each installed copy asks
+a URL **compiled into it**: 1.0.1.71 and older ask `mbi-addin`, 1.0.1.72 and newer ask `mbiX-hub`. You
+cannot tell an old copy about a new address — it only ever learns from the old one.
+
+Its `version.json` was left standing at **1.0.1.77**, pointing at a working release asset. So every
+remaining old client still gets exactly one more update — and that update is the one that moves it onto a
+build that reads `mbiX-hub`. The migration finishes itself, with nothing further to publish.
+
+> ### ⚠️ Do not delete the `mbi-addin` repository
+> Not the repo, not its `version.json`, not its `v1.0.1.77` release asset. Those three together are the
+> only remaining path to a client that has not checked for updates yet. A laptop opened twice a year still
+> reads it; deleting cuts those users off permanently, with no way left to reach them.
+>
+> Delete it only when telemetry shows **zero** devices below 1.0.1.72 in the last 90 days (`app_version`
+> is sent with every event).
 
 ---
 
@@ -67,7 +77,7 @@ updates *from the old address*.
 | workflow | runs when | runs where | what it does |
 |---|---|---|---|
 | `ci.yml` | every push and PR to `main` | GitHub's runner | Runs the test suite |
-| `publish-assets.yml` | a push touching `Icons/**` or `plans.json` | GitHub's runner | Publishes icons and plans to both delivery repos |
+| `publish-assets.yml` | a push touching `Icons/**` or `plans.json` | GitHub's runner | Publishes icons and plans to the delivery repo |
 | `release.yml` | a `v*` tag, or you click Run | **a self-hosted runner** | Builds, signs, releases, rewrites `version.json` |
 
 ### Why `release.yml` needs your own machine
@@ -85,7 +95,7 @@ Three secrets exist on `Xadd-in`:
 
 | secret | what it is |
 |---|---|
-| `DELIVERY_REPO_TOKEN` | Fine-grained PAT with **Contents: Read and write** on `mbi-addin` **and** `mbiX-hub` |
+| `DELIVERY_REPO_TOKEN` | Fine-grained PAT with **Contents: Read and write** on `mbiX-hub` |
 | `SIGNING_CERT_BASE64` | The signing certificate, exported and base64-encoded |
 | `SIGNING_CERT_PASSWORD` | The password chosen when exporting it |
 
@@ -100,10 +110,13 @@ Three secrets exist on `Xadd-in`:
 | Token name | `mbiX delivery` |
 | Expiration | 1 year |
 | Resource owner | `muhammadbayoumi` |
-| Repository access | **Only select repositories** → `mbi-addin` and `mbiX-hub` |
+| Repository access | **Only select repositories** → `mbiX-hub` |
 | Repository permissions | **Contents → Read and write** |
 
 `Metadata: Read-only` is added automatically and is required. Do **not** grant access to the source repo.
+
+The token that exists today was issued when there were two delivery repos, so it still carries write access
+to `mbi-addin`. Harmless — nothing writes there — and it can simply be dropped at the next renewal.
 
 Then `Xadd-in` → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**, named
 exactly `DELIVERY_REPO_TOKEN`.
@@ -412,7 +425,7 @@ artifacts, so it will not match a locally built zip byte for byte. Compare the b
    - **many changes:** bump the top-level `"Version"` — every client re-downloads all assets, about 4 MB.
 4. Commit and push.
 
-`publish-assets.yml` publishes to both delivery repos automatically, on GitHub's runner, with **nothing
+`publish-assets.yml` publishes to the delivery repo automatically, on GitHub's runner, with **nothing
 installed on your machine**.
 
 > #### Why step 3 is not optional
@@ -464,7 +477,18 @@ build step, and adding one to a VSTO publishing pipeline is riskier than a test 
 8. Computes SHA-256; refuses an empty hash.
 9. Creates a release in **each** delivery repo.
 10. Writes `version.json` **at each repo's own path**, pointing at **that repo's own asset**.
-11. Removes the certificate from the store, whatever happened.
+11. Commits the **`mbiX-hub` copy** back to this repo's root `version.json` — the mirror. Warns and moves on
+    if it cannot; the release is already out by then.
+12. Removes the certificate from the store, whatever happened.
+
+> ### The root `version.json` is a mirror — never edit it by hand
+> It is not read by anything at run time. It exists so `VersionConsistencyTests` can refuse a build that is
+> **below what users already have**, and so the published manifest is reviewable in a diff. Step 11 owns it.
+>
+> Before step 11 existed nothing wrote it: it sat at 1.0.1.74 while 1.0.1.75, .76 and .77 shipped, and the
+> floor check kept passing against a three-release-old number — green, and guarding nothing.
+>
+> It mirrors `mbiX-hub`, which is now the only endpoint published to — see [§1](#1-the-two-repositories).
 
 ---
 
@@ -474,7 +498,7 @@ build step, and adding one to a VSTO publishing pipeline is riskier than a test 
 |---|---|---|
 | **2027-03-12** | Signing certificate | Releases stop building. Installed copies keep working. |
 | **2027-07-30** | `DELIVERY_REPO_TOKEN` | Publishing fails with an authentication error |
-| when telemetry allows | — | Retire `mbi-addin` |
+| when telemetry allows | — | Delete the frozen `mbi-addin` repo — nothing publishes to it, but it must stay *served* ([§1](#1-the-two-repositories)) |
 
 **The certificate expires first — 4½ months before the token.** Renewing it changes the publisher identity,
 which may force users to reinstall rather than update, so plan it early.
@@ -606,7 +630,7 @@ both steps together.
 | field | value |
 |---|---|
 | Resource owner | `muhammadbayoumi` |
-| Repository access | **Only select repositories** → `mbi-addin` **and** `mbiX-hub` |
+| Repository access | **Only select repositories** → `mbiX-hub` |
 | Repository permissions | **Contents → Read and write** |
 
 `Metadata: Read-only` appears automatically. Do **not** grant access to the source repo — the workflows
@@ -614,12 +638,12 @@ already run inside it and use the built-in token for that.
 
 **Verify it works** without touching a release: `Actions` → **Publish assets** → **Run workflow**.
 
-That job clones and pushes to both delivery repos, so it exercises the token end to end. If the token is
+That job clones and pushes to the delivery repo, so it exercises the token end to end. If the token is
 wrong you get:
 
 ```
 remote: Invalid username or token
-fatal: Authentication failed for '.../mbi-addin.git'
+fatal: Authentication failed for '.../mbiX-hub.git'
 ```
 
 > If the assets workflow refuses with *"every endpoint already publishes Version …"*, that is the icon
@@ -645,7 +669,7 @@ Every row is a failure that actually happened during setup.
 | `config.cmd/` — not recognized | The slash goes at the **front**: `./config.cmd` | — |
 | `Invalid registration token` | Runner registration tokens expire in about an hour | Refresh the GitHub runner page |
 | Release job queues forever, no error | No runner online, or none whose labels match | Settings → Actions → Runners; start the service |
-| `Authentication failed for '...mbi-addin.git'` | `DELIVERY_REPO_TOKEN` missing, expired, or lacks a repo | §3 |
+| `Authentication failed for '...mbiX-hub.git'` | `DELIVERY_REPO_TOKEN` missing, expired, or lacks the repo | §3 |
 | Assets workflow: *"every client will skip this sync"* | `Version` unchanged and no `ForceRefresh` | §7 |
 | Workflow **green** but users see nothing | Published to a path clients do not read | Check the per-repo manifest path in `DELIVERY_TARGETS` |
 | Update prompt returns after every restart | Manifest version ≠ the version the installed DLL reports | The two version files must match |
@@ -666,7 +690,6 @@ check the scope first.
 
 ```bash
 curl -s https://raw.githubusercontent.com/muhammadbayoumi/mbiX-hub/main/Xadd-in/json/version.json
-curl -s https://raw.githubusercontent.com/muhammadbayoumi/mbi-addin/main/version.json
 ```
 
 `raw.githubusercontent.com` caches for a few minutes, so right after publishing it still shows the old
@@ -687,8 +710,8 @@ stays green.
 
 ```json
 {
-  "version": "1.0.1.74",
-  "url": "https://github.com/muhammadbayoumi/mbiX-hub/releases/download/v1.0.1.74/1.0.1.74.zip",
+  "version": "1.0.1.77",
+  "url": "https://github.com/muhammadbayoumi/mbiX-hub/releases/download/v1.0.1.77/1.0.1.77.zip",
   "notes": "shown to the user word for word",
   "sha256": "…",
   "isRequired": false

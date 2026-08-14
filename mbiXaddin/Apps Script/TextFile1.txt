@@ -181,7 +181,7 @@ Function AttemptOnlineDownload(targetPath As String, logFile As String) As Boole
     
     On Error GoTo DownloadFail
     
-    jsonUrl = "https://raw.githubusercontent.com/muhammadbayoumi/mbi-addin/refs/heads/main/version.json"
+    jsonUrl = "https://raw.githubusercontent.com/muhammadbayoumi/mbiX-hub/refs/heads/main/Xadd-in/json/version.json"
     
     Application.StatusBar = "Connecting..."
     LogInfo logFile, "Attempting online download..."

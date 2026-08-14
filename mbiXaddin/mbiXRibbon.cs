@@ -220,6 +220,14 @@ namespace mbiXaddin
         private void InitializeCommands()
         {
             _subCommand = ActivatorUtilities.CreateInstance<SubscriptionCommand>(AddinServices.Provider, this.btnSubscription);
+
+            // NOT optional, and its absence is silent — which is how it survived five months.
+            // Initialize() starts the background licence refresh, so without it the licence is only ever
+            // re-checked when the user happens to click the button. Commit 4a7a321 (2026-03-16) deleted
+            // this one line and kept the line above it, so the command was still built and still handled
+            // clicks; only its startup work disappeared, and nothing anywhere said so.
+            _subCommand.Initialize();
+
             _updateCommand = ActivatorUtilities.CreateInstance<UpdateCommand>(AddinServices.Provider, this.btnCheckUpdates);
             _iconCommand = ActivatorUtilities.CreateInstance<IconCommand>(AddinServices.Provider, this.btnSyncIcons);
             _assetCommand = ActivatorUtilities.CreateInstance<AssetCommand>(AddinServices.Provider, this.btnSyncAssets);
