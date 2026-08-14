@@ -51,11 +51,17 @@ namespace mbiXaddin.Infrastructure.UI
         private readonly Font _subFont = new Font("Segoe UI", 8.25f);
         private readonly Font _glyphFont = new Font("Segoe UI Semibold", 11f, FontStyle.Bold);
 
-        public LicenseActivationDialog(string hwid, string pcName)
+        /// <param name="plans">
+        /// Read live by the caller in the moment before this dialog opens — there is no cache to fall
+        /// back on, deliberately (see the note at the top of LicensePlan.cs). A null or empty list is a
+        /// normal outcome whenever the server could not be read, and the picker renders its own empty
+        /// state for it rather than treating it as an error.
+        /// </param>
+        public LicenseActivationDialog(string hwid, string pcName, IReadOnlyList<LicensePlan> plans)
         {
             _hwid = string.IsNullOrWhiteSpace(hwid) ? "N/A" : hwid.Trim();
             _pcName = string.IsNullOrWhiteSpace(pcName) ? Environment.MachineName : pcName.Trim();
-            _plans = LicensePlanCatalog.GetPlans().ToList();
+            _plans = plans?.ToList() ?? new List<LicensePlan>();
             _selectedIndex = PickDefaultIndex(_plans);
 
             BuildUi();

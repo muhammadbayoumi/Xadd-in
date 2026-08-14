@@ -3,20 +3,29 @@
  * --------------------------------------------------------------------------------------------------------
  * The purchasable license plans (name + price), surfaced in the LicenseActivationDialog picker.
  *
- * Data source (external ONLY — owner-authored JSON, same model as icons_map.json / sheets_map.json):
- *   1. A LOCAL cache file  → %LocalAppData%\<vendor>\<app>\plans.json   (read synchronously)
- *   2. A REMOTE file       → Endpoints.PlansUri (GitHub raw), fetched in the background → written to (1)
+ * ONE SOURCE, READ LIVE, NEVER REMEMBERED.
+ * The plans are fetched from the remote plans.json each time the activation dialog is about to open.
+ * There is no local cache and no embedded fallback, and both absences are deliberate:
  *
- * There is deliberately NO embedded/hardcoded plan list — the remote plans.json is the single source of
- * truth. GetPlans() reads the cache only (never the network); it returns an empty list until the first
- * successful RefreshFromRemoteAsync() has populated the cache (called fire-and-forget at startup).
+ *   - Prices and plan names change whenever the owner edits them. A remembered price put in front of
+ *     somebody who is about to pay is worse than no price, so a stale list never beats an empty one.
+ *   - The dialog is only ever reached ONLINE. SubscriptionCommand probes the network and returns with
+ *     the offline message long before this branch, so reading live costs nothing a cache would have
+ *     saved — the offline case never gets this far.
+ *
+ * FetchAsync therefore answers with an EMPTY list for every failure, and the picker's own empty state
+ * ("No plans available — see our website") is the honest result whenever the server cannot be read.
+ *
+ * The URL is a PARAMETER rather than a read of Endpoints.PlansUri. That keeps this file clear of the
+ * endpoint catalog (an embedded resource, which a linked copy could never load) so it can be file-linked
+ * into the net8 test projects — which is the only reason the fetch and the parse are covered at all.
  * ======================================================================================================== */
 
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using mbiXaddin.Core.Logging;
 using mbiXaddin.Core.Network;
@@ -102,51 +111,42 @@ namespace mbiXaddin.Core.Licensing
     {
         private const string SourceName = "LicensePlanCatalog";
 
-        private static string CachePath => Path.Combine(Paths.LocalRoot, "plans.json");
+        /// <summary>
+        /// How long the activation flow waits for the plan list before opening the dialog without it.
+        /// This is a PATIENCE budget, not a network timeout: the user is already standing on a click.
+        /// The request may well outlive it, in which case its answer is simply discarded.
+        /// </summary>
+        public static readonly TimeSpan FetchTimeout = TimeSpan.FromSeconds(6);
 
         /// <summary>
-        /// The plans to show, resolved synchronously from the local cache file (populated by
-        /// RefreshFromRemoteAsync). Returns an EMPTY list — never a hardcoded fallback — when the cache is
-        /// missing or invalid. Never throws.
+        /// Reads the plan list from <paramref name="url"/>, live. Returns an EMPTY list for every
+        /// failure — unreachable server, timeout, HTTP error, malformed or empty JSON — and never
+        /// throws. There is deliberately nothing to fall back to; see the note at the top of this file.
         /// </summary>
-        public static IReadOnlyList<LicensePlan> GetPlans()
+        public static async Task<IReadOnlyList<LicensePlan>> FetchAsync(
+            IRemoteTextFetcher http, string url, ILoggerService logger = null, CancellationToken ct = default)
         {
-            return TryParse(TryReadCache()) ?? new List<LicensePlan>();
-        }
+            if (http == null || string.IsNullOrWhiteSpace(url)) return new List<LicensePlan>();
 
-        /// <summary>
-        /// Fetches plans.json from <see cref="Endpoints.PlansUri"/> and, if valid, writes it to the local
-        /// cache so the next GetPlans() picks it up. Best-effort: any failure (offline, 404 before the owner
-        /// publishes the file, malformed JSON) is swallowed and the current cache/default is kept. Safe to
-        /// call fire-and-forget from a background thread at startup.
-        /// </summary>
-        public static async Task RefreshFromRemoteAsync(IRemoteTextFetcher http, ILoggerService logger = null)
-        {
-            if (http == null) return;
             try
             {
-                string json = await http.DownloadStringAsync(Endpoints.PlansUri.AbsoluteUri).ConfigureAwait(false);
-                var parsed = TryParse(json);
-                if (parsed == null || parsed.Count == 0)
+                var parsed = TryParse(await http.DownloadStringAsync(url, ct).ConfigureAwait(false));
+                if (parsed == null)
                 {
-                    logger?.LogDebug("Remote plans.json missing or empty — keeping current plans.", SourceName);
-                    return;
+                    logger?.LogWarning("Plans unavailable — the server returned nothing usable.", SourceName);
+                    return new List<LicensePlan>();
                 }
 
-                Directory.CreateDirectory(Path.GetDirectoryName(CachePath));
-                File.WriteAllText(CachePath, json);
-                logger?.LogInfo($"License plans refreshed from remote ({parsed.Count} plans).", SourceName);
+                logger?.LogInfo($"Plans read from the server ({parsed.Count}).", SourceName);
+                return parsed;
             }
             catch (Exception ex)
             {
-                logger?.LogDebug($"License plans refresh skipped: {ex.Message}", SourceName);
+                // Catches the patience budget expiring (OperationCanceledException) along with everything
+                // else. The picker falls to its empty state, which is the whole intended answer here.
+                logger?.LogWarning($"Plans could not be read: {ex.Message}", SourceName);
+                return new List<LicensePlan>();
             }
-        }
-
-        private static string TryReadCache()
-        {
-            try { return File.Exists(CachePath) ? File.ReadAllText(CachePath) : null; }
-            catch { return null; }
         }
 
         private static List<LicensePlan> TryParse(string json)

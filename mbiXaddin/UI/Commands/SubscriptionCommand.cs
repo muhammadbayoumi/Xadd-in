@@ -9,6 +9,7 @@ using mbiXaddin.Infrastructure.Security;
 using mbiXaddin.Infrastructure.UI;
 using Microsoft.Office.Tools.Ribbon;
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -106,10 +107,9 @@ namespace mbiXaddin.UI.Commands
                 catch (Exception ex) { _logger?.LogDebug($"Background license refresh failed: {ex.Message}", "Subscription"); }
             });
 
-            // Refresh the license-plans catalog (names + prices) from the remote plans.json into the local
-            // cache, so the activation dialog shows current pricing. Best-effort; 404 before the owner
-            // publishes the file just keeps the embedded default.
-            Task.Run(() => LicensePlanCatalog.RefreshFromRemoteAsync(_http, _logger));
+            // No plans prefetch here any more. The plans are read live in ExecuteAsync, in the moment
+            // before the activation dialog opens, because prices change and a remembered one shown to
+            // somebody about to pay is worse than none. Warming a cache nobody reads would be waste.
         }
 
         public async Task ExecuteAsync()
@@ -207,7 +207,24 @@ namespace mbiXaddin.UI.Commands
                         else
                         {
                             // Device not registered → show the activation dialog (HWID + plan + Copy/Send/website).
-                            ShowActivationDialog();
+                            //
+                            // The plans are read HERE, live, every single time the dialog opens. Nothing is
+                            // cached: the owner edits prices whenever they like, and a remembered price put
+                            // in front of somebody about to pay is worse than no price at all.
+                            //
+                            // Being online is already established — the probe above returns with the offline
+                            // message long before this branch — so the only failures left are a server that
+                            // is down or slower than our patience, and both land on the dialog's own
+                            // "No plans available" state.
+                            scope.Update("Plans", "Loading plans...");
+
+                            IReadOnlyList<LicensePlan> plans;
+                            using (var cts = new CancellationTokenSource(LicensePlanCatalog.FetchTimeout))
+                                plans = await LicensePlanCatalog
+                                    .FetchAsync(_http, Endpoints.PlansUri.AbsoluteUri, _logger, cts.Token)
+                                    .ConfigureAwait(false);
+
+                            ShowActivationDialog(plans);
 
                             // A completion message reflecting the need for activation
                             scope.Complete("Activation Required.");
@@ -365,14 +382,14 @@ namespace mbiXaddin.UI.Commands
         /// async continuation (ConfigureAwait(false) above), so we marshal via the captured UI context;
         /// Send blocks until the modal dialog closes, which is what we want before scope.Complete runs.
         /// </summary>
-        private void ShowActivationDialog()
+        private void ShowActivationDialog(IReadOnlyList<LicensePlan> plans)
         {
             SendToUi(() =>
             {
                 try
                 {
                     var owner = DialogHelper.GetExcelOwner();
-                    using (var dlg = new LicenseActivationDialog(_hwid, _pcName))
+                    using (var dlg = new LicenseActivationDialog(_hwid, _pcName, plans))
                     {
                         if (owner != null) dlg.ShowDialog(owner);
                         else dlg.ShowDialog();

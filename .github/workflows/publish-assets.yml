@@ -126,8 +126,8 @@ jobs:
       # ForceRefresh (IconService: "Sync Skipped: Versions match and no ForceRefresh flagged"). Publishing
       # in that state is a silent no-op: the files land in the delivery repos and reach nobody. Failing here
       # costs ten seconds; not failing costs a bug report a week later.
-      # ICONS ONLY. plans.json is fetched unconditionally by the client
-      # (LicensePlan.RefreshFromRemoteAsync — no version, no cache check), so it has nothing to gain
+      # ICONS ONLY. plans.json is read live by the client every time the activation dialog opens
+      # (LicensePlanCatalog.FetchAsync — no version, no cache at all), so it has nothing to gain
       # from an icon manifest bump and nothing to lose without one. Running this guard for a
       # plans-only edit FAILED THE RUN and blocked the publish outright: the icon Version had not
       # moved, so the guard correctly concluded no client would see a change that was never about icons.
