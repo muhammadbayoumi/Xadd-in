@@ -46,11 +46,8 @@ namespace mbiXaddin.UI.Commands
     {
         private const string SourceName = "DataCommand";
 
-        /// <summary>When the last click actually started work — the debounce anchor.</summary>
-        private DateTime _lastRunStarted = DateTime.MinValue;
-
-        /// <summary>Matches IconCommand and AssetCommand, so the five buttons throttle alike.</summary>
-        private const double DebounceSeconds = 3.0;
+        /// <summary>The consecutive-click window, shared so the five buttons throttle alike.</summary>
+        private readonly ClickThrottle _throttle = new ClickThrottle();
 
         // ── Controls ──
         private readonly RibbonSplitButton _splitBtn;
@@ -154,22 +151,18 @@ namespace mbiXaddin.UI.Commands
             // unchanged server finishes in well under a second, so without a throttle a user can re-run
             // a full metadata round trip as fast as they can click — which is exactly what the log
             // caught on the Assets button.
-            var sinceLast = DateTime.Now - _lastRunStarted;
-            if (sinceLast.TotalSeconds < DebounceSeconds)
+            if (_throttle.ShouldThrottle(DateTime.Now, out int wait))
             {
-                int wait = (int)Math.Ceiling(DebounceSeconds - sinceLast.TotalSeconds);
                 _logger.LogWarning($"Sync debounced — {wait}s remaining.", SourceName);
-
-                Say(new DialogCopy(
-                    "Just a moment",
-                    $"{CommandDialogCopy.Product} synced your data a few seconds ago.\n\n" +
-                    $"Try again in {wait} second{(wait == 1 ? "" : "s")}.",
-                    DialogTone.Info));
+                DialogHelper.Say(CommandDialogCopy.Throttled("synced your data", wait));
 
                 _gate.Release();
                 return;
             }
-            _lastRunStarted = DateTime.Now;
+
+            // Stamped immediately, as before. See ClickThrottle's note on why each command keeps the
+            // placement it already had rather than being normalised inside a refactor.
+            _throttle.Stamp(DateTime.Now);
 
             _cts = new CancellationTokenSource();
 
@@ -192,7 +185,7 @@ namespace mbiXaddin.UI.Commands
                         _logger.LogWarning("Manual sync aborted: Internet connection required.", SourceName);
 
                         // Shared copy — one title, one tone, one closing sentence across the five.
-                        Say(CommandDialogCopy.Offline(
+                        DialogHelper.Say(CommandDialogCopy.Offline(
                             "sync your data",
                             "Your saved data stays available and fully usable."));
                         // Reset the state to Failed to disable the loading indicator on the button
@@ -289,7 +282,7 @@ namespace mbiXaddin.UI.Commands
                 using (_state.BeginUserAction(BootLane.Data))
                     _statusBar.SetMessage("Sync Failed", ex.Message);
 
-                Say(CommandDialogCopy.Failed("sync your data", ex.Message));
+                DialogHelper.Say(CommandDialogCopy.Failed("sync your data", ex.Message));
             }
             finally
             {
@@ -367,19 +360,6 @@ namespace mbiXaddin.UI.Commands
         // VIEW-MODEL ADAPTERS
         // ============================================================
 
-        /// <summary>
-        /// Shows one piece of shared copy. The tone decides the icon, so a warning can never be raised
-        /// through an Info box.
-        /// </summary>
-        private static void Say(DialogCopy copy)
-        {
-            switch (copy.Tone)
-            {
-                case DialogTone.Error: DialogHelper.ShowError(copy.Body, copy.Title); break;
-                case DialogTone.Warning: DialogHelper.ShowWarning(copy.Body, copy.Title); break;
-                default: DialogHelper.ShowInfo(copy.Body, copy.Title); break;
-            }
-        }
 
         /// <summary>
         /// Answers the click. This button was the quietest of the five: a completed sync said NOTHING —
@@ -399,7 +379,7 @@ namespace mbiXaddin.UI.Commands
             // A withheld run has its own explanation and is not a sync outcome at all.
             if (report.SyncWithheld)
             {
-                Say(new DialogCopy(
+                DialogHelper.Say(new DialogCopy(
                     "Data not updated",
                     $"{CommandDialogCopy.Product} did not download anything because your licence could " +
                     "not be confirmed.\n\nYour saved data is here and fully usable — nothing was hidden " +
@@ -410,7 +390,7 @@ namespace mbiXaddin.UI.Commands
 
             if (report.IsAborted || report.Failed > 0)
             {
-                Say(CommandDialogCopy.Failed("sync your data",
+                DialogHelper.Say(CommandDialogCopy.Failed("sync your data",
                     report.Failed > 0
                         ? CommandDialogCopy.Count(report.Failed, "table") + " could not be updated."
                         : null));
@@ -419,7 +399,7 @@ namespace mbiXaddin.UI.Commands
 
             if (report.SourcesSynced > 0)
             {
-                Say(CommandDialogCopy.Updated(
+                DialogHelper.Say(CommandDialogCopy.Updated(
                     "data",
                     new[]
                     {
@@ -437,7 +417,7 @@ namespace mbiXaddin.UI.Commands
             // Nothing came down. The label already distinguishes WHY (Limited Access, Deferred, Current
             // Data) — the dialog carries the same word so the two agree, and the counts prove the check
             // actually ran rather than merely returning.
-            Say(CommandDialogCopy.UpToDate(
+            DialogHelper.Say(CommandDialogCopy.UpToDate(
                 "data",
                 null,
                 CommandDialogCopy.Count(report.TotalEntities, "table") + ", " + outcome.ScreenTip.ToLowerInvariant()));

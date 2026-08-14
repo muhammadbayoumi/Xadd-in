@@ -35,25 +35,9 @@ namespace mbiXaddin.UI.Commands
 
         private readonly SemaphoreSlim _gate = new SemaphoreSlim(1, 1);
 
-        /// <summary>When the last click actually started work — the debounce anchor.</summary>
-        private DateTime _lastRunStarted = DateTime.MinValue;
+        /// <summary>The consecutive-click window. Shared with the other four buttons (ClickThrottle).</summary>
+        private readonly ClickThrottle _throttle = new ClickThrottle();
 
-        /// <summary>Matches the other four, so the five buttons throttle alike.</summary>
-        private const double DebounceSeconds = 3.0;
-
-        /// <summary>
-        /// Shows one piece of shared copy. The tone decides the icon, so a warning can never be raised
-        /// through an Info box.
-        /// </summary>
-        private static void Say(DialogCopy copy)
-        {
-            switch (copy.Tone)
-            {
-                case DialogTone.Error: DialogHelper.ShowError(copy.Body, copy.Title); break;
-                case DialogTone.Warning: DialogHelper.ShowWarning(copy.Body, copy.Title); break;
-                default: DialogHelper.ShowInfo(copy.Body, copy.Title); break;
-            }
-        }
         private readonly string _hwid;
         private readonly string _pcName;
 
@@ -128,22 +112,18 @@ namespace mbiXaddin.UI.Commands
 
                 // Same throttle as the other four. A licence check is a full network round trip and
                 // returns quickly, so without this a user can fire one per click.
-                var sinceLast = DateTime.Now - _lastRunStarted;
-                if (sinceLast.TotalSeconds < DebounceSeconds)
+                if (_throttle.ShouldThrottle(DateTime.Now, out int wait))
                 {
-                    int wait = (int)Math.Ceiling(DebounceSeconds - sinceLast.TotalSeconds);
                     _logger?.LogWarning($"Subscription check debounced — {wait}s remaining.", "Subscription");
-
-                    Say(new DialogCopy(
-                        "Just a moment",
-                        $"{CommandDialogCopy.Product} checked your subscription a few seconds ago.\n\n" +
-                        $"Try again in {wait} second{(wait == 1 ? "" : "s")}.",
-                        DialogTone.Info));
+                    DialogHelper.Say(CommandDialogCopy.Throttled("checked your subscription", wait));
 
                     _gate.Release();
                     return;
                 }
-                _lastRunStarted = DateTime.Now;
+
+                // Stamped immediately, as before — not after the offline check below. See ClickThrottle's
+                // note on why that placement is left exactly where each command had it.
+                _throttle.Stamp(DateTime.Now);
 
                 using (var scope = _statusBar.BeginScope("Subscription"))
                 {
@@ -163,7 +143,7 @@ namespace mbiXaddin.UI.Commands
                             // title. Being offline is not a failure of the add-in, and a red box for the
                             // fact four neighbours reported in yellow is the drift this shared copy
                             // exists to end.
-                            Say(CommandDialogCopy.Offline(
+                            DialogHelper.Say(CommandDialogCopy.Offline(
                                 "verify your subscription",
                                 "Your current plan stays active on this device in the meantime."));
                             // We don't call Complete here because the state is Failed; Dispose will perform the normal cleanup
