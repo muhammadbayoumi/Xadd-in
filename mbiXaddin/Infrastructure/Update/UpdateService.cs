@@ -155,7 +155,8 @@ namespace mbiXaddin.Infrastructure.Update
         public async Task ExecuteFullInstallAsync(UpdateCheckResult updateInfo, IStatusScope scope)
         {
             string session = Guid.NewGuid().ToString("N").Substring(0, 8);
-            string tempDir = Path.Combine(Paths.LocalRoot, "Updates", session);
+            string updatesRoot = Path.Combine(Paths.LocalRoot, "Updates");
+            string tempDir = Path.Combine(updatesRoot, session);
             string zipPath = Path.Combine(tempDir, "package.zip");
             bool purged = false;
 
@@ -165,7 +166,17 @@ namespace mbiXaddin.Infrastructure.Update
 
                 if (!ConfirmExcelState()) { _state.SetUpdateStatus(UpdateStatus.UpdateAvailable); return; }
 
-                if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);
+                // Every install used to leave its entire session folder behind — the package zip plus the
+                // extracted payload, tens of MB, under a fresh GUID each time. The line that stood here was
+                // `if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true)`, which targeted the GUID
+                // generated one statement earlier: it never matched anything, so nothing was ever reclaimed.
+                // Sweeping the SIBLINGS instead bounds the folder to a single session.
+                //
+                // The current session is deliberately NOT swept on the way out. LaunchInstaller hands
+                // VSTOInstaller a .vsto path inside tempDir and returns immediately, so the folder has to
+                // outlive this method — the next install is what collects it.
+                PruneStaleSessions(updatesRoot, keep: session);
+
                 Directory.CreateDirectory(tempDir);
 
                 _logger.LogInfo("Step 1/5: Downloading...", Source);
@@ -456,6 +467,50 @@ namespace mbiXaddin.Infrastructure.Update
         // ═══════════════════════════════════════════════════════════
         // Helpers
         // ═══════════════════════════════════════════════════════════
+
+        /// <summary>
+        /// Best-effort removal of leftover install-session folders under the Updates root, keeping the one
+        /// named by <paramref name="keep"/> — the session currently being installed, whose .vsto
+        /// VSTOInstaller reads after this method has returned.
+        /// <para>
+        /// Never throws. A folder still held by a running installer is skipped and the rest are still
+        /// reclaimed, so one stuck session cannot block an update.
+        /// </para>
+        /// </summary>
+        private void PruneStaleSessions(string updatesRoot, string keep)
+        {
+            try
+            {
+                if (!Directory.Exists(updatesRoot)) return;
+
+                int removed = 0;
+                foreach (string dir in Directory.GetDirectories(updatesRoot))
+                {
+                    if (string.Equals(Path.GetFileName(dir), keep, StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    try
+                    {
+                        Directory.Delete(dir, true);
+                        removed++;
+                    }
+                    catch (Exception ex)
+                    {
+                        // Leave this one for the next install to retry; keep reclaiming the others.
+                        _logger.LogDebug(
+                            $"Stale update session '{Path.GetFileName(dir)}' could not be removed: {ex.Message}", Source);
+                    }
+                }
+
+                if (removed > 0)
+                    _logger.LogInfo($"Reclaimed {removed} stale update session folder(s).", Source);
+            }
+            catch (Exception ex)
+            {
+                // Housekeeping must never fail an install.
+                _logger.LogDebug($"Update-session sweep skipped: {ex.Message}", Source);
+            }
+        }
 
         // 5A: absolute path to VSTOInstaller.exe under Common Files — was built in two places
         // (UninstallExisting + LaunchInstaller).
