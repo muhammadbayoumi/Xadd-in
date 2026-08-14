@@ -34,7 +34,7 @@ Sub StartMBIUpdate()
     Application.StatusBar = "MBI Add-in: Connecting to server..."
     Set http = CreateObject("MSXML2.ServerXMLHTTP.6.0")
     
-    http.Open "GET", "https://raw.githubusercontent.com/muhammadbayoumi/mbi-addin/refs/heads/main/version.json", False
+    http.Open "GET", "https://raw.githubusercontent.com/muhammadbayoumi/mbiX-hub/refs/heads/main/Xadd-in/json/version.json", False
     http.Send
     
     If http.Status <> 200 Then

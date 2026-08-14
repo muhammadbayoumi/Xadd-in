@@ -6,7 +6,7 @@ one that can build and publish releases.
 Follow it top to bottom. Every step says what to run and what you should see. Every warning is a mistake
 that actually happened while setting up the first machine.
 
-For the wider picture — the three repositories, what each workflow does, how the certificate works — see
+For the wider picture — the two repositories, what each workflow does, how the certificate works — see
 [RELEASE-AUTOMATION.md](RELEASE-AUTOMATION.md). You do not need to read it first.
 
 **Time:** about 45 minutes, most of it Visual Studio installing in the background.

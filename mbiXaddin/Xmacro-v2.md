@@ -16,7 +16,7 @@
 
 ' --- Constants ---
 Private Const APP_NAME          As String = "MBI Add-in"
-Private Const VERSION_URL       As String = "https://raw.githubusercontent.com/muhammadbayoumi/mbi-addin/refs/heads/main/version.json"
+Private Const VERSION_URL       As String = "https://raw.githubusercontent.com/muhammadbayoumi/mbiX-hub/refs/heads/main/Xadd-in/json/version.json"
 Private Const MAX_HTTP_RETRIES  As Long = 3
 Private Const EXTRACT_TIMEOUT   As Long = 120  ' seconds
 Private Const HTTP_RESOLVE_MS   As Long = 5000

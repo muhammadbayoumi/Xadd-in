@@ -15,8 +15,7 @@
 #   an explicit act. Clients are told by version.json, not by the merge.
 #
 # REQUIRED SECRET:
-#   DELIVERY_REPO_TOKEN - a fine-grained PAT with Contents: read/write on BOTH delivery repos
-#   (muhammadbayoumi/mbi-addin and muhammadbayoumi/mbiX-hub).
+#   DELIVERY_REPO_TOKEN - a fine-grained PAT with Contents: read/write on muhammadbayoumi/mbiX-hub.
 #   The default GITHUB_TOKEN cannot write to another repository.
 
 on:
@@ -37,23 +36,25 @@ concurrency:
 permissions:
   contents: read
 
-# Both delivery repos receive every release, during the migration from the old endpoint to the new one.
+# ONE delivery endpoint: mbiX-hub. The legacy endpoint is no longer published to.
 #
-# Installed clients ask a URL that is COMPILED INTO their assembly, so the old endpoint cannot be switched
-# off by decree - only by every client updating to a build whose endpoints.json points at the new one.
-# Until telemetry (app_version) shows nobody left below that build, mbi-addin must keep working.
+# IT WAS RETIRED BY FREEZING, NOT BY DELETING - and the difference is the whole reason this note exists.
+# Installed clients ask a URL that is COMPILED INTO their assembly, so a client on 1.0.1.71 or older can
+# be reached through the old endpoint and nowhere else. Its version.json was left standing at 1.0.1.77
+# with a working asset, so every one of those clients still gets exactly one more update: the one that
+# moves it onto a build that reads mbiX-hub. The migration finishes itself, with nothing left to publish.
 #
-# Each repo gets its OWN release and its own version.json pointing at its OWN asset, so neither depends on
-# the other surviving. Retiring mbi-addin later is then a deletion, not a migration.
+# That holds only while the old REPOSITORY, its version.json and its v1.0.1.77 release asset all stay
+# alive. Deleting any of the three permanently strands every client that has not opened Excel since, with
+# no way left to reach them. Delete it only once telemetry (app_version) shows nobody below 1.0.1.72.
+#
+# The per-target loops below stay loops on purpose: another endpoint is one list entry away.
 env:
-  # <repo>|<path to version.json in that repo>. The path differs per endpoint: the legacy repo serves
-  # it from the root because that URL is compiled into installed clients, while the hub keeps its three
-  # JSON files together under Xadd-in/json/. Writing to the wrong one publishes where nobody reads.
-  DELIVERY_TARGETS: 'muhammadbayoumi/mbi-addin|version.json muhammadbayoumi/mbiX-hub|Xadd-in/json/version.json'
+  # <repo>|<path to version.json in that repo>. The hub keeps its three JSON files together under
+  # Xadd-in/json/ - writing to the wrong path publishes where nobody reads.
+  DELIVERY_TARGETS: 'muhammadbayoumi/mbiX-hub|Xadd-in/json/version.json'
 
-  # Which endpoint the repo-root version.json mirrors. mbiX-hub is the CURRENT one - every client from
-  # 1.0.1.72 reads it. mbi-addin is the legacy endpoint, alive only until telemetry clears it and then
-  # deleted, so mirroring that one would pin the mirror to an address that is going away.
+  # Which endpoint the repo-root version.json mirrors. Must be one of DELIVERY_TARGETS above.
   MIRROR_REPO: 'muhammadbayoumi/mbiX-hub'
 
 jobs:

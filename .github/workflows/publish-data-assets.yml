@@ -11,9 +11,9 @@ name: Publish data assets
 #   already works.
 #
 # WHY ONLY mbiX-hub:
-#   endpoints.json builds every asset URL from githubRaw, which is mbiX-hub. The legacy mbi-addin
-#   endpoint has no asset support compiled into any client that reads it, so publishing there would add
-#   files to a public repo that nothing will ever fetch.
+#   endpoints.json builds every asset URL from githubRaw, which is mbiX-hub. This lane never had a second
+#   endpoint to drop - no client old enough to read the legacy one has data-asset support compiled in at
+#   all, so publishing there would only have added files to a public repo that nothing would ever fetch.
 #
 # AUTOMATIC, GATED ON CI:
 #   This was dispatch-only and had never run, so an edit to Assets/ reached nobody — it did not even
