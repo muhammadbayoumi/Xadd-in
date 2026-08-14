@@ -550,10 +550,18 @@ namespace mbiXaddin.Infrastructure.Network
                             busyStatus = (int)response.StatusCode;
                         }
 
-                        // ct, not opToken — the same rule the exception path follows and the note above
-                        // states: a backoff wait is not aborted mid-flight by the per-request timeout;
-                        // the next SendAsync on opToken is what fails fast instead.
-                        await BackOffAsync(i, busyStatus, url, scope, ct).ConfigureAwait(false);
+                        // opToken, NOT ct — deliberately the opposite of the exception path below, and the
+                        // reason is worth spelling out because the obvious choice is wrong here.
+                        //
+                        // A caller that passed a timeout gave this request a BUDGET, and a backoff has to
+                        // be spent inside it. NetworkMonitor's secondary probe is the case that proves it:
+                        // it allows raw.githubusercontent.com 5 seconds, and that is precisely the host
+                        // that answers 503 under load. Waiting ~2s then ~4s on the caller's ct would
+                        // stretch a 5s budget to ~11s, and since the probe awaits BOTH endpoints that
+                        // drags the whole probe past the boot's 10s gate — so a fix for a transient 503
+                        // would itself have flipped the add-in offline on one. On opToken the wait is cut
+                        // short, the loop exits, and the caller gets its answer within the budget it set.
+                        await BackOffAsync(i, busyStatus, url, scope, opToken).ConfigureAwait(false);
                     }
                     catch (OperationCanceledException) when (ct.IsCancellationRequested)
                     {
