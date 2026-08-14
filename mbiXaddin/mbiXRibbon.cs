@@ -220,6 +220,15 @@ namespace mbiXaddin
         private void InitializeCommands()
         {
             _subCommand = ActivatorUtilities.CreateInstance<SubscriptionCommand>(AddinServices.Provider, this.btnSubscription);
+
+            // NOT optional, and its absence is silent — which is how it survived five months.
+            // Initialize() starts two background jobs: the licence refresh, and the plans.json fetch that
+            // writes the local cache. LicensePlanCatalog has NO embedded plan list by design, and
+            // GetPlans() reads that cache only — so without this call the cache is never written and the
+            // activation dialog shows "No plans available" on every machine, forever.
+            // Commit 4a7a321 (2026-03-16) deleted this one line and kept the line above it.
+            _subCommand.Initialize();
+
             _updateCommand = ActivatorUtilities.CreateInstance<UpdateCommand>(AddinServices.Provider, this.btnCheckUpdates);
             _iconCommand = ActivatorUtilities.CreateInstance<IconCommand>(AddinServices.Provider, this.btnSyncIcons);
             _assetCommand = ActivatorUtilities.CreateInstance<AssetCommand>(AddinServices.Provider, this.btnSyncAssets);

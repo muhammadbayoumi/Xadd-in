@@ -152,7 +152,11 @@ namespace mbiXaddin.Infrastructure.UI
                 Location = new Point(pad, y),
                 Size = new Size(width - pad * 2, DialogTheme.Scale(40)),
                 BackColor = DialogTheme.FieldFill,
-                Cursor = Cursors.Hand,
+                // An empty picker CANNOT open — ShowPlanList returns immediately on Count == 0 — so it
+                // must not offer a hand cursor promising otherwise. OnPaintPickerBox drops the chevron
+                // for the same reason. The box still reads "No plans available", which is the honest
+                // part; the cursor and the chevron were the part that lied.
+                Cursor = _plans.Count > 0 ? Cursors.Hand : Cursors.Default,
             };
             _pickerBox.Paint += OnPaintPickerBox;
             _pickerBox.Click += (s, e) => TogglePlanList();
@@ -322,7 +326,10 @@ namespace mbiXaddin.Infrastructure.UI
                 DrawPlanRow(g, _pickerBox.ClientRectangle, plan, twoLine: true);
             }
 
-            // Chevron
+            // Chevron — only when there is something to drop down. With no plans ShowPlanList returns
+            // straight away, so painting it would advertise an interaction that does nothing at all.
+            if (_plans.Count == 0) return;
+
             int cx = _pickerBox.Width - DialogTheme.Scale(18);
             int cy = _pickerBox.Height / 2;
             int cs = DialogTheme.Scale(4);
