@@ -464,7 +464,19 @@ build step, and adding one to a VSTO publishing pipeline is riskier than a test 
 8. Computes SHA-256; refuses an empty hash.
 9. Creates a release in **each** delivery repo.
 10. Writes `version.json` **at each repo's own path**, pointing at **that repo's own asset**.
-11. Removes the certificate from the store, whatever happened.
+11. Commits the **`mbiX-hub` copy** back to this repo's root `version.json` — the mirror. Warns and moves on
+    if it cannot; the release is already out by then.
+12. Removes the certificate from the store, whatever happened.
+
+> ### The root `version.json` is a mirror — never edit it by hand
+> It is not read by anything at run time. It exists so `VersionConsistencyTests` can refuse a build that is
+> **below what users already have**, and so the published manifest is reviewable in a diff. Step 11 owns it.
+>
+> Before step 11 existed nothing wrote it: it sat at 1.0.1.74 while 1.0.1.75, .76 and .77 shipped, and the
+> floor check kept passing against a three-release-old number — green, and guarding nothing.
+>
+> It mirrors **`mbiX-hub`**, not `mbi-addin`. The legacy endpoint is scheduled for deletion, so pinning the
+> mirror to it would leave the file describing an address that no longer exists.
 
 ---
 
@@ -687,8 +699,8 @@ stays green.
 
 ```json
 {
-  "version": "1.0.1.74",
-  "url": "https://github.com/muhammadbayoumi/mbiX-hub/releases/download/v1.0.1.74/1.0.1.74.zip",
+  "version": "1.0.1.77",
+  "url": "https://github.com/muhammadbayoumi/mbiX-hub/releases/download/v1.0.1.77/1.0.1.77.zip",
   "notes": "shown to the user word for word",
   "sha256": "…",
   "isRequired": false
