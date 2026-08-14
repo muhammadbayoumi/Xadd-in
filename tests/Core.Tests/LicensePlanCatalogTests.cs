@@ -104,11 +104,16 @@ namespace Core.Tests
         }
 
         [Fact]
-        public async Task An_expired_patience_budget_is_an_empty_list()
+        public async Task A_cancelled_read_is_an_empty_list_not_an_exception()
         {
-            // FetchTimeout is a patience budget, not a network timeout: the request may outlive it and
-            // its answer is discarded. What must NOT happen is an OperationCanceledException reaching
-            // the caller, because the caller is mid-click with a dialog to open.
+            // Nothing imposes a deadline on this read any more — the dialog opens first and fills its
+            // picker when the answer lands, so there is no caller standing on a stopwatch. A token can
+            // still be cancelled (Excel shutting down, the dialog closing), and when it is, an
+            // OperationCanceledException must NOT escape: the answer is simply "no plans".
+            //
+            // The deadline that used to live here is exactly what broke the feature. A six-second budget
+            // could not contain HttpClientService's 5xx retry schedule (~2s then ~4s), so a single 503
+            // from raw.githubusercontent.com guaranteed an empty picker after six seconds of nothing.
             using (var cts = new CancellationTokenSource())
             {
                 cts.Cancel();

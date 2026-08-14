@@ -111,12 +111,18 @@ namespace mbiXaddin.Core.Licensing
     {
         private const string SourceName = "LicensePlanCatalog";
 
-        /// <summary>
-        /// How long the activation flow waits for the plan list before opening the dialog without it.
-        /// This is a PATIENCE budget, not a network timeout: the user is already standing on a click.
-        /// The request may well outlive it, in which case its answer is simply discarded.
-        /// </summary>
-        public static readonly TimeSpan FetchTimeout = TimeSpan.FromSeconds(6);
+        // There is deliberately NO timeout constant here any more.
+        //
+        // It was a six-second "patience budget" imposed by the caller while it awaited this read, and the
+        // arithmetic never worked: HttpClientService retries a 5xx three times with ~2s then ~4s of
+        // backoff, so the schedule could not fit inside six seconds. plans.json is served by
+        // raw.githubusercontent.com, which answers 503 under load, and the result was observed twice in
+        // one session — six seconds of nothing, then an empty picker, with the retry that would have
+        // rescued it killed by our own token.
+        //
+        // Nobody awaits this now: the dialog opens at once and fills its picker when the read lands, so
+        // the read is bounded by HttpClientService's own retry schedule and its 60s client timeout, which
+        // is the right place for that bound to live.
 
         /// <summary>
         /// Reads the plan list from <paramref name="url"/>, live. Returns an EMPTY list for every

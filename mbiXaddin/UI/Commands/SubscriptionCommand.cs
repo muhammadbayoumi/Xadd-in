@@ -208,23 +208,21 @@ namespace mbiXaddin.UI.Commands
                         {
                             // Device not registered → show the activation dialog (HWID + plan + Copy/Send/website).
                             //
-                            // The plans are read HERE, live, every single time the dialog opens. Nothing is
-                            // cached: the owner edits prices whenever they like, and a remembered price put
+                            // The plans are read live every time the dialog opens — nothing is cached,
+                            // because the owner edits prices whenever they like and a remembered price put
                             // in front of somebody about to pay is worse than no price at all.
                             //
-                            // Being online is already established — the probe above returns with the offline
-                            // message long before this branch — so the only failures left are a server that
-                            // is down or slower than our patience, and both land on the dialog's own
-                            // "No plans available" state.
-                            scope.Update("Plans", "Loading plans...");
+                            // STARTED, NOT AWAITED. Awaiting it here is what put a six-second stall in
+                            // front of the user, and it was measured: plans.json is served by
+                            // raw.githubusercontent.com, which answers 503 under load, and the retry
+                            // backoff (~2s then ~4s) outran the six-second patience budget this call used
+                            // to impose — so the wait always ended in an empty picker anyway. The dialog
+                            // now opens immediately and fills its picker when the read lands, which also
+                            // lets all three attempts finish instead of being cut off mid-schedule.
+                            var plansTask = LicensePlanCatalog.FetchAsync(
+                                _http, Endpoints.PlansUri.AbsoluteUri, _logger);
 
-                            IReadOnlyList<LicensePlan> plans;
-                            using (var cts = new CancellationTokenSource(LicensePlanCatalog.FetchTimeout))
-                                plans = await LicensePlanCatalog
-                                    .FetchAsync(_http, Endpoints.PlansUri.AbsoluteUri, _logger, cts.Token)
-                                    .ConfigureAwait(false);
-
-                            ShowActivationDialog(plans);
+                            ShowActivationDialog(plansTask);
 
                             // A completion message reflecting the need for activation
                             scope.Complete("Activation Required.");
@@ -382,14 +380,14 @@ namespace mbiXaddin.UI.Commands
         /// async continuation (ConfigureAwait(false) above), so we marshal via the captured UI context;
         /// Send blocks until the modal dialog closes, which is what we want before scope.Complete runs.
         /// </summary>
-        private void ShowActivationDialog(IReadOnlyList<LicensePlan> plans)
+        private void ShowActivationDialog(Task<IReadOnlyList<LicensePlan>> plansTask)
         {
             SendToUi(() =>
             {
                 try
                 {
                     var owner = DialogHelper.GetExcelOwner();
-                    using (var dlg = new LicenseActivationDialog(_hwid, _pcName, plans))
+                    using (var dlg = new LicenseActivationDialog(_hwid, _pcName, plansTask))
                     {
                         if (owner != null) dlg.ShowDialog(owner);
                         else dlg.ShowDialog();
