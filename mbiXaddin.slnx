@@ -1,5 +1,7 @@
 <Solution>
   <Project Path="mbiXaddin/mbiXaddin.csproj" Id="f0056f9f-4954-4e56-a739-177a70f3ef61" />
+  <Project Path="mbiXaddin.EmailIntegration/mbiXaddin.EmailIntegration.csproj" Id="7ed44277-4a10-4436-bab2-89ca63edeff6" />
+  <Project Path="mbiXaddin.EmailIntegration.Worker/mbiXaddin.EmailIntegration.Worker.csproj" Id="61d29d2d-8539-4d71-844a-a7656c9b641d" />
   <Project Path="tests/Core.Tests/Core.Tests.csproj" />
   <Project Path="tests/EmailIntegration.Tests/EmailIntegration.Tests.csproj" />
   <Project Path="tests/Export.Tests/Export.Tests.csproj" />

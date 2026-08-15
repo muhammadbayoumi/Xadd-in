@@ -24,6 +24,9 @@ namespace mbiXaddin.EmailIntegration.Storage
         public static SqliteSchemaMigration V4_CreateRuntimeMetadata()
             => new SqliteSchemaMigration("V4_CreateRuntimeMetadata", CreateRuntimeMetadata);
 
+        public static SqliteSchemaMigration V5_CreateRouteMetricsTable()
+            => new SqliteSchemaMigration("V5_CreateRouteMetricsTable", CreateRouteMetricsTable);
+
         private static void CreateIntelVault(SQLiteConnection conn)
         {
             string sql = $"CREATE TABLE IF NOT EXISTS {DatabaseSchema.IntelVaultTable} (" +
@@ -104,6 +107,22 @@ namespace mbiXaddin.EmailIntegration.Storage
         private static void CreateRuntimeMetadata(SQLiteConnection conn)
         {
             string sql = $"CREATE TABLE IF NOT EXISTS {DatabaseSchema.RuntimeMetadataTable} ({DatabaseSchema.KeyColumn} TEXT PRIMARY KEY, {DatabaseSchema.ValueColumn} TEXT);";
+            using (var cmd = new SQLiteCommand(sql, conn)) cmd.ExecuteNonQuery();
+        }
+
+        private static void CreateRouteMetricsTable(SQLiteConnection conn)
+        {
+            string sql = "CREATE TABLE IF NOT EXISTS RouteMetrics (" +
+                "run_id TEXT, " +
+                "route_key TEXT, " +
+                "app_name TEXT, " +
+                "started_at DATETIME DEFAULT CURRENT_TIMESTAMP, " +
+                "duration_ms INTEGER, " +
+                "email_count INTEGER, " +
+                "error_count INTEGER, " +
+                "success INTEGER, " +
+                "timed_out INTEGER, " +
+                "error_message TEXT);";
             using (var cmd = new SQLiteCommand(sql, conn)) cmd.ExecuteNonQuery();
         }
 

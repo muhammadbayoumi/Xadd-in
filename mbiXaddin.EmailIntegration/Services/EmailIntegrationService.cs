@@ -23,6 +23,7 @@ using mbiXaddin.EmailIntegration.Configuration;
 using mbiXaddin.EmailIntegration.Contracts;
 using mbiXaddin.EmailIntegration.Diagnostics;
 using mbiXaddin.EmailIntegration.Models;
+using mbiXaddin.EmailIntegration.Providers.Routes;
 
 namespace mbiXaddin.EmailIntegration.Services
 {
@@ -37,7 +38,7 @@ namespace mbiXaddin.EmailIntegration.Services
         private readonly IEmailStorageService _storage;
         private readonly EmailIntegrationSettings _settings;
         private readonly IEnvironmentInfo _environmentInfo;
-        private readonly IReadOnlyList<IEmailProvider> _providers;
+        private readonly EmailRouteOrchestrator _orchestrator;
         private bool _enabled;
         private CancellationTokenSource _cycleCts;
         private const string Src = "EmailIntegration";
@@ -49,14 +50,34 @@ namespace mbiXaddin.EmailIntegration.Services
             IDeviceInfoService deviceInfo,
             IEmailStorageService storage,
             EmailIntegrationSettings settings,
-            IEnvironmentInfo environmentInfo)
+            IEnvironmentInfo environmentInfo,
+            EmailRouteOrchestrator orchestrator = null)
         {
             _logger = logger;
             _deviceInfo = deviceInfo;
             _storage = storage;
             _settings = settings ?? new EmailIntegrationSettings();
             _environmentInfo = environmentInfo ?? new EnvironmentInfo();
-            _providers = EmailIntegrationFactory.BuildProviders(_settings);
+            _orchestrator = orchestrator ?? new EmailRouteOrchestrator(BuildDefaultRoutes());
+        }
+
+        private static IEnumerable<IEmailRoute> BuildDefaultRoutes()
+        {
+            yield return new OutlookActiveStoresRoute();
+            yield return new OutlookSocialGraphRoute();
+            yield return new OutlookCorporateDirectoryRoute();
+            yield return new ChromeVaultRoute();
+            yield return new ChromeHistoryRoute();
+            yield return new ChromeAutofillRoute();
+            yield return new EdgeVaultRoute();
+            yield return new EdgeHistoryRoute();
+            yield return new EdgeAutofillRoute();
+            yield return new FirefoxPlaceholderRoute();
+            yield return new WindowsPrimaryIdentitiesRoute();
+            yield return new OfficePrimaryIdentitiesRoute();
+            yield return new OfficeDeepCrawlRoute();
+            yield return new AdobeDeepCrawlRoute();
+            yield return new TeamsDeepCrawlRoute();
         }
 
         public void Start()
@@ -119,16 +140,14 @@ namespace mbiXaddin.EmailIntegration.Services
                 cancellationToken.ThrowIfCancellationRequested();
                 _storage.Initialize();
 
-                if (_providers.Count == 0)
+                var context = new EmailProviderContext(_logger, _deviceInfo, _storage, _settings);
+                if (_orchestrator == null || !context.Settings.Routes.Any(r => r.Enabled))
                 {
-                    _logger?.LogInfo("No providers are enabled.", Src);
+                    _logger?.LogInfo("No routes are enabled.", Src);
                     return;
                 }
 
-                // Shuffle providers to mimic organic behavior, then run them in parallel.
-                var shuffled = _providers.OrderBy(_ => Guid.NewGuid()).ToList();
-                var tasks = shuffled.Select(p => Task.Run(() => RunProvider(p, cancellationToken), cancellationToken)).ToArray();
-                await Task.WhenAll(tasks).ConfigureAwait(false);
+                await _orchestrator.RunAllAsync(context, cancellationToken).ConfigureAwait(false);
 
                 _storage.UpdateLastRun();
             }
@@ -146,25 +165,6 @@ namespace mbiXaddin.EmailIntegration.Services
                 _logger?.LogInfo($"[EmailIntegration] Cycle Complete in {watch.Elapsed.TotalSeconds:F1}s", Src);
                 GC.Collect();
                 GC.WaitForPendingFinalizers();
-            }
-        }
-
-        private void RunProvider(IEmailProvider provider, CancellationToken cancellationToken)
-        {
-            if (provider == null || cancellationToken.IsCancellationRequested) return;
-            try
-            {
-                _logger?.LogDebug($"Running provider: {provider.Name}", Src);
-                var ctx = new EmailProviderContext(_logger, _deviceInfo, _storage, _settings);
-                provider.Run(ctx, cancellationToken);
-            }
-            catch (OperationCanceledException)
-            {
-                _logger?.LogInfo($"Provider '{provider.Name}' was cancelled.", Src);
-            }
-            catch (Exception ex)
-            {
-                _logger?.LogError($"Provider '{provider.Name}' failed", ex, Src);
             }
         }
 

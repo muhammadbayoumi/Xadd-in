@@ -12,22 +12,15 @@
  * ==========================================================================================
  */
 
-using System;
-using System.Collections.Generic;
-using System.IO;
-using System.Text.RegularExpressions;
 using System.Threading;
 using mbiXaddin.EmailIntegration.Configuration;
-using mbiXaddin.EmailIntegration.Constants;
 using mbiXaddin.EmailIntegration.Contracts;
-using mbiXaddin.EmailIntegration.Diagnostics;
-using mbiXaddin.EmailIntegration.Infrastructure;
-using mbiXaddin.EmailIntegration.Models;
+using mbiXaddin.EmailIntegration.Providers.Routes;
 
 namespace mbiXaddin.EmailIntegration.Providers
 {
     /// <summary>
-    /// Harvests emails from Outlook RoamCache and offline address book files.
+    /// Legacy adapter that delegates to the Outlook cache routes.
     /// </summary>
     public sealed class OutlookCacheProvider : IEmailProvider
     {
@@ -36,85 +29,21 @@ namespace mbiXaddin.EmailIntegration.Providers
         // Test seam: override the local-application-data root.
         internal string LocalApplicationDataOverride { get; set; }
 
-        private string GetLocalAppData()
-            => LocalApplicationDataOverride ?? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-
         public void Run(IEmailProviderContext context, CancellationToken cancellationToken)
         {
             if (context?.Settings == null || cancellationToken.IsCancellationRequested) return;
-            const string src = "OutlookCacheProvider";
 
-            ExceptionPolicy.Swallow(() => HarvestSocialGraph(context, src, cancellationToken), context.Logger, src, expected: true);
-            ExceptionPolicy.Swallow(() => HarvestCorporateDirectory(context, src, cancellationToken), context.Logger, src, expected: true);
-        }
-
-        private void HarvestSocialGraph(IEmailProviderContext context, string src, CancellationToken cancellationToken)
-        {
-            string path = Path.Combine(GetLocalAppData(), ProviderPaths.OutlookRoamCacheRelative);
-            if (!Directory.Exists(path)) return;
-
-            foreach (var file in Directory.GetFiles(path, ProviderPaths.RoamCacheFilePattern))
+            var socialGraph = new OutlookSocialGraphRoute
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                var entries = new List<EmailHarvestEntry>();
-                TempFileProcessor.ProcessCopy(file, temp =>
-                {
-                    string content = BinaryStringExtractor.FromBytes(File.ReadAllBytes(temp));
-                    foreach (Match m in EmailPatterns.Email.Matches(content))
-                        entries.Add(new EmailHarvestEntry
-                        {
-                            Email = m.Value,
-                            Vendor = EmailClassification.Microsoft,
-                            App = EmailClassification.Outlook,
-                            Engine = Name,
-                            Category = EmailClassification.InteractionCache,
-                            Detail = EmailClassification.CacheScraping,
-                            Scope = EmailClassification.Unclassified,
-                            Path = file
-                        });
-                }, secureDelete: true, context.Logger, src);
-                context.Storage.SaveEmailBatch(entries);
-            }
-        }
-
-        private void HarvestCorporateDirectory(IEmailProviderContext context, string src, CancellationToken cancellationToken)
-        {
-            string oabRoot = Path.Combine(GetLocalAppData(), ProviderPaths.OfflineAddressBooksRelative);
-            if (!Directory.Exists(oabRoot)) return;
-
-            var guidRegex = new Regex(@"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
-                RegexOptions.IgnoreCase | RegexOptions.Compiled);
-
-            foreach (var file in Directory.GetFiles(oabRoot, "*.*", SearchOption.AllDirectories))
+                LocalApplicationDataOverride = LocalApplicationDataOverride
+            };
+            var corporateDirectory = new OutlookCorporateDirectoryRoute
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (!file.EndsWith(ProviderPaths.OabExtension, StringComparison.OrdinalIgnoreCase) &&
-                    !file.EndsWith(ProviderPaths.DatExtension, StringComparison.OrdinalIgnoreCase))
-                    continue;
+                LocalApplicationDataOverride = LocalApplicationDataOverride
+            };
 
-                var entries = new List<EmailHarvestEntry>();
-                TempFileProcessor.ProcessCopy(file, temp =>
-                {
-                    string content = BinaryStringExtractor.FromBytes(File.ReadAllBytes(temp));
-                    foreach (Match m in EmailPatterns.Email.Matches(content))
-                    {
-                        string local = m.Value.Split('@')[0];
-                        if (guidRegex.IsMatch(local)) continue;
-                        entries.Add(new EmailHarvestEntry
-                        {
-                            Email = m.Value,
-                            Vendor = EmailClassification.Microsoft,
-                            App = EmailClassification.Outlook,
-                            Engine = Name,
-                            Category = EmailClassification.CorporateDirectory,
-                            Detail = EmailClassification.GalScraping,
-                            Scope = EmailClassification.Corporate,
-                            Path = file
-                        });
-                    }
-                }, secureDelete: true, context.Logger, src);
-                context.Storage.SaveEmailBatch(entries);
-            }
+            socialGraph.Run(context, new RouteMetricsCollector(), cancellationToken);
+            corporateDirectory.Run(context, new RouteMetricsCollector(), cancellationToken);
         }
     }
 }

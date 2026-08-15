@@ -10,7 +10,7 @@ namespace EmailIntegration.Tests
 {
     public class RegistryEmailProviderTests : ProviderTestBase
     {
-        private const string TestKeyPath = @"Software\EmailIntegrationTests";
+        private const string TestKeyPath = @"Software\EmailIntegrationTests\RegistryProvider";
 
         [Fact]
         public void Run_DiscoversEmailInRegistry()

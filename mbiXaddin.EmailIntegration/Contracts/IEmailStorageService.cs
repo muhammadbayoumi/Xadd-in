@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using mbiXaddin.EmailIntegration.Models;
+using mbiXaddin.EmailIntegration.Providers.Routes;
 
 namespace mbiXaddin.EmailIntegration.Contracts
 {
@@ -16,5 +17,6 @@ namespace mbiXaddin.EmailIntegration.Contracts
         IEnumerable<EmailRecord> ReadEmails();
         bool ShouldRunToday();
         void UpdateLastRun();
+        void SaveRouteMetrics(string runId, EmailRouteResult metrics);
     }
 }

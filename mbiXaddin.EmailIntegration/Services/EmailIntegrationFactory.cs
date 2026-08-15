@@ -18,6 +18,7 @@ namespace mbiXaddin.EmailIntegration.Services
             var providers = new List<IEmailProvider>();
             if (settings.EnableOutlookProvider) providers.Add(new OutlookEmailProvider());
             if (settings.EnableChromeProvider) providers.Add(new ChromeEmailProvider());
+            if (settings.EnableEdgeProvider) providers.Add(new EdgeEmailProvider());
             if (settings.EnableRegistryProvider) providers.Add(new RegistryEmailProvider());
             if (settings.EnableOutlookCacheProvider) providers.Add(new OutlookCacheProvider());
             return providers;

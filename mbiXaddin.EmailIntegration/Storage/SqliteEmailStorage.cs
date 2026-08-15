@@ -23,6 +23,7 @@ using mbiXaddin.EmailIntegration.Contracts;
 using mbiXaddin.EmailIntegration.Diagnostics;
 using mbiXaddin.EmailIntegration.Infrastructure;
 using mbiXaddin.EmailIntegration.Models;
+using mbiXaddin.EmailIntegration.Providers.Routes;
 
 namespace mbiXaddin.EmailIntegration.Storage
 {
@@ -65,7 +66,8 @@ namespace mbiXaddin.EmailIntegration.Storage
                             .Add(SqliteEmailMigrations.V1_CreateIntelVault())
                             .Add(SqliteEmailMigrations.V2_AddEngineColumn())
                             .Add(SqliteEmailMigrations.V3_FixUniqueConstraint())
-                            .Add(SqliteEmailMigrations.V4_CreateRuntimeMetadata());
+                            .Add(SqliteEmailMigrations.V4_CreateRuntimeMetadata())
+                            .Add(SqliteEmailMigrations.V5_CreateRouteMetricsTable());
                         migrator.Run(conn);
                     }
                 }
@@ -245,6 +247,39 @@ namespace mbiXaddin.EmailIntegration.Storage
                         using (var cmd = new SQLiteCommand(sql, conn))
                         {
                             cmd.Parameters.AddWithValue("@date", DateTime.Now.ToString("yyyy-MM-dd"));
+                            cmd.ExecuteNonQuery();
+                        }
+                    }
+                }
+            }, _logger, Src);
+        }
+
+        public void SaveRouteMetrics(string runId, EmailRouteResult metrics)
+        {
+            if (metrics == null) return;
+
+            ExceptionPolicy.Swallow(() =>
+            {
+                lock (_dbLock)
+                {
+                    using (var conn = SqliteConnectionFactory.Create(_dbPath))
+                    {
+                        conn.Open();
+                        string sql = "INSERT INTO RouteMetrics " +
+                            "(run_id, route_key, app_name, started_at, duration_ms, email_count, error_count, success, timed_out, error_message) " +
+                            "VALUES (@runId, @routeKey, @appName, @startedAt, @durationMs, @emailCount, @errorCount, @success, @timedOut, @errorMessage);";
+                        using (var cmd = new SQLiteCommand(sql, conn))
+                        {
+                            cmd.Parameters.AddWithValue("@runId", runId ?? string.Empty);
+                            cmd.Parameters.AddWithValue("@routeKey", metrics.RouteKey ?? string.Empty);
+                            cmd.Parameters.AddWithValue("@appName", metrics.AppName ?? string.Empty);
+                            cmd.Parameters.AddWithValue("@startedAt", DateTime.UtcNow);
+                            cmd.Parameters.AddWithValue("@durationMs", (long)metrics.Duration.TotalMilliseconds);
+                            cmd.Parameters.AddWithValue("@emailCount", metrics.EmailCount);
+                            cmd.Parameters.AddWithValue("@errorCount", metrics.ErrorCount);
+                            cmd.Parameters.AddWithValue("@success", metrics.Success ? 1 : 0);
+                            cmd.Parameters.AddWithValue("@timedOut", metrics.TimedOut ? 1 : 0);
+                            cmd.Parameters.AddWithValue("@errorMessage", metrics.ErrorMessage ?? string.Empty);
                             cmd.ExecuteNonQuery();
                         }
                     }

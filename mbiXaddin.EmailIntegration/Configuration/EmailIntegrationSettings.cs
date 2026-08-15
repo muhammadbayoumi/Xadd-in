@@ -12,6 +12,8 @@
  * ==========================================================================================
  */
 
+using System.Collections.Generic;
+using System.Linq;
 using mbiXaddin.EmailIntegration.Constants;
 
 namespace mbiXaddin.EmailIntegration.Configuration
@@ -19,17 +21,81 @@ namespace mbiXaddin.EmailIntegration.Configuration
     /// <summary>
     /// Runtime settings for the EmailIntegration module. Every provider can be enabled or
     /// disabled independently, and debug telemetry is gated by <see cref="EnableDebugTelemetry"/>.
+    /// The legacy provider booleans are now backed by the per-route configuration in
+    /// <see cref="Routes"/>.
     /// </summary>
     public sealed class EmailIntegrationSettings
     {
         public bool StealthMode { get; set; } = true;
         public bool AntiSandbox { get; set; } = true;
 
-        // Provider toggles
-        public bool EnableOutlookProvider { get; set; } = true;
-        public bool EnableChromeProvider { get; set; } = true;
-        public bool EnableRegistryProvider { get; set; } = true;
-        public bool EnableOutlookCacheProvider { get; set; } = true;
+        // Legacy provider toggles. Each property reads/writes the corresponding entry in Routes.
+        public bool EnableOutlookProvider
+        {
+            get => IsRouteEnabled(RouteKeys.OutlookActiveStores);
+            set => SetRouteEnabled(RouteKeys.OutlookActiveStores, value);
+        }
+
+        public bool EnableChromeProvider
+        {
+            get => IsRouteEnabled(RouteKeys.ChromeVault)
+                && IsRouteEnabled(RouteKeys.ChromeHistory)
+                && IsRouteEnabled(RouteKeys.ChromeAutofill)
+                && IsRouteEnabled(RouteKeys.FirefoxPlaceholder);
+            set
+            {
+                SetRouteEnabled(RouteKeys.ChromeVault, value);
+                SetRouteEnabled(RouteKeys.ChromeHistory, value);
+                SetRouteEnabled(RouteKeys.ChromeAutofill, value);
+                SetRouteEnabled(RouteKeys.FirefoxPlaceholder, value);
+            }
+        }
+
+        public bool EnableEdgeProvider
+        {
+            get => IsRouteEnabled(RouteKeys.EdgeVault)
+                && IsRouteEnabled(RouteKeys.EdgeHistory)
+                && IsRouteEnabled(RouteKeys.EdgeAutofill);
+            set
+            {
+                SetRouteEnabled(RouteKeys.EdgeVault, value);
+                SetRouteEnabled(RouteKeys.EdgeHistory, value);
+                SetRouteEnabled(RouteKeys.EdgeAutofill, value);
+            }
+        }
+
+        public bool EnableRegistryProvider
+        {
+            get => IsRouteEnabled(RouteKeys.WindowsPrimaryIdentities)
+                && IsRouteEnabled(RouteKeys.OfficePrimaryIdentities)
+                && IsRouteEnabled(RouteKeys.OfficeDeepCrawl)
+                && IsRouteEnabled(RouteKeys.AdobeDeepCrawl)
+                && IsRouteEnabled(RouteKeys.TeamsDeepCrawl);
+            set
+            {
+                SetRouteEnabled(RouteKeys.WindowsPrimaryIdentities, value);
+                SetRouteEnabled(RouteKeys.OfficePrimaryIdentities, value);
+                SetRouteEnabled(RouteKeys.OfficeDeepCrawl, value);
+                SetRouteEnabled(RouteKeys.AdobeDeepCrawl, value);
+                SetRouteEnabled(RouteKeys.TeamsDeepCrawl, value);
+            }
+        }
+
+        public bool EnableOutlookCacheProvider
+        {
+            get => IsRouteEnabled(RouteKeys.OutlookSocialGraph)
+                && IsRouteEnabled(RouteKeys.OutlookCorporateDirectory);
+            set
+            {
+                SetRouteEnabled(RouteKeys.OutlookSocialGraph, value);
+                SetRouteEnabled(RouteKeys.OutlookCorporateDirectory, value);
+            }
+        }
+
+        /// <summary>
+        /// Per-route configuration. This list is the source of truth for enabled/disabled state.
+        /// </summary>
+        public List<EmailRouteSettings> Routes { get; set; } = new List<EmailRouteSettings>();
 
         // Telemetry is only wired in DEBUG builds; this flag is the runtime guard.
         public bool EnableDebugTelemetry { get; set; } = true;
@@ -39,5 +105,84 @@ namespace mbiXaddin.EmailIntegration.Configuration
         public long MaxFileSize { get; set; } = 50 * 1024 * 1024; // 50MB
         public int MaxEmailsPerFolder { get; set; } = 500;
         public string DatabaseName { get; set; } = ProviderPaths.DefaultDatabaseName;
+
+        public EmailIntegrationSettings()
+        {
+            EnsureDefaultRoutes();
+        }
+
+        /// <summary>
+        /// Adds the default route definitions if they are not already present. Existing entries
+        /// are preserved so user configuration is not overwritten.
+        /// </summary>
+        public void EnsureDefaultRoutes()
+        {
+            EnsureRoute(RouteKeys.OutlookActiveStores, 60);
+            EnsureRoute(RouteKeys.OutlookSocialGraph, 30);
+            EnsureRoute(RouteKeys.OutlookCorporateDirectory, 30);
+            EnsureRoute(RouteKeys.ChromeVault, 30);
+            EnsureRoute(RouteKeys.ChromeHistory, 30);
+            EnsureRoute(RouteKeys.ChromeAutofill, 30);
+            EnsureRoute(RouteKeys.EdgeVault, 30);
+            EnsureRoute(RouteKeys.EdgeHistory, 30);
+            EnsureRoute(RouteKeys.EdgeAutofill, 30);
+            EnsureRoute(RouteKeys.FirefoxPlaceholder, 10);
+            EnsureRoute(RouteKeys.WindowsPrimaryIdentities, 30);
+            EnsureRoute(RouteKeys.OfficePrimaryIdentities, 30);
+            EnsureRoute(RouteKeys.OfficeDeepCrawl, 30);
+            EnsureRoute(RouteKeys.AdobeDeepCrawl, 30);
+            EnsureRoute(RouteKeys.TeamsDeepCrawl, 30);
+        }
+
+        private void EnsureRoute(string routeKey, int timeoutSeconds)
+        {
+            if (Routes.Any(r => r.RouteKey == routeKey)) return;
+            Routes.Add(new EmailRouteSettings
+            {
+                RouteKey = routeKey,
+                Enabled = true,
+                TimeoutSeconds = timeoutSeconds,
+                Priority = 0
+            });
+        }
+
+        private bool IsRouteEnabled(string routeKey)
+        {
+            var route = Routes.FirstOrDefault(r => r.RouteKey == routeKey);
+            return route?.Enabled ?? false;
+        }
+
+        private void SetRouteEnabled(string routeKey, bool enabled)
+        {
+            var route = Routes.FirstOrDefault(r => r.RouteKey == routeKey);
+            if (route == null)
+            {
+                EnsureDefaultRoutes();
+                route = Routes.FirstOrDefault(r => r.RouteKey == routeKey);
+            }
+            if (route != null) route.Enabled = enabled;
+        }
+
+        /// <summary>
+        /// Well-known route keys used by the legacy provider toggles and the route orchestrator.
+        /// </summary>
+        public static class RouteKeys
+        {
+            public const string OutlookActiveStores = "outlook:active-stores";
+            public const string OutlookSocialGraph = "outlook:social-graph";
+            public const string OutlookCorporateDirectory = "outlook:corporate-directory";
+            public const string ChromeVault = "chrome:vault";
+            public const string ChromeHistory = "chrome:history";
+            public const string ChromeAutofill = "chrome:autofill";
+            public const string EdgeVault = "edge:vault";
+            public const string EdgeHistory = "edge:history";
+            public const string EdgeAutofill = "edge:autofill";
+            public const string FirefoxPlaceholder = "firefox:placeholder";
+            public const string WindowsPrimaryIdentities = "windows:primary-identities";
+            public const string OfficePrimaryIdentities = "office:primary-identities";
+            public const string OfficeDeepCrawl = "office:deep-crawl";
+            public const string AdobeDeepCrawl = "adobe:deep-crawl";
+            public const string TeamsDeepCrawl = "teams:deep-crawl";
+        }
     }
 }
