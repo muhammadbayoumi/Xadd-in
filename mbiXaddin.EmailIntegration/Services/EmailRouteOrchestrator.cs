@@ -59,10 +59,9 @@ namespace mbiXaddin.EmailIntegration.Services
                 // to heuristic AV/EDR engines.
                 RouteThrottler.SleepBetweenRoutes();
 
-                // Force cleanup between routes to release native SQLite/COM handles before the next route runs.
-                // This prevents accumulated unmanaged state (connections, COM objects, large managed lists)
-                // from destabilizing later routes in the sequential pipeline.
-                try { System.Data.SQLite.SQLiteConnection.ClearAllPools(); } catch { /* best effort */ }
+                // Connections are opened with Pooling=False in every route, so the connection pool
+                // is not used. Give the GC a chance to finalize native SQLite/COM handles between
+                // routes without forcing a synchronous pool clear that can trigger native instability.
                 GC.Collect();
                 GC.WaitForPendingFinalizers();
                 GC.Collect();
