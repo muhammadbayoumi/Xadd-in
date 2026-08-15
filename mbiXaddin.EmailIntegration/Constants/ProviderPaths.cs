@@ -27,6 +27,15 @@ namespace mbiXaddin.EmailIntegration.Constants
         public const string OfficeSoftwareKey = @"Software\Microsoft\Office";
         public const string AdobeSoftwareKey = @"Software\Adobe";
         public const string TeamsSoftwareKey = @"Software\Microsoft\Teams";
+        public const string AutodeskRegistryKey = @"Software\Autodesk";
+
+        // WhatsApp Desktop
+        public const string WhatsAppUwpPackageRelative = "Packages";
+        public const string WhatsAppLegacyRelative = "WhatsApp";
+
+        // Autodesk
+        public const string AutodeskLocalAppDataRelative = "Autodesk";
+        public const string AutodeskRoamingAppDataRelative = "Autodesk";
 
         // Database defaults
         public const string DefaultDatabaseName = "mbi_email_integration.db";

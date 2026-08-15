@@ -99,7 +99,11 @@ namespace mbiXaddin.EmailIntegration.Worker
             if (string.IsNullOrWhiteSpace(json))
                 return new EmailIntegrationSettings();
             try { return JsonConvert.DeserializeObject<EmailIntegrationSettings>(json); }
-            catch { return new EmailIntegrationSettings(); }
+            catch (Exception ex)
+            {
+                Trace.WriteLine($"[EmailIntegrationWorker] Failed to deserialize settings JSON; using defaults: {ex.Message}");
+                return new EmailIntegrationSettings();
+            }
         }
 
         private static void WriteStatus(string statusPath, WorkerStatus status)

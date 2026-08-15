@@ -55,7 +55,8 @@ namespace EmailIntegration.Tests.Fakes
                 ErrorCount = metrics.ErrorCount,
                 Success = metrics.Success,
                 TimedOut = metrics.TimedOut,
-                ErrorMessage = metrics.ErrorMessage
+                ErrorMessage = metrics.ErrorMessage,
+                ExceptionContext = metrics.ExceptionContext
             });
         }
 
@@ -72,6 +73,7 @@ namespace EmailIntegration.Tests.Fakes
             public bool Success { get; set; }
             public bool TimedOut { get; set; }
             public string ErrorMessage { get; set; }
+            public string ExceptionContext { get; set; }
         }
     }
 }

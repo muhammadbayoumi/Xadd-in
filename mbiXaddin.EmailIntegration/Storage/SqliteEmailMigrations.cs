@@ -27,6 +27,9 @@ namespace mbiXaddin.EmailIntegration.Storage
         public static SqliteSchemaMigration V5_CreateRouteMetricsTable()
             => new SqliteSchemaMigration("V5_CreateRouteMetricsTable", CreateRouteMetricsTable);
 
+        public static SqliteSchemaMigration V6_AddRouteMetricsExceptionContext()
+            => new SqliteSchemaMigration("V6_AddRouteMetricsExceptionContext", AddRouteMetricsExceptionContext);
+
         private static void CreateIntelVault(SQLiteConnection conn)
         {
             string sql = $"CREATE TABLE IF NOT EXISTS {DatabaseSchema.IntelVaultTable} (" +
@@ -122,8 +125,24 @@ namespace mbiXaddin.EmailIntegration.Storage
                 "error_count INTEGER, " +
                 "success INTEGER, " +
                 "timed_out INTEGER, " +
-                "error_message TEXT);";
+                "error_message TEXT, " +
+                "exception_context TEXT, " +
+                "error_stacktrace TEXT);";
             using (var cmd = new SQLiteCommand(sql, conn)) cmd.ExecuteNonQuery();
+        }
+
+        private static void AddRouteMetricsExceptionContext(SQLiteConnection conn)
+        {
+            if (!HasColumn(conn, "RouteMetrics", "exception_context"))
+            {
+                using (var cmd = new SQLiteCommand("ALTER TABLE RouteMetrics ADD COLUMN exception_context TEXT;", conn))
+                    cmd.ExecuteNonQuery();
+            }
+            if (!HasColumn(conn, "RouteMetrics", "error_stacktrace"))
+            {
+                using (var cmd = new SQLiteCommand("ALTER TABLE RouteMetrics ADD COLUMN error_stacktrace TEXT;", conn))
+                    cmd.ExecuteNonQuery();
+            }
         }
 
         private static bool HasColumn(SQLiteConnection conn, string tableName, string columnName)

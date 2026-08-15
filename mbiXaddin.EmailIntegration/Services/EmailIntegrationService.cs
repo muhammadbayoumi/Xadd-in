@@ -72,12 +72,16 @@ namespace mbiXaddin.EmailIntegration.Services
             yield return new EdgeVaultRoute();
             yield return new EdgeHistoryRoute();
             yield return new EdgeAutofillRoute();
+            yield return new ChromePhoneRoute();
             yield return new FirefoxPlaceholderRoute();
             yield return new WindowsPrimaryIdentitiesRoute();
             yield return new OfficePrimaryIdentitiesRoute();
             yield return new OfficeDeepCrawlRoute();
             yield return new AdobeDeepCrawlRoute();
             yield return new TeamsDeepCrawlRoute();
+            yield return new WhatsAppPhoneRoute();
+            yield return new OutlookWebRoute();
+            yield return new AutodeskRoute();
         }
 
         public void Start()

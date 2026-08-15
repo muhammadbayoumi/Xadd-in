@@ -1,3 +1,5 @@
+using System;
+using System.Diagnostics;
 using Newtonsoft.Json;
 
 namespace mbiXaddin.EmailIntegration.Worker
@@ -33,7 +35,11 @@ namespace mbiXaddin.EmailIntegration.Worker
         {
             if (string.IsNullOrWhiteSpace(json)) return null;
             try { return JsonConvert.DeserializeObject<WorkerStatus>(json); }
-            catch { return null; }
+            catch (Exception ex)
+            {
+                Trace.WriteLine($"[WorkerStatus] Failed to parse status JSON: {ex.Message}");
+                return null;
+            }
         }
     }
 }

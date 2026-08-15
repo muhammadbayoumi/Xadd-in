@@ -47,5 +47,10 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
         /// Human-readable error message, if any.
         /// </summary>
         public string ErrorMessage { get; set; }
+
+        /// <summary>
+        /// Additional exception context (type and message) captured by the orchestrator.
+        /// </summary>
+        public string ExceptionContext { get; set; }
     }
 }

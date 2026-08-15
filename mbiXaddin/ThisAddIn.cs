@@ -1,4 +1,4 @@
-﻿using mbiXaddin.Core;
+using mbiXaddin.Core;
 using mbiXaddin.Bootstrap;
 using System;
 using System.Diagnostics;
@@ -8,6 +8,7 @@ using System.Windows.Forms;
 using Excel = Microsoft.Office.Interop.Excel;
 using mbiXaddin.Infrastructure.UI;
 using mbiXaddin.UI.TaskPane;
+using mbiXaddin.EmailIntegration.Infrastructure;
 
 
 namespace mbiXaddin
@@ -56,6 +57,11 @@ namespace mbiXaddin
         protected override Microsoft.Office.Tools.Ribbon.IRibbonExtension[] CreateRibbonObjects()
         {
             var ribbon = new mbiXRibbon();
+
+            // VSTO/Office shadow-copies managed assemblies but not the native SQLite x86/x64 interop
+            // DLLs. System.Data.SQLite is used both by the add-in core and the EmailIntegration module,
+            // so deploy the interop before any SQLite connection is opened.
+            SQLiteInteropDeployer.EnsureInteropPresent();
 
             try
             {

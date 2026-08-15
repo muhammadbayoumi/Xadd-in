@@ -123,7 +123,8 @@ namespace mbiXaddin.EmailIntegration.Services
                 ErrorCount = metrics.ErrorCount,
                 Success = metrics.Success,
                 TimedOut = metrics.TimedOut,
-                ErrorMessage = errorMessage
+                ErrorMessage = errorMessage,
+                ExceptionContext = BuildExceptionContext(metrics.LastException)
             };
 
             PersistMetrics(context, runId, result);
@@ -140,6 +141,12 @@ namespace mbiXaddin.EmailIntegration.Services
             {
                 context.Logger?.LogError($"Failed to persist metrics for route '{result.RouteKey}'", ex, "EmailRouteOrchestrator");
             }
+        }
+
+        private static string BuildExceptionContext(Exception exception)
+        {
+            if (exception == null) return null;
+            return $"{exception.GetType().Name}: {exception.Message}";
         }
     }
 }

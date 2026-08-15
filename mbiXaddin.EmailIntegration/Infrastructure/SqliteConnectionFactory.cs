@@ -11,6 +11,12 @@ namespace mbiXaddin.EmailIntegration.Infrastructure
             => $"Data Source={dbPath};Version=3;Busy Timeout=5000;Pooling=True;";
 
         public static SQLiteConnection Create(string dbPath)
-            => new SQLiteConnection(BuildConnectionString(dbPath));
+        {
+            // VSTO/Office shadow-copies managed assemblies without their native x86/x64 interop
+            // dependencies. Make sure SQLite.Interop.dll is where System.Data.SQLite expects it
+            // before the first connection is opened.
+            SQLiteInteropDeployer.EnsureInteropPresent();
+            return new SQLiteConnection(BuildConnectionString(dbPath));
+        }
     }
 }

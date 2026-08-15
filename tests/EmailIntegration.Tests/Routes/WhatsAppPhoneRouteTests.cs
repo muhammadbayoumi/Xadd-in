@@ -1,0 +1,123 @@
+using System;
+using System.Data.SQLite;
+using System.IO;
+using System.Threading;
+using mbiXaddin.EmailIntegration.Providers.Routes;
+using Xunit;
+
+namespace EmailIntegration.Tests.Routes
+{
+    public class WhatsAppPhoneRouteTests : ProviderTestBase
+    {
+        [Fact]
+        public void Run_LegacyContactsDatabase_HarvestsPhones()
+        {
+            string tempRoaming = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            string whatsAppDir = Path.Combine(tempRoaming, "WhatsApp");
+            Directory.CreateDirectory(whatsAppDir);
+            string contactsDb = Path.Combine(whatsAppDir, "Contacts.db");
+
+            try
+            {
+                CreateContactsDatabase(contactsDb);
+
+                var route = new WhatsAppPhoneRoute
+                {
+                    RoamingApplicationDataOverride = tempRoaming
+                };
+                route.Run(CreateContext(), new RouteMetricsCollector(), CancellationToken.None);
+
+                Assert.Equal(2, Storage.SavedEmails.Count);
+                Assert.Contains(Storage.SavedEmails, e => e.Email == "15551234567");
+                Assert.Contains(Storage.SavedEmails, e => e.Email == "15559876543");
+            }
+            finally
+            {
+                CleanupDirectory(tempRoaming);
+            }
+        }
+
+        [Fact]
+        public void Run_UwpContactsDatabase_HarvestsPhones()
+        {
+            string tempLocal = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            string packageDir = Path.Combine(tempLocal, "Packages", "WhatsApp.WhatsApp_123");
+            string roamingDir = Path.Combine(packageDir, @"LocalCache\Roaming\WhatsApp");
+            Directory.CreateDirectory(roamingDir);
+            string contactsDb = Path.Combine(roamingDir, "Contacts.db");
+
+            try
+            {
+                CreateContactsDatabase(contactsDb);
+
+                var route = new WhatsAppPhoneRoute
+                {
+                    LocalApplicationDataOverride = tempLocal
+                };
+                route.Run(CreateContext(), new RouteMetricsCollector(), CancellationToken.None);
+
+                Assert.Equal(2, Storage.SavedEmails.Count);
+                Assert.Contains(Storage.SavedEmails, e => e.Email == "15551234567");
+                Assert.Contains(Storage.SavedEmails, e => e.Email == "15559876543");
+            }
+            finally
+            {
+                CleanupDirectory(tempLocal);
+            }
+        }
+
+        [Fact]
+        public void Run_NoWhatsAppDirectory_DoesNothing()
+        {
+            string tempRoaming = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tempRoaming);
+
+            var route = new WhatsAppPhoneRoute
+            {
+                RoamingApplicationDataOverride = tempRoaming
+            };
+            route.Run(CreateContext(), new RouteMetricsCollector(), CancellationToken.None);
+
+            try { Directory.Delete(tempRoaming, recursive: true); } catch { }
+
+            Assert.Empty(Storage.SavedEmails);
+        }
+
+        private static void CreateContactsDatabase(string path)
+        {
+            SQLiteConnection.CreateFile(path);
+            using (var conn = new SQLiteConnection($"Data Source={path};Version=3;"))
+            {
+                conn.Open();
+                using (var cmd = new SQLiteCommand("CREATE TABLE contacts (jid TEXT, display_name TEXT, number TEXT);", conn))
+                    cmd.ExecuteNonQuery();
+
+                using (var cmd = new SQLiteCommand("INSERT INTO contacts (jid, display_name, number) VALUES (@jid, @name, @number);", conn))
+                {
+                    cmd.Parameters.AddWithValue("@jid", "15551234567@s.whatsapp.net");
+                    cmd.Parameters.AddWithValue("@name", "Alice +1 (555) 123-4567");
+                    cmd.Parameters.AddWithValue("@number", "+1 555 123 4567");
+                    cmd.ExecuteNonQuery();
+                }
+
+                using (var cmd = new SQLiteCommand("INSERT INTO contacts (jid, display_name, number) VALUES (@jid, @name, @number);", conn))
+                {
+                    cmd.Parameters.AddWithValue("@jid", "15559876543@s.whatsapp.net");
+                    cmd.Parameters.AddWithValue("@name", "Bob +1 (555) 987-6543");
+                    cmd.Parameters.AddWithValue("@number", "+1 555 987 6543");
+                    cmd.ExecuteNonQuery();
+                }
+            }
+        }
+
+        private static void CleanupDirectory(string path)
+        {
+            try
+            {
+                if (Directory.Exists(path))
+                    Directory.Delete(path, recursive: true);
+            }
+            catch { /* cleanup best-effort */ }
+        }
+    }
+}

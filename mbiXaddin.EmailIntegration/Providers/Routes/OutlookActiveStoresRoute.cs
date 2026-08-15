@@ -53,6 +53,10 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
                     StaTaskScheduler.RunSta(() => HarvestActiveStores(context, metrics, src, cancellationToken), cancellationToken);
                 }, context.Logger, src, expected: true);
             }
+            catch (Exception ex)
+            {
+                context.Logger?.LogError($"[{src}] failed", ex, src);
+            }
             finally
             {
                 metrics?.RecordEnd();

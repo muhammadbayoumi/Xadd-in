@@ -12,6 +12,7 @@
  * ==========================================================================================
  */
 
+using System;
 using System.Threading;
 using mbiXaddin.EmailIntegration.Configuration;
 using mbiXaddin.EmailIntegration.Contracts;
@@ -38,6 +39,10 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
                 cancellationToken.ThrowIfCancellationRequested();
                 // Firefox logic placeholder for future expansion.
                 context.Logger?.LogDebug("Firefox branch is a placeholder.", src);
+            }
+            catch (Exception ex)
+            {
+                context.Logger?.LogError($"[{src}] failed", ex, src);
             }
             finally
             {

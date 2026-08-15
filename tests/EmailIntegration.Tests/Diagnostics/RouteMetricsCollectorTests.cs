@@ -53,6 +53,16 @@ namespace EmailIntegration.Tests.Diagnostics
         }
 
         [Fact]
+        public void RecordException_CapturesLastExceptionMessage()
+        {
+            var metrics = new RouteMetricsCollector();
+            var exception = new InvalidOperationException("boom");
+            metrics.RecordException(exception);
+
+            Assert.Equal("boom", metrics.LastExceptionMessage);
+        }
+
+        [Fact]
         public void EnsureEnd_WithoutRecordEnd_SetsEndTime()
         {
             var metrics = new RouteMetricsCollector();

@@ -72,13 +72,22 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
         public void RecordException(Exception exception)
         {
             Interlocked.Increment(ref _errorCount);
-            LastException = LastException ?? exception;
+            if (LastException == null && exception != null)
+            {
+                LastException = exception;
+                LastExceptionMessage = exception.Message;
+            }
         }
 
         /// <summary>
         /// The last exception recorded, if any.
         /// </summary>
         internal Exception LastException { get; private set; }
+
+        /// <summary>
+        /// The message of the last exception recorded, if any.
+        /// </summary>
+        internal string LastExceptionMessage { get; private set; }
 
         /// <summary>
         /// Marks the collector as timed-out. Called by the orchestrator when the per-route

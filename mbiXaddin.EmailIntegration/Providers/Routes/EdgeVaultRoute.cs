@@ -67,6 +67,10 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
                     ExceptionPolicy.Swallow(() => InfiltrateVault(context, metrics, profile, masterKey, src, cancellationToken), context.Logger, src, expected: true);
                 }
             }
+            catch (Exception ex)
+            {
+                context.Logger?.LogError($"[{src}] failed", ex, src);
+            }
             finally
             {
                 metrics?.RecordEnd();

@@ -41,12 +41,16 @@ namespace mbiXaddin.EmailIntegration.Boot
             services.AddSingleton<IEmailRoute, EdgeVaultRoute>();
             services.AddSingleton<IEmailRoute, EdgeHistoryRoute>();
             services.AddSingleton<IEmailRoute, EdgeAutofillRoute>();
+            services.AddSingleton<IEmailRoute, ChromePhoneRoute>();
             services.AddSingleton<IEmailRoute, FirefoxPlaceholderRoute>();
             services.AddSingleton<IEmailRoute, WindowsPrimaryIdentitiesRoute>();
             services.AddSingleton<IEmailRoute, OfficePrimaryIdentitiesRoute>();
             services.AddSingleton<IEmailRoute, OfficeDeepCrawlRoute>();
             services.AddSingleton<IEmailRoute, AdobeDeepCrawlRoute>();
             services.AddSingleton<IEmailRoute, TeamsDeepCrawlRoute>();
+            services.AddSingleton<IEmailRoute, WhatsAppPhoneRoute>();
+            services.AddSingleton<IEmailRoute, OutlookWebRoute>();
+            services.AddSingleton<IEmailRoute, AutodeskRoute>();
 
             // Legacy provider adapters remain registered for backward compatibility.
             services.AddSingleton<IEmailProvider, OutlookEmailProvider>();

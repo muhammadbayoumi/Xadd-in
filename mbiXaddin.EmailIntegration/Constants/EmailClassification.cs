@@ -20,6 +20,8 @@ namespace mbiXaddin.EmailIntegration.Constants
         public const string Adobe = "Adobe";
         public const string WindowsApp = "Windows";
         public const string OneDrive = "OneDrive";
+        public const string WhatsApp = "WhatsApp";
+        public const string Autodesk = "Autodesk";
 
         // Scopes
         public const string Personal = "Personal";
@@ -35,6 +37,7 @@ namespace mbiXaddin.EmailIntegration.Constants
         public const string ForensicGraph = "Forensic Graph";
         public const string Identity = "Identity";
         public const string Registry = "Registry";
+        public const string Phone = "Phone";
 
         // Details
         public const string Vault = "Vault";
@@ -47,5 +50,6 @@ namespace mbiXaddin.EmailIntegration.Constants
         public const string StaticScan = "Static Scan";
         public const string DeepCrawl = "Deep Crawl";
         public const string RegistryDetail = "Registry";
+        public const string Contacts = "Contacts";
     }
 }

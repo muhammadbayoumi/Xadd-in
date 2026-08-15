@@ -129,6 +129,23 @@ namespace EmailIntegration.Tests.Services
             Assert.Equal(5, _storage.SavedRouteMetrics[0].EmailCount);
         }
 
+        [Fact]
+        public async Task RunAllAsync_RouteThrows_IncludesExceptionContext()
+        {
+            var alpha = new FakeRoute("alpha", "AlphaApp", throwOnRun: true);
+            var routes = new List<IEmailRoute> { alpha };
+            _settings.Routes.Clear();
+            _settings.Routes.Add(new EmailRouteSettings { RouteKey = "alpha", Enabled = true, TimeoutSeconds = 30 });
+
+            var orchestrator = new EmailRouteOrchestrator(routes);
+            var results = await orchestrator.RunAllAsync(CreateContext());
+
+            Assert.Single(results);
+            Assert.False(results[0].Success);
+            Assert.Contains("InvalidOperationException", results[0].ExceptionContext);
+            Assert.Contains("Route failed.", results[0].ExceptionContext);
+        }
+
         private sealed class FakeRoute : IEmailRoute
         {
             public string RouteKey { get; }

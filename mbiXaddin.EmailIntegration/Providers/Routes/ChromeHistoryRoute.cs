@@ -64,6 +64,10 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
                     ExceptionPolicy.Swallow(() => InfiltrateHistory(context, metrics, profile, src, cancellationToken), context.Logger, src, expected: true);
                 }
             }
+            catch (Exception ex)
+            {
+                context.Logger?.LogError($"[{src}] failed", ex, src);
+            }
             finally
             {
                 metrics?.RecordEnd();

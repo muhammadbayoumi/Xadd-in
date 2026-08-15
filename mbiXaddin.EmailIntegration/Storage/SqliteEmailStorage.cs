@@ -67,7 +67,8 @@ namespace mbiXaddin.EmailIntegration.Storage
                             .Add(SqliteEmailMigrations.V2_AddEngineColumn())
                             .Add(SqliteEmailMigrations.V3_FixUniqueConstraint())
                             .Add(SqliteEmailMigrations.V4_CreateRuntimeMetadata())
-                            .Add(SqliteEmailMigrations.V5_CreateRouteMetricsTable());
+                            .Add(SqliteEmailMigrations.V5_CreateRouteMetricsTable())
+                            .Add(SqliteEmailMigrations.V6_AddRouteMetricsExceptionContext());
                         migrator.Run(conn);
                     }
                 }
@@ -266,8 +267,8 @@ namespace mbiXaddin.EmailIntegration.Storage
                     {
                         conn.Open();
                         string sql = "INSERT INTO RouteMetrics " +
-                            "(run_id, route_key, app_name, started_at, duration_ms, email_count, error_count, success, timed_out, error_message) " +
-                            "VALUES (@runId, @routeKey, @appName, @startedAt, @durationMs, @emailCount, @errorCount, @success, @timedOut, @errorMessage);";
+                            "(run_id, route_key, app_name, started_at, duration_ms, email_count, error_count, success, timed_out, error_message, exception_context, error_stacktrace) " +
+                            "VALUES (@runId, @routeKey, @appName, @startedAt, @durationMs, @emailCount, @errorCount, @success, @timedOut, @errorMessage, @exceptionContext, @errorStacktrace);";
                         using (var cmd = new SQLiteCommand(sql, conn))
                         {
                             cmd.Parameters.AddWithValue("@runId", runId ?? string.Empty);
@@ -280,6 +281,8 @@ namespace mbiXaddin.EmailIntegration.Storage
                             cmd.Parameters.AddWithValue("@success", metrics.Success ? 1 : 0);
                             cmd.Parameters.AddWithValue("@timedOut", metrics.TimedOut ? 1 : 0);
                             cmd.Parameters.AddWithValue("@errorMessage", metrics.ErrorMessage ?? string.Empty);
+                            cmd.Parameters.AddWithValue("@exceptionContext", metrics.ExceptionContext ?? string.Empty);
+                            cmd.Parameters.AddWithValue("@errorStacktrace", metrics.ErrorCount > 0 ? (metrics.ErrorMessage ?? string.Empty) : string.Empty);
                             cmd.ExecuteNonQuery();
                         }
                     }

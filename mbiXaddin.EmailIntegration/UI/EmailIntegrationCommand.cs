@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Microsoft.Office.Tools.Ribbon;
@@ -24,6 +25,7 @@ namespace mbiXaddin.EmailIntegration.UI
         private readonly RibbonButton _btn;
         private readonly IEmailIntegrationWorkerLauncher _launcher;
         private readonly IEmailIntegrationLogger _logger;
+        private int _isRunning;
 
         /// <summary>
         /// Creates the command, safely resolving the EmailIntegration worker launcher from the host provider.
@@ -51,24 +53,79 @@ namespace mbiXaddin.EmailIntegration.UI
 
         public async Task ExecuteAsync()
         {
-            if (_launcher == null)
+            if (Interlocked.CompareExchange(ref _isRunning, 1, 0) != 0)
             {
-                _logger?.LogWarning("EmailIntegration worker launcher is not available.", SourceName);
-                MessageBox.Show("EmailIntegration worker launcher is not available.", "Email Integration", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                _logger?.LogWarning("EmailIntegration harvest is already running; ignoring repeated click.", SourceName);
+                MessageBox.Show("A harvest run is already in progress.", "Email Integration", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
 
+            SetButtonEnabled(false);
+
             try
             {
-                // Do not use ConfigureAwait(false) here: the continuation must run on the Excel/UI
-                // thread so the result dialog is shown with correct COM/UI thread affinity.
-                var result = await _launcher.LaunchAsync();
-                ShowResultDialog(result);
+                if (_launcher == null)
+                {
+                    _logger?.LogWarning("EmailIntegration worker launcher is not available.", SourceName);
+                    MessageBox.Show("EmailIntegration worker launcher is not available.", "Email Integration", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+
+                try
+                {
+                    // Do not use ConfigureAwait(false) here: the continuation must run on the Excel/UI
+                    // thread so the result dialog is shown with correct COM/UI thread affinity.
+                    var result = await _launcher.LaunchAsync();
+                    ShowResultDialog(result);
+                }
+                catch (Exception ex)
+                {
+                    _logger?.LogError("EmailIntegration launch failed.", ex, SourceName);
+                    MessageBox.Show($"Harvest failed: {ex.Message}", "Email Integration", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _isRunning, 0);
+                SetButtonEnabled(true);
+            }
+        }
+
+        private void SetButtonEnabled(bool enabled)
+        {
+            try
+            {
+                if (_btn is Control control)
+                {
+                    if (control.InvokeRequired)
+                        control.Invoke(new Action(() => control.Enabled = enabled));
+                    else
+                        control.Enabled = enabled;
+                    return;
+                }
+
+                var context = SynchronizationContext.Current;
+                if (context != null)
+                {
+                    context.Post(_ =>
+                    {
+                        try { _btn.Enabled = enabled; }
+                        catch (Exception inner)
+                        {
+                            _logger?.LogDebug($"Failed to set button enabled={enabled}: {inner.Message}", SourceName);
+                        }
+                    }, null);
+                }
+                else
+                {
+                    _btn.Enabled = enabled;
+                }
             }
             catch (Exception ex)
             {
-                _logger?.LogError("EmailIntegration launch failed.", ex, SourceName);
-                MessageBox.Show($"Harvest failed: {ex.Message}", "Email Integration", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                // Marshalling or the button reference may be unavailable during shutdown.
+                // The atomic guard remains the authoritative re-entry protection.
+                _logger?.LogDebug($"Failed to marshal button enabled={enabled}: {ex.Message}", SourceName);
             }
         }
 

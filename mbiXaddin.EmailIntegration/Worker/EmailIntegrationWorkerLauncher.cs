@@ -105,7 +105,12 @@ namespace mbiXaddin.EmailIntegration.Worker
                     return new WorkerResult { Status = "TimedOut", TimedOut = true };
                 }
 
-                try { await exitedTask; } catch { /* process exit already captured */ }
+                try { await exitedTask; }
+                catch (Exception ex)
+                {
+                    // process exit already captured; log only unexpected await faults
+                    _logger?.LogDebug($"[{Source}] Unexpected fault while awaiting worker exit: {ex.Message}", Source);
+                }
             }
 
             return ReadResult(statusPath, _currentProcess.ExitCode);
