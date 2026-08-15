@@ -13,6 +13,7 @@ namespace EmailIntegration.Tests.Worker
                 "--databasePath", "C:\\data\\email.db",
                 "--settings", "{\"StealthMode\":false}",
                 "--statusPath", "C:\\temp\\status.json",
+                "--route", "chrome:whatsapp",
                 "--timeoutSeconds", "120"
             };
 
@@ -21,6 +22,7 @@ namespace EmailIntegration.Tests.Worker
             Assert.Equal("C:\\data\\email.db", parsed.DatabasePath);
             Assert.Equal("{\"StealthMode\":false}", parsed.SettingsJson);
             Assert.Equal("C:\\temp\\status.json", parsed.StatusPath);
+            Assert.Equal("chrome:whatsapp", parsed.RouteKey);
             Assert.Equal(120, parsed.TimeoutSeconds);
             Assert.True(parsed.IsValid());
         }

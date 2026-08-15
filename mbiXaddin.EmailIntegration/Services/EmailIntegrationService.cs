@@ -40,6 +40,7 @@ namespace mbiXaddin.EmailIntegration.Services
         private readonly IEnvironmentInfo _environmentInfo;
         private readonly EmailRouteOrchestrator _orchestrator;
         private readonly Action<string> _diagnostics;
+        private readonly string _routeFilter;
         private bool _enabled;
         private CancellationTokenSource _cycleCts;
         private const string Src = "EmailIntegration";
@@ -53,7 +54,8 @@ namespace mbiXaddin.EmailIntegration.Services
             EmailIntegrationSettings settings,
             IEnvironmentInfo environmentInfo,
             EmailRouteOrchestrator orchestrator = null,
-            Action<string> diagnostics = null)
+            Action<string> diagnostics = null,
+            string routeFilter = null)
         {
             _logger = logger;
             _deviceInfo = deviceInfo;
@@ -62,6 +64,7 @@ namespace mbiXaddin.EmailIntegration.Services
             _environmentInfo = environmentInfo ?? new EnvironmentInfo();
             _orchestrator = orchestrator ?? new EmailRouteOrchestrator(BuildDefaultRoutes());
             _diagnostics = diagnostics;
+            _routeFilter = routeFilter;
         }
 
         private void Trace(string message)
@@ -82,6 +85,7 @@ namespace mbiXaddin.EmailIntegration.Services
             yield return new EdgeHistoryRoute();
             yield return new EdgeAutofillRoute();
             yield return new ChromePhoneRoute();
+            yield return new ChromeWhatsAppRoute();
             yield return new FirefoxPlaceholderRoute();
             yield return new WindowsPrimaryIdentitiesRoute();
             yield return new OfficePrimaryIdentitiesRoute();
@@ -169,7 +173,7 @@ namespace mbiXaddin.EmailIntegration.Services
                 }
 
                 Trace($"ExecuteCycle: running {_orchestrator.RouteCount} routes.");
-                await _orchestrator.RunAllAsync(context, cancellationToken).ConfigureAwait(false);
+                await _orchestrator.RunAllAsync(context, _routeFilter, cancellationToken).ConfigureAwait(false);
 
                 Trace("ExecuteCycle: updating last run.");
                 _storage.UpdateLastRun();

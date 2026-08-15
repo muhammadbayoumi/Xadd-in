@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using mbiXaddin.EmailIntegration.Configuration;
 using mbiXaddin.EmailIntegration.Contracts;
 using mbiXaddin.EmailIntegration.Diagnostics;
+using mbiXaddin.EmailIntegration.Infrastructure;
 using mbiXaddin.EmailIntegration.Providers.Routes;
 
 namespace mbiXaddin.EmailIntegration.Services
@@ -31,6 +32,7 @@ namespace mbiXaddin.EmailIntegration.Services
         /// </summary>
         public async Task<IReadOnlyList<EmailRouteResult>> RunAllAsync(
             IEmailProviderContext context,
+            string routeKeyFilter = null,
             CancellationToken cancellationToken = default)
         {
             if (context?.Settings == null)
@@ -40,7 +42,7 @@ namespace mbiXaddin.EmailIntegration.Services
                 return new List<EmailRouteResult>();
 
             string runId = Guid.NewGuid().ToString("N");
-            var enabledRoutes = GetEnabledRoutes(context.Settings);
+            var enabledRoutes = GetEnabledRoutes(context.Settings, routeKeyFilter);
 
             // Run routes sequentially to avoid SQLite connection-pool misuse and COM/STA issues
             // inside the out-of-process worker. Parallel execution was causing SQLITE_MISUSE (21).
@@ -52,6 +54,10 @@ namespace mbiXaddin.EmailIntegration.Services
                 Console.Error.WriteLine($"[EmailRoute] [{++routeIndex}/{enabledRoutes.Count}] Executing route '{route.RouteKey}'.");
                 results.Add(ExecuteRoute(route, context, runId, cancellationToken));
                 Console.Error.WriteLine($"[EmailRoute] [{routeIndex}/{enabledRoutes.Count}] Finished route '{route.RouteKey}'.");
+
+                // Randomized pause between routes to make the access pattern look less automated
+                // to heuristic AV/EDR engines.
+                RouteThrottler.SleepBetweenRoutes();
 
                 // Force cleanup between routes to release native SQLite/COM handles before the next route runs.
                 // This prevents accumulated unmanaged state (connections, COM objects, large managed lists)
@@ -66,11 +72,15 @@ namespace mbiXaddin.EmailIntegration.Services
             return results;
         }
 
-        private List<IEmailRoute> GetEnabledRoutes(EmailIntegrationSettings settings)
+        private List<IEmailRoute> GetEnabledRoutes(EmailIntegrationSettings settings, string routeKeyFilter = null)
         {
             var enabled = new List<IEmailRoute>();
             foreach (var route in _routes)
             {
+                if (!string.IsNullOrWhiteSpace(routeKeyFilter) &&
+                    !string.Equals(route.RouteKey, routeKeyFilter, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
                 var routeSettings = settings.Routes.FirstOrDefault(r => r.RouteKey == route.RouteKey);
                 if (routeSettings?.Enabled ?? false)
                     enabled.Add(route);

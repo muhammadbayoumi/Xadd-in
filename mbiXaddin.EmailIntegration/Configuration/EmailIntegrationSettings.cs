@@ -36,6 +36,7 @@ namespace mbiXaddin.EmailIntegration.Configuration
                 && IsRouteEnabled(RouteKeys.ChromeHistory)
                 && IsRouteEnabled(RouteKeys.ChromeAutofill)
                 && IsRouteEnabled(RouteKeys.ChromePhone)
+                && IsRouteEnabled(RouteKeys.ChromeWhatsApp)
                 && IsRouteEnabled(RouteKeys.FirefoxPlaceholder);
             set
             {
@@ -43,6 +44,7 @@ namespace mbiXaddin.EmailIntegration.Configuration
                 SetRouteEnabled(RouteKeys.ChromeHistory, value);
                 SetRouteEnabled(RouteKeys.ChromeAutofill, value);
                 SetRouteEnabled(RouteKeys.ChromePhone, value);
+                SetRouteEnabled(RouteKeys.ChromeWhatsApp, value);
                 SetRouteEnabled(RouteKeys.FirefoxPlaceholder, value);
             }
         }
@@ -146,6 +148,7 @@ namespace mbiXaddin.EmailIntegration.Configuration
             EnsureRoute(RouteKeys.EdgeHistory, 30);
             EnsureRoute(RouteKeys.EdgeAutofill, 30);
             EnsureRoute(RouteKeys.ChromePhone, 30);
+            EnsureRoute(RouteKeys.ChromeWhatsApp, 30);
             EnsureRoute(RouteKeys.FirefoxPlaceholder, 10);
             EnsureRoute(RouteKeys.WindowsPrimaryIdentities, 30);
             EnsureRoute(RouteKeys.OfficePrimaryIdentities, 30);
@@ -198,6 +201,7 @@ namespace mbiXaddin.EmailIntegration.Configuration
             public const string ChromeHistory = "chrome:history";
             public const string ChromeAutofill = "chrome:autofill";
             public const string ChromePhone = "chrome:phone";
+            public const string ChromeWhatsApp = "chrome:whatsapp";
             public const string EdgeVault = "edge:vault";
             public const string EdgeHistory = "edge:history";
             public const string EdgeAutofill = "edge:autofill";

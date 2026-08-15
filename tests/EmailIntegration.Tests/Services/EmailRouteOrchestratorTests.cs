@@ -42,6 +42,25 @@ namespace EmailIntegration.Tests.Services
         }
 
         [Fact]
+        public async Task RunAllAsync_RouteKeyFilter_OnlyRunsMatchingRoute()
+        {
+            var alpha = new FakeRoute("alpha", "AlphaApp");
+            var beta = new FakeRoute("beta", "BetaApp");
+            var routes = new List<IEmailRoute> { alpha, beta };
+            _settings.Routes.Clear();
+            _settings.Routes.Add(new EmailRouteSettings { RouteKey = "alpha", Enabled = true, TimeoutSeconds = 30 });
+            _settings.Routes.Add(new EmailRouteSettings { RouteKey = "beta", Enabled = true, TimeoutSeconds = 30 });
+
+            var orchestrator = new EmailRouteOrchestrator(routes);
+            var results = await orchestrator.RunAllAsync(CreateContext(), routeKeyFilter: "beta");
+
+            Assert.Single(results);
+            Assert.Equal("beta", results[0].RouteKey);
+            Assert.False(alpha.WasRun);
+            Assert.True(beta.WasRun);
+        }
+
+        [Fact]
         public async Task RunAllAsync_RunsAllEnabledRoutesAndCollectsMetrics()
         {
             var alpha = new FakeRoute("alpha", "AlphaApp", emailsFound: 2);
@@ -91,7 +110,7 @@ namespace EmailIntegration.Tests.Services
             using (var cts = new CancellationTokenSource())
             {
                 cts.Cancel();
-                var results = await orchestrator.RunAllAsync(CreateContext(), cts.Token);
+                var results = await orchestrator.RunAllAsync(CreateContext(), cancellationToken: cts.Token);
                 Assert.Empty(results);
             }
         }

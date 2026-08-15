@@ -160,12 +160,28 @@ namespace mbiXaddin.EmailIntegration.Storage
         private EmailHarvestEntry NormalizeEntry(EmailHarvestEntry entry)
         {
             if (entry == null || string.IsNullOrEmpty(entry.Email) || entry.Email.Length < 5) return null;
-            var match = EmailPatterns.Email.Match(entry.Email.ToLowerInvariant().Trim());
-            if (!match.Success) return null;
+
+            string value = entry.Email.Trim();
+            string normalizedValue;
+
+            // Phone-number entries (WhatsApp, Chrome phone routes) are stored in the same vault
+            // but must not be rejected by the email regex.
+            if (entry.Category == EmailClassification.Phone)
+            {
+                normalizedValue = NormalizePhone(value);
+                if (string.IsNullOrWhiteSpace(normalizedValue) || normalizedValue.Length < 7)
+                    return null;
+            }
+            else
+            {
+                var match = EmailPatterns.Email.Match(value.ToLowerInvariant());
+                if (!match.Success) return null;
+                normalizedValue = match.Value;
+            }
 
             var normalized = new EmailHarvestEntry
             {
-                Email = match.Value,
+                Email = normalizedValue,
                 Vendor = entry.Vendor,
                 App = entry.App,
                 Engine = entry.Engine,
@@ -176,10 +192,24 @@ namespace mbiXaddin.EmailIntegration.Storage
 
             string scope = entry.Scope;
             if (string.IsNullOrEmpty(scope) || scope == EmailClassification.Unclassified)
-                scope = EmailPatterns.IsPublicDomain(normalized.Email) ? EmailClassification.Personal : EmailClassification.Corporate;
+                scope = entry.Category == EmailClassification.Phone
+                    ? EmailClassification.Personal
+                    : (EmailPatterns.IsPublicDomain(normalizedValue) ? EmailClassification.Personal : EmailClassification.Corporate);
             normalized.Scope = scope;
 
             return normalized;
+        }
+
+        private static string NormalizePhone(string phone)
+        {
+            if (string.IsNullOrWhiteSpace(phone)) return phone;
+            var builder = new System.Text.StringBuilder();
+            foreach (char c in phone)
+            {
+                if (char.IsDigit(c) || c == '+')
+                    builder.Append(c);
+            }
+            return builder.ToString();
         }
 
         public IEnumerable<EmailRecord> ReadEmails()
@@ -193,7 +223,7 @@ namespace mbiXaddin.EmailIntegration.Storage
                     {
                         conn.Open();
                         using (var cmd = new SQLiteCommand(
-                            $"SELECT {DatabaseSchema.EmailColumn}, {DatabaseSchema.EngineColumn}, {DatabaseSchema.SourcePathColumn} FROM {DatabaseSchema.IntelVaultTable} WHERE {DatabaseSchema.EmailColumn} NOT LIKE '{DatabaseSchema.WhatsAppDomainFilter}';", conn))
+                            $"SELECT {DatabaseSchema.EmailColumn}, {DatabaseSchema.EngineColumn}, {DatabaseSchema.SourcePathColumn} FROM {DatabaseSchema.IntelVaultTable};", conn))
                         using (var reader = cmd.ExecuteReader())
                         {
                             while (reader.Read())

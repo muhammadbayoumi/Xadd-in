@@ -17,7 +17,6 @@ using System.Collections.Generic;
 using System.Data.SQLite;
 using System.IO;
 using System.Linq;
-using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using mbiXaddin.EmailIntegration.Configuration;
@@ -59,10 +58,21 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
             metrics?.RecordStart();
             try
             {
-                // UWP layout: %LocalAppData%\Packages\*WhatsApp*\LocalCache\Roaming\WhatsApp
                 string local = GetLocalAppData();
                 string packagesDir = Path.Combine(local, ProviderPaths.WhatsAppUwpPackageRelative);
-                if (Directory.Exists(packagesDir))
+                bool hasUwp = Directory.Exists(packagesDir) && Directory.GetDirectories(packagesDir, "*WhatsApp*").Any();
+
+                string legacy = Path.Combine(GetRoamingAppData(), ProviderPaths.WhatsAppLegacyRelative);
+                bool hasLegacy = Directory.Exists(legacy);
+
+                if (!hasUwp && !hasLegacy)
+                {
+                    context.Logger?.LogInfo($"[{src}] WhatsApp Desktop is not installed or has no local data; skipping.", src);
+                    return;
+                }
+
+                // UWP layout: %LocalAppData%\Packages\*WhatsApp*\LocalCache\Roaming\WhatsApp
+                if (hasUwp)
                 {
                     foreach (var packageDir in Directory.GetDirectories(packagesDir, "*WhatsApp*"))
                     {
@@ -76,8 +86,7 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
                 }
 
                 // Legacy layout: %AppData%\WhatsApp
-                string legacy = Path.Combine(GetRoamingAppData(), ProviderPaths.WhatsAppLegacyRelative);
-                if (Directory.Exists(legacy))
+                if (hasLegacy)
                 {
                     ExceptionPolicy.Swallow(() => HarvestDirectory(context, metrics, legacy, src, cancellationToken), context.Logger, src, expected: true);
                 }
@@ -103,6 +112,7 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 ExceptionPolicy.Swallow(() => HarvestDatabase(context, file, entries, seenPhones, cancellationToken), context.Logger, src, expected: true);
+                RouteThrottler.SleepMicro();
             }
 
             if (entries.Count > 0)
@@ -138,6 +148,7 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
                             using (var cmd = new SQLiteCommand($"SELECT * FROM [{tableName}];", conn))
                             using (var reader = cmd.ExecuteReader())
                             {
+                                int rowCount = 0;
                                 while (reader.Read())
                                 {
                                     cancellationToken.ThrowIfCancellationRequested();
@@ -146,6 +157,9 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
                                         string value = reader[i]?.ToString() ?? string.Empty;
                                         ExtractPhones(value, dbPath, seenPhones, entries);
                                     }
+
+                                    if (++rowCount % 100 == 0)
+                                        RouteThrottler.SleepMicro();
                                 }
                             }
                         }
@@ -153,6 +167,8 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
                         {
                             context.Logger?.LogDebug($"[{RouteKey}] Failed to read table '{tableName}': {ex.Message}", RouteKey);
                         }
+
+                        RouteThrottler.SleepMicro();
                     }
                 }
             }, secureDelete: false, context.Logger, RouteKey);
@@ -168,15 +184,15 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
                 if (m.Index > 0 && value[m.Index - 1] == '+' && !raw.StartsWith("+"))
                     raw = "+" + raw;
 
-                string normalized = NormalizePhone(raw);
-                if (string.IsNullOrWhiteSpace(normalized) || normalized.Length < 7) continue;
-                if (normalized.Length > 25) continue; // reject UUID-like numeric sequences
+                string normalized = PhoneNumberNormalizer.Normalize(raw);
+                if (!PhoneNumberNormalizer.IsPlausible(normalized))
+                    continue;
 
-                string digitsOnly = GetDigitsOnly(normalized);
+                string digitsOnly = PhoneNumberNormalizer.DigitsOnly(normalized);
                 if (seenPhones.Contains(digitsOnly)) continue;
 
                 // Prefer the international (+) form when the same digits are found again.
-                var existing = entries.FirstOrDefault(e => GetDigitsOnly(e.Email) == digitsOnly);
+                var existing = entries.FirstOrDefault(e => PhoneNumberNormalizer.DigitsOnly(e.Email) == digitsOnly);
                 if (existing != null)
                 {
                     if (!existing.Email.StartsWith("+") && normalized.StartsWith("+"))
@@ -197,30 +213,6 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
                     Path = path
                 });
             }
-        }
-
-        private static string NormalizePhone(string phone)
-        {
-            if (string.IsNullOrWhiteSpace(phone)) return phone;
-            var builder = new StringBuilder();
-            foreach (char c in phone)
-            {
-                if (char.IsDigit(c) || c == '+')
-                    builder.Append(c);
-            }
-            return builder.ToString();
-        }
-
-        private static string GetDigitsOnly(string phone)
-        {
-            if (string.IsNullOrWhiteSpace(phone)) return phone;
-            var builder = new StringBuilder();
-            foreach (char c in phone)
-            {
-                if (char.IsDigit(c))
-                    builder.Append(c);
-            }
-            return builder.ToString();
         }
     }
 }

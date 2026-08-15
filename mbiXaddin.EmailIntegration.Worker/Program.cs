@@ -95,7 +95,14 @@ namespace mbiXaddin.EmailIntegration.Worker
                     var environmentInfo = new EnvironmentInfo();
 
                     diagnostics.Log("Creating EmailIntegration service.");
-                    var service = new EmailIntegrationService(logger, deviceInfo, storage, settings, environmentInfo, diagnostics: diagnostics.Log);
+                    var service = new EmailIntegrationService(
+                        logger,
+                        deviceInfo,
+                        storage,
+                        settings,
+                        environmentInfo,
+                        diagnostics: diagnostics.Log,
+                        routeFilter: arguments.RouteKey);
 
                     diagnostics.Log("Starting service.");
                     service.Start();

@@ -11,6 +11,7 @@ namespace mbiXaddin.EmailIntegration.Worker
         public string DatabasePath { get; set; }
         public string SettingsJson { get; set; }
         public string StatusPath { get; set; }
+        public string RouteKey { get; set; }
         public int TimeoutSeconds { get; set; } = 300;
 
         public static WorkerArguments Parse(string[] args)
@@ -28,6 +29,9 @@ namespace mbiXaddin.EmailIntegration.Worker
                         break;
                     case "--statuspath":
                         result.StatusPath = args[++i];
+                        break;
+                    case "--route":
+                        result.RouteKey = args[++i];
                         break;
                     case "--timeoutseconds":
                         if (int.TryParse(args[++i], out int timeout))

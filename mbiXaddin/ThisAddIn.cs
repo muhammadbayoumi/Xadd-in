@@ -173,6 +173,11 @@ namespace mbiXaddin
 
             if (!System.IO.File.Exists(Paths.DatabaseFullPath)) return result;
 
+            // VSTO/Office shadow-copies managed assemblies but not the native SQLite.Interop DLL.
+            // Ensure the correct x86/x64 interop is next to System.Data.SQLite before the first
+            // connection is opened; otherwise Excel can throw BadImageFormatException.
+            SQLiteInteropDeployer.EnsureInteropPresent();
+
             // Read Only + FailIfMissing guarantee no stray empty database is left behind. BusyTimeout
             // caps the contended-file case (a second Excel, OneDrive, antivirus) the Bootstrapper
             // already documents elsewhere.
