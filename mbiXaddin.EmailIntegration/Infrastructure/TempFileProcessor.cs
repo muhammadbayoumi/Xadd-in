@@ -1,5 +1,4 @@
 using System;
-using System.Data.SQLite;
 using System.IO;
 using mbiXaddin.EmailIntegration.Diagnostics;
 
@@ -43,9 +42,6 @@ namespace mbiXaddin.EmailIntegration.Infrastructure
         {
             try
             {
-                SQLiteConnection.ClearAllPools();
-                GC.Collect();
-                GC.WaitForPendingFinalizers();
                 if (secureDelete && File.Exists(temp))
                 {
                     byte[] dummy = new byte[4096];

@@ -116,7 +116,7 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
         {
             TempFileProcessor.ProcessCopy(dbPath, temp =>
             {
-                using (var conn = new SQLiteConnection($"Data Source={temp};Version=3;ReadOnly=True;"))
+                using (var conn = new SQLiteConnection($"Data Source={temp};Version=3;ReadOnly=True;Pooling=False;"))
                 {
                     conn.Open();
                     var tableNames = new List<string>();

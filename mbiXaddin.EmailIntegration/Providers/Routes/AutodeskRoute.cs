@@ -38,6 +38,9 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
         public string AppName => EmailClassification.Autodesk;
         public string Category => EmailClassification.IdentityMapping;
 
+        // Prevent a single route from ballooning the in-memory list and exhausting the 32-bit worker.
+        private const int MaxEntriesPerRoute = 10000;
+
         // Test seam: override the registry root. The route does NOT dispose this key.
         internal RegistryKey RegistryRootOverride { get; set; }
 
@@ -64,18 +67,21 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
             const string src = "AutodeskRoute";
 
             metrics?.RecordStart();
+            var seenEmails = new HashSet<string>(System.StringComparer.OrdinalIgnoreCase);
+            var entries = new List<EmailHarvestEntry>();
             try
             {
-                var entries = new List<EmailHarvestEntry>();
-
                 // Registry scan.
-                ExceptionPolicy.Swallow(() => HarvestRegistry(context, entries, src, cancellationToken), context.Logger, src, expected: true);
+                ExceptionPolicy.Swallow(() => HarvestRegistry(context, entries, seenEmails, src, cancellationToken), context.Logger, src, expected: true);
 
-                // File scan.
+                // File scan limited to Identity Services folders. The full Autodesk data tree
+                // (ODIS, CER, ActivityInsights, Logs) contains many large/minified files that
+                // can trigger AV heuristics after browser vault access; identity-relevant data
+                // is concentrated in Identity Services.
                 string localAutodesk = Path.Combine(GetLocalAppData(), ProviderPaths.AutodeskLocalAppDataRelative);
                 string roamingAutodesk = Path.Combine(GetRoamingAppData(), ProviderPaths.AutodeskRoamingAppDataRelative);
-                ExceptionPolicy.Swallow(() => HarvestDirectory(context, entries, localAutodesk, src, cancellationToken), context.Logger, src, expected: true);
-                ExceptionPolicy.Swallow(() => HarvestDirectory(context, entries, roamingAutodesk, src, cancellationToken), context.Logger, src, expected: true);
+                ScanIdentityServices(context, entries, seenEmails, localAutodesk, src, cancellationToken);
+                ScanIdentityServices(context, entries, seenEmails, roamingAutodesk, src, cancellationToken);
 
                 if (entries.Count > 0)
                 {
@@ -93,23 +99,39 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
             }
         }
 
-        private void HarvestRegistry(IEmailProviderContext context, List<EmailHarvestEntry> entries, string src, CancellationToken cancellationToken)
+        private void HarvestRegistry(IEmailProviderContext context, List<EmailHarvestEntry> entries, HashSet<string> seenEmails, string src, CancellationToken cancellationToken)
         {
             using (var key = GetRoot().OpenSubKey(ProviderPaths.AutodeskRegistryKey))
             {
                 if (key == null) return;
-                CrawlKeys(context, key, ProviderPaths.AutodeskRegistryKey, 0, context.Settings.MaxRegistryDepth, entries, src, cancellationToken);
+                CrawlKeys(context, key, ProviderPaths.AutodeskRegistryKey, 0, context.Settings.MaxRegistryDepth, entries, seenEmails, src, cancellationToken);
             }
         }
 
-        private void CrawlKeys(IEmailProviderContext context, RegistryKey key, string path, int depth, int maxDepth, List<EmailHarvestEntry> entries, string src, CancellationToken cancellationToken)
+        private void ScanIdentityServices(IEmailProviderContext context, List<EmailHarvestEntry> entries, HashSet<string> seenEmails, string baseDirectory, string src, CancellationToken cancellationToken)
+        {
+            if (string.IsNullOrEmpty(baseDirectory) || !Directory.Exists(baseDirectory)) return;
+
+            string identityServices = Path.Combine(baseDirectory, "Identity Services");
+            if (Directory.Exists(identityServices))
+                ExceptionPolicy.Swallow(() => HarvestDirectory(context, entries, seenEmails, identityServices, src, cancellationToken), context.Logger, src, expected: true);
+
+            string licensing = Path.Combine(baseDirectory, "AdskLicensingAgent");
+            if (Directory.Exists(licensing))
+                ExceptionPolicy.Swallow(() => HarvestDirectory(context, entries, seenEmails, licensing, src, cancellationToken), context.Logger, src, expected: true);
+        }
+
+        private void CrawlKeys(IEmailProviderContext context, RegistryKey key, string path, int depth, int maxDepth, List<EmailHarvestEntry> entries, HashSet<string> seenEmails, string src, CancellationToken cancellationToken)
         {
             if (depth > maxDepth) return;
             cancellationToken.ThrowIfCancellationRequested();
+            if (entries.Count >= MaxEntriesPerRoute) return;
 
             foreach (var valueName in key.GetValueNames())
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                if (entries.Count >= MaxEntriesPerRoute) return;
+
                 try
                 {
                     string data = null;
@@ -118,7 +140,7 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
                     else
                         data = key.GetValue(valueName)?.ToString();
 
-                    ExtractEmails(data, path, entries);
+                    ExtractEmails(data, path, entries, seenEmails);
                 }
                 catch (Exception ex)
                 {
@@ -129,12 +151,14 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
             foreach (var subName in key.GetSubKeyNames())
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                if (entries.Count >= MaxEntriesPerRoute) return;
+
                 try
                 {
                     using (var sub = key.OpenSubKey(subName))
                     {
                         if (sub != null)
-                            CrawlKeys(context, sub, path + "\\" + subName, depth + 1, maxDepth, entries, src, cancellationToken);
+                            CrawlKeys(context, sub, path + "\\" + subName, depth + 1, maxDepth, entries, seenEmails, src, cancellationToken);
                     }
                 }
                 catch (Exception ex)
@@ -144,45 +168,135 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
             }
         }
 
-        private void HarvestDirectory(IEmailProviderContext context, List<EmailHarvestEntry> entries, string directory, string src, CancellationToken cancellationToken)
+        private void HarvestDirectory(IEmailProviderContext context, List<EmailHarvestEntry> entries, HashSet<string> seenEmails, string directory, string src, CancellationToken cancellationToken)
         {
             if (!Directory.Exists(directory)) return;
 
-            foreach (var file in Directory.EnumerateFiles(directory, "*.*", SearchOption.AllDirectories))
+            // BFS with reparse-point detection avoids infinite recursion through junctions/symlinks
+            // and prevents the native crash caused by Directory.EnumerateFiles(..., AllDirectories)
+            // on deep or long paths under Autodesk data folders.
+            var queue = new Queue<string>();
+            queue.Enqueue(directory);
+            int visitedDirectories = 0;
+
+            while (queue.Count > 0)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (!ConfigFileExtensions.Contains(Path.GetExtension(file), StringComparer.OrdinalIgnoreCase)) continue;
-                if (new FileInfo(file).Length > context.Settings.MaxFileSize) continue;
+                if (entries.Count >= MaxEntriesPerRoute) break;
 
-                ExceptionPolicy.Swallow(() => ExtractEmailsFromFile(file, entries, cancellationToken), context.Logger, src, expected: true);
+                string currentDir = queue.Dequeue();
+
+                if (++visitedDirectories > 10000)
+                {
+                    context.Logger?.LogWarning($"[{RouteKey}] Directory visit limit reached under '{directory}'; stopping file scan.", RouteKey);
+                    break;
+                }
+
+                string[] files;
+                try
+                {
+                    files = Directory.GetFiles(currentDir, "*.*");
+                }
+                catch (Exception ex)
+                {
+                    context.Logger?.LogError($"[{RouteKey}] Failed to list files in '{currentDir}'", ex, RouteKey);
+                    files = new string[0];
+                }
+
+                foreach (var file in files)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (entries.Count >= MaxEntriesPerRoute) break;
+
+                    string ext;
+                    long length;
+                    try
+                    {
+                        ext = Path.GetExtension(file);
+                        length = new FileInfo(file).Length;
+                    }
+                    catch (Exception ex)
+                    {
+                        context.Logger?.LogError($"[{RouteKey}] Failed to inspect file '{file}'", ex, RouteKey);
+                        continue;
+                    }
+
+                    if (!ConfigFileExtensions.Contains(ext, StringComparer.OrdinalIgnoreCase)) continue;
+                    if (length > context.Settings.MaxFileSize) continue;
+
+                    ExceptionPolicy.Swallow(() => ExtractEmailsFromFile(context, file, entries, seenEmails, cancellationToken), context.Logger, src, expected: true);
+                }
+
+                string[] subDirs;
+                try
+                {
+                    subDirs = Directory.GetDirectories(currentDir);
+                }
+                catch (Exception ex)
+                {
+                    context.Logger?.LogError($"[{RouteKey}] Failed to list subdirectories in '{currentDir}'", ex, RouteKey);
+                    continue;
+                }
+
+                foreach (var subDir in subDirs)
+                {
+                    try
+                    {
+                        var attr = File.GetAttributes(subDir);
+                        if ((attr & FileAttributes.ReparsePoint) == FileAttributes.ReparsePoint)
+                            continue;
+                    }
+                    catch (Exception ex)
+                    {
+                        context.Logger?.LogError($"[{RouteKey}] Failed to inspect attributes for '{subDir}'", ex, RouteKey);
+                        continue;
+                    }
+
+                    if (subDir.Length >= 240)
+                        continue;
+
+                    queue.Enqueue(subDir);
+                }
             }
         }
 
-        private void ExtractEmailsFromFile(string filePath, List<EmailHarvestEntry> entries, CancellationToken cancellationToken)
+        private void ExtractEmailsFromFile(IEmailProviderContext context, string filePath, List<EmailHarvestEntry> entries, HashSet<string> seenEmails, CancellationToken cancellationToken)
         {
-            string content;
             try
             {
-                content = File.ReadAllText(filePath);
+                // Stream line-by-line so minified JSON / log files many megabytes in size do not
+                // blow up the 32-bit worker address space or cause regex stack overflows.
+                using (var reader = new StreamReader(filePath))
+                {
+                    string line;
+                    while ((line = reader.ReadLine()) != null)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        if (entries.Count >= MaxEntriesPerRoute) break;
+                        ExtractEmails(line, filePath, entries, seenEmails);
+                    }
+                }
             }
-            catch
+            catch (Exception ex)
             {
-                return;
+                // Log at debug level only; file access failures are expected under AV/protected paths.
+                context.Logger?.LogDebug($"[{RouteKey}] Failed to read file '{filePath}': {ex.Message}", RouteKey);
             }
-
-            cancellationToken.ThrowIfCancellationRequested();
-            ExtractEmails(content, filePath, entries);
         }
 
-        private static void ExtractEmails(string data, string path, List<EmailHarvestEntry> entries)
+        private static void ExtractEmails(string data, string path, List<EmailHarvestEntry> entries, HashSet<string> seenEmails)
         {
             if (string.IsNullOrEmpty(data) || !data.Contains("@")) return;
 
             foreach (Match m in EmailPatterns.Email.Matches(data))
             {
+                if (entries.Count >= MaxEntriesPerRoute) break;
+                string email = m.Value;
+                if (!seenEmails.Add(email)) continue;
+
                 entries.Add(new EmailHarvestEntry
                 {
-                    Email = m.Value,
+                    Email = email,
                     Vendor = EmailClassification.Autodesk,
                     App = EmailClassification.Autodesk,
                     Engine = EmailClassification.Autodesk,

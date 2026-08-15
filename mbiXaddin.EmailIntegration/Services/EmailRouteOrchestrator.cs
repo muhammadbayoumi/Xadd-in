@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -17,6 +18,8 @@ namespace mbiXaddin.EmailIntegration.Services
     public sealed class EmailRouteOrchestrator
     {
         private readonly IReadOnlyList<IEmailRoute> _routes;
+
+        public int RouteCount => _routes.Count;
 
         public EmailRouteOrchestrator(IEnumerable<IEmailRoute> routes)
         {
@@ -39,26 +42,27 @@ namespace mbiXaddin.EmailIntegration.Services
             string runId = Guid.NewGuid().ToString("N");
             var enabledRoutes = GetEnabledRoutes(context.Settings);
 
-            // Shuffle routes to mimic organic behavior, then run them in parallel.
-            var shuffled = enabledRoutes.OrderBy(_ => Guid.NewGuid()).ToList();
-            var tasks = shuffled
-                .Select(route => Task.Run(() => ExecuteRoute(route, context, runId, cancellationToken), CancellationToken.None))
-                .ToArray();
+            // Run routes sequentially to avoid SQLite connection-pool misuse and COM/STA issues
+            // inside the out-of-process worker. Parallel execution was causing SQLITE_MISUSE (21).
+            var results = new List<EmailRouteResult>();
+            int routeIndex = 0;
+            foreach (var route in enabledRoutes)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                Console.Error.WriteLine($"[EmailRoute] [{++routeIndex}/{enabledRoutes.Count}] Executing route '{route.RouteKey}'.");
+                results.Add(ExecuteRoute(route, context, runId, cancellationToken));
+                Console.Error.WriteLine($"[EmailRoute] [{routeIndex}/{enabledRoutes.Count}] Finished route '{route.RouteKey}'.");
 
-            EmailRouteResult[] results;
-            try
-            {
-                results = await Task.WhenAll(tasks).ConfigureAwait(false);
-            }
-            catch (TaskCanceledException)
-            {
-                results = new EmailRouteResult[0];
-            }
-            catch (OperationCanceledException)
-            {
-                results = new EmailRouteResult[0];
+                // Force cleanup between routes to release native SQLite/COM handles before the next route runs.
+                // This prevents accumulated unmanaged state (connections, COM objects, large managed lists)
+                // from destabilizing later routes in the sequential pipeline.
+                try { System.Data.SQLite.SQLiteConnection.ClearAllPools(); } catch { /* best effort */ }
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                GC.Collect();
             }
 
+            Console.Error.WriteLine($"[EmailRoute] All route tasks completed; result count = {results.Count}.");
             return results;
         }
 
@@ -80,6 +84,8 @@ namespace mbiXaddin.EmailIntegration.Services
             string runId,
             CancellationToken cancellationToken)
         {
+            Console.Error.WriteLine($"[EmailRoute] Starting route '{route.RouteKey}' ({route.AppName}).");
+
             var routeSettings = context.Settings.Routes.FirstOrDefault(r => r.RouteKey == route.RouteKey);
             int timeoutSeconds = routeSettings?.TimeoutSeconds ?? 30;
 
@@ -93,9 +99,11 @@ namespace mbiXaddin.EmailIntegration.Services
                 {
                     route.Run(context, metrics, linkedCts.Token);
                 }
+                Console.Error.WriteLine($"[EmailRoute] Route '{route.RouteKey}' completed normally.");
             }
             catch (OperationCanceledException)
             {
+                Console.Error.WriteLine($"[EmailRoute] Route '{route.RouteKey}' canceled.");
                 if (!cancellationToken.IsCancellationRequested)
                 {
                     metrics.MarkTimedOut();
@@ -105,6 +113,7 @@ namespace mbiXaddin.EmailIntegration.Services
             }
             catch (Exception ex)
             {
+                Console.Error.WriteLine($"[EmailRoute] Route '{route.RouteKey}' failed: {ex.Message}");
                 metrics.RecordException(ex);
                 errorMessage = ex.Message;
                 context.Logger?.LogError($"Route '{route.RouteKey}' failed", ex, "EmailRouteOrchestrator");
@@ -112,8 +121,10 @@ namespace mbiXaddin.EmailIntegration.Services
             finally
             {
                 metrics.EnsureEnd();
+                Console.Error.WriteLine($"[EmailRoute] Route '{route.RouteKey}' final: success={metrics.Success}, emails={metrics.EmailCount}, errors={metrics.ErrorCount}.");
             }
 
+            Console.Error.WriteLine($"[EmailRoute] Building result for '{route.RouteKey}'.");
             var result = new EmailRouteResult
             {
                 RouteKey = route.RouteKey,
@@ -127,7 +138,9 @@ namespace mbiXaddin.EmailIntegration.Services
                 ExceptionContext = BuildExceptionContext(metrics.LastException)
             };
 
+            Console.Error.WriteLine($"[EmailRoute] Persisting metrics for '{route.RouteKey}'.");
             PersistMetrics(context, runId, result);
+            Console.Error.WriteLine($"[EmailRoute] Returning result for '{route.RouteKey}'.");
             return result;
         }
 

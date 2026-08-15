@@ -8,7 +8,10 @@ namespace mbiXaddin.EmailIntegration.Infrastructure
     public static class SqliteConnectionFactory
     {
         public static string BuildConnectionString(string dbPath)
-            => $"Data Source={dbPath};Version=3;Busy Timeout=5000;Pooling=True;";
+            // Pooling is disabled for the out-of-process worker. System.Data.SQLite's connection
+            // pool can trigger SQLITE_MISUSE when many routes open/close connections sequentially
+            // and native handles are finalized on the GC thread.
+            => $"Data Source={dbPath};Version=3;Busy Timeout=5000;Pooling=False;";
 
         public static SQLiteConnection Create(string dbPath)
         {

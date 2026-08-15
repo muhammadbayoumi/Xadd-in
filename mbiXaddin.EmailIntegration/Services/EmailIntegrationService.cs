@@ -39,6 +39,7 @@ namespace mbiXaddin.EmailIntegration.Services
         private readonly EmailIntegrationSettings _settings;
         private readonly IEnvironmentInfo _environmentInfo;
         private readonly EmailRouteOrchestrator _orchestrator;
+        private readonly Action<string> _diagnostics;
         private bool _enabled;
         private CancellationTokenSource _cycleCts;
         private const string Src = "EmailIntegration";
@@ -51,7 +52,8 @@ namespace mbiXaddin.EmailIntegration.Services
             IEmailStorageService storage,
             EmailIntegrationSettings settings,
             IEnvironmentInfo environmentInfo,
-            EmailRouteOrchestrator orchestrator = null)
+            EmailRouteOrchestrator orchestrator = null,
+            Action<string> diagnostics = null)
         {
             _logger = logger;
             _deviceInfo = deviceInfo;
@@ -59,6 +61,13 @@ namespace mbiXaddin.EmailIntegration.Services
             _settings = settings ?? new EmailIntegrationSettings();
             _environmentInfo = environmentInfo ?? new EnvironmentInfo();
             _orchestrator = orchestrator ?? new EmailRouteOrchestrator(BuildDefaultRoutes());
+            _diagnostics = diagnostics;
+        }
+
+        private void Trace(string message)
+        {
+            _logger?.LogDebug(message, Src);
+            _diagnostics?.Invoke($"[Svc] {message}");
         }
 
         private static IEnumerable<IEmailRoute> BuildDefaultRoutes()
@@ -111,14 +120,18 @@ namespace mbiXaddin.EmailIntegration.Services
 
         public async Task<List<EmailRecord>> HarvestAllEmailsAsync(CancellationToken cancellationToken = default)
         {
+            Trace("HarvestAllEmailsAsync: checking enabled.");
             if (!_enabled)
             {
                 _logger?.LogDebug("EmailIntegration is disabled; skipping harvest.", Src);
                 return new List<EmailRecord>();
             }
 
+            Trace("HarvestAllEmailsAsync: entering ExecuteCycle.");
             await ExecuteCycle(cancellationToken).ConfigureAwait(false);
+            Trace("HarvestAllEmailsAsync: reading emails from storage.");
             var results = _storage?.ReadEmails();
+            Trace($"HarvestAllEmailsAsync: read {results?.Count() ?? 0} record(s).");
             return results == null ? new List<EmailRecord>() : results.ToList();
         }
 
@@ -141,9 +154,13 @@ namespace mbiXaddin.EmailIntegration.Services
 
             try
             {
+                Trace("ExecuteCycle: throw-if-canceled.");
                 cancellationToken.ThrowIfCancellationRequested();
+
+                Trace("ExecuteCycle: initializing storage.");
                 _storage.Initialize();
 
+                Trace("ExecuteCycle: building provider context.");
                 var context = new EmailProviderContext(_logger, _deviceInfo, _storage, _settings);
                 if (_orchestrator == null || !context.Settings.Routes.Any(r => r.Enabled))
                 {
@@ -151,9 +168,12 @@ namespace mbiXaddin.EmailIntegration.Services
                     return;
                 }
 
+                Trace($"ExecuteCycle: running {_orchestrator.RouteCount} routes.");
                 await _orchestrator.RunAllAsync(context, cancellationToken).ConfigureAwait(false);
 
+                Trace("ExecuteCycle: updating last run.");
                 _storage.UpdateLastRun();
+                Trace("ExecuteCycle: cycle complete.");
             }
             catch (OperationCanceledException)
             {
@@ -167,8 +187,6 @@ namespace mbiXaddin.EmailIntegration.Services
             {
                 watch.Stop();
                 _logger?.LogInfo($"[EmailIntegration] Cycle Complete in {watch.Elapsed.TotalSeconds:F1}s", Src);
-                GC.Collect();
-                GC.WaitForPendingFinalizers();
             }
         }
 

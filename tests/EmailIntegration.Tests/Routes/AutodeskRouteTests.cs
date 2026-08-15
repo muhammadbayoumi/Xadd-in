@@ -43,9 +43,11 @@ namespace EmailIntegration.Tests.Routes
         public void Run_ConfigFile_HarvestsEmail()
         {
             string tempLocal = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
-            string autodeskDir = Path.Combine(tempLocal, "Autodesk");
-            Directory.CreateDirectory(autodeskDir);
-            File.WriteAllText(Path.Combine(autodeskDir, "settings.json"), "{ \"email\": \"file.user@contoso.com\" }");
+            // The route intentionally limits file scanning to identity-relevant Autodesk folders
+            // to avoid AV heuristics on large telemetry/installer trees.
+            string identityServicesDir = Path.Combine(tempLocal, "Autodesk", "Identity Services");
+            Directory.CreateDirectory(identityServicesDir);
+            File.WriteAllText(Path.Combine(identityServicesDir, "settings.json"), "{ \"email\": \"file.user@contoso.com\" }");
 
             var route = new AutodeskRoute
             {
