@@ -39,6 +39,7 @@ namespace mbiXaddin.EmailIntegration.Constants
 
         // Metadata keys
         public const string LastRunDateKey = "LastRunDate";
+        public const string LastCompletedRunIdKey = "LastCompletedRunId";
 
         // Filter patterns
         public const string WhatsAppDomainFilter = "%@c.us%";

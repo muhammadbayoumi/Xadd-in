@@ -61,6 +61,16 @@ namespace EmailIntegration.Tests.Fakes
             });
         }
 
+        public List<string> SuccessfulRouteKeysOfLatestIncompleteRun { get; set; } = new List<string>();
+
+        public string LastCompletedRunId { get; private set; }
+
+        public List<string> GetSuccessfulRouteKeysOfLatestIncompleteRun()
+            => SuccessfulRouteKeysOfLatestIncompleteRun;
+
+        public void MarkRunCompleted(string runId)
+            => LastCompletedRunId = runId;
+
         public void Dispose() { }
 
         public sealed class RouteMetricsSnapshot

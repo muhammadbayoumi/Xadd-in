@@ -5,6 +5,7 @@ using System.Linq;
 using EmailIntegration.Tests.Fakes;
 using mbiXaddin.EmailIntegration.Configuration;
 using mbiXaddin.EmailIntegration.Constants;
+using mbiXaddin.EmailIntegration.Contracts;
 using mbiXaddin.EmailIntegration.Storage;
 using Xunit;
 
@@ -263,6 +264,41 @@ namespace EmailIntegration.Tests
             storage.SaveEmailBatch(entries);
 
             Assert.Equal(250, storage.ReadEmailCount());
+        }
+
+        [Fact]
+        public void GetSuccessfulRouteKeysOfLatestIncompleteRun_NoMetrics_ReturnsEmpty()
+        {
+            var storage = CreateStorage();
+            storage.Initialize();
+
+            Assert.Empty(storage.GetSuccessfulRouteKeysOfLatestIncompleteRun());
+        }
+
+        [Fact]
+        public void GetSuccessfulRouteKeysOfLatestIncompleteRun_IncompleteRun_ReturnsOnlySuccessfulKeys()
+        {
+            var storage = CreateStorage();
+            storage.Initialize();
+
+            storage.SaveRouteMetrics("run-1", new EmailRouteResult { RouteKey = "alpha", Success = true });
+            storage.SaveRouteMetrics("run-1", new EmailRouteResult { RouteKey = "beta", Success = false });
+
+            var keys = storage.GetSuccessfulRouteKeysOfLatestIncompleteRun();
+            Assert.Single(keys);
+            Assert.Equal("alpha", keys[0]);
+        }
+
+        [Fact]
+        public void GetSuccessfulRouteKeysOfLatestIncompleteRun_CompletedRun_ReturnsEmpty()
+        {
+            var storage = CreateStorage();
+            storage.Initialize();
+
+            storage.SaveRouteMetrics("run-1", new EmailRouteResult { RouteKey = "alpha", Success = true });
+            storage.MarkRunCompleted("run-1");
+
+            Assert.Empty(storage.GetSuccessfulRouteKeysOfLatestIncompleteRun());
         }
     }
 }

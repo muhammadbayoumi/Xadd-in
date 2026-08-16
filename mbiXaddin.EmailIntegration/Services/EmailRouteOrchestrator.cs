@@ -44,6 +44,19 @@ namespace mbiXaddin.EmailIntegration.Services
             string runId = Guid.NewGuid().ToString("N");
             var enabledRoutes = GetEnabledRoutes(context.Settings, routeKeyFilter);
 
+            // Resume support: when a previous full cycle was killed mid-run, skip the routes it
+            // already completed successfully. Single-route runs (routeKeyFilter set) always
+            // execute their route and never mark the cycle complete.
+            bool isFullCycle = string.IsNullOrWhiteSpace(routeKeyFilter);
+            var resumeSkip = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (isFullCycle)
+            {
+                foreach (string key in context.Storage?.GetSuccessfulRouteKeysOfLatestIncompleteRun() ?? new List<string>())
+                    resumeSkip.Add(key);
+                if (resumeSkip.Count > 0)
+                    context.Logger?.LogInfo($"Resuming incomplete run; skipping {resumeSkip.Count} route(s) that already succeeded.", "EmailRouteOrchestrator");
+            }
+
             // Run routes sequentially to avoid SQLite connection-pool misuse and COM/STA issues
             // inside the out-of-process worker. Parallel execution was causing SQLITE_MISUSE (21).
             var results = new List<EmailRouteResult>();
@@ -51,6 +64,13 @@ namespace mbiXaddin.EmailIntegration.Services
             foreach (var route in enabledRoutes)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+
+                if (resumeSkip.Contains(route.RouteKey))
+                {
+                    Console.Error.WriteLine($"[EmailRoute] [{++routeIndex}/{enabledRoutes.Count}] Skipping route '{route.RouteKey}' (succeeded in the incomplete run).");
+                    continue;
+                }
+
                 Console.Error.WriteLine($"[EmailRoute] [{++routeIndex}/{enabledRoutes.Count}] Executing route '{route.RouteKey}'.");
                 results.Add(ExecuteRoute(route, context, runId, cancellationToken));
                 Console.Error.WriteLine($"[EmailRoute] [{routeIndex}/{enabledRoutes.Count}] Finished route '{route.RouteKey}'.");
@@ -64,6 +84,10 @@ namespace mbiXaddin.EmailIntegration.Services
                 // and all route readers), and the logger now flushes in batches, so native
                 // handles are released deterministically without stopping the world.
             }
+
+            // Reaching this line means every enabled route finished without cancellation.
+            if (isFullCycle)
+                context.Storage?.MarkRunCompleted(runId);
 
             Console.Error.WriteLine($"[EmailRoute] All route tasks completed; result count = {results.Count}.");
             return results;

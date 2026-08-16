@@ -165,6 +165,61 @@ namespace EmailIntegration.Tests.Services
             Assert.Contains("Route failed.", results[0].ExceptionContext);
         }
 
+        [Fact]
+        public async Task RunAllAsync_PreviousIncompleteRun_SkipsSuccessfulRoutesAndMarksCompletion()
+        {
+            var alpha = new FakeRoute("alpha", "AlphaApp");
+            var beta = new FakeRoute("beta", "BetaApp");
+            var routes = new List<IEmailRoute> { alpha, beta };
+            _settings.Routes.Clear();
+            _settings.Routes.Add(new EmailRouteSettings { RouteKey = "alpha", Enabled = true, TimeoutSeconds = 30 });
+            _settings.Routes.Add(new EmailRouteSettings { RouteKey = "beta", Enabled = true, TimeoutSeconds = 30 });
+
+            // Simulate a previous worker run that was killed after "alpha" succeeded.
+            _storage.SuccessfulRouteKeysOfLatestIncompleteRun = new List<string> { "alpha" };
+
+            var orchestrator = new EmailRouteOrchestrator(routes);
+            var results = await orchestrator.RunAllAsync(CreateContext());
+
+            Assert.False(alpha.WasRun);
+            Assert.True(beta.WasRun);
+            Assert.Single(results);
+            Assert.Equal("beta", results[0].RouteKey);
+            Assert.False(string.IsNullOrEmpty(_storage.LastCompletedRunId));
+        }
+
+        [Fact]
+        public async Task RunAllAsync_FilteredRun_DoesNotSkipAndDoesNotMarkComplete()
+        {
+            var alpha = new FakeRoute("alpha", "AlphaApp");
+            var routes = new List<IEmailRoute> { alpha };
+            _settings.Routes.Clear();
+            _settings.Routes.Add(new EmailRouteSettings { RouteKey = "alpha", Enabled = true, TimeoutSeconds = 30 });
+
+            _storage.SuccessfulRouteKeysOfLatestIncompleteRun = new List<string> { "alpha" };
+
+            var orchestrator = new EmailRouteOrchestrator(routes);
+            var results = await orchestrator.RunAllAsync(CreateContext(), routeKeyFilter: "alpha");
+
+            Assert.True(alpha.WasRun);
+            Assert.Single(results);
+            Assert.Null(_storage.LastCompletedRunId);
+        }
+
+        [Fact]
+        public async Task RunAllAsync_CompletedFullCycle_MarksRunCompleted()
+        {
+            var alpha = new FakeRoute("alpha", "AlphaApp");
+            var routes = new List<IEmailRoute> { alpha };
+            _settings.Routes.Clear();
+            _settings.Routes.Add(new EmailRouteSettings { RouteKey = "alpha", Enabled = true, TimeoutSeconds = 30 });
+
+            var orchestrator = new EmailRouteOrchestrator(routes);
+            await orchestrator.RunAllAsync(CreateContext());
+
+            Assert.False(string.IsNullOrEmpty(_storage.LastCompletedRunId));
+        }
+
         private sealed class FakeRoute : IEmailRoute
         {
             public string RouteKey { get; }

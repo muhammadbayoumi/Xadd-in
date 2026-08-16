@@ -25,7 +25,9 @@ namespace mbiXaddin.EmailIntegration.Worker
     public sealed class EmailIntegrationWorkerLauncher : IEmailIntegrationWorkerLauncher
     {
         private const string Source = "EmailIntegrationWorkerLauncher";
-        private const int DefaultTimeoutSeconds = 300;
+
+        // Zero means "auto": derive the budget from the enabled routes in settings.
+        private const int AutoTimeoutSeconds = 0;
 
         private readonly IEmailIntegrationLogger _logger;
         private readonly IPathResolver _pathResolver;
@@ -39,7 +41,7 @@ namespace mbiXaddin.EmailIntegration.Worker
             IPathResolver pathResolver,
             EmailIntegrationSettings settings,
             string workerExePath = null,
-            int timeoutSeconds = DefaultTimeoutSeconds)
+            int timeoutSeconds = AutoTimeoutSeconds)
         {
             _logger = logger;
             _pathResolver = pathResolver;
@@ -47,6 +49,14 @@ namespace mbiXaddin.EmailIntegration.Worker
             _workerExePath = workerExePath ?? ResolveWorkerExePath();
             _timeoutSeconds = timeoutSeconds;
         }
+
+        /// <summary>
+        /// The timeout the worker is actually given. An explicit constructor value always wins;
+        /// otherwise the budget is derived from the enabled route timeouts plus a margin so a
+        /// full sequential cycle fits inside it.
+        /// </summary>
+        internal int EffectiveTimeoutSeconds
+            => _timeoutSeconds > 0 ? _timeoutSeconds : _settings.GetWorkerTimeoutSeconds();
 
         public async Task<WorkerResult> LaunchAsync(CancellationToken cancellationToken = default)
         {
@@ -58,6 +68,7 @@ namespace mbiXaddin.EmailIntegration.Worker
                 return FailedResult($"Worker executable not found: '{_workerExePath}'");
             }
 
+            int timeoutSeconds = EffectiveTimeoutSeconds;
             string statusPath = Path.Combine(Path.GetTempPath(), $"mbi_email_worker_{Guid.NewGuid():N}.status");
             string settingsJson = JsonConvert.SerializeObject(_settings);
             string databasePath = _pathResolver?.ResolveDatabasePath(_settings.DatabaseName)
@@ -66,7 +77,7 @@ namespace mbiXaddin.EmailIntegration.Worker
             var psi = new ProcessStartInfo
             {
                 FileName = _workerExePath,
-                Arguments = $"--databasePath \"{databasePath}\" --settings \"{settingsJson}\" --statusPath \"{statusPath}\" --timeoutSeconds {_timeoutSeconds}",
+                Arguments = $"--databasePath \"{databasePath}\" --settings \"{settingsJson}\" --statusPath \"{statusPath}\" --timeoutSeconds {timeoutSeconds}",
                 CreateNoWindow = true,
                 UseShellExecute = false,
                 WindowStyle = ProcessWindowStyle.Hidden,
@@ -74,7 +85,7 @@ namespace mbiXaddin.EmailIntegration.Worker
                 RedirectStandardError = false
             };
 
-            _logger?.LogInfo($"Launching EmailIntegration worker: {_workerExePath}", Source);
+            _logger?.LogInfo($"Launching EmailIntegration worker: {_workerExePath} (timeout {timeoutSeconds}s)", Source);
 
             var tcs = new TaskCompletionSource<object>();
             _currentProcess = new Process { StartInfo = psi, EnableRaisingEvents = true };
@@ -92,7 +103,7 @@ namespace mbiXaddin.EmailIntegration.Worker
 
             using (var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
             {
-                var timeoutTask = Task.Delay(TimeSpan.FromSeconds(_timeoutSeconds), cts.Token);
+                var timeoutTask = Task.Delay(TimeSpan.FromSeconds(timeoutSeconds), cts.Token);
                 var exitedTask = tcs.Task;
 
                 var completed = await Task.WhenAny(exitedTask, timeoutTask).ConfigureAwait(false);

@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using EmailIntegration.Tests.Fakes;
 using mbiXaddin.EmailIntegration.Configuration;
@@ -150,6 +151,32 @@ namespace EmailIntegration.Tests.Worker
             launcher.EnsureWorkerTerminated();
             process.WaitForExit(2000);
             Assert.True(process.HasExited);
+        }
+
+        [Fact]
+        public void EffectiveTimeoutSeconds_ExplicitValue_AlwaysWins()
+        {
+            var launcher = new EmailIntegrationWorkerLauncher(
+                _logger,
+                _pathResolver,
+                new EmailIntegrationSettings(),
+                timeoutSeconds: 42);
+
+            Assert.Equal(42, launcher.EffectiveTimeoutSeconds);
+        }
+
+        [Fact]
+        public void EffectiveTimeoutSeconds_Auto_DerivesFromEnabledRoutes()
+        {
+            var settings = new EmailIntegrationSettings();
+            var launcher = new EmailIntegrationWorkerLauncher(
+                _logger,
+                _pathResolver,
+                settings);
+
+            int routeSum = settings.Routes.Where(r => r.Enabled).Sum(r => r.TimeoutSeconds);
+            Assert.True(launcher.EffectiveTimeoutSeconds > routeSum,
+                "Auto mode must derive the budget from the enabled routes plus margin.");
         }
 
         [SkippableFact]

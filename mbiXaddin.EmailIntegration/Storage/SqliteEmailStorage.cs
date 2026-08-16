@@ -348,6 +348,78 @@ namespace mbiXaddin.EmailIntegration.Storage
             }, _logger, Src);
         }
 
+        public List<string> GetSuccessfulRouteKeysOfLatestIncompleteRun()
+        {
+            return ExceptionPolicy.Swallow(() =>
+            {
+                lock (_dbLock)
+                {
+                    using (var conn = SqliteConnectionFactory.Create(_dbPath))
+                    {
+                        conn.Open();
+
+                        string latestRunId = null;
+                        using (var cmd = new SQLiteCommand(
+                            "SELECT run_id FROM RouteMetrics ORDER BY started_at DESC, rowid DESC LIMIT 1;", conn))
+                        {
+                            object value = cmd.ExecuteScalar();
+                            latestRunId = value?.ToString();
+                        }
+
+                        if (string.IsNullOrEmpty(latestRunId))
+                            return new List<string>();
+
+                        string completedRunId = null;
+                        using (var cmd = new SQLiteCommand(
+                            $"SELECT {DatabaseSchema.ValueColumn} FROM {DatabaseSchema.RuntimeMetadataTable} WHERE {DatabaseSchema.KeyColumn} = '{DatabaseSchema.LastCompletedRunIdKey}';", conn))
+                        {
+                            object value = cmd.ExecuteScalar();
+                            completedRunId = value?.ToString();
+                        }
+
+                        // The latest run completed fully; nothing to resume.
+                        if (string.Equals(latestRunId, completedRunId, StringComparison.Ordinal))
+                            return new List<string>();
+
+                        var keys = new List<string>();
+                        using (var cmd = new SQLiteCommand(
+                            "SELECT route_key FROM RouteMetrics WHERE run_id = @runId AND success = 1;", conn))
+                        {
+                            cmd.Parameters.AddWithValue("@runId", latestRunId);
+                            using (var reader = cmd.ExecuteReader())
+                            {
+                                while (reader.Read())
+                                    keys.Add(reader[0]?.ToString());
+                            }
+                        }
+                        return keys;
+                    }
+                }
+            }, _logger, Src, new List<string>(), true);
+        }
+
+        public void MarkRunCompleted(string runId)
+        {
+            if (string.IsNullOrEmpty(runId)) return;
+
+            ExceptionPolicy.Swallow(() =>
+            {
+                lock (_dbLock)
+                {
+                    using (var conn = SqliteConnectionFactory.Create(_dbPath))
+                    {
+                        conn.Open();
+                        string sql = $"INSERT OR REPLACE INTO {DatabaseSchema.RuntimeMetadataTable} ({DatabaseSchema.KeyColumn}, {DatabaseSchema.ValueColumn}) VALUES ('{DatabaseSchema.LastCompletedRunIdKey}', @runId);";
+                        using (var cmd = new SQLiteCommand(sql, conn))
+                        {
+                            cmd.Parameters.AddWithValue("@runId", runId);
+                            cmd.ExecuteNonQuery();
+                        }
+                    }
+                }
+            }, _logger, Src);
+        }
+
         public void Dispose()
         {
             // SQLite pools are cleared on cleanup; nothing else to dispose here.

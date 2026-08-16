@@ -127,6 +127,28 @@ namespace mbiXaddin.EmailIntegration.Configuration
         public int MaxEmailsPerFolder { get; set; } = 500;
         public string DatabaseName { get; set; } = ProviderPaths.DefaultDatabaseName;
 
+        /// <summary>
+        /// Extra seconds added on top of the summed route timeouts when computing the worker
+        /// budget (process startup, storage init, final reads).
+        /// </summary>
+        public int WorkerTimeoutMarginSeconds { get; set; } = 60;
+
+        /// <summary>
+        /// Computes the worker-level timeout from the enabled routes so the process budget
+        /// always covers the route budget. Sequential execution means the budgets add.
+        /// </summary>
+        public int GetWorkerTimeoutSeconds()
+        {
+            EnsureDefaultRoutes();
+            int sum = 0;
+            foreach (var route in Routes)
+            {
+                if (route.Enabled)
+                    sum += route.TimeoutSeconds;
+            }
+            return sum + WorkerTimeoutMarginSeconds;
+        }
+
         public EmailIntegrationSettings()
         {
             EnsureDefaultRoutes();
