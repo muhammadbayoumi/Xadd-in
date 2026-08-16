@@ -79,7 +79,7 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
             var entries = new List<EmailHarvestEntry>();
             TempFileProcessor.ProcessCopy(db, temp =>
             {
-                using (var conn = new SQLiteConnection($"Data Source={temp};Version=3;Pooling=False;"))
+                using (var conn = SqliteConnectionFactory.CreateReadOnly(temp))
                 {
                     conn.Open();
                     using (var cmd = new SQLiteCommand(

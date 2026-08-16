@@ -21,5 +21,18 @@ namespace mbiXaddin.EmailIntegration.Infrastructure
             SQLiteInteropDeployer.EnsureInteropPresent();
             return new SQLiteConnection(BuildConnectionString(dbPath));
         }
+
+        /// <summary>
+        /// Creates a read-only connection over a snapshot copy of a database owned by another
+        /// process (Chrome, Edge, Outlook, WhatsApp). Immutable mode disables SQLite locking
+        /// entirely: the snapshot never changes while we read it, and we never contend with the
+        /// owning process. Every route that reads a TempFileProcessor copy must use this.
+        /// </summary>
+        public static SQLiteConnection CreateReadOnly(string snapshotPath)
+        {
+            SQLiteInteropDeployer.EnsureInteropPresent();
+            return new SQLiteConnection(
+                $"Data Source={snapshotPath};Version=3;ReadOnly=True;Pooling=False;FailIfMissing=False;Immutable=True;");
+        }
     }
 }

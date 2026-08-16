@@ -84,7 +84,7 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
 
             TempFileProcessor.ProcessCopy(db, temp =>
             {
-                using (var conn = new SQLiteConnection($"Data Source={temp};Version=3;ReadOnly=True;Pooling=False;FailIfMissing=False;Immutable=True;"))
+                using (var conn = SqliteConnectionFactory.CreateReadOnly(temp))
                 {
                     conn.Open();
                     // Only read rows that reference a WhatsApp phone URL to avoid scanning the entire history.
@@ -130,7 +130,7 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
 
             TempFileProcessor.ProcessCopy(db, temp =>
             {
-                using (var conn = new SQLiteConnection($"Data Source={temp};Version=3;ReadOnly=True;Pooling=False;FailIfMissing=False;Immutable=True;"))
+                using (var conn = SqliteConnectionFactory.CreateReadOnly(temp))
                 {
                     conn.Open();
                     // Autofill values are only interesting if they reference a WhatsApp phone URL.

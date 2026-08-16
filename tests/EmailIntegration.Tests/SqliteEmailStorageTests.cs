@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using EmailIntegration.Tests.Fakes;
 using mbiXaddin.EmailIntegration.Configuration;
+using mbiXaddin.EmailIntegration.Constants;
 using mbiXaddin.EmailIntegration.Storage;
 using Xunit;
 
@@ -172,6 +173,70 @@ namespace EmailIntegration.Tests
             storage.UpdateLastRun();
 
             Assert.False(storage.ShouldRunToday());
+        }
+
+        [Fact]
+        public void SaveEmail_PhoneCategory_BypassesEmailRegexAndStoresNumber()
+        {
+            var storage = CreateStorage();
+            storage.Initialize();
+
+            // A raw WhatsApp number does not match the email regex; the Phone category branch
+            // in NormalizeEntry must keep it instead of rejecting it.
+            storage.SaveEmail("201009267537", "WhatsApp", "WhatsApp", "WhatsApp",
+                EmailClassification.Phone, "Contacts", "Personal", "https://wa.me/c/201009267537");
+
+            var emails = storage.ReadEmails().ToList();
+            Assert.Single(emails);
+            Assert.Equal("201009267537", emails[0].Email);
+        }
+
+        [Fact]
+        public void SaveEmail_PhoneCategory_TooShortNumber_IsIgnored()
+        {
+            var storage = CreateStorage();
+            storage.Initialize();
+
+            storage.SaveEmail("12345", "WhatsApp", "WhatsApp", "WhatsApp",
+                EmailClassification.Phone, "Contacts", "Personal", "https://wa.me/12345");
+
+            Assert.Empty(storage.ReadEmails());
+        }
+
+        [Fact]
+        public void SaveEmail_DuplicateEntry_IncrementsHitCount()
+        {
+            var storage = CreateStorage();
+            storage.Initialize();
+
+            storage.SaveEmail("dup@example.com", "Vendor", "App", "Engine", "Category", "Detail", "Unclassified", "source");
+            storage.SaveEmail("dup@example.com", "Vendor", "App", "Engine", "Category", "Detail", "Unclassified", "source");
+
+            string dbPath = Path.Combine(_root, "test.db");
+            using (var conn = new SQLiteConnection($"Data Source={dbPath};Version=3;ReadOnly=True;"))
+            {
+                conn.Open();
+                using (var cmd = new SQLiteCommand("SELECT hit_count FROM IntelVault WHERE email='dup@example.com';", conn))
+                {
+                    object value = cmd.ExecuteScalar();
+                    Assert.Equal(2L, (long)value);
+                }
+            }
+        }
+
+        [Fact]
+        public void ReadEmailCount_MatchesSavedRowsWithoutMaterializingThem()
+        {
+            var storage = CreateStorage();
+            storage.Initialize();
+
+            Assert.Equal(0, storage.ReadEmailCount());
+
+            storage.SaveEmail("one@example.com", "Vendor", "App", "Engine", "Category", "Detail", "Unclassified", "source");
+            storage.SaveEmail("two@example.com", "Vendor", "App", "Engine", "Category", "Detail", "Unclassified", "source");
+
+            Assert.Equal(2, storage.ReadEmailCount());
+            Assert.Equal(storage.ReadEmails().Count(), storage.ReadEmailCount());
         }
     }
 }

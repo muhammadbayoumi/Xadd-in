@@ -18,5 +18,6 @@ namespace mbiXaddin.EmailIntegration.Contracts
         string GetRealLocationHint();
         List<EmailRecord> HarvestAllEmails();
         Task<List<EmailRecord>> HarvestAllEmailsAsync(CancellationToken cancellationToken = default);
+        Task<int> HarvestEmailCountAsync(CancellationToken cancellationToken = default);
     }
 }

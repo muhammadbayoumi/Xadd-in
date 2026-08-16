@@ -61,8 +61,84 @@ namespace EmailIntegration.Tests.Routes
         }
 
         [Fact]
-        public void Harvest_ExtractsFromAdditionalChromeSources()
+        public void Harvest_CancellationRequested_ReturnsCollectedEntriesWithoutThrowing()
         {
+            string tempRoot = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            try
+            {
+                string defaultProfile = Path.Combine(tempRoot, "Default");
+                Directory.CreateDirectory(defaultProfile);
+                CreateHistoryWithWhatsAppUrls(Path.Combine(defaultProfile, "History"));
+
+                var cts = new CancellationTokenSource();
+                cts.Cancel();
+
+                // The contract: cancellation never throws out of Harvest; whatever was already
+                // collected is returned and a warning is logged.
+                var entries = ChromeWhatsAppScraper.Harvest(tempRoot, _logger, "test", cts.Token).ToList();
+
+                Assert.Empty(entries);
+                Assert.Contains(_logger.Messages, m => m.StartsWith("WARN|") && m.Contains("canceled"));
+            }
+            finally
+            {
+                try { Directory.Delete(tempRoot, recursive: true); } catch { /* cleanup best-effort */ }
+            }
+        }
+
+        [Fact]
+        public void Harvest_SourceDatabaseMissingExpectedTable_SkipsItAndKeepsOtherResults()
+        {
+            string tempRoot = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            try
+            {
+                string profile = Path.Combine(tempRoot, "Default");
+                Directory.CreateDirectory(profile);
+                CreateHistoryWithWhatsAppUrls(Path.Combine(profile, "History"));
+
+                // "Top Sites" exists but lacks the top_sites table (older Chrome schema).
+                string topSites = Path.Combine(profile, "Top Sites");
+                SQLiteConnection.CreateFile(topSites);
+                using (var conn = new SQLiteConnection($"Data Source={topSites};Version=3;"))
+                {
+                    conn.Open();
+                    using (var cmd = new SQLiteCommand("CREATE TABLE meta (key LONGVARCHAR, value LONGVARCHAR);", conn))
+                        cmd.ExecuteNonQuery();
+                }
+
+                var entries = ChromeWhatsAppScraper.Harvest(tempRoot, _logger, "test", CancellationToken.None).ToList();
+
+                Assert.Equal(3, entries.Count);
+            }
+            finally
+            {
+                try { Directory.Delete(tempRoot, recursive: true); } catch { /* cleanup best-effort */ }
+            }
+        }
+
+        [Fact]
+        public void Harvest_ProfileWithOnlyHistory_SkipsMissingSourcesSilently()
+        {
+            string tempRoot = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            try
+            {
+                string profile = Path.Combine(tempRoot, "Default");
+                Directory.CreateDirectory(profile);
+                CreateHistoryWithWhatsAppUrls(Path.Combine(profile, "History"));
+
+                var entries = ChromeWhatsAppScraper.Harvest(tempRoot, _logger, "test", CancellationToken.None).ToList();
+
+                Assert.Equal(3, entries.Count);
+                Assert.DoesNotContain(_logger.Messages, m => m.StartsWith("ERROR|"));
+            }
+            finally
+            {
+                try { Directory.Delete(tempRoot, recursive: true); } catch { /* cleanup best-effort */ }
+            }
+        }
+
+        [Fact]
+        public void Harvest_ExtractsFromAdditionalChromeSources()        {
             string tempRoot = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
             try
             {

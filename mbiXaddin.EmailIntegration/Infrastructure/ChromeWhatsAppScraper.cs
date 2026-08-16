@@ -57,43 +57,14 @@ namespace mbiXaddin.EmailIntegration.Infrastructure
                     cancellationToken.ThrowIfCancellationRequested();
                     if (!Directory.Exists(profileDir)) continue;
 
-                    // 1. History: wa.me links and web.whatsapp.com/send?phone=
-                    string historyDb = Path.Combine(profileDir, "History");
-                    ExceptionPolicy.Swallow(() => HarvestFromHistory(historyDb, entries, seenPhones, logger, source, cancellationToken), logger, source, expected: true);
-
-                    // 2. SQLite URL stores that may contain WhatsApp phone URLs.
-                    ExceptionPolicy.Swallow(() => HarvestFromSqliteUrlDatabase(Path.Combine(profileDir, "Shortcuts"), "SELECT url FROM omni_box_shortcuts WHERE url LIKE '%wa.me%' OR url LIKE '%whatsapp.com/send%phone=%';", entries, seenPhones, logger, source, cancellationToken), logger, source, expected: true);
-                    ExceptionPolicy.Swallow(() => HarvestFromSqliteUrlDatabase(Path.Combine(profileDir, "Top Sites"), "SELECT url FROM top_sites WHERE url LIKE '%wa.me%' OR url LIKE '%whatsapp.com/send%phone=%';", entries, seenPhones, logger, source, cancellationToken), logger, source, expected: true);
-                    ExceptionPolicy.Swallow(() => HarvestFromSqliteUrlDatabase(Path.Combine(profileDir, "Favicons"), "SELECT url FROM favicons WHERE url LIKE '%wa.me%' OR url LIKE '%whatsapp.com/send%phone=%';", entries, seenPhones, logger, source, cancellationToken), logger, source, expected: true);
-                    ExceptionPolicy.Swallow(() => HarvestFromSqliteUrlDatabase(Path.Combine(profileDir, "Login Data"), "SELECT origin_url FROM logins WHERE origin_url LIKE '%wa.me%' OR origin_url LIKE '%whatsapp.com/send%phone=%';", entries, seenPhones, logger, source, cancellationToken), logger, source, expected: true);
-                    ExceptionPolicy.Swallow(() => HarvestFromSqliteUrlDatabase(Path.Combine(profileDir, "Network Action Predictor"), "SELECT url FROM network_action_predictor WHERE url LIKE '%wa.me%' OR url LIKE '%whatsapp.com/send%phone=%';", entries, seenPhones, logger, source, cancellationToken), logger, source, expected: true);
-
-                    // 3. JSON sources: Bookmarks and Preferences.
-                    ExceptionPolicy.Swallow(() => HarvestFromJsonFile(Path.Combine(profileDir, "Bookmarks"), entries, seenPhones, cancellationToken), logger, source, expected: true);
-                    ExceptionPolicy.Swallow(() => HarvestFromJsonFile(Path.Combine(profileDir, "Preferences"), entries, seenPhones, cancellationToken), logger, source, expected: true);
-
-                    // 4. Sessions: open/closed tab URLs.
-                    string sessionsDir = Path.Combine(profileDir, "Sessions");
-                    ExceptionPolicy.Swallow(() => HarvestFromDirectory(sessionsDir, entries, seenPhones, logger, source, cancellationToken), logger, source, expected: true);
-
-                    // 5. WhatsApp Web IndexedDB leveldb files.
-                    string indexedDbDir = Path.Combine(profileDir, "IndexedDB", "https_web.whatsapp.com_0.indexeddb.leveldb");
-                    ExceptionPolicy.Swallow(() => HarvestFromDirectory(indexedDbDir, entries, seenPhones, logger, source, cancellationToken), logger, source, expected: true);
-
-                    // 6. WhatsApp Web LocalStorage leveldb files.
-                    string localStorageDir = Path.Combine(profileDir, "Local Storage", "leveldb");
-                    ExceptionPolicy.Swallow(() => HarvestFromDirectory(localStorageDir, entries, seenPhones, logger, source, cancellationToken), logger, source, expected: true);
-
-                    // 7. WhatsApp Web blob directory (sometimes contains plain metadata).
-                    string blobDir = Path.Combine(profileDir, "IndexedDB", "https_web.whatsapp.com_0.indexeddb.blob");
-                    ExceptionPolicy.Swallow(() => HarvestFromDirectory(blobDir, entries, seenPhones, logger, source, cancellationToken), logger, source, expected: true);
-
-                    // 8. Service-worker and session storage may contain WhatsApp URLs.
-                    string serviceWorkerDbDir = Path.Combine(profileDir, "Service Worker", "Database");
-                    ExceptionPolicy.Swallow(() => HarvestFromDirectory(serviceWorkerDbDir, entries, seenPhones, logger, source, cancellationToken), logger, source, expected: true);
-
-                    string sessionStorageDir = Path.Combine(profileDir, "Session Storage");
-                    ExceptionPolicy.Swallow(() => HarvestFromDirectory(sessionStorageDir, entries, seenPhones, logger, source, cancellationToken), logger, source, expected: true);
+                    foreach (var profileSource in ProfileSources)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        string fullPath = Path.Combine(profileDir, profileSource.RelativePath);
+                        ExceptionPolicy.Swallow(
+                            () => HarvestFromSource(profileSource, fullPath, entries, seenPhones, logger, source, cancellationToken),
+                            logger, source, expected: true);
+                    }
 
                     // Small randomized pause between Chrome profiles so the scanner does not hammer the disk.
                     RouteThrottler.SleepMicro();
@@ -105,6 +76,69 @@ namespace mbiXaddin.EmailIntegration.Infrastructure
             }
 
             return entries;
+        }
+
+        // ---- Profile sources (data-driven) -------------------------------------------------
+        // Adding a new Chrome source is a single row in this table. Every query must filter to
+        // WhatsApp-owned phone URLs so extraction stays strict even if the regex set evolves.
+
+        private enum SourceKind
+        {
+            SqliteQuery,
+            JsonFile,
+            DirectoryScan
+        }
+
+        private sealed class ProfileSource
+        {
+            public string RelativePath;
+            public SourceKind Kind;
+            public string Query;
+        }
+
+        private const string WhatsAppPhoneUrlLike = "url LIKE '%wa.me%' OR url LIKE '%whatsapp.com/send%phone=%'";
+
+        private static readonly ProfileSource[] ProfileSources =
+        {
+            Sqlite("History", $"SELECT url, title FROM urls WHERE {WhatsAppPhoneUrlLike};"),
+            Sqlite("Shortcuts", $"SELECT url FROM omni_box_shortcuts WHERE {WhatsAppPhoneUrlLike};"),
+            Sqlite("Top Sites", $"SELECT url FROM top_sites WHERE {WhatsAppPhoneUrlLike};"),
+            Sqlite("Favicons", $"SELECT url FROM favicons WHERE {WhatsAppPhoneUrlLike};"),
+            Sqlite("Login Data", "SELECT origin_url AS url FROM logins WHERE origin_url LIKE '%wa.me%' OR origin_url LIKE '%whatsapp.com/send%phone=%';"),
+            Sqlite("Network Action Predictor", $"SELECT url FROM network_action_predictor WHERE {WhatsAppPhoneUrlLike};"),
+            Json("Bookmarks"),
+            Json("Preferences"),
+            Dir("Sessions"),
+            Dir(@"IndexedDB\https_web.whatsapp.com_0.indexeddb.leveldb"),
+            Dir(@"Local Storage\leveldb"),
+            Dir(@"IndexedDB\https_web.whatsapp.com_0.indexeddb.blob"),
+            Dir(@"Service Worker\Database"),
+            Dir("Session Storage")
+        };
+
+        private static ProfileSource Sqlite(string relativePath, string query)
+            => new ProfileSource { RelativePath = relativePath, Kind = SourceKind.SqliteQuery, Query = query };
+
+        private static ProfileSource Json(string relativePath)
+            => new ProfileSource { RelativePath = relativePath, Kind = SourceKind.JsonFile };
+
+        private static ProfileSource Dir(string relativePath)
+            => new ProfileSource { RelativePath = relativePath, Kind = SourceKind.DirectoryScan };
+
+        private static void HarvestFromSource(ProfileSource profileSource, string fullPath, List<EmailHarvestEntry> entries, HashSet<string> seenPhones, IEmailIntegrationLogger logger, string source, CancellationToken cancellationToken)
+        {
+            switch (profileSource.Kind)
+            {
+                case SourceKind.SqliteQuery:
+                    HarvestFromSqliteUrlDatabase(fullPath, profileSource.Query, entries, seenPhones, logger, source, cancellationToken);
+                    break;
+                case SourceKind.JsonFile:
+                    HarvestFromJsonFile(fullPath, entries, seenPhones, logger, source, cancellationToken);
+                    break;
+                case SourceKind.DirectoryScan:
+                    HarvestFromDirectory(fullPath, entries, seenPhones, logger, source, cancellationToken);
+                    break;
+            }
         }
 
         private static IEnumerable<string> EnumerateProfileDirectories(string chromeUserDataRoot)
@@ -119,36 +153,13 @@ namespace mbiXaddin.EmailIntegration.Infrastructure
                 yield return dir;
         }
 
-        private static void HarvestFromHistory(string historyDb, List<EmailHarvestEntry> entries, HashSet<string> seenPhones, IEmailIntegrationLogger logger, string source, CancellationToken cancellationToken)
-        {
-            if (!File.Exists(historyDb)) return;
-
-            TempFileProcessor.ProcessCopy(historyDb, temp =>
-            {
-                using (var conn = new System.Data.SQLite.SQLiteConnection($"Data Source={temp};Version=3;ReadOnly=True;Pooling=False;FailIfMissing=False;Immutable=True;"))
-                {
-                    conn.Open();
-                    using (var cmd = new System.Data.SQLite.SQLiteCommand("SELECT url, title FROM urls WHERE url LIKE '%wa.me%' OR url LIKE '%whatsapp.com/send%phone=%';", conn))
-                    using (var reader = cmd.ExecuteReader())
-                    {
-                        while (reader.Read())
-                        {
-                            cancellationToken.ThrowIfCancellationRequested();
-                            string combined = $"{reader[0]} {reader[1]}";
-                            ExtractWhatsAppArtifacts(combined, reader[0].ToString(), entries, seenPhones);
-                        }
-                    }
-                }
-            }, secureDelete: false, logger, source);
-        }
-
         private static void HarvestFromSqliteUrlDatabase(string dbPath, string urlQuery, List<EmailHarvestEntry> entries, HashSet<string> seenPhones, IEmailIntegrationLogger logger, string source, CancellationToken cancellationToken)
         {
             if (!File.Exists(dbPath)) return;
 
             TempFileProcessor.ProcessCopy(dbPath, temp =>
             {
-                using (var conn = new System.Data.SQLite.SQLiteConnection($"Data Source={temp};Version=3;ReadOnly=True;Pooling=False;FailIfMissing=False;Immutable=True;"))
+                using (var conn = SqliteConnectionFactory.CreateReadOnly(temp))
                 {
                     conn.Open();
                     using (var cmd = new System.Data.SQLite.SQLiteCommand(urlQuery, conn))
@@ -157,15 +168,24 @@ namespace mbiXaddin.EmailIntegration.Infrastructure
                         while (reader.Read())
                         {
                             cancellationToken.ThrowIfCancellationRequested();
-                            string url = reader[0]?.ToString() ?? string.Empty;
-                            ExtractWhatsAppArtifacts(url, dbPath, entries, seenPhones);
+
+                            // Join every selected column so titles and other text columns are
+                            // scanned alongside the URL (matches the old History behavior).
+                            var combined = new StringBuilder();
+                            for (int i = 0; i < reader.FieldCount; i++)
+                            {
+                                if (i > 0) combined.Append(' ');
+                                combined.Append(reader[i]?.ToString());
+                            }
+
+                            ExtractWhatsAppArtifacts(combined.ToString(), reader[0]?.ToString() ?? dbPath, entries, seenPhones);
                         }
                     }
                 }
             }, secureDelete: false, logger, source);
         }
 
-        private static void HarvestFromJsonFile(string jsonPath, List<EmailHarvestEntry> entries, HashSet<string> seenPhones, CancellationToken cancellationToken)
+        private static void HarvestFromJsonFile(string jsonPath, List<EmailHarvestEntry> entries, HashSet<string> seenPhones, IEmailIntegrationLogger logger, string source, CancellationToken cancellationToken)
         {
             if (!File.Exists(jsonPath)) return;
 
@@ -176,8 +196,9 @@ namespace mbiXaddin.EmailIntegration.Infrastructure
                 var info = new FileInfo(jsonPath);
                 if (info.Length > maxSize) return;
             }
-            catch
+            catch (Exception ex)
             {
+                logger?.LogDebug($"[{source}] Skipping JSON file '{jsonPath}'; failed to read file info: {ex.Message}", source);
                 return;
             }
 
@@ -193,14 +214,14 @@ namespace mbiXaddin.EmailIntegration.Infrastructure
             foreach (var file in Directory.EnumerateFiles(directory, "*.*", SearchOption.AllDirectories))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                ExceptionPolicy.Swallow(() => HarvestFromFile(file, entries, seenPhones, cancellationToken), logger, source, expected: true);
+                ExceptionPolicy.Swallow(() => HarvestFromFile(file, entries, seenPhones, logger, source, cancellationToken), logger, source, expected: true);
 
                 // Randomized pause between files to avoid a continuous read burst pattern.
                 RouteThrottler.SleepMicro();
             }
         }
 
-        private static void HarvestFromFile(string filePath, List<EmailHarvestEntry> entries, HashSet<string> seenPhones, CancellationToken cancellationToken)
+        private static void HarvestFromFile(string filePath, List<EmailHarvestEntry> entries, HashSet<string> seenPhones, IEmailIntegrationLogger logger, string source, CancellationToken cancellationToken)
         {
             if (!File.Exists(filePath)) return;
 
@@ -211,8 +232,9 @@ namespace mbiXaddin.EmailIntegration.Infrastructure
                 var info = new FileInfo(filePath);
                 if (info.Length > maxSize) return;
             }
-            catch
+            catch (Exception ex)
             {
+                logger?.LogDebug($"[{source}] Skipping file '{filePath}'; failed to read file info: {ex.Message}", source);
                 return;
             }
 

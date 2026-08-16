@@ -38,6 +38,8 @@ namespace EmailIntegration.Tests.Fakes
 
         public IEnumerable<EmailRecord> ReadEmails() => _emails.ToList();
 
+        public int ReadEmailCount() => _emails.Count;
+
         public bool ShouldRunToday() => ShouldRunTodayResult;
 
         public void UpdateLastRun() => LastRunUpdated = true;

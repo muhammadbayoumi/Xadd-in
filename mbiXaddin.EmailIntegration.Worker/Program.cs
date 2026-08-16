@@ -110,10 +110,10 @@ namespace mbiXaddin.EmailIntegration.Worker
                     diagnostics.Log($"Beginning harvest with timeout {arguments.TimeoutSeconds}s.");
                     using (var cts = new CancellationTokenSource(TimeSpan.FromSeconds(arguments.TimeoutSeconds)))
                     {
-                        var records = await service.HarvestAllEmailsAsync(cts.Token).ConfigureAwait(false);
-                        diagnostics.Log($"Harvest completed: {records.Count} record(s).");
-                        WriteStatus(arguments.StatusPath, WorkerStatus.Succeeded(records.Count));
-                        logger.LogInfo($"Worker completed with {records.Count} record(s).", Source);
+                        int recordCount = await service.HarvestEmailCountAsync(cts.Token).ConfigureAwait(false);
+                        diagnostics.Log($"Harvest completed: {recordCount} record(s).");
+                        WriteStatus(arguments.StatusPath, WorkerStatus.Succeeded(recordCount));
+                        logger.LogInfo($"Worker completed with {recordCount} record(s).", Source);
                         return 0;
                     }
                 }

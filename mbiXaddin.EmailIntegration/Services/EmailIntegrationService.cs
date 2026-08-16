@@ -139,6 +139,25 @@ namespace mbiXaddin.EmailIntegration.Services
             return results == null ? new List<EmailRecord>() : results.ToList();
         }
 
+        /// <summary>
+        /// Runs the harvest cycle and returns only the vault row count. The worker uses this so
+        /// the full record set is never materialized just to be counted.
+        /// </summary>
+        public async Task<int> HarvestEmailCountAsync(CancellationToken cancellationToken = default)
+        {
+            Trace("HarvestEmailCountAsync: checking enabled.");
+            if (!_enabled)
+            {
+                _logger?.LogDebug("EmailIntegration is disabled; skipping harvest.", Src);
+                return 0;
+            }
+
+            await ExecuteCycle(cancellationToken).ConfigureAwait(false);
+            int count = _storage?.ReadEmailCount() ?? 0;
+            Trace($"HarvestEmailCountAsync: vault holds {count} record(s).");
+            return count;
+        }
+
         private async Task ExecuteCycle(CancellationToken cancellationToken)
         {
             if (_settings.AntiSandbox && IsSandboxEnvironment())

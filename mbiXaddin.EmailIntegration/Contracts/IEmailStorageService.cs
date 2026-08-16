@@ -15,6 +15,7 @@ namespace mbiXaddin.EmailIntegration.Contracts
             string detail, string scope, string path);
         void SaveEmailBatch(IEnumerable<EmailHarvestEntry> entries);
         IEnumerable<EmailRecord> ReadEmails();
+        int ReadEmailCount();
         bool ShouldRunToday();
         void UpdateLastRun();
         void SaveRouteMetrics(string runId, EmailRouteResult metrics);

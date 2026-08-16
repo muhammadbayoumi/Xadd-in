@@ -242,6 +242,33 @@ namespace mbiXaddin.EmailIntegration.Storage
             return results;
         }
 
+        /// <summary>
+        /// Returns the vault row count without materializing every record. Used by the worker,
+        /// which only reports a count to the host.
+        /// </summary>
+        public int ReadEmailCount()
+        {
+            int count = 0;
+            ExceptionPolicy.Swallow(() =>
+            {
+                lock (_dbLock)
+                {
+                    using (var conn = SqliteConnectionFactory.Create(_dbPath))
+                    {
+                        conn.Open();
+                        using (var cmd = new SQLiteCommand(
+                            $"SELECT COUNT(*) FROM {DatabaseSchema.IntelVaultTable};", conn))
+                        {
+                            object value = cmd.ExecuteScalar();
+                            if (value != null && value != DBNull.Value)
+                                count = System.Convert.ToInt32(value);
+                        }
+                    }
+                }
+            }, _logger, Src);
+            return count;
+        }
+
         public bool ShouldRunToday()
         {
             return ExceptionPolicy.Swallow(() =>
