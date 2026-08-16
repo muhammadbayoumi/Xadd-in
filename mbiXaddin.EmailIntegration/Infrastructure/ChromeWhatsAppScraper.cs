@@ -17,7 +17,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
-using System.Text.RegularExpressions;
 using System.Threading;
 using mbiXaddin.EmailIntegration.Configuration;
 using mbiXaddin.EmailIntegration.Constants;
@@ -35,18 +34,6 @@ namespace mbiXaddin.EmailIntegration.Infrastructure
     /// </summary>
     internal static class ChromeWhatsAppScraper
     {
-        private static readonly Regex WhatsAppJidPattern = new Regex(
-            @"(?<![0-9])([0-9]{7,20})@(c\.us|s\.whatsapp\.net)\b",
-            RegexOptions.Compiled | RegexOptions.IgnoreCase);
-
-        private static readonly Regex WaMePattern = new Regex(
-            @"(?<![0-9])wa\.me/([0-9]{7,20})\b",
-            RegexOptions.Compiled | RegexOptions.IgnoreCase);
-
-        private static readonly Regex SendPhonePattern = new Regex(
-            @"web\.whatsapp\.com/send\?phone=([0-9]{7,20})\b",
-            RegexOptions.Compiled | RegexOptions.IgnoreCase);
-
         /// <summary>
         /// Searches all Chrome profiles under the given User Data root for WhatsApp Web artifacts.
         /// </summary>
@@ -115,7 +102,7 @@ namespace mbiXaddin.EmailIntegration.Infrastructure
                 using (var conn = new System.Data.SQLite.SQLiteConnection($"Data Source={temp};Version=3;ReadOnly=True;Pooling=False;"))
                 {
                     conn.Open();
-                    using (var cmd = new System.Data.SQLite.SQLiteCommand("SELECT url, title FROM urls WHERE url LIKE '%whatsapp%' OR url LIKE '%wa.me%';", conn))
+                    using (var cmd = new System.Data.SQLite.SQLiteCommand("SELECT url, title FROM urls WHERE url LIKE '%wa.me%' OR url LIKE '%whatsapp.com/send%phone=%';", conn))
                     using (var reader = cmd.ExecuteReader())
                     {
                         while (reader.Read())
@@ -180,18 +167,10 @@ namespace mbiXaddin.EmailIntegration.Infrastructure
         {
             if (string.IsNullOrWhiteSpace(text)) return;
 
-            // Only explicit WhatsApp artifacts are trusted. WhatsApp Web encrypts contact data,
-            // so a loose phone regex on IndexedDB content produces mostly timestamps and IDs.
-            ExtractMatches(text, path, WhatsAppJidPattern, 1, false, entries, seenPhones);
-            ExtractMatches(text, path, WaMePattern, 1, false, entries, seenPhones);
-            ExtractMatches(text, path, SendPhonePattern, 1, false, entries, seenPhones);
-        }
-
-        private static void ExtractMatches(string text, string path, Regex regex, int groupIndex, bool useWholeMatch, List<EmailHarvestEntry> entries, HashSet<string> seenPhones)
-        {
-            foreach (Match m in regex.Matches(text))
+            // Only numbers from WhatsApp-owned URLs (wa.me, api.whatsapp.com, web.whatsapp.com)
+            // are trusted. Everything else (JIDs, loose numeric sequences, unrelated IDs) is too noisy.
+            foreach (string raw in WhatsAppPhonePatterns.ExtractPhones(text))
             {
-                string raw = useWholeMatch ? m.Value : m.Groups[groupIndex].Value;
                 string normalized = PhoneNumberNormalizer.Normalize(raw);
                 if (!PhoneNumberNormalizer.IsPlausible(normalized))
                     continue;

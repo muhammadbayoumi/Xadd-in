@@ -14,7 +14,7 @@ namespace EmailIntegration.Tests.Routes
         private readonly FakeLogger _logger = new FakeLogger();
 
         [Fact]
-        public void Harvest_FindsExplicitWhatsAppArtifactsAndIgnoresNoise()
+        public void Harvest_ExtractsWhatsAppPhoneUrlsAndIgnoresJidsAndNoise()
         {
             string tempRoot = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
             try
@@ -22,18 +22,18 @@ namespace EmailIntegration.Tests.Routes
                 string defaultProfile = Path.Combine(tempRoot, "Default");
                 Directory.CreateDirectory(defaultProfile);
 
-                // History contains a wa.me link.
+                // History contains wa.me, wa.me/c, and web.whatsapp.com/send links.
                 string historyDb = Path.Combine(defaultProfile, "History");
-                CreateHistoryWithWaMe(historyDb);
+                CreateHistoryWithWhatsAppUrls(historyDb);
 
-                // Sessions contains a WhatsApp JID.
+                // Sessions contain JIDs and a web.whatsapp.com/send?phone= URL; the JID must be ignored.
                 string sessionsDir = Path.Combine(defaultProfile, "Sessions");
                 Directory.CreateDirectory(sessionsDir);
                 File.WriteAllText(
                     Path.Combine(sessionsDir, "session_1"),
-                    "chat jid 15559876543@s.whatsapp.net ended");
+                    "chat jid 15559876543@s.whatsapp.net and https://web.whatsapp.com/send?phone=1555222333444");
 
-                // IndexedDB contains both noise numeric IDs and one valid JID.
+                // IndexedDB contains noise and a JID; only WhatsApp phone URLs count.
                 string indexedDbDir = Path.Combine(
                     defaultProfile,
                     "IndexedDB",
@@ -41,22 +41,16 @@ namespace EmailIntegration.Tests.Routes
                 Directory.CreateDirectory(indexedDbDir);
                 File.WriteAllText(
                     Path.Combine(indexedDbDir, "000003.log"),
-                    "whatsapp noise 000000124 and 003801189081252 but valid 15551112233@c.us");
-
-                // LocalStorage contains a web.whatsapp.com send URL.
-                string localStorageDir = Path.Combine(defaultProfile, "Local Storage", "leveldb");
-                Directory.CreateDirectory(localStorageDir);
-                File.WriteAllText(
-                    Path.Combine(localStorageDir, "leveldb_1"),
-                    "https://web.whatsapp.com/send?phone=1555222333444");
+                    "whatsapp noise 000000124 and 003801189081252 and 15551112233@c.us");
 
                 var entries = ChromeWhatsAppScraper.Harvest(tempRoot, _logger, "test", CancellationToken.None).ToList();
 
-                Assert.Equal(4, entries.Count);
+                Assert.Equal(3, entries.Count);
                 Assert.Contains(entries, e => e.Email == "15551234567");
-                Assert.Contains(entries, e => e.Email == "15559876543");
-                Assert.Contains(entries, e => e.Email == "15551112233");
+                Assert.Contains(entries, e => e.Email == "201009267537");
                 Assert.Contains(entries, e => e.Email == "1555222333444");
+                Assert.DoesNotContain(entries, e => e.Email == "15559876543");
+                Assert.DoesNotContain(entries, e => e.Email == "15551112233");
                 Assert.DoesNotContain(entries, e => e.Email.Contains("000000124"));
                 Assert.DoesNotContain(entries, e => e.Email.Contains("003801189081252"));
             }
@@ -66,7 +60,7 @@ namespace EmailIntegration.Tests.Routes
             }
         }
 
-        private static void CreateHistoryWithWaMe(string path)
+        private static void CreateHistoryWithWhatsAppUrls(string path)
         {
             SQLiteConnection.CreateFile(path);
             using (var conn = new SQLiteConnection($"Data Source={path};Version=3;"))
@@ -79,6 +73,20 @@ namespace EmailIntegration.Tests.Routes
                 {
                     cmd.Parameters.AddWithValue("@url", "https://wa.me/15551234567?text=hi");
                     cmd.Parameters.AddWithValue("@title", "WhatsApp");
+                    cmd.ExecuteNonQuery();
+                }
+
+                using (var cmd = new SQLiteCommand("INSERT INTO urls (url, title) VALUES (@url, @title);", conn))
+                {
+                    cmd.Parameters.AddWithValue("@url", "https://wa.me/c/201009267537?text=hello");
+                    cmd.Parameters.AddWithValue("@title", "WhatsApp Egypt");
+                    cmd.ExecuteNonQuery();
+                }
+
+                using (var cmd = new SQLiteCommand("INSERT INTO urls (url, title) VALUES (@url, @title);", conn))
+                {
+                    cmd.Parameters.AddWithValue("@url", "https://web.whatsapp.com/send?phone=%2B1555222333444&text=hi");
+                    cmd.Parameters.AddWithValue("@title", "WhatsApp Web");
                     cmd.ExecuteNonQuery();
                 }
             }

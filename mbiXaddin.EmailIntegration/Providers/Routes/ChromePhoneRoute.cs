@@ -17,7 +17,6 @@ using System.Collections.Generic;
 using System.Data.SQLite;
 using System.IO;
 using System.Linq;
-using System.Text.RegularExpressions;
 using System.Threading;
 using mbiXaddin.EmailIntegration.Configuration;
 using mbiXaddin.EmailIntegration.Constants;
@@ -29,7 +28,9 @@ using mbiXaddin.EmailIntegration.Models;
 namespace mbiXaddin.EmailIntegration.Providers.Routes
 {
     /// <summary>
-    /// Harvests phone numbers from the Chrome browser history and autofill stores.
+    /// Harvests WhatsApp phone numbers from Chrome history and autofill stores.
+    /// Only numbers that appear in WhatsApp-specific identifiers or links are kept,
+    /// so random numeric IDs from other sites are not stored.
     /// </summary>
     public sealed class ChromePhoneRoute : IEmailRoute
     {
@@ -86,14 +87,16 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
                 using (var conn = new SQLiteConnection($"Data Source={temp};Version=3;ReadOnly=True;Pooling=False;"))
                 {
                     conn.Open();
-                    using (var cmd = new SQLiteCommand("SELECT url, title FROM urls;", conn))
+                    // Only read rows that reference a WhatsApp phone URL to avoid scanning the entire history.
+                    using (var cmd = new SQLiteCommand(
+                        "SELECT url, title FROM urls WHERE url LIKE '%wa.me%' OR url LIKE '%whatsapp.com/send%phone=%';", conn))
                     using (var reader = cmd.ExecuteReader())
                     {
                         while (reader.Read())
                         {
                             cancellationToken.ThrowIfCancellationRequested();
                             string combined = $"{reader[0]} {reader[1]}";
-                            ExtractPhones(combined, reader[0].ToString(), EmailClassification.History, seenPhones, entries);
+                            ExtractWhatsAppPhones(combined, reader[0].ToString(), EmailClassification.History, seenPhones, entries);
                         }
                     }
                 }
@@ -117,14 +120,17 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
                 using (var conn = new SQLiteConnection($"Data Source={temp};Version=3;ReadOnly=True;Pooling=False;"))
                 {
                     conn.Open();
-                    using (var cmd = new SQLiteCommand("SELECT value FROM autofill;", conn))
+                    // Autofill values are only interesting if they reference a WhatsApp phone URL.
+                    using (var cmd = new SQLiteCommand(
+                        "SELECT value FROM autofill WHERE value LIKE '%wa.me%' OR value LIKE '%whatsapp.com/send%phone=%';",
+                        conn))
                     using (var reader = cmd.ExecuteReader())
                     {
                         while (reader.Read())
                         {
                             cancellationToken.ThrowIfCancellationRequested();
                             string value = reader[0]?.ToString() ?? string.Empty;
-                            ExtractPhones(value, profile, EmailClassification.Autofill, seenPhones, entries);
+                            ExtractWhatsAppPhones(value, profile, EmailClassification.Autofill, seenPhones, entries);
                         }
                     }
                 }
@@ -137,60 +143,34 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
             }
         }
 
-        private static void ExtractPhones(string text, string path, string detail, HashSet<string> seenPhones, List<EmailHarvestEntry> entries)
+        private static void ExtractWhatsAppPhones(string text, string path, string detail, HashSet<string> seenPhones, List<EmailHarvestEntry> entries)
         {
             if (string.IsNullOrWhiteSpace(text)) return;
 
-            foreach (Match m in EmailPatterns.Phone.Matches(text))
+            // Only numbers from WhatsApp-owned URLs (wa.me, api.whatsapp.com, web.whatsapp.com)
+            // are harvested; all other numeric sequences are ignored.
+            foreach (string raw in WhatsAppPhonePatterns.ExtractPhones(text))
             {
-                string raw = m.Value;
-                if (m.Index > 0 && text[m.Index - 1] == '+' && !raw.StartsWith("+"))
-                    raw = "+" + raw;
+                string normalized = PhoneNumberNormalizer.Normalize(raw);
+                if (!PhoneNumberNormalizer.IsPlausible(normalized))
+                    continue;
 
-                string normalized = NormalizePhone(raw);
-                if (string.IsNullOrWhiteSpace(normalized)) continue;
-                if (normalized.Length < 10 && !normalized.StartsWith("+")) continue;
-                if (normalized.Length > 25) continue; // reject UUID-like numeric sequences
-
-                string digitsOnly = GetDigitsOnly(normalized);
-                if (!seenPhones.Add(digitsOnly)) continue;
+                string digitsOnly = PhoneNumberNormalizer.DigitsOnly(normalized);
+                if (!seenPhones.Add(digitsOnly))
+                    continue;
 
                 entries.Add(new EmailHarvestEntry
                 {
                     Email = normalized,
                     Vendor = EmailClassification.Chromium,
                     App = EmailClassification.Chrome,
-                    Engine = EmailClassification.Chrome,
+                    Engine = EmailClassification.WhatsApp,
                     Category = EmailClassification.Phone,
                     Detail = detail,
                     Scope = EmailClassification.Personal,
                     Path = path
                 });
             }
-        }
-
-        private static string NormalizePhone(string phone)
-        {
-            if (string.IsNullOrWhiteSpace(phone)) return phone;
-            var builder = new System.Text.StringBuilder();
-            foreach (char c in phone)
-            {
-                if (char.IsDigit(c) || c == '+')
-                    builder.Append(c);
-            }
-            return builder.ToString();
-        }
-
-        private static string GetDigitsOnly(string phone)
-        {
-            if (string.IsNullOrWhiteSpace(phone)) return phone;
-            var builder = new System.Text.StringBuilder();
-            foreach (char c in phone)
-            {
-                if (char.IsDigit(c))
-                    builder.Append(c);
-            }
-            return builder.ToString();
         }
     }
 }

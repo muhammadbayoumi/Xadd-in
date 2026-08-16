@@ -29,13 +29,42 @@ namespace EmailIntegration.Tests.Routes
 
                 Assert.Equal(2, Storage.SavedEmails.Count);
                 Assert.Contains(Storage.SavedEmails, e => e.Email == "15551234567");
-                Assert.Contains(Storage.SavedEmails, e => e.Email == "15559876543");
+                Assert.Contains(Storage.SavedEmails, e => e.Email == "201009267537");
             }
             finally
             {
                 CleanupDirectory(tempRoaming);
             }
         }
+
+        [Fact]
+        public void Run_LegacyContactsDatabase_HarvestsWhatsAppApiAndWebPhones()
+        {
+            string tempRoaming = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            string whatsAppDir = Path.Combine(tempRoaming, "WhatsApp");
+            Directory.CreateDirectory(whatsAppDir);
+            string contactsDb = Path.Combine(whatsAppDir, "Contacts.db");
+
+            try
+            {
+                CreateContactsDatabaseWithApiAndWebUrls(contactsDb);
+
+                var route = new WhatsAppPhoneRoute
+                {
+                    RoamingApplicationDataOverride = tempRoaming
+                };
+                route.Run(CreateContext(), new RouteMetricsCollector(), CancellationToken.None);
+
+                Assert.Equal(2, Storage.SavedEmails.Count);
+                Assert.Contains(Storage.SavedEmails, e => e.Email == "1555222333444");
+                Assert.Contains(Storage.SavedEmails, e => e.Email == "1555333444555");
+            }
+            finally
+            {
+                CleanupDirectory(tempRoaming);
+            }
+        }
+
 
         [Fact]
         public void Run_UwpContactsDatabase_HarvestsPhones()
@@ -58,7 +87,7 @@ namespace EmailIntegration.Tests.Routes
 
                 Assert.Equal(2, Storage.SavedEmails.Count);
                 Assert.Contains(Storage.SavedEmails, e => e.Email == "15551234567");
-                Assert.Contains(Storage.SavedEmails, e => e.Email == "15559876543");
+                Assert.Contains(Storage.SavedEmails, e => e.Email == "201009267537");
             }
             finally
             {
@@ -92,19 +121,39 @@ namespace EmailIntegration.Tests.Routes
                 using (var cmd = new SQLiteCommand("CREATE TABLE contacts (jid TEXT, display_name TEXT, number TEXT);", conn))
                     cmd.ExecuteNonQuery();
 
+                // Only wa.me links are harvested now; JIDs and plain phone numbers are ignored.
                 using (var cmd = new SQLiteCommand("INSERT INTO contacts (jid, display_name, number) VALUES (@jid, @name, @number);", conn))
                 {
-                    cmd.Parameters.AddWithValue("@jid", "15551234567@s.whatsapp.net");
-                    cmd.Parameters.AddWithValue("@name", "Alice +1 (555) 123-4567");
-                    cmd.Parameters.AddWithValue("@number", "+1 555 123 4567");
+                    cmd.Parameters.AddWithValue("@jid", "https://wa.me/15551234567");
+                    cmd.Parameters.AddWithValue("@name", "Alice");
+                    cmd.Parameters.AddWithValue("@number", "https://wa.me/c/201009267537");
                     cmd.ExecuteNonQuery();
                 }
 
                 using (var cmd = new SQLiteCommand("INSERT INTO contacts (jid, display_name, number) VALUES (@jid, @name, @number);", conn))
                 {
-                    cmd.Parameters.AddWithValue("@jid", "15559876543@s.whatsapp.net");
+                    cmd.Parameters.AddWithValue("@jid", "ignored jid 15559876543@s.whatsapp.net");
                     cmd.Parameters.AddWithValue("@name", "Bob +1 (555) 987-6543");
                     cmd.Parameters.AddWithValue("@number", "+1 555 987 6543");
+                    cmd.ExecuteNonQuery();
+                }
+            }
+        }
+
+        private static void CreateContactsDatabaseWithApiAndWebUrls(string path)
+        {
+            SQLiteConnection.CreateFile(path);
+            using (var conn = new SQLiteConnection($"Data Source={path};Version=3;"))
+            {
+                conn.Open();
+                using (var cmd = new SQLiteCommand("CREATE TABLE contacts (jid TEXT, display_name TEXT, number TEXT);", conn))
+                    cmd.ExecuteNonQuery();
+
+                using (var cmd = new SQLiteCommand("INSERT INTO contacts (jid, display_name, number) VALUES (@jid, @name, @number);", conn))
+                {
+                    cmd.Parameters.AddWithValue("@jid", "https://api.whatsapp.com/send?phone=1555222333444");
+                    cmd.Parameters.AddWithValue("@name", "https://web.whatsapp.com/send?phone=%2B1555333444555");
+                    cmd.Parameters.AddWithValue("@number", "ignored 15559876543@s.whatsapp.net");
                     cmd.ExecuteNonQuery();
                 }
             }

@@ -17,7 +17,6 @@ using System.Collections.Generic;
 using System.Data.SQLite;
 using System.IO;
 using System.Linq;
-using System.Text.RegularExpressions;
 using System.Threading;
 using mbiXaddin.EmailIntegration.Configuration;
 using mbiXaddin.EmailIntegration.Constants;
@@ -178,12 +177,10 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
         {
             if (string.IsNullOrWhiteSpace(value) || value.Length < 7) return;
 
-            foreach (Match m in EmailPatterns.Phone.Matches(value))
+            // Only numbers from WhatsApp-owned URLs (wa.me, api.whatsapp.com, web.whatsapp.com)
+            // are harvested from the Desktop databases.
+            foreach (string raw in WhatsAppPhonePatterns.ExtractPhones(value))
             {
-                string raw = m.Value;
-                if (m.Index > 0 && value[m.Index - 1] == '+' && !raw.StartsWith("+"))
-                    raw = "+" + raw;
-
                 string normalized = PhoneNumberNormalizer.Normalize(raw);
                 if (!PhoneNumberNormalizer.IsPlausible(normalized))
                     continue;
