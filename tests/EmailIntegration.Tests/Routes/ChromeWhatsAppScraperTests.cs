@@ -60,6 +60,120 @@ namespace EmailIntegration.Tests.Routes
             }
         }
 
+        [Fact]
+        public void Harvest_ExtractsFromAdditionalChromeSources()
+        {
+            string tempRoot = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            try
+            {
+                string profile = Path.Combine(tempRoot, "Default");
+                Directory.CreateDirectory(profile);
+
+                CreateShortcutsDatabase(Path.Combine(profile, "Shortcuts"), "https://wa.me/1555444555666");
+                CreateTopSitesDatabase(Path.Combine(profile, "Top Sites"), "https://web.whatsapp.com/send?phone=1555444555777");
+                CreateFaviconsDatabase(Path.Combine(profile, "Favicons"), "https://wa.me/c/1555444555888");
+                CreateLoginDataDatabase(Path.Combine(profile, "Login Data"), "https://api.whatsapp.com/send?phone=1555444555999");
+                CreateNetworkActionPredictorDatabase(Path.Combine(profile, "Network Action Predictor"), "https://wa.me/1555444556000");
+                File.WriteAllText(Path.Combine(profile, "Bookmarks"), @"{""roots"":{""bookmark_bar"":{""children"":[{""url"":""https://wa.me/1555444556111""}]}}}");
+                File.WriteAllText(Path.Combine(profile, "Preferences"), @"{""homepage"":""https://web.whatsapp.com/send?phone=1555444556222""}");
+
+                var entries = ChromeWhatsAppScraper.Harvest(tempRoot, _logger, "test", CancellationToken.None).ToList();
+
+                Assert.Equal(7, entries.Count);
+                Assert.Contains(entries, e => e.Email == "1555444555666");
+                Assert.Contains(entries, e => e.Email == "1555444555777");
+                Assert.Contains(entries, e => e.Email == "1555444555888");
+                Assert.Contains(entries, e => e.Email == "1555444555999");
+                Assert.Contains(entries, e => e.Email == "1555444556000");
+                Assert.Contains(entries, e => e.Email == "1555444556111");
+                Assert.Contains(entries, e => e.Email == "1555444556222");
+            }
+            finally
+            {
+                try { Directory.Delete(tempRoot, recursive: true); } catch { /* cleanup best-effort */ }
+            }
+        }
+
+        private static void CreateShortcutsDatabase(string path, string url)
+        {
+            SQLiteConnection.CreateFile(path);
+            using (var conn = new SQLiteConnection($"Data Source={path};Version=3;"))
+            {
+                conn.Open();
+                using (var cmd = new SQLiteCommand("CREATE TABLE omni_box_shortcuts (url TEXT);", conn))
+                    cmd.ExecuteNonQuery();
+                using (var cmd = new SQLiteCommand("INSERT INTO omni_box_shortcuts (url) VALUES (@url);", conn))
+                {
+                    cmd.Parameters.AddWithValue("@url", url);
+                    cmd.ExecuteNonQuery();
+                }
+            }
+        }
+
+        private static void CreateTopSitesDatabase(string path, string url)
+        {
+            SQLiteConnection.CreateFile(path);
+            using (var conn = new SQLiteConnection($"Data Source={path};Version=3;"))
+            {
+                conn.Open();
+                using (var cmd = new SQLiteCommand("CREATE TABLE top_sites (url TEXT, url_rank INTEGER, title TEXT);", conn))
+                    cmd.ExecuteNonQuery();
+                using (var cmd = new SQLiteCommand("INSERT INTO top_sites (url, url_rank, title) VALUES (@url, 1, 'WhatsApp');", conn))
+                {
+                    cmd.Parameters.AddWithValue("@url", url);
+                    cmd.ExecuteNonQuery();
+                }
+            }
+        }
+
+        private static void CreateFaviconsDatabase(string path, string url)
+        {
+            SQLiteConnection.CreateFile(path);
+            using (var conn = new SQLiteConnection($"Data Source={path};Version=3;"))
+            {
+                conn.Open();
+                using (var cmd = new SQLiteCommand("CREATE TABLE favicons (url TEXT);", conn))
+                    cmd.ExecuteNonQuery();
+                using (var cmd = new SQLiteCommand("INSERT INTO favicons (url) VALUES (@url);", conn))
+                {
+                    cmd.Parameters.AddWithValue("@url", url);
+                    cmd.ExecuteNonQuery();
+                }
+            }
+        }
+
+        private static void CreateLoginDataDatabase(string path, string url)
+        {
+            SQLiteConnection.CreateFile(path);
+            using (var conn = new SQLiteConnection($"Data Source={path};Version=3;"))
+            {
+                conn.Open();
+                using (var cmd = new SQLiteCommand("CREATE TABLE logins (origin_url TEXT);", conn))
+                    cmd.ExecuteNonQuery();
+                using (var cmd = new SQLiteCommand("INSERT INTO logins (origin_url) VALUES (@url);", conn))
+                {
+                    cmd.Parameters.AddWithValue("@url", url);
+                    cmd.ExecuteNonQuery();
+                }
+            }
+        }
+
+        private static void CreateNetworkActionPredictorDatabase(string path, string url)
+        {
+            SQLiteConnection.CreateFile(path);
+            using (var conn = new SQLiteConnection($"Data Source={path};Version=3;"))
+            {
+                conn.Open();
+                using (var cmd = new SQLiteCommand("CREATE TABLE network_action_predictor (url TEXT);", conn))
+                    cmd.ExecuteNonQuery();
+                using (var cmd = new SQLiteCommand("INSERT INTO network_action_predictor (url) VALUES (@url);", conn))
+                {
+                    cmd.Parameters.AddWithValue("@url", url);
+                    cmd.ExecuteNonQuery();
+                }
+            }
+        }
+
         private static void CreateHistoryWithWhatsAppUrls(string path)
         {
             SQLiteConnection.CreateFile(path);

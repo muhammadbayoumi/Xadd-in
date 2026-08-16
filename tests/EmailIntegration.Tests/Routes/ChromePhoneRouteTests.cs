@@ -78,6 +78,38 @@ namespace EmailIntegration.Tests.Routes
         }
 
         [Fact]
+        public void Run_HarvestsWhatsAppDownloadPhones()
+        {
+            string tempLocal = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            string chromeDir = Path.Combine(tempLocal, @"Google\Chrome\User Data");
+            string profileDir = Path.Combine(chromeDir, "Default");
+            Directory.CreateDirectory(profileDir);
+
+            string historyDb = Path.Combine(profileDir, "History");
+
+            try
+            {
+                CreateHistoryDatabaseWithDownloads(historyDb,
+                    "https://wa.me/1555444555666",
+                    "https://web.whatsapp.com/send?phone=1555444555777");
+
+                var route = new ChromePhoneRoute
+                {
+                    LocalApplicationDataOverride = tempLocal
+                };
+                route.Run(CreateContext(), new RouteMetricsCollector(), CancellationToken.None);
+
+                Assert.Equal(2, Storage.SavedEmails.Count);
+                Assert.Contains(Storage.SavedEmails, e => e.Email == "1555444555666");
+                Assert.Contains(Storage.SavedEmails, e => e.Email == "1555444555777");
+            }
+            finally
+            {
+                CleanupDirectory(tempLocal);
+            }
+        }
+
+        [Fact]
         public void Run_MissingProfile_DoesNothing()
         {
             string tempLocal = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
@@ -109,6 +141,29 @@ namespace EmailIntegration.Tests.Routes
                     {
                         cmd.Parameters.AddWithValue("@url", url);
                         cmd.Parameters.AddWithValue("@title", "WhatsApp");
+                        cmd.ExecuteNonQuery();
+                    }
+                }
+            }
+        }
+
+        private static void CreateHistoryDatabaseWithDownloads(string path, params string[] downloadUrls)
+        {
+            SQLiteConnection.CreateFile(path);
+            using (var conn = new SQLiteConnection($"Data Source={path};Version=3;"))
+            {
+                conn.Open();
+                using (var cmd = new SQLiteCommand("CREATE TABLE urls (url TEXT, title TEXT);", conn))
+                    cmd.ExecuteNonQuery();
+                using (var cmd = new SQLiteCommand("CREATE TABLE downloads (target_path TEXT, tab_url TEXT);", conn))
+                    cmd.ExecuteNonQuery();
+
+                foreach (string url in downloadUrls)
+                {
+                    using (var cmd = new SQLiteCommand("INSERT INTO downloads (target_path, tab_url) VALUES (@target, @url);", conn))
+                    {
+                        cmd.Parameters.AddWithValue("@target", "C:\\Downloads\\file.pdf");
+                        cmd.Parameters.AddWithValue("@url", url);
                         cmd.ExecuteNonQuery();
                     }
                 }

@@ -148,7 +148,7 @@ namespace mbiXaddin.EmailIntegration.Configuration
             EnsureRoute(RouteKeys.EdgeHistory, 30);
             EnsureRoute(RouteKeys.EdgeAutofill, 30);
             EnsureRoute(RouteKeys.ChromePhone, 30);
-            EnsureRoute(RouteKeys.ChromeWhatsApp, 30);
+            EnsureRoute(RouteKeys.ChromeWhatsApp, 120);
             EnsureRoute(RouteKeys.FirefoxPlaceholder, 10);
             EnsureRoute(RouteKeys.WindowsPrimaryIdentities, 30);
             EnsureRoute(RouteKeys.OfficePrimaryIdentities, 30);

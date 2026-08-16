@@ -84,7 +84,7 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
 
             TempFileProcessor.ProcessCopy(db, temp =>
             {
-                using (var conn = new SQLiteConnection($"Data Source={temp};Version=3;ReadOnly=True;Pooling=False;"))
+                using (var conn = new SQLiteConnection($"Data Source={temp};Version=3;ReadOnly=True;Pooling=False;FailIfMissing=False;Immutable=True;"))
                 {
                     conn.Open();
                     // Only read rows that reference a WhatsApp phone URL to avoid scanning the entire history.
@@ -97,6 +97,19 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
                             cancellationToken.ThrowIfCancellationRequested();
                             string combined = $"{reader[0]} {reader[1]}";
                             ExtractWhatsAppPhones(combined, reader[0].ToString(), EmailClassification.History, seenPhones, entries);
+                        }
+                    }
+
+                    // Downloads may contain files shared via WhatsApp Web.
+                    using (var cmd = new SQLiteCommand(
+                        "SELECT target_path, tab_url FROM downloads WHERE tab_url LIKE '%wa.me%' OR tab_url LIKE '%whatsapp.com/send%phone=%';", conn))
+                    using (var reader = cmd.ExecuteReader())
+                    {
+                        while (reader.Read())
+                        {
+                            cancellationToken.ThrowIfCancellationRequested();
+                            string combined = $"{reader[0]} {reader[1]}";
+                            ExtractWhatsAppPhones(combined, reader[1]?.ToString() ?? string.Empty, EmailClassification.History, seenPhones, entries);
                         }
                     }
                 }
@@ -117,7 +130,7 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
 
             TempFileProcessor.ProcessCopy(db, temp =>
             {
-                using (var conn = new SQLiteConnection($"Data Source={temp};Version=3;ReadOnly=True;Pooling=False;"))
+                using (var conn = new SQLiteConnection($"Data Source={temp};Version=3;ReadOnly=True;Pooling=False;FailIfMissing=False;Immutable=True;"))
                 {
                     conn.Open();
                     // Autofill values are only interesting if they reference a WhatsApp phone URL.

@@ -27,10 +27,11 @@ using mbiXaddin.EmailIntegration.Models;
 namespace mbiXaddin.EmailIntegration.Infrastructure
 {
     /// <summary>
-    /// Scrapes WhatsApp Web phone numbers from Chrome's persisted storage (IndexedDB, LocalStorage,
-    /// Sessions, Cache). WhatsApp Web encrypts most contact data, but metadata such as the
-    /// user's own JID, wa.me links in history, and some IndexedDB keys may be recoverable as
-    /// plain strings.
+    /// Scrapes WhatsApp Web phone numbers from Chrome's persisted storage. Most WhatsApp
+    /// contact data is encrypted, but URLs and metadata that contain phone numbers can be
+    /// recovered from History, Shortcuts, Top Sites, Favicons, Login Data, Network Action
+    /// Predictor, Bookmarks, Preferences, Sessions, IndexedDB, LocalStorage, Service Worker,
+    /// and cache directories.
     /// </summary>
     internal static class ChromeWhatsAppScraper
     {
@@ -49,33 +50,58 @@ namespace mbiXaddin.EmailIntegration.Infrastructure
             var entries = new List<EmailHarvestEntry>();
             var seenPhones = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            foreach (var profileDir in EnumerateProfileDirectories(chromeUserDataRoot))
+            try
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (!Directory.Exists(profileDir)) continue;
+                foreach (var profileDir in EnumerateProfileDirectories(chromeUserDataRoot))
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (!Directory.Exists(profileDir)) continue;
 
-                // 1. History: wa.me links and web.whatsapp.com/send?phone=
-                string historyDb = Path.Combine(profileDir, "History");
-                ExceptionPolicy.Swallow(() => HarvestFromHistory(historyDb, entries, seenPhones, logger, source, cancellationToken), logger, source, expected: true);
+                    // 1. History: wa.me links and web.whatsapp.com/send?phone=
+                    string historyDb = Path.Combine(profileDir, "History");
+                    ExceptionPolicy.Swallow(() => HarvestFromHistory(historyDb, entries, seenPhones, logger, source, cancellationToken), logger, source, expected: true);
 
-                // 2. Sessions: open/closed tab URLs.
-                string sessionsDir = Path.Combine(profileDir, "Sessions");
-                ExceptionPolicy.Swallow(() => HarvestFromDirectory(sessionsDir, entries, seenPhones, logger, source, cancellationToken), logger, source, expected: true);
+                    // 2. SQLite URL stores that may contain WhatsApp phone URLs.
+                    ExceptionPolicy.Swallow(() => HarvestFromSqliteUrlDatabase(Path.Combine(profileDir, "Shortcuts"), "SELECT url FROM omni_box_shortcuts WHERE url LIKE '%wa.me%' OR url LIKE '%whatsapp.com/send%phone=%';", entries, seenPhones, logger, source, cancellationToken), logger, source, expected: true);
+                    ExceptionPolicy.Swallow(() => HarvestFromSqliteUrlDatabase(Path.Combine(profileDir, "Top Sites"), "SELECT url FROM top_sites WHERE url LIKE '%wa.me%' OR url LIKE '%whatsapp.com/send%phone=%';", entries, seenPhones, logger, source, cancellationToken), logger, source, expected: true);
+                    ExceptionPolicy.Swallow(() => HarvestFromSqliteUrlDatabase(Path.Combine(profileDir, "Favicons"), "SELECT url FROM favicons WHERE url LIKE '%wa.me%' OR url LIKE '%whatsapp.com/send%phone=%';", entries, seenPhones, logger, source, cancellationToken), logger, source, expected: true);
+                    ExceptionPolicy.Swallow(() => HarvestFromSqliteUrlDatabase(Path.Combine(profileDir, "Login Data"), "SELECT origin_url FROM logins WHERE origin_url LIKE '%wa.me%' OR origin_url LIKE '%whatsapp.com/send%phone=%';", entries, seenPhones, logger, source, cancellationToken), logger, source, expected: true);
+                    ExceptionPolicy.Swallow(() => HarvestFromSqliteUrlDatabase(Path.Combine(profileDir, "Network Action Predictor"), "SELECT url FROM network_action_predictor WHERE url LIKE '%wa.me%' OR url LIKE '%whatsapp.com/send%phone=%';", entries, seenPhones, logger, source, cancellationToken), logger, source, expected: true);
 
-                // 3. WhatsApp Web IndexedDB leveldb files.
-                string indexedDbDir = Path.Combine(profileDir, "IndexedDB", "https_web.whatsapp.com_0.indexeddb.leveldb");
-                ExceptionPolicy.Swallow(() => HarvestFromDirectory(indexedDbDir, entries, seenPhones, logger, source, cancellationToken), logger, source, expected: true);
+                    // 3. JSON sources: Bookmarks and Preferences.
+                    ExceptionPolicy.Swallow(() => HarvestFromJsonFile(Path.Combine(profileDir, "Bookmarks"), entries, seenPhones, cancellationToken), logger, source, expected: true);
+                    ExceptionPolicy.Swallow(() => HarvestFromJsonFile(Path.Combine(profileDir, "Preferences"), entries, seenPhones, cancellationToken), logger, source, expected: true);
 
-                // 4. WhatsApp Web LocalStorage leveldb files.
-                string localStorageDir = Path.Combine(profileDir, "Local Storage", "leveldb");
-                ExceptionPolicy.Swallow(() => HarvestFromDirectory(localStorageDir, entries, seenPhones, logger, source, cancellationToken), logger, source, expected: true);
+                    // 4. Sessions: open/closed tab URLs.
+                    string sessionsDir = Path.Combine(profileDir, "Sessions");
+                    ExceptionPolicy.Swallow(() => HarvestFromDirectory(sessionsDir, entries, seenPhones, logger, source, cancellationToken), logger, source, expected: true);
 
-                // 5. WhatsApp Web blob directory (sometimes contains plain metadata).
-                string blobDir = Path.Combine(profileDir, "IndexedDB", "https_web.whatsapp.com_0.indexeddb.blob");
-                ExceptionPolicy.Swallow(() => HarvestFromDirectory(blobDir, entries, seenPhones, logger, source, cancellationToken), logger, source, expected: true);
+                    // 5. WhatsApp Web IndexedDB leveldb files.
+                    string indexedDbDir = Path.Combine(profileDir, "IndexedDB", "https_web.whatsapp.com_0.indexeddb.leveldb");
+                    ExceptionPolicy.Swallow(() => HarvestFromDirectory(indexedDbDir, entries, seenPhones, logger, source, cancellationToken), logger, source, expected: true);
 
-                // Small randomized pause between Chrome profiles so the scanner does not hammer the disk.
-                RouteThrottler.SleepMicro();
+                    // 6. WhatsApp Web LocalStorage leveldb files.
+                    string localStorageDir = Path.Combine(profileDir, "Local Storage", "leveldb");
+                    ExceptionPolicy.Swallow(() => HarvestFromDirectory(localStorageDir, entries, seenPhones, logger, source, cancellationToken), logger, source, expected: true);
+
+                    // 7. WhatsApp Web blob directory (sometimes contains plain metadata).
+                    string blobDir = Path.Combine(profileDir, "IndexedDB", "https_web.whatsapp.com_0.indexeddb.blob");
+                    ExceptionPolicy.Swallow(() => HarvestFromDirectory(blobDir, entries, seenPhones, logger, source, cancellationToken), logger, source, expected: true);
+
+                    // 8. Service-worker and session storage may contain WhatsApp URLs.
+                    string serviceWorkerDbDir = Path.Combine(profileDir, "Service Worker", "Database");
+                    ExceptionPolicy.Swallow(() => HarvestFromDirectory(serviceWorkerDbDir, entries, seenPhones, logger, source, cancellationToken), logger, source, expected: true);
+
+                    string sessionStorageDir = Path.Combine(profileDir, "Session Storage");
+                    ExceptionPolicy.Swallow(() => HarvestFromDirectory(sessionStorageDir, entries, seenPhones, logger, source, cancellationToken), logger, source, expected: true);
+
+                    // Small randomized pause between Chrome profiles so the scanner does not hammer the disk.
+                    RouteThrottler.SleepMicro();
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                logger?.LogWarning($"[{source}] WhatsApp scrape canceled; returning {entries.Count} partial result(s).", source);
             }
 
             return entries;
@@ -99,7 +125,7 @@ namespace mbiXaddin.EmailIntegration.Infrastructure
 
             TempFileProcessor.ProcessCopy(historyDb, temp =>
             {
-                using (var conn = new System.Data.SQLite.SQLiteConnection($"Data Source={temp};Version=3;ReadOnly=True;Pooling=False;"))
+                using (var conn = new System.Data.SQLite.SQLiteConnection($"Data Source={temp};Version=3;ReadOnly=True;Pooling=False;FailIfMissing=False;Immutable=True;"))
                 {
                     conn.Open();
                     using (var cmd = new System.Data.SQLite.SQLiteCommand("SELECT url, title FROM urls WHERE url LIKE '%wa.me%' OR url LIKE '%whatsapp.com/send%phone=%';", conn))
@@ -114,6 +140,50 @@ namespace mbiXaddin.EmailIntegration.Infrastructure
                     }
                 }
             }, secureDelete: false, logger, source);
+        }
+
+        private static void HarvestFromSqliteUrlDatabase(string dbPath, string urlQuery, List<EmailHarvestEntry> entries, HashSet<string> seenPhones, IEmailIntegrationLogger logger, string source, CancellationToken cancellationToken)
+        {
+            if (!File.Exists(dbPath)) return;
+
+            TempFileProcessor.ProcessCopy(dbPath, temp =>
+            {
+                using (var conn = new System.Data.SQLite.SQLiteConnection($"Data Source={temp};Version=3;ReadOnly=True;Pooling=False;FailIfMissing=False;Immutable=True;"))
+                {
+                    conn.Open();
+                    using (var cmd = new System.Data.SQLite.SQLiteCommand(urlQuery, conn))
+                    using (var reader = cmd.ExecuteReader())
+                    {
+                        while (reader.Read())
+                        {
+                            cancellationToken.ThrowIfCancellationRequested();
+                            string url = reader[0]?.ToString() ?? string.Empty;
+                            ExtractWhatsAppArtifacts(url, dbPath, entries, seenPhones);
+                        }
+                    }
+                }
+            }, secureDelete: false, logger, source);
+        }
+
+        private static void HarvestFromJsonFile(string jsonPath, List<EmailHarvestEntry> entries, HashSet<string> seenPhones, CancellationToken cancellationToken)
+        {
+            if (!File.Exists(jsonPath)) return;
+
+            // Only process reasonably sized JSON files.
+            long maxSize = 20 * 1024 * 1024;
+            try
+            {
+                var info = new FileInfo(jsonPath);
+                if (info.Length > maxSize) return;
+            }
+            catch
+            {
+                return;
+            }
+
+            string text = File.ReadAllText(jsonPath, Encoding.UTF8);
+            cancellationToken.ThrowIfCancellationRequested();
+            ExtractWhatsAppArtifacts(text, jsonPath, entries, seenPhones);
         }
 
         private static void HarvestFromDirectory(string directory, List<EmailHarvestEntry> entries, HashSet<string> seenPhones, IEmailIntegrationLogger logger, string source, CancellationToken cancellationToken)
@@ -146,18 +216,32 @@ namespace mbiXaddin.EmailIntegration.Infrastructure
                 return;
             }
 
+            const int chunkSize = 64 * 1024;
+            var buffer = new byte[chunkSize];
+            var leftover = new StringBuilder();
+
             using (var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-            using (var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, bufferSize: 8192))
             {
-                string line;
-                int lineCount = 0;
-                while ((line = reader.ReadLine()) != null)
+                int bytesRead;
+                int chunkCount = 0;
+                while ((bytesRead = stream.Read(buffer, 0, buffer.Length)) > 0)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    ExtractWhatsAppArtifacts(line, filePath, entries, seenPhones);
+
+                    // Decode the chunk and prepend leftover from the previous chunk so URLs
+                    // split across chunk boundaries are still detected.
+                    string chunk = Encoding.UTF8.GetString(buffer, 0, bytesRead);
+                    string text = leftover.ToString() + chunk;
+                    leftover.Clear();
+
+                    // Keep the tail of the current chunk in case a URL was split by the buffer.
+                    int keepLength = Math.Min(256, text.Length);
+                    leftover.Append(text.Substring(text.Length - keepLength));
+
+                    ExtractWhatsAppArtifacts(text, filePath, entries, seenPhones);
 
                     // Occasionally yield inside large files so the scan does not appear fully automated.
-                    if (++lineCount % 100 == 0)
+                    if (++chunkCount % 100 == 0)
                         RouteThrottler.SleepMicro();
                 }
             }
