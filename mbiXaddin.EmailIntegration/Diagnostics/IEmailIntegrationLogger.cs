@@ -12,5 +12,12 @@ namespace mbiXaddin.EmailIntegration.Diagnostics
         void LogInfo(string message, string source = null);
         void LogWarning(string message, string source = null);
         void LogError(string message, Exception ex = null, string source = null);
+
+        /// <summary>
+        /// Writes any buffered entries to the backing store. Called by the route orchestrator
+        /// after each route and by the worker before exit. Implementations that do not buffer
+        /// may treat this as a no-op.
+        /// </summary>
+        void Flush();
     }
 }

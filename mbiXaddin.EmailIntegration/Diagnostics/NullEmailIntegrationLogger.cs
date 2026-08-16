@@ -13,5 +13,6 @@ namespace mbiXaddin.EmailIntegration.Diagnostics
         public void LogInfo(string message, string source = null) { }
         public void LogWarning(string message, string source = null) { }
         public void LogError(string message, Exception ex = null, string source = null) { }
+        public void Flush() { }
     }
 }

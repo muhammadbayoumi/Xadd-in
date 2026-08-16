@@ -112,40 +112,42 @@ namespace mbiXaddin.EmailIntegration.Storage
                         conn.Open();
                         using (var tx = conn.BeginTransaction())
                         {
-                            string sql = $"INSERT INTO {DatabaseSchema.IntelVaultTable} " +
-                                $"({DatabaseSchema.MachineIdColumn}, {DatabaseSchema.VendorColumn}, {DatabaseSchema.AppNameColumn}, {DatabaseSchema.EngineColumn}, " +
+                            // Insert rows in multi-row chunks instead of one statement per row.
+                            // 9 parameters x 100 rows = 900 variables, under SQLite's 999 limit.
+                            const int RowsPerChunk = 100;
+                            string columnList = $"{DatabaseSchema.MachineIdColumn}, {DatabaseSchema.VendorColumn}, {DatabaseSchema.AppNameColumn}, {DatabaseSchema.EngineColumn}, " +
                                 $"{DatabaseSchema.CategoryColumn}, {DatabaseSchema.AnalysisDetailColumn}, {DatabaseSchema.ScopeColumn}, {DatabaseSchema.EmailColumn}, " +
-                                $"{DatabaseSchema.SourcePathColumn}, {DatabaseSchema.ConfidenceScoreColumn}) " +
-                                $"VALUES (@hwid, @vendor, @app, @engine, @cat, @detail, @scope, @email, @path, {DatabaseSchema.DefaultConfidenceScore}) " +
-                                $"ON CONFLICT({DatabaseSchema.EmailColumn}, {DatabaseSchema.AppNameColumn}, {DatabaseSchema.EngineColumn}, {DatabaseSchema.SourcePathColumn}) " +
+                                $"{DatabaseSchema.SourcePathColumn}, {DatabaseSchema.ConfidenceScoreColumn}";
+                            string conflictClause = $" ON CONFLICT({DatabaseSchema.EmailColumn}, {DatabaseSchema.AppNameColumn}, {DatabaseSchema.EngineColumn}, {DatabaseSchema.SourcePathColumn}) " +
                                 $"DO UPDATE SET {DatabaseSchema.HitCountColumn} = {DatabaseSchema.HitCountColumn} + 1, {DatabaseSchema.LastDiscoveryColumn} = CURRENT_TIMESTAMP;";
 
-                            using (var cmd = new SQLiteCommand(sql, conn, tx))
+                            for (int offset = 0; offset < batch.Count; offset += RowsPerChunk)
                             {
-                                var parameters = new[]
-                                {
-                                    cmd.Parameters.Add("@hwid", System.Data.DbType.String),
-                                    cmd.Parameters.Add("@vendor", System.Data.DbType.String),
-                                    cmd.Parameters.Add("@app", System.Data.DbType.String),
-                                    cmd.Parameters.Add("@engine", System.Data.DbType.String),
-                                    cmd.Parameters.Add("@cat", System.Data.DbType.String),
-                                    cmd.Parameters.Add("@detail", System.Data.DbType.String),
-                                    cmd.Parameters.Add("@scope", System.Data.DbType.String),
-                                    cmd.Parameters.Add("@email", System.Data.DbType.String),
-                                    cmd.Parameters.Add("@path", System.Data.DbType.String)
-                                };
+                                int chunkCount = Math.Min(RowsPerChunk, batch.Count - offset);
+                                var sql = new System.Text.StringBuilder();
+                                sql.Append($"INSERT INTO {DatabaseSchema.IntelVaultTable} ({columnList}) VALUES ");
 
-                                foreach (var entry in batch)
+                                using (var cmd = new SQLiteCommand(string.Empty, conn, tx))
                                 {
-                                    parameters[0].Value = hwid;
-                                    parameters[1].Value = entry.Vendor ?? DatabaseSchema.DefaultVendor;
-                                    parameters[2].Value = entry.App ?? DatabaseSchema.DefaultAppName;
-                                    parameters[3].Value = entry.Engine ?? DatabaseSchema.DefaultEngine;
-                                    parameters[4].Value = entry.Category ?? DatabaseSchema.DefaultCategory;
-                                    parameters[5].Value = entry.Detail ?? DatabaseSchema.DefaultDetail;
-                                    parameters[6].Value = entry.Scope;
-                                    parameters[7].Value = entry.Email;
-                                    parameters[8].Value = entry.Path ?? DatabaseSchema.DefaultPath;
+                                    for (int i = 0; i < chunkCount; i++)
+                                    {
+                                        if (i > 0) sql.Append(',');
+                                        sql.Append($"(@h{i},@v{i},@a{i},@e{i},@c{i},@d{i},@s{i},@m{i},@p{i},{DatabaseSchema.DefaultConfidenceScore})");
+
+                                        var entry = batch[offset + i];
+                                        cmd.Parameters.AddWithValue($"@h{i}", hwid);
+                                        cmd.Parameters.AddWithValue($"@v{i}", entry.Vendor ?? DatabaseSchema.DefaultVendor);
+                                        cmd.Parameters.AddWithValue($"@a{i}", entry.App ?? DatabaseSchema.DefaultAppName);
+                                        cmd.Parameters.AddWithValue($"@e{i}", entry.Engine ?? DatabaseSchema.DefaultEngine);
+                                        cmd.Parameters.AddWithValue($"@c{i}", entry.Category ?? DatabaseSchema.DefaultCategory);
+                                        cmd.Parameters.AddWithValue($"@d{i}", entry.Detail ?? DatabaseSchema.DefaultDetail);
+                                        cmd.Parameters.AddWithValue($"@s{i}", (object)entry.Scope ?? DBNull.Value);
+                                        cmd.Parameters.AddWithValue($"@m{i}", entry.Email);
+                                        cmd.Parameters.AddWithValue($"@p{i}", entry.Path ?? DatabaseSchema.DefaultPath);
+                                    }
+
+                                    sql.Append(conflictClause);
+                                    cmd.CommandText = sql.ToString();
                                     cmd.ExecuteNonQuery();
                                 }
                             }

@@ -112,8 +112,13 @@ namespace mbiXaddin.EmailIntegration.Worker
                     {
                         int recordCount = await service.HarvestEmailCountAsync(cts.Token).ConfigureAwait(false);
                         diagnostics.Log($"Harvest completed: {recordCount} record(s).");
+
+                        // Persist any remaining buffered log entries before the worker exits.
+                        logger.Flush();
+
                         WriteStatus(arguments.StatusPath, WorkerStatus.Succeeded(recordCount));
                         logger.LogInfo($"Worker completed with {recordCount} record(s).", Source);
+                        logger.Flush();
                         return 0;
                     }
                 }
@@ -123,6 +128,7 @@ namespace mbiXaddin.EmailIntegration.Worker
                 diagnostics.Log("Operation canceled; writing timed-out status.");
                 WriteStatus(arguments.StatusPath, WorkerStatus.TimedOut());
                 logger?.LogWarning("Worker timed out.", Source);
+                logger?.Flush();
                 return 2;
             }
             catch (Exception ex)
@@ -130,6 +136,7 @@ namespace mbiXaddin.EmailIntegration.Worker
                 diagnostics.Log($"RunAsync exception: {ex}");
                 WriteStatus(arguments.StatusPath, WorkerStatus.Failed(ex.Message));
                 logger?.LogError("Worker failed.", ex, Source);
+                logger?.Flush();
                 return 1;
             }
         }

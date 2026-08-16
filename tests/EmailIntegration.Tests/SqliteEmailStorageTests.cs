@@ -238,5 +238,31 @@ namespace EmailIntegration.Tests
             Assert.Equal(2, storage.ReadEmailCount());
             Assert.Equal(storage.ReadEmails().Count(), storage.ReadEmailCount());
         }
+
+        [Fact]
+        public void SaveEmailBatch_LargerThanOneChunk_SavesEveryRow()
+        {
+            var storage = CreateStorage();
+            storage.Initialize();
+
+            // 250 rows crosses the 100-row chunk boundary used by the multi-row INSERT.
+            var entries = Enumerable.Range(1, 250)
+                .Select(i => new mbiXaddin.EmailIntegration.Models.EmailHarvestEntry
+                {
+                    Email = $"user{i}@example.com",
+                    Vendor = "Vendor",
+                    App = "App",
+                    Engine = "Engine",
+                    Category = "Category",
+                    Detail = "Detail",
+                    Scope = "Unclassified",
+                    Path = "source"
+                })
+                .ToList();
+
+            storage.SaveEmailBatch(entries);
+
+            Assert.Equal(250, storage.ReadEmailCount());
+        }
     }
 }

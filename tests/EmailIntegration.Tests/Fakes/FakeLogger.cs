@@ -21,5 +21,7 @@ namespace EmailIntegration.Tests.Fakes
 
         public void LogError(string message, Exception ex = null, string source = null)
             => _messages.Add($"ERROR|{source}|{message}|{ex?.Message}");
+
+        public void Flush() { }
     }
 }

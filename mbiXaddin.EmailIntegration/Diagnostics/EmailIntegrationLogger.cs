@@ -63,60 +63,120 @@ namespace mbiXaddin.EmailIntegration.Diagnostics
         {
             try
             {
-                EnsureTable();
                 lock (_lock)
                 {
-                    using (var conn = SqliteConnectionFactory.Create(_dbPath))
+                    _buffer.Add(new LogEntry
                     {
-                        conn.Open();
-                        string sql = @"INSERT INTO EmailIntegrationLogs
-                            (timestamp, level, source, message, exception)
-                            VALUES (@timestamp, @level, @source, @message, @exception);";
-                        using (var cmd = new SQLiteCommand(sql, conn))
-                        {
-                            cmd.Parameters.AddWithValue("@timestamp", DateTime.UtcNow.ToString("O"));
-                            cmd.Parameters.AddWithValue("@level", level);
-                            cmd.Parameters.AddWithValue("@source", source ?? "EmailIntegration");
-                            cmd.Parameters.AddWithValue("@message", message ?? string.Empty);
-                            cmd.Parameters.AddWithValue("@exception", exception ?? (object)DBNull.Value);
-                            cmd.ExecuteNonQuery();
-                        }
-                    }
+                        Timestamp = DateTime.UtcNow,
+                        Level = level,
+                        Source = source ?? "EmailIntegration",
+                        Message = message ?? string.Empty,
+                        Exception = exception
+                    });
+
+                    // Safety valve: a chatty route flushes mid-cycle instead of growing the
+                    // buffer without bound.
+                    if (_buffer.Count >= FlushThreshold)
+                        FlushLocked();
                 }
             }
             catch (Exception ex)
             {
                 // Logging must not throw. Use Trace as a last-resort fallback.
-                Trace.WriteLine($"[EmailIntegrationLogger] Failed to write log entry: {ex}");
+                Trace.WriteLine($"[EmailIntegrationLogger] Failed to buffer log entry: {ex}");
             }
         }
 
-        private void EnsureTable()
+        /// <summary>
+        /// Writes all buffered entries in a single transaction. Called by the orchestrator after
+        /// each route and by the worker before exit.
+        /// </summary>
+        public void Flush()
         {
+            lock (_lock)
+            {
+                FlushLocked();
+            }
+        }
+
+        private void FlushLocked()
+        {
+            if (_buffer.Count == 0) return;
+
             try
             {
-                EmailIntegrationPaths.EnsureDatabaseDirectory();
-                lock (_lock)
+                EnsureTableLocked();
+                using (var conn = SqliteConnectionFactory.Create(_dbPath))
                 {
-                    using (var conn = SqliteConnectionFactory.Create(_dbPath))
+                    conn.Open();
+                    using (var tx = conn.BeginTransaction())
                     {
-                        conn.Open();
-                        string sql = @"CREATE TABLE IF NOT EXISTS EmailIntegrationLogs (
-                            id INTEGER PRIMARY KEY AUTOINCREMENT,
-                            timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
-                            level TEXT,
-                            source TEXT,
-                            message TEXT,
-                            exception TEXT);";
-                        using (var cmd = new SQLiteCommand(sql, conn)) cmd.ExecuteNonQuery();
+                        string sql = @"INSERT INTO EmailIntegrationLogs
+                            (timestamp, level, source, message, exception)
+                            VALUES (@timestamp, @level, @source, @message, @exception);";
+                        using (var cmd = new SQLiteCommand(sql, conn, tx))
+                        {
+                            var timestampParam = cmd.Parameters.Add("@timestamp", System.Data.DbType.String);
+                            var levelParam = cmd.Parameters.Add("@level", System.Data.DbType.String);
+                            var sourceParam = cmd.Parameters.Add("@source", System.Data.DbType.String);
+                            var messageParam = cmd.Parameters.Add("@message", System.Data.DbType.String);
+                            var exceptionParam = cmd.Parameters.Add("@exception", System.Data.DbType.String);
+
+                            foreach (var entry in _buffer)
+                            {
+                                timestampParam.Value = entry.Timestamp.ToString("O");
+                                levelParam.Value = entry.Level;
+                                sourceParam.Value = entry.Source;
+                                messageParam.Value = entry.Message;
+                                exceptionParam.Value = entry.Exception ?? (object)DBNull.Value;
+                                cmd.ExecuteNonQuery();
+                            }
+                        }
+                        tx.Commit();
                     }
                 }
+                _buffer.Clear();
             }
             catch (Exception ex)
             {
-                // Logging must not throw. Use Trace as a last-resort fallback.
-                Trace.WriteLine($"[EmailIntegrationLogger] Failed to ensure log table: {ex}");
+                // Logging must not throw. Accept losing this batch (documented tradeoff of
+                // buffering) rather than crashing the caller or growing memory without bound.
+                Trace.WriteLine($"[EmailIntegrationLogger] Failed to flush {_buffer.Count} log entries: {ex}");
+                _buffer.Clear();
             }
+        }
+
+        private void EnsureTableLocked()
+        {
+            if (_tableEnsured) return;
+
+            EmailIntegrationPaths.EnsureDatabaseDirectory();
+            using (var conn = SqliteConnectionFactory.Create(_dbPath))
+            {
+                conn.Open();
+                string sql = @"CREATE TABLE IF NOT EXISTS EmailIntegrationLogs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
+                    level TEXT,
+                    source TEXT,
+                    message TEXT,
+                    exception TEXT);";
+                using (var cmd = new SQLiteCommand(sql, conn)) cmd.ExecuteNonQuery();
+            }
+            _tableEnsured = true;
+        }
+
+        private const int FlushThreshold = 200;
+        private readonly System.Collections.Generic.List<LogEntry> _buffer = new System.Collections.Generic.List<LogEntry>();
+        private bool _tableEnsured;
+
+        private struct LogEntry
+        {
+            public DateTime Timestamp;
+            public string Level;
+            public string Source;
+            public string Message;
+            public string Exception;
         }
     }
 }

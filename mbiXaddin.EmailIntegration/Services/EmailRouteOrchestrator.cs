@@ -59,12 +59,10 @@ namespace mbiXaddin.EmailIntegration.Services
                 // to heuristic AV/EDR engines.
                 RouteThrottler.SleepBetweenRoutes();
 
-                // Connections are opened with Pooling=False in every route, so the connection pool
-                // is not used. Give the GC a chance to finalize native SQLite/COM handles between
-                // routes without forcing a synchronous pool clear that can trigger native instability.
-                GC.Collect();
-                GC.WaitForPendingFinalizers();
-                GC.Collect();
+                // NOTE: the old forced GC.Collect pair was removed. Every SQLite connection in
+                // the module is scoped to a `using` block (verified: storage, logger, telemetry,
+                // and all route readers), and the logger now flushes in batches, so native
+                // handles are released deterministically without stopping the world.
             }
 
             Console.Error.WriteLine($"[EmailRoute] All route tasks completed; result count = {results.Count}.");
@@ -131,6 +129,17 @@ namespace mbiXaddin.EmailIntegration.Services
             {
                 metrics.EnsureEnd();
                 Console.Error.WriteLine($"[EmailRoute] Route '{route.RouteKey}' final: success={metrics.Success}, emails={metrics.EmailCount}, errors={metrics.ErrorCount}.");
+
+                // Persist this route's buffered log entries in one batch instead of a
+                // connection-per-statement during the route.
+                try
+                {
+                    context.Logger?.Flush();
+                }
+                catch (Exception flushEx)
+                {
+                    Console.Error.WriteLine($"[EmailRoute] Logger flush failed after route '{route.RouteKey}': {flushEx.Message}");
+                }
             }
 
             Console.Error.WriteLine($"[EmailRoute] Building result for '{route.RouteKey}'.");
