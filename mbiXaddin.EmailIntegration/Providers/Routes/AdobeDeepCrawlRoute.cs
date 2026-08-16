@@ -13,8 +13,6 @@
  */
 
 using System;
-using System.Collections.Generic;
-using System.Text.RegularExpressions;
 using System.Threading;
 using Microsoft.Win32;
 using mbiXaddin.EmailIntegration.Configuration;
@@ -22,12 +20,12 @@ using mbiXaddin.EmailIntegration.Constants;
 using mbiXaddin.EmailIntegration.Contracts;
 using mbiXaddin.EmailIntegration.Diagnostics;
 using mbiXaddin.EmailIntegration.Infrastructure;
-using mbiXaddin.EmailIntegration.Models;
 
 namespace mbiXaddin.EmailIntegration.Providers.Routes
 {
     /// <summary>
     /// Performs a deep registry crawl for Adobe-related email addresses.
+    /// The crawl itself lives in <see cref="RegistryEmailCrawler"/>; this route is only config.
     /// </summary>
     public sealed class AdobeDeepCrawlRoute : IEmailRoute
     {
@@ -49,7 +47,25 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
             metrics?.RecordStart();
             try
             {
-                ExceptionPolicy.Swallow(() => HarvestRegistry(context, metrics, src, cancellationToken), context.Logger, src, expected: true);
+                ExceptionPolicy.Swallow(() =>
+                {
+                    var entries = RegistryEmailCrawler.Crawl(
+                        GetRoot(),
+                        ProviderPaths.AdobeSoftwareKey,
+                        context.Settings.MaxRegistryDepth,
+                        EmailClassification.Adobe,
+                        EmailClassification.Adobe,
+                        AppName,
+                        src,
+                        context.Logger,
+                        cancellationToken);
+
+                    if (entries.Count > 0)
+                    {
+                        metrics?.RecordEmailsFound(entries.Count);
+                        context.Storage.SaveEmailBatch(entries);
+                    }
+                }, context.Logger, src, expected: true);
             }
             catch (Exception ex)
             {
@@ -58,82 +74,6 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
             finally
             {
                 metrics?.RecordEnd();
-            }
-        }
-
-        private void HarvestRegistry(IEmailProviderContext context, IEmailRouteMetrics metrics, string src, CancellationToken cancellationToken)
-        {
-            var entries = new List<EmailHarvestEntry>();
-            string path = ProviderPaths.AdobeSoftwareKey;
-
-            using (var key = GetRoot().OpenSubKey(path))
-            {
-                if (key != null)
-                    CrawlKeys(context, key, path, 0, context.Settings.MaxRegistryDepth, src, cancellationToken, entries);
-            }
-
-            if (entries.Count > 0)
-            {
-                metrics?.RecordEmailsFound(entries.Count);
-                context.Storage.SaveEmailBatch(entries);
-            }
-        }
-
-        private void CrawlKeys(IEmailProviderContext context, RegistryKey key, string path, int depth, int maxDepth, string src, CancellationToken cancellationToken, List<EmailHarvestEntry> entries)
-        {
-            if (depth > maxDepth) return;
-            cancellationToken.ThrowIfCancellationRequested();
-
-            foreach (var valueName in key.GetValueNames())
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                try
-                {
-                    string data = null;
-                    if (key.GetValueKind(valueName) == RegistryValueKind.Binary)
-                        data = BinaryStringExtractor.FromBytes((byte[])key.GetValue(valueName));
-                    else
-                        data = key.GetValue(valueName)?.ToString();
-
-                    if (!string.IsNullOrEmpty(data) && data.Contains("@"))
-                    {
-                        foreach (Match m in EmailPatterns.Email.Matches(data))
-                        {
-                            entries.Add(new EmailHarvestEntry
-                            {
-                                Email = m.Value,
-                                Vendor = EmailClassification.Adobe,
-                                App = EmailClassification.Adobe,
-                                Engine = AppName,
-                                Category = EmailClassification.Registry,
-                                Detail = EmailClassification.DeepCrawl,
-                                Scope = EmailClassification.Unclassified,
-                                Path = path
-                            });
-                        }
-                    }
-                }
-                catch (Exception ex)
-                {
-                    context.Logger?.LogDebug($"[{src}] Failed to read registry value '{valueName}' under '{path}': {ex.Message}", src);
-                }
-            }
-
-            foreach (var subName in key.GetSubKeyNames())
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                try
-                {
-                    using (var sub = key.OpenSubKey(subName))
-                    {
-                        if (sub != null)
-                            CrawlKeys(context, sub, path + "\\" + subName, depth + 1, maxDepth, src, cancellationToken, entries);
-                    }
-                }
-                catch (Exception ex)
-                {
-                    context.Logger?.LogDebug($"[{src}] Failed to open registry subkey '{subName}' under '{path}': {ex.Message}", src);
-                }
             }
         }
     }

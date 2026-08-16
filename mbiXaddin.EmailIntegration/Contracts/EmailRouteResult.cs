@@ -1,6 +1,6 @@
 using System;
 
-namespace mbiXaddin.EmailIntegration.Providers.Routes
+namespace mbiXaddin.EmailIntegration.Contracts
 {
     /// <summary>
     /// Immutable summary of a single route execution, suitable for diagnostics, telemetry, and

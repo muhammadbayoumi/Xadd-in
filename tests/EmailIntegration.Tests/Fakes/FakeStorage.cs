@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using mbiXaddin.EmailIntegration.Contracts;
 using mbiXaddin.EmailIntegration.Models;
-using mbiXaddin.EmailIntegration.Providers.Routes;
 
 namespace EmailIntegration.Tests.Fakes
 {

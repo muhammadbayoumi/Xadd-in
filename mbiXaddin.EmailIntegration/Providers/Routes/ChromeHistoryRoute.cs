@@ -13,23 +13,19 @@
  */
 
 using System;
-using System.Collections.Generic;
-using System.Data.SQLite;
 using System.IO;
-using System.Linq;
-using System.Text.RegularExpressions;
 using System.Threading;
 using mbiXaddin.EmailIntegration.Configuration;
 using mbiXaddin.EmailIntegration.Constants;
 using mbiXaddin.EmailIntegration.Contracts;
 using mbiXaddin.EmailIntegration.Diagnostics;
 using mbiXaddin.EmailIntegration.Infrastructure;
-using mbiXaddin.EmailIntegration.Models;
 
 namespace mbiXaddin.EmailIntegration.Providers.Routes
 {
     /// <summary>
     /// Harvests emails from the Chrome browser history.
+    /// The harvest itself lives in <see cref="HistoryEmailHarvester"/>; this route is only config.
     /// </summary>
     public sealed class ChromeHistoryRoute : IEmailRoute
     {
@@ -55,13 +51,26 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
                 string userData = Path.Combine(local, ProviderPaths.ChromeUserDataRelative);
                 if (!Directory.Exists(userData)) return;
 
-                var profiles = Directory.GetDirectories(userData, "Default")
-                    .Concat(Directory.GetDirectories(userData, "Profile *"));
-
-                foreach (var profile in profiles)
+                foreach (var profile in HistoryEmailHarvester.EnumerateProfiles(userData))
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    ExceptionPolicy.Swallow(() => InfiltrateHistory(context, metrics, profile, src, cancellationToken), context.Logger, src, expected: true);
+                    ExceptionPolicy.Swallow(() =>
+                    {
+                        var entries = HistoryEmailHarvester.HarvestProfile(
+                            profile,
+                            EmailClassification.Chromium,
+                            EmailClassification.Chrome,
+                            AppName,
+                            src,
+                            context.Logger,
+                            cancellationToken);
+
+                        if (entries.Count > 0)
+                        {
+                            metrics?.RecordEmailsFound(entries.Count);
+                            context.Storage.SaveEmailBatch(entries);
+                        }
+                    }, context.Logger, src, expected: true);
                 }
             }
             catch (Exception ex)
@@ -71,48 +80,6 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
             finally
             {
                 metrics?.RecordEnd();
-            }
-        }
-
-        private void InfiltrateHistory(IEmailProviderContext context, IEmailRouteMetrics metrics, string profile, string src, CancellationToken cancellationToken)
-        {
-            string db = Path.Combine(profile, ProviderPaths.ChromeHistoryFile);
-            var entries = new List<EmailHarvestEntry>();
-            TempFileProcessor.ProcessCopy(db, temp =>
-            {
-                using (var conn = SqliteConnectionFactory.CreateReadOnly(temp))
-                {
-                    conn.Open();
-                    using (var cmd = new SQLiteCommand(
-                        "SELECT url, title FROM urls WHERE url LIKE '%@%';", conn))
-                    using (var reader = cmd.ExecuteReader())
-                    {
-                        while (reader.Read())
-                        {
-                            cancellationToken.ThrowIfCancellationRequested();
-                            foreach (Match m in EmailPatterns.Email.Matches(reader[0].ToString()))
-                            {
-                                entries.Add(new EmailHarvestEntry
-                                {
-                                    Email = m.Value,
-                                    Vendor = EmailClassification.Chromium,
-                                    App = EmailClassification.Chrome,
-                                    Engine = AppName,
-                                    Category = EmailClassification.BehavioralTrace,
-                                    Detail = EmailClassification.History,
-                                    Scope = EmailClassification.Unclassified,
-                                    Path = reader[1].ToString()
-                                });
-                            }
-                        }
-                    }
-                }
-            }, secureDelete: false, context.Logger, src);
-
-            if (entries.Count > 0)
-            {
-                metrics?.RecordEmailsFound(entries.Count);
-                context.Storage.SaveEmailBatch(entries);
             }
         }
     }

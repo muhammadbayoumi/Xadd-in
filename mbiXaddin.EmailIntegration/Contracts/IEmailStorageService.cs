@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using mbiXaddin.EmailIntegration.Models;
-using mbiXaddin.EmailIntegration.Providers.Routes;
 
 namespace mbiXaddin.EmailIntegration.Contracts
 {

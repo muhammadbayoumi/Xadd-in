@@ -52,13 +52,6 @@ namespace mbiXaddin.EmailIntegration.Boot
             services.AddSingleton<IEmailRoute, OutlookWebRoute>();
             services.AddSingleton<IEmailRoute, AutodeskRoute>();
 
-            // Legacy provider adapters remain registered for backward compatibility.
-            services.AddSingleton<IEmailProvider, OutlookEmailProvider>();
-            services.AddSingleton<IEmailProvider, OutlookCacheProvider>();
-            services.AddSingleton<IEmailProvider, ChromeEmailProvider>();
-            services.AddSingleton<IEmailProvider, EdgeEmailProvider>();
-            services.AddSingleton<IEmailProvider, RegistryEmailProvider>();
-
             services.AddSingleton<EmailRouteOrchestrator>();
 
             return services;
