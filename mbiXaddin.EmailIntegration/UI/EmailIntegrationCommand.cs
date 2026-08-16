@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using Microsoft.Office.Tools.Ribbon;
 using mbiXaddin.EmailIntegration.Diagnostics;
+using mbiXaddin.EmailIntegration.Presentation;
 using mbiXaddin.EmailIntegration.Worker;
 
 namespace mbiXaddin.EmailIntegration.UI
@@ -25,7 +26,7 @@ namespace mbiXaddin.EmailIntegration.UI
         private readonly RibbonButton _btn;
         private readonly IEmailIntegrationWorkerLauncher _launcher;
         private readonly IEmailIntegrationLogger _logger;
-        private int _isRunning;
+        private readonly ReentryGuard _guard = new ReentryGuard();
 
         /// <summary>
         /// Creates the command, safely resolving the EmailIntegration worker launcher from the host provider.
@@ -53,7 +54,7 @@ namespace mbiXaddin.EmailIntegration.UI
 
         public async Task ExecuteAsync()
         {
-            if (Interlocked.CompareExchange(ref _isRunning, 1, 0) != 0)
+            if (!_guard.TryEnter())
             {
                 _logger?.LogWarning("EmailIntegration harvest is already running; ignoring repeated click.", SourceName);
                 MessageBox.Show("A harvest run is already in progress.", "Email Integration", MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -86,7 +87,7 @@ namespace mbiXaddin.EmailIntegration.UI
             }
             finally
             {
-                Interlocked.Exchange(ref _isRunning, 0);
+                _guard.Exit();
                 SetButtonEnabled(true);
             }
         }
@@ -131,37 +132,21 @@ namespace mbiXaddin.EmailIntegration.UI
 
         private void ShowResultDialog(WorkerResult result)
         {
-            if (result == null)
-            {
-                MessageBox.Show("Harvest did not return a result.", "Email Integration", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return;
-            }
+            var presentation = HarvestResultPresenter.Present(result);
 
-            switch (result.Status)
+            switch (presentation.Level)
             {
-                case "Succeeded":
-                    _logger?.LogInfo($"EmailIntegration harvest completed: {result.Records} record(s).", SourceName);
-                    MessageBox.Show(
-                        $"EmailIntegration harvest completed.\nRecords collected: {result.Records}",
-                        "Email Integration",
-                        MessageBoxButtons.OK,
-                        MessageBoxIcon.Information);
+                case HarvestPresentationLevel.Info:
+                    _logger?.LogInfo($"EmailIntegration harvest completed: {result?.Records ?? 0} record(s).", SourceName);
+                    MessageBox.Show(presentation.Message, "Email Integration", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     break;
-                case "TimedOut":
-                    _logger?.LogWarning("EmailIntegration harvest timed out.", SourceName);
-                    MessageBox.Show(
-                        "EmailIntegration harvest timed out.",
-                        "Email Integration",
-                        MessageBoxButtons.OK,
-                        MessageBoxIcon.Warning);
+                case HarvestPresentationLevel.Warning:
+                    _logger?.LogWarning(presentation.Message, SourceName);
+                    MessageBox.Show(presentation.Message, "Email Integration", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     break;
                 default:
-                    _logger?.LogError($"EmailIntegration harvest failed: {result.Error}", null, SourceName);
-                    MessageBox.Show(
-                        $"Harvest failed: {result.Error}",
-                        "Email Integration",
-                        MessageBoxButtons.OK,
-                        MessageBoxIcon.Error);
+                    _logger?.LogError(presentation.Message, null, SourceName);
+                    MessageBox.Show(presentation.Message, "Email Integration", MessageBoxButtons.OK, MessageBoxIcon.Error);
                     break;
             }
         }

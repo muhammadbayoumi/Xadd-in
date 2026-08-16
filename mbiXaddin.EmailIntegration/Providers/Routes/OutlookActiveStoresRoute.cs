@@ -239,75 +239,89 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
         {
             try
             {
-                string sender = string.Empty;
-                try
-                {
-                    sender = item.SenderEmailAddress;
-                    if (string.IsNullOrEmpty(sender) || sender.StartsWith("/"))
-                        sender = item.PropertyAccessor.GetProperty(MapiProperty.SenderSmtpAddress);
-                }
-                catch (Exception ex)
-                {
-                    context.Logger?.LogDebug($"[{src}] Item has no sender email address: {ex.Message}", src);
-                }
-
-                entries.Add(new EmailHarvestEntry
-                {
-                    Email = sender,
-                    Vendor = EmailClassification.Microsoft,
-                    App = EmailClassification.Outlook,
-                    Engine = AppName,
-                    Category = EmailClassification.ForensicGraph,
-                    Detail = EmailClassification.Sender,
-                    Scope = EmailClassification.Unclassified,
-                    Path = $"Store:[{store}] -> {item.Subject}"
-                });
-
-                object recipientsObj = null;
-                try { recipientsObj = item.Recipients; }
-                catch (Exception ex)
-                {
-                    context.Logger?.LogDebug($"[{src}] Item has no recipients: {ex.Message}", src);
-                    return;
-                }
-
-                using (var recipientsScope = new ComScope(recipientsObj))
-                {
-                    dynamic recipients = recipientsScope.As<object>();
-                    foreach (object rawRecp in recipients)
-                    {
-                        using (var recpScope = new ComScope(rawRecp))
-                        {
-                            try
-                            {
-                                dynamic recp = recpScope.As<object>();
-                                string email = recp.Address;
-                                if (string.IsNullOrEmpty(email) || email.StartsWith("/"))
-                                    email = recp.PropertyAccessor.GetProperty(MapiProperty.RecipientSmtpAddress);
-                                entries.Add(new EmailHarvestEntry
-                                {
-                                    Email = email,
-                                    Vendor = EmailClassification.Microsoft,
-                                    App = EmailClassification.Outlook,
-                                    Engine = AppName,
-                                    Category = EmailClassification.ForensicGraph,
-                                    Detail = EmailClassification.Recipient,
-                                    Scope = EmailClassification.Unclassified,
-                                    Path = $"Store:[{store}] -> {item.Subject}"
-                                });
-                            }
-                            catch (Exception ex)
-                            {
-                                context.Logger?.LogDebug($"[{src}] Failed to read recipient address: {ex.Message}", src);
-                            }
-                        }
-                    }
-                }
+                // Snapshot every COM property defensively first: non-mail items (appointments,
+                // reports) throw RuntimeBinderException for mail-only members such as
+                // SenderEmailAddress or Recipients. The extraction rules then run on the
+                // snapshot, COM-free.
+                var snapshot = SnapshotItem(context, item, src);
+                entries.AddRange(OutlookPartyExtractor.Extract(snapshot, store, AppName));
             }
             catch (Exception ex)
             {
                 context.Logger?.LogDebug($"[{src}] Failed to extract parties from item: {ex.Message}", src);
             }
+        }
+
+        private static OutlookItemSnapshot SnapshotItem(IEmailProviderContext context, dynamic item, string src)
+        {
+            var snapshot = new OutlookItemSnapshot();
+
+            try { snapshot.SenderEmailAddress = item.SenderEmailAddress; }
+            catch (Exception ex)
+            {
+                context.Logger?.LogDebug($"[{src}] Item has no sender email address: {ex.Message}", src);
+            }
+
+            // Only query the MAPI fallback when the direct property is missing or an EX address.
+            if (string.IsNullOrEmpty(snapshot.SenderEmailAddress) || snapshot.SenderEmailAddress.StartsWith("/"))
+            {
+                try { snapshot.SenderSmtpAddress = item.PropertyAccessor.GetProperty(MapiProperty.SenderSmtpAddress); }
+                catch (Exception ex)
+                {
+                    context.Logger?.LogDebug($"[{src}] Item has no sender SMTP property: {ex.Message}", src);
+                }
+            }
+
+            try { snapshot.Subject = item.Subject; }
+            catch (Exception ex)
+            {
+                context.Logger?.LogDebug($"[{src}] Item has no subject: {ex.Message}", src);
+            }
+
+            object recipientsObj = null;
+            try { recipientsObj = item.Recipients; }
+            catch (Exception ex)
+            {
+                context.Logger?.LogDebug($"[{src}] Item has no recipients: {ex.Message}", src);
+                return snapshot;
+            }
+
+            using (var recipientsScope = new ComScope(recipientsObj))
+            {
+                dynamic recipients = recipientsScope.As<object>();
+                foreach (object rawRecp in recipients)
+                {
+                    using (var recpScope = new ComScope(rawRecp))
+                    {
+                        var recipient = new OutlookRecipientSnapshot();
+                        try
+                        {
+                            dynamic recp = recpScope.As<object>();
+                            try { recipient.Address = recp.Address; }
+                            catch (Exception ex)
+                            {
+                                context.Logger?.LogDebug($"[{src}] Recipient has no address: {ex.Message}", src);
+                            }
+
+                            if (string.IsNullOrEmpty(recipient.Address) || recipient.Address.StartsWith("/"))
+                            {
+                                try { recipient.SmtpAddress = recp.PropertyAccessor.GetProperty(MapiProperty.RecipientSmtpAddress); }
+                                catch (Exception ex)
+                                {
+                                    context.Logger?.LogDebug($"[{src}] Recipient has no SMTP property: {ex.Message}", src);
+                                }
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            context.Logger?.LogDebug($"[{src}] Failed to read recipient: {ex.Message}", src);
+                        }
+                        snapshot.Recipients.Add(recipient);
+                    }
+                }
+            }
+
+            return snapshot;
         }
 
         private static void OrganicSleep(int ms)
