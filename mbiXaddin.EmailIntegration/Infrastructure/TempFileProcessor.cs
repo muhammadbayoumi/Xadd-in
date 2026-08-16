@@ -44,9 +44,22 @@ namespace mbiXaddin.EmailIntegration.Infrastructure
             {
                 if (secureDelete && File.Exists(temp))
                 {
-                    byte[] dummy = new byte[4096];
-                    new Random().NextBytes(dummy);
-                    File.WriteAllBytes(temp, dummy);
+                    // Overwrite the ENTIRE file before deletion. The previous implementation
+                    // only wiped the first 4 KB, which left multi-MB browser database snapshots
+                    // recoverable from disk after "secure" deletion.
+                    long length = new FileInfo(temp).Length;
+                    byte[] zeros = new byte[65536];
+                    using (var stream = new FileStream(temp, FileMode.Open, FileAccess.Write, FileShare.None))
+                    {
+                        long remaining = length;
+                        while (remaining > 0)
+                        {
+                            int chunk = (int)Math.Min(zeros.Length, remaining);
+                            stream.Write(zeros, 0, chunk);
+                            remaining -= chunk;
+                        }
+                        stream.Flush(flushToDisk: true);
+                    }
                 }
                 if (File.Exists(temp)) File.Delete(temp);
             }

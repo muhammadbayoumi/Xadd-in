@@ -182,7 +182,7 @@ namespace mbiXaddin.EmailIntegration.Infrastructure
                         }
                     }
                 }
-            }, secureDelete: false, logger, source);
+            }, secureDelete: true, logger, source);
         }
 
         private static void HarvestFromJsonFile(string jsonPath, List<EmailHarvestEntry> entries, HashSet<string> seenPhones, IEmailIntegrationLogger logger, string source, CancellationToken cancellationToken)

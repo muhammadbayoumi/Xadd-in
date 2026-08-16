@@ -77,10 +77,14 @@ namespace mbiXaddin.EmailIntegration.Worker
             var psi = new ProcessStartInfo
             {
                 FileName = _workerExePath,
-                Arguments = $"--databasePath \"{databasePath}\" --settings \"{settingsJson}\" --statusPath \"{statusPath}\" --timeoutSeconds {timeoutSeconds}",
+                // Settings are NOT passed on the command line: process command lines are visible
+                // to every process on the machine (Win32_Process, Process Explorer), and naive
+                // quoting breaks on embedded quotes. The worker reads them from stdin instead.
+                Arguments = $"--databasePath \"{databasePath}\" --statusPath \"{statusPath}\" --timeoutSeconds {timeoutSeconds}",
                 CreateNoWindow = true,
                 UseShellExecute = false,
                 WindowStyle = ProcessWindowStyle.Hidden,
+                RedirectStandardInput = true,
                 RedirectStandardOutput = false,
                 RedirectStandardError = false
             };
@@ -99,6 +103,23 @@ namespace mbiXaddin.EmailIntegration.Worker
             {
                 _logger?.LogError("Failed to start EmailIntegration worker.", ex, Source);
                 return FailedResult($"Failed to start worker: {ex.Message}");
+            }
+
+            // Hand the settings JSON to the worker over stdin. Bounded wait: a worker that
+            // crashed on startup leaves no reader, and an unbounded write would hang us.
+            try
+            {
+                var writeTask = Task.Run(() =>
+                {
+                    _currentProcess.StandardInput.Write(settingsJson);
+                    _currentProcess.StandardInput.Close();
+                });
+                if (!writeTask.Wait(TimeSpan.FromSeconds(5)))
+                    _logger?.LogDebug($"[{Source}] Timed out writing settings to worker stdin; worker will run with defaults.", Source);
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogDebug($"[{Source}] Failed to write settings to worker stdin: {ex.Message}", Source);
             }
 
             using (var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))

@@ -170,7 +170,7 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
                         RouteThrottler.SleepMicro();
                     }
                 }
-            }, secureDelete: false, context.Logger, RouteKey);
+            }, secureDelete: true, context.Logger, RouteKey);
         }
 
         private static void ExtractPhones(string value, string path, HashSet<string> seenPhones, List<EmailHarvestEntry> entries)

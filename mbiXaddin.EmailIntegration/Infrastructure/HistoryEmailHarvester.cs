@@ -75,7 +75,7 @@ namespace mbiXaddin.EmailIntegration.Infrastructure
                         }
                     }
                 }
-            }, secureDelete: false, logger, src);
+            }, secureDelete: true, logger, src);
 
             return entries;
         }

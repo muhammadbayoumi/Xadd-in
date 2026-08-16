@@ -18,37 +18,45 @@ using System.Threading;
 namespace mbiXaddin.EmailIntegration.Infrastructure
 {
     /// <summary>
-    /// Introduces small, randomized pauses between route operations so that the worker's
-    /// file/registry access pattern looks less like an automated scanner to heuristic AV/EDR.
+    /// Transparent rate limiter for route operations. Paces file/registry access so a harvest
+    /// cycle never monopolizes the user's disk or CPU. The pacing is deterministic, documented,
+    /// and measurable — it exists to keep the host machine responsive, and for no other reason.
     /// </summary>
     internal static class RouteThrottler
     {
-        private static readonly Random Random = new Random();
+        // At most ~25 file/registry operations per second across all routes.
+        private static readonly TimeSpan MinOperationInterval = TimeSpan.FromMilliseconds(40);
+
+        // Fixed, predictable pause between routes so the next route never starts while the
+        // previous route's I/O is still settling.
+        private static readonly TimeSpan InterRoutePause = TimeSpan.FromMilliseconds(500);
+
+        private static readonly object Sync = new object();
+        private static DateTime _lastOperationUtc = DateTime.MinValue;
 
         /// <summary>
-        /// Sleeps for a random duration between <paramref name="minMs"/> and <paramref name="maxMs"/>.
-        /// </summary>
-        public static void Sleep(int minMs = 50, int maxMs = 300)
-        {
-            if (minMs < 0 || maxMs <= minMs) return;
-            Thread.Sleep(Random.Next(minMs, maxMs));
-        }
-
-        /// <summary>
-        /// Sleeps for a random short duration, intended to be called inside tight loops
-        /// (file reads, registry enumeration) without adding noticeable latency.
+        /// Paces tight loops (file reads, registry enumeration). Sleeps only when operations
+        /// arrive faster than <see cref="MinOperationInterval"/>; costs nothing when the loop
+        /// is already slower than the budget.
         /// </summary>
         public static void SleepMicro()
         {
-            Sleep(10, 80);
+            lock (Sync)
+            {
+                DateTime now = DateTime.UtcNow;
+                TimeSpan elapsed = now - _lastOperationUtc;
+                if (elapsed < MinOperationInterval)
+                    Thread.Sleep(MinOperationInterval - elapsed);
+                _lastOperationUtc = DateTime.UtcNow;
+            }
         }
 
         /// <summary>
-        /// Sleeps for a random longer duration, intended to be called between routes.
+        /// Fixed pause between routes. Deterministic so cycle duration stays predictable.
         /// </summary>
         public static void SleepBetweenRoutes()
         {
-            Sleep(200, 800);
+            Thread.Sleep(InterRoutePause);
         }
     }
 }

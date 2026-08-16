@@ -35,6 +35,30 @@ namespace mbiXaddin.EmailIntegration.Worker
                 return 1;
             }
 
+            // Settings arrive on stdin (the launcher stopped passing them on the command line,
+            // which is visible to every process on the machine). --settings still works for
+            // backward compatibility and tests.
+            if (string.IsNullOrWhiteSpace(arguments.SettingsJson) && Console.IsInputRedirected)
+            {
+                try
+                {
+                    var readTask = Console.In.ReadToEndAsync();
+                    if (readTask.Wait(TimeSpan.FromSeconds(10)))
+                    {
+                        arguments.SettingsJson = readTask.Result;
+                        diagnostics.Log($"Read {arguments.SettingsJson?.Length ?? 0} settings chars from stdin.");
+                    }
+                    else
+                    {
+                        diagnostics.Log("Stdin settings read timed out; using defaults.");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    diagnostics.Log($"Failed to read settings from stdin: {ex.Message}; using defaults.");
+                }
+            }
+
             diagnostics.Log("Arguments valid; wiring global exception handlers.");
 
             // Global catchers: ensure a status file is written even for unhandled exceptions.

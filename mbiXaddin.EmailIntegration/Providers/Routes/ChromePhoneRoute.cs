@@ -113,7 +113,7 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
                         }
                     }
                 }
-            }, secureDelete: false, context.Logger, src);
+            }, secureDelete: true, context.Logger, src);
 
             if (entries.Count > 0)
             {
@@ -147,7 +147,7 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
                         }
                     }
                 }
-            }, secureDelete: false, context.Logger, src);
+            }, secureDelete: true, context.Logger, src);
 
             if (entries.Count > 0)
             {
