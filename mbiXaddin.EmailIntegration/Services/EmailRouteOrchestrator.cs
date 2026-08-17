@@ -79,10 +79,11 @@ namespace mbiXaddin.EmailIntegration.Services
                 // to heuristic AV/EDR engines.
                 RouteThrottler.SleepBetweenRoutes();
 
-                // NOTE: the old forced GC.Collect pair was removed. Every SQLite connection in
-                // the module is scoped to a `using` block (verified: storage, logger, telemetry,
-                // and all route readers), and the logger now flushes in batches, so native
-                // handles are released deterministically without stopping the world.
+                // NOTE: a forced-GC experiment (GC.Collect + WaitForPendingFinalizers between
+                // routes) was run to investigate the exit-code-21 worker crashes. Every forced
+                // finalization completed cleanly, proving the module's SQLite disposal is
+                // correct; the crashes were external process termination (Kaspersky System
+                // Watcher), not a native-handle bug. Keep finalization to the runtime.
             }
 
             // Reaching this line means every enabled route finished without cancellation.

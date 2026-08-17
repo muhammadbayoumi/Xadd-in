@@ -19,6 +19,8 @@ namespace mbiXaddin.EmailIntegration.Worker
         private const string Source = "EmailIntegrationWorker";
 
         [STAThread]
+        [System.Runtime.ExceptionServices.HandleProcessCorruptedStateExceptions]
+        [System.Security.SecurityCritical]
         private static int Main(string[] args)
         {
             var diagnostics = new WorkerDiagnostics();
@@ -34,6 +36,13 @@ namespace mbiXaddin.EmailIntegration.Worker
                 WriteStatus(arguments.StatusPath, WorkerStatus.Failed("Invalid arguments. Expected --databasePath, --statusPath, and --settings."));
                 return 1;
             }
+
+            // Capture every exception at first chance — including ones thrown on the GC
+            // finalizer thread from native interop — so hard crashes are diagnosable.
+            AppDomain.CurrentDomain.FirstChanceException += (s, e) =>
+            {
+                diagnostics.Log($"FirstChance: {e.Exception}");
+            };
 
             // Settings arrive on stdin (the launcher stopped passing them on the command line,
             // which is visible to every process on the machine). --settings still works for
@@ -65,7 +74,7 @@ namespace mbiXaddin.EmailIntegration.Worker
             AppDomain.CurrentDomain.UnhandledException += (s, e) =>
             {
                 var ex = e.ExceptionObject as Exception;
-                diagnostics.Log($"Unhandled exception: {ex?.Message ?? "unknown"}");
+                diagnostics.Log($"Unhandled exception (terminating={e.IsTerminating}): {ex}");
                 WriteStatus(arguments.StatusPath, WorkerStatus.Failed($"Unhandled worker exception: {ex?.Message ?? "unknown"}"));
                 Environment.Exit(1);
             };
