@@ -278,6 +278,7 @@
       <PublishState>Include</PublishState>
     </Content>
     <Compile Include="Core\HashUtility.cs" />
+    <None Include="GUIDE\DRY.md" />
     <None Include="GUIDE\Files.md" />
     <None Include="GUIDE\[GUIDE] Document Library.md" />
     <None Include="GUIDE\MASTER INSTRUCTION.md" />
