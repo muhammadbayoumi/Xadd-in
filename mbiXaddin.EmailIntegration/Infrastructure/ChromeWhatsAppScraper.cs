@@ -157,32 +157,28 @@ namespace mbiXaddin.EmailIntegration.Infrastructure
         {
             if (!File.Exists(dbPath)) return;
 
-            TempFileProcessor.ProcessCopy(dbPath, temp =>
+            SnapshotDatabaseReader.Read(dbPath, conn =>
             {
-                using (var conn = SqliteConnectionFactory.CreateReadOnly(temp))
+                using (var cmd = new System.Data.SQLite.SQLiteCommand(urlQuery, conn))
+                using (var reader = cmd.ExecuteReader())
                 {
-                    conn.Open();
-                    using (var cmd = new System.Data.SQLite.SQLiteCommand(urlQuery, conn))
-                    using (var reader = cmd.ExecuteReader())
+                    while (reader.Read())
                     {
-                        while (reader.Read())
+                        cancellationToken.ThrowIfCancellationRequested();
+
+                        // Join every selected column so titles and other text columns are
+                        // scanned alongside the URL (matches the old History behavior).
+                        var combined = new StringBuilder();
+                        for (int i = 0; i < reader.FieldCount; i++)
                         {
-                            cancellationToken.ThrowIfCancellationRequested();
-
-                            // Join every selected column so titles and other text columns are
-                            // scanned alongside the URL (matches the old History behavior).
-                            var combined = new StringBuilder();
-                            for (int i = 0; i < reader.FieldCount; i++)
-                            {
-                                if (i > 0) combined.Append(' ');
-                                combined.Append(reader[i]?.ToString());
-                            }
-
-                            ExtractWhatsAppArtifacts(combined.ToString(), reader[0]?.ToString() ?? dbPath, entries, seenPhones);
+                            if (i > 0) combined.Append(' ');
+                            combined.Append(reader[i]?.ToString());
                         }
+
+                        ExtractWhatsAppArtifacts(combined.ToString(), reader[0]?.ToString() ?? dbPath, entries, seenPhones);
                     }
                 }
-            }, secureDelete: true, logger, source);
+            }, logger, source);
         }
 
         private static void HarvestFromJsonFile(string jsonPath, List<EmailHarvestEntry> entries, HashSet<string> seenPhones, IEmailIntegrationLogger logger, string source, CancellationToken cancellationToken)

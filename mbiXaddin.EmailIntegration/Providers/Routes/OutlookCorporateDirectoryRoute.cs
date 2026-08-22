@@ -77,9 +77,11 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
                     continue;
 
                 var entries = new List<EmailHarvestEntry>();
-                TempFileProcessor.ProcessCopy(file, temp =>
+
+                byte[] data = SnapshotDatabaseReader.ReadAllBytesWithFallback(file, context.Logger, src);
+                if (data != null)
                 {
-                    string content = BinaryStringExtractor.FromBytes(File.ReadAllBytes(temp));
+                    string content = BinaryStringExtractor.FromBytes(data);
                     foreach (Match m in EmailPatterns.Email.Matches(content))
                     {
                         string local = m.Value.Split('@')[0];
@@ -96,7 +98,7 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
                             Path = file
                         });
                     }
-                }, secureDelete: true, context.Logger, src);
+                }
 
                 if (entries.Count > 0)
                 {

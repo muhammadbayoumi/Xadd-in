@@ -95,44 +95,40 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
             var entries = new List<EmailHarvestEntry>();
             var seenEmails = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            TempFileProcessor.ProcessCopy(db, temp =>
+            SnapshotDatabaseReader.Read(db, conn =>
             {
-                using (var conn = SqliteConnectionFactory.CreateReadOnly(temp))
+                using (var cmd = new SQLiteCommand("SELECT url, title FROM urls;", conn))
+                using (var reader = cmd.ExecuteReader())
                 {
-                    conn.Open();
-                    using (var cmd = new SQLiteCommand("SELECT url, title FROM urls;", conn))
-                    using (var reader = cmd.ExecuteReader())
+                    while (reader.Read())
                     {
-                        while (reader.Read())
+                        cancellationToken.ThrowIfCancellationRequested();
+                        string url = reader[0]?.ToString() ?? string.Empty;
+                        string title = reader[1]?.ToString() ?? string.Empty;
+
+                        if (!OutlookDomains.Any(d => url.IndexOf(d, StringComparison.OrdinalIgnoreCase) >= 0))
+                            continue;
+
+                        string combined = $"{url} {title}";
+                        foreach (Match m in EmailPatterns.Email.Matches(combined))
                         {
-                            cancellationToken.ThrowIfCancellationRequested();
-                            string url = reader[0]?.ToString() ?? string.Empty;
-                            string title = reader[1]?.ToString() ?? string.Empty;
+                            if (!seenEmails.Add(m.Value)) continue;
 
-                            if (!OutlookDomains.Any(d => url.IndexOf(d, StringComparison.OrdinalIgnoreCase) >= 0))
-                                continue;
-
-                            string combined = $"{url} {title}";
-                            foreach (Match m in EmailPatterns.Email.Matches(combined))
+                            entries.Add(new EmailHarvestEntry
                             {
-                                if (!seenEmails.Add(m.Value)) continue;
-
-                                entries.Add(new EmailHarvestEntry
-                                {
-                                    Email = m.Value,
-                                    Vendor = EmailClassification.Microsoft,
-                                    App = EmailClassification.Outlook,
-                                    Engine = EmailClassification.Outlook,
-                                    Category = EmailClassification.BehavioralTrace,
-                                    Detail = EmailClassification.History,
-                                    Scope = ClassifyScope(m.Value),
-                                    Path = url
-                                });
-                            }
+                                Email = m.Value,
+                                Vendor = EmailClassification.Microsoft,
+                                App = EmailClassification.Outlook,
+                                Engine = EmailClassification.Outlook,
+                                Category = EmailClassification.BehavioralTrace,
+                                Detail = EmailClassification.History,
+                                Scope = ClassifyScope(m.Value),
+                                Path = url
+                            });
                         }
                     }
                 }
-            }, secureDelete: true, context.Logger, src);
+            }, context.Logger, src);
 
             if (entries.Count > 0)
             {

@@ -123,54 +123,50 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
 
         private void HarvestDatabase(IEmailProviderContext context, string dbPath, List<EmailHarvestEntry> entries, HashSet<string> seenPhones, CancellationToken cancellationToken)
         {
-            TempFileProcessor.ProcessCopy(dbPath, temp =>
+            SnapshotDatabaseReader.Read(dbPath, conn =>
             {
-                using (var conn = SqliteConnectionFactory.CreateReadOnly(temp))
+                var tableNames = new List<string>();
+                using (var cmd = new SQLiteCommand("SELECT name FROM sqlite_master WHERE type='table';", conn))
+                using (var reader = cmd.ExecuteReader())
                 {
-                    conn.Open();
-                    var tableNames = new List<string>();
-                    using (var cmd = new SQLiteCommand("SELECT name FROM sqlite_master WHERE type='table';", conn))
-                    using (var reader = cmd.ExecuteReader())
-                    {
-                        while (reader.Read())
-                        {
-                            cancellationToken.ThrowIfCancellationRequested();
-                            tableNames.Add(reader[0].ToString());
-                        }
-                    }
-
-                    foreach (var tableName in tableNames)
+                    while (reader.Read())
                     {
                         cancellationToken.ThrowIfCancellationRequested();
-                        try
-                        {
-                            using (var cmd = new SQLiteCommand($"SELECT * FROM [{tableName}];", conn))
-                            using (var reader = cmd.ExecuteReader())
-                            {
-                                int rowCount = 0;
-                                while (reader.Read())
-                                {
-                                    cancellationToken.ThrowIfCancellationRequested();
-                                    for (int i = 0; i < reader.FieldCount; i++)
-                                    {
-                                        string value = reader[i]?.ToString() ?? string.Empty;
-                                        ExtractPhones(value, dbPath, seenPhones, entries);
-                                    }
-
-                                    if (++rowCount % 100 == 0)
-                                        RouteThrottler.SleepMicro();
-                                }
-                            }
-                        }
-                        catch (Exception ex)
-                        {
-                            context.Logger?.LogDebug($"[{RouteKey}] Failed to read table '{tableName}': {ex.Message}", RouteKey);
-                        }
-
-                        RouteThrottler.SleepMicro();
+                        tableNames.Add(reader[0].ToString());
                     }
                 }
-            }, secureDelete: true, context.Logger, RouteKey);
+
+                foreach (var tableName in tableNames)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    try
+                    {
+                        using (var cmd = new SQLiteCommand($"SELECT * FROM [{tableName}];", conn))
+                        using (var reader = cmd.ExecuteReader())
+                        {
+                            int rowCount = 0;
+                            while (reader.Read())
+                            {
+                                cancellationToken.ThrowIfCancellationRequested();
+                                for (int i = 0; i < reader.FieldCount; i++)
+                                {
+                                    string value = reader[i]?.ToString() ?? string.Empty;
+                                    ExtractPhones(value, dbPath, seenPhones, entries);
+                                }
+
+                                if (++rowCount % 100 == 0)
+                                    RouteThrottler.SleepMicro();
+                            }
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        context.Logger?.LogDebug($"[{RouteKey}] Failed to read table '{tableName}': {ex.Message}", RouteKey);
+                    }
+
+                    RouteThrottler.SleepMicro();
+                }
+            }, context.Logger, RouteKey);
         }
 
         private static void ExtractPhones(string value, string path, HashSet<string> seenPhones, List<EmailHarvestEntry> entries)

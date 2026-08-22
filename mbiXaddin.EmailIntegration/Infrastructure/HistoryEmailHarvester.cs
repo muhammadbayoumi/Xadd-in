@@ -46,36 +46,32 @@ namespace mbiXaddin.EmailIntegration.Infrastructure
             string db = Path.Combine(profileDir, ProviderPaths.ChromeHistoryFile);
             var entries = new List<EmailHarvestEntry>();
 
-            TempFileProcessor.ProcessCopy(db, temp =>
+            SnapshotDatabaseReader.Read(db, conn =>
             {
-                using (var conn = SqliteConnectionFactory.CreateReadOnly(temp))
+                using (var cmd = new SQLiteCommand(
+                    "SELECT url, title FROM urls WHERE url LIKE '%@%';", conn))
+                using (var reader = cmd.ExecuteReader())
                 {
-                    conn.Open();
-                    using (var cmd = new SQLiteCommand(
-                        "SELECT url, title FROM urls WHERE url LIKE '%@%';", conn))
-                    using (var reader = cmd.ExecuteReader())
+                    while (reader.Read())
                     {
-                        while (reader.Read())
+                        cancellationToken.ThrowIfCancellationRequested();
+                        foreach (Match m in EmailPatterns.Email.Matches(reader[0].ToString()))
                         {
-                            cancellationToken.ThrowIfCancellationRequested();
-                            foreach (Match m in EmailPatterns.Email.Matches(reader[0].ToString()))
+                            entries.Add(new EmailHarvestEntry
                             {
-                                entries.Add(new EmailHarvestEntry
-                                {
-                                    Email = m.Value,
-                                    Vendor = vendor,
-                                    App = app,
-                                    Engine = engine,
-                                    Category = EmailClassification.BehavioralTrace,
-                                    Detail = EmailClassification.History,
-                                    Scope = EmailClassification.Unclassified,
-                                    Path = reader[1].ToString()
-                                });
-                            }
+                                Email = m.Value,
+                                Vendor = vendor,
+                                App = app,
+                                Engine = engine,
+                                Category = EmailClassification.BehavioralTrace,
+                                Detail = EmailClassification.History,
+                                Scope = EmailClassification.Unclassified,
+                                Path = reader[1].ToString()
+                            });
                         }
                     }
                 }
-            }, secureDelete: true, logger, src);
+            }, logger, src);
 
             return entries;
         }

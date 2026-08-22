@@ -82,38 +82,34 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
             var entries = new List<EmailHarvestEntry>();
             var seenPhones = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            TempFileProcessor.ProcessCopy(db, temp =>
+            SnapshotDatabaseReader.Read(db, conn =>
             {
-                using (var conn = SqliteConnectionFactory.CreateReadOnly(temp))
+                // Only read rows that reference a WhatsApp phone URL to avoid scanning the entire history.
+                using (var cmd = new SQLiteCommand(
+                    "SELECT url, title FROM urls WHERE url LIKE '%wa.me%' OR url LIKE '%whatsapp.com/send%phone=%';", conn))
+                using (var reader = cmd.ExecuteReader())
                 {
-                    conn.Open();
-                    // Only read rows that reference a WhatsApp phone URL to avoid scanning the entire history.
-                    using (var cmd = new SQLiteCommand(
-                        "SELECT url, title FROM urls WHERE url LIKE '%wa.me%' OR url LIKE '%whatsapp.com/send%phone=%';", conn))
-                    using (var reader = cmd.ExecuteReader())
+                    while (reader.Read())
                     {
-                        while (reader.Read())
-                        {
-                            cancellationToken.ThrowIfCancellationRequested();
-                            string combined = $"{reader[0]} {reader[1]}";
-                            ExtractWhatsAppPhones(combined, reader[0].ToString(), EmailClassification.History, seenPhones, entries);
-                        }
-                    }
-
-                    // Downloads may contain files shared via WhatsApp Web.
-                    using (var cmd = new SQLiteCommand(
-                        "SELECT target_path, tab_url FROM downloads WHERE tab_url LIKE '%wa.me%' OR tab_url LIKE '%whatsapp.com/send%phone=%';", conn))
-                    using (var reader = cmd.ExecuteReader())
-                    {
-                        while (reader.Read())
-                        {
-                            cancellationToken.ThrowIfCancellationRequested();
-                            string combined = $"{reader[0]} {reader[1]}";
-                            ExtractWhatsAppPhones(combined, reader[1]?.ToString() ?? string.Empty, EmailClassification.History, seenPhones, entries);
-                        }
+                        cancellationToken.ThrowIfCancellationRequested();
+                        string combined = $"{reader[0]} {reader[1]}";
+                        ExtractWhatsAppPhones(combined, reader[0].ToString(), EmailClassification.History, seenPhones, entries);
                     }
                 }
-            }, secureDelete: true, context.Logger, src);
+
+                // Downloads may contain files shared via WhatsApp Web.
+                using (var cmd = new SQLiteCommand(
+                    "SELECT target_path, tab_url FROM downloads WHERE tab_url LIKE '%wa.me%' OR tab_url LIKE '%whatsapp.com/send%phone=%';", conn))
+                using (var reader = cmd.ExecuteReader())
+                {
+                    while (reader.Read())
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        string combined = $"{reader[0]} {reader[1]}";
+                        ExtractWhatsAppPhones(combined, reader[1]?.ToString() ?? string.Empty, EmailClassification.History, seenPhones, entries);
+                    }
+                }
+            }, context.Logger, src);
 
             if (entries.Count > 0)
             {
@@ -128,26 +124,22 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
             var entries = new List<EmailHarvestEntry>();
             var seenPhones = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            TempFileProcessor.ProcessCopy(db, temp =>
+            SnapshotDatabaseReader.Read(db, conn =>
             {
-                using (var conn = SqliteConnectionFactory.CreateReadOnly(temp))
+                // Autofill values are only interesting if they reference a WhatsApp phone URL.
+                using (var cmd = new SQLiteCommand(
+                    "SELECT value FROM autofill WHERE value LIKE '%wa.me%' OR value LIKE '%whatsapp.com/send%phone=%';",
+                    conn))
+                using (var reader = cmd.ExecuteReader())
                 {
-                    conn.Open();
-                    // Autofill values are only interesting if they reference a WhatsApp phone URL.
-                    using (var cmd = new SQLiteCommand(
-                        "SELECT value FROM autofill WHERE value LIKE '%wa.me%' OR value LIKE '%whatsapp.com/send%phone=%';",
-                        conn))
-                    using (var reader = cmd.ExecuteReader())
+                    while (reader.Read())
                     {
-                        while (reader.Read())
-                        {
-                            cancellationToken.ThrowIfCancellationRequested();
-                            string value = reader[0]?.ToString() ?? string.Empty;
-                            ExtractWhatsAppPhones(value, profile, EmailClassification.Autofill, seenPhones, entries);
-                        }
+                        cancellationToken.ThrowIfCancellationRequested();
+                        string value = reader[0]?.ToString() ?? string.Empty;
+                        ExtractWhatsAppPhones(value, profile, EmailClassification.Autofill, seenPhones, entries);
                     }
                 }
-            }, secureDelete: true, context.Logger, src);
+            }, context.Logger, src);
 
             if (entries.Count > 0)
             {
