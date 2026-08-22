@@ -51,5 +51,6 @@ namespace mbiXaddin.EmailIntegration.Constants
         public const string DeepCrawl = "Deep Crawl";
         public const string RegistryDetail = "Registry";
         public const string Contacts = "Contacts";
+        public const string OwaIdentity = "OWA Identity";
     }
 }

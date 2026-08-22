@@ -45,7 +45,8 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
         {
             "outlook.live.com",
             "outlook.office.com",
-            "outlook.office365.com"
+            "outlook.office365.com",
+            "outlook.cloud.microsoft"
         };
 
         private string GetLocalAppData()
@@ -86,6 +87,105 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 ExceptionPolicy.Swallow(() => HarvestHistory(context, metrics, profile, src, cancellationToken), context.Logger, src, expected: true);
+                ExceptionPolicy.Swallow(() => HarvestOwaIdentity(context, metrics, profile, src, cancellationToken), context.Logger, src, expected: true);
+            }
+        }
+
+        // Junk domains seen inside browser storage leveldb files: WhatsApp JID fragments and
+        // leveldb compaction remnants. They are not identities.
+        private static readonly HashSet<string> JunkDomains = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "c.us", "g.us", "lid", "s.whatsapp.net"
+        };
+
+        // A GUID inside the local part is a storage/session artifact, not a real address.
+        private static readonly Regex GuidInLocalPart = new Regex(
+            @"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+            RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+        /// <summary>
+        /// Extracts the signed-in Outlook Web identity from Chrome/Edge Local Storage and
+        /// Session Storage. The OWA IndexedDB itself is encrypted, but the origin-keyed storage
+        /// records keep the account identity in readable form. Emails are accepted only within a
+        /// small window around an OWA origin marker so other origins' records are not misattributed.
+        /// </summary>
+        private void HarvestOwaIdentity(IEmailProviderContext context, IEmailRouteMetrics metrics, string profile, string src, CancellationToken cancellationToken)
+        {
+            var entries = new List<EmailHarvestEntry>();
+            var seenEmails = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            ScanStorageDirectory(Path.Combine(profile, "Local Storage", "leveldb"), entries, seenEmails, context, src, cancellationToken);
+            ScanStorageDirectory(Path.Combine(profile, "Session Storage"), entries, seenEmails, context, src, cancellationToken);
+
+            if (entries.Count > 0)
+            {
+                metrics?.RecordEmailsFound(entries.Count);
+                context.Storage.SaveEmailBatch(entries);
+            }
+        }
+
+        private static void ScanStorageDirectory(string directory, List<EmailHarvestEntry> entries, HashSet<string> seenEmails, IEmailProviderContext context, string src, CancellationToken cancellationToken)
+        {
+            if (!Directory.Exists(directory)) return;
+
+            foreach (var file in Directory.EnumerateFiles(directory, "*.*"))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                ExceptionPolicy.Swallow(() => ScanStorageFile(file, entries, seenEmails, context, src, cancellationToken), context.Logger, src, expected: true);
+                RouteThrottler.SleepMicro();
+            }
+        }
+
+        private static void ScanStorageFile(string filePath, List<EmailHarvestEntry> entries, HashSet<string> seenEmails, IEmailProviderContext context, string src, CancellationToken cancellationToken)
+        {
+            byte[] data = SnapshotDatabaseReader.ReadAllBytesWithFallback(filePath, context.Logger, src);
+            if (data == null || data.Length == 0) return;
+
+            string text = System.Text.Encoding.UTF8.GetString(data);
+            cancellationToken.ThrowIfCancellationRequested();
+            ExtractEmailsNearOwaMarkers(text, filePath, entries, seenEmails);
+        }
+
+        private static void ExtractEmailsNearOwaMarkers(string text, string path, List<EmailHarvestEntry> entries, HashSet<string> seenEmails)
+        {
+            const int windowRadius = 2048;
+
+            foreach (string marker in OutlookDomains)
+            {
+                int index = 0;
+                while ((index = text.IndexOf(marker, index, StringComparison.OrdinalIgnoreCase)) >= 0)
+                {
+                    int start = Math.Max(0, index - windowRadius);
+                    int length = Math.Min(windowRadius * 2 + marker.Length, text.Length - start);
+                    string window = text.Substring(start, length);
+
+                    foreach (Match m in EmailPatterns.Email.Matches(window))
+                    {
+                        // Leveldb key prefixes can bleed a leading separator into the local part.
+                        string email = m.Value.TrimStart('-', '_', '.');
+                        if (email.Length < 5) continue;
+                        int at = email.LastIndexOf('@');
+                        if (at < 0) continue;
+                        if (GuidInLocalPart.IsMatch(email.Substring(0, at))) continue;
+                        string domain = email.Substring(at + 1);
+                        if (JunkDomains.Contains(domain)) continue;
+                        if (!seenEmails.Add(email)) continue;
+
+                        entries.Add(new EmailHarvestEntry
+                        {
+                            Email = email,
+                            Vendor = EmailClassification.Microsoft,
+                            App = EmailClassification.Outlook,
+                            Engine = EmailClassification.Outlook,
+                            Category = EmailClassification.Identity,
+                            Detail = EmailClassification.OwaIdentity,
+                            Scope = ClassifyScope(email),
+                            Path = path
+                        });
+                    }
+
+                    index += marker.Length;
+                }
             }
         }
 

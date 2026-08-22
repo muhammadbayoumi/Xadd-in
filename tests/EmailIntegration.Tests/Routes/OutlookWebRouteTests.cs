@@ -70,6 +70,70 @@ namespace EmailIntegration.Tests.Routes
             }
         }
 
+        [Fact]
+        public void Run_OwaLocalStorage_ExtractsIdentityNearOriginMarkersOnly()
+        {
+            string tempLocal = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            string profileDir = Path.Combine(tempLocal, @"Google\Chrome\User Data\Default");
+            string localStorage = Path.Combine(profileDir, "Local Storage", "leveldb");
+            Directory.CreateDirectory(localStorage);
+
+            try
+            {
+                File.WriteAllText(
+                    Path.Combine(localStorage, "000001.log"),
+                    // Identity near an OWA origin marker, a GUID-prefixed artifact, a WhatsApp
+                    // junk domain, and a far-away email.
+                    "_https://outlook.cloud.microsoft\u0001user -muhammad.bayoumi@sapac.com.sa junk 11@c.us " +
+                    "sedaccount-2f22c2b8-0384-449d-9829-a084d0ba3249-muhammad.bayoumi@sapac.com.sa " +
+                    new string('x', 6000) + " faraway@unrelated-site.com");
+
+                var route = new OutlookWebRoute
+                {
+                    LocalApplicationDataOverride = tempLocal
+                };
+                route.Run(CreateContext(), new RouteMetricsCollector(), CancellationToken.None);
+
+                Assert.Single(Storage.SavedEmails);
+                Assert.Equal("muhammad.bayoumi@sapac.com.sa", Storage.SavedEmails[0].Email);
+                Assert.Contains("leveldb", Storage.SavedEmails[0].Source);
+            }
+            finally
+            {
+                CleanupDirectory(tempLocal);
+            }
+        }
+
+        [Fact]
+        public void Run_HistoryWithCloudMicrosoftDomain_IsHarvested()
+        {
+            string tempLocal = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            string chromeDir = Path.Combine(tempLocal, @"Google\Chrome\User Data");
+            string profileDir = Path.Combine(chromeDir, "Default");
+            Directory.CreateDirectory(profileDir);
+
+            string historyDb = Path.Combine(profileDir, "History");
+
+            try
+            {
+                CreateHistoryDatabase(historyDb,
+                    "https://outlook.cloud.microsoft/mail/?email=owa.user@contoso.com",
+                    "owa.user@contoso.com - Outlook");
+
+                var route = new OutlookWebRoute
+                {
+                    LocalApplicationDataOverride = tempLocal
+                };
+                route.Run(CreateContext(), new RouteMetricsCollector(), CancellationToken.None);
+
+                Assert.Contains(Storage.SavedEmails, e => e.Email == "owa.user@contoso.com");
+            }
+            finally
+            {
+                CleanupDirectory(tempLocal);
+            }
+        }
+
         private static void CreateHistoryDatabase(string path, string url, string title)
         {
             SQLiteConnection.CreateFile(path);
