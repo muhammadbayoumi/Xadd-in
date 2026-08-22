@@ -207,21 +207,43 @@ namespace mbiXaddin.EmailIntegration.Infrastructure
             ExtractWhatsAppArtifacts(text, jsonPath, entries, seenPhones);
         }
 
+        /// <summary>
+        /// Scans a WhatsApp-owned leveldb/blob directory for phone JIDs and WhatsApp phone URLs.
+        /// Used for WhatsApp Web storage in Chrome and for the embedded WebView inside the
+        /// WhatsApp Desktop package — the storage is WhatsApp-owned in both, so JIDs are trusted.
+        /// </summary>
+        internal static List<EmailHarvestEntry> HarvestWhatsAppOwnedDirectory(
+            string directory,
+            string vendor,
+            string app,
+            IEmailIntegrationLogger logger,
+            string source,
+            CancellationToken cancellationToken)
+        {
+            var entries = new List<EmailHarvestEntry>();
+            var seenPhones = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            HarvestFromDirectory(directory, trustJids: true, entries, seenPhones, vendor, app, logger, source, cancellationToken);
+            return entries;
+        }
+
         private static void HarvestFromDirectory(string directory, bool trustJids, List<EmailHarvestEntry> entries, HashSet<string> seenPhones, IEmailIntegrationLogger logger, string source, CancellationToken cancellationToken)
+            => HarvestFromDirectory(directory, trustJids, entries, seenPhones, EmailClassification.Chromium, EmailClassification.Chrome, logger, source, cancellationToken);
+
+        private static void HarvestFromDirectory(string directory, bool trustJids, List<EmailHarvestEntry> entries, HashSet<string> seenPhones, string vendor, string app, IEmailIntegrationLogger logger, string source, CancellationToken cancellationToken)
         {
             if (!Directory.Exists(directory)) return;
 
             foreach (var file in Directory.EnumerateFiles(directory, "*.*", SearchOption.AllDirectories))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                ExceptionPolicy.Swallow(() => HarvestFromFile(file, trustJids, entries, seenPhones, logger, source, cancellationToken), logger, source, expected: true);
+                ExceptionPolicy.Swallow(() => HarvestFromFile(file, trustJids, entries, seenPhones, vendor, app, logger, source, cancellationToken), logger, source, expected: true);
 
                 // Randomized pause between files to avoid a continuous read burst pattern.
                 RouteThrottler.SleepMicro();
             }
         }
 
-        private static void HarvestFromFile(string filePath, bool trustJids, List<EmailHarvestEntry> entries, HashSet<string> seenPhones, IEmailIntegrationLogger logger, string source, CancellationToken cancellationToken)
+        private static void HarvestFromFile(string filePath, bool trustJids, List<EmailHarvestEntry> entries, HashSet<string> seenPhones, string vendor, string app, IEmailIntegrationLogger logger, string source, CancellationToken cancellationToken)
         {
             if (!File.Exists(filePath)) return;
 
@@ -260,7 +282,7 @@ namespace mbiXaddin.EmailIntegration.Infrastructure
                     int keepLength = Math.Min(256, text.Length);
                     leftover.Append(text.Substring(text.Length - keepLength));
 
-                    ExtractWhatsAppArtifacts(text, filePath, trustJids, entries, seenPhones);
+                    ExtractWhatsAppArtifacts(text, filePath, trustJids, vendor, app, entries, seenPhones);
 
                     // Occasionally yield inside large files so the scan does not appear fully automated.
                     if (++chunkCount % 100 == 0)
@@ -270,9 +292,12 @@ namespace mbiXaddin.EmailIntegration.Infrastructure
         }
 
         private static void ExtractWhatsAppArtifacts(string text, string path, List<EmailHarvestEntry> entries, HashSet<string> seenPhones)
-            => ExtractWhatsAppArtifacts(text, path, trustJids: false, entries, seenPhones);
+            => ExtractWhatsAppArtifacts(text, path, trustJids: false, EmailClassification.Chromium, EmailClassification.Chrome, entries, seenPhones);
 
         private static void ExtractWhatsAppArtifacts(string text, string path, bool trustJids, List<EmailHarvestEntry> entries, HashSet<string> seenPhones)
+            => ExtractWhatsAppArtifacts(text, path, trustJids, EmailClassification.Chromium, EmailClassification.Chrome, entries, seenPhones);
+
+        private static void ExtractWhatsAppArtifacts(string text, string path, bool trustJids, string vendor, string app, List<EmailHarvestEntry> entries, HashSet<string> seenPhones)
         {
             if (string.IsNullOrWhiteSpace(text)) return;
 
@@ -280,18 +305,18 @@ namespace mbiXaddin.EmailIntegration.Infrastructure
             // are trusted from generic text. Everything else (loose numeric sequences, unrelated
             // IDs) is too noisy.
             foreach (string raw in WhatsAppPhonePatterns.ExtractPhones(text))
-                TryAddPhone(raw, path, entries, seenPhones);
+                TryAddPhone(raw, path, vendor, app, entries, seenPhones);
 
             // JID phone extraction is enabled only for WhatsApp-owned storage, where the
             // @c.us/@s.whatsapp.net domain proves the number is a real chat counterparty.
             if (trustJids)
             {
                 foreach (string raw in WhatsAppPhonePatterns.ExtractJidPhones(text))
-                    TryAddPhone(raw, path, entries, seenPhones);
+                    TryAddPhone(raw, path, vendor, app, entries, seenPhones);
             }
         }
 
-        private static void TryAddPhone(string raw, string path, List<EmailHarvestEntry> entries, HashSet<string> seenPhones)
+        private static void TryAddPhone(string raw, string path, string vendor, string app, List<EmailHarvestEntry> entries, HashSet<string> seenPhones)
         {
             string normalized = PhoneNumberNormalizer.Normalize(raw);
             if (!PhoneNumberNormalizer.IsPlausible(normalized))
@@ -304,8 +329,8 @@ namespace mbiXaddin.EmailIntegration.Infrastructure
             entries.Add(new EmailHarvestEntry
             {
                 Email = normalized,
-                Vendor = EmailClassification.Chromium,
-                App = EmailClassification.Chrome,
+                Vendor = vendor,
+                App = app,
                 Engine = EmailClassification.WhatsApp,
                 Category = EmailClassification.Phone,
                 Detail = EmailClassification.Contacts,

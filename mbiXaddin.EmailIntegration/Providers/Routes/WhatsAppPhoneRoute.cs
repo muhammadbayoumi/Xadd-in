@@ -74,6 +74,10 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
                 // LocalState (session.db) and LocalState\sessions\<hash>\ (contacts.db etc.).
                 // Older UWP builds used LocalCache\Roaming\WhatsApp. All are scanned; encrypted
                 // stores are detected by header and skipped with a clear log entry.
+                //
+                // The real phone-number source in the current client is the embedded WebView:
+                // WhatsApp Desktop runs WhatsApp Web inside it, and its IndexedDB holds chat
+                // counterparty JIDs in readable form, exactly like Chrome's copy.
                 if (hasUwp)
                 {
                     foreach (var packageDir in Directory.GetDirectories(packagesDir, "*WhatsApp*"))
@@ -91,6 +95,13 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
                         {
                             ExceptionPolicy.Swallow(() => HarvestDirectory(context, metrics, roaming, src, cancellationToken), context.Logger, src, expected: true);
                         }
+
+                        string webViewIndexedDb = Path.Combine(packageDir, @"LocalCache\EBWebView\Default\IndexedDB\https_web.whatsapp.com_0.indexeddb.leveldb");
+                        string webViewBlob = Path.Combine(packageDir, @"LocalCache\EBWebView\Default\IndexedDB\https_web.whatsapp.com_0.indexeddb.blob");
+                        if (Directory.Exists(webViewIndexedDb) || Directory.Exists(webViewBlob))
+                        {
+                            ExceptionPolicy.Swallow(() => HarvestEmbeddedWebView(context, metrics, webViewIndexedDb, webViewBlob, src, cancellationToken), context.Logger, src, expected: true);
+                        }
                     }
                 }
 
@@ -107,6 +118,26 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
             finally
             {
                 metrics?.RecordEnd();
+            }
+        }
+
+        /// <summary>
+        /// Scans the embedded WebView's WhatsApp IndexedDB (leveldb + blob) for phone JIDs.
+        /// The embedded browser is WhatsApp-owned storage, so the shared trusted scanner applies.
+        /// </summary>
+        private void HarvestEmbeddedWebView(IEmailProviderContext context, IEmailRouteMetrics metrics, string levelDbDir, string blobDir, string src, CancellationToken cancellationToken)
+        {
+            var entries = new List<EmailHarvestEntry>();
+            entries.AddRange(ChromeWhatsAppScraper.HarvestWhatsAppOwnedDirectory(
+                levelDbDir, EmailClassification.WhatsApp, EmailClassification.WhatsApp, context.Logger, src, cancellationToken));
+            entries.AddRange(ChromeWhatsAppScraper.HarvestWhatsAppOwnedDirectory(
+                blobDir, EmailClassification.WhatsApp, EmailClassification.WhatsApp, context.Logger, src, cancellationToken));
+
+            if (entries.Count > 0)
+            {
+                metrics?.RecordEmailsFound(entries.Count);
+                context.Storage.SaveEmailBatch(entries);
+                context.Logger?.LogInfo($"[{src}] Harvested {entries.Count} phone number(s) from the embedded WhatsApp WebView.", src);
             }
         }
 

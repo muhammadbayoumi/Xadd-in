@@ -23,7 +23,8 @@ namespace EmailIntegration.Tests.Routes
 
                 var route = new WhatsAppPhoneRoute
                 {
-                    RoamingApplicationDataOverride = tempRoaming
+                    RoamingApplicationDataOverride = tempRoaming,
+                    LocalApplicationDataOverride = tempRoaming
                 };
                 route.Run(CreateContext(), new RouteMetricsCollector(), CancellationToken.None);
 
@@ -51,7 +52,8 @@ namespace EmailIntegration.Tests.Routes
 
                 var route = new WhatsAppPhoneRoute
                 {
-                    RoamingApplicationDataOverride = tempRoaming
+                    RoamingApplicationDataOverride = tempRoaming,
+                    LocalApplicationDataOverride = tempRoaming
                 };
                 route.Run(CreateContext(), new RouteMetricsCollector(), CancellationToken.None);
 
@@ -78,7 +80,8 @@ namespace EmailIntegration.Tests.Routes
 
                 var route = new WhatsAppPhoneRoute
                 {
-                    RoamingApplicationDataOverride = tempRoaming
+                    RoamingApplicationDataOverride = tempRoaming,
+                    LocalApplicationDataOverride = tempRoaming
                 };
                 route.Run(CreateContext(), new RouteMetricsCollector(), CancellationToken.None);
 
@@ -108,7 +111,8 @@ namespace EmailIntegration.Tests.Routes
 
                 var route = new WhatsAppPhoneRoute
                 {
-                    LocalApplicationDataOverride = tempLocal
+                    LocalApplicationDataOverride = tempLocal,
+                    RoamingApplicationDataOverride = tempLocal
                 };
                 route.Run(CreateContext(), new RouteMetricsCollector(), CancellationToken.None);
 
@@ -138,7 +142,8 @@ namespace EmailIntegration.Tests.Routes
 
                 var route = new WhatsAppPhoneRoute
                 {
-                    LocalApplicationDataOverride = tempLocal
+                    LocalApplicationDataOverride = tempLocal,
+                    RoamingApplicationDataOverride = tempLocal
                 };
                 route.Run(CreateContext(), new RouteMetricsCollector(), CancellationToken.None);
 
@@ -170,7 +175,8 @@ namespace EmailIntegration.Tests.Routes
             {
                 var route = new WhatsAppPhoneRoute
                 {
-                    RoamingApplicationDataOverride = tempRoaming
+                    RoamingApplicationDataOverride = tempRoaming,
+                    LocalApplicationDataOverride = tempRoaming
                 };
                 route.Run(CreateContext(), new RouteMetricsCollector(), CancellationToken.None);
 
@@ -183,6 +189,40 @@ namespace EmailIntegration.Tests.Routes
         }
 
         [Fact]
+        public void Run_UwpEmbeddedWebView_HarvestsPhoneJids()
+        {
+            // The current WhatsApp Desktop runs WhatsApp Web in an embedded WebView whose
+            // IndexedDB holds chat counterparty JIDs in readable form.
+            string tempLocal = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            string webViewDir = Path.Combine(
+                tempLocal, "Packages", "WhatsApp.WhatsApp_123",
+                @"LocalCache\EBWebView\Default\IndexedDB\https_web.whatsapp.com_0.indexeddb.leveldb");
+            Directory.CreateDirectory(webViewDir);
+
+            File.WriteAllText(
+                Path.Combine(webViewDir, "000001.log"),
+                "chat 966503359422@c.us and 12197860268@s.whatsapp.net plus 1503507042392@lid and 363372473660781@g.us");
+
+            try
+            {
+                var route = new WhatsAppPhoneRoute
+                {
+                    LocalApplicationDataOverride = tempLocal,
+                    RoamingApplicationDataOverride = tempLocal
+                };
+                route.Run(CreateContext(), new RouteMetricsCollector(), CancellationToken.None);
+
+                Assert.Equal(2, Storage.SavedEmails.Count);
+                Assert.Contains(Storage.SavedEmails, e => e.Email == "966503359422");
+                Assert.Contains(Storage.SavedEmails, e => e.Email == "12197860268");
+            }
+            finally
+            {
+                CleanupDirectory(tempLocal);
+            }
+        }
+
+        [Fact]
         public void Run_NoWhatsAppDirectory_DoesNothing()
         {
             string tempRoaming = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
@@ -190,7 +230,8 @@ namespace EmailIntegration.Tests.Routes
 
             var route = new WhatsAppPhoneRoute
             {
-                RoamingApplicationDataOverride = tempRoaming
+                RoamingApplicationDataOverride = tempRoaming,
+                LocalApplicationDataOverride = tempRoaming
             };
             route.Run(CreateContext(), new RouteMetricsCollector(), CancellationToken.None);
 
