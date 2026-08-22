@@ -38,6 +38,33 @@ namespace EmailIntegration.Tests.Routes
         }
 
         [Fact]
+        public void Run_LegacyContactsDatabase_HarvestsPhoneJids()
+        {
+            string tempRoaming = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            string whatsAppDir = Path.Combine(tempRoaming, "WhatsApp");
+            Directory.CreateDirectory(whatsAppDir);
+            string contactsDb = Path.Combine(whatsAppDir, "Contacts.db");
+
+            try
+            {
+                CreateContactsDatabaseWithJids(contactsDb);
+
+                var route = new WhatsAppPhoneRoute
+                {
+                    RoamingApplicationDataOverride = tempRoaming
+                };
+                route.Run(CreateContext(), new RouteMetricsCollector(), CancellationToken.None);
+
+                Assert.Equal(2, Storage.SavedEmails.Count);
+                Assert.Contains(Storage.SavedEmails, e => e.Email == "966503359422");
+                Assert.Contains(Storage.SavedEmails, e => e.Email == "12197860268");
+            }
+            finally
+            {
+                CleanupDirectory(tempRoaming);
+            }
+        }
+        [Fact]
         public void Run_LegacyContactsDatabase_HarvestsWhatsAppApiAndWebPhones()
         {
             string tempRoaming = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
@@ -132,7 +159,7 @@ namespace EmailIntegration.Tests.Routes
 
                 using (var cmd = new SQLiteCommand("INSERT INTO contacts (jid, display_name, number) VALUES (@jid, @name, @number);", conn))
                 {
-                    cmd.Parameters.AddWithValue("@jid", "ignored jid 15559876543@s.whatsapp.net");
+                    cmd.Parameters.AddWithValue("@jid", "ignored lid 15559876543@lid");
                     cmd.Parameters.AddWithValue("@name", "Bob +1 (555) 987-6543");
                     cmd.Parameters.AddWithValue("@number", "+1 555 987 6543");
                     cmd.ExecuteNonQuery();
@@ -153,7 +180,44 @@ namespace EmailIntegration.Tests.Routes
                 {
                     cmd.Parameters.AddWithValue("@jid", "https://api.whatsapp.com/send?phone=1555222333444");
                     cmd.Parameters.AddWithValue("@name", "https://web.whatsapp.com/send?phone=%2B1555333444555");
-                    cmd.Parameters.AddWithValue("@number", "ignored 15559876543@s.whatsapp.net");
+                    cmd.Parameters.AddWithValue("@number", "ignored 15559876543@lid");
+                    cmd.ExecuteNonQuery();
+                }
+            }
+        }
+
+        private static void CreateContactsDatabaseWithJids(string path)
+        {
+            SQLiteConnection.CreateFile(path);
+            using (var conn = new SQLiteConnection($"Data Source={path};Version=3;"))
+            {
+                conn.Open();
+                using (var cmd = new SQLiteCommand("CREATE TABLE chats (jid TEXT, name TEXT);", conn))
+                    cmd.ExecuteNonQuery();
+
+                // WhatsApp Desktop stores chat counterparties as JIDs; @lid and @g.us are not phones.
+                using (var cmd = new SQLiteCommand("INSERT INTO chats (jid, name) VALUES (@jid, @name);", conn))
+                {
+                    cmd.Parameters.AddWithValue("@jid", "966503359422@c.us");
+                    cmd.Parameters.AddWithValue("@name", "Saudi Contact");
+                    cmd.ExecuteNonQuery();
+                }
+                using (var cmd = new SQLiteCommand("INSERT INTO chats (jid, name) VALUES (@jid, @name);", conn))
+                {
+                    cmd.Parameters.AddWithValue("@jid", "12197860268@s.whatsapp.net");
+                    cmd.Parameters.AddWithValue("@name", "US Contact");
+                    cmd.ExecuteNonQuery();
+                }
+                using (var cmd = new SQLiteCommand("INSERT INTO chats (jid, name) VALUES (@jid, @name);", conn))
+                {
+                    cmd.Parameters.AddWithValue("@jid", "1503507042392@lid");
+                    cmd.Parameters.AddWithValue("@name", "LID Contact");
+                    cmd.ExecuteNonQuery();
+                }
+                using (var cmd = new SQLiteCommand("INSERT INTO chats (jid, name) VALUES (@jid, @name);", conn))
+                {
+                    cmd.Parameters.AddWithValue("@jid", "363372473660781@g.us");
+                    cmd.Parameters.AddWithValue("@name", "A Group");
                     cmd.ExecuteNonQuery();
                 }
             }

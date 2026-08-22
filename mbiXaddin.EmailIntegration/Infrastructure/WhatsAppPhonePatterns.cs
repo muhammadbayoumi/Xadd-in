@@ -27,6 +27,14 @@ namespace mbiXaddin.EmailIntegration.Infrastructure
             @"(?<![0-9])(?:api|web)\.whatsapp\.com/send/?\?phone=(?:%2B|\+)?([0-9]{7,20})\b",
             RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
+        // Phone JIDs inside WhatsApp's OWN storage (IndexedDB keys/values): the digits before
+        // @c.us / @s.whatsapp.net are real phone numbers with country codes. @lid (privacy
+        // identity) and @g.us (groups) are deliberately NOT matched. Minimum 10 digits: a
+        // country-coded WhatsApp number is never shorter; shorter fragments are leveldb noise.
+        public static readonly Regex JidPhone = new Regex(
+            @"(?<![0-9])([0-9]{10,15})@(?:c\.us|s\.whatsapp\.net)\b",
+            RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
         /// <summary>
         /// Extracts raw phone numbers from any WhatsApp URL found in <paramref name="text"/>.
         /// Decodes URL-escaping first so numbers preceded by %2B are handled correctly.
@@ -53,6 +61,21 @@ namespace mbiXaddin.EmailIntegration.Infrastructure
                 yield return m.Groups[1].Value;
 
             foreach (Match m in WhatsAppSendPhone.Matches(decoded))
+                yield return m.Groups[1].Value;
+        }
+
+        /// <summary>
+        /// Extracts phone numbers from WhatsApp JIDs (<c>number@c.us</c>, <c>number@s.whatsapp.net</c>).
+        /// Call this ONLY for text coming from WhatsApp-owned storage (its IndexedDB/blob leveldb
+        /// files or the WhatsApp Desktop databases) — there the JID domain proves the number is a
+        /// real chat counterparty. Never apply it to arbitrary page text.
+        /// </summary>
+        public static IEnumerable<string> ExtractJidPhones(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+                yield break;
+
+            foreach (Match m in JidPhone.Matches(text))
                 yield return m.Groups[1].Value;
         }
     }

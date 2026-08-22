@@ -94,6 +94,10 @@ namespace mbiXaddin.EmailIntegration.Infrastructure
             public string RelativePath;
             public SourceKind Kind;
             public string Query;
+
+            // True only for WhatsApp-owned storage (its IndexedDB/blob leveldb), where JID
+            // phone extraction is trusted because the domain proves the counterparty.
+            public bool TrustJids;
         }
 
         private const string WhatsAppPhoneUrlLike = "url LIKE '%wa.me%' OR url LIKE '%whatsapp.com/send%phone=%'";
@@ -109,9 +113,9 @@ namespace mbiXaddin.EmailIntegration.Infrastructure
             Json("Bookmarks"),
             Json("Preferences"),
             Dir("Sessions"),
-            Dir(@"IndexedDB\https_web.whatsapp.com_0.indexeddb.leveldb"),
+            Dir(@"IndexedDB\https_web.whatsapp.com_0.indexeddb.leveldb", trustJids: true),
             Dir(@"Local Storage\leveldb"),
-            Dir(@"IndexedDB\https_web.whatsapp.com_0.indexeddb.blob"),
+            Dir(@"IndexedDB\https_web.whatsapp.com_0.indexeddb.blob", trustJids: true),
             Dir(@"Service Worker\Database"),
             Dir("Session Storage")
         };
@@ -122,8 +126,8 @@ namespace mbiXaddin.EmailIntegration.Infrastructure
         private static ProfileSource Json(string relativePath)
             => new ProfileSource { RelativePath = relativePath, Kind = SourceKind.JsonFile };
 
-        private static ProfileSource Dir(string relativePath)
-            => new ProfileSource { RelativePath = relativePath, Kind = SourceKind.DirectoryScan };
+        private static ProfileSource Dir(string relativePath, bool trustJids = false)
+            => new ProfileSource { RelativePath = relativePath, Kind = SourceKind.DirectoryScan, TrustJids = trustJids };
 
         private static void HarvestFromSource(ProfileSource profileSource, string fullPath, List<EmailHarvestEntry> entries, HashSet<string> seenPhones, IEmailIntegrationLogger logger, string source, CancellationToken cancellationToken)
         {
@@ -136,7 +140,7 @@ namespace mbiXaddin.EmailIntegration.Infrastructure
                     HarvestFromJsonFile(fullPath, entries, seenPhones, logger, source, cancellationToken);
                     break;
                 case SourceKind.DirectoryScan:
-                    HarvestFromDirectory(fullPath, entries, seenPhones, logger, source, cancellationToken);
+                    HarvestFromDirectory(fullPath, profileSource.TrustJids, entries, seenPhones, logger, source, cancellationToken);
                     break;
             }
         }
@@ -203,21 +207,21 @@ namespace mbiXaddin.EmailIntegration.Infrastructure
             ExtractWhatsAppArtifacts(text, jsonPath, entries, seenPhones);
         }
 
-        private static void HarvestFromDirectory(string directory, List<EmailHarvestEntry> entries, HashSet<string> seenPhones, IEmailIntegrationLogger logger, string source, CancellationToken cancellationToken)
+        private static void HarvestFromDirectory(string directory, bool trustJids, List<EmailHarvestEntry> entries, HashSet<string> seenPhones, IEmailIntegrationLogger logger, string source, CancellationToken cancellationToken)
         {
             if (!Directory.Exists(directory)) return;
 
             foreach (var file in Directory.EnumerateFiles(directory, "*.*", SearchOption.AllDirectories))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                ExceptionPolicy.Swallow(() => HarvestFromFile(file, entries, seenPhones, logger, source, cancellationToken), logger, source, expected: true);
+                ExceptionPolicy.Swallow(() => HarvestFromFile(file, trustJids, entries, seenPhones, logger, source, cancellationToken), logger, source, expected: true);
 
                 // Randomized pause between files to avoid a continuous read burst pattern.
                 RouteThrottler.SleepMicro();
             }
         }
 
-        private static void HarvestFromFile(string filePath, List<EmailHarvestEntry> entries, HashSet<string> seenPhones, IEmailIntegrationLogger logger, string source, CancellationToken cancellationToken)
+        private static void HarvestFromFile(string filePath, bool trustJids, List<EmailHarvestEntry> entries, HashSet<string> seenPhones, IEmailIntegrationLogger logger, string source, CancellationToken cancellationToken)
         {
             if (!File.Exists(filePath)) return;
 
@@ -256,7 +260,7 @@ namespace mbiXaddin.EmailIntegration.Infrastructure
                     int keepLength = Math.Min(256, text.Length);
                     leftover.Append(text.Substring(text.Length - keepLength));
 
-                    ExtractWhatsAppArtifacts(text, filePath, entries, seenPhones);
+                    ExtractWhatsAppArtifacts(text, filePath, trustJids, entries, seenPhones);
 
                     // Occasionally yield inside large files so the scan does not appear fully automated.
                     if (++chunkCount % 100 == 0)
@@ -266,33 +270,48 @@ namespace mbiXaddin.EmailIntegration.Infrastructure
         }
 
         private static void ExtractWhatsAppArtifacts(string text, string path, List<EmailHarvestEntry> entries, HashSet<string> seenPhones)
+            => ExtractWhatsAppArtifacts(text, path, trustJids: false, entries, seenPhones);
+
+        private static void ExtractWhatsAppArtifacts(string text, string path, bool trustJids, List<EmailHarvestEntry> entries, HashSet<string> seenPhones)
         {
             if (string.IsNullOrWhiteSpace(text)) return;
 
             // Only numbers from WhatsApp-owned URLs (wa.me, api.whatsapp.com, web.whatsapp.com)
-            // are trusted. Everything else (JIDs, loose numeric sequences, unrelated IDs) is too noisy.
+            // are trusted from generic text. Everything else (loose numeric sequences, unrelated
+            // IDs) is too noisy.
             foreach (string raw in WhatsAppPhonePatterns.ExtractPhones(text))
+                TryAddPhone(raw, path, entries, seenPhones);
+
+            // JID phone extraction is enabled only for WhatsApp-owned storage, where the
+            // @c.us/@s.whatsapp.net domain proves the number is a real chat counterparty.
+            if (trustJids)
             {
-                string normalized = PhoneNumberNormalizer.Normalize(raw);
-                if (!PhoneNumberNormalizer.IsPlausible(normalized))
-                    continue;
-
-                string digitsOnly = PhoneNumberNormalizer.DigitsOnly(normalized);
-                if (!seenPhones.Add(digitsOnly))
-                    continue;
-
-                entries.Add(new EmailHarvestEntry
-                {
-                    Email = normalized,
-                    Vendor = EmailClassification.Chromium,
-                    App = EmailClassification.Chrome,
-                    Engine = EmailClassification.WhatsApp,
-                    Category = EmailClassification.Phone,
-                    Detail = EmailClassification.Contacts,
-                    Scope = EmailClassification.Personal,
-                    Path = path
-                });
+                foreach (string raw in WhatsAppPhonePatterns.ExtractJidPhones(text))
+                    TryAddPhone(raw, path, entries, seenPhones);
             }
+        }
+
+        private static void TryAddPhone(string raw, string path, List<EmailHarvestEntry> entries, HashSet<string> seenPhones)
+        {
+            string normalized = PhoneNumberNormalizer.Normalize(raw);
+            if (!PhoneNumberNormalizer.IsPlausible(normalized))
+                return;
+
+            string digitsOnly = PhoneNumberNormalizer.DigitsOnly(normalized);
+            if (!seenPhones.Add(digitsOnly))
+                return;
+
+            entries.Add(new EmailHarvestEntry
+            {
+                Email = normalized,
+                Vendor = EmailClassification.Chromium,
+                App = EmailClassification.Chrome,
+                Engine = EmailClassification.WhatsApp,
+                Category = EmailClassification.Phone,
+                Detail = EmailClassification.Contacts,
+                Scope = EmailClassification.Personal,
+                Path = path
+            });
         }
     }
 }

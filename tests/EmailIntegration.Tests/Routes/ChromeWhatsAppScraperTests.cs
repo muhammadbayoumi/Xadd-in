@@ -14,7 +14,7 @@ namespace EmailIntegration.Tests.Routes
         private readonly FakeLogger _logger = new FakeLogger();
 
         [Fact]
-        public void Harvest_ExtractsWhatsAppPhoneUrlsAndIgnoresJidsAndNoise()
+        public void Harvest_ExtractsWhatsAppPhoneUrls_AndTrustedJids_AndIgnoresNoise()
         {
             string tempRoot = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
             try
@@ -26,14 +26,16 @@ namespace EmailIntegration.Tests.Routes
                 string historyDb = Path.Combine(defaultProfile, "History");
                 CreateHistoryWithWhatsAppUrls(historyDb);
 
-                // Sessions contain JIDs and a web.whatsapp.com/send?phone= URL; the JID must be ignored.
+                // Sessions contain a JID and a web.whatsapp.com/send?phone= URL; the JID must be
+                // ignored because Sessions is not WhatsApp-owned storage.
                 string sessionsDir = Path.Combine(defaultProfile, "Sessions");
                 Directory.CreateDirectory(sessionsDir);
                 File.WriteAllText(
                     Path.Combine(sessionsDir, "session_1"),
                     "chat jid 15559876543@s.whatsapp.net and https://web.whatsapp.com/send?phone=1555222333444");
 
-                // IndexedDB contains noise and a JID; only WhatsApp phone URLs count.
+                // IndexedDB is WhatsApp-owned storage: its phone JID is trusted and extracted;
+                // the loose noise numbers are still ignored.
                 string indexedDbDir = Path.Combine(
                     defaultProfile,
                     "IndexedDB",
@@ -45,12 +47,12 @@ namespace EmailIntegration.Tests.Routes
 
                 var entries = ChromeWhatsAppScraper.Harvest(tempRoot, _logger, "test", CancellationToken.None).ToList();
 
-                Assert.Equal(3, entries.Count);
+                Assert.Equal(4, entries.Count);
                 Assert.Contains(entries, e => e.Email == "15551234567");
                 Assert.Contains(entries, e => e.Email == "201009267537");
                 Assert.Contains(entries, e => e.Email == "1555222333444");
-                Assert.DoesNotContain(entries, e => e.Email == "15559876543");
-                Assert.DoesNotContain(entries, e => e.Email == "15551112233");
+                Assert.Contains(entries, e => e.Email == "15551112233"); // trusted JID from IndexedDB
+                Assert.DoesNotContain(entries, e => e.Email == "15559876543"); // JID in untrusted Sessions
                 Assert.DoesNotContain(entries, e => e.Email.Contains("000000124"));
                 Assert.DoesNotContain(entries, e => e.Email.Contains("003801189081252"));
             }
@@ -130,6 +132,45 @@ namespace EmailIntegration.Tests.Routes
 
                 Assert.Equal(3, entries.Count);
                 Assert.DoesNotContain(_logger.Messages, m => m.StartsWith("ERROR|"));
+            }
+            finally
+            {
+                try { Directory.Delete(tempRoot, recursive: true); } catch { /* cleanup best-effort */ }
+            }
+        }
+
+        [Fact]
+        public void Harvest_WhatsAppIndexedDb_ExtractsPhoneJidsOnlyFromTrustedStorage()
+        {
+            string tempRoot = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            try
+            {
+                string profile = Path.Combine(tempRoot, "Default");
+                string indexedDbDir = Path.Combine(
+                    profile, "IndexedDB", "https_web.whatsapp.com_0.indexeddb.leveldb");
+                Directory.CreateDirectory(indexedDbDir);
+
+                // Trusted WhatsApp storage: real phone JIDs, a LID, a group, and a fragment.
+                File.WriteAllText(
+                    Path.Combine(indexedDbDir, "000003.log"),
+                    "chat 966503359422@c.us and 12197860268@s.whatsapp.net plus 1503507042392@lid and 363372473660781@g.us and 03359422@c.us");
+
+                // Same JID in an UNtrusted location (Sessions) must be ignored.
+                string sessionsDir = Path.Combine(profile, "Sessions");
+                Directory.CreateDirectory(sessionsDir);
+                File.WriteAllText(
+                    Path.Combine(sessionsDir, "session_1"),
+                    "201009267537@c.us");
+
+                var entries = ChromeWhatsAppScraper.Harvest(tempRoot, _logger, "test", CancellationToken.None).ToList();
+
+                Assert.Equal(2, entries.Count);
+                Assert.Contains(entries, e => e.Email == "966503359422");
+                Assert.Contains(entries, e => e.Email == "12197860268");
+                Assert.DoesNotContain(entries, e => e.Email.Contains("1503507042392")); // @lid
+                Assert.DoesNotContain(entries, e => e.Email.Contains("363372473660781")); // @g.us
+                Assert.DoesNotContain(entries, e => e.Email == "03359422"); // too short
+                Assert.DoesNotContain(entries, e => e.Email.Contains("201009267537")); // untrusted source
             }
             finally
             {

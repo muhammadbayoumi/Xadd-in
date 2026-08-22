@@ -173,9 +173,10 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
         {
             if (string.IsNullOrWhiteSpace(value) || value.Length < 7) return;
 
-            // Only numbers from WhatsApp-owned URLs (wa.me, api.whatsapp.com, web.whatsapp.com)
-            // are harvested from the Desktop databases.
-            foreach (string raw in WhatsAppPhonePatterns.ExtractPhones(value))
+            // WhatsApp Desktop databases are WhatsApp-owned storage, so both WhatsApp phone
+            // URLs and phone JIDs (@c.us/@s.whatsapp.net) are trusted here.
+            foreach (string raw in WhatsAppPhonePatterns.ExtractPhones(value)
+                .Concat(WhatsAppPhonePatterns.ExtractJidPhones(value)))
             {
                 string normalized = PhoneNumberNormalizer.Normalize(raw);
                 if (!PhoneNumberNormalizer.IsPlausible(normalized))
