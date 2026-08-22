@@ -70,12 +70,22 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
                     return;
                 }
 
-                // UWP layout: %LocalAppData%\Packages\*WhatsApp*\LocalCache\Roaming\WhatsApp
+                // UWP layouts. The current Rust-based client stores its databases in
+                // LocalState (session.db) and LocalState\sessions\<hash>\ (contacts.db etc.).
+                // Older UWP builds used LocalCache\Roaming\WhatsApp. All are scanned; encrypted
+                // stores are detected by header and skipped with a clear log entry.
                 if (hasUwp)
                 {
                     foreach (var packageDir in Directory.GetDirectories(packagesDir, "*WhatsApp*"))
                     {
                         cancellationToken.ThrowIfCancellationRequested();
+
+                        string localState = Path.Combine(packageDir, "LocalState");
+                        if (Directory.Exists(localState))
+                        {
+                            ExceptionPolicy.Swallow(() => HarvestDirectory(context, metrics, localState, src, cancellationToken), context.Logger, src, expected: true);
+                        }
+
                         string roaming = Path.Combine(packageDir, @"LocalCache\Roaming\WhatsApp");
                         if (Directory.Exists(roaming))
                         {
@@ -104,14 +114,27 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
         {
             var entries = new List<EmailHarvestEntry>();
             var seenPhones = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            int dbFilesSeen = 0;
+            int dbFilesAttempted = 0;
 
             foreach (var file in Directory.EnumerateFiles(directory, "*.db", SearchOption.AllDirectories)
                 .Concat(Directory.EnumerateFiles(directory, "*.sqlite", SearchOption.AllDirectories))
                 .Concat(Directory.EnumerateFiles(directory, "*.sqlite3", SearchOption.AllDirectories)))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                ExceptionPolicy.Swallow(() => HarvestDatabase(context, file, entries, seenPhones, cancellationToken), context.Logger, src, expected: true);
+                dbFilesSeen++;
+                bool attempted = false;
+                ExceptionPolicy.Swallow(() => attempted = HarvestDatabase(context, file, entries, seenPhones, cancellationToken), context.Logger, src, expected: true);
+                if (attempted) dbFilesAttempted++;
                 RouteThrottler.SleepMicro();
+            }
+
+            // Honest telemetry: the current WhatsApp Desktop (Rust client) encrypts its local
+            // databases, so an installed app can yield nothing extractable. Say so in the log.
+            if (dbFilesSeen > 0 && dbFilesAttempted == 0)
+            {
+                context.Logger?.LogInfo(
+                    $"[{src}] WhatsApp Desktop data found in '{directory}' but all {dbFilesSeen} database(s) are encrypted; nothing extractable.", src);
             }
 
             if (entries.Count > 0)
@@ -121,8 +144,18 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
             }
         }
 
-        private void HarvestDatabase(IEmailProviderContext context, string dbPath, List<EmailHarvestEntry> entries, HashSet<string> seenPhones, CancellationToken cancellationToken)
+        /// <summary>
+        /// Returns true when the file was actually read as SQLite; false when it was skipped
+        /// because it is encrypted (the current WhatsApp Desktop encrypts its local stores).
+        /// </summary>
+        private bool HarvestDatabase(IEmailProviderContext context, string dbPath, List<EmailHarvestEntry> entries, HashSet<string> seenPhones, CancellationToken cancellationToken)
         {
+            if (!SnapshotDatabaseReader.LooksLikeSqlite(dbPath, context.Logger, RouteKey))
+            {
+                context.Logger?.LogDebug($"[{RouteKey}] Skipping '{dbPath}': not a SQLite database (WhatsApp Desktop encrypts its local stores).", RouteKey);
+                return false;
+            }
+
             SnapshotDatabaseReader.Read(dbPath, conn =>
             {
                 var tableNames = new List<string>();
@@ -167,6 +200,7 @@ namespace mbiXaddin.EmailIntegration.Providers.Routes
                     RouteThrottler.SleepMicro();
                 }
             }, context.Logger, RouteKey);
+            return true;
         }
 
         private static void ExtractPhones(string value, string path, HashSet<string> seenPhones, List<EmailHarvestEntry> entries)

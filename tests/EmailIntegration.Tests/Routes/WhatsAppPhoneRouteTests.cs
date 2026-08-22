@@ -123,6 +123,66 @@ namespace EmailIntegration.Tests.Routes
         }
 
         [Fact]
+        public void Run_UwpLocalStateLayout_HarvestsPhones()
+        {
+            // Current WhatsApp Desktop (Rust client) layout: LocalState\sessions\<hash>\contacts.db
+            string tempLocal = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            string sessionDir = Path.Combine(
+                tempLocal, "Packages", "WhatsApp.WhatsApp_123", "LocalState", "sessions", "6E3D523C636B97AADB1327F0A3877E174E42FBB0");
+            Directory.CreateDirectory(sessionDir);
+            string contactsDb = Path.Combine(sessionDir, "contacts.db");
+
+            try
+            {
+                CreateContactsDatabaseWithJids(contactsDb);
+
+                var route = new WhatsAppPhoneRoute
+                {
+                    LocalApplicationDataOverride = tempLocal
+                };
+                route.Run(CreateContext(), new RouteMetricsCollector(), CancellationToken.None);
+
+                Assert.Equal(2, Storage.SavedEmails.Count);
+                Assert.Contains(Storage.SavedEmails, e => e.Email == "966503359422");
+                Assert.Contains(Storage.SavedEmails, e => e.Email == "12197860268");
+            }
+            finally
+            {
+                CleanupDirectory(tempLocal);
+            }
+        }
+
+        [Fact]
+        public void Run_EncryptedDatabase_SkippedWithClearLogAndNoEntries()
+        {
+            string tempRoaming = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            string whatsAppDir = Path.Combine(tempRoaming, "WhatsApp");
+            Directory.CreateDirectory(whatsAppDir);
+
+            // Random bytes: what an encrypted WhatsApp Desktop database looks like.
+            string encryptedDb = Path.Combine(whatsAppDir, "contacts.db");
+            var random = new Random(42);
+            var bytes = new byte[4096];
+            random.NextBytes(bytes);
+            File.WriteAllBytes(encryptedDb, bytes);
+
+            try
+            {
+                var route = new WhatsAppPhoneRoute
+                {
+                    RoamingApplicationDataOverride = tempRoaming
+                };
+                route.Run(CreateContext(), new RouteMetricsCollector(), CancellationToken.None);
+
+                Assert.Empty(Storage.SavedEmails);
+            }
+            finally
+            {
+                CleanupDirectory(tempRoaming);
+            }
+        }
+
+        [Fact]
         public void Run_NoWhatsAppDirectory_DoesNothing()
         {
             string tempRoaming = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));

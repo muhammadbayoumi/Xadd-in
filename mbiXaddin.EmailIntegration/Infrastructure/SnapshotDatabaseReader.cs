@@ -1,6 +1,7 @@
 using System;
 using System.Data.SQLite;
 using System.IO;
+using System.Text;
 using mbiXaddin.EmailIntegration.Diagnostics;
 
 namespace mbiXaddin.EmailIntegration.Infrastructure
@@ -39,6 +40,35 @@ namespace mbiXaddin.EmailIntegration.Infrastructure
                     read(conn);
                 }
             }, secureDelete: true, logger, source);
+        }
+
+        private static readonly byte[] SqliteHeader = Encoding.ASCII.GetBytes("SQLite format 3\0");
+
+        /// <summary>
+        /// Cheap probe for the SQLite file header. WhatsApp Desktop (current Rust client)
+        /// encrypts its local databases, so they fail this check and can be skipped with a
+        /// clear log entry instead of producing swallowed SQLite errors per table.
+        /// Returns true when the file cannot be read at all, so the normal path reports it.
+        /// </summary>
+        public static bool LooksLikeSqlite(string path, IEmailIntegrationLogger logger, string source)
+        {
+            try
+            {
+                using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                {
+                    var header = new byte[16];
+                    int read = stream.Read(header, 0, header.Length);
+                    if (read < SqliteHeader.Length) return false;
+                    for (int i = 0; i < SqliteHeader.Length; i++)
+                        if (header[i] != SqliteHeader[i]) return false;
+                    return true;
+                }
+            }
+            catch (Exception ex)
+            {
+                logger?.LogDebug($"[{source}] Could not probe '{path}' header ({ex.Message}); will attempt to read it anyway.", source);
+                return true;
+            }
         }
 
         /// <summary>
