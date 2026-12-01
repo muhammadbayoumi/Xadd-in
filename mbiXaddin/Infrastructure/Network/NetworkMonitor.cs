@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;   // List — the probes still pending in FirstSuccessAsync
 using System.Net.NetworkInformation;
 using System.Threading;
 using System.Threading.Tasks;
@@ -57,7 +58,27 @@ namespace mbiXaddin.Infrastructure.Network
         private readonly ConnectivityLedger _ledger;
 
         private volatile NetworkSnapshot _current = NetworkSnapshot.Unknown;
-        private readonly SemaphoreSlim _probeLock = new SemaphoreSlim(1, 1);
+
+        // The probe in flight, if any. A user-invoked probe JOINS it rather than queueing behind it: the
+        // old code took a SemaphoreSlim with an UNBOUNDED WaitAsync(), so clicking a second button while
+        // the first was probing ran two full probes back to back - up to ~24s of a button that looks
+        // dead - and no CancellationToken could break either one on teardown.
+        private readonly object _probeGate = new object();
+        private Task _inFlightProbe;
+
+        // The OS-event debounce, as a TRAILING edge. NetworkAddressChanged fires several times for one
+        // real change, and the old code handled the FIRST and discarded the rest for 3 seconds. The first
+        // fire is the unsettled one - adapter up, DHCP has not assigned an address yet - so the probe ran
+        // with no usable route, failed, and the ledger went Offline; the later event that would have
+        // corrected it was dropped. That is the "works only after a restart" symptom the header of this
+        // file says it fixed. Re-arming a timer on each event acts on the LAST one instead.
+        //
+        // It also retires the wall-clock arithmetic this debounce used to do: DateTime.UtcNow.Ticks is
+        // immune to DST but not to an NTP step or a hand-set clock, and a backwards step made the gap
+        // negative so EVERY network event was discarded until wall-clock time caught up. There is no
+        // interval to measure now - the timer is the interval.
+        private static readonly TimeSpan NetworkSettleDelay = TimeSpan.FromSeconds(3);
+        private System.Threading.Timer _settleTimer;
 
         // A connectivity probe must fail FAST — it must never inherit the shared 60s HttpClient timeout,
         // or a single cold-start stall keeps the whole add-in "Offline" for a full minute. The primary
@@ -78,8 +99,6 @@ namespace mbiXaddin.Infrastructure.Network
         private volatile bool _isRunning;
         private volatile bool _isDisposed;
         private volatile bool _lastOnline;
-
-        private long _lastNetworkEventTick;
 
         public event Action<NetworkSnapshot> Changed;
         public event Action<NetworkSnapshot> Reconnected;
@@ -134,29 +153,73 @@ namespace mbiXaddin.Infrastructure.Network
         {
             if (!_isRunning || _isDisposed) return;
 
-            // Debounce bursts: NetworkAddressChanged can fire several times for one real change.
-            long now = DateTime.UtcNow.Ticks;
-            long last = Interlocked.Read(ref _lastNetworkEventTick);
-            if (now - last < TimeSpan.FromSeconds(3).Ticks) return;
-            Interlocked.Exchange(ref _lastNetworkEventTick, now);
-
             // No active adapter (cable unplugged / Wi-Fi off) is a DEFINITIVE offline signal from the
             // OS — reflect it INSTANTLY instead of waiting for HTTP requests to fail. This restores
             // the near-instant disconnect detection the synthetic probe used to provide, and it is
             // free (a local OS state read, only on an event that already fires — no polling).
+            // NOT debounced, deliberately: there is nothing to settle. "No adapter" is already the final
+            // answer, and delaying it would only leave the add-in claiming to be online while it is not.
             if (!NetworkInterface.GetIsNetworkAvailable())
             {
                 _logger?.LogDebug($"Network change ({reason}) — no active adapter; going offline.");
+                CancelSettle();
                 _ledger.ReportNetworkDown();
                 return;
             }
 
-            _logger?.LogDebug($"Network change ({reason}) — adapter up; dropping stale connections and revalidating.");
+            // Adapter is up, but a burst of these events is one real change in progress — and the EARLY
+            // ones are the unsettled ones. Wait for the burst to stop, then act once. See the note on
+            // NetworkSettleDelay for what handling the first event instead used to cost.
+            _logger?.LogDebug($"Network change ({reason}) — adapter up; waiting for the network to settle.");
+            ArmSettle();
+        }
 
-            // Adapter is up but the network changed (reconnect, IP/VPN change): force fresh DNS + TCP
-            // on the next request instead of reusing a now-dead pooled connection, then revalidate.
+        /// <summary>Re-arms the settle timer, so a burst of OS events produces exactly one revalidation.</summary>
+        private void ArmSettle()
+        {
+            if (_isDisposed) return;
+
+            lock (_probeGate)
+            {
+                if (_isDisposed) return;
+
+                if (_settleTimer == null)
+                    _settleTimer = new System.Threading.Timer(
+                        _ => OnNetworkSettled(), null, NetworkSettleDelay, Timeout.InfiniteTimeSpan);
+                else
+                    try { _settleTimer.Change(NetworkSettleDelay, Timeout.InfiniteTimeSpan); }
+                    catch (ObjectDisposedException) { /* tearing down */ }
+            }
+        }
+
+        /// <summary>Stops a pending revalidation — the OS gave a definitive answer that supersedes it.</summary>
+        private void CancelSettle()
+        {
+            lock (_probeGate)
+            {
+                try { _settleTimer?.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan); }
+                catch (ObjectDisposedException) { /* tearing down */ }
+            }
+        }
+
+        /// <summary>The burst has stopped: drop now-dead pooled connections and revalidate, once.</summary>
+        private void OnNetworkSettled()
+        {
+            if (!_isRunning || _isDisposed) return;
+
+            // The adapter may have gone away again while we waited.
+            if (!NetworkInterface.GetIsNetworkAvailable())
+            {
+                _logger?.LogDebug("Network settled with no adapter; going offline.");
+                _ledger.ReportNetworkDown();
+                return;
+            }
+
+            _logger?.LogDebug("Network settled — dropping stale connections and revalidating.");
+
+            // Force fresh DNS + TCP on the next request instead of reusing a now-dead pooled connection.
             try { _http.DropPooledConnections(); }
-            catch (Exception ex) { _logger?.LogDebug($"DropPooledConnections failed: {ex.Message}"); }
+            catch (Exception ex) { _logger?.LogWarning($"DropPooledConnections failed: {ex.Message}"); }
 
             _ = RequestProbeAsync();
         }
@@ -218,13 +281,26 @@ namespace mbiXaddin.Infrastructure.Network
         // ─────────────────────────────────────────────────────────────
         // Validation probe — a real request whose OUTCOME drives the ledger
         // ─────────────────────────────────────────────────────────────
-        public async Task RequestProbeAsync(bool userInvoked = false)
+        public Task RequestProbeAsync(bool userInvoked = false)
         {
-            if (!_isRunning || _isDisposed) return;
+            if (!_isRunning || _isDisposed) return Task.FromResult(0);
 
-            if (userInvoked) await _probeLock.WaitAsync().ConfigureAwait(false);
-            else if (!await _probeLock.WaitAsync(0).ConfigureAwait(false)) return;
+            lock (_probeGate)
+            {
+                bool busy = _inFlightProbe != null && !_inFlightProbe.IsCompleted;
 
+                // A user-invoked probe JOINS the one already running. It used to take the semaphore with
+                // an unbounded wait, so a second click queued a SECOND full probe behind the first.
+                // A background request still simply steps aside, as before.
+                if (busy) return userInvoked ? _inFlightProbe : Task.FromResult(0);
+
+                _inFlightProbe = RunProbeAsync(userInvoked);
+                return _inFlightProbe;
+            }
+        }
+
+        private async Task RunProbeAsync(bool userInvoked)
+        {
             IStatusScope scope = null;
             try
             {
@@ -257,10 +333,15 @@ namespace mbiXaddin.Infrastructure.Network
                     Endpoints.SysDefinitionsUri.ToString(), scope: null, bypassCache: true, timeout: ProbeTimeout);
                 var secondaryTask = _http.GetAsync(
                     Endpoints.VersionCheckUri.ToString(), scope: null, bypassCache: true, timeout: SecondaryProbeTimeout);
-                await Task.WhenAll(primaryTask, secondaryTask).ConfigureAwait(false);
-
-                bool online = (primaryTask.Result != null && primaryTask.Result.Success)
-                           || (secondaryTask.Result != null && secondaryTask.Result.Success);
+                // FIRST SUCCESS WINS. Task.WhenAll waited for the SLOWEST, which defeated the whole
+                // design described above: GitHub answers in ~200ms, yet callers sat here for the
+                // primary's full 12s ProbeTimeout — and all five ribbon commands await this with no
+                // timeout of their own, so the clicked button did nothing for twelve seconds while
+                // connectivity had been confirmed from the first moment.
+                //
+                // WhenAll also RETHREW if either probe faulted, so the verdict and the status-bar
+                // update below were skipped entirely and a successful secondary went unreported.
+                bool online = await FirstSuccessAsync(primaryTask, secondaryTask).ConfigureAwait(false);
 
                 if (scope != null)
                     scope.Update("Network", online ? "Connection established." : "No connection.");
@@ -272,8 +353,51 @@ namespace mbiXaddin.Infrastructure.Network
             finally
             {
                 scope?.Dispose();
-                _probeLock.Release();
             }
+        }
+
+        /// <summary>
+        /// True as soon as ANY probe succeeds; false only once every one of them has answered without a
+        /// success. The losers keep running — their outcome still reaches the ledger on its own, which is
+        /// the point of outcome-driven connectivity — and their faults are observed so a late failure
+        /// cannot surface as an UnobservedTaskException.
+        /// </summary>
+        private static async Task<bool> FirstSuccessAsync(params Task<ApiResponse>[] probes)
+        {
+            var pending = new List<Task<ApiResponse>>(probes);
+
+            while (pending.Count > 0)
+            {
+                Task<ApiResponse> finished = await Task.WhenAny(pending).ConfigureAwait(false);
+                pending.Remove(finished);
+
+                if (finished.IsFaulted)
+                {
+                    // Observe it: reading Exception is what stops the finalizer rethrowing later.
+                    var ignored = finished.Exception;
+                    continue;
+                }
+
+                if (finished.Status == TaskStatus.RanToCompletion
+                    && finished.Result != null && finished.Result.Success)
+                {
+                    Observe(pending);   // we are leaving; nothing else will await the stragglers
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>Attaches a fault observer to tasks nobody will await, so a late throw stays quiet.</summary>
+        private static void Observe(List<Task<ApiResponse>> tasks)
+        {
+            foreach (Task<ApiResponse> t in tasks)
+                t.ContinueWith(
+                    x => { var ignored = x.Exception; },
+                    CancellationToken.None,
+                    TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                    TaskScheduler.Default);
         }
 
         private void SyncState(NetworkSnapshot snap)
@@ -316,7 +440,14 @@ namespace mbiXaddin.Infrastructure.Network
             catch { /* intentional: unsubscribing during teardown is best-effort */ }
 
             Stop();
-            _probeLock?.Dispose();
+
+            System.Threading.Timer settle;
+            lock (_probeGate)
+            {
+                settle = _settleTimer;
+                _settleTimer = null;
+            }
+            try { settle?.Dispose(); } catch { /* teardown — unreachable either way */ }
         }
     }
 }
