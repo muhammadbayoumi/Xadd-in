@@ -60,14 +60,41 @@ namespace Sync.Tests
                 int at = code.IndexOf(path, StringComparison.Ordinal);
                 Assert.True(at >= 0, $"{path} not found in FluentDialog — has this guard gone stale?");
 
-                // StopBuzz must appear inside the ~400 dense characters that follow the signature. Crude,
-                // and deliberately so: a precise brace-matcher here would be a parser, and the thing worth
-                // holding is only "this path does not forget the timer".
-                string body = code.Substring(at, Math.Min(400, code.Length - at));
+                // The body is bounded by BRACE MATCHING, not by a character count. A fixed window was the
+                // first draft and review caught it: 400 characters ran past the end of OnFormClosing into
+                // the method after it, so that assertion could pass on a neighbour's text. A guard that
+                // cannot fail for one of its three paths reports safety it does not have.
+                string body = MethodBody(code, at);
+
                 Assert.True(body.IndexOf("StopBuzz()", StringComparison.Ordinal) >= 0,
                     $"{path} does not stop the buzz timer. A buzz interrupted by this path leaks a ticking " +
                     "timer that holds — and touches — a form on its way out.");
             }
+        }
+
+        /// <summary>
+        /// The dense text of one method body, from the first `{` at or after <paramref name="from"/> to its
+        /// matching `}`. Literals and comments are already blanked by ReadScrubbed, so no brace inside a
+        /// string can throw the count off.
+        /// </summary>
+        private static string MethodBody(string dense, int from)
+        {
+            int open = dense.IndexOf('{', from);
+            Assert.True(open >= 0, "no method body found after the signature — has this guard gone stale?");
+
+            int depth = 0;
+            for (int i = open; i < dense.Length; i++)
+            {
+                if (dense[i] == '{') depth++;
+                else if (dense[i] == '}')
+                {
+                    depth--;
+                    if (depth == 0) return dense.Substring(open, i - open + 1);
+                }
+            }
+
+            Assert.True(false, "unbalanced braces while bounding a method body");
+            return string.Empty;
         }
 
         [Fact]

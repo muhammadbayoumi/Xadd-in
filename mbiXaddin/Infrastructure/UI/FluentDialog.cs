@@ -315,7 +315,14 @@ namespace mbiXaddin.Infrastructure.UI
             // BEFORE base: a handler could show another dialog, and the buzz must already be off by then.
             _isClosing = true;
             StopBuzz();
+
             base.OnFormClosing(e);
+
+            // AND A CLOSE CAN BE REFUSED. e.Cancel is set by a FormClosing handler that wants the dialog
+            // to stay — and the first draft of this latched _isClosing and never looked again, so a
+            // dialog whose close was refused could never buzz for the rest of its life: it would sit
+            // there, still modal, silently ignoring every click outside it. Raised in review.
+            if (e.Cancel) _isClosing = false;
         }
 
         protected override void OnFormClosed(FormClosedEventArgs e)
