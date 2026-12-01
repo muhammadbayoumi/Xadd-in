@@ -85,6 +85,7 @@ namespace mbiXaddin.Infrastructure.Setup
         private static readonly TimeSpan ProbeBudget = TimeSpan.FromSeconds(10);
         private static readonly TimeSpan LicenceBudget = TimeSpan.FromSeconds(30);
         private static readonly TimeSpan PreviousAttemptGrace = TimeSpan.FromSeconds(5);
+        private static readonly TimeSpan BusyRetryDelay = TimeSpan.FromSeconds(2);
 
         private readonly IAddinState _state;
         private readonly ILoggerService _logger;
@@ -529,7 +530,18 @@ namespace mbiXaddin.Infrastructure.Setup
                           .ConfigureAwait(false);
 
             ct.ThrowIfCancellationRequested();
-            await _sync.RunAsync(forceMetaRefresh: true, isUserAction: false, ct: ct).ConfigureAwait(false);
+
+            // SyncManager is single-flight and answers a second run with no report. The run this retry
+            // replaces may still be unwinding after the watchdog cancelled it — a metadata sheet fetch takes
+            // no token and ends only at the client's 60 s timeout — so a busy answer means "not yet", not
+            // "failed". Ask again until it is accepted; this attempt's watchdog still bounds the wait, and
+            // cancels the delay (Fail cancels _retryCts) if nothing at all moves for 30 s.
+            SyncReport report;
+            while ((report = await _sync.RunAsync(forceMetaRefresh: true, isUserAction: false, ct: ct).ConfigureAwait(false)) == null)
+            {
+                _logger?.LogInfo("Setup retry: the previous data run is still finishing — starting as soon as it ends.", SourceName);
+                await Task.Delay(BusyRetryDelay, ct).ConfigureAwait(false);
+            }
         }
 
         private void OnAddinStateChanged(AddinSnapshot snap)

@@ -207,6 +207,18 @@ namespace Sync.Tests
         }
 
         [Fact]
+        public void ARetryWaitsForADataRunStillUnwindingInsteadOfFailingAtOnce()
+        {
+            // SyncManager is single-flight and answers a second run with no report. A run the watchdog just
+            // cancelled can still be unwinding — a metadata sheet fetch takes no token and ends only at the
+            // 60 s client timeout — so a Retry pressed in that window was turned away and failed at once
+            // with "Download failed". It must wait and ask again inside the attempt the watchdog bounds.
+            Has(Code("mbiXaddin", "Infrastructure", "Setup", "FirstRunSetupCoordinator.cs"),
+                "while((report=await_sync.RunAsync(",
+                "A Retry pressed while the previous data run is still unwinding fails at once instead of waiting.");
+        }
+
+        [Fact]
         public void TheCoordinatorDecidesThroughThePurePolicies()
         {
             string code = Code("mbiXaddin", "Infrastructure", "Setup", "FirstRunSetupCoordinator.cs");
