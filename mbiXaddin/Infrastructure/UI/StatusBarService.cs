@@ -13,6 +13,7 @@ using mbiXaddin.Core.Logging;
 using mbiXaddin.Core.UI;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;   // Stopwatch — the throttle measures an interval, not a date
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -49,7 +50,6 @@ namespace mbiXaddin.Infrastructure.UI
 
         private string _currentService = string.Empty;
         private string _currentDetail = string.Empty;
-        private string _lastRenderedText = string.Empty;
         private string _lastPoppedScope = string.Empty; // To preserve the Scope name in the success state
         private int _currentPercent = -1;
         private Guid _operationToken = Guid.Empty;
@@ -57,9 +57,35 @@ namespace mbiXaddin.Infrastructure.UI
         private bool _isShowingDoneState = false;
         private string _cachedSuccessMessage = string.Empty;
 
-        private bool _isDisposed;
-        private DateTime _lastUpdate = DateTime.MinValue;
+        // Volatile: written on the UI thread by Dispose, read from thread-pool threads by Refresh, Clear,
+        // MarshalToUI, EndScope and both timers below. Every other mutable field here is accessed inside
+        // _lock; this one was the exception, with no barrier to make the write promptly visible.
+        private volatile bool _isDisposed;
+
+        // MONOTONIC. This measures an elapsed interval, and the wall clock is not an interval source — it
+        // is adjusted by DST, by NTP and by hand. With DateTime.Now a backwards step made the elapsed
+        // value negative, `< ThrottleMs` was then always true, and EVERY render was dropped until
+        // wall-clock time caught up: a status bar frozen for up to an hour. Stopwatch is what the rest of
+        // this project already uses for durations (Bootstrapper, DownloadEngine, HttpClientService, …).
+        private readonly Stopwatch _clock = Stopwatch.StartNew();
         private const int ThrottleMs = 50;
+
+        // ── Write pipeline ──
+        // _lastQueuedText is what was last SENT to Excel; _pendingText is a message the throttle held
+        // back and still owes the user. Separating them is what makes the trailing edge possible: the
+        // throttle used to simply DROP a message, so the last update of a burst never arrived and the bar
+        // sat on a stale value until something else happened to write.
+        private string _lastQueuedText = string.Empty;
+        private string _pendingText;
+        private long _lastQueuedAtMs = long.MinValue / 2;   // halved: leaves room to subtract without overflow
+
+        // A pending flush (the trailing edge) and a retry after a rejected COM write share one timer —
+        // both mean "there is a message Excel has not got yet, try again shortly".
+        private System.Threading.Timer _flushTimer;
+
+        // The 3-second auto-hide. Was Task.Delay(...).ContinueWith(...): untracked, uncancellable, and its
+        // faults unobserved. Held so Dispose can stop it.
+        private System.Threading.Timer _autoHideTimer;
 
         public bool IsSilent { get; set; }
 
@@ -155,12 +181,16 @@ namespace mbiXaddin.Infrastructure.UI
                 _scopeStack.Clear();
                 _currentService = string.Empty;
                 _currentDetail = string.Empty;
-                _lastRenderedText = string.Empty;
                 _cachedSuccessMessage = string.Empty;
                 _lastPoppedScope = string.Empty;
                 _currentPercent = -1;
                 _isShowingDoneState = false;
                 _operationToken = Guid.NewGuid();
+
+                // A held-back message must not survive a Clear: the bar is being emptied, so delivering
+                // it a moment later would put text back on a bar nobody asked to fill.
+                _pendingText = null;
+                _lastQueuedText = string.Empty;
             }
 
             _logger?.LogDebug("StatusBar Reset.", TraceSource);
@@ -173,43 +203,148 @@ namespace mbiXaddin.Infrastructure.UI
         private void Refresh(bool force = false)
         {
             if (_isDisposed) return;
-            var now = DateTime.Now;
 
-            string finalMessage = BuildFinalStringInternal();
-            if (finalMessage == null) return;
+            string message;
+            Guid token;
+
+            // ONE lock acquisition: build the message, decide on it, and commit the decision together.
+            // It used to be two — BuildFinalStringInternal took and released the lock, then Refresh took
+            // it again to commit — and in the gap another thread could do the same. Thread A built
+            // "Validating…", thread B built "Done", B committed, then A committed, and the bar showed
+            // "Validating…" although "Done" was newer. That is one of the two causes of the interleaved
+            // messages this class's own Debug trail was added to chase.
+            lock (_lock)
+            {
+                message = BuildMessageLocked();
+                if (message == null) return;
+
+                // Nothing to do if Excel already has this exact text. Keyed on what was last QUEUED, and
+                // cleared when a write fails — see OnWriteFailed, which is what makes a retry possible.
+                if (message == _lastQueuedText) return;
+
+                long nowMs = _clock.ElapsedMilliseconds;
+                if (!force && nowMs - _lastQueuedAtMs < ThrottleMs)
+                {
+                    // THE TRAILING EDGE. The throttle used to `return` here and lose the message for
+                    // good, so the last update of a burst — "40 of 40" — never arrived and the bar stayed
+                    // on an earlier count. Hold it and flush when the window closes.
+                    _pendingText = message;
+                    ArmFlushLocked(ThrottleMs);
+                    return;
+                }
+
+                _pendingText = null;
+                _lastQueuedText = message;
+                _lastQueuedAtMs = nowMs;
+                token = _operationToken;
+            }
+
+            _logger?.LogDebug("Queued | " + message, TraceSource);
+            PostWrite(message, token);
+        }
+
+        /// <summary>
+        /// Hands one message to Excel on the UI thread. Always via Post, never inline — see MarshalToUI.
+        /// </summary>
+        private void PostWrite(string message, Guid token)
+        {
+            MarshalToUI(() =>
+            {
+                // A scope change since this was queued makes the text stale; _operationToken is bumped by
+                // BeginScope and Clear for exactly that.
+                if (_isDisposed || _operationToken != token) return;
+
+                try
+                {
+                    if (!_excelApp.DisplayStatusBar) _excelApp.DisplayStatusBar = true;
+                    _excelApp.StatusBar = message;
+                }
+                catch (Exception ex)
+                {
+                    // Excel rejects status-bar writes while it is busy, mid-ribbon-rebuild, or showing a
+                    // modal dialog. The old comment here promised "will retry on next Refresh" — and that
+                    // retry was IMPOSSIBLE, because the dedupe above had already recorded this text as
+                    // sent, so an identical message returned early for the rest of the operation and the
+                    // bar stayed blank. Now the failure undoes the record and arms a retry.
+                    OnWriteFailed(message, ex);
+                }
+            });
+        }
+
+        /// <summary>
+        /// A rejected write: forget that this text was sent, and try again shortly. Logged at Debug — it is
+        /// an expected, self-correcting condition, and LoggerService keeps Debug in the breadcrumb ring in
+        /// both runtime modes, so it still reaches a developer attached to any real error.
+        /// </summary>
+        private void OnWriteFailed(string message, Exception ex)
+        {
+            if (_isDisposed) return;
 
             lock (_lock)
             {
-                // Prevent the update if the text is identical (performance optimization)
-                if (finalMessage == _lastRenderedText) return;
-
-                // Apply ThrottleMs for very fast operations except in critical cases
-                if (!force && (now - _lastUpdate).TotalMilliseconds < ThrottleMs) return;
-
-                _lastRenderedText = finalMessage;
-                _lastUpdate = now;
+                // Only clear the record if it is still OURS — a newer message may have been queued since.
+                if (_lastQueuedText == message)
+                {
+                    _lastQueuedText = string.Empty;
+                    _pendingText = message;
+                    ArmFlushLocked(ThrottleMs * 2);
+                }
             }
 
-            _logger?.LogDebug("Rendered | " + finalMessage, TraceSource);
-
-            var capturedToken = _operationToken;
-            MarshalToUI(new Action(() => {
-                try
-                {
-                    if (_isDisposed || _operationToken != capturedToken) return;
-
-                    // Activate the status bar if it is hidden
-                    if (!_excelApp.DisplayStatusBar) _excelApp.DisplayStatusBar = true;
-
-                    _excelApp.StatusBar = finalMessage;
-                }
-                catch { /* [EXPECTED] Excel COM may reject status-bar writes during modal dialogs or ribbon rebuilds — will retry on next Refresh. */ }
-            }));
+            _logger?.LogDebug(
+                $"Excel refused the status bar ({ex.GetType().Name}: {ex.Message}) — retrying.", TraceSource);
         }
 
-        private string BuildFinalStringInternal()
+        /// <summary>
+        /// Arms the one-shot flush that delivers a held-back or retried message. Call with _lock held.
+        /// Re-arming an existing timer just moves its deadline, so a burst of updates schedules one flush.
+        /// </summary>
+        private void ArmFlushLocked(int dueMs)
         {
+            if (_isDisposed) return;
+
+            if (_flushTimer == null)
+                _flushTimer = new System.Threading.Timer(_ => FlushPending(), null, dueMs, Timeout.Infinite);
+            else
+                try { _flushTimer.Change(dueMs, Timeout.Infinite); }
+                catch (ObjectDisposedException) { /* teardown raced us; nothing left to flush to */ }
+        }
+
+        /// <summary>Delivers whatever the throttle held back, if it is still the current message.</summary>
+        private void FlushPending()
+        {
+            if (_isDisposed) return;
+
+            string message;
+            Guid token;
+
             lock (_lock)
+            {
+                if (_pendingText == null) return;
+
+                // Rebuild rather than trusting the held string: state may have moved on while it waited,
+                // and the freshest text is the one worth sending.
+                string current = BuildMessageLocked() ?? _pendingText;
+                _pendingText = null;
+
+                if (current == _lastQueuedText) return;
+
+                message = current;
+                _lastQueuedText = current;
+                _lastQueuedAtMs = _clock.ElapsedMilliseconds;
+                token = _operationToken;
+            }
+
+            _logger?.LogDebug("Queued (flush) | " + message, TraceSource);
+            PostWrite(message, token);
+        }
+
+        /// <summary>
+        /// Builds the bar's text from the current state. <b>Call with _lock held</b> — it used to take the
+        /// lock itself, which forced Refresh into two separate acquisitions with a race in the gap.
+        /// </summary>
+        private string BuildMessageLocked()
+        {
             {
                 // Don't display anything if there is no active Scope or completion state
                 if (_scopeStack.Count == 0 && !_isShowingDoneState) return null;
@@ -257,7 +392,10 @@ namespace mbiXaddin.Infrastructure.UI
             }
 
             // Exclude repeated numeric messages (such as very fast row counters)
-            if (service != null && service.StartsWith("0.00")) return true;
+            // Ordinal: a culture-sensitive StartsWith has no business deciding this, and this product
+            // has an ar-SA path. (The filter itself is a patch over a caller that passes a number
+            // where a service name belongs — tracked separately.)
+            if (service != null && service.StartsWith("0.00", StringComparison.Ordinal)) return true;
 
             lock (_lock)
             {
@@ -293,10 +431,13 @@ namespace mbiXaddin.Infrastructure.UI
                 }
             };
 
-            if (SynchronizationContext.Current == _uiContext)
-                safeAction();
-            else
-                _uiContext.Post(_ => safeAction(), null);
+            // ALWAYS Post, never inline. The old code ran inline when already on the UI thread and posted
+            // otherwise — two routes to one shared surface with different latencies. A background write
+            // issued at T0 was queued; a UI-thread write at T0+1ms ran immediately, rendered first, and
+            // was then overwritten by the older message when the queue drained. That inversion is the
+            // other cause of the "strange or interleaved" ordering, alongside the two-lock race in
+            // Refresh. One FIFO queue gives every write a total order, for one message-pump hop.
+            _uiContext.Post(_ => safeAction(), null);
         }
         internal void EndScope(string successMsg)
         {
@@ -332,16 +473,20 @@ namespace mbiXaddin.Infrastructure.UI
 
                 Refresh(true);
 
-                // Auto-hide timer (3 seconds)
+                // Auto-hide after 3s. Was Task.Delay(...).ContinueWith(...): untracked, so Dispose could
+                // not cancel it and its faults went unobserved. A held one-shot Timer instead.
                 var token = _operationToken;
-                Task.Delay(3000).ContinueWith(t => {
-                    bool shouldClear;
-                    lock (_lock)
+                lock (_lock)
+                {
+                    if (!_isDisposed)
                     {
-                        shouldClear = (token == _operationToken && !_isDisposed);
+                        if (_autoHideTimer == null)
+                            _autoHideTimer = new System.Threading.Timer(_ => AutoHide(token), null, 3000, Timeout.Infinite);
+                        else
+                            try { _autoHideTimer.Change(3000, Timeout.Infinite); }
+                            catch (ObjectDisposedException) { /* tearing down; nothing to hide */ }
                     }
-                    if (shouldClear) Clear(); // ← Calling Clear() outside the lock
-                });
+                }
             }
             else if (isLast)
             {
@@ -354,10 +499,38 @@ namespace mbiXaddin.Infrastructure.UI
             }
         }
 
+        /// <summary>
+        /// Clears the bar 3s after a success message, unless the operation moved on. Was a ContinueWith;
+        /// the token check is what stops a stale timer wiping a NEWER scope's text.
+        /// </summary>
+        private void AutoHide(Guid token)
+        {
+            bool shouldClear;
+            lock (_lock)
+            {
+                shouldClear = !_isDisposed && token == _operationToken;
+            }
+
+            if (shouldClear) Clear();   // outside the lock: Clear marshals to the UI thread
+        }
+
         public void Dispose()
         {
             if (_isDisposed) return;
             _isDisposed = true;
+
+            // Both timers die with the service. Neither could be reached before: the auto-hide was an
+            // orphan ContinueWith, and the flush timer is new. A one-shot Timer left armed holds this
+            // object — and Excel's COM proxies through it — past the add-in's teardown.
+            System.Threading.Timer flush, autoHide;
+            lock (_lock)
+            {
+                flush = _flushTimer; _flushTimer = null;
+                autoHide = _autoHideTimer; _autoHideTimer = null;
+                _pendingText = null;
+            }
+            try { flush?.Dispose(); } catch { /* teardown — unreachable either way */ }
+            try { autoHide?.Dispose(); } catch { /* teardown — unreachable either way */ }
             // Reset the bar directly on the disposing (UI) thread. Routing through Clear() would be a
             // guaranteed no-op — Clear() early-returns on _isDisposed — and MarshalToUI's Post can be
             // dropped once the shutdown message pump is gone.
