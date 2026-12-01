@@ -17,6 +17,32 @@ namespace Sync.Tests
     /// </summary>
     public class StatusBarWritePipelineGuardTests
     {
+        /// <summary>
+        /// The dense text of one method body, from the first `{` at or after <paramref name="from"/> to its
+        /// matching `}`. Literals and comments are already blanked by ReadScrubbed, so no brace inside a
+        /// string can throw the count off. A fixed character window was the first draft of three guards in
+        /// this file, and review found that each of them could pass on a neighbouring method's text.
+        /// </summary>
+        private static string MethodBody(string dense, int from)
+        {
+            int open = dense.IndexOf('{', from);
+            Assert.True(open >= 0, "no method body found after the signature");
+
+            int depth = 0;
+            for (int i = open; i < dense.Length; i++)
+            {
+                if (dense[i] == '{') depth++;
+                else if (dense[i] == '}')
+                {
+                    depth--;
+                    if (depth == 0) return dense.Substring(open, i - open + 1);
+                }
+            }
+
+            Assert.True(false, "unbalanced braces while bounding a method body");
+            return string.Empty;
+        }
+
         private static string Service()
             => SourceTextGuard.Dense(
                 SourceTextGuard.ReadScrubbed("mbiXaddin", "Infrastructure", "UI", "StatusBarService.cs"));
@@ -28,12 +54,23 @@ namespace Sync.Tests
 
             // The trailing edge. Without a pending slot the throttle has nowhere to put the message it
             // refused, so the last update of a burst is lost and the bar holds a stale value.
-            Assert.True(code.IndexOf("_pendingText=message", StringComparison.Ordinal) >= 0,
-                "The throttle must HOLD the message it declines, not return and lose it.");
+            //
+            // SCOPED TO Refresh. The first draft searched the whole file for `_pendingText=message` and
+            // `ArmFlushLocked(`, and both also appear in OnWriteFailed — so the assertions passed with
+            // the throttle's trailing edge deleted outright. Review caught it: a guard that cannot fail
+            // for the thing it names is worse than none, because it reports safety.
+            int refresh = code.IndexOf("privatevoidRefresh(boolforce=false)", StringComparison.Ordinal);
+            Assert.True(refresh >= 0, "Refresh not found — has this guard gone stale?");
 
-            Assert.True(code.IndexOf("ArmFlushLocked(", StringComparison.Ordinal) >= 0,
-                "Holding a message is only half of it — something has to deliver it when the window " +
-                "closes, or it is still dropped, just more slowly.");
+            string body = MethodBody(code, refresh);
+
+            Assert.True(body.IndexOf("_pendingText=message", StringComparison.Ordinal) >= 0,
+                "The THROTTLE in Refresh must HOLD the message it declines, not return and lose it. " +
+                "(OnWriteFailed holding one is a different mechanism and does not satisfy this.)");
+
+            Assert.True(body.IndexOf("ArmFlushLocked(", StringComparison.Ordinal) >= 0,
+                "Holding a message is only half of it — Refresh has to arm the flush that delivers it " +
+                "when the window closes, or it is still dropped, just more slowly.");
         }
 
         [Fact]
@@ -44,8 +81,14 @@ namespace Sync.Tests
             // The old code recorded the text as sent BEFORE Excel accepted it, so an identical message
             // returned early for the rest of the operation. The comment promised a retry that the dedupe
             // made unreachable.
-            Assert.True(code.IndexOf("OnWriteFailed(", StringComparison.Ordinal) >= 0,
-                "A rejected COM write must be handled, not swallowed into a comment that claims a retry.");
+            // Scoped to PostWrite, not the whole file: the first draft's `OnWriteFailed(` search matched
+            // the method's OWN declaration, so it passed with every call site removed.
+            int post = code.IndexOf("privatevoidPostWrite(", StringComparison.Ordinal);
+            Assert.True(post >= 0, "PostWrite not found — has this guard gone stale?");
+
+            Assert.True(MethodBody(code, post).IndexOf("OnWriteFailed(", StringComparison.Ordinal) >= 0,
+                "A rejected COM write must be handled where the write happens, not swallowed into a " +
+                "comment that claims a retry.");
 
             int at = code.IndexOf("privatevoidOnWriteFailed(", StringComparison.Ordinal);
             Assert.True(at >= 0, "OnWriteFailed not found — has this guard gone stale?");
@@ -101,19 +144,81 @@ namespace Sync.Tests
         }
 
         [Fact]
-        public void EveryWriteTakesTheSameRouteToTheUiThread()
+        public void WriteOrderIsKeptByASequenceNotByForcingOneRoute()
         {
             string code = Service();
 
-            // Two routes with different latencies inverted each other: an inline write ran immediately
-            // while an earlier queued one was still waiting, then the older message overwrote the newer.
+            // This guard asserts the OPPOSITE of its first draft, and the reversal is the finding.
+            //
+            // Two delivery routes with different latencies did invert each other: an inline write ran
+            // immediately while an earlier queued one was still waiting, and the older message then
+            // overwrote the newer. The draft's answer was to make EVERY write Post, for one FIFO queue.
+            //
+            // Review found what that costs. UpdateCommand.HandleExcelRestart runs on the UI thread with
+            // no await, writes "Saving workbooks and forcing restart...", then saves every workbook and
+            // calls Process.Kill() WITHOUT returning to the message pump. A queued write cannot render
+            // there, so the user watches the add-in force-save their workbooks and kill Excel with a
+            // blank bar — a symptom UpdateCommand's own comment says was already fixed once.
+            //
+            // So the inline route stays, and order is kept by a sequence number instead: whichever write
+            // runs second sees a newer _renderedSeq and gives up.
             Assert.True(
-                code.IndexOf("SynchronizationContext.Current==_uiContext", StringComparison.Ordinal) < 0,
-                "MarshalToUI must not branch on the current thread. One FIFO queue is what gives writes " +
-                "a total order; running inline when already on the UI thread is what broke it.");
+                code.IndexOf("SynchronizationContext.Current==_uiContext", StringComparison.Ordinal) >= 0,
+                "The inline route must stay. A write issued on the UI thread by a path that never returns " +
+                "to the message pump can only render inline.");
 
             Assert.True(code.IndexOf("_uiContext.Post(", StringComparison.Ordinal) >= 0,
-                "Writes reach Excel through Post.");
+                "And a write from another thread must still be queued.");
+
+            Assert.True(code.IndexOf("seq<=_renderedSeq", StringComparison.Ordinal) >= 0,
+                "Order is held by the sequence check, which is the only thing standing between the two " +
+                "routes and the inversion they used to cause.");
+
+            Assert.True(code.IndexOf("seq=++_writeSeq", StringComparison.Ordinal) >= 0,
+                "The sequence must be stamped under the lock that decides the write, or it does not " +
+                "describe the decision order.");
+        }
+
+        [Fact]
+        public void BothTimerCallbacksAreContainedAtTheirBoundary()
+        {
+            string code = Service();
+
+            // Specific to this project: ThisAddIn registers TaskScheduler.UnobservedTaskException with
+            // args.SetObserved(), commented "critical: prevents a full process crash" — and that net
+            // covered the Task.Delay().ContinueWith() this class used to use. A System.Threading.Timer
+            // callback is NOT a Task, so it is not covered: an escape reaches AppDomain.UnhandledException,
+            // which logs and lets the process die, and Rule 6 records what Excel does next. Replacing the
+            // continuation with timers moved these callbacks OUT of the only net that stops the crash.
+            foreach (string tick in new[] { "privatevoidOnFlushTick(object_)", "privatevoidOnAutoHideTick(object_)" })
+            {
+                int at = code.IndexOf(tick, StringComparison.Ordinal);
+                Assert.True(at >= 0, $"{tick} not found — has this guard gone stale?");
+
+                string body = code.Substring(at, Math.Min(260, code.Length - at));
+                Assert.True(body.IndexOf("try{", StringComparison.Ordinal) >= 0
+                            && body.IndexOf("catch", StringComparison.Ordinal) >= 0,
+                    $"{tick} must contain its own exception. A timer callback is not a Task, so the " +
+                    "project's UnobservedTaskException net does not cover it.");
+            }
+        }
+
+        [Fact]
+        public void TheAutoHideIdentityMovesWithItsDeadline()
+        {
+            string code = Service();
+
+            // A Timer's callback is created ONCE and Change() moves a deadline without replacing it. With
+            // the operation token captured in the closure, every later operation re-armed a timer still
+            // carrying operation #1's token, the comparison could never match again, and only the FIRST
+            // success message ever self-cleared — every one after it stayed on the bar for the session.
+            Assert.True(code.IndexOf("_autoHideToken", StringComparison.Ordinal) >= 0,
+                "The auto-hide's operation identity must live in a field, so Change() and the identity " +
+                "move together.");
+
+            Assert.True(code.IndexOf("_=>AutoHide(", StringComparison.Ordinal) < 0,
+                "The token must not be captured in the timer's callback closure: the closure is built " +
+                "once and the deadline is moved many times.");
         }
 
         [Fact]
@@ -127,9 +232,16 @@ namespace Sync.Tests
             Assert.True(code.IndexOf("BuildMessageLocked()", StringComparison.Ordinal) >= 0,
                 "The builder must run under the caller's lock, not take its own.");
 
-            Assert.True(code.IndexOf("stringBuildMessageLocked(){lock(_lock)", StringComparison.Ordinal) < 0,
-                "BuildMessageLocked must not take _lock itself — that reintroduces the two-acquisition " +
-                "race between building a message and committing it.");
+            // The invariant is "the builder does not take the lock", and a dense-text shape match for one
+            // exact spelling of that was the first draft — it would pass on `{ if (true) lock (_lock)`
+            // and on any reformatting. Bound the body and look inside it instead.
+            int build = code.IndexOf("stringBuildMessageLocked()", StringComparison.Ordinal);
+            Assert.True(build >= 0, "BuildMessageLocked not found — has this guard gone stale?");
+
+            Assert.True(MethodBody(code, build).IndexOf("lock(_lock)", StringComparison.Ordinal) < 0,
+                "BuildMessageLocked must not take _lock ANYWHERE in its body — its caller holds it. " +
+                "Taking it again reintroduces the two-acquisition race between building a message and " +
+                "committing it, which is one of the two causes of the interleaved ordering.");
         }
 
         [Fact]

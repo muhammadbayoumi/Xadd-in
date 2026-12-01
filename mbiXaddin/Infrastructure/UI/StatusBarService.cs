@@ -77,6 +77,13 @@ namespace mbiXaddin.Infrastructure.UI
         // sat on a stale value until something else happened to write.
         private string _lastQueuedText = string.Empty;
         private string _pendingText;
+
+        // Write ORDER, held as a number rather than as a property of the delivery route. _writeSeq is
+        // stamped under _lock when a write is decided; _renderedSeq is the newest one Excel has actually
+        // been given. A write that arrives with an older sequence is stale and is dropped. This is what
+        // lets the inline fast path coexist with the queued one: whichever runs second checks first.
+        private long _writeSeq;
+        private long _renderedSeq;
         private long _lastQueuedAtMs = long.MinValue / 2;   // halved: leaves room to subtract without overflow
 
         // A pending flush (the trailing edge) and a retry after a rejected COM write share one timer —
@@ -97,6 +104,15 @@ namespace mbiXaddin.Infrastructure.UI
         // The 3-second auto-hide. Was Task.Delay(...).ContinueWith(...): untracked, uncancellable, and its
         // faults unobserved. Held so Dispose can stop it.
         private System.Threading.Timer _autoHideTimer;
+
+        // WHICH operation the armed auto-hide belongs to. It used to be captured in the timer's callback
+        // closure, which is created ONCE — and Change() moves a deadline without replacing a callback.
+        // So every later operation re-armed a timer still carrying operation #1's token, the comparison
+        // in AutoHide could never match again, and only the FIRST success message ever self-cleared: every
+        // one after it stayed on Excel's status bar for the rest of the session. The identity has to move
+        // with the deadline, so it lives in state beside it — the same reason FlushPending reads
+        // _pendingText from a field and captures nothing.
+        private Guid _autoHideToken;
 
         public bool IsSilent { get; set; }
 
@@ -204,6 +220,7 @@ namespace mbiXaddin.Infrastructure.UI
                 _lastQueuedText = string.Empty;
                 _retryingText = null;
                 _retryCount = 0;
+                _autoHideToken = Guid.Empty;
             }
 
             _logger?.LogDebug("StatusBar Reset.", TraceSource);
@@ -219,6 +236,7 @@ namespace mbiXaddin.Infrastructure.UI
 
             string message;
             Guid token;
+            long seq;
 
             // ONE lock acquisition: build the message, decide on it, and commit the decision together.
             // It used to be two — BuildFinalStringInternal took and released the lock, then Refresh took
@@ -250,19 +268,29 @@ namespace mbiXaddin.Infrastructure.UI
                 _lastQueuedText = message;
                 _lastQueuedAtMs = nowMs;
                 token = _operationToken;
+                seq = ++_writeSeq;
             }
 
             _logger?.LogDebug("Queued | " + message, TraceSource);
-            PostWrite(message, token);
+            PostWrite(message, token, seq);
         }
 
         /// <summary>
         /// Hands one message to Excel on the UI thread. Always via Post, never inline — see MarshalToUI.
         /// </summary>
-        private void PostWrite(string message, Guid token)
+        private void PostWrite(string message, Guid token, long seq)
         {
             MarshalToUI(() =>
             {
+                // STALE? Another write was rendered after this one was decided, so this text is older
+                // than what Excel already has. Dropping it is what keeps the two delivery routes in
+                // order without forcing every write through the slower one.
+                lock (_lock)
+                {
+                    if (seq <= _renderedSeq) return;
+                    _renderedSeq = seq;
+                }
+
                 // A scope change since this was queued makes the text stale; _operationToken is bumped by
                 // BeginScope and Clear for exactly that.
                 if (_isDisposed || _operationToken != token) return;
@@ -291,7 +319,8 @@ namespace mbiXaddin.Infrastructure.UI
                     // bar stayed blank. Now the failure undoes the record and arms a retry.
                     OnWriteFailed(message, ex);
                 }
-            });
+            },
+            onFailed: ex => OnWriteFailed(message, ex));
         }
 
         /// <summary>
@@ -370,10 +399,34 @@ namespace mbiXaddin.Infrastructure.UI
             if (_isDisposed) return;
 
             if (_flushTimer == null)
-                _flushTimer = new System.Threading.Timer(_ => FlushPending(), null, dueMs, Timeout.Infinite);
+                _flushTimer = new System.Threading.Timer(OnFlushTick, null, dueMs, Timeout.Infinite);
             else
                 try { _flushTimer.Change(dueMs, Timeout.Infinite); }
                 catch (ObjectDisposedException) { /* teardown raced us; nothing left to flush to */ }
+        }
+
+        // ── Timer boundaries ──
+        // Both callbacks are CONTAINED here, and the reason is specific to this project: ThisAddIn
+        // registers TaskScheduler.UnobservedTaskException with args.SetObserved(), commented "critical:
+        // prevents a full process crash" — and that net covered the Task.Delay().ContinueWith() this
+        // class used to use. A System.Threading.Timer callback is NOT a Task, so it is not covered: an
+        // escape reaches AppDomain.UnhandledException, which logs and lets the process die, and Rule 6
+        // records what Excel does next — it disables the add-in permanently. _uiContext.Post itself
+        // throws once the marshalling control's handle is gone, which is exactly the teardown window
+        // these timers can be armed into.
+        //
+        // Named methods rather than lambdas so a guard has a signature to anchor on.
+
+        private void OnFlushTick(object _)
+        {
+            try { FlushPending(); }
+            catch (Exception ex) { _logger?.LogDebug($"Status-bar flush failed: {ex.Message}", TraceSource); }
+        }
+
+        private void OnAutoHideTick(object _)
+        {
+            try { AutoHide(); }
+            catch (Exception ex) { _logger?.LogDebug($"Status-bar auto-hide failed: {ex.Message}", TraceSource); }
         }
 
         /// <summary>Delivers whatever the throttle held back, if it is still the current message.</summary>
@@ -383,6 +436,7 @@ namespace mbiXaddin.Infrastructure.UI
 
             string message;
             Guid token;
+            long seq;
 
             lock (_lock)
             {
@@ -390,19 +444,25 @@ namespace mbiXaddin.Infrastructure.UI
 
                 // Rebuild rather than trusting the held string: state may have moved on while it waited,
                 // and the freshest text is the one worth sending.
-                string current = BuildMessageLocked() ?? _pendingText;
+                //
+                // A null rebuild means "there is nothing to display" — no scope open and no done-state —
+                // and that is an ANSWER, not a gap to fill. `?? _pendingText` treated it as a gap and
+                // resent the stale line, putting text back on a bar that had gone quiet. Raised in review.
+                string current = BuildMessageLocked();
                 _pendingText = null;
 
+                if (current == null) return;
                 if (current == _lastQueuedText) return;
 
                 message = current;
                 _lastQueuedText = current;
                 _lastQueuedAtMs = _clock.ElapsedMilliseconds;
                 token = _operationToken;
+                seq = ++_writeSeq;
             }
 
             _logger?.LogDebug("Queued (flush) | " + message, TraceSource);
-            PostWrite(message, token);
+            PostWrite(message, token, seq);
         }
 
         /// <summary>
@@ -479,7 +539,7 @@ namespace mbiXaddin.Infrastructure.UI
             return false;
         }
 
-        private void MarshalToUI(Action action)
+        private void MarshalToUI(Action action, Action<Exception> onFailed = null)
         {
             if (_isDisposed) return;
 
@@ -487,23 +547,42 @@ namespace mbiXaddin.Infrastructure.UI
             {
                 try
                 {
-                    if (_excelApp == null || !_excelApp.Ready) return;
+                    // NOT READY is a refusal, not an absence. Excel reports !Ready while it is busy,
+                    // mid-rebuild, or showing a modal dialog — exactly the conditions the retry exists
+                    // for. Returning silently here meant the write never threw, OnWriteFailed never ran,
+                    // and the retry could not fire on the one path its own comment named. Raised in
+                    // review: the fix did not fix the case it was written for.
+                    if (_excelApp == null) return;
+                    if (!_excelApp.Ready) throw new InvalidOperationException("Excel is not ready.");
+
                     action();
                 }
                 catch (Exception ex)
                 {
                     // [CLEANUP] UI marshaling catch-all — prevents COM errors from crashing the ribbon.
                     _logger?.LogDebug($"MarshalToUI action failed: {ex.Message}", TraceSource);
+                    onFailed?.Invoke(ex);
                 }
             };
 
-            // ALWAYS Post, never inline. The old code ran inline when already on the UI thread and posted
-            // otherwise — two routes to one shared surface with different latencies. A background write
-            // issued at T0 was queued; a UI-thread write at T0+1ms ran immediately, rendered first, and
-            // was then overwritten by the older message when the queue drained. That inversion is the
-            // other cause of the "strange or interleaved" ordering, alongside the two-lock race in
-            // Refresh. One FIFO queue gives every write a total order, for one message-pump hop.
-            _uiContext.Post(_ => safeAction(), null);
+            // INLINE when already on the UI thread, queued otherwise.
+            //
+            // A draft of this file made every write Post, to give them one FIFO queue and so a total
+            // order. Review found what that costs: UpdateCommand.HandleExcelRestart runs on the UI
+            // thread with NO await, writes "Saving workbooks and forcing restart...", then saves every
+            // workbook and calls Process.Kill() without ever returning to the message pump. A queued
+            // write cannot render there, so the user watches the add-in force-save their workbooks and
+            // kill Excel with a blank status bar — a symptom UpdateCommand's own comment says was
+            // already fixed once. Always-Post regressed it.
+            //
+            // So the two routes stay, and ORDER is kept the way it should have been in the first place:
+            // every write carries a sequence number taken under _lock, and a write whose sequence is
+            // older than the last one rendered is dropped in Render. An inline write cannot be overtaken
+            // by a queued one issued before it, because the queued one checks and gives up.
+            if (SynchronizationContext.Current == _uiContext)
+                safeAction();
+            else
+                _uiContext.Post(_ => safeAction(), null);
         }
         internal void EndScope(string successMsg)
         {
@@ -541,13 +620,14 @@ namespace mbiXaddin.Infrastructure.UI
 
                 // Auto-hide after 3s. Was Task.Delay(...).ContinueWith(...): untracked, so Dispose could
                 // not cancel it and its faults went unobserved. A held one-shot Timer instead.
-                var token = _operationToken;
                 lock (_lock)
                 {
                     if (!_isDisposed)
                     {
+                        _autoHideToken = _operationToken;
+
                         if (_autoHideTimer == null)
-                            _autoHideTimer = new System.Threading.Timer(_ => AutoHide(token), null, 3000, Timeout.Infinite);
+                            _autoHideTimer = new System.Threading.Timer(OnAutoHideTick, null, 3000, Timeout.Infinite);
                         else
                             try { _autoHideTimer.Change(3000, Timeout.Infinite); }
                             catch (ObjectDisposedException) { /* tearing down; nothing to hide */ }
@@ -569,12 +649,12 @@ namespace mbiXaddin.Infrastructure.UI
         /// Clears the bar 3s after a success message, unless the operation moved on. Was a ContinueWith;
         /// the token check is what stops a stale timer wiping a NEWER scope's text.
         /// </summary>
-        private void AutoHide(Guid token)
+        private void AutoHide()
         {
             bool shouldClear;
             lock (_lock)
             {
-                shouldClear = !_isDisposed && token == _operationToken;
+                shouldClear = !_isDisposed && _autoHideToken == _operationToken;
             }
 
             if (shouldClear) Clear();   // outside the lock: Clear marshals to the UI thread
@@ -596,6 +676,7 @@ namespace mbiXaddin.Infrastructure.UI
                 _pendingText = null;
                 _retryingText = null;
                 _retryCount = 0;
+                _autoHideToken = Guid.Empty;
             }
             try { flush?.Dispose(); } catch { /* teardown — unreachable either way */ }
             try { autoHide?.Dispose(); } catch { /* teardown — unreachable either way */ }
