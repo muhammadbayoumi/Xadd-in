@@ -235,6 +235,12 @@ namespace mbiXaddin.Infrastructure.UI
                     visible: Visible))
                 return;
 
+            // StopBuzz FIRST, and only then raise the flag. StopBuzz clears _isBuzzing — that is the whole
+            // point of it, since an interrupted buzz used to leave the flag set and silence the dialog for
+            // good. So calling it AFTER setting the flag cleared the very guard just raised: a second
+            // TriggerBuzz arriving mid-animation would read alreadyBuzzing as false, beep again, and
+            // replace the running timer. Caught in review before merge; the ordering is the fix.
+            StopBuzz();
             _isBuzzing = true;
 
             try { SystemSounds.Beep.Play(); } catch { /* non-critical */ }
@@ -246,7 +252,6 @@ namespace mbiXaddin.Infrastructure.UI
             // it ever stopped was by completing all eight ticks — 240 ms. A dialog that closed inside that
             // window left the timer ticking against a form its caller had just disposed, throwing
             // ObjectDisposedException inside a timer tick on the UI thread, forever, with no cleanup path.
-            StopBuzz();
             _buzzTimer = new System.Windows.Forms.Timer { Interval = 30 };
             _buzzTimer.Tick += (s, e) =>
             {

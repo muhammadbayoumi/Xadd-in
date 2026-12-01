@@ -71,6 +71,31 @@ namespace Sync.Tests
         }
 
         [Fact]
+        public void TheInProgressFlagIsRaisedAfterTheResetNotBefore()
+        {
+            string code = Dialog();
+
+            // StopBuzz clears _isBuzzing — deliberately, because an interrupted buzz used to leave the
+            // flag set and silence the dialog for the rest of its life. That makes the ORDER inside
+            // TriggerBuzz load-bearing: setting the flag and then calling StopBuzz clears the guard that
+            // was just raised, so a second TriggerBuzz mid-animation beeps again and replaces the running
+            // timer. The first draft of this fix had exactly that bug, and no compiled test could see it.
+            int stop = code.IndexOf("StopBuzz();_isBuzzing=true", StringComparison.Ordinal);
+
+            Assert.True(stop >= 0,
+                "TriggerBuzz must call StopBuzz() and THEN set _isBuzzing = true, with nothing between " +
+                "them. Reversed, StopBuzz clears the flag it was just given and the alreadyBuzzing guard " +
+                "stops working.");
+
+            // And nothing may clear it again further down: the only StopBuzz inside TriggerBuzz is the
+            // one above, plus the ones in the tick handler, which run later and are meant to clear it.
+            int trigger = code.IndexOf("publicvoidTriggerBuzz()", StringComparison.Ordinal);
+            Assert.True(trigger >= 0, "TriggerBuzz not found — has this guard gone stale?");
+            Assert.True(stop > trigger && stop - trigger < 500,
+                "The StopBuzz/_isBuzzing pair must be inside TriggerBuzz, near its top.");
+        }
+
+        [Fact]
         public void TheBuzzDecisionIsNotInlinedBackIntoTheForm()
         {
             string code = Dialog();
