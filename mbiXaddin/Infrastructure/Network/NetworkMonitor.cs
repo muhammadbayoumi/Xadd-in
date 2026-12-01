@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;   // List — the probes still pending in FirstSuccessAsync
 using System.Net.NetworkInformation;
 using System.Threading;
 using System.Threading.Tasks;
@@ -78,7 +77,16 @@ namespace mbiXaddin.Infrastructure.Network
         // negative so EVERY network event was discarded until wall-clock time caught up. There is no
         // interval to measure now - the timer is the interval.
         private static readonly TimeSpan NetworkSettleDelay = TimeSpan.FromSeconds(3);
+
+        // A burst that never stops would re-arm the timer forever and revalidation would never run, so
+        // the settle has a DEADLINE as well as a quiet period: whichever comes first.
+        private static readonly TimeSpan NetworkSettleDeadline = TimeSpan.FromSeconds(15);
+
+        // Its OWN lock, not _probeGate. The definitive "no adapter" path calls CancelSettle and is
+        // documented as instant; sharing the probe's gate would have made it wait behind a probe.
+        private readonly object _settleGate = new object();
         private System.Threading.Timer _settleTimer;
+        private DateTime _burstStartedUtc = DateTime.MinValue;
 
         // A connectivity probe must fail FAST — it must never inherit the shared 60s HttpClient timeout,
         // or a single cold-start stall keeps the whole add-in "Offline" for a full minute. The primary
@@ -179,15 +187,27 @@ namespace mbiXaddin.Infrastructure.Network
         {
             if (_isDisposed) return;
 
-            lock (_probeGate)
+            lock (_settleGate)
             {
                 if (_isDisposed) return;
 
+                // First event of a burst starts the deadline clock.
+                if (_burstStartedUtc == DateTime.MinValue) _burstStartedUtc = DateTime.UtcNow;
+
+                // Re-arming extends the quiet period, but never past the deadline: a machine producing a
+                // continuous stream of address changes (a flapping VPN, a docking station) would
+                // otherwise starve revalidation completely. A wall clock is fine HERE because this is a
+                // ceiling on a wait, not a measurement a decision turns on: a clock step makes the
+                // revalidation early or late by that step, never skipped.
+                TimeSpan remaining = NetworkSettleDeadline - (DateTime.UtcNow - _burstStartedUtc);
+                TimeSpan due = remaining < NetworkSettleDelay ? remaining : NetworkSettleDelay;
+                if (due < TimeSpan.Zero) due = TimeSpan.Zero;
+
                 if (_settleTimer == null)
                     _settleTimer = new System.Threading.Timer(
-                        _ => OnNetworkSettled(), null, NetworkSettleDelay, Timeout.InfiniteTimeSpan);
+                        _ => OnNetworkSettled(), null, due, Timeout.InfiniteTimeSpan);
                 else
-                    try { _settleTimer.Change(NetworkSettleDelay, Timeout.InfiniteTimeSpan); }
+                    try { _settleTimer.Change(due, Timeout.InfiniteTimeSpan); }
                     catch (ObjectDisposedException) { /* tearing down */ }
             }
         }
@@ -195,8 +215,9 @@ namespace mbiXaddin.Infrastructure.Network
         /// <summary>Stops a pending revalidation — the OS gave a definitive answer that supersedes it.</summary>
         private void CancelSettle()
         {
-            lock (_probeGate)
+            lock (_settleGate)
             {
+                _burstStartedUtc = DateTime.MinValue;
                 try { _settleTimer?.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan); }
                 catch (ObjectDisposedException) { /* tearing down */ }
             }
@@ -206,6 +227,8 @@ namespace mbiXaddin.Infrastructure.Network
         private void OnNetworkSettled()
         {
             if (!_isRunning || _isDisposed) return;
+
+            lock (_settleGate) { _burstStartedUtc = DateTime.MinValue; }   // this burst is answered
 
             // The adapter may have gone away again while we waited.
             if (!NetworkInterface.GetIsNetworkAvailable())
@@ -285,6 +308,8 @@ namespace mbiXaddin.Infrastructure.Network
         {
             if (!_isRunning || _isDisposed) return Task.FromResult(0);
 
+            TaskCompletionSource<bool> reservation;
+
             lock (_probeGate)
             {
                 bool busy = _inFlightProbe != null && !_inFlightProbe.IsCompleted;
@@ -294,9 +319,43 @@ namespace mbiXaddin.Infrastructure.Network
                 // A background request still simply steps aside, as before.
                 if (busy) return userInvoked ? _inFlightProbe : Task.FromResult(0);
 
-                _inFlightProbe = RunProbeAsync(userInvoked);
-                return _inFlightProbe;
+                // RESERVE the slot with a placeholder, and start the work OUTSIDE this lock.
+                //
+                // A first draft assigned RunProbeAsync(...) right here. An async method runs its body
+                // SYNCHRONOUSLY up to its first real await, so that prefix executed under _probeGate:
+                // _statusBar.BeginScope (which takes StatusBarService's own lock), GetIsNetworkAvailable,
+                // and both GetAsync prefixes — which include a synchronous system-proxy resolution that
+                // HttpClientService's own comment describes as able to hang on WPAD. A ribbon click
+                // arrives on the UI thread, so the UI thread could sit in Monitor.Enter behind a
+                // thread-pool thread doing all of that, with no message pump: Excel "Not responding".
+                // IconCommand and UpdateCommand both carry comments asserting nothing blocks the UI
+                // thread here, and that reasoning has to stay true.
+                //
+                // The gate now only ever guards field reads and writes.
+                reservation = new TaskCompletionSource<bool>();
+                _inFlightProbe = reservation.Task;
             }
+
+            // Off the caller's thread entirely, so no caller runs the probe's synchronous prefix.
+            Task.Run(async () =>
+            {
+                try
+                {
+                    await RunProbeAsync(userInvoked).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    // RunProbeAsync has its own catch; this is the backstop for anything thrown outside
+                    // it, which would otherwise be an unobserved fault on a task nobody inspects.
+                    _logger?.LogWarning($"Connectivity probe faulted: {ex.Message}");
+                }
+                finally
+                {
+                    reservation.TrySetResult(true);
+                }
+            });
+
+            return reservation.Task;
         }
 
         private async Task RunProbeAsync(bool userInvoked)
@@ -333,15 +392,31 @@ namespace mbiXaddin.Infrastructure.Network
                     Endpoints.SysDefinitionsUri.ToString(), scope: null, bypassCache: true, timeout: ProbeTimeout);
                 var secondaryTask = _http.GetAsync(
                     Endpoints.VersionCheckUri.ToString(), scope: null, bypassCache: true, timeout: SecondaryProbeTimeout);
-                // FIRST SUCCESS WINS. Task.WhenAll waited for the SLOWEST, which defeated the whole
-                // design described above: GitHub answers in ~200ms, yet callers sat here for the
-                // primary's full 12s ProbeTimeout — and all five ribbon commands await this with no
-                // timeout of their own, so the clicked button did nothing for twelve seconds while
-                // connectivity had been confirmed from the first moment.
+                // BOTH, and deliberately — do not "return on the first success" here.
                 //
-                // WhenAll also RETHREW if either probe faulted, so the verdict and the status-bar
-                // update below were skipped entirely and a successful secondary went unreported.
-                bool online = await FirstSuccessAsync(primaryTask, secondaryTask).ConfigureAwait(false);
+                // A first draft of this file did, reasoning from the comment above that GitHub's ~200ms
+                // answer could keep the add-in online while the primary stalled. That is false, and the
+                // reason is one layer down: HttpClientService.ReportsConnectivity gates EVERY ledger
+                // write behind `Host.EndsWith("google.com")`, because a GitHub version-check "routinely
+                // fails independently of the backend" and must not be allowed to flip the verdict. So
+                // the secondary writes NOTHING to the ledger — not reachable, not failed.
+                //
+                // The ledger is the only writer of _state.Connectivity, and Connectivity starts Unknown
+                // with IsOnline == (Connectivity == Online). Returning on the secondary would therefore
+                // hand every caller `online: true` while IsOnline was still FALSE, and all seven of them
+                // read IsOnline on the very next line. Boot Stage 2 would skip stages 3-4 entirely —
+                // no licence, no data, no updates, no icons, no assets — and a ribbon click would
+                // print "Connection established." and then show the offline dialog.
+                //
+                // Awaiting both is what guarantees the decisive probe has reported before we answer.
+                // Whether a fast non-critical endpoint SHOULD be able to declare the add-in online is a
+                // policy question about ReportsConnectivity, not something to decide here.
+                //
+                // WhenAll rethrows if either probe faults, so the faults are observed first and the
+                // verdict is computed from the tasks' own results rather than from WhenAll completing.
+                await WhenAllObservedAsync(primaryTask, secondaryTask).ConfigureAwait(false);
+
+                bool online = Succeeded(primaryTask) || Succeeded(secondaryTask);
 
                 if (scope != null)
                     scope.Update("Network", online ? "Connection established." : "No connection.");
@@ -357,48 +432,25 @@ namespace mbiXaddin.Infrastructure.Network
         }
 
         /// <summary>
-        /// True as soon as ANY probe succeeds; false only once every one of them has answered without a
-        /// success. The losers keep running — their outcome still reaches the ledger on its own, which is
-        /// the point of outcome-driven connectivity — and their faults are observed so a late failure
-        /// cannot surface as an UnobservedTaskException.
+        /// Awaits every probe and swallows nothing: each fault is observed, so none can resurface from a
+        /// finalizer as an UnobservedTaskException, and the caller still gets to read each task's own
+        /// outcome afterwards. Replaces a bare Task.WhenAll, which rethrows the FIRST fault and so skipped
+        /// the verdict and the status-bar line below it when either probe threw.
         /// </summary>
-        private static async Task<bool> FirstSuccessAsync(params Task<ApiResponse>[] probes)
+        private static async Task WhenAllObservedAsync(params Task<ApiResponse>[] probes)
         {
-            var pending = new List<Task<ApiResponse>>(probes);
-
-            while (pending.Count > 0)
+            foreach (Task<ApiResponse> probe in probes)
             {
-                Task<ApiResponse> finished = await Task.WhenAny(pending).ConfigureAwait(false);
-                pending.Remove(finished);
-
-                if (finished.IsFaulted)
-                {
-                    // Observe it: reading Exception is what stops the finalizer rethrowing later.
-                    var ignored = finished.Exception;
-                    continue;
-                }
-
-                if (finished.Status == TaskStatus.RanToCompletion
-                    && finished.Result != null && finished.Result.Success)
-                {
-                    Observe(pending);   // we are leaving; nothing else will await the stragglers
-                    return true;
-                }
+                try { await probe.ConfigureAwait(false); }
+                catch { /* observed here; the verdict is read from the task below */ }
             }
-
-            return false;
         }
 
-        /// <summary>Attaches a fault observer to tasks nobody will await, so a late throw stays quiet.</summary>
-        private static void Observe(List<Task<ApiResponse>> tasks)
-        {
-            foreach (Task<ApiResponse> t in tasks)
-                t.ContinueWith(
-                    x => { var ignored = x.Exception; },
-                    CancellationToken.None,
-                    TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
-                    TaskScheduler.Default);
-        }
+        /// <summary>True only for a probe that ran to completion with a successful response.</summary>
+        private static bool Succeeded(Task<ApiResponse> probe)
+            => probe.Status == TaskStatus.RanToCompletion
+               && probe.Result != null
+               && probe.Result.Success;
 
         private void SyncState(NetworkSnapshot snap)
         {
@@ -442,7 +494,7 @@ namespace mbiXaddin.Infrastructure.Network
             Stop();
 
             System.Threading.Timer settle;
-            lock (_probeGate)
+            lock (_settleGate)
             {
                 settle = _settleTimer;
                 _settleTimer = null;

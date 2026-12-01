@@ -26,33 +26,88 @@ namespace Sync.Tests
                 SourceTextGuard.ReadScrubbed("mbiXaddin", "Infrastructure", "Network", "NetworkMonitor.cs"));
 
         [Fact]
-        public void TheProbeReturnsOnTheFirstSuccessNotTheSlowestAnswer()
+        public void TheProbeWaitsForTheDECISIVEEndpointBeforeAnsweringAtAll()
         {
             string code = Monitor();
 
-            Assert.True(code.IndexOf("Task.WhenAll(", StringComparison.Ordinal) < 0,
-                "WhenAll waits for the slowest probe. The point of running two in parallel is that the " +
-                "FIRST success settles it — the secondary answers in ~200ms while the primary may stall " +
-                "for its full 12s timeout.");
+            // This guard asserts the OPPOSITE of what its first draft did, and the reversal is the point.
+            //
+            // The draft held "return on the first success", reasoning from the probe's own comment that
+            // GitHub's ~200ms answer could keep the add-in online while the primary stalled. That is
+            // false one layer down: HttpClientService.ReportsConnectivity gates EVERY ledger write behind
+            // Host.EndsWith("google.com"), deliberately, because a GitHub version-check "routinely fails
+            // independently of the backend". So the secondary writes nothing to the ledger — and the
+            // ledger is the only writer of _state.Connectivity, which starts Unknown.
+            //
+            // Returning early would therefore have handed callers online:true while IsOnline was still
+            // false, and all seven of them read IsOnline on the very next line. Boot Stage 2 would have
+            // skipped stages 3-4 outright. Awaiting both probes is what makes the answer true.
+            Assert.True(code.IndexOf("FirstSuccessAsync", StringComparison.Ordinal) < 0,
+                "First-success-wins cannot produce a verdict here: only the critical endpoint writes the " +
+                "ledger, so returning on the secondary reports online while IsOnline is still false.");
 
-            Assert.True(code.IndexOf("FirstSuccessAsync(", StringComparison.Ordinal) >= 0,
-                "The verdict must come from a first-success helper.");
+            Assert.True(code.IndexOf("WhenAllObservedAsync(", StringComparison.Ordinal) >= 0,
+                "Both probes must be awaited, so the decisive one has reported before the method answers.");
         }
 
         [Fact]
-        public void TheLosingProbesFaultsAreObserved()
+        public void EveryProbeFaultIsObservedAndTheVerdictSurvivesOne()
         {
             string code = Monitor();
 
-            // Returning on the first success leaves the other probe running with nobody awaiting it. An
-            // unobserved fault resurfaces from the finalizer as an UnobservedTaskException.
-            int at = code.IndexOf("staticvoidObserve(", StringComparison.Ordinal);
-            Assert.True(at >= 0,
-                "Something must observe the stragglers' faults once FirstSuccessAsync returns early.");
+            // A bare Task.WhenAll rethrows the FIRST fault, which skipped the verdict and the status-bar
+            // line below it — so a successful secondary went unreported when the primary threw.
+            Assert.True(code.IndexOf("Task.WhenAll(", StringComparison.Ordinal) < 0,
+                "A bare WhenAll rethrows and skips the verdict; await each probe and observe its fault.");
 
-            string body = code.Substring(at, Math.Min(400, code.Length - at));
-            Assert.True(body.IndexOf("OnlyOnFaulted", StringComparison.Ordinal) >= 0,
-                "Observe must attach a fault continuation, not merely touch the task.");
+            int at = code.IndexOf("staticasyncTaskWhenAllObservedAsync(", StringComparison.Ordinal);
+            Assert.True(at >= 0, "WhenAllObservedAsync not found — has this guard gone stale?");
+
+            string body = code.Substring(at, Math.Min(500, code.Length - at));
+            Assert.True(body.IndexOf("catch", StringComparison.Ordinal) >= 0,
+                "Each probe must be awaited inside a catch, so a fault is observed rather than rethrown.");
+
+            Assert.True(code.IndexOf("staticboolSucceeded(", StringComparison.Ordinal) >= 0,
+                "The verdict must be read from each task's own outcome after the wait, not from the " +
+                "wait completing.");
+        }
+
+        [Fact]
+        public void NothingOfTheProbesOwnWorkRunsUnderTheGate()
+        {
+            string code = Monitor();
+
+            // An async method runs its body SYNCHRONOUSLY up to its first real await. Assigning
+            // `_inFlightProbe = RunProbeAsync(...)` inside the lock therefore ran BeginScope (which takes
+            // StatusBarService's lock), GetIsNetworkAvailable, and both GetAsync prefixes — including a
+            // synchronous system-proxy resolution — while holding _probeGate. A ribbon click arrives on
+            // the UI thread, so the UI thread could block in Monitor.Enter behind a thread-pool thread
+            // doing all of that, with no message pump.
+            Assert.True(code.IndexOf("_inFlightProbe=RunProbeAsync(", StringComparison.Ordinal) < 0,
+                "The probe must not be STARTED under _probeGate: an async method's prefix runs on the " +
+                "calling thread, and that thread can be Excel's UI thread.");
+
+            Assert.True(code.IndexOf("newTaskCompletionSource<bool>()", StringComparison.Ordinal) >= 0,
+                "The gate should reserve the slot with a placeholder and nothing more.");
+
+            Assert.True(code.IndexOf("Task.Run(async()=>", StringComparison.Ordinal) >= 0,
+                "The probe body belongs off the caller's thread entirely.");
+        }
+
+        [Fact]
+        public void TheSettleHasItsOwnLockAndADeadline()
+        {
+            string code = Monitor();
+
+            // Sharing _probeGate would have made the definitive "no adapter" path — documented as
+            // instant — wait behind a running probe.
+            Assert.True(code.IndexOf("_settleGate", StringComparison.Ordinal) >= 0,
+                "The settle timer needs its own lock, or the instant-offline path is no longer instant.");
+
+            // And a burst that never stops would re-arm forever, starving revalidation completely.
+            Assert.True(code.IndexOf("NetworkSettleDeadline", StringComparison.Ordinal) >= 0,
+                "Re-arming on every event needs a ceiling: a flapping VPN or docking station produces a " +
+                "continuous stream of address changes, and without a deadline the probe never runs.");
         }
 
         [Fact]
