@@ -41,6 +41,10 @@
          copies inside classes each holding a VSTO RibbonButton, so no test could reach any of them.
          Extracting it is the point of the change, and these are its first tests. -->
     <Compile Include="..\..\mbiXaddin\Core\UI\ClickThrottle.cs" Link="ClickThrottle.cs" />
+    <!-- BuzzPolicy = whether a dialog should buzz. The decision lived inline in FluentDialog, a
+         WinForms Form that compiles into no test project, and it shipped one case wrong: a closing
+         dialog beeped on the way out. Extracted so that case is covered. -->
+    <Compile Include="..\..\mbiXaddin\Core\UI\BuzzPolicy.cs" Link="BuzzPolicy.cs" />
     <Compile Include="..\..\mbiXaddin\Core\UI\MenuLayout.cs" Link="MenuLayout.cs" />
     <!-- Facets: which rows reach the tree, and who is hiding what this session. Pure, so the whole
          decision surface that can make a document disappear is testable without a ribbon. -->

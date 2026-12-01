@@ -18,6 +18,7 @@
  * the close button on top. Colors, DPI scaling and geometry all come from DialogTheme.
  * ======================================================================================================== */
 
+using mbiXaddin.Core.UI;   // BuzzPolicy — the buzz decision, kept where a test can reach it
 using System;
 using System.Diagnostics;
 using System.Drawing;
@@ -36,6 +37,14 @@ namespace mbiXaddin.Infrastructure.UI
         private Point _dragStart;
         private System.Windows.Forms.Timer _fadeTimer;
         private Color? _borderOverride; // set during the buzz flash
+
+        // The buzz animation, held so every teardown path can stop it — see StopBuzz.
+        private System.Windows.Forms.Timer _buzzTimer;
+
+        // Set the moment the dialog starts closing. This is the signal the buzz was missing: a closing
+        // window loses activation exactly as it does when Excel takes focus, and only the form itself
+        // knows which of the two is happening. FormClosing always precedes the deactivation.
+        private bool _isClosing;
 
         // Low-level mouse hook — catches clicks outside the modal dialog (incl. the disabled owner).
         private IntPtr _mouseHook = IntPtr.Zero;
@@ -213,16 +222,38 @@ namespace mbiXaddin.Infrastructure.UI
         /// <summary>Shake + beep + flash the border red — signals the dialog is modal and must be answered.</summary>
         public void TriggerBuzz()
         {
-            if (_isBuzzing || !EnableBuzz || IsDisposed || SuppressBuzz) return;
+            // The condition lives in Core.UI.BuzzPolicy, where a test can reach it. It used to be inline
+            // here and missed the `closing` case: WM_NCACTIVATE(FALSE) fires on EVERY loss of activation,
+            // and closing the dialog is one — so every dialog beeped on the way out, after the user had
+            // already answered it.
+            if (!BuzzPolicy.ShouldBuzz(
+                    enabled: EnableBuzz,
+                    suppressed: SuppressBuzz,
+                    alreadyBuzzing: _isBuzzing,
+                    closing: _isClosing,
+                    disposed: IsDisposed || Disposing,
+                    visible: Visible))
+                return;
+
             _isBuzzing = true;
 
             try { SystemSounds.Beep.Play(); } catch { /* non-critical */ }
 
             int originalLeft = Left;
             int step = 0;
-            var timer = new System.Windows.Forms.Timer { Interval = 30 };
-            timer.Tick += (s, e) =>
+
+            // A FIELD, not a local. As a local nothing outside this method could reach it, so the only way
+            // it ever stopped was by completing all eight ticks — 240 ms. A dialog that closed inside that
+            // window left the timer ticking against a form its caller had just disposed, throwing
+            // ObjectDisposedException inside a timer tick on the UI thread, forever, with no cleanup path.
+            StopBuzz();
+            _buzzTimer = new System.Windows.Forms.Timer { Interval = 30 };
+            _buzzTimer.Tick += (s, e) =>
             {
+                // The form can go away under a running tick: Stop/Dispose from the owner is asynchronous
+                // with respect to ticks already queued on the message pump.
+                if (IsDisposed || Disposing || _isClosing || !Visible) { StopBuzz(); return; }
+
                 step++;
                 Left = originalLeft + (step > 6 ? 0 : step % 2 == 0 ? 8 : -8);
                 _borderOverride = step % 2 == 0 ? Color.FromArgb(230, 40, 40) : (Color?)null;
@@ -230,15 +261,30 @@ namespace mbiXaddin.Infrastructure.UI
 
                 if (step >= 8)
                 {
-                    timer.Stop();
-                    timer.Dispose();
+                    StopBuzz();
                     Left = originalLeft;
                     _borderOverride = null;
-                    _isBuzzing = false;
                     InvalidateBorderStrips();
                 }
             };
-            timer.Start();
+            _buzzTimer.Start();
+        }
+
+        /// <summary>
+        /// Stops and releases the buzz timer, and clears the in-progress flag. Safe to call when no buzz is
+        /// running, from inside a tick, and during teardown — every path that can end a buzz goes through
+        /// here, which is the whole point. Clearing <c>_isBuzzing</c> matters on its own: an interrupted
+        /// buzz used to leave it set, and no later buzz could ever fire on that dialog again.
+        /// </summary>
+        private void StopBuzz()
+        {
+            var timer = _buzzTimer;
+            _buzzTimer = null;
+            _isBuzzing = false;
+
+            if (timer == null) return;
+            try { timer.Stop(); timer.Dispose(); }
+            catch { /* teardown race — the timer is unreachable now either way */ }
         }
 
         // Redraws ONLY the outer border strips — not the full form content.
@@ -259,9 +305,18 @@ namespace mbiXaddin.Infrastructure.UI
             InstallMouseHook();
         }
 
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            // BEFORE base: a handler could show another dialog, and the buzz must already be off by then.
+            _isClosing = true;
+            StopBuzz();
+            base.OnFormClosing(e);
+        }
+
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
             RemoveMouseHook();
+            StopBuzz();
             base.OnFormClosed(e);
         }
 
@@ -365,8 +420,10 @@ namespace mbiXaddin.Infrastructure.UI
         {
             if (disposing)
             {
+                _isClosing = true;
                 RemoveMouseHook();
                 _fadeTimer?.Dispose();
+                StopBuzz();          // was unreachable: the buzz timer used to be a local
             }
             base.Dispose(disposing);
         }
