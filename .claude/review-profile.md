@@ -67,6 +67,16 @@ The architecture dimension says which of these it opened.
   "is the window still open?" test says yes and the thing stays blocked until wall-clock
   time catches up. `DateTime.UtcNow` is not a fix — it survives DST but not an NTP step.
   `Environment.TickCount64` does not exist on .NET Framework 4.8.
+- **Nothing on a user-reachable path may block the UI thread.** The owner's standing requirement: no
+  part of the code may freeze the user's machine. A lock, a `SynchronizationContext.Send`, or any
+  synchronous I/O, COM or network call is forbidden on a path reachable from a ribbon click or a
+  state-change notification, unless its bound is named at the line and is short enough that a user does
+  not notice. Remember that an `async` method runs its body synchronously up to its first real await, so
+  the caller's thread pays for that prefix — that is how a ribbon click came to sit in `Monitor.Enter`
+  behind a system-proxy resolution. The inventory of the paths that legitimately block, with their
+  bounds, is #56. Distinguish a freeze (the UI thread is blocked; never acceptable) from a button that
+  does nothing for a long time (the thread is free, the command is awaiting) — they look identical to a
+  user and have different fixes.
 - **The five ribbon commands must speak one vocabulary.** Dialog words come from
   `CommandDialogCopy`; the guards in `tests/Sync.Tests/DialogVocabularyGuardTests.cs` hold
   that, plus the click-throttle wiring and the single gate release.
@@ -108,6 +118,12 @@ file rather than streaming it is judged against that, not against available RAM.
   CI writes a TRX per project and fails on a zero total for exactly this reason; locally,
   require the printed count. This has happened here: an assembly failed to load, none of
   its 435 tests ran, and the command reported success.
+- **Confirm WHICH BUILD is running before trusting any symptom, and before concluding a fix worked.**
+  The add-in does not currently record its own version per session (#57), which is why three symptom
+  reports made on 2026-12-01 were each from a build predating their own fix and could not be attributed.
+  Until that line exists, a symptom report is evidence about *some* build. Read the session's log, compare
+  the version and build time against what you expect, and say in the verdict which build the observation
+  came from — or that it is unknown.
 - **What neither catches:** a running Excel still hosting the previously registered build.
   The add-in is loaded by Excel, so a compile proves the source is good and says nothing
   about what the open Excel is executing. Close Excel before a manual check.
