@@ -131,10 +131,6 @@ namespace mbiXaddin.UI.Commands
                         return;
                     }
 
-                    // Stamped immediately, as before — not after the offline check below. See ClickThrottle's
-                    // note on why that placement is left exactly where each command had it.
-                    _throttle.Stamp();
-
                     using (var scope = _statusBar.BeginScope("Subscription"))
                     {
                         try
@@ -165,6 +161,13 @@ namespace mbiXaddin.UI.Commands
                                 // We don't call Complete here because the state is Failed; Dispose will perform the normal cleanup
                                 return;
                             }
+
+                            // STAMP HERE: the run has PROCEEDED past the connectivity abort. IconCommand has always stamped here —
+                            // only once a sync attempt actually goes ahead — and the other four stamped on entry, so a
+                            // click turned away offline still started the clock and refused the user's next, legitimate
+                            // click for a run that never happened. Worse, the refusal then said the button HAD just done
+                            // the work. All five now stamp where the work begins.
+                            _throttle.Stamp();
 
                             // 2. License check
                             // LicenseService is the SOLE writer of the license outcome (Succeeded /

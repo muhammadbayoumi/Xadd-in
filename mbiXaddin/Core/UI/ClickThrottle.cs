@@ -25,18 +25,18 @@
  * HttpClientService, DataIngestionService). This file was the only place measuring a duration any other way.
  *
  * ── WHY ShouldRefuse AND Stamp ARE TWO CALLS ───────────────────────────────────────────────────────────
- * They look like one operation and are not, and folding them together would silently change behaviour on
- * four of the five buttons.
+ * They look like one operation and are not. Asking happens at the top of a click; the window opens only
+ * once the run has actually PROCEEDED — past the busy check, past the connectivity abort. No type can
+ * know where that point is in a caller's method, so the caller places it.
  *
- * IconCommand stamps only AFTER its busy-check has passed, and says why at the line that does it:
- * "stamp only when a sync attempt actually PROCEEDS — stamping before the busy-skip used to debounce-lock
- * the next click even though nothing had run." The other four stamp immediately after the check, so a
- * click that is then turned away — offline, or a lane already busy — still starts the clock, and the
- * user's next click is refused for a run that never happened.
+ * IconCommand always did this, and says why at the line that does it: "stamp only when a sync attempt
+ * actually PROCEEDS — stamping before the busy-skip used to debounce-lock the next click even though
+ * nothing had run." The other four used to stamp on entry, so a click later turned away — offline, or a
+ * lane already busy — still started the clock and refused the user's next, legitimate click for a run
+ * that never happened, in a message claiming the button HAD just done the work.
  *
- * Keeping the calls separate preserves each caller's placement exactly, and moves the difference to a
- * visible line at the call site instead of leaving it buried in one copy of five. Whether the other four
- * should adopt IconCommand's placement is a behaviour question, and deliberately not settled here.
+ * All five now stamp where the work begins. Folding the stamp into ShouldRefuse would put it back at the
+ * top of the click and undo exactly that.
  *
  * ── WHY THE WORDS LIVE HERE TOO ────────────────────────────────────────────────────────────────────────
  * The window alone was not the whole duplicate. Every caller also wrote the same two lines — log the
@@ -48,7 +48,7 @@
  * placement decision, which is the one thing that genuinely differs between the five.
  *
  * ── WHAT THIS DOES NOT COVER ───────────────────────────────────────────────────────────────────────────
- * The window opens where the caller Stamps — at the START of a run. For a run SHORTER than the window
+ * The window opens where the caller Stamps — at the start of the actual run. For a run SHORTER than the window
  * (the case this exists for: an unchanged server answers in well under a second, and an asset pass in
  * ~400 ms) that covers the gap between runs. For a run LONGER than the window the window has already
  * expired by the time the run ends, so a click straight after a slow sync is admitted: there the entry

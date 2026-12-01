@@ -72,8 +72,9 @@ namespace mbiXaddin.UI.Commands
 
         // ─── Debounce tracking ───────────────────────────────────────────── [#B]
         // The shared consecutive-click window (ClickThrottle), same as the other four buttons. This
-        // command is the one that stamps LATE — only once a sync attempt has actually proceeded past the
-        // busy-check — which is why ClickThrottle keeps ShouldRefuse and Stamp as separate calls.
+        // command was the FIRST to stamp late — only once a sync attempt has actually proceeded past the
+        // busy-check — which is why ClickThrottle keeps ShouldRefuse and Stamp as separate calls. The
+        // other four have adopted the same placement.
         // The phrase and log label are bound here, beside the button they describe.
         private readonly ClickThrottle _throttle =
             new ClickThrottle("checked for icons", "Icon sync");
@@ -161,12 +162,6 @@ namespace mbiXaddin.UI.Commands
                     return;
                 }
 
-                // #B (20-a): stamp only when a sync attempt actually PROCEEDS — stamping before the
-                // busy-skip used to debounce-lock the next click even though nothing had run. This is the
-                // placement the other four do NOT have, and the reason ClickThrottle.Stamp is a separate
-                // call rather than folded into ShouldThrottle.
-                _throttle.Stamp();
-
                 // Declares the user action for the ICON lane, for the whole operation. This command was
                 // the only one of the five that never did, with two consequences: every status scope it
                 // and IconService opened was a SilentScope, so the bar stayed blank through a download
@@ -203,6 +198,16 @@ namespace mbiXaddin.UI.Commands
                     reachedTerminalState = true;
                     return;
                 }
+
+                // #B (20-a): STAMP HERE, where the run has actually PROCEEDED. This command was already
+                // the only one that did not stamp on entry — it waited for the busy-skip to pass, and
+                // its comment explained why: "stamping before the busy-skip used to debounce-lock the
+                // next click even though nothing had run." The same argument applies one step further
+                // down, and it was never carried there: an icon click turned away OFFLINE still opened
+                // the window, so the next click was refused for a run that never happened, in a message
+                // claiming the button HAD just checked. All five now stamp past the offline abort, and
+                // Stamp is a separate call from ShouldRefuse precisely so it can live here.
+                _throttle.Stamp();
 
                 // 2. Run the Sync on the ThreadPool — SynchronizationContext.Current stays null inside Task.Run
                 //    so it does not hang on the UI thread even if IconService raises state events.

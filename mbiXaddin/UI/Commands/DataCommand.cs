@@ -170,10 +170,6 @@ namespace mbiXaddin.UI.Commands
                     return;
                 }
 
-                // Stamped immediately, as before. See ClickThrottle's note on why each command keeps the
-                // placement it already had rather than being normalised inside a refactor.
-                _throttle.Stamp();
-
                 _cts = new CancellationTokenSource();
 
                 // 4. Most important step: switch the state to UserAction to allow background messages to appear in the status bar
@@ -206,6 +202,13 @@ namespace mbiXaddin.UI.Commands
                         _state.SetDataSync(DataSyncStatus.Failed, "No network connection.");
                         return;
                     }
+
+                    // STAMP HERE: the run has PROCEEDED past the connectivity abort. IconCommand has always stamped here —
+                    // only once a sync attempt actually goes ahead — and the other four stamped on entry, so a
+                    // click turned away offline still started the clock and refused the user's next, legitimate
+                    // click for a run that never happened. Worse, the refusal then said the button HAD just done
+                    // the work. All five now stamp where the work begins.
+                    _throttle.Stamp();
 
                     // ── Phase Two: identity and license verification (License) ──
                     try
