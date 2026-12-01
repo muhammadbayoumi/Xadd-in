@@ -63,61 +63,23 @@ namespace UI.Tests
         }
 
         // ── Where it is used ──
+        //
+        // The first-run bar moved from the icon button's label to the "Setup" group's status line
+        // (issue #30). FirstRunSetupViewTests proves it there; this keeps the other half of the old rule:
+        // no icon-button state may carry a bar, because its labels are StateIcons keys.
 
         [Fact]
-        public void The_first_run_LABEL_carries_the_bar_and_the_number()
+        public void No_icon_button_state_puts_a_bar_on_its_label()
         {
-            var view = View(40);
-
-            Assert.StartsWith(IconLabels.FirstRun, view.Label);
-            Assert.Contains(ProgressBarText.Bracketed(40), view.Label);
-            Assert.Contains("40%", view.Label);
-        }
-
-        [Fact]
-        public void The_first_run_label_actually_moves()
-        {
-            // A label built from a constant would satisfy "contains a bar" forever. This is the test that
-            // fails if the percent stops being threaded through.
-            Assert.NotEqual(View(0).Label, View(60).Label);
-            Assert.NotEqual(View(60).Label, View(100).Label);
-        }
-
-        [Fact]
-        public void The_bar_appears_on_the_label_and_NOWHERE_else()
-        {
-            // It shipped in the screen tip first, which put it on screen twice — the tip's bold line and
-            // the body under it — and only on hover, over the one control a first-run user has. This is
-            // the owner's ruling as a test: one bar, on the label.
-            for (int percent = 0; percent <= 100; percent += 20)
-            {
-                var view = View(percent);
-
-                Assert.DoesNotContain(ProgressBarText.FilledGlyph.ToString(), view.ScreenTip);
-                Assert.DoesNotContain(ProgressBarText.EmptyGlyph.ToString(), view.ScreenTip);
-            }
-        }
-
-        [Fact]
-        public void No_other_button_state_puts_a_bar_on_its_label()
-        {
-            // A label is also a StateIcons key. Only the first-run caption is allowed to carry a percent
-            // and forfeit that match; every other state must stay a stable, matchable string.
             foreach (IconSyncStatus s in Enum.GetValues(typeof(IconSyncStatus)))
                 foreach (ConnectivityStatus c in Enum.GetValues(typeof(ConnectivityStatus)))
                 {
-                    var view = IconButtonView.From(s, blocked: false, firstRun: false,
+                    var view = IconButtonView.From(s, blocked: false,
                         connectivity: c, enabled: true, percent: 40, displayVersion: "1");
 
                     Assert.DoesNotContain(ProgressBarText.FilledGlyph.ToString(), view.Label);
                     Assert.DoesNotContain(ProgressBarText.EmptyGlyph.ToString(), view.Label);
                 }
         }
-
-        private static RibbonButtonView View(int percent)
-            => IconButtonView.From(
-                IconSyncStatus.Syncing, blocked: false, firstRun: true,
-                connectivity: ConnectivityStatus.Online, enabled: false,
-                percent: percent, displayVersion: "1");
     }
 }

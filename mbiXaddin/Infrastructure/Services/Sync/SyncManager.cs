@@ -261,6 +261,10 @@ namespace mbiXaddin.Infrastructure.Services
                     MetadataOutcome metaOutcome = await SyncMetadataAsync(forceMetaRefresh, scope).ConfigureAwait(false);
                     report.MetadataSynced = metaOutcome != MetadataOutcome.Failed;
 
+                    // Whether a source with no link is a publishing defect (live sheet, empty cell) or a
+                    // cache artefact that the next live fetch heals (SourceRetryPolicy).
+                    bool metadataLive = metaOutcome == MetadataOutcome.Fresh;
+
                     if (metaOutcome == MetadataOutcome.Failed || _registry.Count == 0)
                     {
                         // Terminal status required here too — same frozen-button trap as the offline
@@ -343,6 +347,11 @@ namespace mbiXaddin.Infrastructure.Services
 
                     _log.LogInfo($"Starting ingestion: {total} entities.", SourceName);
 
+                    // Progress to the shared state, once per finished entity. The status-bar scope above is
+                    // silent during boot, so this is the only way the first-run setup bar learns how far the
+                    // data lane has got (issue #30). Low frequency by nature: one publish per table.
+                    _addinState.SetDataSyncProgress(total, 0);
+
                     foreach (var context in contexts)
                     {
                         ct.ThrowIfCancellationRequested();
@@ -350,7 +359,8 @@ namespace mbiXaddin.Infrastructure.Services
                         scope.Update(SourceName,
                             $"[{done}/{total}] {context.DisplayName ?? context.EntityKey}");
 
-                        report.Add(await IngestEntitySafeAsync(context, scope, isUserAction, ct).ConfigureAwait(false));
+                        report.Add(await IngestEntitySafeAsync(context, scope, isUserAction, metadataLive, ct).ConfigureAwait(false));
+                        _addinState.SetDataSyncProgress(total, done);
                     }
 
                     // ── STEP 5: Complete ──
@@ -583,7 +593,7 @@ namespace mbiXaddin.Infrastructure.Services
 
         private async Task<EntitySyncResult> IngestEntitySafeAsync(
                     TableMetadataContext context, IStatusScope scope, bool isUserAction = false,
-                    CancellationToken ct = default)
+                    bool metadataLive = false, CancellationToken ct = default)
         {
             var sw = Stopwatch.StartNew();
 
@@ -667,7 +677,7 @@ namespace mbiXaddin.Infrastructure.Services
                         }
                     }
 
-                    var classified = ClassifyResults(context.EntityKey, results, sw.Elapsed);
+                    var classified = ClassifyResults(context.EntityKey, results, sw.Elapsed, metadataLive);
 
                     _log.LogDebug(
                         $"Ingestion complete for '{context.EntityKey}': " +
@@ -700,7 +710,7 @@ namespace mbiXaddin.Infrastructure.Services
             }
         }
         private static EntitySyncResult ClassifyResults(
-            string entityKey, List<IngestionResult> results, TimeSpan duration)
+            string entityKey, List<IngestionResult> results, TimeSpan duration, bool metadataLive)
         {
             int synced = results.Count(r => r.Success && !r.IsSkipped && !r.IsTeaser);
             int failed = results.Count(r => !r.Success && !r.IsSkipped);
@@ -711,6 +721,14 @@ namespace mbiXaddin.Infrastructure.Services
             int notDue = results.Count(r => r.IsSkipped && r.SkipReason == SkipReason.NotDue);
             int deferred = results.Count(r => r.IsSkipped && r.SkipReason == SkipReason.DeferredNoUrl);
             int teaser = results.Count(r => r.IsTeaser);
+
+            // What the first-run setup waits on (issue #30, ruling 3A): failures and deferrals a retry could
+            // fix. A source missing on the server still counts as failed above, for the Data button.
+            int retryable = results.Count(r => SourceRetryPolicy.IsRetryable(
+                failed: !r.Success && !r.IsSkipped,
+                permanentFailure: r.IsPermanentFailure,
+                deferredNoUrl: r.IsSkipped && r.SkipReason == SkipReason.DeferredNoUrl,
+                metadataLive: metadataLive));
 
             bool allSkipped = synced == 0 && failed == 0 && teaser == 0;
 
@@ -734,7 +752,8 @@ namespace mbiXaddin.Infrastructure.Services
                 SourcesBlocked = blocked,
                 SourcesInactive = inactive,
                 SourcesNotDue = notDue,
-                SourcesDeferred = deferred
+                SourcesDeferred = deferred,
+                SourcesRetryable = retryable
             };
         }
 

@@ -14,9 +14,9 @@ namespace UI.Tests
         // reading as before because the two states they exercise are the two unambiguous ones.
         private static RibbonButtonView I(
             IconSyncStatus state, bool blocked = false, bool online = true,
-            bool enabled = true, int percent = 0, string ver = "1.0", bool firstRun = false)
+            bool enabled = true, int percent = 0, string ver = "1.0")
             => IconButtonView.From(
-                state, blocked, firstRun,
+                state, blocked,
                 online ? ConnectivityStatus.Online : ConnectivityStatus.Offline,
                 enabled, percent, ver);
 
@@ -91,5 +91,53 @@ namespace UI.Tests
             Assert.Equal("Icons Updated", IconLabels.Succeeded);
             Assert.Equal("Latest Icon Set", IconLabels.UpToDate);
         }
+
+        // ── The icon button is only the icon lane's button again (issue #30) ──
+        //
+        // During a first run this button used to stand in for the whole add-in: it was the one control left
+        // in group2 and read "Setting Up mbiX... [■■□□□□□□□□] 20%". Setup now has its own group, so the
+        // icon button must never speak for setup again — the owner asked for exactly that separation.
+
+        private static readonly string[] LaneLabels =
+        {
+            IconLabels.Locked, IconLabels.Checking, IconLabels.Syncing, IconLabels.Offline,
+            IconLabels.Cached, IconLabels.Error, IconLabels.Succeeded, IconLabels.UpToDate, IconLabels.Idle
+        };
+
+        [Fact]
+        public void The_icon_button_takes_no_first_run_input()
+        {
+            var parameters = typeof(IconButtonView).GetMethod(nameof(IconButtonView.From)).GetParameters();
+            Assert.DoesNotContain(parameters, p => p.Name == "firstRun");
+        }
+
+        [Fact]
+        public void Every_combination_renders_an_icon_lane_caption()
+        {
+            foreach (IconSyncStatus s in System.Enum.GetValues(typeof(IconSyncStatus)))
+                foreach (ConnectivityStatus c in System.Enum.GetValues(typeof(ConnectivityStatus)))
+                    foreach (bool blocked in new[] { true, false })
+                    {
+                        var view = IconButtonView.From(s, blocked, c, true, 40, "1");
+                        Assert.Contains(view.Label, LaneLabels);
+                        Assert.False(string.IsNullOrWhiteSpace(view.Label),
+                            $"Empty label for state={s}, connectivity={c}, blocked={blocked}.");
+                    }
+        }
+
+        [Fact]
+        public void Before_the_network_has_been_probed_the_button_does_not_claim_to_be_offline()
+        {
+            // Unknown is "nobody has looked yet", not Offline. Moved here from BootPresentationTests.
+            Assert.NotEqual(IconLabels.Offline,
+                IconButtonView.From(IconSyncStatus.Idle, false, ConnectivityStatus.Unknown, true, 0, "1").Label);
+            Assert.NotEqual(IconLabels.Offline,
+                IconButtonView.From(IconSyncStatus.Idle, false, ConnectivityStatus.Checking, true, 0, "1").Label);
+        }
+
+        [Fact]
+        public void A_confirmed_offline_machine_is_still_told_so()
+            => Assert.Equal(IconLabels.Offline,
+                IconButtonView.From(IconSyncStatus.Idle, false, ConnectivityStatus.Offline, true, 0, "1").Label);
     }
 }

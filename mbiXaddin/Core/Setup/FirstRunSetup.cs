@@ -1,0 +1,439 @@
+/* ========================================================================================================
+ * FILE: FirstRunSetup.cs
+ * NAMESPACE: mbiXaddin.Core.Setup
+ * --------------------------------------------------------------------------------------------------------
+ * The decisions behind the first-run setup group (issue #30), pure so they are proven without Office.
+ *
+ * THE PROBLEM. A fresh install has nothing local: no icon set, no metadata, no data. The old first-run
+ * presentation shrank the ribbon to the icon button and brought everything back after a fixed 30 s, or on
+ * any terminal icon state including Error. On a weak connection that revealed a ribbon that could not
+ * work, while the downloads were still running; the pipeline's 50 s timeout then cancelled them, reset
+ * the icon lane to Idle, and the log said "fully operational".
+ *
+ * THE OWNER'S RULINGS (issue #30, 2026-11-29; review of 2026-12-01):
+ *   1  Retry only: when setup cannot finish, the full ribbon stays hidden behind "Retry setup".
+ *   2  Setup finished = everything the add-in must download has arrived — the explicit list below.
+ *   2B Assets are not on that list until a feature reads them.
+ *   3  Failure = progress that stopped: no byte or file progress for N seconds, under a ceiling.
+ *   3A A defect on the server that no retry can fix does not hold setup; a network failure does.
+ *   1A A setup record on disk, not the icon folder, says whether setup ever finished.
+ *
+ * Everything here references only System and IconSyncStatus, so it links into the net8 test projects.
+ * The coordinator that applies it lives in Infrastructure/Setup/FirstRunSetupCoordinator.cs.
+ * ======================================================================================================== */
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Converters;
+
+namespace mbiXaddin.Core.Setup
+{
+    // ==============================================================================
+    // The explicit list (ruling 2, with 2B).
+    // ==============================================================================
+
+    /// <summary>
+    /// A download the add-in cannot work without. Append only: the record file stores these by name.
+    /// </summary>
+    public enum SetupStep
+    {
+        /// <summary>The icon set: manifest plus every file it names (IconService, boot lane C).</summary>
+        Icons,
+
+        /// <summary>The six system sheets that describe every table (MetadataOrchestrator, start of lane A).</summary>
+        Metadata,
+
+        /// <summary>Every source the user's plan and region allow (SyncManager ingest, rest of lane A).</summary>
+        Data
+    }
+
+    /// <summary>
+    /// What setup waits for, in one place, so "finished" has exactly one definition.
+    ///
+    /// <para>
+    /// Not on the list, deliberately:
+    ///   • Assets (ruling 2B). The asset manifest has no required/optional flag and nothing reads an
+    ///     asset yet; its 2 MB file is the largest single download on a weak link. When a feature starts
+    ///     reading assets, the manifest needs that flag and this list gains a step.
+    ///   • The licence. It is a precondition, not a download: without a verdict the data lane withholds
+    ///     ingestion, so the Data step cannot arrive and setup fails with its own cause.
+    ///   • The update check. A required update outranks the setup message (ruling 4B) but is not
+    ///     something setup waits for.
+    /// </para>
+    /// </summary>
+    public static class SetupRequirements
+    {
+        public static IReadOnlyList<SetupStep> Required { get; } =
+            Array.AsReadOnly(new[] { SetupStep.Icons, SetupStep.Metadata, SetupStep.Data });
+    }
+
+    // ==============================================================================
+    // Phase, cause and snapshot.
+    // ==============================================================================
+
+    public enum SetupPhase
+    {
+        /// <summary>Setup finished on an earlier start, or this install predates the record.</summary>
+        NotNeeded,
+
+        /// <summary>The required downloads are running.</summary>
+        Running,
+
+        /// <summary>Progress stopped, or a required step could not arrive. Only Retry moves on (ruling 1).</summary>
+        Failed,
+
+        /// <summary>Every required step arrived. The group hides and the ribbon comes back.</summary>
+        Succeeded
+    }
+
+    /// <summary>Why setup did not finish. Each has its own sentence in SetupCopy.</summary>
+    public enum SetupFailureCause
+    {
+        None,
+        Offline,
+        NoProgress,
+        TookTooLong,
+        LicenceUnverified,
+        DownloadFailed
+    }
+
+    /// <summary>What the coordinator publishes and the ribbon renders. Immutable.</summary>
+    public sealed class SetupSnapshot
+    {
+        public SetupPhase Phase { get; }
+
+        /// <summary>0-100, across every required step; 100 only once all of them arrived.</summary>
+        public int Percent { get; }
+
+        public SetupFailureCause Cause { get; }
+
+        /// <summary>Time since the current attempt started. Drives the seven-second line (D34).</summary>
+        public TimeSpan Elapsed { get; }
+
+        private SetupSnapshot(SetupPhase phase, int percent, SetupFailureCause cause, TimeSpan elapsed)
+        {
+            Phase = phase;
+            Percent = percent < 0 ? 0 : (percent > 100 ? 100 : percent);
+            Cause = cause;
+            Elapsed = elapsed < TimeSpan.Zero ? TimeSpan.Zero : elapsed;
+        }
+
+        public static SetupSnapshot NotNeeded { get; } =
+            new SetupSnapshot(SetupPhase.NotNeeded, 0, SetupFailureCause.None, TimeSpan.Zero);
+
+        public static SetupSnapshot Succeeded { get; } =
+            new SetupSnapshot(SetupPhase.Succeeded, 100, SetupFailureCause.None, TimeSpan.Zero);
+
+        public static SetupSnapshot Running(int percent, TimeSpan elapsed)
+            => new SetupSnapshot(SetupPhase.Running, percent, SetupFailureCause.None, elapsed);
+
+        public static SetupSnapshot Failed(SetupFailureCause cause, int percent)
+            => new SetupSnapshot(SetupPhase.Failed, percent, cause, TimeSpan.Zero);
+
+        /// <summary>True while the group is on screen and the rest of the ribbon is held back.</summary>
+        public bool IsActive => Phase == SetupPhase.Running || Phase == SetupPhase.Failed;
+
+        /// <summary>
+        /// Value equality on what the ribbon can SHOW: the phase, the cause, the whole percent, and which
+        /// side of the seven-second line the attempt is on. The coordinator publishes only when this
+        /// changes, so a byte arriving every few milliseconds wakes the ribbon at most once per change.
+        /// </summary>
+        public bool LooksSameAs(SetupSnapshot other, TimeSpan longWaitAfter)
+            => other != null
+               && Phase == other.Phase
+               && Cause == other.Cause
+               && Percent == other.Percent
+               && (Elapsed >= longWaitAfter) == (other.Elapsed >= longWaitAfter);
+
+        public override string ToString() => $"{Phase} {Percent}% cause={Cause} elapsed={Elapsed.TotalSeconds:F0}s";
+    }
+
+    // ==============================================================================
+    // Failure is progress that stopped (ruling 3).
+    // ==============================================================================
+
+    public enum SetupWatchdogVerdict { KeepWaiting, NoProgress, TookTooLong }
+
+    public static class SetupWatchdog
+    {
+        /// <summary>
+        /// No byte and no finished file for this long means the connection has given out. The owner's
+        /// proposed starting value, to be confirmed by a throttled-network first run (issue #30). The copy
+        /// reads this number, so changing it changes what the user is told.
+        /// </summary>
+        public static readonly TimeSpan NoProgressLimit = TimeSpan.FromSeconds(30);
+
+        /// <summary>
+        /// The longest a first run may take even while bytes keep trickling in. Bounds the case a byte
+        /// meter cannot see through: a connection alive enough to answer small requests but too slow to
+        /// ever finish.
+        /// </summary>
+        public static readonly TimeSpan Ceiling = TimeSpan.FromMinutes(3);
+
+        /// <param name="sinceStart">Time since the current attempt started.</param>
+        /// <param name="sinceProgress">Time since the last byte or the last finished step, whichever is later.</param>
+        public static SetupWatchdogVerdict Evaluate(TimeSpan sinceStart, TimeSpan sinceProgress)
+        {
+            // The ceiling first: once it is crossed, "no progress" is no longer the useful thing to say.
+            if (sinceStart >= Ceiling) return SetupWatchdogVerdict.TookTooLong;
+            if (sinceProgress >= NoProgressLimit) return SetupWatchdogVerdict.NoProgress;
+            return SetupWatchdogVerdict.KeepWaiting;
+        }
+    }
+
+    // ==============================================================================
+    // A defect on the server versus a network failure (ruling 3A).
+    // ==============================================================================
+
+    public static class DownloadFailure
+    {
+        /// <summary>
+        /// True when the server answered and said the file is not there. A retry would ask the same
+        /// question and get the same answer, so it must not hold setup.
+        ///
+        /// <para>
+        /// Deliberately narrow. 403 stays retryable: raw.githubusercontent.com answers rate limits and
+        /// corporate blocks with it, so it is not proof the file is gone. 0 means no response at all.
+        /// </para>
+        /// </summary>
+        public static bool IsPermanent(int httpStatus) => httpStatus == 404 || httpStatus == 410;
+    }
+
+    // ==============================================================================
+    // What "arrived" means, step by step.
+    // ==============================================================================
+
+    /// <summary>
+    /// The data lane's outcome as primitives, so this rule stays linkable (DataSyncStatus lives in
+    /// AddinState.cs, which is not). Built by the coordinator from the report of THIS attempt only.
+    /// </summary>
+    public readonly struct DataRunFacts
+    {
+        public bool Running { get; }
+        public bool HasReport { get; }
+        public bool IsAborted { get; }
+        public bool SyncWithheld { get; }
+
+        /// <summary>Sources and entities a retry could fix (SyncReport.RetryableFailures).</summary>
+        public int RetryableFailures { get; }
+
+        public DataRunFacts(bool running, bool hasReport, bool isAborted, bool syncWithheld, int retryableFailures)
+        {
+            Running = running;
+            HasReport = hasReport;
+            IsAborted = isAborted;
+            SyncWithheld = syncWithheld;
+            RetryableFailures = retryableFailures;
+        }
+    }
+
+    public static class SetupStepRules
+    {
+        /// <summary>
+        /// The icon set arrived: the lane finished and nothing it failed on is worth a retry. A partial
+        /// download still ends Succeeded by design (the lane applies what it got), so the retryable count
+        /// is what separates "a file missing from the repository" (3A: does not hold) from "files cut off
+        /// by the network" (holds). Cached means the server was not reached this session.
+        /// </summary>
+        public static bool IconsArrived(IconSyncStatus state, int retryableFailures)
+            => (state == IconSyncStatus.Succeeded || state == IconSyncStatus.UpToDate) && retryableFailures == 0;
+
+        /// <summary>
+        /// The metadata arrived: the registry holds at least one table. On a first run it can only be
+        /// filled by a live fetch; on a resumed setup a cache from an earlier attempt is metadata that
+        /// already arrived once.
+        /// </summary>
+        public static bool MetadataArrived(int registeredEntities) => registeredEntities > 0;
+
+        /// <summary>
+        /// The data arrived: a finished run of this attempt that was neither aborted nor withheld and left
+        /// nothing a retry could fix. Sources blocked by the user's plan are expected and never count.
+        /// </summary>
+        public static bool DataArrived(DataRunFacts facts)
+            => !facts.Running
+               && facts.HasReport
+               && !facts.IsAborted
+               && !facts.SyncWithheld
+               && facts.RetryableFailures == 0;
+
+        /// <summary>
+        /// Why setup did not finish, most actionable first. Offline outranks everything: the fix is the
+        /// connection, not patience. A stopped download is named before what it stopped on. A licence that
+        /// never answered is its own cause because its fix is different from a download's.
+        /// </summary>
+        public static SetupFailureCause CauseOf(bool offline, SetupWatchdogVerdict watchdog, bool dataWithheld)
+        {
+            if (offline) return SetupFailureCause.Offline;
+            if (watchdog == SetupWatchdogVerdict.TookTooLong) return SetupFailureCause.TookTooLong;
+            if (watchdog == SetupWatchdogVerdict.NoProgress) return SetupFailureCause.NoProgress;
+            if (dataWithheld) return SetupFailureCause.LicenceUnverified;
+            return SetupFailureCause.DownloadFailed;
+        }
+    }
+
+    // ==============================================================================
+    // One bar across every required step.
+    // ==============================================================================
+
+    public static class SetupProgressMath
+    {
+        /// <summary>
+        /// The share of one step that is done. A step that has not ARRIVED never reaches 1.0 however its
+        /// counter reads — a lane can count 45 of 45 files and still be writing its manifest — so the bar
+        /// cannot show 100% while the ribbon is still hidden.
+        /// </summary>
+        public static double Fraction(bool arrived, int done, int total)
+        {
+            if (arrived) return 1.0;
+            if (total <= 0 || done <= 0) return 0.0;
+            double f = (double)done / total;
+            return f >= 1.0 ? 0.99 : f;
+        }
+
+        /// <summary>Equal shares: the average of the step fractions, floored to a whole percent.</summary>
+        public static int Percent(IEnumerable<double> stepFractions)
+        {
+            var list = stepFractions?.ToList() ?? new List<double>();
+            if (list.Count == 0) return 0;
+            if (list.All(f => f >= 1.0)) return 100;
+
+            int percent = (int)Math.Floor(list.Average(f => Math.Max(0.0, Math.Min(1.0, f))) * 100.0);
+            return percent >= 100 ? 99 : percent;
+        }
+
+        /// <summary>Within one attempt the bar only moves forward; a lane resetting its counter must not pull it back.</summary>
+        public static int Monotonic(int previous, int next) => next < previous ? previous : next;
+    }
+
+    // ==============================================================================
+    // The setup record (ruling 1A).
+    // ==============================================================================
+
+    public enum SetupRecordState
+    {
+        /// <summary>No record, or one that cannot be read. The legacy rule decides.</summary>
+        Missing,
+
+        /// <summary>Setup started on this machine and has not finished.</summary>
+        InProgress,
+
+        /// <summary>Setup finished. Never shown again.</summary>
+        Complete
+    }
+
+    /// <summary>
+    /// The one file that says whether setup ever finished on this machine, and which steps already arrived
+    /// on an earlier start. Immutable; every change returns a new record.
+    ///
+    /// <para>
+    /// Why a record and not the icon folder: a first run interrupted after the icons arrived and before the
+    /// data did left an icon set on disk, and the old rule then opened the full ribbon with no data. The
+    /// record is written "Complete" only when every required step has arrived.
+    /// </para>
+    /// </summary>
+    public sealed class SetupRecord
+    {
+        public SetupRecordState State { get; }
+        public IReadOnlyCollection<SetupStep> CompletedSteps { get; }
+
+        private SetupRecord(SetupRecordState state, IEnumerable<SetupStep> steps)
+        {
+            State = state;
+            CompletedSteps = (steps ?? Enumerable.Empty<SetupStep>()).Distinct().OrderBy(s => s).ToList().AsReadOnly();
+        }
+
+        public static SetupRecord Missing { get; } = new SetupRecord(SetupRecordState.Missing, null);
+
+        /// <summary>A setup is starting (or resuming): keeps any steps already recorded.</summary>
+        public SetupRecord Begin()
+            => State == SetupRecordState.Complete ? this : new SetupRecord(SetupRecordState.InProgress, CompletedSteps);
+
+        public SetupRecord WithStep(SetupStep step)
+            => CompletedSteps.Contains(step)
+                ? this
+                : new SetupRecord(
+                    State == SetupRecordState.Complete ? SetupRecordState.Complete : SetupRecordState.InProgress,
+                    CompletedSteps.Concat(new[] { step }));
+
+        public SetupRecord Complete() => new SetupRecord(SetupRecordState.Complete, SetupRequirements.Required);
+
+        public bool HasStep(SetupStep step) => CompletedSteps.Contains(step);
+
+        // ── The file format: a small JSON object, readable in a text editor ──
+
+        private sealed class Dto
+        {
+            [JsonConverter(typeof(StringEnumConverter))]
+            public SetupRecordState State { get; set; }
+
+            [JsonProperty(ItemConverterType = typeof(StringEnumConverter))]
+            public List<SetupStep> Steps { get; set; }
+
+            public DateTime UpdatedUtc { get; set; }
+        }
+
+        public string Serialize()
+            => JsonConvert.SerializeObject(
+                new Dto { State = State, Steps = CompletedSteps.ToList(), UpdatedUtc = DateTime.UtcNow },
+                Formatting.Indented);
+
+        /// <summary>
+        /// Never throws. Anything that is not a well-formed record reads as Missing, which hands the decision
+        /// to the legacy rule — the safe answer both ways: an existing install keeps its ribbon, a fresh one
+        /// is still set up. A record whose state is not one we know is treated the same way.
+        /// </summary>
+        public static SetupRecord Parse(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return Missing;
+
+            try
+            {
+                var dto = JsonConvert.DeserializeObject<Dto>(text, new JsonSerializerSettings
+                {
+                    MissingMemberHandling = MissingMemberHandling.Ignore
+                });
+
+                if (dto == null || !Enum.IsDefined(typeof(SetupRecordState), dto.State)) return Missing;
+                if (dto.State == SetupRecordState.Missing) return Missing;
+
+                var steps = (dto.Steps ?? new List<SetupStep>()).Where(s => Enum.IsDefined(typeof(SetupStep), s));
+                return new SetupRecord(dto.State, steps);
+            }
+            catch (JsonException)
+            {
+                return Missing;
+            }
+            catch (ArgumentException)
+            {
+                return Missing;
+            }
+        }
+    }
+
+    public static class SetupRecordPolicy
+    {
+        /// <param name="hasLocalIconSet">
+        /// Whether this machine HAS an icon manifest on disk — possession, not readiness. Rendering finishes
+        /// after the ribbon loads, and keying on readiness once hid the whole ribbon on every launch.
+        /// </param>
+        public static bool NeedsSetup(SetupRecord record, bool hasLocalIconSet)
+        {
+            switch ((record ?? SetupRecord.Missing).State)
+            {
+                case SetupRecordState.Complete: return false;
+                case SetupRecordState.InProgress: return true;
+
+                // No record: either a fresh install, or an install from before the record existed. Every
+                // install that ever finished an icon download is the second kind, and showing them setup on
+                // the first start after the update would lock existing users out on a weak link.
+                default: return !hasLocalIconSet;
+            }
+        }
+
+        /// <summary>An install that predates the record. The coordinator writes it Complete on first sight.</summary>
+        public static bool IsLegacyInstall(SetupRecord record, bool hasLocalIconSet)
+            => (record ?? SetupRecord.Missing).State == SetupRecordState.Missing && hasLocalIconSet;
+    }
+}

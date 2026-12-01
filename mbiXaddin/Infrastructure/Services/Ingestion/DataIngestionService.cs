@@ -27,6 +27,7 @@ using mbiXaddin.Core.Entities;
 using mbiXaddin.Core.Licensing;
 using mbiXaddin.Core.Models;
 using mbiXaddin.Core.Security;
+using mbiXaddin.Core.Setup;
 using mbiXaddin.Core.Utils;
 using mbiXaddin.Core.Validation;
 using mbiXaddin.Infrastructure.Database;
@@ -734,7 +735,7 @@ namespace mbiXaddin.Infrastructure.Services
                 if (!source.SOURCE_URI.StartsWith("http"))
                 {
                     _log.LogError($"[CONFIG ERROR] Source '{source.SOURCE_KEY}' has an INVALID URL: '{source.SOURCE_URI}'.", null, SourceName);
-                    prep.EarlyResult = IngestionResult.Fail(source.SOURCE_KEY, context.EntityKey, "Invalid Source URL");
+                    prep.EarlyResult = IngestionResult.FailPermanent(source.SOURCE_KEY, context.EntityKey, "Invalid Source URL");
                     return prep;
                 }
 
@@ -764,8 +765,14 @@ namespace mbiXaddin.Infrastructure.Services
                 if (!dl.Success)
                 {
                     _log.LogWarning($"Source '{source.SOURCE_KEY}' download failed: {dl.ErrorMessage}", SourceName);
-                    prep.EarlyResult = IngestionResult.Fail(source.SOURCE_KEY, context.EntityKey,
-                        dl.ErrorMessage ?? "Download failed.");
+
+                    // A 404/410 is the server's final word on this link; anything else (no response, a
+                    // timeout, 5xx, 403) is worth a retry. The first-run setup waits only on the second
+                    // kind (issue #30, ruling 3A).
+                    string reason = dl.ErrorMessage ?? "Download failed.";
+                    prep.EarlyResult = DownloadFailure.IsPermanent(dl.StatusCode)
+                        ? IngestionResult.FailPermanent(source.SOURCE_KEY, context.EntityKey, reason)
+                        : IngestionResult.Fail(source.SOURCE_KEY, context.EntityKey, reason);
                     return prep;
                 }
 
@@ -787,7 +794,7 @@ namespace mbiXaddin.Infrastructure.Services
                         $"({sourceBytes / (1024.0 * 1024.0):F0} MB; limit {MaxSourceBytes / (1024 * 1024)} MB). " +
                         "Aborting — verify SOURCE_URI points at the intended sheet.";
                     _log.LogError($"[SIZE GUARD] {sizeMsg}", null, SourceName);
-                    prep.EarlyResult = IngestionResult.Fail(source.SOURCE_KEY, context.EntityKey, "Source exceeds size limit.");
+                    prep.EarlyResult = IngestionResult.FailPermanent(source.SOURCE_KEY, context.EntityKey, "Source exceeds size limit.");
                     return prep;
                 }
 
@@ -815,7 +822,10 @@ namespace mbiXaddin.Infrastructure.Services
 
                         _log.LogError($"[PAYLOAD GUARD] Source '{source.SOURCE_KEY}' returned markup, not TSV.\n{markupMsg}",
                             null, SourceName);
-                        prep.EarlyResult = IngestionResult.Fail(source.SOURCE_KEY, context.EntityKey,
+                        // Permanent: ingestion only runs after the metadata sheets downloaded as TSV
+                        // over this same connection, so a captive portal would already have failed that
+                        // step. A web page HERE means this source's link is wrong (issue #30, ruling 3A).
+                        prep.EarlyResult = IngestionResult.FailPermanent(source.SOURCE_KEY, context.EntityKey,
                             "Source returned a web page, not TSV (check '?output=tsv').");
                         return prep;
                     }
@@ -835,7 +845,7 @@ namespace mbiXaddin.Infrastructure.Services
                         "an integer >= 0 (the count of leading metadata rows ABOVE the header row). " +
                         "Correct the SkipRows value in SYS_DATA_SOURCES.CONTEXT_PROPS.";
                     _log.LogError($"[CONFIG] {skipMsg}", null, SourceName);
-                    prep.EarlyResult = IngestionResult.Fail(source.SOURCE_KEY, context.EntityKey, skipMsg);
+                    prep.EarlyResult = IngestionResult.FailPermanent(source.SOURCE_KEY, context.EntityKey, skipMsg);
                     return prep;
                 }
 
@@ -859,7 +869,7 @@ namespace mbiXaddin.Infrastructure.Services
                         $"No mappings found for PROFILE_KEY='{profile}' " +
                         $"(original='{source.PROFILE_KEY}') in SYS_DATA_MAP. " +
                         $"All columns will be empty. Add mapping rows to SYS_DATA_MAP.", SourceName);
-                    prep.EarlyResult = IngestionResult.Fail(source.SOURCE_KEY, context.EntityKey,
+                    prep.EarlyResult = IngestionResult.FailPermanent(source.SOURCE_KEY, context.EntityKey,
                         $"No mappings for profile '{profile}'.");
                     return prep;
                 }
@@ -870,7 +880,7 @@ namespace mbiXaddin.Infrastructure.Services
                 bool integrityOk = ValidateMappingCompleteness(context, plan, mappings);
                 if (!integrityOk)
                 {
-                    prep.EarlyResult = IngestionResult.Fail(source.SOURCE_KEY, context.EntityKey,
+                    prep.EarlyResult = IngestionResult.FailPermanent(source.SOURCE_KEY, context.EntityKey,
                         "Critical mapping issues — check PK and mandatory columns.");
                     return prep;
                 }
