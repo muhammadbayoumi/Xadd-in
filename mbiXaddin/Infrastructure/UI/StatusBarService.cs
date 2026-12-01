@@ -83,6 +83,17 @@ namespace mbiXaddin.Infrastructure.UI
         // both mean "there is a message Excel has not got yet, try again shortly".
         private System.Threading.Timer _flushTimer;
 
+        // ── The retry BUDGET ──
+        // COM retry is not this class's decision to make. MessageFilter, registered once in
+        // ThisAddIn_Startup, owns it for the whole add-in and has ALREADY retried a rejected call for up
+        // to MaxRetryMs (3 s) with an escalating 100/200/300 ms delay. So a failure that reaches us means
+        // Excel refused for longer than that, and retrying without a bound would be a second, UNBOUNDED
+        // layer stacked on a bounded one — a status-bar line is not worth that. Two more attempts,
+        // then give up and say so once.
+        private const int MaxWriteRetries = 2;
+        private string _retryingText;
+        private int _retryCount;
+
         // The 3-second auto-hide. Was Task.Delay(...).ContinueWith(...): untracked, uncancellable, and its
         // faults unobserved. Held so Dispose can stop it.
         private System.Threading.Timer _autoHideTimer;
@@ -191,6 +202,8 @@ namespace mbiXaddin.Infrastructure.UI
                 // it a moment later would put text back on a bar nobody asked to fill.
                 _pendingText = null;
                 _lastQueuedText = string.Empty;
+                _retryingText = null;
+                _retryCount = 0;
             }
 
             _logger?.LogDebug("StatusBar Reset.", TraceSource);
@@ -258,6 +271,16 @@ namespace mbiXaddin.Infrastructure.UI
                 {
                     if (!_excelApp.DisplayStatusBar) _excelApp.DisplayStatusBar = true;
                     _excelApp.StatusBar = message;
+
+                    // Excel took it: the retry budget belongs to a message, so it resets with the message.
+                    lock (_lock)
+                    {
+                        if (_retryingText != null)
+                        {
+                            _retryingText = null;
+                            _retryCount = 0;
+                        }
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -272,27 +295,70 @@ namespace mbiXaddin.Infrastructure.UI
         }
 
         /// <summary>
-        /// A rejected write: forget that this text was sent, and try again shortly. Logged at Debug — it is
-        /// an expected, self-correcting condition, and LoggerService keeps Debug in the breadcrumb ring in
-        /// both runtime modes, so it still reaches a developer attached to any real error.
+        /// A rejected write: forget that this text was sent, and try again — at most
+        /// <see cref="MaxWriteRetries"/> times for one message, because MessageFilter has already spent
+        /// its own 3 s budget on the same call. See the note on the retry fields.
+        /// <para>
+        /// A retry is logged at Debug: it is expected and self-correcting, and LoggerService keeps Debug in
+        /// the breadcrumb ring in both runtime modes, so it reaches a developer attached to any real error.
+        /// GIVING UP is logged at Warning — at that point the bar is wrong and will stay wrong until
+        /// something else writes, which is a fact worth having in the user's own log.
+        /// </para>
         /// </summary>
         private void OnWriteFailed(string message, Exception ex)
         {
             if (_isDisposed) return;
 
+            bool superseded = false;
+            bool givingUp = false;
+            int attempt = 0;
+
             lock (_lock)
             {
-                // Only clear the record if it is still OURS — a newer message may have been queued since.
-                if (_lastQueuedText == message)
+                // Only act if this text is still the one we are trying to show — a newer message may
+                // have been queued since, and it owns the pipeline now.
+                if (_lastQueuedText != message)
                 {
-                    _lastQueuedText = string.Empty;
-                    _pendingText = message;
-                    ArmFlushLocked(ThrottleMs * 2);
+                    superseded = true;
+                }
+                else
+                {
+                    // The budget is per MESSAGE, so a different text starts a fresh one.
+                    if (!string.Equals(_retryingText, message, StringComparison.Ordinal))
+                    {
+                        _retryingText = message;
+                        _retryCount = 0;
+                    }
+
+                    if (_retryCount >= MaxWriteRetries)
+                    {
+                        givingUp = true;
+                        _retryingText = null;
+                        _retryCount = 0;
+                        _pendingText = null;
+                        // _lastQueuedText stays as it is: we are NOT claiming Excel has this text, but we
+                        // are no longer chasing it either. The next genuinely new message goes through.
+                    }
+                    else
+                    {
+                        attempt = ++_retryCount;
+                        _lastQueuedText = string.Empty;
+                        _pendingText = message;
+                        ArmFlushLocked(ThrottleMs * 2);
+                    }
                 }
             }
 
-            _logger?.LogDebug(
-                $"Excel refused the status bar ({ex.GetType().Name}: {ex.Message}) — retrying.", TraceSource);
+            if (superseded) return;
+
+            if (givingUp)
+                _logger?.LogWarning(
+                    $"Excel refused the status bar {MaxWriteRetries + 1} times " +
+                    $"({ex.GetType().Name}: {ex.Message}) — giving up on this message.", TraceSource);
+            else
+                _logger?.LogDebug(
+                    $"Excel refused the status bar ({ex.GetType().Name}: {ex.Message}) — " +
+                    $"retry {attempt} of {MaxWriteRetries}.", TraceSource);
         }
 
         /// <summary>
@@ -528,6 +594,8 @@ namespace mbiXaddin.Infrastructure.UI
                 flush = _flushTimer; _flushTimer = null;
                 autoHide = _autoHideTimer; _autoHideTimer = null;
                 _pendingText = null;
+                _retryingText = null;
+                _retryCount = 0;
             }
             try { flush?.Dispose(); } catch { /* teardown — unreachable either way */ }
             try { autoHide?.Dispose(); } catch { /* teardown — unreachable either way */ }

@@ -57,6 +57,50 @@ namespace Sync.Tests
         }
 
         [Fact]
+        public void TheRetryIsBoundedBecauseMessageFilterAlreadySpentItsOwn()
+        {
+            string code = Service();
+
+            // COM retry is not this class's decision. MessageFilter, registered once in
+            // ThisAddIn_Startup, owns it for the whole add-in and has already retried a rejected call
+            // for up to MaxRetryMs (3 s) with an escalating delay. A failure that reaches here means
+            // Excel refused for LONGER than that — so an unbounded retry would be a second, unbounded
+            // layer on a bounded one. The first draft of this pipeline had exactly that: OnWriteFailed
+            // armed a flush, which re-queued, which failed, which armed again, with no counter anywhere.
+            // Found by the twin search, not by reading this file.
+            Assert.True(code.IndexOf("MaxWriteRetries", StringComparison.Ordinal) >= 0,
+                "The retry must have a budget. Without one, a persistently busy Excel is retried every " +
+                "100ms for the rest of the session.");
+
+            Assert.True(code.IndexOf("_retryCount>=MaxWriteRetries", StringComparison.Ordinal) >= 0,
+                "The budget must actually be CHECKED, not merely declared.");
+
+            int at = code.IndexOf("privatevoidOnWriteFailed(", StringComparison.Ordinal);
+            Assert.True(at >= 0, "OnWriteFailed not found — has this guard gone stale?");
+
+            string body = code.Substring(at, Math.Min(1400, code.Length - at));
+            Assert.True(body.IndexOf("LogWarning", StringComparison.Ordinal) >= 0,
+                "Giving up must be logged at Warning, not Debug: at that point the bar is wrong and will " +
+                "stay wrong until something else writes, which belongs in the user's own log. A retry " +
+                "stays at Debug — it is expected and self-correcting.");
+        }
+
+        [Fact]
+        public void ASuccessfulWriteResetsTheRetryBudget()
+        {
+            string code = Service();
+
+            // The budget is per MESSAGE. If a success did not clear it, a later unrelated failure would
+            // inherit a spent budget and give up on its first attempt.
+            int at = code.IndexOf("_excelApp.StatusBar=message", StringComparison.Ordinal);
+            Assert.True(at >= 0, "The status-bar write not found — has this guard gone stale?");
+
+            string body = code.Substring(at, Math.Min(400, code.Length - at));
+            Assert.True(body.IndexOf("_retryCount=0", StringComparison.Ordinal) >= 0,
+                "A write Excel accepted must reset the retry budget.");
+        }
+
+        [Fact]
         public void EveryWriteTakesTheSameRouteToTheUiThread()
         {
             string code = Service();
