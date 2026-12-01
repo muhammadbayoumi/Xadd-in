@@ -53,6 +53,17 @@ jobs:
 
       # Every project is run even when an earlier one fails, so a red build reports EVERY broken area
       # instead of only the first. SyncDb.Tests targets net48 and needs the Windows runner.
+      #
+      # WHY THE EXIT CODE IS NOT ENOUGH:
+      #   `dotnet test` exits 0 when it discovers ZERO tests. An assembly that fails to load prints
+      #   "No test is available in ..." and still returns success. Observed on 2026-12-01: UI.Tests.dll
+      #   was blocked from loading, none of its 435 tests ran, and the exit code was 0. A job that reads
+      #   only $LASTEXITCODE therefore reports success having verified NOTHING — and a green tick on a
+      #   run that executed no tests is worse than a red one, because nobody looks again.
+      #
+      #   So the exit code is no longer the evidence. Every project writes a TRX and must PROVE from its
+      #   counters that it discovered tests and that none failed. A missing TRX, or a total of zero, is a
+      #   failure in its own right. Do not "simplify" this back to the exit code alone.
       - name: Run tests
         shell: pwsh
         run: |
@@ -61,12 +72,37 @@ jobs:
 
           Write-Host "Discovered $($projects.Count) test project(s)."
           $failed = @()
+          $grandTotal = 0
 
           foreach ($p in $projects) {
               $name = [System.IO.Path]::GetFileNameWithoutExtension($p.Name)
+              $trx  = Join-Path 'testresults' "$name.trx"
               Write-Host "::group::$name"
-              dotnet test $p.FullName --configuration Release --nologo --verbosity quiet
-              if ($LASTEXITCODE -ne 0) { $failed += $name }
+
+              dotnet test $p.FullName --configuration Release --nologo --verbosity quiet --logger "trx;LogFileName=$name.trx" --results-directory testresults
+              $exit = $LASTEXITCODE
+
+              # No TRX means the run produced no results at all, whatever it returned.
+              if (-not (Test-Path $trx)) {
+                  Write-Host "::error::$name wrote no TRX — the run produced no results (exit $exit)."
+                  $failed += "$name (no results)"
+                  Write-Host '::endgroup::'
+                  continue
+              }
+
+              $counters = ([xml](Get-Content $trx)).TestRun.ResultSummary.Counters
+              $total    = [int]$counters.total
+              $passed   = [int]$counters.passed
+              $broke    = [int]$counters.failed
+
+              Write-Host "$name : $passed passed, $broke failed, $total total."
+              $grandTotal += $total
+
+              # Zero discovered tests is the defect the exit code hides — fail on it explicitly.
+              if     ($total -eq 0)  { $failed += "$name (zero tests discovered)" }
+              elseif ($broke -gt 0)  { $failed += "$name ($broke failed)" }
+              elseif ($exit -ne 0)   { $failed += "$name (exit $exit)" }
+
               Write-Host '::endgroup::'
           }
 
@@ -74,4 +110,13 @@ jobs:
               Write-Host "::error::Failing test projects: $($failed -join ', ')"
               exit 1
           }
-          Write-Host "All $($projects.Count) test project(s) passed."
+          Write-Host "All $($projects.Count) test project(s) passed — $grandTotal tests executed."
+
+      # Kept whatever the outcome: when a project reports zero tests the TRX is the only evidence of why.
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: testresults/*.trx
+          if-no-files-found: warn
