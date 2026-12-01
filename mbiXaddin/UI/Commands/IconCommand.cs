@@ -73,8 +73,10 @@ namespace mbiXaddin.UI.Commands
         // ─── Debounce tracking ───────────────────────────────────────────── [#B]
         // The shared consecutive-click window (ClickThrottle), same as the other four buttons. This
         // command is the one that stamps LATE — only once a sync attempt has actually proceeded past the
-        // busy-check — which is why ClickThrottle keeps ShouldThrottle and Stamp as separate calls.
-        private readonly ClickThrottle _throttle = new ClickThrottle();
+        // busy-check — which is why ClickThrottle keeps ShouldRefuse and Stamp as separate calls.
+        // The phrase and log label are bound here, beside the button they describe.
+        private readonly ClickThrottle _throttle =
+            new ClickThrottle("checked for icons", "Icon sync");
 
         // ─── Session trackers for richer tooltips ──────────────────────── [#5]
         // Updated only on state TRANSITIONS via TrackTerminalTransition,
@@ -128,10 +130,10 @@ namespace mbiXaddin.UI.Commands
             // #B: Debounce — block rapid repeated clicks. Sentence case and no scolding, like the rest of
             // the vocabulary: "Too Soon" read as a reprimand for a click the button had invited by
             // staying enabled. The wording now comes from CommandDialogCopy.Throttled, shared with four.
-            if (_throttle.ShouldThrottle(DateTime.Now, out int waitSeconds))
+            if (_throttle.ShouldRefuse(out ClickRefusal refusal))
             {
-                _logger?.LogWarning($"Manual sync debounced — user must wait {waitSeconds}s.", TraceSource);
-                DialogHelper.Say(CommandDialogCopy.Throttled("checked for icons", waitSeconds));
+                _logger?.LogWarning(refusal.LogMessage, TraceSource);
+                DialogHelper.Say(refusal.Copy);
                 Interlocked.Exchange(ref _syncState, 0);
                 return;
             }
@@ -163,7 +165,7 @@ namespace mbiXaddin.UI.Commands
                 // busy-skip used to debounce-lock the next click even though nothing had run. This is the
                 // placement the other four do NOT have, and the reason ClickThrottle.Stamp is a separate
                 // call rather than folded into ShouldThrottle.
-                _throttle.Stamp(DateTime.Now);
+                _throttle.Stamp();
 
                 // Declares the user action for the ICON lane, for the whole operation. This command was
                 // the only one of the five that never did, with two consequences: every status scope it
