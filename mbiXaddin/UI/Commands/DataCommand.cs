@@ -46,8 +46,12 @@ namespace mbiXaddin.UI.Commands
     {
         private const string SourceName = "DataCommand";
 
-        /// <summary>The consecutive-click window, shared so the five buttons throttle alike.</summary>
-        private readonly ClickThrottle _throttle = new ClickThrottle();
+        /// <summary>
+        /// The consecutive-click window, shared so the five buttons throttle alike. The phrase and the
+        /// log label are bound here, beside the button, rather than written at the call site.
+        /// </summary>
+        private readonly ClickThrottle _throttle =
+            new ClickThrottle("synced your data", "Sync");
 
         // ── Controls ──
         private readonly RibbonSplitButton _splitBtn;
@@ -147,27 +151,31 @@ namespace mbiXaddin.UI.Commands
                 return;
             }
 
-            // The gate stops OVERLAPPING clicks; it does not stop CONSECUTIVE ones. A sync against an
-            // unchanged server finishes in well under a second, so without a throttle a user can re-run
-            // a full metadata round trip as fast as they can click — which is exactly what the log
-            // caught on the Assets button.
-            if (_throttle.ShouldThrottle(DateTime.Now, out int wait))
-            {
-                _logger.LogWarning($"Sync debounced — {wait}s remaining.", SourceName);
-                DialogHelper.Say(CommandDialogCopy.Throttled("synced your data", wait));
-
-                _gate.Release();
-                return;
-            }
-
-            // Stamped immediately, as before. See ClickThrottle's note on why each command keeps the
-            // placement it already had rather than being normalised inside a refactor.
-            _throttle.Stamp(DateTime.Now);
-
-            _cts = new CancellationTokenSource();
-
+            // THE GATE IS HELD FROM HERE. The try opens immediately after it is taken, so the finally
+            // at the bottom is the ONE place that releases it — on every path, including the throttle
+            // return just below. Each early return used to carry its own _gate.Release() call, which was
+            // correct but left the next early return anyone adds one line away from leaking the gate and
+            // killing the button for the rest of the Excel session. AssetCommand already does it this
+            // way, and says why at its finally.
             try
             {
+                // The gate stops OVERLAPPING clicks; it does not stop CONSECUTIVE ones. A sync against an
+                // unchanged server finishes in well under a second, so without a throttle a user can re-run
+                // a full metadata round trip as fast as they can click — which is exactly what the log
+                // caught on the Assets button.
+                if (_throttle.ShouldRefuse(out ClickRefusal refusal))
+                {
+                    _logger.LogWarning(refusal.LogMessage, SourceName);
+                    DialogHelper.Say(refusal.Copy);
+                    return;
+                }
+
+                // Stamped immediately, as before. See ClickThrottle's note on why each command keeps the
+                // placement it already had rather than being normalised inside a refactor.
+                _throttle.Stamp();
+
+                _cts = new CancellationTokenSource();
+
                 // 4. Most important step: switch the state to UserAction to allow background messages to appear in the status bar
                 using (_state.BeginUserAction(BootLane.Data))
                 // 5. Open a unified scope (Sync) that wraps all operations to ensure an immediate visual response for the user
@@ -178,7 +186,13 @@ namespace mbiXaddin.UI.Commands
 
                     // ── Phase One: connectivity check (Network) ──
                     scope.Update("Network", "Validating server connectivity...");
-                    await _network.RequestProbeAsync(userInvoked: true).ConfigureAwait(false);
+
+                    // 18-A: ConfigureAwait(TRUE), like AssetCommand, IconCommand and UpdateCommand. This
+                    // continuation shows modal dialogs and ends in RefreshUi, which writes RibbonButton
+                    // properties — COM calls into Excel's STA. On ConfigureAwait(false) all of that ran
+                    // on a thread-pool thread: the offline box could appear behind Excel or hang, and
+                    // the ribbon writes were cross-thread. Everything after this await touches UI.
+                    await _network.RequestProbeAsync(userInvoked: true).ConfigureAwait(true);
 
                     if (!_state.Snapshot.IsOnline)
                     {
@@ -201,7 +215,9 @@ namespace mbiXaddin.UI.Commands
                         _state.SetLicense(LicenseSyncStatus.Running);
 
                         // License refresh is forced because the user requested a manual sync
-                        await _license.CheckLicenseAsync(forceRefresh: true).ConfigureAwait(false);
+                        // 18-A: TRUE — the continuation below writes the status bar and can raise a
+                        // licence dialog. See the note on the Phase One await.
+                        await _license.CheckLicenseAsync(forceRefresh: true).ConfigureAwait(true);
                     }
                     catch (Exception ex)
                     {
@@ -226,7 +242,9 @@ namespace mbiXaddin.UI.Commands
                     // ✅ Update the _lastReport field directly to ensure the data reaches the Tooltip method
                     var lastReport = await _syncManager
                         .RunAsync(forceMetaRefresh: true, isUserAction: true, ct: _cts.Token)
-                        .ConfigureAwait(false);
+                        // 18-A: TRUE — everything after this await writes the bar, the button and
+                        // the dialogs. See the note on the Phase One await.
+                        .ConfigureAwait(true);
 
 
                     // The verb comes from the SAME ladder the button label uses, so the bar and the
@@ -575,10 +593,30 @@ namespace mbiXaddin.UI.Commands
         // HELPERS
         // ============================================================
 
+        /// <summary>
+        /// Local table count, or -1 when it could not be read.
+        /// <para>
+        /// The failure used to go to Debug.WriteLine, which carries [Conditional("DEBUG")] and is
+        /// therefore COMPILED OUT of the shipped build: in release the exception was not logged
+        /// anywhere at all.
+        /// </para>
+        /// <para>
+        /// It also returned 0, and 0 is a VALID count — so RefreshUi cached it and stopped asking, and a
+        /// database that was unreadable for one moment made the ribbon claim "no local data" for the rest
+        /// of the session. -1 is this class's existing "not computed yet" sentinel (see the field
+        /// initialiser), so RefreshUi's `_cachedTableCount &lt; 0` check retries on the next render
+        /// instead. The tooltip is unaffected either way: every place it interpolates the count sits
+        /// behind hasLocalData, which is false for both 0 and -1.
+        /// </para>
+        /// </summary>
         private int GetDataTableCount()
         {
             try { return _db.GetTableNames().Count(t => !t.StartsWith("_SYS_") && !t.StartsWith("sqlite_")); }
-            catch (Exception ex) { Debug.WriteLine($"[WARN] DataCommand count failed: {ex.Message}"); return 0; }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning($"Local table count unavailable: {ex.Message}", SourceName);
+                return -1;
+            }
         }
 
         private static string Truncate(string s, int max)

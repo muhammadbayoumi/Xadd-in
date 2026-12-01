@@ -63,8 +63,12 @@ namespace mbiXaddin.UI.Commands
             RefreshUi(_state.Snapshot);
         }
 
-        /// <summary>The consecutive-click window. Shared with the other four buttons (ClickThrottle).</summary>
-        private readonly ClickThrottle _throttle = new ClickThrottle();
+        /// <summary>
+        /// The consecutive-click window. Shared with the other four buttons (ClickThrottle); the phrase
+        /// and log label are bound here, beside the button.
+        /// </summary>
+        private readonly ClickThrottle _throttle =
+            new ClickThrottle("checked for updates", "Update check");
 
         public async Task ExecuteAsync()
         {
@@ -88,29 +92,32 @@ namespace mbiXaddin.UI.Commands
                 return;
             }
 
-            // The gate stops OVERLAPPING clicks, not CONSECUTIVE ones. An update check against an
-            // unchanged server returns in well under a second, so without this a user can fire a full
-            // network round trip as fast as they can click. Skipped once an update has been FOUND: that
-            // click installs rather than re-checks, and throttling it would block the whole point.
-            if (snap.UpdateState != UpdateStatus.UpdateAvailable)
-            {
-                if (_throttle.ShouldThrottle(DateTime.Now, out int wait))
-                {
-                    _logger?.LogWarning($"Update check debounced — {wait}s remaining.", TraceSource);
-                    DialogHelper.Say(CommandDialogCopy.Throttled("checked for updates", wait));
-
-                    _gate.Release();
-                    return;
-                }
-
-                // Stamped here, immediately after the check — NOT after the guards below. IconCommand
-                // stamps late on purpose (see ClickThrottle's note); this one does not, and the two are
-                // left as they were rather than quietly normalised inside a refactor.
-                _throttle.Stamp(DateTime.Now);
-            }
-
+            // THE GATE IS HELD FROM HERE. The try opens the moment it is taken, so the finally at the
+            // bottom is the ONE place that releases it — on every path, including the throttle return
+            // below. That return used to carry its own _gate.Release(), which was correct but left the
+            // next early return anyone adds one line away from leaking the gate and killing the button
+            // for the rest of the Excel session.
             try // [Modification] Wrap the entire operation in try to guarantee the finally
             {
+                // The gate stops OVERLAPPING clicks, not CONSECUTIVE ones. An update check against an
+                // unchanged server returns in well under a second, so without this a user can fire a
+                // full network round trip as fast as they can click. Skipped once an update has been
+                // FOUND: that click installs rather than re-checks, and throttling it would block the
+                // whole point.
+                if (snap.UpdateState != UpdateStatus.UpdateAvailable)
+                {
+                    if (_throttle.ShouldRefuse(out ClickRefusal refusal))
+                    {
+                        _logger?.LogWarning(refusal.LogMessage, TraceSource);
+                        DialogHelper.Say(refusal.Copy);
+                        return;
+                    }
+
+                    // Stamped here, immediately after the check — NOT after the guards below.
+                    // IconCommand stamps late on purpose (see ClickThrottle's note); this one does not,
+                    // and the two are left as they were rather than normalised inside a refactor.
+                    _throttle.Stamp();
+                }
                 _state.SetUpdateStatus(UpdateStatus.Checking);
 
                 // The user action is declared HERE, around the whole operation — it used to be opened
@@ -237,8 +244,11 @@ namespace mbiXaddin.UI.Commands
                             // "MBI Add-in" — a THIRD spelling, matching neither Identity.Product
                             // ("mbiX add-in") nor the ribbon. The version proves the check reached the
                             // server rather than merely returning.
+                            // plural: false — the template hard-coded "are", so this button shipped
+                            // "Your add-in are current." on the most-clicked of the five.
                             DialogHelper.Say(CommandDialogCopy.UpToDate(
-                                "add-in", Core.Identity.Version, "the published release"));
+                                "add-in", Core.Identity.Version, "the published release",
+                                plural: false));
                         }
                         else
                         {

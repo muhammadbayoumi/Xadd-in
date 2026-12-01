@@ -20,9 +20,11 @@
  *   var result = DialogHelper.ShowConfirm("Delete this item?");
  * ======================================================================================================== */
 
-using mbiXaddin.Core.UI;   // DialogCopy / DialogTone — the words Say() presents
+using mbiXaddin.Core.Logging;   // ILoggerService — so a dialog that cannot be shown says so
+using mbiXaddin.Core.UI;        // DialogCopy / DialogTone — the words Say() presents
 using System;
 using System.Text.RegularExpressions;
+using System.Threading;         // SynchronizationContext — the UI thread dialogs must show on
 using System.Windows.Forms;
 
 namespace mbiXaddin.Infrastructure.UI
@@ -63,10 +65,29 @@ namespace mbiXaddin.Infrastructure.UI
 
     public static class DialogHelper
     {
+        private const string TraceSource = "DialogHelper";
+
         // ── Developer Switch ──
         // Change this to toggle between Classic and Modern rendering.
         // Default: Modern (falls back to Classic automatically on failure).
         public static DialogMode Mode { get; set; } = DialogMode.Modern;
+
+        // ── The UI thread, and somewhere to report when a dialog cannot be shown ──
+        // Both null until Initialize runs, and both optional by design: every path below degrades to
+        // exactly the old behaviour when they are missing, so a dialog raised before the ribbon has
+        // loaded — or inside a test — still works.
+        private static SynchronizationContext _uiContext;
+        private static ILoggerService _logger;
+
+        /// <summary>
+        /// Hands the presenter the UI thread it must show its dialogs on, and somewhere to report when
+        /// it cannot. Called once from Ribbon load, which runs ON the UI thread.
+        /// </summary>
+        public static void Initialize(SynchronizationContext uiContext, ILoggerService logger)
+        {
+            _uiContext = uiContext;
+            _logger = logger;
+        }
 
         // Pre-compiled Regex for Arabic detection
         private static readonly Regex ArabicPattern =
@@ -100,10 +121,13 @@ namespace mbiXaddin.Infrastructure.UI
         public static void Say(DialogCopy copy)
         {
             // No null guard: DialogCopy is a STRUCT, so there is nothing to guard against.
-            switch (copy.Tone)
+            //
+            // The DECISION lives in Core.UI.DialogRouting, where a test can reach it. What is left here
+            // is the dispatch — see DialogRouting's note on why the two were separated.
+            switch (DialogRouting.SeverityFor(copy.Tone))
             {
-                case DialogTone.Error: ShowError(copy.Body, copy.Title); break;
-                case DialogTone.Warning: ShowWarning(copy.Body, copy.Title); break;
+                case DialogSeverity.Error: ShowError(copy.Body, copy.Title); break;
+                case DialogSeverity.Warning: ShowWarning(copy.Body, copy.Title); break;
                 default: ShowInfo(copy.Body, copy.Title); break;
             }
         }
@@ -130,6 +154,42 @@ namespace mbiXaddin.Infrastructure.UI
             MessageBoxButtons buttons = MessageBoxButtons.OK,
             MessageBoxDefaultButton defaultButton = MessageBoxDefaultButton.Button1)
         {
+            // ── UI THREAD, FIRST ──
+            // A modal WinForms dialog belongs on the thread that owns Excel's message pump. Shown from a
+            // thread-pool thread it can appear BEHIND Excel, fail to be modal to it, or hang — and
+            // GetExcelOwner below reads Application.Hwnd, a COM call into Excel's STA.
+            //
+            // Two of the five ribbon commands used to reach here from a ConfigureAwait(false)
+            // continuation. Those awaits were fixed at the call site, which is the real repair; this is
+            // the backstop, so a sixth caller cannot reintroduce the same defect. When the two threads
+            // already match — the normal case — nothing is marshalled and this costs one comparison.
+            //
+            // Send, not Post: the caller is handed a DialogResult and expects the box to have been
+            // answered by the time this returns. That means it BLOCKS the calling thread until the user
+            // dismisses the dialog, which is the same bargain SubscriptionCommand.SendToUi already makes.
+            if (_uiContext != null && SynchronizationContext.Current != _uiContext)
+            {
+                DialogResult marshalled = DialogResult.None;
+                _uiContext.Send(
+                    _ => marshalled = Render(message, title, icon, buttons, defaultButton),
+                    null);
+                return marshalled;
+            }
+
+            return Render(message, title, icon, buttons, defaultButton);
+        }
+
+        /// <summary>
+        /// Builds and shows the box on the CURRENT thread. Split out of <see cref="ShowMessage"/> so the
+        /// UI-thread marshal above has one thing to hand across.
+        /// </summary>
+        private static DialogResult Render(
+            string message,
+            string title,
+            MessageBoxIcon icon,
+            MessageBoxButtons buttons,
+            MessageBoxDefaultButton defaultButton)
+        {
             bool isRtl = IsArabic(message) || IsArabic(title);
             var owner = GetExcelOwner();
 
@@ -140,10 +200,16 @@ namespace mbiXaddin.Infrastructure.UI
                 {
                     return ShowModern(message, title, icon, buttons, defaultButton, isRtl, owner);
                 }
-                catch
+                catch (Exception ex)
                 {
-                    // Modern dialog failed — fall back to Classic silently.
-                    // This ensures the user ALWAYS sees the message regardless of any rendering issues.
+                    // Falls back to Classic so the user ALWAYS sees the message — but NOT silently.
+                    // This catch used to swallow without a trace, which mattered more than it looks: a
+                    // dialog raised on the wrong thread fails HERE, and with nothing logged the only
+                    // evidence of it was erased. A user reporting "the button does nothing" left no line
+                    // in the log to find.
+                    _logger?.LogWarning(
+                        $"Modern dialog failed ({ex.GetType().Name}: {ex.Message}) — fell back to Classic. " +
+                        $"Title='{title}'.", TraceSource);
                     return ShowClassic(message, title, icon, buttons, defaultButton, isRtl, owner);
                 }
             }
@@ -292,8 +358,16 @@ namespace mbiXaddin.Infrastructure.UI
                 int hwnd = Globals.ThisAddIn.Application.Hwnd;
                 return new ExcelWindow(hwnd);
             }
-            catch
+            catch (Exception ex)
             {
+                // Null means the dialog is shown UNPARENTED — not modal to Excel, and able to sit behind
+                // it. That is a real degradation and it used to happen without a trace, so a box the
+                // user never saw looked identical in the log to one they dismissed. LogDebug, not
+                // Warning: Excel legitimately refuses Hwnd while it is busy or shutting down, and this
+                // is called on every dialog.
+                _logger?.LogDebug(
+                    $"Excel window handle unavailable ({ex.GetType().Name}: {ex.Message}) — " +
+                    "the dialog will not be parented to Excel.", TraceSource);
                 return null;
             }
         }

@@ -63,8 +63,13 @@ namespace mbiXaddin.UI.Commands
         /// The consecutive-click window, shared with the other four buttons (ClickThrottle). Long enough
         /// to cover the whole ~400 ms pass plus the moment a hand takes to click again, short enough that
         /// a user who genuinely wants to re-check is not blocked.
+        /// <para>
+        /// The phrase is bound HERE, beside the button it describes. It used to be a bare string literal
+        /// at the call site, where passing another button's wording compiled and shipped.
+        /// </para>
         /// </summary>
-        private readonly ClickThrottle _throttle = new ClickThrottle();
+        private readonly ClickThrottle _throttle =
+            new ClickThrottle("checked your reference files", "Asset check");
 
         /// <summary>
         /// Last caption painted, so the log records TRANSITIONS rather than every snapshot. It exists
@@ -145,16 +150,16 @@ namespace mbiXaddin.UI.Commands
             // DEBOUNCE. The gate alone is not enough: a pass finishes in about 400 ms, so a second
             // click a second later finds the gate open and starts a whole new pass. That is what the
             // log caught — 13 complete cycles, one dialog each.
-            if (_throttle.ShouldThrottle(DateTime.Now, out int wait))
+            if (_throttle.ShouldRefuse(out ClickRefusal refusal))
             {
-                _log?.LogWarning($"Asset check debounced — {wait}s remaining.", SourceName);
-                DialogHelper.Say(CommandDialogCopy.Throttled("checked your reference files", wait));
+                _log?.LogWarning(refusal.LogMessage, SourceName);
+                DialogHelper.Say(refusal.Copy);
                 return;
             }
 
             // Stamped immediately, as before — not after the probe below. See ClickThrottle's note on why
             // each command keeps the placement it had.
-            _throttle.Stamp(DateTime.Now);
+            _throttle.Stamp();
 
             // DISABLE NOW, not after the probe. Checking is the only status that greys this button, and
             // it used to be published by the service — i.e. AFTER a network round trip. The probe is
