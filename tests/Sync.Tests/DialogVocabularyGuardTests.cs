@@ -120,15 +120,68 @@ namespace Sync.Tests
                     // leaves the ask reading a window the same click just opened.
                     missing.Add($"{f} (Stamps before it asks — the two calls are in the wrong order)");
 
-                // The refusal must be ACTED on, not merely obtained. `if (` immediately before the ask
-                // is how all five branch on it; an ignored return value throttles nothing.
-                if (ask > 0 && !code.Substring(0, ask).EndsWith("if(", StringComparison.Ordinal))
-                    missing.Add($"{f} (asks ShouldRefuse outside an if — the answer is not acted on)");
+                // The refusal must be ACTED on, not merely obtained: an ignored return value throttles
+                // nothing. The call has to sit inside a condition — either directly after `if (`, or
+                // after a `&&`, which is how UpdateCommand combines it with "is this click a check".
+                if (ask > 0)
+                {
+                    string before = code.Substring(0, ask);
+                    bool inACondition = before.EndsWith("if(", StringComparison.Ordinal)
+                                     || before.EndsWith("&&", StringComparison.Ordinal)
+                                     || before.EndsWith("||", StringComparison.Ordinal);
+                    if (!inACondition)
+                        missing.Add($"{f} (asks ShouldRefuse outside a condition — the answer is not acted on)");
+                }
             }
 
             Assert.True(missing.Count == 0,
                 "These commands have no working click throttle: " + string.Join(", ", missing) +
                 ". A gate stops OVERLAPPING clicks; only a throttle stops CONSECUTIVE ones.");
+        }
+
+        [Fact]
+        public void NoCommandStampsItsThrottleBeforeItsConnectivityAbort()
+        {
+            // All five now stamp where the run PROCEEDS, not where the click arrives. Four of them used
+            // to stamp on entry, so a click turned away offline still started the clock and refused the
+            // user's next, legitimate click — in a message claiming the button HAD just done the work.
+            //
+            // Held against source text because the commands carry VSTO and cannot be file-linked.
+            //
+            // The search is SCOPED to the span between the throttle question and the stamp, which is
+            // inside ExecuteAsync in all five. Searching the whole file does not work and is worth
+            // recording: every one of these commands also reads IsOnline in a tooltip builder further
+            // down, so an unscoped IndexOf finds that one and compares two unrelated positions. A guard
+            // that passes or fails for the wrong reason is worse than no guard.
+            var offenders = new List<string>();
+
+            // Each of the five aborts on connectivity through one of these reads.
+            string[] abortForms = { "!_state.Snapshot.IsOnline", "!snap.IsOnline", "if(!online)" };
+
+            foreach (string f in Commands)
+            {
+                string code = SourceTextGuard.Dense(Code(f));
+
+                int ask = code.IndexOf("_throttle.ShouldRefuse(", StringComparison.Ordinal);
+                int stamp = code.IndexOf("_throttle.Stamp(", StringComparison.Ordinal);
+                if (ask < 0 || stamp < 0) continue;      // the throttle guard above already reports this
+
+                // The FIRST connectivity read after the question — i.e. the one on this click's path.
+                int abort = -1;
+                foreach (string form in abortForms)
+                {
+                    int at = code.IndexOf(form, ask, StringComparison.Ordinal);
+                    if (at >= 0 && (abort < 0 || at < abort)) abort = at;
+                }
+
+                if (abort < 0 || abort > stamp)
+                    offenders.Add($"{f} (stamps before its offline abort)");
+            }
+
+            Assert.True(offenders.Count == 0,
+                "These commands open the throttle window for a click that may never run: " +
+                string.Join(", ", offenders) +
+                ". Stamp where the work PROCEEDS — otherwise the refusal claims work that never happened.");
         }
 
         [Fact]

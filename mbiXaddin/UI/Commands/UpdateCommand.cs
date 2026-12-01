@@ -104,19 +104,16 @@ namespace mbiXaddin.UI.Commands
                 // full network round trip as fast as they can click. Skipped once an update has been
                 // FOUND: that click installs rather than re-checks, and throttling it would block the
                 // whole point.
-                if (snap.UpdateState != UpdateStatus.UpdateAvailable)
-                {
-                    if (_throttle.ShouldRefuse(out ClickRefusal refusal))
-                    {
-                        _logger?.LogWarning(refusal.LogMessage, TraceSource);
-                        DialogHelper.Say(refusal.Copy);
-                        return;
-                    }
+                //
+                // Named, because the STAMP now happens further down — past the connectivity abort — and
+                // has to know this was a check rather than an install when it gets there.
+                bool clickIsAThrottledCheck = snap.UpdateState != UpdateStatus.UpdateAvailable;
 
-                    // Stamped here, immediately after the check — NOT after the guards below.
-                    // IconCommand stamps late on purpose (see ClickThrottle's note); this one does not,
-                    // and the two are left as they were rather than normalised inside a refactor.
-                    _throttle.Stamp();
+                if (clickIsAThrottledCheck && _throttle.ShouldRefuse(out ClickRefusal refusal))
+                {
+                    _logger?.LogWarning(refusal.LogMessage, TraceSource);
+                    DialogHelper.Say(refusal.Copy);
+                    return;
                 }
                 _state.SetUpdateStatus(UpdateStatus.Checking);
 
@@ -153,6 +150,14 @@ namespace mbiXaddin.UI.Commands
                         _state.SetUpdateStatus(ComputeFallbackStatus());
                         return;
                     }
+
+                    // STAMP HERE: the run has PROCEEDED past the connectivity abort. IconCommand has
+                    // always stamped here — only once a sync attempt actually goes ahead — and the other
+                    // four stamped on entry, so a click turned away offline still started the clock and
+                    // refused the user's next, legitimate click for a run that never happened. Worse, the
+                    // refusal then said the button HAD just done the work. All five now stamp where the
+                    // work begins. Still only for a check: an install click was never throttled.
+                    if (clickIsAThrottledCheck) _throttle.Stamp();
 
                     // Smart logic: direct installation or a check
                     bool updateAlreadyFound = (snap.UpdateState == UpdateStatus.UpdateAvailable);

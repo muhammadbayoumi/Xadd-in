@@ -157,10 +157,6 @@ namespace mbiXaddin.UI.Commands
                 return;
             }
 
-            // Stamped immediately, as before — not after the probe below. See ClickThrottle's note on why
-            // each command keeps the placement it had.
-            _throttle.Stamp();
-
             // DISABLE NOW, not after the probe. Checking is the only status that greys this button, and
             // it used to be published by the service — i.e. AFTER a network round trip. The probe is
             // exactly the window the user was clicking through. Publishing it here closes that window;
@@ -206,6 +202,13 @@ namespace mbiXaddin.UI.Commands
                             : null));
                     return;
                 }
+
+                // STAMP HERE: the run has PROCEEDED past the connectivity abort. IconCommand has always stamped here —
+                // only once a sync attempt actually goes ahead — and the other four stamped on entry, so a
+                // click turned away offline still started the clock and refused the user's next, legitimate
+                // click for a run that never happened. Worse, the refusal then said the button HAD just done
+                // the work. All five now stamp where the work begins.
+                _throttle.Stamp();
 
                 try
                 {
