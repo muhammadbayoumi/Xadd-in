@@ -609,19 +609,36 @@ namespace mbiXaddin.Core.Entities
  *   No changes in: TsvParser, MetadataOrchestrator, SYS_DATA_MAP schema.
  *
  * ── MapProcessConfig — future properties ─────────────────────────────────────────────────────────
- *   LogOnNull       (bool)    — write warning to PipelineLog when value is null.
+ *   LogOnNull       (bool)    — write a LogWarning when the value is null.
  *   StrictType      (bool)    — reject value if type conversion is approximate (e.g. "12.5" → 12 for INT).
  *   TrimWhitespace  (bool)    — trim internal whitespace (not just leading/trailing).
  *   MaxLength       (int)     — truncate text values exceeding N characters.
  *   To add: property in MapProcessConfig + handle in DataIngestionService.
  *
- * ── PipelineLogger integration ───────────────────────────────────────────────────────────────────
- *   When PipelineLogger is built, DataIngestionService should log every mapping event:
- *     - MAP_RESOLVE: which source column matched (or failed to match)
- *     - TRANSFORM: input → output for each transform step
- *     - DEFAULT_USED: when NullStrategy=UseDefault was applied
- *     - TYPE_CONVERT: when SmartConverter changed the value type
- *   These events are written to _SYS_PIPELINE_LOG for review in ETL Inspector.
+ * ── "Where did ingestion break?" — read the ordinary log ─────────────────────────────────────────
+ *   That question is what PipelineLogger existed to answer, and this section used to describe how:
+ *   DataIngestionService would write every mapping event — MAP_RESOLVE, TRANSFORM, DEFAULT_USED,
+ *   TYPE_CONVERT — to _SYS_PIPELINE_LOG, for review in the ETL Inspector.
+ *
+ *   It is answered by the ORDINARY DEVELOPER LOG now, and there is no pipeline database. Two logs for
+ *   one question was the whole reason to drop it: 1ff07e3 (2026-07-15) removed PipelineLogger and its
+ *   two SQLite tables outright and redirected the diagnostics — LogDebug for the what-happened trace,
+ *   LogWarning for a problem. Both sit below Error, so they reach the local FILE only in a
+ *   Developer/Debug build, while the breadcrumb ring and the telemetry funnel keep them in every
+ *   build and attach the last 25 to any error report.
+ *
+ *   So to find where a fetch went wrong: run a Developer build and read the log. The events this
+ *   section listed are all still recorded — a resolved or unmatched source column, each transform
+ *   step, an applied default, a changed value type — just in one place instead of two. That same
+ *   change also made ExecuteMapping's silent NULL type-conversion data loss an explicit warning,
+ *   which the pipeline table had been swallowing.
+ *
+ *   The ETL Inspector no longer tails a table either: it recomputes its alerts live from
+ *   TableMetadataContext.ValidateCompleteness each time it opens.
+ *
+ *   _SYS_PIPELINE_LOG and _SYS_PERSISTENT_ALERTS are still CREATED, deliberately and unwritten, for
+ *   the test projects and the schema-guard maintenance. Nothing writes a row to either and nothing
+ *   reads one — so an empty table is the expected state, not a symptom.
  *
  * ════════════════════════════════════════════════════════════════════════════════════════════════════
  */
