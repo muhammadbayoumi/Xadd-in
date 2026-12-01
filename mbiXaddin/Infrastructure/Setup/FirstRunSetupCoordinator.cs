@@ -113,6 +113,7 @@ namespace mbiXaddin.Infrastructure.Setup
         private DateTime _attemptStartUtc;
         private DateTime _attemptStartLocal;    // DataSyncReport.FinishedAt is local time
         private DateTime _lastStepProgressUtc;
+        private long _attemptStartBytes;        // the shared meter at the start, for "how much came down"
         private int _lastIconsDone, _lastDataDone, _lastRegistered;
 
         // False while the boot is still on its local stages (licence seed, registry prime, the probe).
@@ -273,6 +274,7 @@ namespace mbiXaddin.Infrastructure.Setup
             _attemptStartUtc = DateTime.UtcNow;
             _attemptStartLocal = DateTime.Now;
             _lastStepProgressUtc = _attemptStartUtc;
+            _attemptStartBytes = _meter.TotalBytes;
             _lastIconsDone = _lastDataDone = _lastRegistered = 0;
             _attemptStopped = NewStopSignal();
             _snapshot = SetupSnapshot.Running(BaselinePercent(), TimeSpan.Zero);
@@ -359,10 +361,12 @@ namespace mbiXaddin.Infrastructure.Setup
         {
             TimeSpan took;
             int attempt;
+            long kb;
 
             lock (_gate)
             {
                 if (_snapshot.Phase == SetupPhase.Succeeded) return;
+                kb = (_meter.TotalBytes - _attemptStartBytes) / 1024;
 
                 StopTimerLocked();
                 _record = _record.Complete();
@@ -375,7 +379,7 @@ namespace mbiXaddin.Infrastructure.Setup
 
             _logger?.LogInfo(
                 $"First-run setup finished: every required download arrived (attempt {attempt}, " +
-                $"{took.TotalSeconds:F0}s). The full ribbon is back and setup will not run again.", SourceName);
+                $"{took.TotalSeconds:F0}s, {kb} KB received). The full ribbon is back and setup will not run again.", SourceName);
 
             PublishIfChanged(force: true);
 
@@ -400,7 +404,8 @@ namespace mbiXaddin.Infrastructure.Setup
 
                 StopTimerLocked();
                 var gathered = GatherLocked();
-                facts = gathered.ToString();
+                facts = gathered + $"; {(_meter.TotalBytes - _attemptStartBytes) / 1024} KB received in " +
+                        $"{(DateTime.UtcNow - _attemptStartUtc).TotalSeconds:F0}s";
                 _snapshot = SetupSnapshot.Failed(cause, _snapshot.Percent);
                 _attemptStopped.TrySetResult(false);
                 _retryCts?.Cancel();
