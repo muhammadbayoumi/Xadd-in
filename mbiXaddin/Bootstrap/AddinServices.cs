@@ -12,6 +12,7 @@ using mbiXaddin.Infrastructure.Logging;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.Security;
 using mbiXaddin.Infrastructure.Services;
+using mbiXaddin.Infrastructure.Setup;
 using mbiXaddin.Infrastructure.Engines;
 using mbiXaddin.Infrastructure.Pipeline;
 using mbiXaddin.Infrastructure.Storage;
@@ -102,6 +103,11 @@ namespace mbiXaddin.Bootstrap
                 services.AddSingleton<MetadataOrchestrator>();
                 services.AddSingleton<DataIngestionService>();
                 services.AddSingleton<SyncManager>();
+
+                // The one owner of the first-run setup session (issue #30). After SyncManager, which it
+                // drives on Retry; resolved by the Bootstrapper on the UI thread so its ribbon event is
+                // posted to the UI context.
+                services.AddSingleton<IFirstRunSetup, FirstRunSetupCoordinator>();
 
                 services.AddSingleton<ITaskPaneManager, TaskPaneManager>();
                 services.AddSingleton<ExportEngine>();

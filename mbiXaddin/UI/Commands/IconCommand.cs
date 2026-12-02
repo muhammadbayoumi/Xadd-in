@@ -1,4 +1,4 @@
-﻿using mbiXaddin.Core;
+using mbiXaddin.Core;
 using mbiXaddin.Core.UI;
 using mbiXaddin.Infrastructure.Icon;
 using mbiXaddin.Core.Logging;
@@ -326,23 +326,19 @@ namespace mbiXaddin.UI.Commands
                 // IconButtonView; the verbose SuperTip stays command-side. Applied through the shared
                 // applier (same icon-assignment path as the other buttons, 7-A).
                 int percent = snap.IconsTotal > 0 ? (snap.IconsDownloaded * 100) / snap.IconsTotal : 0;
+                // The icon lane's own captions, always. During a first run this button used to stand in for
+                // the whole add-in; setup now has its own ribbon group (grpFirstRunSetup, issue #30).
                 var view = IconButtonView.From(
                     state: snap.IconState,
                     blocked: snap.IsBlockedByRequiredUpdate,
-                    // Published by the ribbon when it reduces itself, cleared when it restores — so the
-                    // caption can never describe a first run the user is no longer looking at.
-                    firstRun: snap.IsFirstRunSetup,
                     // The full fact, not snap.IsOnline — that collapses Unknown into "not online" and
                     // made this button say "Offline Icons" before the first probe had even returned.
                     connectivity: snap.Connectivity,
                     enabled: ComputeEnabled(snap),
                     percent: percent,
                     displayVersion: DisplayVersion(snap.IconVersion));
-                // The first-run caption carries a live percentage, so no fixed StateIcons key can ever
-                // equal it. Name the state explicitly for that one branch and let every other state stay
-                // label-keyed, the way this button has always worked.
-                _applier.Apply(view, BuildIconSuperTip(snap),
-                    snap.IsFirstRunSetup ? IconStates.FirstRun : null);
+                // Label-keyed, like every state of this button: each caption is a StateIcons key.
+                _applier.Apply(view, BuildIconSuperTip(snap));
             }
             catch (Exception ex)
             {
@@ -381,7 +377,6 @@ namespace mbiXaddin.UI.Commands
         {
             if (snap.IsBlockedByRequiredUpdate)
                 return "A required add-in update must be installed before icon actions are available.";
-            if (snap.IsFirstRunSetup) return BuildFirstRunTip(snap);
             if (snap.IconState == IconSyncStatus.Checking) return BuildCheckingTip(snap);
             if (snap.IconState == IconSyncStatus.Syncing) return BuildSyncingTip(snap);
             if (!snap.IsOnline) return BuildOfflineTip(snap);
@@ -440,34 +435,6 @@ namespace mbiXaddin.UI.Commands
             return "Contacting the icon repository to compare versions...\n\n" +
                    $"Current local version: v.{DisplayVersion(snap.IconVersion)}\n" +
                    "This usually takes 1–3 seconds.";
-        }
-
-        /// <summary>
-        /// The first-run tip. Deliberately NOT BuildSyncingTip: that one is written for someone who chose
-        /// to sync icons and wants the file count and the target version. This reader has never seen the
-        /// add-in, did not ask for anything, and is looking at one button on an otherwise empty ribbon —
-        /// so it answers their three questions instead. How far along? How long? Is this every time?
-        ///
-        /// <para>
-        /// NO progress bar here. There is exactly one, and it is on the label — see IconButtonView. This
-        /// text carries only what the bar cannot say: the file count, which keeps moving during the four
-        /// or five seconds a ten-percent segment takes to fill, and the promise that this is a one-time
-        /// wait rather than how the add-in always starts.
-        /// </para>
-        /// </summary>
-        private string BuildFirstRunTip(AddinSnapshot snap)
-        {
-            int total = snap.IconsTotal;
-            int done = snap.IconsDownloaded;
-
-            // Before the manifest lands there is no total, so a "0 of 0 files" line would be worse than
-            // silence — it reads as nothing to do rather than not counted yet.
-            string counted = total > 0 ? $"{done} of {total} files\n\n" : string.Empty;
-
-            return counted +
-                   "Setting up for first use — the icons are being downloaded once and kept on this " +
-                   "computer.\n" +
-                   "The rest of the ribbon appears as soon as this finishes. It will not happen again.";
         }
 
         private string BuildSyncingTip(AddinSnapshot snap)
