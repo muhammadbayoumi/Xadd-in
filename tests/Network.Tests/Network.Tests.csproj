@@ -21,6 +21,10 @@
     <!-- HappyEyeballsHandler is dependency-free (System.* only), so compile the production source directly
          under net8.0 to exercise the race + HTTP/1.1 parser through injected resolve/connect seams. -->
     <Compile Include="..\..\mbiXaddin\Infrastructure\Network\HappyEyeballsHandler.cs" Link="HappyEyeballsHandler.cs" />
+    <!-- The byte meter behind the first-run stall watchdog (issue #30, decision 6B): one DelegatingHandler
+         on the shared HttpClient that counts every response body byte. System.Net.Http only, so it is
+         exercised here against a stub inner handler instead of the network. -->
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Network\TransferMeter.cs" Link="TransferMeter.cs" />
   </ItemGroup>
 
 </Project>

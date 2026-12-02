@@ -81,11 +81,19 @@ namespace mbiXaddin.Core
         /// </summary>
         public bool SyncWithheld { get; }
 
+        /// <summary>
+        /// Sources and entities a retry could fix (SyncReport.RetryableFailures). The first-run setup waits
+        /// on this rather than on <see cref="SourcesFailed"/>: a source missing on the server still reads as
+        /// failed on the Data button, but it does not hold a new user's ribbon (issue #30, ruling 3A).
+        /// </summary>
+        public int RetryableFailures { get; }
+
         /// <param name="isUserAction">
         /// Trailing and optional so the existing positional call sites keep compiling; there is only one
         /// real producer (SyncReport.ToSnapshot) and it passes this explicitly.
         /// </param>
         /// <param name="syncWithheld">Trailing and optional for the same reason.</param>
+        /// <param name="retryableFailures">Trailing and optional for the same reason.</param>
         public DataSyncReport(
             DateTime? finishedAt, TimeSpan duration, bool isAborted,
             int totalEntities, int passed, int failed, int skipped, int teasers,
@@ -94,7 +102,8 @@ namespace mbiXaddin.Core
             int orphansRemoved, int licensePurged, int regionPurged,
             IReadOnlyList<DataSyncEntityLine> entries,
             bool isUserAction = false,
-            bool syncWithheld = false)
+            bool syncWithheld = false,
+            int retryableFailures = 0)
         {
             FinishedAt = finishedAt;
             Duration = duration;
@@ -117,6 +126,7 @@ namespace mbiXaddin.Core
             Entries = entries ?? new List<DataSyncEntityLine>();
             IsUserAction = isUserAction;
             SyncWithheld = syncWithheld;
+            RetryableFailures = retryableFailures;
         }
     }
 }

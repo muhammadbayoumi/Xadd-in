@@ -447,6 +447,7 @@
     <Compile Include="Infrastructure\Network\ApiErrorMessage.cs" />
     <Compile Include="Infrastructure\Network\HappyEyeballsHandler.cs" />
     <Compile Include="Infrastructure\Network\HttpClientService.cs" />
+    <Compile Include="Infrastructure\Network\TransferMeter.cs" />
     <Compile Include="Core\Logging\LogDomain.cs" />
     <Compile Include="Core\Identity.cs" />
     <Compile Include="Infrastructure\Security\LicenseService.cs" />
