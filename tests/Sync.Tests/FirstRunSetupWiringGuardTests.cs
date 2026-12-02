@@ -33,8 +33,20 @@ namespace Sync.Tests
             // reported Succeeded.
             string code = Boot();
             Lacks(code, "forceMetaRefresh:false", "A boot sync runs on the URL-less cached registry again.");
-            Assert.True(Regex.Matches(code, "forceMetaRefresh:true").Count >= 2,
-                "The late-licence re-run no longer fetches metadata live.");
+
+            // Bound the check to the re-run itself. A whole-file count of "forceMetaRefresh:true" had
+            // slack - three live calls against a threshold of two - so DELETING this argument (which
+            // falls back to RunAsync's default, false) or replacing it with an expression that is false
+            // in practice both left the guard green with the defect back. Measured at f6eac30.
+            int block = code.IndexOf("syncReport.SyncWithheld", StringComparison.Ordinal);
+            Assert.True(block >= 0, "The withheld-sync retry block is gone - re-anchor this guard.");
+            int call = code.IndexOf(".RunAsync(", block, StringComparison.Ordinal);
+            Assert.True(call >= 0, "The withheld-sync retry no longer re-runs the sync.");
+            int open = call + ".RunAsync(".Length;
+            string args = code.Substring(open, code.IndexOf(')', open) - open);
+            Assert.True(args.StartsWith("forceMetaRefresh:true,", StringComparison.Ordinal),
+                "The late-licence re-run no longer passes forceMetaRefresh: true as a literal - " +
+                "it would reload the URL-less cached registry. Its arguments: " + args);
         }
 
         // ── Progress the watchdog can see ──
