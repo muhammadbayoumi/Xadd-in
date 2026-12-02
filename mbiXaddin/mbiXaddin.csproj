@@ -282,7 +282,7 @@
     <None Include="GUIDE\Files.md" />
     <None Include="GUIDE\[GUIDE] Document Library.md" />
     <None Include="GUIDE\MASTER INSTRUCTION.md" />
-    <None Include="GUIDE\mbiXaddin ??? Startup Lifecycle Guide.md" />
+    <None Include="GUIDE\mbiXaddin — Startup Lifecycle Guide.md" />
     <Compile Include="Core\Utils\JsonSafeParser.cs" />
     <Compile Include="Core\Utils\DriveUrlResolver.cs" />
     <Compile Include="Infrastructure\Pipeline\PipelineDomain.cs" />
@@ -473,7 +473,7 @@
     <Compile Include="Core\Licensing\LicenseProfileMapper.cs" />
     <!-- Authored endpoint values. Embedded (not Content) so the six Google Sheet URLs never land on disk,
          and so the first read on the UI thread at boot is memory-only. Resource name is derived from the
-         root namespace + folder: mbiXaddin.Core.endpoints.json ??? EndpointCatalog.ResourceName must match. -->
+         root namespace + folder: mbiXaddin.Core.endpoints.json — EndpointCatalog.ResourceName must match. -->
     <EmbeddedResource Include="Core\endpoints.json" />
     <EmbeddedResource Include="mbiXRibbon.resx">
       <DependentUpon>mbiXRibbon.cs</DependentUpon>
@@ -487,7 +487,7 @@
       <AutoGen>True</AutoGen>
       <DependentUpon>Resources.resx</DependentUpon>
     </Compile>
-    <None Include="GUIDE\ExportService ??? Test Checklist.md" />
+    <None Include="GUIDE\ExportService — Test Checklist.md" />
     <None Include="GUIDE\Bugs.md" />
     <None Include="GUIDE\vivid-weaving-fairy.md" />
     <None Include="GUIDE\[GUIDE] Log.md" />
@@ -556,5 +556,4 @@
     </PropertyGroup>
     <Error Condition="!Exists('..\packages\Stub.System.Data.SQLite.Core.NetFramework.1.0.119.0\build\net46\Stub.System.Data.SQLite.Core.NetFramework.targets')" Text="$([System.String]::Format('$(ErrorText)', '..\packages\Stub.System.Data.SQLite.Core.NetFramework.1.0.119.0\build\net46\Stub.System.Data.SQLite.Core.NetFramework.targets'))" />
   </Target>
-  <PropertyGroup><FromUpstream>yes</FromUpstream></PropertyGroup>
 </Project>
