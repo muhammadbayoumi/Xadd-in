@@ -1,0 +1,534 @@
+# after-merge.ps1 -- get a merge from GitHub into the Excel on this machine, in the only order that
+# works, and refuse to continue where a step cannot be proven.
+#
+#   powershell.exe -ExecutionPolicy Bypass -File tools\after-merge.ps1 -Plan
+#   powershell.exe -ExecutionPolicy Bypass -File tools\after-merge.ps1 -Merge <merge-commit-sha>
+#   ... open Excel once ...
+#   powershell.exe -ExecutionPolicy Bypass -File tools\after-merge.ps1 -Verify
+#
+# WHY A SCRIPT AND NOT A CHECKLIST
+# Six agents mapped this chain and found 49 steps and 45 ways for it to go wrong, 34 of which produce
+# no error the owner would see. Three adversaries then found ten scenarios in which every step passes
+# and Excel still runs pre-merge code. The order has to be enforced, not documented.
+#
+# THE TWO THAT ACTUALLY HAPPENED
+#   2026-12-01 23:20  a build ran on a checkout 19 commits behind. It regenerated the manifests,
+#                     recompiled nothing, and every timestamp afterwards looked fresh. Four Excel
+#                     sessions then loaded a DLL built 1h40m earlier and logged the same version.
+#   2026-12-02 08:02  pull, then build 20 seconds later, then Excel: it worked. The only difference
+#                     was the order.
+#
+# THE PARK, AND WHY IT IS BUILT THE WAY IT IS
+# On this machine mbiXaddin.csproj is permanently dirty: it carries this machine's temporary signing
+# identity, the .pfx is gitignored, and that delta exists nowhere else (issue #32). It is also the one
+# file the incoming commits touch, so it blocks every fast-forward. The first version of this script
+# parked it and lost it, four ways, all found by the merge gate on PR #59:
+#   - `Out-File -Encoding utf8` writes a BOM and CRLF in PS 5.1, and `git apply` then refuses the
+#     patch. Measured on the real delta: git's own output 1214 bytes / no BOM / LF; through the
+#     pipeline 1242 bytes / BOM / CRLF, and the apply fails. So EVERY run took the failing path.
+#   - the revert ran before anything proved the patch could be re-applied.
+#   - no abort path restored it, and the fetch-failure message even said "Nothing has changed yet".
+#   - a second run saw a clean tree, skipped the restore, and built with the RELEASE identity.
+# Hence: git writes the patch itself, `apply --check` gates the revert, a `finally` restores on every
+# exit, and the patch file's existence is the resume flag.
+#
+# ONE DEPARTURE FROM .claude/review-profile.md, DELIBERATE
+# The profile says `/t:Compile`, never `/t:Build`, because a full build rewrites the HKCU registration
+# and can disturb an open Excel. That rule is written for a reviewer proving a change compiles. This
+# script's whole purpose is the opposite: to get the build into Excel, which needs the manifests
+# regenerated and the registration pointing at this checkout. Both of the profile's stated reasons are
+# handled rather than ignored - Excel is proven closed before the build and re-proven after, and the
+# registration is read back. See the issue filed against the profile to scope its wording.
+#
+# ASCII-only: a .ps1 without a BOM is read as ANSI by Windows PowerShell, and non-ASCII inside a
+# string literal turns into mojibake that breaks the parser with misleading errors.
+
+[CmdletBinding(DefaultParameterSetName = 'Run')]
+param(
+    # The merge commit SHA: gh pr view <N> --json mergeCommit -q .mergeCommit.oid
+    # Without it the run can prove "level with origin/main" but not "contains the merge I care about".
+    [Parameter(ParameterSetName = 'Run')][string]$Merge,
+
+    # Print the ordered plan and the live state it would act on. Changes nothing.
+    [Parameter(ParameterSetName = 'Plan')][switch]$Plan,
+
+    # Run only the verification, after Excel has been opened once.
+    [Parameter(ParameterSetName = 'Verify')][switch]$Verify,
+
+    # Skip the MSBuild call, for when Visual Studio did the build.
+    [Parameter(ParameterSetName = 'Run')][switch]$SkipBuild
+)
+
+$ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot '_mbix.ps1')
+
+$Tools = $PSScriptRoot
+$step = 0
+$script:Parked = $false
+$script:ParkConflicted = $false
+$script:PatchFile = $null
+$script:Repo = $null
+$script:CsprojRel = 'mbiXaddin/mbiXaddin.csproj'
+
+function Step([string]$t) { $script:step++; Write-Host ''; Write-Host ("  [$script:step] " + $t) -ForegroundColor Cyan }
+function Info([string]$t) { Write-Host ('      ' + $t) }
+function Ok([string]$t) { Write-Host ('      OK   ' + $t) -ForegroundColor Green }
+function Note([string]$t) { Write-Host ('      note ' + $t) -ForegroundColor Yellow }
+
+# Die THROWS rather than exits, so the finally that restores the signing override always runs. Both
+# arguments are wrapped in parentheses at every call site: in a command invocation PowerShell parses
+# arguments in argument mode, where `+` is not an operator - it becomes extra positional arguments,
+# which a simple function swallows into $args in silence. That defect shipped in the first version of
+# this file and printed the detached-HEAD remedy as the fragment `git -C "`.
+function Die([string]$what, [string]$fix) {
+    throw (New-Object System.Management.Automation.RuntimeException ("MBIXSTOP`n" + $what + "`n" + $fix))
+}
+
+# A patch and state file per checkout, not per machine: several worktrees share one %TEMP%, and a
+# fixed name lets one run read another's state.
+function Get-Tag([string]$path) {
+    $sha = New-Object System.Security.Cryptography.SHA256Managed
+    $h = $sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($path.ToLowerInvariant()))
+    return ([System.BitConverter]::ToString($h).Replace('-', '').Substring(0, 8))
+}
+
+# ---------------------------------------------------------------- where Excel loads from
+
+$reg = Get-MbixRegistration
+if (-not $reg) {
+    Write-Host ''
+    Write-Host '      STOP  Excel has no mbiXaddin registration.' -ForegroundColor Red
+    Write-Host '      fix   tools\use-addin.ps1 -Dev' -ForegroundColor Yellow
+    Write-Host ''
+    exit 1
+}
+if (-not $reg.IsDevBuild) {
+    Write-Host ''
+    Write-Host ('      STOP  The registration does not point at a checkout build folder: ' + $reg.BinDir) -ForegroundColor Red
+    Write-Host '      fix   This is not a development build - an installed release loads from the' -ForegroundColor Yellow
+    Write-Host '            ClickOnce store. Run tools\use-addin.ps1 -Dev to point Excel at a build.' -ForegroundColor Yellow
+    Write-Host ''
+    exit 1
+}
+
+$R = $reg.Checkout
+$script:Repo = $R
+$Config = $reg.Config
+$Dll = $reg.DllPath
+$Csproj = Join-Path $R 'mbiXaddin\mbiXaddin.csproj'
+$tag = Get-Tag $R
+$StateFile = Join-Path $env:TEMP ('mbix-after-merge-' + $tag + '.json')
+$script:PatchFile = Join-Path $env:TEMP ('mbix-local-csproj-' + $tag + '.patch')
+
+# ---------------------------------------------------------------- the restore, from anywhere
+
+function Restore-Park {
+    if (-not $script:Parked) { return }
+    if (-not (Test-Path $script:PatchFile)) { return }
+    # Already back? Look at BOTH staged and unstaged - a previous apply stages its result.
+    $d = Invoke-Git $script:Repo @('status','--porcelain','--',$script:CsprojRel)
+    if ($d.Out -match [regex]::Escape($script:CsprojRel)) { return }
+    Write-Host ''
+    Write-Host '      restoring the parked signing override...' -ForegroundColor Yellow
+    $a = Invoke-Git $script:Repo @('apply','--3way',$script:PatchFile)
+
+    # A --3way apply that conflicts exits non-zero AND leaves conflict markers in the file, which
+    # still reads as "the override is present" to a text search - the markers contain it. Measured:
+    # the file came back as `UU mbiXaddin/mbiXaddin.csproj`, and a csproj with conflict markers
+    # fails the build with an error that says nothing about this. Detect it and stop.
+    $st = Invoke-Git $script:Repo @('status','--porcelain','--',$script:CsprojRel)
+    if ($st.Out -match '^(U.|.U|AA|DD)') {
+        Write-Host '      CONFLICT re-applying the signing override.' -ForegroundColor Red
+        Write-Host ('      ' + $st.Out) -ForegroundColor Red
+        Write-Host '      The csproj now holds CONFLICT MARKERS, not a working file. Resolve it by hand:' -ForegroundColor Yellow
+        Write-Host '      keep the pulled version and set only <ManifestKeyFile> and' -ForegroundColor Yellow
+        Write-Host '      <ManifestCertificateThumbprint> back to this machine''s values, then' -ForegroundColor Yellow
+        Write-Host ('      git -C "' + $script:Repo + '" add ' + $script:CsprojRel) -ForegroundColor Yellow
+        Write-Host ('      The patch is kept at ' + $script:PatchFile + '. See issue #32.') -ForegroundColor Yellow
+        $script:ParkConflicted = $true
+        return
+    }
+
+    # `git apply --3way` writes the INDEX as well as the working tree, so the restored delta is
+    # staged. Unstage it, so the tree is in exactly the state it was parked from - an unstaged
+    # modification - and so the check below (which reads unstaged changes) is meaningful. Measured:
+    # without this, a clean apply left `M  mbiXaddin/mbiXaddin.csproj` and the verification read it
+    # as "the delta is gone after re-applying".
+    Invoke-Git $script:Repo @('restore','--staged','--',$script:CsprojRel) | Out-Null
+
+    $d2 = Invoke-Git $script:Repo @('diff','--name-only')
+    if ($d2.Out -match [regex]::Escape($script:CsprojRel)) {
+        Write-Host '      OK   the signing override is back in the working tree' -ForegroundColor Green
+    }
+    else {
+        Write-Host '      COULD NOT RESTORE the signing override.' -ForegroundColor Red
+        Write-Host ('      The patch is kept at ' + $script:PatchFile) -ForegroundColor Yellow
+        Write-Host '      Re-apply it by hand, or edit <ManifestKeyFile> and' -ForegroundColor Yellow
+        Write-Host '      <ManifestCertificateThumbprint> in the csproj. See issue #32.' -ForegroundColor Yellow
+        if (Get-GitSaid $a) { Write-Host ('      git said: ' + (Get-GitSaid $a)) -ForegroundColor DarkGray }
+    }
+}
+
+# ---------------------------------------------------------------- -Verify
+
+if ($Verify) {
+    Write-Host ''
+    Write-Host '  Verifying what Excel loaded' -ForegroundColor Cyan
+    $baseline = $null
+    if (Test-Path $StateFile) {
+        $s = Get-Content $StateFile -Raw | ConvertFrom-Json
+        if ($s.checkout -ne $R) {
+            Note ('the saved state is for ' + $s.checkout + ', not this checkout - ignoring it')
+        }
+        else {
+            $baseline = $s.baselineHead
+            Info ('baseline from the run at ' + $s.startedAt + ': ' + $baseline)
+            # The hash was recorded and never compared in the first version. Compare it: if bin\Debug
+            # has moved since the run, the run's proof is void whatever Excel loaded.
+            if (Test-Path $Dll) {
+                $now = (Get-FileHash $Dll -Algorithm SHA256).Hash
+                if ($now -ne $s.dllSha256) {
+                    Note 'bin\Debug has CHANGED since that run - something rebuilt it afterwards.'
+                    Note ('run: ' + $s.dllSha256.Substring(0, 16) + '...   now: ' + $now.Substring(0, 16) + '...')
+                    Note 'The checks below still apply to what is there NOW, but this run no longer'
+                    Note 'proves the merge is in it. Re-run from the top.'
+                }
+                else { Ok 'bin\Debug is byte-identical to what that run produced' }
+            }
+        }
+    }
+    else { Note 'no state file for this checkout, so the markers cannot be harvested' }
+
+    $wb = Join-Path $Tools 'which-build.ps1'
+    if (-not (Test-Path $wb)) {
+        Write-Host ('      STOP  which-build.ps1 is not beside this script: ' + $wb) -ForegroundColor Red
+        exit 1
+    }
+    if ($baseline) { & powershell.exe -ExecutionPolicy Bypass -File $wb -Baseline $baseline }
+    else { & powershell.exe -ExecutionPolicy Bypass -File $wb }
+    exit $LASTEXITCODE
+}
+
+# ---------------------------------------------------------------- -Plan
+
+if ($Plan) {
+    Write-Host ''
+    Write-Host '  THE ORDER, AND WHY EACH EDGE EXISTS' -ForegroundColor Cyan
+    Write-Host ''
+    @(
+        '  1  Excel closed, proven by process list    a process loads the assembly ONCE; a reopened',
+        '                                            workbook in a live Excel keeps the old code',
+        '  2  resume an interrupted run               a parked patch still on disk means a previous run',
+        '                                            stopped holding the signing override',
+        '  3  record the baseline HEAD and DLL        taken after the pull it can prove nothing',
+        '  4  fetch                                   BEFORE the park: every comparison below reads',
+        '                                            origin/main, and only a fetch moves it',
+        '  5  name the files that would block         computed from the FETCHED ref, or it affirms a',
+        '                                            fast-forward that then fails',
+        '  6  park the csproj delta as a PATCH        git writes it; apply --check proves it will come',
+        '                                            back BEFORE the revert destroys the original',
+        '  7  merge --ff-only                        an assertion, not a convenience: it refuses rather',
+        '                                            than inventing a merge commit on main',
+        '  8  re-apply the patch                     and a finally re-applies it on every abort too',
+        '  9  prove the tree                          merge-base --is-ancestor <merge>, and HEAD...@{u}',
+        '                                            must be 0 0',
+        ' 10  fingerprint the tree                    so step 13 can tell whether anything wrote to it',
+        '                                            WHILE the build ran',
+        ' 11  Excel still closed                      re-asserted: the build rewrites the registration',
+        ' 12  build /t:Build, Debug, this csproj      /t:Compile leaves the manifests stale; /t:Rebuild',
+        '                                            tears down the registration and restamps the DLL',
+        '                                            unconditionally, destroying the signal in 14',
+        ' 13  re-assert the fingerprint               a tree that changed around the build voids the run',
+        ' 14  prove the DLL moved                     only when the range touched compiled source - a',
+        '                                            docs-only merge legitimately produces the same bytes',
+        ' 15  re-fetch and re-assert 0 0              closes the interval: a merge that landed during the',
+        '                                            run would otherwise pass every earlier proof',
+        ' 16  clear the render cache IF icons moved   its key is the icon manifest version, not the',
+        '                                            build, so it can mask a merged icon fix (#63)',
+        ' 17  open Excel once, then -Verify           nothing before the reopen says anything about what',
+        '                                            is running'
+    ) | ForEach-Object { Write-Host $_ }
+    Write-Host ''
+    Write-Host '  LIVE STATE IT WOULD ACT ON' -ForegroundColor Cyan
+    Info ('checkout      ' + $R + '   (' + $Config + ')')
+    Info ('branch        ' + (Get-GitValue $R @('rev-parse','--abbrev-ref','HEAD')) + '  ' + (Get-GitValue $R @('rev-parse','--short','HEAD')))
+    Info ('dirty         ' + ((Invoke-Git $R @('status','--porcelain')).Out -replace "`n", ' | '))
+    if (Test-Path $Dll) { Info ('dll           ' + (Get-Item $Dll).LastWriteTime) } else { Info 'dll           (not built)' }
+    Info ('EXCEL procs   ' + (@(Get-Process EXCEL -ErrorAction SilentlyContinue).Count))
+    Info ('patch parked  ' + $(if (Test-Path $script:PatchFile) { 'YES - ' + $script:PatchFile + '  (step 2 would resume it)' } else { 'no' }))
+    Info ('state file    ' + $(if (Test-Path $StateFile) { $StateFile } else { '(none)' }))
+    Write-Host ''
+    Write-Host '  RULED OUT - do not do these, they cost time and some are harmful' -ForegroundColor Cyan
+    @(
+        '  git stash                 the stash stack is shared by every worktree of this .git and other',
+        '                            sessions can pop it',
+        '  git reset --hard / clean  destroys the machine-local signing override, which is gitignored',
+        '  delete bin and obj        the failure here was stale SOURCE, never stale intermediates',
+        '  /t:Rebuild                slow, and it restamps the DLL whether or not anything compiled',
+        '  build the .slnx           a failing test project then blocks the add-in build',
+        '  nuget restore every time  packages.config was untouched; restore only when it changes',
+        '  use-addin.ps1 -Dev        a successful full build writes that registration itself',
+        '  use-addin.ps1 -Repair     LoadBehavior 2 is a symptom; repairing a 3 trains you to skip it',
+        '  clear %LOCALAPPDATA%\Apps\2.0   nothing is there: |vstolocal loads in place',
+        '  bump addinVersion         it does not identify a build and it must move in two files at once',
+        '  delete the SQLite db      it self-invalidates on a DDL fingerprint',
+        '  reboot / repair Office    destroys the evidence that would name the cause'
+    ) | ForEach-Object { Write-Host $_ }
+    Write-Host ''
+    exit 0
+}
+
+# ---------------------------------------------------------------- the run
+
+$exitCode = 0
+try {
+    Write-Host ''
+    Write-Host ('  Getting a merge into Excel. Checkout: ' + $R) -ForegroundColor Cyan
+
+    foreach ($d in (Test-MbixLiterals -Checkout $R)) { Note $d }
+
+    Step 'Excel closed - proven by the process list, not by looking at windows'
+    $procs = @(Get-Process EXCEL -ErrorAction SilentlyContinue)
+    if ($procs.Count -gt 0) {
+        $procs | ForEach-Object { Info ('pid ' + $_.Id + '  started ' + $_.StartTime) }
+        Die ([string]$procs.Count + ' EXCEL process(es) are running.') ('Close every Excel window, then re-run. A hidden or crashed process counts.')
+    }
+    Ok 'no EXCEL process'
+
+    Step 'Resume - is a patch from an interrupted run still parked'
+    if (Test-Path $script:PatchFile) {
+        Info ('found ' + $script:PatchFile)
+        $d = Invoke-Git $R @('diff','--name-only')
+        if ($d.Out -match [regex]::Escape($script:CsprojRel)) {
+            Ok 'the csproj is already dirty, so nothing was lost - the stale patch will be replaced'
+            Remove-Item $script:PatchFile -Force
+        }
+        else {
+            Note 'a previous run stopped while holding the signing override. Restoring it first.'
+            $script:Parked = $true
+            Restore-Park
+            if ($script:ParkConflicted) { Die 'the parked override came back as a CONFLICT, not a file.' ('Resolve mbiXaddin.csproj by hand as printed above, then re-run.') }
+            $d2 = Invoke-Git $R @('diff','--name-only')
+            if ($d2.Out -notmatch [regex]::Escape($script:CsprojRel)) {
+                Die ('the parked override could not be restored from ' + $script:PatchFile + '.') ('Re-apply it by hand before running again - without it the build signs with the release identity. See issue #32.')
+            }
+            Remove-Item $script:PatchFile -Force
+            $script:Parked = $false
+            Ok 'recovered'
+        }
+    }
+    else { Ok 'nothing parked' }
+
+    Step 'Record the baseline, before anything moves'
+    $baseHead = (Get-GitValue $R @('rev-parse','HEAD'))
+    $baseDllHash = $null
+    if (Test-Path $Dll) {
+        $baseDllHash = (Get-FileHash $Dll -Algorithm SHA256).Hash
+        Info ('dll   ' + (Get-Item $Dll).LastWriteTime + '  ' + $baseDllHash.Substring(0, 16) + '...')
+    }
+    else { Note 'no dll yet - first build' }
+    Info ('HEAD  ' + $baseHead.Substring(0, 7))
+
+    Step 'Fetch - and only fetch. Before the park, so every comparison below is against the real ref'
+    $f = Invoke-Git $R @('fetch','origin')
+    if ($f.Code -ne 0) { Die 'git fetch failed.' ('Check the network, then re-run. Nothing has changed yet: ' + (Get-GitSaid $f)) }
+    Ok 'origin/main is current'
+
+    $branch = (Get-GitValue $R @('symbolic-ref','--short','-q','HEAD'))
+    if (-not $branch) { Die 'the checkout is on a detached HEAD.' ('git -C "' + $R + '" checkout main') }
+    Info ('on branch ' + $branch)
+
+    Step 'Name the files that would block a fast-forward'
+    $dirty = @((Invoke-Git $R @('diff','--name-only')).Lines | Where-Object { $_ })
+    $incoming = @((Invoke-Git $R @('diff','--name-only','HEAD','@{u}')).Lines | Where-Object { $_ })
+    $blocking = @($dirty | Where-Object { $incoming -contains $_ })
+    Info ('dirty: ' + $(if ($dirty.Count) { $dirty -join ', ' } else { '(clean)' }))
+    Info ('incoming touches ' + $incoming.Count + ' file(s); blocking: ' + $(if ($blocking.Count) { $blocking -join ', ' } else { '(none)' }))
+    $otherBlocking = @($blocking | Where-Object { $_ -ne $script:CsprojRel })
+    if ($otherBlocking.Count -gt 0) {
+        Die ('these dirty files would block the fast-forward: ' + ($otherBlocking -join ', ')) ('Commit them on a branch, or save and restore them the way step 6 does for the csproj. Do NOT reset --hard.')
+    }
+    Ok 'nothing but the csproj can block'
+
+    Step 'Park the machine-local csproj delta as a patch'
+    $parkNeeded = ($dirty -contains $script:CsprojRel)
+    if (-not $parkNeeded) { Ok 'the csproj is clean - nothing to park' }
+    else {
+        # git writes the file itself: LF, no BOM, and a non-zero exit on failure. A PowerShell pipe
+        # through Out-File -Encoding utf8 adds a BOM and CRLF, and git apply then refuses it.
+        $w = Invoke-Git $R @('diff',('--output=' + $script:PatchFile),'--',$script:CsprojRel)
+        if ($w.Code -ne 0) { Die 'could not write the csproj patch.' ('git said: ' + (Get-GitSaid $w)) }
+        if (-not (Test-Path $script:PatchFile) -or (Get-Item $script:PatchFile).Length -eq 0) {
+            Die 'the csproj patch came out empty.' 'Nothing was parked, so nothing was lost. Investigate before re-running.'
+        }
+        $bytes = [System.IO.File]::ReadAllBytes($script:PatchFile)
+        $hasBom = ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF)
+        $hasCr = ($bytes -contains 13)
+        Info ('patch ' + $bytes.Length + ' bytes, BOM=' + $hasBom + ', CR=' + $hasCr)
+        if ($hasBom -or $hasCr) { Die 'the patch has a BOM or CRLF, which git apply will refuse.' 'That should be impossible now that git writes it. Do not continue - the override would be lost.' }
+
+        # Prove the capture is faithful BEFORE destroying the original - and prove it in the only
+        # direction that is meaningful here. A forward `apply --check` against a tree that still
+        # holds the delta always fails ("does not match index"), because the patch is already
+        # applied; measured in the scratch repo. A REVERSE check succeeds only if the patch describes
+        # exactly what is in the tree, which is the property worth having before reverting.
+        $chk = Invoke-Git $R @('apply','--check','--reverse',$script:PatchFile)
+        if ($chk.Code -ne 0) { Die 'the parked patch does not describe the tree it was taken from.' ('Nothing was reverted, so the override is still safe. git said: ' + (Get-GitSaid $chk)) }
+        Ok 'apply --check --reverse passes, so the patch is a faithful capture and the revert is safe'
+
+        $rv = Invoke-Git $R @('checkout','--',$script:CsprojRel)
+        if ($rv.Code -ne 0) { Die 'could not revert the csproj.' ('git said: ' + (Get-GitSaid $rv)) }
+        $script:Parked = $true
+        Note 'The override is now only in the patch file. Every exit from here restores it.'
+        Ok 'parked'
+    }
+
+    Step 'Fast-forward with --ff-only'
+    $behind = [int](Get-GitValue $R @('rev-list','--count','HEAD..@{u}'))
+    if ($behind -eq 0) { Ok 'already at the upstream - nothing to pull' }
+    else {
+        Info ([string]$behind + ' commit(s) incoming')
+        $m = Invoke-Git $R @('merge','--ff-only','@{u}')
+        if ($m.Code -ne 0) { Die 'the fast-forward failed.' ('Do NOT reset --hard; the signing override is not in git. git said: ' + (Get-GitSaid $m)) }
+        Ok ('fast-forwarded to ' + (Get-GitValue $R @('rev-parse','--short','HEAD')))
+    }
+
+    if ($script:Parked) {
+        Step 'Re-apply the parked csproj delta, three-way'
+        Restore-Park
+        if ($script:ParkConflicted) { Die 'the signing override came back as a CONFLICT, not a file.' ('Resolve mbiXaddin.csproj by hand as printed above, then re-run. Do NOT build with conflict markers in the project file.') }
+        $still = @((Invoke-Git $R @('diff','--name-only')).Lines | Where-Object { $_ })
+        if ($still -notcontains $script:CsprojRel) { Die 'the csproj delta is gone after re-applying.' ('The patch is kept at ' + $script:PatchFile + '. Restore it by hand before building.') }
+        $script:Parked = $false
+        Remove-Item $script:PatchFile -Force -ErrorAction SilentlyContinue
+        Ok 'signing override is back, and the patch file is cleared'
+    }
+
+    Step 'Prove the tree is what you meant to build'
+    if ($Merge) {
+        $anc = Invoke-Git $R @('merge-base','--is-ancestor',$Merge,'HEAD')
+        if ($anc.Code -ne 0) { Die ('HEAD does not contain ' + $Merge + '.') ('Either that is not a commit on origin/main, or the fast-forward did not land. git said: ' + (Get-GitSaid $anc)) }
+        Ok ($Merge.Substring(0, [Math]::Min(7, $Merge.Length)) + ' is an ancestor of HEAD')
+    }
+    else { Note 'no -Merge given, so this run can only prove "level with origin/main"' }
+    $lr = (Get-GitValue $R @('rev-list','--left-right','--count','HEAD...@{u}'))
+    if ($lr -notmatch '^0\s+0$') { Die ('HEAD and the upstream differ: ' + $lr + '  (ahead / behind)') 'main should carry no local commits and be level with origin/main.' }
+    Ok 'HEAD is level with the upstream (0 0)'
+
+    Step 'Fingerprint the tree, so a writer during the build cannot hide'
+    $fpBefore = (@((Get-GitValue $R @('rev-parse','HEAD')), (Invoke-Git $R @('status','--porcelain')).Out, (Invoke-Git $R @('diff')).Out) -join "`n")
+    Ok 'fingerprint taken'
+
+    Step 'Excel still closed - re-asserted, because the build rewrites the registration'
+    $procs2 = @(Get-Process EXCEL -ErrorAction SilentlyContinue)
+    if ($procs2.Count -gt 0) { Die ([string]$procs2.Count + ' EXCEL process(es) started since step 1.') 'Close them and re-run. A full build rewrites the HKCU registration under a live Excel.' }
+    Ok 'still no EXCEL process'
+
+    if ($SkipBuild) { Step 'Build SKIPPED (-SkipBuild)'; Note 'Make sure the build you rely on happened AFTER the pull above.' }
+    else {
+        Step ('Build ' + $Config + ', full Build target, this csproj only')
+        $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+        if (-not (Test-Path $vswhere)) { Die 'vswhere.exe not found, so MSBuild cannot be located.' 'Build in Visual Studio instead, then re-run with -SkipBuild.' }
+        $msbuild = (& $vswhere -latest -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1)
+        if (-not $msbuild) { Die 'MSBuild not found by vswhere.' 'Install the Office/SharePoint development workload (docs\SETUP-NEW-MACHINE.md).' }
+        Info ('msbuild ' + $msbuild)
+        $buildLog = Join-Path $env:TEMP ('mbix-build-' + $tag + '.log')
+        & $msbuild $Csproj /t:Build "/p:Configuration=$Config" /p:Platform=AnyCPU /nologo /v:m "/flp:Verbosity=normal;LogFile=$buildLog"
+        if ($LASTEXITCODE -ne 0) { Die 'the build FAILED.' ('Read ' + $buildLog + '. A signing failure here means the csproj override was lost - see issue #32.') }
+        Ok ('build succeeded; log at ' + $buildLog)
+    }
+
+    Step 'Re-assert the fingerprint - did anything write to the tree while the build ran'
+    $fpAfter = (@((Get-GitValue $R @('rev-parse','HEAD')), (Invoke-Git $R @('status','--porcelain')).Out, (Invoke-Git $R @('diff')).Out) -join "`n")
+    if ($fpBefore -ne $fpAfter) { Die 'the working tree CHANGED around the build.' 'Something else is writing to this checkout - close Visual Studio and any other session, then re-run. This build is void.' }
+    Ok 'the tree is unchanged - the build compiled what was proven'
+
+    Step 'Prove the DLL moved - where it should have'
+    if (-not (Test-Path $Dll)) { Die ('no DLL at ' + $Dll) 'The build reported success but produced nothing at the registered path.' }
+    $newHash = (Get-FileHash $Dll -Algorithm SHA256).Hash
+    Info ('dll   ' + (Get-Item $Dll).LastWriteTime + '  ' + $newHash.Substring(0, 16) + '...')
+    # Only a range that touched COMPILED SOURCE must change the bytes. PR #59 itself changed only
+    # tools/ and docs/, and the first version of this step called that the 23:20 failure.
+    $compiled = @((Invoke-Git $R @('diff','--name-only',($baseHead + '..HEAD'),'--','mbiXaddin')).Lines | Where-Object { $_ })
+    if ($newHash -eq $baseDllHash) {
+        if ($compiled.Count -eq 0) {
+            Ok 'byte-identical, and the range touched nothing under mbiXaddin - expected'
+            Info ('(the range changed ' + ((Invoke-Git $R @('diff','--name-only',($baseHead + '..HEAD'))).Lines.Count) + ' file(s), none of them compiled)')
+        }
+        else {
+            Die 'the DLL is BYTE-IDENTICAL to the one from before the pull.' ($compiled.Count.ToString() + ' compiled file(s) changed and the compiler produced the same bytes: it did not compile them. This is the 23:20 failure. Check the build log for a skipped CoreCompile.')
+        }
+    }
+    else { Ok 'the DLL changed' }
+
+    Step 'Re-fetch and re-assert - close the interval'
+    $f2 = Invoke-Git $R @('fetch','origin','--quiet')
+    $lr2 = (Get-GitValue $R @('rev-list','--left-right','--count','HEAD...@{u}'))
+    if ($lr2 -notmatch '^0\s+0$') {
+        Die ('the upstream moved during the run: ' + $lr2) 'Re-run from the top. Nothing is broken - the build is simply one merge behind again.'
+    }
+    Ok 'still level with the upstream - no merge landed during the run'
+
+    Step 'Caches that could mask a merged fix'
+    $surface = @((Invoke-Git $R @('diff','--name-only',($baseHead + '..HEAD'),'--','mbiXaddin/Infrastructure/Icon','mbiXaddin/UI')).Lines | Where-Object { $_ })
+    $renders = Get-MbixLocalPath 'Cache\Renders'
+    if ($surface.Count -eq 0) { Ok 'nothing in the icon/ribbon surface changed - no cache to clear' }
+    elseif (-not (Test-Path $renders)) { Ok ('the icon/ribbon surface changed but there is no render cache at ' + $renders) }
+    else {
+        Info ([string]$surface.Count + ' file(s) in the icon/ribbon surface changed')
+        Note 'The render cache is keyed on the icon manifest version, NOT the build (#63), so a merged'
+        Note 'icon fix can be masked by bitmaps rendered from the old code.'
+        Remove-Item $renders -Recurse -Force -ErrorAction SilentlyContinue
+        if (Test-Path $renders) {
+            Note ('could not clear ' + $renders + ' - clear it by hand before trusting an icon change')
+        }
+        else { Ok 'render cache cleared (it regenerates on the next start)' }
+    }
+
+    @{
+        startedAt    = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
+        checkout     = $R
+        baselineHead = $baseHead
+        head         = (Get-GitValue $R @('rev-parse','HEAD'))
+        merge        = $Merge
+        dllTime      = (Get-Item $Dll).LastWriteTime.ToString('yyyy-MM-dd HH:mm:ss')
+        dllSha256    = $newHash
+    } | ConvertTo-Json | Out-File -FilePath $StateFile -Encoding ascii
+
+    Write-Host ''
+    Write-Host '  The build is in place and proven to contain the merge.' -ForegroundColor Green
+    Write-Host '  Two things left, and neither can be done for you:' -ForegroundColor Cyan
+    Write-Host ''
+    Write-Host '    1.  Open Excel ONCE and let the add-in finish loading.'
+    Write-Host '    2.  Then run:'
+    Write-Host ''
+    Write-Host ('        powershell.exe -ExecutionPolicy Bypass -File ' + (Join-Path $Tools 'after-merge.ps1') + ' -Verify') -ForegroundColor White
+    Write-Host ''
+    Write-Host '  That reads what Excel actually loaded and dates the session against this build.' -ForegroundColor DarkGray
+    Write-Host ''
+}
+catch {
+    $msg = [string]$_.Exception.Message
+    if ($msg.StartsWith('MBIXSTOP')) {
+        $parts = $msg.Split("`n")
+        Write-Host ''
+        Write-Host ('      STOP  ' + $parts[1]) -ForegroundColor Red
+        if ($parts.Count -gt 2 -and $parts[2]) { Write-Host ('      fix   ' + $parts[2]) -ForegroundColor Yellow }
+    }
+    else {
+        Write-Host ''
+        Write-Host ('      UNEXPECTED FAILURE: ' + $msg) -ForegroundColor Red
+        Write-Host ('      at ' + $_.InvocationInfo.ScriptLineNumber) -ForegroundColor DarkGray
+    }
+    Write-Host ''
+    Write-Host '      Nothing further ran. The chain is ordered, so continuing past this would' -ForegroundColor Yellow
+    Write-Host '      produce a build you cannot trust rather than no build at all.' -ForegroundColor Yellow
+    $exitCode = 1
+}
+finally {
+    # The signing override is restored on EVERY exit path, including the unexpected ones.
+    Restore-Park
+}
+
+Write-Host ''
+exit $exitCode
