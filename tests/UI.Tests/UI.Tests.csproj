@@ -51,6 +51,11 @@
     <!-- View lists: how SYS_EXPORT_VIEWS rows are grouped and ordered into a menu. -->
     <Compile Include="..\..\mbiXaddin\Core\UI\ViewMenuTree.cs" Link="ViewMenuTree.cs" />
     <Compile Include="..\..\mbiXaddin\Core\UI\BootPresentation.cs" Link="BootPresentation.cs" />
+    <!-- The first-run setup group (issue #30): the required list, the setup record, the stall
+         watchdog, the combined progress, and what the "Setup" group shows. All pure, so the rules
+         that decide whether a new user ever gets their ribbon are proven without Office. -->
+    <Compile Include="..\..\mbiXaddin\Core\Setup\FirstRunSetup.cs" Link="FirstRunSetup.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\UI\FirstRunSetupView.cs" Link="FirstRunSetupView.cs" />
     <Compile Include="..\..\mbiXaddin\Core\UI\MenuFacets.cs" Link="MenuFacets.cs" />
     <Compile Include="..\..\mbiXaddin\Core\UI\MenuFacetState.cs" Link="MenuFacetState.cs" />
     <!-- Pure Google Drive share → direct-download URL converter (MENU_DRIVE_URL role). -->
