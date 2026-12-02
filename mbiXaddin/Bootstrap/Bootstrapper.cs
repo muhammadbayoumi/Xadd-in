@@ -412,8 +412,12 @@ namespace mbiXaddin.Bootstrap
                                             _logger?.LogInfo(
                                                 "[Lane A] Licence verdict landed after the withheld sync — ingesting now.",
                                                 SourceName);
+                                            // LIVE metadata (issue #30, 7A). The first pass just marked the
+                                            // cache fresh, so a non-forced run reloaded the registry from
+                                            // SQLite — which never stores source links — deferred every
+                                            // source, downloaded nothing and still reported Succeeded.
                                             await syncManager
-                                                .RunAsync(forceMetaRefresh: false, isUserAction: false, ct: laneCt)
+                                                .RunAsync(forceMetaRefresh: true, isUserAction: false, ct: laneCt)
                                                 .ConfigureAwait(false);
                                         }
                                         else
