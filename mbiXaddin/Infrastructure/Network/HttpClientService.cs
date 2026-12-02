@@ -190,7 +190,13 @@ namespace mbiXaddin.Infrastructure.Network
                     ? new ProxyAwareRouter(direct: new HappyEyeballsHandler(log: m => HandlerLog?.Invoke(m)), proxied: stock)
                     : (HttpMessageHandler)stock;
 
-                _client = new HttpClient(inner) { Timeout = TimeSpan.FromSeconds(60) };
+                // The byte meter goes in front of everything, so it sees every body whichever handler
+                // fetched it and however the caller reads it. The first-run setup watchdog reads it to tell
+                // a slow download from a stalled one (issue #30, ruling 6B; TransferMeter.cs).
+                _client = new HttpClient(new TransferCountingHandler(TransferMeter.Shared, inner))
+                {
+                    Timeout = TimeSpan.FromSeconds(60)
+                };
 
                 // NOTE: default CacheControl headers kept permissive-only here.
                 // Per-request CacheControl is set inside CreateRequest(...) based on bypassCache.

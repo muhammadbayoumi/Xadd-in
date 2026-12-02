@@ -18,6 +18,9 @@ namespace Sync.Tests
 
         private static string Boot() => Code("mbiXaddin", "Bootstrap", "Bootstrapper.cs");
 
+        private static void Has(string code, string shape, string why)
+            => Assert.True(code.IndexOf(shape, StringComparison.Ordinal) >= 0, why);
+
         private static void Lacks(string code, string shape, string why)
             => Assert.True(code.IndexOf(shape, StringComparison.Ordinal) < 0, why);
 
@@ -32,6 +35,38 @@ namespace Sync.Tests
             Lacks(code, "forceMetaRefresh:false", "A boot sync runs on the URL-less cached registry again.");
             Assert.True(Regex.Matches(code, "forceMetaRefresh:true").Count >= 2,
                 "The late-licence re-run no longer fetches metadata live.");
+        }
+
+        // ── Progress the watchdog can see ──
+
+        [Fact]
+        public void TheSharedClientCountsEveryResponseByte()
+        {
+            Has(Code("mbiXaddin", "Infrastructure", "Network", "HttpClientService.cs"),
+                "newHttpClient(newTransferCountingHandler(TransferMeter.Shared,inner))",
+                "The shared HttpClient no longer runs through the byte meter, so 'no byte progress' is blind.");
+        }
+
+        [Fact]
+        public void DataProgressIsPublishedPerEntity()
+        {
+            Has(Code("mbiXaddin", "Infrastructure", "Services", "Sync", "SyncManager.cs"),
+                "_addinState.SetDataSyncProgress(total,done)",
+                "The data lane no longer reports its progress, so the setup bar stalls on data.");
+        }
+
+        [Fact]
+        public void FailuresAreClassifiedWhereTheStatusCodeIsKnown()
+        {
+            Has(Code("mbiXaddin", "Infrastructure", "Icon", "IconService.cs"),
+                "DownloadFailure.IsPermanent(fileResponse.StatusCode)",
+                "IconService no longer tells a missing file from a network failure.");
+            Has(Code("mbiXaddin", "Infrastructure", "Services", "Ingestion", "DataIngestionService.cs"),
+                "DownloadFailure.IsPermanent(dl.StatusCode)",
+                "DataIngestionService no longer tells a missing source from a network failure.");
+            Has(Code("mbiXaddin", "Infrastructure", "Services", "Sync", "SyncManager.cs"),
+                "SourceRetryPolicy.IsRetryable(",
+                "SyncManager no longer counts retryable sources through the shared policy.");
         }
     }
 }

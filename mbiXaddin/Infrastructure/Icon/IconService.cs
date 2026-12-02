@@ -1,5 +1,6 @@
 using mbiXaddin.Core;
 using mbiXaddin.Core.Logging;
+using mbiXaddin.Core.Setup;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.Storage;
 using mbiXaddin.Infrastructure.UI;
@@ -102,12 +103,27 @@ namespace mbiXaddin.Infrastructure.Icon
         /// sees the defect without digging through the log. 0 when the last sync was clean.
         /// </summary>
         int PendingRetryCount { get; }
+
+        /// <summary>
+        /// Files the LAST sync failed on for a reason a retry could fix — no response, a timeout, 5xx, a
+        /// refused disk write — as opposed to a file the repository does not have (404/410). A partial
+        /// download still ends Succeeded by design, so the first-run setup reads this to tell "a file
+        /// missing from the repository" (does not hold setup) from "files cut off by the network" (holds)
+        /// (issue #30, ruling 3A). Set before the sync publishes its terminal status; 0 when none.
+        /// </summary>
+        int LastSyncRetryableFailures { get; }
     }
 
     public sealed class IconService : IIconService, IDisposable
     {
         private const string SourceName = "IconService";
         private const string MapFileName = "icons_map.json";
+
+        /// <summary>
+        /// Where the local icon manifest lives. One definition, read by the first-run setup's legacy rule:
+        /// an install that HAS this file and no setup record predates the record (issue #30, ruling 1A).
+        /// </summary>
+        public static string LocalManifestPath => Path.Combine(Paths.IconsDir, MapFileName);
 
         // Logging contexts
         private const string CtxInit = "IconInit";
@@ -170,6 +186,9 @@ namespace mbiXaddin.Infrastructure.Icon
 
         /// <inheritdoc/>
         public int PendingRetryCount => _localConfig?.PendingRetryFiles?.Count ?? 0;
+
+        private int _lastSyncRetryableFailures;
+        public int LastSyncRetryableFailures => Volatile.Read(ref _lastSyncRetryableFailures);
 
         // True only AFTER the bindable icons (default + state variants, both sizes) have been rendered
         // into the cache. The Ribbon waits for this before applying, so the UI-thread apply is always
@@ -369,6 +388,7 @@ namespace mbiXaddin.Infrastructure.Icon
                 {
                     try
                     {
+                        Volatile.Write(ref _lastSyncRetryableFailures, 0);
                         _state.SetIconSyncStatus(IconSyncStatus.Checking);
                         scope.Update("Server", "Checking for remote updates...");
 
@@ -467,6 +487,11 @@ namespace mbiXaddin.Infrastructure.Icon
                         int downloadCount = 0;
                         int failedCount = 0;
 
+                        // The subset of failedCount a retry could fix (issue #30, ruling 3A). A 404/410 is the
+                        // repository's final word on a file; everything else — no response, a timeout, 5xx, a
+                        // refused disk write — is the connection or the machine, and holds the first-run setup.
+                        int retryableFailedCount = 0;
+
                         // 3-A refined: capture WHICH files failed (not just how many) — this feeds the
                         // developer alert and the persisted PendingRetryFiles ledger.
                         var failedFiles = new ConcurrentQueue<string>();
@@ -554,6 +579,7 @@ namespace mbiXaddin.Infrastructure.Icon
                                             else
                                             {
                                                 Interlocked.Increment(ref failedCount);
+                                                Interlocked.Increment(ref retryableFailedCount);
                                                 failedFiles.Enqueue(icon.FileName);
                                                 _logger.LogWarning(
                                                     $"Downloaded '{icon.FileName}' but could not write it " +
@@ -564,6 +590,8 @@ namespace mbiXaddin.Infrastructure.Icon
                                         else
                                         {
                                             Interlocked.Increment(ref failedCount);
+                                            if (!DownloadFailure.IsPermanent(fileResponse.StatusCode))
+                                                Interlocked.Increment(ref retryableFailedCount);
                                             failedFiles.Enqueue(icon.FileName);
                                             _logger.LogWarning($"Empty or failed response for: {icon.FileName}", CtxSync);
                                         }
@@ -575,6 +603,7 @@ namespace mbiXaddin.Infrastructure.Icon
                                     catch (Exception ex)
                                     {
                                         Interlocked.Increment(ref failedCount);
+                                        Interlocked.Increment(ref retryableFailedCount);
                                         failedFiles.Enqueue(icon.FileName);
                                         _logger.LogWarning($"Failed to download asset: {icon.FileName}. Error: {ex.Message}", CtxSync);
                                     }
@@ -600,6 +629,9 @@ namespace mbiXaddin.Infrastructure.Icon
                         // Decision 13-A: guarantee the final (100%) progress is reflected even if the
                         // last throttled push was skipped.
                         _state.SetIconSyncProgress(total, total);
+
+                        // BEFORE any terminal status below: the setup coordinator reads it when that status lands.
+                        Volatile.Write(ref _lastSyncRetryableFailures, retryableFailedCount);
 
                         linkedCt.ThrowIfCancellationRequested();
 

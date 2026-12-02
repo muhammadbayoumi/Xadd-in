@@ -43,11 +43,23 @@ namespace mbiXaddin.Infrastructure.Services
         public string ErrorMessage { get; set; }
         public TimeSpan Duration { get; set; }
 
+        /// <summary>
+        /// The failure is the server's or the sheet's final word, so a retry would repeat it exactly: the
+        /// link answered 404/410, is not http(s), returned a web page instead of TSV, or the sheet row is
+        /// misconfigured. It still counts as a failed source on the Data button; it does not hold the
+        /// first-run setup (issue #30, ruling 3A — see SourceRetryPolicy).
+        /// </summary>
+        public bool IsPermanentFailure { get; set; }
+
         public static IngestionResult Ok(string src, string entity, int rows, int skipped, TimeSpan dur, bool teaser = false)
             => new IngestionResult { SourceKey = src, EntityKey = entity, Success = true, IsTeaser = teaser, RowsIngested = rows, RowsSkipped = skipped, Duration = dur };
 
         public static IngestionResult Fail(string src, string entity, string error)
             => new IngestionResult { SourceKey = src, EntityKey = entity, Success = false, ErrorMessage = error };
+
+        /// <summary>A failure no retry can fix — see <see cref="IsPermanentFailure"/>.</summary>
+        public static IngestionResult FailPermanent(string src, string entity, string error)
+            => new IngestionResult { SourceKey = src, EntityKey = entity, Success = false, ErrorMessage = error, IsPermanentFailure = true };
 
         public static IngestionResult Skip(string src, string entity, string reason, SkipReason why)
             => new IngestionResult { SourceKey = src, EntityKey = entity, Success = true, IsSkipped = true, SkipReason = why, ErrorMessage = reason };

@@ -139,6 +139,10 @@ namespace mbiXaddin.Core
         // ── Data Sync ──
         public DataSyncState DataSync { get; set; } = new DataSyncState(DataSyncStatus.Idle);
 
+        /// <summary>Entities in the running ingest, and how many have finished. 0/0 before the first run.</summary>
+        public int DataEntitiesTotal { get; set; }
+        public int DataEntitiesDone { get; set; }
+
         // ── Update ──
         public UpdateStatus UpdateState { get; set; } = UpdateStatus.Idle;
         public string NewVersion { get; set; } = string.Empty;
@@ -186,6 +190,8 @@ namespace mbiXaddin.Core
                 LicenseCheck = LicenseCheck,
                 User = User,
                 DataSync = DataSync,
+                DataEntitiesTotal = DataEntitiesTotal,
+                DataEntitiesDone = DataEntitiesDone,
                 UpdateState = UpdateState,
                 NewVersion = NewVersion,
                 DownloadUrl = DownloadUrl,
@@ -270,6 +276,13 @@ namespace mbiXaddin.Core
 
         // ── Data Sync ──
         public DataSyncState DataSync { get; }
+
+        /// <summary>
+        /// Progress of the running ingest, one tick per finished table (SyncManager). The status-bar scope
+        /// is silent during boot, so this is how the first-run setup bar sees the data lane move.
+        /// </summary>
+        public int DataEntitiesTotal { get; }
+        public int DataEntitiesDone { get; }
 
         // ── Update ──
         public UpdateStatus UpdateState { get; }
@@ -374,6 +387,8 @@ namespace mbiXaddin.Core
             LicenseCheck = s.LicenseCheck;
             User = s.User;
             DataSync = s.DataSync;
+            DataEntitiesTotal = s.DataEntitiesTotal;
+            DataEntitiesDone = s.DataEntitiesDone;
             UpdateState = s.UpdateState;
             NewVersion = s.NewVersion;
             DownloadUrl = s.DownloadUrl;
@@ -431,6 +446,9 @@ namespace mbiXaddin.Core
         void SetLaneReady(BootLane lane);
         void SetLicense(LicenseSyncStatus status, UserProfile user = null, string error = null);
         void SetDataSync(DataSyncStatus status, string error = null, DataSyncReport report = null);
+
+        /// <summary>Publishes the running ingest's progress: <paramref name="done"/> of <paramref name="total"/> tables.</summary>
+        void SetDataSyncProgress(int total, int done);
         void SetExtra(string key, string value);
         IDisposable BeginUserAction();
         /// <summary>Ref-counted, lane-tagged user action — a service asks IsUserActionFor(lane) before interrupting.</summary>
@@ -541,6 +559,9 @@ namespace mbiXaddin.Core
 
         public void SetDataSync(DataSyncStatus status, string error = null, DataSyncReport report = null)
             => Update(s => s.DataSync = new DataSyncState(status, error, report));
+
+        public void SetDataSyncProgress(int total, int done)
+            => Update(s => { s.DataEntitiesTotal = total; s.DataEntitiesDone = done; });
 
         // ── Update ────────────────────────────────────────────────
 
