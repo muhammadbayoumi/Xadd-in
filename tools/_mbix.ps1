@@ -257,7 +257,7 @@ Returns an array of hashtables: Version, Name, Mine, Text.
 function Get-MbixDisabledItems {
     $entries = @()
     $root = 'HKCU:\Software\Microsoft\Office'
-    if (-not (Test-Path $root)) { return , $entries }
+    if (-not (Test-Path $root)) { return $entries }
     $versions = @(Get-ChildItem $root -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -match '^\d+\.\d+$' })
     foreach ($ver in $versions) {
         $k = Join-Path $ver.PSPath 'Excel\Resiliency\DisabledItems'
@@ -273,5 +273,8 @@ function Get-MbixDisabledItems {
             $entries += @{ Version = $ver.PSChildName; Name = $name; Mine = $mine; Text = $text }
         }
     }
-    return , $entries
+    # Plain return, and the caller wraps it in @(). Returning ', $entries' AS WELL nested the list one
+    # level deep: @() then held one element - the whole list - so $_.Mine member-enumerated and two
+    # disabled entries for OTHER add-ins read as 'Excel has DISABLED this add-in'. Found by round 3.
+    return $entries
 }

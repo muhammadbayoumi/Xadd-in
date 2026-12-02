@@ -1,142 +1,191 @@
-// BuildToolsGuardTests.cs — holds three invariants in tools/which-build.ps1 and tools/_mbix.ps1, the
+// BuildToolsGuardTests.cs — holds the invariants of tools/which-build.ps1 and tools/_mbix.ps1, the
 // PowerShell that decides whether the owner trusts that Excel is running the build they just made.
 //
-// Each guard holds a defect that SHIPPED in these scripts and was found by a merge-gate pass on PR #59.
-// A guard is the weaker answer (.claude/review-profile.md) — a .ps1 cannot be linked into a net8 test
-// project, so a source-text guard is the strongest one available — and each test names the mutations
-// it catches. The first version of these guards was itself re-reviewed: guards 1 and 2 let the defect
-// back in with every test green (`2>$Null`, `& git`, `$script:x = git`, `@(git ...)`), and guard 3
-// failed on correct code and missed an array held in a variable. Every one of those is now a case below.
+// Every guard here reads the scripts through the Windows PowerShell 5.1 PARSER — the exact runtime
+// they target — run as powershell.exe, and asserts on the syntax tree, not on text. Two earlier
+// versions matched regexes against the source and both were defeated by review: the first by `2>$Null`,
+// `& git` and `$script:x = git`; the second by eight more — `2>>$null`, `*>&1`, `2>file`, `& 'git'`,
+// `& "git"`, a comma list in parentheses, a list built in a variable, a list inside a script block —
+// and it FAILED correct code whose trailing comment mentioned git. In the syntax tree a comment is a
+// token and a string is a string: there is nothing for any of those to hide behind.
 
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
-using System.Text.RegularExpressions;
+using System.Linq;
+using System.Text;
 using Xunit;
 
 namespace Sync.Tests
 {
     public class BuildToolsGuardTests
     {
-        /// <summary>
-        /// The script's CODE: comments removed (both `&lt;# ... #&gt;` blocks and whole-line `#` comments),
-        /// and every string literal blanked to an empty one. Without the first, prose that explains a
-        /// forbidden pattern trips the guard — both scripts explain `2&gt;$null` at length. Without the
-        /// second, a `+` or a `git` inside a quoted message or a refspec like '+refs/heads/main' does.
-        /// </summary>
-        private static string ReadCode(string script)
+        // Runs inside powershell.exe. Prints one line per violation, tab-separated: KIND, line, text.
+        // STATS carries the number of commands parsed, so a guard can prove it looked at something.
+        private const string Analysis = @"
+$ErrorActionPreference = 'Stop'
+$path = $env:MBIX_GUARD_PATH
+$tokens = $null; $errors = $null
+$ast = [System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$tokens, [ref]$errors)
+if ($errors -and $errors.Count -gt 0) {
+    foreach ($e in $errors) { 'PARSEERROR' + [char]9 + $e.Extent.StartLineNumber + [char]9 + $e.Message }
+    exit 0
+}
+$ig = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Invoke-Git' }, $true)
+$cmds = @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] }, $true))
+'STATS' + [char]9 + $cmds.Count
+foreach ($c in $cmds) {
+    $inIg = $false
+    if ($ig) { $inIg = ($c.Extent.StartOffset -ge $ig.Extent.StartOffset) -and ($c.Extent.EndOffset -le $ig.Extent.EndOffset) }
+    $name = $c.GetCommandName()
+    if (-not $inIg -and $name -and (($name -ieq 'git') -or ($name -ieq 'git.exe'))) {
+        'GIT' + [char]9 + $c.Extent.StartLineNumber + [char]9 + $c.Extent.Text
+    }
+    if (-not $inIg) {
+        foreach ($r in $c.Redirections) {
+            $from = [string]$r.FromStream
+            if (($from -eq 'Error') -or ($from -eq 'All')) {
+                'REDIRECT' + [char]9 + $c.Extent.StartLineNumber + [char]9 + $r.Extent.Text
+            }
+        }
+    }
+    foreach ($el in $c.CommandElements) {
+        if (($el -is [System.Management.Automation.Language.StringConstantExpressionAst]) -and
+            ([string]$el.StringConstantType -eq 'BareWord') -and ($el.Value -eq '+')) {
+            'ARGPLUS' + [char]9 + $c.Extent.StartLineNumber + [char]9 + $c.Extent.Text
+        }
+    }
+}
+$plus = @($ast.FindAll({ param($n)
+    ($n -is [System.Management.Automation.Language.BinaryExpressionAst]) -and
+    ([string]$n.Operator -eq 'Plus') -and
+    ($n.Left -is [System.Management.Automation.Language.ArrayLiteralAst]) }, $true))
+foreach ($b in $plus) { 'COMMAPLUS' + [char]9 + $b.Extent.StartLineNumber + [char]9 + $b.Extent.Text }
+";
+
+        private static readonly Dictionary<string, string[]> Cache = new Dictionary<string, string[]>();
+
+        /// <summary>The parser's findings for tools/&lt;script&gt;, computed once per script per run.</summary>
+        private static string[] Analyze(string script)
         {
+            lock (Cache)
+            {
+                if (Cache.TryGetValue(script, out var hit)) return hit;
+            }
             string path = Path.Combine(SourceTextGuard.RepoRoot(), "tools", script);
             Assert.True(File.Exists(path), "missing " + path);
-            string text = File.ReadAllText(path);
-            text = Regex.Replace(text, @"<#[\s\S]*?#>", " ");
-            text = Regex.Replace(text, @"(?m)^\s*#.*$", " ");
-            text = Regex.Replace(text, @"'(?:[^']|'')*'", "''");
-            text = Regex.Replace(text, "\"(?:[^\"`]|`.)*\"", "\"\"");
-            return text;
+
+            var psi = new ProcessStartInfo("powershell.exe",
+                "-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand " +
+                Convert.ToBase64String(Encoding.Unicode.GetBytes(Analysis)))
+            {
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            };
+            // The path travels in the environment, not on the command line, so no quoting can break it.
+            psi.Environment["MBIX_GUARD_PATH"] = path;
+
+            using var p = Process.Start(psi);
+            Assert.NotNull(p);
+            var err = p.StandardError.ReadToEndAsync();
+            string stdout = p.StandardOutput.ReadToEnd();
+            Assert.True(p.WaitForExit(120000), "powershell.exe did not finish parsing " + script);
+            Assert.True(p.ExitCode == 0, "the PowerShell parser did not run on " + script + ": " + err.Result);
+
+            string[] lines = stdout.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Length > 0).ToArray();
+            lock (Cache) Cache[script] = lines;
+            return lines;
         }
 
-        /// <summary>The code with Invoke-Git's own body cut out — the one place a git call and a
-        /// `2&gt;&amp;1` are allowed, because that is where ErrorActionPreference is set to Continue.</summary>
-        private static string CodeOutsideInvokeGit(string code)
-        {
-            int at = code.IndexOf("function Invoke-Git", System.StringComparison.Ordinal);
-            if (at < 0) return code;
-            int open = code.IndexOf('{', at);
-            Assert.True(open > 0, "Invoke-Git has no body");
-            int depth = 0, i = open;
-            for (; i < code.Length; i++)
-            {
-                if (code[i] == '{') depth++;
-                else if (code[i] == '}' && --depth == 0) break;
-            }
-            Assert.True(depth == 0, "Invoke-Git's braces do not balance");
-            return code.Substring(0, at) + code.Substring(i + 1);
-        }
+        private static string[] Kind(string script, string kind)
+            => Analyze(script).Where(l => l.StartsWith(kind + "\t", StringComparison.Ordinal)).ToArray();
 
         /// <summary>
-        /// In Windows PowerShell 5.1, redirecting a native command's error stream wraps every stderr line
-        /// in a NativeCommandError, and under $ErrorActionPreference = 'Stop' — which both scripts set —
-        /// that is TERMINATING, so the failure branch written below it can never run. Demonstrated on
-        /// PR #59: `which-build.ps1 -Baseline deadbeef` died at the git line before checks 3, 4 and 5.
-        /// Only Invoke-Git may fold stderr in, and it sets Continue first.
-        /// Mutations caught: `2&gt;$null`, `2&gt;$Null` (the guard was case-sensitive), `*&gt;$null`, and a
-        /// `2&gt;&amp;1` anywhere outside Invoke-Git.
+        /// A guard that parsed nothing passes everything. Each script must parse without error and yield
+        /// commands; a parse error is reported here rather than silently emptying every other guard.
         /// </summary>
         [Theory]
         [InlineData("which-build.ps1")]
         [InlineData("_mbix.ps1")]
-        public void No_native_error_stream_is_redirected_outside_Invoke_Git(string script)
+        public void The_parser_reads_the_script_and_finds_commands(string script)
         {
-            string code = ReadCode(script);
-            var toNull = Regex.Matches(code, @"(?:2|\*)\s*>\s*\$null", RegexOptions.IgnoreCase);
-            Assert.True(toNull.Count == 0,
-                script + " redirects an error stream to $null " + toNull.Count + " time(s). Under " +
-                "ErrorActionPreference=Stop that is terminating in PS 5.1. Use Invoke-Git.");
-
-            string outside = CodeOutsideInvokeGit(code);
-            var folded = Regex.Matches(outside, @"2\s*>\s*&\s*1");
-            Assert.True(folded.Count == 0,
-                script + " folds stderr into stdout outside Invoke-Git " + folded.Count + " time(s). " +
-                "Only Invoke-Git may, because only it sets ErrorActionPreference to Continue first.");
+            string[] errors = Kind(script, "PARSEERROR");
+            Assert.True(errors.Length == 0, script + " does not parse:\n" + string.Join("\n", errors));
+            string stats = Kind(script, "STATS").SingleOrDefault();
+            Assert.NotNull(stats);
+            int commands = int.Parse(stats.Split('\t')[1]);
+            Assert.True(commands > 20, script + ": the parser found only " + commands + " commands - it is not reading the file.");
         }
 
         /// <summary>
-        /// Every git call in which-build.ps1 goes through Invoke-Git or Get-GitValue. A git invoked as a
-        /// command anywhere else bypasses both, and its first stderr line is the defect above.
-        /// Mutations caught — each one passed the first version of this guard: `$f = &amp; git ...`,
-        /// `$script:Head2 = git ...`, `$lines2 = @(git log ...)`, `[string]$h2 = git ...`, `git.exe ...`.
+        /// Every git call goes through Invoke-Git, which runs git with ErrorActionPreference=Continue and
+        /// keeps stderr apart from stdout. git invoked as a command anywhere else — `git`, `git.exe`,
+        /// `&amp; git`, `&amp; 'git'`, `&amp; "git"`, `$x = git`, `@(git ...)` — is the defect below waiting to happen.
         /// </summary>
-        [Fact]
-        public void Which_build_never_invokes_git_directly()
+        [Theory]
+        [InlineData("which-build.ps1")]
+        [InlineData("_mbix.ps1")]
+        public void Git_is_invoked_only_inside_Invoke_Git(string script)
         {
-            string outside = CodeOutsideInvokeGit(ReadCode("which-build.ps1"));
-            // git or git.exe as a COMMAND token: at a line start, or after & = ( @( | ; { or whitespace,
-            // optionally behind a call operator. Invoke-Git / Get-GitValue never match: the character
-            // before 'Git' there is '-'.
-            var bare = Regex.Matches(outside, @"(?im)(?:^|[\s;&|(=@{])(?:&\s*)?git(?:\.exe)?(?=\s)");
-            Assert.True(bare.Count == 0,
-                "which-build.ps1 invokes git directly " + bare.Count + " time(s). Use Invoke-Git or " +
-                "Get-GitValue from _mbix.ps1, which git writing to stderr cannot kill.");
+            string[] hits = Kind(script, "GIT");
+            Assert.True(hits.Length == 0,
+                script + " invokes git outside Invoke-Git:\n" + string.Join("\n", hits));
         }
 
         /// <summary>
-        /// In a comma list, `,` binds TIGHTER than `+`, in expression mode as much as anywhere — so
-        /// `@('log', '--since=' + $stamp)` is `('log', '--since=') + $stamp`: three elements, and git gets
-        /// `--since=` empty and the timestamp as a stray argument. It shipped twice in PR #59: `--since=`
-        /// arrived empty, and `--output=` wrote to a file named ''. (The first version of this comment
-        /// blamed "argument mode". That is a different mechanism with the same symptom — it is what made
-        /// a `Die` call print its remedy as the fragment `git -C "` — and the re-review corrected it.)
-        /// The rule: any concatenation that is one element of an array is wrapped in parentheses.
-        /// Mutations caught: `'--since=' + $stamp` unwrapped inside an @(...) passed to Invoke-Git, the
-        /// same inside an array assigned to a variable first, and inside `-GitArgs @(...)`.
-        /// Correct code that the first version FAILED on, and must pass: `('--since=' + $stamp.Trim())`
-        /// — a call inside the parentheses — and a refspec literal '+refs/heads/main:...'.
+        /// In Windows PowerShell 5.1 a native command's error stream, redirected, becomes a
+        /// NativeCommandError per line, and under ErrorActionPreference = 'Stop' that is TERMINATING — so
+        /// the failure branch written below it never runs. Demonstrated on PR #59:
+        /// `which-build.ps1 -Baseline deadbeef` died at the git line before checks 3, 4 and 5. Every form is
+        /// caught, because the parser reports the stream rather than the spelling: `2&gt;$null`, `2&gt;$Null`,
+        /// `2&gt;&gt;$null`, `2&gt;file`, `*&gt;$null`, `*&gt;&amp;1`, `2&gt;&amp;1`. Only Invoke-Git may fold stderr in,
+        /// because only it sets Continue first.
         /// </summary>
-        [Fact]
-        public void A_concatenation_that_is_an_array_element_is_parenthesised()
+        [Theory]
+        [InlineData("which-build.ps1")]
+        [InlineData("_mbix.ps1")]
+        public void No_error_stream_is_redirected_outside_Invoke_Git(string script)
         {
-            string code = ReadCode("which-build.ps1");
-            // Every @( ... ) array, matched with BALANCED parentheses. A plain [^)]* stops at the first
-            // ')' — the closing paren of the very ('a' + $b) this guard requires.
-            var arrays = Regex.Matches(code, @"@\((?<body>(?>[^()]+|\((?<d>)|\)(?<-d>))*(?(d)(?!)))\)");
-            Assert.True(arrays.Count > 0, "which-build.ps1 has no @(...) arrays - the guard would check nothing.");
-            foreach (Match m in arrays)
-            {
-                string body = m.Groups["body"].Value;
-                // Strip every balanced (...) and {...} group, repeatedly, until nothing changes: a method
-                // call inside the required parentheses leaves an outer group after one pass, and a
-                // script block's own '+' is not an array element.
-                string flat = body, before;
-                do
-                {
-                    before = flat;
-                    flat = Regex.Replace(flat, @"\([^(){}]*\)", "X");
-                    flat = Regex.Replace(flat, @"\{[^(){}]*\}", "X");
-                } while (flat != before);
-                if (!flat.Contains(",")) continue;   // a single element cannot be split by ','
-                Assert.False(flat.Contains("+"),
-                    "which-build.ps1: an unparenthesised '+' in an array element: @(" + body.Trim() + "). " +
-                    "',' binds tighter than '+', so it splits into separate elements - write ('a' + $b).");
-            }
+            string[] hits = Kind(script, "REDIRECT");
+            Assert.True(hits.Length == 0,
+                script + " redirects an error stream outside Invoke-Git:\n" + string.Join("\n", hits));
+        }
+
+        /// <summary>
+        /// In a comma list, ',' binds TIGHTER than '+' — in expression mode as much as anywhere — so
+        /// `'log', '--since=' + $stamp` is `('log', '--since=') + $stamp`: three elements, git gets an empty
+        /// `--since=`. It shipped twice in PR #59. In the syntax tree the defect has one exact shape — a
+        /// '+' whose LEFT operand is a bare comma list — wherever the list sits: inline in @(...), in
+        /// parentheses, in a variable, inside a script block. The correct form, ('--since=' + $stamp), is
+        /// a parenthesised element and never has that shape.
+        /// </summary>
+        [Theory]
+        [InlineData("which-build.ps1")]
+        [InlineData("_mbix.ps1")]
+        public void A_concatenation_is_never_split_by_comma_precedence(string script)
+        {
+            string[] hits = Kind(script, "COMMAPLUS");
+            Assert.True(hits.Length == 0,
+                script + " concatenates onto a comma list - ',' binds tighter, so it splits:\n" + string.Join("\n", hits));
+        }
+
+        /// <summary>
+        /// In a COMMAND's arguments PowerShell parses in argument mode, where '+' is not an operator but a
+        /// bare word: `Die 'a' 'b' + $R + 'c'` passes '+' and the rest as extra arguments, and a simple
+        /// function swallows them into $args. It shipped in PR #64 and printed a remedy as the fragment
+        /// `git -C "`. A bare '+' as a command argument is never intended.
+        /// </summary>
+        [Theory]
+        [InlineData("which-build.ps1")]
+        [InlineData("_mbix.ps1")]
+        public void No_command_receives_a_bare_plus_as_an_argument(string script)
+        {
+            string[] hits = Kind(script, "ARGPLUS");
+            Assert.True(hits.Length == 0,
+                script + " passes a bare '+' as a command argument - argument mode, not concatenation:\n" + string.Join("\n", hits));
         }
     }
 }

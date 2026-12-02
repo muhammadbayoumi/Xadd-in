@@ -16,15 +16,15 @@
 #
 # Five checks, strongest LAST:
 #   1. the registration  - WHERE Excel loads from, and whether Office has demoted or disabled it
-#   2. the tree          - whether any compile input CHANGED ON DISK after the DLL was built, and
-#                          whether the checkout is behind its upstream (it fetches first)
+#   2. the tree          - whether any compile input the csproj lists CHANGED ON DISK after the DLL
+#                          was built, and whether the checkout is behind its upstream (it fetches first)
 #   3. the markers       - WHETHER a literal the change introduced is in the built binary
 #   4. the shadow copy   - WHETHER the bytes Excel loaded are byte-identical to that binary
 #   5. the log           - WHETHER the session that logged was started after the build
 #
 # A CHECK THAT CANNOT RUN IS NOT A PASS. Every "could not check" records UNKNOWN, prints under its own
 # heading, and the script exits non-zero unless checks 1, 2, 4 and 5 all actually ran - and check 3
-# too, whenever markers were asked for.
+# too, whenever there was a marker to test.
 #
 # ASCII-only: a .ps1 without a BOM is read as ANSI by Windows PowerShell, and non-ASCII inside a
 # string literal turns into mojibake that breaks the parser with misleading errors.
@@ -189,27 +189,44 @@ $repo = $r.Checkout
 
 # Did the tree change AFTER the build? This is the question, and it is answered by the files on disk,
 # not by commit dates. A commit's date says when it was made UPSTREAM, not when it reached this
-# checkout - so the previous version, which compared the DLL against `git log --since`, passed a DLL
-# that was pulled over and never rebuilt, whenever the merge was older than the build. That is the
-# 2026-12-01 failure exactly, and a re-review demonstrated it. A pull or a checkout rewrites every
-# changed file with the current time, and a commit touches no file at all, so a compile input newer
-# than the DLL is the direct evidence of an unbuilt change. Documentation is excluded: a GUIDE edit is
-# frequent here, changes no byte of the DLL, and a check that cries wolf on it gets ignored.
-$compileExt = @('.cs', '.csproj', '.resx', '.settings', '.config', '.json', '.xml')
-$ls = Invoke-Git $repo @('ls-files', '--', $script:MbixStorageKeyLiteral)
-if ($ls.Code -ne 0) { Add-Unknown ('whether the tree changed after the build - git ls-files failed: ' + (Get-GitSaid $ls)) }
+# checkout, so comparing the DLL with `git log --since` passed a DLL that was pulled over and never
+# rebuilt whenever the merge was older than the build - the 2026-12-01 failure in a new shape. A pull or
+# a checkout rewrites every changed file with the current time, and a commit touches no file, so a
+# compile input newer than the DLL is the direct evidence of an unbuilt change.
+#
+# The csproj decides what reaches the DLL - its Compile, EmbeddedResource and Resource items - so it is
+# the one source for what counts as a compile input. An extension list here re-decided that and got it
+# wrong both ways: it counted <None> items like packages.config, whose change no incremental build
+# picks up, and it read `git ls-files`, so it never saw a file the csproj lists that git does not track
+# yet - Visual Studio's Add > Class puts a file in the csproj at once, and an edit to it after the
+# build passed with exit 0. Both found by round 3.
+$csprojFile = Join-Path $repo ($script:MbixStorageKeyLiteral + '\' + $script:MbixStorageKeyLiteral + '.csproj')
+if (-not (Test-Path $csprojFile)) { Add-Unknown ('whether the tree changed after the build - there is no csproj at ' + $csprojFile) }
 else {
+    $projDir = Split-Path -Parent $csprojFile
+    # -Encoding UTF8: the csproj carries no BOM, so Windows PowerShell would read it as ANSI and turn any
+    # non-ASCII item name into mojibake that never matches a file on disk.
+    $items = [regex]::Matches((Get-Content $csprojFile -Raw -Encoding UTF8), '<(?:Compile|EmbeddedResource|Resource)\s+Include\s*=\s*"([^"]+)"')
+    $inputs = New-Object 'System.Collections.Generic.List[string]'
+    $inputs.Add($csprojFile)
+    foreach ($it in $items) {
+        $rel = [System.Uri]::UnescapeDataString($it.Groups[1].Value.Replace('&amp;', '&'))
+        $inputs.Add([System.IO.Path]::GetFullPath((Join-Path $projDir $rel)))
+    }
     $newer = New-Object 'System.Collections.Generic.List[string]'
-    $checked = 0
-    foreach ($rel in $ls.Lines) {
-        if (-not $rel) { continue }
-        if ($compileExt -notcontains [System.IO.Path]::GetExtension($rel).ToLowerInvariant()) { continue }
-        $full = Join-Path $repo ($rel -replace '/', '\')
-        if (-not [System.IO.File]::Exists($full)) { continue }
-        $checked++
-        if ([System.IO.File]::GetLastWriteTime($full) -gt $dll.LastWriteTime) { $newer.Add($rel) }
+    $missing = 0
+    foreach ($full in $inputs) {
+        if (-not [System.IO.File]::Exists($full)) { $missing++; continue }
+        if ([System.IO.File]::GetLastWriteTime($full) -gt $dll.LastWriteTime) {
+            $shown = $full
+            if ($full.StartsWith($repo, [System.StringComparison]::OrdinalIgnoreCase)) { $shown = $full.Substring($repo.Length).TrimStart('\') }
+            $newer.Add($shown)
+        }
     }
     Set-Ran 'tree'
+    if ($missing -gt 0) {
+        Write-Warn ([string]$missing + ' item(s) the csproj lists are not on disk, so the next build would fail on them.')
+    }
     if ($newer.Count -gt 0) {
         Write-Bad ([string]$newer.Count + ' compile input(s) changed on disk AFTER the DLL was built - not in it:')
         $newer | Select-Object -First 8 | ForEach-Object { Write-Host ('      ' + $_) -ForegroundColor DarkGray }
@@ -217,7 +234,7 @@ else {
         Write-Warn 'A pull, a checkout or an edit happened after the build. Rebuild, then reopen Excel.'
         Add-Bad ([string]$newer.Count + ' compile inputs are newer than the built DLL')
     }
-    else { Write-Good ('None of ' + $checked + ' compile inputs changed after the build.') }
+    else { Write-Good ('None of the ' + ($inputs.Count - $missing) + ' compile inputs the csproj lists changed after the build.') }
 }
 
 # And is the checkout itself current? Fetch first: every comparison below reads origin/main, which
@@ -271,7 +288,7 @@ $userMarkers = @($Marker | Where-Object { $_ })
 $freshMarkers = @()
 $requiredMarkers = @()
 $listedRequired = @()
-$markersAsked = ($userMarkers.Count -gt 0) -or [bool]$Baseline
+$baselineOk = $false
 
 if ($Baseline) {
     # An explicitly requested baseline that git cannot resolve is a FAILED check, not an empty range.
@@ -283,10 +300,12 @@ if ($Baseline) {
         Add-Bad ('-Baseline ' + $Baseline + ' could not be resolved, so the check you asked for never ran')
     }
     else {
+        $baselineOk = $true
         # mbiXaddin only. A literal added under tests/ is compiled into a TEST assembly.
         $ns = Invoke-Git $repo @('diff', '--name-status', ($Baseline + '..HEAD'), '--', 'mbiXaddin/*.cs')
         if ($ns.Code -ne 0) {
             Add-Bad ('could not read the range ' + $Baseline + '..HEAD: ' + (Get-GitSaid $ns))
+            $baselineOk = $false
         }
         else {
             $addedFiles = @($ns.Lines | Where-Object { $_ -match '^A' } | ForEach-Object { ($_ -split "`t")[-1] })
@@ -317,7 +336,7 @@ if ($Baseline) {
                 Write-Warn ('That range ADDS ' + $addedFiles.Count + ' .cs file(s) under mbiXaddin:')
                 $csprojPath = Join-Path $repo ($script:MbixStorageKeyLiteral + '\' + $script:MbixStorageKeyLiteral + '.csproj')
                 $csproj = $null
-                if (Test-Path $csprojPath) { $csproj = Get-Content $csprojPath -Raw }
+                if (Test-Path $csprojPath) { $csproj = Get-Content $csprojPath -Raw -Encoding UTF8 }
                 else { Add-Unknown ('whether the added files are compiled - could not read ' + $csprojPath) }
 
                 foreach ($af in $addedFiles) {
@@ -406,11 +425,21 @@ if ($controlOk) {
     }
 }
 
-if ($markersAsked) {
+# Check 3 is REQUIRED only when there was something to test: a marker you typed, or a literal the range
+# actually added. Requiring it whenever -Baseline was given (round 2) made 10 of the last 13 real merges
+# end NOT PROVEN with exit 1 on a current build - a logic-only fix, a docs-only merge, this PR's own
+# merge - which teaches the owner to ignore the exit code. A range with no searchable literal is covered
+# by check 2's tree test, which is what catches a pulled-but-not-rebuilt build. Found by round 3.
+$markersRequired = ($userMarkers.Count -gt 0) -or (($freshMarkers.Count + $requiredMarkers.Count) -gt 0)
+if ($markersRequired) {
     if ($tested -gt 0) { Set-Ran 'markers' }
-    else { Add-Unknown 'whether the change is in the binary - markers were asked for and none could be tested' }
+    else { Add-Unknown 'whether the change is in the binary - there were markers to test and none could be tested' }
 }
-elseif ($controlOk) {
+elseif ($baselineOk) {
+    Write-Warn ('The range ' + $Baseline + '..HEAD added no literal that can be searched for in the binary - a')
+    Write-Warn 'logic-only or docs-only change. Check 2, the tree against the build, is what covers it.'
+}
+elseif ($controlOk -and -not $Baseline) {
     Write-Warn 'No markers asked for. Pass -Baseline <the HEAD you had before the pull> to check the change itself.'
 }
 
@@ -502,7 +531,7 @@ else {
 Write-Head 'Verdict'
 
 $required = @('registration', 'tree', 'loaded', 'session')
-if ($markersAsked) { $required += 'markers' }
+if ($markersRequired) { $required += 'markers' }
 $missing = @($required | Where-Object { -not $script:Ran[$_] })
 
 if ($script:Unknown.Count -gt 0) {
