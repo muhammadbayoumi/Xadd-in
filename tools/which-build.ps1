@@ -192,7 +192,7 @@ if ($NoFetch) {
 else {
     $f = Invoke-Git $repo @('fetch','origin','--quiet')
     if ($f.Code -ne 0) {
-        Add-Unknown ('git fetch failed, so the upstream comparison is against a possibly stale ref: ' + $f.Out)
+        Add-Unknown ('git fetch failed, so the upstream comparison is against a possibly stale ref: ' + (Get-GitSaid $f))
     }
 }
 
@@ -232,7 +232,7 @@ else {
 
 $stamp = $dll.LastWriteTime.ToString('yyyy-MM-dd HH:mm:ss')
 $nl = Invoke-Git $repo @('log','--format=%h %ad %s','--date=short',('--since=' + $stamp),$compare)
-if ($nl.Code -ne 0) { Add-Unknown ('could not list commits newer than the build: ' + $nl.Out) }
+if ($nl.Code -ne 0) { Add-Unknown ('could not list commits newer than the build: ' + (Get-GitSaid $nl)) }
 elseif ($nl.Lines.Count -gt 0 -and $nl.Out -ne '') {
     Write-Bad ([string]$nl.Lines.Count + ' commit(s) in ' + $compare + ' are NEWER than the built DLL - not in it:')
     $nl.Lines | Select-Object -First 8 | ForEach-Object { Write-Host ('      ' + $_) -ForegroundColor DarkGray }
@@ -253,7 +253,7 @@ if ($Baseline) {
     # mbiXaddin only. A literal added under tests/ is compiled into a TEST assembly and is not in
     # mbiXaddin.dll, so harvesting it produces a guaranteed ABSENT that means nothing.
     $ns = Invoke-Git $repo @('diff','--name-status',($Baseline + '..HEAD'),'--','mbiXaddin/*.cs')
-    if ($ns.Code -ne 0) { Add-Unknown ('could not read the range ' + $Baseline + '..HEAD: ' + $ns.Out) }
+    if ($ns.Code -ne 0) { Add-Unknown ('could not read the range ' + $Baseline + '..HEAD: ' + (Get-GitSaid $ns)) }
     else {
         $addedFiles = @($ns.Lines | Where-Object { $_ -match '^A' } | ForEach-Object { ($_ -split "`t")[-1] })
 

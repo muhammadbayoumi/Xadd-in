@@ -65,6 +65,7 @@ $ErrorActionPreference = 'Stop'
 $Tools = $PSScriptRoot
 $step = 0
 $script:Parked = $false
+$script:ParkConflicted = $false
 $script:PatchFile = $null
 $script:Repo = $null
 $script:CsprojRel = 'mbiXaddin/mbiXaddin.csproj'
@@ -124,11 +125,37 @@ $script:PatchFile = Join-Path $env:TEMP ('mbix-local-csproj-' + $tag + '.patch')
 function Restore-Park {
     if (-not $script:Parked) { return }
     if (-not (Test-Path $script:PatchFile)) { return }
-    $d = Invoke-Git $script:Repo @('diff','--name-only')
-    if ($d.Out -match [regex]::Escape($script:CsprojRel)) { return }   # already back
+    # Already back? Look at BOTH staged and unstaged - a previous apply stages its result.
+    $d = Invoke-Git $script:Repo @('status','--porcelain','--',$script:CsprojRel)
+    if ($d.Out -match [regex]::Escape($script:CsprojRel)) { return }
     Write-Host ''
     Write-Host '      restoring the parked signing override...' -ForegroundColor Yellow
     $a = Invoke-Git $script:Repo @('apply','--3way',$script:PatchFile)
+
+    # A --3way apply that conflicts exits non-zero AND leaves conflict markers in the file, which
+    # still reads as "the override is present" to a text search - the markers contain it. Measured:
+    # the file came back as `UU mbiXaddin/mbiXaddin.csproj`, and a csproj with conflict markers
+    # fails the build with an error that says nothing about this. Detect it and stop.
+    $st = Invoke-Git $script:Repo @('status','--porcelain','--',$script:CsprojRel)
+    if ($st.Out -match '^(U.|.U|AA|DD)') {
+        Write-Host '      CONFLICT re-applying the signing override.' -ForegroundColor Red
+        Write-Host ('      ' + $st.Out) -ForegroundColor Red
+        Write-Host '      The csproj now holds CONFLICT MARKERS, not a working file. Resolve it by hand:' -ForegroundColor Yellow
+        Write-Host '      keep the pulled version and set only <ManifestKeyFile> and' -ForegroundColor Yellow
+        Write-Host '      <ManifestCertificateThumbprint> back to this machine''s values, then' -ForegroundColor Yellow
+        Write-Host ('      git -C "' + $script:Repo + '" add ' + $script:CsprojRel) -ForegroundColor Yellow
+        Write-Host ('      The patch is kept at ' + $script:PatchFile + '. See issue #32.') -ForegroundColor Yellow
+        $script:ParkConflicted = $true
+        return
+    }
+
+    # `git apply --3way` writes the INDEX as well as the working tree, so the restored delta is
+    # staged. Unstage it, so the tree is in exactly the state it was parked from - an unstaged
+    # modification - and so the check below (which reads unstaged changes) is meaningful. Measured:
+    # without this, a clean apply left `M  mbiXaddin/mbiXaddin.csproj` and the verification read it
+    # as "the delta is gone after re-applying".
+    Invoke-Git $script:Repo @('restore','--staged','--',$script:CsprojRel) | Out-Null
+
     $d2 = Invoke-Git $script:Repo @('diff','--name-only')
     if ($d2.Out -match [regex]::Escape($script:CsprojRel)) {
         Write-Host '      OK   the signing override is back in the working tree' -ForegroundColor Green
@@ -138,7 +165,7 @@ function Restore-Park {
         Write-Host ('      The patch is kept at ' + $script:PatchFile) -ForegroundColor Yellow
         Write-Host '      Re-apply it by hand, or edit <ManifestKeyFile> and' -ForegroundColor Yellow
         Write-Host '      <ManifestCertificateThumbprint> in the csproj. See issue #32.' -ForegroundColor Yellow
-        if ($a.Out) { Write-Host ('      git said: ' + $a.Out) -ForegroundColor DarkGray }
+        if (Get-GitSaid $a) { Write-Host ('      git said: ' + (Get-GitSaid $a)) -ForegroundColor DarkGray }
     }
 }
 
@@ -280,6 +307,7 @@ try {
             Note 'a previous run stopped while holding the signing override. Restoring it first.'
             $script:Parked = $true
             Restore-Park
+            if ($script:ParkConflicted) { Die 'the parked override came back as a CONFLICT, not a file.' ('Resolve mbiXaddin.csproj by hand as printed above, then re-run.') }
             $d2 = Invoke-Git $R @('diff','--name-only')
             if ($d2.Out -notmatch [regex]::Escape($script:CsprojRel)) {
                 Die ('the parked override could not be restored from ' + $script:PatchFile + '.') ('Re-apply it by hand before running again - without it the build signs with the release identity. See issue #32.')
@@ -303,7 +331,7 @@ try {
 
     Step 'Fetch - and only fetch. Before the park, so every comparison below is against the real ref'
     $f = Invoke-Git $R @('fetch','origin')
-    if ($f.Code -ne 0) { Die 'git fetch failed.' ('Check the network, then re-run. Nothing has changed yet: ' + $f.Out) }
+    if ($f.Code -ne 0) { Die 'git fetch failed.' ('Check the network, then re-run. Nothing has changed yet: ' + (Get-GitSaid $f)) }
     Ok 'origin/main is current'
 
     $branch = (Get-GitValue $R @('symbolic-ref','--short','-q','HEAD'))
@@ -328,8 +356,8 @@ try {
     else {
         # git writes the file itself: LF, no BOM, and a non-zero exit on failure. A PowerShell pipe
         # through Out-File -Encoding utf8 adds a BOM and CRLF, and git apply then refuses it.
-        $w = Invoke-Git $R @('diff','--output=' + $script:PatchFile,'--',$script:CsprojRel)
-        if ($w.Code -ne 0) { Die 'could not write the csproj patch.' ('git said: ' + $w.Out) }
+        $w = Invoke-Git $R @('diff',('--output=' + $script:PatchFile),'--',$script:CsprojRel)
+        if ($w.Code -ne 0) { Die 'could not write the csproj patch.' ('git said: ' + (Get-GitSaid $w)) }
         if (-not (Test-Path $script:PatchFile) -or (Get-Item $script:PatchFile).Length -eq 0) {
             Die 'the csproj patch came out empty.' 'Nothing was parked, so nothing was lost. Investigate before re-running.'
         }
@@ -339,13 +367,17 @@ try {
         Info ('patch ' + $bytes.Length + ' bytes, BOM=' + $hasBom + ', CR=' + $hasCr)
         if ($hasBom -or $hasCr) { Die 'the patch has a BOM or CRLF, which git apply will refuse.' 'That should be impossible now that git writes it. Do not continue - the override would be lost.' }
 
-        # Prove the recovery BEFORE destroying the original.
-        $chk = Invoke-Git $R @('apply','--check','--3way',$script:PatchFile)
-        if ($chk.Code -ne 0) { Die 'the parked patch does not apply cleanly to this tree.' ('Nothing was reverted, so the override is still safe. git said: ' + $chk.Out) }
-        Ok 'apply --check passes, so the revert is safe'
+        # Prove the capture is faithful BEFORE destroying the original - and prove it in the only
+        # direction that is meaningful here. A forward `apply --check` against a tree that still
+        # holds the delta always fails ("does not match index"), because the patch is already
+        # applied; measured in the scratch repo. A REVERSE check succeeds only if the patch describes
+        # exactly what is in the tree, which is the property worth having before reverting.
+        $chk = Invoke-Git $R @('apply','--check','--reverse',$script:PatchFile)
+        if ($chk.Code -ne 0) { Die 'the parked patch does not describe the tree it was taken from.' ('Nothing was reverted, so the override is still safe. git said: ' + (Get-GitSaid $chk)) }
+        Ok 'apply --check --reverse passes, so the patch is a faithful capture and the revert is safe'
 
         $rv = Invoke-Git $R @('checkout','--',$script:CsprojRel)
-        if ($rv.Code -ne 0) { Die 'could not revert the csproj.' ('git said: ' + $rv.Out) }
+        if ($rv.Code -ne 0) { Die 'could not revert the csproj.' ('git said: ' + (Get-GitSaid $rv)) }
         $script:Parked = $true
         Note 'The override is now only in the patch file. Every exit from here restores it.'
         Ok 'parked'
@@ -357,13 +389,14 @@ try {
     else {
         Info ([string]$behind + ' commit(s) incoming')
         $m = Invoke-Git $R @('merge','--ff-only','@{u}')
-        if ($m.Code -ne 0) { Die 'the fast-forward failed.' ('Do NOT reset --hard; the signing override is not in git. git said: ' + $m.Out) }
+        if ($m.Code -ne 0) { Die 'the fast-forward failed.' ('Do NOT reset --hard; the signing override is not in git. git said: ' + (Get-GitSaid $m)) }
         Ok ('fast-forwarded to ' + (Get-GitValue $R @('rev-parse','--short','HEAD')))
     }
 
     if ($script:Parked) {
         Step 'Re-apply the parked csproj delta, three-way'
         Restore-Park
+        if ($script:ParkConflicted) { Die 'the signing override came back as a CONFLICT, not a file.' ('Resolve mbiXaddin.csproj by hand as printed above, then re-run. Do NOT build with conflict markers in the project file.') }
         $still = @((Invoke-Git $R @('diff','--name-only')).Lines | Where-Object { $_ })
         if ($still -notcontains $script:CsprojRel) { Die 'the csproj delta is gone after re-applying.' ('The patch is kept at ' + $script:PatchFile + '. Restore it by hand before building.') }
         $script:Parked = $false
@@ -374,7 +407,7 @@ try {
     Step 'Prove the tree is what you meant to build'
     if ($Merge) {
         $anc = Invoke-Git $R @('merge-base','--is-ancestor',$Merge,'HEAD')
-        if ($anc.Code -ne 0) { Die ('HEAD does not contain ' + $Merge + '.') ('Either that is not a commit on origin/main, or the fast-forward did not land. git said: ' + $anc.Out) }
+        if ($anc.Code -ne 0) { Die ('HEAD does not contain ' + $Merge + '.') ('Either that is not a commit on origin/main, or the fast-forward did not land. git said: ' + (Get-GitSaid $anc)) }
         Ok ($Merge.Substring(0, [Math]::Min(7, $Merge.Length)) + ' is an ancestor of HEAD')
     }
     else { Note 'no -Merge given, so this run can only prove "level with origin/main"' }

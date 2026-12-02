@@ -38,11 +38,16 @@ $script:MbixSessionMarker = '>>> Core Orchestration: Starting <<<'
 Run git and return its exit code and output together, without the NativeCommandError trap.
 .DESCRIPTION
 Sets $ErrorActionPreference to Continue for the duration, so a git that writes to stderr cannot
-terminate the caller, and folds stderr into the returned text. Returns a hashtable:
-  Code - git's exit code
-  Out  - its combined output as a single string, trimmed
-  Lines- the same, as an array
-Callers check Code. Never use `2>$null` on git anywhere in these tools.
+terminate the caller. stderr is kept SEPARATE from stdout: with 2>&1 into the pipeline, PowerShell
+delivers stderr lines as ErrorRecord objects and stdout lines as strings, so they can be told apart.
+That separation matters - folding them together put `warning: in the working copy of '...', LF will
+be replaced by CRLF` into a list of changed file names, where it read as a phantom dirty file.
+Returns a hashtable:
+  Code  - git's exit code
+  Out   - stdout as a single trimmed string
+  Lines - stdout as an array, suitable for parsing
+  Err   - stderr as a single trimmed string, for messages only
+Callers check Code and parse Lines. Never use `2>$null` on git anywhere in these tools.
 #>
 function Invoke-Git {
     # Deliberately NOT ValueFromRemainingArguments, and deliberately not [CmdletBinding()]: loose
@@ -58,10 +63,20 @@ function Invoke-Git {
     $ErrorActionPreference = 'Continue'
     try {
         $all = @('-C', $Repo) + $GitArgs
-        $out = & git @all 2>&1 | ForEach-Object { [string]$_ }
+        $raw = & git @all 2>&1
         $code = $LASTEXITCODE
-        $text = ($out -join "`n")
-        return @{ Code = $code; Out = $text.Trim(); Lines = @($out) }
+        $stdout = @()
+        $stderr = @()
+        foreach ($item in $raw) {
+            if ($item -is [System.Management.Automation.ErrorRecord]) { $stderr += [string]$item }
+            else { $stdout += [string]$item }
+        }
+        return @{
+            Code  = $code
+            Out   = (($stdout -join "`n")).Trim()
+            Lines = @($stdout)
+            Err   = (($stderr -join "`n")).Trim()
+        }
     }
     finally { $ErrorActionPreference = $saved }
 }
@@ -214,4 +229,18 @@ function Get-MbixDisabledItems {
         }
     }
     return $found
+}
+
+<#
+.SYNOPSIS
+What git said when it failed: its stderr if there is any, else its stdout.
+.DESCRIPTION
+Used only to build a message. Invoke-Git keeps the two streams apart so that parsing reads stdout
+alone, which means a failure message has to look in both places - git sends some diagnostics to
+stdout and most to stderr.
+#>
+function Get-GitSaid {
+    param($Result)
+    if ($Result.Err) { return $Result.Err }
+    return $Result.Out
 }
