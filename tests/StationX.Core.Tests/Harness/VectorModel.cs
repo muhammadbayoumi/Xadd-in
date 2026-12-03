@@ -96,6 +96,26 @@ namespace StationX.Core.Tests.Harness
             return Require(BuildProfile(pvis), "profile");
         }
 
+        /// <summary>Crossfall rows as [station, qL, qR, crown offset], with one surfacing for every row.</summary>
+        public static Built<RoadSurface> BuildSurface(JArray rows, double surfacing)
+        {
+            var list = rows.Select(r => new SurfaceRow((double)r[0], (double)r[1], (double)r[2], (double)r[3],
+                                                       surfacing, SourceRef.None)).ToList();
+            return RoadSurface.Build(list);
+        }
+
+        public static RoadSurface Surface(JArray rows, double surfacing)
+        {
+            return Require(BuildSurface(rows, surfacing), "road surface");
+        }
+
+        /// <summary>Offset rows as [station, offset].</summary>
+        public static SecondaryAxis Axis(string name, JArray rows)
+        {
+            var list = rows.Select(r => new OffsetRow((double)r[0], (double)r[1], SourceRef.None)).ToList();
+            return Require(SecondaryAxis.Build(name, list), "secondary axis");
+        }
+
         public static T Require<T>(Built<T> built, string what) where T : class
         {
             if (built.IsAvailable) return built.Value;

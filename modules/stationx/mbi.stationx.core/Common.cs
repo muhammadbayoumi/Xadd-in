@@ -74,6 +74,14 @@ namespace mbi.stationx.core
             return new Evaluation<T>(EvaluationStatus.Ambiguous, default(T), requested, double.NaN, double.NaN);
         }
 
+        /// <summary>The same failure, carried to another value type.</summary>
+        internal static Evaluation<T> FailedLike<TOther>(Evaluation<TOther> failed)
+        {
+            if (failed.IsOk)
+                throw new ArgumentException("Only a failed evaluation can be carried over.", nameof(failed));
+            return new Evaluation<T>(failed.Status, default(T), failed.Requested, failed.RangeFrom, failed.RangeTo);
+        }
+
         /// <summary>Whether the value exists, and why not.</summary>
         public EvaluationStatus Status { get; }
 

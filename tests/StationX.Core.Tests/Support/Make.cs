@@ -58,6 +58,33 @@ namespace StationX.Core.Tests.Support
             return Available(BuildProfile(pvis));
         }
 
+        public static SurfaceRow Row(double station, double leftSlope, double rightSlope, double crownOffset = 0.0,
+                                     double surfacing = 0.0)
+        {
+            return new SurfaceRow(station, leftSlope, rightSlope, crownOffset, surfacing, SourceRef.None);
+        }
+
+        public static Built<RoadSurface> BuildSurface(params SurfaceRow[] rows)
+        {
+            return RoadSurface.Build(rows);
+        }
+
+        public static RoadSurface Surface(params SurfaceRow[] rows)
+        {
+            return Available(BuildSurface(rows));
+        }
+
+        public static Built<SecondaryAxis> BuildAxis(params (double station, double offset)[] rows)
+        {
+            return SecondaryAxis.Build("Bridge axis",
+                rows.Select(r => new OffsetRow(r.station, r.offset, SourceRef.None)).ToList());
+        }
+
+        public static SecondaryAxis Axis(params (double station, double offset)[] rows)
+        {
+            return Available(BuildAxis(rows));
+        }
+
         public static T Available<T>(Built<T> built) where T : class
         {
             Xunit.Assert.True(built.IsAvailable,

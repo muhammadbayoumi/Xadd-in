@@ -389,5 +389,192 @@ namespace StationX.Core.Tests
                 }
             });
         }
+
+        // ---------------------------------------------------------------- the road surface
+
+        [Fact]
+        public void Crossfall_rise_is_linear_on_each_side_of_the_crown_and_rows_are_reproduced()
+        {
+            Property.ForAll("crossfall", 0x5A11_0008UL, r =>
+            {
+                int count = r.Int(2, 6);
+                var rows = new List<SurfaceRow>();
+                double station = r.Range(0.0, 3000.0);
+                for (int i = 0; i < count; i++)
+                {
+                    station += r.Range(20.0, 200.0);
+                    double ql = r.Range(-0.08, 0.08);
+                    bool oneSlope = r.Coin();
+                    rows.Add(new SurfaceRow(station, ql, oneSlope ? -ql : r.Range(-0.08, 0.08),
+                                            oneSlope ? 0.0 : r.Range(-3.0, 3.0), r.Range(0.0, 0.1), SourceRef.None));
+                }
+                var surface = Make.Available(RoadSurface.Build(rows));
+
+                foreach (SurfaceRow row in rows)
+                {
+                    SurfaceAt at = surface.At(row.Station).Value;
+                    if (at.LeftSlope != row.LeftSlope || at.RightSlope != row.RightSlope
+                        || at.CrownOffset != row.CrownOffset || at.Surfacing != row.Surfacing)
+                        throw new Exception("row at " + row.Station + " not reproduced exactly");
+                }
+
+                int k = r.Int(0, count - 2);
+                double t = r.NextDouble();
+                double s = rows[k].Station + t * (rows[k + 1].Station - rows[k].Station);
+                double tt = (s - rows[k].Station) / (rows[k + 1].Station - rows[k].Station);
+                SurfaceAt here = surface.At(s).Value;
+                Near(rows[k].LeftSlope + tt * (rows[k + 1].LeftSlope - rows[k].LeftSlope), here.LeftSlope, 1e-15, "left slope");
+                Near(rows[k].CrownOffset + tt * (rows[k + 1].CrownOffset - rows[k].CrownOffset), here.CrownOffset, 1e-14, "crown");
+
+                double crown = here.CrownOffset;
+                double atCrown = surface.Rise(s, crown).Value;
+                double v1 = crown + r.Range(0.0, 15.0);
+                double v2 = crown - r.Range(0.0, 15.0);
+                Near(atCrown + here.LeftSlope * (v1 - crown), surface.Rise(s, v1).Value, 1e-12, "left of the crown");
+                Near(atCrown + here.RightSlope * (crown - v2), surface.Rise(s, v2).Value, 1e-12, "right of the crown");
+                Near(atCrown, surface.Rise(s, crown - 1e-12).Value, 1e-12, "continuous at the crown");
+                Near(0.0, surface.Rise(s, 0.0).Value, 1e-12, "zero on the road axis");
+            });
+        }
+
+        // ---------------------------------------------------------------- placement and levels
+
+        private sealed class World
+        {
+            public Built<HorizontalAlignment> Road;
+            public Built<VerticalProfile> Profile;
+            public Built<RoadSurface> Surface;
+            public SecondaryAxis Axis;
+            public SectionPlacer Placer;
+        }
+
+        /// <summary>A road, a profile and a surface that cover it, and a bridge axis constant or varying.</summary>
+        private static World Scene(SplitMix64 r)
+        {
+            var elements = Elements(r, 8, Math.PI / 2.0);
+            var road = Road(r, elements);
+            var random = Profile(r, road.StartStation - 200.0, road.EndStation + 200.0);
+            var surface = new[]
+            {
+                new SurfaceRow(road.StartStation - 50.0, r.Range(-0.06, 0.06), r.Range(-0.06, 0.06), r.Range(-2.0, 2.0), 0.06, SourceRef.None),
+                new SurfaceRow(road.EndStation + 50.0, r.Range(-0.06, 0.06), r.Range(-0.06, 0.06), r.Range(-2.0, 2.0), 0.08, SourceRef.None),
+            };
+            var axisRows = r.Coin()
+                ? new[] { new OffsetRow(road.StartStation, r.Range(-10.0, 10.0), SourceRef.None) }
+                : new[]
+                {
+                    new OffsetRow(road.StartStation - 1.0, r.Range(-10.0, 10.0), SourceRef.None),
+                    new OffsetRow(road.EndStation + 1.0, r.Range(-10.0, 10.0), SourceRef.None),
+                };
+            var world = new World
+            {
+                Road = HorizontalAlignment.Build(
+                    new AlignmentStart(road.StartStation, road.ElementEnds[0].Point, road.ElementEnds[0].Heading, SourceRef.None),
+                    elements),
+                Profile = VerticalProfile.Build(random.Pvis),
+                Surface = RoadSurface.Build(surface),
+                Axis = Make.Available(SecondaryAxis.Build("Bridge axis", axisRows)),
+            };
+            world.Placer = new SectionPlacer(world.Road, world.Profile, world.Surface);
+            return world;
+        }
+
+        private static double Surface(World w, double station, double offset)
+        {
+            return w.Profile.Value.At(station).Value.Elevation + w.Surface.Value.Rise(station, offset).Value;
+        }
+
+        [Fact]
+        public void On_an_orthogonal_section_every_point_keeps_the_station_and_its_offset_is_d_plus_dX()
+        {
+            Property.ForAll("orthogonal section", 0x5A11_0009UL, r =>
+            {
+                var w = Scene(r);
+                HorizontalAlignment road = w.Road.Value;
+                double s = r.Range(road.StartStation, road.EndStation);
+                double dX = r.Range(-15.0, 15.0);
+                double d = w.Axis.OffsetAt(s).Value;
+
+                PlacedPoint p = w.Placer.Place(w.Axis, s, 0.0, dX, r.Range(-3.0, 1.0));
+
+                if (p.RoadStation != s || p.RoadOffset != d + dX)
+                    throw new Exception("station " + p.RoadStation + " offset " + p.RoadOffset + ", expected " + s + " and " + (d + dX));
+                StationOffset found = road.Locate(new PlanPoint(p.E.Value, p.N.Value)).Value;
+                Near(s, found.Station, 1e-6, "station from the plan position");
+                Near(d + dX, found.Offset, 1e-6, "offset from the plan position");
+            });
+        }
+
+        [Fact]
+        public void Shear_keeps_every_point_at_its_vertical_distance_below_the_deck_surface()
+        {
+            int computed = 0;
+            Property.ForAll("shear", 0x5A11_000AUL, r =>
+            {
+                var w = Scene(r);
+                HorizontalAlignment road = w.Road.Value;
+                double s = r.Range(road.StartStation, road.EndStation);
+                double skew = r.Coin() ? 0.0 : r.Range(-0.5, 0.5);
+                double dX = r.Range(-15.0, 15.0);
+                double dY = r.Range(-3.0, 1.0);
+                double d = w.Axis.OffsetAt(s).Value;
+
+                PlacedPoint p = w.Placer.Place(w.Axis, s, skew, dX, dY);
+                if (p.Z == null)
+                {
+                    if (skew == 0.0) throw new Exception("an orthogonal point inside every range has no elevation");
+                    return;
+                }
+                computed++;
+
+                double sP = s;
+                double vP = d + dX;
+                if (skew != 0.0)
+                {
+                    StationOffset found = road.Locate(new PlanPoint(p.E.Value, p.N.Value)).Value;
+                    sP = found.Station;
+                    vP = found.Offset;
+                }
+                double zRef = w.Placer.ReferenceElevation(w.Axis, s).Value;
+                Near(Surface(w, sP, vP) - Surface(w, s, d), p.Z.Value - zRef - dY, 1e-8, "deck surface difference");
+            });
+            Assert.True(computed > Property.Cases / 2, "only " + computed + " points had an elevation");
+        }
+
+        [Fact]
+        public void Level_identities_hold_at_every_support()
+        {
+            Property.ForAll("level identities", 0x5A11_000BUL, r =>
+            {
+                var w = Scene(r);
+                HorizontalAlignment road = w.Road.Value;
+                double s = r.Range(road.StartStation, road.EndStation);
+                double depth = r.Range(0.5, 4.0);
+                double bearing = r.Coin() ? 0.0 : r.Range(0.05, 0.6);
+                double founding = r.Range(-50.0, 500.0);
+                double thickness = r.Range(0.5, 3.0);
+                double? drawing = r.Coin() ? (double?)null : r.Range(1.0, 60.0);
+                double tolerance = r.Range(0.001, 0.1);
+                var support = new SupportLevels("P", s, depth, bearing, founding, thickness, drawing, SourceRef.None);
+
+                LevelComparison c = LevelComparer.Compare(support, w.Axis, w.Profile.Value, w.Surface.Value, tolerance).Value;
+
+                double d = w.Axis.OffsetAt(s).Value;
+                Near(w.Profile.Value.At(s).Value.Elevation, c.RoadElevation, 0.0, "road elevation");
+                Near(d, c.OffsetToAxis, 0.0, "offset");
+                Near(c.RoadElevation + c.RiseAtAxis - c.Surfacing, c.StructureElevation, 1e-9, "structure");
+                Near(c.StructureElevation - depth - bearing, c.PierTopElevation, 1e-9, "pier top");
+                Near(founding + thickness, c.FoundationTopElevation, 1e-12, "foundation top");
+                Near(c.StructureElevation - depth - bearing - (founding + thickness), c.CurrentHeight, 1e-9, "height");
+                if (drawing == null)
+                {
+                    if (c.Difference != null || c.Reading != LevelReading.NoDrawingValue) throw new Exception("a reading without a drawing value");
+                    return;
+                }
+                Near(c.CurrentHeight - drawing.Value, c.Difference.Value, 1e-12, "difference");
+                var expected = Math.Abs(c.Difference.Value) <= tolerance ? LevelReading.Matches : LevelReading.Differs;
+                if (c.Reading != expected) throw new Exception("reading " + c.Reading + ", expected " + expected);
+            });
+        }
     }
 }

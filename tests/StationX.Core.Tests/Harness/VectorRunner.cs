@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Text.RegularExpressions;
 using mbi.stationx.core;
 using Newtonsoft.Json.Linq;
 
@@ -33,7 +34,12 @@ namespace StationX.Core.Tests.Harness
                     case "horizontal_elements.json": HorizontalElements(file, @case, ck); break;
                     case "alignment.json": Alignment(file, @case, ck); break;
                     case "vertical.json": Vertical(file, @case, ck); break;
+                    case "crossfall.json": Crossfall(file, @case, ck); break;
+                    case "section_placement.json": SectionPlacement(file, @case, ck); break;
+                    case "level_comparison.json": LevelComparison(file, @case, ck); break;
                     case "published_clothoids.json": Published(file, @case, ck); break;
+                    case "sample_bridge1.json":
+                    case "sample_bridge2.json": SampleBridge(file, @case, ck); break;
                     default: throw new InvalidOperationException("No runner for " + file.Name);
                 }
             }
@@ -244,6 +250,138 @@ namespace StationX.Core.Tests.Harness
             ck.Compare(id, "Lh", only.EndStation - only.StartStation, exp["Lh"], tol);
         }
 
+        private static void Crossfall(VectorFile f, JObject c, Checker ck)
+        {
+            string id = (string)c["id"];
+            var inp = (JObject)c["inputs"];
+            var tol = f.TolerancesFor(c);
+            JToken rows = inp["rows"];
+            if (rows.Type == JTokenType.String) rows = f.Case((string)rows)["inputs"]["rows"];
+            var surface = VectorModel.Surface((JArray)rows, 0.0);
+            if (id == "XF-TABLE")
+            {
+                foreach (JObject p in c["expected"]["points"])
+                {
+                    double s = (double)p["station"];
+                    double v = (double)p["offset"];
+                    string where = At(id, "s={0} v={1}", s, v);
+                    SurfaceAt at = VectorModel.Ok(surface.At(s), where);
+                    ck.Compare(where, "qL", at.LeftSlope, p["qL"], tol);
+                    ck.Compare(where, "qR", at.RightSlope, p["qR"], tol);
+                    ck.Compare(where, "crown", at.CrownOffset, p["crown"], tol);
+                    ck.Compare(where, "rise", VectorModel.Ok(surface.Rise(s, v), where), p["rise"], tol);
+                }
+                return;
+            }
+            foreach (double s in inp["stations"].Select(t => (double)t))
+            {
+                var at = surface.At(s);
+                ck.ExpectRefusal(At(id, "s={0}", s), at.Status == EvaluationStatus.OutsideRange,
+                                 "it returned " + at.Status);
+            }
+        }
+
+        private static void SectionPlacement(VectorFile f, JObject c, Checker ck)
+        {
+            string id = (string)c["id"];
+            var inp = (JObject)c["inputs"];
+            var exp = (JObject)c["expected"];
+            var tol = f.TolerancesFor(c);
+            if ((string)inp["alignment"] != "alignment.json AL-ELEMENT-ENDS")
+                throw new InvalidOperationException("Unexpected alignment " + inp["alignment"]);
+            double surfacing = (double)inp["surfacing"];
+            var road = VectorModel.BuildAlignment(AlignmentSpec());
+            var profile = VectorModel.BuildProfile((JArray)inp["profile"]);
+            var surface = VectorModel.BuildSurface((JArray)inp["crossfall"], surfacing);
+            var axis = VectorModel.Axis("Bridge axis", (JArray)inp["bridge_offset"]);
+            var placer = new SectionPlacer(road, profile, surface);
+            double s = (double)inp["station"];
+            double skew = (double)inp["skew"];
+
+            PlacementFrame frame = VectorModel.Ok(placer.Frame(axis, s, skew), id + " frame");
+            ck.Compare(id, "E_B", frame.Origin.E, exp["E_B"], tol);
+            ck.Compare(id, "N_B", frame.Origin.N, exp["N_B"], tol);
+            ck.Compare(id, "psi", frame.Direction, exp["psi"], tol);
+            ck.Compare(id, "d", frame.Axis.Offset, exp["d"], tol);
+            SecondaryAxisState bridge = VectorModel.Ok(axis.At(VectorModel.Require(road, "road axis"), s), id);
+            ck.Compare(id, "psi_bridge", bridge.TurnFromRoadNormal, exp["psi_bridge"], tol);
+            double zRef = VectorModel.Ok(placer.ReferenceElevation(axis, s), id + " reference level");
+            ck.Compare(id, "z_ref", zRef, exp["z_ref"], tol);
+
+            string mode = (string)inp["mode"];
+            foreach (JObject p in exp["points"])
+            {
+                double dX = (double)p["dX"];
+                double dY = (double)p["dY"];
+                string where = At(id, "dX={0} dY={1}", dX, dY);
+                double e, n, z;
+                if (mode == "shear")
+                {
+                    PlacedPoint placed = placer.Place(axis, s, skew, dX, dY);
+                    e = placed.E ?? double.NaN;
+                    n = placed.N ?? double.NaN;
+                    z = placed.Z ?? double.NaN;
+                }
+                else if (mode == "rotate")
+                {
+                    ThroughTheCore.Rotated(frame, zRef, surface.Value, dX, dY, out e, out n, out z);
+                }
+                else
+                {
+                    throw new InvalidOperationException("Unknown mode " + mode);
+                }
+                ck.Compare(where, "E", e, p["E"], tol);
+                ck.Compare(where, "N", n, p["N"], tol);
+                ck.Compare(where, "Z", z, p["Z"], tol);
+            }
+        }
+
+        /// <summary>
+        /// The quantities of facts-geometry 5, from the road elevation and the rise at the bridge axis. The core takes
+        /// a station, so the inputs are rebuilt as a flat road at that elevation whose surface rises by exactly the
+        /// given rise over the one metre to a bridge axis 1 m to the left.
+        /// </summary>
+        private static void LevelComparison(VectorFile f, JObject c, Checker ck)
+        {
+            string id = (string)c["id"];
+            var inp = (JObject)c["inputs"];
+            var tol = f.TolerancesFor(c);
+            double zRoad = (double)inp["z_road"];
+            double rise = (double)inp["rise_to_bridge_axis"];
+            double surfacing = (double)inp["surfacing"];
+            var profile = VectorModel.Require(VerticalProfile.Build(new[]
+            {
+                new Pvi(0.0, zRoad, VerticalCurve.None, SourceRef.None),
+                new Pvi(100.0, zRoad, VerticalCurve.None, SourceRef.None),
+            }), "profile");
+            var surface = VectorModel.Require(RoadSurface.Build(new[]
+            {
+                new SurfaceRow(0.0, rise, -rise, 0.0, surfacing, SourceRef.None),
+                new SurfaceRow(100.0, rise, -rise, 0.0, surfacing, SourceRef.None),
+            }), "road surface");
+            var axis = VectorModel.Require(SecondaryAxis.Build("Bridge axis", new[]
+            {
+                new OffsetRow(0.0, 1.0, SourceRef.None),
+            }), "secondary axis");
+            var support = new SupportLevels("S", 50.0, (double)inp["depth"], (double)inp["bearing_height"],
+                                            (double)inp["founding_level"], (double)inp["foundation_thickness"],
+                                            (double)inp["h_designer"], SourceRef.None);
+            var levels = VectorModel.Ok(LevelComparer.Compare(support, axis, profile, surface, 0.030), id);
+            var got = new Dictionary<string, double>
+            {
+                { "z_road", levels.RoadElevation },
+                { "z_structure", levels.StructureElevation },
+                { "z_pier_top", levels.PierTopElevation },
+                { "z_foundation_top", levels.FoundationTopElevation },
+                { "h_current", levels.CurrentHeight },
+                { "h_designer", levels.HeightInDrawing ?? double.NaN },
+                { "diff_current_minus_designer", levels.Difference ?? double.NaN },
+                { "diff_designer_minus_current", -(levels.Difference ?? double.NaN) },
+            };
+            foreach (JProperty field in ((JObject)c["expected"]).Properties())
+                ck.Compare(id, field.Name, got[field.Name], field.Value, tol);
+        }
+
         private static void Published(VectorFile f, JObject c, Checker ck)
         {
             string id = (string)c["id"];
@@ -302,6 +440,91 @@ namespace StationX.Core.Tests.Harness
             ck.Compare(id, "X", w.X, exp["X"], tol);
             ck.Compare(id, "Y", w.Y, exp["Y"], tol);
             ck.Compare(id, "p", w.P, exp["p"], tol);
+        }
+
+        private static void SampleBridge(VectorFile f, JObject c, Checker ck)
+        {
+            string id = (string)c["id"];
+            var inp = (JObject)c["inputs"];
+            var exp = (JObject)c["expected"];
+            var tol = f.TolerancesFor(c);
+            var model = (JObject)f.Doc["model"];
+            double surfacing = (double)model["surfacing"];
+            string dxSide = (string)model["dx_side_of_workbook"];
+            var road = VectorModel.BuildAlignment((JObject)model["road_axis"]);
+            var profile = VectorModel.BuildProfile((JArray)model["profile"]);
+            var surface = VectorModel.BuildSurface((JArray)model["crossfall"], surfacing);
+            var axis = VectorModel.Axis("Bridge axis", (JArray)model["bridge_offset"]);
+            var placer = new SectionPlacer(road, profile, surface);
+            double s = (double)inp["station"];
+
+            if (inp["points"] != null)
+            {
+                var points = (JArray)inp["points"];
+                // Owner ruling R13 in the core's frame: the workbook's "N" is its +dX side.
+                var disagree = points.Where(p => !SideRule.Agrees(SideOf(p, dxSide), (double)p["dX_left"]))
+                                     .Select(p => (int)p["point"])
+                                     .ToList();
+                if (exp["result"] != null)
+                {
+                    var listed = Regex.Match((string)exp["result"], @"\[([0-9, ]+)\]");
+                    var expected = listed.Groups[1].Value.Split(',').Select(t => int.Parse(t.Trim(), CultureInfo.InvariantCulture)).ToList();
+                    ck.ExpectRefusal(id, disagree.SequenceEqual(expected),
+                                     "the side rule found [" + string.Join(", ", disagree) + "]");
+                    return;
+                }
+                if (disagree.Count > 0)
+                {
+                    ck.Failures.Add(id + ": unexpected side disagreement at [" + string.Join(", ", disagree) + "]");
+                }
+                double skew = (double?)inp["skew"] ?? 0.0;
+                foreach (var pair in points.Zip(exp["points"], (p, q) => new { p, q }))
+                {
+                    PlacedPoint placed = placer.Place(axis, s, skew, (double)pair.p["dX_left"], (double)pair.p["dY"]);
+                    string where = id + " pt " + (string)pair.p["point"];
+                    ck.Compare(where, "E", placed.E ?? double.NaN, pair.q["E"], tol);
+                    ck.Compare(where, "N", placed.N ?? double.NaN, pair.q["N"], tol);
+                    ck.Compare(where, "Z", placed.Z ?? double.NaN, pair.q["Z"], tol);
+                }
+                return;
+            }
+
+            PlacementFrame frame = VectorModel.Ok(placer.Frame(axis, s, 0.0), id);
+            ProfilePoint atRoad = VectorModel.Ok(profile.Value.At(s), id);
+            double rise = VectorModel.Ok(surface.Value.Rise(s, frame.Axis.Offset), id);
+            var got = new Dictionary<string, double>
+            {
+                { "E", frame.Origin.E },
+                { "N", frame.Origin.N },
+                { "psi", frame.Direction },
+                { "theta_deg", ThroughTheCore.WorkbookTheta(frame.Direction, dxSide) },
+                { "z_road", atRoad.Elevation },
+                { "grade", atRoad.GradeAhead },
+                { "rise_to_bridge_axis", rise },
+                { "z_structure", VectorModel.Ok(placer.ReferenceElevation(axis, s), id) },
+            };
+            if (inp["depth"] != null)
+            {
+                var support = new SupportLevels((string)inp["axis"], s, (double)inp["depth"],
+                                                (double)inp["bearing_height"], (double)inp["founding_level"],
+                                                (double)inp["foundation_thickness"], (double)inp["h_designer"],
+                                                SourceRef.None);
+                var levels = VectorModel.Ok(
+                    LevelComparer.Compare(support, axis, profile.Value, surface.Value, 0.030), id);
+                got["z_pier_top"] = levels.PierTopElevation;
+                got["z_foundation_top"] = levels.FoundationTopElevation;
+                got["h_current"] = levels.CurrentHeight;
+                got["diff_current_minus_designer"] = levels.Difference ?? double.NaN;
+                got["diff_designer_minus_current"] = -(levels.Difference ?? double.NaN);
+            }
+            foreach (JProperty field in exp.Properties())
+                ck.Compare(id, field.Name, got[field.Name], field.Value, tol);
+        }
+
+        private static Side SideOf(JToken point, string workbookDxSide)
+        {
+            bool typedN = (string)point["side_typed_in_workbook"] == "N";
+            return typedN == (workbookDxSide == "left") ? Side.Left : Side.Right;
         }
     }
 }
