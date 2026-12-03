@@ -334,5 +334,39 @@ namespace UI.Tests
             Assert.Contains("licence not verified", line);
             Assert.Contains("icons arrived", Everything().ToString());
         }
+
+        // ── The first-run boot waits for the probe's verdict (#66, part 5) ──
+
+        [Fact]
+        public void A_first_run_boot_waits_for_the_verdict_and_an_ordinary_boot_keeps_its_gate()
+        {
+            var gate = TimeSpan.FromSeconds(10);
+
+            Assert.Equal(SetupConnectivity.VerdictWait, SetupConnectivity.BootProbeWait(firstRun: true, ordinaryBootWait: gate));
+            Assert.Equal(gate, SetupConnectivity.BootProbeWait(firstRun: false, ordinaryBootWait: gate));
+
+            // #66's own test: a primary that answers at about 11 s still starts a first run's lanes.
+            Assert.True(SetupConnectivity.BootProbeWait(firstRun: true, ordinaryBootWait: gate) > TimeSpan.FromSeconds(11));
+        }
+
+        // ── One outcome for the whole boot (#68, part 5) ──
+
+        [Theory]
+        //          pipelineOk  setupFinished  outcome
+        [InlineData(true,       true,          StartupOutcome.Ready)]
+        [InlineData(true,       false,         StartupOutcome.SetupPending)]
+        [InlineData(false,      false,         StartupOutcome.SetupPending)]
+        [InlineData(false,      true,          StartupOutcome.Degraded)]
+        public void A_boot_is_ready_only_when_its_pipeline_ran_and_no_setup_holds_the_ribbon(
+            bool pipelineOk, bool setupFinished, StartupOutcome outcome)
+            => Assert.Equal(outcome, StartupOutcomes.Of(pipelineOk, setupFinished));
+
+        [Fact]
+        public void The_startup_event_says_success_only_for_a_ready_add_in()
+        {
+            Assert.Equal("Success", StartupOutcomes.TelemetryDetail(StartupOutcome.Ready));
+            Assert.Equal("SetupPending", StartupOutcomes.TelemetryDetail(StartupOutcome.SetupPending));
+            Assert.NotEqual("Success", StartupOutcomes.TelemetryDetail(StartupOutcome.Degraded));
+        }
     }
 }

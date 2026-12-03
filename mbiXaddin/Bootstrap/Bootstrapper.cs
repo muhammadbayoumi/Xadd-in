@@ -6,6 +6,7 @@ using mbiXaddin.Core.Assets;
 using mbiXaddin.Infrastructure.Icon;
 using mbiXaddin.Core.Logging;
 using mbiXaddin.Core.Security;
+using mbiXaddin.Core.Setup;
 using mbiXaddin.Infrastructure.Network;
 using mbiXaddin.Infrastructure.Security;
 using mbiXaddin.Infrastructure.Services;
@@ -319,9 +320,15 @@ namespace mbiXaddin.Bootstrap
                 // ── Stage 2: Network Probe ──
                 if (_network != null)
                 {
-                    _logger?.LogDebug($"Stage 2: Probing Network ({NetworkProbeTimeoutMs}ms timeout)...", SourceName);
-                    var probeTask = _network.RequestProbeAsync();
-                    if (await Task.WhenAny(probeTask, Task.Delay(NetworkProbeTimeoutMs, ct)).ConfigureAwait(false) != probeTask)
+                    // A first run waits for the probe's verdict, not the 10 s gate (#66; the owner's ruling of
+                    // 2026-12-03). It has nothing local to run on, and the download services skip their work unless
+                    // the state is Online, so a slow but working connection declared offline here only cost the user
+                    // a Retry. It joins the probe already running: a background request steps aside and returns at
+                    // once. An ordinary boot keeps its gate and runs on its cache meanwhile; #66 stays open for it.
+                    var probeWait = SetupConnectivity.BootProbeWait(firstRun, TimeSpan.FromMilliseconds(NetworkProbeTimeoutMs));
+                    _logger?.LogDebug($"Stage 2: Probing Network ({probeWait.TotalMilliseconds:F0}ms timeout)...", SourceName);
+                    var probeTask = _network.RequestProbeAsync(userInvoked: firstRun);
+                    if (await Task.WhenAny(probeTask, Task.Delay(probeWait, ct)).ConfigureAwait(false) != probeTask)
                     {
                         _logger?.LogWarning("Network probe timed out. Proceeding with current connectivity state.", SourceName);
                     }
@@ -576,10 +583,13 @@ namespace mbiXaddin.Bootstrap
                 }
                 else if (firstRun)
                 {
-                    // A first run has no cache to fall back on: nothing local means nothing to run on.
-                    // Say so now instead of after a timeout; the coordinator retries when the network returns.
-                    _logger?.LogWarning(
-                        "System is Offline on a first run — setup cannot download anything until the network returns.",
+                    // A first run has no cache to fall back on: nothing local means nothing to run on. Stage 2 waited
+                    // for the probe's verdict, so this is a concluded Offline or no verdict within that wait - either
+                    // way, no confirmed connection. Say so now; the coordinator retries when one is confirmed.
+                    _logger?.LogWarning(SetupConnectivity.IsProvenOffline(_state.Snapshot.Connectivity)
+                        ? "System is Offline on a first run — setup cannot download anything until the network returns."
+                        : $"No connection confirmed within {SetupConnectivity.VerdictWait.TotalSeconds:F0}s on a first run — " +
+                          "setup cannot download anything until one is.",
                         SourceName);
                     _setup.ReportOffline();
                 }
@@ -679,6 +689,13 @@ namespace mbiXaddin.Bootstrap
 
             try
             {
+                // One decision for the boot's outcome, read by Boot.Phase, the startup event and the log line (#68;
+                // the owner's ruling of 2026-12-03). "Fully operational" is a claim about the add-in, not about the
+                // pipeline task: a first run whose downloads were cancelled finished the task cleanly and still had
+                // nothing to run on (the log of 2026-11-29, issue #30).
+                bool setupFinished = _setup == null || !_setup.IsActive;
+                var outcome = StartupOutcomes.Of(pipelineOk, setupFinished);
+
                 // 1. Activate the status bar — UI/COM, only when we are on the UI thread.
                 if (onUiThread && _statusBar != null)
                 {
@@ -698,7 +715,7 @@ namespace mbiXaddin.Bootstrap
                     _state.SetLaneReady(BootLane.Update);
                     _state.SetLaneReady(BootLane.Icon);
                     _state.SetLaneReady(BootLane.Asset);
-                    _state.SetExtra("Boot.Phase", pipelineOk ? "Ready" : "Degraded");
+                    _state.SetExtra("Boot.Phase", outcome.ToString());
                 }
 
                 // 3. Telemetry + Update Prompt — only if the pipeline succeeded.
@@ -716,7 +733,7 @@ namespace mbiXaddin.Bootstrap
                     if (telemetry != null)
                     {
                         telemetry.TrackIdentity();
-                        telemetry.TrackEvent("Addin_Startup_Complete", "System", "Success");
+                        telemetry.TrackEvent("Addin_Startup_Complete", "System", StartupOutcomes.TelemetryDetail(outcome));
                     }
 
                     // The update prompt builds a TaskPane (UI/COM) — only safe on the UI thread.
@@ -739,17 +756,11 @@ namespace mbiXaddin.Bootstrap
                     }
                 }
 
-                // "Fully operational" is a claim about the add-in, not about the pipeline task: a first run
-                // whose downloads were cancelled finished the task cleanly and still had nothing to run on
-                // (the log of 2026-11-29, issue #30). It is only true once setup has finished too.
-                bool setupFinished = _setup == null || !_setup.IsActive;
-                bool fullyOperational = pipelineOk && setupFinished;
-
-                _logger?.LogInfo(fullyOperational
+                _logger?.LogInfo(outcome == StartupOutcome.Ready
                     ? (onUiThread
                         ? "Add-in is now fully operational."
                         : "Add-in is operational, but UI finalization was skipped (no UI context).")
-                    : !setupFinished
+                    : outcome == StartupOutcome.SetupPending
                         ? "Add-in started, but first-run setup has not finished (" + _setup.Snapshot + "). " +
                           "The setup group offers Retry; the full ribbon stays hidden until setup succeeds."
                         : "Add-in started in degraded mode (pipeline failed). Local data may be available.",
@@ -787,6 +798,10 @@ namespace mbiXaddin.Bootstrap
                 // a short wait here cannot deadlock; anything slower is abandoned as before.
                 WaitBounded(_pipelineTask, 3000, "pipeline");
                 WaitBounded(_reconnectTask, 2000, "reconnect");
+
+                // ...and the first-run setup's own work - a retry, its lanes, the asset fetch after success - which
+                // runs outside the pipeline task, on the same services (merge gate on #79, should fix).
+                WaitBounded(_setup?.StopAsync(), 2000, "first-run setup");
                 _pipelineTask = null;
                 _reconnectTask = null;
 
