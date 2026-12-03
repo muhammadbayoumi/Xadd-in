@@ -49,7 +49,7 @@ repair lifts its decision into a pure class first**, and tests that. Done during
 |---|---|---|
 | `IconIdentity` | when two requests are the same icon | `Icon.Tests` |
 | `BoundedMonitor` | a lock that refuses instead of waiting | `SyncDb.Tests` |
-| `FirstRunSetup` (was `BootPresentation`) | whether a start needs setup, what has arrived, when progress has stopped, and what the "Setup" group shows (issue #30) | `UI.Tests` |
+| `BootPresentation` | when the reduced first-run ribbon comes back | `UI.Tests` |
 | `TransferMeter` | the byte count the setup watchdog reads, through every way a body is read | `Network.Tests` |
 | `AssetManifestPolicy` | when a manifest from disk may be installed | `UI.Tests` |
 | `ConnectivityStatus` | *(moved to its own file so it could be linked)* | `UI.Tests` |

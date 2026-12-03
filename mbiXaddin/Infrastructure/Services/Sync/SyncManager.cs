@@ -724,11 +724,12 @@ namespace mbiXaddin.Infrastructure.Services
 
             // What the first-run setup waits on (issue #30, ruling 3A): failures and deferrals a retry could
             // fix. A source missing on the server still counts as failed above, for the Data button.
-            int retryable = results.Count(r => SourceRetryPolicy.IsRetryable(
-                failed: !r.Success && !r.IsSkipped,
-                permanentFailure: r.IsPermanentFailure,
-                deferredNoUrl: r.IsSkipped && r.SkipReason == SkipReason.DeferredNoUrl,
-                metadataLive: metadataLive));
+            int retryable = SourceRetryPolicy.CountRetryable(
+                results.Select(r => new SourceRetryFacts(
+                    failed: !r.Success && !r.IsSkipped,
+                    permanentFailure: r.IsPermanentFailure,
+                    deferredNoUrl: r.IsSkipped && r.SkipReason == SkipReason.DeferredNoUrl)),
+                metadataLive);
 
             bool allSkipped = synced == 0 && failed == 0 && teaser == 0;
 

@@ -244,5 +244,76 @@ namespace UI.Tests
             // "mbiX add-in  synced your data  a few seconds ago" by passing padding.
             Assert.StartsWith($"{CommandDialogCopy.Product} synced your data a few seconds ago.", c.Body);
         }
+
+        [Fact]
+        public void Throttled_survives_a_null_phrase_without_a_malformed_double_space()
+        {
+            // Trim is null-safe, so this never threw — it just produced "mbiX add-in  a few seconds
+            // ago." with two spaces where the phrase should be. ClickThrottle now refuses a null phrase
+            // at construction, which is the real guard; this pins the shape of the fallback either way.
+            var c = CommandDialogCopy.Throttled(null, 1);
+
+            Assert.DoesNotContain("  ", c.Body);
+        }
+
+        // ── UpToDate's verb agrees with its noun ──────────────────────────────────────────────────
+        // The template hard-coded "are", which is right for "reference files" and "icons" and wrong for
+        // everything else: the update button shipped "Your add-in are current."
+
+        [Fact]
+        public void UpToDate_uses_a_plural_verb_for_a_plural_noun()
+        {
+            var c = CommandDialogCopy.UpToDate("reference files", "12.4", "8 files checked");
+
+            Assert.StartsWith("Your reference files are current", c.Body);
+        }
+
+        [Fact]
+        public void UpToDate_uses_a_singular_verb_when_the_caller_says_so()
+        {
+            var c = CommandDialogCopy.UpToDate("add-in", "1.0.1.78", "the published release", plural: false);
+
+            Assert.StartsWith("Your add-in is current (version 1.0.1.78).", c.Body);
+            Assert.DoesNotContain("add-in are", c.Body);
+        }
+
+        [Fact]
+        public void UpToDate_still_defaults_to_plural_so_the_four_plural_callers_are_unchanged()
+        {
+            Assert.Contains("icons are current", CommandDialogCopy.UpToDate("icons").Body);
+        }
+
+        // ── The tone-to-box decision ──────────────────────────────────────────────────────────────
+        // Extracted from DialogHelper, which no test project compiles: inverting two cases there would
+        // have passed the whole suite and shipped a red cross on a routine answer.
+
+        [Theory]
+        [InlineData(DialogTone.Info, DialogSeverity.Info)]
+        [InlineData(DialogTone.Warning, DialogSeverity.Warning)]
+        [InlineData(DialogTone.Error, DialogSeverity.Error)]
+        public void Every_tone_maps_to_its_own_box(DialogTone tone, DialogSeverity expected)
+        {
+            Assert.Equal(expected, DialogRouting.SeverityFor(tone));
+        }
+
+        [Fact]
+        public void An_unknown_tone_falls_back_to_Info_rather_than_an_alarm()
+        {
+            // A tone added later must not be able to put a red cross on a routine answer.
+            Assert.Equal(DialogSeverity.Info, DialogRouting.SeverityFor((DialogTone)99));
+        }
+
+        [Fact]
+        public void The_shared_vocabulary_routes_each_of_its_messages_to_the_right_box()
+        {
+            // The guarantee PR #29 said the extraction existed for — "a warning can never be raised
+            // through an Info box" — asserted against the real copy rather than the enum alone.
+            Assert.Equal(DialogSeverity.Info,
+                DialogRouting.SeverityFor(CommandDialogCopy.Throttled("synced your data", 2).Tone));
+            Assert.Equal(DialogSeverity.Info,
+                DialogRouting.SeverityFor(CommandDialogCopy.UpToDate("icons").Tone));
+            Assert.Equal(DialogSeverity.Warning,
+                DialogRouting.SeverityFor(CommandDialogCopy.Offline("sync your data").Tone));
+        }
     }
 }

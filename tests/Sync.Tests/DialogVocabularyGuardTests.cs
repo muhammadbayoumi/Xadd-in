@@ -87,25 +87,136 @@ namespace Sync.Tests
             // The live defect: 13 complete passes in 37 seconds, one dialog each, because a fast check
             // finishes before the next click arrives — so the re-entrancy gate never sees an overlap.
             // The gate is not the throttle, and every one of the five needs both.
-            // The window moved out of a per-command DebounceSeconds constant into Core.UI.ClickThrottle,
-            // and it now takes TWO calls: ShouldThrottle asks, Stamp opens the window. BOTH are required.
-            // A command that only asks never throttles anything — a fresh route straight back to the
-            // defect above, and therefore exactly what this guard has to catch.
+            //
+            // The window lives in Core.UI.ClickThrottle and takes TWO calls: ShouldRefuse asks, Stamp
+            // opens the window. BOTH are required — a command that only asks never throttles anything.
+            //
+            // WHAT THIS GUARD CAN AND CANNOT HOLD, because it matters:
+            //   The DECISION — is the click inside the window, and what should the user be told — is a
+            //   pure type now, covered by ClickThrottleTests. What is NOT reachable by a compiled test
+            //   is the WIRING, because every one of the five carries a VSTO RibbonButton and cannot be
+            //   file-linked into net8. So the wiring is asserted against source text here.
+            //
+            //   Presence alone was too weak: it passed on the two calls in the wrong ORDER, and on a
+            //   Stamp against some OTHER object. Both are checked below. What source text still cannot
+            //   see is whether the Stamp sits on a branch that actually runs — for that there is no
+            //   substitute for the Excel pass.
             var missing = new List<string>();
 
             foreach (string f in Commands)
             {
                 string code = SourceTextGuard.Dense(Code(f));
 
-                if (code.IndexOf("ShouldThrottle", StringComparison.Ordinal) < 0)
-                    missing.Add($"{f} (never asks ShouldThrottle)");
-                else if (code.IndexOf(".Stamp(", StringComparison.Ordinal) < 0)
-                    missing.Add($"{f} (asks ShouldThrottle but never Stamps — the window never opens)");
+                int ask = code.IndexOf("_throttle.ShouldRefuse(", StringComparison.Ordinal);
+                int stamp = code.IndexOf("_throttle.Stamp(", StringComparison.Ordinal);
+
+                if (ask < 0)
+                    missing.Add($"{f} (never asks _throttle.ShouldRefuse)");
+                else if (stamp < 0)
+                    // Both anchored to _throttle, so a Stamp on a different object no longer counts.
+                    missing.Add($"{f} (asks ShouldRefuse but never Stamps — the window never opens)");
+                else if (stamp < ask)
+                    // Stamping before asking opens the window for a click that may then be refused, and
+                    // leaves the ask reading a window the same click just opened.
+                    missing.Add($"{f} (Stamps before it asks — the two calls are in the wrong order)");
+
+                // The refusal must be ACTED on, not merely obtained: an ignored return value throttles
+                // nothing. The call has to sit inside a condition — either directly after `if (`, or
+                // after a `&&`, which is how UpdateCommand combines it with "is this click a check".
+                if (ask > 0)
+                {
+                    string before = code.Substring(0, ask);
+                    bool inACondition = before.EndsWith("if(", StringComparison.Ordinal)
+                                     || before.EndsWith("&&", StringComparison.Ordinal)
+                                     || before.EndsWith("||", StringComparison.Ordinal);
+                    if (!inACondition)
+                        missing.Add($"{f} (asks ShouldRefuse outside a condition — the answer is not acted on)");
+                }
             }
 
             Assert.True(missing.Count == 0,
                 "These commands have no working click throttle: " + string.Join(", ", missing) +
                 ". A gate stops OVERLAPPING clicks; only a throttle stops CONSECUTIVE ones.");
+        }
+
+        [Fact]
+        public void NoCommandStampsItsThrottleBeforeItsConnectivityAbort()
+        {
+            // All five now stamp where the run PROCEEDS, not where the click arrives. Four of them used
+            // to stamp on entry, so a click turned away offline still started the clock and refused the
+            // user's next, legitimate click — in a message claiming the button HAD just done the work.
+            //
+            // Held against source text because the commands carry VSTO and cannot be file-linked.
+            //
+            // The search is SCOPED to the span between the throttle question and the stamp, which is
+            // inside ExecuteAsync in all five. Searching the whole file does not work and is worth
+            // recording: every one of these commands also reads IsOnline in a tooltip builder further
+            // down, so an unscoped IndexOf finds that one and compares two unrelated positions. A guard
+            // that passes or fails for the wrong reason is worse than no guard.
+            var offenders = new List<string>();
+
+            // Each of the five aborts on connectivity through one of these reads.
+            string[] abortForms = { "!_state.Snapshot.IsOnline", "!snap.IsOnline", "if(!online)" };
+
+            foreach (string f in Commands)
+            {
+                string code = SourceTextGuard.Dense(Code(f));
+
+                int ask = code.IndexOf("_throttle.ShouldRefuse(", StringComparison.Ordinal);
+                int stamp = code.IndexOf("_throttle.Stamp(", StringComparison.Ordinal);
+                if (ask < 0 || stamp < 0) continue;      // the throttle guard above already reports this
+
+                // The FIRST connectivity read after the question — i.e. the one on this click's path.
+                int abort = -1;
+                foreach (string form in abortForms)
+                {
+                    int at = code.IndexOf(form, ask, StringComparison.Ordinal);
+                    if (at >= 0 && (abort < 0 || at < abort)) abort = at;
+                }
+
+                if (abort < 0 || abort > stamp)
+                    offenders.Add($"{f} (stamps before its offline abort)");
+            }
+
+            Assert.True(offenders.Count == 0,
+                "These commands open the throttle window for a click that may never run: " +
+                string.Join(", ", offenders) +
+                ". Stamp where the work PROCEEDS — otherwise the refusal claims work that never happened.");
+        }
+
+        [Fact]
+        public void NoCommandReleasesItsEntryGateByHand()
+        {
+            // The three SemaphoreSlim commands used to release the gate on each early-return path by
+            // hand. That was CORRECT — but it put the next early return anyone adds one line away from
+            // leaking the gate, and a leaked gate kills the button for the rest of the Excel session
+            // with nothing to reopen it. They now take the gate and open a try immediately, so the
+            // finally is the one place that releases it.
+            //
+            // This guard holds that shape: exactly ONE _gate.Release() per file. A second one is either
+            // a hand-rolled early-return release coming back, or a double release — which throws
+            // SemaphoreFullException.
+            var offenders = new List<string>();
+
+            foreach (string f in Commands)
+            {
+                string code = SourceTextGuard.Dense(Code(f));
+                if (code.IndexOf("_gate.Wait", StringComparison.Ordinal) < 0) continue;   // not a gate command
+
+                int releases = 0;
+                for (int i = code.IndexOf("_gate.Release(", StringComparison.Ordinal);
+                     i >= 0;
+                     i = code.IndexOf("_gate.Release(", i + 1, StringComparison.Ordinal))
+                    releases++;
+
+                if (releases != 1)
+                    offenders.Add($"{f} ({releases} calls to _gate.Release)");
+            }
+
+            Assert.True(offenders.Count == 0,
+                "These commands release the entry gate somewhere other than their single finally: " +
+                string.Join(", ", offenders) +
+                ". One release, reached on every path — a gate left closed disables the button for the session.");
         }
 
         [Fact]

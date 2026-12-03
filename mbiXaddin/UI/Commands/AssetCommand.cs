@@ -63,8 +63,13 @@ namespace mbiXaddin.UI.Commands
         /// The consecutive-click window, shared with the other four buttons (ClickThrottle). Long enough
         /// to cover the whole ~400 ms pass plus the moment a hand takes to click again, short enough that
         /// a user who genuinely wants to re-check is not blocked.
+        /// <para>
+        /// The phrase is bound HERE, beside the button it describes. It used to be a bare string literal
+        /// at the call site, where passing another button's wording compiled and shipped.
+        /// </para>
         /// </summary>
-        private readonly ClickThrottle _throttle = new ClickThrottle();
+        private readonly ClickThrottle _throttle =
+            new ClickThrottle("checked your reference files", "Asset check");
 
         /// <summary>
         /// Last caption painted, so the log records TRANSITIONS rather than every snapshot. It exists
@@ -145,16 +150,12 @@ namespace mbiXaddin.UI.Commands
             // DEBOUNCE. The gate alone is not enough: a pass finishes in about 400 ms, so a second
             // click a second later finds the gate open and starts a whole new pass. That is what the
             // log caught — 13 complete cycles, one dialog each.
-            if (_throttle.ShouldThrottle(DateTime.Now, out int wait))
+            if (_throttle.ShouldRefuse(out ClickRefusal refusal))
             {
-                _log?.LogWarning($"Asset check debounced — {wait}s remaining.", SourceName);
-                DialogHelper.Say(CommandDialogCopy.Throttled("checked your reference files", wait));
+                _log?.LogWarning(refusal.LogMessage, SourceName);
+                DialogHelper.Say(refusal.Copy);
                 return;
             }
-
-            // Stamped immediately, as before — not after the probe below. See ClickThrottle's note on why
-            // each command keeps the placement it had.
-            _throttle.Stamp(DateTime.Now);
 
             // DISABLE NOW, not after the probe. Checking is the only status that greys this button, and
             // it used to be published by the service — i.e. AFTER a network round trip. The probe is
@@ -201,6 +202,13 @@ namespace mbiXaddin.UI.Commands
                             : null));
                     return;
                 }
+
+                // STAMP HERE: the run has PROCEEDED past the connectivity abort. IconCommand has always stamped here —
+                // only once a sync attempt actually goes ahead — and the other four stamped on entry, so a
+                // click turned away offline still started the clock and refused the user's next, legitimate
+                // click for a run that never happened. Worse, the refusal then said the button HAD just done
+                // the work. All five now stamp where the work begins.
+                _throttle.Stamp();
 
                 try
                 {

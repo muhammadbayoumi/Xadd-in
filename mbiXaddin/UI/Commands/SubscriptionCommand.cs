@@ -36,8 +36,12 @@ namespace mbiXaddin.UI.Commands
 
         private readonly SemaphoreSlim _gate = new SemaphoreSlim(1, 1);
 
-        /// <summary>The consecutive-click window. Shared with the other four buttons (ClickThrottle).</summary>
-        private readonly ClickThrottle _throttle = new ClickThrottle();
+        /// <summary>
+        /// The consecutive-click window. Shared with the other four buttons (ClickThrottle); the phrase
+        /// and log label are bound here, beside the button.
+        /// </summary>
+        private readonly ClickThrottle _throttle =
+            new ClickThrottle("checked your subscription", "Subscription check");
 
         private readonly string _hwid;
         private readonly string _pcName;
@@ -110,121 +114,145 @@ namespace mbiXaddin.UI.Commands
                     return;
                 }
 
-                // Same throttle as the other four. A licence check is a full network round trip and
-                // returns quickly, so without this a user can fire one per click.
-                if (_throttle.ShouldThrottle(DateTime.Now, out int wait))
+                // THE GATE IS HELD FROM HERE. The try opens the moment it is taken so the finally at
+                // the bottom is the ONE place that releases it — on every path, including the throttle
+                // return just below. Each early return used to carry its own _gate.Release(), which was
+                // correct but left the next early return anyone adds one line away from leaking the gate
+                // and killing the button for the rest of the Excel session.
+                try
                 {
-                    _logger?.LogWarning($"Subscription check debounced — {wait}s remaining.", "Subscription");
-                    DialogHelper.Say(CommandDialogCopy.Throttled("checked your subscription", wait));
 
-                    _gate.Release();
-                    return;
-                }
-
-                // Stamped immediately, as before — not after the offline check below. See ClickThrottle's
-                // note on why that placement is left exactly where each command had it.
-                _throttle.Stamp(DateTime.Now);
-
-                using (var scope = _statusBar.BeginScope("Subscription"))
-                {
-                    try
+                    // Same throttle as the other four. A licence check is a full network round trip and
+                    // returns quickly, so without this a user can fire one per click.
+                    if (_throttle.ShouldRefuse(out ClickRefusal refusal))
                     {
-                        _logger?.LogInfo("Manual subscription sync initiated.");
-                        _state.SetLicense(LicenseSyncStatus.Running);
+                        _logger?.LogWarning(refusal.LogMessage, "Subscription");
+                        DialogHelper.Say(refusal.Copy);
+                        return;
+                    }
 
-                        // 1. Network check
-                        await _network.RequestProbeAsync(userInvoked: true).ConfigureAwait(false);
-
-                        if (!_state.Snapshot.IsOnline)
+                    using (var scope = _statusBar.BeginScope("Subscription"))
+                    {
+                        try
                         {
+                            _logger?.LogInfo("Manual subscription sync initiated.");
+                            _state.SetLicense(LicenseSyncStatus.Running);
+
+                            // 1. Network check
+                            // 18-A: ConfigureAwait(TRUE), like AssetCommand, IconCommand and UpdateCommand.
+                            // The offline box below, the account card, the expiry warning and the activation
+                            // dialog are all modal WinForms windows parented to Excel. On
+                            // ConfigureAwait(false) they were raised from a thread-pool thread — which is
+                            // why this file grew SendToUi, used for the activation dialog and for none of
+                            // the others. Resuming on the UI thread is the fix those three needed.
+                            await _network.RequestProbeAsync(userInvoked: true).ConfigureAwait(true);
+
+                            if (!_state.Snapshot.IsOnline)
+                            {
+                                _state.SetLicense(LicenseSyncStatus.Failed);
+
+                                // Was the only one of the five to call being offline an ERROR, with its own
+                                // title. Being offline is not a failure of the add-in, and a red box for the
+                                // fact four neighbours reported in yellow is the drift this shared copy
+                                // exists to end.
+                                DialogHelper.Say(CommandDialogCopy.Offline(
+                                    "verify your subscription",
+                                    "Your current plan stays active on this device in the meantime."));
+                                // We don't call Complete here because the state is Failed; Dispose will perform the normal cleanup
+                                return;
+                            }
+
+                            // STAMP HERE: the run has PROCEEDED past the connectivity abort. IconCommand has always stamped here —
+                            // only once a sync attempt actually goes ahead — and the other four stamped on entry, so a
+                            // click turned away offline still started the clock and refused the user's next, legitimate
+                            // click for a run that never happened. Worse, the refusal then said the button HAD just done
+                            // the work. All five now stamp where the work begins.
+                            _throttle.Stamp();
+
+                            // 2. License check
+                            // LicenseService is the SOLE writer of the license outcome (Succeeded /
+                            // Failed / CachedGrace) — an unconditional Succeeded here used to mark a
+                            // FAILED check as verified, which is exactly the spoof the deletion gate
+                            // was moved to SecurityContext.IsTierVerified to survive.
+                            // 18-A: TRUE — the three dialogs below are modal and parented to Excel.
+                            // See the note on the probe await above.
+                            await _license.CheckLicenseAsync(forceRefresh: true).ConfigureAwait(true);
+
+                            var snap = _state.Snapshot;
+                            var user = snap.User;
+
+                            // 3. Handle the results and show the Dialogs
+                            if (snap.IsLicenseActive)
+                            {
+                                // KEPT as an account card, by the owner's decision. This is the one dialog
+                                // of the five that is not "nothing to report" — the user clicks precisely to
+                                // SEE these values, and nothing else in the add-in surfaces them. Only the
+                                // exclamation mark went, to match the register of the other four.
+                                DialogHelper.ShowInfo(
+                                    $"Welcome, {user.RegisteredName}\n\n" +
+                                    $"Plan: {user.Tier}\n" +
+                                    $"Region: {FormatRegion(user.RegionCode)}\n" +
+                                    $"Expires: {FormatDate(user.ExpiryDate)}\n\n" +
+                                    "Your subscription is active and all features are available.",
+                                    "Subscription active");
+                            }
+                            else if (user.Status == LicenseStatus.Expired)
+                            {
+                                DialogHelper.ShowWarning(
+                                    $"The subscription for {user.RegisteredName} expired on {FormatDate(user.ExpiryDate)}.\n\n" +
+                                    "Please renew to restore access to your plan features.",
+                                    "Subscription Expired");
+                                // A completion message reflecting the expired state
+                                scope.Complete("Subscription Expired.");
+                            }
+                            else
+                            {
+                                // Device not registered → show the activation dialog (HWID + plan + Copy/Send/website).
+                                //
+                                // The plans are read live every time the dialog opens — nothing is cached,
+                                // because the owner edits prices whenever they like and a remembered price put
+                                // in front of somebody about to pay is worse than no price at all.
+                                //
+                                // STARTED, NOT AWAITED. Awaiting it here is what put a six-second stall in
+                                // front of the user, and it was measured: plans.json is served by
+                                // raw.githubusercontent.com, which answers 503 under load, and the retry
+                                // backoff (~2s then ~4s) outran the six-second patience budget this call used
+                                // to impose — so the wait always ended in an empty picker anyway. The dialog
+                                // now opens immediately and fills its picker when the read lands, which also
+                                // lets all three attempts finish instead of being cut off mid-schedule.
+                                var plansTask = LicensePlanCatalog.FetchAsync(
+                                    _http, Endpoints.PlansUri.AbsoluteUri, _logger);
+
+                                ShowActivationDialog(plansTask);
+
+                                // A completion message reflecting the need for activation
+                                scope.Complete("Activation Required.");
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            _logger?.LogError("Sync pipeline crashed", ex);
                             _state.SetLicense(LicenseSyncStatus.Failed);
-
-                            // Was the only one of the five to call being offline an ERROR, with its own
-                            // title. Being offline is not a failure of the add-in, and a red box for the
-                            // fact four neighbours reported in yellow is the drift this shared copy
-                            // exists to end.
-                            DialogHelper.Say(CommandDialogCopy.Offline(
-                                "verify your subscription",
-                                "Your current plan stays active on this device in the meantime."));
-                            // We don't call Complete here because the state is Failed; Dispose will perform the normal cleanup
-                            return;
+                            // In the event of a fatal error, the Dispose in the using will clear the status bar
                         }
-
-                        // 2. License check
-                        // LicenseService is the SOLE writer of the license outcome (Succeeded /
-                        // Failed / CachedGrace) — an unconditional Succeeded here used to mark a
-                        // FAILED check as verified, which is exactly the spoof the deletion gate
-                        // was moved to SecurityContext.IsTierVerified to survive.
-                        await _license.CheckLicenseAsync(forceRefresh: true).ConfigureAwait(false);
-
-                        var snap = _state.Snapshot;
-                        var user = snap.User;
-
-                        // 3. Handle the results and show the Dialogs
-                        if (snap.IsLicenseActive)
+                        finally
                         {
-                            // KEPT as an account card, by the owner's decision. This is the one dialog
-                            // of the five that is not "nothing to report" — the user clicks precisely to
-                            // SEE these values, and nothing else in the add-in surfaces them. Only the
-                            // exclamation mark went, to match the register of the other four.
-                            DialogHelper.ShowInfo(
-                                $"Welcome, {user.RegisteredName}\n\n" +
-                                $"Plan: {user.Tier}\n" +
-                                $"Region: {FormatRegion(user.RegionCode)}\n" +
-                                $"Expires: {FormatDate(user.ExpiryDate)}\n\n" +
-                                "Your subscription is active and all features are available.",
-                                "Subscription active");
-                        }
-                        else if (user.Status == LicenseStatus.Expired)
-                        {
-                            DialogHelper.ShowWarning(
-                                $"The subscription for {user.RegisteredName} expired on {FormatDate(user.ExpiryDate)}.\n\n" +
-                                "Please renew to restore access to your plan features.",
-                                "Subscription Expired");
-                            // A completion message reflecting the expired state
-                            scope.Complete("Subscription Expired.");
-                        }
-                        else
-                        {
-                            // Device not registered → show the activation dialog (HWID + plan + Copy/Send/website).
-                            //
-                            // The plans are read live every time the dialog opens — nothing is cached,
-                            // because the owner edits prices whenever they like and a remembered price put
-                            // in front of somebody about to pay is worse than no price at all.
-                            //
-                            // STARTED, NOT AWAITED. Awaiting it here is what put a six-second stall in
-                            // front of the user, and it was measured: plans.json is served by
-                            // raw.githubusercontent.com, which answers 503 under load, and the retry
-                            // backoff (~2s then ~4s) outran the six-second patience budget this call used
-                            // to impose — so the wait always ended in an empty picker anyway. The dialog
-                            // now opens immediately and fills its picker when the read lands, which also
-                            // lets all three attempts finish instead of being cut off mid-schedule.
-                            var plansTask = LicensePlanCatalog.FetchAsync(
-                                _http, Endpoints.PlansUri.AbsoluteUri, _logger);
+                            // Add this line to ensure the button is unlocked again if the operation fails or does not complete
+                            // If the state is still Running when we reach here, it means there is a problem, so we reset it to Idle
+                            if (_state.Snapshot.LicenseCheck.Status == LicenseSyncStatus.Running)
+                            {
+                                _state.SetLicense(LicenseSyncStatus.Idle);
+                            }
 
-                            ShowActivationDialog(plansTask);
-
-                            // A completion message reflecting the need for activation
-                            scope.Complete("Activation Required.");
+                            // The gate is NOT released here any more — the outer finally owns it, so
+                            // that every path out of this method releases it exactly once.
                         }
                     }
-                    catch (Exception ex)
-                    {
-                        _logger?.LogError("Sync pipeline crashed", ex);
-                        _state.SetLicense(LicenseSyncStatus.Failed);
-                        // In the event of a fatal error, the Dispose in the using will clear the status bar
-                    }
-                    finally
-                    {
-                        // Add this line to ensure the button is unlocked again if the operation fails or does not complete
-                        // If the state is still Running when we reach here, it means there is a problem, so we reset it to Idle
-                        if (_state.Snapshot.LicenseCheck.Status == LicenseSyncStatus.Running)
-                        {
-                            _state.SetLicense(LicenseSyncStatus.Idle);
-                        }
-
-                        _gate.Release();
-                    }
+                }
+                finally
+                {
+                    // One release, every path. See the note where the try opens.
+                    _gate.Release();
                 }
             }
         }
@@ -356,9 +384,14 @@ namespace mbiXaddin.UI.Commands
         }
 
         /// <summary>
-        /// Shows the license-activation dialog on the UI/STA thread. This runs from an off-UI-thread
-        /// async continuation (ConfigureAwait(false) above), so we marshal via the captured UI context;
-        /// Send blocks until the modal dialog closes, which is what we want before scope.Complete runs.
+        /// Shows the license-activation dialog on the UI/STA thread.
+        /// <para>
+        /// The awaits in ExecuteAsync now resume on the UI thread, so this normally arrives already on
+        /// it and <see cref="SendToUi"/> runs the action inline. It is kept rather than removed: it is
+        /// the backstop that was carrying this one dialog while its three siblings — raised on the same
+        /// continuation and NOT marshalled — were being shown from a thread-pool thread. Send, not Post,
+        /// because it must block until the modal dialog closes, before scope.Complete runs.
+        /// </para>
         /// </summary>
         private void ShowActivationDialog(Task<IReadOnlyList<LicensePlan>> plansTask)
         {

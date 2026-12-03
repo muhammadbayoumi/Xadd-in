@@ -429,6 +429,7 @@
     <Compile Include="Core\ConnectivityStatus.cs" />
     <Compile Include="Core\UI\UserActionTracker.cs" />
     <Compile Include="Core\UI\ClickThrottle.cs" />
+    <Compile Include="Core\UI\BuzzPolicy.cs" />
     <Compile Include="Core\UI\CommandDialogCopy.cs" />
     <Compile Include="Core\UI\ViewMenuTree.cs" />
     <Compile Include="Core\Setup\FirstRunSetup.cs" />

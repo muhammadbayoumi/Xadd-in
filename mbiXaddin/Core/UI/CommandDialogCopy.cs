@@ -46,6 +46,43 @@ namespace mbiXaddin.Core.UI
         Error
     }
 
+    /// <summary>Which kind of box a tone asks for — the icon the user actually sees.</summary>
+    public enum DialogSeverity
+    {
+        /// <summary>An Information box.</summary>
+        Info,
+        /// <summary>A Warning box.</summary>
+        Warning,
+        /// <summary>An Error box.</summary>
+        Error
+    }
+
+    /// <summary>
+    /// The tone-to-box decision, as a pure function.
+    /// <para>
+    /// It is the step PR #29 extracted from five identical copies "so a warning can never be raised
+    /// through an Info box" — and then left in <c>DialogHelper</c>, a file no test project compiles,
+    /// where inverting two cases would pass every one of the suite's tests and ship. Core.UI authors the
+    /// words and now owns the decision about them; Infrastructure keeps only the three-line dispatch.
+    /// </para>
+    /// </summary>
+    public static class DialogRouting
+    {
+        /// <summary>
+        /// The box a tone asks for. An unrecognised tone falls to <see cref="DialogSeverity.Info"/>
+        /// deliberately: a new tone must not be able to put a red cross on a routine answer.
+        /// </summary>
+        public static DialogSeverity SeverityFor(DialogTone tone)
+        {
+            switch (tone)
+            {
+                case DialogTone.Error: return DialogSeverity.Error;
+                case DialogTone.Warning: return DialogSeverity.Warning;
+                default: return DialogSeverity.Info;
+            }
+        }
+    }
+
     /// <summary>A ready-to-show message: what to say, what to title it, and how loudly.</summary>
     public struct DialogCopy
     {
@@ -110,9 +147,16 @@ namespace mbiXaddin.Core.UI
         /// specifically: without it the message proves only that something returned, not that the check
         /// ran, and a user who suspects the button does nothing is given no evidence either way.
         /// </param>
-        public static DialogCopy UpToDate(string thing, string version = null, string checkedSummary = null)
+        /// <param name="plural">
+        /// Whether <paramref name="thing"/> takes a plural verb. The template used to hard-code "are",
+        /// which is right for "reference files" and "icons" and wrong for everything else: the update
+        /// button shipped "Your add-in are current." Stated at the call site rather than guessed from
+        /// the noun, because no rule on the string gets "data" and "add-in" both right.
+        /// </param>
+        public static DialogCopy UpToDate(string thing, string version = null, string checkedSummary = null,
+                                          bool plural = true)
         {
-            string body = $"Your {Trim(thing)} are current";
+            string body = $"Your {Trim(thing)} {(plural ? "are" : "is")} current";
             if (!string.IsNullOrWhiteSpace(version)) body += $" (version {Trim(version)})";
             body += ".";
 
@@ -228,11 +272,20 @@ namespace mbiXaddin.Core.UI
         /// </para>
         /// </summary>
         public static DialogCopy Throttled(string what, int waitSeconds)
-            => new DialogCopy(
+        {
+            // Trim is null-safe, so a null or blank phrase never threw — it just produced
+            // "mbiX add-in  a few seconds ago." with a hole where the phrase should be. ClickThrottle
+            // refuses a blank phrase at construction, which is the real guard; this keeps the sentence
+            // intact for anyone calling the vocabulary directly.
+            string phrase = Trim(what);
+            if (phrase.Length == 0) phrase = "ran";
+
+            return new DialogCopy(
                 "Just a moment",
-                $"{Product} {Trim(what)} a few seconds ago.\n\n" +
+                $"{Product} {phrase} a few seconds ago.\n\n" +
                 $"Try again in {waitSeconds} second{(waitSeconds == 1 ? "" : "s")}.",
                 DialogTone.Info);
+        }
 
         // ── helpers ──
 
