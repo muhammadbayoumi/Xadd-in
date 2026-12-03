@@ -46,6 +46,24 @@ namespace StationX.Core.Tests
         }
 
         [Fact]
+        public void A_station_a_rounding_short_of_an_element_end_belongs_to_the_element_ahead()
+        {
+            // Element starts are sums of typed lengths: 1100 + 32.572 is 1132.5720000000001, one ulp above the typed
+            // 1132.572. The slack gives such a station to the element ahead, as design 4.4.3 gives the boundary.
+            var typed = HorizontalAlignment.Build(Start(station: 1100.0, heading: 0.0),
+                new[] { Straight(32.572), Arc(50.0, 1.0 / 300.0) }).Value;
+            Assert.True(typed.ElementEnds[1].Station > 1132.572);
+
+            AxisState atTyped = typed.At(1132.572).Value;
+            AxisState halfTheSlackShort = ThreeKinds().At(ToTheArc - 0.5e-9).Value;
+
+            Assert.Equal(1, atTyped.ElementIndex);
+            Assert.Equal(1.0 / 300.0, atTyped.Curvature);
+            Assert.Equal(1, halfTheSlackShort.ElementIndex);
+            Assert.Equal(1.0 / 300.0, halfTheSlackShort.Curvature);
+        }
+
+        [Fact]
         public void Both_sides_of_an_element_end_agree_in_position_and_heading()
         {
             var road = ThreeKinds();
@@ -112,11 +130,48 @@ namespace StationX.Core.Tests
         public void A_heading_is_continuous_along_the_axis_and_never_reduced_to_one_turn()
         {
             double fullCircle = 2.0 * Math.PI * 50.0;
-            var road = Road(Arc(fullCircle + 10.0, 1.0 / 50.0));
+            var road = Road(Arc(fullCircle, 1.0 / 50.0), Arc(10.0, 1.0 / 50.0));
 
             double heading = road.At(road.EndStation).Value.Heading;
 
             Assert.Equal(StartHeading + 2.0 * Math.PI + 0.2, heading, 12);
+        }
+
+        [Fact]
+        public void An_element_that_turns_past_a_full_circle_is_C04_and_blocks_the_road_axis()
+        {
+            // A radius typed in kilometres, or a curvature typed where the radius goes, curls one element into tens of
+            // turns. A full circle, a 270-degree loop ramp and a clothoid out of a straight with a spiral angle of π
+            // (facts-geometry 1.3) are road geometry and build.
+            var cell = new SourceRef("StationX_AxisElements", 2, "Radius");
+            var kilometres = HorizontalAlignment.Build(Start(),
+                new[] { Straight(100.0), new HorizontalElement(ElementKind.Arc, 50.0, 1.0 / 0.3, 1.0 / 0.3, cell) });
+            var curvatureForRadius = BuildRoad(Clothoid(100.0, 0.0, 1.0 / 0.00333));
+            double reverse = 2.0 * Math.PI / 100.0 * 1.01;
+            var reverseClothoid = BuildRoad(Clothoid(100.0, reverse, -reverse));
+
+            foreach (var built in new[] { kilometres, curvatureForRadius, reverseClothoid })
+            {
+                Assert.False(built.IsAvailable);
+                Issue issue = Assert.Single(built.Issues);
+                Assert.Equal("C-04", issue.RuleId);
+                Assert.Equal(IssueSeverity.Error, issue.Severity);
+                Assert.Equal(OutputKind.RoadAxis, Assert.Single(issue.Blocks).Kind);
+                Assert.Equal("turn", issue.Data["field"]);
+            }
+            Assert.Equal(cell, Assert.Single(kilometres.Issues.Single().Cells));
+            Assert.Equal("1", kilometres.Issues.Single().Data["index"]);
+            Assert.Equal(50.0 / 0.3, double.Parse(kilometres.Issues.Single().Data["value"],
+                                                  System.Globalization.CultureInfo.InvariantCulture));
+
+            Assert.Empty(BuildRoad(Arc(2.0 * Math.PI * 50.0, 1.0 / 50.0)).Issues);
+            Assert.Empty(BuildRoad(Straight(50.0), Arc(1.5 * Math.PI * 60.0, 1.0 / 60.0), Straight(50.0)).Issues);
+            Assert.Empty(BuildRoad(Clothoid(2.0 * Math.PI * 100.0, 0.0, 1.0 / 100.0)).Issues);
+            // The Fresnel clothoid to z = √2 turns exactly π in its spiral angle, but its curvature times its length
+            // rounds to one ulp past 2π: the limit's relative 1e-9 lets it through.
+            double z = Math.Sqrt(2.0);
+            Assert.True(Math.PI * z * z > 2.0 * Math.PI);
+            Assert.Empty(BuildRoad(Clothoid(z, 0.0, Math.PI * z)).Issues);
         }
 
         [Fact]
@@ -189,11 +244,16 @@ namespace StationX.Core.Tests
             Assert.Equal("1", issue.Data["index"]);
         }
 
-        [Fact]
-        public void A_straight_with_a_radius_is_an_H02_Warning_and_stays_straight()
+        [Theory]
+        [InlineData(1.0 / 300.0, 1.0 / 300.0)]
+        [InlineData(0.0, 1.0 / 300.0)]
+        [InlineData(1.0 / 300.0, 0.0)]
+        public void A_straight_with_a_radius_is_an_H02_Warning_and_stays_straight(double k1, double k2)
         {
-            var built = HorizontalAlignment.Build(Start(heading: 0.0),
-                new[] { new HorizontalElement(ElementKind.Straight, 100.0, 1.0 / 300.0, 1.0 / 300.0, SourceRef.None) });
+            var straight = new HorizontalElement(ElementKind.Straight, 100.0, k1, k2, SourceRef.None);
+            var built = HorizontalAlignment.Build(Start(heading: 0.0), new[] { straight });
+            var intoAClothoid = HorizontalAlignment.Build(Start(heading: 0.0),
+                new[] { straight, Clothoid(60.0, 0.0, 1.0 / 300.0) });
 
             Assert.True(built.IsAvailable);
             Issue issue = Assert.Single(built.Issues);
@@ -205,6 +265,10 @@ namespace StationX.Core.Tests
             Assert.Equal(0.0, end.Curvature);
             Assert.Equal(StartE + 100.0, end.Point.E, 9);
             Assert.Equal(StartN, end.Point.N, 9);
+
+            // Ignored means ignored everywhere: the joint is judged with the straight's curvature, 0.
+            Assert.Equal(new[] { "H-02" }, intoAClothoid.Issues.Rules());
+            Assert.Equal(0.0, intoAClothoid.Value.ElementEnds[0].Curvature);
         }
 
         [Fact]
@@ -221,6 +285,23 @@ namespace StationX.Core.Tests
                 Assert.Equal(IssueSeverity.Warning, issue.Severity);
                 Assert.Equal(2, issue.Cells.Count);
             }
+        }
+
+        [Fact]
+        public void H04s_limit_is_one_part_in_a_billion_of_the_curvature()
+        {
+            // #100 item 4: a radius 1 mm off at R 300 m is reported, and so is anything above relative 1e-9; a
+            // difference at the level of rounding is not.
+            double k = 1.0 / 300.0;
+            var millimetreOff = BuildRoad(Arc(50.0, k), Clothoid(60.0, 1.0 / 300.001, 0.0));
+            var justAbove = BuildRoad(Arc(50.0, k), Clothoid(60.0, k * (1.0 + 2e-9), 0.0));
+            double fourUlps = k + 4.0 * (k * 1.1102230246251565e-16);
+            Assert.NotEqual(k, fourUlps);
+            var rounding = BuildRoad(Arc(50.0, k), Clothoid(60.0, fourUlps, 0.0));
+
+            Assert.Equal(new[] { "H-04" }, millimetreOff.Issues.Rules());
+            Assert.Equal(new[] { "H-04" }, justAbove.Issues.Rules());
+            Assert.Empty(rounding.Issues);
         }
 
         [Fact]
@@ -267,6 +348,13 @@ namespace StationX.Core.Tests
                                        arcStart.Point.N + 300.0 * Math.Cos(arcStart.Heading));
 
             Assert.Equal(EvaluationStatus.Ambiguous, road.Locate(centre).Status);
+
+            // A lone arc: g is flat at its centre, so no scan step need see it fall.
+            var lone = Road(Arc(150.0, 1.0 / 300.0));
+            AxisState loneStart = lone.At(StartStation).Value;
+            var loneCentre = new PlanPoint(loneStart.Point.E - 300.0 * Math.Sin(loneStart.Heading),
+                                           loneStart.Point.N + 300.0 * Math.Cos(loneStart.Heading));
+            Assert.Equal(EvaluationStatus.Ambiguous, lone.Locate(loneCentre).Status);
         }
 
         [Fact]
@@ -282,6 +370,28 @@ namespace StationX.Core.Tests
             Assert.Equal(EvaluationStatus.Ambiguous, found.Status);
         }
 
+        [Theory]
+        [InlineData(1.0)]
+        [InlineData(-1.0)]
+        public void Locate_returns_the_nearest_of_two_unequal_feet(double sense)
+        {
+            // facts-geometry 1.6 step 3. A hairpin (east 100 m, a half circle of R 50, west 100 m) with the point 30 m
+            // from the first straight and 70 m from the second; and a 270-degree loop ramp at R 60 whose exit straight
+            // runs 67 m from a point 3 m inside the arc. Both senses, so the offset's sign plays no part in the choice.
+            var hairpin = HorizontalAlignment.Build(Start(heading: 0.0),
+                new[] { Straight(100.0), Arc(Math.PI * 50.0, sense / 50.0), Straight(100.0) }).Value;
+            var loop = HorizontalAlignment.Build(Start(heading: 0.0),
+                new[] { Straight(100.0), Arc(1.5 * Math.PI * 60.0, sense / 60.0), Straight(150.0) }).Value;
+
+            StationOffset inTheHairpin = hairpin.Locate(new PlanPoint(StartE + 50.0, StartN + sense * 30.0)).Value;
+            StationOffset inTheLoop = loop.Locate(loop.PointAt(1110.0, sense * 3.0).Value).Value;
+
+            Assert.Equal(1050.0, inTheHairpin.Station, 6);
+            Assert.Equal(sense * 30.0, inTheHairpin.Offset, 6);
+            Assert.Equal(1110.0, inTheLoop.Station, 6);
+            Assert.Equal(sense * 3.0, inTheLoop.Offset, 6);
+        }
+
         [Fact]
         public void Locate_on_the_axis_at_an_element_end_returns_that_station()
         {
@@ -293,6 +403,60 @@ namespace StationX.Core.Tests
                 Assert.Equal(end, found.Station, 8);
                 Assert.Equal(0.0, found.Offset, 8);
             }
+        }
+
+        [Fact]
+        public void Locate_never_takes_a_farthest_point_for_a_foot()
+        {
+            // A left arc of R 100 m, 100 m long, from the origin heading east: its centre is (0, 100). On a normal at an
+            // end, a point 150 m out lies beyond the centre, where that end is the farthest point of the circle and g
+            // rises through 0 (facts-geometry 1.6 step 1); 50 m out it lies before the centre, and the end is a foot.
+            var arc = HorizontalAlignment.Build(Start(station: 0.0, e: 0.0, n: 0.0, heading: 0.0),
+                new[] { Arc(100.0, 0.01) }).Value;
+            var straightThenArc = HorizontalAlignment.Build(Start(station: 0.0, e: 0.0, n: 0.0, heading: 0.0),
+                new[] { Straight(100.0), Arc(100.0, 0.01) }).Value;
+            AxisState arcEnd = arc.At(100.0).Value;
+
+            Func<double, PlanPoint> onTheEndNormal = v => new PlanPoint(arcEnd.Point.E - v * Math.Sin(arcEnd.Heading),
+                                                                        arcEnd.Point.N + v * Math.Cos(arcEnd.Heading));
+
+            Assert.Equal(EvaluationStatus.OutsideRange, arc.Locate(new PlanPoint(0.0, 150.0)).Status);
+            Assert.Equal(EvaluationStatus.OutsideRange, arc.Locate(onTheEndNormal(150.0)).Status);
+            Assert.Equal(EvaluationStatus.OutsideRange, straightThenArc.Locate(new PlanPoint(100.0, 150.0)).Status);
+
+            StationOffset atStart = arc.Locate(new PlanPoint(0.0, 50.0)).Value;
+            StationOffset atEnd = arc.Locate(onTheEndNormal(50.0)).Value;
+            Assert.Equal(0.0, atStart.Station, 9);
+            Assert.Equal(50.0, atStart.Offset, 9);
+            Assert.Equal(100.0, atEnd.Station, 9);
+            Assert.Equal(50.0, atEnd.Offset, 9);
+        }
+
+        [Fact]
+        public void Locate_judges_a_foot_past_an_end_by_its_station_as_At_judges_the_station()
+        {
+            // The same arc, continued past either end by a few nanometres: the foot of a point on that normal lies on
+            // the arc's circle at that station. Whether it counts is the station's question, whatever the offset.
+            var arc = HorizontalAlignment.Build(Start(station: 0.0, e: 0.0, n: 0.0, heading: 0.0),
+                new[] { Arc(100.0, 0.01) }).Value;
+            Func<double, double, PlanPoint> onTheCircle = (s, v) => new PlanPoint(
+                100.0 * Math.Sin(s / 100.0) - v * Math.Sin(s / 100.0),
+                100.0 - 100.0 * Math.Cos(s / 100.0) + v * Math.Cos(s / 100.0));
+
+            foreach (double v in new[] { -100.0, 50.0 })
+            {
+                Evaluation<StationOffset> justPastTheEnd = arc.Locate(onTheCircle(100.0 + 0.7e-9, v));
+                Evaluation<StationOffset> justBeforeTheStart = arc.Locate(onTheCircle(-0.7e-9, v));
+                Assert.True(justPastTheEnd.IsOk, "v = " + v);
+                Assert.Equal(100.0, justPastTheEnd.Value.Station);
+                Assert.True(justBeforeTheStart.IsOk, "v = " + v);
+                Assert.Equal(0.0, justBeforeTheStart.Value.Station);
+
+                Assert.Equal(EvaluationStatus.OutsideRange, arc.Locate(onTheCircle(100.0 + 1.8e-9, v)).Status);
+                Assert.Equal(EvaluationStatus.OutsideRange, arc.Locate(onTheCircle(-1.8e-9, v)).Status);
+            }
+            Assert.True(arc.At(100.0 + 0.7e-9).IsOk);
+            Assert.Equal(EvaluationStatus.OutsideRange, arc.At(100.0 + 1.8e-9).Status);
         }
 
         [Fact]

@@ -12,14 +12,24 @@ namespace StationX.Core.Tests.Harness
     {
         /// <summary>
         /// C(z) and S(z) (DLMF 7.2.7, 7.2.8): C + iS = ∫0^z exp(iπw²/2) dw is the end point of a clothoid started at
-        /// the origin heading +E with curvature 0 and curvature rate π (facts-geometry 1.3).
+        /// the origin heading +E with curvature 0 and curvature rate π (facts-geometry 1.3). Past z = √2 that clothoid
+        /// turns more than the core allows one element (a full circle), so it is typed as ceil(z²) clothoids in a row,
+        /// each turning at most π, whose curvatures meet exactly: the same curve, through the same public API.
         /// </summary>
         public static void Fresnel(double z, out double c, out double s)
         {
             double a = Math.Abs(z);
-            var clothoid = new HorizontalElement(ElementKind.Clothoid, a, 0.0, Math.PI * a, SourceRef.None);
-            var axis = VectorModel.Alignment(0.0, 0.0, 0.0, 0.0, new[] { clothoid });
-            AxisState end = VectorModel.Ok(axis.At(a), "the Fresnel clothoid's end");
+            int pieces = Math.Max(1, (int)Math.Ceiling(a * a));
+            var at = new double[pieces + 1];
+            for (int j = 0; j <= pieces; j++) at[j] = a * j / pieces;
+            var clothoids = new HorizontalElement[pieces];
+            for (int j = 0; j < pieces; j++)
+            {
+                clothoids[j] = new HorizontalElement(ElementKind.Clothoid, at[j + 1] - at[j], Math.PI * at[j],
+                                                     Math.PI * at[j + 1], SourceRef.None);
+            }
+            var axis = VectorModel.Alignment(0.0, 0.0, 0.0, 0.0, clothoids);
+            AxisState end = VectorModel.Ok(axis.At(axis.EndStation), "the Fresnel clothoid's end");
             double sign = z < 0 ? -1.0 : 1.0;
             c = sign * end.Point.E;
             s = sign * end.Point.N;

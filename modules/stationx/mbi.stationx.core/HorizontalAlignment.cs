@@ -18,8 +18,14 @@ namespace mbi.stationx.core
         /// <summary>... and of at most this change of heading, radians.</summary>
         private const double ScanTurn = 0.05;
 
-        /// <summary>A foot within this of either end counts: rounding may put g a hair on the wrong side, metres.</summary>
-        private const double EndFootSlack = 1e-9;
+        /// <summary>
+        /// The most one element may turn, radians, judged on its largest curvature times its length: one full circle,
+        /// which for a clothoid out of a straight is the spiral angle of π that facts-geometry 1.3 allows. More is an
+        /// impossible value (C-04): a radius typed in kilometres or as a curvature would curl the axis into hundreds of
+        /// turns, and the clothoid's series pieces and the inverse's scan grow with the turn (merge gate, #102; #100).
+        /// The vectors' relative tolerance, 1e-9, lets an exact full circle through its rounding.
+        /// </summary>
+        private const double MostTurn = 2.0 * Math.PI * (1.0 + 1e-9);
 
         /// <summary>Two feet closer than this along the axis are one foot found twice at a scan node, metres.</summary>
         private const double SameFoot = 1e-7;
@@ -39,6 +45,14 @@ namespace mbi.stationx.core
         private readonly double[] _startHeading;
         private readonly double[] _startCos;
         private readonly double[] _startSin;
+
+        // The inverse's scan nodes and the axis at each: fixed by the geometry, so computed once here. Computed per
+        // call, they made 1,333 skewed points cost about 260 ms and 260 MB on 32-bit .NET Framework (merge gate, #102).
+        private readonly double[] _scanStation;
+        private readonly double[] _scanX;
+        private readonly double[] _scanY;
+        private readonly double[] _scanCos;
+        private readonly double[] _scanSin;
 
         private HorizontalAlignment(AlignmentStart start, IReadOnlyList<HorizontalElement> elements, double[] k1,
                                     double[] k2)
@@ -89,12 +103,38 @@ namespace mbi.stationx.core
             StartStation = start.Station;
             EndStation = s;
             ElementEnds = new ReadOnlyCollection<AxisState>(ends);
+
+            // Scan nodes every 10 m and every 0.05 rad of turn within each element, the last node on the end itself.
+            var nodes = new List<double> { StartStation };
+            for (int i = 0; i < n; i++)
+            {
+                double kMax = Math.Max(Math.Abs(k1[i]), Math.Abs(k2[i]));
+                int steps = Math.Max(1, Math.Max((int)Math.Ceiling(_lengths[i] / ScanLength),
+                                                 (int)Math.Ceiling(kMax * _lengths[i] / ScanTurn)));
+                for (int j = 1; j <= steps; j++)
+                    nodes.Add(_startStation[i] + _lengths[i] * j / steps);
+            }
+            nodes[nodes.Count - 1] = EndStation;
+            _scanStation = nodes.ToArray();
+            _scanX = new double[_scanStation.Length];
+            _scanY = new double[_scanStation.Length];
+            _scanCos = new double[_scanStation.Length];
+            _scanSin = new double[_scanStation.Length];
+            for (int j = 0; j < _scanStation.Length; j++)
+            {
+                double nodeHeading;
+                double nodeCurvature;
+                Evaluate(_scanStation[j], out _scanX[j], out _scanY[j], out nodeHeading, out nodeCurvature);
+                _scanCos[j] = Math.Cos(nodeHeading);
+                _scanSin[j] = Math.Sin(nodeHeading);
+            }
         }
 
         /// <summary>
         /// Builds the road axis. Errors: H-02 (an arc without a curvature, an arc whose two curvatures differ, a
-        /// clothoid whose two are equal), H-03 (a length of 0 or less), H-06 (no elements). Warnings: H-02 (a straight
-        /// with a curvature, which is ignored), H-04 (a clothoid's curvature at a joint differs from its neighbour's).
+        /// clothoid whose two are equal), H-03 (a length of 0 or less), H-06 (no elements), C-04 (an element whose
+        /// largest curvature times its length passes a full circle). Warnings: H-02 (a straight with a curvature, which
+        /// is ignored), H-04 (a clothoid's curvature at a joint differs from its neighbour's).
         /// </summary>
         public static Built<HorizontalAlignment> Build(AlignmentStart start, IReadOnlyList<HorizontalElement> elements)
         {
@@ -155,6 +195,13 @@ namespace mbi.stationx.core
                     issues.Add(new Issue(Rules.ElementFieldsDoNotFit, severity, new[] { el.Source },
                         severity == IssueSeverity.Error ? roadAxis : null,
                         new[] { IssueText.Pair("index", i), IssueText.Pair("reason", misfit) }));
+                }
+
+                double turn = Math.Max(Math.Abs(k1[i]), Math.Abs(k2[i])) * el.Length;
+                if (turn > MostTurn)
+                {
+                    issues.Add(new Issue(Rules.ValueImpossible, IssueSeverity.Error, new[] { el.Source }, roadAxis,
+                        new[] { IssueText.Pair("index", i), IssueText.Pair("field", "turn"), IssueText.Pair("value", turn) }));
                 }
             }
 
@@ -229,10 +276,13 @@ namespace mbi.stationx.core
 
         /// <summary>
         /// The inverse: a point's station and offset (facts-geometry 1.6). g(s) = (P - C(s)) · T(s) falls through 0 at
-        /// every nearest foot; the axis is scanned in steps, each fall is refined by Newton's method kept inside its
-        /// bracket, and the nearest foot wins. OutsideRange when no foot lies on the axis (the point is before the
-        /// start or after the end); Ambiguous when two feet are equally near, or the point sits at an arc's centre,
-        /// where every station of the arc is a foot.
+        /// every nearest foot and rises through 0 at every farthest point; the axis is scanned in steps, each fall is
+        /// refined by Newton's method kept inside its bracket, and the nearest foot wins. OutsideRange when no foot
+        /// lies on the axis (the point is before the start, after the end, or beyond a curve's centre with its foot
+        /// past an end); Ambiguous when two feet are equally near, or the point sits at an arc's centre, where every
+        /// station of the arc is a foot. The scan finds every foot of a point within |κ v| &lt; 1 of the axis, where g
+        /// falls at most once per step; a point farther out, beside a clothoid's centres of curvature, can have a foot
+        /// that two steps straddle unseen (#100).
         /// </summary>
         public Evaluation<StationOffset> Locate(PlanPoint point)
         {
@@ -241,45 +291,57 @@ namespace mbi.stationx.core
             double px = point.E - _originE;
             double py = point.N - _originN;
 
-            var grid = new List<double> { StartStation };
-            for (int i = 0; i < _kinds.Length; i++)
-            {
-                double kMax = Math.Max(Math.Abs(_k1[i]), Math.Abs(_k2[i]));
-                int steps = Math.Max(1, Math.Max((int)Math.Ceiling(_lengths[i] / ScanLength),
-                                                 (int)Math.Ceiling(kMax * _lengths[i] / ScanTurn)));
-                for (int j = 1; j <= steps; j++)
-                    grid.Add(_startStation[i] + _lengths[i] * j / steps);
-            }
-            grid[grid.Count - 1] = EndStation;
-
-            var g = new double[grid.Count];
-            for (int j = 0; j < grid.Count; j++)
-            {
-                double slope;
-                g[j] = FootFunction(px, py, grid[j], out slope);
-            }
-            if (Math.Abs(g[0]) <= EndFootSlack) g[0] = 0.0;
-            if (Math.Abs(g[g.Length - 1]) <= EndFootSlack) g[g.Length - 1] = 0.0;
-
+            // g at each scan node, from the axis cached at the node: the same values FootFunction gives there.
+            int last = _scanStation.Length - 1;
             var feet = new List<KeyValuePair<double, double>>();
-            for (int j = 0; j + 1 < grid.Count; j++)
+            double gHere = ScanValue(px, py, 0);
+            for (int j = 0; j < last; j++)
             {
-                if ((g[j] >= 0.0 && g[j + 1] < 0.0) || g[j] == 0.0)
+                double gNext = ScanValue(px, py, j + 1);
+                if (gHere >= 0.0 && gNext < 0.0)
                 {
-                    double s = Refine(px, py, grid[j], grid[j + 1], g[j]);
+                    double s = Refine(px, py, _scanStation[j], _scanStation[j + 1], gHere);
                     AddFoot(feet, s, OffsetOf(px, py, s));
                 }
+                gHere = gNext;
             }
-            if (g[g.Length - 1] == 0.0) AddFoot(feet, EndStation, OffsetOf(px, py, EndStation));
+            if (FootAtTheEnd(px, py, StartStation, -1.0)) AddFoot(feet, StartStation, OffsetOf(px, py, StartStation));
+            if (FootAtTheEnd(px, py, EndStation, 1.0)) AddFoot(feet, EndStation, OffsetOf(px, py, EndStation));
 
-            if (feet.Count == 0) return Evaluation<StationOffset>.Outside(double.NaN, StartStation, EndStation);
+            double centre = CentreRadius(px, py);
+            if (feet.Count == 0)
+            {
+                return double.IsPositiveInfinity(centre)
+                    ? Evaluation<StationOffset>.Outside(double.NaN, StartStation, EndStation)
+                    : Evaluation<StationOffset>.AmbiguousAt(double.NaN);
+            }
             var nearest = feet.OrderBy(f => Math.Abs(f.Value)).ToList();
             KeyValuePair<double, double> best = nearest[0];
             if (nearest.Count > 1 && Math.Abs(Math.Abs(nearest[1].Value) - Math.Abs(best.Value)) < EquallyNear)
                 return Evaluation<StationOffset>.AmbiguousAt(double.NaN);
-            if (AtTheCentreOfAnArc(px, py, Math.Abs(best.Value)))
+            if (centre - Math.Abs(best.Value) < EquallyNear)
                 return Evaluation<StationOffset>.AmbiguousAt(double.NaN);
             return Evaluation<StationOffset>.Of(new StationOffset(best.Key, best.Value, IndexAt(best.Key)));
+        }
+
+        /// <summary>g = (P - C) · T at scan node <paramref name="j"/>, from the axis cached there.</summary>
+        private double ScanValue(double px, double py, int j)
+        {
+            return (px - _scanX[j]) * _scanCos[j] + (py - _scanY[j]) * _scanSin[j];
+        }
+
+        /// <summary>
+        /// True when g falls through 0 on this end of the axis or beyond it (<paramref name="outward"/> -1 before the
+        /// start, +1 after the end) by at most <see cref="Precision.StationSlack"/>: the slack <see cref="At"/> allows
+        /// there, judged on the station of the root, s - g / g', not on g. A root where g rises is a farthest point.
+        /// </summary>
+        private bool FootAtTheEnd(double px, double py, double end, double outward)
+        {
+            double slope;
+            double g = FootFunction(px, py, end, out slope);
+            if (!(slope < 0.0)) return false;
+            double beyond = outward * (-g / slope);
+            return beyond >= 0.0 && beyond <= Precision.StationSlack;
         }
 
         private static void AddFoot(List<KeyValuePair<double, double>> feet, double station, double offset)
@@ -336,19 +398,22 @@ namespace mbi.stationx.core
             return -(px - x) * Math.Sin(heading) + (py - y) * Math.Cos(heading);
         }
 
-        /// <summary>True when the point sits at an arc's centre and that arc is as near as the nearest foot.</summary>
-        private bool AtTheCentreOfAnArc(double px, double py, double nearest)
+        /// <summary>
+        /// The radius of the smallest arc whose centre the point sits at, or positive infinity: every station of that
+        /// arc is a foot at that distance, and g is flat there, so the scan cannot be relied on to find one.
+        /// </summary>
+        private double CentreRadius(double px, double py)
         {
+            double nearest = double.PositiveInfinity;
             for (int i = 0; i < _kinds.Length; i++)
             {
                 if (_kinds[i] != ElementKind.Arc) continue;
                 double radius = 1.0 / _k1[i];
                 double dx = px - (_startX[i] - radius * _startSin[i]);
                 double dy = py - (_startY[i] + radius * _startCos[i]);
-                if (Math.Sqrt(dx * dx + dy * dy) <= EquallyNear && Math.Abs(Math.Abs(radius) - nearest) <= EquallyNear)
-                    return true;
+                if (Math.Sqrt(dx * dx + dy * dy) <= EquallyNear) nearest = Math.Min(nearest, Math.Abs(radius));
             }
-            return false;
+            return nearest;
         }
 
         private bool Contains(double station)
