@@ -193,9 +193,10 @@ namespace mbi.stationx.core
                 if (_anglePoint[k] && Math.Abs(station - _pvis[k].Station) <= Precision.StationSlack)
                     return Evaluation<ProfilePoint>.Of(new ProfilePoint(_pvis[k].Elevation, _grades[k - 1], _grades[k], true));
             }
+            // A curve holds from its start to its end exactly; past either, its grade line continues it.
             foreach (CurveSegment segment in _segments)
             {
-                if (segment.Start - 1e-12 <= station && station <= segment.End + 1e-12)
+                if (segment.Start <= station && station <= segment.End)
                 {
                     double z;
                     double grade;

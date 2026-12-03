@@ -65,10 +65,36 @@ namespace StationX.Core.Tests
         public void Two_PVIs_on_one_station_are_V01()
         {
             var built = BuildProfile(Pvi(1000.0, 100.0), Pvi(1200.0, 108.0), Pvi(1200.0, 109.0), Pvi(1500.0, 102.0));
+            var withinTheSlack = BuildProfile(Pvi(1000.0, 100.0), Pvi(1200.0, 108.0), Pvi(1200.0 + 5e-10, 108.1),
+                                              Pvi(1500.0, 102.0));
 
             Issue issue = SingleIssue(built, "V-01", IssueSeverity.Error);
             Assert.Equal(2, issue.Cells.Count);
             Assert.Equal(1200.0, double.Parse(issue.Data["station"], CultureInfo.InvariantCulture));
+            SingleIssue(withinTheSlack, "V-01", IssueSeverity.Error);
+        }
+
+        [Fact]
+        public void An_issue_points_at_the_cells_of_the_PVIs_it_is_about()
+        {
+            // The window selects these cells (design-stationx.md 1391), and V-03's fix is that PVI's curve length.
+            Func<int, SourceRef> row = r => new SourceRef("StationX_Profile", r, null);
+            var passes = VerticalProfile.Build(new[]
+            {
+                new Pvi(1000.0, 100.0, VerticalCurve.None, row(0)),
+                new Pvi(1200.0, 108.0, VerticalCurve.Parabola(500.0), row(1)),
+                new Pvi(1500.0, 102.0, VerticalCurve.None, row(2)),
+            });
+            var shared = VerticalProfile.Build(new[]
+            {
+                new Pvi(1000.0, 100.0, VerticalCurve.None, row(0)),
+                new Pvi(1200.0, 108.0, VerticalCurve.None, row(1)),
+                new Pvi(1200.0, 109.0, VerticalCurve.None, row(2)),
+                new Pvi(1500.0, 102.0, VerticalCurve.None, row(3)),
+            });
+
+            Assert.Equal(new[] { row(1) }, passes.Issues.Single(i => i.RuleId == "V-03").Cells);
+            Assert.Equal(new[] { row(1), row(2) }, shared.Issues.Single(i => i.RuleId == "V-01").Cells);
         }
 
         [Fact]
@@ -91,6 +117,41 @@ namespace StationX.Core.Tests
             Assert.Equal(1000.0, double.Parse(issue.Data["passedStation"], CultureInfo.InvariantCulture));
             Assert.True(endsOnIt.IsAvailable);
             Assert.Equal(1000.0, endsOnIt.Value.Curves.Single().StartStation, 9);
+        }
+
+        [Fact]
+        public void A_curve_that_passes_the_PVI_ahead_is_V03_too()
+        {
+            // 1025 to 1175 around the PVI at 1100 runs past the PVI at 1150 and stays clear of 1000 behind it.
+            var built = BuildProfile(Pvi(1000.0, 100.0), Pvi(1100.0, 104.0, VerticalCurve.Parabola(150.0)),
+                                     Pvi(1150.0, 103.0), Pvi(1400.0, 108.0));
+
+            Issue issue = SingleIssue(built, "V-03", IssueSeverity.Error);
+            Assert.Equal(1150.0, double.Parse(issue.Data["passedStation"], CultureInfo.InvariantCulture));
+        }
+
+        [Fact]
+        public void Curves_typed_to_meet_a_PVI_or_each_other_are_allowed_whatever_their_doubles_say()
+        {
+            // Typed values whose sums land a rounding past the PVI or the other curve: the slack lets them meet.
+            var backToBack = BuildProfile(Pvi(0.0, 100.0), Pvi(100.0, 104.0, VerticalCurve.Parabola(100.0)),
+                                          Pvi(200.0, 100.0, VerticalCurve.Parabola(100.0)), Pvi(300.0, 104.0));
+            // 2100.3 + 100.1 = 2200.4 and 2250.45 - 50.05 = 2200.3999999999996: overlapping by 4.5e-13 m.
+            var overlapByARounding = BuildProfile(Pvi(2000.0, 100.0),
+                Pvi(2100.3, 103.009, VerticalCurve.Parabola(200.2)),
+                Pvi(2250.45, 100.006, VerticalCurve.Parabola(100.10)), Pvi(2400.0, 101.5015));
+            // 1123.55 - 246.90 / 2 = 1000.0999999999999, 1.1e-13 m before the PVI behind, at 1000.1.
+            var startsOnThePviBehind = BuildProfile(Pvi(1000.1, 100.0),
+                Pvi(1123.55, 104.938, VerticalCurve.Parabola(246.90)), Pvi(1400.0, 100.0));
+            // 2100.3 + 100.1 / 2 = 2150.3500000000004, 4.5e-13 m past the PVI ahead, at 2150.35.
+            var endsOnThePviAhead = BuildProfile(Pvi(2000.0, 100.0), Pvi(2100.3, 104.0, VerticalCurve.Parabola(100.1)),
+                                                 Pvi(2150.35, 103.0), Pvi(2400.0, 108.0));
+
+            Assert.Empty(backToBack.Issues);
+            foreach (var built in new[] { overlapByARounding, startsOnThePviBehind, endsOnThePviAhead })
+            {
+                Assert.True(built.IsAvailable, "refused: " + string.Join(", ", built.Issues.Select(i => i.RuleId)));
+            }
         }
 
         [Fact]
@@ -156,19 +217,48 @@ namespace StationX.Core.Tests
         }
 
         [Fact]
+        public void V08s_limit_is_one_part_in_a_billion_of_the_grade()
+        {
+            // #100 item 4. 3.5 % typed through three PVIs gives grades of 0.03500000000000006 and 0.034999999999999934:
+            // one straight grade. A change of 1e-8 on 4 % is an angle point.
+            var oneGrade = BuildProfile(Pvi(1000.0, 100.0), Pvi(1100.1, 103.5035), Pvi(1300.4, 110.514));
+            var aSmallBreak = BuildProfile(Pvi(0.0, 0.0), Pvi(1000.0, 40.0), Pvi(2000.0, 80.00001));
+
+            Assert.Empty(oneGrade.Issues);
+            Assert.False(oneGrade.Value.At(1100.1).Value.IsAnglePoint);
+            Assert.Equal("V-08", Assert.Single(aSmallBreak.Issues).RuleId);
+        }
+
+        [Fact]
         public void At_an_angle_point_the_grade_has_two_values_and_the_elevation_one()
         {
             var profile = Profile(Pvi(1000.0, 100.0), Pvi(1200.0, 108.0), Pvi(1500.0, 102.0));
 
             ProfilePoint at = profile.At(1200.0).Value;
+            ProfilePoint justBefore = profile.At(1200.0 - 0.5e-9).Value;
             ProfilePoint after = profile.At(1200.001).Value;
 
             Assert.True(at.IsAnglePoint);
             Assert.Equal(108.0, at.Elevation, 12);
             Assert.Equal(0.04, at.GradeBehind, 15);
             Assert.Equal(-0.02, at.GradeAhead, 15);
+            Assert.True(justBefore.IsAnglePoint, "a rounding short of the angle point is at it (design 4.4.3)");
+            Assert.Equal(-0.02, justBefore.GradeAhead, 15);
             Assert.False(after.IsAnglePoint);
             Assert.Equal(after.GradeBehind, after.GradeAhead);
+        }
+
+        [Fact]
+        public void Past_a_curves_ends_by_any_amount_the_grade_line_answers()
+        {
+            // A curve holds from its start to its end exactly: the next station either way is on its grade line,
+            // whose grade is exact.
+            var profile = Profile(Crest);
+            Func<double, long, double> step = (s, ulps) =>
+                BitConverter.Int64BitsToDouble(BitConverter.DoubleToInt64Bits(s) + ulps);
+
+            Assert.Equal(0.04, profile.At(step(1120.0, -1)).Value.GradeAhead);
+            Assert.Equal(-0.02, profile.At(step(1280.0, 1)).Value.GradeAhead);
         }
 
         [Theory]
@@ -195,6 +285,7 @@ namespace StationX.Core.Tests
             Assert.True(profile.At(1500.0 + 0.5e-9).IsOk);
             var before = profile.At(1000.0 - 2e-9);
             Assert.Equal(EvaluationStatus.OutsideRange, before.Status);
+            Assert.Equal(1000.0 - 2e-9, before.Requested);
             Assert.Equal(1000.0, before.RangeFrom);
             Assert.Equal(1500.0, before.RangeTo);
             Assert.Equal(EvaluationStatus.OutsideRange, profile.At(1500.0 + 2e-9).Status);

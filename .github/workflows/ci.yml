@@ -72,6 +72,9 @@ jobs:
       #   in <CiX86Leg> runs it once more in a 32-bit test host: the add-in also runs in 32-bit Excel, whose
       #   .NET Framework JIT is not the one a 64-bit run uses. CI_TEST_PROCESS_BITS tells each run the
       #   bitness it must have, so a run that silently stayed 64-bit fails instead of counting twice.
+      #   The frameworks come from MSBuild itself (-getProperty), never from the csproj's text: a props
+      #   file, an import or a condition can set them, and a reader that misses one falls back to a
+      #   single run whose second framework overwrites the first again (merge gate, #101).
       - name: Run tests
         shell: pwsh
         run: |
@@ -80,11 +83,22 @@ jobs:
 
           $runs = foreach ($p in $projects) {
               $name   = [System.IO.Path]::GetFileNameWithoutExtension($p.Name)
-              $groups = ([xml](Get-Content $p.FullName)).Project.PropertyGroup
-              $multi  = @($groups.TargetFrameworks | Where-Object { $_ } | ForEach-Object { $_ -split ';' } | Where-Object { $_ })
-              $x86    = @($groups.CiX86Leg | Where-Object { $_ }) | Select-Object -First 1
-              if ($multi.Count -eq 0) { [pscustomobject]@{ Project = $p; Name = $name; Framework = $null; Platform = $null; Bits = '64' } }
-              foreach ($f in $multi) { [pscustomobject]@{ Project = $p; Name = "$name.$f"; Framework = $f; Platform = $null; Bits = '64' } }
+              $single = $null
+              $multi  = @()
+              $x86    = $null
+              try {
+                  $json = dotnet msbuild $p.FullName -nologo -getProperty:TargetFramework -getProperty:TargetFrameworks -getProperty:CiX86Leg | Out-String
+                  if ($LASTEXITCODE -ne 0) { throw "dotnet msbuild exited $LASTEXITCODE" }
+                  $props  = ($json | ConvertFrom-Json).Properties
+                  $single = $props.TargetFramework
+                  $multi  = @("$($props.TargetFrameworks)" -split ';' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+                  $x86    = $props.CiX86Leg
+              } catch {
+                  Write-Host "::warning::$name - MSBuild could not tell its target frameworks ($_); it runs once."
+              }
+              # As MSBuild decides: a TargetFramework makes one build, whatever TargetFrameworks says.
+              if ($single -or $multi.Count -eq 0) { [pscustomobject]@{ Project = $p; Name = $name; Framework = $null; Platform = $null; Bits = '64' } }
+              else { foreach ($f in $multi) { [pscustomobject]@{ Project = $p; Name = "$name.$f"; Framework = $f; Platform = $null; Bits = '64' } } }
               if ($x86) { [pscustomobject]@{ Project = $p; Name = "$name.$x86-x86"; Framework = $x86; Platform = 'x86'; Bits = '32' } }
           }
 

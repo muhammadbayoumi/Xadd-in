@@ -131,55 +131,127 @@ namespace StationX.Core.Tests
             Assert.DoesNotContain("Console.", code);
         }
 
-        /// <summary>The source with comments, strings and character literals blanked, so only code is searched.</summary>
+        [Fact]
+        public void The_purity_scanner_sees_code_inside_an_interpolated_strings_braces()
+        {
+            // The braces of $"..." hold code in every form; their text, doubled braces and nested strings do not.
+            const string planted = "var a = $\"{DateTime.Now}\";\n"
+                                   + "var b = $@\"{System.IO.File.Exists(\"\"x\"\")}\";\n"
+                                   + "var c = @$\"{{Stopwatch}} {Environment.TickCount}\";\n"
+                                   + "var d = $\"{(f ? \"Console.\" : \"\")} {g:F2} Thread.Sleep\";";
+
+            string code = CodeOnly(planted);
+
+            Assert.Contains("DateTime.Now", code);
+            Assert.Contains("System.IO", code);
+            Assert.Contains("Environment.", code);
+            Assert.DoesNotContain("Stopwatch", code);
+            Assert.DoesNotContain("Console.", code);
+            Assert.DoesNotContain("Thread.Sleep", code);
+        }
+
+        /// <summary>
+        /// The source with comments, strings and character literals blanked, so only code is searched. The braces of
+        /// an interpolated string hold code, and are searched as code.
+        /// </summary>
         private static string CodeOnly(string source)
         {
             var sb = new StringBuilder(source.Length);
             int i = 0;
-            while (i < source.Length)
+            Code(source, ref i, sb, false);
+            return sb.ToString();
+        }
+
+        /// <summary>Copies code from <paramref name="i"/>; in an interpolation's braces, stops after the closing one.</summary>
+        private static void Code(string s, ref int i, StringBuilder sb, bool inBraces)
+        {
+            int depth = 0;
+            while (i < s.Length)
             {
-                char c = source[i];
-                char next = i + 1 < source.Length ? source[i + 1] : '\0';
+                char c = s[i];
+                char next = i + 1 < s.Length ? s[i + 1] : '\0';
+                char third = i + 2 < s.Length ? s[i + 2] : '\0';
                 if (c == '/' && next == '/')
                 {
-                    while (i < source.Length && source[i] != '\n') i++;
+                    while (i < s.Length && s[i] != '\n') i++;
                 }
                 else if (c == '/' && next == '*')
                 {
                     i += 2;
-                    while (i + 1 < source.Length && !(source[i] == '*' && source[i + 1] == '/')) i++;
+                    while (i + 1 < s.Length && !(s[i] == '*' && s[i + 1] == '/')) i++;
                     i += 2;
+                }
+                else if (((c == '$' && next == '@') || (c == '@' && next == '$')) && third == '"')
+                {
+                    i += 3;
+                    Literal(s, ref i, sb, '"', true, true);
+                }
+                else if (c == '$' && next == '"')
+                {
+                    i += 2;
+                    Literal(s, ref i, sb, '"', false, true);
                 }
                 else if (c == '@' && next == '"')
                 {
                     i += 2;
-                    while (i < source.Length)
-                    {
-                        if (source[i] == '"' && i + 1 < source.Length && source[i + 1] == '"') i += 2;
-                        else if (source[i] == '"') { i++; break; }
-                        else i++;
-                    }
-                    sb.Append("\"\"");
+                    Literal(s, ref i, sb, '"', true, false);
                 }
                 else if (c == '"' || c == '\'')
                 {
-                    char quote = c;
                     i++;
-                    while (i < source.Length && source[i] != quote)
-                    {
-                        if (source[i] == '\\') i++;
-                        i++;
-                    }
-                    i++;
-                    sb.Append(quote).Append(quote);
+                    Literal(s, ref i, sb, c, false, false);
                 }
                 else
                 {
+                    if (inBraces && c == '{') depth++;
+                    if (inBraces && c == '}' && depth-- == 0)
+                    {
+                        i++;
+                        return;
+                    }
                     sb.Append(c);
                     i++;
                 }
             }
-            return sb.ToString();
+        }
+
+        /// <summary>Skips a literal's text from just after its opening quote, searching any interpolation braces as code.</summary>
+        private static void Literal(string s, ref int i, StringBuilder sb, char quote, bool verbatim, bool interpolated)
+        {
+            sb.Append(quote).Append(quote);
+            while (i < s.Length)
+            {
+                char c = s[i];
+                char next = i + 1 < s.Length ? s[i + 1] : '\0';
+                if (!verbatim && c == '\\')
+                {
+                    i += 2;
+                }
+                else if (verbatim && c == '"' && next == '"')
+                {
+                    i += 2;
+                }
+                else if (c == quote)
+                {
+                    i++;
+                    return;
+                }
+                else if (interpolated && (c == '{' || c == '}') && next == c)
+                {
+                    i += 2;
+                }
+                else if (interpolated && c == '{')
+                {
+                    i++;
+                    sb.Append(' ');
+                    Code(s, ref i, sb, true);
+                    sb.Append(' ');
+                }
+                else
+                {
+                    i++;
+                }
+            }
         }
     }
 }
