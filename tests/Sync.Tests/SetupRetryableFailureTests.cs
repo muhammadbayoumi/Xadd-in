@@ -84,5 +84,57 @@ namespace Sync.Tests
             Assert.Equal(1, rep.SourcesFailed);
             Assert.Equal(0, rep.RetryableFailures);
         }
+
+        // ── The count itself, out of SyncManager and into a tested type (merge gate on #78, F12) ──
+
+        [Fact]
+        public void The_count_is_the_retryable_sources_and_nothing_else()
+        {
+            var sources = new[]
+            {
+                new SourceRetryFacts(failed: true, permanentFailure: false, deferredNoUrl: false),   // network
+                new SourceRetryFacts(failed: true, permanentFailure: true, deferredNoUrl: false),    // 404
+                new SourceRetryFacts(failed: false, permanentFailure: false, deferredNoUrl: true),   // no link
+                new SourceRetryFacts(failed: false, permanentFailure: false, deferredNoUrl: false),  // arrived
+            };
+            // From a cache-built registry the missing link heals on the next live fetch, so it counts.
+            Assert.Equal(2, SourceRetryPolicy.CountRetryable(sources, metadataLive: false));
+            // From a live registry it is a publishing defect, so it does not.
+            Assert.Equal(1, SourceRetryPolicy.CountRetryable(sources, metadataLive: true));
+        }
+
+        [Fact]
+        public void No_sources_is_nothing_to_retry()
+        {
+            Assert.Equal(0, SourceRetryPolicy.CountRetryable(new SourceRetryFacts[0], metadataLive: true));
+            Assert.Equal(0, SourceRetryPolicy.CountRetryable(null, metadataLive: true));
+        }
+
+        // ── The count reaches the snapshot the coordinator reads (F11) ──
+
+        [Fact]
+        public void The_retryable_count_reaches_the_snapshot()
+        {
+            // ToSnapshot is the only producer of DataSyncReport.RetryableFailures, and it passes the count as
+            // a trailing OPTIONAL argument - so leaving it out compiles and silently reports 0, and an ingest
+            // the network cut short would then release a new user's ribbon with no data and no Retry.
+            var rep = new SyncReport();
+            rep.Add(new EntitySyncResult { EntityKey = "A", Success = false, SourcesTotal = 2, SourcesFailed = 2, SourcesRetryable = 2 });
+            Assert.Equal(2, rep.RetryableFailures);
+
+            Assert.Equal(2, rep.ToSnapshot().RetryableFailures);
+        }
+
+        [Fact]
+        public void The_snapshot_carries_the_withheld_flag_and_the_failure_counts_too()
+        {
+            var rep = new SyncReport();
+            rep.Add(new EntitySyncResult { EntityKey = "A", Success = false, SourcesTotal = 3, SourcesFailed = 1, SourcesSynced = 2, SourcesRetryable = 1 });
+            var snap = rep.ToSnapshot();
+            Assert.Equal(rep.SourcesFailed, snap.SourcesFailed);
+            Assert.Equal(rep.SourcesSynced, snap.SourcesSynced);
+            Assert.Equal(rep.RetryableFailures, snap.RetryableFailures);
+            Assert.Equal(rep.SyncWithheld, snap.SyncWithheld);
+        }
     }
 }

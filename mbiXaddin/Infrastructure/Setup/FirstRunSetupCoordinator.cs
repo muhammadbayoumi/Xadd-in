@@ -320,8 +320,18 @@ namespace mbiXaddin.Infrastructure.Setup
                 else
                 {
                     var now = DateTime.UtcNow;
-                    DateTime lastProgress = Max(_lastStepProgressUtc, _meter.LastActivityUtc);
-                    TimeSpan sinceProgress = _lanesStarted ? now - lastProgress : TimeSpan.Zero;
+
+                    // The meter stamps bytes on the Stopwatch clock (merge gate on #78, F01), so "since the
+                    // last byte" is measured on that clock and "since the last finished step" on this one;
+                    // progress is whichever happened more recently.
+                    long lastByte = _meter.LastActivityTimestamp;
+                    TimeSpan sinceByte = lastByte == 0
+                        ? TimeSpan.MaxValue
+                        : MonotonicTime.Between(lastByte, MonotonicTime.Now());
+                    TimeSpan sinceStep = now - _lastStepProgressUtc;
+                    TimeSpan sinceProgress = _lanesStarted
+                        ? (sinceByte < sinceStep ? sinceByte : sinceStep)
+                        : TimeSpan.Zero;
                     var verdict = SetupWatchdog.Evaluate(now - _attemptStartUtc, sinceProgress);
 
                     if (verdict != SetupWatchdogVerdict.KeepWaiting)
@@ -727,7 +737,6 @@ namespace mbiXaddin.Infrastructure.Setup
         private static TaskCompletionSource<bool> NewStopSignal()
             => new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        private static DateTime Max(DateTime a, DateTime b) => a > b ? a : b;
 
         private static string Describe(IEnumerable<SetupStep> steps)
         {

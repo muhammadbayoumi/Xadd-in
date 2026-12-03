@@ -496,6 +496,13 @@ namespace mbiXaddin.Infrastructure.Icon
                         // developer alert and the persisted PendingRetryFiles ledger.
                         var failedFiles = new ConcurrentQueue<string>();
 
+                        // The subset the REPOSITORY answered 404/410 for. Only these are a manifest defect
+                        // that needs a developer; the rest of failedFiles were cut off by the connection or
+                        // the machine. One alert used to call every failed file a "manifest defect (HTTP
+                        // 404)" at Error level - so a held first run on a weak link sent the investigation to
+                        // the repository for a network failure ruling 3A had already classified correctly.
+                        var permanentFiles = new ConcurrentQueue<string>();
+
                         // Decision 13-A: coalesce per-file progress pushes to the shared AddinState.
                         // Each SetIconSyncProgress raises Changed → a UI-thread apply/tooltip rebuild;
                         // pushing once per file floods the UI thread (≈1 marshal per icon). We push
@@ -592,6 +599,8 @@ namespace mbiXaddin.Infrastructure.Icon
                                             Interlocked.Increment(ref failedCount);
                                             if (!DownloadFailure.IsPermanent(fileResponse.StatusCode))
                                                 Interlocked.Increment(ref retryableFailedCount);
+                                            else
+                                                permanentFiles.Enqueue(icon.FileName);
                                             failedFiles.Enqueue(icon.FileName);
                                             _logger.LogWarning($"Empty or failed response for: {icon.FileName}", CtxSync);
                                         }
@@ -672,7 +681,7 @@ namespace mbiXaddin.Infrastructure.Icon
                         // On a clean sync we persist the pristine remote payload; on a partial sync we
                         // re-serialize so the PendingRetryFiles ledger rides inside the local copy
                         // (kept up to date even on a no-change retry — the failure set can drift).
-                        string mapPath = Path.Combine(Paths.IconsDir, MapFileName);
+                        string mapPath = LocalManifestPath;
                         string manifestJson = missingFiles == null
                             ? response.Data
                             : JsonConvert.SerializeObject(remoteConfig, Formatting.Indented);
@@ -702,16 +711,29 @@ namespace mbiXaddin.Infrastructure.Icon
 
                         if (missingFiles != null)
                         {
-                            // DEVELOPER ALERT — these are manifest defects (human error), not transient
-                            // noise: exact file list so the fix is a copy-paste job.
-                            _logger.LogError(
-                                "ICON MANIFEST DEFECT — developer action needed: " +
-                                $"{missingFiles.Count} of {total} asset(s) could not be downloaded: " +
-                                string.Join(" | ", missingFiles) +
-                                ". Most likely the file was never uploaded to the remote Icons/ folder, or its " +
-                                "path in icons_map.json is misspelled (HTTP 404). The missing files are recorded " +
-                                "in PendingRetryFiles and will be retried on every sync until the manifest is fixed.",
-                                null, CtxSync);
+                            var defects = permanentFiles.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                            var cutOff = missingFiles.Except(defects, StringComparer.OrdinalIgnoreCase).ToList();
+
+                            // DEVELOPER ALERT — only the files the repository said are not there (404/410):
+                            // a manifest defect, human error, exact list so the fix is a copy-paste job.
+                            if (defects.Count > 0)
+                                _logger.LogError(
+                                    "ICON MANIFEST DEFECT — developer action needed: " +
+                                    $"{defects.Count} of {total} asset(s) are not on the server: " +
+                                    string.Join(" | ", defects) +
+                                    ". Most likely the file was never uploaded to the remote Icons/ folder, or its " +
+                                    "path in icons_map.json is misspelled (HTTP 404/410). They are recorded " +
+                                    "in PendingRetryFiles and retried on every sync until the manifest is fixed.",
+                                    null, CtxSync);
+
+                            // Cut off by the connection or the machine: no developer action, and no manifest
+                            // defect. Retried on the next sync.
+                            if (cutOff.Count > 0)
+                                _logger.LogWarning(
+                                    $"{cutOff.Count} of {total} asset(s) could not be downloaded this time " +
+                                    "(no response, a timeout, a server error or a refused disk write): " +
+                                    string.Join(" | ", cutOff) + ". They are retried on the next sync.",
+                                    CtxSync);
                         }
 
                         if (nothingChanged)
@@ -1489,7 +1511,7 @@ namespace mbiXaddin.Infrastructure.Icon
 
         private async Task<IconConfig> LoadLocalMapAsync(CancellationToken ct)
         {
-            string path = Path.Combine(Paths.IconsDir, MapFileName);
+            string path = LocalManifestPath;
 
             try
             {

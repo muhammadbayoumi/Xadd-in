@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -59,23 +60,56 @@ namespace Network.Tests
         {
             var meter = new TransferMeter();
             Assert.Equal(0, meter.TotalBytes);
-            Assert.Equal(DateTime.MinValue, meter.LastActivityUtc);
+            Assert.Equal(0, meter.LastActivityTimestamp);
         }
 
         [Fact]
         public void Every_byte_counts_and_stamps_the_time_it_arrived()
         {
-            var now = new DateTime(2026, 12, 1, 9, 0, 0, DateTimeKind.Utc);
+            long now = 1_000_000;
             var meter = new TransferMeter(() => now);
 
             meter.Add(100);
             Assert.Equal(100, meter.TotalBytes);
-            Assert.Equal(now, meter.LastActivityUtc);
+            Assert.Equal(now, meter.LastActivityTimestamp);
 
-            now = now.AddSeconds(5);
+            now += 5 * Stopwatch.Frequency;
             meter.Add(1);
             Assert.Equal(101, meter.TotalBytes);
-            Assert.Equal(now, meter.LastActivityUtc);
+            Assert.Equal(now, meter.LastActivityTimestamp);
+        }
+
+        [Fact]
+        public void Time_since_the_last_byte_is_measured_on_the_monotonic_clock()
+        {
+            // The interval the watchdog needs is the span between two Stopwatch timestamps. A wall clock
+            // stepped back an hour by a time sync used to make it negative and blind the watchdog for that
+            // hour; a monotonic timestamp cannot step.
+            long t0 = 50_000_000;
+            var meter = new TransferMeter(() => t0);
+            meter.Add(10);
+
+            long later = t0 + 40 * Stopwatch.Frequency;
+            Assert.Equal(40.0, MonotonicTime.Between(meter.LastActivityTimestamp, later).TotalSeconds, 6);
+            Assert.True(MonotonicTime.Between(meter.LastActivityTimestamp, later) > TimeSpan.Zero);
+        }
+
+        [Fact]
+        public void A_clock_reading_of_zero_still_records_an_arrival()
+        {
+            // 0 means "nothing has arrived"; a clock that happens to read 0 must not erase an arrival.
+            var meter = new TransferMeter(() => 0);
+            meter.Add(1);
+            Assert.NotEqual(0, meter.LastActivityTimestamp);
+        }
+
+        [Fact]
+        public void The_real_clock_moves_forward()
+        {
+            long a = MonotonicTime.Now();
+            long b = MonotonicTime.Now();
+            Assert.True(b >= a);
+            Assert.Equal(TimeSpan.Zero, MonotonicTime.Between(a, a));
         }
 
         [Theory]
@@ -84,10 +118,10 @@ namespace Network.Tests
         public void Nothing_is_not_progress(long bytes)
         {
             // An empty read is how a stalled stream looks. Stamping the clock on it would hide the stall.
-            var meter = new TransferMeter(() => new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc));
+            var meter = new TransferMeter(() => 123_456);
             meter.Add(bytes);
             Assert.Equal(0, meter.TotalBytes);
-            Assert.Equal(DateTime.MinValue, meter.LastActivityUtc);
+            Assert.Equal(0, meter.LastActivityTimestamp);
         }
 
         [Fact]
@@ -213,5 +247,51 @@ namespace Network.Tests
         [Fact]
         public void The_handler_refuses_to_run_without_a_meter()
             => Assert.Throws<ArgumentNullException>(() => new TransferCountingHandler(null, new StubHandler(_ => null)));
+
+        // ── The wrapper releases what it wraps ──
+
+        private sealed class TrackingStream : MemoryStream
+        {
+            public bool Disposed { get; private set; }
+            public TrackingStream(byte[] data) : base(data) { }
+            protected override void Dispose(bool disposing) { Disposed = true; base.Dispose(disposing); }
+        }
+
+        [Fact]
+        public async Task Disposing_an_unread_response_disposes_the_original_body()
+        {
+            // DownloadToFileAsync returns on a 404 or 5xx without reading the body, then disposes the
+            // response. On the direct path that body sits over a live connection, and the wrapper is the only
+            // thing in front of it - if it stopped disposing the original, every such response leaked a socket
+            // until a GC, and this part makes 404s an expected, repeated outcome (ruling 3A).
+            var original = new TrackingStream(Encoding.UTF8.GetBytes("not found"));
+            var meter = new TransferMeter();
+
+            var client = Client(meter, _ => new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StreamContent(original) });
+            var response = await client.GetAsync("https://raw.example/missing.png", HttpCompletionOption.ResponseHeadersRead);
+            response.Dispose();
+            client.Dispose();
+
+            Assert.True(original.Disposed);
+        }
+
+        [Fact]
+        public async Task Disposing_the_counting_stream_disposes_the_inner_stream()
+        {
+            var original = new TrackingStream(Encoding.UTF8.GetBytes("abc"));
+            var meter = new TransferMeter();
+
+            using (var client = Client(meter, _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(original) }))
+            using (var response = await client.GetAsync("https://raw.example/a.png", HttpCompletionOption.ResponseHeadersRead))
+            {
+                var stream = await response.Content.ReadAsStreamAsync();
+                stream.Dispose();
+
+                // Asserted BEFORE the response is disposed: disposing the response disposes the original
+                // anyway, so an assertion after the using would pass even if the counting stream stopped
+                // disposing what it wraps.
+                Assert.True(original.Disposed);
+            }
+        }
     }
 }

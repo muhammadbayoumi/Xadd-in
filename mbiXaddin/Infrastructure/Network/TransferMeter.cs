@@ -6,6 +6,13 @@
  * first-run setup watchdog reads to tell a slow download from a stalled one (issue #30, ruling 3: failure
  * is "no file or byte progress for N seconds").
  *
+ * WHEN, ON A MONOTONIC CLOCK. "When the last byte arrived" feeds an elapsed interval, so it is a Stopwatch
+ * timestamp, never DateTime.UtcNow (.claude/review-profile.md section 2; the project shipped the wall-clock
+ * version of this defect three times, issue #41). The first version of this file stamped UtcNow and exposed
+ * a DateTime, which forced its one consumer to subtract it from the wall clock: a time sync stepping the
+ * clock back an hour then made "seconds since the last byte" negative, and the setup watchdog stayed blind
+ * for that hour. Nothing here reads the wall clock now, and nothing it exposes can be compared with one.
+ *
  * WHY ONE COUNTER ON THE SHARED CLIENT (the owner's ruling 6B). Every network call in the add-in goes
  * through HttpClientService's single static HttpClient, so one DelegatingHandler in front of its handler
  * chain sees every body without touching a call site. The handler wraps each response's content; the
@@ -23,6 +30,7 @@
  * ======================================================================================================== */
 
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.Http;
@@ -31,6 +39,20 @@ using System.Threading.Tasks;
 
 namespace mbiXaddin.Infrastructure.Network
 {
+    /// <summary>
+    /// The one monotonic clock behind the setup's intervals. The meter stamps with it, and the setup
+    /// coordinator times its attempt with it, so the two timestamps can be compared directly.
+    /// </summary>
+    public static class MonotonicTime
+    {
+        /// <summary>Now, as a Stopwatch timestamp. Unaffected by a time sync or a hand-set clock.</summary>
+        public static long Now() => Stopwatch.GetTimestamp();
+
+        /// <summary>The span between two Stopwatch timestamps.</summary>
+        public static TimeSpan Between(long fromTimestamp, long toTimestamp)
+            => TimeSpan.FromSeconds((toTimestamp - fromTimestamp) / (double)Stopwatch.Frequency);
+    }
+
     /// <summary>A thread-safe running total of body bytes, and the moment the latest one arrived.</summary>
     public sealed class TransferMeter
     {
@@ -40,27 +62,24 @@ namespace mbiXaddin.Infrastructure.Network
         /// </summary>
         public static TransferMeter Shared { get; } = new TransferMeter();
 
-        private readonly Func<DateTime> _utcNow;
+        private readonly Func<long> _timestamp;
         private long _totalBytes;
-        private long _lastActivityTicks;   // 0 = nothing has arrived yet
+        private long _lastActivity;   // a Stopwatch timestamp; 0 = nothing has arrived yet
 
-        /// <param name="utcNow">A clock for tests; the real one otherwise.</param>
-        public TransferMeter(Func<DateTime> utcNow = null)
+        /// <param name="timestamp">A monotonic clock for tests; MonotonicTime.Now otherwise.</param>
+        public TransferMeter(Func<long> timestamp = null)
         {
-            _utcNow = utcNow ?? (() => DateTime.UtcNow);
+            _timestamp = timestamp ?? MonotonicTime.Now;
         }
 
         public long TotalBytes => Interlocked.Read(ref _totalBytes);
 
-        /// <summary>When the latest byte arrived, or DateTime.MinValue when none has.</summary>
-        public DateTime LastActivityUtc
-        {
-            get
-            {
-                long ticks = Interlocked.Read(ref _lastActivityTicks);
-                return ticks == 0 ? DateTime.MinValue : new DateTime(ticks, DateTimeKind.Utc);
-            }
-        }
+        /// <summary>
+        /// The Stopwatch timestamp of the latest byte, or 0 when none has arrived. Compare it only with
+        /// another MonotonicTime value - MonotonicTime.Between(LastActivityTimestamp, MonotonicTime.Now()) is
+        /// "time since the last byte".
+        /// </summary>
+        public long LastActivityTimestamp => Interlocked.Read(ref _lastActivity);
 
         /// <summary>
         /// Records bytes that arrived. Zero is not progress — an empty read is exactly how a stalled stream
@@ -70,7 +89,8 @@ namespace mbiXaddin.Infrastructure.Network
         {
             if (bytes <= 0) return;
             Interlocked.Add(ref _totalBytes, bytes);
-            Interlocked.Exchange(ref _lastActivityTicks, _utcNow().Ticks);
+            long now = _timestamp();
+            Interlocked.Exchange(ref _lastActivity, now == 0 ? 1 : now);   // 0 is reserved for "none yet"
         }
     }
 
