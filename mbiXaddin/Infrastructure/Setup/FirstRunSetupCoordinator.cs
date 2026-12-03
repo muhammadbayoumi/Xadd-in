@@ -31,6 +31,7 @@ using mbiXaddin.Infrastructure.Security;
 using mbiXaddin.Infrastructure.Services;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -111,9 +112,14 @@ namespace mbiXaddin.Infrastructure.Setup
         private SetupSnapshot _snapshot = SetupSnapshot.NotNeeded;
         private SetupSnapshot _published;
         private int _attempt;
-        private DateTime _attemptStartUtc;
-        private DateTime _attemptStartLocal;    // DataSyncReport.FinishedAt is local time
-        private DateTime _lastStepProgressUtc;
+        // The attempt's two intervals, on the Stopwatch clock (merge gate on #79, must fix: they were wall-clock
+        // differences, so a time sync could stretch a stalled setup's wait or end a healthy one early).
+        // Used under _gate.
+        private readonly SetupAttemptClock _clock = new SetupAttemptClock(MonotonicTime.Now, Stopwatch.Frequency);
+
+        // The data report on record when the attempt started. Any OTHER report is this attempt's: identity, not
+        // FinishedAt, which is a wall-clock instant (merge gate on #79, must fix).
+        private DataSyncReport _reportAtAttemptStart;
         private long _attemptStartBytes;        // the shared meter at the start, for "how much came down"
         private int _lastIconsDone, _lastDataDone, _lastRegistered;
 
@@ -196,9 +202,11 @@ namespace mbiXaddin.Infrastructure.Setup
             }
         }
 
-        public bool IsActive { get { lock (_gate) return _snapshot.IsActive; } }
+        // Lock-free: a reference read is atomic, and these are read on Excel's UI thread (the ribbon, the
+        // reconnect check, Retry's phase check), which must never wait behind the session lock.
+        public bool IsActive => Volatile.Read(ref _snapshot).IsActive;
 
-        public SetupSnapshot Snapshot { get { lock (_gate) return _snapshot; } }
+        public SetupSnapshot Snapshot => Volatile.Read(ref _snapshot);
 
         // ═══════════════════════════════════════════════════════════
         // An attempt: begin, supervise, end
@@ -224,7 +232,7 @@ namespace mbiXaddin.Infrastructure.Setup
                 else
                 {
                     _lanesStarted = true;
-                    _lastStepProgressUtc = DateTime.UtcNow;
+                    _clock.StepProgressed();
                     _logger?.LogInfo("Setup: the download lanes are starting.", SourceName);
                 }
             }
@@ -272,9 +280,8 @@ namespace mbiXaddin.Infrastructure.Setup
         {
             _attempt++;
             _lanesStarted = lanesStarted;
-            _attemptStartUtc = DateTime.UtcNow;
-            _attemptStartLocal = DateTime.Now;
-            _lastStepProgressUtc = _attemptStartUtc;
+            _clock.StartAttempt();
+            _reportAtAttemptStart = _state.Snapshot.DataSync?.LastReport;
             _attemptStartBytes = _meter.TotalBytes;
             _lastIconsDone = _lastDataDone = _lastRegistered = 0;
             _attemptStopped = NewStopSignal();
@@ -319,16 +326,14 @@ namespace mbiXaddin.Infrastructure.Setup
                 }
                 else
                 {
-                    var now = DateTime.UtcNow;
-                    DateTime lastProgress = Max(_lastStepProgressUtc, _meter.LastActivityUtc);
-                    TimeSpan sinceProgress = _lanesStarted ? now - lastProgress : TimeSpan.Zero;
-                    var verdict = SetupWatchdog.Evaluate(now - _attemptStartUtc, sinceProgress);
+                    // Both intervals on the Stopwatch clock: the attempt's own, and the meter's for the last byte.
+                    var verdict = _clock.Verdict(_meter.LastActivityTimestamp, _lanesStarted);
 
                     if (verdict != SetupWatchdogVerdict.KeepWaiting)
                         fail = SetupStepRules.CauseOf(facts.Offline, verdict, facts.DataWithheld);
                     else
                         _snapshot = SetupSnapshot.Running(
-                            SetupProgressMath.Monotonic(_snapshot.Percent, facts.Percent), now - _attemptStartUtc);
+                            SetupProgressMath.Monotonic(_snapshot.Percent, facts.Percent), _clock.SinceStart);
                 }
             }
 
@@ -374,7 +379,7 @@ namespace mbiXaddin.Infrastructure.Setup
                 _store.Write(_record);
                 _snapshot = SetupSnapshot.Succeeded;
                 _attemptStopped.TrySetResult(true);
-                took = DateTime.UtcNow - _attemptStartUtc;
+                took = _clock.SinceStart;
                 attempt = _attempt;
             }
 
@@ -406,7 +411,7 @@ namespace mbiXaddin.Infrastructure.Setup
                 StopTimerLocked();
                 var gathered = GatherLocked();
                 facts = gathered + $"; {(_meter.TotalBytes - _attemptStartBytes) / 1024} KB received in " +
-                        $"{(DateTime.UtcNow - _attemptStartUtc).TotalSeconds:F0}s";
+                        $"{_clock.SinceStart.TotalSeconds:F0}s";
                 _snapshot = SetupSnapshot.Failed(cause, _snapshot.Percent);
                 _attemptStopped.TrySetResult(false);
                 _retryCts?.Cancel();
@@ -427,6 +432,26 @@ namespace mbiXaddin.Infrastructure.Setup
         {
             if (Interlocked.CompareExchange(ref _retrying, 1, 0) != 0) return;
 
+            try
+            {
+                // Only the single-flight gate and this phase check run on the caller's thread. Both callers - the
+                // setup button's click and the AddinState.Changed subscriber - are on Excel's UI thread, and
+                // everything after the hop must not be: the timer, the record, the probe, and each lane's
+                // synchronous prefix (a status-bar scope, the proxy lookup, SQLite) (#56; merge gate on #79,
+                // must fix).
+                if (Snapshot.Phase != SetupPhase.Failed) return;
+
+                await Task.Run(() => RetryCoreAsync()).ConfigureAwait(false);
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _retrying, 0);
+            }
+        }
+
+        /// <summary>The retry itself, on the thread pool. Every exit leaves the phase decided.</summary>
+        private async Task RetryCoreAsync()
+        {
             CancellationToken ct;
             Task stopped;
             Task previous;
@@ -512,10 +537,6 @@ namespace mbiXaddin.Infrastructure.Setup
                 _logger?.LogError("Setup retry failed.", ex, SourceName);
                 Fail(SetupFailureCause.DownloadFailed, "the retry threw");
             }
-            finally
-            {
-                Interlocked.Exchange(ref _retrying, 0);
-            }
         }
 
         /// <summary>
@@ -531,13 +552,14 @@ namespace mbiXaddin.Infrastructure.Setup
 
             ct.ThrowIfCancellationRequested();
 
-            // SyncManager is single-flight and answers a second run with no report. The run this retry
-            // replaces may still be unwinding after the watchdog cancelled it — a metadata sheet fetch takes
-            // no token and ends only at the client's 60 s timeout — so a busy answer means "not yet", not
-            // "failed". Ask again until it is accepted; this attempt's watchdog still bounds the wait, and
-            // cancels the delay (Fail cancels _retryCts) if nothing at all moves for 30 s.
-            SyncReport report;
-            while ((report = await _sync.RunAsync(forceMetaRefresh: true, isUserAction: false, ct: ct).ConfigureAwait(false)) == null)
+            // SyncManager is single-flight. A refused run comes back as SyncOutcome.Busy, whose Report is a
+            // completed, aborted report - never null - so busy is WasBusy and nothing else (merge gate on #79,
+            // must fix; SyncBusyAnswerTests). The run this retry replaces may still be unwinding after the
+            // watchdog cancelled it (a metadata sheet fetch takes no token: #71), so busy means "not yet", not
+            // "failed". Ask again until the run is accepted; this attempt's watchdog still bounds the wait and
+            // cancels the delay (Fail cancels _retryCts). No preflight: Retry probed the network itself.
+            while ((await _sync.ExecuteAsync(SyncRequest.FullSync(isUserAction: false, forceMetaRefresh: true, includePreflight: false), ct)
+                        .ConfigureAwait(false)).WasBusy)
             {
                 _logger?.LogInfo("Setup retry: the previous data run is still finishing — starting as soon as it ends.", SourceName);
                 await Task.Delay(BusyRetryDelay, ct).ConfigureAwait(false);
@@ -609,7 +631,7 @@ namespace mbiXaddin.Infrastructure.Setup
 
             // Data: only a report from THIS attempt counts — an older one describes a run that is over.
             var report = snap.DataSync?.LastReport;
-            bool reportIsCurrent = report?.FinishedAt != null && report.FinishedAt.Value >= _attemptStartLocal;
+            bool reportIsCurrent = SetupStepRules.IsFromThisAttempt(report, _reportAtAttemptStart);
             var dataFacts = new DataRunFacts(
                 running: snap.DataSync?.Status == DataSyncStatus.Running,
                 hasReport: reportIsCurrent,
@@ -651,7 +673,7 @@ namespace mbiXaddin.Infrastructure.Setup
 
             bool moved = f.IconsDone > _lastIconsDone || f.DataDone > _lastDataDone || f.Registered > _lastRegistered
                          || !ReferenceEquals(before, _record);
-            if (moved) _lastStepProgressUtc = DateTime.UtcNow;
+            if (moved) _clock.StepProgressed();
 
             _lastIconsDone = Math.Max(_lastIconsDone, f.IconsDone);
             _lastDataDone = Math.Max(_lastDataDone, f.DataDone);
@@ -727,7 +749,6 @@ namespace mbiXaddin.Infrastructure.Setup
         private static TaskCompletionSource<bool> NewStopSignal()
             => new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        private static DateTime Max(DateTime a, DateTime b) => a > b ? a : b;
 
         private static string Describe(IEnumerable<SetupStep> steps)
         {

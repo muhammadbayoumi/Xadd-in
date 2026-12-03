@@ -5,9 +5,9 @@
  * What the first-run "Setup" group shows (issue #30; design reference D33, D34; the owner's word table,
  * ruling 8A). Pure: the ribbon adapts the result onto three native controls and writes nothing else.
  *
- *   grpFirstRunSetup  "Setup"            — the same title in every state
+ *   grpFirstRunSetup  "Setup"            — the same title in every state; set in mbiXRibbon.Designer.cs
  *   btnFirstRunSetup  large button       — "Setting up..." (disabled) / "Retry setup" / the update button
- *   lblFirstRunSetupStatus               — the bar and its number / "Setup didn't finish" / "Update required"
+ *   lblFirstRunSetupStatus               — the bar and its number / "Setup didn't finish" / "Install the update to continue"
  *   lblFirstRunSetupDetail               — what is happening / the cause and its fix / what the update means
  *
  * The words follow Supabase's copywriting rules at the pin the design reference uses
@@ -17,6 +17,7 @@
  * ======================================================================================================== */
 
 using System;
+using System.Globalization;
 using mbiXaddin.Core.Setup;
 
 namespace mbiXaddin.Core.UI
@@ -24,12 +25,15 @@ namespace mbiXaddin.Core.UI
     /// <summary>The words of the setup group, in one place (ruling 8A).</summary>
     public static class SetupCopy
     {
-        /// <summary>The group's title. The same in every state, so the group never re-flows its header.</summary>
-        public const string GroupLabel = "Setup";
+        // The group's title is NOT here. The ribbon never writes it at run time: it comes from
+        // mbiXRibbon.Designer.cs, where a wiring guard pins it. A GroupLabel constant used to sit here,
+        // documented as the title and read by nothing but its own test - so renaming it, as its doc invited,
+        // changed nothing on screen. One place decides the title, and it is the Designer.
 
         // ── Running ──
         public const string Running = "Setting up...";
-        public const string RunningScreenTip = "Set up mbiX add-in";
+        /// <summary>The product name comes from Identity.Product, its one source (owner decision 3).</summary>
+        public const string RunningScreenTip = "Set up " + Identity.Product;
         public const string RunningSuperTip =
             "Downloads the icons, settings and data the add-in needs. This happens once. " +
             "The rest of the ribbon appears when it finishes.";
@@ -46,8 +50,12 @@ namespace mbiXaddin.Core.UI
             " The rest of the ribbon appears when setup finishes. Setup also retries by itself when the connection returns.";
 
         // ── Required update (ruling 4B) ──
-        public const string UpdateRequired = "Update required";
-        public const string UpdateDetail = "Install it. Setup continues after Excel restarts.";
+        // The status line gives an instruction, not a name. The state already has its one name - the
+        // button above reads UpdateLabels.Critical, "Critical Update", and so do the pane title and its
+        // instruction - and "Update required" beside it was the pairing commit 096104c removed elsewhere
+        // ("one state wore two names on one screen"; RequiredUpdateCopyTests: "One state, one name").
+        public const string UpdateStatus = "Install the update to continue";
+        public const string UpdateDetail = "Setup continues after Excel restarts.";
         public const string UpdateSuperTip =
             "This version must be updated before setup can finish. Install the update; setup continues after Excel restarts.";
 
@@ -62,14 +70,37 @@ namespace mbiXaddin.Core.UI
                 case SetupFailureCause.Offline:
                     return "No internet connection. Connect and retry.";
                 case SetupFailureCause.NoProgress:
-                    return $"No progress for {(int)SetupWatchdog.NoProgressLimit.TotalSeconds} seconds. Check the connection.";
+                    return "No progress for " + Duration(SetupWatchdog.NoProgressLimit) + ". Check the connection.";
                 case SetupFailureCause.TookTooLong:
-                    return $"Not finished after {(int)SetupWatchdog.Ceiling.TotalMinutes} minutes. Check the connection.";
+                    return "Not finished after " + Duration(SetupWatchdog.Ceiling) + ". Check the connection.";
                 case SetupFailureCause.LicenceUnverified:
                     return "Couldn't verify your licence. Check the connection.";
                 default:
                     return "Download failed. Check the connection and retry.";
             }
+        }
+
+        /// <summary>
+        /// A threshold in words, the one renderer for it. Whole minutes read as minutes, anything else as
+        /// seconds, singular or plural, never truncated. An (int) cast used to turn a 150-second ceiling into
+        /// "Not finished after 2 minutes" while the watchdog fired at 2.5, and the guard on the sentence
+        /// re-applied the same cast, so it could not notice. Anything that names these thresholds - the
+        /// copy here and the coordinator's log - renders them through this.
+        /// </summary>
+        public static string Duration(TimeSpan span)
+        {
+            double seconds = span.TotalSeconds;
+            if (seconds >= 60 && seconds % 60 == 0)
+            {
+                long minutes = (long)(seconds / 60);
+                return minutes + (minutes == 1 ? " minute" : " minutes");
+            }
+            if (seconds % 1 == 0)
+            {
+                long whole = (long)seconds;
+                return whole + (whole == 1 ? " second" : " seconds");
+            }
+            return seconds.ToString("0.###", CultureInfo.InvariantCulture) + " seconds";
         }
     }
 
@@ -97,8 +128,12 @@ namespace mbiXaddin.Core.UI
         InstallUpdate
     }
 
-    /// <summary>Everything the setup group shows for one state. Value type, so the ribbon can skip unchanged writes.</summary>
-    public readonly struct SetupGroupView
+    /// <summary>
+    /// Everything the setup group shows for one state. Value equality over all eight fields, as its sibling
+    /// RibbonButtonView has, so "unchanged" is decided here once instead of field by field in the ribbon -
+    /// which compared six of the eight in a file no test compiles.
+    /// </summary>
+    public readonly struct SetupGroupView : IEquatable<SetupGroupView>
     {
         public bool GroupVisible { get; }
 
@@ -132,6 +167,38 @@ namespace mbiXaddin.Core.UI
         public static SetupGroupView Hidden { get; } = new SetupGroupView(
             false, false, new RibbonButtonView(SetupCopy.Running, SetupCopy.RunningScreenTip, false),
             SetupCopy.RunningSuperTip, SetupImages.Running, SetupButtonAction.None, string.Empty, string.Empty);
+
+        public bool Equals(SetupGroupView other)
+            => GroupVisible == other.GroupVisible
+               && KeepRibbonHidden == other.KeepRibbonHidden
+               && Button.Equals(other.Button)
+               && string.Equals(SuperTip, other.SuperTip, StringComparison.Ordinal)
+               && string.Equals(ImageMso, other.ImageMso, StringComparison.Ordinal)
+               && Action == other.Action
+               && string.Equals(StatusLine, other.StatusLine, StringComparison.Ordinal)
+               && string.Equals(DetailLine, other.DetailLine, StringComparison.Ordinal);
+
+        public override bool Equals(object obj) => obj is SetupGroupView other && Equals(other);
+
+        public override int GetHashCode()
+        {
+            unchecked
+            {
+                int h = 17;
+                h = h * 31 + GroupVisible.GetHashCode();
+                h = h * 31 + KeepRibbonHidden.GetHashCode();
+                h = h * 31 + Button.GetHashCode();
+                h = h * 31 + (SuperTip?.GetHashCode() ?? 0);
+                h = h * 31 + (ImageMso?.GetHashCode() ?? 0);
+                h = h * 31 + Action.GetHashCode();
+                h = h * 31 + (StatusLine?.GetHashCode() ?? 0);
+                h = h * 31 + (DetailLine?.GetHashCode() ?? 0);
+                return h;
+            }
+        }
+
+        public static bool operator ==(SetupGroupView a, SetupGroupView b) => a.Equals(b);
+        public static bool operator !=(SetupGroupView a, SetupGroupView b) => !a.Equals(b);
     }
 
     public static class FirstRunSetupView
@@ -164,7 +231,7 @@ namespace mbiXaddin.Core.UI
                     superTip: SetupCopy.UpdateSuperTip,
                     imageMso: SetupImages.Update,
                     action: SetupButtonAction.InstallUpdate,
-                    statusLine: SetupCopy.UpdateRequired,
+                    statusLine: SetupCopy.UpdateStatus,
                     detailLine: SetupCopy.UpdateDetail);
 
             if (setup.Phase == SetupPhase.Failed)

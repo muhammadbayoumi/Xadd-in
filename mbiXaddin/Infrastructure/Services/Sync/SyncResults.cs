@@ -196,6 +196,31 @@ namespace mbiXaddin.Infrastructure.Services
         /// </param>
         public static bool IsRetryable(bool failed, bool permanentFailure, bool deferredNoUrl, bool metadataLive)
             => (failed && !permanentFailure) || (deferredNoUrl && !metadataLive);
+
+        /// <summary>
+        /// How many of an entity's sources a retry could fix - the count the first-run setup waits on. Here,
+        /// in a file the tests compile, rather than inside SyncManager: the merge gate found the count's
+        /// wire there (`SourcesRetryable = 0`) survived every test, and an ingest the network cut short then
+        /// never held setup.
+        /// </summary>
+        public static int CountRetryable(IEnumerable<SourceRetryFacts> sources, bool metadataLive)
+            => (sources ?? Enumerable.Empty<SourceRetryFacts>())
+                .Count(s => IsRetryable(s.Failed, s.PermanentFailure, s.DeferredNoUrl, metadataLive));
+    }
+
+    /// <summary>One source's outcome, as the three facts the retry decision reads.</summary>
+    public readonly struct SourceRetryFacts
+    {
+        public bool Failed { get; }
+        public bool PermanentFailure { get; }
+        public bool DeferredNoUrl { get; }
+
+        public SourceRetryFacts(bool failed, bool permanentFailure, bool deferredNoUrl)
+        {
+            Failed = failed;
+            PermanentFailure = permanentFailure;
+            DeferredNoUrl = deferredNoUrl;
+        }
     }
 
     /// <summary>

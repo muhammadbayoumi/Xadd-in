@@ -524,7 +524,7 @@ namespace mbiXaddin.UI.Commands
             // undownloadable PreloadAssets/state-variants would otherwise be invisible here.
             int pending = _iconService?.PendingRetryCount ?? 0;
             string pendingLine = pending > 0
-                ? $"   •   ⚠ Assets pending retry: {pending} (manifest defect — see log)\n"
+                ? $"   •   ⚠ Assets pending retry: {pending} (see log)\n"
                 : "";
 
             return

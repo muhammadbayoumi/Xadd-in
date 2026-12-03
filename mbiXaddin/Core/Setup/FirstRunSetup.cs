@@ -67,6 +67,20 @@ namespace mbiXaddin.Core.Setup
     {
         public static IReadOnlyList<SetupStep> Required { get; } =
             Array.AsReadOnly(new[] { SetupStep.Icons, SetupStep.Metadata, SetupStep.Data });
+
+        /// <summary>
+        /// Finished: every listed step arrived. This is the one definition, driven by the list, so a step
+        /// added to <see cref="Required"/> is waited for without anything else changing. A caller that named
+        /// the steps itself - `icons && metadata && data` - would go on calling setup finished after the list
+        /// grew, and a caller that indexed a fixed table by the list would throw. Both shapes were found at
+        /// the top of the stack by the merge gate on #77.
+        /// </summary>
+        /// <param name="arrived">Whether one step has arrived. Asked once per listed step.</param>
+        public static bool AllArrived(Func<SetupStep, bool> arrived)
+        {
+            if (arrived == null) throw new ArgumentNullException(nameof(arrived));
+            return Required.All(arrived);
+        }
     }
 
     // ==============================================================================
@@ -117,6 +131,9 @@ namespace mbiXaddin.Core.Setup
             Phase = phase;
             Percent = percent < 0 ? 0 : (percent > 100 ? 100 : percent);
             Cause = cause;
+            // A display clamp only: the seven-second line must not read a negative. It is NOT a defence
+            // against a wall-clock producer - a negative elapsed means the producer measured with the wrong
+            // clock, and the watchdog contract on SetupWatchdog.Evaluate is where that is ruled out.
             Elapsed = elapsed < TimeSpan.Zero ? TimeSpan.Zero : elapsed;
         }
 
@@ -172,6 +189,15 @@ namespace mbiXaddin.Core.Setup
         /// </summary>
         public static readonly TimeSpan Ceiling = TimeSpan.FromMinutes(3);
 
+        /// <summary>
+        /// Both spans MUST come from a monotonic clock - a Stopwatch - never from DateTime.Now or UtcNow.
+        /// A wall clock stepped back by a time sync makes both spans negative, and a negative span is
+        /// below every limit, so this answers KeepWaiting until the wall clock catches up: an hour's step
+        /// disables the 30-second limit and the 3-minute ceiling for an hour. A step forward fails the
+        /// attempt at once. The project has shipped this defect three times (.claude/review-profile.md
+        /// section 2). This rule cannot see where its inputs came from, so the contract is stated here and
+        /// held where they are produced.
+        /// </summary>
         /// <param name="sinceStart">Time since the current attempt started.</param>
         /// <param name="sinceProgress">Time since the last byte or the last finished step, whichever is later.</param>
         public static SetupWatchdogVerdict Evaluate(TimeSpan sinceStart, TimeSpan sinceProgress)
@@ -181,6 +207,59 @@ namespace mbiXaddin.Core.Setup
             if (sinceProgress >= NoProgressLimit) return SetupWatchdogVerdict.NoProgress;
             return SetupWatchdogVerdict.KeepWaiting;
         }
+    }
+
+    /// <summary>
+    /// The two intervals the watchdog judges, on a monotonic clock — the producer the contract above asks
+    /// for. It is fed timestamps from one source (Stopwatch in the add-in, a counter in a test) and reads no
+    /// other clock, so a time sync or a DST change can neither stretch a stalled setup's wait nor end a
+    /// healthy one early (merge gate on #79, must fix: the coordinator subtracted DateTime.UtcNow readings).
+    ///
+    /// <para>Not thread-safe on its own: the coordinator calls it under its session lock.</para>
+    /// </summary>
+    public sealed class SetupAttemptClock
+    {
+        private readonly Func<long> _now;
+        private readonly double _ticksPerSecond;
+        private long _start;
+        private long _lastStep;
+
+        /// <param name="now">Stopwatch.GetTimestamp in the add-in; a counter the test moves in a test.</param>
+        /// <param name="ticksPerSecond">How many of <paramref name="now"/>'s units make a second (Stopwatch.Frequency).</param>
+        public SetupAttemptClock(Func<long> now, long ticksPerSecond)
+        {
+            _now = now ?? throw new ArgumentNullException(nameof(now));
+            if (ticksPerSecond <= 0) throw new ArgumentOutOfRangeException(nameof(ticksPerSecond), ticksPerSecond, "Must be positive.");
+            _ticksPerSecond = ticksPerSecond;
+            _start = _lastStep = _now();
+        }
+
+        /// <summary>A new attempt: both intervals start again now.</summary>
+        public void StartAttempt() => _start = _lastStep = _now();
+
+        /// <summary>A file, a table or a step finished — progress the byte meter cannot see.</summary>
+        public void StepProgressed() => _lastStep = _now();
+
+        /// <summary>Time since the attempt started. Never negative.</summary>
+        public TimeSpan SinceStart => Span(_start, _now());
+
+        /// <summary>
+        /// Time since the later of the last finished step and the last byte. A byte from before this attempt
+        /// is not this attempt's progress: the last step starts at the attempt's start, so it wins.
+        /// </summary>
+        /// <param name="lastByteTimestamp">The meter's timestamp of its latest byte, on this same clock; 0 when none.</param>
+        public TimeSpan SinceProgress(long lastByteTimestamp)
+            => Span(lastByteTimestamp > _lastStep ? lastByteTimestamp : _lastStep, _now());
+
+        /// <summary>
+        /// The watchdog's verdict now. Before the download lanes start only the ceiling applies: the boot's
+        /// local stages and its probe download nothing, and a slow probe is not a stall.
+        /// </summary>
+        public SetupWatchdogVerdict Verdict(long lastByteTimestamp, bool lanesStarted)
+            => SetupWatchdog.Evaluate(SinceStart, lanesStarted ? SinceProgress(lastByteTimestamp) : TimeSpan.Zero);
+
+        private TimeSpan Span(long from, long to)
+            => to <= from ? TimeSpan.Zero : TimeSpan.FromSeconds((to - from) / _ticksPerSecond);
     }
 
     // ==============================================================================
@@ -271,6 +350,16 @@ namespace mbiXaddin.Core.Setup
             if (dataWithheld) return SetupFailureCause.LicenceUnverified;
             return SetupFailureCause.DownloadFailed;
         }
+
+        /// <summary>
+        /// Whether a data report describes a run of THIS attempt: it is a report, and not the one the attempt
+        /// started with. Decided by identity because each finished run publishes a new report object. It used to
+        /// be FinishedAt &gt;= the attempt's start, two wall-clock instants, so a clock step back or a DST
+        /// fall-back made this attempt's own report look older than the attempt and the Data step never arrived
+        /// (merge gate on #79, must fix).
+        /// </summary>
+        public static bool IsFromThisAttempt(object report, object reportAtAttemptStart)
+            => report != null && !ReferenceEquals(report, reportAtAttemptStart);
     }
 
     // ==============================================================================
@@ -301,6 +390,17 @@ namespace mbiXaddin.Core.Setup
 
             int percent = (int)Math.Floor(list.Average(f => Math.Max(0.0, Math.Min(1.0, f))) * 100.0);
             return percent >= 100 ? 99 : percent;
+        }
+
+        /// <summary>
+        /// The bar across exactly the listed steps, each step's fraction asked of the caller. The list-driven
+        /// form of <see cref="Percent(IEnumerable{double})"/>: a caller that kept its own table of three
+        /// fractions keyed by step threw KeyNotFoundException the day the list gained a fourth.
+        /// </summary>
+        public static int PercentAcross(Func<SetupStep, double> fraction)
+        {
+            if (fraction == null) throw new ArgumentNullException(nameof(fraction));
+            return Percent(SetupRequirements.Required.Select(fraction));
         }
 
         /// <summary>Within one attempt the bar only moves forward; a lane resetting its counter must not pull it back.</summary>
@@ -368,15 +468,20 @@ namespace mbiXaddin.Core.Setup
             [JsonConverter(typeof(StringEnumConverter))]
             public SetupRecordState State { get; set; }
 
-            [JsonProperty(ItemConverterType = typeof(StringEnumConverter))]
-            public List<SetupStep> Steps { get; set; }
+            // Names, read as plain strings and mapped one by one in Parse. Deserialising them straight into
+            // SetupStep through StringEnumConverter threw on a name this build does not know, and the throw
+            // discarded the WHOLE record - so a record written by a newer build that had gained a step read
+            // as Missing here, the legacy rule then saw an icon set and wrote setup Complete, and an
+            // unfinished setup was never resumed. SetupStep is append-only, and it is the OLDER build that
+            // reads the newer record, so this tolerance has to ship in the first version.
+            public List<string> Steps { get; set; }
 
             public DateTime UpdatedUtc { get; set; }
         }
 
         public string Serialize()
             => JsonConvert.SerializeObject(
-                new Dto { State = State, Steps = CompletedSteps.ToList(), UpdatedUtc = DateTime.UtcNow },
+                new Dto { State = State, Steps = CompletedSteps.Select(s => s.ToString()).ToList(), UpdatedUtc = DateTime.UtcNow },
                 Formatting.Indented);
 
         /// <summary>
@@ -398,7 +503,15 @@ namespace mbiXaddin.Core.Setup
                 if (dto == null || !Enum.IsDefined(typeof(SetupRecordState), dto.State)) return Missing;
                 if (dto.State == SetupRecordState.Missing) return Missing;
 
-                var steps = (dto.Steps ?? new List<SetupStep>()).Where(s => Enum.IsDefined(typeof(SetupStep), s));
+                var steps = new List<SetupStep>();
+                foreach (string name in dto.Steps ?? new List<string>())
+                {
+                    // Unknown names are dropped, not fatal. TryParse also accepts a number, so IsDefined
+                    // rejects an out-of-range one; this code only ever writes names.
+                    if (Enum.TryParse(name, ignoreCase: false, result: out SetupStep step)
+                        && Enum.IsDefined(typeof(SetupStep), step))
+                        steps.Add(step);
+                }
                 return new SetupRecord(dto.State, steps);
             }
             catch (JsonException)

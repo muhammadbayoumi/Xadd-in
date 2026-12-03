@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using mbiXaddin.Core;
 using mbiXaddin.Core.Setup;
@@ -42,7 +43,32 @@ namespace UI.Tests
 
         [Fact]
         public void A_fresh_install_needs_setup()
-            => Assert.True(SetupRecordPolicy.NeedsSetup(SetupRecord.Missing, hasLocalIconSet: false));
+        {
+            Assert.True(SetupRecordPolicy.NeedsSetup(SetupRecord.Missing, hasLocalIconSet: false));
+            // And it is NOT a legacy install. The coordinator asks IsLegacyInstall first and writes the record
+            // Complete when it says yes - so for a new user, the icon-set half of that rule is the only thing
+            // that keeps setup from being skipped for good. Dropping it left every test green.
+            Assert.False(SetupRecordPolicy.IsLegacyInstall(SetupRecord.Missing, hasLocalIconSet: false));
+        }
+
+        [Theory]
+        //          state                         icons  needsSetup  legacy
+        [InlineData(SetupRecordState.Missing,     false, true,       false)]
+        [InlineData(SetupRecordState.Missing,     true,  false,      true)]
+        [InlineData(SetupRecordState.InProgress,  false, true,       false)]
+        [InlineData(SetupRecordState.InProgress,  true,  true,       false)]
+        [InlineData(SetupRecordState.Complete,    false, false,      false)]
+        [InlineData(SetupRecordState.Complete,    true,  false,      false)]
+        public void Every_record_state_and_icon_set_combination_is_decided(
+            SetupRecordState state, bool hasIcons, bool needsSetup, bool legacy)
+        {
+            var record = state == SetupRecordState.Missing ? SetupRecord.Missing
+                : state == SetupRecordState.InProgress ? SetupRecord.Missing.Begin()
+                : SetupRecord.Missing.Complete();
+            Assert.Equal(state, record.State);
+            Assert.Equal(needsSetup, SetupRecordPolicy.NeedsSetup(record, hasIcons));
+            Assert.Equal(legacy, SetupRecordPolicy.IsLegacyInstall(record, hasIcons));
+        }
 
         [Fact]
         public void An_install_from_before_the_record_existed_does_not_see_setup_again()
@@ -87,6 +113,10 @@ namespace UI.Tests
 
             Assert.Equal(SetupRecordState.InProgress, back.State);
             Assert.Equal(new[] { SetupStep.Icons, SetupStep.Metadata }, back.CompletedSteps.OrderBy(s => s).ToArray());
+            // HasStep is what the coordinator asks first for every "arrived" check; a HasStep that said yes to
+            // everything would end setup on its first tick with nothing downloaded.
+            Assert.True(back.HasStep(SetupStep.Metadata));
+            Assert.False(back.HasStep(SetupStep.Data));
             Assert.Equal(SetupRecordState.Complete, SetupRecord.Parse(record.Complete().Serialize()).State);
         }
 
@@ -109,6 +139,74 @@ namespace UI.Tests
         {
             var record = SetupRecord.Missing.Begin().WithStep(SetupStep.Data).WithStep(SetupStep.Data);
             Assert.Single(record.CompletedSteps);
+            // The SAME instance, not an equal one: the coordinator decides "something arrived" by reference -
+            // to write setup.json and to reset the no-progress clock. A WithStep that always built a new
+            // record would reset that clock every tick, and a stalled resumed setup would wait out the whole
+            // ceiling instead of failing after the no-progress limit.
+            Assert.Same(record, record.WithStep(SetupStep.Data));
+        }
+
+        [Fact]
+        public void A_step_this_build_does_not_know_is_dropped_not_fatal()
+        {
+            // A newer build that gained a step writes it by name. This, older, build must keep the rest of
+            // the record: discarding all of it read as Missing, the legacy rule then saw an icon set and
+            // wrote setup Complete, and an unfinished setup was never resumed.
+            string newer = "{\"State\":\"InProgress\",\"Steps\":[\"Icons\",\"Assets\"],\"UpdatedUtc\":\"2026-12-01T00:00:00Z\"}";
+            var parsed = SetupRecord.Parse(newer);
+
+            Assert.Equal(SetupRecordState.InProgress, parsed.State);
+            Assert.Equal(new[] { SetupStep.Icons }, parsed.CompletedSteps.ToArray());
+            Assert.True(SetupRecordPolicy.NeedsSetup(parsed, hasLocalIconSet: true));
+            Assert.False(SetupRecordPolicy.IsLegacyInstall(parsed, hasLocalIconSet: true));
+        }
+
+        [Fact]
+        public void An_out_of_range_step_number_is_dropped_too()
+            => Assert.Equal(new[] { SetupStep.Icons },
+                SetupRecord.Parse("{\"State\":\"InProgress\",\"Steps\":[\"Icons\",7]}").CompletedSteps.ToArray());
+
+        [Fact]
+        public void The_record_still_writes_steps_by_name()
+            => Assert.Contains("\"Metadata\"", SetupRecord.Missing.Begin().WithStep(SetupStep.Metadata).Serialize());
+
+        // ── Finished means every listed step arrived, decided once (ruling 2) ──
+
+        [Fact]
+        public void Setup_is_finished_only_when_every_listed_step_arrived()
+        {
+            Assert.True(SetupRequirements.AllArrived(_ => true));
+            foreach (var missing in SetupRequirements.Required)
+                Assert.False(SetupRequirements.AllArrived(s => s != missing));
+        }
+
+        [Fact]
+        public void Every_listed_step_is_asked_once_and_nothing_else_is()
+        {
+            // Driven by the list: a step added to Required is waited for with no other change, and a caller
+            // never has to name the steps itself.
+            var asked = new List<SetupStep>();
+            SetupRequirements.AllArrived(s => { asked.Add(s); return true; });
+            Assert.Equal(SetupRequirements.Required, asked);
+
+            asked.Clear();
+            SetupProgressMath.PercentAcross(s => { asked.Add(s); return 1.0; });
+            Assert.Equal(SetupRequirements.Required, asked);
+        }
+
+        [Fact]
+        public void The_list_driven_bar_matches_the_bar_over_the_same_fractions()
+        {
+            Func<SetupStep, double> f = s => s == SetupStep.Icons ? 1.0 : (s == SetupStep.Metadata ? 0.5 : 0.0);
+            Assert.Equal(SetupProgressMath.Percent(SetupRequirements.Required.Select(f)), SetupProgressMath.PercentAcross(f));
+            Assert.Equal(100, SetupProgressMath.PercentAcross(_ => 1.0));
+        }
+
+        [Fact]
+        public void The_list_driven_decisions_refuse_a_null_question()
+        {
+            Assert.Throws<ArgumentNullException>(() => SetupRequirements.AllArrived(null));
+            Assert.Throws<ArgumentNullException>(() => SetupProgressMath.PercentAcross(null));
         }
 
         // ── Failure means progress stopped (decision 3) ──

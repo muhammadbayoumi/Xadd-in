@@ -1,4 +1,4 @@
-﻿/* ========================================================================================================
+/* ========================================================================================================
  * FILE: DataIngestionService.cs
  * NAMESPACE: mbiXaddin.Infrastructure.Services
  * --------------------------------------------------------------------------------------------------------
@@ -373,8 +373,12 @@ namespace mbiXaddin.Infrastructure.Services
                 _log.LogError(
                     $"[REBUILD ABORT] '{context.EntityKey}': {failures.Count} source(s) failed to prepare — " +
                     "atomic ReplaceAll rebuild aborted; existing data kept.", null, SourceName);
+                // Permanent only when EVERY failure behind the abort is: a 404 on one source makes every
+                // retry abort the rebuild identically, so its healthy siblings must not hold the first-run
+                // setup as "retryable" (ruling 3A). A network failure on any of them keeps them retryable.
                 return FinishAbortedRebuild(prepared, results, context.EntityKey,
-                    "Rebuild aborted: another source in this ReplaceAll entity failed to prepare.");
+                    "Rebuild aborted: another source in this ReplaceAll entity failed to prepare.",
+                    permanent: failures.All(f => f.EarlyResult.IsPermanentFailure));
             }
 
             // (b) No eligible writers (every source blocked/skipped) → nothing to rebuild; keep old data.
@@ -427,8 +431,12 @@ namespace mbiXaddin.Infrastructure.Services
                             $"{p.TotalRowsParsed} raw rows but ZERO were valid — rolled back. " +
                             $"Profile='{p.Source.PROFILE_KEY}'. Check: mapping alignment, mandatory columns, type matches.",
                             null, SourceName);
+                        // Permanent: the rows are parsed and every one is dropped, so a retry downloads the
+                        // same sheet and rolls back the same way (ruling 3A). Left retryable, one broken
+                        // mapping held every new user's setup behind "Retry setup" with no way past it.
                         return FinishAbortedRebuild(prepared, results, context.EntityKey,
-                            $"Rebuild rolled back (source '{p.Source.SOURCE_KEY}' produced no valid rows).");
+                            $"Rebuild rolled back (source '{p.Source.SOURCE_KEY}' produced no valid rows).",
+                            permanent: true);
                     }
 
                     writerCounts[p.Source.SOURCE_KEY] = (mr.totalMapped, mr.skipped);
@@ -474,12 +482,19 @@ namespace mbiXaddin.Infrastructure.Services
         // Shared tail for an aborted rebuild: the write session's Dispose already rolled the transaction
         // back (old data intact). Report each source — preserve an existing skip, mark a writer with the
         // abort reason — and close its pipeline session.
+        //
+        // permanent: whether every retry would abort this rebuild the same way. Only the caller knows - a
+        // write failure or a transaction conflict is the machine; a source whose rows all fail mapping is
+        // the sheet - so it is a required decision at each call site, defaulted to retryable.
         private List<IngestionResult> FinishAbortedRebuild(
-            PreparedSource[] prepared, List<IngestionResult> results, string entityKey, string reason)
+            PreparedSource[] prepared, List<IngestionResult> results, string entityKey, string reason,
+            bool permanent = false)
         {
             foreach (var p in prepared)
             {
-                results.Add(p.EarlyResult ?? IngestionResult.Fail(p.Source.SOURCE_KEY, entityKey, reason));
+                results.Add(p.EarlyResult ?? (permanent
+                    ? IngestionResult.FailPermanent(p.Source.SOURCE_KEY, entityKey, reason)
+                    : IngestionResult.Fail(p.Source.SOURCE_KEY, entityKey, reason)));
                 _log.LogDebug($"Source '{p.Source.SOURCE_KEY}' rebuild aborted: {reason}", SourceName);
                 p.Dispose();
             }
@@ -1032,7 +1047,10 @@ namespace mbiXaddin.Infrastructure.Services
                                 $"Profile='{prep.Source.PROFILE_KEY}'. Check: mapping alignment, mandatory columns, type matches.",
                                 null, SourceName);
                             prep.Scope?.Complete("No valid rows");
-                            return IngestionResult.Fail(sourceKey, context.EntityKey, integrityMsg);
+                            // Permanent (ruling 3A): this comment's own first bullet says the source or its
+                            // mapping is broken, and the sibling check one phase earlier - "Critical mapping
+                            // issues" - already returns FailPermanent. A retry repeats this exactly.
+                            return IngestionResult.FailPermanent(sourceKey, context.EntityKey, integrityMsg);
                         }
 
                         _log.LogWarning(
