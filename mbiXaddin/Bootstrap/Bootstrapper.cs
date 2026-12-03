@@ -33,7 +33,7 @@ namespace mbiXaddin.Bootstrap
         private const int RegistryPrimeTimeoutMs = 15_000;
         private const int NetworkProbeTimeoutMs = 10_000;
         private const int IconManifestTimeoutMs = 10_000;
-        private const int LicenseCheckTimeoutMs = 30_000;
+        private const int LicenseCheckTimeoutMs = BootLimits.LicenseCheckMs;
         /// <summary>Extra wait for a late licence verdict AFTER a sync was withheld for an unknown tier.</summary>
         private const int LicenseVerdictGraceMs = 15_000;
         private const int CloudSyncTimeoutMs = 50_000;

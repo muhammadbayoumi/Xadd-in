@@ -426,6 +426,7 @@
     <Compile Include="Core\UI\ExportFilterSql.cs" />
     <Compile Include="Core\UI\RequiredUpdateLock.cs" />
     <Compile Include="Core\BootLane.cs" />
+    <Compile Include="Core\BootLimits.cs" />
     <Compile Include="Core\ConnectivityStatus.cs" />
     <Compile Include="Core\UI\UserActionTracker.cs" />
     <Compile Include="Core\UI\ClickThrottle.cs" />
@@ -434,6 +435,7 @@
     <Compile Include="Core\UI\ViewMenuTree.cs" />
     <Compile Include="Core\UI\BootPresentation.cs" />
     <Compile Include="Core\Setup\FirstRunSetup.cs" />
+    <Compile Include="Core\Setup\SetupSession.cs" />
     <Compile Include="Core\UI\FirstRunSetupView.cs" />
     <Compile Include="Core\UI\MenuFacets.cs" />
     <Compile Include="Core\UI\MenuFacetState.cs" />
@@ -449,6 +451,7 @@
     <Compile Include="Infrastructure\Network\HttpClientService.cs" />
     <Compile Include="Infrastructure\Network\TransferMeter.cs" />
     <Compile Include="Infrastructure\Setup\FirstRunSetupCoordinator.cs" />
+    <Compile Include="Infrastructure\Setup\SetupRecordStore.cs" />
     <Compile Include="Core\Logging\LogDomain.cs" />
     <Compile Include="Core\Identity.cs" />
     <Compile Include="Infrastructure\Security\LicenseService.cs" />

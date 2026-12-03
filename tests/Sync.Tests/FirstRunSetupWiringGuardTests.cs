@@ -202,12 +202,18 @@ namespace Sync.Tests
             // A busy SyncManager answers with a completed, aborted report, never null (SyncBusyAnswerTests), so
             // the old `while ((report = await _sync.RunAsync(...)) == null)` never looped and a Retry pressed
             // while the previous data run was still unwinding was turned away at once. Busy is WasBusy.
+            //
+            // The whole loop, and nothing after it (should fix on the same gate: this guard checked the loop's
+            // first line only, and an `if` for the `while`, an inverted test, a `break;` inside it or a dropped
+            // delay each passed).
             string body = Body(Coordinator(), "privateasyncTaskRetryDataAsync(CancellationTokenct)");
 
-            Has(body, "_sync.ExecuteAsync(SyncRequest.FullSync(isUserAction:false,forceMetaRefresh:true,includePreflight:false),ct)",
-                "The retry no longer asks SyncManager for a live, background full sync through ExecuteAsync.");
-            Has(body, ".WasBusy)", "The retry no longer waits while SyncManager is busy.");
-            Has(body, "awaitTask.Delay(BusyRetryDelay,ct)", "The retry asks a busy SyncManager again without waiting between.");
+            Assert.True(body.EndsWith(
+                "while((await_sync.ExecuteAsync(SyncRequest.FullSync(isUserAction:false,forceMetaRefresh:true,includePreflight:false),ct)" +
+                ".ConfigureAwait(false)).WasBusy){_logger?.LogInfo(,SourceName);awaitTask.Delay(BusyRetryDelay,ct).ConfigureAwait(false);}}",
+                StringComparison.Ordinal),
+                "The retry no longer asks SyncManager for a live background run again and again while it is busy, waiting " +
+                "between asks - a Retry pressed while the previous data run unwinds would be turned away at once.");
             Lacks(body, "==null", "The retry reads busy as a null report again - a busy answer is never null.");
             Lacks(body, ".RunAsync(", "The retry goes through RunAsync again, which hides WasBusy.");
         }
@@ -237,21 +243,206 @@ namespace Sync.Tests
             // merge gate on #79. Only the single-flight gate and the phase check may run before the hop.
             string body = Body(Coordinator(), "publicasyncTaskRetryAsync()");
 
-            Has(body, "awaitTask.Run(()=>RetryCoreAsync()).ConfigureAwait(false);",
+            Has(body, "awaitTrack(Task.Run(()=>RetryCoreAsync())).ConfigureAwait(false);",
                 "RetryAsync no longer hands its work to the thread pool.");
             foreach (string lane in new[] { "SyncIconsInBackgroundAsync", "RetryDataAsync(", "RequestProbeAsync(", "StartAttemptLocked(", "PublishIfChanged(" })
                 Lacks(body, lane, $"RetryAsync runs '{lane}' on its caller's thread again - Excel's UI thread.");
+            Lacks(body, "lock(_gate)", "RetryAsync takes the session lock on Excel's UI thread again - it is held across record writes.");
+        }
+
+        // ── The coordinator decides nothing itself (merge gate on #79, should fix) ──
+        //
+        // Its decisions moved into SetupProgress, SetupSession and SetupConnectivity, which UI.Tests proves
+        // (SetupSessionTests). These hold that each is APPLIED where it belongs, whole and inside its method: the
+        // guard they replace found the call names anywhere in the file, so an inverted or mis-fed call passed it.
+
+        [Fact]
+        public void EachTickDoesWhatTheSessionDecides()
+        {
+            string body = Body(Coordinator(), "privatevoidEvaluate()");
+
+            Has(body,
+                "varprogress=ProgressLocked();RecordArrivalsLocked(progress);" +
+                "tick=SetupSession.OnTick(progress,_clock.Verdict(_meter.LastActivityTimestamp,_lanesStarted),_snapshot.Percent);" +
+                "if(tick.Action==SetupTickAction.KeepRunning)_snapshot=SetupSnapshot.Running(tick.Percent,_clock.SinceStart);",
+                "A watchdog tick no longer records what arrived, asks SetupSession.OnTick with the monotonic verdict and the " +
+                "bar on screen, and shows the bar it returns.");
+            Assert.True(body.EndsWith(
+                "if(tick.Action==SetupTickAction.Succeed)Succeed();" +
+                "elseif(tick.Action==SetupTickAction.Fail)Fail(tick.Cause,);" +
+                "elsePublishIfChanged(force:false);}", StringComparison.Ordinal),
+                "A watchdog tick no longer succeeds, fails with the session's cause, or publishes, exactly as SetupSession decided.");
         }
 
         [Fact]
-        public void TheCoordinatorDecidesThroughThePurePolicies()
+        public void TheEndOfTheLanesDoesWhatTheSessionDecides()
         {
-            string code = Code("mbiXaddin", "Infrastructure", "Setup", "FirstRunSetupCoordinator.cs");
-            // The watchdog is asked through the attempt clock, which hands it monotonic intervals.
-            Has(code, "_clock.Verdict(", "The coordinator no longer asks the watchdog.");
-            Has(code, "SetupRecordPolicy.NeedsSetup(", "The coordinator no longer asks the record policy.");
-            Has(code, "SetupStepRules.IconsArrived(", "The coordinator no longer applies the icon rule.");
-            Has(code, "SetupStepRules.DataArrived(", "The coordinator no longer applies the data rule.");
+            string body = Body(Coordinator(), "privatevoidEvaluateAtEnd(stringwhy)");
+
+            Has(body, "varprogress=ProgressLocked();RecordArrivalsLocked(progress);tick=SetupSession.OnLanesFinished(progress);",
+                "The end of the lanes no longer records what arrived and asks SetupSession.OnLanesFinished.");
+            Assert.True(body.EndsWith("if(tick.Action==SetupTickAction.Succeed)Succeed();elseFail(tick.Cause,why+);}", StringComparison.Ordinal),
+                "The end of the lanes no longer succeeds or fails with the session's cause.");
+        }
+
+        [Fact]
+        public void WhatArrivedIsReadThroughOneObservation()
+        {
+            string code = Coordinator();
+            string body = Body(code, "privateSetupProgressProgressLocked()");
+
+            Has(body, "boolreportIsCurrent=SetupStepRules.IsFromThisAttempt(report,_reportAtAttemptStart);",
+                "Only a report of this attempt may count as this attempt's data run.");
+            Has(body,
+                "running:snap.DataSync?.Status==DataSyncStatus.Running,hasReport:reportIsCurrent," +
+                "isAborted:reportIsCurrent&&report.IsAborted,syncWithheld:reportIsCurrent&&report.SyncWithheld," +
+                "retryableFailures:reportIsCurrent?report.RetryableFailures:0);",
+                "The data lane's facts are no longer taken from this attempt's report alone.");
+            Has(body,
+                "returnSetupProgress.Of(newSetupObservation(_record,snap.Connectivity," +
+                "snap.IconState,snap.IconsDownloaded,snap.IconsTotal,_icons?.LastSyncRetryableFailures??0," +
+                "_registry?.Count??0," +
+                "data,snap.DataEntitiesDone,snap.DataEntitiesTotal,snap.DataSync?.Status.ToString()));",
+                "The observation no longer carries each fact from its own source, in its own place.");
+
+            // None of the old inline definitions may come back anywhere in the file.
+            Lacks(code, "IconsArrived&&MetadataArrived&&DataArrived", "'Finished' is defined inline again, beside SetupRequirements.Required.");
+            Lacks(code, "newDictionary<SetupStep,double>", "The bar is built from a fixed table again - it throws the day the list grows.");
+            foreach (string rule in new[] { "SetupStepRules.IconsArrived(", "SetupStepRules.MetadataArrived(", "SetupStepRules.DataArrived(", "SetupStepRules.CauseOf(" })
+                Lacks(code, rule, $"The coordinator applies '{rule}' itself again, instead of through SetupProgress and SetupSession.");
+        }
+
+        [Fact]
+        public void ArrivalsAndProgressAreRecordedAsTheSessionDecides()
+        {
+            string body = Body(Coordinator(), "privatevoidRecordArrivalsLocked(SetupProgressprogress)");
+
+            Has(body,
+                "varbefore=_record;_record=SetupSession.WithArrivals(_record,progress);boolrecorded=!ReferenceEquals(before,_record);" +
+                "if(SetupSession.ShouldPersist(before,_record)){_store.Write(_record);",
+                "Newly arrived steps are no longer recorded and written as SetupSession decides - a restart would start over.");
+            Assert.True(body.EndsWith(
+                "varcounters=progress.Observation.Counters;if(SetupSession.Moved(_highWater,counters,recorded))_clock.StepProgressed();" +
+                "_highWater=_highWater.HighWater(counters);}", StringComparison.Ordinal),
+                "File progress no longer resets the no-progress clock as SetupSession.Moved decides.");
+        }
+
+        [Fact]
+        public void BeginRetryAndAReturningConnectionAskTheSession()
+        {
+            string code = Coordinator();
+
+            string begin = Body(code, "publicvoidBegin()");
+            Has(begin, "varaction=SetupSession.OnBegin(_snapshot.Phase);if(action==SetupBeginAction.Ignore)return;",
+                "Begin no longer asks SetupSession what the boot reaching its lanes means.");
+            Has(begin, "if(action==SetupBeginAction.StartFreshAttempt)StartAttemptLocked(,lanesStarted:true);elseStartNoProgressLimitLocked();",
+                "Begin no longer watches the lanes as SetupSession decided - a fresh attempt, or the no-progress limit.");
+
+            Has(Body(code, "publicasyncTaskRetryAsync()"), "if(!SetupSession.CanRetry(Snapshot.Phase))return;",
+                "RetryAsync no longer asks SetupSession whether a retry may start.");
+
+            string core = Body(code, "privateasyncTaskRetryCoreAsync()");
+            Has(core, "if(!SetupSession.CanRetry(_snapshot.Phase))return;", "The retry no longer re-checks, under the lock, that setup failed.");
+            Has(core, "lanes=SetupSession.RetryLanes(ProgressLocked());", "The retry no longer runs exactly the lanes SetupSession names.");
+            Has(core,
+                "if(lanes.Contains(SetupLane.Icons)&&_icons!=null)work.Add(_icons.SyncIconsInBackgroundAsync(ct));" +
+                "if(lanes.Contains(SetupLane.Data)&&_sync!=null)work.Add(RetryDataAsync(ct));",
+                "The retry no longer maps each lane SetupSession names to its service.");
+
+            Has(Body(code, "privatevoidOnAddinStateChanged(AddinSnapshotsnap)"),
+                "varnow=snap.Connectivity;varbefore=_lastConnectivity;_lastConnectivity=now;" +
+                "if(!SetupSession.ShouldAutoRetry(before,now,Snapshot.Phase))return;",
+                "A returning connection no longer retries a failed setup exactly when SetupSession says so.");
+        }
+
+        // ── Retry needs a confirmed connection (#66; the owner's ruling of 2026-12-03) ──
+
+        [Fact]
+        public void RetryDownloadsOnlyOnAConfirmedConnection()
+        {
+            // IconService and SyncManager each skip their work unless the state is Online, so a Retry that started
+            // them on an unfinished probe downloaded nothing and failed with the wrong words. The probe's verdict
+            // ends the wait (joining a probe already running), bounded; only the ceiling applies meanwhile.
+            string code = Coordinator();
+            string core = Body(code, "privateasyncTaskRetryCoreAsync()");
+
+            Has(core, "StartAttemptLocked(,lanesStarted:false);",
+                "Retry starts its no-progress limit before the probe answers again - a slow verdict would count as a stall.");
+            Has(core,
+                "if(_network!=null&&SetupConnectivity.ShouldProbeFirst(_state.Snapshot.Connectivity))" +
+                "awaitTask.WhenAny(_network.RequestProbeAsync(userInvoked:true),Task.Delay(SetupConnectivity.VerdictWait,ct)).ConfigureAwait(false);" +
+                "if(!SetupConnectivity.CanDownload(_state.Snapshot.Connectivity)){Fail(SetupFailureCause.Offline,);return;}",
+                "Retry no longer waits for the probe's verdict and fails as offline without a confirmed connection.");
+
+            int verdict = core.IndexOf("SetupConnectivity.CanDownload(", StringComparison.Ordinal);
+            int limit = core.IndexOf("StartNoProgressLimitLocked(", StringComparison.Ordinal);
+            int icons = core.IndexOf("SyncIconsInBackgroundAsync(", StringComparison.Ordinal);
+            Assert.True(verdict >= 0 && limit > verdict && icons > limit,
+                "Retry starts a download, or its no-progress limit, before it has a confirmed connection.");
+
+            foreach (string own in new[] { "ConnectivityStatus.Offline", "ConnectivityStatus.Online", ".IsOnline" })
+                Lacks(code, own, $"The coordinator decides connectivity itself again ('{own}'), beside SetupConnectivity.");
+        }
+
+        // ── One definition each: the ingestion rule and the boot's licence limit (merge gate on #79, should fix) ──
+
+        [Fact]
+        public void RetryAsksTheIngestionRuleAndTheBootsLicenceLimit()
+        {
+            string code = Coordinator();
+
+            Has(Body(code, "privateasyncTaskRetryDataAsync(CancellationTokenct)"),
+                "if(_license!=null&&_security!=null&&IngestionTrustPolicy.ShouldWithholdIngestion((int)_security.Verification))" +
+                "awaitTask.WhenAny(_license.CheckLicenseAsync(forceRefresh:true),Task.Delay(LicenceBudget,ct)).ConfigureAwait(false);",
+                "Retry no longer checks the licence first exactly when IngestionTrustPolicy would withhold the data it fetches.");
+            Lacks(code, "TierVerification.", "The coordinator re-derives the ingestion-withhold rule from the tier again.");
+
+            Has(code, "privatestaticreadonlyTimeSpanLicenceBudget=TimeSpan.FromMilliseconds(BootLimits.LicenseCheckMs);",
+                "Retry no longer takes its licence limit from BootLimits.");
+            Lacks(code, "TimeSpan.FromSeconds(10)", "Retry re-declares a boot limit as a literal again.");
+            Lacks(code, "TimeSpan.FromSeconds(30)", "Retry re-declares a boot limit as a literal again.");
+            Has(Boot(), "privateconstintLicenseCheckTimeoutMs=BootLimits.LicenseCheckMs;",
+                "The boot's lane A no longer takes its licence limit from BootLimits - the two can drift again.");
+        }
+
+        // ── Shutdown can join what the coordinator started (4-A; merge gate on #79, should fix) ──
+
+        [Fact]
+        public void EverythingTheCoordinatorStartsIsTrackedForShutdown()
+        {
+            // The retry, its lanes and the asset fetch after success ran outside the boot's bounded shutdown join,
+            // so they could still be running when the container disposed IconService and SyncManager under them.
+            string code = Coordinator();
+
+            Has(Body(code, "publicasyncTaskRetryAsync()"), "awaitTrack(Task.Run(()=>RetryCoreAsync())).ConfigureAwait(false);",
+                "The retry is no longer tracked for shutdown.");
+            Has(Body(code, "privateasyncTaskRetryCoreAsync()"), "varall=Track(Task.WhenAll(work));",
+                "The retry's lanes are no longer tracked for shutdown.");
+            Has(Body(code, "privatevoidSucceed()"), "varfetch=Track(_assets.CheckAndDownloadAsync(force:false,ct:shutdown));",
+                "The asset fetch after setup is no longer tracked for shutdown.");
+            Has(Body(code, "privateTaskTrack(Tasktask)"), "{lock(_workGate){_work.RemoveAll(t=>t.IsCompleted);_work.Add(task);}returntask;}",
+                "Track no longer keeps the work it is given.");
+
+            string stop = Body(code, "publicTaskStopAsync()");
+            Has(stop, "_shutdown.Cancel();", "StopAsync no longer cancels the coordinator's work.");
+            Has(stop, "lock(_workGate)pending=_work.Where(t=>!t.IsCompleted).ToArray();", "StopAsync no longer joins the tracked work.");
+        }
+
+        // ── #72: first run from the manifest ON DISK (merge gate on #80, should fix, twice) ──
+
+        [Fact]
+        public void FirstRunIsDecidedFromTheManifestOnDiskNotTheLoadedFlag()
+        {
+            // The in-memory IsManifestLoaded is set by the icon prewarm, which races this read: keying on it put
+            // existing users through setup on a slow start. Going back to it passed every test before this guard.
+            string code = Coordinator();
+            string body = Body(code, "publicboolIsSetupNeeded");
+
+            Has(body, "_record=_store.Read();boolhasIcons=File.Exists(IconService.LocalManifestPath);",
+                "IsSetupNeeded no longer decides from the record and the manifest file on disk.");
+            Has(body, "if(SetupRecordPolicy.IsLegacyInstall(_record,hasIcons))", "IsSetupNeeded no longer asks the legacy rule.");
+            Has(body, "_needed=SetupRecordPolicy.NeedsSetup(_record,hasIcons);", "IsSetupNeeded no longer asks the record policy.");
+            Lacks(code, "IsManifestLoaded", "The coordinator reads the in-memory manifest flag again (#72).");
         }
     }
 }
