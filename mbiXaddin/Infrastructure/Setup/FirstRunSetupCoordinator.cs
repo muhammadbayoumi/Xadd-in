@@ -10,14 +10,18 @@
  * itself when the connection returns, and writes the record "Complete" only when every required step has
  * arrived. It publishes its own snapshot on its own event, which only the ribbon listens to (ruling 10B).
  *
- * WHAT IT DOES NOT DO. It decides nothing itself: every rule is a pure class proven in UI.Tests
- * (SetupRecordPolicy, SetupStepRules, SetupWatchdog, SetupProgressMath). This file gathers the facts,
- * applies those rules, and owns the clock, the file and the threads.
+ * WHAT IT DOES NOT DO. It decides nothing itself: every rule is a pure class proven in UI.Tests -
+ * SetupProgress and SetupSession (what arrived, finished, the bar, what a tick or the end of the lanes means,
+ * what a Retry runs, when a returning connection retries, what counts as progress), SetupConnectivity,
+ * SetupRecordPolicy, SetupStepRules, SetupWatchdog with SetupAttemptClock, and SetupProgressMath. This file
+ * gathers the facts, applies those rules, and owns the clock, the file and the threads. (It used to make
+ * several of those decisions inline, where no test could reach them: merge gate on #79, should fix.)
  *
  * THREADS. The watchdog ticks on a thread-pool timer once a second; Retry runs on the pool; the record is
  * written from either. Every mutation of the session happens under _gate, and the event is posted to the
  * UI context captured at construction — the container builds this on the UI thread, because the
- * Bootstrapper resolves it in Initialize, before the pipeline starts.
+ * Bootstrapper resolves it in Initialize, before the pipeline starts. The work it starts by itself is
+ * tracked, so Excel's shutdown can join it, bounded, before the services under it are disposed (StopAsync).
  * ======================================================================================================== */
 
 using mbiXaddin.Core;
@@ -63,7 +67,7 @@ namespace mbiXaddin.Infrastructure.Setup
         /// </summary>
         void Begin();
 
-        /// <summary>The boot pipeline found no connection: there is nothing to wait for.</summary>
+        /// <summary>The boot pipeline found no confirmed connection: there is nothing to wait for.</summary>
         void ReportOffline();
 
         /// <summary>
@@ -76,6 +80,14 @@ namespace mbiXaddin.Infrastructure.Setup
 
         /// <summary>Runs every required step that has not arrived. The setup button and a returning connection call it.</summary>
         Task RetryAsync();
+
+        /// <summary>
+        /// Excel is closing. Stops the watchdog, cancels the work the coordinator started by itself (a retry
+        /// and its lanes, the asset fetch after success), and returns a task that completes once that work has
+        /// ended. The Bootstrapper waits on it, bounded, before the container disposes the services that work
+        /// runs on (4-A; merge gate on #79, should fix). Never faults.
+        /// </summary>
+        Task StopAsync();
     }
 
     public sealed class FirstRunSetupCoordinator : IFirstRunSetup, IDisposable
@@ -83,10 +95,11 @@ namespace mbiXaddin.Infrastructure.Setup
         private const string SourceName = "Setup";
 
         private static readonly TimeSpan Tick = TimeSpan.FromSeconds(1);
-        private static readonly TimeSpan ProbeBudget = TimeSpan.FromSeconds(10);
-        private static readonly TimeSpan LicenceBudget = TimeSpan.FromSeconds(30);
         private static readonly TimeSpan PreviousAttemptGrace = TimeSpan.FromSeconds(5);
         private static readonly TimeSpan BusyRetryDelay = TimeSpan.FromSeconds(2);
+
+        // The boot's own licence limit (lane A), from its one definition - not a second literal (merge gate on #79).
+        private static readonly TimeSpan LicenceBudget = TimeSpan.FromMilliseconds(BootLimits.LicenseCheckMs);
 
         private readonly IAddinState _state;
         private readonly ILoggerService _logger;
@@ -121,11 +134,11 @@ namespace mbiXaddin.Infrastructure.Setup
         // FinishedAt, which is a wall-clock instant (merge gate on #79, must fix).
         private DataSyncReport _reportAtAttemptStart;
         private long _attemptStartBytes;        // the shared meter at the start, for "how much came down"
-        private int _lastIconsDone, _lastDataDone, _lastRegistered;
+        private SetupCounters _highWater;       // the furthest each counter reached in this attempt
 
-        // False while the boot is still on its local stages (licence seed, registry prime, the probe).
-        // Until the lanes start there is nothing to download, so only the ceiling applies: the no-progress
-        // limit would otherwise fire on a slow probe before a single download had begun.
+        // False while there is nothing to download yet: the boot's local stages (licence seed, registry prime,
+        // the probe), or a Retry still waiting for the probe's verdict. Until then only the ceiling applies: the
+        // no-progress limit would otherwise fire on a slow probe before a single download had begun.
         private bool _lanesStarted;
         private TaskCompletionSource<bool> _attemptStopped = NewStopSignal();
         private CancellationTokenSource _retryCts;
@@ -136,6 +149,12 @@ namespace mbiXaddin.Infrastructure.Setup
         // services again: SyncManager is single-flight, and a run still unwinding would turn the retry away.
         private Task _bootLanes;
         private ConnectivityStatus _lastConnectivity = ConnectivityStatus.Unknown;
+
+        // Work started by the coordinator itself - a retry, its lanes, the asset fetch after success - so StopAsync
+        // can join it (4-A; merge gate on #79, should fix). Its own lock: Track runs on Excel's UI thread when the
+        // setup button is clicked, and must never wait behind _gate, which is held across record writes.
+        private readonly object _workGate = new object();
+        private readonly List<Task> _work = new List<Task>();
 
         public event Action<SetupSnapshot> Changed;
 
@@ -173,7 +192,13 @@ namespace mbiXaddin.Infrastructure.Setup
                 {
                     if (_needed.HasValue) return _needed.Value;
 
+                    // An unreadable record reads as Unreadable, not Missing: it is never taken for a legacy
+                    // install, so setup resumes (the owner's ruling of 2026-12-03; SetupRecordStore).
                     _record = _store.Read();
+
+                    // Possession of a manifest ON DISK, never IconService.IsManifestLoaded: the in-memory flag is
+                    // set by the icon prewarm, which races this read, and keying on it put every existing user
+                    // through setup on a slow start (#72).
                     bool hasIcons = File.Exists(IconService.LocalManifestPath);
 
                     if (SetupRecordPolicy.IsLegacyInstall(_record, hasIcons))
@@ -218,23 +243,16 @@ namespace mbiXaddin.Infrastructure.Setup
 
             lock (_gate)
             {
-                if (_snapshot.Phase == SetupPhase.Succeeded) return;
+                var action = SetupSession.OnBegin(_snapshot.Phase);
+                if (action == SetupBeginAction.Ignore) return;
 
                 _record = _record.Begin();
                 _store.Write(_record);
 
-                if (_snapshot.Phase == SetupPhase.Failed)
-                {
-                    // The wait already ended (the ceiling, before the boot reached its lanes). The lanes are
-                    // starting anyway, so watch them as a fresh attempt rather than ignore what they bring.
+                if (action == SetupBeginAction.StartFreshAttempt)
                     StartAttemptLocked("the boot lanes started after the wait had ended", lanesStarted: true);
-                }
                 else
-                {
-                    _lanesStarted = true;
-                    _clock.StepProgressed();
-                    _logger?.LogInfo("Setup: the download lanes are starting.", SourceName);
-                }
+                    StartNoProgressLimitLocked("Setup: the download lanes are starting.");
             }
 
             PublishIfChanged(force: true);
@@ -243,7 +261,7 @@ namespace mbiXaddin.Infrastructure.Setup
         public void ReportOffline()
         {
             if (!IsSetupNeeded) return;
-            Fail(SetupFailureCause.Offline, "the boot found no connection");
+            Fail(SetupFailureCause.Offline, "the boot found no confirmed connection");
         }
 
         public async Task<bool> SuperviseAsync(Task lanes, int afterSuccessMs, CancellationToken ct)
@@ -283,7 +301,7 @@ namespace mbiXaddin.Infrastructure.Setup
             _clock.StartAttempt();
             _reportAtAttemptStart = _state.Snapshot.DataSync?.LastReport;
             _attemptStartBytes = _meter.TotalBytes;
-            _lastIconsDone = _lastDataDone = _lastRegistered = 0;
+            _highWater = default(SetupCounters);
             _attemptStopped = NewStopSignal();
             _snapshot = SetupSnapshot.Running(BaselinePercent(), TimeSpan.Zero);
 
@@ -297,6 +315,14 @@ namespace mbiXaddin.Infrastructure.Setup
                 $"{SetupWatchdog.Ceiling.TotalMinutes:F0} min in all.", SourceName);
         }
 
+        /// <summary>The downloads are starting: from here the no-progress limit applies as well as the ceiling.</summary>
+        private void StartNoProgressLimitLocked(string log)
+        {
+            _lanesStarted = true;
+            _clock.StepProgressed();
+            _logger?.LogInfo(log, SourceName);
+        }
+
         private void SafeTick()
         {
             try { Evaluate(); }
@@ -307,60 +333,45 @@ namespace mbiXaddin.Infrastructure.Setup
             }
         }
 
-        /// <summary>One look at the facts: record what arrived, move the bar, ask the watchdog.</summary>
+        /// <summary>One look at the facts: record what arrived, then do what SetupSession.OnTick decides.</summary>
         private void Evaluate()
         {
-            SetupFailureCause? fail = null;
-            bool succeed = false;
+            SetupTick tick;
 
             lock (_gate)
             {
                 if (_snapshot.Phase != SetupPhase.Running) return;
 
-                var facts = GatherLocked();
-                RecordArrivalsLocked(facts);
+                var progress = ProgressLocked();
+                RecordArrivalsLocked(progress);
 
-                if (facts.AllArrived)
-                {
-                    succeed = true;
-                }
-                else
-                {
-                    // Both intervals on the Stopwatch clock: the attempt's own, and the meter's for the last byte.
-                    var verdict = _clock.Verdict(_meter.LastActivityTimestamp, _lanesStarted);
-
-                    if (verdict != SetupWatchdogVerdict.KeepWaiting)
-                        fail = SetupStepRules.CauseOf(facts.Offline, verdict, facts.DataWithheld);
-                    else
-                        _snapshot = SetupSnapshot.Running(
-                            SetupProgressMath.Monotonic(_snapshot.Percent, facts.Percent), _clock.SinceStart);
-                }
+                // Both intervals on the Stopwatch clock: the attempt's own, and the meter's for the last byte.
+                tick = SetupSession.OnTick(progress, _clock.Verdict(_meter.LastActivityTimestamp, _lanesStarted), _snapshot.Percent);
+                if (tick.Action == SetupTickAction.KeepRunning)
+                    _snapshot = SetupSnapshot.Running(tick.Percent, _clock.SinceStart);
             }
 
-            if (succeed) Succeed();
-            else if (fail.HasValue) Fail(fail.Value, "the watchdog stopped the attempt");
+            if (tick.Action == SetupTickAction.Succeed) Succeed();
+            else if (tick.Action == SetupTickAction.Fail) Fail(tick.Cause, "the watchdog stopped the attempt");
             else PublishIfChanged(force: false);
         }
 
         /// <summary>The lanes of this attempt have all finished: whatever has not arrived now, will not.</summary>
         private void EvaluateAtEnd(string why)
         {
-            SetupFailureCause? fail = null;
-            bool succeed = false;
+            SetupTick tick;
 
             lock (_gate)
             {
                 if (_snapshot.Phase != SetupPhase.Running) return;
 
-                var facts = GatherLocked();
-                RecordArrivalsLocked(facts);
-
-                if (facts.AllArrived) succeed = true;
-                else fail = SetupStepRules.CauseOf(facts.Offline, SetupWatchdogVerdict.KeepWaiting, facts.DataWithheld);
+                var progress = ProgressLocked();
+                RecordArrivalsLocked(progress);
+                tick = SetupSession.OnLanesFinished(progress);
             }
 
-            if (succeed) Succeed();
-            else if (fail.HasValue) Fail(fail.Value, why + " with steps missing");
+            if (tick.Action == SetupTickAction.Succeed) Succeed();
+            else Fail(tick.Cause, why + " with steps missing");
         }
 
         private void Succeed()
@@ -393,7 +404,7 @@ namespace mbiXaddin.Infrastructure.Setup
             // would compete for a weak link and count as setup progress on the shared meter (ruling 6B).
             if (_assets != null && TryShutdownToken(out CancellationToken shutdown))
             {
-                var fetch = _assets.CheckAndDownloadAsync(force: false, ct: shutdown);
+                var fetch = Track(_assets.CheckAndDownloadAsync(force: false, ct: shutdown));
                 fetch.ContinueWith(
                     t => _logger?.LogWarning($"Asset fetch after setup failed: {t.Exception?.GetBaseException().Message}", SourceName),
                     CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
@@ -409,8 +420,7 @@ namespace mbiXaddin.Infrastructure.Setup
                 if (_snapshot.Phase != SetupPhase.Running) return;
 
                 StopTimerLocked();
-                var gathered = GatherLocked();
-                facts = gathered + $"; {(_meter.TotalBytes - _attemptStartBytes) / 1024} KB received in " +
+                facts = ProgressLocked() + $"; {(_meter.TotalBytes - _attemptStartBytes) / 1024} KB received in " +
                         $"{_clock.SinceStart.TotalSeconds:F0}s";
                 _snapshot = SetupSnapshot.Failed(cause, _snapshot.Percent);
                 _attemptStopped.TrySetResult(false);
@@ -439,9 +449,9 @@ namespace mbiXaddin.Infrastructure.Setup
                 // everything after the hop must not be: the timer, the record, the probe, and each lane's
                 // synchronous prefix (a status-bar scope, the proxy lookup, SQLite) (#56; merge gate on #79,
                 // must fix).
-                if (Snapshot.Phase != SetupPhase.Failed) return;
+                if (!SetupSession.CanRetry(Snapshot.Phase)) return;
 
-                await Task.Run(() => RetryCoreAsync()).ConfigureAwait(false);
+                await Track(Task.Run(() => RetryCoreAsync())).ConfigureAwait(false);
             }
             finally
             {
@@ -462,13 +472,15 @@ namespace mbiXaddin.Infrastructure.Setup
 
                 lock (_gate)
                 {
-                    if (_snapshot.Phase != SetupPhase.Failed) return;
+                    if (!SetupSession.CanRetry(_snapshot.Phase)) return;
 
                     _retryCts?.Dispose();
                     _retryCts = CancellationTokenSource.CreateLinkedTokenSource(shutdown);
                     ct = _retryCts.Token;
 
-                    StartAttemptLocked("retry", lanesStarted: true);
+                    // Only the ceiling while the probe is asked: nothing downloads yet, and a slow verdict is not
+                    // a stall. The no-progress limit starts with the downloads, as it does on the boot (Begin).
+                    StartAttemptLocked("retry", lanesStarted: false);
                     stopped = _attemptStopped.Task;
                     previous = _bootLanes;
                 }
@@ -480,33 +492,36 @@ namespace mbiXaddin.Infrastructure.Setup
                 if (previous != null && !previous.IsCompleted)
                     await Task.WhenAny(previous, Task.Delay(PreviousAttemptGrace, ct)).ConfigureAwait(false);
 
-                // 2. Look before downloading: a machine confirmed offline fails at once, with the right words.
-                //    A probe that did not conclude (Unknown, Checking) is not proof of offline: the downloads
-                //    go ahead and the watchdog judges them.
-                if (_network != null && !_state.Snapshot.IsOnline)
-                    await Task.WhenAny(_network.RequestProbeAsync(userInvoked: true), Task.Delay(ProbeBudget, ct))
+                // 2. A confirmed connection first (#66; the owner's ruling of 2026-12-03). The download services
+                //    skip their work unless the state is Online, so starting them on an unfinished probe would
+                //    download nothing and fail with the wrong words. The probe's verdict ends this wait - joining a
+                //    probe already running - bounded by the limit setup uses for "the connection has given out".
+                //    No confirmed connection: say so; the automatic retry resumes once it is confirmed.
+                if (_network != null && SetupConnectivity.ShouldProbeFirst(_state.Snapshot.Connectivity))
+                    await Task.WhenAny(_network.RequestProbeAsync(userInvoked: true), Task.Delay(SetupConnectivity.VerdictWait, ct))
                               .ConfigureAwait(false);
 
-                if (_state.Snapshot.Connectivity == ConnectivityStatus.Offline)
+                if (!SetupConnectivity.CanDownload(_state.Snapshot.Connectivity))
                 {
-                    Fail(SetupFailureCause.Offline, "still no connection when Retry started");
+                    Fail(SetupFailureCause.Offline, "no confirmed connection when Retry started");
                     return;
                 }
 
-                // 3. Only what has not arrived yet.
-                bool iconsMissing, dataMissing;
+                // 3. Only what has not arrived yet; from here the no-progress limit applies too.
+                IReadOnlyList<SetupLane> lanes;
                 lock (_gate)
                 {
-                    var facts = GatherLocked();
-                    iconsMissing = !facts.IconsArrived;
-                    dataMissing = !facts.MetadataArrived || !facts.DataArrived;
+                    if (_snapshot.Phase != SetupPhase.Running) return;
+
+                    lanes = SetupSession.RetryLanes(ProgressLocked());
+                    StartNoProgressLimitLocked("Setup retry: the connection is confirmed — the downloads are starting.");
                 }
 
                 var work = new List<Task>();
-                if (iconsMissing && _icons != null) work.Add(_icons.SyncIconsInBackgroundAsync(ct));
-                if (dataMissing && _sync != null) work.Add(RetryDataAsync(ct));
+                if (lanes.Contains(SetupLane.Icons) && _icons != null) work.Add(_icons.SyncIconsInBackgroundAsync(ct));
+                if (lanes.Contains(SetupLane.Data) && _sync != null) work.Add(RetryDataAsync(ct));
 
-                var all = Task.WhenAll(work);
+                var all = Track(Task.WhenAll(work));
 
                 // When the watchdog stops this attempt the work is cancelled and finishes later on its own;
                 // observe it so a cancellation fault cannot surface as an unobserved-task exception.
@@ -546,7 +561,10 @@ namespace mbiXaddin.Infrastructure.Setup
         /// </summary>
         private async Task RetryDataAsync(CancellationToken ct)
         {
-            if (_license != null && _security != null && _security.Verification == TierVerification.Unverified)
+            // The ingestion rule itself, not a re-derivation of it (merge gate on #79, should fix): SyncManager
+            // withholds new ingestion exactly when IngestionTrustPolicy says so.
+            if (_license != null && _security != null
+                && IngestionTrustPolicy.ShouldWithholdIngestion((int)_security.Verification))
                 await Task.WhenAny(_license.CheckLicenseAsync(forceRefresh: true), Task.Delay(LicenceBudget, ct))
                           .ConfigureAwait(false);
 
@@ -574,8 +592,7 @@ namespace mbiXaddin.Infrastructure.Setup
                 var before = _lastConnectivity;
                 _lastConnectivity = now;
 
-                if (now != ConnectivityStatus.Online || before == ConnectivityStatus.Online) return;
-                if (Snapshot.Phase != SetupPhase.Failed) return;
+                if (!SetupSession.ShouldAutoRetry(before, now, Snapshot.Phase)) return;
 
                 _logger?.LogInfo("Connection returned while setup was waiting — retrying setup.", SourceName);
                 RetryAsync().ContinueWith(
@@ -592,65 +609,26 @@ namespace mbiXaddin.Infrastructure.Setup
         // Facts
         // ═══════════════════════════════════════════════════════════
 
-        private sealed class Facts
-        {
-            public bool IconsArrived, MetadataArrived, DataArrived, Offline, DataWithheld;
-            public int Percent, IconsDone, IconsTotal, DataDone, DataTotal, Registered, IconRetryable, DataRetryable;
-            public string IconState, DataState;
-
-            public bool AllArrived => IconsArrived && MetadataArrived && DataArrived;
-
-            public override string ToString()
-                => $"icons {(IconsArrived ? "arrived" : $"{IconsDone}/{IconsTotal} ({IconState}, retryable {IconRetryable})")}, " +
-                   $"metadata {(MetadataArrived ? "arrived" : "missing")}, " +
-                   $"data {(DataArrived ? "arrived" : $"{DataDone}/{DataTotal} ({DataState}, retryable {DataRetryable})")}" +
-                   (Offline ? ", offline" : string.Empty) + (DataWithheld ? ", licence not verified" : string.Empty);
-        }
-
-        private Facts GatherLocked()
+        /// <summary>One look at the add-in, read under _gate, and what it means (SetupProgress).</summary>
+        private SetupProgress ProgressLocked()
         {
             var snap = _state.Snapshot;
-            var f = new Facts
-            {
-                Offline = snap.Connectivity == ConnectivityStatus.Offline,
-                IconsDone = snap.IconsDownloaded,
-                IconsTotal = snap.IconsTotal,
-                IconState = snap.IconState.ToString(),
-                IconRetryable = _icons?.LastSyncRetryableFailures ?? 0,
-                Registered = _registry?.Count ?? 0,
-                DataDone = snap.DataEntitiesDone,
-                DataTotal = snap.DataEntitiesTotal,
-                DataState = snap.DataSync?.Status.ToString()
-            };
-
-            // Icons: arrived now, or on an earlier start (the record keeps it across restarts).
-            f.IconsArrived = _record.HasStep(SetupStep.Icons)
-                             || SetupStepRules.IconsArrived(snap.IconState, f.IconRetryable);
-
-            f.MetadataArrived = _record.HasStep(SetupStep.Metadata) || SetupStepRules.MetadataArrived(f.Registered);
 
             // Data: only a report from THIS attempt counts — an older one describes a run that is over.
             var report = snap.DataSync?.LastReport;
             bool reportIsCurrent = SetupStepRules.IsFromThisAttempt(report, _reportAtAttemptStart);
-            var dataFacts = new DataRunFacts(
+            var data = new DataRunFacts(
                 running: snap.DataSync?.Status == DataSyncStatus.Running,
                 hasReport: reportIsCurrent,
                 isAborted: reportIsCurrent && report.IsAborted,
                 syncWithheld: reportIsCurrent && report.SyncWithheld,
                 retryableFailures: reportIsCurrent ? report.RetryableFailures : 0);
-            f.DataRetryable = dataFacts.RetryableFailures;
-            f.DataWithheld = dataFacts.SyncWithheld;
-            f.DataArrived = _record.HasStep(SetupStep.Data) || SetupStepRules.DataArrived(dataFacts);
 
-            // One bar across the explicit list, in its order.
-            var fractions = new Dictionary<SetupStep, double>
-            {
-                [SetupStep.Icons] = SetupProgressMath.Fraction(f.IconsArrived, f.IconsDone, f.IconsTotal),
-                [SetupStep.Metadata] = f.MetadataArrived ? 1.0 : 0.0,
-                [SetupStep.Data] = SetupProgressMath.Fraction(f.DataArrived, f.DataDone, f.DataTotal)
-            };
-            f.Percent = SetupProgressMath.Percent(SetupRequirements.Required.Select(s => fractions[s]));
-            return f;
+            return SetupProgress.Of(new SetupObservation(
+                _record, snap.Connectivity,
+                snap.IconState, snap.IconsDownloaded, snap.IconsTotal, _icons?.LastSyncRetryableFailures ?? 0,
+                _registry?.Count ?? 0,
+                data, snap.DataEntitiesDone, snap.DataEntitiesTotal, snap.DataSync?.Status.ToString()));
         }
 
         /// <summary>
@@ -658,30 +636,25 @@ namespace mbiXaddin.Infrastructure.Setup
         /// finished file, table or step as progress for the watchdog — "file progress" in ruling 3, beside
         /// the byte meter.
         /// </summary>
-        private void RecordArrivalsLocked(Facts f)
+        private void RecordArrivalsLocked(SetupProgress progress)
         {
             var before = _record;
-            if (f.IconsArrived) _record = _record.WithStep(SetupStep.Icons);
-            if (f.MetadataArrived) _record = _record.WithStep(SetupStep.Metadata);
-            if (f.DataArrived) _record = _record.WithStep(SetupStep.Data);
+            _record = SetupSession.WithArrivals(_record, progress);
+            bool recorded = !ReferenceEquals(before, _record);
 
-            if (!ReferenceEquals(before, _record) && _record.State != SetupRecordState.Complete)
+            if (SetupSession.ShouldPersist(before, _record))
             {
                 _store.Write(_record);
                 _logger?.LogInfo($"Setup: arrived so far — {Describe(_record.CompletedSteps)}.", SourceName);
             }
 
-            bool moved = f.IconsDone > _lastIconsDone || f.DataDone > _lastDataDone || f.Registered > _lastRegistered
-                         || !ReferenceEquals(before, _record);
-            if (moved) _clock.StepProgressed();
-
-            _lastIconsDone = Math.Max(_lastIconsDone, f.IconsDone);
-            _lastDataDone = Math.Max(_lastDataDone, f.DataDone);
-            _lastRegistered = Math.Max(_lastRegistered, f.Registered);
+            var counters = progress.Observation.Counters;
+            if (SetupSession.Moved(_highWater, counters, recorded)) _clock.StepProgressed();
+            _highWater = _highWater.HighWater(counters);
         }
 
         private int BaselinePercent()
-            => SetupProgressMath.Percent(SetupRequirements.Required.Select(s => _record.HasStep(s) ? 1.0 : 0.0));
+            => SetupProgressMath.PercentAcross(s => _record.HasStep(s) ? 1.0 : 0.0);
 
         // ═══════════════════════════════════════════════════════════
         // Publishing (ruling 10B: an event only the ribbon listens to)
@@ -726,6 +699,38 @@ namespace mbiXaddin.Infrastructure.Setup
         {
             _timer?.Dispose();
             _timer = null;
+        }
+
+        /// <summary>Remembers work the coordinator started by itself, for StopAsync. Returns it unchanged.</summary>
+        private Task Track(Task task)
+        {
+            lock (_workGate)
+            {
+                _work.RemoveAll(t => t.IsCompleted);
+                _work.Add(task);
+            }
+            return task;
+        }
+
+        public Task StopAsync()
+        {
+            lock (_gate)
+            {
+                StopTimerLocked();
+                _attemptStopped.TrySetResult(false);
+            }
+
+            try { _shutdown.Cancel(); }
+            catch (ObjectDisposedException ex) { _logger?.LogDebug($"Setup shutdown token already gone: {ex.Message}", SourceName); }
+
+            Task[] pending;
+            lock (_workGate) pending = _work.Where(t => !t.IsCompleted).ToArray();
+
+            if (pending.Length == 0) return Task.CompletedTask;
+
+            // Never faults: cancelled or failed work is the expected end of work stopped at shutdown.
+            return Task.WhenAll(pending).ContinueWith(
+                _ => { }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         }
 
         /// <summary>
@@ -773,58 +778,6 @@ namespace mbiXaddin.Infrastructure.Setup
             _retryCts?.Dispose();
             _shutdown.Dispose();
             Changed = null;
-        }
-    }
-
-    /// <summary>
-    /// Reads and writes the setup record (Core/Setup/FirstRunSetup.cs) at %LOCALAPPDATA%\MBI\mbiXaddin\setup.json,
-    /// beside the icon set it describes. Local, not roaming: the icon set is per machine.
-    /// </summary>
-    internal sealed class SetupRecordStore
-    {
-        private readonly string _path;
-        private readonly ILoggerService _logger;
-
-        public SetupRecordStore(string path, ILoggerService logger)
-        {
-            _path = path;
-            _logger = logger;
-        }
-
-        public SetupRecord Read()
-        {
-            try
-            {
-                return File.Exists(_path) ? SetupRecord.Parse(File.ReadAllText(_path)) : SetupRecord.Missing;
-            }
-            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
-            {
-                // Unreadable reads as Missing, which hands the decision to the legacy rule: an existing
-                // install keeps its ribbon, a fresh one is still set up.
-                _logger?.LogWarning($"Setup record unreadable ({ex.GetType().Name}) — treating it as missing.", "Setup");
-                return SetupRecord.Missing;
-            }
-        }
-
-        /// <summary>
-        /// Write-then-replace, so a crash mid-write leaves the previous record rather than a torn one. A write
-        /// that fails costs a resume (setup runs again next start), never a lock-out, so it is logged and absorbed.
-        /// </summary>
-        public void Write(SetupRecord record)
-        {
-            try
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(_path));
-                string temp = _path + ".tmp";
-                File.WriteAllText(temp, record.Serialize());
-
-                if (File.Exists(_path)) File.Replace(temp, _path, null);
-                else File.Move(temp, _path);
-            }
-            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
-            {
-                _logger?.LogWarning($"Setup record could not be saved ({ex.GetType().Name}: {ex.Message}).", "Setup");
-            }
         }
     }
 }
