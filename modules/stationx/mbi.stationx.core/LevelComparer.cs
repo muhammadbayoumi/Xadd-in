@@ -7,8 +7,9 @@ namespace mbi.stationx.core
     {
         /// <summary>
         /// Compares a support's height from current levels with the height from the drawing (facts-geometry 5). The
-        /// difference is current minus drawing (owner's answer D-X4). It needs no plan geometry. OutsideRange when
-        /// the station lies outside the offsets, the profile or the road surface.
+        /// difference is current minus drawing (owner's answer D-X4), and it matches when it is within the tolerance,
+        /// ends included (design 4.5), judged with <see cref="Precision.LevelSlack"/>. It needs no plan geometry.
+        /// OutsideRange when the station lies outside the offsets, the profile or the road surface.
         /// </summary>
         /// <param name="support">The support's inputs.</param>
         /// <param name="axis">The secondary axis the support stands on.</param>
@@ -44,7 +45,9 @@ namespace mbi.stationx.core
             if (support.HeightInDrawing.HasValue)
             {
                 difference = current - support.HeightInDrawing.Value;
-                reading = Math.Abs(difference.Value) <= tolerance ? LevelReading.Matches : LevelReading.Differs;
+                reading = Math.Abs(difference.Value) <= tolerance + Precision.LevelSlack
+                    ? LevelReading.Matches
+                    : LevelReading.Differs;
             }
             return Evaluation<LevelComparison>.Of(new LevelComparison(
                 support.Support, s, road.Value.Elevation, road.Value.GradeBehind, road.Value.GradeAhead, offset.Value,

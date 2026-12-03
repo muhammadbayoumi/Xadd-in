@@ -48,6 +48,23 @@ namespace StationX.Core.Tests
         }
 
         [Fact]
+        public void A_difference_of_exactly_the_tolerance_typed_to_the_millimetre_matches()
+        {
+            // Design 4.5 and both sample workbooks (an inclusive between -0.03 and 0.03): the ends match. The founding
+            // level 81.75 m and 1 m of foundation put the current height at 17.25 m, exact in binary; 17.25 - 17.22 is
+            // 0.030000000000001137 and 17.25 - 17.28 is -0.030000000000001137.
+            Func<double, LevelComparison> against = drawing => LevelComparer.Compare(
+                new SupportLevels("P1", 100.0, 0.0, 0.0, 81.75, 1.0, drawing, SourceRef.None),
+                OnTheRoadAxis, Level, Flat, 0.030).Value;
+
+            Assert.True(Math.Abs(against(17.22).Difference.Value) > 0.030);
+            Assert.Equal(LevelReading.Matches, against(17.22).Reading);
+            Assert.Equal(LevelReading.Matches, against(17.28).Reading);
+            Assert.Equal(LevelReading.Differs, against(17.2199).Reading);
+            Assert.Equal(LevelReading.Differs, against(17.2801).Reading);
+        }
+
+        [Fact]
         public void Without_a_height_from_the_drawing_there_is_no_difference_to_read()
         {
             LevelComparison none = Compare(Support(null));

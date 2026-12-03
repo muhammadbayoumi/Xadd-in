@@ -509,6 +509,7 @@ namespace StationX.Core.Tests
         public void Shear_keeps_every_point_at_its_vertical_distance_below_the_deck_surface()
         {
             int computed = 0;
+            int skewedComputed = 0;
             Property.ForAll("shear", 0x5A11_000AUL, r =>
             {
                 var w = Scene(r);
@@ -523,9 +524,15 @@ namespace StationX.Core.Tests
                 if (p.Z == null)
                 {
                     if (skew == 0.0) throw new Exception("an orthogonal point inside every range has no elevation");
+                    if (p.E == null) throw new Exception("a skewed point on a built road axis has no plan position");
+                    // A skewed point may lack an elevation only where its own station has none to give.
+                    var own = road.Locate(new PlanPoint(p.E.Value, p.N.Value));
+                    if (own.IsOk && w.Profile.Value.At(own.Value.Station).IsOk && w.Surface.Value.At(own.Value.Station).IsOk)
+                        throw new Exception("a skewed point whose own station " + own.Value.Station + " lies inside every range has no elevation");
                     return;
                 }
                 computed++;
+                if (skew != 0.0) skewedComputed++;
 
                 double sP = s;
                 double vP = d + dX;
@@ -539,6 +546,7 @@ namespace StationX.Core.Tests
                 Near(Surface(w, sP, vP) - Surface(w, s, d), p.Z.Value - zRef - dY, 1e-8, "deck surface difference");
             });
             Assert.True(computed > Property.Cases / 2, "only " + computed + " points had an elevation");
+            Assert.True(skewedComputed > Property.Cases / 4, "only " + skewedComputed + " skewed points had an elevation");
         }
 
         [Fact]
@@ -572,7 +580,9 @@ namespace StationX.Core.Tests
                     return;
                 }
                 Near(c.CurrentHeight - drawing.Value, c.Difference.Value, 1e-12, "difference");
-                var expected = Math.Abs(c.Difference.Value) <= tolerance ? LevelReading.Matches : LevelReading.Differs;
+                var expected = Math.Abs(c.Difference.Value) <= tolerance + Precision.LevelSlack
+                    ? LevelReading.Matches
+                    : LevelReading.Differs;
                 if (c.Reading != expected) throw new Exception("reading " + c.Reading + ", expected " + expected);
             });
         }

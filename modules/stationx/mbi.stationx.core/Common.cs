@@ -147,5 +147,12 @@ namespace mbi.stationx.core
 
         /// <summary>The inverse (a point to its station and offset) stops when |g| is below this (m).</summary>
         public const double InverseStop = 1e-10;
+
+        /// <summary>
+        /// A level difference no more than this (m) past the matching tolerance is within it: heights typed to the
+        /// millimetre that differ by exactly the tolerance can differ by a hair more in binary, as 17.25 - 17.22 is
+        /// 0.030000000000001137 (merge gate, #103; #100).
+        /// </summary>
+        public const double LevelSlack = 1e-9;
     }
 }

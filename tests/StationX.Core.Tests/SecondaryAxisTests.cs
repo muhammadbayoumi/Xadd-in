@@ -116,6 +116,21 @@ namespace StationX.Core.Tests
         }
 
         [Fact]
+        public void At_an_interior_row_the_rate_and_the_turn_are_the_piece_aheads()
+        {
+            // #100 item 6: as at an element boundary, the piece ahead decides. Behind: +2 / 100; ahead: -3 / 200.
+            var road = HorizontalAlignment.Build(Start(heading: 0.0), new[] { Straight(400.0) }).Value;
+            var axis = Axis((1000.0, 2.0), (1100.0, 4.0), (1300.0, 1.0));
+
+            SecondaryAxisState atRow = axis.At(road, 1100.0).Value;
+
+            Assert.Equal(4.0, atRow.Offset);
+            Assert.Equal(-0.015, atRow.OffsetRate, 15);
+            Assert.Equal(Math.Atan2(-0.015, 1.0), atRow.TurnFromRoadNormal, 15);
+            Assert.Equal(0.02, axis.At(road, 1050.0).Value.OffsetRate, 15);
+        }
+
+        [Fact]
         public void Rows_in_any_order_give_the_same_offsets()
         {
             var ordered = Axis((1000.0, 2.0), (1100.0, 4.0), (1300.0, 1.0));
