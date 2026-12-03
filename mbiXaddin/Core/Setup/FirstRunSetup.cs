@@ -209,6 +209,59 @@ namespace mbiXaddin.Core.Setup
         }
     }
 
+    /// <summary>
+    /// The two intervals the watchdog judges, on a monotonic clock — the producer the contract above asks
+    /// for. It is fed timestamps from one source (Stopwatch in the add-in, a counter in a test) and reads no
+    /// other clock, so a time sync or a DST change can neither stretch a stalled setup's wait nor end a
+    /// healthy one early (merge gate on #79, must fix: the coordinator subtracted DateTime.UtcNow readings).
+    ///
+    /// <para>Not thread-safe on its own: the coordinator calls it under its session lock.</para>
+    /// </summary>
+    public sealed class SetupAttemptClock
+    {
+        private readonly Func<long> _now;
+        private readonly double _ticksPerSecond;
+        private long _start;
+        private long _lastStep;
+
+        /// <param name="now">Stopwatch.GetTimestamp in the add-in; a counter the test moves in a test.</param>
+        /// <param name="ticksPerSecond">How many of <paramref name="now"/>'s units make a second (Stopwatch.Frequency).</param>
+        public SetupAttemptClock(Func<long> now, long ticksPerSecond)
+        {
+            _now = now ?? throw new ArgumentNullException(nameof(now));
+            if (ticksPerSecond <= 0) throw new ArgumentOutOfRangeException(nameof(ticksPerSecond), ticksPerSecond, "Must be positive.");
+            _ticksPerSecond = ticksPerSecond;
+            _start = _lastStep = _now();
+        }
+
+        /// <summary>A new attempt: both intervals start again now.</summary>
+        public void StartAttempt() => _start = _lastStep = _now();
+
+        /// <summary>A file, a table or a step finished — progress the byte meter cannot see.</summary>
+        public void StepProgressed() => _lastStep = _now();
+
+        /// <summary>Time since the attempt started. Never negative.</summary>
+        public TimeSpan SinceStart => Span(_start, _now());
+
+        /// <summary>
+        /// Time since the later of the last finished step and the last byte. A byte from before this attempt
+        /// is not this attempt's progress: the last step starts at the attempt's start, so it wins.
+        /// </summary>
+        /// <param name="lastByteTimestamp">The meter's timestamp of its latest byte, on this same clock; 0 when none.</param>
+        public TimeSpan SinceProgress(long lastByteTimestamp)
+            => Span(lastByteTimestamp > _lastStep ? lastByteTimestamp : _lastStep, _now());
+
+        /// <summary>
+        /// The watchdog's verdict now. Before the download lanes start only the ceiling applies: the boot's
+        /// local stages and its probe download nothing, and a slow probe is not a stall.
+        /// </summary>
+        public SetupWatchdogVerdict Verdict(long lastByteTimestamp, bool lanesStarted)
+            => SetupWatchdog.Evaluate(SinceStart, lanesStarted ? SinceProgress(lastByteTimestamp) : TimeSpan.Zero);
+
+        private TimeSpan Span(long from, long to)
+            => to <= from ? TimeSpan.Zero : TimeSpan.FromSeconds((to - from) / _ticksPerSecond);
+    }
+
     // ==============================================================================
     // A defect on the server versus a network failure (ruling 3A).
     // ==============================================================================
@@ -297,6 +350,16 @@ namespace mbiXaddin.Core.Setup
             if (dataWithheld) return SetupFailureCause.LicenceUnverified;
             return SetupFailureCause.DownloadFailed;
         }
+
+        /// <summary>
+        /// Whether a data report describes a run of THIS attempt: it is a report, and not the one the attempt
+        /// started with. Decided by identity because each finished run publishes a new report object. It used to
+        /// be FinishedAt &gt;= the attempt's start, two wall-clock instants, so a clock step back or a DST
+        /// fall-back made this attempt's own report look older than the attempt and the Data step never arrived
+        /// (merge gate on #79, must fix).
+        /// </summary>
+        public static bool IsFromThisAttempt(object report, object reportAtAttemptStart)
+            => report != null && !ReferenceEquals(report, reportAtAttemptStart);
     }
 
     // ==============================================================================

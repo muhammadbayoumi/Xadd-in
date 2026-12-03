@@ -24,6 +24,31 @@ namespace Sync.Tests
         private static void Lacks(string code, string shape, string why)
             => Assert.True(code.IndexOf(shape, StringComparison.Ordinal) < 0, why);
 
+        private static string Coordinator() => Code("mbiXaddin", "Infrastructure", "Setup", "FirstRunSetupCoordinator.cs");
+
+        /// <summary>
+        /// The body of one method, found by its full dense signature and cut at its balanced closing brace —
+        /// so a guard holds that method, never a token that also appears elsewhere in the file (review
+        /// profile: anchor on a full signature and bound the search to the span that matters). The text is
+        /// scrubbed first, so a brace inside a string or a comment cannot unbalance it.
+        /// </summary>
+        private static string Body(string dense, string signature)
+        {
+            int at = dense.IndexOf(signature, StringComparison.Ordinal);
+            Assert.True(at >= 0, $"No method '{signature}' - re-anchor this guard.");
+            Assert.True(dense.IndexOf(signature, at + 1, StringComparison.Ordinal) < 0, $"'{signature}' is not unique.");
+
+            int open = dense.IndexOf('{', at + signature.Length);
+            int depth = 0;
+            for (int i = open; i < dense.Length; i++)
+            {
+                if (dense[i] == '{') depth++;
+                else if (dense[i] == '}' && --depth == 0) return dense.Substring(open, i - open + 1);
+            }
+
+            throw new InvalidOperationException("Unbalanced braces after " + signature);
+        }
+
         // ── The boot pipeline ──
 
         [Fact]
@@ -169,23 +194,61 @@ namespace Sync.Tests
             Has(code, "Stopwatch.GetTimestamp()", "MonotonicTime no longer reads the Stopwatch.");
         }
 
+        // ── The coordinator: the merge gate's three must-fixes on #79 ──
+
         [Fact]
-        public void ARetryWaitsForADataRunStillUnwindingInsteadOfFailingAtOnce()
+        public void ARetryWaitsOnWasBusyNotOnAMissingReport()
         {
-            // SyncManager is single-flight and answers a second run with no report. A run the watchdog just
-            // cancelled can still be unwinding — a metadata sheet fetch takes no token and ends only at the
-            // 60 s client timeout — so a Retry pressed in that window was turned away and failed at once
-            // with "Download failed". It must wait and ask again inside the attempt the watchdog bounds.
-            Has(Code("mbiXaddin", "Infrastructure", "Setup", "FirstRunSetupCoordinator.cs"),
-                "while((report=await_sync.RunAsync(",
-                "A Retry pressed while the previous data run is still unwinding fails at once instead of waiting.");
+            // A busy SyncManager answers with a completed, aborted report, never null (SyncBusyAnswerTests), so
+            // the old `while ((report = await _sync.RunAsync(...)) == null)` never looped and a Retry pressed
+            // while the previous data run was still unwinding was turned away at once. Busy is WasBusy.
+            string body = Body(Coordinator(), "privateasyncTaskRetryDataAsync(CancellationTokenct)");
+
+            Has(body, "_sync.ExecuteAsync(SyncRequest.FullSync(isUserAction:false,forceMetaRefresh:true,includePreflight:false),ct)",
+                "The retry no longer asks SyncManager for a live, background full sync through ExecuteAsync.");
+            Has(body, ".WasBusy)", "The retry no longer waits while SyncManager is busy.");
+            Has(body, "awaitTask.Delay(BusyRetryDelay,ct)", "The retry asks a busy SyncManager again without waiting between.");
+            Lacks(body, "==null", "The retry reads busy as a null report again - a busy answer is never null.");
+            Lacks(body, ".RunAsync(", "The retry goes through RunAsync again, which hides WasBusy.");
+        }
+
+        [Fact]
+        public void TheCoordinatorReadsNoWallClock()
+        {
+            // Profile section 2: an elapsed interval is measured with Stopwatch, never a wall clock. The watchdog,
+            // its Elapsed and the "is this attempt's report" check all read DateTime before the merge gate on #79.
+            string code = Coordinator();
+
+            Lacks(code, "DateTime.UtcNow", "The coordinator reads the wall clock again: a clock step stretches or ends a setup wait.");
+            Lacks(code, "DateTime.Now", "The coordinator reads the local wall clock again.");
+            Has(code, "newSetupAttemptClock(MonotonicTime.Now,Stopwatch.Frequency)",
+                "The attempt clock is no longer fed Stopwatch timestamps.");
+            Has(Body(code, "privatevoidEvaluate()"), "_clock.Verdict(_meter.LastActivityTimestamp,_lanesStarted)",
+                "The watchdog verdict no longer comes from the monotonic attempt clock and the meter's timestamp.");
+            Has(code, "SetupStepRules.IsFromThisAttempt(report,_reportAtAttemptStart)",
+                "Which report belongs to the attempt is decided by a clock again, not by identity.");
+        }
+
+        [Fact]
+        public void RetryHandsItsWorkToThePoolBeforeAnyLaneStarts()
+        {
+            // #56: a click and an AddinState.Changed subscriber both call RetryAsync on Excel's UI thread, and the
+            // lanes' synchronous prefixes (a status-bar scope, the proxy lookup, SQLite) ran there before the
+            // merge gate on #79. Only the single-flight gate and the phase check may run before the hop.
+            string body = Body(Coordinator(), "publicasyncTaskRetryAsync()");
+
+            Has(body, "awaitTask.Run(()=>RetryCoreAsync()).ConfigureAwait(false);",
+                "RetryAsync no longer hands its work to the thread pool.");
+            foreach (string lane in new[] { "SyncIconsInBackgroundAsync", "RetryDataAsync(", "RequestProbeAsync(", "StartAttemptLocked(", "PublishIfChanged(" })
+                Lacks(body, lane, $"RetryAsync runs '{lane}' on its caller's thread again - Excel's UI thread.");
         }
 
         [Fact]
         public void TheCoordinatorDecidesThroughThePurePolicies()
         {
             string code = Code("mbiXaddin", "Infrastructure", "Setup", "FirstRunSetupCoordinator.cs");
-            Has(code, "SetupWatchdog.Evaluate(", "The coordinator no longer asks the watchdog.");
+            // The watchdog is asked through the attempt clock, which hands it monotonic intervals.
+            Has(code, "_clock.Verdict(", "The coordinator no longer asks the watchdog.");
             Has(code, "SetupRecordPolicy.NeedsSetup(", "The coordinator no longer asks the record policy.");
             Has(code, "SetupStepRules.IconsArrived(", "The coordinator no longer applies the icon rule.");
             Has(code, "SetupStepRules.DataArrived(", "The coordinator no longer applies the data rule.");
