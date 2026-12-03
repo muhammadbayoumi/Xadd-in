@@ -1,0 +1,165 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Globalization;
+using System.Linq;
+
+namespace mbi.stationx.core
+{
+    /// <summary>
+    /// The order and values of Xadd-in's <c>ValidationSeverity</c> (mbiXaddin/Core/Validation/Validation.cs),
+    /// without Critical: under owner ruling R4 nothing stops the whole project.
+    /// </summary>
+    public enum IssueSeverity
+    {
+        /// <summary>Information to act on, or a state. Never counted as an error.</summary>
+        Info = 0,
+
+        /// <summary>Computed, but probably a mistake or a risk.</summary>
+        Warning = 1,
+
+        /// <summary>The outputs it blocks are not computed, nor anything that needs them.</summary>
+        Error = 2,
+    }
+
+    /// <summary>The table cell an input came from, so an issue can point at it.</summary>
+    public readonly struct SourceRef
+    {
+        /// <summary>No cell: an input built in code, as tests do.</summary>
+        public static readonly SourceRef None = new SourceRef(null, -1, null);
+
+        /// <summary>Creates a reference to a cell.</summary>
+        /// <param name="table">The table's name.</param>
+        /// <param name="row">The 0-based row in the read; -1 for the whole table.</param>
+        /// <param name="column">The column's header; null for the whole row.</param>
+        public SourceRef(string table, int row, string column)
+        {
+            Table = table;
+            Row = row;
+            Column = column;
+        }
+
+        /// <summary>The table's name; null for <see cref="None"/>.</summary>
+        public string Table { get; }
+
+        /// <summary>The 0-based row in the read; -1 for the whole table.</summary>
+        public int Row { get; }
+
+        /// <summary>The column's header; null for the whole row.</summary>
+        public string Column { get; }
+    }
+
+    /// <summary>
+    /// An output an Error can block (design 4.4.5): the ones the geometry's builders block. The table reader adds the
+    /// rest (a secondary axis in plan, sections, placements, levels, the layout gate) with the rules that block them.
+    /// </summary>
+    public enum OutputKind
+    {
+        /// <summary>The profile, and so every elevation.</summary>
+        Profile = 1,
+    }
+
+    /// <summary>One output an Error blocks directly.</summary>
+    public readonly struct OutputKey
+    {
+        /// <summary>Creates the key of one output.</summary>
+        /// <param name="kind">The kind of output.</param>
+        /// <param name="subject">Its subject, such as an axis's name; null for a single output.</param>
+        public OutputKey(OutputKind kind, string subject)
+        {
+            Kind = kind;
+            Subject = subject;
+        }
+
+        /// <summary>The kind of output.</summary>
+        public OutputKind Kind { get; }
+
+        /// <summary>Its subject, such as an axis's name; null for a single output.</summary>
+        public string Subject { get; }
+    }
+
+    /// <summary>
+    /// A data problem, as data (design 4.4.1, rule 4: data problems are issues, never exceptions). The words, and the
+    /// fixes that write table cells, come with the table reader (piece SX-3), because only the reader knows the cells
+    /// (#100 item 7).
+    /// </summary>
+    public sealed class Issue
+    {
+        internal Issue(string ruleId, IssueSeverity severity, IEnumerable<SourceRef> cells,
+                       IEnumerable<OutputKey> blocks, IEnumerable<KeyValuePair<string, string>> data)
+        {
+            if (string.IsNullOrEmpty(ruleId)) throw new ArgumentException("A rule id is required.", nameof(ruleId));
+            RuleId = ruleId;
+            Severity = severity;
+            Cells = new ReadOnlyCollection<SourceRef>((cells ?? Enumerable.Empty<SourceRef>()).ToList());
+            Blocks = new ReadOnlyCollection<OutputKey>((blocks ?? Enumerable.Empty<OutputKey>()).ToList());
+            if (severity != IssueSeverity.Error && Blocks.Count > 0)
+                throw new ArgumentException("Only an Error blocks an output.", nameof(blocks));
+            var copy = new Dictionary<string, string>(StringComparer.Ordinal);
+            if (data != null)
+            {
+                foreach (var pair in data)
+                    copy.Add(pair.Key, pair.Value);
+            }
+            Data = new ReadOnlyDictionary<string, string>(copy);
+        }
+
+        /// <summary>The rule's stable id, such as "V-03"; printed on the result sheets, never reused.</summary>
+        public string RuleId { get; }
+
+        /// <summary>Error, Warning or Info.</summary>
+        public IssueSeverity Severity { get; }
+
+        /// <summary>The cells the issue is about; the window selects them.</summary>
+        public IReadOnlyList<SourceRef> Cells { get; }
+
+        /// <summary>For an Error, the outputs it stops directly; empty otherwise.</summary>
+        public IReadOnlyList<OutputKey> Blocks { get; }
+
+        /// <summary>Values for the words, each formatted with the invariant culture.</summary>
+        public IReadOnlyDictionary<string, string> Data { get; }
+    }
+
+    /// <summary>The rule ids this assembly raises, in one place (design 4.5).</summary>
+    internal static class Rules
+    {
+        internal const string ValueImpossible = "C-04";
+        internal const string PviSharedStation = "V-01";
+        internal const string CurveAtFirstOrLastPvi = "V-02";
+        internal const string CurvePassesPvi = "V-03";
+        internal const string CurvesOverlap = "V-04";
+        internal const string TooFewPvis = "V-07";
+        internal const string AnglePoint = "V-08";
+    }
+
+    /// <summary>Builds issues with data written in the invariant culture (design 4.4.1, rule 2).</summary>
+    internal static class IssueText
+    {
+        /// <summary>A number as text, with every digit kept (G17) and the invariant culture.</summary>
+        internal static string Number(double value)
+        {
+            return value.ToString("G17", CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>A count or an index as text, in the invariant culture.</summary>
+        internal static string Integer(int value)
+        {
+            return value.ToString(CultureInfo.InvariantCulture);
+        }
+
+        internal static KeyValuePair<string, string> Pair(string key, string value)
+        {
+            return new KeyValuePair<string, string>(key, value);
+        }
+
+        internal static KeyValuePair<string, string> Pair(string key, double value)
+        {
+            return new KeyValuePair<string, string>(key, Number(value));
+        }
+
+        internal static KeyValuePair<string, string> Pair(string key, int value)
+        {
+            return new KeyValuePair<string, string>(key, Integer(value));
+        }
+    }
+}
