@@ -1,0 +1,433 @@
+{
+ "schema": "stationx-geometry-vectors/1",
+ "file": "published_clothoids.json",
+ "title": "Published clothoid examples (each with its own printed-precision tolerance)",
+ "generated": "2026-12-03",
+ "generator": "geometry/make_vectors.py (expected values: geometry/hiprec.py, 60 digits)",
+ "conventions": {
+  "frame": "right-handed plan frame; E east, N north, metres; implementations compute relative to a local origin",
+  "heading": "radians, counter-clockwise from +E; azimuth from north (clockwise) = pi/2 - heading",
+  "curvature": "1/m, positive when the axis turns left (counter-clockwise); 0 = straight",
+  "offset": "metres, positive to the LEFT of the axis looking toward increasing stations",
+  "station": "metres along the road axis (horizontal)",
+  "grade": "dz/ds, decimal (0.05 = 5 %)",
+  "crossfall": "rows (station, qL, qR, crown offset); each slope decimal, measured outward from the crown, positive = rising away from the crown; a one-slope row has qR = -qL",
+  "section": "dX metres along the section line, positive LEFT when skew = 0; dY metres, positive up; skew radians, counter-clockwise seen from above; psi = direction of +dX (radians, counter-clockwise from +E)",
+  "theta_deg": "sample bridges only: the workbook's theta, degrees counter-clockwise from +E toward the workbook's +dX side"
+ },
+ "tolerances": {
+  "length": {
+   "abs": 1e-06,
+   "for": "coordinates, stations, offsets, lengths, elevations, heights (m)"
+  },
+  "angle": {
+   "abs": 1e-09,
+   "for": "headings, directions, spiral angles (rad); 1e-9 rad = 1e-6 m at 1 km"
+  },
+  "angle_deg": {
+   "abs": 5.7e-08,
+   "for": "angles given in degrees (= 1e-9 rad)"
+  },
+  "grade": {
+   "rel": 1e-09,
+   "floor": 0.001,
+   "rule": "|actual - expected| <= rel * max(|expected|, floor)",
+   "for": "grades, slopes"
+  },
+  "curvature": {
+   "rel": 1e-09,
+   "floor": 1e-06,
+   "rule": "|actual - expected| <= rel * max(|expected|, floor)",
+   "for": "curvature (1/m)"
+  },
+  "coefficient": {
+   "rel": 1e-09,
+   "floor": 0.001,
+   "rule": "|actual - expected| <= rel * max(|expected|, floor)",
+   "for": "Fresnel values and other dimensionless coefficients"
+  }
+ },
+ "kinds": "each expected field is checked with the tolerance of its kind; see check_vectors.py",
+ "cases": [
+  {
+   "id": "PUB-JLANDXML-P63",
+   "source": "published",
+   "ref": "J-LandXML Ver.1.8 (MLIT/OCF, LandXML 1.2 based), CoordGeom example, PDF page 63",
+   "url": "https://www.mlit.go.jp/tec/content/J-LandXML_schema_v18.pdf",
+   "inputs": {
+    "line_start_BP_EN": [
+     -31243.25976,
+     -134492.6093
+    ],
+    "spiral_start_KA_EN": [
+     -31153.264299,
+     -134462.476634
+    ],
+    "start_heading_rule": "direction of the line BP -> KA1-1",
+    "spiral": {
+     "length": 37.5,
+     "radiusStart": "INF",
+     "radiusEnd": 150.0,
+     "rot": "ccw",
+     "spiType": "clothoid"
+    },
+    "curve": {
+     "radius": 150.0,
+     "rot": "ccw"
+    },
+    "printed_order": "northing easting (swapped to E, N here)"
+   },
+   "expected": {
+    "spiral_end_KE_EN": [
+     -31118.255675,
+     -134449.108977
+    ],
+    "spiral_PI_EN": [
+     -31129.53841,
+     -134454.53263
+    ],
+    "curve_centre_EN": [
+     -31183.242652,
+     -134313.917658
+    ]
+   },
+   "tolerance": {
+    "length": {
+     "abs": 5e-06,
+     "why": "printed to 1e-6 m; the start direction comes from two printed points 94.9 m apart (about 7.5e-9 rad), which moves the centre, 150 m away, by about 1e-6 m"
+    }
+   },
+   "result_of_this_implementation_mm": {
+    "KE1-1 dE mm": 0.0003,
+    "KE1-1 dN mm": 0.0003,
+    "PI dE mm": 0.0002,
+    "PI dN mm": -0.0001,
+    "Center dE mm": -0.0008,
+    "Center dN mm": 0.0001,
+    "KE1-2 radius - 150 mm": 0.0006
+   }
+  },
+  {
+   "id": "PUB-AL22-A1-SEG1",
+   "source": "published",
+   "ref": "buildingSMART InfraRoom AL22 (RFI), Alignment1_horizontal.csv, segment 1 end = segment 2 start",
+   "url": "https://bsi-infraroom.github.io/MVD-Infra-Test-Instructions/E2a-TRAS/AL22/Dataset/Alignment1_horizontal.csv",
+   "inputs": {
+    "type": "LINE",
+    "start_E": 452413.9199,
+    "start_N": 4539456.401,
+    "start_heading": 0.349924146,
+    "csv_radius_start": 0,
+    "csv_radius_end": 0,
+    "length": 234.719412,
+    "csv_radius_sign": "positive = right, 0 = infinite (curvature = -1/R)"
+   },
+   "expected": {
+    "E": 452634.415,
+    "N": 4539536.869,
+    "heading": 0.349924146
+   },
+   "tolerance": {
+    "length": {
+     "abs": 0.001,
+     "why": "N printed to 1 mm at both ends"
+    },
+    "angle": {
+     "abs": 2e-08,
+     "why": "directions printed to 1e-9 rad but rounded inconsistently (7e-9 rad)"
+    }
+   },
+   "result_of_this_implementation": {
+    "dE_mm": 0.0153,
+    "dN_mm": 0.0465,
+    "dheading": 0.0
+   }
+  },
+  {
+   "id": "PUB-AL22-A1-SEG2",
+   "source": "published",
+   "ref": "buildingSMART InfraRoom AL22 (RFI), Alignment1_horizontal.csv, segment 2 end = segment 3 start",
+   "url": "https://bsi-infraroom.github.io/MVD-Infra-Test-Instructions/E2a-TRAS/AL22/Dataset/Alignment1_horizontal.csv",
+   "inputs": {
+    "type": "CLOTHOID",
+    "start_E": 452634.415,
+    "start_N": 4539536.869,
+    "start_heading": 0.349924146,
+    "csv_radius_start": 0,
+    "csv_radius_end": -1000,
+    "length": 40.0,
+    "csv_radius_sign": "positive = right, 0 = infinite (curvature = -1/R)"
+   },
+   "expected": {
+    "E": 452671.898,
+    "N": 4539550.832,
+    "heading": 0.369924153
+   },
+   "tolerance": {
+    "length": {
+     "abs": 0.001,
+     "why": "N printed to 1 mm at both ends"
+    },
+    "angle": {
+     "abs": 2e-08,
+     "why": "directions printed to 1e-9 rad but rounded inconsistently (7e-9 rad)"
+    }
+   },
+   "result_of_this_implementation": {
+    "dE_mm": 0.028,
+    "dN_mm": 0.0127,
+    "dheading": -6.9999999685599334e-09
+   }
+  },
+  {
+   "id": "PUB-AL22-A1-SEG3",
+   "source": "published",
+   "ref": "buildingSMART InfraRoom AL22 (RFI), Alignment1_horizontal.csv, segment 3 end = segment 4 start",
+   "url": "https://bsi-infraroom.github.io/MVD-Infra-Test-Instructions/E2a-TRAS/AL22/Dataset/Alignment1_horizontal.csv",
+   "inputs": {
+    "type": "CIRCULARARC",
+    "start_E": 452671.898,
+    "start_N": 4539550.832,
+    "start_heading": 0.369924153,
+    "csv_radius_start": -1000,
+    "csv_radius_end": -1000,
+    "length": 193.464471,
+    "csv_radius_sign": "positive = right, 0 = infinite (curvature = -1/R)"
+   },
+   "expected": {
+    "E": 452844.4075,
+    "N": 4539637.737,
+    "heading": 0.563388612
+   },
+   "tolerance": {
+    "length": {
+     "abs": 0.001,
+     "why": "N printed to 1 mm at both ends"
+    },
+    "angle": {
+     "abs": 2e-08,
+     "why": "directions printed to 1e-9 rad but rounded inconsistently (7e-9 rad)"
+    }
+   },
+   "result_of_this_implementation": {
+    "dE_mm": -0.045,
+    "dN_mm": -0.4894,
+    "dheading": 1.199999999368373e-08
+   }
+  },
+  {
+   "id": "PUB-AL22-A1-SEG4",
+   "source": "published",
+   "ref": "buildingSMART InfraRoom AL22 (RFI), Alignment1_horizontal.csv, segment 4 end = segment 5 start",
+   "url": "https://bsi-infraroom.github.io/MVD-Infra-Test-Instructions/E2a-TRAS/AL22/Dataset/Alignment1_horizontal.csv",
+   "inputs": {
+    "type": "CLOTHOID",
+    "start_E": 452844.4075,
+    "start_N": 4539637.737,
+    "start_heading": 0.563388612,
+    "csv_radius_start": -1000,
+    "csv_radius_end": 0,
+    "length": 40.0,
+    "csv_radius_sign": "positive = right, 0 = infinite (curvature = -1/R)"
+   },
+   "expected": {
+    "E": 452877.9371,
+    "N": 4539659.548,
+    "heading": 0.583388619
+   },
+   "tolerance": {
+    "length": {
+     "abs": 0.001,
+     "why": "N printed to 1 mm at both ends"
+    },
+    "angle": {
+     "abs": 2e-08,
+     "why": "directions printed to 1e-9 rad but rounded inconsistently (7e-9 rad)"
+    }
+   },
+   "result_of_this_implementation": {
+    "dE_mm": -0.0124,
+    "dN_mm": -0.2259,
+    "dheading": -7.000000024071085e-09
+   }
+  },
+  {
+   "id": "PUB-AL22-A1-SEG5",
+   "source": "published",
+   "ref": "buildingSMART InfraRoom AL22 (RFI), Alignment1_horizontal.csv, segment 5 end = segment 6 start",
+   "url": "https://bsi-infraroom.github.io/MVD-Infra-Test-Instructions/E2a-TRAS/AL22/Dataset/Alignment1_horizontal.csv",
+   "inputs": {
+    "type": "LINE",
+    "start_E": 452877.9371,
+    "start_N": 4539659.548,
+    "start_heading": 0.583388619,
+    "csv_radius_start": 0,
+    "csv_radius_end": 0,
+    "length": 38.981516,
+    "csv_radius_sign": "positive = right, 0 = infinite (curvature = -1/R)"
+   },
+   "expected": {
+    "E": 452910.4711,
+    "N": 4539681.021,
+    "heading": 0.583388619
+   },
+   "tolerance": {
+    "length": {
+     "abs": 0.001,
+     "why": "N printed to 1 mm at both ends"
+    },
+    "angle": {
+     "abs": 2e-08,
+     "why": "directions printed to 1e-9 rad but rounded inconsistently (7e-9 rad)"
+    }
+   },
+   "result_of_this_implementation": {
+    "dE_mm": 0.0047,
+    "dN_mm": 0.1723,
+    "dheading": 0.0
+   }
+  },
+  {
+   "id": "PUB-AL22-A1-SEG6",
+   "source": "published",
+   "ref": "buildingSMART InfraRoom AL22 (RFI), Alignment1_horizontal.csv, segment 6 end = segment 7 start",
+   "url": "https://bsi-infraroom.github.io/MVD-Infra-Test-Instructions/E2a-TRAS/AL22/Dataset/Alignment1_horizontal.csv",
+   "inputs": {
+    "type": "CLOTHOID",
+    "start_E": 452910.4711,
+    "start_N": 4539681.021,
+    "start_heading": 0.583388619,
+    "csv_radius_start": 0,
+    "csv_radius_end": 1000,
+    "length": 40.0,
+    "csv_radius_sign": "positive = right, 0 = infinite (curvature = -1/R)"
+   },
+   "expected": {
+    "E": 452944.0007,
+    "N": 4539702.831,
+    "heading": 0.563388612
+   },
+   "tolerance": {
+    "length": {
+     "abs": 0.001,
+     "why": "N printed to 1 mm at both ends"
+    },
+    "angle": {
+     "abs": 2e-08,
+     "why": "directions printed to 1e-9 rad but rounded inconsistently (7e-9 rad)"
+    }
+   },
+   "result_of_this_implementation": {
+    "dE_mm": -0.0125,
+    "dN_mm": 0.7743,
+    "dheading": 7.000000024071085e-09
+   }
+  },
+  {
+   "id": "PUB-AL22-A1-SEG7",
+   "source": "published",
+   "ref": "buildingSMART InfraRoom AL22 (RFI), Alignment1_horizontal.csv, segment 7 end = segment 8 start",
+   "url": "https://bsi-infraroom.github.io/MVD-Infra-Test-Instructions/E2a-TRAS/AL22/Dataset/Alignment1_horizontal.csv",
+   "inputs": {
+    "type": "CIRCULARARC",
+    "start_E": 452944.0007,
+    "start_N": 4539702.831,
+    "start_heading": 0.563388612,
+    "csv_radius_start": 1000,
+    "csv_radius_end": 1000,
+    "length": 109.43175,
+    "csv_radius_sign": "positive = right, 0 = infinite (curvature = -1/R)"
+   },
+   "expected": {
+    "E": 453039.5298,
+    "N": 4539756.1,
+    "heading": 0.453956871
+   },
+   "tolerance": {
+    "length": {
+     "abs": 0.001,
+     "why": "N printed to 1 mm at both ends"
+    },
+    "angle": {
+     "abs": 2e-08,
+     "why": "directions printed to 1e-9 rad but rounded inconsistently (7e-9 rad)"
+    }
+   },
+   "result_of_this_implementation": {
+    "dE_mm": -0.0031,
+    "dN_mm": -0.3069,
+    "dheading": -8.999999967507222e-09
+   }
+  },
+  {
+   "id": "PUB-AL22-A1-SEG8",
+   "source": "published",
+   "ref": "buildingSMART InfraRoom AL22 (RFI), Alignment1_horizontal.csv, segment 8 end = segment 9 start",
+   "url": "https://bsi-infraroom.github.io/MVD-Infra-Test-Instructions/E2a-TRAS/AL22/Dataset/Alignment1_horizontal.csv",
+   "inputs": {
+    "type": "CLOTHOID",
+    "start_E": 453039.5298,
+    "start_N": 4539756.1,
+    "start_heading": 0.453956871,
+    "csv_radius_start": 1000,
+    "csv_radius_end": 0,
+    "length": 40.0,
+    "csv_radius_sign": "positive = right, 0 = infinite (curvature = -1/R)"
+   },
+   "expected": {
+    "E": 453075.7086,
+    "N": 4539773.16,
+    "heading": 0.433956864
+   },
+   "tolerance": {
+    "length": {
+     "abs": 0.001,
+     "why": "N printed to 1 mm at both ends"
+    },
+    "angle": {
+     "abs": 2e-08,
+     "why": "directions printed to 1e-9 rad but rounded inconsistently (7e-9 rad)"
+    }
+   },
+   "result_of_this_implementation": {
+    "dE_mm": -0.0069,
+    "dN_mm": -0.1629,
+    "dheading": 6.9999999685599334e-09
+   }
+  },
+  {
+   "id": "PUB-WSDOT-M22-97",
+   "source": "published",
+   "ref": "WSDOT Highway Surveying Manual M 22-97, Chapter 11 (January 2005), pages 11-14 to 11-16",
+   "url": "https://wsdot.wa.gov/publications/manuals/fulltext/M22-97/Chapter11.pdf",
+   "inputs": {
+    "units": "US survey feet",
+    "D_deg": 6.0,
+    "Ls": 360.0,
+    "R": "18000/(pi*D) = 954.929659 (US arc definition)"
+   },
+   "expected": {
+    "tau_deg": 10.8,
+    "k": 179.787,
+    "chord": 359.432,
+    "X": 358.718,
+    "Y": 22.57,
+    "p": 5.645
+   },
+   "tolerance": {
+    "length": {
+     "abs": 0.01,
+     "why": "legacy tables; the printed X and Y are inconsistent with the printed chord (sqrt(X^2+Y^2) = 359.427); loose check only"
+    }
+   },
+   "result_of_this_implementation": {
+    "tau_deg": 10.8,
+    "k": 179.78702682539273,
+    "chord": 359.43183136163617,
+    "X": 358.723001581646,
+    "Y": 22.56212605749045,
+    "p": 5.647696443831105
+   }
+  }
+ ]
+}
