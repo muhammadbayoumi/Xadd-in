@@ -121,11 +121,22 @@ namespace UI.Tests
         }
 
         [Fact]
+        public void The_data_download_moves_the_bar_while_it_runs()
+        {
+            // Icons and metadata in, the data lane part way: (1 + 1 + done/total) / 3. A bar that held at two thirds
+            // for the whole download, the longest step on a weak link, gave no sign that setup was still working
+            // (merge gate on #108, T5).
+            Assert.Equal(83, Seen(icons: IconSyncStatus.Succeeded, tables: 6, dataDone: 5, dataTotal: 10).Percent);
+            Assert.Equal(96, Seen(icons: IconSyncStatus.Succeeded, tables: 6, dataDone: 9, dataTotal: 10).Percent);
+        }
+
+        [Fact]
         public void The_bar_reads_100_only_once_everything_arrived()
         {
             Assert.Equal(100, Everything().Percent);
             // Every counter full, nothing ARRIVED yet: the icon lane is still writing its manifest.
-            Assert.True(Seen(iconsDone: 20, iconsTotal: 20, tables: 6, dataDone: 9, dataTotal: 9).Percent < 100);
+            // (0.99 + 1 + 0.99) / 3: a counter that is full but not arrived holds at 99 %.
+            Assert.Equal(99, Seen(iconsDone: 20, iconsTotal: 20, tables: 6, dataDone: 9, dataTotal: 9).Percent);
         }
 
         // ── Offline is only what the probe concluded ──

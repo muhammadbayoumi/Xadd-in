@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Threading;
 using mbiXaddin.Core.Setup;
 using Xunit;
@@ -15,14 +16,20 @@ namespace UI.Tests
     /// <see cref="SetupAttemptClock"/> can be reading the wall clock: a time sync or a DST change has nothing to
     /// stretch or shrink. The coordinator feeds it Stopwatch timestamps (FirstRunSetupWiringGuardTests holds that).
     /// </para>
+    ///
+    /// <para>
+    /// The counter runs at HPET's rate, neither 1000 a second (a millisecond) nor 10^7 (a TimeSpan tick): at either
+    /// of those a clock that ignored the rate it was given gave the same answers, so the conversion the clock exists
+    /// to do went untested (merge gate on #108, T1).
+    /// </para>
     /// </summary>
     public class SetupAttemptClockTests
     {
-        private const long PerSecond = 1000;
+        private const long PerSecond = 14_318_180;
         private long _now = 7_000_000;   // an arbitrary origin: only differences matter
 
         private SetupAttemptClock Clock() => new SetupAttemptClock(() => _now, PerSecond);
-        private void Wait(double seconds) => _now += (long)(seconds * PerSecond);
+        private void Wait(double seconds) => _now += (long)((decimal)seconds * PerSecond);   // exact for tenths
         private long Stamp() => _now;
 
         [Fact]
@@ -121,6 +128,19 @@ namespace UI.Tests
 
             Assert.Equal(TimeSpan.Zero, clock.SinceStart);
             Assert.Equal(TimeSpan.Zero, clock.SinceProgress(0));
+        }
+
+        [Fact]
+        public void On_the_add_ins_own_clock_a_moment_reads_as_a_moment()
+        {
+            // The coordinator's source and rate. A clock that read Stopwatch ticks as milliseconds made one real
+            // second ten thousand, past the ceiling, and every first run failed 'took too long' on its first tick.
+            var clock = new SetupAttemptClock(Stopwatch.GetTimestamp, Stopwatch.Frequency);
+            clock.StartAttempt();
+            Thread.Sleep(200);
+
+            Assert.InRange(clock.SinceStart, TimeSpan.FromMilliseconds(100), TimeSpan.FromSeconds(10));
+            Assert.Equal(SetupWatchdogVerdict.KeepWaiting, clock.Verdict(lastByteTimestamp: 0, lanesStarted: true));
         }
 
         [Fact]
