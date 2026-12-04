@@ -24,16 +24,50 @@ namespace Core.Tests
         private static readonly Regex TimeoutConstant = new Regex(
             @"private const int (\w*(?:Timeout|Grace|Debounce)\w*)\s*=\s*([\d_]+)\s*;", RegexOptions.Compiled);
 
-        private static string BootstrapperSource()
+        // A stage limit something outside the Bootstrapper honours too is defined once, in Core/BootLimits.cs, and the
+        // Bootstrapper declares it as a reference. The digits-only pattern above skipped that shape, so moving the
+        // licence limit there took it out of every test below: 600_000 passed (merge gate on #79, second pass).
+        private static readonly Regex LimitReference = new Regex(
+            @"private const int (\w*(?:Timeout|Grace|Debounce)\w*)\s*=\s*BootLimits\.(\w+)\s*;", RegexOptions.Compiled);
+
+        private static string BootstrapperSource() => Source("mbiXaddin", "Bootstrap", "Bootstrapper.cs");
+
+        private static string Source(params string[] parts)
         {
             var dir = new DirectoryInfo(AppContext.BaseDirectory);
             while (dir != null)
             {
-                string candidate = Path.Combine(dir.FullName, "mbiXaddin", "Bootstrap", "Bootstrapper.cs");
+                string candidate = Path.Combine(new[] { dir.FullName }.Concat(parts).ToArray());
                 if (File.Exists(candidate)) return FakeAsyncGuardTests.BlankComments(File.ReadAllText(candidate));
                 dir = dir.Parent;
             }
             return null;
+        }
+
+        /// <summary>
+        /// Every stage limit the Bootstrapper declares, with its value in milliseconds: a literal, or a BootLimits
+        /// constant read from that file. A reference that cannot be resolved fails here rather than drop out unseen.
+        /// </summary>
+        private static List<(string Name, int Ms)> StageLimits(string source)
+        {
+            var limits = TimeoutConstant.Matches(source).Cast<Match>()
+                .Select(m => (m.Groups[1].Value, int.Parse(m.Groups[2].Value.Replace("_", "")))).ToList();
+
+            var references = LimitReference.Matches(source).Cast<Match>().ToList();
+            if (references.Count == 0) return limits;
+
+            string bootLimits = Source("mbiXaddin", "Core", "BootLimits.cs");
+            Assert.True(bootLimits != null, "Could not locate Core/BootLimits.cs - the limits declared from it went unchecked.");
+
+            foreach (Match m in references)
+            {
+                var value = Regex.Match(bootLimits, @"public const int " + Regex.Escape(m.Groups[2].Value) + @"\s*=\s*([\d_]+)\s*;");
+                Assert.True(value.Success,
+                    $"{m.Groups[1].Value} is declared from BootLimits.{m.Groups[2].Value}, which this guard cannot read as a number.");
+                limits.Add((m.Groups[1].Value, int.Parse(value.Groups[1].Value.Replace("_", ""))));
+            }
+
+            return limits;
         }
 
         [Fact]
@@ -48,10 +82,8 @@ namespace Core.Tests
 
             var unused = new List<string>();
 
-            foreach (Match m in TimeoutConstant.Matches(source))
+            foreach (var (name, _) in StageLimits(source))
             {
-                string name = m.Groups[1].Value;
-
                 // One occurrence is the declaration itself; a real limit is referenced at least once more.
                 int uses = Regex.Matches(source, @"\b" + Regex.Escape(name) + @"\b").Count;
                 if (uses < 2) unused.Add(name);
@@ -87,11 +119,10 @@ namespace Core.Tests
             // so the sum is what a user on a bad network actually waits — the next test covers that.
             string source = BootstrapperSource();
 
-            foreach (Match m in TimeoutConstant.Matches(source))
+            foreach (var (name, ms) in StageLimits(source))
             {
-                int ms = int.Parse(m.Groups[2].Value.Replace("_", ""));
                 Assert.True(ms <= 60_000,
-                    $"{m.Groups[1].Value} is {ms / 1000}s. A single boot stage that can hold the pipeline " +
+                    $"{name} is {ms / 1000}s. A single boot stage that can hold the pipeline " +
                     "that long is indistinguishable from a hang.");
             }
         }
@@ -124,6 +155,13 @@ namespace Core.Tests
             // Guards the guard — a regex that matched nothing would make all of the above vacuous.
             var found = TimeoutConstant.Matches(BootstrapperSource()).Cast<Match>().ToList();
             Assert.True(found.Count >= 5, $"Only {found.Count} timeout constants found; the pattern has drifted.");
+        }
+
+        [Fact]
+        public void A_limit_kept_in_BootLimits_is_checked_like_one_declared_here()
+        {
+            // Guards the second pattern: the licence limit is the one the Bootstrapper takes from BootLimits today.
+            Assert.Contains(StageLimits(BootstrapperSource()), l => l.Name == "LicenseCheckTimeoutMs" && l.Ms > 0);
         }
     }
 }

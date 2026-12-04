@@ -11,11 +11,17 @@
  * arrived. It publishes its own snapshot on its own event, which only the ribbon listens to (ruling 10B).
  *
  * WHAT IT DOES NOT DO. It decides nothing itself: every rule is a pure class proven in UI.Tests -
- * SetupProgress and SetupSession (what arrived, finished, the bar, what a tick or the end of the lanes means,
- * what a Retry runs, when a returning connection retries, what counts as progress), SetupConnectivity,
- * SetupRecordPolicy, SetupStepRules, SetupWatchdog with SetupAttemptClock, and SetupProgressMath. This file
- * gathers the facts, applies those rules, and owns the clock, the file and the threads. (It used to make
- * several of those decisions inline, where no test could reach them: merge gate on #79, should fix.)
+ * SetupProgress and SetupSession (what arrived, finished, the bar and the bar an attempt opens at, what a tick
+ * or the end of the lanes means, what the boot's lanes get once an attempt stops, what a Retry runs and how long
+ * it lets the boot's lanes unwind first, when a returning connection retries, what counts as progress, and why
+ * setup stops without a connection), SetupConnectivity, SetupRecordPolicy, SetupStepRules, SetupWatchdog with
+ * SetupAttemptClock, and SetupProgressMath. This file gathers the facts, applies those rules, and owns the clock,
+ * the file and the threads. The only causes named here are RetryCoreAsync's two exception backstops. (It made
+ * several of those decisions inline, where no test could reach them: the merge gate on #79, should fix, twice.)
+ *
+ * No test project compiles this file, so FirstRunSetupWiringGuardTests holds how each rule is applied: whole
+ * statements, inside the method they belong to. A change here that breaks one of them fails that test and says
+ * which property went.
  *
  * THREADS. The watchdog ticks on a thread-pool timer once a second; Retry runs on the pool; the record is
  * written from either. Every mutation of the session happens under _gate, and the event is posted to the
@@ -95,7 +101,6 @@ namespace mbiXaddin.Infrastructure.Setup
         private const string SourceName = "Setup";
 
         private static readonly TimeSpan Tick = TimeSpan.FromSeconds(1);
-        private static readonly TimeSpan PreviousAttemptGrace = TimeSpan.FromSeconds(5);
         private static readonly TimeSpan BusyRetryDelay = TimeSpan.FromSeconds(2);
 
         // The boot's own licence limit (lane A), from its one definition - not a second literal (merge gate on #79).
@@ -261,7 +266,7 @@ namespace mbiXaddin.Infrastructure.Setup
         public void ReportOffline()
         {
             if (!IsSetupNeeded) return;
-            Fail(SetupFailureCause.Offline, "the boot found no confirmed connection");
+            Fail(SetupSession.OnNoConfirmedConnection().Cause, "the boot found no confirmed connection");
         }
 
         public async Task<bool> SuperviseAsync(Task lanes, int afterSuccessMs, CancellationToken ct)
@@ -286,9 +291,9 @@ namespace mbiXaddin.Infrastructure.Setup
 
             if (winner == cancelled) return false;
 
-            // The attempt stopped. A watchdog failure means the lanes must be cancelled; a success means
-            // only that setup no longer needs them, and the rest get the ordinary fixed bound.
-            if (Snapshot.Phase == SetupPhase.Succeeded)
+            // The attempt stopped: what that means for the lanes is SetupSession's answer. False tells the caller
+            // to cancel them.
+            if (SetupSession.LanesAfterStop(Snapshot.Phase) == SetupStoppedLanes.FinishWithinTheOrdinaryBound)
                 return await Task.WhenAny(lanes, Task.Delay(afterSuccessMs, ct)).ConfigureAwait(false) == lanes;
 
             return false;
@@ -303,7 +308,7 @@ namespace mbiXaddin.Infrastructure.Setup
             _attemptStartBytes = _meter.TotalBytes;
             _highWater = default(SetupCounters);
             _attemptStopped = NewStopSignal();
-            _snapshot = SetupSnapshot.Running(BaselinePercent(), TimeSpan.Zero);
+            _snapshot = SetupSnapshot.Running(SetupSession.OpeningPercent(_record), TimeSpan.Zero);
 
             _timer?.Dispose();
             _timer = new Timer(_ => SafeTick(), null, Tick, Tick);
@@ -490,7 +495,7 @@ namespace mbiXaddin.Infrastructure.Setup
                 // 1. Let lanes the watchdog cancelled finish unwinding, briefly, before asking the same
                 //    single-flight services again.
                 if (previous != null && !previous.IsCompleted)
-                    await Task.WhenAny(previous, Task.Delay(PreviousAttemptGrace, ct)).ConfigureAwait(false);
+                    await Task.WhenAny(previous, Task.Delay(SetupSession.PreviousLanesGrace, ct)).ConfigureAwait(false);
 
                 // 2. A confirmed connection first (#66; the owner's ruling of 2026-12-03). The download services
                 //    skip their work unless the state is Online, so starting them on an unfinished probe would
@@ -503,7 +508,7 @@ namespace mbiXaddin.Infrastructure.Setup
 
                 if (!SetupConnectivity.CanDownload(_state.Snapshot.Connectivity))
                 {
-                    Fail(SetupFailureCause.Offline, "no confirmed connection when Retry started");
+                    Fail(SetupSession.OnNoConfirmedConnection().Cause, "no confirmed connection when Retry started");
                     return;
                 }
 
@@ -652,9 +657,6 @@ namespace mbiXaddin.Infrastructure.Setup
             if (SetupSession.Moved(_highWater, counters, recorded)) _clock.StepProgressed();
             _highWater = _highWater.HighWater(counters);
         }
-
-        private int BaselinePercent()
-            => SetupProgressMath.PercentAcross(s => _record.HasStep(s) ? 1.0 : 0.0);
 
         // ═══════════════════════════════════════════════════════════
         // Publishing (ruling 10B: an event only the ribbon listens to)
