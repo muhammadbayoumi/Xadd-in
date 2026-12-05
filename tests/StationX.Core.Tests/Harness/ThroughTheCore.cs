@@ -75,5 +75,36 @@ namespace StationX.Core.Tests.Harness
                 Chord = Math.Sqrt(x * x + y * y),
             };
         }
+
+        /// <summary>
+        /// For comparison only (facts-geometry 4.3): the section turned rigidly about the secondary axis by the
+        /// crossfall's angle there, instead of sheared. Phase 1 places by shear and the core has no rotation; the
+        /// study's two rotation cases are computed here from the core's frame, reference level and road surface.
+        /// </summary>
+        public static void Rotated(PlacementFrame frame, double referenceElevation, RoadSurface surface,
+                                   double dX, double dY, out double e, out double n, out double z)
+        {
+            double s = frame.Station;
+            double d = frame.Axis.Offset;
+            double up = VectorModel.Ok(surface.Rise(s, d + 1e-3), "rise beside the axis");
+            double down = VectorModel.Ok(surface.Rise(s, d - 1e-3), "rise beside the axis");
+            double angle = Math.Atan((up - down) / 2e-3);
+            double h = dX * Math.Cos(angle) - dY * Math.Sin(angle);
+            e = frame.Origin.E + h * Math.Cos(frame.Direction);
+            n = frame.Origin.N + h * Math.Sin(frame.Direction);
+            z = referenceElevation + dX * Math.Sin(angle) + dY * Math.Cos(angle);
+        }
+
+        /// <summary>
+        /// The sample workbooks' θ: degrees counter-clockwise from +E toward the workbook's +dX side, in [0, 360). The
+        /// core's direction points left; the second workbook's +dX points right.
+        /// </summary>
+        public static double WorkbookTheta(double direction, string workbookDxSide)
+        {
+            double radians = workbookDxSide == "left" ? direction : direction - Math.PI;
+            double degrees = radians * (180.0 / Math.PI);
+            double reduced = degrees % 360.0;
+            return reduced < 0 ? reduced + 360.0 : reduced;
+        }
     }
 }

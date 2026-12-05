@@ -60,6 +60,12 @@ namespace mbi.stationx.core
 
         /// <summary>The profile, and so every elevation.</summary>
         Profile = 1,
+
+        /// <summary>The crossfall and surfacing rows.</summary>
+        RoadSurface = 2,
+
+        /// <summary>One secondary axis's offsets (subject: the axis's name).</summary>
+        AxisOffsets = 3,
     }
 
     /// <summary>One output an Error blocks directly.</summary>
@@ -137,6 +143,12 @@ namespace mbi.stationx.core
         internal const string CurvesOverlap = "V-04";
         internal const string TooFewPvis = "V-07";
         internal const string AnglePoint = "V-08";
+        internal const string SurfaceSharedStation = "X-01";
+        internal const string Surfacing = "X-04";
+        internal const string SteepSlope = "X-05";
+        internal const string NoSurfaceRows = "X-06";          // not in the design's catalogue: #100 item 1
+        internal const string NoAxis = "A-01";
+        internal const string OffsetSharedStation = "A-03";
     }
 
     /// <summary>Builds issues with data written in the invariant culture (design 4.4.1, rule 2).</summary>

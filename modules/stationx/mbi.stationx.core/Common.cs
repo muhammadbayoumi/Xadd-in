@@ -74,6 +74,14 @@ namespace mbi.stationx.core
             return new Evaluation<T>(EvaluationStatus.Ambiguous, default(T), requested, double.NaN, double.NaN);
         }
 
+        /// <summary>The same failure, carried to another value type.</summary>
+        internal static Evaluation<T> FailedLike<TOther>(Evaluation<TOther> failed)
+        {
+            if (failed.IsOk)
+                throw new ArgumentException("Only a failed evaluation can be carried over.", nameof(failed));
+            return new Evaluation<T>(failed.Status, default(T), failed.Requested, failed.RangeFrom, failed.RangeTo);
+        }
+
         /// <summary>Whether the value exists, and why not.</summary>
         public EvaluationStatus Status { get; }
 
@@ -139,5 +147,12 @@ namespace mbi.stationx.core
 
         /// <summary>The inverse (a point to its station and offset) stops when |g| is below this (m).</summary>
         public const double InverseStop = 1e-10;
+
+        /// <summary>
+        /// A level difference no more than this (m) past the matching tolerance is within it: heights typed to the
+        /// millimetre that differ by exactly the tolerance can differ by a hair more in binary, as 17.25 - 17.22 is
+        /// 0.030000000000001137 (merge gate, #103; #100).
+        /// </summary>
+        public const double LevelSlack = 1e-9;
     }
 }

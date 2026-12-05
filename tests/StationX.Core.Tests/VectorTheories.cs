@@ -53,8 +53,28 @@ namespace StationX.Core.Tests
         public void Vertical(string id) => Pass("vertical.json", id);
 
         [Theory]
+        [MemberData(nameof(CasesOf), "crossfall.json")]
+        public void Crossfall(string id) => Pass("crossfall.json", id);
+
+        [Theory]
+        [MemberData(nameof(CasesOf), "section_placement.json")]
+        public void SectionPlacement(string id) => Pass("section_placement.json", id);
+
+        [Theory]
+        [MemberData(nameof(CasesOf), "level_comparison.json")]
+        public void LevelComparison(string id) => Pass("level_comparison.json", id);
+
+        [Theory]
         [MemberData(nameof(CasesOf), "published_clothoids.json")]
         public void PublishedClothoids(string id) => Pass("published_clothoids.json", id);
+
+        [Theory]
+        [MemberData(nameof(CasesOf), "sample_bridge1.json")]
+        public void SampleBridge1(string id) => Pass("sample_bridge1.json", id);
+
+        [Theory]
+        [MemberData(nameof(CasesOf), "sample_bridge2.json")]
+        public void SampleBridge2(string id) => Pass("sample_bridge2.json", id);
 
         /// <summary>
         /// The study's checker (check_vectors.py) made 1,906 comparisons over 105 cases in 10 files. The C# harness must
@@ -67,9 +87,14 @@ namespace StationX.Core.Tests
             {
                 // file: { cases, comparisons }
                 { "alignment.json", new[] { 4, 464 } },
+                { "crossfall.json", new[] { 2, 254 } },
                 { "fresnel.json", new[] { 9, 18 } },
                 { "horizontal_elements.json", new[] { 11, 208 } },
+                { "level_comparison.json", new[] { 3, 24 } },
                 { "published_clothoids.json", new[] { 10, 35 } },
+                { "sample_bridge1.json", new[] { 35, 351 } },
+                { "sample_bridge2.json", new[] { 13, 167 } },
+                { "section_placement.json", new[] { 9, 270 } },
                 { "vertical.json", new[] { 9, 115 } },
             };
 
