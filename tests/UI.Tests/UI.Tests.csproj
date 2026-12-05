@@ -54,6 +54,8 @@
          watchdog, the combined progress, and what the "Setup" group shows. All pure, so the rules
          that decide whether a new user ever gets their ribbon are proven without Office. -->
     <Compile Include="..\..\mbiXaddin\Core\Setup\FirstRunSetup.cs" Link="FirstRunSetup.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\Setup\SetupSession.cs" Link="SetupSession.cs" />
+    <Compile Include="..\..\mbiXaddin\Infrastructure\Setup\SetupRecordStore.cs" Link="SetupRecordStore.cs" />
     <Compile Include="..\..\mbiXaddin\Core\UI\FirstRunSetupView.cs" Link="FirstRunSetupView.cs" />
     <Compile Include="..\..\mbiXaddin\Core\UI\MenuFacets.cs" Link="MenuFacets.cs" />
     <Compile Include="..\..\mbiXaddin\Core\UI\MenuFacetState.cs" Link="MenuFacetState.cs" />
@@ -70,6 +72,7 @@
          builder (no VSTO/Office); Severity/SeverityConvert live in LogDomain, and the culture-safe instant
          parse now goes through LicenseServerTime. -->
     <Compile Include="..\..\mbiXaddin\Core\Logging\LogDomain.cs" Link="LogDomain.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\Logging\ILoggerService.cs" Link="ILoggerService.cs" />
     <Compile Include="..\..\mbiXaddin\Infrastructure\Security\LicenseServerTime.cs" Link="LicenseServerTime.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Constants\SyncStatus.cs" Link="SyncStatus.cs" />
     <Compile Include="..\..\mbiXaddin\UI\TaskPane\EtlStyles.cs" Link="EtlStyles.cs" />

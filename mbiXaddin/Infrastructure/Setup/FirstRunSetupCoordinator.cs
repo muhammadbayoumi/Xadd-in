@@ -764,55 +764,5 @@ namespace mbiXaddin.Infrastructure.Setup
         }
     }
 
-    /// <summary>
-    /// Reads and writes the setup record (Core/Setup/FirstRunSetup.cs) at %LOCALAPPDATA%\MBI\mbiXaddin\setup.json,
-    /// beside the icon set it describes. Local, not roaming: the icon set is per machine.
-    /// </summary>
-    internal sealed class SetupRecordStore
-    {
-        private readonly string _path;
-        private readonly ILoggerService _logger;
-
-        public SetupRecordStore(string path, ILoggerService logger)
-        {
-            _path = path;
-            _logger = logger;
-        }
-
-        public SetupRecord Read()
-        {
-            try
-            {
-                return File.Exists(_path) ? SetupRecord.Parse(File.ReadAllText(_path)) : SetupRecord.Missing;
-            }
-            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
-            {
-                // Unreadable reads as Missing, which hands the decision to the legacy rule: an existing
-                // install keeps its ribbon, a fresh one is still set up.
-                _logger?.LogWarning($"Setup record unreadable ({ex.GetType().Name}) — treating it as missing.", "Setup");
-                return SetupRecord.Missing;
-            }
-        }
-
-        /// <summary>
-        /// Write-then-replace, so a crash mid-write leaves the previous record rather than a torn one. A write
-        /// that fails costs a resume (setup runs again next start), never a lock-out, so it is logged and absorbed.
-        /// </summary>
-        public void Write(SetupRecord record)
-        {
-            try
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(_path));
-                string temp = _path + ".tmp";
-                File.WriteAllText(temp, record.Serialize());
-
-                if (File.Exists(_path)) File.Replace(temp, _path, null);
-                else File.Move(temp, _path);
-            }
-            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
-            {
-                _logger?.LogWarning($"Setup record could not be saved ({ex.GetType().Name}: {ex.Message}).", "Setup");
-            }
-        }
-    }
+    // The setup record's store is Infrastructure/Setup/SetupRecordStore.cs, which arrived on main with part 4a (#108).
 }
