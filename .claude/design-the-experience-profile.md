@@ -30,20 +30,32 @@ owner's choice for Xadd-in, and the same pin ScrapeX uses.
 - **Xadd-in's source rule** ranks Supabase's own sources, draws the Office- and
   Windows-native boundary, states the gap rule and sets the conflict order:
   `drafts/design-reference/XADDIN-DESIGN-SYSTEM-SOURCES.md` in Oxygen. It is a draft,
-  carried into Oxygen on the owner's ruling (Oxygen `decisions/0016`), and it stands until
-  Oxygen's contract replaces it. Where it names ScrapeX's notice as the home of the pin,
-  Oxygen's `system.json` is that home now.
+  carried into Oxygen as it stood (Oxygen `decisions/0016`), and nothing under Oxygen's
+  `drafts/` is its reference yet. A study that relies on a part of it verifies that part at
+  the pin and moves it to its place in Oxygen, as Oxygen's `drafts/README.md` says. Where
+  the draft disagrees with Oxygen's own files or decisions, or with a decision of the
+  owner's, those win. Three disagreements are known: the pin's home is Oxygen's
+  `system.json`, not ScrapeX's notice; Supabase is checked out with Oxygen's
+  `upstream-checkout`, not ScrapeX's tool; and no Supabase value that fails WCAG ships,
+  where the draft lists such values as shipping (`decisions/0008`).
 - **The record of departures is Oxygen's, not Xadd-in's**, because a departure holds for
   every product.
   - **Mandate rows** go to Oxygen's mandates file, which arrives with its contract (v0.1,
     step 3). Not on record — until that file exists, no mandate can be recorded, and a
     surface that needs one waits for it.
-  - **Gap rows** go to Oxygen's `sources/register.json`, which records every outside
-    source, its licence as read, where it was read and what it governs. Gaps studied
-    before Oxygen existed are listed in the draft register,
+  - **Gap rows** go to Oxygen's gap register, `sources/gaps.json`, which arrives with the
+    registers (v0.1, step 3). The source a gap borrows from also gets its row in
+    `sources/register.json`, which records every outside source and its licence. Not on
+    record — until `gaps.json` exists, no gap row can be recorded, and a surface that needs
+    one waits for it. Gaps studied before Oxygen existed are listed in the draft register,
     `drafts/design-reference/parts/reference-10-register.md` in Oxygen.
-  - Where an outside source's rule is vague, Xadd-in sets an exact limit of its own and
-    records it beside the gap row (the owner's rule).
+  - **A row lands** through an Oxygen pull request that links the Xadd-in pull request
+    needing it (Oxygen's `CONTRIBUTING.md`). The owner merges it before that one.
+  - **Where an outside source states a rule imprecisely, the exact limit is Oxygen's**,
+    never Xadd-in's alone (Oxygen `decisions/0008`), and it holds for every product
+    (`decisions/0009`). The study proposes it and puts it to the owner, with pictures where
+    it is visual. It is recorded as an Oxygen `decisions/` file, which a session drafts and
+    he merges.
   - Every pack meets WCAG 2.2 AA with no departure from it; a value that fails is replaced
     only by a mandate the owner picks from pictures (Oxygen `decisions/0008`).
 - **Barred:** the interface of any other product. The module window's layout follows a
@@ -66,33 +78,53 @@ user.
 | Surface | What it holds | Harness |
 |---|---|---|
 | **The Excel ribbon** | Xadd-in's tabs, groups, controls and menus, drawn by Office from the Ribbon Designer and the data-driven menus | Excel running the development build. The states a control can take are in `docs/RibbonButtonStates.md`. Not on record — how each state is reached in the development build; the first ribbon study writes it here. |
-| **WinForms surfaces** | the mbi.platform window and the module sections it hosts (StationX first); the dialog family; the Log Viewer; the task-pane views (the task pane's own frame is Excel's) | **The gallery: the owner's choice, not built yet.** It comes first, as its own change the owner approves; until it lands no WinForms mock-up is drawn, and this row then names it in full. As studied, it is `mbi.gallery.exe`, built in the solution. It opens the shipped parts on .NET Framework 4.8, in a process that declares Excel's DPI awareness. Every state is a named scenario, built through the module's public API with the project's sample data and the product's own strings. A capture mode copies each scenario from the screen over a neutral backdrop, so the frame, the shadow and any open menu, list, tooltip or dialog are in the picture, with numbered markers and a marker sheet. The same scenarios run as tests in CI. What only Excel shows stays with Excel running the development build: keyboard handling on Excel's message loop, the window's owner (minimising, closing, switching workbooks), Office's theme as Office reports it, Office's "Optimize for compatibility" mode, and Excel busy. Not on record — where the gallery lives: in this repository, or in its own once mbi.platform serves more than one product. |
-| **Sheets Xadd-in writes** | result sheets (StationX's Report and Points first) and the tables a module creates in the user's workbook | Excel running the development build. Excel draws a sheet; Xadd-in decides its content, its order, its formats and its page setup. |
+| **WinForms surfaces** | the mbi.platform window and the module sections it hosts (StationX first); the dialog family; the Log Viewer; the task-pane views (the task pane's own frame is Excel's) | **The gallery: the owner's choice, not built yet.** It comes first, as its own change the owner approves; until it lands no WinForms mock-up is drawn, and this row then names it in full. As studied, it is `mbi.gallery.exe`, built in the solution. It opens the shipped parts on .NET Framework 4.8, in a process that declares Excel's DPI awareness. Every state is a named scenario, built through the module's public API with the project's sample data and the product's own strings. A capture mode copies each scenario from the screen over a neutral backdrop, so the frame, the shadow and any open menu, list, tooltip or dialog are in the picture, with numbered markers and a marker sheet. The same scenarios run as tests in CI. What only Excel shows stays with Excel running the development build: keyboard handling on Excel's message loop, the window's owner (minimising, closing, switching workbooks), Office's theme as Office reports it, Office's "Optimize for compatibility" mode, and Excel busy. Not on record — how each state that only Excel shows is reached in the development build: these, and any of section 4's states the gallery cannot build; the first study that needs one writes it here. Not on record — where the gallery lives: in this repository, or in its own once mbi.platform serves more than one product. |
+| **Sheets Xadd-in writes** | result sheets (StationX's Report and Points first) and the tables a module creates in the user's workbook | Excel running the development build. Excel draws a sheet; Xadd-in decides its content, its order, its formats and its page setup. Not on record — how each state is reached in the development build; the first study of a sheet writes it here. |
 
 **Shared components and tokens.** Today the dialog family's authored files are the shared
 WinForms parts: `mbiXaddin/Infrastructure/UI/DialogTheme.cs` (its colours and fonts), and
 `FluentButton.cs`, `FluentDialog.cs` and `ModernDialog.cs` beside it. The shell's
 components join them when mbi.platform lands. Tokens come from Oxygen's generated C#, at
-the release Xadd-in pins; until then, `DialogTheme.cs` is the only place a WinForms surface
-takes a colour or a font from.
+the release Xadd-in pins. Until then, new WinForms work takes its colours and fonts from
+`DialogTheme.cs`, never from a new palette or a literal. The other sources in use today
+stay until they move: the Log Viewer's `ViewerTheme` and the ETL Inspector's `EtlStyles`
+until they migrate to Oxygen (step 10 of its blueprint), and the `SystemColors` that Data
+Explorer, the Schema Guide and the User Guide take, which the owner's decision D16 keeps
+in the light theme.
 
-**The native boundary** is drawn in Xadd-in's source rule (section 2), which governs. In
+**The native boundary** is drawn in Xadd-in's source rule (section 2) and in the owner's
+decision D16 of 2026-11-30, recorded in the draft reference beside it in Oxygen
+(`drafts/design-reference/XADDIN-DESIGN-REFERENCE.md`). Where they differ, D16 wins. In
 short:
 
 - **Native, and kept native:** the ribbon's rendering, layout, sizing, KeyTips and
-  ScreenTips, and its images (16 and 32 px, from `imageMso` or embedded resources); Excel's
-  own dialogs, sheets and task-pane frame; Windows' window frame, the focus cues of native
-  controls, and the contrast themes. Supabase governs the words Xadd-in puts on them.
-- **WinForms controls are the base, customised to Supabase's values, never redrawn as
-  Supabase's components** (the owner's native-first rule): a button is `FluentButton`,
-  tabs are a themed `TabControl`, a table is a themed `DataGridView`, a dialog is the
-  `ModernDialog` family.
+  ScreenTips, and its 16 and 32 px images: Office's built-in `imageMso`, or Xadd-in's icon
+  set (`Icons/` and `Icons/icons_map.json`, which the asset channel delivers without a
+  release); Excel's own dialogs, sheets and task-pane frame; Windows' window frame, the
+  focus cues of native controls, and the contrast themes. Supabase governs the words
+  Xadd-in puts on them, what each icon means, and that an icon is paired with text.
+- **Native WinForms controls are the base, customised, never rebuilt** (D16, the owner's
+  native-first rule): Windows draws each one's border, states, focus, scrollbar and
+  drop-down, and Xadd-in sets its font everywhere and its colours from tokens wherever the
+  control exposes them. So tabs are a native `TabControl`, a table is a `DataGridView`, and
+  a pane's button stays a `Button` with `FlatStyle.System`. Xadd-in draws only the parts
+  the source rule lists as its own, the dialog family and its `FluentButton` among them,
+  and D16's one shared field shell; Supabase governs those in full. Any other control
+  Xadd-in would draw is an exception the owner approves with its reason, and is then listed
+  here.
 - **What the platform imposes, and is therefore a translation rather than a departure:**
-  Supabase's OKLCH colours become sRGB, the only colour space GDI+ draws in; the system
-  font, Segoe UI, replaces Supabase's web fonts, because native controls take it (the owner
-  confirmed it); motion is only what a WinForms timer can draw; corners are rounded only
-  where a control is owner-drawn. Any other change, such as an accent, a typeface, or an
-  overlay or toast left out, is a departure.
+  Supabase's OKLCH colours become sRGB, the only colour space GDI+ draws in; motion is only
+  what a WinForms timer can draw; corners are rounded only where a control is owner-drawn.
+  Any other change, such as an accent, a typeface, or an overlay or toast left out, is a
+  departure.
+- **The type is a departure the owner approved** (D9 of the draft reference, 2026-11-30, a
+  study-backed proposal): Segoe UI for Supabase's sans and Segoe UI Semibold for its
+  headings, Consolas for its mono, its weights 450 and 500 drawn as 400 and 600, and all
+  WinForms text drawn through `TextRenderer`. WinForms does not impose it: its default font
+  is Microsoft Sans Serif, and `DialogTheme.cs` chooses Segoe UI in code. It is re-opened
+  when the pin moves. Not on record — whether it waits for its row in Oxygen's record of
+  departures, as section 2 has a surface wait, or holds on the owner's approval until those
+  files land; every WinForms surface uses it.
 
 ## 4. Sizes, themes, data, states and checks
 
@@ -137,8 +169,10 @@ and the dialog family already draws an Arabic case.
 
 **Checks this project adds to the critical review:**
 
-- **Native-first:** a native control redrawn to look like a Supabase component is a must
-  fix, unless a gap row records why.
+- **Native-first:** a control Xadd-in draws itself where a native one exists is a must
+  fix, unless section 3 lists it or the owner has approved it, with its reason, in the
+  surface's study. A native control that takes Supabase's font and colours through what it
+  exposes is the base, not a finding.
 - **Excel's thread:** every control, and every write to Excel, happens on Excel's thread
   (rules 1 and 9 of the conventions file).
 - **The controls the review profile lists** apply to every surface's code as well.
@@ -154,11 +188,15 @@ Microsoft's ribbon guidance disagrees.
 
 ## 6. Where a study is recorded
 
-In this repository's issues. A plan is a milestone, for example "StationX phase 1". A
-surface's study is one issue in that plan's milestone, titled `Study: <surface>`. The
-reference sheet, the images, the review's result and the owner's answer are posted on it
-as they come. A session finds a surface's study by searching issue titles for `Study:` and
-the surface's name, in every state. A closed study stays closed: a later change to the
+In this repository's issues. A surface's study is one issue titled
+`Study: design of <surface>`, for example `Study: design of the StationX window`.
+`Study:` is the prefix the record-it profile gives an open problem that needs
+investigating; "design of" marks a surface's study among the others. Where the work
+belongs to a plan, the issue is in that plan's milestone ("StationX phase 1" is the
+first). The reference sheet, the images, the review's result and the owner's answer are
+posted on it as they come. A session finds a surface's study by searching titles for the
+phrase `Study: design of` and the surface's name, in every state; a `Study:` issue without
+that phrase is not a surface's study. A closed study stays closed: a later change to the
 surface opens a new study that links to the old one.
 
 ## 7. Gap sources for this platform
@@ -174,4 +212,4 @@ ribbon and add-in guidance; and WCAG 2.2, whose AA level every Oxygen pack meets
 
 **The gaps already named**, each with the sources it is studied against, are in the source
 rule's gap table and in the draft register in Oxygen. A new gap row goes to Oxygen's
-`sources/register.json`.
+`sources/gaps.json`, as section 2 says.
