@@ -59,11 +59,14 @@ namespace UI.Tests
         [InlineData(SetupRecordState.InProgress,  true,  true,       false)]
         [InlineData(SetupRecordState.Complete,    false, false,      false)]
         [InlineData(SetupRecordState.Complete,    true,  false,      false)]
+        [InlineData(SetupRecordState.Unreadable,  false, true,       false)]
+        [InlineData(SetupRecordState.Unreadable,  true,  true,       false)]
         public void Every_record_state_and_icon_set_combination_is_decided(
             SetupRecordState state, bool hasIcons, bool needsSetup, bool legacy)
         {
             var record = state == SetupRecordState.Missing ? SetupRecord.Missing
                 : state == SetupRecordState.InProgress ? SetupRecord.Missing.Begin()
+                : state == SetupRecordState.Unreadable ? SetupRecord.Unreadable
                 : SetupRecord.Missing.Complete();
             Assert.Equal(state, record.State);
             Assert.Equal(needsSetup, SetupRecordPolicy.NeedsSetup(record, hasIcons));
@@ -126,12 +129,32 @@ namespace UI.Tests
         [InlineData("   ")]
         [InlineData("not json")]
         [InlineData("{\"State\":\"Exploded\"}")]
+        [InlineData("{\"State\":\"Missing\"}")]
         [InlineData("<html>captive portal</html>")]
-        public void A_missing_or_unreadable_record_reads_as_missing(string text)
+        public void A_record_file_that_is_not_a_record_reads_as_unreadable(string text)
         {
-            // Missing hands the decision to the legacy rule, which is the safe answer both ways: an old
-            // install keeps its ribbon, a fresh one still gets set up.
-            Assert.Equal(SetupRecordState.Missing, SetupRecord.Parse(text).State);
+            // Parse is handed the text of a setup.json that EXISTS. It used to read garbage as Missing, the
+            // legacy rule then saw an icon set and wrote setup Complete - so a first run interrupted before its
+            // data, whose record was then damaged, opened the full ribbon with nothing to run on (merge gate on
+            // #79, should fix; the owner's ruling of 2026-12-03: such a record resumes setup).
+            Assert.Equal(SetupRecordState.Unreadable, SetupRecord.Parse(text).State);
+        }
+
+        [Fact]
+        public void An_unreadable_record_resumes_setup_and_is_never_taken_for_a_legacy_install()
+        {
+            Assert.True(SetupRecordPolicy.NeedsSetup(SetupRecord.Unreadable, hasLocalIconSet: true));
+            Assert.False(SetupRecordPolicy.IsLegacyInstall(SetupRecord.Unreadable, hasLocalIconSet: true));
+        }
+
+        [Fact]
+        public void A_resumed_unreadable_record_is_written_back_as_a_real_record()
+        {
+            // Unreadable is never written: the first thing a resumed setup does is Begin, which is InProgress.
+            Assert.Equal(SetupRecordState.InProgress, SetupRecord.Unreadable.Begin().State);
+            Assert.Equal(SetupRecordState.InProgress, SetupRecord.Unreadable.WithStep(SetupStep.Icons).State);
+            Assert.Equal(SetupRecordState.InProgress, SetupRecord.Parse(SetupRecord.Unreadable.Begin().Serialize()).State);
+            Assert.Empty(SetupRecord.Unreadable.CompletedSteps);
         }
 
         [Fact]
