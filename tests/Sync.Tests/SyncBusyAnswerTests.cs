@@ -1,3 +1,4 @@
+using System;
 using Xunit;
 using mbiXaddin.Infrastructure.Services;
 
@@ -38,16 +39,23 @@ namespace Sync.Tests
             => Assert.False(SyncOutcome.ForFull(new SyncReport(), wasOffline: false).WasBusy);
 
         [Fact]
-        public void The_retry_asks_for_live_metadata_and_no_user_preflight()
+        public void SyncManager_turns_a_second_run_away_with_the_busy_answer()
         {
-            // Live metadata: a cache-built registry holds no source links (7A). No preflight: the retry probes
-            // the network itself, and a licence re-check here would repeat the one it ran just before.
-            var request = RetryRequest();
+            // The producer of the answer above (merge gate on #79, second pass, should fix): the tests here built the
+            // value themselves, so SyncManager answering a refused run any other way - an ordinary outcome around the
+            // same aborted report - left the setup retry's wait dead again with every test green. SyncManager.cs is not
+            // linkable here, so its single-flight branch is held as text, whole.
+            string code = SourceTextGuard.Dense(SourceTextGuard.ReadScrubbed("mbiXaddin", "Infrastructure", "Services", "Sync", "SyncManager.cs"));
+            int at = code.IndexOf("publicasyncTask<SyncOutcome>ExecuteAsync(SyncRequestrequest,", StringComparison.Ordinal);
+            Assert.True(at >= 0, "SyncManager.ExecuteAsync is gone - re-anchor this guard.");
 
-            Assert.True(request.ForceMetaRefresh);
-            Assert.False(request.IsUserAction);
-            Assert.False(request.ProbeNetwork);
-            Assert.False(request.RecheckLicense);
+            int branch = code.IndexOf("if(Interlocked.CompareExchange(ref_isRunning,1,0)!=0){", at, StringComparison.Ordinal);
+            Assert.True(branch >= 0, "ExecuteAsync no longer opens with its single-flight check.");
+            Assert.True(
+                code.IndexOf("if(Interlocked.CompareExchange(ref_isRunning,1,0)!=0){_log.LogWarning($,SourceName);returnSyncOutcome.Busy(request);}",
+                    at, StringComparison.Ordinal) == branch,
+                "SyncManager no longer answers a run it turns away with SyncOutcome.Busy, so WasBusy is false and the " +
+                "setup retry gives up at once instead of waiting for the previous run.");
         }
     }
 }

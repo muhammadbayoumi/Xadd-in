@@ -1,0 +1,608 @@
+{
+ "schema": "stationx-geometry-vectors/1",
+ "file": "vertical.json",
+ "title": "Vertical profiles: symmetric and unsymmetric parabolas, exact circular arcs",
+ "generated": "2026-12-03",
+ "generator": "geometry/make_vectors.py (expected values: geometry/hiprec.py, 60 digits)",
+ "conventions": {
+  "frame": "right-handed plan frame; E east, N north, metres; implementations compute relative to a local origin",
+  "heading": "radians, counter-clockwise from +E; azimuth from north (clockwise) = pi/2 - heading",
+  "curvature": "1/m, positive when the axis turns left (counter-clockwise); 0 = straight",
+  "offset": "metres, positive to the LEFT of the axis looking toward increasing stations",
+  "station": "metres along the road axis (horizontal)",
+  "grade": "dz/ds, decimal (0.05 = 5 %)",
+  "crossfall": "rows (station, qL, qR, crown offset); each slope decimal, measured outward from the crown, positive = rising away from the crown; a one-slope row has qR = -qL",
+  "section": "dX metres along the section line, positive LEFT when skew = 0; dY metres, positive up; skew radians, counter-clockwise seen from above; psi = direction of +dX (radians, counter-clockwise from +E)",
+  "theta_deg": "sample bridges only: the workbook's theta, degrees counter-clockwise from +E toward the workbook's +dX side"
+ },
+ "tolerances": {
+  "length": {
+   "abs": 1e-06,
+   "for": "coordinates, stations, offsets, lengths, elevations, heights (m)"
+  },
+  "angle": {
+   "abs": 1e-09,
+   "for": "headings, directions, spiral angles (rad); 1e-9 rad = 1e-6 m at 1 km"
+  },
+  "angle_deg": {
+   "abs": 5.7e-08,
+   "for": "angles given in degrees (= 1e-9 rad)"
+  },
+  "grade": {
+   "rel": 1e-09,
+   "floor": 0.001,
+   "rule": "|actual - expected| <= rel * max(|expected|, floor)",
+   "for": "grades, slopes"
+  },
+  "curvature": {
+   "rel": 1e-09,
+   "floor": 1e-06,
+   "rule": "|actual - expected| <= rel * max(|expected|, floor)",
+   "for": "curvature (1/m)"
+  },
+  "coefficient": {
+   "rel": 1e-09,
+   "floor": 0.001,
+   "rule": "|actual - expected| <= rel * max(|expected|, floor)",
+   "for": "Fresnel values and other dimensionless coefficients"
+  }
+ },
+ "kinds": "each expected field is checked with the tolerance of its kind; see check_vectors.py",
+ "cases": [
+  {
+   "id": "V-PROFILE-A",
+   "source": "analytic",
+   "ref": "facts-geometry.md 2.2 (INDOT Figures 44-3F, 44-3H; exact circle)",
+   "inputs": {
+    "pvis": [
+     [
+      1000.0,
+      100.0,
+      null
+     ],
+     [
+      1200.0,
+      108.0,
+      [
+       "sym",
+       160.0
+      ]
+     ],
+     [
+      1500.0,
+      99.0,
+      [
+       "unsym",
+       80.0,
+       120.0
+      ]
+     ],
+     [
+      1800.0,
+      105.0,
+      [
+       "circ",
+       6000.0
+      ]
+     ],
+     [
+      2100.0,
+      96.0,
+      null
+     ]
+    ],
+    "pvi_format": "[station, elevation, curve]; curve = null | ['sym', L] | ['unsym', L1, L2] | ['circ', R]"
+   },
+   "expected": {
+    "points": [
+     {
+      "station": 1000.0,
+      "z": 100.0,
+      "grade": 0.04
+     },
+     {
+      "station": 1100.0,
+      "z": 104.0,
+      "grade": 0.04
+     },
+     {
+      "station": 1120.0,
+      "z": 104.8,
+      "grade": 0.04
+     },
+     {
+      "station": 1150.0,
+      "z": 105.803125,
+      "grade": 0.026875
+     },
+     {
+      "station": 1200.0,
+      "z": 106.6,
+      "grade": 0.005
+     },
+     {
+      "station": 1213.4,
+      "z": 106.62772125,
+      "grade": -0.0008625
+     },
+     {
+      "station": 1250.0,
+      "z": 106.303125,
+      "grade": -0.016875
+     },
+     {
+      "station": 1280.0,
+      "z": 105.6,
+      "grade": -0.03
+     },
+     {
+      "station": 1350.0,
+      "z": 103.5,
+      "grade": -0.03
+     },
+     {
+      "station": 1420.0,
+      "z": 101.4,
+      "grade": -0.03
+     },
+     {
+      "station": 1460.0,
+      "z": 100.5,
+      "grade": -0.015
+     },
+     {
+      "station": 1500.0,
+      "z": 100.2,
+      "grade": 0.0
+     },
+     {
+      "station": 1560.0,
+      "z": 100.5,
+      "grade": 0.01
+     },
+     {
+      "station": 1620.0,
+      "z": 101.4,
+      "grade": 0.02
+     },
+     {
+      "station": 1700.0,
+      "z": 102.79185393985962,
+      "grade": 0.01166908523015571
+     },
+     {
+      "station": 1800.0,
+      "z": 103.12536312533148,
+      "grade": -0.004998438271041172
+     },
+     {
+      "station": 1900.0,
+      "z": 101.79202740426912,
+      "grade": -0.021670128792573774
+     },
+     {
+      "station": 2000.0,
+      "z": 99.0,
+      "grade": -0.03
+     },
+     {
+      "station": 2100.0,
+      "z": 96.0,
+      "grade": -0.03
+     }
+    ],
+    "circular_curves": [
+     {
+      "pvi_station": 1800.0,
+      "R": 6000.0,
+      "g1": 0.02,
+      "g2": -0.03,
+      "T": 149.99625243585817,
+      "s_a": 1650.0337378178526,
+      "z_a": 102.00067475635706,
+      "s_e": 1949.9287996494795,
+      "z_e": 100.50213601051561,
+      "Lh": 299.89506183162683,
+      "arc": 299.9300329801706,
+      "parabola_same_K_length": 300.0,
+      "dz_circle_minus_parabola_at_pvi": 0.00036312533147899833
+     }
+    ]
+   }
+  },
+  {
+   "id": "V-PROFILE-B",
+   "source": "analytic",
+   "ref": "facts-geometry.md 2.2 (INDOT Figures 44-3F, 44-3H; exact circle)",
+   "inputs": {
+    "pvis": [
+     [
+      0.0,
+      50.0,
+      null
+     ],
+     [
+      300.0,
+      32.0,
+      [
+       "circ",
+       3000.0
+      ]
+     ],
+     [
+      600.0,
+      50.0,
+      null
+     ]
+    ],
+    "pvi_format": "[station, elevation, curve]; curve = null | ['sym', L] | ['unsym', L1, L2] | ['circ', R]"
+   },
+   "expected": {
+    "points": [
+     {
+      "station": 0.0,
+      "z": 50.0,
+      "grade": -0.06
+     },
+     {
+      "station": 100.0,
+      "z": 44.0,
+      "grade": -0.06
+     },
+     {
+      "station": 150.0,
+      "z": 41.14749541263963,
+      "grade": -0.05006261743217589
+     },
+     {
+      "station": 200.0,
+      "z": 39.06227861537649,
+      "grade": -0.033351867298253506
+     },
+     {
+      "station": 250.0,
+      "z": 37.81184433423779,
+      "grade": -0.016668981963846228
+     },
+     {
+      "station": 300.0,
+      "z": 37.395148728366465,
+      "grade": -3.3333333333333335e-61
+     },
+     {
+      "station": 350.0,
+      "z": 37.81184433423779,
+      "grade": 0.016668981963846228
+     },
+     {
+      "station": 400.0,
+      "z": 39.06227861537649,
+      "grade": 0.033351867298253506
+     },
+     {
+      "station": 450.0,
+      "z": 41.14749541263963,
+      "grade": 0.05006261743217589
+     },
+     {
+      "station": 500.0,
+      "z": 44.0,
+      "grade": 0.06
+     },
+     {
+      "station": 600.0,
+      "z": 50.0,
+      "grade": 0.06
+     }
+    ],
+    "circular_curves": [
+     {
+      "pvi_station": 300.0,
+      "R": 3000.0,
+      "g1": -0.06,
+      "g2": 0.06,
+      "T": 180.0,
+      "s_a": 120.32312781615984,
+      "z_a": 42.78061233103041,
+      "s_e": 479.67687218384015,
+      "z_e": 42.78061233103041,
+      "Lh": 359.35374436768035,
+      "arc": 359.56893072724733,
+      "parabola_same_K_length": 360.0,
+      "dz_circle_minus_parabola_at_pvi": -0.004851271633532385
+     }
+    ]
+   }
+  },
+  {
+   "id": "V-PROFILE-C",
+   "source": "analytic",
+   "ref": "facts-geometry.md 2.2 (INDOT Figures 44-3F, 44-3H; exact circle)",
+   "inputs": {
+    "pvis": [
+     [
+      0.0,
+      100.0,
+      null
+     ],
+     [
+      150.0,
+      106.0,
+      [
+       "sym",
+       300.0
+      ]
+     ],
+     [
+      300.0,
+      103.0,
+      null
+     ],
+     [
+      420.0,
+      101.2,
+      [
+       "circ",
+       5000.0
+      ]
+     ],
+     [
+      700.0,
+      106.8,
+      null
+     ]
+    ],
+    "pvi_format": "[station, elevation, curve]; curve = null | ['sym', L] | ['unsym', L1, L2] | ['circ', R]"
+   },
+   "expected": {
+    "points": [
+     {
+      "station": 0.0,
+      "z": 100.0,
+      "grade": 0.04
+     },
+     {
+      "station": 75.0,
+      "z": 102.4375,
+      "grade": 0.025
+     },
+     {
+      "station": 150.0,
+      "z": 103.75,
+      "grade": 0.01
+     },
+     {
+      "station": 225.0,
+      "z": 103.9375,
+      "grade": -0.005
+     },
+     {
+      "station": 299.9,
+      "z": 103.001999,
+      "grade": -0.01998
+     },
+     {
+      "station": 300.0,
+      "z": 103.0,
+      "note": "angle point: grade omitted (two-valued)"
+     },
+     {
+      "station": 300.1,
+      "z": 102.9985,
+      "grade": -0.015
+     },
+     {
+      "station": 330.0,
+      "z": 102.55,
+      "grade": -0.015
+     },
+     {
+      "station": 360.0,
+      "z": 102.17558771544162,
+      "grade": -0.009500819300475642
+     },
+     {
+      "station": 420.0,
+      "z": 101.96555921624471,
+      "grade": 0.002499617277795545
+     },
+     {
+      "station": 480.0,
+      "z": 102.47556338807304,
+      "grade": 0.01450113389863396
+     },
+     {
+      "station": 507.0,
+      "z": 102.94002324230804,
+      "grade": 0.019903550707012805
+     },
+     {
+      "station": 600.0,
+      "z": 104.8,
+      "grade": 0.02
+     },
+     {
+      "station": 700.0,
+      "z": 106.8,
+      "grade": 0.02
+     }
+    ],
+    "circular_curves": [
+     {
+      "pvi_station": 420.0,
+      "R": 5000.0,
+      "g1": -0.015,
+      "g2": 0.02,
+      "T": 87.499453295844,
+      "s_a": 332.51038873184075,
+      "z_a": 102.51234416902238,
+      "s_e": 507.48195865340267,
+      "z_e": 102.94963917306805,
+      "Lh": 174.97156992156192,
+      "arc": 174.98104562500563,
+      "parabola_same_K_length": 175.0,
+      "dz_circle_minus_parabola_at_pvi": -6.578375529089834e-05
+     }
+    ]
+   }
+  },
+  {
+   "id": "V-AL22-A1-SEG2",
+   "source": "published",
+   "ref": "buildingSMART InfraRoom AL22 (RFI), Alignment1_vertical.csv, segment 2",
+   "url": "https://bsi-infraroom.github.io/MVD-Infra-Test-Instructions/E2a-TRAS/AL22/Dataset/Alignment1_vertical.csv",
+   "inputs": {
+    "start_station": 325.0006,
+    "start_z": 5.0,
+    "g1": 0.0,
+    "g2": -0.01,
+    "R": 5000.0,
+    "crest": true
+   },
+   "expected": {
+    "Lh": 49.9975,
+    "Lh_exact_circle": 49.99750018748438,
+    "parabola_same_K_length": 50.0
+   },
+   "tolerance": {
+    "Lh": {
+     "abs": 5e-05,
+     "why": "printed to 1e-4 m"
+    }
+   }
+  },
+  {
+   "id": "V-AL22-A1-SEG4",
+   "source": "published",
+   "ref": "buildingSMART InfraRoom AL22 (RFI), Alignment1_vertical.csv, segment 4",
+   "url": "https://bsi-infraroom.github.io/MVD-Infra-Test-Instructions/E2a-TRAS/AL22/Dataset/Alignment1_vertical.csv",
+   "inputs": {
+    "start_station": 625.0019,
+    "start_z": 2.25,
+    "g1": -0.01,
+    "g2": 0.0,
+    "R": 5000.0,
+    "crest": false
+   },
+   "expected": {
+    "Lh": 49.9975,
+    "Lh_exact_circle": 49.99750018748438,
+    "parabola_same_K_length": 50.0
+   },
+   "tolerance": {
+    "Lh": {
+     "abs": 5e-05,
+     "why": "printed to 1e-4 m"
+    }
+   }
+  },
+  {
+   "id": "V-ERR-PASSES-PVI",
+   "source": "analytic",
+   "ref": "facts-geometry.md 2.1 (curve placement rules)",
+   "inputs": {
+    "pvis": [
+     [
+      0.0,
+      100.0,
+      null
+     ],
+     [
+      100.0,
+      104.0,
+      [
+       "sym",
+       250.0
+      ]
+     ],
+     [
+      200.0,
+      100.0,
+      null
+     ]
+    ]
+   },
+   "expected": {
+    "result": "error: the vertical curve passes a neighbouring PVI"
+   }
+  },
+  {
+   "id": "V-ERR-OVERLAP",
+   "source": "analytic",
+   "ref": "facts-geometry.md 2.1 (curve placement rules)",
+   "inputs": {
+    "pvis": [
+     [
+      0.0,
+      100.0,
+      null
+     ],
+     [
+      100.0,
+      104.0,
+      [
+       "sym",
+       120.0
+      ]
+     ],
+     [
+      200.0,
+      100.0,
+      [
+       "sym",
+       120.0
+      ]
+     ],
+     [
+      300.0,
+      104.0,
+      null
+     ]
+    ]
+   },
+   "expected": {
+    "result": "error: vertical curves overlap"
+   }
+  },
+  {
+   "id": "V-ERR-CURVE-AT-END",
+   "source": "analytic",
+   "ref": "facts-geometry.md 2.1 (curve placement rules)",
+   "inputs": {
+    "pvis": [
+     [
+      0.0,
+      100.0,
+      [
+       "sym",
+       20.0
+      ]
+     ],
+     [
+      100.0,
+      104.0,
+      null
+     ]
+    ]
+   },
+   "expected": {
+    "result": "error: the first and last PVI carry no curve"
+   }
+  },
+  {
+   "id": "V-ERR-OUTSIDE",
+   "source": "analytic",
+   "ref": "facts-geometry.md 2.1 and ruling 4",
+   "inputs": {
+    "pvis": "V-PROFILE-C",
+    "stations": [
+     -0.5,
+     700.5
+    ]
+   },
+   "expected": {
+    "result": "error: station outside the profile"
+   }
+  }
+ ]
+}

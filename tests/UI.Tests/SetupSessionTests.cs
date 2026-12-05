@@ -121,11 +121,34 @@ namespace UI.Tests
         }
 
         [Fact]
+        public void The_data_download_moves_the_bar_while_it_runs()
+        {
+            // Icons and metadata in, the data lane part way: (1 + 1 + done/total) / 3. A bar that held at two thirds
+            // for the whole download, the longest step on a weak link, gave no sign that setup was still working
+            // (merge gate on #108, T5).
+            Assert.Equal(83, Seen(icons: IconSyncStatus.Succeeded, tables: 6, dataDone: 5, dataTotal: 10).Percent);
+            Assert.Equal(96, Seen(icons: IconSyncStatus.Succeeded, tables: 6, dataDone: 9, dataTotal: 10).Percent);
+        }
+
+        [Fact]
         public void The_bar_reads_100_only_once_everything_arrived()
         {
             Assert.Equal(100, Everything().Percent);
             // Every counter full, nothing ARRIVED yet: the icon lane is still writing its manifest.
-            Assert.True(Seen(iconsDone: 20, iconsTotal: 20, tables: 6, dataDone: 9, dataTotal: 9).Percent < 100);
+            // (0.99 + 1 + 0.99) / 3: a counter that is full but not arrived holds at 99 %.
+            Assert.Equal(99, Seen(iconsDone: 20, iconsTotal: 20, tables: 6, dataDone: 9, dataTotal: 9).Percent);
+        }
+
+        [Fact]
+        public void An_attempt_opens_at_the_steps_the_record_already_holds()
+        {
+            // Each held step counts whole, and nothing from the live counters, which still describe the attempt
+            // before. The coordinator seeded this inline, where a slip pinned every attempt's bar at 100 % for the
+            // whole attempt (merge gate on #79).
+            Assert.Equal(0, SetupSession.OpeningPercent(Fresh));
+            Assert.Equal(0, SetupSession.OpeningPercent(null));
+            Assert.Equal(33, SetupSession.OpeningPercent(Fresh.WithStep(SetupStep.Icons)));
+            Assert.Equal(66, SetupSession.OpeningPercent(Fresh.WithStep(SetupStep.Icons).WithStep(SetupStep.Metadata)));
         }
 
         // ── Offline is only what the probe concluded ──
@@ -206,6 +229,23 @@ namespace UI.Tests
             // Failed: the ceiling ended the wait before the boot reached its lanes. They start anyway, so they
             // are watched as a fresh attempt instead of being ignored.
             Assert.Equal(action, SetupSession.OnBegin(phase));
+        }
+
+        // ── The attempt stopped: what the boot's lanes get (merge gate on #79: SuperviseAsync decided it inline) ──
+
+        [Theory]
+        [InlineData(SetupPhase.Succeeded, SetupStoppedLanes.FinishWithinTheOrdinaryBound)]
+        [InlineData(SetupPhase.Failed, SetupStoppedLanes.Cancel)]
+        [InlineData(SetupPhase.Running, SetupStoppedLanes.Cancel)]
+        [InlineData(SetupPhase.NotNeeded, SetupStoppedLanes.Cancel)]
+        public void Only_a_success_leaves_the_boots_lanes_to_finish(SetupPhase phase, SetupStoppedLanes lanes)
+            => Assert.Equal(lanes, SetupSession.LanesAfterStop(phase));
+
+        [Fact]
+        public void Every_phase_has_an_answer_for_the_boots_lanes()
+        {
+            foreach (SetupPhase phase in Enum.GetValues(typeof(SetupPhase)))
+                SetupSession.LanesAfterStop(phase);
         }
 
         // ── Retry ──
@@ -316,6 +356,26 @@ namespace UI.Tests
             // limit setup already uses for "the connection has given out".
             Assert.Equal(SetupWatchdog.NoProgressLimit, SetupConnectivity.VerdictWait);
             Assert.True(SetupConnectivity.VerdictWait > TimeSpan.FromSeconds(12));
+        }
+
+        [Fact]
+        public void No_confirmed_connection_stops_setup_as_offline()
+        {
+            // The boot and a Retry both stop this way after waiting for the probe's verdict; the coordinator named the
+            // cause inline at both, where swapping it told the user "download failed" (merge gate on #108, A3).
+            var tick = SetupSession.OnNoConfirmedConnection();
+
+            Assert.Equal(SetupTickAction.Fail, tick.Action);
+            Assert.Equal(SetupFailureCause.Offline, tick.Cause);
+        }
+
+        [Fact]
+        public void The_grace_for_the_boots_lanes_leaves_a_retry_most_of_the_ceiling()
+        {
+            // A Retry spends the grace and the wait for the probe's verdict before its downloads start, under the
+            // ceiling alone; together they must leave most of the ceiling for the downloads themselves.
+            Assert.True(SetupSession.PreviousLanesGrace > TimeSpan.Zero);
+            Assert.True(SetupSession.PreviousLanesGrace + SetupConnectivity.VerdictWait <= TimeSpan.FromTicks(SetupWatchdog.Ceiling.Ticks / 2));
         }
 
         // ── The log line ──

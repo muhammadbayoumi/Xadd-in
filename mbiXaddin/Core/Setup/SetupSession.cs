@@ -219,8 +219,25 @@ namespace mbiXaddin.Core.Setup
         StartNoProgressLimit
     }
 
+    /// <summary>What the boot's download lanes get once the attempt watching them has stopped.</summary>
+    public enum SetupStoppedLanes
+    {
+        /// <summary>The watchdog stopped a failing attempt, or Excel is closing: cancel them.</summary>
+        Cancel,
+
+        /// <summary>Setup succeeded and no longer needs them: the rest get the fixed bound an ordinary start uses.</summary>
+        FinishWithinTheOrdinaryBound
+    }
+
     public static class SetupSession
     {
+        /// <summary>
+        /// How long a Retry lets the boot's cancelled lanes finish unwinding before it asks the same services again:
+        /// SyncManager is single-flight, and a run still unwinding would turn the retry away. It is spent before the
+        /// downloads start, so only the ceiling applies to it.
+        /// </summary>
+        public static readonly TimeSpan PreviousLanesGrace = TimeSpan.FromSeconds(5);
+
         /// <summary>Which lane brings a step. No default answer, for the same reason as SetupProgress.Arrived.</summary>
         public static SetupLane LaneOf(SetupStep step)
         {
@@ -269,6 +286,41 @@ namespace mbiXaddin.Core.Setup
             if (phase == SetupPhase.Succeeded) return SetupBeginAction.Ignore;
             if (phase == SetupPhase.Failed) return SetupBeginAction.StartFreshAttempt;
             return SetupBeginAction.StartNoProgressLimit;
+        }
+
+        /// <summary>
+        /// The attempt the boot's lanes ran under has stopped. Only a success leaves them to finish, within the bound
+        /// an ordinary start uses; a failure, or Excel closing while the attempt still ran, cancels them. No default
+        /// answer: a phase added later must decide.
+        /// </summary>
+        public static SetupStoppedLanes LanesAfterStop(SetupPhase phase)
+        {
+            switch (phase)
+            {
+                case SetupPhase.Succeeded: return SetupStoppedLanes.FinishWithinTheOrdinaryBound;
+                case SetupPhase.Failed: return SetupStoppedLanes.Cancel;
+                case SetupPhase.Running: return SetupStoppedLanes.Cancel;     // stopped with no outcome: Excel is closing
+                case SetupPhase.NotNeeded: return SetupStoppedLanes.Cancel;   // likewise; no attempt was watching them
+                default: throw new ArgumentOutOfRangeException(nameof(phase), phase, "A setup phase with no answer for the boot's lanes.");
+            }
+        }
+
+        /// <summary>
+        /// The boot or a Retry has no confirmed connection to download on, after waiting for the probe's verdict:
+        /// stop, and tell the user what to fix. A probe still unfinished counts too - it has had VerdictWait, the
+        /// limit setup uses for "the connection has given out".
+        /// </summary>
+        public static SetupTick OnNoConfirmedConnection() => SetupTick.Fail(SetupFailureCause.Offline);
+
+        /// <summary>
+        /// The bar an attempt opens at: each step the record already holds, counted whole, and nothing from the live
+        /// counters, which still describe the attempt before. Within the attempt the bar only moves forward
+        /// (SetupProgressMath.Monotonic), so this is its floor.
+        /// </summary>
+        public static int OpeningPercent(SetupRecord record)
+        {
+            var held = record ?? SetupRecord.Missing;
+            return SetupProgressMath.PercentAcross(s => held.HasStep(s) ? 1.0 : 0.0);
         }
 
         /// <summary>Retry moves on from a failure only (ruling 1); while running, the button is disabled anyway.</summary>

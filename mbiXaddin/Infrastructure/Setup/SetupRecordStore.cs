@@ -85,13 +85,21 @@ namespace mbiXaddin.Infrastructure.Setup
         /// <summary>
         /// Write-then-replace, so a crash mid-write leaves the previous record rather than a torn one. A write
         /// that fails costs a resume (setup runs again next start), never a lock-out, so it is logged and absorbed.
+        ///
+        /// <para>
+        /// The temp name is UNIQUE per write. It was <c>setup.json.tmp</c>, one fixed name in a folder every Excel
+        /// on the machine shares: a second Excel writing at the same moment made this write fail on it, or had its
+        /// own content published by this one's replace, and a lost Complete put the user through setup again.
+        /// IconService.TrySaveRendered fixed the same race the same way. A failed write deletes its temp, so a
+        /// unique name never leaves one behind per failure.
+        /// </para>
         /// </summary>
         public void Write(SetupRecord record)
         {
+            string temp = _path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(_path));
-                string temp = _path + ".tmp";
                 File.WriteAllText(temp, record.Serialize());
 
                 if (File.Exists(_path)) File.Replace(temp, _path, null);
@@ -99,7 +107,17 @@ namespace mbiXaddin.Infrastructure.Setup
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
+                DeleteTemp(temp);
                 _logger?.LogWarning($"Setup record could not be saved ({ex.GetType().Name}: {ex.Message}).", SourceName);
+            }
+        }
+
+        private static void DeleteTemp(string temp)
+        {
+            try { File.Delete(temp); }   // no file is not an error: the write may have failed before creating it
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                // Left behind, it is never read: only setup.json is. The write's own warning already says it failed.
             }
         }
     }
