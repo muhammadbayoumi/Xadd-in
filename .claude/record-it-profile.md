@@ -18,7 +18,8 @@ secret or customer data goes into it.
   milestone at all. A plan that is a single piece of work stays one issue titled `Plan: …`
   (#54). A map of work to come can also be one issue (#45, the review roadmap).
 - **Titles carry a prefix that says what kind of record the issue is:**
-  - `Study: …`: an open problem that needs investigating.
+  - `Study: …`: an open problem that needs investigating. A surface's design study is one
+    too, titled as section 6 of `.claude/design-the-experience-profile.md` says.
   - `Backlog: …`: accepted limitations.
   - `Verify …`: a check the owner owes in real Excel. Nothing in this repository can
     click a ribbon button.
