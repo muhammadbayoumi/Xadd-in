@@ -10,18 +10,24 @@
  * itself when the connection returns, and writes the record "Complete" only when every required step has
  * arrived. It publishes its own snapshot on its own event, which only the ribbon listens to (ruling 10B).
  *
- * WHAT IT DOES NOT DO. It decides nothing itself: every rule is a pure class proven in UI.Tests -
- * SetupProgress and SetupSession (what arrived, finished, the bar and the bar an attempt opens at, what a tick
- * or the end of the lanes means, what the boot's lanes get once an attempt stops, what a Retry runs and how long
- * it lets the boot's lanes unwind first, when a returning connection retries, what counts as progress, and why
- * setup stops without a connection), SetupConnectivity, SetupRecordPolicy, SetupStepRules, SetupWatchdog with
- * SetupAttemptClock, and SetupProgressMath. This file gathers the facts, applies those rules, and owns the clock,
- * the file and the threads. The only causes named here are RetryCoreAsync's two exception backstops. (It made
- * several of those decisions inline, where no test could reach them: the merge gate on #79, should fix, twice.)
+ * WHAT IT DOES NOT DECIDE. The rules are pure classes proven in UI.Tests - SetupProgress and SetupSession (what
+ * arrived, finished, the bar and the bar an attempt opens at, what a tick or the end of the lanes means, what the
+ * boot's lanes get once an attempt stops, what a Retry runs and how long it lets the boot's lanes unwind first,
+ * when a returning connection retries, what counts as progress, and why setup stops without a connection),
+ * SetupConnectivity, SetupRecordPolicy, SetupStepRules, SetupWatchdog with SetupAttemptClock, and
+ * SetupProgressMath. This file gathers the facts, applies those rules, and owns the clock, the file and the
+ * threads. (It made several of those decisions inline, where no test could reach them: the merge gate on #79,
+ * should fix, twice.)
  *
- * No test project compiles this file, so FirstRunSetupWiringGuardTests holds how each rule is applied: whole
- * statements, inside the method they belong to. A change here that breaks one of them fails that test and says
- * which property went.
+ * WHAT IT STILL DECIDES, with no test that runs it: the phase each step acts in (a tick, the end of the lanes, a
+ * failure and a retry's downloads act only on a running attempt, and a success acts once), the causes named by
+ * RetryCoreAsync's two exception backstops, and BusyRetryDelay, how long a retry waits before it asks a busy
+ * SyncManager again.
+ *
+ * No test project compiles this file, so FirstRunSetupWiringGuardTests holds it as text: how each rule is
+ * applied, and the phase checks above, as whole statements inside the method they belong to. A change that
+ * breaks one of them fails that test and says which property went. The backstops' causes and BusyRetryDelay's
+ * value are not held (BusyRetryDelay: #111 item 7).
  *
  * THREADS. The watchdog ticks on a thread-pool timer once a second; Retry runs on the pool; the record is
  * written from either. Every mutation of the session happens under _gate, and the event is posted to the

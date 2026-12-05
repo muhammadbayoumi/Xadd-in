@@ -364,19 +364,26 @@ namespace Sync.Tests
 
             string core = Body(code, "privateasyncTaskRetryCoreAsync()");
             Has(core, "if(!SetupSession.CanRetry(_snapshot.Phase))return;", "The retry no longer re-checks, under the lock, that setup failed.");
-            Has(core, "lanes=SetupSession.RetryLanes(ProgressLocked());", "The retry no longer runs exactly the lanes SetupSession names.");
+            // The second look under the lock is a phase rule this file still decides (its header): the attempt can fail or
+            // Excel close during the grace and the probe wait, and then no download may start. Inverted, every Retry waited,
+            // returned before any download, and failed on the ceiling with every test green (re-review of #79, should fix).
+            Has(core,
+                "IReadOnlyList<SetupLane>lanes;lock(_gate){if(_snapshot.Phase!=SetupPhase.Running)return;" +
+                "lanes=SetupSession.RetryLanes(ProgressLocked());StartNoProgressLimitLocked();}",
+                "A retry no longer starts its downloads only while its attempt is still running, or no longer runs exactly " +
+                "the lanes SetupSession names under the no-progress limit.");
             Has(core,
                 "if(lanes.Contains(SetupLane.Icons)&&_icons!=null)work.Add(_icons.SyncIconsInBackgroundAsync(ct));" +
                 "if(lanes.Contains(SetupLane.Data)&&_sync!=null)work.Add(RetryDataAsync(ct));",
                 "The retry no longer maps each lane SetupSession names to its service.");
 
-            Has(Body(code, "privatevoidOnAddinStateChanged(AddinSnapshotsnap)"),
-                "varnow=snap.Connectivity;varbefore=_lastConnectivity;_lastConnectivity=now;" +
-                "if(!SetupSession.ShouldAutoRetry(before,now,Snapshot.Phase))return;",
-                "A returning connection no longer retries a failed setup exactly when SetupSession says so.");
-            Has(Body(code, "privatevoidOnAddinStateChanged(AddinSnapshotsnap)"), "RetryAsync().ContinueWith(t=>",
-                "A returning connection logs that it retries setup but no longer calls RetryAsync - an offline first run " +
-                "would then wait for the button (#66).");
+            // One span, from the method's first statement to the call: two separate pins let a condition sit between the
+            // log line and RetryAsync, which logged a retry and skipped it (re-review of #79, should fix).
+            Opens(Body(code, "privatevoidOnAddinStateChanged(AddinSnapshotsnap)"),
+                "{try{varnow=snap.Connectivity;varbefore=_lastConnectivity;_lastConnectivity=now;" +
+                "if(!SetupSession.ShouldAutoRetry(before,now,Snapshot.Phase))return;_logger?.LogInfo(,SourceName);RetryAsync().ContinueWith(t=>",
+                "A returning connection no longer retries a failed setup exactly when SetupSession says so, or something " +
+                "else now decides between that answer and RetryAsync - an offline first run would wait for the button (#66).");
         }
 
         // ── How the coordinator applies the session: the merge gate on #79, second pass (should fix) ──
@@ -413,6 +420,9 @@ namespace Sync.Tests
                 "The no-progress limit no longer starts with the downloads, from now.");
             Has(code, "privatestaticreadonlyTimeSpanTick=TimeSpan.FromSeconds(1);",
                 "The watchdog no longer ticks once a second; at zero its timer fires once and never again.");
+            Exactly(Body(code, "privatevoidStopTimerLocked()"), "{_timer?.Dispose();_timer=null;}",
+                "Stopping the watchdog no longer disposes its timer. The next attempt then finds the field null and starts a " +
+                "second timer beside it, so a stopped watchdog keeps ticking for the rest of Excel's session, one more per Retry.");
             Opens(Body(code, "privatevoidSafeTick()"), "{try{Evaluate();}catch(Exceptionex){",
                 "A tick no longer evaluates inside its own catch: a throw would escape the timer callback (Rule 6).");
             Opens(Body(code, "privatevoidEvaluate()"), "{SetupTicktick;lock(_gate){if(_snapshot.Phase!=SetupPhase.Running)return;",
@@ -514,6 +524,12 @@ namespace Sync.Tests
         {
             string code = Coordinator();
 
+            Opens(Body(code, "publicFirstRunSetupCoordinator("),
+                "{_state=state??thrownewArgumentNullException(nameof(state));_logger=logger;_icons=icons;_registry=registry;" +
+                "_license=license;_network=network;_assets=assets;_security=security;_sync=sync;",
+                "The constructor no longer keeps every service it is given. Each use of one tolerates null, so a field left " +
+                "null skips its part without a sound: a Retry with no icon or data lane, no probe, no licence check, no assets " +
+                "after a success, or the Data step judged without the registry.");
             Closes(Body(code, "publicFirstRunSetupCoordinator("),
                 "_meter=TransferMeter.Shared;_store=newSetupRecordStore(Path.Combine(Paths.LocalRoot,),logger);" +
                 "_uiContext=SynchronizationContext.Current;_state.Changed+=OnAddinStateChanged;}",
@@ -523,6 +539,10 @@ namespace Sync.Tests
                 "{SetupSnapshotsnap;lock(_gate){snap=_snapshot;if(!force&&snap.LooksSameAs(_published,Core.UI.FirstRunSetupView.LongWaitAfter))return;" +
                 "_published=snap;}if(_uiContext!=null){_uiContext.Post(_=>Deliver(snap),null);}else{Deliver(snap);}}",
                 "A forced publish can be dropped again, or a snapshot is no longer posted to Excel's UI thread.");
+            Exactly(Body(code, "privatevoidDeliver(SetupSnapshotsnap)"),
+                "{varhandler=Changed;if(handler==null)return;try{handler(snap);}catch(Exceptionex){_logger?.LogError(,ex,SourceName);}}",
+                "A published snapshot no longer reaches the ribbon's listener, or a listener that throws escapes onto Excel's " +
+                "UI thread (Rule 6).");
         }
 
         // ── Retry needs a confirmed connection (#66; the owner's ruling of 2026-12-03) ──
