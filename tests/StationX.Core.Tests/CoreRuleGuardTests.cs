@@ -1,0 +1,257 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+using mbi.stationx.core;
+using Xunit;
+
+namespace StationX.Core.Tests
+{
+    /// <summary>
+    /// The core's own rules, where a compiler cannot see them (design 2.3.1, 4.4.1; risk RK16): BCL only, C# 7.3,
+    /// the product's one version, pure (no file, network, clock, randomness or culture), and not yet referenced by
+    /// the add-in. The module system's piece (M1) widens these to every module assembly.
+    /// </summary>
+    public class CoreRuleGuardTests
+    {
+        private static readonly string CoreFolder = Path.Combine("modules", "stationx", "mbi.stationx.core");
+
+        private static string RepoRoot()
+        {
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            while (dir != null && !File.Exists(Path.Combine(dir.FullName, "mbiXaddin.slnx")))
+                dir = dir.Parent;
+            Assert.True(dir != null, "Could not find the repository root from " + AppContext.BaseDirectory);
+            return dir.FullName;
+        }
+
+        private static string ReadRepoFile(params string[] parts)
+        {
+            string path = Path.Combine(RepoRoot(), Path.Combine(parts));
+            Assert.True(File.Exists(path), "Expected a file at " + path);
+            return File.ReadAllText(path);
+        }
+
+        [Fact]
+        public void The_core_references_the_base_class_library_only()
+        {
+            var references = typeof(Precision).Assembly.GetReferencedAssemblies().Select(a => a.Name).ToList();
+
+            Assert.NotEmpty(references);
+            foreach (string name in references)
+            {
+                bool bcl = name == "mscorlib" || name == "netstandard" || name == "System"
+                           || name.StartsWith("System.", StringComparison.Ordinal);
+                Assert.True(bcl, "The core references " + name + ", which is not the base class library.");
+                Assert.DoesNotContain("Windows.Forms", name);
+                Assert.DoesNotContain("Drawing", name);
+                Assert.DoesNotContain(".Net.", name + ".");
+            }
+        }
+
+        [Fact]
+        public void The_core_carries_the_product_version()
+        {
+            var props = Regex.Match(ReadRepoFile("Directory.Build.props"), @"<addinVersion>\s*([^<\s]+)\s*</addinVersion>");
+            Assert.True(props.Success, "Directory.Build.props does not declare <addinVersion>.");
+
+            Assert.Equal(Version.Parse(props.Groups[1].Value), typeof(Precision).Assembly.GetName().Version);
+        }
+
+        [Fact]
+        public void The_core_targets_net48_and_net8_at_CSharp_7_3_with_the_product_version()
+        {
+            string csproj = ReadRepoFile(CoreFolder, "mbi.stationx.core.csproj");
+
+            Assert.Contains("<TargetFrameworks>net48;net8.0</TargetFrameworks>", csproj);
+            Assert.Contains("<LangVersion>7.3</LangVersion>", csproj);
+            Assert.Contains("<Version>$(addinVersion)</Version>", csproj);
+            Assert.DoesNotContain("PackageReference", csproj);
+            Assert.DoesNotContain("ProjectReference", csproj);
+        }
+
+        [Fact]
+        public void The_add_in_does_not_reference_the_core_before_the_module_system_loads_it()
+        {
+            string addin = ReadRepoFile("mbiXaddin", "mbiXaddin.csproj");
+
+            Assert.DoesNotContain("mbi.stationx", addin, StringComparison.OrdinalIgnoreCase);
+        }
+
+        [Fact]
+        public void The_solution_lists_the_core_and_its_tests()
+        {
+            string solution = ReadRepoFile("mbiXaddin.slnx");
+
+            Assert.Contains("modules/stationx/mbi.stationx.core/mbi.stationx.core.csproj", solution);
+            Assert.Contains("tests/StationX.Core.Tests/StationX.Core.Tests.csproj", solution);
+        }
+
+        /// <summary>Code shapes the pure core must never contain (design 4.4.1, rules 1 and 2).</summary>
+        private static readonly string[] Forbidden =
+        {
+            "System.IO", "System.Net", "System.Windows", "System.Drawing", "DateTime.Now", "DateTime.UtcNow",
+            "DateTime.Today", "DateTimeOffset.Now", "DateTimeOffset.UtcNow", "Stopwatch", "Random(", "Environment.",
+            "Console.", "CurrentCulture", "CurrentUICulture", "Thread.Sleep", "Microsoft.Office", "mbi.platform",
+        };
+
+        [Fact]
+        public void The_core_source_holds_no_file_network_clock_randomness_or_thread_culture()
+        {
+            string folder = Path.Combine(RepoRoot(), CoreFolder);
+            var files = Directory.GetFiles(folder, "*.cs", SearchOption.AllDirectories)
+                                 .Where(f => !f.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar)
+                                          && !f.Contains(Path.DirectorySeparatorChar + "bin" + Path.DirectorySeparatorChar))
+                                 .ToList();
+            Assert.NotEmpty(files);
+
+            var found = new List<string>();
+            foreach (string file in files)
+            {
+                string code = CodeOnly(File.ReadAllText(file));
+                found.AddRange(Forbidden.Where(token => code.Contains(token))
+                                        .Select(token => Path.GetFileName(file) + ": " + token));
+            }
+
+            Assert.True(found.Count == 0, "The core must stay pure: " + string.Join(", ", found));
+        }
+
+        [Fact]
+        public void The_purity_scanner_sees_a_forbidden_shape_in_code_and_not_in_a_comment_or_a_string()
+        {
+            const string planted = "// DateTime.Now in a comment\n/* System.IO */\nvar s = \"Console.\";\nvar t = DateTime.UtcNow;";
+
+            string code = CodeOnly(planted);
+
+            Assert.Contains("DateTime.UtcNow", code);
+            Assert.DoesNotContain("DateTime.Now", code);
+            Assert.DoesNotContain("System.IO", code);
+            Assert.DoesNotContain("Console.", code);
+        }
+
+        [Fact]
+        public void The_purity_scanner_sees_code_inside_an_interpolated_strings_braces()
+        {
+            // The braces of $"..." hold code in every form; their text, doubled braces and nested strings do not.
+            const string planted = "var a = $\"{DateTime.Now}\";\n"
+                                   + "var b = $@\"{System.IO.File.Exists(\"\"x\"\")}\";\n"
+                                   + "var c = @$\"{{Stopwatch}} {Environment.TickCount}\";\n"
+                                   + "var d = $\"{(f ? \"Console.\" : \"\")} {g:F2} Thread.Sleep\";";
+
+            string code = CodeOnly(planted);
+
+            Assert.Contains("DateTime.Now", code);
+            Assert.Contains("System.IO", code);
+            Assert.Contains("Environment.", code);
+            Assert.DoesNotContain("Stopwatch", code);
+            Assert.DoesNotContain("Console.", code);
+            Assert.DoesNotContain("Thread.Sleep", code);
+        }
+
+        /// <summary>
+        /// The source with comments, strings and character literals blanked, so only code is searched. The braces of
+        /// an interpolated string hold code, and are searched as code.
+        /// </summary>
+        private static string CodeOnly(string source)
+        {
+            var sb = new StringBuilder(source.Length);
+            int i = 0;
+            Code(source, ref i, sb, false);
+            return sb.ToString();
+        }
+
+        /// <summary>Copies code from <paramref name="i"/>; in an interpolation's braces, stops after the closing one.</summary>
+        private static void Code(string s, ref int i, StringBuilder sb, bool inBraces)
+        {
+            int depth = 0;
+            while (i < s.Length)
+            {
+                char c = s[i];
+                char next = i + 1 < s.Length ? s[i + 1] : '\0';
+                char third = i + 2 < s.Length ? s[i + 2] : '\0';
+                if (c == '/' && next == '/')
+                {
+                    while (i < s.Length && s[i] != '\n') i++;
+                }
+                else if (c == '/' && next == '*')
+                {
+                    i += 2;
+                    while (i + 1 < s.Length && !(s[i] == '*' && s[i + 1] == '/')) i++;
+                    i += 2;
+                }
+                else if (((c == '$' && next == '@') || (c == '@' && next == '$')) && third == '"')
+                {
+                    i += 3;
+                    Literal(s, ref i, sb, '"', true, true);
+                }
+                else if (c == '$' && next == '"')
+                {
+                    i += 2;
+                    Literal(s, ref i, sb, '"', false, true);
+                }
+                else if (c == '@' && next == '"')
+                {
+                    i += 2;
+                    Literal(s, ref i, sb, '"', true, false);
+                }
+                else if (c == '"' || c == '\'')
+                {
+                    i++;
+                    Literal(s, ref i, sb, c, false, false);
+                }
+                else
+                {
+                    if (inBraces && c == '{') depth++;
+                    if (inBraces && c == '}' && depth-- == 0)
+                    {
+                        i++;
+                        return;
+                    }
+                    sb.Append(c);
+                    i++;
+                }
+            }
+        }
+
+        /// <summary>Skips a literal's text from just after its opening quote, searching any interpolation braces as code.</summary>
+        private static void Literal(string s, ref int i, StringBuilder sb, char quote, bool verbatim, bool interpolated)
+        {
+            sb.Append(quote).Append(quote);
+            while (i < s.Length)
+            {
+                char c = s[i];
+                char next = i + 1 < s.Length ? s[i + 1] : '\0';
+                if (!verbatim && c == '\\')
+                {
+                    i += 2;
+                }
+                else if (verbatim && c == '"' && next == '"')
+                {
+                    i += 2;
+                }
+                else if (c == quote)
+                {
+                    i++;
+                    return;
+                }
+                else if (interpolated && (c == '{' || c == '}') && next == c)
+                {
+                    i += 2;
+                }
+                else if (interpolated && c == '{')
+                {
+                    i++;
+                    sb.Append(' ');
+                    Code(s, ref i, sb, true);
+                    sb.Append(' ');
+                }
+                else
+                {
+                    i++;
+                }
+            }
+        }
+    }
+}

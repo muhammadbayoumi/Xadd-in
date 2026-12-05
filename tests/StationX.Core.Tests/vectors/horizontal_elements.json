@@ -1,0 +1,614 @@
+{
+ "schema": "stationx-geometry-vectors/1",
+ "file": "horizontal_elements.json",
+ "title": "Single horizontal elements: station to (E, N, heading, curvature)",
+ "generated": "2026-12-03",
+ "generator": "geometry/make_vectors.py (expected values: geometry/hiprec.py, 60 digits)",
+ "conventions": {
+  "frame": "right-handed plan frame; E east, N north, metres; implementations compute relative to a local origin",
+  "heading": "radians, counter-clockwise from +E; azimuth from north (clockwise) = pi/2 - heading",
+  "curvature": "1/m, positive when the axis turns left (counter-clockwise); 0 = straight",
+  "offset": "metres, positive to the LEFT of the axis looking toward increasing stations",
+  "station": "metres along the road axis (horizontal)",
+  "grade": "dz/ds, decimal (0.05 = 5 %)",
+  "crossfall": "rows (station, qL, qR, crown offset); each slope decimal, measured outward from the crown, positive = rising away from the crown; a one-slope row has qR = -qL",
+  "section": "dX metres along the section line, positive LEFT when skew = 0; dY metres, positive up; skew radians, counter-clockwise seen from above; psi = direction of +dX (radians, counter-clockwise from +E)",
+  "theta_deg": "sample bridges only: the workbook's theta, degrees counter-clockwise from +E toward the workbook's +dX side"
+ },
+ "tolerances": {
+  "length": {
+   "abs": 1e-06,
+   "for": "coordinates, stations, offsets, lengths, elevations, heights (m)"
+  },
+  "angle": {
+   "abs": 1e-09,
+   "for": "headings, directions, spiral angles (rad); 1e-9 rad = 1e-6 m at 1 km"
+  },
+  "angle_deg": {
+   "abs": 5.7e-08,
+   "for": "angles given in degrees (= 1e-9 rad)"
+  },
+  "grade": {
+   "rel": 1e-09,
+   "floor": 0.001,
+   "rule": "|actual - expected| <= rel * max(|expected|, floor)",
+   "for": "grades, slopes"
+  },
+  "curvature": {
+   "rel": 1e-09,
+   "floor": 1e-06,
+   "rule": "|actual - expected| <= rel * max(|expected|, floor)",
+   "for": "curvature (1/m)"
+  },
+  "coefficient": {
+   "rel": 1e-09,
+   "floor": 0.001,
+   "rule": "|actual - expected| <= rel * max(|expected|, floor)",
+   "for": "Fresnel values and other dimensionless coefficients"
+  }
+ },
+ "kinds": "each expected field is checked with the tolerance of its kind; see check_vectors.py",
+ "cases": [
+  {
+   "id": "H-LINE-100",
+   "source": "analytic",
+   "ref": "facts-geometry.md 1.2; expected by the 60-digit local series (hiprec.spiral_local), cross-checked by the parent-clothoid Fresnel formula",
+   "note": "straight",
+   "inputs": {
+    "start_E": 500000.0,
+    "start_N": 2700000.0,
+    "start_heading": 0.6,
+    "kind": "line",
+    "length": 100.0,
+    "curvature_start": 0.0,
+    "curvature_end": 0.0
+   },
+   "expected": {
+    "points": [
+     {
+      "t": 0.0,
+      "E": 500000.0,
+      "N": 2700000.0,
+      "heading": 0.6,
+      "curvature": 0.0
+     },
+     {
+      "t": 33.333333333333336,
+      "E": 500027.51118716365,
+      "N": 2700018.8214157796,
+      "heading": 0.6,
+      "curvature": 0.0
+     },
+     {
+      "t": 50.0,
+      "E": 500041.2667807455,
+      "N": 2700028.2321236697,
+      "heading": 0.6,
+      "curvature": 0.0
+     },
+     {
+      "t": 100.0,
+      "E": 500082.53356149094,
+      "N": 2700056.4642473394,
+      "heading": 0.6,
+      "curvature": 0.0
+     }
+    ]
+   }
+  },
+  {
+   "id": "H-ARC-L300",
+   "source": "analytic",
+   "ref": "facts-geometry.md 1.2; expected by the 60-digit local series (hiprec.spiral_local), cross-checked by the parent-clothoid Fresnel formula",
+   "note": "arc turning left",
+   "inputs": {
+    "start_E": 500000.0,
+    "start_N": 2700000.0,
+    "start_heading": 0.6,
+    "kind": "arc",
+    "length": 150.0,
+    "curvature_start": 0.0033333333333333335,
+    "curvature_end": 0.0033333333333333335
+   },
+   "expected": {
+    "points": [
+     {
+      "t": 0.0,
+      "E": 500000.0,
+      "N": 2700000.0,
+      "heading": 0.6,
+      "curvature": 0.0033333333333333335
+     },
+     {
+      "t": 50.0,
+      "E": 500038.7287600052,
+      "N": 2700031.532546157,
+      "heading": 0.7666666666666667,
+      "curvature": 0.0033333333333333335
+     },
+     {
+      "t": 75.0,
+      "E": 500055.9913795236,
+      "N": 2700049.6057407074,
+      "heading": 0.85,
+      "curvature": 0.0033333333333333335
+     },
+     {
+      "t": 150.0,
+      "E": 500097.9694659999,
+      "N": 2700111.5218480453,
+      "heading": 1.1,
+      "curvature": 0.0033333333333333335
+     }
+    ]
+   }
+  },
+  {
+   "id": "H-ARC-R450",
+   "source": "analytic",
+   "ref": "facts-geometry.md 1.2; expected by the 60-digit local series (hiprec.spiral_local), cross-checked by the parent-clothoid Fresnel formula",
+   "note": "arc turning right",
+   "inputs": {
+    "start_E": 500000.0,
+    "start_N": 2700000.0,
+    "start_heading": 0.6,
+    "kind": "arc",
+    "length": 120.0,
+    "curvature_start": -0.0022222222222222222,
+    "curvature_end": -0.0022222222222222222
+   },
+   "expected": {
+    "points": [
+     {
+      "t": 0.0,
+      "E": 500000.0,
+      "N": 2700000.0,
+      "heading": 0.6,
+      "curvature": -0.0022222222222222222
+     },
+     {
+      "t": 40.0,
+      "E": 500033.9731153712,
+      "N": 2700021.089670729,
+      "heading": 0.5111111111111111,
+      "curvature": -0.0022222222222222222
+     },
+     {
+      "t": 60.0,
+      "E": 500051.6287667776,
+      "N": 2700030.48180223,
+      "heading": 0.4666666666666667,
+      "curvature": -0.0022222222222222222
+     },
+     {
+      "t": 120.0,
+      "E": 500106.8514994695,
+      "N": 2700053.8295991323,
+      "heading": 0.3333333333333333,
+      "curvature": -0.0022222222222222222
+     }
+    ]
+   }
+  },
+  {
+   "id": "H-CLO-0-L300",
+   "source": "analytic",
+   "ref": "facts-geometry.md 1.2; expected by the 60-digit local series (hiprec.spiral_local), cross-checked by the parent-clothoid Fresnel formula",
+   "note": "clothoid from a straight into a left arc R 300",
+   "inputs": {
+    "start_E": 500000.0,
+    "start_N": 2700000.0,
+    "start_heading": 0.6,
+    "kind": "clothoid",
+    "length": 100.0,
+    "curvature_start": 0.0,
+    "curvature_end": 0.0033333333333333335
+   },
+   "expected": {
+    "points": [
+     {
+      "t": 0.0,
+      "E": 500000.0,
+      "N": 2700000.0,
+      "heading": 0.6,
+      "curvature": 0.0
+     },
+     {
+      "t": 33.333333333333336,
+      "E": 500027.3940649893,
+      "N": 2700018.99058832,
+      "heading": 0.6185185185185185,
+      "curvature": 0.0011111111111111113
+     },
+     {
+      "t": 50.0,
+      "E": 500040.8675527433,
+      "N": 2700028.800301315,
+      "heading": 0.6416666666666667,
+      "curvature": 0.0016666666666666668
+     },
+     {
+      "t": 100.0,
+      "E": 500079.17391212395,
+      "N": 2700060.8837120654,
+      "heading": 0.7666666666666667,
+      "curvature": 0.0033333333333333335
+     }
+    ],
+    "standard_quantities": {
+     "A": 173.20508075688772,
+     "tau": 0.16666666666666666,
+     "X": 99.72257921782744,
+     "Y": 5.544542365628803,
+     "p": 1.38751183450632,
+     "k": 49.95373940980294,
+     "T_long": 66.76392709491535,
+     "T_short": 33.42176984845943
+    },
+    "standard_quantities_note": "tangent frame of the straight end; R = 300; tau = L/(2R); p = Y - R(1 - cos tau); k = X - R sin tau"
+   }
+  },
+  {
+   "id": "H-CLO-L300-0",
+   "source": "analytic",
+   "ref": "facts-geometry.md 1.2; expected by the 60-digit local series (hiprec.spiral_local), cross-checked by the parent-clothoid Fresnel formula",
+   "note": "clothoid from a left arc R 300 into a straight",
+   "inputs": {
+    "start_E": 500000.0,
+    "start_N": 2700000.0,
+    "start_heading": 0.6,
+    "kind": "clothoid",
+    "length": 100.0,
+    "curvature_start": 0.0033333333333333335,
+    "curvature_end": 0.0
+   },
+   "expected": {
+    "points": [
+     {
+      "t": 0.0,
+      "E": 500000.0,
+      "N": 2700000.0,
+      "heading": 0.6,
+      "curvature": 0.0033333333333333335
+     },
+     {
+      "t": 33.333333333333336,
+      "E": 500026.53905700246,
+      "N": 2700020.149288925,
+      "heading": 0.6925925925925926,
+      "curvature": 0.0022222222222222222
+     },
+     {
+      "t": 50.0,
+      "E": 500039.1825605022,
+      "N": 2700031.007247006,
+      "heading": 0.725,
+      "curvature": 0.0016666666666666668
+     },
+     {
+      "t": 100.0,
+      "E": 500075.66936841613,
+      "N": 2700065.1880467525,
+      "heading": 0.7666666666666667,
+      "curvature": 0.0
+     }
+    ],
+    "standard_quantities": {
+     "A": 173.20508075688772,
+     "tau": 0.16666666666666666,
+     "X": 99.72257921782744,
+     "Y": 5.544542365628803,
+     "p": 1.38751183450632,
+     "k": 49.95373940980294,
+     "T_long": 66.76392709491535,
+     "T_short": 33.42176984845943
+    },
+    "standard_quantities_note": "tangent frame of the straight end; R = 300; tau = L/(2R); p = Y - R(1 - cos tau); k = X - R sin tau"
+   }
+  },
+  {
+   "id": "H-CLO-0-R250",
+   "source": "analytic",
+   "ref": "facts-geometry.md 1.2; expected by the 60-digit local series (hiprec.spiral_local), cross-checked by the parent-clothoid Fresnel formula",
+   "note": "clothoid from a straight into a right arc R 250",
+   "inputs": {
+    "start_E": 500000.0,
+    "start_N": 2700000.0,
+    "start_heading": 0.6,
+    "kind": "clothoid",
+    "length": 80.0,
+    "curvature_start": 0.0,
+    "curvature_end": -0.004
+   },
+   "expected": {
+    "points": [
+     {
+      "t": 0.0,
+      "E": 500000.0,
+      "N": 2700000.0,
+      "heading": 0.6,
+      "curvature": 0.0
+     },
+     {
+      "t": 26.666666666666668,
+      "E": 500022.0974795879,
+      "N": 2700014.9262362896,
+      "heading": 0.5822222222222222,
+      "curvature": -0.0013333333333333335
+     },
+     {
+      "t": 40.0,
+      "E": 500033.30925107765,
+      "N": 2700022.1419568006,
+      "heading": 0.56,
+      "curvature": -0.002
+     },
+     {
+      "t": 80.0,
+      "E": 500068.2627601906,
+      "N": 2700041.540898056,
+      "heading": 0.44,
+      "curvature": -0.004
+     }
+    ],
+    "standard_quantities": {
+     "A": 141.4213562373095,
+     "tau": 0.16,
+     "X": 79.79544258258103,
+     "Y": 4.258871114071033,
+     "p": 1.0656919579777702,
+     "k": 39.965890929019544,
+     "T_long": 53.40502651185859,
+     "T_short": 26.731854472746818
+    },
+    "standard_quantities_note": "tangent frame of the straight end; R = 250; tau = L/(2R); p = Y - R(1 - cos tau); k = X - R sin tau"
+   }
+  },
+  {
+   "id": "H-CLO-L300-L250",
+   "source": "analytic",
+   "ref": "facts-geometry.md 1.2; expected by the 60-digit local series (hiprec.spiral_local), cross-checked by the parent-clothoid Fresnel formula",
+   "note": "egg-shaped: left R 300 to left R 250",
+   "inputs": {
+    "start_E": 500000.0,
+    "start_N": 2700000.0,
+    "start_heading": 0.6,
+    "kind": "clothoid",
+    "length": 60.0,
+    "curvature_start": 0.0033333333333333335,
+    "curvature_end": 0.004
+   },
+   "expected": {
+    "points": [
+     {
+      "t": 0.0,
+      "E": 500000.0,
+      "N": 2700000.0,
+      "heading": 0.6,
+      "curvature": 0.0033333333333333335
+     },
+     {
+      "t": 20.0,
+      "E": 500016.10922609566,
+      "N": 2700011.846293064,
+      "heading": 0.6688888888888889,
+      "curvature": 0.0035555555555555557
+     },
+     {
+      "t": 30.0,
+      "E": 500023.84126700624,
+      "N": 2700018.187008866,
+      "heading": 0.705,
+      "curvature": 0.0036666666666666666
+     },
+     {
+      "t": 60.0,
+      "E": 500045.5399118965,
+      "N": 2700038.8794530733,
+      "heading": 0.82,
+      "curvature": 0.004
+     }
+    ]
+   }
+  },
+  {
+   "id": "H-CLO-L250-L300",
+   "source": "analytic",
+   "ref": "facts-geometry.md 1.2; expected by the 60-digit local series (hiprec.spiral_local), cross-checked by the parent-clothoid Fresnel formula",
+   "note": "egg-shaped: left R 250 to left R 300",
+   "inputs": {
+    "start_E": 500000.0,
+    "start_N": 2700000.0,
+    "start_heading": 0.6,
+    "kind": "clothoid",
+    "length": 60.0,
+    "curvature_start": 0.004,
+    "curvature_end": 0.0033333333333333335
+   },
+   "expected": {
+    "points": [
+     {
+      "t": 0.0,
+      "E": 500000.0,
+      "N": 2700000.0,
+      "heading": 0.6,
+      "curvature": 0.004
+     },
+     {
+      "t": 20.0,
+      "E": 500016.0467120202,
+      "N": 2700011.9290157575,
+      "heading": 0.6777777777777778,
+      "curvature": 0.003777777777777778
+     },
+     {
+      "t": 30.0,
+      "E": 500023.71731056785,
+      "N": 2700018.3438713676,
+      "heading": 0.715,
+      "curvature": 0.0036666666666666666
+     },
+     {
+      "t": 60.0,
+      "E": 500045.2794944838,
+      "N": 2700039.182430069,
+      "heading": 0.82,
+      "curvature": 0.0033333333333333335
+     }
+    ]
+   }
+  },
+  {
+   "id": "H-CLO-R400-L600",
+   "source": "analytic",
+   "ref": "facts-geometry.md 1.2; expected by the 60-digit local series (hiprec.spiral_local), cross-checked by the parent-clothoid Fresnel formula",
+   "note": "reverse: right R 400 to left R 600 through an inflection",
+   "inputs": {
+    "start_E": 500000.0,
+    "start_N": 2700000.0,
+    "start_heading": 0.6,
+    "kind": "clothoid",
+    "length": 120.0,
+    "curvature_start": -0.0025,
+    "curvature_end": 0.0016666666666666668
+   },
+   "expected": {
+    "points": [
+     {
+      "t": 0.0,
+      "E": 500000.0,
+      "N": 2700000.0,
+      "heading": 0.6,
+      "curvature": -0.0025
+     },
+     {
+      "t": 40.0,
+      "E": 500033.89850142604,
+      "N": 2700021.2176670223,
+      "heading": 0.5277777777777778,
+      "curvature": -0.0011111111111111111
+     },
+     {
+      "t": 60.0,
+      "E": 500051.2648264699,
+      "N": 2700031.137488947,
+      "heading": 0.5125,
+      "curvature": -0.0004166666666666666
+     },
+     {
+      "t": 120.0,
+      "E": 500103.3055086983,
+      "N": 2700060.991591269,
+      "heading": 0.55,
+      "curvature": 0.0016666666666666668
+     }
+    ]
+   }
+  },
+  {
+   "id": "H-CLO-L5000-L4999",
+   "source": "analytic",
+   "ref": "facts-geometry.md 1.2; expected by the 60-digit local series (hiprec.spiral_local), cross-checked by the parent-clothoid Fresnel formula",
+   "note": "nearly circular transition",
+   "inputs": {
+    "start_E": 500000.0,
+    "start_N": 2700000.0,
+    "start_heading": 0.6,
+    "kind": "clothoid",
+    "length": 50.0,
+    "curvature_start": 0.0002,
+    "curvature_end": 0.00020004000800160032
+   },
+   "expected": {
+    "points": [
+     {
+      "t": 0.0,
+      "E": 500000.0,
+      "N": 2700000.0,
+      "heading": 0.6,
+      "curvature": 0.0002
+     },
+     {
+      "t": 16.666666666666668,
+      "E": 500013.73988326,
+      "N": 2700009.4336169395,
+      "heading": 0.6033334444666711,
+      "curvature": 0.00020001333600053344
+     },
+     {
+      "t": 25.0,
+      "E": 500020.5980131363,
+      "N": 2700014.1675881017,
+      "heading": 0.60500025005001,
+      "curvature": 0.00020002000400080015
+     },
+     {
+      "t": 50.0,
+      "E": 500041.1249240117,
+      "N": 2700028.437999008,
+      "heading": 0.61000100020004,
+      "curvature": 0.00020004000800160032
+     }
+    ]
+   }
+  },
+  {
+   "id": "H-CLO-0-L50-90DEG",
+   "source": "analytic",
+   "ref": "facts-geometry.md 1.2; expected by the 60-digit local series (hiprec.spiral_local), cross-checked by the parent-clothoid Fresnel formula",
+   "note": "spiral angle pi/2",
+   "inputs": {
+    "start_E": 500000.0,
+    "start_N": 2700000.0,
+    "start_heading": 0.6,
+    "kind": "clothoid",
+    "length": 157.07963267948966,
+    "curvature_start": 0.0,
+    "curvature_end": 0.02
+   },
+   "expected": {
+    "points": [
+     {
+      "t": 0.0,
+      "E": 500000.0,
+      "N": 2700000.0,
+      "heading": 0.6,
+      "curvature": 0.0
+     },
+     {
+      "t": 52.35987755982989,
+      "E": 500041.3667579312,
+      "N": 2700031.983329778,
+      "heading": 0.774532925199433,
+      "curvature": 0.006666666666666667
+     },
+     {
+      "t": 78.53981633974483,
+      "E": 500058.0878193639,
+      "N": 2700052.0600298834,
+      "heading": 0.9926990816987241,
+      "curvature": 0.01
+     },
+     {
+      "t": 157.07963267948966,
+      "E": 500062.23716060846,
+      "N": 2700125.9891470997,
+      "heading": 2.1707963267948966,
+      "curvature": 0.02
+     }
+    ],
+    "standard_quantities": {
+     "A": 88.6226925452758,
+     "tau": 1.5707963267948966,
+     "X": 122.50536886034949,
+     "Y": 68.84158589050324,
+     "p": 18.841585890503247,
+     "k": 72.50536886034949,
+     "T_long": 122.50536886034949,
+     "T_short": 68.84158589050324
+    },
+    "standard_quantities_note": "tangent frame of the straight end; R = 50; tau = L/(2R); p = Y - R(1 - cos tau); k = X - R sin tau"
+   }
+  }
+ ]
+}
