@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using mbi.stationx.core;
 using Xunit;
@@ -131,6 +132,38 @@ namespace StationX.Core.Tests
             Assert.Equal(new[] { "X-04" }, negative.Issues.Rules());
             Assert.True(zero.IsAvailable);
             Assert.Empty(zero.Issues);
+        }
+
+        [Fact]
+        public void A_slope_steeper_than_12_percent_is_an_X05_Warning_for_its_side_and_blocks_nothing()
+        {
+            // The owner's answer of 2026-12-05 (#107): the core raises X-05 (design 4.5, draft threshold 12 %). Each
+            // side is judged by its size, as a slope typed in percent or with its sign turned would be; exactly 12 % is
+            // not steeper.
+            var cell = new SourceRef("StationX_Crossfall", 3, null);
+            var built = RoadSurface.Build(new[]
+            {
+                new SurfaceRow(1000.0, 0.15, -0.025, 0.0, 0.06, cell),
+                Row(1100.0, 0.025, -0.13),
+                Row(1200.0, 0.12, -0.12),
+            });
+            var withAnError = BuildSurface(Row(1000.0, 0.15, -0.025, 0.0, -0.01), Row(1100.0, 0.02, -0.02));
+
+            Assert.True(built.IsAvailable);
+            Assert.Equal(new[] { "X-05", "X-05" }, built.Issues.Rules());
+            Issue left = built.Issues[0];
+            Assert.Equal(IssueSeverity.Warning, left.Severity);
+            Assert.Empty(left.Blocks);
+            Assert.Equal(cell, Assert.Single(left.Cells));
+            Assert.Equal(1000.0, double.Parse(left.Data["station"], CultureInfo.InvariantCulture));
+            Assert.Equal("left", left.Data["side"]);
+            Assert.Equal(0.15, double.Parse(left.Data["slope"], CultureInfo.InvariantCulture));
+            Issue right = built.Issues[1];
+            Assert.Equal(1100.0, double.Parse(right.Data["station"], CultureInfo.InvariantCulture));
+            Assert.Equal("right", right.Data["side"]);
+            Assert.Equal(-0.13, double.Parse(right.Data["slope"], CultureInfo.InvariantCulture));
+            Assert.Equal(new[] { "X-04", "X-05" }, withAnError.Issues.Rules());
+            Assert.False(withAnError.IsAvailable);
         }
 
         [Fact]

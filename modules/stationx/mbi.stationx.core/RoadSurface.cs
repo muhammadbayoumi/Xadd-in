@@ -11,6 +11,12 @@ namespace mbi.stationx.core
     /// </summary>
     public sealed class RoadSurface
     {
+        /// <summary>
+        /// The steepest slope that raises no X-05, a fraction: 12 %, the catalogue's draft threshold (design 4.5). A
+        /// slope typed in percent, or past it, is a Warning to check its sign and value; it blocks nothing.
+        /// </summary>
+        private const double SteepestSlope = 0.12;
+
         private readonly SurfaceRow[] _rows;
         private readonly StationRows _stations;
 
@@ -22,8 +28,8 @@ namespace mbi.stationx.core
 
         /// <summary>
         /// Builds the road surface from rows in any order. Errors: X-01 (two rows share a station), X-04 (surfacing
-        /// below 0), X-06 (no rows). Whether a row's slopes fit its shape (X-02) is the table reader's: the core
-        /// receives the two slopes already.
+        /// below 0), X-06 (no rows). Warning: X-05 (a slope steeper than 12 %, one for each side of a row). Whether a
+        /// row's slopes fit its shape (X-02) is the table reader's: the core receives the two slopes already.
         /// </summary>
         public static Built<RoadSurface> Build(IReadOnlyList<SurfaceRow> rows)
         {
@@ -57,7 +63,23 @@ namespace mbi.stationx.core
                 issues.Add(new Issue(Rules.Surfacing, IssueSeverity.Error, new[] { row.Source }, surface,
                     new[] { IssueText.Pair("station", row.Station), IssueText.Pair("surfacing", row.Surfacing) }));
             }
-            if (issues.Count > 0) return new Built<RoadSurface>(null, issues);
+
+            // The owner's answer of 2026-12-05 (#107): X-05 is the core's, as the catalogue gives it, not the reader's.
+            foreach (SurfaceRow row in sorted)
+            {
+                foreach (var side in new[] { new { Name = "left", Slope = row.LeftSlope }, new { Name = "right", Slope = row.RightSlope } })
+                {
+                    if (!(Math.Abs(side.Slope) > SteepestSlope)) continue;
+                    issues.Add(new Issue(Rules.SteepSlope, IssueSeverity.Warning, new[] { row.Source }, null,
+                        new[]
+                        {
+                            IssueText.Pair("station", row.Station),
+                            IssueText.Pair("side", side.Name),
+                            IssueText.Pair("slope", side.Slope),
+                        }));
+                }
+            }
+            if (issues.Any(issue => issue.Severity == IssueSeverity.Error)) return new Built<RoadSurface>(null, issues);
             return new Built<RoadSurface>(new RoadSurface(sorted), issues);
         }
 

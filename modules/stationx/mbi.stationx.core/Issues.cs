@@ -145,6 +145,7 @@ namespace mbi.stationx.core
         internal const string AnglePoint = "V-08";
         internal const string SurfaceSharedStation = "X-01";
         internal const string Surfacing = "X-04";
+        internal const string SteepSlope = "X-05";
         internal const string NoSurfaceRows = "X-06";          // not in the design's catalogue: #100 item 1
         internal const string NoAxis = "A-01";
         internal const string OffsetSharedStation = "A-03";
