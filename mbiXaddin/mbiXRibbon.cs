@@ -356,7 +356,10 @@ namespace mbiXaddin
             {
                 var view = FirstRunSetupView.From(_setup.Snapshot, _requiredUpdateLock.IsLocked, CurrentUpdateButton());
 
-                if (_lastSetupView == null || !SameView(_lastSetupView.Value, view))
+                // "Unchanged" is SetupGroupView's own equality over all eight fields, which UI.Tests holds; the first
+                // render compares against null and always writes (merge gate on #80, should fix: a hand-written
+                // six-field copy here could drift from it with every test green).
+                if (_lastSetupView != view)
                 {
                     var btn = this.btnFirstRunSetup;
                     btn.Label = RibbonText.Clamp(view.Button.Label);
@@ -392,18 +395,6 @@ namespace mbiXaddin
             var phase = UpdatePhaseResolver.Resolve(snap.UpdateState, snap.IsUpdateReady, snap.IsOnline, snap.IsUpdateRequired);
             return UpdateButtonView.From(phase, snap.NewVersion, snap.CanUseUpdates);
         }
-
-        private static bool SameView(SetupGroupView a, SetupGroupView b)
-            => a.Button.Equals(b.Button)
-               && a.Action == b.Action
-               && string.Equals(a.SuperTip, b.SuperTip, StringComparison.Ordinal)
-               && string.Equals(a.ImageMso, b.ImageMso, StringComparison.Ordinal)
-               && string.Equals(a.StatusLine, b.StatusLine, StringComparison.Ordinal)
-               && string.Equals(a.DetailLine, b.DetailLine, StringComparison.Ordinal);
-
-        /// <summary>The three controls the required-update sweep must leave alone (the button is how the update gets installed).</summary>
-        private bool IsSetupGroupControl(RibbonControl item)
-            => item == this.btnFirstRunSetup || item == this.lblFirstRunSetupStatus || item == this.lblFirstRunSetupDetail;
 
         /// <summary>
         /// Shows every hidden group again, once. Each group in its own try: one that refuses must not strand
@@ -771,18 +762,22 @@ namespace mbiXaddin
                 {
                     foreach (var tab in this.Tabs)
                         foreach (var group in tab.Groups)
+                        {
+                            // The setup group carries its own update button during a first run (ruling 4B) and
+                            // decides its own Enabled; locking it would lock the user out of the one control that
+                            // installs the update. Skipped whole, by reference, as the first-run hide skips it: the
+                            // Designer is the one list of what the group holds (merge gate on #80, the owner's call
+                            // of 2026-12-05 - a name list here let a control added to the group be locked).
+                            if (ReferenceEquals(group, this.grpFirstRunSetup)) continue;
+
                             foreach (var item in group.Items)
                             {
                                 if (item == this.btnCheckUpdates) continue;
-
-                                // The setup group carries its own update button during a first run (ruling
-                                // 4B) and decides its own Enabled; locking it would lock the user out of the
-                                // one control that installs the update.
-                                if (IsSetupGroupControl(item)) continue;
                                 if (!item.Enabled) continue;          // already off — not ours to restore
                                 item.Enabled = false;
                                 _blockedControls.Add(item);
                             }
+                        }
                 }
                 else if (_blockedControls.Count > 0)
                 {

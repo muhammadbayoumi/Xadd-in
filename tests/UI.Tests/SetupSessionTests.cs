@@ -310,6 +310,25 @@ namespace UI.Tests
             Assert.False(SetupSession.ShouldPersist(Fresh, complete));
         }
 
+        // Merge gate on #80, second pass, should fix: a first run whose boot found no connection never reached Begin, so
+        // its record was still missing when Retry downloaded. Icons cut off by the network leave a manifest on disk and no
+        // step arrived, so nothing was written, and the next start took the manifest for an install that predates the
+        // record. The coordinator now writes the record as begun before a retry downloads (FirstRunSetupWiringGuardTests);
+        // this is why it has to.
+        [Fact]
+        public void A_partial_icon_set_with_nothing_arrived_is_resumed_only_from_a_record_written_as_begun()
+        {
+            var partial = Seen(SetupRecord.Missing, icons: IconSyncStatus.Succeeded, iconsDone: 7, iconsTotal: 10, iconRetryable: 3);
+
+            var neverBegun = SetupSession.WithArrivals(SetupRecord.Missing, partial);
+            Assert.False(SetupSession.ShouldPersist(SetupRecord.Missing, neverBegun));
+            Assert.True(SetupRecordPolicy.IsLegacyInstall(neverBegun, hasLocalIconSet: true));
+
+            var begun = SetupSession.WithArrivals(SetupRecord.Missing.Begin(), partial);
+            Assert.False(SetupRecordPolicy.IsLegacyInstall(begun, hasLocalIconSet: true));
+            Assert.True(SetupRecordPolicy.NeedsSetup(begun, hasLocalIconSet: true));
+        }
+
         [Fact]
         public void Progress_is_any_counter_past_its_high_water_or_a_step_recorded()
         {
