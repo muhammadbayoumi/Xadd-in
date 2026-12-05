@@ -37,8 +37,24 @@ namespace StationX.Core.Tests
         }
 
         [Theory]
+        [MemberData(nameof(CasesOf), "fresnel.json")]
+        public void Fresnel(string id) => Pass("fresnel.json", id);
+
+        [Theory]
+        [MemberData(nameof(CasesOf), "horizontal_elements.json")]
+        public void HorizontalElements(string id) => Pass("horizontal_elements.json", id);
+
+        [Theory]
+        [MemberData(nameof(CasesOf), "alignment.json")]
+        public void Alignment(string id) => Pass("alignment.json", id);
+
+        [Theory]
         [MemberData(nameof(CasesOf), "vertical.json")]
         public void Vertical(string id) => Pass("vertical.json", id);
+
+        [Theory]
+        [MemberData(nameof(CasesOf), "published_clothoids.json")]
+        public void PublishedClothoids(string id) => Pass("published_clothoids.json", id);
 
         /// <summary>
         /// The study's checker (check_vectors.py) made 1,906 comparisons over 105 cases in 10 files. The C# harness must
@@ -50,6 +66,10 @@ namespace StationX.Core.Tests
             var study = new Dictionary<string, int[]>(StringComparer.Ordinal)
             {
                 // file: { cases, comparisons }
+                { "alignment.json", new[] { 4, 464 } },
+                { "fresnel.json", new[] { 9, 18 } },
+                { "horizontal_elements.json", new[] { 11, 208 } },
+                { "published_clothoids.json", new[] { 10, 35 } },
                 { "vertical.json", new[] { 9, 115 } },
             };
 

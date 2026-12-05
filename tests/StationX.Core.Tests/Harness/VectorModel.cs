@@ -12,6 +12,58 @@ namespace StationX.Core.Tests.Harness
     /// </summary>
     internal static class VectorModel
     {
+        public static ElementKind KindOf(string name)
+        {
+            switch (name)
+            {
+                case "line":
+                case "LINE":
+                    return ElementKind.Straight;
+                case "arc":
+                case "CIRCULARARC":
+                    return ElementKind.Arc;
+                case "clothoid":
+                case "CLOTHOID":
+                    return ElementKind.Clothoid;
+                default:
+                    throw new ArgumentException("Unknown element kind " + name, nameof(name));
+            }
+        }
+
+        public static Built<HorizontalAlignment> BuildAlignment(double e, double n, double heading, double station,
+                                                               IEnumerable<HorizontalElement> elements)
+        {
+            var start = new AlignmentStart(station, new PlanPoint(e, n), heading, SourceRef.None);
+            return HorizontalAlignment.Build(start, elements.ToList());
+        }
+
+        public static HorizontalAlignment Alignment(double e, double n, double heading, double station,
+                                                    IEnumerable<HorizontalElement> elements)
+        {
+            return Require(BuildAlignment(e, n, heading, station, elements), "road axis");
+        }
+
+        /// <summary>Elements as the files write them: [kind, length, start curvature, end curvature].</summary>
+        public static IEnumerable<HorizontalElement> Elements(JArray elements)
+        {
+            return elements.Select(el => new HorizontalElement(
+                KindOf((string)el[0]), (double)el[1], (double)el[2], (double)el[3], SourceRef.None));
+        }
+
+        /// <summary>An axis spec: start_E/start_e, start_N/start_n, start_heading, start_station, elements.</summary>
+        public static Built<HorizontalAlignment> BuildAlignment(JObject spec)
+        {
+            double e = (double)(spec["start_E"] ?? spec["start_e"]);
+            double n = (double)(spec["start_N"] ?? spec["start_n"]);
+            return BuildAlignment(e, n, (double)spec["start_heading"], (double)spec["start_station"],
+                                  Elements((JArray)spec["elements"]));
+        }
+
+        public static HorizontalAlignment Alignment(JObject spec)
+        {
+            return Require(BuildAlignment(spec), "road axis");
+        }
+
         /// <summary>PVIs as [station, elevation, curve]; curve = null | ["sym", L] | ["unsym", L1, L2] | ["circ", R].</summary>
         public static IReadOnlyList<Pvi> Pvis(JArray pvis)
         {

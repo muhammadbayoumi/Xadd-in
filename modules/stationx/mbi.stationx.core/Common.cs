@@ -5,6 +5,23 @@ using System.Linq;
 
 namespace mbi.stationx.core
 {
+    /// <summary>World plan coordinates in metres: E to the east, N to the north.</summary>
+    public readonly struct PlanPoint
+    {
+        /// <summary>Creates a point from its easting and northing in metres.</summary>
+        public PlanPoint(double e, double n)
+        {
+            E = e;
+            N = n;
+        }
+
+        /// <summary>Easting, metres.</summary>
+        public double E { get; }
+
+        /// <summary>Northing, metres.</summary>
+        public double N { get; }
+    }
+
     /// <summary>Whether an <see cref="Evaluation{T}"/> holds a value, and why not when it does not.</summary>
     public enum EvaluationStatus
     {
@@ -16,6 +33,9 @@ namespace mbi.stationx.core
         /// element; each method says what else. Never extrapolated, never clamped (design 4.4.1, rule 5).
         /// </summary>
         OutsideRange = 1,
+
+        /// <summary>Two or more answers are equally good, for example a point at a centre of curvature.</summary>
+        Ambiguous = 2,
     }
 
     /// <summary>
@@ -46,6 +66,12 @@ namespace mbi.stationx.core
         public static Evaluation<T> Outside(double requested, double from, double to)
         {
             return new Evaluation<T>(EvaluationStatus.OutsideRange, default(T), requested, from, to);
+        }
+
+        /// <summary>No single value: two or more answers are equally good.</summary>
+        public static Evaluation<T> AmbiguousAt(double requested)
+        {
+            return new Evaluation<T>(EvaluationStatus.Ambiguous, default(T), requested, double.NaN, double.NaN);
         }
 
         /// <summary>Whether the value exists, and why not.</summary>
@@ -110,5 +136,8 @@ namespace mbi.stationx.core
         /// may end at 2649.9999999999995 when 2650 was meant.
         /// </summary>
         public const double StationSlack = 1e-9;
+
+        /// <summary>The inverse (a point to its station and offset) stops when |g| is below this (m).</summary>
+        public const double InverseStop = 1e-10;
     }
 }

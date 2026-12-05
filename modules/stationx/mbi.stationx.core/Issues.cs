@@ -55,6 +55,9 @@ namespace mbi.stationx.core
     /// </summary>
     public enum OutputKind
     {
+        /// <summary>The road axis, and so every plan value.</summary>
+        RoadAxis = 0,
+
         /// <summary>The profile, and so every elevation.</summary>
         Profile = 1,
     }
@@ -124,6 +127,10 @@ namespace mbi.stationx.core
     internal static class Rules
     {
         internal const string ValueImpossible = "C-04";
+        internal const string ElementFieldsDoNotFit = "H-02";
+        internal const string ElementLength = "H-03";
+        internal const string ClothoidJointRadius = "H-04";
+        internal const string NoElements = "H-06";             // not in the design's catalogue: #100 item 1
         internal const string PviSharedStation = "V-01";
         internal const string CurveAtFirstOrLastPvi = "V-02";
         internal const string CurvePassesPvi = "V-03";
