@@ -364,12 +364,9 @@ FodyWeavers.xsd
 # NDepend analysis output (generated)
 NDependOut/
 
-# Claude Code session artifacts (agent worktrees, local settings) — never part of the product.
-# `.claude/*` and not `.claude/`, so the negation below can take effect: git never descends into an
-# ignored DIRECTORY, so a `!` rule underneath one is silently dead.
+# Claude Code: session artifacts (worktrees, local settings) stay out of the repository; skill profiles are tracked
 .claude/*
-# The review profile is the project's half of the `review` skill and belongs to the repository.
-!.claude/review-profile.md
+!.claude/*-profile.md
 
 # Mirror tool output (diagnostic, regenerated on every run)
 tools/mirror-report.txt
