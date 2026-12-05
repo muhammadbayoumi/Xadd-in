@@ -13,9 +13,10 @@ secret or customer data goes into it.
 
 ## 2. How this project records
 
-- **A plan that spans several pieces of work is a milestone.** "StationX phase 1" is the
-  first. A plan that is a single piece of work stays one issue titled `Plan: …` (#54). A
-  map of work to come can also be one issue (#45, the review roadmap).
+- **A plan that spans several pieces of work is a milestone.** The first milestone is
+  "StationX phase 1". R-0 of the StationX design opens it, so before R-0 there is no
+  milestone at all. A plan that is a single piece of work stays one issue titled `Plan: …`
+  (#54). A map of work to come can also be one issue (#45, the review roadmap).
 - **Titles carry a prefix that says what kind of record the issue is:**
   - `Study: …`: an open problem that needs investigating.
   - `Backlog: …`: accepted limitations.
@@ -26,7 +27,10 @@ secret or customer data goes into it.
   - `Sweep: …`: a hunt for more of a defect shape already found once.
   - `Standing control: …`: a rule held on every change.
   - `Optionals from the merge gate on #<PR>`: what a review left optional.
-  - No prefix, just a plain description: a defect.
+  - `Tracking: …` (#22) and `Code-review backlog: …` (#17–#21): legacy forms from the
+    review of 2026-08-08.
+  - No prefix: a defect, or a list, a question or a roadmap. The body says which, so never
+    count defects by title.
 - **Labels are only GitHub's defaults** (`bug`, `documentation`, `enhancement`,
   `question`, …), and they are applied loosely. Never count or filter work by label.
 - **Findings from one pass may share an issue.** A review pass that finds several defects
@@ -96,22 +100,32 @@ Every other markdown file is a reference, not a record: a guide, runbook, prompt
 release notes. Where one contradicts the code, that is an issue (#20, #53, #74).
 
 **Numbers cited in code that no file defines.** These come from interactive review
-sessions, and are kept nowhere but the comment beside the code and, sometimes, a commit:
+sessions, and are kept nowhere but the comment beside the code and, sometimes, a commit.
+The list gives examples, not a full catalogue: `T2`–`T4`, `Q4`, `P0.3` and `P1.3` are in
+the code too.
 
 - "Decision N-A", for example "Decision 2-A" (also in `docs/RibbonButtonStates.md`).
 - "Issue N", for example `ExportEngine`'s "Issue 15".
-- `P0.1`, `P1.1`, `P1.1b` and `P4-A`, from the pipeline-observability roadmap.
+- `P1.1` and `P1.1b`: the pipeline-observability roadmap, which numbers its items with
+  dots.
+- `P2-A` and `P4-A`: the performance pass of 2026-06-16 (`e8ac677`).
 - `A1`, `A2` and `T1`.
-- `D1`–`D5`, from the Signed Entitlement Kernel.
+- `D1`–`D6` in the licence and sync code: the Signed Entitlement Kernel (`ee35ee3`). Its
+  commit message names none of them, so the comment is all that remains.
 - "finding #N" and `Q1`–`Q3`.
 
 To trace one, start from the comment, then run the skill's bounded `git log -E --grep`. The
-same short number was reused by different reviews:
+same short number was reused by different reviews, so the grep can return another review's
+commits:
 
-- `P0.1` names `2192dba` and `1b9533e`.
 - `A1` names both the export refactor (`a482b2a`, 2026-06-29) and the security state owner
   (`b0c4d5e`, 2026-07-15).
 - `T1` comes from more than one review (`b239868`, and `T1a` in `ea3899e`).
+- `D1`, `D2` and `D4` also name other reviews' commits, among them a review of 2026-07-02
+  (`c191e7d`, `45884e7`, `3b292f8`, `e817430`). Because the Kernel's commit names no
+  D-number, those other commits are all the grep finds. For example, the Kernel's `D4`,
+  the anti-rollback watermark in `LicenseService.cs`, is not among them.
+- `P0.1` names two commits (`2192dba`, `1b9533e`) and appears in no code.
 
 So match a hit to the comment by its file and date, never by the number alone. Most
 "Decision N-A" numbers and "Issue 7" are in no commit; for those, the comment is all that
