@@ -426,6 +426,7 @@
     <Compile Include="Core\UI\ExportFilterSql.cs" />
     <Compile Include="Core\UI\RequiredUpdateLock.cs" />
     <Compile Include="Core\BootLane.cs" />
+    <Compile Include="Core\BootLimits.cs" />
     <Compile Include="Core\ConnectivityStatus.cs" />
     <Compile Include="Core\UI\UserActionTracker.cs" />
     <Compile Include="Core\UI\ClickThrottle.cs" />
@@ -449,6 +450,7 @@
     <Compile Include="Infrastructure\Network\HappyEyeballsHandler.cs" />
     <Compile Include="Infrastructure\Network\HttpClientService.cs" />
     <Compile Include="Infrastructure\Network\TransferMeter.cs" />
+    <Compile Include="Infrastructure\Setup\FirstRunSetupCoordinator.cs" />
     <Compile Include="Infrastructure\Setup\SetupRecordStore.cs" />
     <Compile Include="Core\Logging\LogDomain.cs" />
     <Compile Include="Core\Identity.cs" />
