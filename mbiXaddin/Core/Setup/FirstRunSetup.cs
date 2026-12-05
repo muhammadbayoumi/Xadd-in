@@ -209,6 +209,59 @@ namespace mbiXaddin.Core.Setup
         }
     }
 
+    /// <summary>
+    /// The two intervals the watchdog judges, on a monotonic clock — the producer the contract above asks
+    /// for. It is fed timestamps from one source (Stopwatch in the add-in, a counter in a test) and reads no
+    /// other clock, so a time sync or a DST change can neither stretch a stalled setup's wait nor end a
+    /// healthy one early (merge gate on #79, must fix: the coordinator subtracted DateTime.UtcNow readings).
+    ///
+    /// <para>Not thread-safe on its own: the coordinator calls it under its session lock.</para>
+    /// </summary>
+    public sealed class SetupAttemptClock
+    {
+        private readonly Func<long> _now;
+        private readonly double _ticksPerSecond;
+        private long _start;
+        private long _lastStep;
+
+        /// <param name="now">Stopwatch.GetTimestamp in the add-in; a counter the test moves in a test.</param>
+        /// <param name="ticksPerSecond">How many of <paramref name="now"/>'s units make a second (Stopwatch.Frequency).</param>
+        public SetupAttemptClock(Func<long> now, long ticksPerSecond)
+        {
+            _now = now ?? throw new ArgumentNullException(nameof(now));
+            if (ticksPerSecond <= 0) throw new ArgumentOutOfRangeException(nameof(ticksPerSecond), ticksPerSecond, "Must be positive.");
+            _ticksPerSecond = ticksPerSecond;
+            _start = _lastStep = _now();
+        }
+
+        /// <summary>A new attempt: both intervals start again now.</summary>
+        public void StartAttempt() => _start = _lastStep = _now();
+
+        /// <summary>A file, a table or a step finished — progress the byte meter cannot see.</summary>
+        public void StepProgressed() => _lastStep = _now();
+
+        /// <summary>Time since the attempt started. Never negative.</summary>
+        public TimeSpan SinceStart => Span(_start, _now());
+
+        /// <summary>
+        /// Time since the later of the last finished step and the last byte. A byte from before this attempt
+        /// is not this attempt's progress: the last step starts at the attempt's start, so it wins.
+        /// </summary>
+        /// <param name="lastByteTimestamp">The meter's timestamp of its latest byte, on this same clock; 0 when none.</param>
+        public TimeSpan SinceProgress(long lastByteTimestamp)
+            => Span(lastByteTimestamp > _lastStep ? lastByteTimestamp : _lastStep, _now());
+
+        /// <summary>
+        /// The watchdog's verdict now. Before the download lanes start only the ceiling applies: the boot's
+        /// local stages and its probe download nothing, and a slow probe is not a stall.
+        /// </summary>
+        public SetupWatchdogVerdict Verdict(long lastByteTimestamp, bool lanesStarted)
+            => SetupWatchdog.Evaluate(SinceStart, lanesStarted ? SinceProgress(lastByteTimestamp) : TimeSpan.Zero);
+
+        private TimeSpan Span(long from, long to)
+            => to <= from ? TimeSpan.Zero : TimeSpan.FromSeconds((to - from) / _ticksPerSecond);
+    }
+
     // ==============================================================================
     // A defect on the server versus a network failure (ruling 3A).
     // ==============================================================================
@@ -297,6 +350,16 @@ namespace mbiXaddin.Core.Setup
             if (dataWithheld) return SetupFailureCause.LicenceUnverified;
             return SetupFailureCause.DownloadFailed;
         }
+
+        /// <summary>
+        /// Whether a data report describes a run of THIS attempt: it is a report, and not the one the attempt
+        /// started with. Decided by identity because each finished run publishes a new report object. It used to
+        /// be FinishedAt &gt;= the attempt's start, two wall-clock instants, so a clock step back or a DST
+        /// fall-back made this attempt's own report look older than the attempt and the Data step never arrived
+        /// (merge gate on #79, must fix).
+        /// </summary>
+        public static bool IsFromThisAttempt(object report, object reportAtAttemptStart)
+            => report != null && !ReferenceEquals(report, reportAtAttemptStart);
     }
 
     // ==============================================================================
@@ -350,14 +413,21 @@ namespace mbiXaddin.Core.Setup
 
     public enum SetupRecordState
     {
-        /// <summary>No record, or one that cannot be read. The legacy rule decides.</summary>
+        /// <summary>No record file. The legacy rule decides.</summary>
         Missing,
 
         /// <summary>Setup started on this machine and has not finished.</summary>
         InProgress,
 
         /// <summary>Setup finished. Never shown again.</summary>
-        Complete
+        Complete,
+
+        /// <summary>
+        /// A record file exists but could not be read, or is not a record. Setup resumes: the file is evidence
+        /// that setup once ran here, never proof that it finished (the owner's ruling of 2026-12-03 on the merge
+        /// gate's finding on #79). Never written: the resumed setup's Begin writes InProgress.
+        /// </summary>
+        Unreadable
     }
 
     /// <summary>
@@ -382,6 +452,9 @@ namespace mbiXaddin.Core.Setup
         }
 
         public static SetupRecord Missing { get; } = new SetupRecord(SetupRecordState.Missing, null);
+
+        /// <summary>A record file that exists and is not a record. See <see cref="SetupRecordState.Unreadable"/>.</summary>
+        public static SetupRecord Unreadable { get; } = new SetupRecord(SetupRecordState.Unreadable, null);
 
         /// <summary>A setup is starting (or resuming): keeps any steps already recorded.</summary>
         public SetupRecord Begin()
@@ -422,13 +495,15 @@ namespace mbiXaddin.Core.Setup
                 Formatting.Indented);
 
         /// <summary>
-        /// Never throws. Anything that is not a well-formed record reads as Missing, which hands the decision
-        /// to the legacy rule — the safe answer both ways: an existing install keeps its ribbon, a fresh one
-        /// is still set up. A record whose state is not one we know is treated the same way.
+        /// Never throws. Given the text of a record FILE that exists: anything that is not a well-formed record
+        /// - empty, torn, not JSON, or a state this build does not write - reads as Unreadable, which resumes
+        /// setup. It used to read as Missing, which handed the decision to the legacy rule: an icon set on disk
+        /// then wrote setup Complete, and a first run interrupted before its data opened the full ribbon with
+        /// nothing to run on (merge gate on #79, should fix).
         /// </summary>
         public static SetupRecord Parse(string text)
         {
-            if (string.IsNullOrWhiteSpace(text)) return Missing;
+            if (string.IsNullOrWhiteSpace(text)) return Unreadable;
 
             try
             {
@@ -437,8 +512,11 @@ namespace mbiXaddin.Core.Setup
                     MissingMemberHandling = MissingMemberHandling.Ignore
                 });
 
-                if (dto == null || !Enum.IsDefined(typeof(SetupRecordState), dto.State)) return Missing;
-                if (dto.State == SetupRecordState.Missing) return Missing;
+                // Only the two states this code writes are a record. Missing and Unreadable are never written;
+                // a file that says so, or names a state from a newer build, is not one we can trust.
+                if (dto == null
+                    || (dto.State != SetupRecordState.InProgress && dto.State != SetupRecordState.Complete))
+                    return Unreadable;
 
                 var steps = new List<SetupStep>();
                 foreach (string name in dto.Steps ?? new List<string>())
@@ -453,11 +531,11 @@ namespace mbiXaddin.Core.Setup
             }
             catch (JsonException)
             {
-                return Missing;
+                return Unreadable;
             }
             catch (ArgumentException)
             {
-                return Missing;
+                return Unreadable;
             }
         }
     }
@@ -474,6 +552,9 @@ namespace mbiXaddin.Core.Setup
             {
                 case SetupRecordState.Complete: return false;
                 case SetupRecordState.InProgress: return true;
+
+                // A record file that cannot be read: setup once ran here and nothing proves it finished.
+                case SetupRecordState.Unreadable: return true;
 
                 // No record: either a fresh install, or an install from before the record existed. Every
                 // install that ever finished an icon download is the second kind, and showing them setup on
