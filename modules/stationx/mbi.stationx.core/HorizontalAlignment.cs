@@ -19,6 +19,16 @@ namespace mbi.stationx.core
         private const double ScanTurn = 0.05;
 
         /// <summary>
+        /// ... in at most this many steps of length per element, so an element longer than 10 km gets longer steps. Where
+        /// |κ v| &lt; 1, g falls at most once in a step whatever its length, so no foot found there changes; the cap
+        /// keeps the grid bounded when lengths are typed in millimetres (merge gate, re-review on #102).
+        /// </summary>
+        private const double MostLengthSteps = 1000.0;
+
+        /// <summary>2^-52: the spacing of doubles relative to their size (not <c>double.Epsilon</c>, the least double).</summary>
+        private const double RelativeRounding = 2.220446049250313e-16;
+
+        /// <summary>
         /// The most one element may turn, radians, judged on its largest curvature times its length: one full circle,
         /// which for a clothoid out of a straight is the spiral angle of π that facts-geometry 1.3 allows. More is an
         /// impossible value (C-04): a radius typed in kilometres or as a curvature would curl the axis into hundreds of
@@ -104,13 +114,15 @@ namespace mbi.stationx.core
             EndStation = s;
             ElementEnds = new ReadOnlyCollection<AxisState>(ends);
 
-            // Scan nodes every 10 m and every 0.05 rad of turn within each element, the last node on the end itself.
+            // Scan nodes every 10 m (at most 1,000 steps an element) and every 0.05 rad of turn within each element, the
+            // last node on the end itself. The turn is bounded by C-04, so every element has at most 1,126 steps.
             var nodes = new List<double> { StartStation };
             for (int i = 0; i < n; i++)
             {
                 double kMax = Math.Max(Math.Abs(k1[i]), Math.Abs(k2[i]));
-                int steps = Math.Max(1, Math.Max((int)Math.Ceiling(_lengths[i] / ScanLength),
-                                                 (int)Math.Ceiling(kMax * _lengths[i] / ScanTurn)));
+                double lengthSteps = Math.Min(Math.Ceiling(_lengths[i] / ScanLength), MostLengthSteps);
+                double turnSteps = Math.Ceiling(kMax * _lengths[i] / ScanTurn);
+                int steps = (int)Math.Max(1.0, Math.Max(lengthSteps, turnSteps));
                 for (int j = 1; j <= steps; j++)
                     nodes.Add(_startStation[i] + _lengths[i] * j / steps);
             }
@@ -305,8 +317,11 @@ namespace mbi.stationx.core
                 }
                 gHere = gNext;
             }
-            if (FootAtTheEnd(px, py, StartStation, -1.0)) AddFoot(feet, StartStation, OffsetOf(px, py, StartStation));
-            if (FootAtTheEnd(px, py, EndStation, 1.0)) AddFoot(feet, EndStation, OffsetOf(px, py, EndStation));
+            // How well the point's own coordinates fix g: a world coordinate carries up to an ulp or so of rounding, a
+            // few 1e-10 m at survey size, and a foot's station that divided by 1 - κv (merge gate, re-review on #102).
+            double gRounding = 4.0 * RelativeRounding * Math.Max(1.0, Math.Max(Math.Abs(point.E), Math.Abs(point.N)));
+            AddFootAtTheEnd(feet, px, py, StartStation, gRounding);
+            AddFootAtTheEnd(feet, px, py, EndStation, gRounding);
 
             double centre = CentreRadius(px, py);
             if (feet.Count == 0)
@@ -331,17 +346,22 @@ namespace mbi.stationx.core
         }
 
         /// <summary>
-        /// True when g falls through 0 on this end of the axis or beyond it (<paramref name="outward"/> -1 before the
-        /// start, +1 after the end) by at most <see cref="Precision.StationSlack"/>: the slack <see cref="At"/> allows
-        /// there, judged on the station of the root, s - g / g', not on g. A root where g rises is a farthest point.
+        /// Adds a foot at this end of the axis when g falls through 0 within <see cref="Precision.StationSlack"/> of
+        /// it, on either side: the slack <see cref="At"/> allows there, judged on the station of the root, s - g / g',
+        /// not on g. Where the point's own rounding (<paramref name="gRounding"/>, in g) blurs that station by more, it
+        /// counts by that much: the inverse cannot tell those stations apart. A root the scan found there already
+        /// stands for this one, and a root where g rises is a farthest point.
         /// </summary>
-        private bool FootAtTheEnd(double px, double py, double end, double outward)
+        private void AddFootAtTheEnd(List<KeyValuePair<double, double>> feet, double px, double py, double end,
+                                     double gRounding)
         {
             double slope;
             double g = FootFunction(px, py, end, out slope);
-            if (!(slope < 0.0)) return false;
-            double beyond = outward * (-g / slope);
-            return beyond >= 0.0 && beyond <= Precision.StationSlack;
+            if (!(slope < 0.0)) return;
+            double reach = Math.Max(Precision.StationSlack, gRounding / -slope);
+            if (!(Math.Abs(g / slope) <= reach)) return;
+            if (feet.Any(f => Math.Abs(f.Key - end) <= Math.Max(reach, SameFoot))) return;
+            feet.Add(new KeyValuePair<double, double>(end, OffsetOf(px, py, end)));
         }
 
         private static void AddFoot(List<KeyValuePair<double, double>> feet, double station, double offset)

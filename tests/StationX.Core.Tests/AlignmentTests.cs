@@ -460,6 +460,52 @@ namespace StationX.Core.Tests
         }
 
         [Fact]
+        public void Locate_keeps_a_foot_on_an_end_normal_through_the_points_own_rounding()
+        {
+            // The re-review on #102. At survey size a point's coordinates carry a few 1e-10 m of rounding, and its
+            // foot's station that divided by 1 - κv: on the end normal of an R 44 m arc, 0.8R and 0.9R inside the curve.
+            // And a foot a rounding inside the end, where the last scan step also holds a rise of g: 2,500 m out on the
+            // end normal of a clothoid from R 20 m to a straight, near the origin.
+            int missed = 0;
+            for (int h = 0; h < 400; h++)
+            {
+                double heading = -Math.PI + h * (2.0 * Math.PI / 400.0) + 0.001;
+                var loop = HorizontalAlignment.Build(Start(station: 0.0, e: 512345.678, n: 2705983.21, heading: heading),
+                    new[] { Straight(120.0), Arc(50.0, 1.0 / 44.0) }).Value;
+                var spiral = HorizontalAlignment.Build(Start(station: 0.0, e: 0.0, n: 0.0, heading: 0.3 + h * 1e-3),
+                    new[] { Straight(100.0), Clothoid(100.0, 1.0 / 20.0, 0.0) }).Value;
+                foreach (var probe in new[]
+                {
+                    new { Road = loop, Offset = 0.8 * 44.0 }, new { Road = loop, Offset = 0.9 * 44.0 },
+                    new { Road = spiral, Offset = 2500.0 },
+                })
+                {
+                    Evaluation<StationOffset> found = probe.Road.Locate(probe.Road.PointAt(probe.Road.EndStation, probe.Offset).Value);
+                    if (!found.IsOk || Math.Abs(found.Value.Station - probe.Road.EndStation) > 1e-6) missed++;
+                }
+            }
+
+            Assert.Equal(0, missed);
+        }
+
+        [Fact]
+        public void The_inverses_scan_grid_stays_bounded_when_lengths_are_typed_far_too_long()
+        {
+            // The re-review on #102. A straight of 1,000,000 km and an arc of 50 km: at most 1,000 steps of length and
+            // 126 of turn an element, so Build makes the grid without running out of memory.
+            var road = HorizontalAlignment.Build(Start(heading: 0.0),
+                new[] { Straight(1e9), Arc(50000.0, 1.0 / 8000.0) }).Value;
+            var grid = (double[])typeof(HorizontalAlignment)
+                .GetField("_scanStation", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+                .GetValue(road);
+
+            Assert.True(grid.Length <= 1 + 1000 + 1000, "scan nodes: " + grid.Length);
+            StationOffset found = road.Locate(road.PointAt(StartStation + 5e8, 3.0).Value).Value;
+            Assert.Equal(StartStation + 5e8, found.Station, 3);
+            Assert.Equal(3.0, found.Offset, 6);
+        }
+
+        [Fact]
         public void The_road_axis_keeps_its_own_copy_of_the_elements()
         {
             var elements = new List<HorizontalElement> { Straight(100.0) };
