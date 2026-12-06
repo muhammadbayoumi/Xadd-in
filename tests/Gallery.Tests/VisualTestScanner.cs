@@ -153,6 +153,23 @@ namespace Gallery.Tests
             return text.ToString();
         }
 
+        /// <summary>The source with every comment and literal blanked, so a search in it finds code only.</summary>
+        public static string CodeOnly(string source)
+        {
+            var code = new StringBuilder(source.Length);
+            for (int i = 0; i < source.Length; i++)
+            {
+                int skipped = SkipCommentOrLiteral(source, i);
+                if (skipped > i)
+                {
+                    code.Append(' ', skipped - i);
+                    i = skipped - 1;
+                }
+                else code.Append(source[i]);
+            }
+            return code.ToString();
+        }
+
         /// <summary>
         /// When a comment or a string or character literal starts at <paramref name="i"/>, the index just past
         /// it; otherwise <paramref name="i"/>.
