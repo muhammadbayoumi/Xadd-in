@@ -17,13 +17,21 @@
  * through HttpClientService's single static HttpClient, so one DelegatingHandler in front of its handler
  * chain sees every body without touching a call site. The handler wraps each response's content; the
  * bytes are counted as they are READ, whichever way the caller reads them:
- *   • buffered (GetBytesAsync — HttpClient loads the body inside SendAsync),
+ *   • buffered (ReadAsStringAsync on an error body — HttpContent loads the whole body),
  *   • streamed (DownloadToFileAsync — ResponseHeadersRead, then an 8 KB loop),
- *   • looped into memory (GetAsync / DownloadStringAsync).
+ *   • looped into memory (GetAsync / DownloadStringAsync / GetBytesAsync).
  *
  * THE TRADE THE OWNER ACCEPTED. A global counter cannot tell setup's downloads from other traffic: a
  * telemetry reply or a connectivity probe also counts. So while bytes keep arriving from anywhere, the
  * "no progress" limit cannot fire; the setup ceiling (SetupWatchdog.Ceiling) is what bounds that case.
+ *
+ * THE NO-DATA LIMIT (issue #194, item 1). The same wrapper sees every read, so it is also where a body
+ * that goes silent is ended: one read that brings nothing for the limit fails the body with
+ * ResponseStalledException. A slow body that keeps moving is never cut, however long it takes. On .NET
+ * Framework 4.8 a pending read ignores its token on both request paths - SslStream on the direct one, the
+ * stock handler's ConnectStream on the proxied one - so before this a silent server held the read for
+ * ever, and cancelling did not end it either. BodyRead ends it the one way net48 allows: it disposes the
+ * stream, which closes the socket under the read.
  *
  * Dependency-free beyond System.Net.Http, so Network.Tests compiles this file under net8 and proves it
  * against a stub inner handler.
@@ -96,15 +104,24 @@ namespace mbiXaddin.Infrastructure.Network
 
     /// <summary>
     /// The first handler on the shared client. It does nothing to the request; it replaces each response's
-    /// content with a wrapper that reports bytes to the meter as they are read.
+    /// content with a wrapper that reports bytes to the meter as they are read, and that ends a body which
+    /// sends nothing for the no-data limit.
     /// </summary>
     public sealed class TransferCountingHandler : DelegatingHandler
     {
         private readonly TransferMeter _meter;
+        private readonly TimeSpan _noDataLimit;
 
-        public TransferCountingHandler(TransferMeter meter, HttpMessageHandler inner) : base(inner)
+        /// <param name="noDataLimit">
+        /// How long one read of a body may wait for a byte before the body fails as stalled. Null means no
+        /// limit; a cancelled token still ends a pending read either way.
+        /// </param>
+        public TransferCountingHandler(TransferMeter meter, HttpMessageHandler inner, TimeSpan? noDataLimit = null) : base(inner)
         {
             _meter = meter ?? throw new ArgumentNullException(nameof(meter));
+            _noDataLimit = noDataLimit ?? Timeout.InfiniteTimeSpan;
+            if (_noDataLimit <= TimeSpan.Zero && _noDataLimit != Timeout.InfiniteTimeSpan)
+                throw new ArgumentOutOfRangeException(nameof(noDataLimit), "A no-data limit must be positive.");
         }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
@@ -112,15 +129,16 @@ namespace mbiXaddin.Infrastructure.Network
             var response = await base.SendAsync(request, ct).ConfigureAwait(false);
 
             if (response?.Content != null)
-                response.Content = new CountingContent(response.Content, _meter);
+                response.Content = new CountingContent(response.Content, _meter, _noDataLimit);
 
             return response;
         }
     }
 
     /// <summary>
-    /// Wraps a response body so every read is counted. Copies the original content headers, so callers
-    /// that read Content-Length or Content-Type see exactly what the server sent; disposes the original.
+    /// Wraps a response body so every read is counted and none can wait past the no-data limit. Copies the
+    /// original content headers, so callers that read Content-Length or Content-Type see exactly what the
+    /// server sent; disposes the original.
     /// </summary>
     internal sealed class CountingContent : HttpContent
     {
@@ -128,24 +146,29 @@ namespace mbiXaddin.Infrastructure.Network
 
         private readonly HttpContent _inner;
         private readonly TransferMeter _meter;
+        private readonly TimeSpan _noDataLimit;
 
-        public CountingContent(HttpContent inner, TransferMeter meter)
+        public CountingContent(HttpContent inner, TransferMeter meter, TimeSpan noDataLimit)
         {
             _inner = inner;
             _meter = meter;
+            _noDataLimit = noDataLimit;
 
             foreach (var header in inner.Headers)
                 Headers.TryAddWithoutValidation(header.Key, header.Value);
         }
 
-        /// <summary>The buffered path: HttpClient loading the body (ResponseContentRead) lands here.</summary>
+        /// <summary>
+        /// The buffered path: ReadAsStringAsync or ReadAsByteArrayAsync on an unbuffered body lands here. It
+        /// has no token to honour, so only the no-data limit ends a silent body.
+        /// </summary>
         protected override async Task SerializeToStreamAsync(Stream stream, TransportContext context)
         {
             using (var source = await _inner.ReadAsStreamAsync().ConfigureAwait(false))
             {
                 var buffer = new byte[BufferSize];
                 int read;
-                while ((read = await source.ReadAsync(buffer, 0, buffer.Length).ConfigureAwait(false)) > 0)
+                while ((read = await BodyRead.WithinAsync(source, buffer, 0, buffer.Length, _noDataLimit, CancellationToken.None).ConfigureAwait(false)) > 0)
                 {
                     _meter.Add(read);
                     await stream.WriteAsync(buffer, 0, read).ConfigureAwait(false);
@@ -155,7 +178,7 @@ namespace mbiXaddin.Infrastructure.Network
 
         /// <summary>The streamed path: ReadAsStreamAsync on an unbuffered body hands out a counting stream.</summary>
         protected override async Task<Stream> CreateContentReadStreamAsync()
-            => new CountingStream(await _inner.ReadAsStreamAsync().ConfigureAwait(false), _meter);
+            => new CountingStream(await _inner.ReadAsStreamAsync().ConfigureAwait(false), _meter, _noDataLimit);
 
         protected override bool TryComputeLength(out long length)
         {
@@ -171,16 +194,22 @@ namespace mbiXaddin.Infrastructure.Network
         }
     }
 
-    /// <summary>A read-only pass-through stream that reports each read to the meter.</summary>
+    /// <summary>
+    /// A read-only pass-through stream that reports each read to the meter. Its asynchronous reads are
+    /// bounded by the no-data limit and end when their token is cancelled; nothing in the add-in reads a
+    /// body synchronously.
+    /// </summary>
     internal sealed class CountingStream : Stream
     {
         private readonly Stream _inner;
         private readonly TransferMeter _meter;
+        private readonly TimeSpan _noDataLimit;
 
-        public CountingStream(Stream inner, TransferMeter meter)
+        public CountingStream(Stream inner, TransferMeter meter, TimeSpan noDataLimit)
         {
             _inner = inner;
             _meter = meter;
+            _noDataLimit = noDataLimit;
         }
 
         public override int Read(byte[] buffer, int offset, int count)
@@ -192,7 +221,7 @@ namespace mbiXaddin.Infrastructure.Network
 
         public override async Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
         {
-            int read = await _inner.ReadAsync(buffer, offset, count, cancellationToken).ConfigureAwait(false);
+            int read = await BodyRead.WithinAsync(_inner, buffer, offset, count, _noDataLimit, cancellationToken).ConfigureAwait(false);
             _meter.Add(read);
             return read;
         }
@@ -217,6 +246,63 @@ namespace mbiXaddin.Infrastructure.Network
         {
             if (disposing) _inner.Dispose();
             base.Dispose(disposing);
+        }
+    }
+
+    /// <summary>
+    /// A response body that sent nothing for the no-data limit. It is an OperationCanceledException, as
+    /// HttpClient's own timeout is on .NET Framework, so every catch that reads "cancelled, but not by the
+    /// caller" as a timeout reads a stalled body the same way.
+    /// </summary>
+    internal sealed class ResponseStalledException : OperationCanceledException
+    {
+        public ResponseStalledException(TimeSpan limit)
+            : base("The server sent nothing for " + limit.TotalSeconds.ToString("F0", System.Globalization.CultureInfo.InvariantCulture) + "s.")
+        {
+        }
+    }
+
+    /// <summary>One read from a response body that cannot hang.</summary>
+    internal static class BodyRead
+    {
+        /// <summary>
+        /// Reads once from <paramref name="source"/>, and fails when nothing arrives within
+        /// <paramref name="noDataLimit"/> (ResponseStalledException) or when <paramref name="ct"/> is
+        /// cancelled (OperationCanceledException for that token). Either way the read is abandoned and the
+        /// stream disposed: on .NET Framework 4.8 disposing is the only thing that ends a pending read on
+        /// SslStream or on the stock handler's ConnectStream, because both ignore the token once the read
+        /// has started. A read that fails by itself fails with its own exception.
+        /// </summary>
+        public static async Task<int> WithinAsync(
+            Stream source, byte[] buffer, int offset, int count, TimeSpan noDataLimit, CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            Task<int> read = source.ReadAsync(buffer, offset, count, ct);
+            if (read.IsCompleted) return await read.ConfigureAwait(false);
+
+            // The wait ends off the thread that cancels. A cancel can come from the UI thread, and disposing
+            // the stock handler's stream drains a small remainder for up to half a second before it closes.
+            var stopped = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            using (var stop = CancellationTokenSource.CreateLinkedTokenSource(ct))
+            using (stop.Token.Register(() => stopped.TrySetResult(true)))
+            {
+                if (noDataLimit != Timeout.InfiniteTimeSpan) stop.CancelAfter(noDataLimit);
+                if (await Task.WhenAny(read, stopped.Task).ConfigureAwait(false) == read)
+                    return await read.ConfigureAwait(false);
+            }
+
+            // Bytes that arrived just as the wait ended are still bytes.
+            if (read.IsCompleted) return await read.ConfigureAwait(false);
+
+            // Abandon the read. Disposing the stream makes it fault, and that fault is observed here so it
+            // never surfaces as an UnobservedTaskException.
+            _ = read.ContinueWith(t => { _ = t.Exception; }, CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            try { source.Dispose(); }
+            catch { /* The stream is being abandoned either way, and the caller is about to get the reason. */ }
+
+            ct.ThrowIfCancellationRequested();
+            throw new ResponseStalledException(noDataLimit);
         }
     }
 }
