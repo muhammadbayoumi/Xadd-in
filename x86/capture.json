@@ -1,0 +1,184 @@
+{
+  "tool": "mbi.gallery",
+  "version": "1.0.1.78",
+  "capturedAtUtc": "2026-12-06T05:15:20Z",
+  "windows": "26300.10075 (26H2)",
+  "process": {
+    "bits": 32,
+    "dpiAwareness": "System",
+    "systemDpi": 96
+  },
+  "monitors": [
+    {
+      "device": "\\\\.\\DISPLAY2",
+      "primary": true,
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "width": 1920,
+        "height": 1080
+      },
+      "dpi": 96,
+      "scalePercent": 100
+    },
+    {
+      "device": "\\\\.\\DISPLAY1",
+      "primary": false,
+      "bounds": {
+        "x": 1920,
+        "y": 0,
+        "width": 1920,
+        "height": 1080
+      },
+      "dpi": 96,
+      "scalePercent": 100
+    }
+  ],
+  "backdrop": "#DEDEDE",
+  "scenarios": [
+    {
+      "id": "ModernDialog / Info",
+      "surface": "ModernDialog",
+      "state": "Info",
+      "size": "content",
+      "file": "ModernDialog-Info.png",
+      "result": "captured",
+      "settled": true,
+      "windowDpiAwareness": "System",
+      "windowDpi": 96,
+      "bounds": {
+        "x": 773,
+        "y": 409,
+        "width": 373,
+        "height": 214
+      },
+      "markers": 2
+    },
+    {
+      "id": "ModernDialog / Warning",
+      "surface": "ModernDialog",
+      "state": "Warning",
+      "size": "content",
+      "file": "ModernDialog-Warning.png",
+      "result": "captured",
+      "settled": true,
+      "windowDpiAwareness": "System",
+      "windowDpi": 96,
+      "bounds": {
+        "x": 776,
+        "y": 409,
+        "width": 368,
+        "height": 214
+      },
+      "markers": 2
+    },
+    {
+      "id": "ModernDialog / Error",
+      "surface": "ModernDialog",
+      "state": "Error",
+      "size": "content",
+      "file": "ModernDialog-Error.png",
+      "result": "captured",
+      "settled": true,
+      "windowDpiAwareness": "System",
+      "windowDpi": 96,
+      "bounds": {
+        "x": 766,
+        "y": 392,
+        "width": 387,
+        "height": 248
+      },
+      "markers": 2
+    },
+    {
+      "id": "ModernDialog / Confirm (Yes/No)",
+      "surface": "ModernDialog",
+      "state": "Confirm (Yes/No)",
+      "size": "content",
+      "file": "ModernDialog-Confirm-Yes-No.png",
+      "result": "captured",
+      "settled": true,
+      "windowDpiAwareness": "System",
+      "windowDpi": 96,
+      "bounds": {
+        "x": 712,
+        "y": 409,
+        "width": 495,
+        "height": 214
+      },
+      "markers": 3
+    },
+    {
+      "id": "ModernDialog / Confirm (OK/Cancel)",
+      "surface": "ModernDialog",
+      "state": "Confirm (OK/Cancel)",
+      "size": "content",
+      "file": "ModernDialog-Confirm-OK-Cancel.png",
+      "result": "captured",
+      "settled": true,
+      "windowDpiAwareness": "System",
+      "windowDpi": 96,
+      "bounds": {
+        "x": 783,
+        "y": 392,
+        "width": 354,
+        "height": 248
+      },
+      "markers": 3
+    },
+    {
+      "id": "ModernDialog / Arabic RTL",
+      "surface": "ModernDialog",
+      "state": "Arabic RTL",
+      "size": "content",
+      "file": "ModernDialog-Arabic-RTL.png",
+      "result": "captured",
+      "settled": true,
+      "windowDpiAwareness": "System",
+      "windowDpi": 96,
+      "bounds": {
+        "x": 785,
+        "y": 409,
+        "width": 350,
+        "height": 214
+      },
+      "markers": 2
+    },
+    {
+      "id": "ModernDialog / Long message",
+      "surface": "ModernDialog",
+      "state": "Long message",
+      "size": "content",
+      "file": "ModernDialog-Long-message.png",
+      "result": "captured",
+      "settled": true,
+      "windowDpiAwareness": "System",
+      "windowDpi": 96,
+      "bounds": {
+        "x": 760,
+        "y": 366,
+        "width": 399,
+        "height": 299
+      },
+      "markers": 2
+    },
+    {
+      "id": "ModernDialog / Success",
+      "surface": "ModernDialog",
+      "state": "Success",
+      "size": "content",
+      "file": "ModernDialog-Success.png",
+      "result": "captured",
+      "settled": true,
+      "windowDpiAwareness": "System",
+      "windowDpi": 96,
+      "bounds": {
+        "x": 760,
+        "y": 400,
+        "width": 400,
+        "height": 231
+      },
+      "markers": 2
+    }
+  ]
+}
