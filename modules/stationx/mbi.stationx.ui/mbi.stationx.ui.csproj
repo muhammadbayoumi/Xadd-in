@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    mbi.stationx.ui: StationX's window content (design: STATIONX-DESIGN.md 2.2.4, 2.3.1).
+
+    - References mbi.stationx.core and, from the window's part on, mbi.platform; never Office, VSTO or the add-in.
+      tests/StationX.Ui.Tests guards the references.
+    - The core returns plain issues; this assembly maps them to findings with words (2.2.4).
+    - net48 only: it is the window, and the window runs where the add-in runs.
+    - C# 7.3: the add-in's legacy csproj compiles at 7.3 and CI never builds it.
+    - One release, one number: the version comes from Directory.Build.props.
+    - Not referenced by the add-in yet: the module system (piece M1, #127) loads it.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>7.3</LangVersion>
+    <RootNamespace>mbi.stationx.ui</RootNamespace>
+    <AssemblyName>mbi.stationx.ui</AssemblyName>
+    <Version>$(addinVersion)</Version>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\mbi.stationx.core\mbi.stationx.core.csproj" />
+  </ItemGroup>
+
+</Project>
