@@ -312,6 +312,41 @@ namespace Network.Tests
                 "The read never ended, so the test proves nothing.");
         }
 
+        [Theory]
+        [InlineData("prefixed")]
+        [InlineData("length-limited")]
+        [InlineData("chunked")]
+        public void A_framing_stream_hands_the_decompressors_callback_its_state_and_its_bytes(string framing)
+        {
+            // net48's GZipStream and DeflateStream call BeginRead with a callback and a state, and end the read
+            // inside that callback. An override that dropped either would pass every other test here on net8,
+            // while on net48 every compressed body on the direct path would read nothing and fail at the limit.
+            // (Merge gate on #196, re-review, tests, should fix 1.)
+            byte[] data = framing == "chunked" ? Ascii("5\r\nhello\r\n0\r\n\r\n") : Ascii("hello");
+            var conn = new MemoryStream(data);
+            Stream body = framing == "prefixed" ? new PrefixedStream(null, conn)
+                : framing == "length-limited" ? (Stream)new LengthLimitedStream(conn, data.Length)
+                : new ChunkedReadStream(conn);
+
+            var state = new object();
+            var buffer = new byte[64];
+            var done = new ManualResetEventSlim(false);
+            object seen = null;
+            int n = -1;
+            Exception failed = null;
+            body.BeginRead(buffer, 0, buffer.Length, ar =>
+            {
+                try { seen = ar.AsyncState; n = body.EndRead(ar); }
+                catch (Exception ex) { failed = ex; }
+                finally { done.Set(); }
+            }, state);
+
+            Assert.True(done.Wait(TimeSpan.FromSeconds(5)), "The callback never ran, so a decompressor on net48 would wait for ever.");
+            Assert.Null(failed);
+            Assert.Same(state, seen);
+            Assert.Equal("hello", Encoding.ASCII.GetString(buffer, 0, n));
+        }
+
         [Fact]
         public void A_read_the_decompressor_ends_still_gets_its_fault()
         {
