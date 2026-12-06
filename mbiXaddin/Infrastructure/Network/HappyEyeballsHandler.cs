@@ -508,6 +508,27 @@ namespace mbiXaddin.Infrastructure.Network
     }
 
     // ────────────────────────────────────────────────────────────────────────
+    // The three framing streams below are what GZipStream and DeflateStream read from. On .NET Framework
+    // 4.8 a decompressor reads its base stream through BeginRead, which Stream runs as a task over the
+    // synchronous Read. When a stall or a cancel closes the connection under that read (BodyRead in
+    // TransferMeter.cs disposes the body), the Read fails, and the decompressor - disposed by then - never
+    // calls EndRead. The task's fault would then reach TaskScheduler.UnobservedTaskException, which the
+    // add-in logs and reports as an error, once for every stalled or cancelled compressed body. So each
+    // framing stream marks that fault observed. A decompressor that is still open calls EndRead as before,
+    // and EndRead still throws the fault to it.
+    // ────────────────────────────────────────────────────────────────────────
+    internal static class AbandonedRead
+    {
+        public static IAsyncResult Observe(IAsyncResult read)
+        {
+            if (read is Task task)
+                _ = task.ContinueWith(t => { _ = t.Exception; }, CancellationToken.None,
+                    TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            return read;
+        }
+    }
+
+    // ────────────────────────────────────────────────────────────────────────
     // Stream that serves a prefix buffer first, then reads from an inner stream.
     // Disposing it disposes the inner stream (and thus the underlying socket chain).
     // ────────────────────────────────────────────────────────────────────────
@@ -518,6 +539,9 @@ namespace mbiXaddin.Infrastructure.Network
         private readonly Stream _inner;
 
         public PrefixedStream(byte[] prefix, Stream inner) { _prefix = prefix ?? Array.Empty<byte>(); _inner = inner; }
+
+        public override IAsyncResult BeginRead(byte[] buffer, int offset, int count, AsyncCallback callback, object state)
+            => AbandonedRead.Observe(base.BeginRead(buffer, offset, count, callback, state));
 
         public override async Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken ct)
         {
@@ -565,6 +589,9 @@ namespace mbiXaddin.Infrastructure.Network
         private long _remaining;
         public LengthLimitedStream(Stream inner, long length) { _inner = inner; _remaining = length; }
 
+        public override IAsyncResult BeginRead(byte[] buffer, int offset, int count, AsyncCallback callback, object state)
+            => AbandonedRead.Observe(base.BeginRead(buffer, offset, count, callback, state));
+
         public override async Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken ct)
         {
             if (_remaining <= 0) return 0;
@@ -605,6 +632,9 @@ namespace mbiXaddin.Infrastructure.Network
         private long _chunkRemaining;   // bytes left in the current chunk
         private bool _done;
         public ChunkedReadStream(Stream inner) { _inner = inner; }
+
+        public override IAsyncResult BeginRead(byte[] buffer, int offset, int count, AsyncCallback callback, object state)
+            => AbandonedRead.Observe(base.BeginRead(buffer, offset, count, callback, state));
 
         public override async Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken ct)
         {

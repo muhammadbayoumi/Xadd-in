@@ -5,6 +5,7 @@ using System.IO.Compression;
 using System.Net;
 using System.Net.Http;
 using System.Net.Sockets;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -228,6 +229,100 @@ namespace Network.Tests
 
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => request);
             Assert.True(conn.Disposed, "The cancelled connection was left open.");
+        }
+
+        [Fact]
+        public async Task A_server_that_hangs_up_before_answering_is_a_failure_not_a_cancel()
+        {
+            // ExchangeAsync turns a failure into a cancellation only when its token asked for one. HttpClientService
+            // retries an HttpRequestException; reported as a cancellation, a dropped connection would be logged as
+            // "the server sent nothing for 60s" at once and never retried. (Merge gate on #196, tests, should fix 3.)
+            var handler = new HappyEyeballsHandler(
+                resolve: (host, ct) => Task.FromResult(new[] { V4 }),
+                connect: (host, ip, port, ct) => Task.FromResult<Stream>(new FakeConn(Array.Empty<byte>())),
+                connectBudget: TimeSpan.FromSeconds(2));
+            using var client = new HttpClient(handler);
+
+            await Assert.ThrowsAsync<HttpRequestException>(
+                () => client.GetAsync("https://test.local/x", HttpCompletionOption.ResponseHeadersRead));
+        }
+
+        // ── A compressed body closed under a pending read (merge gate on #196, code quality, should fix 1) ──
+
+        /// <summary>A connection closed under the read: every read fails with the given fault.</summary>
+        private sealed class ClosedConn : Stream
+        {
+            private readonly Exception _fault;
+            public ClosedConn(Exception fault) { _fault = fault; }
+            public override int Read(byte[] b, int o, int c) => throw _fault;
+            public override Task<int> ReadAsync(byte[] b, int o, int c, CancellationToken ct) => Task.FromException<int>(_fault);
+            public override void Write(byte[] b, int o, int c) => throw new NotSupportedException();
+            public override void Flush() { }
+            public override bool CanRead => true;
+            public override bool CanWrite => false;
+            public override bool CanSeek => false;
+            public override long Length => throw new NotSupportedException();
+            public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+            public override long Seek(long o, SeekOrigin r) => throw new NotSupportedException();
+            public override void SetLength(long v) => throw new NotSupportedException();
+        }
+
+        [Theory]
+        [InlineData("prefixed")]
+        [InlineData("length-limited")]
+        [InlineData("chunked")]
+        public void A_read_the_decompressor_abandons_never_surfaces_as_an_unobserved_task_exception(string framing)
+        {
+            // On net48, GZipStream and DeflateStream read the framing stream through BeginRead. When a stall or a
+            // cancel closes the body under that read, the read fails and the disposed decompressor never calls
+            // EndRead. ThisAddIn.OnUnobservedTaskException logs each such fault as an ERROR and sends it to
+            // telemetry. net8's decompressors read through ReadAsync, so this test makes the decompressor's call
+            // itself. The fault is unique, so another test's stray task cannot be counted.
+            var fault = new IOException("closed under the read " + Guid.NewGuid().ToString("N"));
+            int unobserved = 0;
+            EventHandler<UnobservedTaskExceptionEventArgs> watch = (_, e) =>
+            {
+                if (e.Exception.InnerExceptions.Contains(fault)) { Interlocked.Increment(ref unobserved); e.SetObserved(); }
+            };
+
+            TaskScheduler.UnobservedTaskException += watch;
+            try
+            {
+                BeginAReadNobodyEnds(framing, fault);
+                Thread.Sleep(50);   // let the pool thread that ran the read let go of it
+                for (int i = 0; i < 3; i++) { GC.Collect(); GC.WaitForPendingFinalizers(); }
+                Assert.True(unobserved == 0, $"The {framing} stream's abandoned read reached the global handler as an unobserved fault.");
+            }
+            finally
+            {
+                TaskScheduler.UnobservedTaskException -= watch;
+            }
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void BeginAReadNobodyEnds(string framing, Exception fault)
+        {
+            var conn = new ClosedConn(fault);
+            Stream body = framing == "prefixed" ? new PrefixedStream(null, conn)
+                : framing == "length-limited" ? (Stream)new LengthLimitedStream(conn, 1000)
+                : new ChunkedReadStream(conn);
+
+            IAsyncResult read = body.BeginRead(new byte[64], 0, 64, null, null);
+            Assert.True(SpinWait.SpinUntil(() => read.IsCompleted, TimeSpan.FromSeconds(10)),
+                "The read never ended, so the test proves nothing.");
+        }
+
+        [Fact]
+        public void A_read_the_decompressor_ends_still_gets_its_fault()
+        {
+            // Observing the fault must not swallow it: a decompressor that is still open calls EndRead and must
+            // get the connection's failure, which HttpClientService retries as an IOException.
+            var fault = new IOException("reset " + Guid.NewGuid().ToString("N"));
+            var body = new LengthLimitedStream(new ClosedConn(fault), 1000);
+
+            IAsyncResult read = body.BeginRead(new byte[64], 0, 64, null, null);
+            var thrown = Assert.Throws<IOException>(() => body.EndRead(read));
+            Assert.Same(fault, thrown);
         }
     }
 }

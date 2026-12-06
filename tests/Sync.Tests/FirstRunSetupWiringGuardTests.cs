@@ -496,6 +496,52 @@ namespace Sync.Tests
         }
 
         [Fact]
+        public void EveryRequestIsSentHeadersOnly()
+        {
+            // ResponseContentRead is SendAsync's DEFAULT: a call that names no option buffers its body inside
+            // SendAsync, under HttpClient.Timeout, exactly as the explicit option does - and the Lacks above cannot
+            // see it. So every SendAsync call must name ResponseHeadersRead, and the helpers that buffer by default
+            // must not appear at all. (Merge gate on #196, tests, should fix 5.)
+            string http = Code("mbiXaddin", "Infrastructure", "Network", "HttpClientService.cs");
+            var calls = SourceTextGuard.CallArguments(http, "_client.SendAsync(");
+            Assert.True(calls.Count >= 3, $"Expected the three request methods' SendAsync calls, found {calls.Count} - re-anchor this guard.");
+            foreach (var args in calls)
+                Assert.True(args.Contains(",HttpCompletionOption.ResponseHeadersRead,"),
+                    "A request is sent without ResponseHeadersRead, so its body is buffered under HttpClient.Timeout: _client.SendAsync(" + args + ")");
+
+            foreach (var helper in new[] { "_client.GetAsync(", "_client.GetByteArrayAsync(", "_client.GetStringAsync(",
+                                            "_client.PostAsync(", "_client.PutAsync(", "_client.DeleteAsync(" })
+                Lacks(http, helper, helper + " buffers its body inside the call by default, under HttpClient.Timeout.");
+        }
+
+        [Fact]
+        public void GetBytesAsyncReadsItsBodyWithTheCallersToken()
+        {
+            // A stop or a Retry ends an icon download in progress only while GetBytesAsync reads through
+            // ReadBodyAsync with the caller's token; ReadAsByteArrayAsync takes no token on net48.
+            // (Merge gate on #196, tests, should fix 4.)
+            string body = Body(Code("mbiXaddin", "Infrastructure", "Network", "HttpClientService.cs"),
+                "publicasyncTask<ApiBytesResponse>GetBytesAsync(stringurl,boolbypassCache=true,CancellationTokenct=default)");
+            Has(body, "ReadBodyAsync(response.Content,scope:null,ct:ct)",
+                "GetBytesAsync no longer reads its body through ReadBodyAsync with the caller's token, so a cancel cannot end an icon download.");
+            Lacks(body, "ReadAsByteArrayAsync",
+                "GetBytesAsync reads its body with ReadAsByteArrayAsync, which no token can end.");
+        }
+
+        [Fact]
+        public void TheBodyLoopsPassTheCallersTokenToEveryRead()
+        {
+            // (Merge gate on #196, tests, should fix 4.)
+            string http = Code("mbiXaddin", "Infrastructure", "Network", "HttpClientService.cs");
+            Has(Body(http, "privateasyncTask<MemoryStream>ReadBodyAsync(HttpContentcontent,IStatusScopescope,CancellationTokenct)"),
+                "stream.ReadAsync(buffer,0,buffer.Length,ct)",
+                "ReadBodyAsync no longer hands the caller's token to each read, so a cancel cannot end a body read into memory.");
+            Has(Body(http, "privateasyncTask<long>StreamToFileAsync(HttpContentcontent,stringdestinationPath,IStatusScopescope,CancellationTokenct)"),
+                "stream.ReadAsync(buffer,0,buffer.Length,ct)",
+                "StreamToFileAsync no longer hands the caller's token to each read, so a cancel cannot end a file download.");
+        }
+
+        [Fact]
         public void DataProgressIsPublishedPerEntity()
         {
             // Bound to the loop: the publish must follow each entity's ingest, inside the foreach. A

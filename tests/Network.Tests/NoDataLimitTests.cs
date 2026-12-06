@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using mbiXaddin.Infrastructure.Network;
@@ -140,6 +141,75 @@ namespace Network.Tests
             public override void SetLength(long value) => throw new NotSupportedException();
         }
 
+        /// <summary>
+        /// A read that pends until Dispose, and a first Dispose as slow as the stock handler's ConnectStream
+        /// drain: it waits until the test says Cancel() has returned, and records whether it got that word.
+        /// </summary>
+        private sealed class SlowToCloseStream : Stream
+        {
+            private readonly TaskCompletionSource<bool> _closed =
+                new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            private int _disposals;
+            public readonly ManualResetEventSlim CancelReturned = new ManualResetEventSlim(false);
+            public volatile bool FirstCloseCameAfterTheCancelReturned;
+
+            public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken ct)
+                => _closed.Task.ContinueWith<int>(_ => throw new ObjectDisposedException("ConnectStream"),
+                    CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+
+            protected override void Dispose(bool disposing)
+            {
+                if (Interlocked.Increment(ref _disposals) == 1)
+                    FirstCloseCameAfterTheCancelReturned = CancelReturned.Wait(TimeSpan.FromSeconds(3));
+                _closed.TrySetResult(true);
+                base.Dispose(disposing);
+            }
+
+            public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+            public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+            public override void Flush() { }
+            public override bool CanRead => true;
+            public override bool CanWrite => false;
+            public override bool CanSeek => false;
+            public override long Length => throw new NotSupportedException();
+            public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+            public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+            public override void SetLength(long value) => throw new NotSupportedException();
+        }
+
+        /// <summary>A read that pends until Dispose faults it, as net48's SslStream does. Dispose lets go of it.</summary>
+        private sealed class FaultOnCloseStream : Stream
+        {
+            private readonly Exception _fault;
+            private TaskCompletionSource<int> _pending;
+
+            public FaultOnCloseStream(Exception fault) { _fault = fault; }
+
+            public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken ct)
+            {
+                var pending = new TaskCompletionSource<int>();
+                _pending = pending;
+                return pending.Task;
+            }
+
+            protected override void Dispose(bool disposing)
+            {
+                Interlocked.Exchange(ref _pending, null)?.TrySetException(_fault);
+                base.Dispose(disposing);
+            }
+
+            public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+            public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+            public override void Flush() { }
+            public override bool CanRead => true;
+            public override bool CanWrite => false;
+            public override bool CanSeek => false;
+            public override long Length => throw new NotSupportedException();
+            public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+            public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+            public override void SetLength(long value) => throw new NotSupportedException();
+        }
+
         private static HttpClient Client(Stream body, TimeSpan? limit)
             => new HttpClient(new TransferCountingHandler(new TransferMeter(),
                 new StubHandler(() => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(body) }), limit));
@@ -257,6 +327,73 @@ namespace Network.Tests
                 Assert.False(ex is ResponseStalledException, "A cancel was reported as a stall.");
                 Assert.True(silent.Disposed, "The cancelled connection was left open.");
             }
+        }
+
+        [Fact]
+        public async Task A_cancel_never_closes_the_connection_on_the_thread_that_cancels()
+        {
+            // The stock handler's drain (up to ~0.5 s) must run on a pool thread, never inside Cancel():
+            // FirstRunSetupCoordinator.Fail cancels on the watchdog's timer thread, under its lock, and a UI-thread
+            // cancel would freeze Excel. The cancel is issued from a pool thread with no SynchronizationContext,
+            // because under the test runner's own context the runtime refuses to inline the continuation and would
+            // hide the defect. (Merge gate on #196, tests, should fix 1.)
+            var conn = new SlowToCloseStream();
+            using (var client = Client(conn, limit: null))
+            using (var body = await OpenBody(client))
+            using (var cts = new CancellationTokenSource())
+            {
+                var read = body.ReadAsync(new byte[8192], 0, 8192, cts.Token);
+                await Task.Delay(100);
+                Assert.False(read.IsCompleted, "The read ended before the cancel, so the test proves nothing.");
+
+                TimeSpan cancelTook = await Task.Run(() =>
+                {
+                    var sw = Stopwatch.StartNew();
+                    cts.Cancel();
+                    sw.Stop();
+                    conn.CancelReturned.Set();
+                    return sw.Elapsed;
+                });
+
+                await Ended(read, "A read whose token was cancelled");
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => read);
+                Assert.True(conn.FirstCloseCameAfterTheCancelReturned,
+                    $"The connection was closed inside Cancel(), on the cancelling thread; Cancel() took {cancelTook.TotalMilliseconds:F0} ms.");
+            }
+        }
+
+        [Fact]
+        public async Task An_abandoned_read_never_surfaces_as_an_unobserved_task_exception()
+        {
+            // ThisAddIn.OnUnobservedTaskException logs every unobserved fault as an ERROR and sends it to
+            // telemetry: one false error for every stalled or cancelled read. The fault is unique, so another
+            // test's stray task cannot be counted. (Merge gate on #196, tests, should fix 2.)
+            var fault = new ObjectDisposedException("SslStream", "abandoned read " + Guid.NewGuid().ToString("N"));
+            int unobserved = 0;
+            EventHandler<UnobservedTaskExceptionEventArgs> watch = (_, e) =>
+            {
+                if (e.Exception.InnerExceptions.Contains(fault)) { Interlocked.Increment(ref unobserved); e.SetObserved(); }
+            };
+
+            TaskScheduler.UnobservedTaskException += watch;
+            try
+            {
+                await StallOnce(fault);
+                for (int i = 0; i < 3; i++) { GC.Collect(); GC.WaitForPendingFinalizers(); }
+                Assert.True(unobserved == 0, "The abandoned read's fault went unobserved and reached the global handler.");
+            }
+            finally
+            {
+                TaskScheduler.UnobservedTaskException -= watch;
+            }
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static async Task StallOnce(Exception fault)
+        {
+            using (var client = Client(new FaultOnCloseStream(fault), TimeSpan.FromMilliseconds(200)))
+            using (var body = await OpenBody(client))
+                await Assert.ThrowsAsync<ResponseStalledException>(() => body.ReadAsync(new byte[8192], 0, 8192));
         }
 
         [Fact]
