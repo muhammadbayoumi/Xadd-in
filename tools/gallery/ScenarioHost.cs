@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.Drawing;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -25,10 +26,11 @@ namespace mbi.gallery
         /// <summary>Builds the scenario's surface at a size, not yet shown.</summary>
         public static Form Build(Scenario scenario, ScenarioSize size)
         {
-            Form form = scenario.Open();
+            Form form = null;
+            RunMessages(() => form = scenario.Open());
             try
             {
-                if (size.ClientSize.HasValue) form.ClientSize = size.ClientSize.Value;
+                if (size.ClientSize.HasValue) RunMessages(() => form.ClientSize = size.ClientSize.Value);
                 return form;
             }
             catch
@@ -46,8 +48,11 @@ namespace mbi.gallery
         {
             form.StartPosition = FormStartPosition.Manual;
             form.Location = location;
-            if (owner != null) form.Show(owner);
-            else form.Show();
+            RunMessages(() =>
+            {
+                if (owner != null) form.Show(owner);
+                else form.Show();
+            });
         }
 
         /// <summary>Pumps messages until the scenario reports it settled; false if the bound passed first.</summary>
@@ -56,18 +61,56 @@ namespace mbi.gallery
             var watch = Stopwatch.StartNew();
             while (true)
             {
-                Application.DoEvents();
+                RunMessages(Application.DoEvents);
                 if (scenario.IsSettled(form)) return true;
                 if (watch.Elapsed >= bound) return false;
                 Thread.Sleep(10);
             }
         }
 
+        /// <summary>Closes and disposes a surface; disposed even when its own closing code throws.</summary>
         public static void Close(Form form)
         {
             if (form == null || form.IsDisposed) return;
-            form.Close();
-            form.Dispose();
+            try
+            {
+                RunMessages(form.Close);
+            }
+            finally
+            {
+                RunMessages(form.Dispose);
+            }
+        }
+
+        /// <summary>
+        /// Runs one step of the harness so that an exception the surface throws inside a window message (Load
+        /// inside Show, Shown on the next pump, Paint, a timer's Tick, FormClosing inside Close) is thrown from
+        /// the step, with its own type and stack. WinForms catches such an exception itself and, with no handler
+        /// on the thread, shows its own error dialog, which holds a test or a capture until a person answers it,
+        /// and in a session without a desktop drops the exception. The first exception is kept; the handler is
+        /// on the thread for this step only. Application.SetUnhandledExceptionMode(ThrowException) is not used:
+        /// it lets the exception unwind through the operating system's window callback, which can end the
+        /// process on x64.
+        /// </summary>
+        private static void RunMessages(Action step)
+        {
+            Exception thrown = null;
+            ThreadExceptionEventHandler keep = (sender, e) =>
+            {
+                if (thrown == null) thrown = e.Exception;
+            };
+
+            Application.ThreadException += keep;
+            try
+            {
+                step();
+            }
+            finally
+            {
+                Application.ThreadException -= keep;
+            }
+
+            if (thrown != null) ExceptionDispatchInfo.Capture(thrown).Throw();
         }
     }
 }
