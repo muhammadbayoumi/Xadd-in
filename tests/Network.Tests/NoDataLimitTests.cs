@@ -185,6 +185,9 @@ namespace Network.Tests
 
             public FaultOnCloseStream(Exception fault) { _fault = fault; }
 
+            /// <summary>True once Dispose has faulted the pending read.</summary>
+            public bool FaultedTheRead { get; private set; }
+
             public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken ct)
             {
                 var pending = new TaskCompletionSource<int>();
@@ -194,7 +197,8 @@ namespace Network.Tests
 
             protected override void Dispose(bool disposing)
             {
-                Interlocked.Exchange(ref _pending, null)?.TrySetException(_fault);
+                var pending = Interlocked.Exchange(ref _pending, null);
+                if (pending != null && pending.TrySetException(_fault)) FaultedTheRead = true;
                 base.Dispose(disposing);
             }
 
@@ -391,9 +395,15 @@ namespace Network.Tests
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static async Task StallOnce(Exception fault)
         {
-            using (var client = Client(new FaultOnCloseStream(fault), TimeSpan.FromMilliseconds(200)))
+            var conn = new FaultOnCloseStream(fault);
+            using (var client = Client(conn, TimeSpan.FromMilliseconds(200)))
             using (var body = await OpenBody(client))
+            {
                 await Assert.ThrowsAsync<ResponseStalledException>(() => body.ReadAsync(new byte[8192], 0, 8192));
+
+                // Without a fault to observe, the test above would pass for nothing. (Adversary on #196.)
+                Assert.True(conn.FaultedTheRead, "The stall did not close the connection under the pending read, so the test proves nothing.");
+            }
         }
 
         [Fact]
