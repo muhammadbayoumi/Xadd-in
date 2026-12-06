@@ -1,0 +1,12 @@
+excel.version=16.0
+excel.build=20625
+excel.calculationVersion=191029
+excel.operatingSystem=Windows (64-bit) NT 10.00
+process.is64bit=True intptr=8
+process.id=14424
+clr=4.0.30319.42000 framework=.NET Framework 4.8.10009.0
+thread.culture=en-GB ui=en-GB
+excel.decimalSeparator=. useSystemSeparators=True
+excel.visible=False userControl=False interactive=True
+excel.moveAfterReturn=True direction=xlDown
+comAddins.connected=mbiSpikeE1.Connect,mbiXaddin,(a development-tools adaptor)
