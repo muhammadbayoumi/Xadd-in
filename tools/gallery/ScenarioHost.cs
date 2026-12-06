@@ -69,6 +69,17 @@ namespace mbi.gallery
             }
         }
 
+        /// <summary>Pumps messages for a while: lets the desktop compose what was just painted.</summary>
+        public static void Pump(TimeSpan duration)
+        {
+            var watch = Stopwatch.StartNew();
+            while (watch.Elapsed < duration)
+            {
+                Application.DoEvents();
+                Thread.Sleep(10);
+            }
+        }
+
         /// <summary>
         /// Draws the whole window into a new bitmap without the screen (DrawToBitmap): what a check that the surface
         /// rendered reads. Drawing sends the window a paint message, so it runs as a step: a Paint that throws is

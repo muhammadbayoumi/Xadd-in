@@ -13,6 +13,8 @@ namespace mbi.gallery
     /// <summary>The parsed command line: no argument opens the picker; --capture &lt;folder&gt; captures.</summary>
     public sealed class GalleryArguments
     {
+        public const string Help = "mbi.gallery            opens the picker\nmbi.gallery --capture <folder>   saves every scenario's picture into the folder";
+
         private GalleryArguments(GalleryCommand command, string folder)
         {
             Command = command;
@@ -26,7 +28,14 @@ namespace mbi.gallery
 
         public static GalleryArguments Parse(string[] args)
         {
-            throw new NotImplementedException();
+            if (args == null || args.Length == 0) return new GalleryArguments(GalleryCommand.Picker, null);
+
+            if (args.Length == 2
+                && string.Equals(args[0], "--capture", StringComparison.OrdinalIgnoreCase)
+                && !string.IsNullOrWhiteSpace(args[1]))
+                return new GalleryArguments(GalleryCommand.Capture, args[1]);
+
+            return new GalleryArguments(GalleryCommand.Usage, null);
         }
     }
 }

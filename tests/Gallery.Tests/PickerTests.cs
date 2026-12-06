@@ -29,7 +29,7 @@ namespace Gallery.Tests
         }
 
         [Fact]
-        public void The_picker_offers_open_as_a_native_button()
+        public void The_picker_offers_open_and_capture_as_native_buttons()
         {
             Sta.Run(() =>
             {
@@ -37,7 +37,7 @@ namespace Gallery.Tests
                 {
                     List<Button> buttons = Descendants(picker).OfType<Button>().ToList();
 
-                    Assert.Equal(new[] { "Open" }, buttons.Select(b => b.Text));
+                    Assert.Equal(new[] { "Capture all…", "Open" }, buttons.Select(b => b.Text));
                     Assert.All(buttons, b => Assert.Equal(FlatStyle.System, b.FlatStyle));
                 }
             });

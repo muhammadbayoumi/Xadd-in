@@ -10,7 +10,7 @@
     - app.manifest declares what EXCEL.EXE declares, so a window here gets the DPI awareness it gets in Excel.
     - C# 7.3, the add-in's own level: a linked file that uses newer syntax fails here as it would in the add-in.
     - x64 by default, as Office is installed on this machine; build with -p:Platform=x86 for 32-bit Excel's view.
-    - Run it for the picker (Program.cs).
+    - Run with no argument for the picker, or with capture and a folder for every scenario's picture (Program.cs).
   -->
 
   <PropertyGroup>
@@ -33,6 +33,11 @@
   <ItemGroup>
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Drawing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Writes capture.json; the version every other project in the repository pins. -->
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
   </ItemGroup>
 
   <ItemGroup>
