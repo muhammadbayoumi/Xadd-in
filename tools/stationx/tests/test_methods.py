@@ -2,7 +2,8 @@
 
 docs/stationx/facts-geometry.md 1.3 records the worst errors measured: 1.2e-15 for C and S by the chained series,
 2.6e-14 m and 1.1e-13 m for a clothoid's end by the chained series and by the quadrature, and two reference
-algorithms that agree to 1e-55 m. Each bound below is that figure with at most a factor of two to spare.
+algorithms that agree to 1e-55 m. Each bound below is that figure with at most a factor of two to spare. Where a
+method could be swapped for a more exact one unseen, a lower bound holds its own error too.
 """
 import math
 import unittest
@@ -34,10 +35,14 @@ class TheMeasuredPrecision(unittest.TestCase):
         self.assertLess(max(r.series for r in self.m.clothoids), 5e-14)
 
     def test_a_clothoids_end_by_the_quadrature(self):
-        self.assertLess(max(r.quadrature for r in self.m.clothoids), 2.5e-13)
+        worst = max(r.quadrature for r in self.m.clothoids)
+        self.assertLess(worst, 2.5e-13)
+        self.assertGreater(worst, 5e-14)        # the quadrature's own error: twice the chained series' at least
 
     def test_the_two_reference_algorithms_agree(self):
-        self.assertLess(max(r.reference for r in self.m.clothoids), 1e-54)
+        worst = max(r.reference for r in self.m.clothoids)
+        self.assertLess(worst, 1e-54)
+        self.assertGreater(worst, 0.0)          # two algorithms, not one compared with itself
 
     def test_a_local_origin_keeps_survey_coordinates_exact(self):
         # 7e-11 m in double with the origin subtracted first; centimetres in single precision without it
