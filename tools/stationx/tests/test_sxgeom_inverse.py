@@ -63,7 +63,7 @@ class TheInverseAtTheEnds(unittest.TestCase):
         self.assertAlmostEqual(0.199799, s, delta=1e-6)
         self.assertAlmostEqual(20.019999668, v, delta=1e-9)
 
-    def test_a_road_axis_point_round_trips(self):
+    def test_an_alignment_point_round_trips(self):
         al = G.Alignment(500000.0, 2700000.0, 0.6, 1000.0,
                          [G.line(40.0), G.clothoid(60.0, math.inf, R), G.arc(LENGTH, R)])
         for station in (1000.0, 1020.0, 1040.0, 1070.0, 1100.0, 1150.0, 1200.0):

@@ -9,7 +9,7 @@ Python 3, standard library only.
 
 | File | What it does |
 |---|---|
-| `sxgeom.py` | The geometry in double precision: horizontal elements and the alignment with its inverse, the bridge axis at an offset, the vertical profile, crossfall, placing a section, the level comparison. Written so that it ports line by line. |
+| `sxgeom.py` | The geometry in double precision: horizontal elements and the alignment with its inverse, a secondary axis at an offset, the vertical profile, crossfall, placing a section, the level comparison. Written so that it ports line by line. |
 | `check_vectors.py` | Recomputes every vector file from its inputs with `sxgeom.py` and compares each expected value within the file's tolerances, as the C# harness does. |
 
 ## Check the vectors

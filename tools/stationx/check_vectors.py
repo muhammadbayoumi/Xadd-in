@@ -71,7 +71,7 @@ def tol_of(doc, case):
 
 def alignment_from(spec):
     if spec is None:
-        raise ValueError("the road axis of alignment.json is missing")
+        raise ValueError("the alignment of alignment.json is missing")
     return G.Alignment(spec["start_E"], spec["start_N"], spec["start_heading"], spec["start_station"],
                        [G.Element(k, L, a, b) for k, L, a, b in spec["elements"]])
 
@@ -81,17 +81,17 @@ def profile_from(spec):
 
 
 # ----------------------------------------------------------------------------------------------------------------
-# One rule per file. Each rule recomputes one case from its inputs; road is the road axis of alignment.json.
+# One rule per file. Each rule recomputes one case from its inputs; axis is the alignment of alignment.json.
 # ----------------------------------------------------------------------------------------------------------------
 
-def fresnel(ck, case, tol, doc, road):
+def fresnel(ck, case, tol, doc, axis):
     cid, inp, exp = case["id"], case["inputs"], case["expected"]
     c, s = G.fresnel_cs(inp["z"])
     ck.cmp(cid, "C", c, exp["C"], tol)
     ck.cmp(cid, "S", s, exp["S"], tol)
 
 
-def horizontal_elements(ck, case, tol, doc, road):
+def horizontal_elements(ck, case, tol, doc, axis):
     cid, inp, exp = case["id"], case["inputs"], case["expected"]
     al = G.Alignment(inp["start_E"], inp["start_N"], inp["start_heading"], 0.0,
                      [G.Element(inp["kind"], inp["length"], inp["curvature_start"], inp["curvature_end"])])
@@ -107,9 +107,9 @@ def horizontal_elements(ck, case, tol, doc, road):
             ck.cmp(cid, key, st[key], exp["standard_quantities"][key], tol)
 
 
-def alignment(ck, case, tol, doc, road):
+def alignment(ck, case, tol, doc, axis):
     cid, inp, exp = case["id"], case["inputs"], case["expected"]
-    al = alignment_from(road)
+    al = alignment_from(axis)
     if cid == "AL-ELEMENT-ENDS":
         for st, e in zip(al.element_starts(), exp["element_starts_and_end"]):
             for key, val in (("station", st[0]), ("E", st[1]), ("N", st[2]), ("heading", st[3])):
@@ -134,7 +134,7 @@ def alignment(ck, case, tol, doc, road):
         raise ValueError("no rule for this case")
 
 
-def vertical(ck, case, tol, doc, road):
+def vertical(ck, case, tol, doc, axis):
     cid, inp, exp = case["id"], case["inputs"], case["expected"]
     if cid == "V-ERR-OUTSIDE":
         ref = next(c for c in doc["cases"] if c["id"] == inp["pvis"])
@@ -163,7 +163,7 @@ def vertical(ck, case, tol, doc, road):
         ck.cmp(cid, "Lh", lh, exp["Lh"], tol)
 
 
-def crossfall(ck, case, tol, doc, road):
+def crossfall(ck, case, tol, doc, axis):
     cid, inp, exp = case["id"], case["inputs"], case["expected"]
     xf = G.Crossfall(doc["cases"][0]["inputs"]["rows"])
     if cid == "XF-TABLE":
@@ -179,9 +179,9 @@ def crossfall(ck, case, tol, doc, road):
             ck.expect_error(cid, lambda s=s: xf.at(s))
 
 
-def section_placement(ck, case, tol, doc, road):
+def section_placement(ck, case, tol, doc, axis):
     cid, inp, exp = case["id"], case["inputs"], case["expected"]
-    al = alignment_from(road)
+    al = alignment_from(axis)
     law = G.OffsetLaw(inp["bridge_offset"])
     pr = profile_from(inp["profile"])
     xf = G.Crossfall(inp["crossfall"])
@@ -199,7 +199,7 @@ def section_placement(ck, case, tol, doc, road):
             ck.cmp("%s dX=%g dY=%g" % (cid, p["dX"], p["dY"]), key, val, p[key], tol)
 
 
-def level_comparison(ck, case, tol, doc, road):
+def level_comparison(ck, case, tol, doc, axis):
     cid, inp, exp = case["id"], case["inputs"], case["expected"]
     r = G.level_comparison(inp["z_road"], inp["rise_to_bridge_axis"], inp["surfacing"], inp["depth"],
                            inp["bearing_height"], inp["founding_level"], inp["foundation_thickness"], inp["h_designer"])
@@ -207,7 +207,7 @@ def level_comparison(ck, case, tol, doc, road):
         ck.cmp(cid, key, r[key], val, tol)
 
 
-def published_clothoids(ck, case, tol, doc, road):
+def published_clothoids(ck, case, tol, doc, axis):
     """Each published example by what its inputs hold (facts-geometry.md 7.1, 7.2 and 7.3)."""
     cid, inp, exp = case["id"], case["inputs"], case["expected"]
     if "line_start_BP_EN" in inp:
@@ -247,7 +247,7 @@ def published_clothoids(ck, case, tol, doc, road):
         raise ValueError("no rule for this case")
 
 
-def sample_bridge(ck, case, tol, doc, road):
+def sample_bridge(ck, case, tol, doc, axis):
     cid, inp, exp = case["id"], case["inputs"], case["expected"]
     m = doc["model"]
     ra = m["road_axis"]
@@ -312,7 +312,7 @@ def check(folder):
                 docs[name] = json.load(fh)
         except ValueError as ex:
             results[name] = Result(0, 0, ["the file is not valid JSON: %s" % ex])
-    road = docs["alignment.json"]["cases"][0]["inputs"]["alignment"] if "alignment.json" in docs else None
+    axis = docs["alignment.json"]["cases"][0]["inputs"]["alignment"] if "alignment.json" in docs else None
     for name in sorted(set(docs) | set(RULES)):
         if name in results:
             continue
@@ -327,7 +327,7 @@ def check(folder):
         ck = Checker()
         for case in doc["cases"]:
             try:
-                rule(ck, case, tol_of(doc, case), doc, road)
+                rule(ck, case, tol_of(doc, case), doc, axis)
             except Exception as ex:     # a case its rule cannot read is a failure of that case, not the end of the check
                 ck.fail.append("%s: cannot be checked: %s: %s" % (case.get("id"), type(ex).__name__, ex))
         results[name] = Result(len(doc["cases"]), ck.n, ck.fail)

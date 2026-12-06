@@ -12,8 +12,8 @@ import check_vectors as CV
 REPO = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
 COMMITTED = os.path.join(REPO, "tests", "StationX.Core.Tests", "vectors")
 
-# Cases and comparisons per file. The C# harness makes the same counts (tests/StationX.Core.Tests/VectorTheories.cs);
-# both check every expected field, so a case or a field skipped by either shows here as a different count.
+# Cases and comparisons per file, as the C# harness counts them (tests/StationX.Core.Tests/VectorTheories.cs holds
+# the same table): a case or a value that one checker compares and the other skips shows here as a different count.
 COUNTS = {
     "alignment.json": (4, 464),
     "crossfall.json": (2, 254),
@@ -69,7 +69,8 @@ class TheCommittedVectors(unittest.TestCase):
     def test_main_reports_the_total_and_exits_0(self):
         code, text = run_main()
         self.assertEqual(0, code, text)
-        self.assertIn("TOTAL 105 cases, 1906 comparisons, 0 failures", text)
+        cases, comparisons = (sum(column) for column in zip(*COUNTS.values()))
+        self.assertIn("TOTAL %d cases, %d comparisons, 0 failures" % (cases, comparisons), text)
 
 
 class WhatMustFail(CopyOfTheVectors):
@@ -91,15 +92,19 @@ class WhatMustFail(CopyOfTheVectors):
         self.assertIn("FAIL FRESNEL-z0.1 C", text)
 
     def test_a_tolerance_named_after_a_field_wins_over_its_kind(self):
-        # V-AL22-A1-SEG2 computes Lh 1.9e-7 m from the published value: inside the file's length tolerance (1e-6 m),
-        # outside this field tolerance. The C# harness reads a field's own tolerance first (Harness/Checker.cs).
+        # the first published circle whose Lh has its own tolerance computes Lh 1.9e-7 m from the printed value:
+        # inside the file's length tolerance (1e-6 m), outside this field tolerance. The C# harness reads a field's
+        # own tolerance first (Harness/Checker.cs).
+        tightened = []
+
         def tighten(doc):
-            case = next(c for c in doc["cases"] if c["id"] == "V-AL22-A1-SEG2")
+            case = next(c for c in doc["cases"] if "Lh" in c.get("tolerance", {}))
             case["tolerance"] = {"Lh": {"abs": 1e-9}}
+            tightened.append(case["id"])
         self.edit("vertical.json", tighten)
         failures = CV.check(self.folder)["vertical.json"].failures
         self.assertEqual(1, len(failures), failures)
-        self.assertTrue(failures[0].startswith("V-AL22-A1-SEG2 Lh"), failures[0])
+        self.assertTrue(failures[0].startswith(tightened[0] + " Lh"), failures[0])
 
     def test_a_case_expecting_an_error_fails_when_the_input_is_accepted(self):
         def accept(doc):
@@ -119,13 +124,13 @@ class WhatMustFail(CopyOfTheVectors):
         self.assertEqual(16, results["fresnel.json"].comparisons)       # the 8 other cases, 2 values each
         self.assertEqual([], results["vertical.json"].failures)
 
-    def test_a_missing_alignment_file_fails_every_case_that_uses_its_road_axis(self):
+    def test_a_missing_alignment_file_fails_every_case_that_uses_its_alignment(self):
         os.remove(os.path.join(self.folder, "alignment.json"))
         results = CV.check(self.folder)
         self.assertEqual(["the file is missing"], results["alignment.json"].failures)
         failures = results["section_placement.json"].failures
         self.assertEqual(9, len(failures), failures)
-        self.assertTrue(all("the road axis of alignment.json is missing" in f for f in failures), failures)
+        self.assertTrue(all("the alignment of alignment.json is missing" in f for f in failures), failures)
         self.assertEqual([], results["fresnel.json"].failures)
 
     def test_a_file_that_is_not_json_fails(self):
