@@ -20,7 +20,10 @@ namespace Gallery.Tests
             ScenarioHost.PrepareProcess();
         }
 
-        public static void Run(Action action)
+        public static void Run(Action action) => Run(action, Bound);
+
+        /// <summary>As <see cref="Run(Action)"/>, failing once <paramref name="bound"/> has passed.</summary>
+        public static void Run(Action action, TimeSpan bound)
         {
             Exception error = null;
             var thread = new Thread(() =>
@@ -32,7 +35,7 @@ namespace Gallery.Tests
             thread.IsBackground = true;
             thread.Start();
 
-            Assert.True(thread.Join(Bound), $"The STA thread did not finish within {Bound.TotalSeconds} s.");
+            Assert.True(thread.Join(bound), $"The STA thread did not finish within {bound.TotalSeconds} s.");
             if (error != null) ExceptionDispatchInfo.Capture(error).Throw();
         }
     }

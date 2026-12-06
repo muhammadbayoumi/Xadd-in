@@ -50,6 +50,8 @@ namespace Gallery.Tests
                         Assert.True(form.Visible, $"{id} at {size}: the surface is not visible after Show.");
                         Assert.True(ScenarioHost.Settle(scenario, form, ScenarioHost.SettleBound),
                             $"{id} at {size}: it did not settle within {ScenarioHost.SettleBound.TotalSeconds} s.");
+                        Assert.True(scenario.IsSettled(form),
+                            $"{id} at {size}: Settle reported settled, but the scenario's own predicate says it is not.");
                     }
                     finally
                     {

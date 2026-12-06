@@ -10,8 +10,8 @@ namespace Gallery.Tests
     /// <summary>
     /// ScenarioHost.PrepareProcess copies what the add-in does to WinForms before its first window, because the
     /// add-in's startup (ThisAddIn.Designer.cs) needs VSTO and compiles into no test project. A process-wide call
-    /// added there and not here would make every picture render text unlike the add-in. This holds the copy to
-    /// the add-in's code; it catches such a call being added, never one ceasing to run.
+    /// on one side and not the other would make every picture render text unlike the add-in. This holds the two
+    /// sides' code to the same calls; it catches a call added or removed on either side, never one ceasing to run.
     /// </summary>
     public class ProcessSetupGuardTests
     {
@@ -19,17 +19,26 @@ namespace Gallery.Tests
             @"\bApplication\s*\.\s*(?<call>EnableVisualStyles|SetCompatibleTextRenderingDefault|VisualStyleState)\b");
 
         [Fact]
-        public void The_add_in_prepares_WinForms_with_visual_styles_and_nothing_else_as_the_gallery_does()
+        public void The_gallery_makes_the_process_wide_WinForms_calls_the_add_in_makes_and_no_other()
         {
-            string addIn = Path.Combine(VisualTestScanner.RepoRoot(), "mbiXaddin");
-            List<string> calls = Directory.EnumerateFiles(addIn, "*.cs", SearchOption.AllDirectories)
+            List<string> addIn = ProcessWideCalls("mbiXaddin");
+            List<string> gallery = ProcessWideCalls(Path.Combine("tools", "gallery"));
+
+            // The add-in turns visual styles on (ThisAddIn.Designer.cs): finding nothing there means the scan broke.
+            Assert.NotEmpty(addIn);
+            Assert.Equal(addIn, gallery);
+        }
+
+        private static List<string> ProcessWideCalls(string folder)
+        {
+            string root = Path.Combine(VisualTestScanner.RepoRoot(), folder);
+            return Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories)
                 .Where(file => !IsBuildOutput(file))
                 .SelectMany(file => ProcessWideCall.Matches(VisualTestScanner.CodeOnly(File.ReadAllText(file))).Cast<Match>())
                 .Select(match => match.Groups["call"].Value)
                 .Distinct()
+                .OrderBy(call => call, StringComparer.Ordinal)
                 .ToList();
-
-            Assert.Equal(new[] { "EnableVisualStyles" }, calls);
         }
 
         [Fact]
