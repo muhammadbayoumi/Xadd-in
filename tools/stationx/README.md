@@ -11,6 +11,10 @@ Python 3, standard library only.
 |---|---|
 | `sxgeom.py` | The geometry in double precision: horizontal elements and the alignment with its inverse, a secondary axis at an offset, the vertical profile, crossfall, placing a section, the level comparison. Written so that it ports line by line. |
 | `check_vectors.py` | Recomputes every vector file from its inputs with `sxgeom.py` and compares the expected values the C# harness compares, within the file's tolerances, failing what the harness fails. |
+| `hiprec.py` | The same geometry at 60 significant digits (Python's `decimal`), sharing no code with `sxgeom.py`: the reference the expected values come from. |
+| `check_methods.py` | Measures the error of `sxgeom.py`'s methods against `hiprec.py` (facts-geometry.md 1.3 records the results). |
+| `mutation_check.py` | Plants one fault at a time in `sxgeom.py`, in memory, and checks that the vectors catch each (facts-geometry.md 9.4). |
+| `circle_vs_parabola.py` | How far a parabola departs from an exact circular vertical curve (facts-geometry.md 2.3). |
 
 ## Check the vectors
 
@@ -23,6 +27,13 @@ python -I tools/stationx/check_vectors.py
 It prints one line per file and the total. The exit code is 1 when a file is missing, has another schema or no rule,
 a case cannot be read or compares nothing, a refusal is not the case's own, or a value is outside its tolerance.
 `--vectors DIR` checks another folder.
+
+```
+python -I tools/stationx/mutation_check.py
+```
+
+It prints each fault with the comparisons it failed. The exit code is 1 when a fault fails none, or when the run
+without a fault fails any. `check_methods.py` and `circle_vs_parabola.py` print their measures and exit 0.
 
 ## Tests
 
