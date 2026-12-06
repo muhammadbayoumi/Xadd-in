@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace mbi.stationx.ui
 {
@@ -98,24 +99,55 @@ namespace mbi.stationx.ui
         /// <summary>Left or Right, looking toward increasing stations.</summary>
         public const string Turn = "Turn";
 
+        private const string Metres = "m";
+        private const string Millimetre = "0.000";
+
+        private static readonly AlignmentField[] Start =
+        {
+            Number(StartStation, "Station at start", Metres, Millimetre, true),
+            Number(StartE, "Start E", Metres, Millimetre, true),
+            Number(StartN, "Start N", Metres, Millimetre, true),
+            Number(StartAzimuth, "Start azimuth", "° clockwise from north", "0.000000", true),
+        };
+
+        private static readonly AlignmentField[] Elements =
+        {
+            Number(No, No, null, "0.######", true),
+            Choice(Type, true, "Straight", "Arc", "Clothoid"),
+            Number(Length, Length, Metres, Millimetre, true),
+            Number(StartRadius, StartRadius, Metres, Millimetre, false),
+            Number(EndRadius, EndRadius, Metres, Millimetre, false),
+            Choice(Turn, false, "Left", "Right"),
+        };
+
         /// <summary>T1's headers, in order.</summary>
-        public static IReadOnlyList<string> SettingsHeaders => throw new NotImplementedException();
+        public static IReadOnlyList<string> SettingsHeaders { get; } = Array.AsReadOnly(new[] { Setting, Value, Unit });
 
         /// <summary>T2's headers, in order.</summary>
-        public static IReadOnlyList<string> ElementHeaders => throw new NotImplementedException();
+        public static IReadOnlyList<string> ElementHeaders { get; } = Array.AsReadOnly(Elements.Select(f => f.Name).ToArray());
 
         /// <summary>The four settings of the alignment's start, in the order the window shows them.</summary>
-        public static IReadOnlyList<AlignmentField> StartFields => throw new NotImplementedException();
+        public static IReadOnlyList<AlignmentField> StartFields { get; } = Array.AsReadOnly(Start);
 
         /// <summary>T2's six columns, in order.</summary>
-        public static IReadOnlyList<AlignmentField> ElementFields => throw new NotImplementedException();
+        public static IReadOnlyList<AlignmentField> ElementFields { get; } = Array.AsReadOnly(Elements);
 
         /// <summary>
         /// The field a header or setting names, matched trimmed and ignoring case; null when the layout has none.
         /// </summary>
         public static AlignmentField Field(string name)
         {
-            throw new NotImplementedException();
+            return Start.Concat(Elements).FirstOrDefault(field => Names.Same(name, field.Name));
+        }
+
+        private static AlignmentField Number(string name, string label, string unit, string format, bool required)
+        {
+            return new AlignmentField(name, label, unit, format, required, null);
+        }
+
+        private static AlignmentField Choice(string name, bool required, params string[] choices)
+        {
+            return new AlignmentField(name, name, null, null, required, Array.AsReadOnly(choices));
         }
     }
 }

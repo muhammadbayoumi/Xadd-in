@@ -84,7 +84,7 @@ namespace StationX.Ui.Tests
             Assert.DoesNotContain("<PackageReference", csproj);
 
             var projects = Regex.Matches(csproj, "<ProjectReference\\s+Include=\"([^\"]+)\"").Cast<Match>()
-                                .Select(m => Path.GetFileName(m.Groups[1].Value.Replace('\\', '/').Split('/').Last()))
+                                .Select(m => m.Groups[1].Value.Split('/', '\\').Last())
                                 .ToList();
             Assert.Contains("mbi.stationx.core.csproj", projects);
             Assert.All(projects, p => Assert.Contains(p, new[] { "mbi.stationx.core.csproj", "mbi.platform.csproj" }));

@@ -1,4 +1,6 @@
 using System;
+using System.Globalization;
+using System.Linq;
 
 namespace mbi.stationx.ui
 {
@@ -25,7 +27,15 @@ namespace mbi.stationx.ui
         /// </summary>
         public static ValueCheck Typed(AlignmentField field, string text)
         {
-            throw new NotImplementedException();
+            if (field == null) throw new ArgumentNullException(nameof(field));
+            if (string.IsNullOrWhiteSpace(text))
+                return field.Required ? ValueCheck.Refuse(BlankRequired) : ValueCheck.Accept(null);
+            if (!field.IsNumber) return Choice(field, text);
+
+            double number;
+            bool read = double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out number)
+                        && !double.IsNaN(number) && !double.IsInfinity(number);
+            return read ? ValueCheck.Accept(number) : ValueCheck.Refuse(TextForNumber);
         }
 
         /// <summary>
@@ -34,7 +44,19 @@ namespace mbi.stationx.ui
         /// </summary>
         public static ValueCheck Read(AlignmentField field, object cell)
         {
-            throw new NotImplementedException();
+            if (field == null) throw new ArgumentNullException(nameof(field));
+            TableGrid.CheckCell(cell, nameof(cell));
+            var text = cell as string;
+            if (cell == null || (text != null && string.IsNullOrWhiteSpace(text))) return ValueCheck.Accept(null);
+            if (field.IsNumber) return text == null ? ValueCheck.Accept(cell) : ValueCheck.Refuse(TextForNumber);
+            return text == null ? ValueCheck.Refuse(UnknownChoice) : Choice(field, text);
+        }
+
+        /// <summary>The choice the text names, in its canonical spelling, or C-06.</summary>
+        private static ValueCheck Choice(AlignmentField field, string text)
+        {
+            string choice = field.Choices.FirstOrDefault(c => Names.Same(text, c));
+            return choice != null ? ValueCheck.Accept(choice) : ValueCheck.Refuse(UnknownChoice);
         }
     }
 
