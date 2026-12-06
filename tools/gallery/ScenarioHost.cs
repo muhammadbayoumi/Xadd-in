@@ -75,7 +75,7 @@ namespace mbi.gallery
             var watch = Stopwatch.StartNew();
             while (watch.Elapsed < duration)
             {
-                Application.DoEvents();
+                RunMessages(Application.DoEvents);
                 Thread.Sleep(10);
             }
         }

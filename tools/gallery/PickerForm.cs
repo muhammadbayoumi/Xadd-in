@@ -37,8 +37,7 @@ namespace mbi.gallery
                 {
                     foreach (ScenarioSize size in scenario.Sizes)
                     {
-                        string text = scenario.Sizes.Count > 1 ? $"{scenario.State}, {size}" : scenario.State;
-                        surfaceNode.Nodes.Add(new TreeNode(text) { Tag = new Pick(scenario, size) });
+                        surfaceNode.Nodes.Add(new TreeNode(scenario.Label(size)) { Tag = new Pick(scenario, size) });
                     }
                 }
             }

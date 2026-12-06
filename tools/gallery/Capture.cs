@@ -142,7 +142,7 @@ namespace mbi.gallery
         /// <summary>"ModernDialog / Confirm (Yes/No)" is saved as ModernDialog-Confirm-Yes-No.png.</summary>
         internal static string FileName(Scenario scenario, ScenarioSize size)
         {
-            string name = scenario.Surface + " " + scenario.State + (scenario.Sizes.Count > 1 ? " " + size.Name : "");
+            string name = scenario.Surface + " " + scenario.Label(size);
             var safe = new StringBuilder();
             foreach (char c in name)
             {
@@ -161,7 +161,7 @@ namespace mbi.gallery
             foreach (CaptureRecord record in records)
             {
                 sheet.AppendLine();
-                sheet.AppendLine($"## {record.Id}, {record.Size} ({record.File})");
+                sheet.AppendLine($"## {record.Title} ({record.File})");
                 sheet.AppendLine();
                 if (record.Markers.Count == 0)
                 {
@@ -269,6 +269,7 @@ namespace mbi.gallery
             public CaptureRecord(Scenario scenario, ScenarioSize size, string file)
             {
                 Id = scenario.Id;
+                Title = scenario.Surface + " / " + scenario.Label(size);
                 Surface = scenario.Surface;
                 State = scenario.State;
                 Size = size.Name;
@@ -276,6 +277,9 @@ namespace mbi.gallery
             }
 
             public string Id { get; }
+
+            /// <summary>The picture as the picker lists it: "ModernDialog / Info".</summary>
+            public string Title { get; }
 
             public string Surface { get; }
 
