@@ -177,5 +177,57 @@ namespace Network.Tests
             cts.Cancel();
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.GetAsync("https://test.local/x", cts.Token));
         }
+
+        // ── A server that completes TLS, then never answers (issue #194, item 1) ──
+
+        // One address, so the race dials once and the silent connection is the one the request uses.
+        private static HttpClient SilentServer(SilentStream conn, TimeSpan timeout)
+        {
+            var handler = new HappyEyeballsHandler(
+                resolve: (host, ct) => Task.FromResult(new[] { V4 }),
+                connect: (host, ip, port, ct) => Task.FromResult<Stream>(conn),
+                connectBudget: TimeSpan.FromSeconds(2));
+            return new HttpClient(handler) { Timeout = timeout };
+        }
+
+        private static async Task Ended(Task task, string what)
+        {
+            var first = await Task.WhenAny(task, Task.Delay(TimeSpan.FromSeconds(10)));
+            Assert.True(first == task, $"{what} is still pending after 10s: nothing ended it.");
+        }
+
+        [Fact]
+        public async Task The_client_timeout_ends_a_request_whose_server_never_answers()
+        {
+            // net48's SslStream ignores the token once the head read is pending, so HttpClient.Timeout used
+            // to fire and end nothing: the request waited for ever.
+            var conn = new SilentStream();
+            using var client = SilentServer(conn, TimeSpan.FromMilliseconds(300));
+
+            var request = client.GetAsync("https://test.local/x", HttpCompletionOption.ResponseHeadersRead);
+            await Ended(request, "A request to a server that never answers");
+
+            // A timeout, which HttpClientService logs as one - never an IOException that it would retry.
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => request);
+            Assert.True(conn.Disposed, "The silent connection was left open.");
+        }
+
+        [Fact]
+        public async Task A_cancel_while_waiting_for_the_answer_ends_the_request()
+        {
+            var conn = new SilentStream();
+            using var client = SilentServer(conn, Timeout.InfiniteTimeSpan);
+            using var cts = new CancellationTokenSource();
+
+            var request = client.GetAsync("https://test.local/x", HttpCompletionOption.ResponseHeadersRead, cts.Token);
+            await Task.Delay(100);
+            Assert.False(request.IsCompleted, "The request ended before the cancel, so the test proves nothing.");
+
+            cts.Cancel();
+            await Ended(request, "A request whose token was cancelled");
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => request);
+            Assert.True(conn.Disposed, "The cancelled connection was left open.");
+        }
     }
 }

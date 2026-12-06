@@ -477,8 +477,22 @@ namespace Sync.Tests
         public void TheSharedClientCountsEveryResponseByte()
         {
             Has(Code("mbiXaddin", "Infrastructure", "Network", "HttpClientService.cs"),
-                "newHttpClient(newTransferCountingHandler(TransferMeter.Shared,inner))",
-                "The shared HttpClient no longer runs through the byte meter, so 'no byte progress' is blind.");
+                "newHttpClient(newTransferCountingHandler(TransferMeter.Shared,inner,NoDataLimit))",
+                "The shared HttpClient no longer runs through the byte meter with the no-data limit, so 'no byte " +
+                "progress' is blind, or a body that goes silent holds its request for ever (#194, item 1).");
+        }
+
+        [Fact]
+        public void NoRequestIsCutWhileItsBodyStillMoves()
+        {
+            // #194, item 1. HttpClient.Timeout ends at the headers only when the body is NOT buffered inside
+            // SendAsync. ResponseContentRead puts the whole body under the timeout, and on the proxied path that
+            // failed an icon still arriving at 60s; the body's own limit is the byte meter's, on inactivity.
+            string http = Code("mbiXaddin", "Infrastructure", "Network", "HttpClientService.cs");
+            Lacks(http, "HttpCompletionOption.ResponseContentRead",
+                "A request buffers its body inside SendAsync again, so HttpClient.Timeout cuts a download that is still moving.");
+            Has(http, "Timeout=NoDataLimit",
+                "The shared client's wait for an answer is no longer the no-data limit.");
         }
 
         [Fact]
