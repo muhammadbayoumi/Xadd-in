@@ -123,14 +123,9 @@ namespace mbiXaddin.Core
         public bool IsIconReady { get; set; } = false;
         public bool IsAssetReady { get; set; } = false;
 
-        /// <summary>
-        /// The ribbon is currently reduced to its single first-run button (see BootPresentation).
-        /// Published here rather than derived, so the button's LABEL and the ribbon's VISIBILITY are one
-        /// fact with one owner. The obvious derivation — "no local icon manifest" — is wrong in the case
-        /// that matters: a failed first download never writes a manifest, so the ribbon would come back
-        /// while the button stayed frozen on the setup caption forever.
-        /// </summary>
-        public bool IsFirstRunSetup { get; set; } = false;
+        // NOTE: the first-run flag that lived here moved to its one owner, the
+        // FirstRunSetupCoordinator, which publishes its own snapshot to the ribbon (issue #30, rulings 5A
+        // and 10B). Two copies of one fact is the defect this file's history already records.
 
         // ── License ──
         public LicenseSyncState LicenseCheck { get; set; } = LicenseSyncState.NotChecked;
@@ -186,7 +181,6 @@ namespace mbiXaddin.Core
                 IsUpdateReady = IsUpdateReady,
                 IsIconReady = IsIconReady,
                 IsAssetReady = IsAssetReady,
-                IsFirstRunSetup = IsFirstRunSetup,
                 LicenseCheck = LicenseCheck,
                 User = User,
                 DataSync = DataSync,
@@ -261,14 +255,6 @@ namespace mbiXaddin.Core
         /// click in the seconds before its lane's turn came round.
         /// </summary>
         public bool IsAssetReady { get; }
-
-        /// <summary>
-        /// The ribbon is reduced to its single first-run button. Read by the icon button so its caption
-        /// describes the add-in starting up rather than whichever icon-lane state happens to be current
-        /// — during a first run the user has no context for "Checking Icons..." and no other control to
-        /// read it against.
-        /// </summary>
-        public bool IsFirstRunSetup { get; }
 
         // ── License ──
         public LicenseSyncState LicenseCheck { get; }
@@ -382,7 +368,6 @@ namespace mbiXaddin.Core
             IsUpdateReady = s.IsUpdateReady;
             IsIconReady = s.IsIconReady;
             IsAssetReady = s.IsAssetReady;
-            IsFirstRunSetup = s.IsFirstRunSetup;
 
             LicenseCheck = s.LicenseCheck;
             User = s.User;
@@ -436,13 +421,6 @@ namespace mbiXaddin.Core
         void SetConnectivity(ConnectivityStatus status, string error = null);
 
         void SetNetworkRecovery(bool active);
-
-        /// <summary>
-        /// Announces that the ribbon has been reduced to its single first-run button, or restored.
-        /// Called by the ribbon — the only component that knows — so the icon button's caption and the
-        /// ribbon's shape can never disagree.
-        /// </summary>
-        void SetFirstRunSetup(bool active);
         void SetLaneReady(BootLane lane);
         void SetLicense(LicenseSyncStatus status, UserProfile user = null, string error = null);
         void SetDataSync(DataSyncStatus status, string error = null, DataSyncReport report = null);
@@ -523,8 +501,6 @@ namespace mbiXaddin.Core
             => Update(s => s.Connectivity = status);
 
         public void SetNetworkRecovery(bool active) => Update(s => s.IsRecoveringNetwork = active);
-
-        public void SetFirstRunSetup(bool active) => Update(s => s.IsFirstRunSetup = active);
 
         /// <summary>Marks a background boot lane as having finished its first pass, so its button can enable.</summary>
         public void SetLaneReady(BootLane lane) => Update(s =>

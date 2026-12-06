@@ -525,6 +525,13 @@ namespace mbiXaddin.Infrastructure.Setup
                     if (_snapshot.Phase != SetupPhase.Running) return;
 
                     lanes = SetupSession.RetryLanes(ProgressLocked());
+
+                    // Written as begun before anything downloads, as Begin does on the boot. A first run whose boot
+                    // found no connection never reached Begin, so its record is still missing; a retry cut off after
+                    // the icon lane wrote its manifest, with no step arrived, then read as an install that predates
+                    // the record, was written Complete, and setup never ran again (merge gate on #80, should fix).
+                    _record = _record.Begin();
+                    _store.Write(_record);
                     StartNoProgressLimitLocked("Setup retry: the connection is confirmed — the downloads are starting.");
                 }
 

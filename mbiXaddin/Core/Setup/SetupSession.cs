@@ -381,5 +381,44 @@ namespace mbiXaddin.Core.Setup
 
         /// <summary>Anything short of a confirmed connection is worth asking the probe about before downloading.</summary>
         public static bool ShouldProbeFirst(ConnectivityStatus status) => !CanDownload(status);
+
+        /// <summary>
+        /// How long the boot waits for the probe before it decides whether the cloud lanes can run. A first run has
+        /// nothing local to run on, so it waits for the verdict - joining the probe already running - instead of the
+        /// boot's gate, which ended before the probe's own 12 s limit (#66; the owner's ruling of 2026-12-03). An
+        /// ordinary boot keeps its gate and runs on its cache meanwhile; #66 stays open for it.
+        /// </summary>
+        public static TimeSpan BootProbeWait(bool firstRun, TimeSpan ordinaryBootWait) => firstRun ? VerdictWait : ordinaryBootWait;
+    }
+
+    /// <summary>What a finished boot says about itself: one decision for its log line, Boot.Phase and the startup event.</summary>
+    public enum StartupOutcome
+    {
+        /// <summary>The pipeline ran and nothing holds the ribbon back.</summary>
+        Ready,
+
+        /// <summary>A first run whose setup has not finished: the setup group holds the ribbon back.</summary>
+        SetupPending,
+
+        /// <summary>The pipeline failed on an ordinary start: the add-in runs on whatever is local.</summary>
+        Degraded
+    }
+
+    public static class StartupOutcomes
+    {
+        /// <summary>
+        /// One decision (#68; the owner's ruling of 2026-12-03). FinalizeStartup used to decide twice: its log said
+        /// a first run without its data was not operational, while Boot.Phase and the startup event, both keyed on
+        /// the pipeline alone, called the same boot a success. An unfinished setup is named first: it is what the
+        /// user sees - the setup group and its Retry - whether or not the pipeline itself failed.
+        /// </summary>
+        public static StartupOutcome Of(bool pipelineOk, bool setupFinished)
+            => !setupFinished ? StartupOutcome.SetupPending
+             : pipelineOk ? StartupOutcome.Ready
+             : StartupOutcome.Degraded;
+
+        /// <summary>The detail Addin_Startup_Complete carries: "Success" only for a ready add-in, the outcome's name otherwise.</summary>
+        public static string TelemetryDetail(StartupOutcome outcome)
+            => outcome == StartupOutcome.Ready ? "Success" : outcome.ToString();
     }
 }

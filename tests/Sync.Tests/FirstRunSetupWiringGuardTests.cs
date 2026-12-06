@@ -1,4 +1,6 @@
 using System;
+using System.IO;
+using System.Linq;
 using System.Text.RegularExpressions;
 using Xunit;
 
@@ -10,13 +12,20 @@ namespace Sync.Tests
     /// them. Every file asserted here carries VSTO, COM or HTTP and cannot be compiled into a net8 test,
     /// and every break below is silent in the field — the ribbon simply comes back too early again, or a
     /// stalled download simply never counts as stalled.
+    ///
+    /// <para>Replaces FirstRunCaptionWiringGuardTests, which pinned the old shape: btnSyncIcons standing
+    /// in for the whole add-in inside group2.</para>
     /// </summary>
     public class FirstRunSetupWiringGuardTests
     {
         private static string Code(params string[] parts)
             => SourceTextGuard.Dense(SourceTextGuard.ReadScrubbed(parts));
 
+        private static string Ribbon() => Code("mbiXaddin", "mbiXRibbon.cs");
         private static string Boot() => Code("mbiXaddin", "Bootstrap", "Bootstrapper.cs");
+
+        private static string Raw(params string[] parts)
+            => File.ReadAllText(Path.Combine(new[] { SourceTextGuard.RepoRoot() }.Concat(parts).ToArray()));
 
         private static void Has(string code, string shape, string why)
             => Assert.True(code.IndexOf(shape, StringComparison.Ordinal) >= 0, why);
@@ -61,7 +70,315 @@ namespace Sync.Tests
             throw new InvalidOperationException("Unbalanced braces after " + signature);
         }
 
+        // ── The ribbon: its own group, and the ribbon back only when setup lets go ──
+
+        [Fact]
+        public void TheRibbonNoLongerShrinksAroundTheIconButton()
+        {
+            string code = Ribbon();
+            Lacks(code, "SiblingsToHide(", "The ribbon still hides the icon button's siblings inside group2.");
+            Lacks(code, "HideSiblingsOfTheIconButton", "The ribbon still performs surgery inside group2.");
+            Lacks(code, "IconLabels.FirstRun", "The ribbon still captions btnSyncIcons as the setup message.");
+            Lacks(code, "SetFirstRunSetup(", "The ribbon still announces setup through the icon button's state flag.");
+        }
+
+        [Fact]
+        public void TheRibbonHasNoTimerThatRevealsItAnyway()
+        {
+            // The 30 s backstop revealed the full ribbon mid-download on every weak first run (#30).
+            string code = Ribbon();
+            Lacks(code, "RevealBackstop", "A fixed reveal backstop is back.");
+            Lacks(code, "_bootRevealTimer", "The ribbon still owns a timer that reveals it regardless of setup.");
+        }
+
+        // Merge gate on #80, must fix: the guards below matched a token, not the statement or the method it sits
+        // in, and seven one-line breaks of this half passed every test - two of them leave a new user an empty
+        // RateX tab. Each wire is now held whole, inside its own method (Body), and the restore's callers are
+        // counted.
+
+        [Fact]
+        public void TheRibbonEntersSetupAtLoadBeforeItSubscribes()
+        {
+            // Unconditionally, between painting the icons and subscribing: the first state event must already find
+            // the setup group to render. Without the call a first run opens the full ribbon with no setup group on
+            // a machine that has nothing to run on - issue #30 again.
+            Has(Body(Ribbon(), "privatevoidInitializeRibbonCore()"),
+                "booliconsPainted=ApplyInitialIcons();EnterSetupPresentationIfNeeded();SubscribeToStateChanges(iconsPainted);",
+                "Ribbon load no longer enters the setup presentation, unconditionally, right before it subscribes to state changes.");
+        }
+
+        [Fact]
+        public void OnlyAFirstRunHidesTheRibbonAndEveryHiddenGroupIsRecorded()
+        {
+            string body = Body(Ribbon(), "privatevoidEnterSetupPresentationIfNeeded()");
+
+            Assert.True(body.StartsWith("{if(_setup==null||!_setup.IsSetupNeeded)return;", StringComparison.Ordinal),
+                "EnterSetupPresentationIfNeeded no longer opens by returning unless setup is needed. Inverted, every " +
+                "returning user's ribbon is hidden behind the setup group, and a first run shows the full ribbon.");
+            Has(body,
+                "if(ReferenceEquals(group,this.grpFirstRunSetup))continue;if(!group.Visible)continue;" +
+                "group.Visible=false;_hiddenGroupsForSetup.Add(group);",
+                "The first-run hide no longer hides every visible group but Setup, or no longer records each one - " +
+                "a group that is not recorded is never restored.");
+            Assert.True(body.EndsWith("_setupPresentationActive=true;_setup.Changed+=OnSetupChanged;RenderSetupGroup();}", StringComparison.Ordinal),
+                "EnterSetupPresentationIfNeeded no longer ends by switching the presentation on, subscribing to the " +
+                "coordinator and rendering - the setup group would never be shown.");
+        }
+
+        [Fact]
+        public void TheSetupGroupFollowsTheView()
+        {
+            // The whole statement, gate included. The assignment alone stayed green with the gate inverted, and the
+            // group starts hidden, so an inverted gate never shows it: an empty RateX tab.
+            string render = Body(Ribbon(), "privatevoidRenderSetupGroup()");
+            Has(render,
+                "if(this.grpFirstRunSetup.Visible!=view.GroupVisible)this.grpFirstRunSetup.Visible=view.GroupVisible;",
+                "The setup group's visibility is no longer written whenever it differs from FirstRunSetupView's.");
+
+            // The render from its gate to the restore, as one span (merge gate on #80, second pass, must fix): the gate
+            // inverted, any one write, the "unchanged" check or the remembered view could go with every test green. The
+            // last one kills Retry, whose click reads it. "Unchanged" is SetupGroupView's own equality, which UI.Tests
+            // holds over all eight fields.
+            Opens(render,
+                "{if(!_setupPresentationActive||_setup==null)return;" +
+                "try{varview=FirstRunSetupView.From(_setup.Snapshot,_requiredUpdateLock.IsLocked,CurrentUpdateButton());" +
+                "if(_lastSetupView!=view){varbtn=this.btnFirstRunSetup;" +
+                "btn.Label=RibbonText.Clamp(view.Button.Label);btn.ScreenTip=RibbonText.Clamp(view.Button.ScreenTip);" +
+                "btn.SuperTip=RibbonText.Clamp(view.SuperTip);btn.Enabled=view.Button.Enabled;" +
+                "if(btn.OfficeImageId!=view.ImageMso)btn.OfficeImageId=view.ImageMso;" +
+                "this.lblFirstRunSetupStatus.Label=RibbonText.Clamp(view.StatusLine);" +
+                "this.lblFirstRunSetupDetail.Label=RibbonText.Clamp(view.DetailLine);}" +
+                "if(this.grpFirstRunSetup.Visible!=view.GroupVisible)this.grpFirstRunSetup.Visible=view.GroupVisible;" +
+                "_lastSetupView=view;if(!view.KeepRibbonHidden)RestoreTheHiddenRibbon(leaveSetup:true,reason:);}",
+                "The setup group is no longer drawn whole from FirstRunSetupView whenever the view changes: while setup runs " +
+                "and only then, every field it shows, its visibility, and the view the click reads. Inverted, a new user " +
+                "gets an empty RateX tab; a write gone leaves the designer's text; the view gone leaves Retry dead.");
+        }
+
+        [Fact]
+        public void TheRestOfTheRibbonReturnsOnlyWhenTheViewStopsHoldingIt()
+        {
+            string code = Ribbon();
+
+            // "Returns": the restore shows every hidden group again, and leaves setup when told it has finished.
+            string restore = Body(code, "privatevoidRestoreTheHiddenRibbon(boolleaveSetup,stringreason)");
+            Has(restore, "foreach(vargroupin_hiddenGroupsForSetup){try{group.Visible=true;restored++;}",
+                "RestoreTheHiddenRibbon no longer shows each hidden group again - after setup the RateX tab stays empty.");
+            Assert.True(restore.EndsWith("if(leaveSetup)LeaveSetupPresentation();}", StringComparison.Ordinal),
+                "RestoreTheHiddenRibbon no longer leaves the setup presentation exactly when setup has finished.");
+
+            // "Only when the view stops holding it": two callers, no more. Success gives the ribbon back and leaves
+            // setup; a hide that failed part-way gives the groups back and keeps the setup group and its Retry on
+            // screen. Any other caller can reveal the ribbon on a failure, against the owner's Retry-only ruling.
+            Has(Body(code, "privatevoidRenderSetupGroup()"),
+                "if(!view.KeepRibbonHidden)RestoreTheHiddenRibbon(leaveSetup:true,reason:);",
+                "The hidden groups come back on something other than the view releasing them, or setup is not left when they do.");
+            Has(Body(Body(code, "privatevoidEnterSetupPresentationIfNeeded()"), "catch(Exceptionex)"),
+                "RestoreTheHiddenRibbon(leaveSetup:false,reason:);",
+                "A hide that failed part-way no longer gives the groups back while keeping the setup group on screen.");
+
+            int calls = Regex.Matches(code, Regex.Escape("RestoreTheHiddenRibbon(")).Count
+                        - Regex.Matches(code, Regex.Escape("voidRestoreTheHiddenRibbon(")).Count;
+            Assert.True(calls == 2,
+                $"RestoreTheHiddenRibbon is called {calls} time(s). Exactly two callers may give the ribbon back: " +
+                "the view releasing it, and a hide that failed part-way.");
+        }
+
+        // The required-update handover (ruling 4B), held whole and inside its methods (merge gate on #80, should fix:
+        // four breaks that locked the setup button or sent its click to the wrong action passed the token guards).
+
+        [Fact]
+        public void TheRequiredUpdateSweepLeavesTheSetupGroupAlone()
+        {
+            // The sweep disables every control except btnCheckUpdates. Without this, the setup group's
+            // own update button (4B) would be disabled by the very lock it exists to get past.
+            // The group is skipped whole, by reference, as the first-run hide skips it: a list of its three controls
+            // here let a fourth one added in the Designer be locked with every test green (merge gate on #80, second
+            // pass; the owner's call of 2026-12-05).
+            string body = Body(Ribbon(), "privatevoidApplyStateToControls(AddinSnapshotsnap)");
+            Has(body,
+                "foreach(vartabinthis.Tabs)foreach(vargroupintab.Groups){if(ReferenceEquals(group,this.grpFirstRunSetup))continue;" +
+                "foreach(varitemingroup.Items){if(item==this.btnCheckUpdates)continue;if(!item.Enabled)continue;" +
+                "item.Enabled=false;_blockedControls.Add(item);}}",
+                "The required-update sweep no longer skips the whole setup group, or no longer locks and records every other " +
+                "enabled control - the setup group's update button would be locked out, or a control left unlocked.");
+
+            // A required update that lands after setup's last snapshot (after a failure, say) still turns the setup button
+            // into the update button: only a state change renders it then (merge gate on #80, second pass, should fix).
+            Has(body, "HandleIconStateTransition(snap);if(_setupPresentationActive)RenderSetupGroup();",
+                "A state change no longer re-renders the setup group while setup is on screen - a late required update " +
+                "would never reach the setup button (4B).");
+        }
+
+        [Fact]
+        public void TheSetupButtonRetriesOrRunsTheUpdateCommand()
+        {
+            string code = Ribbon();
+
+            // From the click's first statement (merge gate on #80, second pass, must fix): its guard inverted, every click
+            // returned - no Retry after a failure and no install for a required update - with every test green.
+            string click = Body(code, "privatevoidbtnFirstRunSetup_Click(objectsender,RibbonControlEventArgse)");
+            Opens(click, "{if(_setup==null||_lastSetupView==null)return;" +
+                "switch(_lastSetupView.Value.Action){caseSetupButtonAction.Retry:SafeExecuteAsync(()=>_setup.RetryAsync(),",
+                "The setup button no longer acts on the view it last drew, from its first statement: Retry retries setup.");
+            Has(click, "caseSetupButtonAction.InstallUpdate:if(_updateCommand==null)return;SafeExecuteAsync(()=>_updateCommand.ExecuteAsync(),",
+                "The setup button no longer runs the update command for a required update (4B).");
+
+            string render = Body(code, "privatevoidRenderSetupGroup()");
+            Has(render, "varview=FirstRunSetupView.From(_setup.Snapshot,_requiredUpdateLock.IsLocked,CurrentUpdateButton());",
+                "The setup group is no longer drawn from the setup snapshot, the required-update lock and the update button's own view.");
+            Has(render, "btn.Enabled=view.Button.Enabled;", "The setup button no longer takes Enabled from the view.");
+
+            // The button the setup group borrows is the one btnCheckUpdates shows, required update included (merge gate
+            // on #80, second pass, should fix: IsUpdateRequired passed as false showed UpdateAvailable, not CriticalUpdate).
+            Exactly(Body(code, "privateRibbonButtonViewCurrentUpdateButton()"),
+                "{varsnap=_state?.Snapshot;if(snap==null)returnUpdateButtonView.From(UpdateButtonPhase.CriticalUpdate,string.Empty,false);" +
+                "varphase=UpdatePhaseResolver.Resolve(snap.UpdateState,snap.IsUpdateReady,snap.IsOnline,snap.IsUpdateRequired);" +
+                "returnUpdateButtonView.From(phase,snap.NewVersion,snap.CanUseUpdates);}",
+                "The setup group no longer borrows the update button exactly as btnCheckUpdates resolves it.");
+
+            // The ribbon resolves the coordinator, or none of the above runs (merge gate on #80, second pass, must fix).
+            Has(Body(code, "privatevoidInitializeServices()"), "_setup=AddinServices.Get<IFirstRunSetup>();",
+                "The ribbon no longer resolves the setup coordinator: a first run opens the full ribbon with no setup group.");
+        }
+
+        [Fact]
+        public void TheRibbonListensToTheSetupEventAndLetsGoAtShutdown()
+        {
+            // Each held inside its own method (merge gate on #80, second pass, should fix). The subscription is held whole
+            // by OnlyAFirstRunHidesTheRibbonAndEveryHiddenGroupIsRecorded. A file-wide search for the unsubscribe also
+            // found LeaveSetupPresentation's, so Shutdown's could go with every test green.
+            string code = Ribbon();
+            Exactly(Body(code, "privatevoidOnSetupChanged(SetupSnapshotsnapshot)"),
+                "{if(!_setupPresentationActive)return;try{RenderSetupGroup();}catch(Exceptionex){_logger?.LogWarning($,SourceName);}}",
+                "The coordinator's snapshots are no longer drawn while setup is on screen (10B): the 7-second line, or a " +
+                "failure no state change follows, would never reach the group.");
+            Exactly(Body(code, "privatevoidLeaveSetupPresentation()"),
+                "{if(!_setupPresentationActive)return;_setupPresentationActive=false;if(_setup!=null)_setup.Changed-=OnSetupChanged;}",
+                "Leaving setup no longer switches the presentation off once and lets go of the coordinator's event.");
+            Has(Body(code, "publicvoidShutdown()"), "if(_setup!=null)_setup.Changed-=OnSetupChanged;_setupPresentationActive=false;",
+                "The ribbon's Shutdown no longer lets go of the coordinator's event if Excel closes while setup is on screen.");
+        }
+
+        // ── The icon button is the icon lane's again ──
+
+        [Fact]
+        public void TheIconButtonNoLongerSpeaksForSetup()
+        {
+            string code = Code("mbiXaddin", "UI", "Commands", "IconCommand.cs");
+            Lacks(code, "IsFirstRunSetup", "IconCommand still reads the first-run flag.");
+            Lacks(code, "firstRun:", "IconCommand still passes a first-run fact to IconButtonView.");
+            Lacks(code, "BuildFirstRunTip", "IconCommand still builds a first-run tooltip.");
+            Lacks(code, "IconStates.", "IconCommand still names a first-run icon state.");
+        }
+
+        [Fact]
+        public void TheFirstRunFlagLeftTheSharedState()
+        {
+            // One owner (5A): the coordinator. A second copy in AddinState is the two-owners defect again.
+            string code = Code("mbiXaddin", "Core", "AddinState.cs");
+            Lacks(code, "IsFirstRunSetup", "AddinState still carries a first-run flag beside the coordinator's.");
+        }
+
         // ── The boot pipeline ──
+        //
+        // Merge gate on #80, must fix: nothing held the first-run decider, and the boot guards matched a token
+        // without its direction or its callers, so one token switched off every first-run branch with all tests
+        // green. Each statement is now held whole, inside its own method.
+
+        private static string Pipeline() => Body(Boot(), "privatestaticasyncTaskRunEnginePipelineAsync(CancellationTokenct)");
+
+        [Fact]
+        public void TheBootDecidesFirstRunOnceFromTheSetupRecord()
+        {
+            // The answer the ribbon reads at load (ruling 1A). Every first-run branch below follows it, so a
+            // constant, an inversion or a later overwrite switches them all off - or on for every returning user.
+            string body = Pipeline();
+            Has(body, "boolfirstRun=_setup?.IsSetupNeeded==true;",
+                "The boot no longer decides 'first run' from the setup record.");
+            int writes = Regex.Matches(body, "firstRun=(?!=)").Count;
+            Assert.True(writes == 1,
+                $"firstRun is written {writes} time(s) in the pipeline. It is decided once, from the setup record.");
+
+            // The decider is only as good as the field it reads, and the field only as good as its registration (merge
+            // gate on #80, second pass: without either, firstRun was false on every boot - or the ribbon died for every
+            // user - with every test green).
+            Has(Body(Boot(), "publicstaticvoidInitialize(Excel.ApplicationexcelApp)"), "_setup=Get<IFirstRunSetup>();",
+                "The boot no longer resolves the setup coordinator: every first-run branch is off and an unfinished first " +
+                "run reports Ready.");
+            Has(Body(Code("mbiXaddin", "Bootstrap", "AddinServices.cs"), "publicstaticvoidInitialize(Excel.ApplicationexcelApp)"),
+                "services.AddSingleton<IFirstRunSetup,FirstRunSetupCoordinator>();",
+                "The setup coordinator is no longer registered: the ribbon's InitializeServices throws for every user.");
+        }
+
+        [Fact]
+        public void AFirstRunStartsItsNoProgressLimitWhenTheDownloadsBegin()
+        {
+            // Before Begin only the 3-minute ceiling applies: the licence seed and the probe download nothing.
+            // Without it a stalled first run waits out the ceiling instead of stopping 30 s after its last byte.
+            string body = Pipeline();
+            int online = body.IndexOf("if(_state.Snapshot.IsOnline){", StringComparison.Ordinal);
+            int lanes = body.IndexOf("varallLanes=Task.WhenAll(", StringComparison.Ordinal);
+            Assert.True(online >= 0 && lanes > online, "The online branch or its lane wait moved - re-anchor this guard.");
+
+            int begin = body.IndexOf("if(firstRun)_setup.Begin();", StringComparison.Ordinal);
+            Assert.True(begin > online && begin < lanes,
+                "A first run no longer tells the setup coordinator its downloads have begun, inside the online branch " +
+                "and before the lanes are awaited - its 30 s no-progress limit would never apply.");
+        }
+
+        [Fact]
+        public void AFirstRunIsSupervisedByTheStallWatchdog()
+        {
+            // Decision 3: failure is progress that stopped, not a fixed 50 s. The whole ternary, so its arms cannot
+            // swap: swapped, a first run is cut at 50 s again (#30), and a warm boot loses its bound altogether -
+            // it waits on a setup attempt that never started.
+            Has(Pipeline(),
+                "boollanesFinished=firstRun" +
+                "?await_setup.SuperviseAsync(allLanes,CloudSyncTimeoutMs,ct).ConfigureAwait(false)" +
+                ":awaitAwaitAllOrTimeoutAsync(allLanes,CloudSyncTimeoutMs,ct).ConfigureAwait(false);",
+                "The first-run lanes, and only they, are no longer supervised by the setup coordinator's watchdog.");
+        }
+
+        [Fact]
+        public void ACancelledFirstRunLaneIsAFailureNotIdle()
+        {
+            // The log of 2026-11-29: the timeout reset the icon lane to Idle, and Idle reads as "nothing
+            // happened", so nothing on screen said setup had failed.
+            string reset = Body(Boot(), "privatestaticvoidResetStuckStates(boolfirstRun=false)");
+            Has(reset, "SetIconSyncStatus(firstRun?IconSyncStatus.Error:IconSyncStatus.Idle)",
+                "A first-run icon lane cancelled at the timeout is reset to Idle instead of failed.");
+            Has(reset, "SetDataSync(firstRun?DataSyncStatus.Failed:DataSyncStatus.Idle)",
+                "A first-run data lane cancelled at the timeout is reset to Idle instead of failed.");
+
+            // ...and both paths that stop an unfinished first run's lanes say it is one. Only the body above was
+            // held, so a caller passing nothing reset a failed setup to Idle with every test green.
+            string body = Pipeline();
+            Has(Body(body, "if(!lanesFinished)"), "ResetStuckStates(firstRun:firstRun&&_setup.IsActive);",
+                "The watchdog's stop no longer files an unfinished first run's cancelled lanes as failed.");
+            // The pipeline's last catch, the one right before its finally: the lanes have catches of their own.
+            Has(body, "ResetStuckStates(firstRun:firstRun&&_setup.IsActive);}finally{_isPipelineRunning=0;}",
+                "A pipeline failure no longer files an unfinished first run's lanes as failed.");
+        }
+
+        [Fact]
+        public void FullyOperationalIsClaimedOnlyAfterSetupFinished()
+        {
+            // How setupFinished is decided, not only that it is used: inverted or constant, "fully operational" is
+            // logged after a first run that never finished (the log of 2026-11-29). And decided ONCE (#68; merge gate
+            // on #80, should fix; the owner's ruling of 2026-12-03): Boot.Phase and the startup event, keyed on the
+            // pipeline alone, called the same boot a success the log said was not operational.
+            string body = Body(Boot(), "privatestaticvoidFinalizeStartup(boolpipelineOk=true)");
+
+            Has(body, "boolsetupFinished=_setup==null||!_setup.IsActive;varoutcome=StartupOutcomes.Of(pipelineOk,setupFinished);",
+                "FinalizeStartup no longer decides the boot's outcome once, from the pipeline and whether setup finished.");
+            Has(body, "_state.SetExtra(,outcome.ToString());", "Boot.Phase no longer reports the one outcome.");
+            Has(body, "telemetry.TrackEvent(,,StartupOutcomes.TelemetryDetail(outcome));",
+                "The startup event no longer carries the one outcome - a first run without its data reads as a success again.");
+            Has(body, "_logger?.LogInfo(outcome==StartupOutcome.Ready?", "The log line no longer reads the one outcome.");
+            Lacks(body, "pipelineOk?", "Something in FinalizeStartup decides from the pipeline alone again.");
+            Lacks(body, "fullyOperational", "A second 'did startup succeed' decision is back.");
+        }
 
         [Fact]
         public void TheLateLicenceRerunFetchesMetadataLive()
@@ -84,6 +401,74 @@ namespace Sync.Tests
             Assert.True(args.StartsWith("forceMetaRefresh:true,", StringComparison.Ordinal),
                 "The late-licence re-run no longer passes forceMetaRefresh: true as a literal - " +
                 "it would reload the URL-less cached registry. Its arguments: " + args);
+        }
+
+        [Fact]
+        public void AReconnectDuringSetupLeavesTheRetryToTheCoordinator()
+        {
+            // The block must RETURN, and before the fan-out starts. Without the return it logs that it stands aside
+            // and then downloads everything alongside the coordinator's own retry.
+            string body = Body(Boot(), "privatestaticvoidOnNetworkReconnected(NetworkSnapshotsnap)");
+            int standAside = body.IndexOf("if(_setup?.IsActive==true){", StringComparison.Ordinal);
+            int fanOut = body.IndexOf("if(Interlocked.Exchange(ref_isReconnecting,1)==1)return;", StringComparison.Ordinal);
+            Assert.True(fanOut >= 0, "The reconnect's re-entry guard moved - re-anchor this guard.");
+            Assert.True(standAside >= 0 && standAside < fanOut,
+                "The reconnect no longer checks for an active first-run setup before it starts its fan-out.");
+            Assert.True(Body(body, "if(_setup?.IsActive==true)").EndsWith("return;}", StringComparison.Ordinal),
+                "The reconnect fan-out runs alongside the setup coordinator's own retry, duplicating every download.");
+        }
+
+        [Fact]
+        public void AFirstRunThatStartsOfflineIsToldSoAtOnce()
+        {
+            // A first run has no cache to fall back on. Without the report its setup bar shows a wait until the
+            // 3-minute ceiling, and only then says there is no connection.
+            string body = Pipeline();
+            Has(body, "}elseif(firstRun){", "The offline branch no longer singles out a first run.");
+            Has(Body(body, "elseif(firstRun)"), "_setup.ReportOffline();",
+                "An offline first run is no longer reported to the setup coordinator as offline.");
+        }
+
+        [Fact]
+        public void AFirstRunWaitsForTheProbesVerdictNotTheTenSecondGate()
+        {
+            // #66 on a first run (merge gate on #80, should fix; the owner's ruling of 2026-12-03): the boot stopped
+            // waiting at 10 s for a probe allowed 12 s and told a new user there was no connection. A first run waits
+            // for the verdict, joining the probe already running; an ordinary boot keeps its gate.
+            string body = Pipeline();
+            Has(body, "varprobeWait=SetupConnectivity.BootProbeWait(firstRun,TimeSpan.FromMilliseconds(NetworkProbeTimeoutMs));",
+                "Stage 2 no longer gives a first run the wait for the probe's verdict.");
+            Has(body,
+                "varprobeTask=_network.RequestProbeAsync(userInvoked:firstRun);" +
+                "if(awaitTask.WhenAny(probeTask,Task.Delay(probeWait,ct)).ConfigureAwait(false)!=probeTask)",
+                "Stage 2 no longer joins the running probe on a first run and waits as long as SetupConnectivity says.");
+            Lacks(body, "Task.Delay(NetworkProbeTimeoutMs,ct)", "Stage 2 waits the fixed 10 s gate on a first run again.");
+        }
+
+        [Fact]
+        public void ShutdownJoinsTheSetupWorkBeforeTheServicesGo()
+        {
+            // 4-A (merge gate on #79, should fix): the coordinator's retry and asset fetch ran outside this join, so
+            // they could still be running when AddinServices.Shutdown disposed the services under them.
+            string body = Body(Boot(), "publicstaticvoidShutdown()");
+            int reconnect = body.IndexOf("WaitBounded(_reconnectTask,2000,);", StringComparison.Ordinal);
+            int setup = body.IndexOf("WaitBounded(_setup?.StopAsync(),2000,);", StringComparison.Ordinal);
+            int services = body.IndexOf("AddinServices.Shutdown();", StringComparison.Ordinal);
+            Assert.True(reconnect >= 0 && services > reconnect, "The shutdown join moved - re-anchor this guard.");
+            Assert.True(setup > reconnect && setup < services,
+                "Shutdown no longer joins the setup coordinator's own work, bounded, before the container disposes the services under it.");
+        }
+
+        [Fact]
+        public void AssetsWaitUntilSetupHasFinished()
+        {
+            // 2B: assets are not a setup step. Left in the first-run pipeline they compete for a weak link
+            // and their bytes would count as setup progress on the shared meter (6B).
+            Has(Boot(), "varassetSyncTask=firstRun?Task.CompletedTask:Task.Run(",
+                "The asset lane runs during first-run setup again.");
+            Has(Code("mbiXaddin", "Infrastructure", "Setup", "FirstRunSetupCoordinator.cs"),
+                "CheckAndDownloadAsync(force:false",
+                "Nothing fetches the assets once setup has finished.");
         }
 
         // ── Progress the watchdog can see ──
@@ -367,11 +752,15 @@ namespace Sync.Tests
             // The second look under the lock is a phase rule this file still decides (its header): the attempt can fail or
             // Excel close during the grace and the probe wait, and then no download may start. Inverted, every Retry waited,
             // returned before any download, and failed on the ceiling with every test green (re-review of #79, should fix).
+            // The record is written as begun before a retry downloads, as Begin writes it on the boot (merge gate on #80,
+            // second pass, should fix): a first run whose boot found no connection never reached Begin, and a retry cut off
+            // after the icon manifest landed, with no step arrived, read as a legacy install on the next start - setup never
+            // ran again. SetupSessionTests holds why the begun record is what saves it.
             Has(core,
                 "IReadOnlyList<SetupLane>lanes;lock(_gate){if(_snapshot.Phase!=SetupPhase.Running)return;" +
-                "lanes=SetupSession.RetryLanes(ProgressLocked());StartNoProgressLimitLocked();}",
-                "A retry no longer starts its downloads only while its attempt is still running, or no longer runs exactly " +
-                "the lanes SetupSession names under the no-progress limit.");
+                "lanes=SetupSession.RetryLanes(ProgressLocked());_record=_record.Begin();_store.Write(_record);StartNoProgressLimitLocked();}",
+                "A retry no longer starts its downloads only while its attempt is still running, no longer writes the record " +
+                "as begun first, or no longer runs exactly the lanes SetupSession names under the no-progress limit.");
             Has(core,
                 "if(lanes.Contains(SetupLane.Icons)&&_icons!=null)work.Add(_icons.SyncIconsInBackgroundAsync(ct));" +
                 "if(lanes.Contains(SetupLane.Data)&&_sync!=null)work.Add(RetryDataAsync(ct));",
@@ -644,6 +1033,48 @@ namespace Sync.Tests
                 "A first run no longer starts its attempt the moment it is found, before the lanes - a boot that never reaches " +
                 "them would hide the ribbon for good.");
             Lacks(code, "IsManifestLoaded", "The coordinator reads the in-memory manifest flag again (#72).");
+        }
+
+        // ── The designer ──
+
+        [Fact]
+        public void TheSetupGroupIsDeclaredHiddenAndLastOnTheTab()
+        {
+            // Read scrubbed wherever code is the claim, so a commented-out line does not count (merge gate on #80,
+            // should fix: the raw read passed a commented-out `Visible = false`, which would show the Setup group to
+            // every returning user). The two values inside string literals are matched as whole, uncommented lines.
+            string code = Code("mbiXaddin", "mbiXRibbon.Designer.cs");
+            Has(code, "this.grpFirstRunSetup.Visible=false;", "The setup group is no longer declared hidden.");
+            Has(code, "this.btnFirstRunSetup.ControlSize=Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;",
+                "The setup button is no longer declared large.");
+
+            string designer = Raw("mbiXaddin", "mbiXRibbon.Designer.cs");
+            Assert.Matches(new Regex("^[ \\t]*this\\.grpFirstRunSetup\\.Label = \"Setup\";", RegexOptions.Multiline), designer);
+            Assert.Matches(new Regex("^[ \\t]*this\\.btnFirstRunSetup\\.OfficeImageId = \"\\w+\";", RegexOptions.Multiline), designer);
+
+            var adds = Regex.Matches(code, @"this\.tabRateX\.Groups\.Add\(this\.(\w+)\);")
+                .Cast<Match>().Select(m => m.Groups[1].Value).ToList();
+            Assert.Equal("grpFirstRunSetup", adds.Last());
+        }
+
+        [Fact]
+        public void TheSetupButtonIsWiredToItsClickHandler()
+        {
+            // Read scrubbed, so a commented-out line does not count (merge gate on #80, must fix). Unwired, the
+            // setup button does nothing: no Retry after a failure, no install for a required update.
+            Has(Code("mbiXaddin", "mbiXRibbon.Designer.cs"),
+                "this.btnFirstRunSetup.Click+=newMicrosoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnFirstRunSetup_Click);",
+                "btnFirstRunSetup's Click is no longer wired to btnFirstRunSetup_Click - Retry and the required update's install do nothing.");
+        }
+
+        [Fact]
+        public void Group2IsLeftExactlyAsItWas()
+        {
+            string designer = Code("mbiXaddin", "mbiXRibbon.Designer.cs");   // scrubbed: a commented-out Add does not count
+            var items = Regex.Matches(designer, @"this\.group2\.Items\.Add\(this\.(\w+)\);")
+                .Cast<Match>().Select(m => m.Groups[1].Value).ToArray();
+
+            Assert.Equal(new[] { "btnCheckUpdates", "btnSyncIcons", "btnSyncAssets" }, items);
         }
     }
 }
