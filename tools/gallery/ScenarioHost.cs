@@ -9,8 +9,8 @@ using System.Windows.Forms;
 namespace mbi.gallery
 {
     /// <summary>
-    /// Opens, shows, settles and closes a scenario: the steps the capture and Gallery.Tests share, so a test
-    /// opens a surface exactly as the picture of it was taken.
+    /// Opens, shows, settles, draws and closes a scenario: the steps the capture and Gallery.Tests share, so a
+    /// test opens a surface exactly as the picture of it was taken.
     /// </summary>
     public static class ScenarioHost
     {
@@ -71,13 +71,22 @@ namespace mbi.gallery
 
         /// <summary>
         /// Draws the whole window into a new bitmap without the screen (DrawToBitmap): what a check that the surface
-        /// rendered reads. The caller disposes the bitmap.
+        /// rendered reads. Drawing sends the window a paint message, so it runs as a step: a Paint that throws is
+        /// thrown from here. The caller disposes the bitmap.
         /// </summary>
         public static Bitmap Draw(Form form)
         {
             var window = new Bitmap(form.Width, form.Height, PixelFormat.Format32bppArgb);
-            form.DrawToBitmap(window, new Rectangle(Point.Empty, form.Size)); // stub for the red run: not yet a harness step
-            return window;
+            try
+            {
+                RunMessages(() => form.DrawToBitmap(window, new Rectangle(Point.Empty, form.Size)));
+                return window;
+            }
+            catch
+            {
+                window.Dispose();
+                throw;
+            }
         }
 
         /// <summary>Closes and disposes a surface; disposed even when its own closing code throws.</summary>

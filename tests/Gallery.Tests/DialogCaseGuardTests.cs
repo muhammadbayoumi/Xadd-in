@@ -65,7 +65,7 @@ namespace Gallery.Tests
         }
 
         [Fact]
-        public void Each_case_reaches_ModernDialog_with_the_icon_buttons_and_default_DialogHelper_gives_it()
+        public void Each_case_is_routed_to_the_icon_buttons_and_default_DialogHelper_gives_it()
         {
             string source = VisualTestScanner.ReadDialogHelper();
             DeclaredRoute showMessage = Declared(source, "ShowMessage");
@@ -96,7 +96,8 @@ namespace Gallery.Tests
 
         /// <summary>
         /// The gallery copies DialogHelper's direction rule because DialogHelper cannot be linked. This holds the
-        /// two copies to the same words; it catches the rule changing there, never the rule ceasing to apply.
+        /// two copies to the same words in DialogHelper's code; it catches the rule changing there, never the rule
+        /// ceasing to apply.
         /// </summary>
         [Fact]
         public void DialogHelper_still_decides_direction_as_the_gallery_copies_it()
@@ -155,13 +156,14 @@ namespace Gallery.Tests
                 ShowInfo(""The new words."", ""Info"");
             }";
 
-        /// <summary>DialogHelper's pattern for Arabic text is \p{IsArabic}.</summary>
+        /// <summary>DialogHelper's pattern for Arabic text is \p{IsArabic}, in its code: the literal counts, a comment does not.</summary>
         private static bool PatternIsArabic(string source) =>
-            Dense(source).Contains("newRegex(@\"\\p{IsArabic}\"");
+            Dense(VisualTestScanner.WithoutComments(source)).Contains("newRegex(@\"\\p{IsArabic}\"");
 
-        /// <summary>DialogHelper's Render takes the direction from the message and the title.</summary>
+        /// <summary>DialogHelper's Render, in its own code, takes the direction from the message and the title.</summary>
         private static bool RenderTakesDirectionFromMessageAndTitle(string source) =>
-            Dense(source).Contains("boolisRtl=IsArabic(message)||IsArabic(title);");
+            Dense(VisualTestScanner.CodeOnly(VisualTestScanner.MethodBody(source, "private static DialogResult Render(")))
+                .Contains("boolisRtl=IsArabic(message)||IsArabic(title);");
 
         private static string Dense(string text) => Regex.Replace(text, @"\s+", "");
 
@@ -184,16 +186,17 @@ namespace Gallery.Tests
         }
 
         /// <summary>
-        /// The enum members a DialogHelper method's declaration names, from its signature to the end of its
-        /// expression body or the start of its block body: a shortcut's icon, and any default it sets.
+        /// The enum members a DialogHelper method's declaration names in its code, from its signature to the end of
+        /// its expression body or the start of its block body: a shortcut's icon, and any default it sets.
         /// </summary>
         private static DeclaredRoute Declared(string source, string method)
         {
-            Match signature = Regex.Match(source, @"public\s+static\s+\w+\s+" + method + @"\s*\(");
+            string code = VisualTestScanner.CodeOnly(source);
+            Match signature = Regex.Match(code, @"public\s+static\s+\w+\s+" + method + @"\s*\(");
             Assert.True(signature.Success, $"DialogHelper declares no {method}.");
 
-            int end = source.IndexOfAny(new[] { ';', '{' }, signature.Index);
-            string span = source.Substring(signature.Index, end - signature.Index);
+            int end = code.IndexOfAny(new[] { ';', '{' }, signature.Index);
+            string span = code.Substring(signature.Index, end - signature.Index);
 
             return new DeclaredRoute
             {

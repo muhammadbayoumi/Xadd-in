@@ -29,7 +29,8 @@ namespace Gallery.Tests
     /// <summary>
     /// Reads DialogHelper.cs as text, because the file needs VSTO and compiles into no test project. A
     /// "// ── Test N: Name ──" comment opens each case of RunVisualTest, and the case's first Show* call is the
-    /// dialog it shows. Comments and string literals are skipped wherever braces or commas are counted.
+    /// dialog it shows. Comments and string literals are skipped wherever braces or commas are counted and wherever
+    /// a call is looked for, so a call kept in a comment is never read as the case's dialog.
     /// </summary>
     internal static class VisualTestScanner
     {
@@ -58,6 +59,7 @@ namespace Gallery.Tests
         public static IReadOnlyList<ScannedCase> Cases(string source)
         {
             string body = MethodBody(source, Signature);
+            string code = CodeOnly(body); // as long as the body, so an index in one is the same place in the other
             List<Match> markers = CaseMarker.Matches(body).Cast<Match>().ToList();
 
             var cases = new List<ScannedCase>();
@@ -68,7 +70,7 @@ namespace Gallery.Tests
                 int end = i + 1 < markers.Count ? markers[i + 1].Index : body.Length;
                 string segment = body.Substring(start, end - start);
 
-                Match call = FirstCall.Match(segment);
+                Match call = FirstCall.Match(code.Substring(start, end - start));
                 if (!call.Success) throw new InvalidOperationException($"The case '{name}' shows no dialog.");
                 cases.Add(new ScannedCase(name, call.Groups["method"].Value, Arguments(segment, call.Index + call.Length)));
             }
@@ -154,20 +156,33 @@ namespace Gallery.Tests
         }
 
         /// <summary>The source with every comment and literal blanked, so a search in it finds code only.</summary>
-        public static string CodeOnly(string source)
+        public static string CodeOnly(string source) => Blank(source, keepLiterals: false);
+
+        /// <summary>The source with every comment blanked and every literal kept, so a search in it finds a literal in code.</summary>
+        public static string WithoutComments(string source) => Blank(source, keepLiterals: true);
+
+        /// <summary>
+        /// Each comment, and each literal unless <paramref name="keepLiterals"/>, replaced by as many spaces, so an
+        /// index in the result is the same place in the source.
+        /// </summary>
+        private static string Blank(string source, bool keepLiterals)
         {
-            var code = new StringBuilder(source.Length);
+            var kept = new StringBuilder(source.Length);
             for (int i = 0; i < source.Length; i++)
             {
                 int skipped = SkipCommentOrLiteral(source, i);
-                if (skipped > i)
+                if (skipped == i)
                 {
-                    code.Append(' ', skipped - i);
-                    i = skipped - 1;
+                    kept.Append(source[i]);
+                    continue;
                 }
-                else code.Append(source[i]);
+
+                bool comment = source[i] == '/';
+                if (keepLiterals && !comment) kept.Append(source, i, skipped - i);
+                else kept.Append(' ', skipped - i);
+                i = skipped - 1;
             }
-            return code.ToString();
+            return kept.ToString();
         }
 
         /// <summary>
