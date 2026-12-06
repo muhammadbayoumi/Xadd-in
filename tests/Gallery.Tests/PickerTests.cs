@@ -21,7 +21,7 @@ namespace Gallery.Tests
                     IEnumerable<string> listed = tree.Nodes.Cast<TreeNode>()
                         .SelectMany(surface => surface.Nodes.Cast<TreeNode>().Select(state => surface.Text + " / " + state.Text));
                     IEnumerable<string> expected = ScenarioCatalog.All
-                        .SelectMany(s => s.Sizes.Select(size => s.Sizes.Count > 1 ? $"{s.Id}, {size}" : s.Id));
+                        .SelectMany(s => s.Sizes.Select(size => s.Surface + " / " + s.Label(size)));
 
                     Assert.Equal(expected, listed);
                 }

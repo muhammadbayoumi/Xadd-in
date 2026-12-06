@@ -39,5 +39,8 @@ namespace mbi.gallery
                     return 2;
             }
         }
+
+        /// <summary>Stub, so the gate's tests compile and fail first.</summary>
+        internal static int RunCommand(GalleryArguments parsed, System.Collections.Generic.IReadOnlyList<Scenario> scenarios, System.IO.TextWriter error) => 0;
     }
 }

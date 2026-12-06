@@ -96,6 +96,9 @@ namespace mbi.gallery
 
         public IReadOnlyList<ScenarioSize> Sizes { get; }
 
+        /// <summary>Stub, so the gate's tests compile and fail first.</summary>
+        public string Label(ScenarioSize size) => State;
+
         public ShowMode ShowMode { get; }
 
         /// <summary>Builds the surface through its public API, with its data, and does not show it.</summary>
