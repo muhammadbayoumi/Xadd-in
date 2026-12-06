@@ -11,7 +11,7 @@ Conventions (the "math frame"; see facts-geometry.md section 1.1 for the mapping
   - Heading phi: radians, counter-clockwise from +E (east). Azimuth (bearing) from north, clockwise = 90 deg - phi.
   - Curvature kappa = 1/R: positive when the axis turns left (counter-clockwise), negative when it turns right.
   - Lateral offset v: positive to the LEFT of the axis, looking toward increasing stations.
-  - Station s: the distance along the road axis (horizontal projection), metres.
+  - Station s: the distance along the alignment (horizontal projection), metres.
   - Grades g: dz/ds (decimal, 0.05 = 5 %). Crossfall slopes: decimal, per side, measured outward from the crown,
     positive = rising away from the crown (so a normal crown is -0.02 on both sides).
 """
@@ -154,7 +154,7 @@ def clothoid(length, radius_start_left=math.inf, radius_end_left=math.inf):
 
 
 class Alignment:
-    """Road axis: start point (E, N), start heading, start station, list of elements (G1: each element starts with
+    """An alignment: start point (E, N), start heading, start station, list of elements (G1: each element starts with
     the end position and heading of the previous one)."""
 
     def __init__(self, start_e, start_n, start_heading, start_station, elements, origin=None):
@@ -238,11 +238,6 @@ class Alignment:
         grid[-1] = self.s_end
         cands = []
         gv = [g(s) for s in grid]
-        end_tol = 1e-9      # a foot exactly at either end counts (rounding may put g a hair on the wrong side)
-        if abs(gv[0]) <= end_tol:
-            gv[0] = 0.0
-        if abs(gv[-1]) <= end_tol:
-            gv[-1] = 0.0
         for a, b, ga, gb in zip(grid, grid[1:], gv, gv[1:]):
             if ga >= 0.0 and gb < 0.0:
                 lo, hi = a, b
@@ -267,9 +262,15 @@ class Alignment:
                 x, y, phi, k = self.point_local(s)
                 v = -(px - x) * math.sin(phi) + (py - y) * math.cos(phi)
                 cands.append((s, v))
-        if gv[-1] == 0.0 and gd(self.s_end) < 0.0:
-            x, y, phi, k = self.point_local(self.s_end)
-            cands.append((self.s_end, -(px - x) * math.sin(phi) + (py - y) * math.cos(phi)))
+        # a foot at either end counts where g falls there and its root, s - g / g', lies within the 1e-9 m slack of
+        # that end, widened by the rounding of the point's own coordinates over 1 - kappa v (#100, item 13)
+        rounding = 4.0 * 2.0 ** -52 * max(1.0, abs(e), abs(n))
+        for end in (self.s0, self.s_end):
+            d = gd(end)
+            reach = max(1e-9, rounding / -d) if d < 0.0 else 0.0
+            if d < 0.0 and abs(g(end) / d) <= reach and not any(abs(s - end) <= max(reach, 1e-7) for s, _ in cands):
+                x, y, phi, k = self.point_local(end)
+                cands.append((end, -(px - x) * math.sin(phi) + (py - y) * math.cos(phi)))
         # de-duplicate roots found twice at a grid node
         uniq = []
         for s, v in cands:
@@ -286,11 +287,11 @@ class Alignment:
 
 
 # ----------------------------------------------------------------------------------------------------------------
-# 1b. Secondary (bridge) axis at a lateral offset from the road axis
+# 1b. A secondary axis at a lateral offset from the alignment
 # ----------------------------------------------------------------------------------------------------------------
 
 class OffsetLaw:
-    """Lateral offset of the bridge axis from the road axis, d(s) (+ left): constant, or linear between stations."""
+    """Lateral offset of the secondary axis from the alignment, d(s) (+ left): constant, or linear between stations."""
 
     def __init__(self, table):
         # table: list of (station, offset); one row = constant
@@ -310,8 +311,8 @@ class OffsetLaw:
 
 
 def bridge_axis_point(al, law, s):
-    """Bridge-axis point at road station s: (E, N, phi_road, kappa_road, d, psi) where psi is the angle between the
-    bridge-axis tangent and the road tangent (0 when the offset is constant)."""
+    """The secondary axis's point at the alignment's station s: (E, N, phi, kappa, d, psi), phi and kappa the
+    alignment's, psi the angle between the secondary axis's tangent and the alignment's (0 when d is constant)."""
     d, dd = law.value(s)
     e, n, phi, k = al.point(s, d)
     psi = math.atan2(dd, 1.0 - k * d)
@@ -352,7 +353,7 @@ class Profile:
                 raise ValueError(c)
             # the curve must lie on its own two grade lines: it may end at, never pass, the neighbouring PVIs
             if cv[0] < self.p[i - 1][0] - 1e-9 or cv[1] > self.p[i + 1][0] + 1e-9:
-                raise ValueError("the vertical curve at PVI %d passes a neighbouring PVI" % i)
+                raise ValueError("the vertical curve passes a neighbouring PVI (PVI %d)" % i)
             self.curves.append(cv)
         for (a1, b1, _), (a2, b2, _) in zip(self.curves, self.curves[1:]):
             if b1 > a2 + 1e-9:
@@ -469,9 +470,9 @@ class Crossfall:
 # ----------------------------------------------------------------------------------------------------------------
 
 def section_frame(al, law, s, skew=0.0):
-    """Reference point of a section placed at road station s on the bridge axis, and the direction psi (radians,
-    counter-clockwise from +E) of its local +dX axis. +dX points LEFT when skew = 0; skew rotates the section line
-    counter-clockwise (seen from above) from the road-axis normal."""
+    """Reference point of a section placed at the alignment's station s on the secondary axis, and the direction psi
+    (radians, counter-clockwise from +E) of its local +dX axis. +dX points LEFT when skew = 0; skew rotates the section
+    line counter-clockwise (seen from above) from the alignment's normal."""
     e, n, phi, k, d, _ = bridge_axis_point(al, law, s)
     return e, n, phi + 0.5 * math.pi + skew, d
 
@@ -483,7 +484,7 @@ def place_point(al, law, prof, xf, s, dX, dY, skew=0.0, surfacing=0.0, mode="she
         its vertical distance to the deck reference surface above it; webs stay vertical.
     rotate: the section is turned rigidly about the longitudinal axis through B by alpha = atan(slope of the surface
         along +dX at B); horizontal position B + (dX cos a - dY sin a) u, Z = Z_ref + dX sin a + dY cos a.
-    Z_ref = profile(s) + rise(s, d) - surfacing   (the structure elevation at the bridge axis).
+    Z_ref = profile(s) + rise(s, d) - surfacing   (the structure elevation on the secondary axis).
     """
     e_b, n_b, psi, d = section_frame(al, law, s, skew)
     z_road, _ = prof.at(s)

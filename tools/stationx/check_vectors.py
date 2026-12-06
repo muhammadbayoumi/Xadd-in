@@ -2,7 +2,7 @@
 
 Run from the repository root:  python -I tools/stationx/check_vectors.py [--vectors DIR]
 DIR defaults to tests/StationX.Core.Tests/vectors, the files the C# tests read. Exit code 0 when every file has its
-rule, every rule its file, and every comparison is within its tolerance; 1 otherwise.
+schema and its rule, every rule its file, every case compares something and every comparison passes; 1 otherwise.
 """
 import argparse
 import collections
@@ -10,6 +10,7 @@ import glob
 import json
 import math
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -17,6 +18,7 @@ sys.path.insert(0, HERE)
 import sxgeom as G  # noqa: E402
 
 VECTORS = os.path.normpath(os.path.join(HERE, os.pardir, os.pardir, "tests", "StationX.Core.Tests", "vectors"))
+SCHEMA = "stationx-geometry-vectors/1"
 
 KIND = {}
 for k in ("E", "N", "Z", "X", "Y", "station", "offset", "p", "k", "T_long", "T_short", "A", "Lh", "T", "arc",
@@ -51,15 +53,18 @@ class Checker:
         if not ok:
             self.fail.append("%s %s: actual %.12g expected %.12g (%s)" % (where, key, actual, expected, kind))
 
-    def expect_error(self, where, fn):
+    def expect_error(self, where, fn, result=None):
+        """result, the case's "error: ..." text, names the one refusal whose message it begins (VectorRunner.cs)."""
         self.n += 1
         try:
             r = fn()
-        except ValueError:
-            return
+        except ValueError as ex:
+            if result is None or ("error: %s" % ex).startswith(result):
+                return
+            r = ex
         if r is None or (isinstance(r, tuple) and r[0] is None):
             return
-        self.fail.append("%s: expected an error, got %r" % (where, r))
+        self.fail.append("%s: expected %s, got %r" % (where, result or "an error", r))
 
 
 def tol_of(doc, case):
@@ -111,7 +116,11 @@ def alignment(ck, case, tol, doc, axis):
     cid, inp, exp = case["id"], case["inputs"], case["expected"]
     al = alignment_from(axis)
     if cid == "AL-ELEMENT-ENDS":
-        for st, e in zip(al.element_starts(), exp["element_starts_and_end"]):
+        ends, want = al.element_starts(), exp["element_starts_and_end"]
+        if len(ends) != len(want):
+            ck.fail.append("%s: %d element ends, expected %d" % (cid, len(ends), len(want)))
+            return
+        for st, e in zip(ends, want):
             for key, val in (("station", st[0]), ("E", st[1]), ("N", st[2]), ("heading", st[3])):
                 ck.cmp(cid, key, val, e[key], tol)
     elif cid == "AL-FORWARD":
@@ -142,7 +151,7 @@ def vertical(ck, case, tol, doc, axis):
         for s in inp["stations"]:
             ck.expect_error(cid, lambda s=s: pr.at(s))
     elif cid.startswith("V-ERR-"):
-        ck.expect_error(cid, lambda: profile_from(inp["pvis"]))
+        ck.expect_error(cid, lambda: profile_from(inp["pvis"]), exp["result"])
     elif case["source"] == "analytic":
         pr = profile_from(inp["pvis"])
         for p in exp["points"]:
@@ -151,9 +160,8 @@ def vertical(ck, case, tol, doc, axis):
             if "grade" in p:
                 ck.cmp("%s s=%g" % (cid, p["station"]), "grade", g, p["grade"], tol)
         for c in exp.get("circular_curves", []):
-            gg = G.circular_vc_geometry(c["pvi_station"],
-                                        [q[1] for q in inp["pvis"] if q[0] == c["pvi_station"]][0],
-                                        c["g1"], c["g2"], c["R"])
+            i = [q[0] for q in inp["pvis"]].index(c["pvi_station"])     # the circle as the profile gives it
+            gg = G.circular_vc_geometry(pr.p[i][0], pr.p[i][1], pr.g[i - 1], pr.g[i], pr.p[i][2][1])
             for key in ("T", "s_a", "z_a", "s_e", "z_e", "Lh", "arc"):
                 ck.cmp(cid, key, gg[key], c[key], tol)
     else:
@@ -165,7 +173,10 @@ def vertical(ck, case, tol, doc, axis):
 
 def crossfall(ck, case, tol, doc, axis):
     cid, inp, exp = case["id"], case["inputs"], case["expected"]
-    xf = G.Crossfall(doc["cases"][0]["inputs"]["rows"])
+    rows = inp["rows"]
+    if isinstance(rows, str):       # a case may name another case's rows by its id
+        rows = next(c for c in doc["cases"] if c["id"] == rows)["inputs"]["rows"]
+    xf = G.Crossfall(rows)
     if cid == "XF-TABLE":
         for p in exp["points"]:
             ql, qr, c = xf.at(p["station"])
@@ -263,8 +274,9 @@ def sample_bridge(ck, case, tol, doc, axis):
                    (p["side_typed_in_workbook"] == "N") == (m["dx_side_of_workbook"] == "left"))))]
         if "result" in exp:
             ck.n += 1
-            if not bad:
-                ck.fail.append("%s: expected a blocked section" % cid)
+            want = [int(t) for t in re.search(r"\[([0-9, ]+)\]", exp["result"]).group(1).split(",")]
+            if bad != want:
+                ck.fail.append("%s: expected a section blocked at %s, the side rule found %s" % (cid, want, bad))
         else:
             if bad:
                 ck.fail.append("%s: unexpected side disagreement %s" % (cid, bad))
@@ -320,16 +332,23 @@ def check(folder):
             results[name] = Result(0, 0, ["the file is missing"])
             continue
         doc = docs[name]
+        if doc.get("schema") != SCHEMA:     # the C# harness reads no other (VectorTheories.cs)
+            results[name] = Result(len(doc.get("cases", [])), 0, ["the schema is %r, not %r" % (doc.get("schema"),
+                                                                                                SCHEMA)])
+            continue
         rule = RULES.get(name)
         if rule is None:
             results[name] = Result(len(doc.get("cases", [])), 0, ["no rule checks this file"])
             continue
         ck = Checker()
         for case in doc["cases"]:
+            n, f = ck.n, len(ck.fail)
             try:
                 rule(ck, case, tol_of(doc, case), doc, axis)
             except Exception as ex:     # a case its rule cannot read is a failure of that case, not the end of the check
                 ck.fail.append("%s: cannot be checked: %s: %s" % (case.get("id"), type(ex).__name__, ex))
+            if (ck.n, len(ck.fail)) == (n, f):
+                ck.fail.append("%s: compared nothing" % case.get("id"))
         results[name] = Result(len(doc["cases"]), ck.n, ck.fail)
     return results
 
