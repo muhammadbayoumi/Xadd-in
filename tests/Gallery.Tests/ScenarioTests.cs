@@ -115,15 +115,13 @@ namespace Gallery.Tests
         }
 
         /// <summary>
-        /// Renders the window headless (DrawToBitmap, harness-study 3.3: good for "it rendered, it is not blank")
-        /// and counts the colours inside its client area.
+        /// Renders the window headless (ScenarioHost.Draw, harness-study 3.3: good for "it rendered, it is not
+        /// blank") and counts the colours inside its client area.
         /// </summary>
         private static int DistinctColoursInClientArea(Form form)
         {
-            using (var window = new Bitmap(form.Width, form.Height, PixelFormat.Format32bppArgb))
+            using (Bitmap window = ScenarioHost.Draw(form))
             {
-                form.DrawToBitmap(window, new Rectangle(Point.Empty, form.Size));
-
                 Point clientOrigin = form.PointToScreen(Point.Empty);
                 var client = new Rectangle(clientOrigin.X - form.Left, clientOrigin.Y - form.Top,
                     form.ClientSize.Width, form.ClientSize.Height);

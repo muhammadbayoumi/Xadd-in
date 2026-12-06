@@ -101,11 +101,69 @@ namespace Gallery.Tests
         [Fact]
         public void DialogHelper_still_decides_direction_as_the_gallery_copies_it()
         {
-            string dense = Regex.Replace(VisualTestScanner.ReadDialogHelper(), @"\s+", "");
+            string source = VisualTestScanner.ReadDialogHelper();
 
-            Assert.Contains("newRegex(@\"\\p{IsArabic}\"", dense);
-            Assert.Contains("boolisRtl=IsArabic(message)||IsArabic(title);", dense);
+            Assert.True(PatternIsArabic(source), "DialogHelper's ArabicPattern is no longer new Regex(@\"\\p{IsArabic}\").");
+            Assert.True(RenderTakesDirectionFromMessageAndTitle(source),
+                "DialogHelper's Render no longer sets isRtl = IsArabic(message) || IsArabic(title).");
         }
+
+        /// <summary>
+        /// A line changed in DialogHelper with its old self kept in a comment beside it, as a change often leaves
+        /// it, and the old rule kept in a method nothing calls: each guard in this class reads the code that runs,
+        /// so each sees the change.
+        /// </summary>
+        [Fact]
+        public void The_guards_read_the_code_and_not_a_comment_that_keeps_the_old_line()
+        {
+            string read = string.Join(" | ",
+                VisualTestScanner.Cases(ChangedWithTheOldLineKept).Single().Arguments[0],
+                Declared(ChangedWithTheOldLineKept, "ShowInfo").Icon,
+                PatternIsArabic(ChangedWithTheOldLineKept),
+                RenderTakesDirectionFromMessageAndTitle(ChangedWithTheOldLineKept));
+
+            // Warning and Exclamation are one value, so the expected icon is written the way the read one prints.
+            Assert.Equal($"The new words. | {MessageBoxIcon.Warning} | False | False", read);
+        }
+
+        private const string ChangedWithTheOldLineKept = @"
+            private static readonly Regex ArabicPattern =
+                // was: new Regex(@""\p{IsArabic}"", RegexOptions.Compiled);
+                new Regex(@""\p{IsHebrew}"", RegexOptions.Compiled);
+
+            public static void ShowInfo(string message, string title = ""Information"")
+                /* was: => ShowMessage(message, title, MessageBoxIcon.Information); */
+                => ShowMessage(message, title, MessageBoxIcon.Warning);
+
+            private static bool NotCalled(string message, string title)
+            {
+                bool isRtl = IsArabic(message) || IsArabic(title);
+                return isRtl;
+            }
+
+            private static DialogResult Render(string message, string title)
+            {
+                // was: bool isRtl = IsArabic(message) || IsArabic(title);
+                bool isRtl = IsArabic(message);
+                return ShowModern(message, title, isRtl);
+            }
+
+            public static void RunVisualTest()
+            {
+                // ── Test 1: Info ──
+                // was: ShowInfo(""The old words."", ""Info"");
+                ShowInfo(""The new words."", ""Info"");
+            }";
+
+        /// <summary>DialogHelper's pattern for Arabic text is \p{IsArabic}.</summary>
+        private static bool PatternIsArabic(string source) =>
+            Dense(source).Contains("newRegex(@\"\\p{IsArabic}\"");
+
+        /// <summary>DialogHelper's Render takes the direction from the message and the title.</summary>
+        private static bool RenderTakesDirectionFromMessageAndTitle(string source) =>
+            Dense(source).Contains("boolisRtl=IsArabic(message)||IsArabic(title);");
+
+        private static string Dense(string text) => Regex.Replace(text, @"\s+", "");
 
         private static string Describe(ScannedCase c) =>
             $"{c.Name} | {c.Method}({string.Join(" ¦ ", c.Arguments)})";

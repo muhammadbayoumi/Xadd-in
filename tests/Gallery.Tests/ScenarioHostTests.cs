@@ -25,11 +25,21 @@ namespace Gallery.Tests
                 open, isSettled, form => new Marker[0]);
         }
 
+        /// <summary>
+        /// The checks count only once Shown has arrived, and only a pump delivers it: a settle that never pumps
+        /// never sees this predicate turn true.
+        /// </summary>
         [Fact]
         public void A_scenario_settles_when_its_predicate_turns_true_and_not_before()
         {
             int checks = 0;
-            Scenario scenario = MadeUp("Settles on the third check", () => new Form(), form => ++checks >= 3);
+            bool shown = false;
+            Scenario scenario = MadeUp("Settles on the third check after Shown", () =>
+            {
+                var form = new Form();
+                form.Shown += (sender, e) => shown = true;
+                return form;
+            }, form => shown && ++checks >= 3);
 
             Sta.Run(() =>
             {
@@ -51,7 +61,12 @@ namespace Gallery.Tests
         [Fact]
         public void A_scenario_that_never_settles_is_reported_once_the_bound_has_passed()
         {
-            Scenario scenario = MadeUp("Never settles", () => new Form(), form => false);
+            int checks = 0;
+            Scenario scenario = MadeUp("Never settles", () => new Form(), form =>
+            {
+                checks++;
+                return false;
+            });
             TimeSpan bound = TimeSpan.FromMilliseconds(200);
 
             Sta.Run(() =>
@@ -64,6 +79,7 @@ namespace Gallery.Tests
 
                     Assert.False(ScenarioHost.Settle(scenario, form, bound));
                     Assert.True(watch.Elapsed >= bound, $"Settle gave up after {watch.ElapsedMilliseconds} ms, before its bound.");
+                    Assert.True(checks >= 1, "Settle never asked the scenario whether it had settled.");
                 }
                 finally
                 {
@@ -108,6 +124,46 @@ namespace Gallery.Tests
                     ScenarioHost.Close(form);
                 }
                 Assert.True(form.IsDisposed, "The surface was not disposed after its exception.");
+            }, FailFast);
+        }
+
+        /// <summary>
+        /// A check that the surface rendered draws it into a bitmap, which sends it a paint message: a Paint that
+        /// throws there reaches Draw, as one in Load reaches ShowAt. The Paint throws only once armed, after the
+        /// surface settled, so a paint the desktop sends while it settles does not throw first.
+        /// </summary>
+        [Fact]
+        public void An_exception_a_surface_throws_while_it_is_drawn_reaches_Draw()
+        {
+            const string message = "thrown in Paint";
+            bool armed = false;
+            Scenario scenario = MadeUp("Throws in Paint", () =>
+            {
+                var form = new Form();
+                form.Paint += (sender, e) =>
+                {
+                    if (armed) throw new InvalidOperationException(message);
+                };
+                return form;
+            }, form => true);
+
+            Sta.Run(() =>
+            {
+                Form form = ScenarioHost.Build(scenario, ScenarioSize.Content);
+                try
+                {
+                    ScenarioHost.ShowAt(form, OffScreen, null);
+                    ScenarioHost.Settle(scenario, form, ScenarioHost.SettleBound);
+                    armed = true;
+
+                    var thrown = Assert.Throws<InvalidOperationException>(() => ScenarioHost.Draw(form).Dispose());
+                    Assert.Equal(message, thrown.Message);
+                }
+                finally
+                {
+                    armed = false;
+                    ScenarioHost.Close(form);
+                }
             }, FailFast);
         }
 

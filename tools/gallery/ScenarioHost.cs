@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Imaging;
 using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Windows.Forms;
@@ -66,6 +67,17 @@ namespace mbi.gallery
                 if (watch.Elapsed >= bound) return false;
                 Thread.Sleep(10);
             }
+        }
+
+        /// <summary>
+        /// Draws the whole window into a new bitmap without the screen (DrawToBitmap): what a check that the surface
+        /// rendered reads. The caller disposes the bitmap.
+        /// </summary>
+        public static Bitmap Draw(Form form)
+        {
+            var window = new Bitmap(form.Width, form.Height, PixelFormat.Format32bppArgb);
+            form.DrawToBitmap(window, new Rectangle(Point.Empty, form.Size)); // stub for the red run: not yet a harness step
+            return window;
         }
 
         /// <summary>Closes and disposes a surface; disposed even when its own closing code throws.</summary>
