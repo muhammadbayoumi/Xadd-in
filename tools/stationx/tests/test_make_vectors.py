@@ -1,0 +1,107 @@
+"""make_vectors.py regenerates the committed vectors in tests/StationX.Core.Tests/vectors/, as git stores them."""
+import contextlib
+import io
+import json
+import os
+import shutil
+import tempfile
+import unittest
+
+import check_vectors as CV
+import make_vectors as MV
+
+# The eight files that use no workbook. Five come out byte for byte. Three differ only where the study cited outside
+# sources: each case's "ref" now points to facts-geometry.md, and "url" is no longer written.
+SAME = ("alignment.json", "crossfall.json", "horizontal_elements.json", "level_comparison.json",
+        "section_placement.json")
+CITED = ("fresnel.json", "published_clothoids.json", "vertical.json")
+
+
+def committed(name):
+    """The committed file as git stores it, with LF line ends (a Windows working copy may have CRLF)."""
+    with open(os.path.join(CV.VECTORS, name), "rb") as fh:
+        return fh.read().replace(b"\r\n", b"\n")
+
+
+class TheRegeneratedVectors(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        cls.folder = tempfile.mkdtemp(prefix="stationx-make-")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            cls.code = MV.main(["--out", cls.folder])
+        cls.printed = out.getvalue()
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.folder)
+
+    def generated(self, name):
+        with open(os.path.join(self.folder, name), "rb") as fh:
+            return fh.read()
+
+    def test_it_writes_the_eight_files_that_need_no_workbook(self):
+        self.assertEqual(0, self.code, self.printed)
+        self.assertEqual(sorted(SAME + CITED), sorted(os.listdir(self.folder)))
+
+    def test_five_files_come_out_byte_for_byte(self):
+        for name in SAME:
+            self.assertEqual(committed(name), self.generated(name), name)
+
+    def test_three_files_differ_only_in_their_citations(self):
+        for name in CITED:
+            old = json.loads(committed(name))
+            new = json.loads(self.generated(name))
+            self.assertEqual([c["id"] for c in old["cases"]], [c["id"] for c in new["cases"]], name)
+            for c_old, c_new in zip(old["cases"], new["cases"]):
+                self.assertNotIn("url", c_new, c_new["id"])
+                c_old.pop("url", None)
+                c_old["ref"] = c_new["ref"]
+            # the committed file with the new citations put in is the generated file, byte for byte
+            self.assertEqual(json.dumps(old, indent=1, ensure_ascii=False).encode("utf-8"), self.generated(name), name)
+
+    def test_every_citation_points_to_facts_geometry(self):
+        for name in SAME + CITED:
+            for case in json.loads(self.generated(name))["cases"]:
+                self.assertTrue(case["ref"].startswith("facts-geometry.md "), (name, case["id"], case["ref"]))
+
+    def test_the_regenerated_files_pass_the_checker(self):
+        results = CV.check(self.folder)
+        for name in SAME + CITED:
+            self.assertEqual([], results[name].failures, name)
+
+    def test_the_double_reference_stays_far_inside_every_tolerance(self):
+        # the largest |sxgeom - hiprec| per file and kind, at most a hundredth of the tolerance the vectors set
+        self.assertIn("Largest |double (sxgeom) - reference (hiprec)| per file and kind:", self.printed)
+        for (name, kind), diff in MV.DIFFS.items():
+            t = MV.TOLERANCES[kind]
+            allowed = t["abs"] if "abs" in t else t["rel"] * t["floor"]
+            self.assertLess(diff, allowed / 100, (name, kind))
+
+
+class WhatMustFail(unittest.TestCase):
+
+    def test_two_cases_with_one_id_are_refused(self):
+        folder = tempfile.mkdtemp(prefix="stationx-make-")
+        self.addCleanup(shutil.rmtree, folder)
+        with self.assertRaises(ValueError):
+            MV.write(folder, "x.json", "title", [{"id": "A"}, {"id": "A"}])
+        self.assertEqual([], os.listdir(folder))
+
+    def test_the_default_folder_is_the_test_projects_vectors(self):
+        self.assertEqual(CV.VECTORS, MV.arguments([]).out)
+
+    def test_a_folder_the_disk_refuses_stops_the_run(self):
+        # --out names a file, so no folder can be made there: the run raises the disk's error, it never reports 0
+        folder = tempfile.mkdtemp(prefix="stationx-make-")
+        self.addCleanup(shutil.rmtree, folder)
+        blocked = os.path.join(folder, "a-file")
+        open(blocked, "w").close()
+        with self.assertRaises(OSError), contextlib.redirect_stdout(io.StringIO()):
+            MV.main(["--out", blocked])
+        self.assertEqual(["a-file"], os.listdir(folder))
+
+
+if __name__ == "__main__":
+    unittest.main()
