@@ -214,7 +214,8 @@ class Alignment:
         step_phase and length <= step_len); every sign change + -> - is refined by Newton's method safeguarded by
         bisection; the root with the smallest |v| wins. Returns (s, v, info) where info lists all candidates.
         Only a root where g falls through 0 is a foot: where g rises through 0 the point is at a farthest point of
-        the axis, such as a point on an end normal beyond the centre of curvature (#100, item 13).
+        the axis, such as a point on an end normal beyond the centre of curvature (#100, item 13). That holds at a
+        grid node as anywhere else (#106, item 6).
         """
         px, py = e - self.e0, n - self.n0
 
@@ -245,7 +246,8 @@ class Alignment:
         for a, b, ga, gb in zip(grid, grid[1:], gv, gv[1:]):
             if ga >= 0.0 and gb < 0.0:
                 lo, hi = a, b
-                s = 0.5 * (a + b) if ga != 0.0 else a
+                # a zero of g at the node a is the foot only where g falls there; where it rises, the fall is inside
+                s = a if ga == 0.0 and gd(a) < 0.0 else 0.5 * (a + b)
                 for _ in range(100):
                     gs = g(s)
                     if abs(gs) < tol:

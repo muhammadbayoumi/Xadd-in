@@ -55,6 +55,14 @@ class TheInverseAtTheEnds(unittest.TestCase):
         s, v, info = al.station_offset(*on_the_normal(al, 0.5 * LENGTH, 1.5 * R))
         self.assertIsNone(s, "a farthest point came back as a foot: %r" % ((s, v, info),))
 
+    def test_a_root_at_a_grid_node_where_g_rises_is_not_the_foot(self):
+        # a clothoid from R 20 m to a straight, the point on its start normal 0.02 m beyond the centre of curvature:
+        # g is 0 at the start node but rises there, and falls through 0 at s = 0.1998 (#106, item 6)
+        al = G.Alignment(0.0, 0.0, 0.0, 0.0, [G.clothoid(100.0, 20.0, math.inf)])
+        s, v, _ = al.station_offset(0.0, 20.02)
+        self.assertAlmostEqual(0.199799, s, delta=1e-6)
+        self.assertAlmostEqual(20.019999668, v, delta=1e-9)
+
     def test_a_road_axis_point_round_trips(self):
         al = G.Alignment(500000.0, 2700000.0, 0.6, 1000.0,
                          [G.line(40.0), G.clothoid(60.0, math.inf, R), G.arc(LENGTH, R)])
