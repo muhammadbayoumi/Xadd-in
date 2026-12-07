@@ -151,12 +151,25 @@ namespace Sync.Tests
             Assert.True(code.IndexOf(
                     "_inFlightProbe=reservation.Task;_reportsAtProbeStart=reportsAtStart;}", StringComparison.Ordinal) >= 0,
                 "A probe must record, as it starts, the count a check joining it will count from.");
-            // ...and that count is read as the probe starts. Pinned as StartProbe's opening statement: with
-            // `reportsAtStart = 0` every check after Google's first answer of the session would read as answered, and in a
-            // stale Online the first check would stop the checks for a dead connection (merge gate on #220, tests SF1).
-            Assert.True(Body(code, "privateTaskStartProbe(booluserInvoked,boolrecheck,outlongreportsAtStart)").StartsWith(
-                    "{reportsAtStart=_ledger.ReachableReports;if(!_isRunning||_isDisposed)returnTask.FromResult(0);", StringComparison.Ordinal),
-                "A probe must count from the answers already counted when it starts - not from zero, not from an older count.");
+            // ...and that count is read as the probe starts and not written again. With `reportsAtStart = 0` anywhere in
+            // StartProbe, every check after Google's first answer of the session would read as answered, and in a stale
+            // Online the first check would stop the checks for a dead connection. A guard on the opening statement alone let
+            // that line in after the reservation (merge gate on #220: tests SF1, then the tests re-review's SF-A), so
+            // StartProbe is pinned whole, and the count a joining check reads is written in one place.
+            string startProbe = Body(code, "privateTaskStartProbe(booluserInvoked,boolrecheck,outlongreportsAtStart)");
+            Assert.True(startProbe ==
+                    "{reportsAtStart=_ledger.ReachableReports;if(!_isRunning||_isDisposed)returnTask.FromResult(0);" +
+                    "TaskCompletionSource<bool>reservation;" +
+                    "lock(_probeGate){boolbusy=_inFlightProbe!=null&&!_inFlightProbe.IsCompleted;" +
+                    "if(busy){reportsAtStart=_reportsAtProbeStart;returnuserInvoked||recheck?_inFlightProbe:Task.FromResult(0);}" +
+                    "reservation=newTaskCompletionSource<bool>();_inFlightProbe=reservation.Task;_reportsAtProbeStart=reportsAtStart;}" +
+                    "Task.Run(async()=>{try{awaitRunProbeAsync(userInvoked,quiet:recheck).ConfigureAwait(false);}" +
+                    "catch(Exceptionex){_logger?.LogWarning($);}finally{reservation.TrySetResult(true);}});" +
+                    "returnreservation.Task;}",
+                "A probe must count from the answers already counted when it starts - not from zero, not from an older count. " +
+                "StartProbe is now: " + startProbe);
+            Assert.True(Count(code, "_reportsAtProbeStart=") == 1,
+                "The count a check joining the probe counts from must be written only where the probe starts.");
 
             Assert.True(code.IndexOf("awaitRunProbeAsync(userInvoked,quiet:recheck)", StringComparison.Ordinal) >= 0,
                 "A setup check must run the probe quietly, and only a setup check.");
@@ -164,6 +177,14 @@ namespace Sync.Tests
             // stay loud. It is expression-bodied, so it is pinned whole: Body would take the next brace, RecheckAsync's
             // (merge gate on #220, tests SF2).
             Assert.Equal(1, Count(code, "publicTaskRequestProbeAsync(booluserInvoked=false)=>StartProbe(userInvoked,recheck:false,out_);"));
+            // ...and inside the monitor nothing reaches the quiet probe another way. StartProbe has two callers,
+            // RequestProbeAsync and RecheckAsync, and RecheckAsync has none: an OS event that called either of them directly
+            // would run the probe after a network change quietly, its failures warnings that never reach us (merge gate on
+            // #220, tests re-review SF-C). Callers outside the monitor are #221 item 13.
+            Assert.True(Count(code, "StartProbe(") == 3,
+                "StartProbe must be reached only through RequestProbeAsync and RecheckAsync: its declaration and those two calls.");
+            Assert.True(Count(code, "RecheckAsync()") == 2,
+                "Nothing inside the monitor may call RecheckAsync: it must appear only as the interface member and its implementation.");
             // The condition and the one statement it controls, as one shape at the top of RunProbeAsync. The `if` has no
             // braces, so a guard on the condition alone let a statement slip in between and every probe, quiet checks
             // included, open the line (merge gate on #220: tests O2a, raised to should fix by the adversary).
@@ -172,6 +193,10 @@ namespace Sync.Tests
                     "if(!quiet&&(userInvoked||(_state.Snapshot!=null&&_state.Snapshot.Origin==AddinOrigin.UserAction)))" +
                     "scope=_statusBar.BeginScope();", StringComparison.Ordinal),
                 "A quiet probe must open no status-bar line.");
+            // ...and it is the monitor's one use of the status bar: a second BeginScope after that span, or in a helper, would
+            // open the line for quiet checks too (merge gate on #220, tests re-review SF-B).
+            Assert.True(Count(code, "_statusBar.") == 1,
+                "The status-bar line must open in one place, under the condition that keeps a quiet probe silent.");
             Assert.Equal(2, Count(code, "timeout:ProbeTimeout,quiet:quiet)") + Count(code, "timeout:SecondaryProbeTimeout,quiet:quiet)"));
         }
 
