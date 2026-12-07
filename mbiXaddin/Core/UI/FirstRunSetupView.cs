@@ -49,6 +49,15 @@ namespace mbiXaddin.Core.UI
         public const string RetryTail =
             " The rest of the ribbon appears when setup finishes. Setup also retries by itself when the connection returns.";
 
+        // MOCK (#225, stage 4; never merges): a refused save has no self-retry, so its tail makes no such promise.
+        public const string SaveRefusedTail = " The rest of the ribbon appears when setup finishes.";
+
+        public static string TailFor(SetupFailureCause cause)
+            => cause == SetupFailureCause.DiskFull || cause == SetupFailureCause.DiskFullNoDrive
+               || cause == SetupFailureCause.AccessDenied || cause == SetupFailureCause.SaveRefused
+                ? SaveRefusedTail
+                : RetryTail;
+
         // ── Required update (ruling 4B) ──
         // The status line gives an instruction, not a name. The state already has its one name - the
         // button above reads UpdateLabels.Critical, "Critical Update", and so do the pane title and its
@@ -75,6 +84,15 @@ namespace mbiXaddin.Core.UI
                     return "Not finished after " + Duration(SetupWatchdog.Ceiling) + ". Check the connection.";
                 case SetupFailureCause.LicenceUnverified:
                     return "Couldn't verify your licence. Check the connection.";
+                // MOCK (#225, stage 4; never merges): the proposal's sentences, as the owner chose them.
+                case SetupFailureCause.DiskFull:
+                    return "Drive C is full. Free up space and retry.";
+                case SetupFailureCause.DiskFullNoDrive:
+                    return "The disk is full. Free up space and retry.";
+                case SetupFailureCause.AccessDenied:
+                    return "You don't have permission to save setup files. Check folder permissions.";
+                case SetupFailureCause.SaveRefused:
+                    return "Couldn't save setup files. Retry in a moment.";
                 default:
                     return "Download failed. Check the connection and retry.";
             }
@@ -240,7 +258,7 @@ namespace mbiXaddin.Core.UI
                 return new SetupGroupView(
                     groupVisible: true, keepRibbonHidden: true,
                     button: new RibbonButtonView(SetupCopy.RetryButton, SetupCopy.RetryScreenTip, enabled: true),
-                    superTip: cause + SetupCopy.RetryTail,
+                    superTip: cause + SetupCopy.TailFor(setup.Cause),
                     imageMso: SetupImages.Retry,
                     action: SetupButtonAction.Retry,
                     statusLine: SetupCopy.NotFinished,

@@ -904,4 +904,58 @@ namespace mbiXaddin.Infrastructure.Setup
             Changed = null;
         }
     }
+    // ════════════════════════════════════════════════════════════════════════════════════════════════
+    // MOCK (#225, stage 4). Branch mock/225-refused-save NEVER MERGES.
+    // Shows the ribbon one failed-setup state, named in %TEMP%\mbix-mock-setup-state.txt (a SetupFailureCause
+    // name), so the study can draw it in Excel. Only the ribbon holds this wrapper: the Bootstrapper keeps
+    // the real coordinator, so nothing is downloaded, recorded or retried because of it.
+    // ════════════════════════════════════════════════════════════════════════════════════════════════
+    internal sealed class StudyMockSetup : IFirstRunSetup
+    {
+        private readonly IFirstRunSetup _real;
+        private readonly SetupSnapshot _forced;
+
+        private StudyMockSetup(IFirstRunSetup real, SetupSnapshot forced)
+        {
+            _real = real;
+            _forced = forced;
+        }
+
+        public static IFirstRunSetup Wrap(IFirstRunSetup real, ILoggerService logger)
+        {
+            try
+            {
+                string path = Path.Combine(Path.GetTempPath(), "mbix-mock-setup-state.txt");
+                if (!File.Exists(path)) return real;
+
+                string name = File.ReadAllText(path).Trim();
+                SetupFailureCause cause;
+                if (!Enum.TryParse(name, out cause) || cause == SetupFailureCause.None)
+                {
+                    logger?.LogWarning("MOCK #225: unknown state '" + name + "' - the real setup is shown.", "SetupMock");
+                    return real;
+                }
+
+                logger?.LogWarning("MOCK #225: the ribbon shows the failed setup state '" + cause + "'.", "SetupMock");
+                return new StudyMockSetup(real, SetupSnapshot.Failed(cause, 66));
+            }
+            catch (Exception ex)
+            {
+                logger?.LogWarning("MOCK #225: " + ex.Message + " - the real setup is shown.", "SetupMock");
+                return real;
+            }
+        }
+
+        public bool IsSetupNeeded => true;
+        public bool IsActive => true;
+        public SetupSnapshot Snapshot => _forced;
+
+        public event Action<SetupSnapshot> Changed { add { } remove { } }
+
+        public void Begin() { }
+        public void ReportOffline() { }
+        public Task<bool> SuperviseAsync(Task lanes, int afterSuccessMs, CancellationToken ct) => Task.FromResult(true);
+        public Task RetryAsync() => Task.FromResult(0);
+        public Task StopAsync() => Task.FromResult(0);
+    }
 }

@@ -211,7 +211,8 @@ namespace mbiXaddin
             _security = AddinServices.Get<ISecurityContext>();
             _export = AddinServices.Get<ExportEngine>();
             _actionRouter = AddinServices.Get<IActionRouter>();
-            _setup = AddinServices.Get<IFirstRunSetup>();
+            // MOCK (#225, stage 4; never merges): a state named in %TEMP%\mbix-mock-setup-state.txt is shown instead.
+            _setup = StudyMockSetup.Wrap(AddinServices.Get<IFirstRunSetup>(), _logger);
 
             // ── Infrastructure services (may not be ready — safe resolution) ──
             try { _db = AddinServices.Get<LocalDbManager>(); }

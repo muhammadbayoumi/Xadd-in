@@ -110,7 +110,14 @@ namespace mbiXaddin.Core.Setup
         NoProgress,
         TookTooLong,
         LicenceUnverified,
-        DownloadFailed
+        DownloadFailed,
+
+        // MOCK (#225, stage 4; branch mock/225-refused-save never merges): the refused-save causes the
+        // study proposes, so the ribbon can draw them. The real build carries the drive in the snapshot.
+        DiskFull,
+        DiskFullNoDrive,
+        AccessDenied,
+        SaveRefused
     }
 
     /// <summary>What the coordinator publishes and the ribbon renders. Immutable.</summary>
