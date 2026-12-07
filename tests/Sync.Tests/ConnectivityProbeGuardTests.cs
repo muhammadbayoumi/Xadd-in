@@ -123,10 +123,80 @@ namespace Sync.Tests
             Assert.True(code.IndexOf("_inFlightProbe", StringComparison.Ordinal) >= 0,
                 "There must be a handle on the running probe so a second request can join it.");
 
-            Assert.True(code.IndexOf("returnuserInvoked?_inFlightProbe:", StringComparison.Ordinal) >= 0,
-                "A user-invoked request joins the probe in flight; a background one steps aside. " +
-                "Both must avoid starting a second probe.");
+            Assert.True(code.IndexOf("returnuserInvoked||recheck?_inFlightProbe:", StringComparison.Ordinal) >= 0,
+                "A user-invoked request and a setup check join the probe in flight; a background one steps aside. " +
+                "All of them must avoid starting a second probe.");
         }
+
+        [Fact]
+        public void ASetupCheckIsQuietAndCountsAnswersFromTheStartOfTheProbeItWaitsFor()
+        {
+            // #194 item 2: a failed setup checks the connection every few minutes, for as long as Excel stays open. Every
+            // error reaches telemetry, which takes 50 a session, so a check that logged its failures as errors would use
+            // the cap up in about four hours of outage, and later real errors would never reach us.
+            string code = Monitor();
+
+            string recheck = Body(code, "publicasyncTask<bool>RecheckAsync()");
+            Assert.True(recheck.IndexOf(
+                    "Taskprobe=StartProbe(userInvoked:false,recheck:true,outlongbefore);awaitprobe.ConfigureAwait(false);" +
+                    "return_ledger.ReachableReports>before;", StringComparison.Ordinal) >= 0,
+                "A check must count the answers that arrive while the probe it waits for runs - not compare clock times, " +
+                "and not read the state, which a stale Online would answer for a dead connection.");
+
+            // Joining a probe already running, the check counts from that probe's start: counted from the moment it
+            // joined, a Google answer that came first would read as no answer, and the next one as a returned connection.
+            Assert.True(code.IndexOf(
+                    "if(busy){reportsAtStart=_reportsAtProbeStart;returnuserInvoked||recheck?_inFlightProbe:", StringComparison.Ordinal) >= 0,
+                "A check that joins the probe in flight must count answers from that probe's start.");
+            Assert.True(code.IndexOf(
+                    "_inFlightProbe=reservation.Task;_reportsAtProbeStart=reportsAtStart;}", StringComparison.Ordinal) >= 0,
+                "A probe must record, as it starts, the count a check joining it will count from.");
+
+            Assert.True(code.IndexOf("awaitRunProbeAsync(userInvoked,quiet:recheck)", StringComparison.Ordinal) >= 0,
+                "A setup check must run the probe quietly, and only a setup check.");
+            Assert.True(code.IndexOf(
+                    "if(!quiet&&(userInvoked||(_state.Snapshot!=null&&_state.Snapshot.Origin==AddinOrigin.UserAction)))", StringComparison.Ordinal) >= 0,
+                "A quiet probe must open no status-bar line.");
+            Assert.Equal(2, Count(code, "timeout:ProbeTimeout,quiet:quiet)") + Count(code, "timeout:SecondaryProbeTimeout,quiet:quiet)"));
+        }
+
+        [Fact]
+        public void AQuietRequestLogsItsFailureAsAWarningAndStartsNoDiagnostic()
+        {
+            string code = SourceTextGuard.Dense(
+                SourceTextGuard.ReadScrubbed("mbiXaddin", "Infrastructure", "Network", "HttpClientService.cs"));
+
+            Assert.True(code.IndexOf("=>ExecuteAsync(HttpMethod.Get,url,null,scope,bypassCache,ct,timeout,quiet);", StringComparison.Ordinal) >= 0,
+                "GetAsync no longer hands its quiet flag on: every setup check's failure would be an error again.");
+
+            string execute = Body(code, "privateasyncTask<ApiResponse>ExecuteAsync(");
+            Assert.Equal(2, Count(execute, "LogRequestFailure(quiet,"));
+            Assert.Equal(2, Count(execute, "awaitReportTransportFailureAsync(url,diagnose:!quiet).ConfigureAwait(false);"));
+            Assert.Equal(0, Count(execute, "LogError("));
+
+            Assert.True(Body(code, "privatevoidLogRequestFailure(boolquiet,stringmessage,Exceptionex)").IndexOf(
+                    "{if(quiet)_logger?.LogWarning($,SourceName);else_logger?.LogError(message,ex,SourceName);}", StringComparison.Ordinal) == 0,
+                "Only a quiet request's failure may be a warning; every other failure stays an error, which reaches us.");
+
+            // Still counted toward Offline: three failed checks are what turn a stale Online into Offline, so that the
+            // connection's return is a transition again. Pinned as the method's opening statement, with the flag read once,
+            // by the diagnostic alone: a guard that only found the call let `diagnose ? ReportTransportFailure() : 0` pass.
+            string report = Body(code, "privateasyncTaskReportTransportFailureAsync(stringurl,booldiagnose=true)");
+            Assert.True(report.StartsWith("{if(ReportsConnectivity(url)){intstreak=_ledger?.ReportTransportFailure()??0;", StringComparison.Ordinal),
+                "A quiet failure must still count toward Offline, exactly as any other transport failure does.");
+            Assert.Equal(1, Count(report, "diagnose"));
+            Assert.True(report.IndexOf("if(diagnose)awaitRunDeepNetworkDiagnosticsAsync(url).ConfigureAwait(false);", StringComparison.Ordinal) >= 0,
+                "A quiet failure must not start the deep diagnostic, which logs errors of its own.");
+        }
+
+        private static int Count(string code, string shape)
+        {
+            int n = 0;
+            for (int at = code.IndexOf(shape, StringComparison.Ordinal); at >= 0; at = code.IndexOf(shape, at + shape.Length, StringComparison.Ordinal)) n++;
+            return n;
+        }
+
+        private static string Body(string dense, string signature) => SourceTextGuard.Body(dense, signature);
 
         [Fact]
         public void TheOsEventDebounceActsOnTheLastEventOfTheBurst()

@@ -53,22 +53,7 @@ namespace Sync.Tests
         /// profile: anchor on a full signature and bound the search to the span that matters). The text is
         /// scrubbed first, so a brace inside a string or a comment cannot unbalance it.
         /// </summary>
-        private static string Body(string dense, string signature)
-        {
-            int at = dense.IndexOf(signature, StringComparison.Ordinal);
-            Assert.True(at >= 0, $"No method '{signature}' - re-anchor this guard.");
-            Assert.True(dense.IndexOf(signature, at + 1, StringComparison.Ordinal) < 0, $"'{signature}' is not unique.");
-
-            int open = dense.IndexOf('{', at + signature.Length);
-            int depth = 0;
-            for (int i = open; i < dense.Length; i++)
-            {
-                if (dense[i] == '{') depth++;
-                else if (dense[i] == '}' && --depth == 0) return dense.Substring(open, i - open + 1);
-            }
-
-            throw new InvalidOperationException("Unbalanced braces after " + signature);
-        }
+        private static string Body(string dense, string signature) => SourceTextGuard.Body(dense, signature);
 
         // ── The ribbon: its own group, and the ribbon back only when setup lets go ──
 
@@ -877,10 +862,11 @@ namespace Sync.Tests
                 "{_attempt++;_lanesStarted=lanesStarted;_clock.StartAttempt();_reportAtAttemptStart=_state.Snapshot.DataSync?.LastReport;" +
                 "_attemptStartBytes=_meter.TotalBytes;_highWater=default(SetupCounters);_attemptStopped=NewStopSignal();" +
                 "_snapshot=SetupSnapshot.Running(SetupSession.OpeningPercent(_record),TimeSpan.Zero);" +
-                "_timer?.Dispose();_timer=newTimer(_=>SafeTick(),null,Tick,Tick);",
+                "StopRechecksLocked();_timer?.Dispose();_timer=newTimer(_=>SafeTick(),null,Tick,Tick);",
                 "An attempt no longer starts from a clean slate: its clock, the report it started with, the meter, the high " +
-                "water, a fresh stop signal, the bar SetupSession opens it at, and a watchdog timer. A Retry pressed after the " +
-                "ceiling would fail on its first tick, or the Data step never arrive.");
+                "water, a fresh stop signal, the bar SetupSession opens it at, the end of the last failure's checks (#194 " +
+                "item 2), and a watchdog timer. A Retry pressed after the ceiling would fail on its first tick, or the Data " +
+                "step never arrive.");
             Exactly(Body(code, "privatevoidStartNoProgressLimitLocked(stringlog)"),
                 "{_lanesStarted=true;_clock.StepProgressed();_logger?.LogInfo(log,SourceName);}",
                 "The no-progress limit no longer starts with the downloads, from now.");
@@ -897,6 +883,46 @@ namespace Sync.Tests
                 "The end of the lanes no longer looks only at a running attempt.");
             Has(code, "privatestaticTaskCompletionSource<bool>NewStopSignal()=>newTaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);",
                 "The stop signal runs its continuations inline again: SuperviseAsync's would run inside the session lock.");
+        }
+
+        [Fact]
+        public void AFailedSetupChecksTheConnectionByItselfUntilSetupMovesOn()
+        {
+            // #194 item 2 (the owner's decision of 2026-12-07). The failed state promises a retry when the connection
+            // returns, and before these checks only a Windows network event could start one: a router or ISP outage with the
+            // Wi-Fi still up never retried. SetupRecheckTests holds what a check means and how long it waits; this holds
+            // where the coordinator starts the checks, runs one, and ends them.
+            string code = Coordinator();
+
+            Exactly(Body(code, "privatevoidStartRechecksLocked()"),
+                "{_recheckSeries++;_rechecksRun=0;_recheckFailed=false;ScheduleRecheckLocked();}",
+                "A new failure no longer starts a fresh series from the shortest wait, so a check of the series before it " +
+                "could still count, or a new failure could inherit a failed check and retry at its first answer.");
+
+            // Fires once and is re-armed only when a check ends: two checks never overlap, and each wait runs from the last.
+            Exactly(Body(code, "privatevoidScheduleRecheckLocked()"),
+                "{StopRechecksLocked();if(_network==null||!TryShutdownToken(out_))return;intseries=_recheckSeries;" +
+                "_recheck=newTimer(_=>Track(RecheckAsync(series)),null,SetupRecheck.WaitBefore(_rechecksRun),Timeout.InfiniteTimeSpan);}",
+                "The next check is no longer one timer that fires once after SetupRecheck's wait, tracked for shutdown and " +
+                "never armed once Excel is closing.");
+            Exactly(Body(code, "privatevoidStopRechecksLocked()"), "{_recheck?.Dispose();_recheck=null;}",
+                "Ending the checks no longer disposes their timer.");
+
+            string check = Body(code, "privateasyncTaskRecheckAsync(intseries)");
+            const string live = "if(series!=_recheckSeries||!SetupSession.CanRetry(_snapshot.Phase))return;";
+            Opens(check, "{try{lock(_gate){" + live + "}boolanswered=await_network.RecheckAsync().ConfigureAwait(false);",
+                "A check no longer looks, before it probes, that its series is the current one and that setup has failed.");
+            Has(check,
+                "SetupRecheckActionaction;intrun;lock(_gate){" + live +
+                "action=SetupRecheck.After(answered,_recheckFailed);run=++_rechecksRun;if(!answered)_recheckFailed=true;" +
+                "if(action==SetupRecheckAction.CheckAgain)ScheduleRecheckLocked();elseStopRechecksLocked();}" +
+                "if(action==SetupRecheckAction.Retry){_logger?.LogInfo($,SourceName);awaitRetryAsync().ConfigureAwait(false);}",
+                "A check no longer applies SetupRecheck's answer under the lock, only while its series is current and setup " +
+                "has failed - a check from before a Retry would act on the next attempt - or no longer retries exactly when " +
+                "that answer says so.");
+
+            Has(Body(code, "publicvoidDispose()"), "{StopTimerLocked();StopRechecksLocked();_attemptStopped.TrySetResult(false);}",
+                "Dispose no longer ends a failed setup's checks.");
         }
 
         [Fact]
@@ -918,9 +944,11 @@ namespace Sync.Tests
             string fail = Body(code, "privatevoidFail(SetupFailureCausecause,stringwhy)");
             Opens(fail, "{stringfacts;lock(_gate){if(_snapshot.Phase!=SetupPhase.Running)return;StopTimerLocked();",
                 "A failure no longer ends only a running attempt, or no longer stops its watchdog.");
-            Has(fail, "_snapshot=SetupSnapshot.Failed(cause,_snapshot.Percent);_attemptStopped.TrySetResult(false);_retryCts?.Cancel();}",
-                "A failure no longer shows the cause it was given, releases the boot to cancel its lanes, and cancels a " +
-                "retry's lanes - the boot would sit in SuperviseAsync until its stalled lanes ended by themselves.");
+            Has(fail, "_snapshot=SetupSnapshot.Failed(cause,_snapshot.Percent);_attemptStopped.TrySetResult(false);_retryCts?.Cancel();" +
+                      "StartRechecksLocked();}",
+                "A failure no longer shows the cause it was given, releases the boot to cancel its lanes, cancels a retry's " +
+                "lanes and starts its checks (#194 item 2) - the boot would sit in SuperviseAsync until its stalled lanes " +
+                "ended by themselves, or a connection back without a Windows network event would never retry setup.");
             Closes(fail, "PublishIfChanged(force:true);}", "A failure is no longer published at once.");
         }
 
@@ -977,8 +1005,9 @@ namespace Sync.Tests
                 "TryShutdownToken no longer answers 'Excel is not closing yet' - Retry and the asset fetch hang on it.");
 
             string stop = Body(code, "publicTaskStopAsync()");
-            Opens(stop, "{lock(_gate){StopTimerLocked();_attemptStopped.TrySetResult(false);}try{_shutdown.Cancel();}",
-                "StopAsync no longer stops the watchdog, releases the boot and cancels the coordinator's work.");
+            Opens(stop, "{lock(_gate){StopTimerLocked();StopRechecksLocked();_attemptStopped.TrySetResult(false);}try{_shutdown.Cancel();}",
+                "StopAsync no longer stops the watchdog and a failed setup's checks, releases the boot and cancels the " +
+                "coordinator's work.");
             Closes(stop,
                 "Task[]pending;lock(_workGate)pending=_work.Where(t=>!t.IsCompleted).ToArray();if(pending.Length==0)returnTask.CompletedTask;" +
                 "returnTask.WhenAll(pending).ContinueWith(_=>{},CancellationToken.None,TaskContinuationOptions.ExecuteSynchronously,TaskScheduler.Default);}",

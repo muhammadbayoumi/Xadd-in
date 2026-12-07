@@ -32,12 +32,17 @@ namespace mbiXaddin.Infrastructure.Network
 
     public interface IHttpClientService
     {
+        /// <param name="quiet">
+        /// A failure is logged as a warning instead of an error and starts no deep diagnostic. For the checks a failed
+        /// setup runs every few minutes (#194 item 2): every error reaches telemetry, which takes 50 a session.
+        /// </param>
         Task<ApiResponse> GetAsync(
             string url,
             IStatusScope scope = null,
             bool bypassCache = true,
             CancellationToken ct = default,
-            TimeSpan? timeout = null);
+            TimeSpan? timeout = null,
+            bool quiet = false);
 
         Task<ApiResponse> PostAsync(
             string url,
@@ -315,13 +320,14 @@ namespace mbiXaddin.Infrastructure.Network
         }
 
         public Task<ApiResponse> GetAsync(
-            string url, IStatusScope scope = null, bool bypassCache = true, CancellationToken ct = default, TimeSpan? timeout = null)
-            => ExecuteAsync(HttpMethod.Get, url, null, scope, bypassCache, ct, timeout);
+            string url, IStatusScope scope = null, bool bypassCache = true, CancellationToken ct = default, TimeSpan? timeout = null,
+            bool quiet = false)
+            => ExecuteAsync(HttpMethod.Get, url, null, scope, bypassCache, ct, timeout, quiet);
 
         public Task<ApiResponse> PostAsync(
             string url, string payload, IStatusScope scope = null, CancellationToken ct = default)
             // POST: caching irrelevant; always bypassCache:true (no-op for POST anyway).
-            => ExecuteAsync(HttpMethod.Post, url, payload, scope, bypassCache: true, ct: ct, timeout: null);
+            => ExecuteAsync(HttpMethod.Post, url, payload, scope, bypassCache: true, ct: ct, timeout: null, quiet: false);
 
         public async Task<string> DownloadStringAsync(
             string url, IStatusScope scope = null, bool bypassCache = true, CancellationToken ct = default)
@@ -496,7 +502,7 @@ namespace mbiXaddin.Infrastructure.Network
 
         private async Task<ApiResponse> ExecuteAsync(
             HttpMethod method, string url, string payload, IStatusScope scope, bool bypassCache,
-            CancellationToken ct, TimeSpan? timeout)
+            CancellationToken ct, TimeSpan? timeout, bool quiet)
         {
             if (string.IsNullOrWhiteSpace(url)) return ApiResponse.Fail("Empty URL");
 
@@ -595,8 +601,8 @@ namespace mbiXaddin.Infrastructure.Network
                             ? $"TIMEOUT ERROR: no response within {(int)timeout.Value.TotalSeconds}s. Possible Proxy or Firewall block."
                             : NoDataTimeoutMessage;
 
-                        _logger?.LogError($"[{timeoutMsg}] URL: {url}", ex, SourceName);
-                        await ReportTransportFailureAsync(url).ConfigureAwait(false);
+                        LogRequestFailure(quiet, $"[{timeoutMsg}] URL: {url}", ex);
+                        await ReportTransportFailureAsync(url, diagnose: !quiet).ConfigureAwait(false);
                         return ApiResponse.Fail($"Connection Timeout: {timeoutMsg}");
                     }
                     catch (Exception ex)
@@ -613,8 +619,8 @@ namespace mbiXaddin.Infrastructure.Network
                             continue;
                         }
 
-                        _logger?.LogError($"HTTP Request Final Failure [{url}]", ex, SourceName);
-                        await ReportTransportFailureAsync(url).ConfigureAwait(false);
+                        LogRequestFailure(quiet, $"HTTP Request Final Failure [{url}]", ex);
+                        await ReportTransportFailureAsync(url, diagnose: !quiet).ConfigureAwait(false);
                         return ApiResponse.Fail($"Connection Failed: {fullError}");
                     }
                 }
@@ -624,6 +630,17 @@ namespace mbiXaddin.Infrastructure.Network
             {
                 timeoutCts?.Dispose();
             }
+        }
+
+        /// <summary>
+        /// A failed request is an error, and every error reaches telemetry - except a quiet request's (#194 item 2). A
+        /// failed setup checks the connection every few minutes, and through a long outage its failures would use up the
+        /// 50 reports a session allows, so later real errors would never reach us.
+        /// </summary>
+        private void LogRequestFailure(bool quiet, string message, Exception ex)
+        {
+            if (quiet) _logger?.LogWarning($"{message} — {ex.GetType().Name}: {ex.Message}", SourceName);
+            else _logger?.LogError(message, ex, SourceName);
         }
 
         // ════════════════════════════════════════════════════════════
@@ -895,7 +912,7 @@ namespace mbiXaddin.Infrastructure.Network
         /// backend counts toward Offline (see <see cref="ReportsConnectivity"/>); a non-critical GitHub
         /// failure still runs the diagnostic (useful) but does NOT flip the verdict.
         /// </summary>
-        private async Task ReportTransportFailureAsync(string url)
+        private async Task ReportTransportFailureAsync(string url, bool diagnose = true)
         {
             if (ReportsConnectivity(url))
             {
@@ -908,7 +925,9 @@ namespace mbiXaddin.Infrastructure.Network
             {
                 _logger?.LogDebug($"Transport failure on non-critical endpoint — not counted toward Offline. [{url}]", SourceName);
             }
-            await RunDeepNetworkDiagnosticsAsync(url).ConfigureAwait(false);
+
+            // A quiet request still counts toward Offline above; it only skips the diagnostic, which logs errors of its own.
+            if (diagnose) await RunDeepNetworkDiagnosticsAsync(url).ConfigureAwait(false);
         }
 
         /// <summary>
