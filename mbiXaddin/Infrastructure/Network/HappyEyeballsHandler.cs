@@ -130,6 +130,7 @@ namespace mbiXaddin.Infrastructure.Network
             int port = uri.Port;
             IPAddress[] ips;
             try { ips = await _resolve(uri.Host, ct).ConfigureAwait(false); }
+            catch (Exception) when (ct.IsCancellationRequested) { throw new OperationCanceledException(ct); } // a cancel, as at the end of the race below (#213)
             catch (Exception ex) { throw new HttpRequestException($"DNS resolution failed for {uri.Host}: {ex.Message}", ex); }
 
             if (ips == null || ips.Length == 0)
@@ -195,6 +196,12 @@ namespace mbiXaddin.Infrastructure.Network
                             CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
                 }
 
+                // Every attempt ended without a stream. If the caller's token ended them (its own cancel, or
+                // HttpClient.Timeout, which cancels the token it passes in), that is a cancellation, the answer
+                // ExchangeAsync gives for the same cancel one phase later. Reported as a network failure, it was
+                // retried by HttpClientService, whose [CANCELLED] and timeout branches never ran (#213). The race's
+                // own budget expiring while the caller's token is live stays a failure: no address answered in time.
+                ct.ThrowIfCancellationRequested();
                 throw new HttpRequestException(
                     $"Happy-Eyeballs connect failed for {uri.Host}:{port} — all {ordered.Count} address(es) unreachable within the {_connectBudget.TotalSeconds:F0}s budget.");
             }
