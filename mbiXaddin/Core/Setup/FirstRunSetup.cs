@@ -119,7 +119,11 @@ namespace mbiXaddin.Core.Setup
         AccessDenied,
         SaveRefused,
         // MOCK (#225, after stage 5): storage never started in this Excel session, so no Retry can succeed.
-        StorageUnavailable
+        // The button is unavailable, as Windows 7 Ribbons and Studio's ButtonTooltip both have it.
+        StorageUnavailable,
+        // MOCK only: the same state with the button left available, as the owner's S1 option described it,
+        // so stage 6 can show the two side by side.
+        StorageUnavailableRetryShown
     }
 
     /// <summary>What the coordinator publishes and the ribbon renders. Immutable.</summary>

@@ -55,7 +55,7 @@ namespace mbiXaddin.Core.UI
         public static string TailFor(SetupFailureCause cause)
             => cause == SetupFailureCause.DiskFull || cause == SetupFailureCause.DiskFullNoDrive
                || cause == SetupFailureCause.AccessDenied || cause == SetupFailureCause.SaveRefused
-               || cause == SetupFailureCause.StorageUnavailable
+               || cause == SetupFailureCause.StorageUnavailable || cause == SetupFailureCause.StorageUnavailableRetryShown
                 ? SaveRefusedTail
                 : RetryTail;
 
@@ -95,6 +95,7 @@ namespace mbiXaddin.Core.UI
                 case SetupFailureCause.SaveRefused:
                     return "Couldn't save setup files. Retry in a moment.";
                 case SetupFailureCause.StorageUnavailable:
+                case SetupFailureCause.StorageUnavailableRetryShown:
                     return "Couldn't save setup files. Restart Excel.";
                 default:
                     return "Download failed. Check the connection and retry.";
@@ -258,12 +259,16 @@ namespace mbiXaddin.Core.UI
             if (setup.Phase == SetupPhase.Failed)
             {
                 string cause = SetupCopy.Cause(setup.Cause);
+                // MOCK (#225, after stage 5; never merges): storage that never started fails every Retry until
+                // Excel restarts, so the button is unavailable and the SuperTip says why ("Disable commands ...
+                // that would directly result in an error", Windows 7 Ribbons; Studio's ButtonTooltip).
+                bool canRetry = setup.Cause != SetupFailureCause.StorageUnavailable;
                 return new SetupGroupView(
                     groupVisible: true, keepRibbonHidden: true,
-                    button: new RibbonButtonView(SetupCopy.RetryButton, SetupCopy.RetryScreenTip, enabled: true),
+                    button: new RibbonButtonView(SetupCopy.RetryButton, SetupCopy.RetryScreenTip, enabled: canRetry),
                     superTip: cause + SetupCopy.TailFor(setup.Cause),
                     imageMso: SetupImages.Retry,
-                    action: SetupButtonAction.Retry,
+                    action: canRetry ? SetupButtonAction.Retry : SetupButtonAction.None,
                     statusLine: SetupCopy.NotFinished,
                     detailLine: cause);
             }
