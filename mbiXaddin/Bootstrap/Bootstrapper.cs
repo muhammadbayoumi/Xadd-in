@@ -317,6 +317,9 @@ namespace mbiXaddin.Bootstrap
 
                 if (ct.IsCancellationRequested) return;
 
+                // How long Stage 2 actually waited for the probe, for the first-run line below; null when there is no probe.
+                TimeSpan? verdictWaited = null;
+
                 // ── Stage 2: Network Probe ──
                 if (_network != null)
                 {
@@ -327,11 +330,13 @@ namespace mbiXaddin.Bootstrap
                     // once. An ordinary boot keeps its gate and runs on its cache meanwhile; #66 stays open for it.
                     var probeWait = SetupConnectivity.BootProbeWait(firstRun, TimeSpan.FromMilliseconds(NetworkProbeTimeoutMs));
                     _logger?.LogDebug($"Stage 2: Probing Network ({probeWait.TotalMilliseconds:F0}ms timeout)...", SourceName);
+                    var waitClock = Stopwatch.StartNew();
                     var probeTask = _network.RequestProbeAsync(userInvoked: firstRun);
                     if (await Task.WhenAny(probeTask, Task.Delay(probeWait, ct)).ConfigureAwait(false) != probeTask)
                     {
                         _logger?.LogWarning("Network probe timed out. Proceeding with current connectivity state.", SourceName);
                     }
+                    verdictWaited = waitClock.Elapsed;
                 }
 
                 if (ct.IsCancellationRequested) return;
@@ -585,12 +590,10 @@ namespace mbiXaddin.Bootstrap
                 {
                     // A first run has no cache to fall back on: nothing local means nothing to run on. Stage 2 waited
                     // for the probe's verdict, so this is a concluded Offline or no verdict within that wait - either
-                    // way, no confirmed connection. Say so now; the coordinator retries when one is confirmed.
-                    _logger?.LogWarning(SetupConnectivity.IsProvenOffline(_state.Snapshot.Connectivity)
-                        ? "System is Offline on a first run — setup cannot download anything until the network returns."
-                        : $"No connection confirmed within {SetupConnectivity.VerdictWait.TotalSeconds:F0}s on a first run — " +
-                          "setup cannot download anything until one is.",
-                        SourceName);
+                    // way, no confirmed connection. Say so now, with the time Stage 2 really waited, which ends with the
+                    // probe and is often shorter than the configured wait (#194, item 4); the coordinator retries when
+                    // a connection is confirmed.
+                    _logger?.LogWarning(SetupConnectivity.FirstRunNoConnectionLine(_state.Snapshot.Connectivity, verdictWaited), SourceName);
                     _setup.ReportOffline();
                 }
                 else

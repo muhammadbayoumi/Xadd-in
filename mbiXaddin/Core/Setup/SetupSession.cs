@@ -21,6 +21,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 
 namespace mbiXaddin.Core.Setup
@@ -389,6 +390,22 @@ namespace mbiXaddin.Core.Setup
         /// ordinary boot keeps its gate and runs on its cache meanwhile; #66 stays open for it.
         /// </summary>
         public static TimeSpan BootProbeWait(bool firstRun, TimeSpan ordinaryBootWait) => firstRun ? VerdictWait : ordinaryBootWait;
+
+        /// <summary>
+        /// What the boot logs when a first run cannot start its downloads. <paramref name="waited"/> is how long the boot
+        /// actually waited for the probe, measured: that wait ends as soon as the probe does, often well inside
+        /// <see cref="VerdictWait"/>, so the configured wait is not the time waited (#194, item 4). Null when no probe ran.
+        /// </summary>
+        public static string FirstRunNoConnectionLine(ConnectivityStatus status, TimeSpan? waited)
+        {
+            if (IsProvenOffline(status))
+                return "System is Offline on a first run — setup cannot download anything until the network returns.";
+
+            string after = waited.HasValue
+                ? " after " + waited.Value.TotalSeconds.ToString("F1", CultureInfo.InvariantCulture) + "s"
+                : "";
+            return "No connection confirmed" + after + " on a first run — setup cannot download anything until one is.";
+        }
     }
 
     /// <summary>What a finished boot says about itself: one decision for its log line, Boot.Phase and the startup event.</summary>
