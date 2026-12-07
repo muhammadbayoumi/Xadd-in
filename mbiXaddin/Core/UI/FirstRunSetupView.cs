@@ -55,6 +55,7 @@ namespace mbiXaddin.Core.UI
         public static string TailFor(SetupFailureCause cause)
             => cause == SetupFailureCause.DiskFull || cause == SetupFailureCause.DiskFullNoDrive
                || cause == SetupFailureCause.AccessDenied || cause == SetupFailureCause.SaveRefused
+               || cause == SetupFailureCause.StorageUnavailable
                 ? SaveRefusedTail
                 : RetryTail;
 
@@ -88,11 +89,13 @@ namespace mbiXaddin.Core.UI
                 case SetupFailureCause.DiskFull:
                     return "Drive C is full. Free up space and retry.";
                 case SetupFailureCause.DiskFullNoDrive:
-                    return "The disk is full. Free up space and retry.";
+                    return "The disk holding setup files is full. Free up space and retry.";
                 case SetupFailureCause.AccessDenied:
                     return "You don't have permission to save setup files. Check folder permissions.";
                 case SetupFailureCause.SaveRefused:
                     return "Couldn't save setup files. Retry in a moment.";
+                case SetupFailureCause.StorageUnavailable:
+                    return "Couldn't save setup files. Restart Excel.";
                 default:
                     return "Download failed. Check the connection and retry.";
             }

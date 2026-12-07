@@ -929,6 +929,15 @@ namespace mbiXaddin.Infrastructure.Setup
                 if (!File.Exists(path)) return real;
 
                 string name = File.ReadAllText(path).Trim();
+
+                // After stage 5 (S4): setup running past its long-wait line, the widest running state, so the
+                // study can draw the group open at a width where a failure then folds it.
+                if (string.Equals(name, "Running", StringComparison.OrdinalIgnoreCase))
+                {
+                    logger?.LogWarning("MOCK #225: the ribbon shows setup running, past its long-wait line.", "SetupMock");
+                    return new StudyMockSetup(real, SetupSnapshot.Running(40, TimeSpan.FromSeconds(30)));
+                }
+
                 SetupFailureCause cause;
                 if (!Enum.TryParse(name, out cause) || cause == SetupFailureCause.None)
                 {

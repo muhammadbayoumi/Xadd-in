@@ -117,7 +117,9 @@ namespace mbiXaddin.Core.Setup
         DiskFull,
         DiskFullNoDrive,
         AccessDenied,
-        SaveRefused
+        SaveRefused,
+        // MOCK (#225, after stage 5): storage never started in this Excel session, so no Retry can succeed.
+        StorageUnavailable
     }
 
     /// <summary>What the coordinator publishes and the ribbon renders. Immutable.</summary>
