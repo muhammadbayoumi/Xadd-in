@@ -446,6 +446,23 @@ namespace Sync.Tests
         }
 
         [Fact]
+        public void TheFirstRunLineNamesTheTimeStageTwoActuallyWaited()
+        {
+            // #194, item 4: the line printed SetupConnectivity.VerdictWait, the configured wait, although Stage 2 ends as
+            // soon as the probe does. It prints the measured wait now: the clock starts with the probe and is read once
+            // the probe or the wait has ended. What the line says is SetupConnectivity's, tested in UI.Tests.
+            string body = Pipeline();
+            Has(body, "varwaitClock=Stopwatch.StartNew();varprobeTask=_network.RequestProbeAsync(userInvoked:firstRun);",
+                "Stage 2 no longer starts its clock as it starts the probe.");
+            Has(body, "!=probeTask){_logger?.LogWarning(,SourceName);}verdictWaited=waitClock.Elapsed;}",
+                "Stage 2 no longer reads its clock once the wait for the probe has ended, whichever way it ended.");
+            Has(Body(body, "elseif(firstRun)"),
+                "_logger?.LogWarning(SetupConnectivity.FirstRunNoConnectionLine(_state.Snapshot.Connectivity,verdictWaited),SourceName);",
+                "The first-run line no longer comes from SetupConnectivity with the time Stage 2 waited.");
+            Lacks(body, "VerdictWait.TotalSeconds", "A line prints the configured wait as the time waited again.");
+        }
+
+        [Fact]
         public void ShutdownJoinsTheSetupWorkBeforeTheServicesGo()
         {
             // 4-A (merge gate on #79, should fix): the coordinator's retry and asset fetch ran outside this join, so

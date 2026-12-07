@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Linq;
 using mbiXaddin.Core;
 using mbiXaddin.Core.Setup;
@@ -426,6 +427,46 @@ namespace UI.Tests
 
             // #66's own test: a primary that answers at about 11 s still starts a first run's lanes.
             Assert.True(SetupConnectivity.BootProbeWait(firstRun: true, ordinaryBootWait: gate) > TimeSpan.FromSeconds(11));
+        }
+
+        // ── The boot's first-run line names the time it waited (#194, item 4) ──
+
+        [Fact]
+        public void The_first_run_line_names_the_time_the_boot_waited_not_the_configured_wait()
+        {
+            // The boot's wait ends as soon as the probe does. The line said "within 30s" after a probe that ended in
+            // 3 s: the number was VerdictWait, whatever the boot had actually waited.
+            Assert.Equal("No connection confirmed after 3.2s on a first run — setup cannot download anything until one is.",
+                SetupConnectivity.FirstRunNoConnectionLine(ConnectivityStatus.Unknown, TimeSpan.FromMilliseconds(3240)));
+        }
+
+        [Fact]
+        public void The_first_run_line_reads_the_same_in_any_culture()
+        {
+            var was = CultureInfo.CurrentCulture;
+            try
+            {
+                CultureInfo.CurrentCulture = new CultureInfo("de-DE");   // writes 3,2
+                Assert.Contains(" after 3.2s ", SetupConnectivity.FirstRunNoConnectionLine(ConnectivityStatus.Checking, TimeSpan.FromMilliseconds(3240)));
+            }
+            finally
+            {
+                CultureInfo.CurrentCulture = was;
+            }
+        }
+
+        [Fact]
+        public void The_first_run_line_names_no_time_when_no_probe_ran()
+        {
+            Assert.Equal("No connection confirmed on a first run — setup cannot download anything until one is.",
+                SetupConnectivity.FirstRunNoConnectionLine(ConnectivityStatus.Unknown, null));
+        }
+
+        [Fact]
+        public void A_proven_offline_first_run_says_so_whatever_the_wait()
+        {
+            Assert.Equal("System is Offline on a first run — setup cannot download anything until the network returns.",
+                SetupConnectivity.FirstRunNoConnectionLine(ConnectivityStatus.Offline, TimeSpan.FromSeconds(2)));
         }
 
         // ── One outcome for the whole boot (#68, part 5) ──
