@@ -95,10 +95,10 @@ namespace mbiXaddin.Infrastructure.Setup
         Task RetryAsync();
 
         /// <summary>
-        /// Excel is closing. Stops the watchdog, cancels the work the coordinator started by itself (a retry
-        /// and its lanes, the asset fetch after success), and returns a task that completes once that work has
-        /// ended. The Bootstrapper waits on it, bounded, before the container disposes the services that work
-        /// runs on (4-A; merge gate on #79, should fix). Never faults.
+        /// Excel is closing. Stops the watchdog and a failed setup's checks, cancels the work the coordinator started
+        /// by itself (a retry and its lanes, the asset fetch after success, a check's wait for its probe), and returns
+        /// a task that completes once that work has ended. The Bootstrapper waits on it, bounded, before the container
+        /// disposes the services that work runs on (4-A; merge gate on #79, should fix). Never faults.
         /// </summary>
         Task StopAsync();
     }
@@ -663,25 +663,42 @@ namespace mbiXaddin.Infrastructure.Setup
             _recheck = null;
         }
 
+        /// <summary>
+        /// A check acts only while its series is the latest, setup has failed, and Excel is not closing. Disposing the
+        /// timer does not cancel a callback already queued, so a check that slipped past StopAsync stops here.
+        /// </summary>
+        private bool IsCurrentCheckLocked(int series, out CancellationToken shutdown)
+        {
+            shutdown = CancellationToken.None;
+            return series == _recheckSeries && SetupSession.CanRetry(_snapshot.Phase) && TryShutdownToken(out shutdown);
+        }
+
         /// <summary>One check: the quiet probe, then what SetupRecheck.After makes of its answer. Never throws.</summary>
         private async Task RecheckAsync(int series)
         {
             try
             {
+                CancellationToken shutdown;
                 lock (_gate)
                 {
-                    if (series != _recheckSeries || !SetupSession.CanRetry(_snapshot.Phase)) return;
+                    if (!IsCurrentCheckLocked(series, out shutdown)) return;
                 }
 
-                bool answered = await _network.RecheckAsync().ConfigureAwait(false);
+                // StopAsync joins this task, and Excel's close waits on StopAsync on the UI thread. The probe takes no token
+                // and can run about 16.5 s, so the wait for it ends when Excel closes - bounded the way a Retry's wait for
+                // the verdict is, and a verdict later than that counts as no answer (merge gate on #220: code quality S1,
+                // performance F1). A delay that ends by itself leaves no registration on the shutdown token behind.
+                Task<bool> probe = _network.RecheckAsync();
+                Task first = await Task.WhenAny(probe, Task.Delay(SetupConnectivity.VerdictWait, shutdown)).ConfigureAwait(false);
+                bool answered = first == probe && await probe.ConfigureAwait(false);
 
                 SetupRecheckAction action;
                 int run;
                 lock (_gate)
                 {
-                    // Setup may have moved on while the probe ran: a Retry, or the automatic one that the probe's own
-                    // answer started through OnAddinStateChanged. Either way this series is over.
-                    if (series != _recheckSeries || !SetupSession.CanRetry(_snapshot.Phase)) return;
+                    // Setup may have moved on while the probe ran: a Retry, the automatic one that the probe's own answer
+                    // started through OnAddinStateChanged, or Excel closing. Either way this series is over.
+                    if (!IsCurrentCheckLocked(series, out _)) return;
 
                     action = SetupRecheck.After(answered, _recheckFailed);
                     run = ++_rechecksRun;

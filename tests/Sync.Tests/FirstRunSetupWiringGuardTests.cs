@@ -908,18 +908,31 @@ namespace Sync.Tests
             Exactly(Body(code, "privatevoidStopRechecksLocked()"), "{_recheck?.Dispose();_recheck=null;}",
                 "Ending the checks no longer disposes their timer.");
 
-            string check = Body(code, "privateasyncTaskRecheckAsync(intseries)");
-            const string live = "if(series!=_recheckSeries||!SetupSession.CanRetry(_snapshot.Phase))return;";
-            Opens(check, "{try{lock(_gate){" + live + "}boolanswered=await_network.RecheckAsync().ConfigureAwait(false);",
-                "A check no longer looks, before it probes, that its series is the current one and that setup has failed.");
-            Has(check,
-                "SetupRecheckActionaction;intrun;lock(_gate){" + live +
+            Exactly(Body(code, "privateboolIsCurrentCheckLocked(intseries,outCancellationTokenshutdown)"),
+                "{shutdown=CancellationToken.None;returnseries==_recheckSeries&&SetupSession.CanRetry(_snapshot.Phase)&&TryShutdownToken(outshutdown);}",
+                "A check no longer acts only while its series is the latest, setup has failed and Excel is not closing: a check " +
+                "from before a Retry would act on the next attempt, and one that slipped past StopAsync would probe at shutdown.");
+
+            // The whole method, exactly: the log text is scrubbed, so what is left is the decision. Two partial spans each let
+            // a line slip in beside them - `answered = true` between the probe and SetupRecheck.After (merge gate on #220,
+            // tests SF4), and a RetryAsync in the Stop branch, which would retry at every first answer (the adversary). The
+            // wait ends when Excel closes, bounded like a Retry's, and a verdict that is merely late is no answer, so the
+            // series goes on (code quality S1, performance F1).
+            Exactly(Body(code, "privateasyncTaskRecheckAsync(intseries)"),
+                "{try{CancellationTokenshutdown;lock(_gate){if(!IsCurrentCheckLocked(series,outshutdown))return;}" +
+                "Task<bool>probe=_network.RecheckAsync();" +
+                "Taskfirst=awaitTask.WhenAny(probe,Task.Delay(SetupConnectivity.VerdictWait,shutdown)).ConfigureAwait(false);" +
+                "boolanswered=first==probe&&awaitprobe.ConfigureAwait(false);" +
+                "SetupRecheckActionaction;intrun;lock(_gate){if(!IsCurrentCheckLocked(series,out_))return;" +
                 "action=SetupRecheck.After(answered,_recheckFailed);run=++_rechecksRun;if(!answered)_recheckFailed=true;" +
                 "if(action==SetupRecheckAction.CheckAgain)ScheduleRecheckLocked();elseStopRechecksLocked();}" +
-                "if(action==SetupRecheckAction.Retry){_logger?.LogInfo($,SourceName);awaitRetryAsync().ConfigureAwait(false);}",
-                "A check no longer applies SetupRecheck's answer under the lock, only while its series is current and setup " +
-                "has failed - a check from before a Retry would act on the next attempt - or no longer retries exactly when " +
-                "that answer says so.");
+                "if(action==SetupRecheckAction.Retry){_logger?.LogInfo($,SourceName);awaitRetryAsync().ConfigureAwait(false);}" +
+                "elseif(action==SetupRecheckAction.Stop){_logger?.LogInfo(+,SourceName);}" +
+                "else{_logger?.LogInfo($,SourceName);}}" +
+                "catch(Exceptionex){_logger?.LogWarning($,SourceName);}}",
+                "A check no longer looks, before it probes and again after, that it is still current; no longer stops waiting " +
+                "for the probe when Excel closes; no longer hands the probe's own answer to SetupRecheck.After under the lock; " +
+                "or no longer does exactly what that answer says - retry, stop, or check again - and nothing more.");
 
             Has(Body(code, "publicvoidDispose()"), "{StopTimerLocked();StopRechecksLocked();_attemptStopped.TrySetResult(false);}",
                 "Dispose no longer ends a failed setup's checks.");

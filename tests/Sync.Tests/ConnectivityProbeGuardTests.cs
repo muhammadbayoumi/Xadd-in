@@ -151,11 +151,26 @@ namespace Sync.Tests
             Assert.True(code.IndexOf(
                     "_inFlightProbe=reservation.Task;_reportsAtProbeStart=reportsAtStart;}", StringComparison.Ordinal) >= 0,
                 "A probe must record, as it starts, the count a check joining it will count from.");
+            // ...and that count is read as the probe starts. Pinned as StartProbe's opening statement: with
+            // `reportsAtStart = 0` every check after Google's first answer of the session would read as answered, and in a
+            // stale Online the first check would stop the checks for a dead connection (merge gate on #220, tests SF1).
+            Assert.True(Body(code, "privateTaskStartProbe(booluserInvoked,boolrecheck,outlongreportsAtStart)").StartsWith(
+                    "{reportsAtStart=_ledger.ReachableReports;if(!_isRunning||_isDisposed)returnTask.FromResult(0);", StringComparison.Ordinal),
+                "A probe must count from the answers already counted when it starts - not from zero, not from an older count.");
 
             Assert.True(code.IndexOf("awaitRunProbeAsync(userInvoked,quiet:recheck)", StringComparison.Ordinal) >= 0,
                 "A setup check must run the probe quietly, and only a setup check.");
-            Assert.True(code.IndexOf(
-                    "if(!quiet&&(userInvoked||(_state.Snapshot!=null&&_state.Snapshot.Origin==AddinOrigin.UserAction)))", StringComparison.Ordinal) >= 0,
+            // Every other caller - the boot, an OS event, a ribbon click, Retry - comes through RequestProbeAsync, which must
+            // stay loud. It is expression-bodied, so it is pinned whole: Body would take the next brace, RecheckAsync's
+            // (merge gate on #220, tests SF2).
+            Assert.Equal(1, Count(code, "publicTaskRequestProbeAsync(booluserInvoked=false)=>StartProbe(userInvoked,recheck:false,out_);"));
+            // The condition and the one statement it controls, as one shape at the top of RunProbeAsync. The `if` has no
+            // braces, so a guard on the condition alone let a statement slip in between and every probe, quiet checks
+            // included, open the line (merge gate on #220: tests O2a, raised to should fix by the adversary).
+            Assert.True(Body(code, "privateasyncTaskRunProbeAsync(booluserInvoked,boolquiet)").StartsWith(
+                    "{IStatusScopescope=null;try{" +
+                    "if(!quiet&&(userInvoked||(_state.Snapshot!=null&&_state.Snapshot.Origin==AddinOrigin.UserAction)))" +
+                    "scope=_statusBar.BeginScope();", StringComparison.Ordinal),
                 "A quiet probe must open no status-bar line.");
             Assert.Equal(2, Count(code, "timeout:ProbeTimeout,quiet:quiet)") + Count(code, "timeout:SecondaryProbeTimeout,quiet:quiet)"));
         }
@@ -168,6 +183,13 @@ namespace Sync.Tests
 
             Assert.True(code.IndexOf("=>ExecuteAsync(HttpMethod.Get,url,null,scope,bypassCache,ct,timeout,quiet);", StringComparison.Ordinal) >= 0,
                 "GetAsync no longer hands its quiet flag on: every setup check's failure would be an error again.");
+
+            // Quiet is a setup check's alone. The interface and the class default it to false and PostAsync passes false;
+            // any of them flipped would turn the failures of the icon, asset, update, data and metadata downloads into
+            // warnings that never reach us, with no diagnostic (merge gate on #220, tests SF3).
+            Assert.Equal(1, Count(code, "TimeSpan?timeout=null,boolquiet=false);"));
+            Assert.Equal(1, Count(code, "TimeSpan?timeout=null,boolquiet=false)=>ExecuteAsync(HttpMethod.Get,"));
+            Assert.Equal(1, Count(code, "=>ExecuteAsync(HttpMethod.Post,url,payload,scope,bypassCache:true,ct:ct,timeout:null,quiet:false);"));
 
             string execute = Body(code, "privateasyncTask<ApiResponse>ExecuteAsync(");
             Assert.Equal(2, Count(execute, "LogRequestFailure(quiet,"));
