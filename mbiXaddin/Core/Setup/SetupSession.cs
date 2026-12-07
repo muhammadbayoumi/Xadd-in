@@ -408,6 +408,48 @@ namespace mbiXaddin.Core.Setup
         }
     }
 
+    /// <summary>What one finished check of a failed setup leads to (SetupRecheck.After).</summary>
+    public enum SetupRecheckAction
+    {
+        /// <summary>No answer: check again after the next wait.</summary>
+        CheckAgain,
+
+        /// <summary>An answer after a check that had none: the connection came back, so setup retries by itself.</summary>
+        Retry,
+
+        /// <summary>An answer at the first check: the connection works, so its return is not what setup is missing.</summary>
+        Stop
+    }
+
+    /// <summary>
+    /// The checks a failed setup runs by itself, so that a connection which comes back without a Windows network event
+    /// still retries it (#194 item 2; the owner's decision of 2026-12-07). Each check is the existing probe, run quietly;
+    /// the waits between checks grow, and the checks end as soon as one answers.
+    /// </summary>
+    public static class SetupRecheck
+    {
+        private static readonly TimeSpan[] GrowingWaits =
+        {
+            TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(2),
+            TimeSpan.FromMinutes(4), TimeSpan.FromMinutes(8)
+        };
+
+        /// <summary>The wait before every check after the growing ones.</summary>
+        public static readonly TimeSpan LongestWait = TimeSpan.FromMinutes(10);
+
+        /// <summary>How long to wait before the next check, given how many checks this failure has already run.</summary>
+        public static TimeSpan WaitBefore(int checksRun)
+            => checksRun <= 0 ? GrowingWaits[0]
+             : checksRun < GrowingWaits.Length ? GrowingWaits[checksRun]
+             : LongestWait;
+
+        /// <summary>What a finished check means. <paramref name="anEarlierCheckFailed"/>: a check of this failure had no answer.</summary>
+        public static SetupRecheckAction After(bool answered, bool anEarlierCheckFailed)
+            => !answered ? SetupRecheckAction.CheckAgain
+             : anEarlierCheckFailed ? SetupRecheckAction.Retry
+             : SetupRecheckAction.Stop;
+    }
+
     /// <summary>What a finished boot says about itself: one decision for its log line, Boot.Phase and the startup event.</summary>
     public enum StartupOutcome
     {

@@ -14,10 +14,10 @@
  * arrived, finished, the bar and the bar an attempt opens at, what a tick or the end of the lanes means, what the
  * boot's lanes get once an attempt stops, what a Retry runs and how long it lets the boot's lanes unwind first,
  * when a returning connection retries, what counts as progress, and why setup stops without a connection),
- * SetupConnectivity, SetupRecordPolicy, SetupStepRules, SetupWatchdog with SetupAttemptClock, and
- * SetupProgressMath. This file gathers the facts, applies those rules, and owns the clock, the file and the
- * threads. (It made several of those decisions inline, where no test could reach them: the merge gate on #79,
- * should fix, twice.)
+ * SetupConnectivity, SetupRecheck (when a failed setup checks the connection, and what an answer means),
+ * SetupRecordPolicy, SetupStepRules, SetupWatchdog with SetupAttemptClock, and SetupProgressMath. This file
+ * gathers the facts, applies those rules, and owns the clock, the file and the threads. (It made several of those
+ * decisions inline, where no test could reach them: the merge gate on #79, should fix, twice.)
  *
  * WHAT IT STILL DECIDES, with no test that runs it: the phase each step acts in (a tick, the end of the lanes, a
  * failure and a retry's downloads act only on a running attempt, and a success acts once), the causes named by
@@ -29,8 +29,9 @@
  * breaks one of them fails that test and says which property went. The backstops' causes and BusyRetryDelay's
  * value are not held (BusyRetryDelay: #111 item 7).
  *
- * THREADS. The watchdog ticks on a thread-pool timer once a second; Retry runs on the pool; the record is
- * written from either. Every mutation of the session happens under _gate, and the event is posted to the
+ * THREADS. The watchdog ticks on a thread-pool timer once a second; Retry runs on the pool; a failed setup's
+ * checks run on a thread-pool timer that fires once per check (#194 item 2); the record is written from the tick or
+ * from Retry. Every mutation of the session happens under _gate, and the event is posted to the
  * UI context captured at construction — the container builds this on the UI thread, because the
  * Bootstrapper resolves it in Initialize, before the pipeline starts. The work it starts by itself is
  * tracked, so Excel's shutdown can join it, bounded, before the services under it are disposed (StopAsync).
@@ -94,10 +95,10 @@ namespace mbiXaddin.Infrastructure.Setup
         Task RetryAsync();
 
         /// <summary>
-        /// Excel is closing. Stops the watchdog, cancels the work the coordinator started by itself (a retry
-        /// and its lanes, the asset fetch after success), and returns a task that completes once that work has
-        /// ended. The Bootstrapper waits on it, bounded, before the container disposes the services that work
-        /// runs on (4-A; merge gate on #79, should fix). Never faults.
+        /// Excel is closing. Stops the watchdog and a failed setup's checks, cancels the work the coordinator started
+        /// by itself (a retry and its lanes, the asset fetch after success, a check's wait for its probe), and returns
+        /// a task that completes once that work has ended. The Bootstrapper waits on it, bounded, before the container
+        /// disposes the services that work runs on (4-A; merge gate on #79, should fix). Never faults.
         /// </summary>
         Task StopAsync();
     }
@@ -155,6 +156,14 @@ namespace mbiXaddin.Infrastructure.Setup
         private CancellationTokenSource _retryCts;
         private Timer _timer;
         private int _retrying;
+
+        // The checks a failed setup runs by itself (#194 item 2). Under _gate. One check at a time: the timer is one-shot
+        // and re-armed only when a check ends. Each failure starts a new series, and the series number tells a check
+        // that was still running when setup moved on that its answer no longer counts.
+        private Timer _recheck;
+        private int _recheckSeries;
+        private int _rechecksRun;
+        private bool _recheckFailed;
 
         // The boot lanes, kept so a Retry gives the cancelled ones a moment to finish before starting the same
         // services again: SyncManager is single-flight, and a run still unwinding would turn the retry away.
@@ -316,6 +325,7 @@ namespace mbiXaddin.Infrastructure.Setup
             _attemptStopped = NewStopSignal();
             _snapshot = SetupSnapshot.Running(SetupSession.OpeningPercent(_record), TimeSpan.Zero);
 
+            StopRechecksLocked();
             _timer?.Dispose();
             _timer = new Timer(_ => SafeTick(), null, Tick, Tick);
 
@@ -436,6 +446,7 @@ namespace mbiXaddin.Infrastructure.Setup
                 _snapshot = SetupSnapshot.Failed(cause, _snapshot.Percent);
                 _attemptStopped.TrySetResult(false);
                 _retryCts?.Cancel();
+                StartRechecksLocked();
             }
 
             _logger?.LogWarning(
@@ -455,11 +466,11 @@ namespace mbiXaddin.Infrastructure.Setup
 
             try
             {
-                // Only the single-flight gate and this phase check run on the caller's thread. Both callers - the
-                // setup button's click and the AddinState.Changed subscriber - are on Excel's UI thread, and
-                // everything after the hop must not be: the timer, the record, the probe, and each lane's
-                // synchronous prefix (a status-bar scope, the proxy lookup, SQLite) (#56; merge gate on #79,
-                // must fix).
+                // Only the single-flight gate and this phase check run on the caller's thread. Two callers - the
+                // setup button's click and the AddinState.Changed subscriber - are on Excel's UI thread (a setup
+                // check, #194 item 2, calls from the pool), and everything after the hop must not be: the timer,
+                // the record, the probe, and each lane's synchronous prefix (a status-bar scope, the proxy lookup,
+                // SQLite) (#56; merge gate on #79, must fix).
                 if (!SetupSession.CanRetry(Snapshot.Phase)) return;
 
                 await Track(Task.Run(() => RetryCoreAsync())).ConfigureAwait(false);
@@ -624,6 +635,102 @@ namespace mbiXaddin.Infrastructure.Setup
         }
 
         // ═══════════════════════════════════════════════════════════
+        // The checks a failed setup runs by itself (#194 item 2)
+        // ═══════════════════════════════════════════════════════════
+
+        /// <summary>A failure starts a new series of checks, from the shortest wait.</summary>
+        private void StartRechecksLocked()
+        {
+            _recheckSeries++;
+            _rechecksRun = 0;
+            _recheckFailed = false;
+            ScheduleRecheckLocked();
+        }
+
+        /// <summary>The next check, after SetupRecheck's wait, on a thread-pool timer that fires once.</summary>
+        private void ScheduleRecheckLocked()
+        {
+            StopRechecksLocked();
+            if (_network == null || !TryShutdownToken(out _)) return;
+
+            int series = _recheckSeries;
+            _recheck = new Timer(_ => Track(RecheckAsync(series)), null, SetupRecheck.WaitBefore(_rechecksRun), Timeout.InfiniteTimeSpan);
+        }
+
+        private void StopRechecksLocked()
+        {
+            _recheck?.Dispose();
+            _recheck = null;
+        }
+
+        /// <summary>
+        /// A check acts only while its series is the latest, setup has failed, and Excel is not closing. Disposing the
+        /// timer does not cancel a callback already queued, so a check that slipped past StopAsync stops here.
+        /// </summary>
+        private bool IsCurrentCheckLocked(int series, out CancellationToken shutdown)
+        {
+            shutdown = CancellationToken.None;
+            return series == _recheckSeries && SetupSession.CanRetry(_snapshot.Phase) && TryShutdownToken(out shutdown);
+        }
+
+        /// <summary>One check: the quiet probe, then what SetupRecheck.After makes of its answer. Never throws.</summary>
+        private async Task RecheckAsync(int series)
+        {
+            try
+            {
+                CancellationToken shutdown;
+                lock (_gate)
+                {
+                    if (!IsCurrentCheckLocked(series, out shutdown)) return;
+                }
+
+                // StopAsync joins this task, and Excel's close waits on StopAsync on the UI thread. The probe takes no token
+                // and can run about 16.5 s, so the wait for it ends when Excel closes - bounded the way a Retry's wait for
+                // the verdict is, and a verdict later than that counts as no answer (merge gate on #220: code quality S1,
+                // performance F1). A delay that ends by itself leaves no registration on the shutdown token behind.
+                Task<bool> probe = _network.RecheckAsync();
+                Task first = await Task.WhenAny(probe, Task.Delay(SetupConnectivity.VerdictWait, shutdown)).ConfigureAwait(false);
+                bool answered = first == probe && await probe.ConfigureAwait(false);
+
+                SetupRecheckAction action;
+                int run;
+                lock (_gate)
+                {
+                    // Setup may have moved on while the probe ran: a Retry, the automatic one that the probe's own answer
+                    // started through OnAddinStateChanged, or Excel closing. Either way this series is over.
+                    if (!IsCurrentCheckLocked(series, out _)) return;
+
+                    action = SetupRecheck.After(answered, _recheckFailed);
+                    run = ++_rechecksRun;
+                    if (!answered) _recheckFailed = true;
+
+                    if (action == SetupRecheckAction.CheckAgain) ScheduleRecheckLocked();
+                    else StopRechecksLocked();
+                }
+
+                if (action == SetupRecheckAction.Retry)
+                {
+                    _logger?.LogInfo($"Setup check {run}: the connection answers again — retrying setup.", SourceName);
+                    await RetryAsync().ConfigureAwait(false);
+                }
+                else if (action == SetupRecheckAction.Stop)
+                {
+                    _logger?.LogInfo(
+                        "Setup check: the connection answers, so its return is not what setup is missing. The checks stop; " +
+                        "Retry stays on the setup button.", SourceName);
+                }
+                else
+                {
+                    _logger?.LogInfo($"Setup check {run}: no answer — the next in {SetupRecheck.WaitBefore(run).TotalSeconds:F0}s.", SourceName);
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning($"Setup check failed: {ex.Message}", SourceName);
+            }
+        }
+
+        // ═══════════════════════════════════════════════════════════
         // Facts
         // ═══════════════════════════════════════════════════════════
 
@@ -732,6 +839,7 @@ namespace mbiXaddin.Infrastructure.Setup
             lock (_gate)
             {
                 StopTimerLocked();
+                StopRechecksLocked();
                 _attemptStopped.TrySetResult(false);
             }
 
@@ -784,6 +892,7 @@ namespace mbiXaddin.Infrastructure.Setup
             lock (_gate)
             {
                 StopTimerLocked();
+                StopRechecksLocked();
                 _attemptStopped.TrySetResult(false);
             }
 

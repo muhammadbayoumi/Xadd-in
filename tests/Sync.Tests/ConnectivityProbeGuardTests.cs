@@ -123,10 +123,127 @@ namespace Sync.Tests
             Assert.True(code.IndexOf("_inFlightProbe", StringComparison.Ordinal) >= 0,
                 "There must be a handle on the running probe so a second request can join it.");
 
-            Assert.True(code.IndexOf("returnuserInvoked?_inFlightProbe:", StringComparison.Ordinal) >= 0,
-                "A user-invoked request joins the probe in flight; a background one steps aside. " +
-                "Both must avoid starting a second probe.");
+            Assert.True(code.IndexOf("returnuserInvoked||recheck?_inFlightProbe:", StringComparison.Ordinal) >= 0,
+                "A user-invoked request and a setup check join the probe in flight; a background one steps aside. " +
+                "All of them must avoid starting a second probe.");
         }
+
+        [Fact]
+        public void ASetupCheckIsQuietAndCountsAnswersFromTheStartOfTheProbeItWaitsFor()
+        {
+            // #194 item 2: a failed setup checks the connection every few minutes, for as long as Excel stays open. Every
+            // error reaches telemetry, which takes 50 a session, so a check that logged its failures as errors would use
+            // the cap up in about four hours of outage, and later real errors would never reach us.
+            string code = Monitor();
+
+            string recheck = Body(code, "publicasyncTask<bool>RecheckAsync()");
+            Assert.True(recheck.IndexOf(
+                    "Taskprobe=StartProbe(userInvoked:false,recheck:true,outlongbefore);awaitprobe.ConfigureAwait(false);" +
+                    "return_ledger.ReachableReports>before;", StringComparison.Ordinal) >= 0,
+                "A check must count the answers that arrive while the probe it waits for runs - not compare clock times, " +
+                "and not read the state, which a stale Online would answer for a dead connection.");
+
+            // Joining a probe already running, the check counts from that probe's start: counted from the moment it
+            // joined, a Google answer that came first would read as no answer, and the next one as a returned connection.
+            Assert.True(code.IndexOf(
+                    "if(busy){reportsAtStart=_reportsAtProbeStart;returnuserInvoked||recheck?_inFlightProbe:", StringComparison.Ordinal) >= 0,
+                "A check that joins the probe in flight must count answers from that probe's start.");
+            Assert.True(code.IndexOf(
+                    "_inFlightProbe=reservation.Task;_reportsAtProbeStart=reportsAtStart;}", StringComparison.Ordinal) >= 0,
+                "A probe must record, as it starts, the count a check joining it will count from.");
+            // ...and that count is read as the probe starts and not written again. With `reportsAtStart = 0` anywhere in
+            // StartProbe, every check after Google's first answer of the session would read as answered, and in a stale
+            // Online the first check would stop the checks for a dead connection. A guard on the opening statement alone let
+            // that line in after the reservation (merge gate on #220: tests SF1, then the tests re-review's SF-A), so
+            // StartProbe is pinned whole, and the count a joining check reads is written in one place.
+            string startProbe = Body(code, "privateTaskStartProbe(booluserInvoked,boolrecheck,outlongreportsAtStart)");
+            Assert.True(startProbe ==
+                    "{reportsAtStart=_ledger.ReachableReports;if(!_isRunning||_isDisposed)returnTask.FromResult(0);" +
+                    "TaskCompletionSource<bool>reservation;" +
+                    "lock(_probeGate){boolbusy=_inFlightProbe!=null&&!_inFlightProbe.IsCompleted;" +
+                    "if(busy){reportsAtStart=_reportsAtProbeStart;returnuserInvoked||recheck?_inFlightProbe:Task.FromResult(0);}" +
+                    "reservation=newTaskCompletionSource<bool>();_inFlightProbe=reservation.Task;_reportsAtProbeStart=reportsAtStart;}" +
+                    "Task.Run(async()=>{try{awaitRunProbeAsync(userInvoked,quiet:recheck).ConfigureAwait(false);}" +
+                    "catch(Exceptionex){_logger?.LogWarning($);}finally{reservation.TrySetResult(true);}});" +
+                    "returnreservation.Task;}",
+                "A probe must count from the answers already counted when it starts - not from zero, not from an older count. " +
+                "StartProbe is now: " + startProbe);
+            Assert.True(Count(code, "_reportsAtProbeStart=") == 1,
+                "The count a check joining the probe counts from must be written only where the probe starts.");
+
+            Assert.True(code.IndexOf("awaitRunProbeAsync(userInvoked,quiet:recheck)", StringComparison.Ordinal) >= 0,
+                "A setup check must run the probe quietly, and only a setup check.");
+            // Every other caller - the boot, an OS event, a ribbon click, Retry - comes through RequestProbeAsync, which must
+            // stay loud. It is expression-bodied, so it is pinned whole: Body would take the next brace, RecheckAsync's
+            // (merge gate on #220, tests SF2).
+            Assert.Equal(1, Count(code, "publicTaskRequestProbeAsync(booluserInvoked=false)=>StartProbe(userInvoked,recheck:false,out_);"));
+            // ...and inside the monitor nothing reaches the quiet probe another way. StartProbe has two callers,
+            // RequestProbeAsync and RecheckAsync, and RecheckAsync has none: an OS event that called either of them directly
+            // would run the probe after a network change quietly, its failures warnings that never reach us (merge gate on
+            // #220, tests re-review SF-C). Callers outside the monitor are #221 item 13.
+            Assert.True(Count(code, "StartProbe(") == 3,
+                "StartProbe must be reached only through RequestProbeAsync and RecheckAsync: its declaration and those two calls.");
+            Assert.True(Count(code, "RecheckAsync()") == 2,
+                "Nothing inside the monitor may call RecheckAsync: it must appear only as the interface member and its implementation.");
+            // The condition and the one statement it controls, as one shape at the top of RunProbeAsync. The `if` has no
+            // braces, so a guard on the condition alone let a statement slip in between and every probe, quiet checks
+            // included, open the line (merge gate on #220: tests O2a, raised to should fix by the adversary).
+            Assert.True(Body(code, "privateasyncTaskRunProbeAsync(booluserInvoked,boolquiet)").StartsWith(
+                    "{IStatusScopescope=null;try{" +
+                    "if(!quiet&&(userInvoked||(_state.Snapshot!=null&&_state.Snapshot.Origin==AddinOrigin.UserAction)))" +
+                    "scope=_statusBar.BeginScope();", StringComparison.Ordinal),
+                "A quiet probe must open no status-bar line.");
+            // ...and it is the monitor's one use of the status bar: a second BeginScope after that span, or in a helper, would
+            // open the line for quiet checks too (merge gate on #220, tests re-review SF-B).
+            Assert.True(Count(code, "_statusBar.") == 1,
+                "The status-bar line must open in one place, under the condition that keeps a quiet probe silent.");
+            Assert.Equal(2, Count(code, "timeout:ProbeTimeout,quiet:quiet)") + Count(code, "timeout:SecondaryProbeTimeout,quiet:quiet)"));
+        }
+
+        [Fact]
+        public void AQuietRequestLogsItsFailureAsAWarningAndStartsNoDiagnostic()
+        {
+            string code = SourceTextGuard.Dense(
+                SourceTextGuard.ReadScrubbed("mbiXaddin", "Infrastructure", "Network", "HttpClientService.cs"));
+
+            Assert.True(code.IndexOf("=>ExecuteAsync(HttpMethod.Get,url,null,scope,bypassCache,ct,timeout,quiet);", StringComparison.Ordinal) >= 0,
+                "GetAsync no longer hands its quiet flag on: every setup check's failure would be an error again.");
+
+            // Quiet is a setup check's alone. The interface and the class default it to false and PostAsync passes false;
+            // any of them flipped would turn the failures of the icon, asset, update, data and metadata downloads into
+            // warnings that never reach us, with no diagnostic (merge gate on #220, tests SF3).
+            Assert.Equal(1, Count(code, "TimeSpan?timeout=null,boolquiet=false);"));
+            Assert.Equal(1, Count(code, "TimeSpan?timeout=null,boolquiet=false)=>ExecuteAsync(HttpMethod.Get,"));
+            Assert.Equal(1, Count(code, "=>ExecuteAsync(HttpMethod.Post,url,payload,scope,bypassCache:true,ct:ct,timeout:null,quiet:false);"));
+
+            string execute = Body(code, "privateasyncTask<ApiResponse>ExecuteAsync(");
+            Assert.Equal(2, Count(execute, "LogRequestFailure(quiet,"));
+            Assert.Equal(2, Count(execute, "awaitReportTransportFailureAsync(url,diagnose:!quiet).ConfigureAwait(false);"));
+            Assert.Equal(0, Count(execute, "LogError("));
+
+            Assert.True(Body(code, "privatevoidLogRequestFailure(boolquiet,stringmessage,Exceptionex)").IndexOf(
+                    "{if(quiet)_logger?.LogWarning($,SourceName);else_logger?.LogError(message,ex,SourceName);}", StringComparison.Ordinal) == 0,
+                "Only a quiet request's failure may be a warning; every other failure stays an error, which reaches us.");
+
+            // Still counted toward Offline: three failed checks are what turn a stale Online into Offline, so that the
+            // connection's return is a transition again. Pinned as the method's opening statement, with the flag read once,
+            // by the diagnostic alone: a guard that only found the call let `diagnose ? ReportTransportFailure() : 0` pass.
+            string report = Body(code, "privateasyncTaskReportTransportFailureAsync(stringurl,booldiagnose=true)");
+            Assert.True(report.StartsWith("{if(ReportsConnectivity(url)){intstreak=_ledger?.ReportTransportFailure()??0;", StringComparison.Ordinal),
+                "A quiet failure must still count toward Offline, exactly as any other transport failure does.");
+            Assert.Equal(1, Count(report, "diagnose"));
+            Assert.True(report.IndexOf("if(diagnose)awaitRunDeepNetworkDiagnosticsAsync(url).ConfigureAwait(false);", StringComparison.Ordinal) >= 0,
+                "A quiet failure must not start the deep diagnostic, which logs errors of its own.");
+        }
+
+        private static int Count(string code, string shape)
+        {
+            int n = 0;
+            for (int at = code.IndexOf(shape, StringComparison.Ordinal); at >= 0; at = code.IndexOf(shape, at + shape.Length, StringComparison.Ordinal)) n++;
+            return n;
+        }
+
+        private static string Body(string dense, string signature) => SourceTextGuard.Body(dense, signature);
 
         [Fact]
         public void TheOsEventDebounceActsOnTheLastEventOfTheBurst()
