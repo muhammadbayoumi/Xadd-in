@@ -247,6 +247,77 @@ namespace Network.Tests
                 () => client.GetAsync("https://test.local/x", HttpCompletionOption.ResponseHeadersRead));
         }
 
+        // ── A cancel during the connect phase, in name resolution or in the race (issue #213) ──
+        //
+        // These go through HttpMessageInvoker, which hands the handler the caller's token as it is. net8's
+        // HttpClient relabels a handler's HttpRequestException as a cancellation once its own token has fired;
+        // net48's passes it through unchanged, so through HttpClient these tests would pass on the defect.
+
+        private static HttpRequestMessage Get() => new HttpRequestMessage(HttpMethod.Get, "https://test.local/x");
+
+        private static async Task<Exception> Caught(Task task)
+        {
+            try { await task; return null; }
+            catch (Exception ex) { return ex; }
+        }
+
+        // One address that never answers, as DefaultConnectAsync behaves against a black hole: the attempt
+        // ends only when its token fires.
+        private static HttpMessageInvoker BlackHoled(TimeSpan budget) => new HttpMessageInvoker(new HappyEyeballsHandler(
+            resolve: (host, ct) => Task.FromResult(new[] { V4 }),
+            connect: async (host, ip, port, ct) => { await Task.Delay(Timeout.Infinite, ct); return null; },
+            connectBudget: budget));
+
+        private static void AssertCancelledBy(CancellationToken token, Exception caught)
+        {
+            Assert.True(caught is OperationCanceledException,
+                $"The cancel surfaced as {caught?.GetType().Name ?? "nothing"} (\"{caught?.Message}\"). HttpClientService retries " +
+                "that as a network failure; the exchange phase reports the same cancel as an OperationCanceledException.");
+            Assert.Equal(token, ((OperationCanceledException)caught).CancellationToken);
+        }
+
+        [Fact]
+        public async Task A_cancel_during_the_connect_race_is_a_cancellation_of_the_callers_token()
+        {
+            using var invoker = BlackHoled(TimeSpan.FromSeconds(10));
+            using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
+
+            AssertCancelledBy(cts.Token, await Caught(invoker.SendAsync(Get(), cts.Token)));
+        }
+
+        [Fact]
+        public async Task An_address_that_never_answers_within_the_connect_budget_is_a_failure_not_a_cancel()
+        {
+            // The race's budget is its own, not the caller's. With the caller's token live, no address answering
+            // within it is a network failure, which HttpClientService rightly retries.
+            using var invoker = BlackHoled(TimeSpan.FromMilliseconds(200));
+
+            var failure = await Assert.ThrowsAsync<HttpRequestException>(() => invoker.SendAsync(Get(), CancellationToken.None));
+            Assert.Contains("unreachable within", failure.Message);
+        }
+
+        [Fact]
+        public async Task A_cancel_during_name_resolution_is_a_cancellation_of_the_callers_token()
+        {
+            using var invoker = new HttpMessageInvoker(new HappyEyeballsHandler(
+                resolve: async (host, ct) => { await Task.Delay(Timeout.Infinite, ct); return null; },
+                connect: (host, ip, port, ct) => throw new InvalidOperationException("Nothing resolved, so nothing may be dialled.")));
+            using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
+
+            AssertCancelledBy(cts.Token, await Caught(invoker.SendAsync(Get(), cts.Token)));
+        }
+
+        [Fact]
+        public async Task A_name_that_does_not_resolve_is_a_failure_not_a_cancel()
+        {
+            using var invoker = new HttpMessageInvoker(new HappyEyeballsHandler(
+                resolve: (host, ct) => Task.FromException<IPAddress[]>(new SocketException(11001 /* host not found */)),
+                connect: (host, ip, port, ct) => throw new InvalidOperationException("Nothing resolved, so nothing may be dialled.")));
+
+            var failure = await Assert.ThrowsAsync<HttpRequestException>(() => invoker.SendAsync(Get(), CancellationToken.None));
+            Assert.StartsWith("DNS resolution failed", failure.Message);
+        }
+
         // ── A compressed body closed under a pending read (merge gate on #196, code quality, should fix 1) ──
 
         /// <summary>A connection closed under the read: every read fails with the given fault.</summary>
