@@ -55,7 +55,7 @@ namespace mbiXaddin.Core.UI
         public static string TailFor(SetupFailureCause cause)
             => cause == SetupFailureCause.DiskFull || cause == SetupFailureCause.DiskFullNoDrive
                || cause == SetupFailureCause.AccessDenied || cause == SetupFailureCause.SaveRefused
-               || cause == SetupFailureCause.StorageUnavailable || cause == SetupFailureCause.StorageUnavailableRetryShown
+               || cause == SetupFailureCause.StorageUnavailable
                 ? SaveRefusedTail
                 : RetryTail;
 
@@ -95,7 +95,6 @@ namespace mbiXaddin.Core.UI
                 case SetupFailureCause.SaveRefused:
                     return "Couldn't save setup files. Retry in a moment.";
                 case SetupFailureCause.StorageUnavailable:
-                case SetupFailureCause.StorageUnavailableRetryShown:
                     return "Couldn't save setup files. Restart Excel.";
                 default:
                     return "Download failed. Check the connection and retry.";
