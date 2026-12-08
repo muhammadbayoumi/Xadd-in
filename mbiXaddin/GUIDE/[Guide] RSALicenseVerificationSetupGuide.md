@@ -105,10 +105,10 @@ MIIEpAIBAAKCAQEAvX7...
 
 ## الجزء 3: تضمين Public Key في C#
 
-افتح `LicenseService.cs` وابحث عن الثابت `PublicKeyPem` واستبدل محتواه بمحتوى `public_key.pem`:
+افتح `LicenseSignature.cs` (في `mbiXaddin/Infrastructure/Security`) وابحث عن الثابت `PublicKeyPem` واستبدل محتواه بمحتوى `public_key.pem`:
 
 ```csharp
-private const string PublicKeyPem = @"-----BEGIN PUBLIC KEY-----
+public const string PublicKeyPem = @"-----BEGIN PUBLIC KEY-----
 MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvX7...
 ...الكثير من السطور...
 ...AQIDAQAB
@@ -116,6 +116,8 @@ MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvX7...
 ```
 
 ⚠️ **ملاحظة**: تأكد من الحفاظ على تنسيق PEM الأصلي بما فيه الأسطر الفاصلة.
+
+بعد اللصق شغّل `Core.Tests`: الاختبار `The_embedded_licence_key_is_a_2048_bit_rsa_public_key` يرفض نصًا لا يُقرأ مفتاحًا عامًا من نوع RSA بطول 2048 بت، لكنه لا يعرف إن كان المفتاح يطابق المفتاح الخاص على الخادم.
 
 ---
 

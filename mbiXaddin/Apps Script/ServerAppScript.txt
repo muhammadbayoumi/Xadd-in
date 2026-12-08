@@ -290,7 +290,7 @@ const ResponseFactory = {
 
   /**
    * بناء نص التوقيع بصيغة قابلة للإعادة 1:1 في C#.
-   * يجب أن يطابق منطق البناء في LicenseService.ValidateResponseSignature.
+   * يجب أن يطابق منطق البناء في LicenseSignature.BuildPayload (mbiXaddin/Infrastructure/Security/LicenseSignature.cs).
    */
   _buildSigningPayload: function(data) {
     return [
