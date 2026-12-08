@@ -12,6 +12,9 @@ name: CI
 #   It does not build the add-in itself. That needs Office installed (the csproj resolves Excel's type
 #   library from the registry) and the signing certificate, neither of which exists on a hosted runner.
 #   Building and publishing the product is the release workflow's job, on a self-hosted runner.
+#   The module projects under platform/ and modules/ are not built on their own either: each is built through
+#   the test projects that reference it. Modules.Tests references all three, so their net48 outputs are built
+#   here and checked by its guards (G7, the dependency table; RK16, C# 7.3).
 
 on:
   push:
@@ -31,7 +34,7 @@ permissions:
 jobs:
   test:
     name: Test suite
-    # Pinned, not windows-latest: the image moves, and two projects target net48 (one also runs as x86).
+    # Pinned, not windows-latest: the image moves, and three projects target net48 (one also runs as x86).
     runs-on: windows-2022
     timeout-minutes: 30
 
@@ -52,7 +55,8 @@ jobs:
           restore-keys: nuget-${{ runner.os }}-
 
       # Every project is run even when an earlier one fails, so a red build reports EVERY broken area
-      # instead of only the first. SyncDb.Tests and StationX.Core.Tests target net48 and need the Windows runner.
+      # instead of only the first. SyncDb.Tests, StationX.Core.Tests and Modules.Tests target net48 and need the
+      # Windows runner.
       #
       # WHY THE EXIT CODE IS NOT ENOUGH:
       #   `dotnet test` exits 0 when it discovers ZERO tests. An assembly that fails to load prints

@@ -74,6 +74,19 @@ not even produce CS1998 here. Each is now a source-scanning test:
 A source scanner has one failure mode — matching nothing and passing forever — so each carries a test
 that the scanner still recognises the shape it hunts.
 
+The module projects under `platform/` and `modules/` have two guards of the same kind in `Modules.Tests`.
+They read the built assemblies and the project files rather than the C# source:
+
+| Test | Rejects |
+|---|---|
+| `DependencyRuleTests` (G7) | a module assembly that references what its row of the dependency table forbids (design 2.3.1): Office or VSTO, the add-in, a module assembly its row does not name, a package (one with a framework name, such as System.Memory, too), and a framework assembly outside the base library's and WinForms' lists of names (WPF's System.Xaml, System.Web). It catches a reference, and also interop types embedded in the assembly, which leave no reference behind |
+| `ProjectRuleTests` (RK16) | a module project that compiles above C# 7.3. CI would build it at the newer level, but the release compiles the add-in at 7.3, so the new syntax would first fail in a release |
+
+Neither can pass by finding nothing. G7 fails when a project under those folders has no row, and RK16
+fails unless it finds the three projects of the first piece. Each also tests its own reader: the
+column of every kind of reference, the embedded-type detector, how MSBuild reads `LangVersion`, the
+search for a `Directory.Build.targets` that overrides it, and how the framework is read.
+
 ---
 
 ## 4. Every external resource gets a failure test
