@@ -450,6 +450,18 @@ namespace mbiXaddin
                         "Setup retry");
                     break;
 
+                case SetupButtonAction.ShowRibbon:
+                    // MOCK (#225; never merges): the owner's one-button flow of 2026-12-08. The rest of the ribbon
+                    // shows and the Setup group leaves with it, for this Excel session only. Setup keeps its own
+                    // retries in the background; nothing here touches the coordinator.
+                    try { this.grpFirstRunSetup.Visible = false; }
+                    catch (Exception ex)
+                    {
+                        _logger?.LogWarning($"Could not hide the setup group: {ex.Message}", SourceName);
+                    }
+                    RestoreTheHiddenRibbon(leaveSetup: true, reason: "the user chose Show ribbon");
+                    break;
+
                 case SetupButtonAction.InstallUpdate:
                     // The same command btnCheckUpdates runs (ruling 4B): one install path, two buttons.
                     if (_updateCommand == null) return;

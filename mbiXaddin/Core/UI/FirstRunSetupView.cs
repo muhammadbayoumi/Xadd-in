@@ -70,6 +70,14 @@ namespace mbiXaddin.Core.UI
         // sentence that starts with a verb; the cause stays on the group's second line, so the tooltip no longer
         // repeats it. A refused save is not retried by itself, so its sentence makes no such promise.
         public const string RefusedSaveSuperTip = "Runs setup again and shows the rest of the ribbon when it finishes.";
+
+        // MOCK (#225; never merges): the owner's one-button flow of 2026-12-08 (#225 comments 7517001037 and
+        // 7517639136). No Retry at all: from the first failure the button shows the rest of the ribbon, and the
+        // Setup group leaves with it for this Excel session. Setup still retries by itself when the connection
+        // returns, and on the next start.
+        public const string ShowRibbonButton = "Show ribbon";
+        public const string ShowRibbonScreenTip = "Show ribbon";
+        public const string ShowRibbonSuperTip = "Shows the rest of the ribbon now, with what setup has downloaded so far.";
         public const string ConnectionSuperTip = "Runs setup again, which also happens by itself when the connection returns.";
 
         public static bool IsRefusedSave(SetupFailureCause cause)
@@ -109,28 +117,29 @@ namespace mbiXaddin.Core.UI
             switch (cause)
             {
                 case SetupFailureCause.Offline:
-                    return "No internet connection. Connect and retry.";
+                    // MOCK (#225; never merges): the lines without a Retry, as the owner chose them (7517639136).
+                    return "No internet connection. Setup retries when you connect.";
                 case SetupFailureCause.NoProgress:
-                    return "No progress for " + Duration(SetupWatchdog.NoProgressLimit) + ". Check the connection.";
+                    return "No progress for " + Duration(SetupWatchdog.NoProgressLimit) + ". Try another network.";
                 case SetupFailureCause.TookTooLong:
-                    return "Not finished after " + Duration(SetupWatchdog.Ceiling) + ". Check the connection.";
+                    return "Not finished after " + Duration(SetupWatchdog.Ceiling) + ". Try another network.";
                 case SetupFailureCause.LicenceUnverified:
-                    return "Couldn't verify your licence. Check the connection.";
+                    return "Couldn't verify your licence. Try another network.";
                 // MOCK (#225, stage 4; never merges): the proposal's sentences, as the owner chose them.
                 case SetupFailureCause.DiskFull:
-                    return "Drive C is full. Free up space and retry.";
+                    return "Drive C is full. Free up space, then restart Excel.";
                 case SetupFailureCause.DiskFullNoDrive:
-                    return "The disk holding setup files is full. Free up space and retry.";
+                    return "The disk holding setup files is full. Free up space, then restart Excel.";
                 // MOCK (#225; never merges): D2 is B since 2026-12-08 (the owner, after the third review). A was
                 // "You don't have permission to save setup files. Check folder permissions."
                 case SetupFailureCause.AccessDenied:
-                    return "Access denied for setup files. Check folder permissions.";
+                    return "Access denied for setup files. Check permissions, then restart Excel.";
                 case SetupFailureCause.SaveRefused:
-                    return "Couldn't save setup files. Retry in a moment.";
+                    return "Couldn't save setup files. Restart Excel.";
                 case SetupFailureCause.AccessDeniedOptionB:
-                    return "Access denied for setup files. Check folder permissions.";
+                    return "Access denied for setup files. Check permissions, then restart Excel.";
                 default:
-                    return "Download failed. Check the connection and retry.";
+                    return "Download failed. Try another network.";
             }
         }
 
@@ -166,6 +175,8 @@ namespace mbiXaddin.Core.UI
     {
         public const string Running = "RefreshAll";
         public const string Retry = "Refresh";
+        // MOCK (#225; never merges): a candidate Office image for Show ribbon; stage 4 checks that it draws.
+        public const string ShowRibbon = "ShowDetail";
         public const string Update = "RefreshAll";
     }
 
@@ -177,6 +188,9 @@ namespace mbiXaddin.Core.UI
 
         /// <summary>Run every required step that has not arrived (ruling 1: Retry only).</summary>
         Retry,
+
+        /// <summary>MOCK (#225; never merges): show the rest of the ribbon and let the Setup group go.</summary>
+        ShowRibbon,
 
         /// <summary>Run the update command, as btnCheckUpdates would (ruling 4B).</summary>
         InstallUpdate
@@ -301,13 +315,14 @@ namespace mbiXaddin.Core.UI
                 string cause = SetupCopy.Cause(setup.Cause);
                 return new SetupGroupView(
                     groupVisible: true, keepRibbonHidden: true,
-                    button: new RibbonButtonView(SetupCopy.RetryButton, SetupCopy.RetryScreenTip, enabled: true),
-                    superTip: SetupCopy.FailedSuperTip(setup.Cause),   // MOCK (#225; never merges)
-                    imageMso: SetupImages.Retry,
-                    action: SetupButtonAction.Retry,
+                    // MOCK (#225; never merges): one button, "Show ribbon", from the first failure (7517001037).
+                    button: new RibbonButtonView(SetupCopy.ShowRibbonButton, SetupCopy.ShowRibbonScreenTip, enabled: true),
+                    superTip: SetupCopy.ShowRibbonSuperTip,
+                    imageMso: SetupImages.ShowRibbon,
+                    action: SetupButtonAction.ShowRibbon,
                     statusLine: SetupCopy.NotFinished,
                     detailLine: cause,
-                    noteLine: SetupCopy.AttemptsLine(setup.Attempts, setup.LastAttemptAt));   // MOCK (#225)
+                    noteLine: string.Empty);
             }
 
             // Running. The bar is the status line and nowhere else: one bar on screen, always visible, never
