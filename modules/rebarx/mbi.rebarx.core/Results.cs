@@ -56,7 +56,8 @@ namespace mbi.rebarx.core
 
         /// <summary>
         /// Cuts a run from stock bars lapped by <paramref name="lap"/>: a run no longer than a stock bar is one bar;
-        /// a longer one takes as few bars as cover it, every bar but the last a full stock bar.
+        /// a longer one takes as few bars as cover it, every bar but the last a full stock bar, and the last no longer
+        /// than <paramref name="stock"/> rounded up.
         /// </summary>
         /// <param name="run">The run's length, mm.</param>
         /// <param name="stock">The stock bar's length, mm.</param>
@@ -65,8 +66,14 @@ namespace mbi.rebarx.core
         {
             if (run <= stock + Tolerance)
                 return new BarRun(1, RoundUp(run));
-            int bars = (int)Math.Ceiling((run - lap) / (stock - lap) - 1e-9);
+            int bars = (int)Math.Ceiling((run - lap - Tolerance) / (stock - lap));
             double last = run - (bars - 1) * (stock - lap);
+            if (RoundUp(last) > RoundUp(stock))
+            {
+                // The division lost an excess of a few picometres that the subtraction kept: one bar more.
+                bars++;
+                last = run - (bars - 1) * (stock - lap);
+            }
             return new BarRun(bars, RoundUp(last));
         }
 

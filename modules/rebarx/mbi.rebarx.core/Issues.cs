@@ -60,9 +60,6 @@ namespace mbi.rebarx.core
 
         /// <summary>A pile type's rings (subject: the type's mark, or null for every type).</summary>
         RingBars = 2,
-
-        /// <summary>One pile, left out of the counts (subject: the pile's mark).</summary>
-        Pile = 3,
     }
 
     /// <summary>One output an Error blocks.</summary>
@@ -70,7 +67,7 @@ namespace mbi.rebarx.core
     {
         /// <summary>Creates the key of one output.</summary>
         /// <param name="kind">The kind of output.</param>
-        /// <param name="subject">Its subject: a pile type's or a pile's mark; null for every pile type.</param>
+        /// <param name="subject">Its subject: a pile type's mark; null for every pile type.</param>
         public OutputKey(OutputKind kind, string subject)
         {
             Kind = kind;
@@ -80,7 +77,7 @@ namespace mbi.rebarx.core
         /// <summary>The kind of output.</summary>
         public OutputKind Kind { get; }
 
-        /// <summary>Its subject: a pile type's or a pile's mark; null for every pile type.</summary>
+        /// <summary>Its subject: a pile type's mark; null for every pile type.</summary>
         public string Subject { get; }
     }
 
@@ -149,7 +146,8 @@ namespace mbi.rebarx.core
 
         /// <summary>
         /// Z-01, Error: a bar type's zones leave part of the cage uncovered, overlap, or run past the cage bottom (data:
-        /// problem = uncovered, overlap or beyond; from; to). One of the two checks the owner set for v0.1.
+        /// problem = uncovered, overlap or beyond; from; to). One of the two checks the v0.1 draft lists (#231,
+        /// issuecomment-7507302329).
         /// </summary>
         public const string ZonesDoNotCover = "Z-01";
 
@@ -173,14 +171,18 @@ namespace mbi.rebarx.core
 
         /// <summary>
         /// S-01, Warning: the clear spacing of the longitudinal bars is under the project's minimum (data: from, to,
-        /// count, clear, minimum). One of the two checks the owner set for v0.1.
+        /// count, clear, minimum). One of the two checks the v0.1 draft lists (#231, issuecomment-7507302329).
         /// </summary>
         public const string ClearSpacing = "S-01";
 
-        /// <summary>P-01, Warning: two or more piles share a mark; all of them are counted.</summary>
+        /// <summary>
+        /// P-01, Warning: two or more piles share a mark. Whether a pile is counted depends on its type alone.
+        /// </summary>
         public const string PileMarkRepeated = "P-01";
 
-        /// <summary>P-02, Warning: a pile has no mark; it is counted.</summary>
+        /// <summary>
+        /// P-02, Warning: a pile has no mark. Whether a pile is counted depends on its type alone.
+        /// </summary>
         public const string PileWithoutMark = "P-02";
 
         /// <summary>P-03, Info: a pile type has no piles; its bars are listed for one pile, with totals of zero.</summary>

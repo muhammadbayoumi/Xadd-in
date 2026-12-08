@@ -322,7 +322,11 @@ namespace mbi.rebarx.core
         public double? Toe { get; }
     }
 
-    /// <summary>Everything the piles calculation reads, as the tables give it.</summary>
+    /// <summary>
+    /// Everything the piles calculation reads, as the tables give it. A number it reads that is blank or unreadable is
+    /// passed as NaN, which V-01 reports; 0 is a value, not a blank. The piles' coordinates and levels, which it does not
+    /// read, are null when not given.
+    /// </summary>
     public sealed class PileProject
     {
         /// <summary>Creates the input; a null list is an empty table.</summary>
