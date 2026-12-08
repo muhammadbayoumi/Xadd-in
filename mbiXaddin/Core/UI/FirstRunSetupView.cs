@@ -175,8 +175,24 @@ namespace mbiXaddin.Core.UI
     {
         public const string Running = "RefreshAll";
         public const string Retry = "Refresh";
-        // MOCK (#225; never merges): a candidate Office image for Show ribbon; stage 4 checks that it draws.
-        public const string ShowRibbon = "ShowDetail";
+        // MOCK (#225; never merges): the Office image for Show ribbon is still being chosen. "ShowDetail" drew
+        // nothing, so the mock reads a candidate from %TEMP%\mbix-mock-image.txt, one Excel start per candidate.
+        public static string ShowRibbon => MockImage();
+
+        private static string MockImage()
+        {
+            try
+            {
+                string file = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "mbix-mock-image.txt");
+                if (System.IO.File.Exists(file))
+                {
+                    string name = System.IO.File.ReadAllText(file).Trim();
+                    if (name.Length > 0) return name;
+                }
+            }
+            catch { /* a mock: fall back to the default candidate */ }
+            return "OutlineShowDetail";
+        }
         public const string Update = "RefreshAll";
     }
 
