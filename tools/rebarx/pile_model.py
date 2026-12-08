@@ -42,11 +42,17 @@ def ceil_mm(x):
 
 
 def pieces(total, stock, lap):
-    """Cuts a run of `total` mm from `stock` bars lapped by `lap`: (bars, full stock bars, last bar's length)."""
+    """Cuts a run of `total` mm from `stock` bars lapped by `lap`: (bars, full stock bars, last bar's length).
+
+    The count uses TOL, in mm, like every position; when the division loses an excess the subtraction keeps, the last
+    bar would be longer than its stock, and one bar more is taken."""
     if total <= stock + TOL:
         return 1, 0, ceil_mm(total)
-    n = int(math.ceil((total - lap) / (stock - lap) - 1e-9))
+    n = int(math.ceil((total - lap - TOL) / (stock - lap)))
     last = total - (n - 1) * (stock - lap)
+    if ceil_mm(last) > ceil_mm(stock):
+        n += 1
+        last = total - (n - 1) * (stock - lap)
     return n, n - 1, ceil_mm(last)
 
 
@@ -149,7 +155,7 @@ def ring_bars(zones, Di, dl, lap_phi):
         dr, spacing = z["bar"], z["spacing"]
         dcr = Di - 2 * dl - dr
         L = ceil_mm(math.pi * dcr + lap_phi * dr)
-        count = int(math.floor((z["to"] - z["from"]) / spacing + 1e-9)) + 1
+        count = int(math.floor((z["to"] - z["from"] + TOL) / spacing)) + 1
         first_dropped = last_position is not None and abs(z["from"] - last_position) < TOL
         last_position = z["from"] + (count - 1) * spacing
         if first_dropped:
@@ -193,18 +199,21 @@ def schedule(case):
         Di = D - 2 * c - 2 * ds_max if ds_max is not None else None
         circle = Di - dl if Di is not None and dl is not None else None
 
+        # S-01 reads the circle, the minimum and each zone's count, so an Error that stops the longitudinal bars for
+        # another reason does not stop it (owner ruling R4: an Error stops only what it feeds).
+        if circle is not None:
+            for z in zones["longitudinal"]:
+                n = int(z["count"])
+                if n < 2:
+                    continue
+                clear = circle * math.sin(math.pi / n) - dl
+                if clear < minimum - TOL:
+                    issues.append(issue("S-01", "Warning", type=mark, count=n, clear=clear, minimum=minimum,
+                                        **{"from": z["from"], "to": z["to"]}))
+
         bars = []
         if "longitudinal" not in blocked:
             bars += longitudinal_bars(zones["longitudinal"], cage, stock, laps["longitudinal"])
-            if circle is not None:
-                for z in zones["longitudinal"]:
-                    n = int(z["count"])
-                    if n < 2:
-                        continue
-                    clear = circle * math.sin(math.pi / n) - dl
-                    if clear < minimum - TOL:
-                        issues.append(issue("S-01", "Warning", type=mark, count=n, clear=clear, minimum=minimum,
-                                            **{"from": z["from"], "to": z["to"]}))
         if "spiral" not in blocked:
             bars += spiral_bars(zones["spiral"], Di, stock, laps["spiral"])
         if "ring" not in blocked:

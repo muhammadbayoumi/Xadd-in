@@ -25,12 +25,19 @@ namespace mbi.rebarx.core
 
         private readonly PileProject _project;
         private readonly PileSettings _settings;
+        private readonly Dictionary<BarRole, Lap> _laps;
         private readonly List<Issue> _issues = new List<Issue>();
 
         internal PileScheduleBuilder(PileProject project)
         {
             _project = project;
             _settings = project.Settings;
+            _laps = new Dictionary<BarRole, Lap>
+            {
+                { BarRole.Longitudinal, new Lap(PileTables.LapLongitudinal, _settings.LapLongitudinal) },
+                { BarRole.Spiral, new Lap(PileTables.LapSpiral, _settings.LapSpiral) },
+                { BarRole.Ring, new Lap(PileTables.LapRing, _settings.LapRing) },
+            };
         }
 
         internal PileSchedule Build()
@@ -38,12 +45,12 @@ namespace mbi.rebarx.core
             var everyType = new HashSet<BarRole>();
             bool stockOk = CheckSetting(PileTables.StockLength, _settings.StockLength, MinStock, MaxStock, AllRoles);
             if (!stockOk) everyType.UnionWith(AllRoles);
-            bool lapLongOk = CheckSetting(PileTables.LapLongitudinal, _settings.LapLongitudinal, 0, MaxLap, BarRole.Longitudinal);
-            if (!lapLongOk) everyType.Add(BarRole.Longitudinal);
-            bool lapSpiralOk = CheckSetting(PileTables.LapSpiral, _settings.LapSpiral, 0, MaxLap, BarRole.Spiral);
-            if (!lapSpiralOk) everyType.Add(BarRole.Spiral);
-            bool lapRingOk = CheckSetting(PileTables.LapRing, _settings.LapRing, 0, MaxLap, BarRole.Ring);
-            if (!lapRingOk) everyType.Add(BarRole.Ring);
+            foreach (BarRole role in AllRoles)
+            {
+                Lap lap = _laps[role];
+                lap.Ok = CheckSetting(lap.Column, lap.InBars, 0, MaxLap, role);
+                if (!lap.Ok) everyType.Add(role);
+            }
             bool minimumOk = CheckSetting(PileTables.MinClearSpacing, _settings.MinClearSpacing, 0, MaxMinSpacing);
 
             var repeated = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -52,15 +59,15 @@ namespace mbi.rebarx.core
             ReadZones(_project.Longitudinal, byMark, repeated);
             ReadZones(_project.Spiral, byMark, repeated);
             ReadZones(_project.Rings, byMark, repeated);
-            ReadPiles(byMark, repeated);
+            List<SchedulePile> piles = ReadPiles(byMark, repeated);
 
             var schedules = new List<PileTypeSchedule>();
             foreach (TypeState type in types)
             {
                 type.Blocked.UnionWith(everyType);
-                schedules.Add(Schedule(type, stockOk, lapLongOk, lapSpiralOk, lapRingOk, minimumOk));
+                schedules.Add(Schedule(type, stockOk, minimumOk));
             }
-            return new PileSchedule(schedules, _project.Piles, _issues);
+            return new PileSchedule(schedules, piles, _issues);
         }
 
         // ---- Reading -------------------------------------------------------------------------------------------
@@ -111,8 +118,9 @@ namespace mbi.rebarx.core
                                      0, false, MaxCover, false, all);
                 bool cageOk = Check(Cell(PileTables.Types, row.Row, PileTables.CageLength), mark, row.CageLength,
                                     0, true, MaxCage, false, all);
-                type.GeometryOk = diameterOk && coverOk && cageOk;
-                if (!type.GeometryOk) type.Blocked.UnionWith(AllRoles);
+                type.SectionOk = diameterOk && coverOk;
+                type.CageOk = cageOk;
+                if (!(type.SectionOk && type.CageOk)) type.Blocked.UnionWith(AllRoles);
                 types.Add(type);
             }
             return types;
@@ -170,7 +178,7 @@ namespace mbi.rebarx.core
                 type.Zones(role).Add(zone);
                 if (!(fromOk && toOk && barOk && ownOk))
                 {
-                    type.InvalidRows.Add(role);
+                    type.InvalidZones.Add(zone);
                     type.Blocked.Add(role);
                 }
                 if (!barOk && role != BarRole.Ring)
@@ -182,8 +190,13 @@ namespace mbi.rebarx.core
             }
         }
 
-        private void ReadPiles(Dictionary<string, TypeState> byMark, HashSet<string> repeated)
+        /// <summary>
+        /// Counts each pile in its type, and says per pile whether it is counted: only its type decides it. P-01 and P-02
+        /// look at every row, its mark alone.
+        /// </summary>
+        private List<SchedulePile> ReadPiles(Dictionary<string, TypeState> byMark, HashSet<string> repeated)
         {
+            var piles = new List<SchedulePile>();
             var groups = new Dictionary<string, List<PileRow>>(StringComparer.OrdinalIgnoreCase);
             var order = new List<string>();
             foreach (PileRow pile in _project.Piles)
@@ -208,7 +221,9 @@ namespace mbi.rebarx.core
                 }
 
                 TypeState type;
-                if (byMark.TryGetValue(typeMark, out type))
+                bool counted = byMark.TryGetValue(typeMark, out type);
+                piles.Add(new SchedulePile(pile, counted));
+                if (counted)
                 {
                     type.Piles++;
                 }
@@ -228,12 +243,16 @@ namespace mbi.rebarx.core
                     group.Select(p => Cell(PileTables.Piles, p.Row, PileTables.Pile)), null,
                     new[] { IssueText.Pair("pile", mark), IssueText.Pair("count", (long)group.Count) });
             }
+            return piles;
         }
 
         // ---- One pile type -------------------------------------------------------------------------------------
 
-        private PileTypeSchedule Schedule(TypeState type, bool stockOk, bool lapLongOk, bool lapSpiralOk, bool lapRingOk,
-                                          bool minimumOk)
+        /// <summary>
+        /// One type's checks, then the bars of every bar type no Error stopped. Each check is made whenever the values it
+        /// reads are valid, whatever else is stopped (owner ruling R4: an Error stops only what it feeds).
+        /// </summary>
+        private PileTypeSchedule Schedule(TypeState type, bool stockOk, bool minimumOk)
         {
             PileTypeRow row = type.Row;
             if (type.Piles == 0)
@@ -241,8 +260,6 @@ namespace mbi.rebarx.core
                 Add(PileRules.TypeWithoutPiles, IssueSeverity.Info, Cells(Cell(PileTables.Types, row.Row, PileTables.Type)),
                     null, new[] { IssueText.Pair("type", type.Mark) });
             }
-            if (!type.GeometryOk)
-                return new PileTypeSchedule(row, type.Mark, type.Piles, Enumerable.Empty<ScheduleBar>(), type.Blocked, null);
 
             // Each bar type's zones, sorted; a bar type with a bad row is already blocked by it.
             var sorted = new Dictionary<BarRole, List<PileZoneRow>>();
@@ -264,7 +281,7 @@ namespace mbi.rebarx.core
                     }
                     continue;
                 }
-                if (type.InvalidRows.Contains(role)) continue;
+                if (type.HasInvalidZone(role)) continue;
                 covered[role] = Covers(type, role, zones);
                 if (!covered[role]) type.Blocked.Add(role);
             }
@@ -308,12 +325,15 @@ namespace mbi.rebarx.core
                 }
             }
 
-            bool spiralKnown = spiralZones.Count > 0 && type.SpiralBarsOk;
+            // The section: the spiral's inside diameter needs the pile's diameter and cover and the largest spiral bar; the
+            // circle through the longitudinal bars needs their bar too, and a cage that fits.
+            bool spiralKnown = type.SectionOk && spiralZones.Count > 0 && type.SpiralBarsOk;
             bool longKnown = longZones.Count > 0 && type.LongitudinalBarsOk && oneSize;
             double dsMax = spiralKnown ? spiralZones.Max(z => z.Bar) : double.NaN;
             double dl = longKnown ? longZones[0].Bar : double.NaN;
             double inner = row.Diameter - 2 * row.Cover - 2 * dsMax;     // the spiral's inside diameter
-            double? circle = spiralKnown && longKnown ? inner - dl : (double?)null;
+            bool cageFits = false;
+            var ringsThatFit = new List<PileZoneRow>();
 
             // Room inside the pile.
             if (spiralKnown)
@@ -329,10 +349,15 @@ namespace mbi.rebarx.core
                 }
                 else if (longKnown)
                 {
+                    cageFits = true;
                     foreach (PileZoneRow zone in ringZones.Where(z => IsValidBar(z.Bar)))
                     {
                         double ringRoom = inner - 2 * dl - zone.Bar;
-                        if (ringRoom > 0) continue;
+                        if (ringRoom > 0)
+                        {
+                            ringsThatFit.Add(zone);
+                            continue;
+                        }
                         Add(PileRules.NoRoom, IssueSeverity.Error, Cells(Cell(PileTables.Rings, zone.Row, PileTables.Bar)),
                             Keys(type.Mark, BarRole.Ring),
                             new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("part", "ring"),
@@ -342,17 +367,17 @@ namespace mbi.rebarx.core
                 }
             }
 
+            double? circle = cageFits ? inner - dl : (double?)null;
+
             // Laps a run cannot be cut with, and rings no stock bar can make.
             if (stockOk)
             {
                 double half = _settings.StockLength / 2;
-                if (longKnown && lapLongOk)
-                    LapCheck(type, BarRole.Longitudinal, longZones, _settings.LapLongitudinal, PileTables.LapLongitudinal, half);
-                if (spiralZones.Count > 0 && lapSpiralOk)
-                    LapCheck(type, BarRole.Spiral, spiralZones, _settings.LapSpiral, PileTables.LapSpiral, half);
-                if (!type.IsBlocked(BarRole.Ring) && lapRingOk)
+                LapCheck(type, BarRole.Longitudinal, longZones, half);
+                LapCheck(type, BarRole.Spiral, spiralZones, half);
+                if (_laps[BarRole.Ring].Ok)
                 {
-                    foreach (PileZoneRow zone in ringZones)
+                    foreach (PileZoneRow zone in ringsThatFit)
                     {
                         int length = RingLength(inner, dl, zone.Bar);
                         if (length <= _settings.StockLength) continue;
@@ -366,14 +391,14 @@ namespace mbi.rebarx.core
                 }
             }
 
+            // The spacing of the longitudinal bars, in each zone whose values are valid.
+            if (circle.HasValue && minimumOk)
+                SpacingCheck(type, longZones.Where(z => !type.InvalidZones.Contains(z)), circle.Value, dl);
+
             // The bars of every bar type no Error stopped, in mark order.
             var bars = new List<Pending>();
             if (!type.IsBlocked(BarRole.Longitudinal))
-            {
                 bars.AddRange(LongitudinalBars(longZones, row.CageLength, dl));
-                if (circle.HasValue && minimumOk)
-                    SpacingCheck(type, longZones, circle.Value, dl);
-            }
             if (!type.IsBlocked(BarRole.Spiral))
                 bars.AddRange(SpiralBars(spiralZones, inner));
             if (!type.IsBlocked(BarRole.Ring))
@@ -391,12 +416,13 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>
-        /// Z-01: sorted, the zones must run from the top to the cage bottom with no gap and no overlap. Returns true
-        /// when they do.
+        /// Z-01: sorted, the zones must run from the top to the cage bottom with no gap and no overlap; with the cage length
+        /// refused, they are checked for gaps and overlaps alone. Returns true when they pass.
         /// </summary>
         private bool Covers(TypeState type, BarRole role, List<PileZoneRow> zones)
         {
             int before = _issues.Count;
+            bool cageKnown = type.CageOk;
             double cage = type.Row.CageLength;
             double cursor = 0;
             PileZoneRow reacher = null;     // the zone that brought the cover down to the cursor
@@ -414,7 +440,7 @@ namespace mbi.rebarx.core
                     Coverage(type, role, "overlap", zone.From, Math.Min(cursor, zone.To),
                              Cells(Cell(reacher.Table, reacher.Row, PileTables.To), Cell(zone.Table, zone.Row, PileTables.From)));
                 }
-                if (zone.To > cage + Tol)
+                if (cageKnown && zone.To > cage + Tol)
                 {
                     Coverage(type, role, "beyond", Math.Max(zone.From, cage), zone.To,
                              Cells(Cell(zone.Table, zone.Row, PileTables.To), Cell(PileTables.Types, type.Row.Row, PileTables.CageLength)));
@@ -425,7 +451,7 @@ namespace mbi.rebarx.core
                     reacher = zone;
                 }
             }
-            if (cursor < cage - Tol)
+            if (cageKnown && cursor < cage - Tol)
             {
                 Coverage(type, role, "uncovered", cursor, cage,
                          Cells(Cell(reacher.Table, reacher.Row, PileTables.To), Cell(PileTables.Types, type.Row.Row, PileTables.CageLength)));
@@ -440,22 +466,23 @@ namespace mbi.rebarx.core
                         IssueText.Pair("problem", problem), IssueText.Pair("from", from), IssueText.Pair("to", to) });
         }
 
-        /// <summary>K-01: a lap of half a stock bar or more cannot cut a run.</summary>
-        private void LapCheck(TypeState type, BarRole role, List<PileZoneRow> zones, double lapInBars, string lapColumn,
-                              double half)
+        /// <summary>K-01: a lap of half a stock bar or more cannot cut a run; each zone with a valid bar is checked.</summary>
+        private void LapCheck(TypeState type, BarRole role, List<PileZoneRow> zones, double half)
         {
-            List<PileZoneRow> over = zones.Where(z => IsValidBar(z.Bar) && lapInBars * z.Bar >= half).ToList();
+            Lap lap = _laps[role];
+            if (!lap.Ok) return;
+            List<PileZoneRow> over = zones.Where(z => IsValidBar(z.Bar) && LapLength(role, z.Bar) >= half).ToList();
             if (over.Count == 0) return;
-            var cells = new List<SourceRef> { Cell(PileTables.Settings, 0, lapColumn), Cell(PileTables.Settings, 0, PileTables.StockLength) };
+            var cells = new List<SourceRef> { Cell(PileTables.Settings, 0, lap.Column), Cell(PileTables.Settings, 0, PileTables.StockLength) };
             cells.AddRange(over.Select(z => Cell(z.Table, z.Row, PileTables.Bar)));
             Add(PileRules.LapTooLong, IssueSeverity.Error, cells, Keys(type.Mark, role),
                 new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("role", RoleName(role)),
-                        IssueText.Pair("lap", over.Max(z => lapInBars * z.Bar)), IssueText.Pair("stock", _settings.StockLength) });
+                        IssueText.Pair("lap", over.Max(z => LapLength(role, z.Bar))), IssueText.Pair("stock", _settings.StockLength) });
             type.Blocked.Add(role);
         }
 
         /// <summary>S-01: the clear distance between neighbouring longitudinal bars, along the chord, in each zone.</summary>
-        private void SpacingCheck(TypeState type, List<PileZoneRow> zones, double circle, double dl)
+        private void SpacingCheck(TypeState type, IEnumerable<PileZoneRow> zones, double circle, double dl)
         {
             double minimum = _settings.MinClearSpacing;
             foreach (PileZoneRow zone in zones)
@@ -481,7 +508,7 @@ namespace mbi.rebarx.core
         private IEnumerable<Pending> LongitudinalBars(List<PileZoneRow> zones, double cage, double dl)
         {
             double stock = _settings.StockLength;
-            double lap = _settings.LapLongitudinal * dl;
+            double lap = LapLength(BarRole.Longitudinal, dl);
             var counts = zones.Select(z => (int)((LongitudinalZoneRow)z).Count).Concat(new[] { 0 }).ToList();
             var groups = new List<Group>();
             for (int j = zones.Count - 1; j >= 0; j--)
@@ -524,7 +551,7 @@ namespace mbi.rebarx.core
                 double perTurn = BarCutting.HelixTurn(inner + ds, pitch);
                 double turns = (zone.To - zone.From) / pitch;
                 double total = turns * perTurn;
-                BarRun cut = BarCutting.Cut(total, stock, _settings.LapSpiral * ds);
+                BarRun cut = BarCutting.Cut(total, stock, LapLength(BarRole.Spiral, ds));
                 if (cut.FullBars > 0)
                 {
                     int full = BarCutting.RoundUp(stock);
@@ -545,7 +572,7 @@ namespace mbi.rebarx.core
             foreach (PileZoneRow zone in zones)
             {
                 double spacing = ((RingZoneRow)zone).Spacing;
-                int count = (int)Math.Floor((zone.To - zone.From) / spacing + 1e-9) + 1;
+                int count = (int)Math.Floor((zone.To - zone.From + Tol) / spacing) + 1;
                 bool shared = lastPosition.HasValue && Math.Abs(zone.From - lastPosition.Value) < Tol;
                 lastPosition = zone.From + (count - 1) * spacing;
                 if (shared) count--;
@@ -562,7 +589,13 @@ namespace mbi.rebarx.core
         private int RingLength(double inner, double dl, double dr)
         {
             double centre = inner - 2 * dl - dr;
-            return BarCutting.RoundUp(Math.PI * centre + _settings.LapRing * dr);
+            return BarCutting.RoundUp(Math.PI * centre + LapLength(BarRole.Ring, dr));
+        }
+
+        /// <summary>A bar type's lap, mm: its setting, in bar diameters, times the bar. K-01 and the cutters read it here.</summary>
+        private double LapLength(BarRole role, double bar)
+        {
+            return _laps[role].InBars * bar;
         }
 
         // ---- Helpers -------------------------------------------------------------------------------------------
@@ -660,7 +693,11 @@ namespace mbi.rebarx.core
 
             internal string Mark { get; }
 
-            internal bool GeometryOk { get; set; }
+            /// <summary>The pile's diameter and cover are valid.</summary>
+            internal bool SectionOk { get; set; }
+
+            /// <summary>The cage length is valid.</summary>
+            internal bool CageOk { get; set; }
 
             internal bool LongitudinalBarsOk { get; set; }
 
@@ -670,17 +707,39 @@ namespace mbi.rebarx.core
 
             internal HashSet<BarRole> Blocked { get; } = new HashSet<BarRole>();
 
-            internal HashSet<BarRole> InvalidRows { get; } = new HashSet<BarRole>();
+            /// <summary>The zones with a value V-01 refused.</summary>
+            internal HashSet<PileZoneRow> InvalidZones { get; } = new HashSet<PileZoneRow>();
 
             internal List<PileZoneRow> Zones(BarRole role)
             {
                 return _zones[role];
             }
 
+            internal bool HasInvalidZone(BarRole role)
+            {
+                return _zones[role].Any(InvalidZones.Contains);
+            }
+
             internal bool IsBlocked(BarRole role)
             {
                 return Blocked.Contains(role);
             }
+        }
+
+        /// <summary>One bar type's lap: the setting it is read from, its value in bar diameters, and whether V-01 passed it.</summary>
+        private sealed class Lap
+        {
+            internal Lap(string column, double inBars)
+            {
+                Column = column;
+                InBars = inBars;
+            }
+
+            internal string Column { get; }
+
+            internal double InBars { get; }
+
+            internal bool Ok { get; set; }
         }
 
         private sealed class Group

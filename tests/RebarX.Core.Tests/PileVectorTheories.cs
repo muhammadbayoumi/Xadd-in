@@ -6,6 +6,7 @@ using System.Linq;
 using mbi.rebarx.core;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using RebarX.Core.Tests.Support;
 using Xunit;
 
 namespace RebarX.Core.Tests
@@ -41,6 +42,7 @@ namespace RebarX.Core.Tests
         {
             JObject @case = Cases().Single(c => (string)c["id"] == id);
             PileSchedule schedule = PileSchedule.Build(ReadInput((JObject)@case["input"]));
+            Expect.Consistent(schedule);
 
             var check = new Check();
             Compare(schedule, (JObject)@case["expect"], check);
@@ -48,6 +50,40 @@ namespace RebarX.Core.Tests
             Assert.True(check.Failures.Count == 0,
                 check.Failures.Count + " of " + check.Comparisons + " comparisons failed:\n" + string.Join("\n", check.Failures));
             Assert.True(check.Comparisons > 0, id + " compared nothing.");
+        }
+
+        /// <summary>
+        /// Every case the model writes, each with the comparisons it makes, as StationX's vector harness pins its files: a
+        /// case dropped from the file, or a field the harness stops comparing, fails here and not in silence.
+        /// </summary>
+        [Fact]
+        public void Every_case_is_compared_field_by_field()
+        {
+            var pinned = new Dictionary<string, int>(StringComparer.Ordinal)
+            {
+                { "workbook-spiral", 60 },
+                { "example-p1", 140 },
+                { "spiral-sizes-and-ring-zones", 261 },
+                { "curtailment-at-the-bottom", 92 },
+                { "long-cage", 92 },
+                { "zones-that-do-not-cover", 68 },
+                { "clear-spacing", 77 },
+            };
+
+            var actual = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (JObject @case in Cases())
+            {
+                var check = new Check();
+                Compare(PileSchedule.Build(ReadInput((JObject)@case["input"])), (JObject)@case["expect"], check);
+                actual.Add((string)@case["id"], check.Comparisons);
+            }
+
+            Assert.True(Show(pinned) == Show(actual), "Pinned: " + Show(pinned) + "\nActual: " + Show(actual));
+        }
+
+        private static string Show(Dictionary<string, int> comparisons)
+        {
+            return string.Join(", ", comparisons.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => p.Key + " " + p.Value));
         }
 
         private static IEnumerable<JObject> Cases()

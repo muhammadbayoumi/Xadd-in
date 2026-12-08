@@ -237,7 +237,10 @@ namespace mbi.rebarx.core
         /// <summary>The bar types an Error stopped; their bars are not in <see cref="Bars"/>.</summary>
         public IReadOnlyList<BarRole> Blocked { get; }
 
-        /// <summary>The diameter of the circle through the longitudinal bars' centres, mm; null when unknown.</summary>
+        /// <summary>
+        /// The diameter of the circle through the longitudinal bars' centres, mm; null when unknown, or when the cage does
+        /// not fit inside the pile (F-01).
+        /// </summary>
         public double? LongitudinalCircle { get; }
 
         /// <summary>The steel in one pile, kg, from the bars computed.</summary>

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using mbi.rebarx.core;
@@ -30,9 +31,12 @@ namespace RebarX.Core.Tests.Support
             new PileRow(1, "A2", "P1", 1003.6, 2000.0, -2.5, -14.5),
         };
 
+        /// <summary>Builds the schedule, and holds it to the invariants every schedule obeys.</summary>
         public PileSchedule Build()
         {
-            return PileSchedule.Build(new PileProject(Settings, Types, Longitudinal, Spiral, Rings, Piles));
+            PileSchedule schedule = PileSchedule.Build(new PileProject(Settings, Types, Longitudinal, Spiral, Rings, Piles));
+            Expect.Consistent(schedule);
+            return schedule;
         }
 
         public static PileSettings With(double stock = 12000, double lapLong = 40, double lapSpiral = 60,
@@ -57,6 +61,39 @@ namespace RebarX.Core.Tests.Support
         {
             var other = schedule.Issues.Where(i => !rules.Contains(i.RuleId)).ToList();
             Assert.True(other.Count == 0, "Unexpected issues: " + Describe(schedule));
+        }
+
+        /// <summary>
+        /// The schedule obeys its Errors: each type stops exactly the bar types its Errors block, by its mark or for
+        /// every type; a stopped bar type has no bars; and the piles counted are the piles of the scheduled types.
+        /// </summary>
+        public static void Consistent(PileSchedule schedule)
+        {
+            foreach (PileTypeSchedule type in schedule.Types)
+            {
+                var stopped = schedule.Issues.Where(i => i.Severity == IssueSeverity.Error)
+                                             .SelectMany(i => i.Blocks)
+                                             .Where(k => k.Subject == null || k.Subject == type.Mark)
+                                             .Select(k => Role(k.Kind))
+                                             .Distinct().OrderBy(r => r).ToList();
+                Assert.True(stopped.SequenceEqual(type.Blocked),
+                            type.Mark + ": the issues stop [" + string.Join(", ", stopped) + "], the schedule stops ["
+                            + string.Join(", ", type.Blocked) + "]: " + Describe(schedule));
+                foreach (BarRole role in type.Blocked)
+                    Assert.True(type.Bars.All(b => b.Role != role), type.Mark + ": the stopped " + role + " bars are listed.");
+                int counted = schedule.Piles.Count(p => p.IsCounted
+                                                        && string.Equals((p.Row.Type ?? "").Trim(), type.Mark,
+                                                                         StringComparison.OrdinalIgnoreCase));
+                Assert.True(counted == type.Piles, type.Mark + ": " + type.Piles + " piles, " + counted + " counted.");
+            }
+            Assert.Equal(schedule.Types.Sum(t => t.Piles), schedule.Piles.Count(p => p.IsCounted));
+        }
+
+        private static BarRole Role(OutputKind kind)
+        {
+            if (kind == OutputKind.LongitudinalBars) return BarRole.Longitudinal;
+            if (kind == OutputKind.SpiralBars) return BarRole.Spiral;
+            return BarRole.Ring;
         }
 
         public static string Describe(PileSchedule schedule)
