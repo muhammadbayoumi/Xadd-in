@@ -57,6 +57,33 @@ namespace Window.Core.Tests
         }
 
         [Fact]
+        public void Visiting_the_first_page_again_changes_nothing()
+        {
+            var history = Visited("a");
+
+            Assert.False(history.Visit("a"));
+
+            Assert.Equal("a", history.Current);
+            Assert.False(history.CanGoBack);
+            Assert.False(history.CanGoForward);
+        }
+
+        [Fact]
+        public void Visiting_the_current_page_again_after_going_back_keeps_the_pages_ahead()
+        {
+            var history = Visited("a", "b", "c");
+            history.Back();
+
+            Assert.False(history.Visit("b"));
+
+            Assert.Equal("b", history.Current);
+            Assert.True(history.CanGoForward);
+            Assert.True(history.Forward());
+            Assert.Equal("c", history.Current);
+            Assert.False(history.CanGoForward);
+        }
+
+        [Fact]
         public void Back_and_forward_walk_the_pages_visited_in_order()
         {
             var history = Visited("a", "b", "c");
@@ -111,6 +138,21 @@ namespace Window.Core.Tests
         }
 
         [Fact]
+        public void Visiting_a_page_after_going_back_once_drops_the_one_page_ahead()
+        {
+            var history = Visited("a", "b");
+            history.Back();
+
+            Assert.True(history.Visit("c"));
+
+            Assert.Equal("c", history.Current);
+            Assert.False(history.CanGoForward);
+            Assert.True(history.Back());
+            Assert.Equal("a", history.Current);
+            Assert.False(history.CanGoBack);
+        }
+
+        [Fact]
         public void Visiting_the_page_ahead_after_going_back_is_a_new_visit()
         {
             var history = Visited("a", "b", "c");
@@ -154,14 +196,22 @@ namespace Window.Core.Tests
         [Fact]
         public void A_missing_page_id_is_refused_and_changes_nothing()
         {
-            var history = Visited("a");
+            // A page behind and a page ahead, so a refusal that dropped either would show.
+            var history = Visited("a", "b", "c");
+            history.Back();
 
             Assert.Throws<ArgumentNullException>(() => history.Visit(null));
             Assert.Throws<ArgumentException>(() => history.Visit(""));
             Assert.Throws<ArgumentException>(() => history.Visit("   "));
             Assert.Throws<ArgumentNullException>(() => history.Remove(null));
             Assert.Throws<ArgumentException>(() => history.Remove(""));
+            Assert.Throws<ArgumentException>(() => history.Remove("   "));
 
+            Assert.Equal("b", history.Current);
+            Assert.True(history.Forward());
+            Assert.Equal("c", history.Current);
+            Assert.True(history.Back());
+            Assert.True(history.Back());
             Assert.Equal("a", history.Current);
             Assert.False(history.CanGoBack);
         }
@@ -232,6 +282,21 @@ namespace Window.Core.Tests
             Assert.False(history.CanGoBack);
             Assert.True(history.Forward());
             Assert.Equal("b", history.Current);
+        }
+
+        [Fact]
+        public void Removing_a_page_merges_only_the_entries_it_leaves_side_by_side()
+        {
+            var history = Visited("b", "a", "b", "c");
+
+            Assert.True(history.Remove("c"));
+
+            Assert.Equal("b", history.Current);
+            Assert.True(history.Back());
+            Assert.Equal("a", history.Current);
+            Assert.True(history.Back());
+            Assert.Equal("b", history.Current);
+            Assert.False(history.CanGoBack);
         }
 
         [Fact]
