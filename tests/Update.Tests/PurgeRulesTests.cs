@@ -18,10 +18,13 @@ namespace Update.Tests
         [InlineData(PlainKey, "mbiXaddin")]
         // Identity.Product, the name the dialogs use.
         [InlineData(PlainKey, "mbiX add-in")]
-        // A key named after the storage key, with no display name at all.
+        // A key named after the storage key, with no display name at all, and under a display name that
+        // carries neither name: the key name alone decides.
         [InlineData("mbiXaddin", null)]
-        // The identity inside longer names.
+        [InlineData("mbiXaddin", "Another product")]
+        // The identity inside longer names, and not only at their start.
         [InlineData(PlainKey, "mbiXaddin (MBI)")]
+        [InlineData(PlainKey, "MBI mbiXaddin Tools")]
         [InlineData(PlainKey, "The mbiX add-in for Excel")]
         [InlineData("{mbiXaddin}.1", "")]
         public void An_entry_carrying_the_add_ins_identity_is_purged(string keyName, string displayName)
@@ -48,6 +51,8 @@ namespace Update.Tests
         [InlineData(PlainKey, "mbiX addin")]
         [InlineData(PlainKey, "mbiX add-on")]
         [InlineData("mbiXadd", "MBI Tools")]
+        // The product name counts in the display name only: a key named after it, listing another name.
+        [InlineData("mbiX add-in", "Another product")]
         // Nothing to match on.
         [InlineData(PlainKey, null)]
         [InlineData(PlainKey, "")]
@@ -76,6 +81,8 @@ namespace Update.Tests
         // Unlike the Uninstall rule, this one respects case. Pinned as found (#134), not as chosen.
         [InlineData("file:///D:/Deploy/MBIXADDIN.VSTO")]
         [InlineData("file:///D:/Deploy/mbixaddin.vsto")]
+        // Only the storage key counts here, never the product name.
+        [InlineData("file:///C:/Program Files/mbiX add-in Viewer/Viewer.vsto")]
         // Another add-in, and nothing to match on.
         [InlineData("file:///C:/Program Files/Other/OtherAddin.vsto")]
         [InlineData("")]
