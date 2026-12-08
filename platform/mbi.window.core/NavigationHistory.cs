@@ -10,8 +10,7 @@ namespace mbi.window.core
     /// <list type="bullet">
     /// <item><description>visiting a page makes it the current one, and visiting the current page again changes nothing;</description></item>
     /// <item><description>back returns to the page visited before, and forward undoes a back;</description></item>
-    /// <item><description>a visit after going back drops the pages that were ahead;</description></item>
-    /// <item><description>a page that goes away, such as one whose module was switched off, leaves the history (<see cref="Remove"/>).</description></item>
+    /// <item><description>a visit after going back drops the pages that were ahead.</description></item>
     /// </list>
     /// A page is known by its id, text the window does not read: each product chooses its ids, and they are
     /// compared exactly (ordinal). Every visit is kept, since one entry is a short string. Not thread-safe: the
@@ -22,7 +21,7 @@ namespace mbi.window.core
         private readonly List<string> _pages = new List<string>();
         private int _current = -1;
 
-        /// <summary>The page shown now, or null before the first visit and after the last page has gone.</summary>
+        /// <summary>The page shown now, or null before the first visit.</summary>
         public string Current
         {
             get { return _current < 0 ? null : _pages[_current]; }
@@ -79,43 +78,6 @@ namespace mbi.window.core
                 return false;
             _current++;
             return true;
-        }
-
-        /// <summary>
-        /// Takes a page that went away out of the history, so neither button leads to it. Every entry of it goes,
-        /// and entries of one page that end up side by side merge into one. The current page stays if it remains.
-        /// Otherwise the nearest page before it becomes current, then the nearest page after it, then none.
-        /// </summary>
-        /// <returns>Whether the current page changed, so the window shows the new <see cref="Current"/>.</returns>
-        /// <exception cref="ArgumentNullException"><paramref name="page"/> is null.</exception>
-        /// <exception cref="ArgumentException"><paramref name="page"/> is empty or only white space.</exception>
-        public bool Remove(string page)
-        {
-            Require(page);
-            if (!_pages.Exists(p => Same(p, page)))
-                return false;
-
-            string before = Current;
-            var kept = new List<string>(_pages.Count);
-            int current = -1;
-            for (int i = 0; i < _pages.Count; i++)
-            {
-                string entry = _pages[i];
-                if (Same(entry, page))
-                    continue;
-                if (kept.Count == 0 || !Same(kept[kept.Count - 1], entry))
-                    kept.Add(entry);
-                // An entry at or before the old current one: the last of them that survives is where the user was.
-                if (i <= _current)
-                    current = kept.Count - 1;
-            }
-            if (current < 0 && kept.Count > 0)
-                current = 0;
-
-            _pages.Clear();
-            _pages.AddRange(kept);
-            _current = current;
-            return !Same(before, Current);
         }
 
         private static bool Same(string a, string b)
