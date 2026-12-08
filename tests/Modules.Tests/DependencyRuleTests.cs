@@ -28,12 +28,16 @@ namespace Modules.Tests
         /// <summary>A referenced assembly, by the table's columns.</summary>
         public enum Column { BaseLibrary, WinFormsAndDrawing, OfficeOrVsto, Platform, Core, Ui, AddIn, NotInTheTable }
 
-        /// <summary>Design 2.3.1, one row per production assembly: the columns it may reference.</summary>
+        /// <summary>
+        /// One row per production assembly: the columns it may reference. The rows are design 2.3.1's, apart from the
+        /// window core's, which milestone 2 (the mbi-window foundation) holds to the base library.
+        /// </summary>
         private static readonly Dictionary<string, Column[]> Rows = new Dictionary<string, Column[]>(StringComparer.OrdinalIgnoreCase)
         {
             ["mbi.stationx.core"] = new[] { Column.BaseLibrary },
             ["mbi.platform"] = new[] { Column.BaseLibrary, Column.WinFormsAndDrawing },
             ["mbi.stationx.ui"] = new[] { Column.BaseLibrary, Column.WinFormsAndDrawing, Column.Platform, Column.Core },
+            ["mbi.window.core"] = new[] { Column.BaseLibrary },
         };
 
         public static IEnumerable<object[]> Assemblies() => Rows.Keys.Select(name => new object[] { name });
