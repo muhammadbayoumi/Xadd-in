@@ -183,7 +183,7 @@ namespace RebarX.Core.Tests
             Assert.Empty(schedule.Types);
             Assert.Equal(5, schedule.Issues.Count(i => i.RuleId == PileRules.UnknownType));
             Issue pile = schedule.Issues.First(i => i.RuleId == PileRules.UnknownType && i.Data.ContainsKey("pile"));
-            Expect.Blocks(pile, (OutputKind.Pile, "A1"));
+            Assert.Empty(pile.Blocks);
         }
 
         [Fact]
@@ -227,7 +227,7 @@ namespace RebarX.Core.Tests
 
             Issue issue = Expect.Single(schedule, PileRules.UnknownType);
             Expect.Cell(issue.Cells.Single(), PileTables.Piles, 2, PileTables.Type);
-            Expect.Blocks(issue, (OutputKind.Pile, "B1"));
+            Assert.Empty(issue.Blocks);
             Assert.Equal(2, Expect.Type(schedule, "P1").Piles);
             Assert.Equal(3, schedule.Piles.Count);
         }

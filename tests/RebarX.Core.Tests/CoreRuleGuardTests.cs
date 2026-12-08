@@ -111,13 +111,31 @@ namespace RebarX.Core.Tests
 
             var found = new List<string>();
             foreach (string file in files)
-            {
-                string code = CodeOnly(File.ReadAllText(file));
-                found.AddRange(Forbidden.Where(token => code.Contains(token))
-                                        .Select(token => Path.GetFileName(file) + ": " + token));
-            }
+                found.AddRange(ForbiddenIn(File.ReadAllText(file)).Select(token => Path.GetFileName(file) + ": " + token));
 
             Assert.True(found.Count == 0, "The core must stay pure: " + string.Join(", ", found));
+        }
+
+        public static IEnumerable<object[]> ForbiddenShapes()
+        {
+            return Forbidden.Select(token => new object[] { token });
+        }
+
+        [Theory]
+        [MemberData(nameof(ForbiddenShapes))]
+        public void The_purity_scanner_finds_each_forbidden_shape_in_code_and_not_in_a_comment_or_a_string(string token)
+        {
+            // Each entry, followed by more code as it is in real use, is found; the same text out of the code is not.
+            Assert.Contains(token, ForbiddenIn("var x = " + token + "Member;"));
+            Assert.Empty(ForbiddenIn("// " + token + "\n/* " + token + " */\n"
+                                     + "var s = \"" + token + "\";\nvar t = @\"" + token + "\";"));
+        }
+
+        /// <summary>The forbidden shapes in a source text's code, its comments and strings left out.</summary>
+        private static List<string> ForbiddenIn(string source)
+        {
+            string code = CodeOnly(source);
+            return Forbidden.Where(token => code.Contains(token)).ToList();
         }
 
         [Fact]

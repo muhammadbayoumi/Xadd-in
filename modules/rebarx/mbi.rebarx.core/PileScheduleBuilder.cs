@@ -215,7 +215,7 @@ namespace mbi.rebarx.core
                 else if (!repeated.Contains(typeMark))
                 {
                     Add(PileRules.UnknownType, IssueSeverity.Error, Cells(Cell(PileTables.Piles, pile.Row, PileTables.Type)),
-                        new[] { new OutputKey(OutputKind.Pile, mark) },
+                        null,
                         new[] { IssueText.Pair("pile", mark), IssueText.Pair("type", typeMark) });
                 }
             }
