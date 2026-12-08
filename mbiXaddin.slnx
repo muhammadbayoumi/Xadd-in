@@ -1,5 +1,6 @@
 <Solution>
   <Project Path="mbiXaddin/mbiXaddin.csproj" Id="f0056f9f-4954-4e56-a739-177a70f3ef61" />
+  <Project Path="modules/rebarx/mbi.rebarx.core/mbi.rebarx.core.csproj" />
   <Project Path="modules/stationx/mbi.stationx.core/mbi.stationx.core.csproj" />
   <Project Path="tests/Core.Tests/Core.Tests.csproj" />
   <Project Path="tests/Export.Tests/Export.Tests.csproj" />
@@ -7,6 +8,7 @@
   <Project Path="tests/Logging.Tests/Logging.Tests.csproj" />
   <Project Path="tests/Network.Tests/Network.Tests.csproj" />
   <Project Path="tests/PipelineDb.Tests/PipelineDb.Tests.csproj" />
+  <Project Path="tests/RebarX.Core.Tests/RebarX.Core.Tests.csproj" />
   <Project Path="tests/StationX.Core.Tests/StationX.Core.Tests.csproj" />
   <Project Path="tests/Sync.Tests/Sync.Tests.csproj" />
   <Project Path="tests/SyncDb.Tests/SyncDb.Tests.csproj" />
