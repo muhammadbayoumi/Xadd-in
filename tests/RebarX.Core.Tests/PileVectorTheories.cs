@@ -1,0 +1,254 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using mbi.rebarx.core;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using Xunit;
+
+namespace RebarX.Core.Tests
+{
+    /// <summary>
+    /// The model's vectors (tools/rebarx/pile_model.py, schema rebarx-pile-vectors/1): one theory row per case, every
+    /// expected field compared, the issues as a set. Lengths and counts must be equal; every other number within a
+    /// relative 1e-9, so the same run passes on net8.0, net48 x64 and net48 x86.
+    /// </summary>
+    public class PileVectorTheories
+    {
+        private const string Schema = "rebarx-pile-vectors/1";
+        private const double Relative = 1e-9;
+
+        private static readonly Lazy<JObject> VectorDoc = new Lazy<JObject>(Load);
+
+        public static IEnumerable<object[]> CaseIds()
+        {
+            return Cases().Select(c => new object[] { (string)c["id"] });
+        }
+
+        [Fact]
+        public void The_vector_file_has_its_schema_and_cases()
+        {
+            Assert.Equal(Schema, (string)VectorDoc.Value["schema"]);
+            Assert.Equal("mm", (string)VectorDoc.Value["units"]);
+            Assert.True(Cases().Count() >= 5, "Too few vector cases.");
+        }
+
+        [Theory]
+        [MemberData(nameof(CaseIds))]
+        public void The_core_reproduces_the_model(string id)
+        {
+            JObject @case = Cases().Single(c => (string)c["id"] == id);
+            PileSchedule schedule = PileSchedule.Build(ReadInput((JObject)@case["input"]));
+
+            var check = new Check();
+            Compare(schedule, (JObject)@case["expect"], check);
+
+            Assert.True(check.Failures.Count == 0,
+                check.Failures.Count + " of " + check.Comparisons + " comparisons failed:\n" + string.Join("\n", check.Failures));
+            Assert.True(check.Comparisons > 0, id + " compared nothing.");
+        }
+
+        private static IEnumerable<JObject> Cases()
+        {
+            return ((JArray)VectorDoc.Value["cases"]).Cast<JObject>();
+        }
+
+        private static JObject Load()
+        {
+            string path = Path.Combine(AppContext.BaseDirectory, "vectors", "pile_schedule.json");
+            using (var text = new StreamReader(path))
+            using (var reader = new JsonTextReader(text)
+            {
+                DateParseHandling = DateParseHandling.None,
+                FloatParseHandling = FloatParseHandling.Double,
+            })
+            {
+                return JObject.Load(reader);
+            }
+        }
+
+        // ---- Input ----------------------------------------------------------------------------------------------
+
+        internal static PileProject ReadInput(JObject input)
+        {
+            var s = (JObject)input["settings"];
+            var settings = new PileSettings((double)s["stockLength"], (double)s["lapLongitudinal"], (double)s["lapSpiral"],
+                                            (double)s["lapRing"], (double)s["minClearSpacing"]);
+            var types = Rows(input, "types").Select((t, i) => new PileTypeRow(i, (string)t["mark"], (double)t["diameter"],
+                                                                                (double)t["cover"], (double)t["cageLength"]));
+            var longitudinal = Rows(input, "longitudinal").Select((z, i) =>
+                new LongitudinalZoneRow(i, (string)z["type"], (double)z["from"], (double)z["to"], (double)z["count"], (double)z["bar"]));
+            var spiral = Rows(input, "spiral").Select((z, i) =>
+                new SpiralZoneRow(i, (string)z["type"], (double)z["from"], (double)z["to"], (double)z["bar"], (double)z["pitch"]));
+            var rings = Rows(input, "ring").Select((z, i) =>
+                new RingZoneRow(i, (string)z["type"], (double)z["from"], (double)z["to"], (double)z["bar"], (double)z["spacing"]));
+            var piles = Rows(input, "piles").Select((p, i) =>
+                new PileRow(i, (string)p["mark"], (string)p["type"], (double?)p["x"], (double?)p["y"], (double?)p["cutOff"],
+                            (double?)p["toe"]));
+            return new PileProject(settings, types.ToList(), longitudinal.ToList(), spiral.ToList(), rings.ToList(), piles.ToList());
+        }
+
+        private static IEnumerable<JObject> Rows(JObject input, string table)
+        {
+            return ((JArray)input[table]).Cast<JObject>();
+        }
+
+        // ---- Comparison -----------------------------------------------------------------------------------------
+
+        private static void Compare(PileSchedule actual, JObject expect, Check check)
+        {
+            check.Number("kgTotal", actual.KgTotal, expect["kgTotal"]);
+
+            var types = (JArray)expect["types"];
+            check.Exact("types.count", actual.Types.Count, types.Count);
+            for (int t = 0; t < Math.Min(actual.Types.Count, types.Count); t++)
+            {
+                PileTypeSchedule a = actual.Types[t];
+                var e = (JObject)types[t];
+                string at = "types[" + (string)e["type"] + "]";
+                check.Exact(at + ".type", a.Mark, (string)e["type"]);
+                check.Exact(at + ".piles", a.Piles, (int)e["piles"]);
+                var computed = (JObject)e["computed"];
+                check.Exact(at + ".computed.longitudinal", !a.IsBlocked(BarRole.Longitudinal), (bool)computed["longitudinal"]);
+                check.Exact(at + ".computed.spiral", !a.IsBlocked(BarRole.Spiral), (bool)computed["spiral"]);
+                check.Exact(at + ".computed.ring", !a.IsBlocked(BarRole.Ring), (bool)computed["ring"]);
+                check.Optional(at + ".longitudinalCircle", a.LongitudinalCircle, e["longitudinalCircle"]);
+                check.Number(at + ".kgPerPile", a.KgPerPile, e["kgPerPile"]);
+                check.Number(at + ".kgTotal", a.KgTotal, e["kgTotal"]);
+
+                var bars = (JArray)e["bars"];
+                check.Exact(at + ".bars.count", a.Bars.Count, bars.Count);
+                for (int b = 0; b < Math.Min(a.Bars.Count, bars.Count); b++)
+                    CompareBar(a.Bars[b], (JObject)bars[b], at + ".bars[" + b + "]", check);
+            }
+
+            CompareIssues(actual.Issues, (JArray)expect["issues"], check);
+        }
+
+        private static void CompareBar(ScheduleBar a, JObject e, string at, Check check)
+        {
+            check.Exact(at + ".mark", a.Mark, (string)e["mark"]);
+            check.Exact(at + ".role", Name(a.Role), (string)e["role"]);
+            check.Exact(at + ".shape", Name(a.Shape), (string)e["shape"]);
+            check.Exact(at + ".code", a.ShapeCode, (string)e["code"]);
+            check.Number(at + ".bar", a.Bar, e["bar"]);
+            check.Exact(at + ".length", a.Length, (int)e["length"]);
+            check.Exact(at + ".perPile", a.PerPile, (int)e["perPile"]);
+            check.Exact(at + ".piles", a.Piles, (int)e["piles"]);
+            check.Exact(at + ".total", a.Total, (long)e["total"]);
+            check.Optional(at + ".A", a.A, e["A"]);
+            check.Optional(at + ".B", a.B, e["B"]);
+            check.Optional(at + ".C", a.C, e["C"]);
+            check.Number(at + ".from", a.From, e["from"]);
+            check.Number(at + ".to", a.To, e["to"]);
+            check.Number(at + ".kgEach", a.KgEach, e["kgEach"]);
+            check.Number(at + ".kgTotal", a.KgTotal, e["kgTotal"]);
+        }
+
+        /// <summary>The issues as a set: every expected issue matched once, by rule, severity and every data value.</summary>
+        private static void CompareIssues(IReadOnlyList<Issue> actual, JArray expected, Check check)
+        {
+            var left = actual.ToList();
+            check.Exact("issues.count", actual.Count, expected.Count);
+            foreach (JObject e in expected.Cast<JObject>())
+            {
+                string rule = (string)e["rule"];
+                var severity = (IssueSeverity)Enum.Parse(typeof(IssueSeverity), (string)e["severity"]);
+                var data = (JObject)e["data"];
+                Issue match = left.FirstOrDefault(i => i.RuleId == rule && i.Severity == severity && SameData(i, data));
+                check.Comparisons++;
+                if (match == null)
+                {
+                    check.Failures.Add("issues: no " + rule + " " + severity + " with " + data.ToString(Formatting.None)
+                                       + "; found " + string.Join("; ", left.Select(Describe)));
+                    continue;
+                }
+                left.Remove(match);
+            }
+        }
+
+        private static bool SameData(Issue issue, JObject data)
+        {
+            if (issue.Data.Count != data.Count) return false;
+            foreach (JProperty p in data.Properties())
+            {
+                string value;
+                if (!issue.Data.TryGetValue(p.Name, out value)) return false;
+                if (p.Value.Type == JTokenType.Integer || p.Value.Type == JTokenType.Float)
+                {
+                    double parsed;
+                    if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out parsed)) return false;
+                    if (!Close(parsed, (double)p.Value)) return false;
+                }
+                else if (value != (string)p.Value)
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private static string Describe(Issue issue)
+        {
+            return issue.RuleId + " " + issue.Severity + " {"
+                   + string.Join(", ", issue.Data.Select(d => d.Key + "=" + d.Value)) + "}";
+        }
+
+        private static string Name(BarRole role)
+        {
+            return role == BarRole.Longitudinal ? "longitudinal" : role == BarRole.Spiral ? "spiral" : "ring";
+        }
+
+        private static string Name(BarShape shape)
+        {
+            return shape == BarShape.Straight ? "straight" : shape == BarShape.Helix ? "helix" : "ring";
+        }
+
+        private static bool Close(double actual, double expected)
+        {
+            return Math.Abs(actual - expected) <= Relative * Math.Max(Math.Abs(expected), 1.0);
+        }
+
+        private sealed class Check
+        {
+            public readonly List<string> Failures = new List<string>();
+            public int Comparisons;
+
+            public void Exact<T>(string field, T actual, T expected)
+            {
+                Comparisons++;
+                if (!EqualityComparer<T>.Default.Equals(actual, expected))
+                    Failures.Add(field + ": " + actual + " where the model has " + expected);
+            }
+
+            public void Number(string field, double actual, JToken expected)
+            {
+                Comparisons++;
+                double e = (double)expected;
+                if (!Close(actual, e))
+                    Failures.Add(field + ": " + actual.ToString("R", CultureInfo.InvariantCulture) + " where the model has "
+                                 + e.ToString("R", CultureInfo.InvariantCulture));
+            }
+
+            public void Optional(string field, double? actual, JToken expected)
+            {
+                if (expected == null || expected.Type == JTokenType.Null)
+                {
+                    Comparisons++;
+                    if (actual.HasValue)
+                        Failures.Add(field + ": " + actual.Value.ToString("R", CultureInfo.InvariantCulture) + " where the model has none");
+                    return;
+                }
+                if (!actual.HasValue)
+                {
+                    Comparisons++;
+                    Failures.Add(field + ": none where the model has " + expected);
+                    return;
+                }
+                Number(field, actual.Value, expected);
+            }
+        }
+    }
+}
