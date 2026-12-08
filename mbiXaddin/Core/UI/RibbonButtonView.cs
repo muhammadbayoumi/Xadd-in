@@ -104,8 +104,10 @@ namespace mbiXaddin.Core.UI
         /// <summary>Ten segments, so one segment is exactly ten percent — no rounding to explain.</summary>
         public const int Segments = 10;
 
-        public const char FilledGlyph = '■';
-        public const char EmptyGlyph = '□';
+        // MOCK (#237; never merges): the bar the owner chose on 2026-12-08, ████░░░░░░. Segoe UI has neither
+        // glyph, so Office draws them from another font; the Excel pictures decide whether they hold.
+        public const char FilledGlyph = '█';
+        public const char EmptyGlyph = '░';
 
         /// <summary>
         /// Percent forced into 0..100. A caller computing <c>done * 100 / total</c> against a stale total
@@ -123,8 +125,11 @@ namespace mbiXaddin.Core.UI
         }
 
         /// <summary>The bar as both surfaces render it: <c>[■■■■□□□□□□] 40%</c>.</summary>
+        // MOCK (#237; never merges): no brackets, two spaces, then the number the owner kept: ████░░░░░░  40%.
+        // The name stays, so all three surfaces that call it (the Setup group, Excel's status bar and the icon
+        // button's SuperTip) change together, as the build would change them.
         public static string Bracketed(int percent)
-            => "[" + Bar(percent) + "] " + ClampPercent(percent) + "%";
+            => Bar(percent) + "  " + ClampPercent(percent) + "%";
     }
 
     // ==============================================================================

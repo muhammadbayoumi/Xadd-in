@@ -213,6 +213,8 @@ namespace mbiXaddin
             _actionRouter = AddinServices.Get<IActionRouter>();
             // MOCK (#225, stage 4; never merges): a state named in %TEMP%\mbix-mock-setup-state.txt is shown instead.
             _setup = StudyMockSetup.Wrap(AddinServices.Get<IFirstRunSetup>(), _logger);
+            // MOCK (#237; never merges): the state "IconSync" shows the shared bar on its two other surfaces.
+            StudyMockIconSync.StartIfAsked(_state, AddinServices.Get<IStatusBarService>(), _logger);
 
             // ── Infrastructure services (may not be ready — safe resolution) ──
             try { _db = AddinServices.Get<LocalDbManager>(); }
@@ -371,6 +373,7 @@ namespace mbiXaddin
 
                     this.lblFirstRunSetupStatus.Label = RibbonText.Clamp(view.StatusLine);
                     this.lblFirstRunSetupDetail.Label = RibbonText.Clamp(view.DetailLine);
+                    this.lblFirstRunSetupNote.Label = RibbonText.Clamp(view.NoteLine);   // MOCK (#237; never merges)
                 }
 
                 if (this.grpFirstRunSetup.Visible != view.GroupVisible) this.grpFirstRunSetup.Visible = view.GroupVisible;

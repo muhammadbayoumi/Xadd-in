@@ -961,6 +961,11 @@ namespace mbiXaddin.Infrastructure.Setup
                     return new StudyMockSetup(real, SetupSnapshot.Running(40, TimeSpan.FromSeconds(3)), logger);
                 }
 
+                // MOCK (#237; never merges): setup stays real here; StudyMockIconSync below shows the shared bar
+                // on its two surfaces outside the Setup group.
+                if (string.Equals(name, "IconSync", StringComparison.OrdinalIgnoreCase))
+                    return real;
+
                 SetupFailureCause cause;
                 if (!Enum.TryParse(name, out cause) || cause == SetupFailureCause.None)
                 {
@@ -1013,6 +1018,80 @@ namespace mbiXaddin.Infrastructure.Setup
                 var handler = Changed;
                 handler?.Invoke(snap);
             }, null);
+        }
+    }
+
+    // ════════════════════════════════════════════════════════════════════════════════════════════════
+    // MOCK (#237). Branch mock/237-bar-lines NEVER MERGES.
+    // The shared text bar has two surfaces besides the Setup group, and both appear only after setup: Excel's
+    // status bar during work the user started, and the icon button's SuperTip while icons sync. With the state
+    // "IconSync", once start-up has ended (the status bar is no longer silent), this shows both as a user's icon
+    // sync draws them at 12 of 30 files: the icon state is set to Syncing, and a user-action status scope
+    // "Icon Sync" reports 40 % in the icon service's own words (IconService.cs:526), with a file name taken from
+    // Icons/icons_map.json. Nothing is downloaded. A two-second timer puts either back if other work changes it;
+    // it never waits on Excel's UI thread.
+    // ════════════════════════════════════════════════════════════════════════════════════════════════
+    internal static class StudyMockIconSync
+    {
+        private const int Total = 30;
+        private const int Done = 12;                                        // 40 %, as in the Setup group's mock
+        private const string Item = "btnSubscription/shield-search.png";    // from Icons/icons_map.json
+
+        private static System.Threading.Timer _timer;          // held here so it is not collected
+        private static IDisposable _userAction;                // held: the status bar shows only a user's work
+        private static mbiXaddin.Infrastructure.UI.IStatusScope _scope;
+        private static int _busy;
+
+        public static void StartIfAsked(
+            IAddinState state, mbiXaddin.Infrastructure.UI.IStatusBarService statusBar, ILoggerService logger)
+        {
+            try
+            {
+                if (state == null || statusBar == null) return;
+
+                string path = Path.Combine(Path.GetTempPath(), "mbix-mock-setup-state.txt");
+                if (!File.Exists(path)) return;
+                if (!string.Equals(File.ReadAllText(path).Trim(), "IconSync", StringComparison.OrdinalIgnoreCase)) return;
+
+                logger?.LogWarning("MOCK #237: icons are shown syncing, 12 of 30 files, once start-up ends.", "SetupMock");
+                _timer = new System.Threading.Timer(_ => Tick(state, statusBar, logger), null, 2000, 2000);
+            }
+            catch (Exception ex)
+            {
+                logger?.LogWarning("MOCK #237: " + ex.Message, "SetupMock");
+            }
+        }
+
+        private static void Tick(
+            IAddinState state, mbiXaddin.Infrastructure.UI.IStatusBarService statusBar, ILoggerService logger)
+        {
+            if (Interlocked.CompareExchange(ref _busy, 1, 0) != 0) return;
+            try
+            {
+                if (statusBar.IsSilent) return;   // start-up has not ended yet
+
+                var snap = state.Snapshot;
+                if (snap.IconState != IconSyncStatus.Syncing || snap.IconsTotal != Total || snap.IconsDownloaded != Done)
+                {
+                    state.SetIconSyncProgress(Total, Done);
+                    state.SetIconSyncStatus(IconSyncStatus.Syncing);
+                }
+
+                if (_scope == null)
+                {
+                    _userAction = state.BeginUserAction();
+                    _scope = statusBar.BeginScope("Icon Sync");
+                }
+                _scope.ReportProgress(Done * 100 / Total, "Processing Assets", "Item: " + Item);
+            }
+            catch (Exception ex)
+            {
+                logger?.LogWarning("MOCK #237: " + ex.Message, "SetupMock");
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _busy, 0);
+            }
         }
     }
 }

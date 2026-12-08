@@ -106,6 +106,7 @@ namespace mbiXaddin
             this.btnFirstRunSetup = this.Factory.CreateRibbonButton();
             this.lblFirstRunSetupStatus = this.Factory.CreateRibbonLabel();
             this.lblFirstRunSetupDetail = this.Factory.CreateRibbonLabel();
+            this.lblFirstRunSetupNote = this.Factory.CreateRibbonLabel();   // MOCK (#237; never merges)
             this.grpDynamic.SuspendLayout();
             this.tabRateX.SuspendLayout();
             this.group1.SuspendLayout();
@@ -436,6 +437,7 @@ namespace mbiXaddin
             this.grpFirstRunSetup.Items.Add(this.btnFirstRunSetup);
             this.grpFirstRunSetup.Items.Add(this.lblFirstRunSetupStatus);
             this.grpFirstRunSetup.Items.Add(this.lblFirstRunSetupDetail);
+            this.grpFirstRunSetup.Items.Add(this.lblFirstRunSetupNote);   // MOCK (#237; never merges)
             this.grpFirstRunSetup.Label = "Setup";
             this.grpFirstRunSetup.Name = "grpFirstRunSetup";
             this.grpFirstRunSetup.Visible = false;
@@ -453,13 +455,19 @@ namespace mbiXaddin
             // 
             // lblFirstRunSetupStatus
             // 
-            this.lblFirstRunSetupStatus.Label = "[□□□□□□□□□□] 0%";
+            // MOCK (#237; never merges): the words now come first and the bar second.
+            this.lblFirstRunSetupStatus.Label = "Getting the add-in ready...";
             this.lblFirstRunSetupStatus.Name = "lblFirstRunSetupStatus";
             // 
             // lblFirstRunSetupDetail
             // 
-            this.lblFirstRunSetupDetail.Label = "Downloading icons and data";
+            this.lblFirstRunSetupDetail.Label = "░░░░░░░░░░  0%";
             this.lblFirstRunSetupDetail.Name = "lblFirstRunSetupDetail";
+            // 
+            // lblFirstRunSetupNote (MOCK, #237; never merges): the note under the bar, from the seventh second
+            // 
+            this.lblFirstRunSetupNote.Label = "";
+            this.lblFirstRunSetupNote.Name = "lblFirstRunSetupNote";
             // 
             // tabRepository
             // 
@@ -825,6 +833,7 @@ namespace mbiXaddin
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnFirstRunSetup;
         internal Microsoft.Office.Tools.Ribbon.RibbonLabel lblFirstRunSetupStatus;
         internal Microsoft.Office.Tools.Ribbon.RibbonLabel lblFirstRunSetupDetail;
+        internal Microsoft.Office.Tools.Ribbon.RibbonLabel lblFirstRunSetupNote;   // MOCK (#237; never merges)
     }
 
     partial class ThisRibbonCollection

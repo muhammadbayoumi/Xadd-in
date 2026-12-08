@@ -10,6 +10,10 @@
  *   lblFirstRunSetupStatus               — the bar and its number / "Setup didn't finish" / "Install the update to continue"
  *   lblFirstRunSetupDetail               — what is happening / the cause and its fix / what the update means
  *
+ * MOCK (#237; never merges): the owner's three running lines (2026-12-08). The status line holds the words,
+ * "Getting the add-in ready...", the detail line holds the bar and its number, and a third label,
+ * lblFirstRunSetupNote, holds the note from the seventh second (D34). The note is empty in every other state.
+ *
  * The words follow Supabase's copywriting rules at the pin the design reference uses
  * (apps/design-system/content/docs/copywriting.mdx@86c813ec): say what went wrong, then how to fix it;
  * be specific; no blame or apology; a button names its outcome; sentence case; and, from its
@@ -38,6 +42,11 @@ namespace mbiXaddin.Core.UI
             "Downloads the icons, settings and data the add-in needs. This happens once. " +
             "The rest of the ribbon appears when it finishes.";
         public const string DownloadingDetail = "Downloading icons and data";
+
+        // MOCK (#237; never merges): the line the owner chose on 2026-12-08 in place of DownloadingDetail. It is
+        // general, starts with a verb and ends with an ellipsis (Microsoft's progress label), and it does not
+        // repeat the button's "Setting up...".
+        public const string Preparing = "Getting the add-in ready...";
 
         /// <summary>Shown from the seventh second (D34): only a wait that long needs to be explained.</summary>
         public const string LongWaitDetail = "This happens once. It can take a few minutes.";
@@ -171,9 +180,14 @@ namespace mbiXaddin.Core.UI
         public string StatusLine { get; }
         public string DetailLine { get; }
 
+        /// <summary>MOCK (#237; never merges): the third line, under the bar. Empty unless setup has run past
+        /// the seventh second.</summary>
+        public string NoteLine { get; }
+
         public SetupGroupView(
             bool groupVisible, bool keepRibbonHidden, RibbonButtonView button, string superTip,
-            string imageMso, SetupButtonAction action, string statusLine, string detailLine)
+            string imageMso, SetupButtonAction action, string statusLine, string detailLine,
+            string noteLine = "")
         {
             GroupVisible = groupVisible;
             KeepRibbonHidden = keepRibbonHidden;
@@ -183,6 +197,7 @@ namespace mbiXaddin.Core.UI
             Action = action;
             StatusLine = statusLine;
             DetailLine = detailLine;
+            NoteLine = noteLine ?? string.Empty;
         }
 
         public static SetupGroupView Hidden { get; } = new SetupGroupView(
@@ -197,7 +212,8 @@ namespace mbiXaddin.Core.UI
                && string.Equals(ImageMso, other.ImageMso, StringComparison.Ordinal)
                && Action == other.Action
                && string.Equals(StatusLine, other.StatusLine, StringComparison.Ordinal)
-               && string.Equals(DetailLine, other.DetailLine, StringComparison.Ordinal);
+               && string.Equals(DetailLine, other.DetailLine, StringComparison.Ordinal)
+               && string.Equals(NoteLine, other.NoteLine, StringComparison.Ordinal);
 
         public override bool Equals(object obj) => obj is SetupGroupView other && Equals(other);
 
@@ -214,6 +230,7 @@ namespace mbiXaddin.Core.UI
                 h = h * 31 + Action.GetHashCode();
                 h = h * 31 + (StatusLine?.GetHashCode() ?? 0);
                 h = h * 31 + (DetailLine?.GetHashCode() ?? 0);
+                h = h * 31 + (NoteLine?.GetHashCode() ?? 0);
                 return h;
             }
         }
@@ -270,14 +287,17 @@ namespace mbiXaddin.Core.UI
 
             // Running. The bar is the status line and nowhere else: one bar on screen, always visible, never
             // behind a hover.
+            // MOCK (#237; never merges): the words first, the bar under them, and the note under the bar from
+            // the seventh second. Before it, the third line is empty, so the first two do not move when it comes.
             return new SetupGroupView(
                 groupVisible: true, keepRibbonHidden: true,
                 button: new RibbonButtonView(SetupCopy.Running, SetupCopy.RunningScreenTip, enabled: false),
                 superTip: SetupCopy.RunningSuperTip,
                 imageMso: SetupImages.Running,
                 action: SetupButtonAction.None,
-                statusLine: ProgressBarText.Bracketed(setup.Percent),
-                detailLine: setup.Elapsed >= LongWaitAfter ? SetupCopy.LongWaitDetail : SetupCopy.DownloadingDetail);
+                statusLine: SetupCopy.Preparing,
+                detailLine: ProgressBarText.Bracketed(setup.Percent),
+                noteLine: setup.Elapsed >= LongWaitAfter ? SetupCopy.LongWaitDetail : string.Empty);
         }
     }
 }
