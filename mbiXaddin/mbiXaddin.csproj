@@ -455,6 +455,8 @@
     <Compile Include="Core\Identity.cs" />
     <Compile Include="Infrastructure\Security\LicenseService.cs" />
     <Compile Include="Infrastructure\Security\LicenseServerTime.cs" />
+    <Compile Include="Infrastructure\Security\LicenseSignature.cs" />
+    <Compile Include="Infrastructure\Security\RsaSignatureVerifier.cs" />
     <Compile Include="Infrastructure\Logging\LogSinks.cs" />
     <Compile Include="Core\Logging\ILoggerService.cs" />
     <Compile Include="Infrastructure\Logging\LoggerService.cs" />
