@@ -53,6 +53,20 @@ namespace Window.Core.Tests
         }
 
         [Fact]
+        public void The_core_embeds_no_interop_types()
+        {
+            // A reference with EmbedInteropTypes, the way the add-in references Excel, copies the interop types the code
+            // uses into the core and leaves no assembly reference for the test above to see. Each copied type carries
+            // [TypeIdentifier]. G7 (#230) finds embedded types the same way.
+            var embedded = typeof(NavigationHistory).Assembly.GetTypes()
+                .Where(type => type.IsDefined(typeof(TypeIdentifierAttribute), false))
+                .Select(type => type.FullName)
+                .ToList();
+
+            Assert.Empty(embedded);
+        }
+
+        [Fact]
         public void The_core_carries_the_product_version()
         {
             var props = Regex.Match(ReadRepoFile("Directory.Build.props"), @"<addinVersion>\s*([^<\s]+)\s*</addinVersion>");
