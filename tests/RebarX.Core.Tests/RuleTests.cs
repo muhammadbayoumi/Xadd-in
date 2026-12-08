@@ -519,6 +519,67 @@ namespace RebarX.Core.Tests
             Expect.Only(schedule, PileRules.ValueImpossible, PileRules.ZonesDoNotCover);
         }
 
+        [Theory]
+        [InlineData("ring spacing", PileTables.Rings, PileTables.Spacing)]
+        [InlineData("ring bar", PileTables.Rings, PileTables.Bar)]
+        [InlineData("longitudinal count", PileTables.Longitudinal, PileTables.Count)]
+        [InlineData("longitudinal bar", PileTables.Longitudinal, PileTables.Bar)]
+        [InlineData("spiral pitch", PileTables.Spiral, PileTables.Pitch)]
+        public void Zones_are_checked_for_cover_beside_a_refused_value_the_check_does_not_read(string name, string table,
+                                                                                               string field)
+        {
+            // Z-01 reads where each zone starts and ends, and nothing else (owner ruling R4: an Error stops only what it feeds).
+            var input = new Input();
+            if (table == PileTables.Longitudinal)
+            {
+                input.Longitudinal.Clear();
+                input.Longitudinal.Add(new LongitudinalZoneRow(0, "P1", 0, 5000, 16, 20));
+                input.Longitudinal.Add(field == PileTables.Count
+                    ? new LongitudinalZoneRow(1, "P1", 6000, 12000, double.NaN, 20)
+                    : new LongitudinalZoneRow(1, "P1", 6000, 12000, 16, 100));
+            }
+            else if (table == PileTables.Spiral)
+            {
+                input.Spiral.Clear();
+                input.Spiral.Add(new SpiralZoneRow(0, "P1", 0, 5000, 10, 150));
+                input.Spiral.Add(new SpiralZoneRow(1, "P1", 6000, 12000, 10, double.NaN));
+            }
+            else
+            {
+                input.Rings.Clear();
+                input.Rings.Add(new RingZoneRow(0, "P1", 0, 5000, 16, 2500));
+                input.Rings.Add(field == PileTables.Spacing
+                    ? new RingZoneRow(1, "P1", 6000, 12000, 16, double.NaN)
+                    : new RingZoneRow(1, "P1", 6000, 12000, 100, 2500));
+            }
+
+            PileSchedule schedule = input.Build();
+
+            Issue refused = Expect.Single(schedule, PileRules.ValueImpossible);
+            Assert.Equal(field, refused.Data["field"]);
+            Expect.Cell(refused.Cells[0], table, 1, field);
+            Issue gap = Expect.Single(schedule, PileRules.ZonesDoNotCover);
+            Assert.True("uncovered" == gap.Data["problem"], name);
+            Assert.Equal(5000.0, Number(gap, "from"));
+            Assert.Equal(6000.0, Number(gap, "to"));
+            Expect.Only(schedule, PileRules.ValueImpossible, PileRules.ZonesDoNotCover);
+        }
+
+        [Fact]
+        public void A_zone_whose_from_is_refused_leaves_the_cover_unchecked()
+        {
+            // The zone cannot be placed on the cage, so whether a gap or an overlap is beside it is unknown.
+            var input = new Input();
+            input.Rings.Clear();
+            input.Rings.Add(new RingZoneRow(0, "P1", 0, 5000, 16, 2500));
+            input.Rings.Add(new RingZoneRow(1, "P1", double.NaN, 12000, 16, 2500));
+
+            PileSchedule schedule = input.Build();
+
+            Assert.Equal(PileTables.From, Expect.Single(schedule, PileRules.ValueImpossible).Data["field"]);
+            Expect.Only(schedule, PileRules.ValueImpossible);
+        }
+
         // ---- L-01, L-02 ---------------------------------------------------------------------------------------
 
         [Fact]
@@ -541,6 +602,50 @@ namespace RebarX.Core.Tests
             Assert.Equal(new[] { BarRole.Longitudinal }, p1.Blocked);
             Assert.Empty(Expect.Bars(p1, BarRole.Longitudinal));
             Assert.NotEmpty(Expect.Bars(p1, BarRole.Ring));
+        }
+
+        [Theory]
+        [InlineData("beyond", 12000.0, 0.0, 13000.0, 20.0, PileRules.ZonesDoNotCover)]
+        [InlineData("short", 12000.0, 0.0, 11000.0, 20.0, PileRules.ZonesDoNotCover)]
+        [InlineData("top", 12000.0, 500.0, 12000.0, 20.0, PileRules.ZonesDoNotCover)]
+        [InlineData("bar", 12000.0, 0.0, 12000.0, 100.0, PileRules.ValueImpossible)]
+        [InlineData("cage", double.NaN, 0.0, 12000.0, 20.0, PileRules.ValueImpossible)]
+        public void A_count_that_rises_is_found_beside_another_error_when_the_zones_meet(string name, double cage, double top,
+                                                                                          double bottom, double bar, string other)
+        {
+            // L-01 reads the counts of zones that meet; the cage, where the zones end against it, and their bars play no
+            // part (owner ruling R4: an Error stops only what it feeds).
+            var input = new Input();
+            input.Types[0] = new PileTypeRow(0, "P1", 1000, 75, cage);
+            input.Longitudinal.Clear();
+            input.Longitudinal.Add(new LongitudinalZoneRow(0, "P1", top, 6000, 12, 20));
+            input.Longitudinal.Add(new LongitudinalZoneRow(1, "P1", 6000, bottom, 16, bar));
+
+            PileSchedule schedule = input.Build();
+
+            Issue issue = Expect.Single(schedule, PileRules.CountRises);
+            Assert.True(6000.0 == Number(issue, "at"), name);
+            Expect.Single(schedule, other);
+            Expect.Only(schedule, PileRules.CountRises, other);
+            Assert.Empty(Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Longitudinal));
+        }
+
+        [Theory]
+        [InlineData("gap", 6500.0, 12000.0, 16.0)]
+        [InlineData("overlap", 5500.0, 12000.0, 16.0)]
+        [InlineData("count", 6000.0, 12000.0, double.NaN)]
+        [InlineData("end", 6000.0, double.NaN, 16.0)]
+        public void A_count_is_not_compared_across_a_gap_or_with_a_value_refused(string name, double from, double to,
+                                                                                double count)
+        {
+            var input = new Input();
+            input.Longitudinal.Clear();
+            input.Longitudinal.Add(new LongitudinalZoneRow(0, "P1", 0, 6000, 12, 20));
+            input.Longitudinal.Add(new LongitudinalZoneRow(1, "P1", from, to, count, 20));
+
+            PileSchedule schedule = input.Build();
+
+            Assert.True(schedule.Issues.All(i => i.RuleId != PileRules.CountRises), name + ": " + Expect.Describe(schedule));
         }
 
         [Fact]

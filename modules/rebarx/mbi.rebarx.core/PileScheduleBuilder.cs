@@ -176,6 +176,8 @@ namespace mbi.rebarx.core
                 }
 
                 type.Zones(role).Add(zone);
+                if (!(fromOk && toOk)) type.UnplacedZones.Add(zone);
+                if (longitudinal != null && !ownOk) type.RefusedCounts.Add(zone);
                 if (!(fromOk && toOk && barOk && ownOk))
                 {
                     type.InvalidZones.Add(zone);
@@ -261,14 +263,14 @@ namespace mbi.rebarx.core
                     null, new[] { IssueText.Pair("type", type.Mark) });
             }
 
-            // Each bar type's zones, sorted; a bar type with a bad row is already blocked by it.
+            // Each bar type's zones, sorted. Z-01 reads only where each zone starts and ends, so it is checked unless a From or
+            // a To was refused.
             var sorted = new Dictionary<BarRole, List<PileZoneRow>>();
-            var covered = new Dictionary<BarRole, bool>();
+            bool longZonesMeet = false;
             foreach (BarRole role in AllRoles)
             {
                 List<PileZoneRow> zones = type.Zones(role).OrderBy(z => z.From).ThenBy(z => z.To).ThenBy(z => z.Row).ToList();
                 sorted[role] = zones;
-                covered[role] = false;
                 if (zones.Count == 0)
                 {
                     if (role != BarRole.Ring)
@@ -281,9 +283,10 @@ namespace mbi.rebarx.core
                     }
                     continue;
                 }
-                if (type.HasInvalidZone(role)) continue;
-                covered[role] = Covers(type, role, zones);
-                if (!covered[role]) type.Blocked.Add(role);
+                if (type.HasUnplacedZone(role)) continue;
+                bool meet;
+                if (!Covers(type, role, zones, out meet)) type.Blocked.Add(role);
+                if (role == BarRole.Longitudinal) longZonesMeet = meet;
             }
 
             List<PileZoneRow> longZones = sorted[BarRole.Longitudinal];
@@ -308,7 +311,9 @@ namespace mbi.rebarx.core
                     type.Blocked.Add(BarRole.Ring);
                 }
             }
-            if (covered[BarRole.Longitudinal])
+            // L-01 reads the counts of zones that meet one another, and nothing of the cage: a gap or an overlap between two
+            // zones, or a position or a count refused, leaves a rising count undefined.
+            if (longZonesMeet && !longZones.Any(type.RefusedCounts.Contains))
             {
                 for (int i = 1; i < longZones.Count; i++)
                 {
@@ -417,19 +422,22 @@ namespace mbi.rebarx.core
 
         /// <summary>
         /// Z-01: sorted, the zones must run from the top to the cage bottom with no gap and no overlap; with the cage length
-        /// refused, they are checked for gaps and overlaps alone. Returns true when they pass.
+        /// refused, they are checked for gaps and overlaps alone. Returns true when they pass; <paramref name="meet"/> says
+        /// whether each zone starts where the zones above it end, whatever the cage (L-01 reads it).
         /// </summary>
-        private bool Covers(TypeState type, BarRole role, List<PileZoneRow> zones)
+        private bool Covers(TypeState type, BarRole role, List<PileZoneRow> zones, out bool meet)
         {
             int before = _issues.Count;
             bool cageKnown = type.CageOk;
             double cage = type.Row.CageLength;
             double cursor = 0;
             PileZoneRow reacher = null;     // the zone that brought the cover down to the cursor
+            meet = true;
             foreach (PileZoneRow zone in zones)
             {
                 if (zone.From > cursor + Tol)
                 {
+                    if (reacher != null) meet = false;      // a gap between two zones, not under the cage top
                     var cells = new List<SourceRef>();
                     if (reacher != null) cells.Add(Cell(reacher.Table, reacher.Row, PileTables.To));
                     cells.Add(Cell(zone.Table, zone.Row, PileTables.From));
@@ -437,6 +445,7 @@ namespace mbi.rebarx.core
                 }
                 else if (zone.From < cursor - Tol)
                 {
+                    meet = false;
                     Coverage(type, role, "overlap", zone.From, Math.Min(cursor, zone.To),
                              Cells(Cell(reacher.Table, reacher.Row, PileTables.To), Cell(zone.Table, zone.Row, PileTables.From)));
                 }
@@ -710,14 +719,20 @@ namespace mbi.rebarx.core
             /// <summary>The zones with a value V-01 refused.</summary>
             internal HashSet<PileZoneRow> InvalidZones { get; } = new HashSet<PileZoneRow>();
 
+            /// <summary>The zones whose From or To V-01 refused: no check can place them on the cage.</summary>
+            internal HashSet<PileZoneRow> UnplacedZones { get; } = new HashSet<PileZoneRow>();
+
+            /// <summary>The longitudinal zones whose bar count V-01 refused.</summary>
+            internal HashSet<PileZoneRow> RefusedCounts { get; } = new HashSet<PileZoneRow>();
+
             internal List<PileZoneRow> Zones(BarRole role)
             {
                 return _zones[role];
             }
 
-            internal bool HasInvalidZone(BarRole role)
+            internal bool HasUnplacedZone(BarRole role)
             {
-                return _zones[role].Any(InvalidZones.Contains);
+                return _zones[role].Any(UnplacedZones.Contains);
             }
 
             internal bool IsBlocked(BarRole role)
