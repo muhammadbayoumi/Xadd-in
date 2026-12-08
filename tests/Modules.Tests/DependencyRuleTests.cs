@@ -14,6 +14,10 @@ namespace Modules.Tests
     /// so a new kind of reference (a package, <c>dynamic</c>'s Microsoft.CSharp) is a change to this table that a
     /// reviewer sees, never a silent one.
     ///
+    /// The framework's two columns are lists of names, not prefixes. A package can carry a framework name
+    /// (System.Memory, System.Data.SQLite, System.Drawing.Common), and a framework assembly outside the lists (WPF's
+    /// System.Xaml, System.Web) stands in no column until the table names it.
+    ///
     /// Office reaches an assembly two ways, and both are caught: a reference to an interop assembly, and interop types
     /// embedded in the assembly itself, which leave no reference behind (the add-in embeds its own).
     ///
@@ -48,9 +52,9 @@ namespace Modules.Tests
             Assert.NotEmpty(references);
 
             var broken = references
-                .Select(reference => new { reference.Name, Column = Classify(reference.Name) })
-                .Where(reference => !Rows[assemblyName].Contains(reference.Column))
-                .Select(reference => reference.Name + " (" + reference.Column + ")")
+                .Select(reference => new { Reference = reference, Column = Classify(reference.Name) })
+                .Where(found => !Rows[assemblyName].Contains(found.Column))
+                .Select(found => found.Reference.Name + " " + found.Reference.Version + " (" + found.Column + ")")
                 .Concat(EmbeddedInteropTypes(assembly).Select(type => "embedded interop type " + type.FullName + " (" + Column.OfficeOrVsto + ")"))
                 .ToList();
 
@@ -73,6 +77,13 @@ namespace Modules.Tests
         [InlineData("System", Column.BaseLibrary)]
         [InlineData("System.Core", Column.BaseLibrary)]
         [InlineData("System.Xml.Linq", Column.BaseLibrary)]
+        [InlineData("System.Data", Column.BaseLibrary)]
+        [InlineData("System.Xml", Column.BaseLibrary)]
+        [InlineData("System.Runtime.Serialization", Column.BaseLibrary)]
+        [InlineData("System.Numerics", Column.BaseLibrary)]
+        [InlineData("System.IO.Compression", Column.BaseLibrary)]
+        [InlineData("System.IO.Compression.FileSystem", Column.BaseLibrary)]
+        [InlineData("System.Net.Http", Column.BaseLibrary)]
         [InlineData("System.Windows.Forms", Column.WinFormsAndDrawing)]
         [InlineData("System.Windows.Forms.DataVisualization", Column.WinFormsAndDrawing)]
         [InlineData("System.Drawing", Column.WinFormsAndDrawing)]
@@ -97,6 +108,19 @@ namespace Modules.Tests
         [InlineData("Newtonsoft.Json", Column.NotInTheTable)]
         [InlineData("PresentationFramework", Column.NotInTheTable)]
         [InlineData("System.Windows.Presentation", Column.NotInTheTable)]
+        // Packages under framework names: the host's own System.Memory, a package the test platform also ships,
+        // a library with native code, and a package with WinForms' prefix.
+        [InlineData("System.Memory", Column.NotInTheTable)]
+        [InlineData("System.Collections.Immutable", Column.NotInTheTable)]
+        [InlineData("System.Data.SQLite", Column.NotInTheTable)]
+        [InlineData("System.Drawing.Common", Column.NotInTheTable)]
+        [InlineData("System.Windows.Forms.Extensions", Column.NotInTheTable)]
+        // Framework assemblies outside the lists: WPF's, those built on WPF, and the rest of the framework.
+        [InlineData("System.Xaml", Column.NotInTheTable)]
+        [InlineData("System.Printing", Column.NotInTheTable)]
+        [InlineData("System.Activities.Presentation", Column.NotInTheTable)]
+        [InlineData("System.Activities.Core.Presentation", Column.NotInTheTable)]
+        [InlineData("System.Web", Column.NotInTheTable)]
         public void The_columns_are_read_from_the_assembly_name(string name, Column expected)
         {
             Assert.Equal(expected, Classify(name));
@@ -165,6 +189,29 @@ namespace Modules.Tests
             return mscorlib4 ? null : "it names no framework and references no mscorlib 4.0.0.0";
         }
 
+        /// <summary>
+        /// The base library's column, by name: mscorlib and netstandard; the framework references the SDK gives every net48
+        /// project unasked, except System.Drawing, which stands in WinForms and Drawing's column; and the framework's
+        /// System.IO.Compression and System.Net.Http. Whether the core's row refuses System.Net.Http is #229's question.
+        /// </summary>
+        private static readonly string[] BaseLibraryNames =
+        {
+            "mscorlib", "netstandard", "System", "System.Core", "System.Data", "System.Xml", "System.Xml.Linq",
+            "System.Runtime.Serialization", "System.Numerics", "System.IO.Compression", "System.IO.Compression.FileSystem",
+            "System.Net.Http",
+        };
+
+        /// <summary>
+        /// WinForms and Drawing's column, by name: the three design 2.3.1 names for mbi.platform, and the framework's
+        /// WinForms charts (System.Windows.Forms.DataVisualization) and designer assemblies (System.Design,
+        /// System.Drawing.Design).
+        /// </summary>
+        private static readonly string[] WinFormsAndDrawingNames =
+        {
+            "System.Windows.Forms", "System.Windows.Forms.DataVisualization", "System.Drawing", "System.Drawing.Design",
+            "System.Design", "Accessibility",
+        };
+
         /// <summary>The column of a referenced assembly, by its simple name (compared as the runtime does, ignoring case).</summary>
         public static Column Classify(string name)
         {
@@ -178,15 +225,8 @@ namespace Modules.Tests
                 || StartsWith(name, "Microsoft.VisualStudio.Tools."))
                 return Column.OfficeOrVsto;
 
-            if (Is(name, "System.Windows.Forms") || StartsWith(name, "System.Windows.Forms.")
-                || Is(name, "System.Drawing") || StartsWith(name, "System.Drawing.")
-                || Is(name, "System.Design") || Is(name, "Accessibility"))
-                return Column.WinFormsAndDrawing;
-
-            // System.Windows.* other than WinForms is the WPF family, which no row names.
-            if (StartsWith(name, "System.Windows")) return Column.NotInTheTable;
-            if (Is(name, "mscorlib") || Is(name, "netstandard") || Is(name, "System") || StartsWith(name, "System."))
-                return Column.BaseLibrary;
+            if (WinFormsAndDrawingNames.Any(listed => Is(name, listed))) return Column.WinFormsAndDrawing;
+            if (BaseLibraryNames.Any(listed => Is(name, listed))) return Column.BaseLibrary;
 
             return Column.NotInTheTable;
         }

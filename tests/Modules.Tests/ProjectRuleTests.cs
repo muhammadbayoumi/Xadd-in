@@ -25,10 +25,11 @@ namespace Modules.Tests
             foreach (string expected in new[] { "mbi.platform", "mbi.stationx.core", "mbi.stationx.ui" })
                 Assert.Contains(expected, names);
 
+            string root = Repo.Root();
             var problems = projects
-                .Select(path => new { path, problem = LangVersionProblem(File.ReadAllText(path)) ?? OverridingTargets(path) })
+                .Select(path => new { path, problem = LangVersionProblem(File.ReadAllText(path)) ?? OverridingTargets(path, root) })
                 .Where(p => p.problem != null)
-                .Select(p => Relative(p.path) + ": " + p.problem)
+                .Select(p => Relative(p.path, root) + ": " + p.problem)
                 .ToList();
 
             Assert.True(problems.Count == 0, "Production projects compile at C# 7.3 (risk RK16): " + string.Join("; ", problems));
@@ -49,6 +50,40 @@ namespace Modules.Tests
         public void The_rule_reads_LangVersion_as_MSBuild_would(string project, string expected)
         {
             Assert.Equal(expected, LangVersionProblem(project));
+        }
+
+        [Fact]
+        public void A_Directory_Build_targets_that_sets_LangVersion_is_found_from_the_project_up_to_the_root()
+        {
+            string scratch = Path.Combine(Path.GetTempPath(), "rk16-" + Guid.NewGuid().ToString("N"));
+            string root = Path.Combine(scratch, "repo");
+            string project = Path.Combine(root, "platform", "mbi.example", "mbi.example.csproj");
+            Directory.CreateDirectory(Path.GetDirectoryName(project));
+            const string Sets = "<Project><PropertyGroup><LangVersion>latest</LangVersion></PropertyGroup></Project>";
+            try
+            {
+                File.WriteAllText(project, "<Project />");
+                Assert.Null(OverridingTargets(project, root));
+
+                // Above the root is outside the repository, and not read.
+                File.WriteAllText(Path.Combine(scratch, "Directory.Build.targets"), Sets);
+                Assert.Null(OverridingTargets(project, root));
+
+                // One that sets something else overrides nothing.
+                File.WriteAllText(Path.Combine(root, "Directory.Build.targets"), "<Project><PropertyGroup><Deterministic>true</Deterministic></PropertyGroup></Project>");
+                Assert.Null(OverridingTargets(project, root));
+
+                File.WriteAllText(Path.Combine(root, "Directory.Build.targets"), Sets);
+                Assert.Equal("Directory.Build.targets sets LangVersion after the project", OverridingTargets(project, root));
+
+                File.WriteAllText(Path.Combine(root, "platform", "Directory.Build.targets"), Sets);
+                Assert.Equal(Path.Combine("platform", "Directory.Build.targets") + " sets LangVersion after the project",
+                             OverridingTargets(project, root));
+            }
+            finally
+            {
+                Directory.Delete(scratch, recursive: true);
+            }
         }
 
         /// <summary>Why a project file does not pin C# 7.3, or null when it does.</summary>
@@ -73,22 +108,23 @@ namespace Modules.Tests
 
         /// <summary>
         /// A Directory.Build.targets between the project and the repository root is imported after the project body,
-        /// so a LangVersion there would win over the project's own.
+        /// so a LangVersion there would win over the project's own. Null when there is none.
         /// </summary>
-        private static string OverridingTargets(string projectPath)
+        public static string OverridingTargets(string projectPath, string repositoryRoot)
         {
-            string root = Path.GetFullPath(Repo.Root()).TrimEnd(Path.DirectorySeparatorChar);
+            string root = Path.GetFullPath(repositoryRoot).TrimEnd(Path.DirectorySeparatorChar);
             for (var dir = new DirectoryInfo(Path.GetDirectoryName(projectPath)); dir != null; dir = dir.Parent)
             {
                 string targets = Path.Combine(dir.FullName, "Directory.Build.targets");
                 if (File.Exists(targets) && File.ReadAllText(targets).IndexOf("LangVersion", StringComparison.OrdinalIgnoreCase) >= 0)
-                    return Relative(targets) + " sets LangVersion after the project";
+                    return Relative(targets, root) + " sets LangVersion after the project";
                 if (string.Equals(dir.FullName.TrimEnd(Path.DirectorySeparatorChar), root, StringComparison.OrdinalIgnoreCase))
                     break;
             }
             return null;
         }
 
-        private static string Relative(string path) => path.Substring(Repo.Root().Length).TrimStart(Path.DirectorySeparatorChar);
+        private static string Relative(string path, string root)
+            => path.Substring(root.TrimEnd(Path.DirectorySeparatorChar).Length).TrimStart(Path.DirectorySeparatorChar);
     }
 }
