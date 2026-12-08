@@ -53,6 +53,7 @@ repair lifts its decision into a pure class first**, and tests that. Done during
 | `TransferMeter` | the byte count the setup watchdog reads, through every way a body is read | `Network.Tests` |
 | `AssetManifestPolicy` | when a manifest from disk may be installed | `UI.Tests` |
 | `ConnectivityStatus` | *(moved to its own file so it could be linked)* | `UI.Tests` |
+| `PurgeRules` | which registry entries the updater's purge deletes before a fresh install (U-1, #134); `UpdatePurgeWiringGuardTests` holds `UpdateService` to it | `Update.Tests`, `Sync.Tests` |
 
 Coverage then grows where there is real pain, and never blocks a release.
 
