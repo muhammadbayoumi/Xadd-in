@@ -19,12 +19,10 @@ namespace mbiXaddin.Infrastructure.Security
         //    - The matching Private Key is stored only in Google Apps Script (Script Properties)
         //    - A signature cannot be forged with this Public Key alone
         //
-        // 🔄 To rotate:
-        //    1. Generate a new key pair: openssl genrsa -out private.pem 2048
-        //    2. Extract the public key: openssl rsa -in private.pem -pubout -out public.pem
-        //    3. Paste the contents of public.pem here (keep the BEGIN/END markers)
-        //    4. Paste the contents of private.pem in Apps Script → Script Properties → RSA_PRIVATE_KEY
-        //    5. Push a mandatory update to users
+        // 🔄 To rotate: follow mbiXaddin/GUIDE/[Guide] RSALicenseVerificationSetupGuide.md, the one place the
+        //    steps are written: a new key pair (part 1), the private key in Script Properties (part 2), the
+        //    public key here and its fingerprint in RsaSignatureVerifierTests (part 3), and the mandatory update
+        //    to users (part 5).
         //
         // 📋 Expected format (PEM format):
         //    -----BEGIN PUBLIC KEY-----

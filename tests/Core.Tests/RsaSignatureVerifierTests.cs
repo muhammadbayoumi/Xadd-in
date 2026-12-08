@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Text;
+using mbiXaddin.Core;
 using mbiXaddin.Infrastructure.Security;
 using Org.BouncyCastle.Asn1.X509;
 using Org.BouncyCastle.Crypto;
@@ -168,6 +169,20 @@ namespace Core.Tests
 
         [Theory]
         [InlineData("")]
+        [InlineData("   ")]
+        [InlineData("\r\n")]
+        public void An_empty_signature_fails_verification(string signature)
+        {
+            // Each decodes to no bytes at all. LicenseService refuses only a null or "" signature, so a blank one
+            // reaches the check.
+            SignatureValidationResult result = RsaSignatureVerifier.Verify(_keys.PublicPem, Payload, signature);
+
+            Assert.False(result.IsValid);
+            Assert.Equal("RSA signature verification failed", result.FailureReason);
+        }
+
+        [Theory]
+        [InlineData("")]
         [InlineData("not a pem")]
         public void A_missing_or_unreadable_key_is_a_cryptographic_error(string pem)
         {
@@ -255,14 +270,20 @@ namespace Core.Tests
             // leave the key well formed: "Pwj/rb" made "Pwjvrb" in its second line still passes it. Every real
             // answer would then fail, dropping paying users to Free and deleting their offline proofs. So the
             // key's SHA-256 fingerprint is pinned. When the key is rotated on purpose (the setup guide, part 3),
-            // put the new key's fingerprint here; this test's failure prints it.
-            string base64 = LicenseSignature.PublicKeyPem
-                .Replace("-----BEGIN PUBLIC KEY-----", "")
-                .Replace("-----END PUBLIC KEY-----", "");
-            byte[] der = Convert.FromBase64String(base64);   // the line breaks between are ignored
+            // put the new key's fingerprint here; this test's failure prints it whole.
+            //
+            // The key is fingerprinted as the parser reads it, so both PEM forms the parser takes give one
+            // fingerprint for one key: the SHA-256 of its SubjectPublicKeyInfo DER, in lower case, as
+            // `openssl pkey -pubin -in public.pem -outform DER | openssl dgst -sha256` prints it.
+            AsymmetricKeyParameter key = RsaSignatureVerifier.ParsePemPublicKey(LicenseSignature.PublicKeyPem);
+            byte[] der = Org.BouncyCastle.X509.SubjectPublicKeyInfoFactory.CreateSubjectPublicKeyInfo(key).GetDerEncoded();
+            const string pinned = "f1a59f161bd9f9be7e1122c14d7ee2f5164e0fc29e891e0f248e9f75e3ce688e";
 
-            Assert.Equal("F1A59F161BD9F9BE7E1122C14D7EE2F5164E0FC29E891E0F248E9F75E3CE688E",
-                Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(der)));
+            string fingerprint = HashUtility.Sha256Hex(der);
+
+            Assert.True(fingerprint == pinned,
+                "The embedded licence key is not the pinned one. If it was rotated on purpose, pin its fingerprint: "
+                + fingerprint);
         }
     }
 }

@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Text.RegularExpressions;
 using Xunit;
 
 namespace Sync.Tests
@@ -18,10 +19,11 @@ namespace Sync.Tests
     /// to the signed text LicenseSignature rebuilds.
     ///
     /// Not held here: the deployed server script; string literals, which the scrubber blanks (the failure
-    /// reasons, the log texts); and the rest of the offline restore. Its expiry, status and grace decisions are OfflineEntitlementPolicy's,
-    /// tested in OfflineEntitlementPolicyTests; how the restore reads and deletes the proof file is held by
-    /// nothing. The field and ±5-minute checks in ValidateResponseSignature are held as text by its pin, and
-    /// no test runs them.
+    /// reasons, the log texts); and the rest of the offline restore. Its expiry, status and grace decisions are
+    /// OfflineEntitlementPolicy's, tested in OfflineEntitlementPolicyTests; how the restore reads the proof file,
+    /// and deletes it anywhere but on a refused signature, is held by nothing. The field checks and the
+    /// ±5-minute check in ValidateResponseSignature are held as text, by its pin and by the limit's constant,
+    /// and no test runs them.
     /// </summary>
     public class LicenseSignatureWiringGuardTests
     {
@@ -40,44 +42,137 @@ namespace Sync.Tests
 
         private static bool Has(string text, string token) => text.IndexOf(token, StringComparison.Ordinal) >= 0;
 
+        /// <summary>How many times dense code assigns <paramref name="name"/>: with =, ??= or a compound operator, never ==.</summary>
+        private static int WritesTo(string name, string dense)
+            => Regex.Matches(dense, Regex.Escape(name) + @"(\?\?|<<|>>|[-+*/%&|^])?=(?!=)").Count;
+
+        private const string CheckLicenseAsyncSignature = "publicasyncTask<UserProfile>CheckLicenseAsync(boolforceRefresh=false)";
+        private const string TryRestoreFromProofSignature = "privateboolTryRestoreFromProof()";
+
+        // From the decoded answer to the profile mapped from it, as one piece of text, so nothing can come between:
+        // no refusal that falls through, no check skipped for some answers, no HWID taken from the answer itself.
+        // The interpolated log and failure texts read as "$" once scrubbed.
+        private const string OnlineSpan =
+            "vardto=JsonConvert.DeserializeObject<LicenseResponseDto>(response.Data);" +
+            "varvalidationResult=ValidateResponseSignature(dto,hwid);" +
+            "if(!validationResult.IsValid){_logger?.LogError($,null,SourceName);HandleApiFailure($);return_currentUser;}" +
+            "scope?.Update(,);varnewProfile=MapDto(dto,hwid);";
+
+        // From the policy's verdict to the profile mapped from the proof, as one piece of text: a refusal returns
+        // before the mapping, and a proof whose signature fails is deleted.
+        private const string OfflineSpan =
+            "varverdict=OfflineEntitlementPolicy.Evaluate(signatureValid,statusActive,hasExpiry,expiryUtc," +
+            "signedAtUtc,DateTime.UtcNow,ReadProofWatermarkUtc());" +
+            "if(verdict!=OfflineEntitlementVerdict.Grant){_logger?.LogWarning($,SourceName);" +
+            "if(verdict==OfflineEntitlementVerdict.SignatureInvalid)DeleteProof();returnfalse;}" +
+            "varprofile=MapDto(dto,hwid);";
+
+        /// <summary>
+        /// Why CheckLicenseAsync's body, dense and scrubbed, could apply an answer that has not passed the shared
+        /// check with this machine's HWID; null when it cannot.
+        /// </summary>
+        private static string OnlineProblem(string pipeline)
+        {
+            if (Count(pipeline, "varhwid=_device.GetDeviceID();") != 1)
+                return "CheckLicenseAsync must read this machine's HWID once, the one it sends and then checks the answer against.";
+            if (WritesTo("hwid", pipeline) != 2)
+                return "CheckLicenseAsync must set hwid only where it reads it, and send it as it is (hwid = hwid).";
+            if (!Has(pipeline, OnlineSpan))
+                return "CheckLicenseAsync must check the decoded answer with this machine's HWID, return keeping the " +
+                       "profile it had when the check fails, and only then map the answer.";
+            if (Count(pipeline, "MapDto(") != 1)
+                return "CheckLicenseAsync must map the answer once, after the check.";
+            return null;
+        }
+
+        /// <summary>
+        /// Why TryRestoreFromProof's body, dense and scrubbed, could trust a proof that has not passed the shared
+        /// check with this machine's HWID; null when it cannot.
+        /// </summary>
+        private static string OfflineProblem(string body)
+        {
+            // A proof copied from another machine fails because the payload is rebuilt with this machine's HWID.
+            // Verified with the HWID stored in the proof, the copy would pass.
+            if (!Has(body, "stringhwid=_device.GetDeviceID();boolsignatureValid=VerifyRsaSignature(dto,hwid).IsValid;"))
+                return "TryRestoreFromProof must verify the proof with this machine's HWID, read just before the check.";
+            if (WritesTo("hwid", body) != 1)
+                return "TryRestoreFromProof must set hwid only where it reads it.";
+            if (Count(body, "signatureValid") != 2)
+                return "TryRestoreFromProof must set signatureValid once, from the check, and read it once, in the policy.";
+            if (!Has(body, OfflineSpan))
+                return "TryRestoreFromProof must hand the check's verdict to OfflineEntitlementPolicy, and return " +
+                       "before mapping the proof unless the policy grants it.";
+            if (Count(body, "MapDto(") != 1)
+                return "TryRestoreFromProof must map the proof once, after the policy's grant.";
+            return null;
+        }
+
         [Fact]
         public void The_online_answer_is_applied_only_after_the_shared_check_passes_with_this_machines_hwid()
         {
             string service = Service();
             string check = SourceTextGuard.Body(service,
                 "privateSignatureValidationResultValidateResponseSignature(LicenseResponseDtodto,stringhwid)");
-            string pipeline = SourceTextGuard.Body(service, "publicasyncTask<UserProfile>CheckLicenseAsync(boolforceRefresh=false)");
 
             Assert.True(Has(check, "returnVerifyRsaSignature(dto,hwid);"),
                 "ValidateResponseSignature must end by returning VerifyRsaSignature's verdict for the caller's HWID.");
             Assert.True(Count(check, "SignatureValidationResult.Ok(") == 0,
                 "ValidateResponseSignature must never pass an answer itself; only the shared check may.");
 
-            Assert.True(Count(pipeline, "varhwid=_device.GetDeviceID();") == 1,
-                "CheckLicenseAsync must read this machine's HWID once, the one it sends and then checks the answer against.");
-
-            const string gate = "varvalidationResult=ValidateResponseSignature(dto,hwid);if(!validationResult.IsValid)";
-            string refused = SourceTextGuard.Body(pipeline, gate);
-            Assert.True(refused.EndsWith("return_currentUser;}", StringComparison.Ordinal),
-                "CheckLicenseAsync must return, keeping the profile it had, when the answer fails the check.");
-            Assert.True(Count(pipeline, "MapDto(") == 1
-                        && pipeline.IndexOf("MapDto(dto,hwid)", StringComparison.Ordinal) > pipeline.IndexOf(gate, StringComparison.Ordinal),
-                "CheckLicenseAsync must map the answer once, and only after the check.");
+            string problem = OnlineProblem(SourceTextGuard.Body(service, CheckLicenseAsyncSignature));
+            Assert.True(problem == null, problem);
         }
 
         [Fact]
         public void The_offline_proof_is_trusted_only_through_the_shared_check_with_this_machines_hwid()
         {
-            string body = SourceTextGuard.Body(Service(), "privateboolTryRestoreFromProof()");
+            string problem = OfflineProblem(SourceTextGuard.Body(Service(), TryRestoreFromProofSignature));
+            Assert.True(problem == null, problem);
+        }
 
-            // A proof copied from another machine fails because the payload is rebuilt with this machine's
-            // HWID. Verified with the HWID stored in the proof, the copy would pass.
-            Assert.True(Has(body, "stringhwid=_device.GetDeviceID();boolsignatureValid=VerifyRsaSignature(dto,hwid).IsValid;"),
-                "TryRestoreFromProof must verify the proof with this machine's HWID, read just before the check.");
-            Assert.True(Count(body, "signatureValid=") == 1,
-                "TryRestoreFromProof must set signatureValid once, from the check, and never overwrite it.");
-            Assert.True(Has(body, "OfflineEntitlementPolicy.Evaluate(signatureValid,"),
-                "TryRestoreFromProof must hand the check's verdict to OfflineEntitlementPolicy.");
+        [Fact]
+        public void The_online_and_offline_checks_see_an_answer_or_a_proof_trusted_around_the_check()
+        {
+            // Two bodies the checks accept, dense and scrubbed as they read them and built around the held spans,
+            // then edited in the ways the merge gate on #247 found the first version of these checks let through.
+            string online = "{varhwid=_device.GetDeviceID();varmac=_device.GetMacAddress();" +
+                            "varrequest=new{token=ApiToken,hwid=hwid,mac=mac};" +
+                            "if(!response.Success){HandleApiFailure(response.ErrorMessage,response.StatusCode);return_currentUser;}" +
+                            OnlineSpan + "return_currentUser;}";
+            Assert.Null(OnlineProblem(online));
+
+            const string refusal = "if(!validationResult.IsValid){_logger?.LogError($,null,SourceName);HandleApiFailure($);return_currentUser;}";
+            // The refusal falls through to the mapping...
+            Assert.NotNull(OnlineProblem(Edited(online, refusal, "if(!validationResult.IsValid)_logger?.LogError($,null,SourceName);HandleApiFailure($);")));
+            Assert.NotNull(OnlineProblem(Edited(online, "HandleApiFailure($);return_currentUser;}", "HandleApiFailure($);if(!forceRefresh)return_currentUser;}")));
+            // ...the check is skipped for some answers...
+            Assert.NotNull(OnlineProblem(Edited(online, "varvalidationResult=", "if(dto?.Signature!=null){varvalidationResult=")));
+            // ...the HWID is changed after it is read, after the answer or before it...
+            Assert.NotNull(OnlineProblem(Edited(online, "(response.Data);", "(response.Data);hwid=dto?.Hwid??hwid;")));
+            Assert.NotNull(OnlineProblem(Edited(online, "varmac=_device.GetMacAddress();", "varmac=_device.GetMacAddress();hwid??=Environment.MachineName;")));
+            // (A comparison reads the HWID; it does not change it.)
+            Assert.Null(OnlineProblem(Edited(online, "varmac=", "if(hwid==null)return_currentUser;varmac=")));
+            // ...or an answer is mapped somewhere the check does not stand before.
+            Assert.NotNull(OnlineProblem(Edited(online, "if(!response.Success){", "if(!response.Success){MapDto(null,hwid);")));
+
+            string offline = "{stringhwid=_device.GetDeviceID();boolsignatureValid=VerifyRsaSignature(dto,hwid).IsValid;" +
+                             "boolhasExpiry=!string.IsNullOrWhiteSpace(dto.ExpiryString);" + OfflineSpan + "returntrue;}";
+            Assert.Null(OfflineProblem(offline));
+
+            // The proof is checked with the HWID it carries, or that HWID is added as a second chance...
+            Assert.NotNull(OfflineProblem(Edited(offline, "VerifyRsaSignature(dto,hwid).IsValid;", "VerifyRsaSignature(dto,dto.Hwid).IsValid;")));
+            Assert.NotNull(OfflineProblem(Edited(offline, "VerifyRsaSignature(dto,hwid).IsValid;", "VerifyRsaSignature(dto,hwid).IsValid;signatureValid|=VerifyRsaSignature(dto,dto.Hwid).IsValid;")));
+            Assert.NotNull(OfflineProblem(Edited(offline, "boolhasExpiry=", "hwid=dto.Hwid;boolhasExpiry=")));
+            // ...or the policy's refusal of a failed signature is not obeyed.
+            Assert.NotNull(OfflineProblem(Edited(offline, "if(verdict!=OfflineEntitlementVerdict.Grant)", "if(verdict!=OfflineEntitlementVerdict.Grant&&verdict!=OfflineEntitlementVerdict.SignatureInvalid)")));
+        }
+
+        [Fact]
+        public void An_online_answer_is_accepted_only_within_five_minutes_of_its_signing()
+        {
+            // ValidateResponseSignature's pin holds the check that reads the limit, not the limit itself.
+            Assert.True(Has(Service(), "privateconstintMaxTimestampSkewMinutes=5;"),
+                "LicenseService's replay window must stay at five minutes either way (MaxTimestampSkewMinutes = 5).");
         }
 
         [Fact]

@@ -11,7 +11,7 @@
  * متطلبات الإعداد (مرة واحدة فقط):
  *   1. توليد زوج مفاتيح RSA-2048 بصيغة PKCS#8 (راجع RSA_SETUP_GUIDE.md)
  *   2. حفظ Private Key في Script Properties باسم: RSA_PRIVATE_KEY
- *   3. تضمين Public Key في C# LicenseService
+ *   3. تضمين Public Key في C# LicenseSignature (mbiXaddin/Infrastructure/Security/LicenseSignature.cs)
  *
  * البنية العامة:
  *   doPost() → routing → [telemetry | license_check] → signed response

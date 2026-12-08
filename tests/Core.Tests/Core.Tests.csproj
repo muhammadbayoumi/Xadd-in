@@ -17,7 +17,7 @@
     <!-- Real (in-memory) SQLite for the Tier-1 CI drift test — same approach as Export.Tests. -->
     <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.10" />
     <!-- RsaSignatureVerifier (U-2, #135) checks signatures with BouncyCastle, as the add-in does
-         (packages.config: BouncyCastle.Cryptography 2.6.2). Keep the two versions the same. -->
+         (packages.config: BouncyCastle.Cryptography 2.6.2). SharedPackageVersionTests holds the two to one release. -->
     <PackageReference Include="BouncyCastle.Cryptography" Version="2.6.2" />
   </ItemGroup>
 
