@@ -147,6 +147,15 @@ namespace Core.Tests
         }
 
         [Fact]
+        public void A_signature_that_is_not_base64_is_reported_before_a_key_that_cannot_be_read()
+        {
+            // The signature is decoded before the key is read, as LicenseService did it before U-2, so when
+            // both are bad the reason names the signature.
+            Assert.Equal("Signature is not valid Base64",
+                RsaSignatureVerifier.Verify("not a pem", Payload, "not base64!").FailureReason);
+        }
+
+        [Fact]
         public void A_signature_of_the_wrong_length_fails_verification()
         {
             string tooShort = Convert.ToBase64String(new byte[16]);
@@ -237,6 +246,23 @@ namespace Core.Tests
             var rsa = Assert.IsAssignableFrom<RsaKeyParameters>(key);
             Assert.False(rsa.IsPrivate);
             Assert.Equal(2048, rsa.Modulus.BitLength);
+        }
+
+        [Fact]
+        public void The_embedded_licence_key_is_the_one_whose_fingerprint_is_pinned()
+        {
+            // The check above passes any well-formed 2048-bit RSA public key, and a slip in one character can
+            // leave the key well formed: "Pwj/rb" made "Pwjvrb" in its second line still passes it. Every real
+            // answer would then fail, dropping paying users to Free and deleting their offline proofs. So the
+            // key's SHA-256 fingerprint is pinned. When the key is rotated on purpose (the setup guide, part 3),
+            // put the new key's fingerprint here; this test's failure prints it.
+            string base64 = LicenseSignature.PublicKeyPem
+                .Replace("-----BEGIN PUBLIC KEY-----", "")
+                .Replace("-----END PUBLIC KEY-----", "");
+            byte[] der = Convert.FromBase64String(base64);   // the line breaks between are ignored
+
+            Assert.Equal("F1A59F161BD9F9BE7E1122C14D7EE2F5164E0FC29E891E0F248E9F75E3CE688E",
+                Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(der)));
         }
     }
 }

@@ -117,7 +117,7 @@ MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvX7...
 
 ⚠️ **ملاحظة**: تأكد من الحفاظ على تنسيق PEM الأصلي بما فيه الأسطر الفاصلة.
 
-بعد اللصق شغّل `Core.Tests`: الاختبار `The_embedded_licence_key_is_a_2048_bit_rsa_public_key` يرفض نصًا لا يُقرأ مفتاحًا عامًا من نوع RSA بطول 2048 بت، لكنه لا يعرف إن كان المفتاح يطابق المفتاح الخاص على الخادم.
+بعد اللصق شغّل `Core.Tests`. الاختبار `The_embedded_licence_key_is_a_2048_bit_rsa_public_key` يرفض نصًا لا يُقرأ مفتاحًا عامًا من نوع RSA بطول 2048 بت. والاختبار `The_embedded_licence_key_is_the_one_whose_fingerprint_is_pinned` يفشل حتى تضع فيه بصمة المفتاح الجديد (SHA-256)، ورسالة فشله تطبعها. ولا يعرف أيٌّ منهما إن كان المفتاح يطابق المفتاح الخاص على الخادم.
 
 ---
 

@@ -14,10 +14,11 @@ namespace Sync.Tests
     /// this machine's HWID. VerifyRsaSignature hands the work to the verifier with the licence's key and payload
     /// and logs an unexpected failure. No second copy of the check, its payload or its key is left in the
     /// service. And VerifyRsaSignature and ValidateResponseSignature are each pinned whole, for an edit that
-    /// leaves the checked text in place.
+    /// leaves the checked text in place. Beside the service, the repository's copy of the server script is held
+    /// to the signed text LicenseSignature rebuilds.
     ///
-    /// Not held here: string literals, which the scrubber blanks (the failure reasons, the log texts), and the
-    /// rest of the offline restore. Its expiry, status and grace decisions are OfflineEntitlementPolicy's,
+    /// Not held here: the deployed server script; string literals, which the scrubber blanks (the failure
+    /// reasons, the log texts); and the rest of the offline restore. Its expiry, status and grace decisions are OfflineEntitlementPolicy's,
     /// tested in OfflineEntitlementPolicyTests; how the restore reads and deletes the proof file is held by
     /// nothing. The field and ±5-minute checks in ValidateResponseSignature are held as text by its pin, and
     /// no test runs them.
@@ -139,6 +140,28 @@ namespace Sync.Tests
             Assert.Equal("classSignatureValidationResult", SecondCopyIn("privatesealedclassSignatureValidationResult{"));
 
             Assert.Null(SecondCopyIn("varresult=RsaSignatureVerifier.Verify(LicenseSignature.PublicKeyPem,"));
+        }
+
+        [Fact]
+        public void The_server_scripts_copy_signs_the_fields_the_client_rebuilds_in_the_same_order()
+        {
+            // The server signs the text its _buildSigningPayload builds, and LicenseSignature.BuildPayload must
+            // rebuild it exactly; the two are written in two languages, so each side is held here as text. The
+            // repository keeps a copy of the deployed script, and this holds the copy and the client to the same
+            // six fields, in the same order, joined by the same bar: an edit to one side alone fails. It cannot
+            // see the deployed script itself. RsaSignatureVerifierTests holds what the client's text produces.
+            string script = SourceTextGuard.Dense(File.ReadAllText(
+                Path.Combine(SourceTextGuard.RepoRoot(), "mbiXaddin", "Apps Script", "ServerAppScript.txt")));
+            Assert.Equal(
+                "{return[data.hwid||\"\",data.status||\"\",data.plan||\"\",data.expiry||\"\",data.region||\"\",data.timestamp||\"\"].join(\"|\");}",
+                SourceTextGuard.Body(script, "_buildSigningPayload:function(data)"));
+
+            string client = SourceTextGuard.Dense(
+                SourceTextGuard.ReadScrubbed("mbiXaddin", "Infrastructure", "Security", "LicenseSignature.cs"));
+            Assert.Equal(
+                "{returnstring.Join(,hwid??,status??,plan??,expiry??,region??,timestamp??);}",
+                SourceTextGuard.Body(client,
+                    "publicstaticstringBuildPayload(stringhwid,stringstatus,stringplan,stringexpiry,stringregion,stringtimestamp)"));
         }
 
         // ── Each method pinned whole ──
