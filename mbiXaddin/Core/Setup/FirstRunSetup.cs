@@ -138,8 +138,16 @@ namespace mbiXaddin.Core.Setup
         /// <summary>Time since the current attempt started. Drives the seven-second line (D34).</summary>
         public TimeSpan Elapsed { get; }
 
-        private SetupSnapshot(SetupPhase phase, int percent, SetupFailureCause cause, TimeSpan elapsed)
+        // MOCK (#225, D4/D5 of 2026-12-08; never merges): this Excel session's attempts and when the last one
+        // started, for the failed state's third line. The build keeps them in the coordinator.
+        public int Attempts { get; }
+        public DateTime LastAttemptAt { get; }
+
+        private SetupSnapshot(SetupPhase phase, int percent, SetupFailureCause cause, TimeSpan elapsed,
+                              int attempts = 1, DateTime lastAttemptAt = default(DateTime))
         {
+            Attempts = attempts < 1 ? 1 : attempts;
+            LastAttemptAt = lastAttemptAt;
             Phase = phase;
             Percent = percent < 0 ? 0 : (percent > 100 ? 100 : percent);
             Cause = cause;
@@ -161,6 +169,10 @@ namespace mbiXaddin.Core.Setup
         public static SetupSnapshot Failed(SetupFailureCause cause, int percent)
             => new SetupSnapshot(SetupPhase.Failed, percent, cause, TimeSpan.Zero);
 
+        // MOCK (#225, D4/D5; never merges): a failure after more than one attempt.
+        public static SetupSnapshot Failed(SetupFailureCause cause, int percent, int attempts, DateTime lastAttemptAt)
+            => new SetupSnapshot(SetupPhase.Failed, percent, cause, TimeSpan.Zero, attempts, lastAttemptAt);
+
         /// <summary>True while the group is on screen and the rest of the ribbon is held back.</summary>
         public bool IsActive => Phase == SetupPhase.Running || Phase == SetupPhase.Failed;
 
@@ -174,9 +186,10 @@ namespace mbiXaddin.Core.Setup
                && Phase == other.Phase
                && Cause == other.Cause
                && Percent == other.Percent
+               && Attempts == other.Attempts   // MOCK (#225, D4/D5)
                && (Elapsed >= longWaitAfter) == (other.Elapsed >= longWaitAfter);
 
-        public override string ToString() => $"{Phase} {Percent}% cause={Cause} elapsed={Elapsed.TotalSeconds:F0}s";
+        public override string ToString() => $"{Phase} {Percent}% cause={Cause} elapsed={Elapsed.TotalSeconds:F0}s attempts={Attempts}";
     }
 
     // ==============================================================================

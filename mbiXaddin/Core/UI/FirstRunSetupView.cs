@@ -38,9 +38,11 @@ namespace mbiXaddin.Core.UI
         public const string Running = "Setting up...";
         /// <summary>The product name comes from Identity.Product, its one source (owner decision 3).</summary>
         public const string RunningScreenTip = "Set up " + Identity.Product;
+        // MOCK (#237; never merges): the owner's one sentence of 2026-12-08, starting with a verb as Microsoft's
+        // ribbon guide asks (cmd-ribbons.md:704). It replaces "Downloads the icons, settings and data the add-in
+        // needs. This happens once. The rest of the ribbon appears when it finishes."
         public const string RunningSuperTip =
-            "Downloads the icons, settings and data the add-in needs. This happens once. " +
-            "The rest of the ribbon appears when it finishes.";
+            "Gets the add-in ready and shows the rest of the ribbon when it finishes.";
         public const string DownloadingDetail = "Downloading icons and data";
 
         // MOCK (#237; never merges): the line the owner chose on 2026-12-08 in place of DownloadingDetail. It is
@@ -62,11 +64,31 @@ namespace mbiXaddin.Core.UI
         public const string SaveRefusedTail = " The rest of the ribbon appears when setup finishes.";
 
         public static string TailFor(SetupFailureCause cause)
+            => IsRefusedSave(cause) ? SaveRefusedTail : RetryTail;
+
+        // MOCK (#225; never merges): the owner's answers of 2026-12-08 (D3 and after). Each failed tooltip is one
+        // sentence that starts with a verb; the cause stays on the group's second line, so the tooltip no longer
+        // repeats it. A refused save is not retried by itself, so its sentence makes no such promise.
+        public const string RefusedSaveSuperTip = "Runs setup again and shows the rest of the ribbon when it finishes.";
+        public const string ConnectionSuperTip = "Runs setup again, which also happens by itself when the connection returns.";
+
+        public static bool IsRefusedSave(SetupFailureCause cause)
             => cause == SetupFailureCause.DiskFull || cause == SetupFailureCause.DiskFullNoDrive
                || cause == SetupFailureCause.AccessDenied || cause == SetupFailureCause.SaveRefused
-               || cause == SetupFailureCause.AccessDeniedOptionB
-                ? SaveRefusedTail
-                : RetryTail;
+               || cause == SetupFailureCause.AccessDeniedOptionB;
+
+        public static string FailedSuperTip(SetupFailureCause cause)
+            => IsRefusedSave(cause) ? RefusedSaveSuperTip : ConnectionSuperTip;
+
+        // MOCK (#225; never merges): D4 and D5 of 2026-12-08. The failed state's third line counts this Excel
+        // session's attempts (the boot's, each press and each automatic retry) and gives the last one's time in
+        // 24-hour form. One attempt draws nothing, so the first failure looks as #225 drew it. Not a sentence,
+        // so no period.
+        public static string AttemptsLine(int attempts, DateTime lastAttemptAt)
+            => attempts < 2
+                ? string.Empty
+                : "Tried " + attempts.ToString(System.Globalization.CultureInfo.InvariantCulture) + " times, last at "
+                  + lastAttemptAt.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
 
         // ── Required update (ruling 4B) ──
         // The status line gives an instruction, not a name. The state already has its one name - the
@@ -99,8 +121,10 @@ namespace mbiXaddin.Core.UI
                     return "Drive C is full. Free up space and retry.";
                 case SetupFailureCause.DiskFullNoDrive:
                     return "The disk holding setup files is full. Free up space and retry.";
+                // MOCK (#225; never merges): D2 is B since 2026-12-08 (the owner, after the third review). A was
+                // "You don't have permission to save setup files. Check folder permissions."
                 case SetupFailureCause.AccessDenied:
-                    return "You don't have permission to save setup files. Check folder permissions.";
+                    return "Access denied for setup files. Check folder permissions.";
                 case SetupFailureCause.SaveRefused:
                     return "Couldn't save setup files. Retry in a moment.";
                 case SetupFailureCause.AccessDeniedOptionB:
@@ -278,11 +302,12 @@ namespace mbiXaddin.Core.UI
                 return new SetupGroupView(
                     groupVisible: true, keepRibbonHidden: true,
                     button: new RibbonButtonView(SetupCopy.RetryButton, SetupCopy.RetryScreenTip, enabled: true),
-                    superTip: cause + SetupCopy.TailFor(setup.Cause),
+                    superTip: SetupCopy.FailedSuperTip(setup.Cause),   // MOCK (#225; never merges)
                     imageMso: SetupImages.Retry,
                     action: SetupButtonAction.Retry,
                     statusLine: SetupCopy.NotFinished,
-                    detailLine: cause);
+                    detailLine: cause,
+                    noteLine: SetupCopy.AttemptsLine(setup.Attempts, setup.LastAttemptAt));   // MOCK (#225)
             }
 
             // Running. The bar is the status line and nowhere else: one bar on screen, always visible, never

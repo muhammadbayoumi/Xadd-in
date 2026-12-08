@@ -919,6 +919,13 @@ namespace mbiXaddin.Infrastructure.Setup
     {
         private static readonly TimeSpan RetryHold = TimeSpan.FromSeconds(10);
 
+        // MOCK (#225, SF2; D4/D5 of 2026-12-08): a refused save that nothing fixed fails at once under the
+        // owner's design (every Retry checks storage first, comment 7507011971), so its Retry fails after a
+        // moment; a connection failure waits for the probe or the downloads, so its Retry holds for RetryHold.
+        // Each attempt is counted, as the failed state's third line needs.
+        private static readonly TimeSpan InstantFail = TimeSpan.FromMilliseconds(150);
+        private int _attempts = 1;
+
         private readonly IFirstRunSetup _real;
         private readonly SetupSnapshot _failed;     // what a Retry fails back into; null for a running state
         private readonly SynchronizationContext _ui;
@@ -998,11 +1005,17 @@ namespace mbiXaddin.Infrastructure.Setup
             if (_failed == null || Snapshot.Phase != SetupPhase.Failed) return Task.FromResult(0);
             if (Interlocked.CompareExchange(ref _retrying, 1, 0) != 0) return Task.FromResult(0);
 
-            _logger?.LogWarning("MOCK #225: Retry pressed - setup runs again, then fails as '" + _failed.Cause + "'.", "SetupMock");
+            int attempts = Interlocked.Increment(ref _attempts);
+            DateTime startedAt = DateTime.Now;
+            bool atOnce = mbiXaddin.Core.UI.SetupCopy.IsRefusedSave(_failed.Cause);
+
+            _logger?.LogWarning("MOCK #225: Retry pressed - setup runs again, then fails "
+                                + (atOnce ? "at once" : "after " + RetryHold.TotalSeconds + " s")
+                                + " as '" + _failed.Cause + "' (attempt " + attempts + ").", "SetupMock");
             Publish(SetupSnapshot.Running(40, TimeSpan.Zero));
-            Task.Delay(RetryHold).ContinueWith(_ =>
+            Task.Delay(atOnce ? InstantFail : RetryHold).ContinueWith(_ =>
             {
-                Publish(_failed);
+                Publish(SetupSnapshot.Failed(_failed.Cause, _failed.Percent, attempts, startedAt));
                 Interlocked.Exchange(ref _retrying, 0);
             }, TaskScheduler.Default);
             return Task.FromResult(0);
