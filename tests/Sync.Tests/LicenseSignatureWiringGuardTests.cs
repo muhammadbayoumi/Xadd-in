@@ -42,9 +42,23 @@ namespace Sync.Tests
 
         private static bool Has(string text, string token) => text.IndexOf(token, StringComparison.Ordinal) >= 0;
 
-        /// <summary>How many times dense code assigns <paramref name="name"/>: with =, ??= or a compound operator, never ==.</summary>
-        private static int WritesTo(string name, string dense)
-            => Regex.Matches(dense, Regex.Escape(name) + @"(\?\?|<<|>>|[-+*/%&|^])?=(?!=)").Count;
+        /// <summary>
+        /// How many times dense code names hwid once <paramref name="held"/> is taken out: a read, or a write by any
+        /// spelling (=, a compound operator, a deconstruction, ref, out), since each one names it.
+        /// </summary>
+        private static int HwidOutside(string dense, params string[] held)
+        {
+            foreach (string text in held)
+                dense = dense.Replace(text, " ");
+            return Count(dense, "hwid");
+        }
+
+        // The request sends the HWID as it was read, as a member of its initializer: hwid=hwid between { or , and
+        // , or }. Anchored on both sides, so a write such as hwid=hwidFrom(x) is not taken for it.
+        private static readonly Regex SentAsRead = new Regex(@"(?<=[{,])hwid=hwid(?=[,}])");
+
+        private const string OnlineRead = "varhwid=_device.GetDeviceID();";
+        private const string OfflineRead = "stringhwid=_device.GetDeviceID();boolsignatureValid=VerifyRsaSignature(dto,hwid).IsValid;";
 
         private const string CheckLicenseAsyncSignature = "publicasyncTask<UserProfile>CheckLicenseAsync(boolforceRefresh=false)";
         private const string TryRestoreFromProofSignature = "privateboolTryRestoreFromProof()";
@@ -73,15 +87,16 @@ namespace Sync.Tests
         /// </summary>
         private static string OnlineProblem(string pipeline)
         {
-            if (Count(pipeline, "varhwid=_device.GetDeviceID();") != 1)
+            if (Count(pipeline, OnlineRead) != 1)
                 return "CheckLicenseAsync must read this machine's HWID once, the one it sends and then checks the answer against.";
-            if (WritesTo("hwid", pipeline) != 2)
-                return "CheckLicenseAsync must set hwid only where it reads it, and send it as it is (hwid = hwid).";
             if (!Has(pipeline, OnlineSpan))
                 return "CheckLicenseAsync must check the decoded answer with this machine's HWID, return keeping the " +
                        "profile it had when the check fails, and only then map the answer.";
             if (Count(pipeline, "MapDto(") != 1)
                 return "CheckLicenseAsync must map the answer once, after the check.";
+            if (HwidOutside(SentAsRead.Replace(pipeline, " "), OnlineRead, OnlineSpan) != 0)
+                return "CheckLicenseAsync may name hwid only where it reads it, where the request sends it as read " +
+                       "(hwid = hwid), and in the check and the mapping: anywhere else, it could change before the check.";
             return null;
         }
 
@@ -93,10 +108,8 @@ namespace Sync.Tests
         {
             // A proof copied from another machine fails because the payload is rebuilt with this machine's HWID.
             // Verified with the HWID stored in the proof, the copy would pass.
-            if (!Has(body, "stringhwid=_device.GetDeviceID();boolsignatureValid=VerifyRsaSignature(dto,hwid).IsValid;"))
+            if (!Has(body, OfflineRead))
                 return "TryRestoreFromProof must verify the proof with this machine's HWID, read just before the check.";
-            if (WritesTo("hwid", body) != 1)
-                return "TryRestoreFromProof must set hwid only where it reads it.";
             if (Count(body, "signatureValid") != 2)
                 return "TryRestoreFromProof must set signatureValid once, from the check, and read it once, in the policy.";
             if (!Has(body, OfflineSpan))
@@ -104,6 +117,9 @@ namespace Sync.Tests
                        "before mapping the proof unless the policy grants it.";
             if (Count(body, "MapDto(") != 1)
                 return "TryRestoreFromProof must map the proof once, after the policy's grant.";
+            if (HwidOutside(body, OfflineRead, OfflineSpan) != 0)
+                return "TryRestoreFromProof may name hwid only where it reads it and checks the proof, and in the " +
+                       "mapping: anywhere else, it could change the HWID the restored profile carries.";
             return null;
         }
 
@@ -147,11 +163,18 @@ namespace Sync.Tests
             Assert.NotNull(OnlineProblem(Edited(online, "HandleApiFailure($);return_currentUser;}", "HandleApiFailure($);if(!forceRefresh)return_currentUser;}")));
             // ...the check is skipped for some answers...
             Assert.NotNull(OnlineProblem(Edited(online, "varvalidationResult=", "if(dto?.Signature!=null){varvalidationResult=")));
-            // ...the HWID is changed after it is read, after the answer or before it...
+            // ...the HWID is changed after it is read, after the answer or before it, with an = or without one...
             Assert.NotNull(OnlineProblem(Edited(online, "(response.Data);", "(response.Data);hwid=dto?.Hwid??hwid;")));
             Assert.NotNull(OnlineProblem(Edited(online, "varmac=_device.GetMacAddress();", "varmac=_device.GetMacAddress();hwid??=Environment.MachineName;")));
-            // (A comparison reads the HWID; it does not change it.)
-            Assert.Null(OnlineProblem(Edited(online, "varmac=", "if(hwid==null)return_currentUser;varmac=")));
+            Assert.NotNull(OnlineProblem(Edited(online, "vardto=", "(hwid,mac)=(JsonConvert.DeserializeObject<LicenseResponseDto>(response.Data)?.Hwid??hwid,mac);vardto=")));
+            Assert.NotNull(OnlineProblem(Edited(online, "vardto=", "Interlocked.Exchange(refhwid,JsonConvert.DeserializeObject<LicenseResponseDto>(response.Data)?.Hwid??hwid);vardto=")));
+            Assert.NotNull(OnlineProblem(Edited(online, "vardto=", "hwids.TryGetValue(response.Data,outhwid);vardto=")));
+            Assert.NotNull(OnlineProblem(Edited(online, "varmac=_device.GetMacAddress();", "varmac=_device.GetMacAddress();if(mac!=null){hwid=hwidFrom(mac);}")));
+            // (Any other use is a change to this guard, even one that only reads the HWID: a comparison, or the HWID
+            // sent a second time under another name. The request may send it from anywhere in its initializer.)
+            Assert.NotNull(OnlineProblem(Edited(online, "varmac=", "if(hwid==null)return_currentUser;varmac=")));
+            Assert.NotNull(OnlineProblem(Edited(online, "{token=ApiToken,hwid=hwid,mac=mac}", "{token=ApiToken,hwid=hwid,myhwid=hwid,mac=mac}")));
+            Assert.Null(OnlineProblem(Edited(online, "{token=ApiToken,hwid=hwid,mac=mac}", "{hwid=hwid,token=ApiToken,mac=mac}")));
             // ...or an answer is mapped somewhere the check does not stand before.
             Assert.NotNull(OnlineProblem(Edited(online, "if(!response.Success){", "if(!response.Success){MapDto(null,hwid);")));
 
@@ -162,7 +185,10 @@ namespace Sync.Tests
             // The proof is checked with the HWID it carries, or that HWID is added as a second chance...
             Assert.NotNull(OfflineProblem(Edited(offline, "VerifyRsaSignature(dto,hwid).IsValid;", "VerifyRsaSignature(dto,dto.Hwid).IsValid;")));
             Assert.NotNull(OfflineProblem(Edited(offline, "VerifyRsaSignature(dto,hwid).IsValid;", "VerifyRsaSignature(dto,hwid).IsValid;signatureValid|=VerifyRsaSignature(dto,dto.Hwid).IsValid;")));
+            // ...the HWID the restored profile carries is changed after the check, with an = or without one...
             Assert.NotNull(OfflineProblem(Edited(offline, "boolhasExpiry=", "hwid=dto.Hwid;boolhasExpiry=")));
+            Assert.NotNull(OfflineProblem(Edited(offline, "boolhasExpiry=", "Interlocked.Exchange(refhwid,dto.Hwid);boolhasExpiry=")));
+            Assert.NotNull(OfflineProblem(Edited(offline, "boolhasExpiry=", "(hwid,_)=(dto.Hwid,0);boolhasExpiry=")));
             // ...or the policy's refusal of a failed signature is not obeyed.
             Assert.NotNull(OfflineProblem(Edited(offline, "if(verdict!=OfflineEntitlementVerdict.Grant)", "if(verdict!=OfflineEntitlementVerdict.Grant&&verdict!=OfflineEntitlementVerdict.SignatureInvalid)")));
         }
