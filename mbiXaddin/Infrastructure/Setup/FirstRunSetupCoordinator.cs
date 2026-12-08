@@ -906,19 +906,34 @@ namespace mbiXaddin.Infrastructure.Setup
     }
     // ════════════════════════════════════════════════════════════════════════════════════════════════
     // MOCK (#225, stage 4). Branch mock/225-refused-save NEVER MERGES.
-    // Shows the ribbon one failed-setup state, named in %TEMP%\mbix-mock-setup-state.txt (a SetupFailureCause
-    // name), so the study can draw it in Excel. Only the ribbon holds this wrapper: the Bootstrapper keeps
-    // the real coordinator, so nothing is downloaded, recorded or retried because of it.
+    // Shows the ribbon one setup state, named in %TEMP%\mbix-mock-setup-state.txt (a SetupFailureCause name,
+    // Running or RunningEarly), so the study can draw it in Excel. Only the ribbon holds this wrapper: the
+    // Bootstrapper keeps the real coordinator, so nothing is downloaded, recorded or retried because of it.
+    //
+    // After the second stage 5 review (should fix 2): Retry on a failed state shows setup running again, as
+    // the build's Retry does (a new attempt at elapsed zero), holds it for RetryHold so it can be drawn, then
+    // fails the same way, as a refused save does when nothing was fixed. Each change is posted to Excel's UI
+    // thread, as the coordinator's are; nothing waits on that thread.
     // ════════════════════════════════════════════════════════════════════════════════════════════════
     internal sealed class StudyMockSetup : IFirstRunSetup
     {
-        private readonly IFirstRunSetup _real;
-        private readonly SetupSnapshot _forced;
+        private static readonly TimeSpan RetryHold = TimeSpan.FromSeconds(10);
 
-        private StudyMockSetup(IFirstRunSetup real, SetupSnapshot forced)
+        private readonly IFirstRunSetup _real;
+        private readonly SetupSnapshot _failed;     // what a Retry fails back into; null for a running state
+        private readonly SynchronizationContext _ui;
+        private readonly ILoggerService _logger;
+        private SetupSnapshot _current;
+        private int _retrying;
+
+        private StudyMockSetup(IFirstRunSetup real, SetupSnapshot shown, ILoggerService logger)
         {
             _real = real;
-            _forced = forced;
+            _current = shown;
+            _failed = shown.Phase == SetupPhase.Failed ? shown : null;
+            _logger = logger;
+            // Wrap runs on Excel's UI thread (the ribbon's constructor), as the coordinator's constructor does.
+            _ui = SynchronizationContext.Current ?? new System.Windows.Forms.WindowsFormsSynchronizationContext();
         }
 
         public static IFirstRunSetup Wrap(IFirstRunSetup real, ILoggerService logger)
@@ -935,7 +950,15 @@ namespace mbiXaddin.Infrastructure.Setup
                 if (string.Equals(name, "Running", StringComparison.OrdinalIgnoreCase))
                 {
                     logger?.LogWarning("MOCK #225: the ribbon shows setup running, past its long-wait line.", "SetupMock");
-                    return new StudyMockSetup(real, SetupSnapshot.Running(40, TimeSpan.FromSeconds(30)));
+                    return new StudyMockSetup(real, SetupSnapshot.Running(40, TimeSpan.FromSeconds(30)), logger);
+                }
+
+                // After the second stage 5 review (#232 item 3): setup running before its long-wait line, the
+                // line a Retry shows first, so the study can measure where Office collapses it.
+                if (string.Equals(name, "RunningEarly", StringComparison.OrdinalIgnoreCase))
+                {
+                    logger?.LogWarning("MOCK #225: the ribbon shows setup running, before its long-wait line.", "SetupMock");
+                    return new StudyMockSetup(real, SetupSnapshot.Running(40, TimeSpan.FromSeconds(3)), logger);
                 }
 
                 SetupFailureCause cause;
@@ -946,7 +969,7 @@ namespace mbiXaddin.Infrastructure.Setup
                 }
 
                 logger?.LogWarning("MOCK #225: the ribbon shows the failed setup state '" + cause + "'.", "SetupMock");
-                return new StudyMockSetup(real, SetupSnapshot.Failed(cause, 66));
+                return new StudyMockSetup(real, SetupSnapshot.Failed(cause, 66), logger);
             }
             catch (Exception ex)
             {
@@ -957,14 +980,39 @@ namespace mbiXaddin.Infrastructure.Setup
 
         public bool IsSetupNeeded => true;
         public bool IsActive => true;
-        public SetupSnapshot Snapshot => _forced;
+        public SetupSnapshot Snapshot => Volatile.Read(ref _current);
 
-        public event Action<SetupSnapshot> Changed { add { } remove { } }
+        public event Action<SetupSnapshot> Changed;
 
         public void Begin() { }
         public void ReportOffline() { }
         public Task<bool> SuperviseAsync(Task lanes, int afterSuccessMs, CancellationToken ct) => Task.FromResult(true);
-        public Task RetryAsync() => Task.FromResult(0);
+
+        public Task RetryAsync()
+        {
+            if (_failed == null || Snapshot.Phase != SetupPhase.Failed) return Task.FromResult(0);
+            if (Interlocked.CompareExchange(ref _retrying, 1, 0) != 0) return Task.FromResult(0);
+
+            _logger?.LogWarning("MOCK #225: Retry pressed - setup runs again, then fails as '" + _failed.Cause + "'.", "SetupMock");
+            Publish(SetupSnapshot.Running(40, TimeSpan.Zero));
+            Task.Delay(RetryHold).ContinueWith(_ =>
+            {
+                Publish(_failed);
+                Interlocked.Exchange(ref _retrying, 0);
+            }, TaskScheduler.Default);
+            return Task.FromResult(0);
+        }
+
         public Task StopAsync() => Task.FromResult(0);
+
+        private void Publish(SetupSnapshot snap)
+        {
+            Volatile.Write(ref _current, snap);
+            _ui.Post(_ =>
+            {
+                var handler = Changed;
+                handler?.Invoke(snap);
+            }, null);
+        }
     }
 }

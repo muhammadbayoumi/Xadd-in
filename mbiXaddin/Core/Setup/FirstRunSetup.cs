@@ -118,10 +118,11 @@ namespace mbiXaddin.Core.Setup
         DiskFullNoDrive,
         AccessDenied,
         SaveRefused,
-        // MOCK (#225, after stage 5): storage never started in this Excel session, so no Retry can succeed.
-        // The button is unavailable, as Windows 7 Ribbons and Studio's ButtonTooltip both have it, and as the
-        // owner decided on 2026-12-07: follow their view (recorded on #225).
-        StorageUnavailable
+        // MOCK (#225, after the second stage 5 review; #232 item 6): access denied in D2's option B, drawn only
+        // to measure where Office collapses it beside option A. Storage that never started has no state of its
+        // own any more: the owner chose on 2026-12-08 that Retry restarts storage, so a start-up failure reads
+        // as the refused save it is (recorded on #225).
+        AccessDeniedOptionB
     }
 
     /// <summary>What the coordinator publishes and the ribbon renders. Immutable.</summary>
