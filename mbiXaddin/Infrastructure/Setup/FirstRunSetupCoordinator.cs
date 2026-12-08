@@ -970,7 +970,8 @@ namespace mbiXaddin.Infrastructure.Setup
 
                 // MOCK (#237; never merges): setup stays real here; StudyMockIconSync below shows the shared bar
                 // on its two surfaces outside the Setup group.
-                if (string.Equals(name, "IconSync", StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(name, "IconSync", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(name, "IconSyncStill", StringComparison.OrdinalIgnoreCase))
                     return real;
 
                 SetupFailureCause cause;
@@ -1054,6 +1055,7 @@ namespace mbiXaddin.Infrastructure.Setup
         private static IDisposable _userAction;                // held: the status bar shows only a user's work
         private static mbiXaddin.Infrastructure.UI.IStatusScope _scope;
         private static int _busy;
+        private static bool _still;                            // MOCK (#237): "IconSyncStill", set once
 
         public static void StartIfAsked(
             IAddinState state, mbiXaddin.Infrastructure.UI.IStatusBarService statusBar, ILoggerService logger)
@@ -1064,7 +1066,20 @@ namespace mbiXaddin.Infrastructure.Setup
 
                 string path = Path.Combine(Path.GetTempPath(), "mbix-mock-setup-state.txt");
                 if (!File.Exists(path)) return;
-                if (!string.Equals(File.ReadAllText(path).Trim(), "IconSync", StringComparison.OrdinalIgnoreCase)) return;
+                string name = File.ReadAllText(path).Trim();
+
+                // MOCK (#237, 2026-12-08): "IconSyncStill" sets the icon state once, with no user action, no
+                // status scope and no timer after it. In the first picture session the icon button's tooltip
+                // would not open under "IconSync", and the other buttons of its group showed no hover either;
+                // this state takes away everything the mock adds but the state itself, to see whether they did it.
+                if (string.Equals(name, "IconSyncStill", StringComparison.OrdinalIgnoreCase))
+                {
+                    _still = true;
+                    logger?.LogWarning("MOCK #237: icons are shown syncing, 12 of 30 files, set once.", "SetupMock");
+                    _timer = new System.Threading.Timer(_ => Tick(state, statusBar, logger), null, 2000, 2000);
+                    return;
+                }
+                if (!string.Equals(name, "IconSync", StringComparison.OrdinalIgnoreCase)) return;
 
                 logger?.LogWarning("MOCK #237: icons are shown syncing, 12 of 30 files, once start-up ends.", "SetupMock");
                 _timer = new System.Threading.Timer(_ => Tick(state, statusBar, logger), null, 2000, 2000);
@@ -1082,6 +1097,14 @@ namespace mbiXaddin.Infrastructure.Setup
             try
             {
                 if (statusBar.IsSilent) return;   // start-up has not ended yet
+
+                if (_still)
+                {
+                    state.SetIconSyncProgress(Total, Done);
+                    state.SetIconSyncStatus(IconSyncStatus.Syncing);
+                    _timer?.Dispose();             // once: nothing puts it back afterwards
+                    return;
+                }
 
                 var snap = state.Snapshot;
                 if (snap.IconState != IconSyncStatus.Syncing || snap.IconsTotal != Total || snap.IconsDownloaded != Done)

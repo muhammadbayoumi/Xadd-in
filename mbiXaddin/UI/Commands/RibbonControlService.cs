@@ -463,6 +463,22 @@ namespace mbiXaddin.UI.Commands
         // SECTION 2: DATA LOADING
         // ════════════════════════════════════════════════════════════
 
+        // MOCK (#225, stage 4; branch mock/237-bar-lines never merges): with %TEMP%\mbix-mock-firstrun.txt
+        // present, the ribbon reads no rows and no regions, as on a first run before setup has downloaded the
+        // metadata, so the study can draw the ribbon that "Show ribbon" opens on a first run. Read once per
+        // Excel session. Nothing is deleted or written: the add-in's data stays as it is.
+        private static readonly bool StudyMockFirstRun = ReadStudyMockFirstRun();
+
+        private static bool ReadStudyMockFirstRun()
+        {
+            try
+            {
+                return System.IO.File.Exists(
+                    System.IO.Path.Combine(System.IO.Path.GetTempPath(), "mbix-mock-firstrun.txt"));
+            }
+            catch { return false; }
+        }
+
         private void EnsureLoaded()
         {
             if (_items != null && _regions != null) return;
@@ -479,6 +495,12 @@ namespace mbiXaddin.UI.Commands
         private void LoadMenuItems()
         {
             _items = new List<RibbonControlEntity>();
+
+            if (StudyMockFirstRun)
+            {
+                _log?.LogWarning("MOCK #225: first-run look - no ribbon rows are read.", SourceName);
+                return;
+            }
 
             try
             {
@@ -557,7 +579,7 @@ namespace mbiXaddin.UI.Commands
             // Also extract from SYS_DATA_SOURCES (if available)
             try
             {
-                var db = _getDb();
+                var db = StudyMockFirstRun ? null : _getDb();   // MOCK (#225): a first run has no sources yet
                 if (db != null && db.TableExists("_SYS_DATA_SOURCES"))
                 {
                     var dt = db.ExecuteDataTable(

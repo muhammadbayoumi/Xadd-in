@@ -797,6 +797,7 @@ namespace mbiXaddin.Infrastructure.Icon
         private Image GetIcon(string fileName, bool isLarge, bool cacheOnly)
         {
             if (string.IsNullOrEmpty(fileName)) return null;
+            if (StudyMockFirstRun) return null;   // MOCK (#225): as if the file had not been downloaded
 
             string ext = Path.GetExtension(fileName).ToLowerInvariant();
             int targetSize = (isLarge || ext == ".svg") ? 32 : 16;
@@ -908,9 +909,27 @@ namespace mbiXaddin.Infrastructure.Icon
         // ═══════════════════════════════════════════════════════════
         // ApplyAndAuditIcons — uses prebuilt indices + accessor registry
         // ═══════════════════════════════════════════════════════════
+        // MOCK (#225, stage 4; branch mock/237-bar-lines never merges): with %TEMP%\mbix-mock-firstrun.txt
+        // present, no icon is drawn, as on a first run before setup has downloaded the icons, so the study can
+        // draw what Office shows in their place. GetIcon answers as for a file that is not there, and the audit
+        // paints nothing. The manifest stays loaded, so nothing is downloaded or written. Read once per session.
+        private static readonly bool StudyMockFirstRun = ReadStudyMockFirstRun();
+
+        private static bool ReadStudyMockFirstRun()
+        {
+            try { return File.Exists(Path.Combine(Path.GetTempPath(), "mbix-mock-firstrun.txt")); }
+            catch { return false; }
+        }
+
         public void ApplyAndAuditIcons(RibbonBase ribbon)
         {
             _logger.LogInfo($">>> Starting Global Icon Audit for ribbon: {ribbon.GetType().Name} <<<", CtxAudit);
+
+            if (StudyMockFirstRun)
+            {
+                _logger.LogWarning("MOCK #225: first-run look - the icon audit paints nothing.", CtxAudit);
+                return;
+            }
 
             try
             {
