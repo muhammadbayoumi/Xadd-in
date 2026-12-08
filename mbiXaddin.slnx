@@ -1,6 +1,7 @@
 <Solution>
   <Project Path="mbiXaddin/mbiXaddin.csproj" Id="f0056f9f-4954-4e56-a739-177a70f3ef61" />
   <Project Path="modules/stationx/mbi.stationx.core/mbi.stationx.core.csproj" />
+  <Project Path="platform/mbi.window.core/mbi.window.core.csproj" />
   <Project Path="tests/Core.Tests/Core.Tests.csproj" />
   <Project Path="tests/Export.Tests/Export.Tests.csproj" />
   <Project Path="tests/Icon.Tests/Icon.Tests.csproj" />
@@ -12,4 +13,5 @@
   <Project Path="tests/SyncDb.Tests/SyncDb.Tests.csproj" />
   <Project Path="tests/UI.Tests/UI.Tests.csproj" />
   <Project Path="tests/Update.Tests/Update.Tests.csproj" />
+  <Project Path="tests/Window.Core.Tests/Window.Core.Tests.csproj" />
 </Solution>
