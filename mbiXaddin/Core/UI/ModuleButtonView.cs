@@ -41,8 +41,8 @@ namespace mbiXaddin.Core.UI
 
     /// <summary>
     /// The words a module's button says. They are drafts: the Module tab study (#180) settles the words before part (b4)
-    /// of M1 puts the button on the ribbon, and its approved words replace these. Blocked takes the words every ribbon
-    /// button uses, <see cref="RequiredUpdateCopy.ButtonTip"/>.
+    /// of M1 puts the button on the ribbon, and its approved words replace these. Blocked takes the words the License,
+    /// Data and Icons buttons use, <see cref="RequiredUpdateCopy.ButtonTip"/>.
     /// </summary>
     public static class ModuleButtonCopy
     {
@@ -66,7 +66,7 @@ namespace mbiXaddin.Core.UI
         /// The first row whose condition holds decides:
         /// 1. a Dark module outside a Developer build is hidden (no switch row releases it, D-M3 answer A);
         /// 2. no row hides a switched-off module's group (D-M4 answer A keeps it);
-        /// 3. a required update disables the button with the words every button uses;
+        /// 3. a required update disables the button with the words the License, Data and Icons buttons use;
         /// 4. a switched-off module is disabled, with the row's reason;
         /// 5. a module Failed with no retry pending is disabled until Excel restarts (amended by the owner's answer on #274);
         /// 6. a loading module is disabled and busy;

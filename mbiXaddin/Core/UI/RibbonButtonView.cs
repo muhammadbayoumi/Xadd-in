@@ -486,8 +486,9 @@ namespace mbiXaddin.Core.UI
     public static class RequiredUpdateCopy
     {
         /// <summary>
-        /// The screen tip of every ribbon button a required update disables. One constant, so the buttons say the same
-        /// thing: the License, Data and Icons buttons, and each module's button (design 2.5.5, row 3).
+        /// The screen tip the License, Data and Icons buttons, and each module's button, show while a required update
+        /// disables them (design 2.5.5, row 3): one constant, so they say the same thing. The Assets button says its own
+        /// words (AssetButtonView.Locked); whether it takes these is the owner's call (#297).
         /// </summary>
         public const string ButtonTip = "Locked — update the add-in first";
 

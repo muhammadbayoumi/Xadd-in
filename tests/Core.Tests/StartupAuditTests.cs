@@ -5,7 +5,7 @@ using Xunit;
 namespace Core.Tests
 {
     /// <summary>
-    /// Guard G1a's pure half (design 2.3.3 and 2.9): the start-up audit names every <c>mbi.</c> assembly loaded although no
+    /// Guard G1a's pure half (design 2.4.1, 2.4.2 and 2.9): the start-up audit names every <c>mbi.</c> assembly loaded although no
     /// press asked for it, and ignores the assemblies of the modules activated this session. The add-in calls it at the
     /// end of FinalizeStartup (part (b) of M1, the bridge).
     /// </summary>

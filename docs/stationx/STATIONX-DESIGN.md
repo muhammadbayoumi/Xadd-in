@@ -174,7 +174,7 @@ StationX entry:
 |---|---|
 | `Id`, `DisplayName` | `"stationx"`, `"StationX"` |
 | `AssemblyName`, `EntryTypeName` | `"mbi.stationx.ui"`, `"mbi.stationx.ui.StationXModule"` |
-| `Assemblies` | `"mbi.stationx.ui"`, `"mbi.stationx.core"`: the module's own DLLs, its entry assembly first; the start-up audit allows them once the module is activated, and G12 finds them in the package (the owner, #127, 2026-12-09) |
+| `Assemblies` | `"mbi.stationx.ui"`, `"mbi.stationx.core"`: the module's own DLLs; the start-up audit allows them once the module is activated, and G12 finds them in the package (the owner, #127, 2026-12-09). The entry assembly comes first (#290) |
 | `ContractMajor` | 1 |
 | `GroupControl`, `Commands` | `"grpStationX"`; one command `"open"` on button `"btnStationX"`, needing capability `"stationx.core"` |
 | `Capabilities` | `"stationx.core"`, default minimum tier `LicenseTier.Free` (the host's enum, `mbiXaddin/Core/Licensing/UserProfile.cs:35-41`) |
@@ -185,7 +185,7 @@ StationX entry:
 
 #### 2.2.2 The module side (`mbi.platform`, namespace `mbi.platform.modules`)
 
-Unchanged from MS 1.3:
+From MS 1.3, with the comments on `Initialize` and `Shutdown` as #276 decided:
 
 ```csharp
 namespace mbi.platform.modules
@@ -578,7 +578,7 @@ entryAccess)` (`mbiXaddin/Core/UI/ModuleButtonView.cs`), first match wins:
 |---|---|---|---|
 | 1 | Dark stage and not a Developer build (`LogSinks.cs:50`), unless remote release under D-M3 | hidden | |
 | 2 | switch `Off` and D-M4 chose "hide" (not the default) | hidden | |
-| 3 | blocked by a required update (`AddinState.cs:322`) | visible | disabled, "update the add-in first" (`RequiredUpdateCopy.ButtonTip`, the words of every button the update disables) |
+| 3 | blocked by a required update (`AddinState.cs:335`) | visible | disabled, "update the add-in first" (`RequiredUpdateCopy.ButtonTip`, the words the License, Data and Icons buttons show when the update disables them; the Assets button's own words are #297) |
 | 4 | switch `Off` (default D-M4) | visible | disabled; the row's reason or a default |
 | 5 | runtime `Failed` and no retry pending | visible | disabled; "restart Excel" |
 | 6 | runtime `Loading` | visible | disabled; busy |

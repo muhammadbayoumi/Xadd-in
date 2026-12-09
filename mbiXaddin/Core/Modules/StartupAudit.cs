@@ -1,4 +1,4 @@
-// StartupAudit.cs: the start-up audit's decision (design 2.3.3, rule L1; guard G1a). PURE, so it is file-linked into
+// StartupAudit.cs: the start-up audit's decision (design 2.4.1 and 2.4.2, rule L1; guard G1a). PURE, so it is file-linked into
 // Core.Tests. The add-in calls it at the end of FinalizeStartup with the names of the loaded assemblies and the modules
 // activated this session, and logs one Error when it names any, so telemetry tells the owner.
 

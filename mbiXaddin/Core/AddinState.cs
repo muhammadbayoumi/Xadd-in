@@ -31,9 +31,9 @@ namespace mbiXaddin.Core
     // NOTE: UpdateStatus was moved to Core/Updates/UpdateStatus.cs (same namespace) so it is net8-linkable
     // for the phase-resolver tests (13A).
     // NOTE: IconSyncStatus lives in Infrastructure/Icon/IconDomain.cs (still namespace mbiXaddin.Core)
-    // with the rest of the pure icon logic, so it can be linked into the net8 test projects. This
-    // file (AddinState.cs) pulls in Infrastructure/Licensing usings that make it un-linkable, which
-    // previously blocked unit-testing the icon policy.
+    // with the rest of the pure icon logic, so it can be linked into the net8 test projects. It moved
+    // when this file could not be linked. This file now links into UI.Tests with
+    // Core/Entities/DataSyncReport.cs, where AddinStateModulesTests holds the module map (M1 part (b1)).
 
     public sealed class LicenseSyncState
     {

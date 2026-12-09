@@ -86,7 +86,7 @@ namespace mbi.platform.modules
             if (hostFactory == null) throw new ArgumentNullException(nameof(hostFactory));
             if (State == ModuleRuntimeState.Ready) return true;
 
-            bool retry = State == ModuleRuntimeState.Failed && _retryOnNextPress;
+            bool retry = RetryPending;
             if (State != ModuleRuntimeState.NotLoaded && !retry) return false;
             if (retry)
             {

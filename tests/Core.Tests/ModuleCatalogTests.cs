@@ -139,6 +139,22 @@ namespace Core.Tests
         }
 
         [Fact]
+        public void A_module_finds_a_capability_by_its_exact_id_and_none_it_does_not_declare()
+        {
+            // G18 checks each command's capability through this lookup.
+            var core = new CapabilityDescriptor("x.core", LicenseTier.Free);
+            var paid = new CapabilityDescriptor("x.paid", LicenseTier.Premium);
+            var module = new ModuleDescriptor("x", "X", "mbi.x.ui", "mbi.x.ui.XModule", new string[0], 1, "grpX",
+                new[] { new EntryCommandDescriptor("open", "btnX", "x.paid") }, new[] { core, paid }, ModuleReleaseStage.Dark, 1);
+
+            Assert.Same(core, module.FindCapability("x.core"));
+            Assert.Same(paid, module.FindCapability("x.paid"));
+            Assert.Null(module.FindCapability("x.missing"));
+            Assert.Null(module.FindCapability("X.PAID"));
+            Assert.Null(module.FindCapability(null));
+        }
+
+        [Fact]
         public void A_descriptor_refuses_a_missing_field()
         {
             var commands = new[] { new EntryCommandDescriptor("open", "btnX", "x.core") };

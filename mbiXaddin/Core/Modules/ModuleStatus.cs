@@ -1,6 +1,6 @@
 // ModuleStatus.cs: one module's status in the add-in's state (design 2.5.6). Immutable and PURE, so it is file-linked
-// into Core.Tests and UI.Tests. AddinState.cs carries the map; this file holds its value type and the two operations on
-// the map, because AddinState.cs cannot be linked into a test project.
+// into Core.Tests and UI.Tests. AddinState.cs carries the map, and UI.Tests holds it there (AddinStateModulesTests);
+// this file holds the map's value type and its two operations, so Core.Tests tests them without the state service.
 
 using System;
 using System.Collections.Generic;

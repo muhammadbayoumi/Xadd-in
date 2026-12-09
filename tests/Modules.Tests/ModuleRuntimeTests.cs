@@ -302,7 +302,8 @@ namespace Modules.Tests
         {
             var opened = Runtime(Self, NameOf<HealthyModule>(), new ScriptedLoader(
                 () => ModuleLoadResult.Loaded(new InitializeThrowsModule()), () => ModuleLoadResult.Loaded(new HealthyModule())), new RecordingReporter());
-            var stopped = Runtime(Self, NameOf<InitializeThrowsModule>(), new CountingLoader(), new RecordingReporter());
+            var stoppedLoader = new CountingLoader();
+            var stopped = Runtime(Self, NameOf<InitializeThrowsModule>(), stoppedLoader, new RecordingReporter());
             Assert.False(opened.EnsureReady(() => new FakeHost()));
             Assert.False(stopped.EnsureReady(() => new FakeHost()));
             Assert.True(opened.RetryPending);
@@ -314,6 +315,10 @@ namespace Modules.Tests
             Assert.False(opened.RetryPending);
             Assert.False(stopped.RetryPending);
             Assert.False(stopped.EnsureReady(() => new FakeHost()));
+            // A stopped module is never loaded again, though its retry was pending when it stopped: the press must not
+            // load it and fail it a second time (merge gate on #290, code quality finding 1).
+            Assert.Equal(ModuleRuntimeState.Stopped, stopped.State);
+            Assert.Equal(1, stoppedLoader.Calls);
         }
 
         [Theory]

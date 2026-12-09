@@ -29,6 +29,9 @@ namespace UI.Tests
         private static readonly ModuleAccess[] Accesses = (ModuleAccess[])Enum.GetValues(typeof(ModuleAccess));
         private static readonly bool[] Both = { false, true };
 
+        /// <summary>The access values rows 7, 8 and 9 read, one row each: every value but Off, which is row 4's.</summary>
+        private static readonly ModuleAccess[] LowerRowAccesses = { ModuleAccess.Pending, ModuleAccess.Locked, ModuleAccess.Enabled };
+
         private static ModuleStatus Status(ModuleRuntimeStatus runtime, bool retryPending = false,
                                            ModuleSwitchState switchState = ModuleSwitchState.Unknown, string switchReason = null)
             => new ModuleStatus(runtime, runtime == ModuleRuntimeStatus.Failed ? "initialize-failed" : null, retryPending,
@@ -46,14 +49,18 @@ namespace UI.Tests
         [Fact]
         public void Row_1_a_Dark_module_outside_a_Developer_build_is_hidden_whatever_else_holds()
         {
-            AssertView(
-                ModuleButtonView.From(Dark, false, true, Status(ModuleRuntimeStatus.Failed, false, ModuleSwitchState.Off, "Paused"), Access(ModuleAccess.Off)),
-                ModuleButtonState.Hidden, false, false);
-
-            // No switch row releases a Dark module (D-M3, answer A), so On shows nothing either.
-            AssertView(
-                ModuleButtonView.From(Dark, false, false, Status(ModuleRuntimeStatus.Ready, false, ModuleSwitchState.On), Access(ModuleAccess.Enabled)),
-                ModuleButtonState.Hidden, false, false);
+            // Every lower row holds for some input here. No switch row releases a Dark module (D-M3, answer A), so On
+            // shows nothing either.
+            foreach (bool blocked in Both)
+            foreach (ModuleRuntimeStatus runtime in Runtimes)
+            foreach (bool retryPending in Both)
+            foreach (ModuleSwitchState switchState in Switches)
+            foreach (ModuleAccess access in Accesses)
+            {
+                AssertView(
+                    ModuleButtonView.From(Dark, false, blocked, Status(runtime, retryPending, switchState, "Paused"), Access(access)),
+                    ModuleButtonState.Hidden, false, false);
+            }
         }
 
         [Fact]
@@ -65,7 +72,7 @@ namespace UI.Tests
         }
 
         [Fact]
-        public void Row_3_a_required_update_disables_the_button_with_the_words_every_ribbon_button_uses()
+        public void Row_3_a_required_update_disables_the_button_with_the_words_the_License_Data_and_Icons_buttons_use()
         {
             ModuleRibbonView view = ModuleButtonView.From(
                 Dark, true, true, Status(ModuleRuntimeStatus.Failed, false, ModuleSwitchState.Off, "Paused"), Access(ModuleAccess.Pending));
@@ -97,6 +104,28 @@ namespace UI.Tests
         }
 
         [Fact]
+        public void Row_4_comes_before_every_lower_row_whatever_the_runtime_and_the_access()
+        {
+            foreach (ModuleRuntimeStatus runtime in Runtimes)
+            foreach (bool retryPending in Both)
+            {
+                foreach (ModuleAccess access in Accesses)
+                {
+                    AssertView(
+                        ModuleButtonView.From(Dark, true, false, Status(runtime, retryPending, ModuleSwitchState.Off), Access(access)),
+                        ModuleButtonState.SwitchedOff, true, false);
+                }
+
+                foreach (ModuleSwitchState switchState in Switches)
+                {
+                    AssertView(
+                        ModuleButtonView.From(Dark, true, false, Status(runtime, retryPending, switchState), Access(ModuleAccess.Off)),
+                        ModuleButtonState.SwitchedOff, true, false);
+                }
+            }
+        }
+
+        [Fact]
         public void Row_4_a_switched_off_module_with_no_reason_has_a_default_tip_and_a_long_reason_is_clamped()
         {
             ModuleRibbonView noReason = ModuleButtonView.From(
@@ -111,11 +140,14 @@ namespace UI.Tests
         [Fact]
         public void Row_5_a_module_Failed_with_no_retry_pending_is_disabled_and_its_tip_says_to_restart_Excel()
         {
-            ModuleRibbonView view = ModuleButtonView.From(
-                Dark, true, false, Status(ModuleRuntimeStatus.Failed, false, ModuleSwitchState.On), Access(ModuleAccess.Pending));
+            foreach (ModuleAccess access in LowerRowAccesses)
+            {
+                ModuleRibbonView view = ModuleButtonView.From(
+                    Dark, true, false, Status(ModuleRuntimeStatus.Failed, false, ModuleSwitchState.On), Access(access));
 
-            AssertView(view, ModuleButtonState.Failed, true, false);
-            Assert.Contains("Restart Excel", view.Button.ScreenTip);
+                AssertView(view, ModuleButtonState.Failed, true, false);
+                Assert.Contains("Restart Excel", view.Button.ScreenTip);
+            }
         }
 
         [Fact]
@@ -131,9 +163,12 @@ namespace UI.Tests
         [Fact]
         public void Row_6_a_loading_module_is_disabled_and_busy()
         {
-            AssertView(
-                ModuleButtonView.From(Dark, true, false, Status(ModuleRuntimeStatus.Loading, false, ModuleSwitchState.On), Access(ModuleAccess.Pending)),
-                ModuleButtonState.Opening, true, false);
+            foreach (ModuleAccess access in LowerRowAccesses)
+            {
+                AssertView(
+                    ModuleButtonView.From(Dark, true, false, Status(ModuleRuntimeStatus.Loading, false, ModuleSwitchState.On), Access(access)),
+                    ModuleButtonState.Opening, true, false);
+            }
         }
 
         [Fact]
