@@ -128,7 +128,8 @@ namespace mbi.rebarx.core
 
     /// <summary>
     /// The rule ids this assembly raises, in one place: the catalogue of RebarX v0.1 for piles (#231). Each id is
-    /// stable and never reused.
+    /// stable and never reused: L-01 (a count that rises going down) and L-02 (a bar size that changes) were retired
+    /// when v0.1 learned to detail both (#231 issuecomment-7517020486), and are not raised again.
     /// </summary>
     public static class PileRules
     {
@@ -141,7 +142,10 @@ namespace mbi.rebarx.core
         /// <summary>V-03, Error: two or more pile types share a mark; that mark is not scheduled.</summary>
         public const string TypeMarkRepeated = "V-03";
 
-        /// <summary>V-04, Error: a zone or a pile names a pile type that does not exist; the row is left out.</summary>
+        /// <summary>
+        /// V-04, Error: a zone or a pile names a pile type that does not exist; the zone is left out, and the pile belongs
+        /// to no type.
+        /// </summary>
         public const string UnknownType = "V-04";
 
         /// <summary>
@@ -154,19 +158,16 @@ namespace mbi.rebarx.core
         /// <summary>Z-02, Error: a pile type has no longitudinal or no spiral zones.</summary>
         public const string NoZones = "Z-02";
 
-        /// <summary>L-01, Error: the longitudinal count rises going down, which v0.1 does not detail yet.</summary>
-        public const string CountRises = "L-01";
-
-        /// <summary>L-02, Error: the longitudinal bar size changes between zones, which v0.1 does not detail yet.</summary>
-        public const string BarSizeChanges = "L-02";
-
-        /// <summary>F-01, Error: the bars do not fit inside the pile (data: part = cage or ring).</summary>
+        /// <summary>
+        /// F-01, Error: the bars do not fit inside the pile (data: part = cage, the largest longitudinal bar inside the
+        /// spiral; or part = ring, a ring inside the largest longitudinal bar where it sits; room).
+        /// </summary>
         public const string NoRoom = "F-01";
 
         /// <summary>K-01, Error: a lap takes half a stock bar or more, so the run cannot be cut.</summary>
         public const string LapTooLong = "K-01";
 
-        /// <summary>K-02, Error: a ring is longer than a stock bar.</summary>
+        /// <summary>K-02, Error: a ring is longer than a stock bar (data: length, of the zone's longest ring; stock).</summary>
         public const string RingLongerThanStock = "K-02";
 
         /// <summary>
@@ -175,18 +176,30 @@ namespace mbi.rebarx.core
         /// </summary>
         public const string ClearSpacing = "S-01";
 
-        /// <summary>
-        /// P-01, Warning: two or more piles share a mark. Whether a pile is counted depends on its type alone.
-        /// </summary>
+        /// <summary>P-01, Warning: two or more piles share a mark.</summary>
         public const string PileMarkRepeated = "P-01";
 
-        /// <summary>
-        /// P-02, Warning: a pile has no mark. Whether a pile is counted depends on its type alone.
-        /// </summary>
+        /// <summary>P-02, Warning: a pile has no mark.</summary>
         public const string PileWithoutMark = "P-02";
 
-        /// <summary>P-03, Info: a pile type has no piles; its bars are listed for one pile, with totals of zero.</summary>
+        /// <summary>
+        /// P-03, Info: a pile type's number of piles is 0; its bars are listed for one pile, with totals of zero.
+        /// </summary>
         public const string TypeWithoutPiles = "P-03";
+
+        /// <summary>
+        /// P-04, Warning: a pile type's number of piles is not the number of piles the piles table lists for it (data:
+        /// type, count, listed). The schedule uses the number entered; a type the piles table does not list is not warned,
+        /// since the piles table is for the shop drawing (#231 issuecomment-7517020486).
+        /// </summary>
+        public const string PileCountDiffers = "P-04";
+
+        /// <summary>
+        /// P-05, Warning: a pile's levels do not hold its type's cage (data: type, pile, problem = toe, cutOff, toe; or
+        /// problem = cage, with cage and length, mm). "toe": the toe is above the cut-off; "cage": the cage is longer than
+        /// cut-off − toe (#231 issuecomment-7516569156).
+        /// </summary>
+        public const string LevelsDoNotHoldCage = "P-05";
     }
 
     /// <summary>Builds issue data written in the invariant culture.</summary>

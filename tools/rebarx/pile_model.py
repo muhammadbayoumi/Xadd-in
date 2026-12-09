@@ -15,20 +15,29 @@ The rules of v0.1, as this model and the core both apply them:
   Di = D - 2 cover - 2 ds_max; a spiral zone of bar ds has centre-line Di + ds and outside diameter A = Di + 2 ds
   (BS 8666 shape 77: A, B the pitch, C the turns); one turn is the exact helix sqrt((pi dc)^2 + B^2);
 - each spiral zone is its own run of bars (the owner's answer on #231);
-- longitudinal bars sit on the circle Di - dl; one bar size per pile type, and the count may stay or fall going
-  down; a bar that stops above the cage bottom runs one lap past the zone that needs it;
-- rings sit inside the longitudinal bars, centre-line Di - 2 dl - dr, cut length pi dcr + one lap; a ring at a
-  zone boundary is counted once;
+- longitudinal bars of size dl sit on the circle Di - dl; each zone has its own count and bar (#231
+  issuecomment-7517656844). Bar line i runs wherever a zone has more than i bars: where it stops above the cage
+  bottom it runs one lap of its own bar further; where it starts below the top it starts one lap of its own bar
+  above its zone, or at its top (the AddedBarsStart option); where the bar size changes it ends and goes on in the
+  new size, lapped by the larger or the smaller bar's lap (SizeChangeLapBar), the upper bar running down past the
+  change or the lower bar up (SizeChangeLapPosition); no run starts above the top or ends past the bottom. The
+  options left blank take the first choice;
+- rings sit inside the longitudinal bars, centre-line Di - 2 dl - dr, cut length pi dcr + one lap, dl being the
+  largest bar present where the ring sits (where two sizes lap, the larger); a ring at a zone boundary is counted
+  once; a ring zone has a mark for each stretch of one largest bar its rings sit in;
 - a run longer than a stock bar is cut into stock bars lapped by one lap, the last bar taking the rest;
 - lengths are rounded up to a whole mm; weight is d^2 / 162 kg per metre (the owner's workbook);
-- the number of piles of a type is the number of rows of that type in the piles table.
+- the number of piles of a type is the number the user enters for it; the piles table, entered apart, is for the shop
+  drawing: a type it lists in another number is warned (P-04), a type it does not list is not;
+- each pile's levels hold its type's cage: a toe above the cut-off, or a cage longer than cut-off - toe (levels in m),
+  is warned (P-05); a pile whose levels are not both given is not checked.
 """
 import json
 import math
 import sys
 
 TOL = 1e-6          # mm: positions closer than this are one; a length this close above a whole mm is that mm
-SCHEMA = "rebarx-pile-vectors/1"
+SCHEMA = "rebarx-pile-vectors/2"
 ROLES = ("longitudinal", "spiral", "ring")
 
 
@@ -99,33 +108,83 @@ def coverage(zones, cage, mark, role, issues):
     return len(issues) > before
 
 
-def longitudinal_bars(zones, cage, stock, lap_phi):
-    dl = zones[0]["bar"]
-    lap = lap_phi * dl
-    counts = [int(z["count"]) for z in zones] + [0]
-    groups = []                                   # [run, lines], longest run first
-    for j in range(len(zones) - 1, -1, -1):
-        lines = counts[j] - counts[j + 1]
-        if lines <= 0:
-            continue
-        end = zones[j]["to"]
-        run = end if end >= cage - TOL else min(cage, end + lap)
+def runs(zones, cage, s):
+    """The longitudinal runs as [start, end, bar, lines], walked bar line by bar line: line i is present in every zone
+    with more than i bars, and each stretch of zones it is present in is one run, or more where the bar size changes."""
+    k = s["lapLongitudinal"]
+    counts = [int(z["count"]) for z in zones]
+    found = []
+    for i in range(max(counts)):
+        j = 0
+        while j < len(zones):
+            if counts[j] <= i:
+                j += 1
+                continue
+            m = j
+            while m < len(zones) and counts[m] > i:
+                m += 1
+            if j == 0:
+                start = 0.0
+            elif s["addedBarsStart"] == "OneLapAbove":
+                start = max(0.0, zones[j]["from"] - k * zones[j]["bar"])
+            else:
+                start = zones[j]["from"]
+            for q in range(j + 1, m):
+                above, below = zones[q - 1]["bar"], zones[q]["bar"]
+                if above == below:
+                    continue
+                lap = k * (max(above, below) if s["sizeChangeLapBar"] == "Larger" else min(above, below))
+                if s["sizeChangeLapPosition"] == "UpperBarsRunDown":
+                    found.append((start, min(cage, zones[q - 1]["to"] + lap), above))
+                    start = zones[q]["from"]
+                else:
+                    found.append((start, zones[q - 1]["to"], above))
+                    start = max(0.0, zones[q]["from"] - lap)
+            last = zones[m - 1]
+            end = last["to"] if m == len(zones) else min(cage, last["to"] + k * last["bar"])
+            found.append((start, end, last["bar"]))
+            j = m
+    groups = []
+    for a, b, d in found:
         for g in groups:
-            if abs(g[0] - run) < TOL:
-                g[1] += lines
+            if abs(g[0] - a) < TOL and abs(g[1] - b) < TOL and g[2] == d:
+                g[3] += 1
                 break
         else:
-            groups.append([run, lines])
-    groups.sort(key=lambda g: -g[0])
+            groups.append([a, b, d, 1])
+    return groups
+
+
+def longitudinal_bars(groups, stock, lap_phi):
     bars = []
-    for run, lines in groups:
-        n, full, last = pieces(run, stock, lap)
+    for start, end, d, lines in sorted(groups, key=lambda g: (g[0], -g[1], -g[2])):
+        n, full, last = pieces(end - start, stock, lap_phi * d)
         if full:
-            bars.append(dict(role="longitudinal", shape="straight", code="00", bar=dl, length=ceil_mm(stock),
-                             perPile=lines * full, A=float(ceil_mm(stock)), B=None, C=None, **{"from": 0.0, "to": run}))
-        bars.append(dict(role="longitudinal", shape="straight", code="00", bar=dl, length=last,
-                         perPile=lines, A=float(last), B=None, C=None, **{"from": 0.0, "to": run}))
+            bars.append(dict(role="longitudinal", shape="straight", code="00", bar=d, length=ceil_mm(stock),
+                             perPile=lines * full, A=float(ceil_mm(stock)), B=None, C=None, **{"from": start, "to": end}))
+        bars.append(dict(role="longitudinal", shape="straight", code="00", bar=d, length=last,
+                         perPile=lines, A=float(last), B=None, C=None, **{"from": start, "to": end}))
     return bars
+
+
+def stretches(groups):
+    """The cage cut at every run's ends; over each piece, the largest bar of the runs across it; neighbours of one bar
+    joined."""
+    cuts = []
+    for x in sorted(v for g in groups for v in (g[0], g[1])):
+        if not cuts or x - cuts[-1] >= TOL:
+            cuts.append(x)
+    out = []
+    for a, b in zip(cuts, cuts[1:]):
+        across = [g[2] for g in groups if g[0] < (a + b) / 2 < g[1]]
+        if not across:
+            continue
+        d = max(across)
+        if out and out[-1][2] == d and abs(out[-1][1] - a) < TOL:
+            out[-1][1] = b
+        else:
+            out.append([a, b, d])
+    return out
 
 
 def spiral_bars(zones, Di, stock, lap_phi):
@@ -148,21 +207,31 @@ def spiral_bars(zones, Di, stock, lap_phi):
     return bars
 
 
-def ring_bars(zones, Di, dl, lap_phi):
+def ring_bars(zones, Di, sizes, lap_phi):
+    """sizes: the stretches [from, to, largest bar] the rings sit in."""
     bars = []
     last_position = None
     for z in zones:
         dr, spacing = z["bar"], z["spacing"]
-        dcr = Di - 2 * dl - dr
-        L = ceil_mm(math.pi * dcr + lap_phi * dr)
         count = int(math.floor((z["to"] - z["from"] + TOL) / spacing)) + 1
-        first_dropped = last_position is not None and abs(z["from"] - last_position) < TOL
+        at = [z["from"] + i * spacing for i in range(count)]
+        if last_position is not None and abs(z["from"] - last_position) < TOL:
+            at = at[1:]
         last_position = z["from"] + (count - 1) * spacing
-        if first_dropped:
-            count -= 1
-        if count > 0:
-            bars.append(dict(role="ring", shape="ring", code=None, bar=dr, length=L, perPile=count,
-                             A=None, B=None, C=None, **{"from": z["from"], "to": z["to"]}))
+        marks = []                                  # [stretch, rings]
+        for y in at:
+            here = [st for st in sizes if st[0] - TOL <= y <= st[1] + TOL]
+            if not here:
+                continue
+            st = max(here, key=lambda h: h[2])      # where two stretches meet, the larger bar's
+            if marks and marks[-1][0] is st:
+                marks[-1][1] += 1
+            else:
+                marks.append([st, 1])
+        for st, n in marks:
+            L = ceil_mm(math.pi * (Di - 2 * st[2] - dr) + lap_phi * dr)
+            bars.append(dict(role="ring", shape="ring", code=None, bar=dr, length=L, perPile=n,
+                             A=None, B=None, C=None, **{"from": max(z["from"], st[0]), "to": min(z["to"], st[1])}))
     return bars
 
 
@@ -172,19 +241,36 @@ def schedule(case):
     laps = {"longitudinal": s["lapLongitudinal"], "spiral": s["lapSpiral"], "ring": s["lapRing"]}
     issues, types_out, kg_all = [], [], 0.0
 
-    counts = {}
+    by_key = {key(t["mark"]): t for t in case["types"]}
+    listed = {}
     for p in case["piles"]:
-        counts[key(p["type"])] = counts.get(key(p["type"]), 0) + 1
+        listed[key(p["type"])] = listed.get(key(p["type"]), 0) + 1
+        t = by_key.get(key(p["type"]))
+        type_mark = t["mark"].strip() if t else p["type"].strip()
+        cut_off, toe = p.get("cutOff"), p.get("toe")
+        if cut_off is None or toe is None:
+            continue
+        if toe > cut_off:
+            issues.append(issue("P-05", "Warning", type=type_mark, pile=p["mark"].strip(), problem="toe",
+                                cutOff=cut_off, toe=toe))
+        elif t and t["cageLength"] > (cut_off - toe) * 1000 + TOL:
+            issues.append(issue("P-05", "Warning", type=type_mark, pile=p["mark"].strip(), problem="cage",
+                                cutOff=cut_off, toe=toe, cage=t["cageLength"], length=(cut_off - toe) * 1000))
 
     for t in case["types"]:
         mark = t["mark"].strip()
         D, c, cage = t["diameter"], t["cover"], t["cageLength"]
         zones = {role: sorted([z for z in case[role] if key(z["type"]) == key(mark)], key=lambda z: (z["from"], z["to"]))
                  for role in ROLES}
-        piles = counts.get(key(mark), 0)
+        piles = int(t["piles"])
         if piles == 0:
             issues.append(issue("P-03", "Info", type=mark))
+        n_listed = listed.get(key(mark), 0)
+        if n_listed and n_listed != piles:
+            issues.append(issue("P-04", "Warning", type=mark, count=piles, listed=n_listed))
 
+        # Where the longitudinal bar size changes, the rings sit inside the bars' arrangement, and what stops it stops them.
+        sizes_vary = len(set(z["bar"] for z in zones["longitudinal"])) > 1
         blocked = set()
         for role in ROLES:
             if not zones[role]:
@@ -193,31 +279,33 @@ def schedule(case):
                     blocked |= {role, "ring"}
             elif coverage(zones[role], cage, mark, role, issues):
                 blocked.add(role)
+                if role == "longitudinal" and sizes_vary:
+                    blocked.add("ring")
 
         ds_max = max(z["bar"] for z in zones["spiral"]) if zones["spiral"] else None
-        dl = zones["longitudinal"][0]["bar"] if zones["longitudinal"] else None
         Di = D - 2 * c - 2 * ds_max if ds_max is not None else None
-        circle = Di - dl if Di is not None and dl is not None else None
 
-        # S-01 reads the circle, the minimum and each zone's count, so an Error that stops the longitudinal bars for
-        # another reason does not stop it (owner ruling R4: an Error stops only what it feeds).
-        if circle is not None:
+        # S-01 reads the spiral, the minimum and each zone's count and bar, so an Error that stops the longitudinal bars
+        # for another reason does not stop it (owner ruling R4: an Error stops only what it feeds).
+        if Di is not None and zones["longitudinal"]:
             for z in zones["longitudinal"]:
                 n = int(z["count"])
                 if n < 2:
                     continue
-                clear = circle * math.sin(math.pi / n) - dl
+                clear = (Di - z["bar"]) * math.sin(math.pi / n) - z["bar"]
                 if clear < minimum - TOL:
                     issues.append(issue("S-01", "Warning", type=mark, count=n, clear=clear, minimum=minimum,
                                         **{"from": z["from"], "to": z["to"]}))
 
         bars = []
-        if "longitudinal" not in blocked:
-            bars += longitudinal_bars(zones["longitudinal"], cage, stock, laps["longitudinal"])
+        groups = runs(zones["longitudinal"], cage, s) if "longitudinal" not in blocked else None
+        if groups is not None:
+            bars += longitudinal_bars(groups, stock, laps["longitudinal"])
         if "spiral" not in blocked:
             bars += spiral_bars(zones["spiral"], Di, stock, laps["spiral"])
         if "ring" not in blocked:
-            bars += ring_bars(zones["ring"], Di, dl, laps["ring"])
+            one = [[-math.inf, math.inf, zones["longitudinal"][0]["bar"]]]
+            bars += ring_bars(zones["ring"], Di, stretches(groups) if sizes_vary else one, laps["ring"])
 
         kg_pile, kg_type = 0.0, 0.0
         for i, b in enumerate(bars, 1):
@@ -231,7 +319,7 @@ def schedule(case):
         kg_all += kg_type
         types_out.append(dict(type=mark, piles=piles,
                               computed={role: role not in blocked for role in ROLES},
-                              longitudinalCircle=circle, kgPerPile=kg_pile, kgTotal=kg_type, bars=bars))
+                              spiralInsideDiameter=Di, kgPerPile=kg_pile, kgTotal=kg_type, bars=bars))
     return dict(types=types_out, issues=issues, kgTotal=kg_all)
 
 
@@ -241,9 +329,11 @@ def grid(prefix, type_mark, n, x0=1000.0, y0=2000.0, step=3.6, cut_off=-2.5, toe
                  cutOff=cut_off, toe=toe) for i in range(n)]
 
 
-def settings(lap_long=60.0, lap_spiral=60.0, lap_ring=60.0, stock=12000.0, minimum=100.0):
+def settings(lap_long=60.0, lap_spiral=60.0, lap_ring=60.0, stock=12000.0, minimum=100.0, lap_bar="Larger",
+             lap_position="UpperBarsRunDown", added="OneLapAbove"):
     return dict(stockLength=stock, lapLongitudinal=lap_long, lapSpiral=lap_spiral, lapRing=lap_ring,
-                minClearSpacing=minimum)
+                minClearSpacing=minimum, sizeChangeLapBar=lap_bar, sizeChangeLapPosition=lap_position,
+                addedBarsStart=added)
 
 
 def cases():
@@ -251,7 +341,7 @@ def cases():
         id="workbook-spiral",
         note="The owner's workbook (D 1200, cover 75, T12 at 150, 1 m, lap 60 bar diameters) with the exact helix: "
              "12000 + 10483 where the workbook's simplified turn gives 12000 + 10460.",
-        input=dict(settings=settings(), types=[dict(mark="W", diameter=1200.0, cover=75.0, cageLength=1000.0)],
+        input=dict(settings=settings(), types=[dict(mark="W", diameter=1200.0, cover=75.0, cageLength=1000.0, piles=1)],
                    longitudinal=[{"type": "W", "from": 0.0, "to": 1000.0, "count": 10, "bar": 25.0}],
                    spiral=[{"type": "W", "from": 0.0, "to": 1000.0, "bar": 12.0, "pitch": 150.0}],
                    ring=[], piles=grid("W", "W", 1)))
@@ -259,7 +349,7 @@ def cases():
         id="example-p1",
         note="The study's example pile P1 (#231 issuecomment-7493440403): 24 piles, 20T25 to 10 m then 10T25, "
              "T12 at 100 to 3 m then at 150, T20 rings at 2 m.",
-        input=dict(settings=settings(), types=[dict(mark="P1", diameter=1200.0, cover=75.0, cageLength=18000.0)],
+        input=dict(settings=settings(), types=[dict(mark="P1", diameter=1200.0, cover=75.0, cageLength=18000.0, piles=24)],
                    longitudinal=[{"type": "P1", "from": 0.0, "to": 10000.0, "count": 20, "bar": 25.0},
                                  {"type": "P1", "from": 10000.0, "to": 18000.0, "count": 10, "bar": 25.0}],
                    spiral=[{"type": "P1", "from": 0.0, "to": 3000.0, "bar": 12.0, "pitch": 100.0},
@@ -271,8 +361,8 @@ def cases():
         note="Two types, laps 40/48/30. Q1: two spiral sizes (the T16 sets the cage), rings at 2 m then 3 m sharing "
              "the 6 m ring. Q2: rings at 2 m to 5 m then 2.5 m, no shared ring. Zones given out of order.",
         input=dict(settings=settings(40.0, 48.0, 30.0),
-                   types=[dict(mark="Q1", diameter=1000.0, cover=75.0, cageLength=15000.0),
-                          dict(mark="Q2", diameter=800.0, cover=50.0, cageLength=15000.0)],
+                   types=[dict(mark="Q1", diameter=1000.0, cover=75.0, cageLength=15000.0, piles=7),
+                          dict(mark="Q2", diameter=800.0, cover=50.0, cageLength=15000.0, piles=5)],
                    longitudinal=[{"type": "Q1", "from": 6000.0, "to": 15000.0, "count": 12, "bar": 20.0},
                                  {"type": "Q1", "from": 0.0, "to": 6000.0, "count": 16, "bar": 20.0},
                                  {"type": "q2", "from": 0.0, "to": 15000.0, "count": 12, "bar": 16.0}],
@@ -289,7 +379,7 @@ def cases():
         note="Bars that stop 1 m above the cage bottom run one lap (1 m) to the bottom and join the full-length "
              "group; a 12 m run is one stock bar.",
         input=dict(settings=settings(40.0, 60.0, 40.0),
-                   types=[dict(mark="C1", diameter=900.0, cover=75.0, cageLength=12000.0)],
+                   types=[dict(mark="C1", diameter=900.0, cover=75.0, cageLength=12000.0, piles=3)],
                    longitudinal=[{"type": "C1", "from": 0.0, "to": 9000.0, "count": 16, "bar": 25.0},
                                  {"type": "C1", "from": 9000.0, "to": 11000.0, "count": 12, "bar": 25.0},
                                  {"type": "C1", "from": 11000.0, "to": 12000.0, "count": 8, "bar": 25.0}],
@@ -300,20 +390,20 @@ def cases():
         id="long-cage",
         note="A 30 m cage: T32 runs need three stock bars, the spiral many.",
         input=dict(settings=settings(50.0, 60.0, 40.0),
-                   types=[dict(mark="L1", diameter=1500.0, cover=75.0, cageLength=30000.0)],
+                   types=[dict(mark="L1", diameter=1500.0, cover=75.0, cageLength=30000.0, piles=2)],
                    longitudinal=[{"type": "L1", "from": 0.0, "to": 30000.0, "count": 24, "bar": 32.0}],
                    spiral=[{"type": "L1", "from": 0.0, "to": 30000.0, "bar": 10.0, "pitch": 150.0}],
                    ring=[{"type": "L1", "from": 0.0, "to": 30000.0, "bar": 20.0, "spacing": 2500.0}],
-                   piles=grid("L", "L1", 2)))
+                   piles=grid("L", "L1", 2, toe=-32.5)))
     yield dict(
         id="zones-that-do-not-cover",
         note="E1: a gap in the longitudinal zones, an overlap in the spiral zones, rings past the cage bottom: each "
              "bar type is blocked. E2: no spiral zones, which blocks the spiral and the rings; its longitudinal bars "
-             "are still cut. E3 has no piles.",
+             "are still cut. E3 has a number of piles of 0.",
         input=dict(settings=settings(),
-                   types=[dict(mark="E1", diameter=1000.0, cover=75.0, cageLength=10000.0),
-                          dict(mark="E2", diameter=1000.0, cover=75.0, cageLength=10000.0),
-                          dict(mark="E3", diameter=600.0, cover=75.0, cageLength=6000.0)],
+                   types=[dict(mark="E1", diameter=1000.0, cover=75.0, cageLength=10000.0, piles=2),
+                          dict(mark="E2", diameter=1000.0, cover=75.0, cageLength=10000.0, piles=2),
+                          dict(mark="E3", diameter=600.0, cover=75.0, cageLength=6000.0, piles=0)],
                    longitudinal=[{"type": "E1", "from": 0.0, "to": 4000.0, "count": 16, "bar": 20.0},
                                  {"type": "E1", "from": 4500.0, "to": 10000.0, "count": 12, "bar": 20.0},
                                  {"type": "E2", "from": 0.0, "to": 10000.0, "count": 12, "bar": 20.0},
@@ -329,12 +419,77 @@ def cases():
         note="A 600 mm pile with 14T20 at the top: the clear spacing is about 71 mm, under 100 mm, a warning; the "
              "bars are still cut. The minimum is the project's number.",
         input=dict(settings=settings(40.0, 60.0, 40.0),
-                   types=[dict(mark="S1", diameter=600.0, cover=75.0, cageLength=9000.0)],
+                   types=[dict(mark="S1", diameter=600.0, cover=75.0, cageLength=9000.0, piles=4)],
                    longitudinal=[{"type": "S1", "from": 0.0, "to": 5000.0, "count": 14, "bar": 20.0},
                                  {"type": "S1", "from": 5000.0, "to": 9000.0, "count": 8, "bar": 20.0}],
                    spiral=[{"type": "S1", "from": 0.0, "to": 9000.0, "bar": 10.0, "pitch": 150.0}],
                    ring=[],
                    piles=grid("S", "S1", 4)))
+    yield dict(
+        id="counts-and-levels",
+        note="The number of piles entered and the piles table (#231 issuecomment-7516569156): N1 is entered as 6 and "
+             "listed 4 times, a warning, and the schedule takes 6; one N1 pile is 9.5 m long for a 10 m cage, one has its "
+             "toe above its cut-off, one has no toe and is not checked. N2 is entered as 3 and listed nowhere: no "
+             "warning. N3 is entered as 0.",
+        input=dict(settings=settings(),
+                   types=[dict(mark="N1", diameter=900.0, cover=75.0, cageLength=10000.0, piles=6),
+                          dict(mark="N2", diameter=900.0, cover=75.0, cageLength=10000.0, piles=3),
+                          dict(mark="N3", diameter=700.0, cover=75.0, cageLength=8000.0, piles=0)],
+                   longitudinal=[{"type": "N1", "from": 0.0, "to": 10000.0, "count": 12, "bar": 20.0},
+                                 {"type": "N2", "from": 0.0, "to": 10000.0, "count": 12, "bar": 20.0},
+                                 {"type": "N3", "from": 0.0, "to": 8000.0, "count": 8, "bar": 16.0}],
+                   spiral=[{"type": "N1", "from": 0.0, "to": 10000.0, "bar": 10.0, "pitch": 150.0},
+                           {"type": "N2", "from": 0.0, "to": 10000.0, "bar": 10.0, "pitch": 150.0},
+                           {"type": "N3", "from": 0.0, "to": 8000.0, "bar": 10.0, "pitch": 150.0}],
+                   ring=[{"type": "N1", "from": 0.0, "to": 10000.0, "bar": 16.0, "spacing": 2500.0},
+                         {"type": "N2", "from": 0.0, "to": 10000.0, "bar": 16.0, "spacing": 2500.0}],
+                   piles=[dict(mark="N-1", type="N1", x=1000.0, y=2000.0, cutOff=-1.5, toe=-11.5),
+                          dict(mark="N-2", type="n1 ", x=1003.6, y=2000.0, cutOff=-1.5, toe=-11.0),
+                          dict(mark="N-3", type="N1", x=1007.2, y=2000.0, cutOff=-11.5, toe=-1.5),
+                          dict(mark="N-4", type="N1", x=1010.8, y=2000.0, cutOff=-1.5, toe=None)]))
+    yield dict(
+        id="rising-count",
+        note="A count that rises, then falls (#231 issuecomment-7517020486, (3)): 10T25 to 4 m, 20T25 to 9 m, 12T25 to "
+             "15 m. The 10 bars added start one lap (1 m) above 4 m; at 9 m the bars added last stop first, 8 of them, "
+             "running a lap to 10 m.",
+        input=dict(settings=settings(40.0, 60.0, 40.0),
+                   types=[dict(mark="R1", diameter=1000.0, cover=75.0, cageLength=15000.0, piles=3)],
+                   longitudinal=[{"type": "R1", "from": 0.0, "to": 4000.0, "count": 10, "bar": 25.0},
+                                 {"type": "R1", "from": 4000.0, "to": 9000.0, "count": 20, "bar": 25.0},
+                                 {"type": "R1", "from": 9000.0, "to": 15000.0, "count": 12, "bar": 25.0}],
+                   spiral=[{"type": "R1", "from": 0.0, "to": 15000.0, "bar": 10.0, "pitch": 150.0}],
+                   ring=[{"type": "R1", "from": 0.0, "to": 15000.0, "bar": 16.0, "spacing": 2500.0}],
+                   piles=grid("R", "R1", 3)))
+    yield dict(
+        id="size-change",
+        note="A bar size per zone (#231 issuecomment-7517020486, (2)), with the options left at their first choice: "
+             "20T32 to 5 m, then 20T25 to 14 m. The T32 bars run the larger bar's lap (40 x 32 = 1280) down past 5 m; "
+             "the rings above 6280 sit inside the T32 bars, those below inside the T25.",
+        input=dict(settings=settings(40.0, 60.0, 40.0),
+                   types=[dict(mark="M1", diameter=1200.0, cover=75.0, cageLength=14000.0, piles=4)],
+                   longitudinal=[{"type": "M1", "from": 0.0, "to": 5000.0, "count": 20, "bar": 32.0},
+                                 {"type": "M1", "from": 5000.0, "to": 14000.0, "count": 20, "bar": 25.0}],
+                   spiral=[{"type": "M1", "from": 0.0, "to": 14000.0, "bar": 12.0, "pitch": 150.0}],
+                   ring=[{"type": "M1", "from": 0.0, "to": 14000.0, "bar": 20.0, "spacing": 2000.0}],
+                   piles=grid("M", "M1", 4)))
+    yield dict(
+        id="size-change-options",
+        note="The other choice of each option: the smaller bar's lap (40 x 20 = 800), run up by the lower bars, and "
+             "bars added at their zone's top. M2: 12T20 to 6 m, then 18T25 to 13 m: the 12 T25 bars start at 5.2 m, the "
+             "6 added at 6 m; the rings from 5.2 m down sit inside the T25. M3 changes size across a gap: Z-01 stops its "
+             "longitudinal bars and its rings, and leaves its spiral.",
+        input=dict(settings=settings(40.0, 60.0, 40.0, lap_bar="Smaller", lap_position="LowerBarsRunUp", added="AtZoneTop"),
+                   types=[dict(mark="M2", diameter=1000.0, cover=75.0, cageLength=13000.0, piles=2),
+                          dict(mark="M3", diameter=1000.0, cover=75.0, cageLength=10000.0, piles=2)],
+                   longitudinal=[{"type": "M2", "from": 0.0, "to": 6000.0, "count": 12, "bar": 20.0},
+                                 {"type": "M2", "from": 6000.0, "to": 13000.0, "count": 18, "bar": 25.0},
+                                 {"type": "M3", "from": 0.0, "to": 5000.0, "count": 16, "bar": 25.0},
+                                 {"type": "M3", "from": 5500.0, "to": 10000.0, "count": 16, "bar": 20.0}],
+                   spiral=[{"type": "M2", "from": 0.0, "to": 13000.0, "bar": 10.0, "pitch": 150.0},
+                           {"type": "M3", "from": 0.0, "to": 10000.0, "bar": 10.0, "pitch": 150.0}],
+                   ring=[{"type": "M2", "from": 0.0, "to": 13000.0, "bar": 16.0, "spacing": 2500.0},
+                         {"type": "M3", "from": 0.0, "to": 10000.0, "bar": 16.0, "spacing": 2500.0}],
+                   piles=grid("A", "M2", 2) + grid("B", "M3", 2)))
 
 
 def vectors():
@@ -358,7 +513,7 @@ if __name__ == "__main__":
         r = schedule(case["input"])
         print("==", case["id"])
         for t in r["types"]:
-            print(" type", t["type"], "piles", t["piles"], "computed", t["computed"], "circle", t["longitudinalCircle"],
+            print(" type", t["type"], "piles", t["piles"], "computed", t["computed"], "inside", t["spiralInsideDiameter"],
                   "kg/pile %.1f kg %.1f" % (t["kgPerPile"], t["kgTotal"]))
             for b in t["bars"]:
                 print("  %-6s %-12s %-4s T%-4g L=%-6d x%-4d tot %-5d C=%s" % (

@@ -12,13 +12,13 @@ using Xunit;
 namespace RebarX.Core.Tests
 {
     /// <summary>
-    /// The model's vectors (tools/rebarx/pile_model.py, schema rebarx-pile-vectors/1): one theory row per case, every
+    /// The model's vectors (tools/rebarx/pile_model.py, schema rebarx-pile-vectors/2): one theory row per case, every
     /// expected field compared, the issues as a set. Lengths and counts must be equal; every other number within a
     /// relative 1e-9, so the same run passes on net8.0, net48 x64 and net48 x86.
     /// </summary>
     public class PileVectorTheories
     {
-        private const string Schema = "rebarx-pile-vectors/1";
+        private const string Schema = "rebarx-pile-vectors/2";
         private const double Relative = 1e-9;
 
         private static readonly Lazy<JObject> VectorDoc = new Lazy<JObject>(Load);
@@ -68,6 +68,10 @@ namespace RebarX.Core.Tests
                 { "long-cage", 92 },
                 { "zones-that-do-not-cover", 68 },
                 { "clear-spacing", 77 },
+                { "counts-and-levels", 210 },
+                { "rising-count", 124 },
+                { "size-change", 108 },
+                { "size-change-options", 166 },
             };
 
             var actual = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -111,9 +115,13 @@ namespace RebarX.Core.Tests
         {
             var s = (JObject)input["settings"];
             var settings = new PileSettings((double)s["stockLength"], (double)s["lapLongitudinal"], (double)s["lapSpiral"],
-                                            (double)s["lapRing"], (double)s["minClearSpacing"]);
+                                            (double)s["lapRing"], (double)s["minClearSpacing"],
+                                            Option<SizeChangeLapBar>(s, "sizeChangeLapBar"),
+                                            Option<SizeChangeLapPosition>(s, "sizeChangeLapPosition"),
+                                            Option<AddedBarsStart>(s, "addedBarsStart"));
             var types = Rows(input, "types").Select((t, i) => new PileTypeRow(i, (string)t["mark"], (double)t["diameter"],
-                                                                                (double)t["cover"], (double)t["cageLength"]));
+                                                                                (double)t["cover"], (double)t["cageLength"],
+                                                                                (double)t["piles"]));
             var longitudinal = Rows(input, "longitudinal").Select((z, i) =>
                 new LongitudinalZoneRow(i, (string)z["type"], (double)z["from"], (double)z["to"], (double)z["count"], (double)z["bar"]));
             var spiral = Rows(input, "spiral").Select((z, i) =>
@@ -124,6 +132,11 @@ namespace RebarX.Core.Tests
                 new PileRow(i, (string)p["mark"], (string)p["type"], (double?)p["x"], (double?)p["y"], (double?)p["cutOff"],
                             (double?)p["toe"]));
             return new PileProject(settings, types.ToList(), longitudinal.ToList(), spiral.ToList(), rings.ToList(), piles.ToList());
+        }
+
+        private static T Option<T>(JObject settings, string name)
+        {
+            return (T)Enum.Parse(typeof(T), (string)settings[name]);
         }
 
         private static IEnumerable<JObject> Rows(JObject input, string table)
@@ -150,7 +163,7 @@ namespace RebarX.Core.Tests
                 check.Exact(at + ".computed.longitudinal", !a.IsBlocked(BarRole.Longitudinal), (bool)computed["longitudinal"]);
                 check.Exact(at + ".computed.spiral", !a.IsBlocked(BarRole.Spiral), (bool)computed["spiral"]);
                 check.Exact(at + ".computed.ring", !a.IsBlocked(BarRole.Ring), (bool)computed["ring"]);
-                check.Optional(at + ".longitudinalCircle", a.LongitudinalCircle, e["longitudinalCircle"]);
+                check.Optional(at + ".spiralInsideDiameter", a.SpiralInsideDiameter, e["spiralInsideDiameter"]);
                 check.Number(at + ".kgPerPile", a.KgPerPile, e["kgPerPile"]);
                 check.Number(at + ".kgTotal", a.KgTotal, e["kgTotal"]);
 

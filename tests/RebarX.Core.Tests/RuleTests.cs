@@ -35,7 +35,7 @@ namespace RebarX.Core.Tests
             Assert.Empty(p1.Blocked);
             Assert.Equal(new[] { "P1-01", "P1-02", "P1-03", "P1-04" }, p1.Bars.Select(b => b.Mark));
             Assert.Equal(2, p1.Piles);
-            Assert.Equal(810.0, p1.LongitudinalCircle.Value, 9);
+            Assert.Equal(830.0, p1.SpiralInsideDiameter.Value, 9);     // 1000 - 2 x 75 - 2 x 10
         }
 
         // ---- V-01 --------------------------------------------------------------------------------------------
@@ -103,14 +103,15 @@ namespace RebarX.Core.Tests
         }
 
         [Theory]
-        [InlineData(0.0, 75.0, 12000.0, "Diameter", null)]
-        [InlineData(1000.0, -5.0, 12000.0, "Cover", null)]
-        [InlineData(1000.0, 75.0, 250000.0, "CageLength", 810.0)]     // the circle does not read the cage length
-        public void An_impossible_pile_type_value_stops_the_type(double diameter, double cover, double cage, string field,
-                                                                 double? circle)
+        [InlineData(0.0, 75.0, 12000.0, 2.0, "Diameter", null)]
+        [InlineData(1000.0, -5.0, 12000.0, 2.0, "Cover", null)]
+        [InlineData(1000.0, 75.0, 250000.0, 2.0, "CageLength", 830.0)]     // the section does not read the cage length
+        [InlineData(1000.0, 75.0, 12000.0, 2.5, "PileCount", 830.0)]       // nor the number of piles
+        public void An_impossible_pile_type_value_stops_the_type(double diameter, double cover, double cage, double piles,
+                                                                 string field, double? inside)
         {
             var input = new Input();
-            input.Types[0] = new PileTypeRow(0, "P1", diameter, cover, cage);
+            input.Types[0] = new PileTypeRow(0, "P1", diameter, cover, cage, piles);
 
             PileSchedule schedule = input.Build();
 
@@ -120,7 +121,7 @@ namespace RebarX.Core.Tests
             Assert.Equal("P1", issue.Data["type"]);
             PileTypeSchedule p1 = Expect.Type(schedule, "P1");
             Assert.Empty(p1.Bars);
-            Assert.Equal(circle, p1.LongitudinalCircle);
+            Assert.Equal(inside, p1.SpiralInsideDiameter);
             Expect.Only(schedule, PileRules.ValueImpossible);
         }
 
@@ -171,6 +172,19 @@ namespace RebarX.Core.Tests
             yield return new object[] { PileTables.Spacing, 16.5, true };
             yield return new object[] { PileTables.Spacing, 200000.0, true };
             yield return new object[] { PileTables.Spacing, 200000.5, false };
+            yield return new object[] { PileTables.PileCount, 0.0, true };
+            yield return new object[] { PileTables.PileCount, -1.0, false };
+            yield return new object[] { PileTables.PileCount, 100000.0, true };
+            yield return new object[] { PileTables.PileCount, 100001.0, false };
+            yield return new object[] { PileTables.PileCount, 2.5, false };
+            yield return new object[] { PileTables.CutOff, -1000.0, true };
+            yield return new object[] { PileTables.CutOff, -1000.5, false };
+            yield return new object[] { PileTables.CutOff, 10000.0, true };
+            yield return new object[] { PileTables.CutOff, 10000.5, false };
+            yield return new object[] { PileTables.Toe, -1000.0, true };
+            yield return new object[] { PileTables.Toe, -1000.5, false };
+            yield return new object[] { PileTables.Toe, 10000.0, true };
+            yield return new object[] { PileTables.Toe, 10000.5, false };
         }
 
         [Theory]
@@ -185,9 +199,12 @@ namespace RebarX.Core.Tests
                 case PileTables.LapSpiral: input.Settings = Input.With(lapSpiral: value); break;
                 case PileTables.LapRing: input.Settings = Input.With(lapRing: value); break;
                 case PileTables.MinClearSpacing: input.Settings = Input.With(minimum: value); break;
-                case PileTables.Diameter: input.Types[0] = new PileTypeRow(0, "P1", value, 75, 12000); break;
-                case PileTables.Cover: input.Types[0] = new PileTypeRow(0, "P1", 1000, value, 12000); break;
-                case PileTables.CageLength: input.Types[0] = new PileTypeRow(0, "P1", 1000, 75, value); break;
+                case PileTables.Diameter: input.Types[0] = new PileTypeRow(0, "P1", value, 75, 12000, 2); break;
+                case PileTables.Cover: input.Types[0] = new PileTypeRow(0, "P1", 1000, value, 12000, 2); break;
+                case PileTables.CageLength: input.Types[0] = new PileTypeRow(0, "P1", 1000, 75, value, 2); break;
+                case PileTables.PileCount: input.Types[0] = new PileTypeRow(0, "P1", 1000, 75, 12000, value); break;
+                case PileTables.CutOff: input.Piles[0] = new PileRow(0, "A1", "P1", null, null, value, -14.5); break;
+                case PileTables.Toe: input.Piles[0] = new PileRow(0, "A1", "P1", null, null, -2.5, value); break;
                 case PileTables.From: input.Longitudinal[0] = new LongitudinalZoneRow(0, "P1", value, 12000, 16, 20); break;
                 case PileTables.To: input.Longitudinal[0] = new LongitudinalZoneRow(0, "P1", 0, value, 16, 20); break;
                 case PileTables.Bar: input.Longitudinal[0] = new LongitudinalZoneRow(0, "P1", 0, 12000, 16, value); break;
@@ -241,16 +258,16 @@ namespace RebarX.Core.Tests
             Expect.Blocks(issue, (OutputKind.SpiralBars, "P1"), (OutputKind.RingBars, "P1"));
             Expect.Only(schedule, PileRules.ValueImpossible);
             PileTypeSchedule p1 = Expect.Type(schedule, "P1");
-            Assert.Null(p1.LongitudinalCircle);
+            Assert.Null(p1.SpiralInsideDiameter);
             Assert.Equal(new[] { BarRole.Longitudinal }, p1.Bars.Select(b => b.Role).Distinct());
         }
 
         [Fact]
-        public void An_impossible_longitudinal_bar_leaves_the_circle_unknown_and_the_spiral_cut()
+        public void An_impossible_longitudinal_bar_leaves_the_fit_unchecked_and_the_spiral_cut()
         {
             // With the bar unknown, nothing can say the cage does not fit: 300 - 2 x 75 - 2 x 10 leaves 130 mm.
             var input = new Input();
-            input.Types[0] = new PileTypeRow(0, "P1", 300, 75, 12000);
+            input.Types[0] = new PileTypeRow(0, "P1", 300, 75, 12000, 2);
             input.Longitudinal[0] = new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 100);
 
             PileSchedule schedule = input.Build();
@@ -260,7 +277,7 @@ namespace RebarX.Core.Tests
             Expect.Blocks(issue, (OutputKind.LongitudinalBars, "P1"), (OutputKind.RingBars, "P1"));
             Expect.Only(schedule, PileRules.ValueImpossible);
             PileTypeSchedule p1 = Expect.Type(schedule, "P1");
-            Assert.Null(p1.LongitudinalCircle);
+            Assert.Equal(130.0, p1.SpiralInsideDiameter);
             Assert.Equal(new[] { BarRole.Spiral }, p1.Bars.Select(b => b.Role).Distinct());
         }
 
@@ -300,7 +317,7 @@ namespace RebarX.Core.Tests
         public void A_type_without_a_mark_is_left_out_and_its_rows_name_no_type()
         {
             var input = new Input();
-            input.Types[0] = new PileTypeRow(0, "  ", 1000, 75, 12000);
+            input.Types[0] = new PileTypeRow(0, "  ", 1000, 75, 12000, 2);
 
             PileSchedule schedule = input.Build();
 
@@ -310,14 +327,14 @@ namespace RebarX.Core.Tests
             Assert.Equal(5, schedule.Issues.Count(i => i.RuleId == PileRules.UnknownType));
             Issue pile = schedule.Issues.First(i => i.RuleId == PileRules.UnknownType && i.Data.ContainsKey("pile"));
             Assert.Empty(pile.Blocks);
-            Assert.All(schedule.Piles, p => Assert.False(p.IsCounted));
+            Assert.All(schedule.Piles, p => Assert.Null(p.TypeMark));
         }
 
         [Fact]
         public void Two_types_with_one_mark_stop_that_mark_and_nothing_else_is_raised()
         {
             var input = new Input();
-            input.Types.Add(new PileTypeRow(1, " p1 ", 800, 75, 12000));
+            input.Types.Add(new PileTypeRow(1, " p1 ", 800, 75, 12000, 2));
 
             PileSchedule schedule = input.Build();
 
@@ -327,7 +344,7 @@ namespace RebarX.Core.Tests
             Assert.Empty(schedule.Types);
             Expect.Only(schedule, PileRules.TypeMarkRepeated);
             Assert.Equal(2, schedule.Piles.Count);
-            Assert.All(schedule.Piles, p => Assert.False(p.IsCounted));
+            Assert.All(schedule.Piles, p => Assert.Null(p.TypeMark));
         }
 
         [Fact]
@@ -347,7 +364,7 @@ namespace RebarX.Core.Tests
         }
 
         [Fact]
-        public void A_pile_of_an_unknown_type_is_not_counted()
+        public void A_pile_of_an_unknown_type_belongs_to_no_type()
         {
             var input = new Input();
             input.Piles.Add(new PileRow(2, "B1", "P9", null, null, null, null));
@@ -358,12 +375,12 @@ namespace RebarX.Core.Tests
             Expect.Cell(issue.Cells.Single(), PileTables.Piles, 2, PileTables.Type);
             Assert.Empty(issue.Blocks);
             Assert.Equal(2, Expect.Type(schedule, "P1").Piles);
-            Assert.Equal(new[] { true, true, false }, schedule.Piles.Select(p => p.IsCounted));
+            Assert.Equal(new[] { "P1", "P1", null }, schedule.Piles.Select(p => p.TypeMark));
             Assert.Same(input.Piles[2], schedule.Piles[2].Row);
         }
 
         [Fact]
-        public void A_pile_without_a_mark_or_a_type_is_not_counted()
+        public void A_pile_without_a_mark_or_a_type_belongs_to_no_type()
         {
             var input = new Input();
             input.Piles.Add(new PileRow(2, " ", "", null, null, null, null));
@@ -372,7 +389,7 @@ namespace RebarX.Core.Tests
 
             Expect.Cell(Expect.Single(schedule, PileRules.PileWithoutMark).Cells.Single(), PileTables.Piles, 2, PileTables.Pile);
             Expect.Cell(Expect.Single(schedule, PileRules.UnknownType).Cells.Single(), PileTables.Piles, 2, PileTables.Type);
-            Assert.False(schedule.Piles[2].IsCounted);
+            Assert.Null(schedule.Piles[2].TypeMark);
             Assert.Equal(2, Expect.Type(schedule, "P1").Piles);
         }
 
@@ -459,7 +476,7 @@ namespace RebarX.Core.Tests
             Assert.Equal("spiral", issue.Data["role"]);
             Expect.Blocks(issue, (OutputKind.SpiralBars, "P1"), (OutputKind.RingBars, "P1"));
             PileTypeSchedule p1 = Expect.Type(schedule, "P1");
-            Assert.Null(p1.LongitudinalCircle);
+            Assert.Null(p1.SpiralInsideDiameter);
             Assert.Equal(new[] { BarRole.Longitudinal }, p1.Bars.Select(b => b.Role).Distinct());
         }
 
@@ -482,9 +499,9 @@ namespace RebarX.Core.Tests
         public void The_zone_checks_are_made_when_only_the_diameter_or_the_cover_is_impossible(double diameter, double cover,
                                                                                             string column)
         {
-            // None of Z-01, Z-02 or L-02 reads the pile's diameter or cover (owner ruling R4: an Error stops only what it feeds).
+            // Neither Z-01 nor Z-02 reads the pile's diameter or cover (owner ruling R4: an Error stops only what it feeds).
             var input = new Input();
-            input.Types[0] = new PileTypeRow(0, "P1", diameter, cover, 12000);
+            input.Types[0] = new PileTypeRow(0, "P1", diameter, cover, 12000, 2);
             input.Longitudinal.Clear();
             input.Longitudinal.Add(new LongitudinalZoneRow(0, "P1", 0, 6000, 16, 25));
             input.Longitudinal.Add(new LongitudinalZoneRow(1, "P1", 6500, 12000, 16, 20));
@@ -495,8 +512,7 @@ namespace RebarX.Core.Tests
             Assert.Equal(column, Expect.Single(schedule, PileRules.ValueImpossible).Data["field"]);
             Assert.Equal("uncovered", Expect.Single(schedule, PileRules.ZonesDoNotCover).Data["problem"]);
             Assert.Equal("spiral", Expect.Single(schedule, PileRules.NoZones).Data["role"]);
-            Expect.Single(schedule, PileRules.BarSizeChanges);
-            Expect.Only(schedule, PileRules.ValueImpossible, PileRules.ZonesDoNotCover, PileRules.NoZones, PileRules.BarSizeChanges);
+            Expect.Only(schedule, PileRules.ValueImpossible, PileRules.ZonesDoNotCover, PileRules.NoZones);
             Assert.Empty(Expect.Type(schedule, "P1").Bars);
         }
 
@@ -504,7 +520,7 @@ namespace RebarX.Core.Tests
         public void With_the_cage_length_impossible_the_zones_are_checked_for_gaps_and_overlaps_alone()
         {
             var input = new Input();
-            input.Types[0] = new PileTypeRow(0, "P1", 1000, 75, -5);
+            input.Types[0] = new PileTypeRow(0, "P1", 1000, 75, -5, 2);
             input.Longitudinal.Clear();
             input.Longitudinal.Add(new LongitudinalZoneRow(0, "P1", 0, 6000, 16, 20));
             input.Longitudinal.Add(new LongitudinalZoneRow(1, "P1", 6500, 12000, 16, 20));
@@ -580,91 +596,358 @@ namespace RebarX.Core.Tests
             Expect.Only(schedule, PileRules.ValueImpossible);
         }
 
-        // ---- L-01, L-02 ---------------------------------------------------------------------------------------
+        // ---- How the longitudinal bars are arranged: a bar size per zone, and a count that rises ----------------
 
-        [Fact]
-        public void A_count_that_rises_going_down_stops_the_longitudinal_bars()
+        /// <summary>P1's longitudinal bars as (bar, length, per pile, from, to), in mark order.</summary>
+        private static (double, int, int, double, double)[] Lines(PileSchedule schedule)
         {
-            var input = new Input();
-            input.Longitudinal.Clear();
-            input.Longitudinal.Add(new LongitudinalZoneRow(0, "P1", 0, 6000, 12, 20));
-            input.Longitudinal.Add(new LongitudinalZoneRow(1, "P1", 6000, 12000, 16, 20));
+            return Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Longitudinal)
+                         .Select(b => (b.Bar, b.Length, b.PerPile, b.From, b.To)).ToArray();
+        }
 
-            PileSchedule schedule = input.Build();
+        /// <summary>P1's rings as (per pile, from, to, length), in mark order.</summary>
+        private static (int, double, double, int)[] Rings(PileSchedule schedule)
+        {
+            return Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Ring)
+                         .Select(b => (b.PerPile, b.From, b.To, b.Length)).ToArray();
+        }
 
-            Issue issue = Expect.Single(schedule, PileRules.CountRises);
-            Assert.Equal(6000.0, Number(issue, "at"));
-            Assert.Equal("12", issue.Data["countAbove"]);
-            Assert.Equal("16", issue.Data["countBelow"]);
-            Expect.Blocks(issue, (OutputKind.LongitudinalBars, "P1"));
-            Expect.Only(schedule, PileRules.CountRises);
-            PileTypeSchedule p1 = Expect.Type(schedule, "P1");
-            Assert.Equal(new[] { BarRole.Longitudinal }, p1.Blocked);
-            Assert.Empty(Expect.Bars(p1, BarRole.Longitudinal));
-            Assert.NotEmpty(Expect.Bars(p1, BarRole.Ring));
+        /// <summary>A T16 ring of the sample pile inside longitudinal bars of <paramref name="dl"/>: 830 mm inside the spiral.</summary>
+        private static int RingLength(double dl)
+        {
+            return BarCutting.RoundUp(Math.PI * (830 - 2 * dl - 16) + 40 * 16);
         }
 
         [Theory]
-        [InlineData("beyond", 12000.0, 0.0, 13000.0, 20.0, PileRules.ZonesDoNotCover)]
-        [InlineData("short", 12000.0, 0.0, 11000.0, 20.0, PileRules.ZonesDoNotCover)]
-        [InlineData("top", 12000.0, 500.0, 12000.0, 20.0, PileRules.ZonesDoNotCover)]
-        [InlineData("bar", 12000.0, 0.0, 12000.0, 100.0, PileRules.ValueImpossible)]
-        [InlineData("cage", double.NaN, 0.0, 12000.0, 20.0, PileRules.ValueImpossible)]
-        public void A_count_that_rises_is_found_beside_another_error_when_the_zones_meet(string name, double cage, double top,
-                                                                                          double bottom, double bar, string other)
+        [InlineData(AddedBarsStart.OneLapAbove, 5200.0)]     // one lap, 40 x 20 = 800, above the zone that needs them
+        [InlineData(AddedBarsStart.AtZoneTop, 6000.0)]
+        public void Bars_added_going_down_start_where_the_option_says(AddedBarsStart start, double from)
         {
-            // L-01 reads the counts of zones that meet; the cage, where the zones end against it, and their bars play no
-            // part (owner ruling R4: an Error stops only what it feeds).
-            var input = new Input();
-            input.Types[0] = new PileTypeRow(0, "P1", 1000, 75, cage);
-            input.Longitudinal.Clear();
-            input.Longitudinal.Add(new LongitudinalZoneRow(0, "P1", top, 6000, 12, 20));
-            input.Longitudinal.Add(new LongitudinalZoneRow(1, "P1", 6000, bottom, 16, bar));
+            var input = new Input { Settings = Input.With(addedStart: start) }.WithLongitudinal(0, 6000, 12, 20, 6000, 12000, 16, 20);
 
             PileSchedule schedule = input.Build();
 
-            Issue issue = Expect.Single(schedule, PileRules.CountRises);
-            Assert.True(6000.0 == Number(issue, "at"), name);
-            Expect.Single(schedule, other);
-            Expect.Only(schedule, PileRules.CountRises, other);
-            Assert.Empty(Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Longitudinal));
-        }
-
-        [Theory]
-        [InlineData("gap", 6500.0, 12000.0, 16.0)]
-        [InlineData("overlap", 5500.0, 12000.0, 16.0)]
-        [InlineData("count", 6000.0, 12000.0, double.NaN)]
-        [InlineData("end", 6000.0, double.NaN, 16.0)]
-        public void A_count_is_not_compared_across_a_gap_or_with_a_value_refused(string name, double from, double to,
-                                                                                double count)
-        {
-            var input = new Input();
-            input.Longitudinal.Clear();
-            input.Longitudinal.Add(new LongitudinalZoneRow(0, "P1", 0, 6000, 12, 20));
-            input.Longitudinal.Add(new LongitudinalZoneRow(1, "P1", from, to, count, 20));
-
-            PileSchedule schedule = input.Build();
-
-            Assert.True(schedule.Issues.All(i => i.RuleId != PileRules.CountRises), name + ": " + Expect.Describe(schedule));
+            Assert.True(schedule.IsComplete, Expect.Describe(schedule));
+            Assert.Empty(schedule.Issues);
+            Assert.Equal(new[] { (20.0, 12000, 12, 0.0, 12000.0), (20.0, (int)(12000 - from), 4, from, 12000.0) }, Lines(schedule));
+            Assert.Equal(new[] { (5, 0.0, 12000.0, RingLength(20)) }, Rings(schedule));
         }
 
         [Fact]
-        public void A_bar_size_that_changes_between_zones_stops_the_longitudinal_bars_and_rings()
+        public void The_bars_added_last_are_the_first_to_stop()
         {
-            var input = new Input();
-            input.Longitudinal.Clear();
-            input.Longitudinal.Add(new LongitudinalZoneRow(0, "P1", 0, 6000, 16, 25));
-            input.Longitudinal.Add(new LongitudinalZoneRow(1, "P1", 6000, 12000, 16, 20));
+            // 10 bars, 6 added from 3200 for the zone at 4000, 4 of those 6 stopping at 9000 and running a lap to 9800.
+            var input = new Input().WithLongitudinal(0, 4000, 10, 20, 4000, 9000, 16, 20, 9000, 12000, 12, 20);
 
             PileSchedule schedule = input.Build();
 
-            Issue issue = Expect.Single(schedule, PileRules.BarSizeChanges);
-            Assert.Equal(2, issue.Cells.Count);
+            Assert.Empty(schedule.Issues);
+            Assert.Equal(new[] { (20.0, 12000, 10, 0.0, 12000.0), (20.0, 8800, 2, 3200.0, 12000.0), (20.0, 6600, 4, 3200.0, 9800.0) },
+                         Lines(schedule));
+        }
+
+        [Theory]
+        [InlineData(SizeChangeLapBar.Larger, SizeChangeLapPosition.UpperBarsRunDown, 7000.0, 6000.0, 7000.0)]
+        [InlineData(SizeChangeLapBar.Smaller, SizeChangeLapPosition.UpperBarsRunDown, 6800.0, 6000.0, 6800.0)]
+        [InlineData(SizeChangeLapBar.Larger, SizeChangeLapPosition.LowerBarsRunUp, 6000.0, 5000.0, 6000.0)]
+        [InlineData(SizeChangeLapBar.Smaller, SizeChangeLapPosition.LowerBarsRunUp, 6000.0, 5200.0, 6000.0)]
+        public void Where_the_bar_size_changes_the_bars_lap_as_the_options_say(SizeChangeLapBar lapBar,
+            SizeChangeLapPosition position, double upperEnd, double lowerStart, double ringsChange)
+        {
+            // 16T25 then 16T20 at 6 m: the lap is 40 x 25 = 1000 or 40 x 20 = 800, run down by the T25 bars or up by the T20.
+            var input = new Input { Settings = Input.With(lapBar: lapBar, lapPosition: position) }
+                .WithLongitudinal(0, 6000, 16, 25, 6000, 12000, 16, 20);
+
+            PileSchedule schedule = input.Build();
+
+            Assert.Empty(schedule.Issues);
+            Assert.Equal(new[] { (25.0, (int)upperEnd, 16, 0.0, upperEnd), (20.0, (int)(12000 - lowerStart), 16, lowerStart, 12000.0) },
+                         Lines(schedule));
+            // Each ring sits inside the largest bar where it is (#231 issuecomment-7517656844, decision 4): the rings at 0,
+            // 2500 and 5000 inside the T25 bars, those at 7500 and 10000 inside the T20.
+            Assert.Equal(new[] { (3, 0.0, ringsChange, RingLength(25)), (2, ringsChange, 12000.0, RingLength(20)) }, Rings(schedule));
+        }
+
+        [Fact]
+        public void A_ring_where_the_larger_bars_end_sits_inside_them()
+        {
+            var input = new Input().WithLongitudinal(0, 6000, 16, 25, 6000, 12000, 16, 20);
+            input.Rings[0] = new RingZoneRow(0, "P1", 0, 12000, 16, 3500);     // 0, 3500, 7000, 10500; the T25 bars end at 7000
+
+            PileSchedule schedule = input.Build();
+
+            Assert.Empty(schedule.Issues);
+            Assert.Equal(new[] { (3, 0.0, 7000.0, RingLength(25)), (1, 7000.0, 12000.0, RingLength(20)) }, Rings(schedule));
+        }
+
+        [Fact]
+        public void Bars_added_where_the_size_changes_start_a_lap_of_their_own_bar_above()
+        {
+            // 10T20 then 16T25: the 10 bars lap the larger bar's 1000 mm down to 7000; the 6 added start 1000 mm above 6000.
+            var input = new Input().WithLongitudinal(0, 6000, 10, 20, 6000, 12000, 16, 25);
+
+            PileSchedule schedule = input.Build();
+
+            Assert.Empty(schedule.Issues);
+            Assert.Equal(new[] { (20.0, 7000, 10, 0.0, 7000.0), (25.0, 7000, 6, 5000.0, 12000.0), (25.0, 6000, 10, 6000.0, 12000.0) },
+                         Lines(schedule));
+            Assert.Equal(new[] { (2, 0.0, 5000.0, RingLength(20)), (3, 5000.0, 12000.0, RingLength(25)) }, Rings(schedule));
+        }
+
+        [Theory]
+        [InlineData(SizeChangeLapBar.Larger)]
+        [InlineData(SizeChangeLapBar.Smaller)]
+        public void Bars_that_stop_where_the_size_changes_run_their_own_lap(SizeChangeLapBar lapBar)
+        {
+            var input = new Input { Settings = Input.With(lapBar: lapBar) }.WithLongitudinal(0, 6000, 20, 25, 6000, 12000, 10, 20);
+
+            PileSchedule schedule = input.Build();
+
+            Assert.Empty(schedule.Issues);
+            var expected = lapBar == SizeChangeLapBar.Larger
+                ? new[] { (25.0, 7000, 20, 0.0, 7000.0), (20.0, 6000, 10, 6000.0, 12000.0) }
+                : new[] { (25.0, 7000, 10, 0.0, 7000.0), (25.0, 6800, 10, 0.0, 6800.0), (20.0, 6000, 10, 6000.0, 12000.0) };
+            Assert.Equal(expected, Lines(schedule));
+        }
+
+        public static IEnumerable<object[]> Ends()
+        {
+            // name, lap position, zones (from, to, count, bar), the lines, the rings (per pile, to)
+            yield return new object[] { "added at the top", SizeChangeLapPosition.UpperBarsRunDown,
+                new[] { 0.0, 500, 10, 20, 500, 12000, 16, 20 },
+                new[] { (20.0, 12000, 16, 0.0, 12000.0) }, new[] { (5, 12000.0) } };
+            yield return new object[] { "upper bars at the bottom", SizeChangeLapPosition.UpperBarsRunDown,
+                new[] { 0.0, 11500, 16, 25, 11500, 12000, 16, 20 },
+                new[] { (25.0, 12000, 16, 0.0, 12000.0), (20.0, 500, 16, 11500.0, 12000.0) }, new[] { (5, 12000.0) } };
+            yield return new object[] { "lower bars at the top", SizeChangeLapPosition.LowerBarsRunUp,
+                new[] { 0.0, 500, 16, 25, 500, 12000, 16, 20 },
+                new[] { (20.0, 12000, 16, 0.0, 12000.0), (25.0, 500, 16, 0.0, 500.0) }, new[] { (1, 500.0), (4, 12000.0) } };
+            // The 10 T32 bars lap 40 x 32 = 1280 down to 1780; the 8 T25 bars added for 500 to 780 start at the top and run
+            // their lap, 1000, to 1780 too: two runs alike but for their bar, kept apart, the larger first.
+            yield return new object[] { "added at the top beside larger bars that run alike", SizeChangeLapPosition.UpperBarsRunDown,
+                new[] { 0.0, 500, 10, 32, 500, 780, 18, 25, 780, 12000, 10, 25 },
+                new[] { (32.0, 1780, 10, 0.0, 1780.0), (25.0, 1780, 8, 0.0, 1780.0), (25.0, 11500, 10, 500.0, 12000.0) },
+                new[] { (1, 1780.0), (4, 12000.0) } };
+        }
+
+        [Theory]
+        [MemberData(nameof(Ends))]
+        public void No_bar_starts_above_the_top_or_runs_past_the_bottom(string name, SizeChangeLapPosition position, double[] zones,
+            (double, int, int, double, double)[] lines, (int, double)[] rings)
+        {
+            var input = new Input { Settings = Input.With(lapPosition: position) }.WithLongitudinal(zones);
+
+            PileSchedule schedule = input.Build();
+
+            Assert.True(schedule.Issues.Count == 0, name + ": " + Expect.Describe(schedule));
+            Assert.Equal(lines, Lines(schedule));
+            Assert.Equal(rings, Rings(schedule).Select(r => (r.Item1, r.Item3)));
+        }
+
+        public static IEnumerable<object[]> OptionsRefused()
+        {
+            // name, settings, zones, the column, whether the V-01 stops the longitudinal bars, the rings
+            double[] sizes = { 0, 6000, 16, 25, 6000, 12000, 16, 20 };
+            double[] rising = { 0, 6000, 12, 20, 6000, 12000, 16, 20 };
+            double[] both = { 0, 6000, 10, 20, 6000, 12000, 16, 25 };
+            yield return new object[] { "lap bar, the size changes", Input.With(lapBar: (SizeChangeLapBar)2), sizes,
+                                        PileTables.SizeChangeLapBar, true, true };
+            yield return new object[] { "lap bar, one size", Input.With(lapBar: (SizeChangeLapBar)2), rising,
+                                        PileTables.SizeChangeLapBar, false, false };
+            yield return new object[] { "lap position, the size changes", Input.With(lapPosition: (SizeChangeLapPosition)(-1)), sizes,
+                                        PileTables.SizeChangeLapPosition, true, true };
+            yield return new object[] { "lap position, one size", Input.With(lapPosition: (SizeChangeLapPosition)(-1)), rising,
+                                        PileTables.SizeChangeLapPosition, false, false };
+            yield return new object[] { "added bars, the count rises", Input.With(addedStart: (AddedBarsStart)2), rising,
+                                        PileTables.AddedBarsStart, true, false };
+            yield return new object[] { "added bars, the count stays", Input.With(addedStart: (AddedBarsStart)2), sizes,
+                                        PileTables.AddedBarsStart, false, false };
+            yield return new object[] { "added bars, both", Input.With(addedStart: (AddedBarsStart)2), both,
+                                        PileTables.AddedBarsStart, true, true };
+        }
+
+        [Theory]
+        [MemberData(nameof(OptionsRefused))]
+        public void An_option_outside_its_choices_stops_the_types_it_feeds_alone(string name, PileSettings settings, double[] zones,
+            string column, bool longitudinal, bool rings)
+        {
+            var input = new Input { Settings = settings }.WithLongitudinal(zones);
+
+            PileSchedule schedule = input.Build();
+
+            Issue issue = Expect.Single(schedule, PileRules.ValueImpossible);
+            Expect.Cell(issue.Cells.Single(), PileTables.Settings, 0, column);
+            Assert.Equal("1", issue.Data["max"]);
+            Assert.Equal("true", issue.Data["whole"]);
+            var keys = new List<(OutputKind, string)>();
+            if (longitudinal) keys.Add((OutputKind.LongitudinalBars, "P1"));
+            if (rings) keys.Add((OutputKind.RingBars, "P1"));
+            Expect.Blocks(issue, keys.ToArray());
+            Assert.True(issue.Blocks.Count == keys.Count, name);
+            Expect.Only(schedule, PileRules.ValueImpossible);
+            Assert.False(schedule.IsComplete);
+        }
+
+        [Fact]
+        public void A_longitudinal_lap_refused_stops_the_rings_of_a_type_whose_size_changes_alone()
+        {
+            var input = new Input { Settings = Input.With(lapLong: 250) };
+            input.Types.Add(new PileTypeRow(1, "P2", 1000, 75, 12000, 2));
+            input.Longitudinal.Add(new LongitudinalZoneRow(1, "P2", 0, 6000, 16, 25));
+            input.Longitudinal.Add(new LongitudinalZoneRow(2, "P2", 6000, 12000, 16, 20));
+            input.Spiral.Add(new SpiralZoneRow(1, "P2", 0, 12000, 10, 150));
+            input.Rings.Add(new RingZoneRow(1, "P2", 0, 12000, 16, 2500));
+
+            PileSchedule schedule = input.Build();
+
+            Issue issue = Expect.Single(schedule, PileRules.ValueImpossible);
+            Expect.Blocks(issue, (OutputKind.LongitudinalBars, null), (OutputKind.RingBars, "P2"));
+            Expect.Only(schedule, PileRules.ValueImpossible);
+            Assert.NotEmpty(Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Ring));
+            Assert.Equal(new[] { BarRole.Longitudinal, BarRole.Ring }, Expect.Type(schedule, "P2").Blocked);
+        }
+
+        [Fact]
+        public void A_bar_size_refused_is_not_a_size_the_bars_change_to()
+        {
+            // T25, then a T70 that V-01 refuses: the bars have one valid size, so the option on where they change feeds nothing.
+            var input = new Input { Settings = Input.With(lapBar: (SizeChangeLapBar)2) }
+                .WithLongitudinal(0, 6000, 16, 25, 6000, 12000, 16, 70);
+
+            PileSchedule schedule = input.Build();
+
+            Issue option = schedule.Issues.Single(i => i.RuleId == PileRules.ValueImpossible
+                                                       && i.Data["field"] == PileTables.SizeChangeLapBar);
+            Assert.Empty(option.Blocks);
+        }
+
+        [Theory]
+        [InlineData("count", 0.0, 6000.0, 16.5, PileRules.ValueImpossible)]
+        [InlineData("from", double.NaN, 6000.0, 16.0, PileRules.ValueImpossible)]
+        [InlineData("gap", 0.0, 5500.0, 16.0, PileRules.ZonesDoNotCover)]
+        public void Where_the_size_changes_what_stops_the_bars_arrangement_stops_the_rings(string name, double from, double to,
+                                                                                           double count, string rule)
+        {
+            var input = new Input().WithLongitudinal(from, to, count, 25, 6000, 12000, 16, 20);
+
+            PileSchedule schedule = input.Build();
+
+            Issue issue = Expect.Single(schedule, rule);
             Expect.Blocks(issue, (OutputKind.LongitudinalBars, "P1"), (OutputKind.RingBars, "P1"));
-            Expect.Only(schedule, PileRules.BarSizeChanges);
-            PileTypeSchedule p1 = Expect.Type(schedule, "P1");
-            Assert.Null(p1.LongitudinalCircle);
-            Assert.Equal(new[] { BarRole.Spiral }, p1.Bars.Select(b => b.Role).Distinct());
+            Assert.True(issue.Blocks.Count == 2, name);
+            Expect.Only(schedule, rule);
+            Assert.Equal(new[] { BarRole.Longitudinal, BarRole.Ring }, Expect.Type(schedule, "P1").Blocked);
+        }
+
+        [Fact]
+        public void A_lap_too_long_to_cut_stops_the_bars_and_not_the_rings_they_size()
+        {
+            // 200 x 32 = 6400, half a stock bar or more: the T32 bars cannot be cut, but they run their lap to the bottom, and
+            // every ring sits inside them.
+            var input = new Input { Settings = Input.With(lapLong: 200) }.WithLongitudinal(0, 6000, 16, 32, 6000, 12000, 16, 20);
+
+            PileSchedule schedule = input.Build();
+
+            Expect.Blocks(Expect.Single(schedule, PileRules.LapTooLong), (OutputKind.LongitudinalBars, "P1"));
+            Expect.Only(schedule, PileRules.LapTooLong);
+            Assert.Equal(new[] { (5, 0.0, 12000.0, RingLength(32)) }, Rings(schedule));
+        }
+
+        [Theory]
+        [InlineData(40.0, true)]      // 250 - 2 x 75 - 2 x 10 = 80 mm inside the spiral: two T40 leave no room
+        [InlineData(30.0, false)]
+        public void The_cage_fits_when_its_largest_bar_does(double lower, bool noRoom)
+        {
+            var input = new Input().WithLongitudinal(0, 6000, 6, 20, 6000, 12000, 6, lower);
+            input.Types[0] = new PileTypeRow(0, "P1", 250, 75, 12000, 2);
+
+            PileSchedule schedule = input.Build();
+
+            var found = schedule.Issues.Where(i => i.RuleId == PileRules.NoRoom && i.Data["part"] == "cage").ToList();
+            Assert.True((noRoom ? 1 : 0) == found.Count, Expect.Describe(schedule));
+            if (noRoom) Assert.Equal(0.0, Number(found[0], "room"), 9);
+        }
+
+        [Fact]
+        public void A_ring_has_room_by_the_bars_where_it_sits()
+        {
+            // 300 - 2 x 75 - 2 x 10 = 130 mm inside the spiral: a T50 ring inside T40 bars has 130 - 80 - 50 = 0, inside T20
+            // bars 40. The T40 bars run their lap, 1600, down to 7600.
+            var input = new Input { Settings = Input.With(minimum: 0) }.WithLongitudinal(0, 6000, 6, 40, 6000, 12000, 6, 20);
+            input.Types[0] = new PileTypeRow(0, "P1", 300, 75, 12000, 2);
+            input.Rings.Clear();
+            input.Rings.Add(new RingZoneRow(0, "P1", 0, 7000, 50, 3500));       // 0, 3500, 7000
+            input.Rings.Add(new RingZoneRow(1, "P1", 7000, 12000, 50, 2500));   // 9500, 12000
+
+            PileSchedule schedule = input.Build();
+
+            Issue issue = Expect.Single(schedule, PileRules.NoRoom);
+            Assert.Equal("ring", issue.Data["part"]);
+            Assert.Equal(0.0, Number(issue, "room"), 9);
+            Expect.Cell(issue.Cells.Single(), PileTables.Rings, 0, PileTables.Bar);
+            Expect.Only(schedule, PileRules.NoRoom);
+        }
+
+        [Fact]
+        public void A_ring_zone_across_a_size_change_has_room_by_its_larger_bars()
+        {
+            // One T50 ring zone in the pile above: its rings at 0 to 7500 sit inside the T40 bars, with no room; the one at
+            // 10000, inside the T20 bars, would fit.
+            PileSchedule schedule = RingsAcrossT40AndT20(12000).Build();
+
+            Issue issue = Expect.Single(schedule, PileRules.NoRoom);
+            Assert.Equal("ring", issue.Data["part"]);
+            Assert.Equal(0.0, Number(issue, "room"), 9);
+            Expect.Only(schedule, PileRules.NoRoom);
+        }
+
+        [Fact]
+        public void A_cage_refused_leaves_unknown_which_bars_the_rings_sit_inside_where_the_size_changes()
+        {
+            // The runs end at the cage bottom, so they read the cage length: with it refused, which bars each ring sits inside,
+            // and so its room, is unknown (owner ruling R4: a check is made only when the values it reads are valid).
+            PileSchedule schedule = RingsAcrossT40AndT20(200001).Build();
+
+            Assert.Equal(PileTables.CageLength, Expect.Single(schedule, PileRules.ValueImpossible).Data["field"]);
+            Expect.Only(schedule, PileRules.ValueImpossible);
+        }
+
+        /// <summary>The 300 mm pile above, 6T40 to 6 m then 6T20, with one T50 ring zone: 0, 2500, 5000, 7500, 10000.</summary>
+        private static Input RingsAcrossT40AndT20(double cage)
+        {
+            var input = new Input { Settings = Input.With(minimum: 0) }.WithLongitudinal(0, 6000, 6, 40, 6000, 12000, 6, 20);
+            input.Types[0] = new PileTypeRow(0, "P1", 300, 75, cage, 2);
+            input.Rings[0] = new RingZoneRow(0, "P1", 0, 12000, 50, 2500);
+            return input;
+        }
+
+        [Fact]
+        public void A_ring_longer_than_a_stock_bar_is_found_inside_the_smallest_bars()
+        {
+            // 3660 - 2 x 75 - 2 x 10 = 3490 mm inside the spiral: a T32 ring inside the T32 bars is 11943 mm, inside the T20
+            // bars below 7280 it is 12018.
+            var input = new Input().WithLongitudinal(0, 6000, 16, 32, 6000, 12000, 16, 20);
+            input.Types[0] = new PileTypeRow(0, "P1", 3660, 75, 12000, 2);
+            input.Rings[0] = new RingZoneRow(0, "P1", 0, 12000, 32, 2500);
+
+            PileSchedule schedule = input.Build();
+
+            Assert.Equal("12018", Expect.Single(schedule, PileRules.RingLongerThanStock).Data["length"]);
+            Expect.Only(schedule, PileRules.RingLongerThanStock);
+        }
+
+        [Fact]
+        public void Each_zones_spacing_is_measured_with_its_own_bar()
+        {
+            // 16T25: (830 - 25) sin(pi / 16) - 25 = 132 mm clear, under 135; 16T20: 138 mm.
+            var input = new Input { Settings = Input.With(minimum: 135) }.WithLongitudinal(0, 6000, 16, 25, 6000, 12000, 16, 20);
+
+            PileSchedule schedule = input.Build();
+
+            Issue issue = Expect.Single(schedule, PileRules.ClearSpacing);
+            Assert.Equal(6000.0, Number(issue, "to"));
+            Assert.Equal((830 - 25) * Math.Sin(Math.PI / 16) - 25, Number(issue, "clear"), 9);
+            Expect.Only(schedule, PileRules.ClearSpacing);
         }
 
         // ---- F-01, K-01, K-02 ---------------------------------------------------------------------------------
@@ -673,7 +956,7 @@ namespace RebarX.Core.Tests
         public void A_cage_with_no_room_inside_the_pile_stops_every_bar()
         {
             var input = new Input();
-            input.Types[0] = new PileTypeRow(0, "P1", 200, 75, 12000);
+            input.Types[0] = new PileTypeRow(0, "P1", 200, 75, 12000, 2);
 
             PileSchedule schedule = input.Build();
 
@@ -682,14 +965,14 @@ namespace RebarX.Core.Tests
             Assert.Equal(-10.0, Number(issue, "room"), 9);
             Expect.Blocks(issue, (OutputKind.LongitudinalBars, "P1"), (OutputKind.SpiralBars, "P1"), (OutputKind.RingBars, "P1"));
             Assert.Empty(Expect.Type(schedule, "P1").Bars);
-            Assert.Null(Expect.Type(schedule, "P1").LongitudinalCircle);
+            Assert.Null(Expect.Type(schedule, "P1").SpiralInsideDiameter);
         }
 
         [Fact]
         public void A_ring_with_no_room_inside_the_longitudinal_bars_stops_the_rings()
         {
             var input = new Input();
-            input.Types[0] = new PileTypeRow(0, "P1", 260, 75, 12000);
+            input.Types[0] = new PileTypeRow(0, "P1", 260, 75, 12000, 2);
             input.Rings[0] = new RingZoneRow(0, "P1", 0, 12000, 60, 2500);
 
             PileSchedule schedule = input.Build();
@@ -752,7 +1035,7 @@ namespace RebarX.Core.Tests
         public void A_ring_longer_than_a_stock_bar_stops_the_rings()
         {
             var input = new Input();
-            input.Types[0] = new PileTypeRow(0, "P1", 4000, 75, 12000);
+            input.Types[0] = new PileTypeRow(0, "P1", 4000, 75, 12000, 2);
             input.Longitudinal[0] = new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 32);
             input.Rings[0] = new RingZoneRow(0, "P1", 0, 12000, 32, 2500);
 
@@ -769,7 +1052,7 @@ namespace RebarX.Core.Tests
         public void A_ring_longer_than_a_stock_bar_is_found_beside_another_error_on_the_rings()
         {
             var input = new Input();
-            input.Types[0] = new PileTypeRow(0, "P1", 4000, 75, 12000);
+            input.Types[0] = new PileTypeRow(0, "P1", 4000, 75, 12000, 2);
             input.Longitudinal[0] = new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 32);
             input.Rings[0] = new RingZoneRow(0, "P1", 0, 11000, 32, 2500);
 
@@ -816,8 +1099,8 @@ namespace RebarX.Core.Tests
                                         PileRules.ZonesDoNotCover, 2 };
             yield return new object[] { "lap", Input.With(stock: 8000, lapLong: 200, minimum: 150), new[] { 0.0, 12000, 16 },
                                         PileRules.LapTooLong, 1 };
-            yield return new object[] { "rise", Input.With(minimum: 150), new[] { 0.0, 6000, 12, 6000, 12000, 16 },
-                                        PileRules.CountRises, 1 };
+            yield return new object[] { "option", Input.With(minimum: 150, addedStart: (AddedBarsStart)5),
+                                        new[] { 0.0, 6000, 12, 6000, 12000, 16 }, PileRules.ValueImpossible, 1 };
             yield return new object[] { "stock", Input.With(stock: double.NaN, minimum: 150), new[] { 0.0, 12000, 16 },
                                         PileRules.ValueImpossible, 1 };
             yield return new object[] { "count", Input.With(minimum: 150), new[] { 0.0, 6000, 16, 6000, 12000, 16.5 },
@@ -847,13 +1130,13 @@ namespace RebarX.Core.Tests
         {
             // 210 - 2 x 75 - 2 x 10 - 2 x 20 = 0: F-01, and no circle for the bars to be spaced on.
             var input = new Input { Settings = Input.With(minimum: 150) };
-            input.Types[0] = new PileTypeRow(0, "P1", 210, 75, 12000);
+            input.Types[0] = new PileTypeRow(0, "P1", 210, 75, 12000, 2);
 
             PileSchedule schedule = input.Build();
 
             Assert.Equal("cage", Expect.Single(schedule, PileRules.NoRoom).Data["part"]);
             Expect.Only(schedule, PileRules.NoRoom);
-            Assert.Null(Expect.Type(schedule, "P1").LongitudinalCircle);
+            Assert.Null(Expect.Type(schedule, "P1").SpiralInsideDiameter);
         }
 
         [Fact]
@@ -865,10 +1148,10 @@ namespace RebarX.Core.Tests
             Assert.Empty(input.Build().Issues);
         }
 
-        // ---- P-01, P-02, P-03 ---------------------------------------------------------------------------------
+        // ---- P-01 to P-05 --------------------------------------------------------------------------------------
 
         [Fact]
-        public void Piles_that_share_a_mark_are_all_counted_with_a_warning()
+        public void Piles_that_share_a_mark_keep_their_type_with_a_warning()
         {
             var input = new Input();
             input.Piles[1] = new PileRow(1, " a1", "P1", null, null, null, null);
@@ -880,11 +1163,11 @@ namespace RebarX.Core.Tests
             Assert.Equal("2", issue.Data["count"]);
             Assert.Equal(2, issue.Cells.Count);
             Assert.Equal(2, Expect.Type(schedule, "P1").Piles);
-            Assert.All(schedule.Piles, p => Assert.True(p.IsCounted));
+            Assert.All(schedule.Piles, p => Assert.Equal("P1", p.TypeMark));
         }
 
         [Fact]
-        public void A_pile_without_a_mark_is_counted_with_a_warning()
+        public void A_pile_without_a_mark_keeps_its_type_with_a_warning()
         {
             var input = new Input();
             input.Piles[1] = new PileRow(1, "", "P1", null, null, null, null);
@@ -893,24 +1176,217 @@ namespace RebarX.Core.Tests
 
             Assert.Equal(IssueSeverity.Warning, Expect.Single(schedule, PileRules.PileWithoutMark).Severity);
             Assert.Equal(2, Expect.Type(schedule, "P1").Piles);
-            Assert.True(schedule.Piles[1].IsCounted);
+            Assert.Equal("P1", schedule.Piles[1].TypeMark);
         }
 
         [Fact]
-        public void A_type_without_piles_lists_one_piles_bars_with_totals_of_zero()
+        public void A_pile_belongs_to_its_type_as_the_types_table_writes_the_mark()
         {
             var input = new Input();
+            input.Piles[1] = new PileRow(1, "A2", " p1 ", null, null, null, null);
+
+            PileSchedule schedule = input.Build();
+
+            Assert.Empty(schedule.Issues);
+            Assert.Equal(new[] { "P1", "P1" }, schedule.Piles.Select(p => p.TypeMark));
+        }
+
+        [Fact]
+        public void A_type_is_scheduled_for_the_piles_entered_whatever_the_piles_table_lists()
+        {
+            // The number entered is the schedule's; the piles table is for the shop drawing (#231 issuecomment-7516569156).
+            var input = new Input();
+            input.Types[0] = new PileTypeRow(0, "P1", 1000, 75, 12000, 24);
+
+            PileSchedule schedule = input.Build();
+
+            Issue issue = Expect.Single(schedule, PileRules.PileCountDiffers);
+            Assert.Equal(IssueSeverity.Warning, issue.Severity);
+            Assert.Empty(issue.Blocks);
+            Assert.Equal("P1", issue.Data["type"]);
+            Assert.Equal("24", issue.Data["count"]);
+            Assert.Equal("2", issue.Data["listed"]);
+            Expect.Cell(issue.Cells.Single(), PileTables.Types, 0, PileTables.PileCount);
+            Expect.Only(schedule, PileRules.PileCountDiffers);
+            Assert.True(schedule.IsComplete);
+            PileTypeSchedule p1 = Expect.Type(schedule, "P1");
+            Assert.Equal(24, p1.Piles);
+            Assert.All(p1.Bars, b => Assert.Equal(24, b.Piles));
+            Assert.Equal(16L * 24, p1.Bars[0].Total);
+            Assert.Equal(p1.KgPerPile * 24, p1.KgTotal, 9);
+            Assert.Equal(p1.KgTotal, schedule.KgTotal, 9);
+        }
+
+        [Theory]
+        [InlineData(0, false)]      // the piles table lists none of the type: it is for the drawing, so no warning
+        [InlineData(1, true)]
+        [InlineData(2, false)]
+        [InlineData(3, true)]
+        public void The_number_entered_is_compared_with_the_piles_listed_when_any_are(int listed, bool warned)
+        {
+            var input = new Input();
+            input.Piles.Clear();
+            for (int i = 0; i < listed; i++)
+                input.Piles.Add(new PileRow(i, "A" + (i + 1), "P1", null, null, null, null));
+
+            PileSchedule schedule = input.Build();
+
+            Assert.True((warned ? 1 : 0) == schedule.Issues.Count(i => i.RuleId == PileRules.PileCountDiffers),
+                        listed + ": " + Expect.Describe(schedule));
+            Assert.Equal(2, Expect.Type(schedule, "P1").Piles);
+        }
+
+        [Theory]
+        [InlineData(double.NaN)]
+        [InlineData(-1.0)]
+        public void A_number_of_piles_refused_is_neither_compared_nor_taken_for_zero(double piles)
+        {
+            var input = new Input();
+            input.Types[0] = new PileTypeRow(0, "P1", 1000, 75, 12000, piles);
+
+            PileSchedule schedule = input.Build();
+
+            Expect.Cell(Expect.Single(schedule, PileRules.ValueImpossible).Cells.Single(), PileTables.Types, 0, PileTables.PileCount);
+            Expect.Only(schedule, PileRules.ValueImpossible);
+            PileTypeSchedule p1 = Expect.Type(schedule, "P1");
+            Assert.Equal(0, p1.Piles);
+            Assert.Empty(p1.Bars);
+        }
+
+        [Fact]
+        public void A_type_of_no_piles_lists_one_piles_bars_with_totals_of_zero()
+        {
+            var input = new Input();
+            input.Types[0] = new PileTypeRow(0, "P1", 1000, 75, 12000, 0);
             input.Piles.Clear();
 
             PileSchedule schedule = input.Build();
 
             Issue issue = Expect.Single(schedule, PileRules.TypeWithoutPiles);
             Assert.Equal(IssueSeverity.Info, issue.Severity);
+            Expect.Cell(issue.Cells.Single(), PileTables.Types, 0, PileTables.PileCount);
+            Expect.Only(schedule, PileRules.TypeWithoutPiles);
             Assert.True(schedule.IsComplete);
             PileTypeSchedule p1 = Expect.Type(schedule, "P1");
             Assert.All(p1.Bars, b => Assert.Equal(0L, b.Total));
             Assert.True(p1.KgPerPile > 0);
             Assert.Equal(0.0, p1.KgTotal);
+        }
+
+        [Fact]
+        public void A_type_of_no_piles_that_the_piles_table_lists_is_also_warned()
+        {
+            var input = new Input();
+            input.Types[0] = new PileTypeRow(0, "P1", 1000, 75, 12000, 0);
+
+            PileSchedule schedule = input.Build();
+
+            Expect.Single(schedule, PileRules.TypeWithoutPiles);
+            Assert.Equal("2", Expect.Single(schedule, PileRules.PileCountDiffers).Data["listed"]);
+            Expect.Only(schedule, PileRules.TypeWithoutPiles, PileRules.PileCountDiffers);
+        }
+
+        [Theory]
+        [InlineData(-14.5, null)]          // 12.000 m from cut-off to toe: the 12 m cage fits exactly
+        [InlineData(-14.499, "cage")]      // 11.999 m: the cage is 1 mm too long
+        [InlineData(-2.5, "cage")]         // the toe at the cut-off
+        [InlineData(-2.499, "toe")]        // the toe 1 mm above the cut-off
+        public void Each_piles_levels_are_held_against_its_types_cage(double toe, string problem)
+        {
+            var input = new Input();
+            input.Piles[1] = new PileRow(1, "A2", " p1 ", 1003.6, 2000.0, -2.5, toe);
+
+            PileSchedule schedule = input.Build();
+
+            var found = schedule.Issues.Where(i => i.RuleId == PileRules.LevelsDoNotHoldCage).ToList();
+            Expect.Only(schedule, PileRules.LevelsDoNotHoldCage);
+            Assert.True(schedule.IsComplete);
+            Assert.Equal(4, Expect.Type(schedule, "P1").Bars.Count);
+            if (problem == null)
+            {
+                Assert.Empty(found);
+                return;
+            }
+            Issue issue = Assert.Single(found);
+            Assert.Equal(IssueSeverity.Warning, issue.Severity);
+            Assert.Empty(issue.Blocks);
+            Assert.Equal(problem, issue.Data["problem"]);
+            Assert.Equal("P1", issue.Data["type"]);
+            Assert.Equal("A2", issue.Data["pile"]);
+            Assert.Equal(-2.5, Number(issue, "cutOff"));
+            Assert.Equal(toe, Number(issue, "toe"));
+            Expect.Cell(issue.Cells[0], PileTables.Piles, 1, PileTables.CutOff);
+            Expect.Cell(issue.Cells[1], PileTables.Piles, 1, PileTables.Toe);
+            if (problem == "toe")
+            {
+                Assert.Equal(5, issue.Data.Count);
+                Assert.Equal(2, issue.Cells.Count);
+                return;
+            }
+            Assert.Equal(12000.0, Number(issue, "cage"));
+            Assert.Equal((-2.5 - toe) * 1000, Number(issue, "length"), 9);
+            Assert.Equal(3, issue.Cells.Count);
+            Expect.Cell(issue.Cells[2], PileTables.Types, 0, PileTables.CageLength);
+        }
+
+        [Theory]
+        [InlineData(null, -10.0)]
+        [InlineData(-2.5, null)]
+        public void A_level_left_out_leaves_the_levels_unchecked(double? cutOff, double? toe)
+        {
+            // Both given, 7.5 m would be short of the 12 m cage.
+            var input = new Input();
+            input.Piles[1] = new PileRow(1, "A2", "P1", null, null, cutOff, toe);
+
+            Assert.Empty(input.Build().Issues);
+        }
+
+        [Theory]
+        [InlineData(double.NaN, -10.0, PileTables.CutOff)]
+        [InlineData(-2.5, double.PositiveInfinity, PileTables.Toe)]
+        public void A_level_refused_stops_nothing_but_the_level_check(double cutOff, double toe, string field)
+        {
+            var input = new Input();
+            input.Piles[1] = new PileRow(1, "A2", "P1", null, null, cutOff, toe);
+
+            PileSchedule schedule = input.Build();
+
+            Issue issue = Expect.Single(schedule, PileRules.ValueImpossible);
+            Expect.Cell(issue.Cells.Single(), PileTables.Piles, 1, field);
+            Assert.Empty(issue.Blocks);
+            Expect.Only(schedule, PileRules.ValueImpossible);
+            Assert.Empty(Expect.Type(schedule, "P1").Blocked);
+        }
+
+        [Fact]
+        public void A_toe_above_the_cut_off_is_found_whatever_the_piles_type()
+        {
+            // It reads the two levels alone (owner ruling R4): a pile of no known type is checked, and so is one whose type's
+            // cage is refused.
+            var input = new Input();
+            input.Types[0] = new PileTypeRow(0, "P1", 1000, 75, double.NaN, 1);
+            input.Piles[0] = new PileRow(0, "A1", "P1", null, null, -14.5, -2.5);
+            input.Piles[1] = new PileRow(1, "B1", " P9 ", null, null, -14.5, -2.5);
+
+            PileSchedule schedule = input.Build();
+
+            var toes = schedule.Issues.Where(i => i.RuleId == PileRules.LevelsDoNotHoldCage).ToList();
+            Assert.Equal(new[] { "A1", "B1" }, toes.Select(i => i.Data["pile"]));
+            Assert.Equal(new[] { "P1", "P9" }, toes.Select(i => i.Data["type"]));
+            Assert.All(toes, i => Assert.Equal("toe", i.Data["problem"]));
+            Expect.Only(schedule, PileRules.LevelsDoNotHoldCage, PileRules.ValueImpossible, PileRules.UnknownType);
+        }
+
+        [Fact]
+        public void A_cage_refused_is_not_held_against_the_levels()
+        {
+            var input = new Input();
+            input.Types[0] = new PileTypeRow(0, "P1", 1000, 75, 250000, 2);
+
+            PileSchedule schedule = input.Build();
+
+            Assert.Equal(PileTables.CageLength, Expect.Single(schedule, PileRules.ValueImpossible).Data["field"]);
+            Expect.Only(schedule, PileRules.ValueImpossible);
         }
 
         // ---- Cutting, counting and marking --------------------------------------------------------------------
@@ -978,7 +1454,7 @@ namespace RebarX.Core.Tests
             PileSchedule schedule = input.Build();
 
             Assert.Empty(schedule.Issues);
-            Assert.Equal(798.0, Expect.Type(schedule, "P1").LongitudinalCircle.Value, 9);   // 1000 - 2 x 75 - 2 x 16 - 20
+            Assert.Equal(818.0, Expect.Type(schedule, "P1").SpiralInsideDiameter.Value, 9);   // 1000 - 2 x 75 - 2 x 16
         }
 
         [Fact]

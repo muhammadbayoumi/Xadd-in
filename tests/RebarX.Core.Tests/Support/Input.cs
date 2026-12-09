@@ -7,14 +7,15 @@ using Xunit;
 namespace RebarX.Core.Tests.Support
 {
     /// <summary>
-    /// A valid project to vary: one pile type P1 (1000 mm, cover 75, cage 12 m), 16T20 full length, a T10 spiral at
-    /// 150, T16 rings at 2.5 m, two piles; laps 40, 60 and 40 bar diameters; 12 m stock bars.
+    /// A valid project to vary: one pile type P1 (1000 mm, cover 75, cage 12 m, 2 piles), 16T20 full length, a T10
+    /// spiral at 150, T16 rings at 2.5 m; two piles listed, each 12 m from cut-off to toe; laps 40, 60 and 40 bar
+    /// diameters; 12 m stock bars.
     /// </summary>
     internal sealed class Input
     {
         public PileSettings Settings = new PileSettings(12000, 40, 60, 40, 100);
 
-        public List<PileTypeRow> Types = new List<PileTypeRow> { new PileTypeRow(0, "P1", 1000, 75, 12000) };
+        public List<PileTypeRow> Types = new List<PileTypeRow> { new PileTypeRow(0, "P1", 1000, 75, 12000, 2) };
 
         public List<LongitudinalZoneRow> Longitudinal = new List<LongitudinalZoneRow>
         {
@@ -40,9 +41,21 @@ namespace RebarX.Core.Tests.Support
         }
 
         public static PileSettings With(double stock = 12000, double lapLong = 40, double lapSpiral = 60,
-                                        double lapRing = 40, double minimum = 100)
+                                        double lapRing = 40, double minimum = 100,
+                                        SizeChangeLapBar lapBar = SizeChangeLapBar.Larger,
+                                        SizeChangeLapPosition lapPosition = SizeChangeLapPosition.UpperBarsRunDown,
+                                        AddedBarsStart addedStart = AddedBarsStart.OneLapAbove)
         {
-            return new PileSettings(stock, lapLong, lapSpiral, lapRing, minimum);
+            return new PileSettings(stock, lapLong, lapSpiral, lapRing, minimum, lapBar, lapPosition, addedStart);
+        }
+
+        /// <summary>P1's longitudinal zones, each (from, to, count, bar), in place of the one full-length zone.</summary>
+        public Input WithLongitudinal(params double[] zones)
+        {
+            Longitudinal.Clear();
+            for (int i = 0; i < zones.Length / 4; i++)
+                Longitudinal.Add(new LongitudinalZoneRow(i, "P1", zones[4 * i], zones[4 * i + 1], zones[4 * i + 2], zones[4 * i + 3]));
+            return this;
         }
     }
 
@@ -65,7 +78,8 @@ namespace RebarX.Core.Tests.Support
 
         /// <summary>
         /// The schedule obeys its Errors: each type stops exactly the bar types its Errors block, by its mark or for
-        /// every type; a stopped bar type has no bars; and the piles counted are the piles of the scheduled types.
+        /// every type; a stopped bar type has no bars; every bar carries its type's number of piles; and each pile belongs
+        /// to the scheduled type it names, or to none.
         /// </summary>
         public static void Consistent(PileSchedule schedule)
         {
@@ -81,12 +95,16 @@ namespace RebarX.Core.Tests.Support
                             + string.Join(", ", type.Blocked) + "]: " + Describe(schedule));
                 foreach (BarRole role in type.Blocked)
                     Assert.True(type.Bars.All(b => b.Role != role), type.Mark + ": the stopped " + role + " bars are listed.");
-                int counted = schedule.Piles.Count(p => p.IsCounted
-                                                        && string.Equals((p.Row.Type ?? "").Trim(), type.Mark,
-                                                                         StringComparison.OrdinalIgnoreCase));
-                Assert.True(counted == type.Piles, type.Mark + ": " + type.Piles + " piles, " + counted + " counted.");
+                Assert.True(type.Bars.All(b => b.Piles == type.Piles && b.Total == (long)b.PerPile * type.Piles),
+                            type.Mark + ": a bar does not carry the type's " + type.Piles + " piles.");
             }
-            Assert.Equal(schedule.Types.Sum(t => t.Piles), schedule.Piles.Count(p => p.IsCounted));
+            foreach (SchedulePile pile in schedule.Piles)
+            {
+                PileTypeSchedule named = schedule.Types.SingleOrDefault(
+                    t => string.Equals(t.Mark, (pile.Row.Type ?? "").Trim(), StringComparison.OrdinalIgnoreCase));
+                Assert.True((named == null ? null : named.Mark) == pile.TypeMark,
+                            "Pile " + pile.Row.Mark + " of type '" + pile.Row.Type + "' belongs to " + (pile.TypeMark ?? "none") + ".");
+            }
         }
 
         private static BarRole Role(OutputKind kind)
