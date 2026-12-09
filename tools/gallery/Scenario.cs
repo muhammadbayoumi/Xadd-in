@@ -96,6 +96,12 @@ namespace mbi.gallery
 
         public IReadOnlyList<ScenarioSize> Sizes { get; }
 
+        /// <summary>
+        /// "Info", or "Sample 1, typical" for a scenario drawn at several sizes: the picker's entry, the picture's
+        /// file name and the marker sheet's heading all read it.
+        /// </summary>
+        public string Label(ScenarioSize size) => Sizes.Count > 1 ? State + ", " + size.Name : State;
+
         public ShowMode ShowMode { get; }
 
         /// <summary>Builds the surface through its public API, with its data, and does not show it.</summary>

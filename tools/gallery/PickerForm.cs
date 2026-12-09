@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
@@ -9,15 +10,17 @@ namespace mbi.gallery
 {
     /// <summary>
     /// The picker: every scenario by surface and state. Open shows the surface as the product shows it (a dialog
-    /// modal over the picker).
+    /// modal over the picker); Capture all writes every picture to a folder.
     /// </summary>
     internal sealed class PickerForm : Form
     {
+        private readonly IReadOnlyList<Scenario> _scenarios;
         private readonly TreeView _tree;
         private readonly Font _font;
 
         public PickerForm(IReadOnlyList<Scenario> scenarios)
         {
+            _scenarios = scenarios;
             _font = DialogTheme.FontBody();
 
             Text = "mbi gallery";
@@ -34,8 +37,7 @@ namespace mbi.gallery
                 {
                     foreach (ScenarioSize size in scenario.Sizes)
                     {
-                        string text = scenario.Sizes.Count > 1 ? $"{scenario.State}, {size}" : scenario.State;
-                        surfaceNode.Nodes.Add(new TreeNode(text) { Tag = new Pick(scenario, size) });
+                        surfaceNode.Nodes.Add(new TreeNode(scenario.Label(size)) { Tag = new Pick(scenario, size) });
                     }
                 }
             }
@@ -45,6 +47,8 @@ namespace mbi.gallery
 
             var open = new Button { Text = "Open", FlatStyle = FlatStyle.System, AutoSize = true };
             open.Click += (s, e) => OpenSelected();
+            var capture = new Button { Text = "Capture all…", FlatStyle = FlatStyle.System, AutoSize = true };
+            capture.Click += (s, e) => CaptureAll();
 
             var buttons = new FlowLayoutPanel
             {
@@ -53,6 +57,7 @@ namespace mbi.gallery
                 AutoSize = true,
                 Padding = new Padding(DialogTheme.Scale(8))
             };
+            buttons.Controls.Add(capture);
             buttons.Controls.Add(open);
 
             Controls.Add(_tree);
@@ -84,6 +89,41 @@ namespace mbi.gallery
             {
                 form.FormClosed += (s, e) => form.Dispose();
                 form.Show(this);
+            }
+        }
+
+        private void CaptureAll()
+        {
+            using (var choose = new FolderBrowserDialog { Description = "Choose the folder the pictures are saved in." })
+            {
+                if (choose.ShowDialog(this) != DialogResult.OK) return;
+
+                int exit;
+                Exception failure = null;
+                Hide();
+                try
+                {
+                    exit = CaptureRun.Run(_scenarios, choose.SelectedPath);
+                }
+                catch (Exception ex)
+                {
+                    failure = ex;
+                    exit = 1;
+                }
+                finally
+                {
+                    Show();
+                }
+
+                if (failure != null)
+                {
+                    MessageBox.Show(this, failure.ToString(), "Capture all did not run", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    return;
+                }
+                if (exit != 0)
+                    MessageBox.Show(this, "Some scenarios were not captured. capture.json in the folder says which, and why.",
+                        "Capture all", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                Process.Start("explorer.exe", "\"" + choose.SelectedPath + "\"");
             }
         }
 
