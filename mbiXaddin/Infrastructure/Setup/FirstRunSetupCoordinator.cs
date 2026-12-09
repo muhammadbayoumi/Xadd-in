@@ -971,7 +971,8 @@ namespace mbiXaddin.Infrastructure.Setup
                 // MOCK (#237; never merges): setup stays real here; StudyMockIconSync below shows the shared bar
                 // on its two surfaces outside the Setup group.
                 if (string.Equals(name, "IconSync", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(name, "IconSyncStill", StringComparison.OrdinalIgnoreCase))
+                    || string.Equals(name, "IconSyncStill", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(name, "IconSyncTicking", StringComparison.OrdinalIgnoreCase))
                     return real;
 
                 SetupFailureCause cause;
@@ -1056,6 +1057,8 @@ namespace mbiXaddin.Infrastructure.Setup
         private static mbiXaddin.Infrastructure.UI.IStatusScope _scope;
         private static int _busy;
         private static bool _still;                            // MOCK (#237): "IconSyncStill", set once
+        private static bool _ticking;                          // MOCK (#237): "IconSyncTicking", one file a second
+        private static int _done = Done;
 
         public static void StartIfAsked(
             IAddinState state, mbiXaddin.Infrastructure.UI.IStatusBarService statusBar, ILoggerService logger)
@@ -1077,6 +1080,16 @@ namespace mbiXaddin.Infrastructure.Setup
                     _still = true;
                     logger?.LogWarning("MOCK #237: icons are shown syncing, 12 of 30 files, set once.", "SetupMock");
                     _timer = new System.Threading.Timer(_ => Tick(state, statusBar, logger), null, 2000, 2000);
+                    return;
+                }
+                // MOCK (#237, 2026-12-09): "IconSyncTicking" moves the sync on by one file a second, from 12 of 30,
+                // starting again at 12 after 30, so the picture can show what an open tooltip does when a real sync
+                // reports its next file (the live-tick state). "IconSync" holds 12 of 30 and never moves.
+                if (string.Equals(name, "IconSyncTicking", StringComparison.OrdinalIgnoreCase))
+                {
+                    _ticking = true;
+                    logger?.LogWarning("MOCK #237: icons are shown syncing, one more file each second.", "SetupMock");
+                    _timer = new System.Threading.Timer(_ => Tick(state, statusBar, logger), null, 2000, 1000);
                     return;
                 }
                 if (!string.Equals(name, "IconSync", StringComparison.OrdinalIgnoreCase)) return;
@@ -1103,6 +1116,20 @@ namespace mbiXaddin.Infrastructure.Setup
                     state.SetIconSyncProgress(Total, Done);
                     state.SetIconSyncStatus(IconSyncStatus.Syncing);
                     _timer?.Dispose();             // once: nothing puts it back afterwards
+                    return;
+                }
+
+                if (_ticking)
+                {
+                    _done = _done >= Total ? Done : _done + 1;
+                    state.SetIconSyncProgress(Total, _done);
+                    state.SetIconSyncStatus(IconSyncStatus.Syncing);
+                    if (_scope == null)
+                    {
+                        _userAction = state.BeginUserAction();
+                        _scope = statusBar.BeginScope("Icon Sync");
+                    }
+                    _scope.ReportProgress(_done * 100 / Total, "Processing Assets", "Item: " + Item);
                     return;
                 }
 
