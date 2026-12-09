@@ -4,7 +4,7 @@
     The module system's tests (design: STATIONX-DESIGN.md 2.3.1, 2.9; module system design 8.1).
 
     net48: the module assemblies ship for .NET Framework 4.8, the runtime Excel loads them on, so their rules are
-    checked on the binaries the add-in would load. The three production projects are referenced one by one, as the
+    checked on the binaries the add-in would load. The production projects are referenced one by one, as the
     add-in will reference them, so each one's net48 output is built and copied beside these tests.
   -->
 
@@ -26,6 +26,7 @@
     <ProjectReference Include="..\..\platform\mbi.platform\mbi.platform.csproj" />
     <ProjectReference Include="..\..\modules\stationx\mbi.stationx.core\mbi.stationx.core.csproj" />
     <ProjectReference Include="..\..\modules\stationx\mbi.stationx.ui\mbi.stationx.ui.csproj" />
+    <ProjectReference Include="..\..\platform\mbi.window.core\mbi.window.core.csproj" />
   </ItemGroup>
 
 </Project>

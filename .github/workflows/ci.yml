@@ -13,7 +13,7 @@ name: CI
 #   library from the registry) and the signing certificate, neither of which exists on a hosted runner.
 #   Building and publishing the product is the release workflow's job, on a self-hosted runner.
 #   The module projects under platform/ and modules/ are not built on their own either: each is built through
-#   the test projects that reference it. Modules.Tests references all three, so their net48 outputs are built
+#   the test projects that reference it. Modules.Tests references each of them, so their net48 outputs are built
 #   here and checked by its guards (G7, the dependency table; RK16, C# 7.3).
 
 on:
