@@ -41,6 +41,12 @@ secret or customer data goes into it.
 - **A filed claim that turns out wrong is retracted in a visible comment**, never by
   editing the body silently. Where the whole issue was wrong, the comment is headed
   `WITHDRAWN` and the issue is closed (#51).
+- **Every artifact page is kept in this repository as well.** The owner's rule of 2026-12-09:
+  «اى artifact لازم يتحفظ على gitthub ربما احتاج العودة له فى المستقبل اقصد لا يبقى هنا فقط على الجهاز».
+  A page published as a claude.ai artifact is committed under `docs/<area>/pages/<date>-<name>/`, with
+  whatever builds it, and the record comment that cites the artifact links the committed file too. Before
+  the commit, the page is checked for what section 1 keeps out of this repository and for copyrighted
+  material.
 
 ## 3. Legacy records
 
