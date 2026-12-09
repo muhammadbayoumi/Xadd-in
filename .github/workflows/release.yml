@@ -261,8 +261,8 @@ jobs:
               @{ Row = 'stationx'; Assemblies = @('mbi.stationx.ui', 'mbi.stationx.core'); Bytes = 1500000 }
               @{ Row = 'mbi.platform'; Assemblies = @('mbi.platform'); Bytes = 750000 }
           )
-          # The package after the first module grows at most 15 % over 1.0.1.78's, which was 6,006,604 bytes. That growth
-          # is its budget, so the warning comes at 12 %: 80 % of the whole package is less than every release since.
+          # D-M9: the package grows at most 15 % over 1.0.1.78's, which was 6,006,604 bytes. That growth is its budget,
+          # so the warning comes at 12 %. 80 % of the whole limit is 5,526,075 bytes, below 1.0.1.78's own package.
           $packageBaseline = 6006604
           $packageGrowth = 0.15
 

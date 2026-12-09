@@ -157,15 +157,24 @@ namespace Core.Tests
         {
             string workflow = ReleaseWorkflow();
             int start = StepAt(workflow, G12Step);
-            int end = workflow.IndexOf("\n      - name: ", start + 1, StringComparison.Ordinal);
-            string step = end < 0 ? workflow.Substring(start) : workflow.Substring(start, end - start);
+            int next = workflow.IndexOf("\n      - name: ", start + 1, StringComparison.Ordinal);
+            int open = workflow.IndexOf("\n          $budgets = @(\n", start, StringComparison.Ordinal);
+            int close = open < 0 ? -1 : workflow.IndexOf("\n          )\n", open, StringComparison.Ordinal);
+            Assert.True(open >= 0 && close >= 0 && (next < 0 || close < next),
+                "G12 has no $budgets table, opened by '$budgets = @(' and closed by ')' on lines of their own.");
+            string table = workflow.Substring(open, close - open);
 
-            return G12RowShape.Matches(step).Cast<Match>().Select(m => new G12Row
+            G12Row[] rows = G12RowShape.Matches(table).Cast<Match>().Select(m => new G12Row
             {
                 Name = m.Groups["name"].Value,
                 Assemblies = m.Groups["assemblies"].Value.Split(',').Select(a => a.Trim().Trim('\'')).Where(a => a.Length > 0).ToArray(),
                 Bytes = long.Parse(m.Groups["bytes"].Value, CultureInfo.InvariantCulture),
             }).ToArray();
+
+            // A row in another shape would be one that G12 checks and these tests never read.
+            Assert.True(Regex.Matches(table, "@\\{").Count == rows.Length,
+                "A row of G12's $budgets table is not written as @{ Row = '<name>'; Assemblies = @('<name>', ...); Bytes = <n> }.");
+            return rows;
         }
 
         private static string ReleaseWorkflow()

@@ -535,10 +535,10 @@
     <None Include="Xmacro-v2.md" />
   </ItemGroup>
   <!-- M1 part (b2), design 2.3.2: the module system's DLLs ship with the add-in. A copy-local project reference is
-       published and listed in the application manifest, with its digest, like every copy-local reference; spike
-       SP-M1 checks that on the release runner. The add-in names no type from these projects, so its own assembly
-       records no reference to them and nothing loads them at start-up. G12 in release.yml fails a release that
-       leaves one out, and ModuleCatalogTests holds this list to the catalogue. -->
+       published and listed in the application manifest with its digest, as every copy-local reference is, even one
+       whose types the add-in never names, as it never names mbi.stationx.ui's (design 2.3.1); spike SP-M1 checks
+       both on the release runner. G12 in release.yml fails a release that leaves one out, and ModuleCatalogTests
+       holds this list to the catalogue. -->
   <ItemGroup>
     <ProjectReference Include="..\platform\mbi.platform\mbi.platform.csproj">
       <Name>mbi.platform</Name>

@@ -112,14 +112,14 @@ catalogue on every pull request instead (M1 part (b2)):
 
 | Test | Rejects |
 |---|---|
-| `ModuleCatalogTests` (G12's table) | a budget table in `release.yml` that differs from `ModuleCatalog`: a module whose row lists other assemblies or another budget than its descriptor's, a module with no row, no row for the platform, or a row for neither; and the G12 step moved before the package is built, or after the dry run stops or the release is created, where it would check nothing |
-| `ModuleCatalogTests` (the add-in's references) | an add-in that does not reference the project of a catalogue assembly or of the platform. CI cannot build the add-in, so without this the first build to miss it would be a release, which G12 then fails |
+| `ModuleCatalogTests` (G12's table) | a budget table in `release.yml` that differs from `ModuleCatalog`: a module whose row lists other assemblies or another budget than its descriptor's, a module with no row, no row for the platform, a row for neither, or a row in a shape the test cannot read; and the G12 step moved before the package is built, or after the dry run stops or the release is created, where it would check nothing |
+| `ModuleCatalogTests` (the add-in's references) | an add-in that does not reference the project of a catalogue assembly or of the platform. CI cannot build the add-in, so without this test a missing reference would first show in a release, where G12 fails it |
 
 G12 itself is a step of the release, after the package is built. It fails when an assembly of the
 catalogue or the platform is missing from the application manifest, has no digest, or is over its budget
 (design 2.3.2, D-M9), and it warns at 80 %. The package's budget is its growth, at most 15 % over
-1.0.1.78's, so it warns at 12 %. Its first failing run is a release dry run without `mbi.stationx.ui`.
-Neither test can pass by finding nothing: each fails when the step, the row or the reference it looks for
+1.0.1.78's, so it warns at 12 %. Its failing first run is a release dry run without `mbi.stationx.ui` (design 2.9).
+None of these tests can pass by finding nothing: each fails when the step, a row or a reference it looks for
 is missing.
 
 ---
