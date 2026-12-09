@@ -2,10 +2,14 @@
   <Project Path="mbiXaddin/mbiXaddin.csproj" Id="f0056f9f-4954-4e56-a739-177a70f3ef61" />
   <Project Path="modules/rebarx/mbi.rebarx.core/mbi.rebarx.core.csproj" />
   <Project Path="modules/stationx/mbi.stationx.core/mbi.stationx.core.csproj" />
+  <Project Path="modules/stationx/mbi.stationx.ui/mbi.stationx.ui.csproj" />
+  <Project Path="platform/mbi.platform/mbi.platform.csproj" />
+  <Project Path="platform/mbi.window.core/mbi.window.core.csproj" />
   <Project Path="tests/Core.Tests/Core.Tests.csproj" />
   <Project Path="tests/Export.Tests/Export.Tests.csproj" />
   <Project Path="tests/Icon.Tests/Icon.Tests.csproj" />
   <Project Path="tests/Logging.Tests/Logging.Tests.csproj" />
+  <Project Path="tests/Modules.Tests/Modules.Tests.csproj" />
   <Project Path="tests/Network.Tests/Network.Tests.csproj" />
   <Project Path="tests/PipelineDb.Tests/PipelineDb.Tests.csproj" />
   <Project Path="tests/RebarX.Core.Tests/RebarX.Core.Tests.csproj" />
@@ -14,4 +18,5 @@
   <Project Path="tests/SyncDb.Tests/SyncDb.Tests.csproj" />
   <Project Path="tests/UI.Tests/UI.Tests.csproj" />
   <Project Path="tests/Update.Tests/Update.Tests.csproj" />
+  <Project Path="tests/Window.Core.Tests/Window.Core.Tests.csproj" />
 </Solution>

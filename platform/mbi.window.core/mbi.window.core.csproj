@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    mbi.window.core: the mbi-window's rules that need no picture (milestone "mbi-window foundation").
+
+    - BCL only. No Excel, WinForms, mbi.platform or module: the owner asked for the window to be built
+      independent of any module (#231, issuecomment-7507302329). The tests in tests/Window.Core.Tests guard
+      the references.
+    - net48 for the add-in (32-bit and 64-bit Excel), net8.0 so the net8.0 tests reference it as a project.
+    - C# 7.3: the add-in's legacy csproj compiles at 7.3 and CI never builds it, so a newer syntax would only
+      fail in the release build (risk RK16).
+    - One release, one number: the version comes from Directory.Build.props.
+    - Not referenced by the add-in yet: the visible window, which waits for the gallery, will reference it.
+  -->
+
+  <PropertyGroup>
+    <TargetFrameworks>net48;net8.0</TargetFrameworks>
+    <LangVersion>7.3</LangVersion>
+    <RootNamespace>mbi.window.core</RootNamespace>
+    <AssemblyName>mbi.window.core</AssemblyName>
+    <Version>$(addinVersion)</Version>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+</Project>

@@ -1,5 +1,7 @@
 // UpdateDomain.cs — the pure, dependency-free (System-only) core of the Update feature, consolidated
 // into one file (was UpdatePolicy / UpdateAvailability / UpdatePackageGuards / UpdateStatus).
+// Its one reference outside System is Identity (Core/Identity.cs, itself System-only), which PurgeRules
+// matches on: a test project that links this file links Identity.cs beside it.
 //
 // Kept separate from UpdateService / UpdateCommand ON PURPOSE: these types must stay free of
 // VSTO / WinForms / COM / Newtonsoft dependencies so the net8 test projects can file-link them
@@ -12,6 +14,7 @@
 //   * UpdateAvailability — immutable carrier passed to IAddinState.SetUpdateResult.
 //   * SafeZipPath        — ZipSlip confinement check.
 //   * HashVerification   — SHA-256 skip/match policy.
+//   * PurgeRules         — which registry entries the purge deletes before a fresh install.
 
 using System;
 using System.IO;
@@ -167,5 +170,46 @@ namespace mbiXaddin.Core.Updates
             => !string.IsNullOrWhiteSpace(expected)
                && !string.IsNullOrWhiteSpace(actual)
                && string.Equals(expected.Trim(), actual.Trim(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════════════════════════
+    // Purge rules (U-1, #134). Before a fresh install, UpdateService.PurgeSystem deletes what the old
+    // install left in the registry. Which entries go is decided here, so it can be tested without a
+    // registry; the service keeps the walk over the keys and the delete itself.
+    // ══════════════════════════════════════════════════════════════════════════════════════════════
+
+    /// <summary>
+    /// Decides which registry entries the updater's purge deletes. Both rules match on the add-in's
+    /// identity, so anything else whose names carry <see cref="Identity.StorageKey"/> or
+    /// <see cref="Identity.Product"/> goes too: that is why a second product may use neither (design X10).
+    /// </summary>
+    public static class PurgeRules
+    {
+        /// <summary>The value under an Uninstall entry that holds the name Programs and Features lists.</summary>
+        public const string DisplayNameValue = "DisplayName";
+
+        /// <summary>The value under a VSTA solution entry that holds the address it was installed from.</summary>
+        public const string UrlValue = "Url";
+
+        /// <summary>
+        /// True when an entry under an Uninstall key is this add-in's: its key name or its display name
+        /// contains <see cref="Identity.StorageKey"/>, or its display name contains
+        /// <see cref="Identity.Product"/>, ignoring case. A missing display name matches nothing.
+        /// </summary>
+        public static bool IsOwnUninstallEntry(string keyName, string displayName)
+        {
+            string name = keyName ?? "";
+            string display = displayName ?? "";
+            return name.IndexOf(Identity.StorageKey, StringComparison.OrdinalIgnoreCase) >= 0
+                || display.IndexOf(Identity.StorageKey, StringComparison.OrdinalIgnoreCase) >= 0
+                || display.IndexOf(Identity.Product, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        /// <summary>
+        /// True when a VSTA solution entry is this add-in's: its URL contains <see cref="Identity.StorageKey"/>
+        /// with case respected, an ordinal match, unlike the Uninstall rule. A missing URL matches nothing.
+        /// </summary>
+        public static bool IsOwnVstaSolution(string url)
+            => url != null && url.IndexOf(Identity.StorageKey, StringComparison.Ordinal) >= 0;
     }
 }
