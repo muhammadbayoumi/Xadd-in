@@ -23,6 +23,14 @@ namespace mbi.rebarx.core
         private const double MinLevel = -1000, MaxLevel = 10000;     // m
         private const double Tol = BarCutting.Tolerance;
 
+        // K-03: the shortest lap, mm, the owner's minimum (#231 issuecomment-7550283817): 300 mm (12 in) is ACI 318-19's
+        // least lap splice (Table 25.5.2.1) and least spiral lap (§25.7.3.6), both from secondary sources.
+        private const double MinLap = 300;
+
+        // The extra turns at each end of a spiral: 1.5, ACI 318-19 §25.7.3.4 (from secondary sources), the owner's default
+        // (#231 issuecomment-7550283817).
+        private const double EndTurns = 1.5;
+
         // The two ranges a gate reads apart from V-01: the bar sizes, gathered before the zones are read, and the counts
         // CountRises compares. V-01 reads the same two, so the gates cannot drift from it.
         private static readonly ValueRange BarRange = new ValueRange(MinBar, false, MaxBar, false);
@@ -34,6 +42,8 @@ namespace mbi.rebarx.core
         private readonly PileSettings _settings;
         private readonly Dictionary<BarRole, Lap> _laps;
         private readonly List<Issue> _issues = new List<Issue>();
+        private bool _ringsOk;          // the RingDistribution option passed V-01: the rings have places
+        private bool _lapSpacingOk;     // the LapClearSpacing option passed V-01: S-01 checks the laps
 
         internal PileScheduleBuilder(PileProject project)
         {
@@ -88,9 +98,15 @@ namespace mbi.rebarx.core
             }
             bool minimumOk = CheckSetting(PileTables.MinClearSpacing, _settings.MinClearSpacing, 0, MaxMinSpacing,
                                           Enumerable.Empty<OutputKey>());
-            CheckOption(PileTables.SizeChangeLapBar, (int)_settings.SizeChangeLapBar, types.Where(t => t.SizesVary));
-            CheckOption(PileTables.SizeChangeLapPosition, (int)_settings.SizeChangeLapPosition, types.Where(t => t.SizesVary));
-            CheckOption(PileTables.AddedBarsStart, (int)_settings.AddedBarsStart, types.Where(CountRises));
+            CheckArrangementOption(PileTables.SizeChangeLapBar, _settings.SizeChangeLapBar, types.Where(t => t.SizesVary));
+            CheckArrangementOption(PileTables.SizeChangeLapPosition, _settings.SizeChangeLapPosition,
+                                   types.Where(t => t.SizesVary));
+            CheckArrangementOption(PileTables.AddedBarsStart, _settings.AddedBarsStart, types.Where(CountRises));
+            // S-01 is a Warning, so a refused LapClearSpacing stops that check alone. The rings' spread and the spiral's end
+            // turns shape those bars: refused, either stops its bars in every type that has zones of them.
+            _lapSpacingOk = CheckOption(PileTables.LapClearSpacing, _settings.LapClearSpacing, Enumerable.Empty<OutputKey>());
+            _ringsOk = CheckBarOption(PileTables.RingDistribution, _settings.RingDistribution, types, BarRole.Ring);
+            CheckBarOption(PileTables.SpiralEndTurns, _settings.SpiralEndTurns, types, BarRole.Spiral);
 
             List<SchedulePile> piles = ReadPiles(byMark, repeated);
             var schedules = new List<PileTypeSchedule>();
@@ -375,6 +391,10 @@ namespace mbi.rebarx.core
             List<PileZoneRow> spiralZones = sorted[BarRole.Spiral];
             List<PileZoneRow> ringZones = sorted[BarRole.Ring];
 
+            // Laps shorter than the minimum with a zone's bar (K-03), before the arrangement, which the longitudinal lap shapes.
+            LapMinimum(type, BarRole.Longitudinal, longZones);
+            LapMinimum(type, BarRole.Spiral, spiralZones);
+
             // The section: the spiral's inside diameter needs the pile's diameter and cover and the largest spiral bar; the
             // cage fits when the largest longitudinal bar has room inside it.
             bool spiralKnown = type.SectionOk && spiralZones.Count > 0 && type.SpiralBarsOk;
@@ -403,14 +423,17 @@ namespace mbi.rebarx.core
                 }
             }
 
+            // The longitudinal bars' arrangement, where no Error stopped it: the bars are cut from it, S-01 finds its laps, and
+            // where the bar size changes the rings read it.
+            Arrangement arrangement = type.ArrangementStopped ? null : LongitudinalRuns(longZones, row.CageLength);
+
             // The longitudinal bar each ring sits inside: the one size, or, where the size changes, the largest bar present
             // where the ring sits, which the bars' arrangement gives (#231 issuecomment-7517656844, decision 4).
-            List<Group> runs = null;
             Profile sizes = null;
             if (cageFits)
             {
                 if (!type.SizesVary) sizes = Profile.Uniform(dlMax);
-                else if (!type.ArrangementStopped) sizes = Profile.Of(runs = LongitudinalRuns(longZones, row.CageLength));
+                else if (arrangement != null) sizes = Profile.Of(arrangement.Groups);
             }
             Dictionary<PileZoneRow, List<double>> rings = RingPositions(ringZones, type);
             var ringsThatFit = new List<KeyValuePair<PileZoneRow, List<double>>>();
@@ -438,11 +461,13 @@ namespace mbi.rebarx.core
                 }
             }
 
-            // Laps a run cannot be cut with, and rings no stock bar can make.
+            // Laps a run cannot be cut with, and rings no stock bar can make. Where the longitudinal runs can be cut, S-01
+            // finds the laps between their stock bars too.
+            bool cut = false;
             if (stockOk)
             {
                 double half = _settings.StockLength / 2;
-                LapCheck(type, BarRole.Longitudinal, longZones, half);
+                cut = LapCheck(type, BarRole.Longitudinal, longZones, half);
                 LapCheck(type, BarRole.Spiral, spiralZones, half);
                 if (_laps[BarRole.Ring].Ok)
                 {
@@ -461,14 +486,18 @@ namespace mbi.rebarx.core
                 }
             }
 
-            // The spacing of the longitudinal bars, in each zone whose values are valid.
+            // The spacing of the longitudinal bars: in each zone whose values are valid, and, where the arrangement is known,
+            // at each lap, with every bar there.
             if (cageFits && minimumOk)
+            {
                 SpacingCheck(type, longZones.Where(z => !type.InvalidZones.Contains(z)), inner);
+                if (_lapSpacingOk && arrangement != null) LapSpacingCheck(type, longZones, arrangement, inner, cut);
+            }
 
             // The bars of every bar type no Error stopped, in mark order.
             var bars = new List<Pending>();
             if (!type.IsBlocked(BarRole.Longitudinal))
-                bars.AddRange(LongitudinalBars(runs ?? LongitudinalRuns(longZones, row.CageLength)));
+                bars.AddRange(LongitudinalBars(arrangement.Groups));     // not blocked, so the arrangement is known
             if (!type.IsBlocked(BarRole.Spiral))
                 bars.AddRange(SpiralBars(spiralZones, inner));
             if (!type.IsBlocked(BarRole.Ring))
@@ -538,19 +567,44 @@ namespace mbi.rebarx.core
                         IssueText.Pair("problem", problem), IssueText.Pair("from", from), IssueText.Pair("to", to) });
         }
 
-        /// <summary>K-01: a lap of half a stock bar or more cannot cut a run; each zone with a valid bar is checked.</summary>
-        private void LapCheck(TypeState type, BarRole role, List<PileZoneRow> zones, double half)
+        /// <summary>
+        /// K-01: a lap of half a stock bar or more cannot cut a run; each zone with a valid bar is checked. Returns true when
+        /// the lap is valid and cuts the run of every such zone.
+        /// </summary>
+        private bool LapCheck(TypeState type, BarRole role, List<PileZoneRow> zones, double half)
         {
             Lap lap = _laps[role];
-            if (!lap.Ok) return;
+            if (!lap.Ok) return false;
             List<PileZoneRow> over = zones.Where(z => IsValidBar(z.Bar) && LapLength(role, z.Bar) >= half).ToList();
-            if (over.Count == 0) return;
+            if (over.Count == 0) return true;
             var cells = new List<SourceRef> { Cell(PileTables.Settings, 0, lap.Column), Cell(PileTables.Settings, 0, PileTables.StockLength) };
             cells.AddRange(over.Select(z => Cell(z.Table, z.Row, PileTables.Bar)));
             Add(PileRules.LapTooLong, IssueSeverity.Error, cells, Keys(type.Mark, role),
                 new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("role", RoleName(role)),
                         IssueText.Pair("lap", over.Max(z => LapLength(role, z.Bar))), IssueText.Pair("stock", _settings.StockLength) });
             type.Blocked.Add(role);
+            return false;
+        }
+
+        /// <summary>
+        /// K-03: a lap shorter than <see cref="MinLap"/> with a zone's bar; each zone with a valid bar is checked, as K-01
+        /// checks them. A longitudinal lap so refused stops the bars' arrangement, which the lap shapes. The lap that closes a
+        /// ring has no minimum: a welded ring takes its weld length.
+        /// </summary>
+        private void LapMinimum(TypeState type, BarRole role, List<PileZoneRow> zones)
+        {
+            Lap lap = _laps[role];
+            if (!lap.Ok) return;
+            List<PileZoneRow> under = zones.Where(z => IsValidBar(z.Bar) && LapLength(role, z.Bar) < MinLap - Tol).ToList();
+            if (under.Count == 0) return;
+            var cells = new List<SourceRef> { Cell(PileTables.Settings, 0, lap.Column) };
+            cells.AddRange(under.Select(z => Cell(z.Table, z.Row, PileTables.Bar)));
+            bool longitudinal = role == BarRole.Longitudinal;
+            Add(PileRules.LapTooShort, IssueSeverity.Error, cells, longitudinal ? ArrangementKeys(type) : Keys(type.Mark, role),
+                new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("role", RoleName(role)),
+                        IssueText.Pair("lap", under.Min(z => LapLength(role, z.Bar))), IssueText.Pair("minimum", MinLap) });
+            if (longitudinal) StopArrangement(type);
+            else type.Blocked.Add(role);
         }
 
         /// <summary>
@@ -574,6 +628,97 @@ namespace mbi.rebarx.core
             }
         }
 
+        /// <summary>
+        /// S-01 at the laps (#231 issuecomment-7550283817): where a bar line's bars overlap, a stock-length lap or the lap
+        /// where the bar size changes, every bar there is counted, on the circle <paramref name="inner"/> − the largest bar
+        /// there: each line's lapped bars as one bar as wide as they are together, or each bar alone
+        /// (<see cref="mbi.rebarx.core.LapClearSpacing"/>). With <paramref name="cut"/>, each run is cut as its bars are, full
+        /// stock bars from its top; otherwise it is one bar, and only the laps where the size changes are found. Neighbouring
+        /// stretches with a lap are one lap, warned once, at its smallest clear spacing.
+        /// </summary>
+        private void LapSpacingCheck(TypeState type, List<PileZoneRow> zones, Arrangement arrangement, double inner, bool cut)
+        {
+            double minimum = _settings.MinClearSpacing;
+            bool pairs = _settings.LapClearSpacing == LapClearSpacing.PairAsOneBar;
+            List<List<Piece>> lines = arrangement.Lines
+                .Select(line => cut ? line.Runs.SelectMany(StockPieces).ToList() : line.Runs).ToList();
+            var ends = new List<double>();
+            foreach (double at in lines.SelectMany(line => line).SelectMany(p => new[] { p.From, p.To }).OrderBy(x => x))
+            {
+                if (ends.Count == 0 || at - ends[ends.Count - 1] >= Tol) ends.Add(at);
+            }
+
+            var laps = new List<LapStretch>();
+            LapStretch lap = null;      // the lap the stretch above this one belongs to, if any
+            for (int i = 1; i < ends.Count; i++)
+            {
+                double middle = (ends[i - 1] + ends[i]) / 2;
+                int present = 0, bars = 0;
+                double largest = 0, widest = 0;
+                bool lapped = false;
+                foreach (List<Piece> line in lines)
+                {
+                    int here = 0;
+                    double width = 0;
+                    foreach (Piece piece in line)
+                    {
+                        if (!(piece.From < middle && middle < piece.To)) continue;
+                        here++;
+                        width += piece.Bar;
+                        largest = Math.Max(largest, piece.Bar);
+                    }
+                    if (here == 0) continue;
+                    present++;
+                    bars += here;
+                    widest = Math.Max(widest, width);
+                    lapped |= here > 1;
+                }
+                if (!lapped)
+                {
+                    lap = null;
+                    continue;
+                }
+                int count = pairs ? present : bars;
+                double clear = count < 2
+                    ? double.PositiveInfinity
+                    : (inner - largest) * Math.Sin(Math.PI / count) - (pairs ? widest : largest);
+                if (lap == null)
+                {
+                    laps.Add(lap = new LapStretch(ends[i - 1], clear, count));
+                }
+                else if (clear < lap.Clear)
+                {
+                    lap.Clear = clear;
+                    lap.Count = count;
+                }
+                lap.To = ends[i];
+            }
+
+            foreach (LapStretch found in laps.Where(l => l.Clear < minimum - Tol))
+            {
+                Add(PileRules.ClearSpacing, IssueSeverity.Warning,
+                    zones.Where(z => z.From <= found.To + Tol && z.To >= found.From - Tol)
+                         .Select(z => Cell(PileTables.Longitudinal, z.Row, PileTables.Count)),
+                    null,
+                    new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("from", found.From), IssueText.Pair("to", found.To),
+                            IssueText.Pair("count", (long)found.Count), IssueText.Pair("clear", found.Clear),
+                            IssueText.Pair("minimum", minimum), IssueText.Pair("lap", pairs ? "pairs" : "bars") });
+            }
+        }
+
+        /// <summary>A run cut as its bars are: full stock bars from its top, each lapped by the next, the last at its bottom.</summary>
+        private IEnumerable<Piece> StockPieces(Piece run)
+        {
+            double stock = _settings.StockLength;
+            double lap = LapLength(BarRole.Longitudinal, run.Bar);
+            int bars = BarCutting.Cut(run.To - run.From, stock, lap).Bars;
+            for (int j = 0; j < bars; j++)
+            {
+                double from = run.From + j * (stock - lap);
+                yield return new Piece(from, j == bars - 1 ? run.To : from + stock, run.Bar);
+            }
+        }
+
         // ---- Cutting -------------------------------------------------------------------------------------------
 
         /// <summary>
@@ -583,9 +728,10 @@ namespace mbi.rebarx.core
         /// and goes on in the new size, lapped by the larger or the smaller bar's lap
         /// (<see cref="mbi.rebarx.core.SizeChangeLapBar"/>), the upper bars running down or the lower bars up
         /// (<see cref="mbi.rebarx.core.SizeChangeLapPosition"/>). No run starts above the top or ends past the bottom; bar
-        /// lines of one run and size are one group (#231 issuecomment-7517656844).
+        /// lines of one run and size are one group (#231 issuecomment-7517656844). Each bar line keeps its runs, for S-01 at
+        /// its laps.
         /// </summary>
-        private List<Group> LongitudinalRuns(List<PileZoneRow> zones, double cage)
+        private Arrangement LongitudinalRuns(List<PileZoneRow> zones, double cage)
         {
             double k = _laps[BarRole.Longitudinal].InBars;
             bool larger = _settings.SizeChangeLapBar == SizeChangeLapBar.Larger;
@@ -593,6 +739,7 @@ namespace mbi.rebarx.core
             bool lapAbove = _settings.AddedBarsStart == AddedBarsStart.OneLapAbove;
             var groups = new List<Group>();
             var lines = new List<Line>();       // the bar lines running, the last added last
+            var ended = new List<Line>();       // the bar lines that stopped, and at the bottom every line
             for (int j = 0; j < zones.Count; j++)
             {
                 var zone = (LongitudinalZoneRow)zones[j];
@@ -607,15 +754,17 @@ namespace mbi.rebarx.core
                     {
                         Line stopped = lines[lines.Count - 1];
                         lines.RemoveAt(lines.Count - 1);
-                        AddRun(groups, stopped.Start, Math.Min(cage, end + k * stopped.Bar), stopped.Bar);
+                        EndRun(groups, stopped, Math.Min(cage, end + k * stopped.Bar));
+                        ended.Add(stopped);
                     }
                     if (zone.Bar != above.Bar)
                     {
                         double lap = k * (larger ? Math.Max(zone.Bar, above.Bar) : Math.Min(zone.Bar, above.Bar));
-                        for (int i = 0; i < lines.Count; i++)
+                        foreach (Line line in lines)
                         {
-                            AddRun(groups, lines[i].Start, upperRunDown ? Math.Min(cage, end + lap) : end, lines[i].Bar);
-                            lines[i] = new Line(upperRunDown ? start : Math.Max(0, start - lap), zone.Bar);
+                            EndRun(groups, line, upperRunDown ? Math.Min(cage, end + lap) : end);
+                            line.Start = upperRunDown ? start : Math.Max(0, start - lap);
+                            line.Bar = zone.Bar;
                         }
                     }
                     if (lapAbove) start = Math.Max(0, start - k * zone.Bar);
@@ -625,8 +774,16 @@ namespace mbi.rebarx.core
             }
             double bottom = zones[zones.Count - 1].To;
             foreach (Line line in lines)
-                AddRun(groups, line.Start, bottom, line.Bar);
-            return groups;
+                EndRun(groups, line, bottom);
+            ended.AddRange(lines);
+            return new Arrangement(groups, ended);
+        }
+
+        /// <summary>A bar line's run ends: it joins the group of bar lines that run alike, and the line keeps it.</summary>
+        private static void EndRun(List<Group> groups, Line line, double end)
+        {
+            AddRun(groups, line.Start, end, line.Bar);
+            line.Runs.Add(new Piece(line.Start, end, line.Bar));
         }
 
         private static void AddRun(List<Group> groups, double start, double end, double bar)
@@ -656,18 +813,24 @@ namespace mbi.rebarx.core
             return bars;
         }
 
-        /// <summary>Each spiral zone is its own run: the exact helix, wound on the longitudinal bars.</summary>
+        /// <summary>
+        /// Each spiral zone is its own run: the exact helix, wound on the longitudinal bars. The top zone and the bottom zone
+        /// take the extra turns of the spiral's two ends, each as long as the zone's own turn; a change of pitch is no end
+        /// (<see cref="mbi.rebarx.core.SpiralEndTurns"/>).
+        /// </summary>
         private IEnumerable<Pending> SpiralBars(List<PileZoneRow> zones, double inner)
         {
             double stock = _settings.StockLength;
+            double extra = _settings.SpiralEndTurns == SpiralEndTurns.OneAndAHalf ? EndTurns : 0;
             var bars = new List<Pending>();
-            foreach (PileZoneRow zone in zones)
+            for (int i = 0; i < zones.Count; i++)
             {
+                PileZoneRow zone = zones[i];
                 double ds = zone.Bar;
                 double pitch = ((SpiralZoneRow)zone).Pitch;
                 double outside = inner + 2 * ds;
                 double perTurn = BarCutting.HelixTurn(inner + ds, pitch);
-                double turns = (zone.To - zone.From) / pitch;
+                double turns = (zone.To - zone.From) / pitch + (i == 0 ? extra : 0) + (i == zones.Count - 1 ? extra : 0);
                 double total = turns * perTurn;
                 BarRun cut = BarCutting.Cut(total, stock, LapLength(BarRole.Spiral, ds));
                 if (cut.FullBars > 0)
@@ -683,12 +846,13 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>
-        /// Each ring zone whose values are valid, with its rings: at its start and every spacing after it; a ring on a zone
-        /// boundary belongs to the zone above.
+        /// Each ring zone whose values are valid, with its rings, spread as <see cref="mbi.rebarx.core.RingDistribution"/>
+        /// says; a ring on a zone boundary belongs to the zone above. With that option refused, no ring has a place.
         /// </summary>
-        private static Dictionary<PileZoneRow, List<double>> RingPositions(List<PileZoneRow> zones, TypeState type)
+        private Dictionary<PileZoneRow, List<double>> RingPositions(List<PileZoneRow> zones, TypeState type)
         {
             var positions = new Dictionary<PileZoneRow, List<double>>();
+            if (!_ringsOk) return positions;
             double? last = null;
             foreach (PileZoneRow zone in zones)
             {
@@ -697,16 +861,43 @@ namespace mbi.rebarx.core
                     last = null;
                     continue;
                 }
-                double spacing = ((RingZoneRow)zone).Spacing;
-                int count = (int)Math.Floor((zone.To - zone.From + Tol) / spacing) + 1;
-                var at = new List<double>();
-                for (int i = 0; i < count; i++)
-                    at.Add(zone.From + i * spacing);
+                List<double> at = Spread(zone);
+                double bottom = at[at.Count - 1];
                 if (last.HasValue && Math.Abs(zone.From - last.Value) < Tol) at.RemoveAt(0);
-                last = zone.From + (count - 1) * spacing;
+                last = bottom;
                 positions[zone] = at;
             }
             return positions;
+        }
+
+        /// <summary>
+        /// One ring zone's rings, top down: from its top at its spacing, with a ring at its bottom where the spacing leaves
+        /// none; or evenly, as few as keep the spacing at most the zone's, with a ring at each end; or from its top at its
+        /// spacing alone (#231 issuecomment-7550283817).
+        /// </summary>
+        private List<double> Spread(PileZoneRow zone)
+        {
+            double length = zone.To - zone.From;
+            double spacing = ((RingZoneRow)zone).Spacing;
+            var at = new List<double>();
+            if (_settings.RingDistribution == RingDistribution.EvenWithBothEnds)
+            {
+                int intervals = (int)Math.Ceiling((length - Tol) / spacing);
+                if (intervals < 1)
+                {
+                    at.Add(zone.From);
+                    return at;
+                }
+                for (int i = 0; i <= intervals; i++)
+                    at.Add(zone.From + length * i / intervals);
+                return at;
+            }
+            int count = (int)Math.Floor((length + Tol) / spacing) + 1;
+            for (int i = 0; i < count; i++)
+                at.Add(zone.From + i * spacing);
+            if (_settings.RingDistribution == RingDistribution.FromTopWithBottomRing && at[count - 1] < zone.To - Tol)
+                at.Add(zone.To);
+            return at;
         }
 
         /// <summary>Each ring zone's rings, a bar mark for each longitudinal bar size they sit inside.</summary>
@@ -745,15 +936,34 @@ namespace mbi.rebarx.core
             return Check(Cell(PileTables.Settings, 0, column), null, value, min, false, max, false, blocks.ToArray());
         }
 
-        /// <summary>V-01 on one of the options, 0 or 1: a value outside them stops the arrangement of the types it feeds.</summary>
-        private void CheckOption(string column, int value, IEnumerable<TypeState> fed)
+        /// <summary>
+        /// V-01 on one of the options: a value outside its choices, 0 to the enum's last, is refused, and stops what
+        /// <paramref name="blocks"/> names.
+        /// </summary>
+        private bool CheckOption<T>(string column, T value, IEnumerable<OutputKey> blocks) where T : struct, Enum
+        {
+            int last = Enum.GetValues(typeof(T)).Cast<T>().Max(v => Convert.ToInt32(v, CultureInfo.InvariantCulture));
+            return Check(Cell(PileTables.Settings, 0, column), null, Convert.ToInt32(value, CultureInfo.InvariantCulture),
+                         0, false, last, true, blocks.ToArray());
+        }
+
+        /// <summary>An option the longitudinal bars' arrangement reads: refused, it stops the arrangement of the types it feeds.</summary>
+        private void CheckArrangementOption<T>(string column, T value, IEnumerable<TypeState> fed) where T : struct, Enum
         {
             List<TypeState> types = fed.ToList();
-            if (Check(Cell(PileTables.Settings, 0, column), null, value, 0, false, 1, true,
-                      types.SelectMany(ArrangementKeys).ToArray()))
-                return;
+            if (CheckOption(column, value, types.SelectMany(ArrangementKeys))) return;
             foreach (TypeState type in types)
                 StopArrangement(type);
+        }
+
+        /// <summary>An option one bar type's bars are cut by: refused, it stops those bars in every type with zones of them.</summary>
+        private bool CheckBarOption<T>(string column, T value, List<TypeState> types, BarRole role) where T : struct, Enum
+        {
+            List<TypeState> fed = types.Where(t => t.Zones(role).Count > 0).ToList();
+            if (CheckOption(column, value, fed.Select(t => new OutputKey(Kind(role), t.Mark)))) return true;
+            foreach (TypeState type in fed)
+                type.Blocked.Add(role);
+            return false;
         }
 
         /// <summary>
@@ -1002,8 +1212,8 @@ namespace mbi.rebarx.core
             internal int Lines { get; set; }
         }
 
-        /// <summary>One bar line running: where its run started, and its size.</summary>
-        private struct Line
+        /// <summary>One bar line, from where it starts to where it stops: where its run started, its size, and its runs.</summary>
+        private sealed class Line
         {
             internal Line(double start, double bar)
             {
@@ -1011,9 +1221,65 @@ namespace mbi.rebarx.core
                 Bar = bar;
             }
 
-            internal double Start { get; }
+            internal double Start { get; set; }
+
+            internal double Bar { get; set; }
+
+            /// <summary>The runs the line has ended, top down.</summary>
+            internal List<Piece> Runs { get; } = new List<Piece>();
+        }
+
+        /// <summary>One bar's stretch of the cage: a run, or a stock bar cut from it.</summary>
+        private readonly struct Piece
+        {
+            internal Piece(double from, double to, double bar)
+            {
+                From = from;
+                To = to;
+                Bar = bar;
+            }
+
+            internal double From { get; }
+
+            internal double To { get; }
 
             internal double Bar { get; }
+        }
+
+        /// <summary>The longitudinal bars' arrangement: the bar lines that run alike, grouped, and every bar line.</summary>
+        private sealed class Arrangement
+        {
+            internal Arrangement(List<Group> groups, List<Line> lines)
+            {
+                Groups = groups;
+                Lines = lines;
+            }
+
+            /// <summary>Bar lines of one run and size: the schedule's bars, and the sizes the rings sit inside.</summary>
+            internal List<Group> Groups { get; }
+
+            /// <summary>Every bar line, from where it starts to where it stops: S-01 finds the laps between its bars.</summary>
+            internal List<Line> Lines { get; }
+        }
+
+        /// <summary>A lap S-01 found: where it runs, its smallest clear spacing, and how many bars were counted there.</summary>
+        private sealed class LapStretch
+        {
+            internal LapStretch(double from, double clear, int count)
+            {
+                From = from;
+                To = from;
+                Clear = clear;
+                Count = count;
+            }
+
+            internal double From { get; }
+
+            internal double To { get; set; }
+
+            internal double Clear { get; set; }
+
+            internal int Count { get; set; }
         }
 
         /// <summary>A stretch of the cage and the largest longitudinal bar over it; for a ring mark, how many rings it holds.</summary>

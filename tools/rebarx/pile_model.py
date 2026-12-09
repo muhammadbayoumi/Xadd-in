@@ -14,7 +14,9 @@ The rules of v0.1, as this model and the core both apply them:
 - the spiral is wound on the longitudinal bars, so the largest spiral bar sets the cage: inner diameter
   Di = D - 2 cover - 2 ds_max; a spiral zone of bar ds has centre-line Di + ds and outside diameter A = Di + 2 ds
   (BS 8666 shape 77: A, B the pitch, C the turns); one turn is the exact helix sqrt((pi dc)^2 + B^2);
-- each spiral zone is its own run of bars (the owner's answer on #231);
+- each spiral zone is its own run of bars (the owner's answer on #231); the spiral's top zone and its bottom zone each
+  take 1.5 extra turns for that end, and a change of pitch is no end (the SpiralEndTurns option, #231
+  issuecomment-7550283817);
 - longitudinal bars of size dl sit on the circle Di - dl; each zone has its own count and bar (#231
   issuecomment-7517656844). Bar line i runs wherever a zone has more than i bars: where it stops above the cage
   bottom it runs one lap of its own bar further; where it starts below the top it starts one lap of its own bar
@@ -22,10 +24,16 @@ The rules of v0.1, as this model and the core both apply them:
   new size, lapped by the larger or the smaller bar's lap (SizeChangeLapBar), the upper bar running down past the
   change or the lower bar up (SizeChangeLapPosition); no run starts above the top or ends past the bottom. The
   options left blank take the first choice;
+- S-01 checks each zone's clear spacing with its own count and bar, and every lap, where a bar line's pieces overlap
+  (a stock-length lap, or the lap where the bar size changes), with every bar there: each line's lapped bars as one
+  bar as wide as they are together, or each bar alone (the LapClearSpacing option);
 - rings sit inside the longitudinal bars, centre-line Di - 2 dl - dr, cut length pi dcr + one lap, dl being the
-  largest bar present where the ring sits (where two sizes lap, the larger); a ring at a zone boundary is counted
-  once; a ring zone has a mark for each stretch of one largest bar its rings sit in;
-- a run longer than a stock bar is cut into stock bars lapped by one lap, the last bar taking the rest;
+  largest bar present where the ring sits (where two sizes lap, the larger); a ring zone's rings run from its top at
+  its spacing with a ring at its bottom where the spacing leaves none, or evenly with a ring at each end, or from its
+  top alone (the RingDistribution option); a ring at a zone boundary is counted once, with the zone above; a ring
+  zone has a mark for each stretch of one largest bar its rings sit in;
+- a run longer than a stock bar is cut into stock bars lapped by one lap, full stock bars from the run's top and the
+  last bar, taking the rest, at its bottom;
 - lengths are rounded up to a whole mm; weight is d^2 / 162 kg per metre (the owner's workbook);
 - the number of piles of a type is the number the user enters for it; the piles table, entered apart, is for the shop
   drawing: a type whose piles it gives coordinates for (x and y, both finite) in another number is warned (P-04), a
@@ -38,7 +46,7 @@ import math
 import sys
 
 TOL = 1e-6          # mm: positions closer than this are one; a length this close above a whole mm is that mm
-SCHEMA = "rebarx-pile-vectors/2"
+SCHEMA = "rebarx-pile-vectors/3"
 ROLES = ("longitudinal", "spiral", "ring")
 
 
@@ -117,10 +125,11 @@ def coverage(zones, cage, mark, role, issues):
 
 def runs(zones, cage, s):
     """The longitudinal runs as [start, end, bar, lines], walked bar line by bar line: line i is present in every zone
-    with more than i bars, and each stretch of zones it is present in is one run, or more where the bar size changes."""
+    with more than i bars, and each stretch of zones it is present in is one run, or more where the bar size changes.
+    Also each bar line's runs, top down: one list for each stretch of zones a line is present in."""
     k = s["lapLongitudinal"]
     counts = [int(z["count"]) for z in zones]
-    found = []
+    found, chains = [], []
     for i in range(max(counts)):
         j = 0
         while j < len(zones):
@@ -136,20 +145,23 @@ def runs(zones, cage, s):
                 start = max(0.0, zones[j]["from"] - k * zones[j]["bar"])
             else:
                 start = zones[j]["from"]
+            chain = []
             for q in range(j + 1, m):
                 above, below = zones[q - 1]["bar"], zones[q]["bar"]
                 if above == below:
                     continue
                 lap = k * (max(above, below) if s["sizeChangeLapBar"] == "Larger" else min(above, below))
                 if s["sizeChangeLapPosition"] == "UpperBarsRunDown":
-                    found.append((start, min(cage, zones[q - 1]["to"] + lap), above))
+                    chain.append((start, min(cage, zones[q - 1]["to"] + lap), above))
                     start = zones[q]["from"]
                 else:
-                    found.append((start, zones[q - 1]["to"], above))
+                    chain.append((start, zones[q - 1]["to"], above))
                     start = max(0.0, zones[q]["from"] - lap)
             last = zones[m - 1]
             end = last["to"] if m == len(zones) else min(cage, last["to"] + k * last["bar"])
-            found.append((start, end, last["bar"]))
+            chain.append((start, end, last["bar"]))
+            found += chain
+            chains.append(chain)
             j = m
     groups = []
     for a, b, d in found:
@@ -159,7 +171,59 @@ def runs(zones, cage, s):
                 break
         else:
             groups.append([a, b, d, 1])
-    return groups
+    return groups, chains
+
+
+def lap_spacing(chains, Di, stock, lap_phi, minimum, mode, mark):
+    """S-01 at the laps. Each bar line's runs are cut as the bars are, full stock bars from each run's top; where two or
+    more of one line's pieces overlap, a stock-length lap or the lap where the bar size changes, they are lapped. Over
+    every stretch with a lap, each bar there is counted: each line's pieces there as one bar as wide as they are
+    together (PairAsOneBar), or each piece alone (EachBarAlone), on the circle Di - the largest bar there. Neighbouring
+    stretches with a lap are one lap, warned once, at its smallest clear spacing."""
+    lines = []
+    for chain in chains:
+        parts = []
+        for a, b, d in chain:
+            n = pieces(b - a, stock, lap_phi * d)[0]
+            step = stock - lap_phi * d
+            for j in range(n):
+                parts.append((a + j * step, b if j == n - 1 else a + j * step + stock, d))
+        lines.append(parts)
+    cuts = []
+    for x in sorted(v for parts in lines for p in parts for v in (p[0], p[1])):
+        if not cuts or x - cuts[-1] >= TOL:
+            cuts.append(x)
+    pairs = mode == "PairAsOneBar"
+    laps, lap = [], None                        # [from, to, smallest clear, its count]
+    for a, b in zip(cuts, cuts[1:]):
+        middle = (a + b) / 2
+        n_lines, n_bars, largest, widest, lapped = 0, 0, 0.0, 0.0, False
+        for parts in lines:
+            here = [p[2] for p in parts if p[0] < middle < p[1]]
+            if not here:
+                continue
+            n_lines += 1
+            n_bars += len(here)
+            largest = max(largest, max(here))
+            widest = max(widest, sum(here))
+            lapped = lapped or len(here) > 1
+        if not lapped:
+            if lap:
+                laps.append(lap)
+            lap = None
+            continue
+        n = n_lines if pairs else n_bars
+        clear = (Di - largest) * math.sin(math.pi / n) - (widest if pairs else largest) if n >= 2 else math.inf
+        if lap is None:
+            lap = [a, b, clear, n]
+        else:
+            lap[1] = b
+            if clear < lap[2]:
+                lap[2], lap[3] = clear, n
+    if lap:
+        laps.append(lap)
+    return [issue("S-01", "Warning", type=mark, count=n, clear=c, minimum=minimum, lap="pairs" if pairs else "bars",
+                  **{"from": a, "to": b}) for a, b, c, n in laps if c < minimum - TOL]
 
 
 def longitudinal_bars(groups, stock, lap_phi):
@@ -194,15 +258,17 @@ def stretches(groups):
     return out
 
 
-def spiral_bars(zones, Di, stock, lap_phi):
+def spiral_bars(zones, Di, stock, lap_phi, end_turns):
+    """Each zone is its own run; the top zone and the bottom zone take the extra turns of the spiral's two ends."""
+    extra = 1.5 if end_turns == "OneAndAHalf" else 0.0
     bars = []
-    for z in zones:
+    for i, z in enumerate(zones):
         ds, pitch = z["bar"], z["pitch"]
         dc = Di + ds
         A = Di + 2 * ds
         around = math.pi * dc
         per_turn = math.sqrt(around * around + pitch * pitch)
-        turns = (z["to"] - z["from"]) / pitch
+        turns = (z["to"] - z["from"]) / pitch + (extra if i == 0 else 0.0) + (extra if i == len(zones) - 1 else 0.0)
         total = turns * per_turn
         n, full, last = pieces(total, stock, lap_phi * ds)
         if full:
@@ -214,17 +280,31 @@ def spiral_bars(zones, Di, stock, lap_phi):
     return bars
 
 
-def ring_bars(zones, Di, sizes, lap_phi):
+def ring_positions(z, mode):
+    """A ring zone's rings: from its top at its spacing, with a ring at its bottom where the spacing leaves none
+    (FromTopWithBottomRing); evenly, as few as keep the spacing at most its own, with a ring at each end (EvenWithBothEnds); or
+    from its top at its spacing alone (FromTop)."""
+    length, spacing = z["to"] - z["from"], z["spacing"]
+    if mode == "EvenWithBothEnds":
+        n = int(math.ceil((length - TOL) / spacing))
+        return [z["from"]] if n < 1 else [z["from"] + length * i / n for i in range(n + 1)]
+    at = [z["from"] + i * spacing for i in range(int(math.floor((length + TOL) / spacing)) + 1)]
+    if mode == "FromTopWithBottomRing" and at[-1] < z["to"] - TOL:
+        at.append(z["to"])
+    return at
+
+
+def ring_bars(zones, Di, sizes, lap_phi, mode):
     """sizes: the stretches [from, to, largest bar] the rings sit in."""
     bars = []
     last_position = None
     for z in zones:
-        dr, spacing = z["bar"], z["spacing"]
-        count = int(math.floor((z["to"] - z["from"] + TOL) / spacing)) + 1
-        at = [z["from"] + i * spacing for i in range(count)]
+        dr = z["bar"]
+        at = ring_positions(z, mode)
+        last = at[-1]
         if last_position is not None and abs(z["from"] - last_position) < TOL:
             at = at[1:]
-        last_position = z["from"] + (count - 1) * spacing
+        last_position = last
         marks = []                                  # [stretch, rings]
         for y in at:
             here = [st for st in sizes if st[0] - TOL <= y <= st[1] + TOL]
@@ -306,14 +386,18 @@ def schedule(case):
                                         **{"from": z["from"], "to": z["to"]}))
 
         bars = []
-        groups = runs(zones["longitudinal"], cage, s) if "longitudinal" not in blocked else None
+        # S-01 at the laps reads the bars' arrangement as well, known here wherever the longitudinal bars are not blocked.
+        groups, chains = runs(zones["longitudinal"], cage, s) if "longitudinal" not in blocked else (None, None)
+        if Di is not None and chains is not None:
+            issues += lap_spacing(chains, Di, stock, laps["longitudinal"], minimum, s["lapClearSpacing"], mark)
         if groups is not None:
             bars += longitudinal_bars(groups, stock, laps["longitudinal"])
         if "spiral" not in blocked:
-            bars += spiral_bars(zones["spiral"], Di, stock, laps["spiral"])
+            bars += spiral_bars(zones["spiral"], Di, stock, laps["spiral"], s["spiralEndTurns"])
         if "ring" not in blocked:
             one = [[-math.inf, math.inf, zones["longitudinal"][0]["bar"]]]
-            bars += ring_bars(zones["ring"], Di, stretches(groups) if sizes_vary else one, laps["ring"])
+            bars += ring_bars(zones["ring"], Di, stretches(groups) if sizes_vary else one, laps["ring"],
+                              s["ringDistribution"])
 
         kg_pile, kg_type = 0.0, 0.0
         for i, b in enumerate(bars, 1):
@@ -338,18 +422,20 @@ def grid(prefix, type_mark, n, x0=1000.0, y0=2000.0, step=3.6, cut_off=-2.5, toe
 
 
 def settings(lap_long=60.0, lap_spiral=60.0, lap_ring=60.0, stock=12000.0, minimum=100.0, lap_bar="Larger",
-             lap_position="UpperBarsRunDown", added="OneLapAbove"):
+             lap_position="UpperBarsRunDown", added="OneLapAbove", lap_spacing="PairAsOneBar",
+             rings="FromTopWithBottomRing", end_turns="OneAndAHalf"):
     return dict(stockLength=stock, lapLongitudinal=lap_long, lapSpiral=lap_spiral, lapRing=lap_ring,
                 minClearSpacing=minimum, sizeChangeLapBar=lap_bar, sizeChangeLapPosition=lap_position,
-                addedBarsStart=added)
+                addedBarsStart=added, lapClearSpacing=lap_spacing, ringDistribution=rings, spiralEndTurns=end_turns)
 
 
 def cases():
     yield dict(
         id="workbook-spiral",
         note="The owner's workbook (D 1200, cover 75, T12 at 150, 1 m, lap 60 bar diameters) with the exact helix: "
-             "12000 + 10483 where the workbook's simplified turn gives 12000 + 10460.",
-        input=dict(settings=settings(), types=[dict(mark="W", diameter=1200.0, cover=75.0, cageLength=1000.0, piles=1)],
+             "12000 + 10483 where the workbook's simplified turn gives 12000 + 10460. No end turns, as the workbook.",
+        input=dict(settings=settings(end_turns="None"),
+                   types=[dict(mark="W", diameter=1200.0, cover=75.0, cageLength=1000.0, piles=1)],
                    longitudinal=[{"type": "W", "from": 0.0, "to": 1000.0, "count": 10, "bar": 25.0}],
                    spiral=[{"type": "W", "from": 0.0, "to": 1000.0, "bar": 12.0, "pitch": 150.0}],
                    ring=[], piles=grid("W", "W", 1)))
@@ -367,7 +453,8 @@ def cases():
     yield dict(
         id="spiral-sizes-and-ring-zones",
         note="Two types, laps 40/48/30. Q1: two spiral sizes (the T16 sets the cage), rings at 2 m then 3 m sharing "
-             "the 6 m ring. Q2: rings at 2 m to 5 m then 2.5 m, no shared ring. Zones given out of order.",
+             "the 6 m ring. Q2: rings at 2 m to 5 m with a ring at 5 m, the zone's bottom, then at 2.5 m: the ring at "
+             "5 m is counted once, with the zone above. Zones given out of order.",
         input=dict(settings=settings(40.0, 48.0, 30.0),
                    types=[dict(mark="Q1", diameter=1000.0, cover=75.0, cageLength=15000.0, piles=7),
                           dict(mark="Q2", diameter=800.0, cover=50.0, cageLength=15000.0, piles=5)],
@@ -475,7 +562,8 @@ def cases():
         id="size-change",
         note="A bar size per zone (#231 issuecomment-7517020486, (2)), with the options left at their first choice: "
              "20T32 to 5 m, then 20T25 to 14 m. The T32 bars run the larger bar's lap (40 x 32 = 1280) down past 5 m; "
-             "the rings above 6280 sit inside the T32 bars, those below inside the T25.",
+             "the rings above 6280 sit inside the T32 bars, those below inside the T25. Over that lap the 20 lapped "
+             "pairs have 98.5 mm clear, just under 100: S-01.",
         input=dict(settings=settings(40.0, 60.0, 40.0),
                    types=[dict(mark="M1", diameter=1200.0, cover=75.0, cageLength=14000.0, piles=4)],
                    longitudinal=[{"type": "M1", "from": 0.0, "to": 5000.0, "count": 20, "bar": 32.0},
@@ -501,6 +589,62 @@ def cases():
                    ring=[{"type": "M2", "from": 0.0, "to": 13000.0, "bar": 16.0, "spacing": 2500.0},
                          {"type": "M3", "from": 0.0, "to": 10000.0, "bar": 16.0, "spacing": 2500.0}],
                    piles=grid("A", "M2", 2) + grid("B", "M3", 2)))
+
+    def laps(lap_spacing):
+        return dict(settings=settings(40.0, 60.0, 40.0, lap_spacing=lap_spacing),
+                    types=[dict(mark="L4", diameter=1000.0, cover=75.0, cageLength=18000.0, piles=2),
+                           dict(mark="L5", diameter=1000.0, cover=75.0, cageLength=12000.0, piles=3)],
+                    longitudinal=[{"type": "L4", "from": 0.0, "to": 11500.0, "count": 16, "bar": 25.0},
+                                  {"type": "L4", "from": 11500.0, "to": 18000.0, "count": 16, "bar": 20.0},
+                                  {"type": "L5", "from": 0.0, "to": 6000.0, "count": 10, "bar": 25.0},
+                                  {"type": "L5", "from": 6000.0, "to": 12000.0, "count": 20, "bar": 20.0}],
+                    spiral=[{"type": "L4", "from": 0.0, "to": 18000.0, "bar": 10.0, "pitch": 150.0},
+                            {"type": "L5", "from": 0.0, "to": 12000.0, "bar": 10.0, "pitch": 150.0}],
+                    ring=[{"type": "L4", "from": 0.0, "to": 18000.0, "bar": 16.0, "spacing": 2500.0},
+                          {"type": "L5", "from": 0.0, "to": 12000.0, "bar": 16.0, "spacing": 2500.0}],
+                    piles=grid("L", "L4", 2) + grid("K", "L5", 3))
+
+    yield dict(
+        id="laps-and-spacing",
+        note="S-01 at the laps, each bar line's lapped bars as one bar (#231 issuecomment-7550283817). L4: 16T25 to "
+             "11.5 m, then 16T20; the T25 run, 12500 with its 1000 lap past 11.5 m, takes a 12 m stock bar and the rest "
+             "from 11 m, so from 11.5 to 12 m each bar line holds three bars: 87.0 mm clear over the lap from 11 to "
+             "12.5 m, under 100. L5: 10T25 to 6 m, then 20T20: from 6 to 7 m, 10 lapped pairs and the 10 bars added "
+             "from 5.2 m: 80.9 mm. Each zone alone has 100 mm or more.",
+        input=laps("PairAsOneBar"))
+    yield dict(
+        id="laps-each-bar-alone",
+        note="The same cages, each bar at a lap counted alone (LapClearSpacing EachBarAlone): L4's 48 bars from 11.5 to "
+             "12 m give 27.6 mm; L5's 30 bars from 6 to 7 m give 59.1 mm.",
+        input=laps("EachBarAlone"))
+
+    def rings(distribution):
+        return dict(settings=settings(40.0, 60.0, 40.0, rings=distribution),
+                    types=[dict(mark="G1", diameter=1000.0, cover=75.0, cageLength=12000.0, piles=2),
+                           dict(mark="G2", diameter=1000.0, cover=75.0, cageLength=12000.0, piles=2)],
+                    longitudinal=[{"type": "G1", "from": 0.0, "to": 6300.0, "count": 16, "bar": 25.0},
+                                  {"type": "G1", "from": 6300.0, "to": 12000.0, "count": 16, "bar": 20.0},
+                                  {"type": "G2", "from": 0.0, "to": 12000.0, "count": 16, "bar": 20.0}],
+                    spiral=[{"type": "G1", "from": 0.0, "to": 12000.0, "bar": 10.0, "pitch": 150.0},
+                            {"type": "G2", "from": 0.0, "to": 12000.0, "bar": 10.0, "pitch": 150.0}],
+                    ring=[{"type": "G1", "from": 0.0, "to": 12000.0, "bar": 16.0, "spacing": 2600.0},
+                          {"type": "G2", "from": 0.0, "to": 5000.0, "bar": 16.0, "spacing": 2000.0},
+                          {"type": "G2", "from": 5000.0, "to": 12000.0, "bar": 12.0, "spacing": 2500.0}],
+                    piles=grid("G", "G1", 2) + grid("H", "G2", 2))
+
+    yield dict(
+        id="rings-even",
+        note="Rings spread evenly with a ring at each end (RingDistribution EvenWithBothEnds). G1: T16 at 2.6 m over "
+             "12 m become 6 at 2.4 m; the T25 bars end at 7.3 m, so 4 rings sit inside them and 2 inside the T20. G2: "
+             "4 T16 over 0 to 5 m at 1.67 m, then 3 T12 to 12 m at 2.33 m, the ring at 5 m counted once, with the zone "
+             "above.",
+        input=rings("EvenWithBothEnds"))
+    yield dict(
+        id="rings-from-top",
+        note="Rings from each zone's top at its spacing alone (RingDistribution FromTop), v0.1's first reading. G1: 5 "
+             "rings, 3 inside the T25 and 2 inside the T20, and none in the last 1.6 m. G2: 3 T16 at 0, 2 and 4 m, then "
+             "3 T12 from 5 m.",
+        input=rings("FromTop"))
 
 
 def vectors():

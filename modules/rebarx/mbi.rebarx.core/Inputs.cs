@@ -12,8 +12,9 @@ namespace mbi.rebarx.core
     public static class PileTables
     {
         /// <summary>
-        /// The project's numbers: stock length, the three laps, the minimum clear spacing, and the three options for where
-        /// the longitudinal bars change (one row).
+        /// The project's numbers: stock length, the three laps, the minimum clear spacing, the three options for where
+        /// the longitudinal bars change, and the options for how S-01 counts the bars at a lap, how the rings are spread
+        /// and the spiral's end turns (one row).
         /// </summary>
         public const string Settings = "Settings";
 
@@ -55,6 +56,15 @@ namespace mbi.rebarx.core
 
         /// <summary>Column: where bars added going down start (<see cref="AddedBarsStart"/>).</summary>
         public const string AddedBarsStart = "AddedBarsStart";
+
+        /// <summary>Column: how S-01 counts the bars at a lap (<see cref="mbi.rebarx.core.LapClearSpacing"/>).</summary>
+        public const string LapClearSpacing = "LapClearSpacing";
+
+        /// <summary>Column: how a ring zone's rings are spread (<see cref="mbi.rebarx.core.RingDistribution"/>).</summary>
+        public const string RingDistribution = "RingDistribution";
+
+        /// <summary>Column: the spiral's extra turns at its ends (<see cref="mbi.rebarx.core.SpiralEndTurns"/>).</summary>
+        public const string SpiralEndTurns = "SpiralEndTurns";
 
         /// <summary>Column: a pile type's mark, in the types, zone and pile tables.</summary>
         public const string Type = "Type";
@@ -134,6 +144,53 @@ namespace mbi.rebarx.core
         AtZoneTop = 1,
     }
 
+    /// <summary>
+    /// How S-01 counts the bars at a lap, where a bar laps its own continuation: a stock-length lap, or the lap where the
+    /// longitudinal bar size changes (#231 issuecomment-7550283817).
+    /// </summary>
+    public enum LapClearSpacing
+    {
+        /// <summary>
+        /// The bars that lap each other are one bar, as wide as they are together: the default, the recommended choice.
+        /// </summary>
+        PairAsOneBar = 0,
+
+        /// <summary>Each bar alone, as if every bar at the lap were spread evenly around the cage.</summary>
+        EachBarAlone = 1,
+    }
+
+    /// <summary>How a ring zone's rings are spread over it (#231 issuecomment-7550283817).</summary>
+    public enum RingDistribution
+    {
+        /// <summary>
+        /// From the zone's top at its spacing, with a ring at its bottom where the spacing leaves none: the default, the
+        /// owner's choice.
+        /// </summary>
+        FromTopWithBottomRing = 0,
+
+        /// <summary>Evenly, as few rings as keep the spacing at most the zone's, with a ring at each end.</summary>
+        EvenWithBothEnds = 1,
+
+        /// <summary>From the zone's top at its spacing alone.</summary>
+        FromTop = 2,
+    }
+
+    /// <summary>
+    /// The spiral's extra turns at its two ends, its top and its bottom; a change of pitch is no end (#231
+    /// issuecomment-7550283817).
+    /// </summary>
+    public enum SpiralEndTurns
+    {
+        /// <summary>
+        /// One and a half extra turns at each end, as ACI 318-19 §25.7.3.4 asks (from secondary sources): the default, the
+        /// recommended choice.
+        /// </summary>
+        OneAndAHalf = 0,
+
+        /// <summary>No extra turns, as the owner's workbook.</summary>
+        None = 1,
+    }
+
     /// <summary>The project's numbers for the piles calculation (#231: the least information, grown later).</summary>
     public sealed class PileSettings
     {
@@ -145,17 +202,28 @@ namespace mbi.rebarx.core
 
         /// <summary>Creates the project's numbers.</summary>
         /// <param name="stockLength">The length of a stock bar, mm.</param>
-        /// <param name="lapLongitudinal">The lap of the longitudinal bars, in bar diameters.</param>
-        /// <param name="lapSpiral">The lap of the spiral bars, in bar diameters.</param>
-        /// <param name="lapRing">The lap that closes a ring, in bar diameters; a welded ring takes its weld length.</param>
+        /// <param name="lapLongitudinal">
+        /// The lap of the longitudinal bars, in bar diameters; shorter than 300 mm with one of a type's bars, it is refused
+        /// for that type (K-03).
+        /// </param>
+        /// <param name="lapSpiral">The lap of the spiral bars, in bar diameters; under 300 mm, refused as that lap is.</param>
+        /// <param name="lapRing">
+        /// The lap that closes a ring, in bar diameters; a welded ring takes its weld length, so it has no minimum.
+        /// </param>
         /// <param name="minClearSpacing">The minimum clear spacing of the longitudinal bars, mm.</param>
         /// <param name="sizeChangeLapBar">Which bar sets the lap where the longitudinal bar size changes.</param>
         /// <param name="sizeChangeLapPosition">Where that lap sits.</param>
         /// <param name="addedBarsStart">Where longitudinal bars added going down start.</param>
+        /// <param name="lapClearSpacing">How S-01 counts the bars at a lap.</param>
+        /// <param name="ringDistribution">How a ring zone's rings are spread.</param>
+        /// <param name="spiralEndTurns">The spiral's extra turns at its ends.</param>
         public PileSettings(double stockLength, double lapLongitudinal, double lapSpiral, double lapRing,
                             double minClearSpacing, SizeChangeLapBar sizeChangeLapBar = SizeChangeLapBar.Larger,
                             SizeChangeLapPosition sizeChangeLapPosition = SizeChangeLapPosition.UpperBarsRunDown,
-                            AddedBarsStart addedBarsStart = AddedBarsStart.OneLapAbove)
+                            AddedBarsStart addedBarsStart = AddedBarsStart.OneLapAbove,
+                            LapClearSpacing lapClearSpacing = LapClearSpacing.PairAsOneBar,
+                            RingDistribution ringDistribution = RingDistribution.FromTopWithBottomRing,
+                            SpiralEndTurns spiralEndTurns = SpiralEndTurns.OneAndAHalf)
         {
             StockLength = stockLength;
             LapLongitudinal = lapLongitudinal;
@@ -165,6 +233,9 @@ namespace mbi.rebarx.core
             SizeChangeLapBar = sizeChangeLapBar;
             SizeChangeLapPosition = sizeChangeLapPosition;
             AddedBarsStart = addedBarsStart;
+            LapClearSpacing = lapClearSpacing;
+            RingDistribution = ringDistribution;
+            SpiralEndTurns = spiralEndTurns;
         }
 
         /// <summary>The length of a stock bar, mm.</summary>
@@ -190,6 +261,15 @@ namespace mbi.rebarx.core
 
         /// <summary>Where longitudinal bars added going down start; a value outside the enum is refused.</summary>
         public AddedBarsStart AddedBarsStart { get; }
+
+        /// <summary>How S-01 counts the bars at a lap; a value outside the enum is refused.</summary>
+        public LapClearSpacing LapClearSpacing { get; }
+
+        /// <summary>How a ring zone's rings are spread; a value outside the enum is refused.</summary>
+        public RingDistribution RingDistribution { get; }
+
+        /// <summary>The spiral's extra turns at its ends; a value outside the enum is refused.</summary>
+        public SpiralEndTurns SpiralEndTurns { get; }
     }
 
     /// <summary>One pile type: the pile and its cage.</summary>

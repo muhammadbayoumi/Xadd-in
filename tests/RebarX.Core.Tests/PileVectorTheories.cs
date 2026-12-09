@@ -18,7 +18,7 @@ namespace RebarX.Core.Tests
     /// </summary>
     public class PileVectorTheories
     {
-        private const string Schema = "rebarx-pile-vectors/2";
+        private const string Schema = "rebarx-pile-vectors/3";
         private const double Relative = 1e-9;
 
         private static readonly Lazy<JObject> VectorDoc = new Lazy<JObject>(Load);
@@ -70,8 +70,12 @@ namespace RebarX.Core.Tests
                 { "clear-spacing", 77 },
                 { "counts-and-levels", 210 },
                 { "rising-count", 124 },
-                { "size-change", 108 },
+                { "size-change", 109 },
                 { "size-change-options", 166 },
+                { "laps-and-spacing", 247 },
+                { "laps-each-bar-alone", 247 },
+                { "rings-even", 197 },
+                { "rings-from-top", 197 },
             };
 
             var actual = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -118,7 +122,10 @@ namespace RebarX.Core.Tests
                                             (double)s["lapRing"], (double)s["minClearSpacing"],
                                             Option<SizeChangeLapBar>(s, "sizeChangeLapBar"),
                                             Option<SizeChangeLapPosition>(s, "sizeChangeLapPosition"),
-                                            Option<AddedBarsStart>(s, "addedBarsStart"));
+                                            Option<AddedBarsStart>(s, "addedBarsStart"),
+                                            Option<LapClearSpacing>(s, "lapClearSpacing"),
+                                            Option<RingDistribution>(s, "ringDistribution"),
+                                            Option<SpiralEndTurns>(s, "spiralEndTurns"));
             var types = Rows(input, "types").Select((t, i) => new PileTypeRow(i, (string)t["mark"], (double)t["diameter"],
                                                                                 (double)t["cover"], (double)t["cageLength"],
                                                                                 (double)t["piles"]));
