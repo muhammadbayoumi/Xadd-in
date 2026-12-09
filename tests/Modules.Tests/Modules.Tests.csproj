@@ -24,6 +24,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\platform\mbi.platform\mbi.platform.csproj" />
+    <ProjectReference Include="..\..\modules\rebarx\mbi.rebarx.core\mbi.rebarx.core.csproj" />
     <ProjectReference Include="..\..\modules\stationx\mbi.stationx.core\mbi.stationx.core.csproj" />
     <ProjectReference Include="..\..\modules\stationx\mbi.stationx.ui\mbi.stationx.ui.csproj" />
     <ProjectReference Include="..\..\platform\mbi.window.core\mbi.window.core.csproj" />
