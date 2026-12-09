@@ -13,7 +13,11 @@ namespace mbi.platform.modules
         /// <summary>Who the module is, and the contract version it was built against.</summary>
         ModuleIdentity Identity { get; }
 
-        /// <summary>Called once per session, on the UI thread, inside the runtime's guard. A throw marks the module Failed.</summary>
+        /// <summary>
+        /// Called once on each instance, on the UI thread, inside the runtime's guard. A throw marks the module Failed, and
+        /// this instance then gets no Shutdown, so it undoes what it did before the throw: the next press may construct one
+        /// new instance and initialise it (design 2.4.4).
+        /// </summary>
         void Initialize(IModuleHost host);
 
         /// <summary>
@@ -21,7 +25,10 @@ namespace mbi.platform.modules
         /// </summary>
         Task RunEntryAsync(EntryContext context, CancellationToken cancellationToken);
 
-        /// <summary>Called once, at the end. It must not throw and must not wait (design 2.6.2).</summary>
+        /// <summary>
+        /// Called once, at the end, on an instance whose Initialize returned. It must not throw and must not wait (design
+        /// 2.6.2).
+        /// </summary>
         void Shutdown();
     }
 }

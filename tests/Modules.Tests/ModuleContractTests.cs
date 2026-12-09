@@ -36,6 +36,23 @@ namespace Modules.Tests
         }
 
         [Fact]
+        public void The_operation_names_a_failure_is_reported_under_are_fixed_and_each_is_its_own()
+        {
+            // The host tells an entry failure, which the failure table gives a dialog (design 2.4.4), from a shutdown or a
+            // listener failure by these names, and telemetry carries them; renaming one is a change to the contract.
+            Assert.Equal("load", ModuleOperations.Load);
+            Assert.Equal("initialize", ModuleOperations.Initialize);
+            Assert.Equal("state-changed", ModuleOperations.StateChanged);
+            Assert.Equal("entry:", ModuleOperations.EntryPrefix);
+            Assert.Equal("shutdown:", ModuleOperations.ShutdownPrefix);
+            Assert.Equal("entry:open", ModuleOperations.ForEntry("open"));
+            Assert.Equal("shutdown:excel-closing", ModuleOperations.ForShutdown("excel-closing"));
+
+            var names = new[] { ModuleOperations.Load, ModuleOperations.Initialize, ModuleOperations.StateChanged, ModuleOperations.EntryPrefix, ModuleOperations.ShutdownPrefix };
+            Assert.Equal(names.Length, new HashSet<string>(names).Count);
+        }
+
+        [Fact]
         public void An_identity_keeps_what_it_was_given_and_its_own_copy_of_the_capability_list()
         {
             var capabilities = new List<string> { "stationx.core" };

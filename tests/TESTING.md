@@ -91,13 +91,14 @@ of reference, the embedded-type detector, how MSBuild reads `LangVersion`, the s
 `Directory.Build.targets` that overrides it, how the framework is read, both version attributes, and
 every shape G13 hunts, next to code it must let through.
 
-Two module guards test behaviour rather than shapes. `ModuleRuntimeTests` (G9) runs every row of the
-failure table (design 2.4.4) against fake modules loaded by name. For each row it checks that no
-exception escapes, that the state and reason are the table's, and that the reporter hears of each
-failure once. It also checks that a healthy module in a second runtime still opens.
-`ModuleContractTests` (G10) holds the compatibility truth table: the same major, and a minor no newer
-than the host's. `ModuleGuardTests` runs `ModuleGuard.Fire` under a synchronisation context that keeps
-what escapes an `async void`, because xUnit's own context drops it in a test that returns a `Task`.
+Two module guards, and the test of the guard that wraps a module's handlers, test behaviour rather
+than shapes:
+
+| Test | Rejects |
+|---|---|
+| `ModuleRuntimeTests` (G9) | a failure that gets out of the runtime, or that leaves a state or reason other than the failure table's (design 2.4.4). Every row of the table runs against fake modules loaded by name, and for each one the reporter hears of the failure once, under its operation and with the module's version once its identity was read; a healthy module in a second runtime still opens |
+| `ModuleContractTests` (G10) | a compatibility rule other than the same major and a minor no newer than the host's (design 2.6.6), and operation names that change or collide |
+| `ModuleGuardTests` | a handler's throw that gets out of `ModuleGuard.Run` or `ModuleGuard.Fire`, at once or after an await. `Fire` runs under a synchronisation context that keeps what escapes an `async void`, because xUnit's own context drops it in a test that returns a `Task` |
 
 ---
 

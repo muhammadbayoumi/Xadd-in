@@ -14,10 +14,6 @@ namespace mbi.platform.modules
     /// </summary>
     public sealed class ModuleRuntime
     {
-        private const string LoadOperation = "load";
-        private const string InitializeOperation = "initialize";
-        private const string StateChangedOperation = "state-changed";
-
         private readonly string _moduleId;
         private readonly string _assemblyName;
         private readonly string _entryTypeName;
@@ -56,7 +52,11 @@ namespace mbi.platform.modules
         /// <summary>Why the last load or initialisation failed; None while none has, and again once a retry succeeds.</summary>
         public ModuleFailureReason Failure { get; private set; }
 
-        /// <summary>The version the module reported, once it is Ready; null before.</summary>
+        /// <summary>
+        /// The version the module last reported with its identity; null until one has been read. It is kept as soon as the
+        /// identity is read, so the host logs it with Module_Ready and with a failure after that point, such as a contract
+        /// that does not match (design 2.4.4, 2.6.6 and 2.6.7).
+        /// </summary>
         public Version ModuleVersion { get; private set; }
 
         /// <summary>How long the loader took at the last load, for the host to log (design 2.4.3).</summary>
@@ -90,8 +90,7 @@ namespace mbi.platform.modules
             SetState(ModuleRuntimeState.Loading);
             if (State != ModuleRuntimeState.Loading) return false;   // a listener stopped the runtime
 
-            ModuleIdentity identity;
-            IModule module = Load(out identity);
+            IModule module = Load();
             if (module == null) return false;
 
             CancellationToken shutdownToken;
@@ -106,7 +105,6 @@ namespace mbi.platform.modules
 
             _module = module;
             _shutdownToken = shutdownToken;
-            ModuleVersion = identity.Version;
             SetState(ModuleRuntimeState.Ready);
             return State == ModuleRuntimeState.Ready;
         }
@@ -136,7 +134,7 @@ namespace mbi.platform.modules
             }
             catch (Exception exception)
             {
-                Report("entry:" + context.CommandId, ModuleFailureReason.None, exception);
+                Report(ModuleOperations.ForEntry(context.CommandId), ModuleFailureReason.None, exception);
                 return false;
             }
         }
@@ -159,9 +157,8 @@ namespace mbi.platform.modules
             if (module != null) ShutdownInGuard(module, reasonCode);
         }
 
-        private IModule Load(out ModuleIdentity identity)
+        private IModule Load()
         {
-            identity = null;
             ModuleLoadResult result;
             Stopwatch clock = Stopwatch.StartNew();
             try
@@ -172,43 +169,47 @@ namespace mbi.platform.modules
             {
                 // A loader promises never to throw; one that does has given nothing the runtime can trust.
                 LoadTime = clock.Elapsed;
-                Fail(ModuleFailureReason.AssemblyInvalid, LoadOperation, exception, false);
+                Fail(ModuleFailureReason.AssemblyInvalid, ModuleOperations.Load, exception, false);
                 return null;
             }
 
             LoadTime = clock.Elapsed;
             if (result == null)
             {
-                Fail(ModuleFailureReason.AssemblyInvalid, LoadOperation,
+                Fail(ModuleFailureReason.AssemblyInvalid, ModuleOperations.Load,
                      new InvalidOperationException("The module loader returned no result."), false);
                 return null;
             }
 
             if (result.Failure != ModuleFailureReason.None)
             {
-                Fail(result.Failure, LoadOperation, result.Exception, false);
+                Fail(result.Failure, ModuleOperations.Load, result.Exception, false);
                 return null;
             }
 
+            ModuleIdentity identity;
             try
             {
                 identity = result.Module.Identity;
             }
             catch (Exception exception)
             {
-                Fail(ModuleFailureReason.IdentityMismatch, LoadOperation, exception, false);
+                Fail(ModuleFailureReason.IdentityMismatch, ModuleOperations.Load, exception, false);
                 return null;
             }
 
+            // Kept before the checks, so a failure from here on is reported with the version the module gave.
+            if (identity != null) ModuleVersion = identity.Version;
+
             if (identity == null || !string.Equals(identity.Id, _moduleId, StringComparison.Ordinal))
             {
-                Fail(ModuleFailureReason.IdentityMismatch, LoadOperation, null, false);
+                Fail(ModuleFailureReason.IdentityMismatch, ModuleOperations.Load, null, false);
                 return null;
             }
 
             if (!ModuleContract.IsCompatible(identity.ContractMajor, identity.ContractMinor))
             {
-                Fail(ModuleFailureReason.ContractMismatch, LoadOperation, null, false);
+                Fail(ModuleFailureReason.ContractMismatch, ModuleOperations.Load, null, false);
                 return null;
             }
 
@@ -226,13 +227,13 @@ namespace mbi.platform.modules
             }
             catch (Exception exception)
             {
-                Fail(ModuleFailureReason.InitializeFailed, InitializeOperation, exception, true);
+                Fail(ModuleFailureReason.InitializeFailed, ModuleOperations.Initialize, exception, true);
                 return false;
             }
 
             if (host == null)
             {
-                Fail(ModuleFailureReason.InitializeFailed, InitializeOperation,
+                Fail(ModuleFailureReason.InitializeFailed, ModuleOperations.Initialize,
                      new InvalidOperationException("The host factory returned no host."), true);
                 return false;
             }
@@ -245,7 +246,7 @@ namespace mbi.platform.modules
             catch (Exception exception)
             {
                 InitializeTime = clock.Elapsed;
-                Fail(ModuleFailureReason.InitializeFailed, InitializeOperation, exception, true);
+                Fail(ModuleFailureReason.InitializeFailed, ModuleOperations.Initialize, exception, true);
                 return false;
             }
 
@@ -277,7 +278,7 @@ namespace mbi.platform.modules
             }
             catch (Exception exception)
             {
-                Report("shutdown:" + reasonCode, ModuleFailureReason.None, exception);
+                Report(ModuleOperations.ForShutdown(reasonCode), ModuleFailureReason.None, exception);
             }
         }
 
@@ -295,7 +296,7 @@ namespace mbi.platform.modules
                 }
                 catch (Exception exception)
                 {
-                    Report(StateChangedOperation, ModuleFailureReason.None, exception);
+                    Report(ModuleOperations.StateChanged, ModuleFailureReason.None, exception);
                 }
             }
         }

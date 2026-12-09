@@ -221,6 +221,22 @@ namespace Modules.Tests
             => Reports.Add(new Report(moduleId, operation, reason, exception));
     }
 
+    /// <summary>Records each report, and runs a test's callback as it hears one, as a host reads the runtime there.</summary>
+    public sealed class CallbackReporter : IModuleFailureReporter
+    {
+        private readonly Action _onReport;
+
+        public CallbackReporter(Action onReport) { _onReport = onReport; }
+
+        public List<Report> Reports { get; } = new List<Report>();
+
+        public void Report(string moduleId, string operation, ModuleFailureReason reason, Exception exception)
+        {
+            Reports.Add(new Report(moduleId, operation, reason, exception));
+            _onReport();
+        }
+    }
+
     public sealed class ThrowingReporter : IModuleFailureReporter
     {
         public int Calls { get; private set; }

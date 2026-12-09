@@ -37,7 +37,19 @@ namespace mbi.platform.modules
                 return ModuleLoadResult.Failed(BindFailure(exception), exception);
             }
 
-            if (!IsConstructibleModule(type))
+            bool constructible;
+            try
+            {
+                constructible = IsConstructibleModule(type);
+            }
+            catch (Exception exception)
+            {
+                // Looking for the parameterless constructor resolves the parameter types of every public constructor, so a
+                // dependency missing from the module's folder surfaces here, after the bind.
+                return ModuleLoadResult.Failed(BindFailure(exception), exception);
+            }
+
+            if (!constructible)
                 return ModuleLoadResult.Failed(ModuleFailureReason.NotAModule, null);
 
             try
@@ -54,7 +66,10 @@ namespace mbi.platform.modules
             }
         }
 
-        /// <summary>The reason for an exception from the bind: a missing file, a type name that does not resolve, or else an assembly the runtime refused.</summary>
+        /// <summary>
+        /// The reason for an exception from the bind or from reading the bound type: a missing file, a type name that does
+        /// not resolve, or else an assembly the runtime refused.
+        /// </summary>
         private static ModuleFailureReason BindFailure(Exception exception)
         {
             if (exception is FileNotFoundException) return ModuleFailureReason.AssemblyMissing;

@@ -1,5 +1,8 @@
 using System;
 using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Reflection.Emit;
 using mbi.platform.modules;
 using Xunit;
 
@@ -120,6 +123,89 @@ namespace Modules.Tests
             Assert.Equal(ModuleFailureReason.NotAModule, result.Failure);
             Assert.Null(result.Module);
             Assert.Null(result.ExceptionType);
+        }
+
+        [Fact]
+        public void A_module_whose_other_constructor_needs_a_missing_assembly_is_AssemblyMissing_and_never_a_throw()
+        {
+            // Looking for the parameterless constructor resolves the parameter types of every public constructor, so a
+            // dependency missing from the module's folder surfaces after the bind (design 2.4.4's first row). The module's
+            // image is served from memory, so the test leaves no locked file in the output folder.
+            string suffix = Guid.NewGuid().ToString("N");
+            string moduleAssembly = "mbi.missingdep.module." + suffix;
+            byte[] image = EmitModuleNeedingMissingAssembly(moduleAssembly, "mbi.missingdep.dependency." + suffix);
+            Assembly served = null;
+            ResolveEventHandler serve = (sender, args) =>
+                new AssemblyName(args.Name).Name == moduleAssembly ? served ?? (served = Assembly.Load(image)) : null;
+
+            AppDomain.CurrentDomain.AssemblyResolve += serve;
+            try
+            {
+                ModuleLoadResult result = _loader.Load(moduleAssembly, "MissingDependency.Entry");
+
+                Assert.Equal(ModuleFailureReason.AssemblyMissing, result.Failure);
+                Assert.Null(result.Module);
+                Assert.Equal(typeof(FileNotFoundException).FullName, result.ExceptionType);
+                Assert.NotNull(served);   // the bind found the module; the dependency is what was missing
+            }
+            finally
+            {
+                AppDomain.CurrentDomain.AssemblyResolve -= serve;
+            }
+        }
+
+        /// <summary>
+        /// Builds a module assembly whose public entry type has the parameterless constructor and a second public one that
+        /// takes a type from another assembly, and returns only the module's image: the other assembly is then missing
+        /// wherever the runtime looks.
+        /// </summary>
+        private static byte[] EmitModuleNeedingMissingAssembly(string moduleAssembly, string dependencyAssembly)
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "mbi-missingdep-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            try
+            {
+                AssemblyBuilder dependency = AppDomain.CurrentDomain.DefineDynamicAssembly(
+                    new AssemblyName(dependencyAssembly), AssemblyBuilderAccess.Save, folder);
+                TypeBuilder thingBuilder = dependency.DefineDynamicModule(dependencyAssembly, dependencyAssembly + ".dll")
+                    .DefineType("MissingDependency.Thing", TypeAttributes.Public | TypeAttributes.Class);
+                thingBuilder.DefineDefaultConstructor(MethodAttributes.Public);
+                Type thing = thingBuilder.CreateType();
+
+                AssemblyBuilder module = AppDomain.CurrentDomain.DefineDynamicAssembly(
+                    new AssemblyName(moduleAssembly), AssemblyBuilderAccess.Save, folder);
+                TypeBuilder entry = module.DefineDynamicModule(moduleAssembly, moduleAssembly + ".dll")
+                    .DefineType("MissingDependency.Entry", TypeAttributes.Public | TypeAttributes.Class | TypeAttributes.Sealed,
+                                typeof(object), new[] { typeof(IModule) });
+                entry.DefineDefaultConstructor(MethodAttributes.Public);
+                ILGenerator constructor = entry.DefineConstructor(MethodAttributes.Public, CallingConventions.Standard, new[] { thing })
+                                               .GetILGenerator();
+                constructor.Emit(OpCodes.Ldarg_0);
+                constructor.Emit(OpCodes.Call, typeof(object).GetConstructor(Type.EmptyTypes));
+                constructor.Emit(OpCodes.Ret);
+                foreach (MethodInfo member in typeof(IModule).GetMethods())
+                    ImplementReturningNull(entry, member);
+                entry.CreateType();
+
+                module.Save(moduleAssembly + ".dll");
+                return File.ReadAllBytes(Path.Combine(folder, moduleAssembly + ".dll"));
+            }
+            finally
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+        }
+
+        /// <summary>Implements one interface method with a body that returns null, or nothing for a void method.</summary>
+        private static void ImplementReturningNull(TypeBuilder type, MethodInfo member)
+        {
+            MethodBuilder body = type.DefineMethod(member.Name,
+                MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.Final | MethodAttributes.HideBySig | MethodAttributes.NewSlot,
+                member.ReturnType, member.GetParameters().Select(parameter => parameter.ParameterType).ToArray());
+            ILGenerator il = body.GetILGenerator();
+            if (member.ReturnType != typeof(void)) il.Emit(OpCodes.Ldnull);
+            il.Emit(OpCodes.Ret);
+            type.DefineMethodOverride(body, member);
         }
 
         [Fact]

@@ -109,28 +109,35 @@ namespace Modules.Tests
             Assert.Empty(reporter.Reports);
         }
 
-        public static TheoryData<string, string, ModuleFailureReason, Type> LoadFailures => new TheoryData<string, string, ModuleFailureReason, Type>
+        /// <summary>The version every fake module reports (<see cref="HealthyModule.Identify"/>).</summary>
+        private static readonly Version Reported = new Version(1, 2, 3, 4);
+
+        // The last column is the version the host can log with the failure: the module's, once its identity was read
+        // (design 2.4.4 and 2.6.7); null where none was read, so there is none to keep.
+        public static TheoryData<string, string, ModuleFailureReason, Type, Version> LoadFailures => new TheoryData<string, string, ModuleFailureReason, Type, Version>
         {
-            { "mbi.no.such.module", "mbi.no.such.module.Entry", ModuleFailureReason.AssemblyMissing, typeof(FileNotFoundException) },
-            { Self, "Modules.Tests.NoSuchModule", ModuleFailureReason.TypeMissing, typeof(TypeLoadException) },
-            { Self, NameOf<NotAModuleAtAll>(), ModuleFailureReason.NotAModule, null },
-            { Self, NameOf<ThrowingConstructorModule>(), ModuleFailureReason.ConstructorFailed, typeof(InvalidOperationException) },
-            { Self, NameOf<WrongIdModule>(), ModuleFailureReason.IdentityMismatch, null },
-            { Self, NameOf<IdentityThrowsModule>(), ModuleFailureReason.IdentityMismatch, typeof(InvalidOperationException) },
-            { Self, NameOf<NullIdentityModule>(), ModuleFailureReason.IdentityMismatch, null },
-            { Self, NameOf<NewerMinorModule>(), ModuleFailureReason.ContractMismatch, null },
-            { Self, NameOf<NewerMajorModule>(), ModuleFailureReason.ContractMismatch, null },
-            { Self, NameOf<OlderMajorModule>(), ModuleFailureReason.ContractMismatch, null },
+            { "mbi.no.such.module", "mbi.no.such.module.Entry", ModuleFailureReason.AssemblyMissing, typeof(FileNotFoundException), null },
+            { Self, "Modules.Tests.NoSuchModule", ModuleFailureReason.TypeMissing, typeof(TypeLoadException), null },
+            { Self, NameOf<NotAModuleAtAll>(), ModuleFailureReason.NotAModule, null, null },
+            { Self, NameOf<ThrowingConstructorModule>(), ModuleFailureReason.ConstructorFailed, typeof(InvalidOperationException), null },
+            { Self, NameOf<WrongIdModule>(), ModuleFailureReason.IdentityMismatch, null, Reported },
+            { Self, NameOf<IdentityThrowsModule>(), ModuleFailureReason.IdentityMismatch, typeof(InvalidOperationException), null },
+            { Self, NameOf<NullIdentityModule>(), ModuleFailureReason.IdentityMismatch, null, null },
+            { Self, NameOf<NewerMinorModule>(), ModuleFailureReason.ContractMismatch, null, Reported },
+            { Self, NameOf<NewerMajorModule>(), ModuleFailureReason.ContractMismatch, null, Reported },
+            { Self, NameOf<OlderMajorModule>(), ModuleFailureReason.ContractMismatch, null, Reported },
         };
 
         [Theory]
         [MemberData(nameof(LoadFailures))]
         public async Task A_module_that_cannot_be_loaded_is_Failed_for_the_session_and_reported_once(
-            string assemblyName, string entryTypeName, ModuleFailureReason reason, Type exceptionType)
+            string assemblyName, string entryTypeName, ModuleFailureReason reason, Type exceptionType, Version version)
         {
             var loader = new CountingLoader();
-            var reporter = new RecordingReporter();
-            var runtime = Runtime(assemblyName, entryTypeName, loader, reporter);
+            ModuleRuntime runtime = null;
+            var versionsAtReport = new List<Version>();
+            var reporter = new CallbackReporter(() => versionsAtReport.Add(runtime.ModuleVersion));
+            runtime = Runtime(assemblyName, entryTypeName, loader, reporter);
             List<ModuleRuntimeState> states = Watch(runtime);
 
             Assert.False(runtime.EnsureReady(() => new FakeHost()));
@@ -139,8 +146,11 @@ namespace Modules.Tests
             Assert.Equal(new[] { ModuleRuntimeState.Loading, ModuleRuntimeState.Failed }, states);
             Report report = Assert.Single(reporter.Reports);
             Assert.Equal(HealthyModule.Id, report.ModuleId);
+            Assert.Equal(ModuleOperations.Load, report.Operation);
             Assert.Equal(reason, report.Reason);
             Assert.Equal(exceptionType, report.Exception?.GetType());
+            Assert.Equal(new[] { version }, versionsAtReport);
+            Assert.Equal(version, runtime.ModuleVersion);
 
             // Failed lasts the session: the runtime caches a failed bind, so a second press loads and reports nothing.
             Assert.False(runtime.EnsureReady(() => new FakeHost()));
@@ -167,6 +177,7 @@ namespace Modules.Tests
 
                 AssertFailed(runtime, ModuleFailureReason.AssemblyInvalid);
                 Report report = Assert.Single(reporter.Reports);
+                Assert.Equal(ModuleOperations.Load, report.Operation);
                 Assert.IsType<BadImageFormatException>(report.Exception);
             }
             finally
@@ -181,8 +192,10 @@ namespace Modules.Tests
         public async Task An_Initialize_that_throws_is_retried_once_with_a_new_instance_then_Failed_for_the_session()
         {
             var loader = new CountingLoader();
-            var reporter = new RecordingReporter();
-            var runtime = Runtime(Self, NameOf<InitializeThrowsModule>(), loader, reporter);
+            ModuleRuntime runtime = null;
+            var versionsAtReport = new List<Version>();
+            var reporter = new CallbackReporter(() => versionsAtReport.Add(runtime.ModuleVersion));
+            runtime = Runtime(Self, NameOf<InitializeThrowsModule>(), loader, reporter);
 
             Assert.False(runtime.EnsureReady(() => new FakeHost()));
             AssertFailed(runtime, ModuleFailureReason.InitializeFailed);
@@ -202,9 +215,11 @@ namespace Modules.Tests
             Assert.Equal(2, loader.Calls);
             Assert.All(reporter.Reports, report =>
             {
+                Assert.Equal(ModuleOperations.Initialize, report.Operation);
                 Assert.Equal(ModuleFailureReason.InitializeFailed, report.Reason);
                 Assert.Equal("initialize", report.Exception.Message);
             });
+            Assert.Equal(new[] { Reported, Reported }, versionsAtReport);
 
             await AssertAHealthyModuleInASecondRuntimeStillOpens();
         }
@@ -250,7 +265,7 @@ namespace Modules.Tests
             {
                 Assert.Equal(ModuleFailureReason.None, report.Reason);
                 Assert.IsType<InvalidOperationException>(report.Exception);
-                Assert.Contains("open", report.Operation);
+                Assert.Equal(ModuleOperations.ForEntry("open"), report.Operation);
             });
 
             await AssertAHealthyModuleInASecondRuntimeStillOpens();
@@ -350,7 +365,7 @@ namespace Modules.Tests
             Report report = Assert.Single(reporter.Reports);
             Assert.Equal(ModuleFailureReason.None, report.Reason);
             Assert.Equal("shutdown", report.Exception.Message);
-            Assert.Contains("switched-off", report.Operation);
+            Assert.Equal(ModuleOperations.ForShutdown("switched-off"), report.Operation);
         }
 
         [Fact]
@@ -366,6 +381,8 @@ namespace Modules.Tests
             Assert.False(runtime.EnsureReady(() => null));
             AssertFailed(runtime, ModuleFailureReason.InitializeFailed);
             Assert.Equal(2, reporter.Reports.Count);
+            Assert.All(reporter.Reports, report => Assert.Equal(ModuleOperations.Initialize, report.Operation));
+            Assert.Equal(Reported, runtime.ModuleVersion);   // the identity was read before the host was asked for
         }
 
         [Fact]
@@ -382,6 +399,7 @@ namespace Modules.Tests
             AssertFailed(silent, ModuleFailureReason.AssemblyInvalid);
             Assert.Equal(2, reporter.Reports.Count);
             Assert.Equal("loader", reporter.Reports[0].Exception.Message);
+            Assert.All(reporter.Reports, report => Assert.Equal(ModuleOperations.Load, report.Operation));
         }
 
         [Fact]
@@ -400,6 +418,7 @@ namespace Modules.Tests
             Assert.All(reporter.Reports, report =>
             {
                 Assert.Equal("listener", report.Exception.Message);
+                Assert.Equal(ModuleOperations.StateChanged, report.Operation);
                 Assert.Equal(ModuleFailureReason.None, report.Reason);
             });
         }
@@ -476,7 +495,9 @@ namespace Modules.Tests
 
             Assert.Equal(ModuleRuntimeState.Stopped, runtime.State);
             Assert.Equal(0, module.ShutdownCalls);   // its Initialize never finished
-            Assert.Equal(ModuleFailureReason.InitializeFailed, Assert.Single(reporter.Reports).Reason);
+            Report report = Assert.Single(reporter.Reports);
+            Assert.Equal(ModuleFailureReason.InitializeFailed, report.Reason);
+            Assert.Equal(ModuleOperations.Initialize, report.Operation);
         }
 
         [Fact]
