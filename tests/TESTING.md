@@ -55,6 +55,8 @@ repair lifts its decision into a pure class first**, and tests that. Done during
 | `ConnectivityStatus` | *(moved to its own file so it could be linked)* | `UI.Tests` |
 | `PurgeRules` | which registry entries the updater's purge deletes before a fresh install (U-1, #134); `UpdatePurgeWiringGuardTests` holds `UpdateService` to it | `Update.Tests`, `Sync.Tests` |
 | `RsaSignatureVerifier`, `LicenseSignature` | whether an RSA signature over a text verifies against a PEM public key, and the licence's key and the text its signature covers (U-2, #135); `LicenseSignatureWiringGuardTests` holds `LicenseService` to them | `Core.Tests`, `Sync.Tests` |
+| `ModuleCatalog`, `ModuleStatus`, `ModuleAccessPolicy`, `StartupAudit` | what the host knows about each module without loading it, held consistent (G18) and with one owner per control (G4's pure half); a module's status in the state; who may press a module's button, where the switch never grants and Free never locks (G2, G3); which `mbi.` assemblies were loaded before any press asked for them (G1a's pure half). M1 part (b), design 2.2.1, 2.3.3, 2.5.6 and 2.7 | `Core.Tests` |
+| `ModuleButtonView` | what a module's group and button show, first match wins (G14, design 2.5.5, row 5 as #274 amends it), and that the switch never grants there either (G2) | `UI.Tests` |
 
 Coverage then grows where there is real pain, and never blocks a release.
 
@@ -101,7 +103,7 @@ than shapes:
 
 | Test | Rejects |
 |---|---|
-| `ModuleRuntimeTests` (G9) | a failure that gets out of the runtime, or that leaves a state or reason other than the failure table's (design 2.4.4). Every row of the table runs against fake modules loaded by name, and for each one the reporter hears of the failure once, under its operation and with the module's version once its identity was read; a healthy module in a second runtime still opens |
+| `ModuleRuntimeTests` (G9) | a failure that gets out of the runtime, or that leaves a state or reason other than the failure table's (design 2.4.4). Every row of the table runs against fake modules loaded by name, and for each one the reporter hears of the failure once, under its operation and with the module's version once its identity was read; a healthy module in a second runtime still opens. A retry is pending only between a first `Initialize` failure and the press that retries, and the state listeners and the reporter already see it when they hear of the failure (#274) |
 | `ModuleContractTests` (G10) | a compatibility rule other than the same major and a minor no newer than the host's (design 2.6.6), and operation names that change or collide |
 | `ModuleGuardTests` | a handler's throw that gets out of `ModuleGuard.Run` or `ModuleGuard.Fire`, at once or after an await. `Fire` runs under a synchronisation context that keeps what escapes an `async void`, because xUnit's own context drops it in a test that returns a `Task` |
 

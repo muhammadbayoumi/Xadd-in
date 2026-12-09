@@ -233,7 +233,7 @@ namespace mbiXaddin.Core.UI
             {
                 // Required update hard-locks everything; never show a (misleading) tier here.
                 label = LicenseLabels.Locked;
-                screenTip = "Locked — update the add-in first";
+                screenTip = RequiredUpdateCopy.ButtonTip;
             }
             else if (pending)
             {
@@ -374,7 +374,7 @@ namespace mbiXaddin.Core.UI
         {
             // Disabled/busy states first (order matters — blocked/boot/running win over connectivity).
             if (blocked)
-                return new RibbonButtonView(DataLabels.Locked, "Locked — update the add-in first", false);
+                return new RibbonButtonView(DataLabels.Locked, RequiredUpdateCopy.ButtonTip, false);
             if (!dataReady)
                 return new RibbonButtonView(DataLabels.Loading, "System Initializing", false);
             if (running)
@@ -485,6 +485,12 @@ namespace mbiXaddin.Core.UI
     /// </summary>
     public static class RequiredUpdateCopy
     {
+        /// <summary>
+        /// The screen tip of every ribbon button a required update disables. One constant, so the buttons say the same
+        /// thing: the License, Data and Icons buttons, and each module's button (design 2.5.5, row 3).
+        /// </summary>
+        public const string ButtonTip = "Locked — update the add-in first";
+
         /// <summary>
         /// The panel heading — the SAME words as the button, deliberately. A required update and a
         /// "Critical Update" are one state (<c>UpdatePhaseResolver</c> maps isUpdateRequired straight
@@ -705,7 +711,7 @@ namespace mbiXaddin.Core.UI
             if (blocked)
             {
                 // A required add-in update blocks the whole ribbon (parity with License/Data).
-                label = IconLabels.Locked; screenTip = "Locked — update the add-in first";
+                label = IconLabels.Locked; screenTip = RequiredUpdateCopy.ButtonTip;
             }
             else if (state == IconSyncStatus.Checking)
             {

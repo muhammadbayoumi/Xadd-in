@@ -1,0 +1,47 @@
+// StartupAudit.cs: the start-up audit's decision (design 2.3.3, rule L1; guard G1a). PURE, so it is file-linked into
+// Core.Tests. The add-in calls it at the end of FinalizeStartup with the names of the loaded assemblies and the modules
+// activated this session, and logs one Error when it names any, so telemetry tells the owner.
+
+using System;
+using System.Collections.Generic;
+
+namespace mbiXaddin.Core.Modules
+{
+    /// <summary>Which <c>mbi.</c> assemblies were loaded although no press asked for them.</summary>
+    public static class StartupAudit
+    {
+        private const string MbiPrefix = "mbi.";
+
+        /// <summary>
+        /// Every loaded assembly whose name starts with "mbi.", in load order and each once, except the assemblies of an
+        /// activated module and, once any module is activated, the platform's. Names compare without regard to case, as
+        /// the runtime binds them; a missing name or id is skipped. The ribbon is usable long before FinalizeStartup, so
+        /// a user may legitimately press a module first: that is why the activations are an input.
+        /// </summary>
+        public static IReadOnlyList<string> Unexpected(IEnumerable<string> loadedNames, IEnumerable<string> activatedIds)
+        {
+            if (loadedNames == null) throw new ArgumentNullException(nameof(loadedNames));
+            if (activatedIds == null) throw new ArgumentNullException(nameof(activatedIds));
+
+            var expected = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string id in activatedIds)
+            {
+                if (string.IsNullOrEmpty(id)) continue;
+                expected.Add(ModuleCatalog.PlatformAssembly);
+                ModuleDescriptor module = ModuleCatalog.Find(id);
+                if (module != null) expected.UnionWith(module.Assemblies);
+            }
+
+            var unexpected = new List<string>();
+            var named = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string name in loadedNames)
+            {
+                if (string.IsNullOrEmpty(name) || !name.StartsWith(MbiPrefix, StringComparison.OrdinalIgnoreCase)) continue;
+                if (expected.Contains(name) || !named.Add(name)) continue;
+                unexpected.Add(name);
+            }
+
+            return unexpected.AsReadOnly();
+        }
+    }
+}

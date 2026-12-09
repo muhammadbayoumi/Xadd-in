@@ -1,0 +1,216 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using mbiXaddin.Core.Licensing;
+using mbiXaddin.Core.Modules;
+using mbiXaddin.Core.UI;
+using Xunit;
+
+namespace UI.Tests
+{
+    /// <summary>
+    /// Guard G14 (design 2.5.5 and 2.9): what a module's group and button show, first match wins, with row 5 as the
+    /// owner's answer on #274 amends it ("runtime Failed and no retry pending"). Each row's test makes its condition
+    /// hold, every row above it fail, and every row below it hold too where it can, so a view that checks a lower row
+    /// first gives the lower row's answer. Then the view's half of guard G2: the switch never grants.
+    /// </summary>
+    public class ModuleButtonViewTests
+    {
+        private static readonly ModuleDescriptor Dark = ModuleCatalog.StationX;
+
+        private static readonly ModuleDescriptor Released = new ModuleDescriptor(
+            "released", "Released", "mbi.released.ui", "mbi.released.ui.ReleasedModule", new string[0], 1, "grpReleased",
+            new[] { new EntryCommandDescriptor("open", "btnReleased", "released.core") },
+            new[] { new CapabilityDescriptor("released.core", LicenseTier.Free) },
+            ModuleReleaseStage.Released, 1);
+
+        private static readonly ModuleRuntimeStatus[] Runtimes = (ModuleRuntimeStatus[])Enum.GetValues(typeof(ModuleRuntimeStatus));
+        private static readonly ModuleSwitchState[] Switches = (ModuleSwitchState[])Enum.GetValues(typeof(ModuleSwitchState));
+        private static readonly ModuleAccess[] Accesses = (ModuleAccess[])Enum.GetValues(typeof(ModuleAccess));
+        private static readonly bool[] Both = { false, true };
+
+        private static ModuleStatus Status(ModuleRuntimeStatus runtime, bool retryPending = false,
+                                           ModuleSwitchState switchState = ModuleSwitchState.Unknown, string switchReason = null)
+            => new ModuleStatus(runtime, runtime == ModuleRuntimeStatus.Failed ? "initialize-failed" : null, retryPending,
+                                switchState, switchReason);
+
+        private static ModuleAccessDecision Access(ModuleAccess access) => new ModuleAccessDecision(access, null);
+
+        private static void AssertView(ModuleRibbonView view, ModuleButtonState state, bool groupVisible, bool enabled)
+        {
+            Assert.Equal(state, view.State);
+            Assert.Equal(groupVisible, view.GroupVisible);
+            Assert.Equal(enabled, view.Button.Enabled);
+        }
+
+        [Fact]
+        public void Row_1_a_Dark_module_outside_a_Developer_build_is_hidden_whatever_else_holds()
+        {
+            AssertView(
+                ModuleButtonView.From(Dark, false, true, Status(ModuleRuntimeStatus.Failed, false, ModuleSwitchState.Off, "Paused"), Access(ModuleAccess.Off)),
+                ModuleButtonState.Hidden, false, false);
+
+            // No switch row releases a Dark module (D-M3, answer A), so On shows nothing either.
+            AssertView(
+                ModuleButtonView.From(Dark, false, false, Status(ModuleRuntimeStatus.Ready, false, ModuleSwitchState.On), Access(ModuleAccess.Enabled)),
+                ModuleButtonState.Hidden, false, false);
+        }
+
+        [Fact]
+        public void Row_2_no_row_hides_a_switched_off_module_s_group_by_D_M4_answer_A()
+        {
+            AssertView(
+                ModuleButtonView.From(Released, false, false, Status(ModuleRuntimeStatus.NotLoaded, false, ModuleSwitchState.Off), Access(ModuleAccess.Off)),
+                ModuleButtonState.SwitchedOff, true, false);
+        }
+
+        [Fact]
+        public void Row_3_a_required_update_disables_the_button_with_the_words_every_ribbon_button_uses()
+        {
+            ModuleRibbonView view = ModuleButtonView.From(
+                Dark, true, true, Status(ModuleRuntimeStatus.Failed, false, ModuleSwitchState.Off, "Paused"), Access(ModuleAccess.Pending));
+
+            AssertView(view, ModuleButtonState.Blocked, true, false);
+            Assert.Equal(RequiredUpdateCopy.ButtonTip, view.Button.ScreenTip);
+
+            AssertView(
+                ModuleButtonView.From(Released, false, true, Status(ModuleRuntimeStatus.Loading), Access(ModuleAccess.Locked)),
+                ModuleButtonState.Blocked, true, false);
+        }
+
+        [Fact]
+        public void Row_4_a_switched_off_module_is_disabled_and_its_tip_gives_the_row_s_reason()
+        {
+            ModuleRibbonView view = ModuleButtonView.From(
+                Dark, true, false, Status(ModuleRuntimeStatus.Failed, false, ModuleSwitchState.Off, "Paused for maintenance"), Access(ModuleAccess.Pending));
+
+            AssertView(view, ModuleButtonState.SwitchedOff, true, false);
+            Assert.Equal("Paused for maintenance", view.Button.ScreenTip);
+        }
+
+        [Fact]
+        public void Row_4_a_switch_Off_from_the_access_decision_alone_disables_the_button_too()
+        {
+            AssertView(
+                ModuleButtonView.From(Dark, true, false, Status(ModuleRuntimeStatus.Ready), Access(ModuleAccess.Off)),
+                ModuleButtonState.SwitchedOff, true, false);
+        }
+
+        [Fact]
+        public void Row_4_a_switched_off_module_with_no_reason_has_a_default_tip_and_a_long_reason_is_clamped()
+        {
+            ModuleRibbonView noReason = ModuleButtonView.From(
+                Dark, true, false, Status(ModuleRuntimeStatus.NotLoaded, false, ModuleSwitchState.Off), Access(ModuleAccess.Off));
+            ModuleRibbonView longReason = ModuleButtonView.From(
+                Dark, true, false, Status(ModuleRuntimeStatus.NotLoaded, false, ModuleSwitchState.Off, new string('x', 2000)), Access(ModuleAccess.Off));
+
+            Assert.Equal(ModuleButtonCopy.SwitchedOff(Dark.DisplayName), noReason.Button.ScreenTip);
+            Assert.Equal(RibbonText.MaxLength, longReason.Button.ScreenTip.Length);
+        }
+
+        [Fact]
+        public void Row_5_a_module_Failed_with_no_retry_pending_is_disabled_and_its_tip_says_to_restart_Excel()
+        {
+            ModuleRibbonView view = ModuleButtonView.From(
+                Dark, true, false, Status(ModuleRuntimeStatus.Failed, false, ModuleSwitchState.On), Access(ModuleAccess.Pending));
+
+            AssertView(view, ModuleButtonState.Failed, true, false);
+            Assert.Contains("Restart Excel", view.Button.ScreenTip);
+        }
+
+        [Fact]
+        public void Row_5_as_amended_a_module_Failed_with_its_retry_pending_stays_enabled_for_the_press_that_retries()
+        {
+            ModuleStatus retrying = Status(ModuleRuntimeStatus.Failed, true, ModuleSwitchState.None);
+
+            AssertView(ModuleButtonView.From(Dark, true, false, retrying, Access(ModuleAccess.Enabled)), ModuleButtonState.Ready, true, true);
+            AssertView(ModuleButtonView.From(Dark, true, false, retrying, Access(ModuleAccess.Locked)), ModuleButtonState.Locked, true, true);
+            AssertView(ModuleButtonView.From(Dark, true, false, retrying, Access(ModuleAccess.Pending)), ModuleButtonState.CheckingPlan, true, false);
+        }
+
+        [Fact]
+        public void Row_6_a_loading_module_is_disabled_and_busy()
+        {
+            AssertView(
+                ModuleButtonView.From(Dark, true, false, Status(ModuleRuntimeStatus.Loading, false, ModuleSwitchState.On), Access(ModuleAccess.Pending)),
+                ModuleButtonState.Opening, true, false);
+        }
+
+        [Fact]
+        public void Row_7_a_paid_capability_waiting_for_the_licence_lane_is_disabled()
+        {
+            AssertView(
+                ModuleButtonView.From(Dark, true, false, Status(ModuleRuntimeStatus.Ready), Access(ModuleAccess.Pending)),
+                ModuleButtonState.CheckingPlan, true, false);
+        }
+
+        [Fact]
+        public void Row_8_a_locked_capability_keeps_the_button_enabled()
+        {
+            AssertView(
+                ModuleButtonView.From(Dark, true, false, Status(ModuleRuntimeStatus.Ready), Access(ModuleAccess.Locked)),
+                ModuleButtonState.Locked, true, true);
+        }
+
+        [Fact]
+        public void Row_9_otherwise_the_button_is_enabled()
+        {
+            AssertView(ModuleButtonView.From(Dark, true, false, Status(ModuleRuntimeStatus.NotLoaded), Access(ModuleAccess.Enabled)), ModuleButtonState.Ready, true, true);
+            AssertView(ModuleButtonView.From(Dark, true, false, Status(ModuleRuntimeStatus.Ready), Access(ModuleAccess.Enabled)), ModuleButtonState.Ready, true, true);
+            AssertView(ModuleButtonView.From(Released, false, false, Status(ModuleRuntimeStatus.NotLoaded), Access(ModuleAccess.Enabled)), ModuleButtonState.Ready, true, true);
+        }
+
+        [Fact]
+        public void G2_the_switch_never_grants_On_and_Unknown_show_what_no_row_shows_and_Off_never_enables()
+        {
+            foreach (ModuleDescriptor module in new[] { Dark, Released })
+            foreach (bool developerBuild in Both)
+            foreach (bool blocked in Both)
+            foreach (ModuleRuntimeStatus runtime in Runtimes)
+            foreach (bool retryPending in Both)
+            foreach (ModuleAccess access in Accesses)
+            {
+                ModuleRibbonView withoutRow = ModuleButtonView.From(
+                    module, developerBuild, blocked, Status(runtime, retryPending, ModuleSwitchState.None), Access(access));
+
+                Assert.Equal(withoutRow, ModuleButtonView.From(
+                    module, developerBuild, blocked, Status(runtime, retryPending, ModuleSwitchState.On), Access(access)));
+                Assert.Equal(withoutRow, ModuleButtonView.From(
+                    module, developerBuild, blocked, Status(runtime, retryPending, ModuleSwitchState.Unknown), Access(access)));
+                Assert.False(ModuleButtonView.From(
+                    module, developerBuild, blocked, Status(runtime, retryPending, ModuleSwitchState.Off), Access(access)).Button.Enabled);
+            }
+        }
+
+        [Fact]
+        public void The_label_is_the_module_s_name_in_every_state_and_every_shown_tip_fits_the_ribbon()
+        {
+            foreach (ModuleDescriptor module in new[] { Dark, Released })
+            foreach (bool developerBuild in Both)
+            foreach (bool blocked in Both)
+            foreach (ModuleRuntimeStatus runtime in Runtimes)
+            foreach (bool retryPending in Both)
+            foreach (ModuleSwitchState switchState in Switches)
+            foreach (ModuleAccess access in Accesses)
+            {
+                ModuleRibbonView view = ModuleButtonView.From(
+                    module, developerBuild, blocked, Status(runtime, retryPending, switchState), Access(access));
+
+                Assert.Equal(module.DisplayName, view.Button.Label);
+                Assert.Equal(view.State != ModuleButtonState.Hidden, view.GroupVisible);
+                if (view.GroupVisible)
+                {
+                    Assert.False(string.IsNullOrEmpty(view.Button.ScreenTip));
+                    Assert.True(view.Button.ScreenTip.Length <= RibbonText.MaxLength);
+                }
+            }
+        }
+
+        [Fact]
+        public void A_missing_module_or_status_is_refused()
+        {
+            Assert.Throws<ArgumentNullException>(() => ModuleButtonView.From(null, true, false, ModuleStatus.Initial, Access(ModuleAccess.Enabled)));
+            Assert.Throws<ArgumentNullException>(() => ModuleButtonView.From(Dark, true, false, null, Access(ModuleAccess.Enabled)));
+        }
+    }
+}

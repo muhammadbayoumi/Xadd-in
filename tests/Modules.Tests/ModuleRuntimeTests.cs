@@ -173,6 +173,7 @@ namespace Modules.Tests
             Assert.Equal(version, runtime.ModuleVersion);
 
             // Failed lasts the session: the runtime caches a failed bind, so a second press loads and reports nothing.
+            Assert.False(runtime.RetryPending);
             Assert.False(runtime.EnsureReady(() => new FakeHost()));
             Assert.False(await runtime.RunEntryAsync(Open));
             AssertFailed(runtime, reason);
@@ -264,6 +265,55 @@ namespace Modules.Tests
             Assert.Equal(1, second.InitializeCalls);
             Assert.Same(host, second.Host);
             Assert.Single(reporter.Reports);
+        }
+
+        // The host keeps the button enabled while a retry is pending and disables it only after the second failure (design
+        // 2.5.5, row 5, as the owner's answer on #274 amends it). The bridge publishes the status from a state listener,
+        // and the reporter decides on its dialog when it hears of the failure, so both must already see the right answer.
+        [Fact]
+        public void A_retry_is_pending_only_between_a_first_Initialize_failure_and_the_press_that_retries()
+        {
+            var loader = new CountingLoader();
+            ModuleRuntime runtime = null;
+            var pendingAtReport = new List<bool>();
+            var reporter = new CallbackReporter(() => pendingAtReport.Add(runtime.RetryPending));
+            runtime = Runtime(Self, NameOf<InitializeThrowsModule>(), loader, reporter);
+            var heard = new List<(ModuleRuntimeState, bool)>();
+            runtime.StateChanged += (sender, e) => heard.Add((runtime.State, runtime.RetryPending));
+
+            Assert.False(runtime.RetryPending);
+            Assert.False(runtime.EnsureReady(() => new FakeHost()));
+            Assert.True(runtime.RetryPending);
+            Assert.False(runtime.EnsureReady(() => new FakeHost()));
+            Assert.False(runtime.RetryPending);
+
+            Assert.Equal(
+                new[]
+                {
+                    (ModuleRuntimeState.Loading, false), (ModuleRuntimeState.Failed, true),
+                    (ModuleRuntimeState.Loading, false), (ModuleRuntimeState.Failed, false),
+                },
+                heard);
+            Assert.Equal(new[] { true, false }, pendingAtReport);
+        }
+
+        [Fact]
+        public void A_retry_that_opens_the_module_or_a_Stop_leaves_no_retry_pending()
+        {
+            var opened = Runtime(Self, NameOf<HealthyModule>(), new ScriptedLoader(
+                () => ModuleLoadResult.Loaded(new InitializeThrowsModule()), () => ModuleLoadResult.Loaded(new HealthyModule())), new RecordingReporter());
+            var stopped = Runtime(Self, NameOf<InitializeThrowsModule>(), new CountingLoader(), new RecordingReporter());
+            Assert.False(opened.EnsureReady(() => new FakeHost()));
+            Assert.False(stopped.EnsureReady(() => new FakeHost()));
+            Assert.True(opened.RetryPending);
+            Assert.True(stopped.RetryPending);
+
+            Assert.True(opened.EnsureReady(() => new FakeHost()));
+            stopped.Stop("excel-closing");
+
+            Assert.False(opened.RetryPending);
+            Assert.False(stopped.RetryPending);
+            Assert.False(stopped.EnsureReady(() => new FakeHost()));
         }
 
         [Theory]
@@ -441,6 +491,7 @@ namespace Modules.Tests
             Assert.Equal(ModuleOperations.Initialize, report.Operation);
             Assert.IsType<InvalidOperationException>(report.Exception);
             Assert.Equal(Reported, runtime.ModuleVersion);   // the identity was read before the host was asked for
+            Assert.True(runtime.RetryPending);
 
             Assert.True(runtime.EnsureReady(() => new FakeHost()));
             Assert.Single(reporter.Reports);
