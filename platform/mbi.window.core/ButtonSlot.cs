@@ -3,13 +3,17 @@ using System;
 namespace mbi.window.core
 {
     /// <summary>
-    /// One place in the window for a button, under the owner's rule of 2026-12-07 (muhammadbayoumi/oxygen#5,
-    /// issuecomment-7492255666):
+    /// One place in the window for a button. The owner's rule of 2026-12-07 (muhammadbayoumi/oxygen#5,
+    /// issuecomment-7492255666), with their answer of 2026-12-09 on what adding a button means (#267):
     /// <list type="bullet">
     /// <item><description>a button whose use is not decided yet still appears in its place, inactive;</description></item>
     /// <item><description>a fixed button is the same in every product, and a product cannot change it;</description></item>
-    /// <item><description>in a per-product place, a product may leave the button out, hide it, or put another job and icon, or another button, in its place.</description></item>
+    /// <item><description>a per-product button may be left out, hidden, or given another job and icon;</description></item>
+    /// <item><description>a product may add a new button of its own beside the buttons already there.</description></item>
     /// </list>
+    /// A place carries the first three: <see cref="LeaveOut"/>, <see cref="Hide"/>, and <see cref="Put"/>, which may
+    /// change the id too where the name changes with the job. The fourth adds a place, so it belongs to the parts that
+    /// hold the places, which wait for the list of the window's buttons (#267).
     /// The window sets each place's scope and the button that starts in it. A button is known by its id, text the
     /// window maps to its name. Its glyph is a Lucide name, or null where it has none. Not thread-safe: the window
     /// uses it on its UI thread. StationX's shell design models a page's actions another way, as ActionDescriptor

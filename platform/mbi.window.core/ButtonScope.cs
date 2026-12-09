@@ -10,8 +10,8 @@ namespace mbi.window.core
         Fixed,
 
         /// <summary>
-        /// The pattern keeps the place. A product may leave the button out, hide it, or put another job and icon,
-        /// or another button, in its place.
+        /// The pattern keeps the place. A product may leave the button out, hide it, or give it another job and
+        /// icon. A new button of a product's own goes beside the others, in a part (#267).
         /// </summary>
         PerProduct,
     }
