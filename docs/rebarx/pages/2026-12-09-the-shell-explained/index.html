@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>الـ shell بالرسم: ننتظره أم لا</title>
+<meta name="claude:search" content="An explainer for a non-programmer owner: what the platform 'shell' of an Excel add-in is, what it does when a module button is pressed, what it protects the user from, and the pros and cons of waiting for it before the first version of a pile reinforcement module, with the design's own day estimates.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE plain words for an engineer who is not a programmer
+   IDEA one picture of the shell, then the two roads side by side
+   COLOUR the RebarX question sheet's palette: blue marks the recommended road, red a risk, violet the shell
+   TYPE IBM Plex Sans Arabic 700 for titles, 400 for text
+   LAYOUT picture first; cards in a grid that falls to one column under 600px */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1a2e);--ink:light-dark(#111820,#e4ecf5);--mut:light-dark(#56616e,#a3b3c6);--line:light-dark(#c9d1da,#2b4a6e);--panel:light-dark(#f3f6f9,#102540);--blue:light-dark(#1f4fd1,#86a8ff);--orange:light-dark(#b8410c,#ff9f63);--violet:light-dark(#7a3db8,#cfa8f5);--warn:light-dark(#c92a2a,#ff8f8f);--ok:light-dark(#2b7a3d,#8fd19e)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 "IBM Plex Sans Arabic",Tahoma,Arial,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(22px,4vw,46px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1180px;margin-inline:auto}
+.top{background:var(--panel);border-bottom:1px solid var(--line)}
+h1{font-size:clamp(30px,4.2vw,44px);line-height:1.15;margin:0 0 10px;font-weight:700;text-wrap:balance}
+h2{font-size:clamp(21px,2.5vw,27px);line-height:1.3;margin:0 0 12px;font-weight:700;text-wrap:balance}
+h3{font-size:18px;margin:0 0 8px;font-weight:700}
+p{margin:0 0 12px;max-width:74ch}
+.lead{font-size:17.5px}
+.spec{color:var(--mut);font-size:15px}
+.q{border-top:1px solid var(--line)}
+.ltr{direction:ltr;unicode-bidi:isolate}
+/* the picture */
+.map{display:grid;grid-template-columns:minmax(0,1fr) 54px minmax(0,1.25fr) 54px minmax(0,1fr);grid-template-rows:auto auto auto;gap:0;margin:16px 0 8px;align-items:stretch}
+.box{border:1.5px solid var(--line);border-radius:8px;padding:12px 14px;background:var(--bg)}
+.box h3{font-size:17px}
+.box ul{margin:0;padding-inline-start:18px}
+.box li{margin-bottom:4px}
+.shell{border:2.5px solid var(--violet);background:light-dark(#f7f1fd,#1d1838)}
+.shell h3{color:var(--violet)}
+.mods{grid-column:3;grid-row:1;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;border:1.5px dashed var(--line);border-radius:8px;padding:10px}
+.chip{border:1.5px solid var(--line);border-radius:20px;padding:3px 12px;font-weight:600;background:var(--panel)}
+.chip.rx{border-color:var(--blue);color:var(--blue)}
+.down{grid-column:3;grid-row:2;display:flex;align-items:center;justify-content:center;color:var(--mut);font-size:14px;padding-block:8px;text-align:center}
+.down span{border-inline-start:2px solid var(--violet);padding-inline-start:8px}
+.excel{grid-column:1;grid-row:3}
+.sh{grid-column:3;grid-row:3}
+.win{grid-column:5;grid-row:3}
+.arrow{grid-row:3;display:flex;align-items:center;justify-content:center;font-size:26px;color:var(--violet)}
+.a1{grid-column:2}.a2{grid-column:4}
+.cap{color:var(--mut);font-size:15px}
+@media(max-width:760px){.map{grid-template-columns:minmax(0,1fr);grid-template-rows:auto}
+ .mods,.down,.excel,.sh,.win,.arrow{grid-column:1;grid-row:auto}.arrow{height:34px;transform:rotate(90deg)}.down{height:34px}}
+/* tables */
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15.5px;margin:8px 0 12px}
+th,td{border-bottom:1px solid var(--line);padding:8px 9px;text-align:start;vertical-align:top}
+th{font-weight:600;color:var(--mut)}
+td.who{white-space:nowrap;font-weight:600}
+td.who.s{color:var(--violet)}td.who.r{color:var(--blue)}
+td.n{white-space:nowrap;font-variant-numeric:tabular-nums}
+tr.sum td{font-weight:700;border-bottom:2px solid var(--line)}
+/* cards */
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px;margin:10px 0}
+.card{border:1px solid var(--line);border-radius:8px;padding:12px 14px;background:var(--bg)}
+.card .with{color:var(--ok);font-weight:600}
+.card .without{color:var(--warn);font-weight:600}
+.card p{margin:0 0 8px}
+.src{font-size:13.5px;color:var(--mut)}
+.roads{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px;margin:10px 0}
+.road{border:1px solid var(--line);border-radius:10px;padding:14px 16px;background:var(--bg)}
+.road.rec{border:2.5px solid var(--blue)}
+.badge{display:inline-block;font-size:13px;font-weight:700;color:var(--blue);border:1.5px solid var(--blue);border-radius:14px;padding:0 10px;margin-bottom:6px}
+.road h3{font-size:19px}
+.pc{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.pros,.cons{border-radius:6px;padding:8px 12px}
+.pros{background:light-dark(#eef7f0,#12301d)}
+.cons{background:light-dark(#fbefef,#341a1f)}
+.pros b{color:var(--ok)}.cons b{color:var(--warn)}
+.pros ul,.cons ul{margin:4px 0 0;padding-inline-start:20px}
+.pros li,.cons li{margin-bottom:5px}
+.note{border-inline-start:4px solid var(--violet);background:var(--panel);padding:10px 14px;border-radius:4px;margin:12px 0}
+.small{font-size:14.5px;color:var(--mut)}
+</style>
+</head>
+<body>
+
+<header class="band top">
+<div class="wrap">
+<h1>الـ shell: ما هو، ولماذا ننتظره أو لا ننتظره</h1>
+<p class="lead">سؤالان من أسئلة RebarX يدوران حول قطعة واحدة لا تراها في Excel، اسمها الـ shell. هذه الصفحة ترسمها، وتشرح ما يحميك منه، ثم تضع الطريقين جنباً إلى جنب بمزايا كل منهما وعيوبه.</p>
+<p class="spec">المصدر تصميم المنصة نفسه، <span class="ltr">docs/stationx/STATIONX-DESIGN.md</span>، وأرقام سطوره في آخر الصفحة. كل عدد أيام هنا تقدير ذلك التصميم لمطوّر واحد. 2026-12-09.</p>
+</div>
+</header>
+
+<section class="band">
+<div class="wrap">
+<h2>1. الـ shell في صورة واحدة</h2>
+<div class="map" role="img" aria-label="الـ modules فوق الـ shell، والـ shell في الوسط بين ملف Excel والنافذة">
+  <div class="mods"><span class="chip">StationX</span><span class="chip rx">RebarX</span><span class="chip">ما يأتي بعدهما</span></div>
+  <div class="down"><span>كل module يعطي الـ shell محتواه: الرسم، جدول الحديد، التحذيرات</span></div>
+  <div class="box excel"><h3>ملف Excel</h3><ul><li>الجداول الستة التي تكتبها</li><li>شيت BBS للطباعة</li></ul></div>
+  <div class="arrow a1" aria-hidden="true">⇄</div>
+  <div class="box shell sh"><h3>الـ shell</h3><ul><li>يعرف أي ملف تعمل عليه</li><li>يقرأ الجداول من الملف، ويكتب فيه بأمان</li><li>يفتح النافذة، ويضع فيها محتوى الـ module</li><li>يحصر أخطاء الـ module في مكانها</li></ul></div>
+  <div class="arrow a2" aria-hidden="true">⇄</div>
+  <div class="box win"><h3>النافذة</h3><ul><li>تبنيها جلسة النافذة الآن</li><li>تعرض ما يضعه الـ shell فيها</li></ul></div>
+</div>
+<p class="cap">الـ shell وسيط: لا زر له ولا شاشة. لكن كل ما يصل من الـ module إلى النافذة أو إلى ملفك يمر به.</p>
+
+<h3 style="margin-top:22px">لماذا لا يكتب RebarX في Excel بنفسه؟</h3>
+<p>لأن تصميم المنصة يمنعه عمداً، بقاعدتين:</p>
+<ol>
+<li><b>الـ module لا يرى Excel أصلاً.</b> لا يرجع أي module إلى Office، ويفحص ذلك اختبار يعمل على كل build (القاعدة X2، والاختبار G7).</li>
+<li><b>للملف مالك واحد هو الـ shell.</b> كل قراءة وكتابة في جداول الـ module تمر به، حتى لا يكتب طرفان في الملف في اللحظة نفسها (القرار CR-M1).</li>
+</ol>
+<p>لذلك فإن «لا ننتظر الـ shell» لا يعني أن يكتب RebarX في الملف بنفسه. يعني أن نبني له طريقاً مؤقتاً داخل الـ add-in، يُستبدل بعضه حين يصل الـ shell.</p>
+</div>
+</section>
+
+<section class="band q">
+<div class="wrap">
+<h2>2. ماذا يحدث حين تضغط زر RebarX، ومن يقوم بكل خطوة</h2>
+<div class="scroll"><table>
+<thead><tr><th>الخطوة</th><th>من يقوم بها</th></tr></thead>
+<tbody>
+<tr><td>تضغط زر RebarX</td><td class="who">أنت</td></tr>
+<tr><td>يعرف أي ملف مفتوح، ويفتح نافذة RebarX لهذا الملف. لكل ملف نافذته</td><td class="who s">الـ shell</td></tr>
+<tr><td>يقرأ الجداول الستة من الملف</td><td class="who s">الـ shell</td></tr>
+<tr><td>يحسب جدول الحديد والتحذيرات</td><td class="who r">RebarX، وهذا الجزء جاهز اليوم</td></tr>
+<tr><td>يرسم الخازوق: الواجهة والمقاطع</td><td class="who r">RebarX</td></tr>
+<tr><td>يضع الرسم وجدول الحديد والتحذيرات في النافذة</td><td class="who s">الـ shell</td></tr>
+<tr><td>يكتب شيت BBS في الملف</td><td class="who s">الـ shell</td></tr>
+</tbody></table></div>
+<p class="small">خمس خطوات من سبع على الـ shell. لهذا لا يفتح زر RebarX النافذة، ولا يصل إلى الملف، قبل أن يوجد الـ shell أو طريق مؤقت مكانه.</p>
+</div>
+</section>
+
+<section class="band q">
+<div class="wrap">
+<h2>3. ما يحميك منه الـ shell</h2>
+<p>خمسة مواقف عادية في Excel. في كل منها: ما يفعله الـ shell، وما يحدث على طريق مؤقت لا يملك حمايته.</p>
+<div class="grid">
+<div class="card"><h3>تكتب في خلية بينما RebarX يكتب</h3>
+<p><span class="with">مع الـ shell:</span> تنتظر الكتابة حتى يفرغ Excel ثم تدخل، ولا يضيع شيء.</p>
+<p><span class="without">على طريق مؤقت:</span> يرفض Excel الكتابة، وعلى الطريق المؤقت أن يعالج ذلك بنفسه.</p>
+<p class="src">D-S3</p></div>
+<div class="card"><h3>ملفان مفتوحان</h3>
+<p><span class="with">مع الـ shell:</span> لكل ملف نافذة RebarX خاصة به، فلا يُكتب جدول الحديد في الملف الخطأ.</p>
+<p><span class="without">على طريق مؤقت:</span> عليه أن يتأكد من الملف بنفسه.</p>
+<p class="src">D-S1</p></div>
+<div class="card"><h3>Ctrl+Z بعد أن يكتب RebarX</h3>
+<p>كل كتابة من الـ add-in تمسح سجل التراجع في Excel، مع الـ shell وبدونه.</p>
+<p><span class="with">مع الـ shell:</span> تقول لك النافذة ذلك مرة واحدة، ولها تراجع خاص بتعديلاتها.</p>
+<p><span class="without">على طريق مؤقت:</span> يُمسح السجل دون تنبيه.</p>
+<p class="src">D-S5</p></div>
+<div class="card"><h3>ملف للقراءة فقط، أو مفتوح في Protected View</h3>
+<p><span class="with">مع الـ shell:</span> يُرفض قبل أي كتابة، مع السبب وطريقة الخروج.</p>
+<p><span class="without">على طريق مؤقت:</span> تفشل الكتابة في منتصفها.</p>
+<p class="src">D-S4</p></div>
+<div class="card"><h3>خطأ داخل RebarX</h3>
+<p><span class="with">مع الـ shell:</span> يظهر الخطأ في جزء RebarX من النافذة وحده، ويُسجَّل، ويبقى Excel يعمل.</p>
+<p><span class="without">على طريق مؤقت:</span> عليه أن يحصر الخطأ بنفسه.</p>
+<p class="src">ShellGuard، القسم 3.12</p></div>
+</div>
+<div class="note">هذه الحمايات تهم حين يستعمل RebarX مستخدمون في ملفات حقيقية. أما وأنت تراجع الرسم وجدول الحديد على حالات تجريبية في جهازك، فغيابها خطر صغير.</div>
+</div>
+</section>
+
+<section class="band q">
+<div class="wrap">
+<h2>4. الطريقان جنباً إلى جنب</h2>
+<p>في الطريقين يحتاج زر RebarX الجزء b4 من جلسة M1، وهو ينتظر دراسة تبويب Module (#180). وفي الطريقين يُبنى الـ shell. الفرق هو: هل تبدأ مراجعتك قبله أم بعده.</p>
+<div class="roads">
+<div class="road rec">
+<span class="badge">مُوصى به</span>
+<h3>الطريق 1: نبدأ المراجعة دون انتظار، وننشر بعد الـ shell</h3>
+<p>نسخة RebarX الأولى تعمل على طريق مؤقت في نسخة المطوّر، على جهازك وحده. تكتب الجداول في شيتات Excel، وتضغط الزر، فترى جدول الحديد والرسم في نافذة مؤقتة. وفي الوقت نفسه تبني جلسة أخرى الـ shell. وقبل أن يُنشر RebarX للمستخدمين، ينتقل إلى نافذة الـ shell.</p>
+<div class="pc">
+<div class="pros"><b>المزايا</b><ul>
+<li>تبدأ مراجعتك للرسم وجدول الحديد مبكراً، وتجري أثناء بناء الـ shell. فيُنشر RebarX أسرع في المجموع، لأن المراجعة لا تأتي بعد الـ shell بل معه.</li>
+<li>الحساب والرسم اللذان نكتبهما الآن يبقيان كما هما.</li>
+<li>قراءة الجداول وكتابة شيت BBS تُبنيان في مكانهما النهائي في المنصة، كما في خطوة StationX الأولى (SX-W). فلا تُرميان، ولا تكسران قاعدة المالك الواحد.</li>
+</ul></div>
+<div class="cons"><b>العيوب</b><ul>
+<li>النافذة المؤقتة تُرمى حين يصل الـ shell، فهذا الجزء يُعمل مرتين.</li>
+<li>تعمل على جهازك وحده، في نسخة المطوّر، لا عند المستخدمين.</li>
+<li>بلا حمايات الـ shell الخمس، فهي للتجربة لا لملفات حقيقية.</li>
+<li>تبدو النافذة المؤقتة مختلفة عن النافذة النهائية.</li>
+</ul></div>
+</div>
+</div>
+<div class="road">
+<h3>الطريق 2: ننتظر الـ shell، ثم نبني RebarX مرة واحدة</h3>
+<p>لا شيء مؤقت. تبني جلسة أخرى الـ shell أولاً، ثم يُبنى RebarX عليه مباشرة، وتبدأ مراجعتك بعدها.</p>
+<div class="pc">
+<div class="pros"><b>المزايا</b><ul>
+<li>يُبنى كل شيء مرة واحدة، ولا يُرمى شيء.</li>
+<li>يبدو RebarX ويعمل مثل كل module آخر من أول يوم.</li>
+<li>الحمايات الخمس موجودة من النسخة الأولى.</li>
+</ul></div>
+<div class="cons"><b>العيوب</b><ul>
+<li>لا تبدأ مراجعتك إلا بعد الـ shell. وقطعه التي يحتاجها عرض الرسم في النافذة يقدّرها التصميم بـ 37 إلى 54 يوماً لمطوّر واحد (القسم 6)، ولم يبدأ أحد أياً منها.</li>
+<li>كل خطأ تجده في المراجعة يظهر متأخراً، فيتأخر النشر بقدر مدة المراجعة كلها.</li>
+</ul></div>
+</div>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band q">
+<div class="wrap">
+<h2>5. من يبني الـ shell</h2>
+<p>في الطريقين لا بد أن يبنيه أحد. ولم يبدأه أحد بعد: لا فرع له ولا PR (#136)، ولا يسنده أي سجل إلى أي جهاز.</p>
+<div class="roads">
+<div class="road rec"><span class="badge">مُوصى به</span><h3>جلسة جديدة تبدأ الآن</h3>
+<div class="pc">
+<div class="pros"><b>المزايا</b><ul><li>تعمل بالتوازي مع جلسة M1 ومع RebarX هنا، فهي الأسرع.</li><li>تتفرغ للمنصة، فتبقى قراراتها متسقة مع StationX ومع النافذة.</li></ul></div>
+<div class="cons"><b>العيوب</b><ul><li>جلسة أخرى تنسّق مع جلسة النافذة وجلسة M1.</li><li>تبدأ بخطة تعرضها عليك، فتزيد القرارات المطلوبة منك.</li></ul></div>
+</div></div>
+<div class="road"><h3>هذه الجلسة بعد دمج #282</h3>
+<div class="pc">
+<div class="pros"><b>المزايا</b><ul><li>لا جلسة جديدة.</li><li>تعرف بالضبط ما يحتاجه RebarX.</li></ul></div>
+<div class="cons"><b>العيوب</b><ul><li>عمل RebarX نفسه، أي الرسم وجدول الحديد، ينتظر خلف الـ shell، فهو أبطأ.</li><li>يختلط عمل المنصة بعمل الـ module في جلسة واحدة.</li></ul></div>
+</div></div>
+<div class="road"><h3>حسب ترتيب التصميم</h3>
+<div class="pc">
+<div class="pros"><b>المزايا</b><ul><li>كما خُطط تماماً، وStationX أولاً.</li></ul></div>
+<div class="cons"><b>العيوب</b><ul><li>الأبطأ: ينتظر SX-3 على الجهاز الآخر، ثم SX-W، وRebarX ينتظر معه.</li></ul></div>
+</div></div>
+</div>
+</div>
+</section>
+
+<section class="band q">
+<div class="wrap">
+<h2>6. الوقت، بتقدير التصميم</h2>
+<p>القطع التي يحتاجها عرض رسم أي module داخل النافذة:</p>
+<div class="scroll"><table>
+<thead><tr><th>القطعة</th><th>ما هي</th><th>الأيام</th><th>تنتظر</th></tr></thead>
+<tbody>
+<tr><td class="n ltr">SP-S</td><td>تجربة الـ shell: لوحة المفاتيح، والشاشات بدقات مختلفة، وفتح النافذة وإغلاقها، وتكلفة الرسم</td><td class="n">7–9</td><td>لا شيء</td></tr>
+<tr><td class="n ltr">SH-1</td><td>قلب الـ shell: أي module مفتوح لأي ملف، وطريق الـ module إليه</td><td class="n">5–7</td><td>SP-S، وD-S1 (مُجاب)</td></tr>
+<tr><td class="n ltr">ST</td><td>تصميم شاشات الـ shell بمراحل التصميم المتّبعة</td><td class="n">6–10</td><td>#99</td></tr>
+<tr><td class="n ltr">SH-6</td><td>النافذة نفسها: فتحها وإغلاقها وتركيزها وحجمها</td><td class="n">6–10</td><td>ST، وSP-S، وD-S1</td></tr>
+<tr><td class="n ltr">SH-5</td><td>قلب الرسم: المشهد، والتكبير، والقص</td><td class="n">6–8.5</td><td>D-P2 (مُجاب)</td></tr>
+<tr><td class="n ltr">SH-10</td><td>لوحة الرسم داخل النافذة، والتكبير والتحريك</td><td class="n">7–9.5</td><td>D-P2 (مُجاب)</td></tr>
+<tr class="sum"><td></td><td>المجموع لو بُنيت واحدة بعد الأخرى</td><td class="n">37–54</td><td></td></tr>
+</tbody></table></div>
+<p class="small">بعض هذه القطع يمكن أن تُبنى بالتوازي، وبعض النافذة قد تغطيه جلسة النافذة، ولم يُحدَّد ذلك بعد: هذا أول ما تحدده خطة من يبني الـ shell. والكتابة في الجداول من النافذة تحتاج فوقها SH-2 وSH-4 وSH-9، من 21.5 إلى 29.5 يوماً أخرى.</p>
+<p class="src ltr">STATIONX-DESIGN.md: X2 :791 · G7 :831 · CR-M1 :287-291 · D-S1 :2930, :3109 · D-S3 :2995 · D-S5 :3006 · D-S4 :3018 · ShellGuard :621 (3.12) · SX-W :2617 · SP-S :2638 · SH-1 :2671 · SH-2 :2679 · SH-4 :2689 · SH-5 :2704 · ST :2714 · SH-6 :2719 · SH-9 :2735 · SH-10 :2746</p>
+</div>
+</section>
+
+</body>
+</html>

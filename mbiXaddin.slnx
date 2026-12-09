@@ -7,6 +7,7 @@
   <Project Path="platform/mbi.window.core/mbi.window.core.csproj" />
   <Project Path="tests/Core.Tests/Core.Tests.csproj" />
   <Project Path="tests/Export.Tests/Export.Tests.csproj" />
+  <Project Path="tests/Gallery.Tests/Gallery.Tests.csproj" />
   <Project Path="tests/Icon.Tests/Icon.Tests.csproj" />
   <Project Path="tests/Logging.Tests/Logging.Tests.csproj" />
   <Project Path="tests/Modules.Tests/Modules.Tests.csproj" />
@@ -19,4 +20,5 @@
   <Project Path="tests/UI.Tests/UI.Tests.csproj" />
   <Project Path="tests/Update.Tests/Update.Tests.csproj" />
   <Project Path="tests/Window.Core.Tests/Window.Core.Tests.csproj" />
+  <Project Path="tools/gallery/mbi.gallery.csproj" />
 </Solution>
