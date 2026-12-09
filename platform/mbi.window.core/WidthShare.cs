@@ -11,8 +11,8 @@ namespace mbi.window.core
     /// page would fall under <see cref="WindowSizes.PageFloor"/>;</description></item>
     /// <item><description>then the side pane narrows, down to <see cref="WindowSizes.SidePaneNarrowest"/>.</description></item>
     /// </list>
-    /// The page takes the rest, so the parts beside it add up to the window's width, and it keeps its floor at the
-    /// window's minimum width and wider. Under the minimum width, which the window does not narrow to, the floor gives
+    /// The page takes the rest, so it and the parts beside it add up to the window's width, and it keeps its floor at
+    /// the window's minimum width and wider. Under the minimum width, which the window does not narrow to, the floor gives
     /// way and no part goes below 0. A part that hides or narrows keeps the width the user gave it, and takes it again
     /// when the window widens. The side pane and the Activity panel take turns, as Supabase's panels do, until Claude
     /// is measured with both open. StationX's shell design shares the width another way
@@ -90,8 +90,9 @@ namespace mbi.window.core
         public int ActivityPanelWidth => ActivityPanel();
 
         /// <summary>
-        /// Whether A1 shows its mode switch, which Claude's shows only while the sidebar takes its width beside the page.
-        /// A1 keeps its menu, the sidebar toggle, back and forward at every width.
+        /// Whether A1 shows its mode switch: only while the sidebar takes its width beside the page. Claude's goes when
+        /// the window's width hides the sidebar; what its toggle does to the switch is not measured yet. A1 keeps its
+        /// menu, the sidebar toggle, back and forward at every width.
         /// </summary>
         public bool ShowsModeSwitch => SidebarBeside() > 0;
 
