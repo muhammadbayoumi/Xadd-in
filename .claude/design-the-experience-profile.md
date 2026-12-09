@@ -131,9 +131,11 @@ short:
 **Sizes.**
 
 - **The mbi.platform window:** its minimum size and a typical working size, each at 100 %,
-  150 % and 200 % display scale. The floor is the minimum size at 200 %. Not on record —
-  the minimum size, and which Windows text-size settings the window follows; the shell's
-  design proposes them, and the owner confirms them with its mock-up.
+  150 % and 200 % display scale. The floor is the minimum size at 200 %. The minimum size
+  is 600 × 400, which the owner approved on 2026-12-09 (muhammadbayoumi/oxygen#5,
+  issuecomment-7550606294); `platform/mbi.window.core/WindowSizes.cs` holds it. Not on
+  record — which Windows text-size settings the window follows; the shell's design
+  proposes them, and the owner confirms them with its mock-up.
 - **Dialogs:** the size their content takes, at the same three scales.
 - **The ribbon:** Excel's window at its usual size and at the widths where Office collapses
   Xadd-in's groups, at 100 % and 150 %. Not on record — those widths; the first ribbon
