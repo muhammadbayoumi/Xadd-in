@@ -720,6 +720,7 @@ namespace mbiXaddin
             || item == this.btnDiesel            // RibbonControlService.RebindAllButtons
             || item == this.btnLiquidBitumen     //   ""  (re-asserted by RefreshDynamicRibbon)
             || item == this.btnStationX          // MOCK (#180; never merges): Mock180Render
+            || item == this.btnStationXRateX     // MOCK (#180; never merges): Mock180Render
             || item == this.tglShowTabModule;    // MOCK (#180; never merges): Mock180Render
 
         private void ApplyStateToControls(AddinSnapshot snap)
@@ -1313,6 +1314,8 @@ namespace mbiXaddin
         //   group=, tab=, toggle=   the group's, tab's and toggle's labels [StationX, Module, Module]
         //   btnimage=, tglimage=    an imageMso name; svg:<path> (IconService.RenderSvg, as the icon set draws it);
         //                           svgc:<path>|#RRGGBB (the same SVG with currentColor in that colour); none [none]
+        //   place=module | ratex    the group on the Module tab (design 2.5.1), or on RateX with no toggle or tab
+        //                           (Microsoft's alternative to a tab with one command) [module]
         //   tabshown=1              the toggle pressed and the tab shown
         //   select=module | ratex   activates that tab, each time the file changes
         //   busy=1                  the toggle takes design 2.5.2's busy path as written (change dropped, logged)
@@ -1325,7 +1328,7 @@ namespace mbiXaddin
         private string _m180Text;
         private bool _m180Dumped, _m180InTick, _m180Busy, _m180Loaded;
         private string _m180Row = "9", _m180Press = "placeholder", _m180Retry = "fail";
-        private string _m180Reason, _m180Dialog;
+        private string _m180Reason, _m180Dialog, _m180Place = "module";
         private string _m180Label = "Open StationX";
         private int _m180OpeningMs = 1200;
 
@@ -1381,17 +1384,20 @@ namespace mbiXaddin
             _m180Retry = Get("retry", "fail");
             _m180Reason = Get("reason", null);
             _m180Label = Get("label", "Open StationX");
+            _m180Place = Get("place", "module");
             _m180Busy = Get("busy", "0") == "1";
             _m180OpeningMs = int.TryParse(Get("opening", null), out var ms) ? ms : 1200;
             _m180Loaded = false;   // each change of the file starts a fresh session's first press
 
             this.grpStationX.Label = Get("group", "StationX");
+            this.grpStationXRateX.Label = this.grpStationX.Label;
             this.tabModule.Label = Get("tab", "Module");
             this.tglShowTabModule.Label = Get("toggle", "Module");
             this.tglShowTabModule.ScreenTip = this.tglShowTabModule.Label;
             this.tglShowTabModule.SuperTip = "Shows the " + this.tabModule.Label + " tab and takes you to it.";
 
             Mock180SetImage(this.btnStationX, Get("btnimage", "none"));
+            Mock180SetImage(this.btnStationXRateX, Get("btnimage", "none"));
             Mock180SetImage(this.tglShowTabModule, Get("tglimage", "none"));
 
             Mock180Render();
@@ -1420,7 +1426,10 @@ namespace mbiXaddin
         private void Mock180Render()
         {
             // Rows 1 and 2 hide the group. The toggle follows the groups (D-M2), and Office shows no tab without one.
-            bool groupVisible = _m180Row != "1" && _m180Row != "2";
+            bool shown = _m180Row != "1" && _m180Row != "2";
+            bool onRateX = string.Equals(_m180Place, "ratex", StringComparison.OrdinalIgnoreCase);
+            bool groupVisible = shown && !onRateX;
+            if (this.grpStationXRateX.Visible != (shown && onRateX)) this.grpStationXRateX.Visible = shown && onRateX;
             if (!groupVisible && this.tabModule.Visible)
             {
                 // CollapseModuleTabIfEmpty (design 2.5.3): release the toggle, leave the tab first, then hide it.
@@ -1450,6 +1459,10 @@ namespace mbiXaddin
             this.btnStationX.ScreenTip = _m180Label;   // the tip's title gives the command's name (G, P4)
             this.btnStationX.SuperTip = tip;
             if (this.btnStationX.Enabled != enabled) this.btnStationX.Enabled = enabled;
+            this.btnStationXRateX.Label = _m180Label;
+            this.btnStationXRateX.ScreenTip = _m180Label;
+            this.btnStationXRateX.SuperTip = tip;
+            if (this.btnStationXRateX.Enabled != enabled) this.btnStationXRateX.Enabled = enabled;
         }
 
         private void tglShowTabModule_Click(object sender, RibbonControlEventArgs e)

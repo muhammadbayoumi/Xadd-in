@@ -79,6 +79,8 @@ namespace mbiXaddin
             this.tabModule = this.Factory.CreateRibbonTab();   // MOCK (#180; never merges)
             this.grpStationX = this.Factory.CreateRibbonGroup();   // MOCK (#180; never merges)
             this.btnStationX = this.Factory.CreateRibbonButton();   // MOCK (#180; never merges)
+            this.grpStationXRateX = this.Factory.CreateRibbonGroup();   // MOCK (#180; never merges)
+            this.btnStationXRateX = this.Factory.CreateRibbonButton();   // MOCK (#180; never merges)
             this.group8 = this.Factory.CreateRibbonGroup();
             this.mnuRepository = this.Factory.CreateRibbonMenu();
             this.grpCodesLibrary = this.Factory.CreateRibbonGroup();
@@ -138,6 +140,7 @@ namespace mbiXaddin
             this.grpFirstRunSetup.SuspendLayout();
             this.tabModule.SuspendLayout();   // MOCK (#180; never merges)
             this.grpStationX.SuspendLayout();   // MOCK (#180; never merges)
+            this.grpStationXRateX.SuspendLayout();   // MOCK (#180; never merges)
             this.SuspendLayout();
             // 
             // grpDynamic
@@ -193,6 +196,7 @@ namespace mbiXaddin
             this.tabRateX.Groups.Add(this.group9);
             this.tabRateX.Groups.Add(this.group4);
             this.tabRateX.Groups.Add(this.group5);
+            this.tabRateX.Groups.Add(this.grpStationXRateX);   // MOCK (#180; never merges)
             this.tabRateX.Groups.Add(this.group2);
             this.tabRateX.Groups.Add(this.grpNotifications);
             this.tabRateX.Groups.Add(this.grpConsole);
@@ -507,6 +511,21 @@ namespace mbiXaddin
             this.btnStationX.ShowImage = true;
             this.btnStationX.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnStationX_Click);
             // 
+            // grpStationXRateX (MOCK, #180; never merges): Microsoft's alternative to a one-command tab, the group on RateX
+            // 
+            this.grpStationXRateX.Items.Add(this.btnStationXRateX);
+            this.grpStationXRateX.Label = "StationX";
+            this.grpStationXRateX.Name = "grpStationXRateX";
+            this.grpStationXRateX.Visible = false;
+            // 
+            // btnStationXRateX (MOCK, #180; never merges)
+            // 
+            this.btnStationXRateX.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
+            this.btnStationXRateX.Label = "Open StationX";
+            this.btnStationXRateX.Name = "btnStationXRateX";
+            this.btnStationXRateX.ShowImage = true;
+            this.btnStationXRateX.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnStationX_Click);
+            // 
             // group8
             // 
             this.group8.Items.Add(this.mnuRepository);
@@ -785,6 +804,8 @@ namespace mbiXaddin
             this.tabModule.PerformLayout();
             this.grpStationX.ResumeLayout(false);
             this.grpStationX.PerformLayout();
+            this.grpStationXRateX.ResumeLayout(false);   // MOCK (#180; never merges)
+            this.grpStationXRateX.PerformLayout();
             this.grpFirstRunSetup.PerformLayout();
             this.ResumeLayout(false);
 
@@ -871,6 +892,8 @@ namespace mbiXaddin
         internal Microsoft.Office.Tools.Ribbon.RibbonTab tabModule;   // MOCK (#180; never merges)
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup grpStationX;   // MOCK (#180; never merges)
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnStationX;   // MOCK (#180; never merges)
+        internal Microsoft.Office.Tools.Ribbon.RibbonGroup grpStationXRateX;   // MOCK (#180; never merges)
+        internal Microsoft.Office.Tools.Ribbon.RibbonButton btnStationXRateX;   // MOCK (#180; never merges)
     }
 
     partial class ThisRibbonCollection
