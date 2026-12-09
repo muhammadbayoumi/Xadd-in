@@ -8,8 +8,8 @@ namespace RebarX.Core.Tests.Support
 {
     /// <summary>
     /// A valid project to vary: one pile type P1 (1000 mm, cover 75, cage 12 m, 2 piles), 16T20 full length, a T10
-    /// spiral at 150, T16 rings at 2.5 m; two piles listed, each 12 m from cut-off to toe; laps 40, 60 and 40 bar
-    /// diameters; 12 m stock bars.
+    /// spiral at 150 with its end turns, T16 rings at 2.5 m and one at the bottom; two piles listed, each 12 m from cut-off
+    /// to toe; laps 40, 60 and 40 bar diameters; 12 m stock bars.
     /// </summary>
     internal sealed class Input
     {
@@ -44,9 +44,13 @@ namespace RebarX.Core.Tests.Support
                                         double lapRing = 40, double minimum = 100,
                                         SizeChangeLapBar lapBar = SizeChangeLapBar.Larger,
                                         SizeChangeLapPosition lapPosition = SizeChangeLapPosition.UpperBarsRunDown,
-                                        AddedBarsStart addedStart = AddedBarsStart.OneLapAbove)
+                                        AddedBarsStart addedStart = AddedBarsStart.OneLapAbove,
+                                        LapClearSpacing lapSpacing = LapClearSpacing.PairAsOneBar,
+                                        RingDistribution rings = RingDistribution.FromTopWithBottomRing,
+                                        SpiralEndTurns endTurns = SpiralEndTurns.OneAndAHalf)
         {
-            return new PileSettings(stock, lapLong, lapSpiral, lapRing, minimum, lapBar, lapPosition, addedStart);
+            return new PileSettings(stock, lapLong, lapSpiral, lapRing, minimum, lapBar, lapPosition, addedStart, lapSpacing,
+                                    rings, endTurns);
         }
 
         /// <summary>P1's longitudinal zones, each (from, to, count, bar), in place of the one full-length zone.</summary>
