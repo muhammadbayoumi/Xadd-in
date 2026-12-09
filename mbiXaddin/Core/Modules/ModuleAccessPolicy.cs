@@ -62,6 +62,9 @@ namespace mbiXaddin.Core.Modules
         public override bool Equals(object obj) => obj is ModuleAccessDecision other && Equals(other);
 
         public override int GetHashCode() => ((int)Access * 397) ^ (Reason?.GetHashCode() ?? 0);
+
+        /// <summary>The answer and its reason, such as "Locked (plan)", so a failed comparison says what differed.</summary>
+        public override string ToString() => Reason == null ? Access.ToString() : Access + " (" + Reason + ")";
     }
 
     /// <summary>Decides access for one capability (design 2.7; guards G2 and G3).</summary>

@@ -32,6 +32,11 @@ namespace mbiXaddin.Core.UI
         public override bool Equals(object obj) => obj is ModuleRibbonView other && Equals(other);
 
         public override int GetHashCode() => (((int)State * 397) ^ Button.GetHashCode()) * 2 + (GroupVisible ? 1 : 0);
+
+        /// <summary>The row, whether the group shows, and the button, so a failed comparison says what differed.</summary>
+        public override string ToString()
+            => State + (GroupVisible ? ", shown, " : ", hidden, ") + (Button.Enabled ? "enabled" : "disabled")
+               + ", \"" + Button.Label + "\", \"" + Button.ScreenTip + "\"";
     }
 
     /// <summary>
