@@ -88,19 +88,26 @@ namespace Gallery.Tests
             }, FailFast);
         }
 
+        /// <summary>The harness steps a shown scenario goes through, in their order.</summary>
+        private static readonly string[] Steps = { "ShowAt", "Settle", "Close" };
+
         /// <summary>
         /// Load runs inside Show, Shown on the first pump after it, FormClosing inside Close: each is a window
         /// message, which WinForms catches itself. Unanswered, its error dialog would hold the test until the STA
         /// bound and lose the cause; in a session with no desktop it would drop the exception and pass.
+        /// The steps before the one that runs the handler must not throw, and only that step is asserted to: an
+        /// exception held back by one step and thrown by a later one fails here.
         /// </summary>
         [Theory]
-        [InlineData("Load")]
-        [InlineData("Shown")]
-        [InlineData("FormClosing")]
-        public void An_exception_a_surface_throws_in_a_window_message_reaches_the_step_that_ran_it(string handler)
+        [InlineData("Load", "ShowAt")]
+        [InlineData("Shown", "Settle")]
+        [InlineData("FormClosing", "Close")]
+        public void An_exception_a_surface_throws_in_a_window_message_reaches_the_step_that_ran_it(string handler, string step)
         {
             string message = "thrown in " + handler;
             Scenario scenario = MadeUp("Throws in " + handler, () => Throwing(handler, message), form => true);
+            int expected = Array.IndexOf(Steps, step);
+            Assert.True(expected >= 0, "No such step in this test: " + step);
 
             Sta.Run(() =>
             {
@@ -108,12 +115,13 @@ namespace Gallery.Tests
                 try
                 {
                     var watch = Stopwatch.StartNew();
-                    var thrown = Assert.Throws<InvalidOperationException>(() =>
+                    for (int i = 0; i < expected; i++)
                     {
-                        ScenarioHost.ShowAt(form, OffScreen, null);
-                        ScenarioHost.Settle(scenario, form, ScenarioHost.SettleBound);
-                        ScenarioHost.Close(form);
-                    });
+                        Exception early = Record.Exception(() => RunStep(Steps[i], scenario, form));
+                        Assert.True(early == null, $"{Steps[i]} threw before {step}, the step that runs {handler}: {early}");
+                    }
+
+                    var thrown = Assert.Throws<InvalidOperationException>(() => RunStep(step, scenario, form));
 
                     Assert.Equal(message, thrown.Message);
                     Assert.True(watch.Elapsed < ScenarioHost.SettleBound,
@@ -125,6 +133,24 @@ namespace Gallery.Tests
                 }
                 Assert.True(form.IsDisposed, "The surface was not disposed after its exception.");
             }, FailFast);
+        }
+
+        private static void RunStep(string step, Scenario scenario, Form form)
+        {
+            switch (step)
+            {
+                case "ShowAt":
+                    ScenarioHost.ShowAt(form, OffScreen, null);
+                    break;
+                case "Settle":
+                    ScenarioHost.Settle(scenario, form, ScenarioHost.SettleBound);
+                    break;
+                case "Close":
+                    ScenarioHost.Close(form);
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(step), step, "No such step in this test.");
+            }
         }
 
         /// <summary>
