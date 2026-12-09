@@ -1,0 +1,61 @@
+using System;
+
+namespace mbi.platform.editing
+{
+    /// <summary>
+    /// One table as Excel gave it in the three reads of design 3.6.3, before it means anything: the header row's
+    /// <c>Value2</c>, the body's <c>Value2</c> and the body's <c>HasFormula</c>. The host's Excel layer fills it on Excel's
+    /// thread; it holds no COM object, and its shapes are checked here, once (<see cref="ExcelValues"/>).
+    /// </summary>
+    public sealed class RawTable
+    {
+        /// <summary>The last row of a sheet.</summary>
+        public const int LastSheetRow = 1048576;
+
+        /// <summary>The number of columns of a sheet.</summary>
+        public const int SheetColumns = 16384;
+
+        /// <summary>Creates the raw table. The body sits right under the header row, as in every Excel table.</summary>
+        /// <param name="excelName">The Excel table's name.</param>
+        /// <param name="headerRow">The header row's number on the sheet, counted from 1.</param>
+        /// <param name="columnCount">The number of columns, at least 1.</param>
+        /// <param name="headerValue2">The header row's <c>Value2</c>.</param>
+        /// <param name="rowCount">The number of body rows; 0 when the table has no body.</param>
+        /// <param name="bodyValue2">The body's <c>Value2</c>; <c>null</c> when the table has no body.</param>
+        /// <param name="hasFormula">The body's <c>HasFormula</c>; ignored when the table has no body.</param>
+        public RawTable(string excelName, int headerRow, int columnCount, object headerValue2, int rowCount, object bodyValue2,
+                        object hasFormula)
+        {
+            if (string.IsNullOrWhiteSpace(excelName)) throw new ArgumentException("A table name is required.", nameof(excelName));
+            if (columnCount < 1 || columnCount > SheetColumns) throw new ArgumentOutOfRangeException(nameof(columnCount));
+            if (rowCount < 0) throw new ArgumentOutOfRangeException(nameof(rowCount));
+            if (headerRow < 1 || (long)headerRow + rowCount > LastSheetRow) throw new ArgumentOutOfRangeException(nameof(headerRow));
+
+            ExcelName = excelName;
+            HeaderRow = headerRow;
+            ColumnCount = columnCount;
+            RowCount = rowCount;
+            HeaderCells = ExcelValues.ToGrid(headerValue2, 1, columnCount);
+            BodyCells = ExcelValues.ToGrid(bodyValue2, rowCount, columnCount);
+            HasFormulas = rowCount > 0 && ExcelValues.ReadHasFormula(hasFormula);
+        }
+
+        /// <summary>The Excel table's name.</summary>
+        public string ExcelName { get; }
+
+        /// <summary>The header row's number on the sheet.</summary>
+        public int HeaderRow { get; }
+
+        /// <summary>The number of columns.</summary>
+        public int ColumnCount { get; }
+
+        /// <summary>The number of body rows.</summary>
+        public int RowCount { get; }
+
+        internal object[,] HeaderCells { get; }
+
+        internal object[,] BodyCells { get; }
+
+        internal bool HasFormulas { get; }
+    }
+}
