@@ -171,8 +171,18 @@ namespace mbi.rebarx.core
         public const string RingLongerThanStock = "K-02";
 
         /// <summary>
+        /// K-03, Error: the lap of the longitudinal bars or of the spiral is shorter than 300 mm with one of a type's bars
+        /// (data: type, role, lap, the shortest; minimum). The minimum the owner chose (#231 issuecomment-7550283817): ACI
+        /// 318-19's least lap splice (Table 25.5.2.1) and least spiral lap (§25.7.3.6), both from secondary sources. The lap
+        /// that closes a ring has none: a welded ring takes its weld length.
+        /// </summary>
+        public const string LapTooShort = "K-03";
+
+        /// <summary>
         /// S-01, Warning: the clear spacing of the longitudinal bars is under the project's minimum (data: from, to,
-        /// count, clear, minimum). One of the two checks the v0.1 draft lists (#231, issuecomment-7507302329).
+        /// count, clear, minimum): in a zone, with its own count and bar; or at a lap, with every bar there (data: lap =
+        /// pairs, each bar line's lapped bars counted as one bar, or bars, each bar alone; count, the bars so counted;
+        /// clear, the smallest over the lap). One of the two checks the v0.1 draft lists (#231, issuecomment-7507302329).
         /// </summary>
         public const string ClearSpacing = "S-01";
 
