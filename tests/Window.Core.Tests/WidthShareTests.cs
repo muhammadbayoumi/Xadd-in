@@ -6,8 +6,10 @@ namespace Window.Core.Tests
 {
     /// <summary>
     /// How the window's width is shared (milestone 2, part 3), by the sizes the owner approved on 2026-12-09
-    /// (muhammadbayoumi/oxygen#5, issuecomment-7550606294). The windows the parts page draws to scale are the first
-    /// cases, so the page and the core cannot drift apart unseen.
+    /// (muhammadbayoumi/oxygen#5, issuecomment-7550606294). The first cases are the six windows the parts page draws to
+    /// scale, in its approved version 1796818363-2102. The page draws them with its own copy of these rules (sz_layout in
+    /// drafts/mbi-window/parts/build_parts_page.py, on oxygen's branch docs/mbi-window-study), so these cases catch a
+    /// change to the core, and a later change to the page is not seen here.
     /// </summary>
     public class WidthShareTests
     {
@@ -21,8 +23,9 @@ namespace Window.Core.Tests
             return share;
         }
 
-        // The parts page's six windows, drawn to scale (version 1796818363-2102): the window's width, the sidebar's
-        // width, the side pane's width, which panel is open; then the sidebar, page, side pane and Activity panel drawn.
+        // The parts page's six windows, drawn to scale by its sz_layout (version 1796818363-2102): the window's width,
+        // the sidebar's width, the side pane's width, which panel is open; then the sidebar, page, side pane and Activity
+        // panel drawn.
         [Theory]
         [InlineData(1280, 280, 280, "activity", 280, 680, 0, 320)]
         [InlineData(1040, 280, 280, "activity", 280, 440, 0, 320)]
@@ -76,26 +79,54 @@ namespace Window.Core.Tests
                 if (open == "activity")
                     share.OpenActivityPanel();
 
+                bool sidebarShown = false, panelShown = false;
                 for (int width = 0; width <= 2400; width++)
                 {
                     share.Resize(width);
                     string at = width + " wide, sidebar " + sidebar + (sidebarOn ? " on" : " off") + ", pane " + pane
                                 + ", " + open + " open";
                     int beside = share.SidebarWidth;
+                    bool panelFits = !sidebarOn || width - sidebar - 320 >= 320;
+                    bool room = width > 700 && width - sidebar - (open == "pane" ? pane : 0) >= 320;
 
                     Assert.False(share.SidebarOverPage, at);
                     Assert.True(beside + share.PageWidth + share.SidePaneWidth + share.ActivityPanelWidth == width, at);
                     Assert.True(share.PageWidth >= 0, at);
                     if (width >= WindowSizes.MinimumWidth)
                         Assert.True(share.PageWidth >= WindowSizes.PageFloor, at);
-                    Assert.True(share.ActivityPanelWidth == (open == "activity" && width >= 1040 ? 320 : 0), at);
+                    Assert.True(share.ActivityPanelWidth == (open == "activity" && width >= 1040 && panelFits ? 320 : 0), at);
                     if (open == "pane")
                         Assert.True(share.SidePaneWidth >= Math.Min(280, width) && share.SidePaneWidth <= pane, at);
                     else
                         Assert.True(share.SidePaneWidth == 0, at);
-                    if (beside > 0)
-                        Assert.True(sidebarOn && width > 700 && beside == sidebar && share.PageWidth >= 320, at);
+                    Assert.True(beside == (sidebarOn && room ? sidebar : 0), at);
                     Assert.True(share.ShowsModeSwitch == (beside > 0), at);
+
+                    // Widening never hides a part that showed at a narrower width.
+                    Assert.True(!sidebarShown || beside > 0, at);
+                    Assert.True(!panelShown || share.ActivityPanelWidth > 0, at);
+                    sidebarShown |= beside > 0;
+                    panelShown |= share.ActivityPanelWidth > 0;
+                }
+            }
+        }
+
+        [Fact]
+        public void A_side_pane_dragged_under_280_keeps_the_floor_at_every_width()
+        {
+            foreach (int sidebar in new[] { 1, 280, 420 })
+            {
+                var share = Open(2400, sidebar, 520, "pane");
+                share.DragSidePane(100);
+
+                for (int width = 0; width <= 2400; width++)
+                {
+                    share.Resize(width);
+                    string at = width + " wide, sidebar " + sidebar;
+
+                    Assert.True(share.SidebarWidth + share.PageWidth + share.SidePaneWidth == width, at);
+                    if (width >= WindowSizes.MinimumWidth)
+                        Assert.True(share.PageWidth >= WindowSizes.PageFloor, at);
                 }
             }
         }
@@ -139,8 +170,9 @@ namespace Window.Core.Tests
             Assert.Equal(480, new WidthShare(800, 480, 280).SidebarWidth);
             Assert.Equal(0, new WidthShare(800, 481, 280).SidebarWidth);
 
-            Assert.Equal(460, Open(1100, 460, 280, "activity").SidebarWidth);
-            Assert.Equal(0, Open(1100, 461, 280, "activity").SidebarWidth);
+            // With the Activity panel open the sidebar counts only its own room: the panel gives way to it.
+            Assert.Equal(780, Open(1100, 780, 280, "activity").SidebarWidth);
+            Assert.Equal(0, Open(1100, 781, 280, "activity").SidebarWidth);
 
             Assert.Equal(280, Open(1280, 280, 680, "pane").SidebarWidth);
             var narrow = Open(1280, 280, 681, "pane");
@@ -219,6 +251,32 @@ namespace Window.Core.Tests
         }
 
         [Fact]
+        public void Opening_an_open_panel_or_closing_a_closed_one_changes_nothing()
+        {
+            var share = new WidthShare(1600, 280, 400);
+
+            share.CloseSidePane();
+            share.CloseActivityPanel();
+            Assert.False(share.SidePaneOpen);
+            Assert.False(share.ActivityPanelOpen);
+            Assert.Equal(1320, share.PageWidth);
+
+            share.OpenSidePane();
+            share.OpenSidePane();
+            share.CloseActivityPanel();
+            Assert.True(share.SidePaneOpen);
+            Assert.False(share.ActivityPanelOpen);
+            Assert.Equal(400, share.SidePaneWidth);
+
+            share.OpenActivityPanel();
+            share.OpenActivityPanel();
+            share.CloseSidePane();
+            Assert.True(share.ActivityPanelOpen);
+            Assert.False(share.SidePaneOpen);
+            Assert.Equal(320, share.ActivityPanelWidth);
+        }
+
+        [Fact]
         public void Where_the_sidebar_has_room_the_toggle_turns_it_off_and_on()
         {
             var share = new WidthShare(1280, 280, 280);
@@ -251,6 +309,7 @@ namespace Window.Core.Tests
 
             share.ToggleSidebar();
             Assert.False(share.SidebarOverPage);
+            Assert.False(share.SidebarOn);
             Assert.Equal(0, share.SidebarWidth);
             Assert.Equal(700, share.PageWidth);
 
@@ -259,8 +318,94 @@ namespace Window.Core.Tests
             off.Resize(700);
             off.ToggleSidebar();
             Assert.True(off.SidebarOverPage);
-            Assert.False(off.SidebarOn);
+            Assert.True(off.SidebarOn);
             Assert.Equal(280, off.SidebarWidth);
+            off.Resize(1000);
+            Assert.False(off.SidebarOverPage);
+            Assert.Equal(280, off.SidebarWidth);
+            Assert.Equal(720, off.PageWidth);
+        }
+
+        // The owner's choice of 2026-12-09 (#281), as Microsoft's NavigationView: provisional until Claude's toggle is
+        // measured at 700 or narrower.
+        [Fact]
+        public void The_toggle_s_latest_press_decides_whether_the_sidebar_shows_once_there_is_room()
+        {
+            var opened = new WidthShare(1280, 280, 280);
+            opened.ToggleSidebar();
+            opened.Resize(700);
+            opened.ToggleSidebar();
+            opened.Resize(1280);
+            Assert.False(opened.SidebarOverPage);
+            Assert.True(opened.SidebarOn);
+            Assert.Equal(280, opened.SidebarWidth);
+            Assert.Equal(1000, opened.PageWidth);
+            Assert.True(opened.ShowsModeSwitch);
+            opened.Resize(700);
+            Assert.False(opened.SidebarOverPage);
+            Assert.Equal(0, opened.SidebarWidth);
+
+            var closed = new WidthShare(1280, 280, 280);
+            closed.Resize(700);
+            closed.ToggleSidebar();
+            closed.ToggleSidebar();
+            closed.Resize(1280);
+            Assert.False(closed.SidebarOn);
+            Assert.Equal(0, closed.SidebarWidth);
+            Assert.Equal(1280, closed.PageWidth);
+            Assert.False(closed.ShowsModeSwitch);
+        }
+
+        // The owner's choice of 2026-12-09 (#281). A 420 sidebar is one the owner's Claude had; as built before, it hid
+        // at 1,059 and came back at 1,039.
+        [Fact]
+        public void The_Activity_panel_gives_way_to_a_sidebar_that_is_on_so_no_part_comes_back_as_the_window_narrows()
+        {
+            var share = Open(1100, 420, 280, "activity");
+            Assert.Equal(420, share.SidebarWidth);
+            Assert.Equal(320, share.ActivityPanelWidth);
+            Assert.Equal(360, share.PageWidth);
+
+            share.Resize(1060);
+            Assert.Equal(420, share.SidebarWidth);
+            Assert.Equal(320, share.ActivityPanelWidth);
+            Assert.Equal(320, share.PageWidth);
+
+            share.Resize(1059);
+            Assert.Equal(420, share.SidebarWidth);
+            Assert.Equal(0, share.ActivityPanelWidth);
+            Assert.Equal(639, share.PageWidth);
+            Assert.True(share.ActivityPanelOpen);
+            Assert.True(share.ShowsModeSwitch);
+
+            // With the sidebar off nothing holds the panel back, and the toggle turns the sidebar on again beside it.
+            share.ToggleSidebar();
+            Assert.Equal(0, share.SidebarWidth);
+            Assert.Equal(320, share.ActivityPanelWidth);
+            Assert.Equal(739, share.PageWidth);
+            share.ToggleSidebar();
+            Assert.False(share.SidebarOverPage);
+            Assert.Equal(420, share.SidebarWidth);
+            Assert.Equal(0, share.ActivityPanelWidth);
+
+            share.Resize(1040);
+            Assert.Equal(420, share.SidebarWidth);
+            Assert.Equal(0, share.ActivityPanelWidth);
+            Assert.Equal(620, share.PageWidth);
+
+            // A sidebar too wide to fit even alone still holds the panel back, so the panel does not come back either.
+            var wide = Open(1100, 781, 280, "activity");
+            Assert.Equal(0, wide.SidebarWidth);
+            Assert.Equal(0, wide.ActivityPanelWidth);
+            Assert.Equal(1100, wide.PageWidth);
+            wide.Resize(1101);
+            Assert.Equal(781, wide.SidebarWidth);
+            Assert.Equal(0, wide.ActivityPanelWidth);
+            Assert.Equal(320, wide.PageWidth);
+            wide.Resize(1421);
+            Assert.Equal(781, wide.SidebarWidth);
+            Assert.Equal(320, wide.ActivityPanelWidth);
+            Assert.Equal(320, wide.PageWidth);
         }
 
         [Fact]
@@ -277,22 +422,8 @@ namespace Window.Core.Tests
             Assert.False(resized.SidebarOverPage);
             Assert.Equal(0, resized.SidebarWidth);
 
-            // The Activity panel leaves 280 beside a 500 sidebar at 1,100; the side pane at 280 leaves it 320.
-            var paned = Open(1100, 500, 280, "activity");
-            paned.ToggleSidebar();
-            Assert.True(paned.SidebarOverPage);
-            paned.OpenSidePane();
-            Assert.False(paned.SidebarOverPage);
-            Assert.Equal(500, paned.SidebarWidth);
-            Assert.Equal(320, paned.PageWidth);
-
-            var closed = Open(1100, 500, 280, "activity");
-            closed.ToggleSidebar();
-            closed.CloseActivityPanel();
-            Assert.False(closed.SidebarOverPage);
-            Assert.Equal(500, closed.SidebarWidth);
-
-            // Under 1,040 the Activity panel hides even when open, so opening it in place of the side pane gives room.
+            // The Activity panel gives way to the sidebar, so closing it or opening the side pane never gives room;
+            // opening the Activity panel closes the side pane, which does.
             var swapped = Open(900, 400, 400, "pane");
             swapped.ToggleSidebar();
             Assert.True(swapped.SidebarOverPage);
@@ -360,6 +491,16 @@ namespace Window.Core.Tests
             Assert.Equal(280, floor.SidePaneWidth);
             Assert.Equal(0, floor.SidebarWidth);
             Assert.Equal(580, floor.PageWidth);
+
+            // At the sidebar's room edge: 879 - 280 - 280 = 319, one short of the floor, so it stays hidden until 880.
+            var edge = Open(879, 280, 400, "pane");
+            edge.DragSidePane(100);
+            Assert.Equal(0, edge.SidebarWidth);
+            Assert.Equal(280, edge.SidePaneWidth);
+            Assert.Equal(599, edge.PageWidth);
+            edge.Resize(880);
+            Assert.Equal(280, edge.SidebarWidth);
+            Assert.Equal(320, edge.PageWidth);
 
             // The sidebar over the page takes none of the page's width, so the drag's limit does not count it.
             var over = Open(1000, 400, 400, "pane");

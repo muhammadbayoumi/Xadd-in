@@ -6,7 +6,9 @@ namespace mbi.window.core
     /// How the window's width is shared between the sidebar (B), the page (C), the side pane (D) and the Activity
     /// panel (D5), by the sizes the owner approved on 2026-12-09 (<see cref="WindowSizes"/>). As the window narrows:
     /// <list type="number">
-    /// <item><description>the Activity panel hides under <see cref="WindowSizes.ActivityPanelShownFrom"/>;</description></item>
+    /// <item><description>the Activity panel hides under <see cref="WindowSizes.ActivityPanelShownFrom"/>, and wherever a
+    /// sidebar that is on would not fit beside it, so no part hides and comes back as the window narrows (the owner's
+    /// choice of 2026-12-09, #281);</description></item>
     /// <item><description>the sidebar hides at <see cref="WindowSizes.SidebarHiddenUpTo"/> or narrower, or sooner where the
     /// page would fall under <see cref="WindowSizes.PageFloor"/>;</description></item>
     /// <item><description>then the side pane narrows, down to <see cref="WindowSizes.SidePaneNarrowest"/>.</description></item>
@@ -15,9 +17,9 @@ namespace mbi.window.core
     /// the window's minimum width and wider. Under the minimum width, which the window does not narrow to, the floor gives
     /// way and no part goes below 0. A part that hides or narrows keeps the width the user gave it, and takes it again
     /// when the window widens. The side pane and the Activity panel take turns, as Supabase's panels do, until Claude
-    /// is measured with both open. StationX's shell design shares the width another way
-    /// (docs/stationx/design-shell.md 5.3 and 5.5); #275 records which one governs. Not thread-safe: the window uses
-    /// it on its UI thread.
+    /// is measured with both open. StationX's design shares the width another way (docs/stationx/STATIONX-DESIGN.md 3.4.2
+    /// and 3.4.4, which win over their long form, design-shell.md 5.3 and 5.5); #275 records which one governs. Not
+    /// thread-safe: the window uses it on its UI thread.
     /// </summary>
     public sealed class WidthShare
     {
@@ -55,13 +57,13 @@ namespace mbi.window.core
 
         /// <summary>
         /// The user's choice to show the sidebar, which shows wherever it has room. The window's width can hide it
-        /// without changing the choice.
+        /// without changing the choice; the toggle's latest press sets it, at any width (<see cref="ToggleSidebar"/>).
         /// </summary>
         public bool SidebarOn => _sidebarOn;
 
         /// <summary>
         /// Whether the sidebar is drawn over the page, which keeps its width: the toggle's answer where the sidebar has
-        /// no room. It closes by the toggle, or once the sidebar has room again.
+        /// no room. It closes by the toggle, or once the sidebar has room again, where it shows beside the page instead.
         /// </summary>
         public bool SidebarOverPage => _sidebarOverPage;
 
@@ -70,7 +72,7 @@ namespace mbi.window.core
 
         /// <summary>
         /// Whether the Activity panel is open. Opening it closes the side pane. Open, it still hides under
-        /// <see cref="WindowSizes.ActivityPanelShownFrom"/>.
+        /// <see cref="WindowSizes.ActivityPanelShownFrom"/>, and where a sidebar that is on would not fit beside it.
         /// </summary>
         public bool ActivityPanelOpen => _activityPanelOpen;
 
@@ -106,15 +108,23 @@ namespace mbi.window.core
         }
 
         /// <summary>
-        /// A1's sidebar toggle. Where the sidebar has room, it turns the sidebar on or off. Where it has none, it opens
-        /// the sidebar over the page, or closes it, as Supabase's and Microsoft's do, until Claude's is measured there.
+        /// A1's sidebar toggle, whose latest press decides whether the sidebar shows. Where the sidebar has room, it
+        /// turns the sidebar on or off. Where it has none, it opens the sidebar over the page, or closes it, as
+        /// Supabase's and Microsoft's do; once there is room, the sidebar shows beside the page if that press opened it,
+        /// as Microsoft's NavigationView does. The owner chose this on 2026-12-09 (#281); it stays provisional until
+        /// Claude's toggle is measured at 700 or narrower.
         /// </summary>
         public void ToggleSidebar()
         {
             if (SidebarHasRoom())
+            {
                 _sidebarOn = !_sidebarOn;
+            }
             else
+            {
                 _sidebarOverPage = !_sidebarOverPage;
+                _sidebarOn = _sidebarOverPage;
+            }
         }
 
         /// <summary>Opens the side pane, and closes the Activity panel.</summary>
@@ -162,18 +172,26 @@ namespace mbi.window.core
             Settle();
         }
 
+        // The Activity panel gives way first: it hides wherever a sidebar that is on would not fit beside it, whether or
+        // not the sidebar then has room itself, so neither comes back as the window narrows. The side pane is not
+        // counted, since the two take turns. Counted in long, as in SidebarHasRoom.
         private int ActivityPanel()
         {
-            return _activityPanelOpen && _width >= WindowSizes.ActivityPanelShownFrom ? WindowSizes.ActivityPanelWidth : 0;
+            if (!_activityPanelOpen || _width < WindowSizes.ActivityPanelShownFrom)
+                return 0;
+            bool fitsBesideTheSidebar =
+                _width - (long)_sidebarWidth - WindowSizes.ActivityPanelWidth >= WindowSizes.PageFloor;
+            return _sidebarOn && !fitsBesideTheSidebar ? 0 : WindowSizes.ActivityPanelWidth;
         }
 
-        // The sidebar hides before the side pane narrows, so its room is counted with the pane at the user's width.
-        // Counted in long: two widths near int.MaxValue would otherwise wrap around and seem to leave room.
+        // The room the sidebar would have if it were on: the toggle asks it while the sidebar is off. The sidebar hides
+        // before the side pane narrows, so the pane counts at the user's width; the Activity panel gives way to the
+        // sidebar, so it does not count. Counted in long: two widths near int.MaxValue would otherwise wrap around and
+        // seem to leave room.
         private bool SidebarHasRoom()
         {
             long pane = _sidePaneOpen ? _sidePaneWidth : 0;
-            return _width > WindowSizes.SidebarHiddenUpTo
-                   && _width - (long)_sidebarWidth - pane - ActivityPanel() >= WindowSizes.PageFloor;
+            return _width > WindowSizes.SidebarHiddenUpTo && _width - (long)_sidebarWidth - pane >= WindowSizes.PageFloor;
         }
 
         private int SidebarBeside()
@@ -192,7 +210,8 @@ namespace mbi.window.core
             return Math.Min(_width, pane);
         }
 
-        // The sidebar over the page stands in for a sidebar with no room, so it closes once the sidebar has room.
+        // The sidebar over the page stands in for a sidebar with no room, so it closes once the sidebar has room, which
+        // then shows beside the page: the press that opened it also turned it on.
         private void Settle()
         {
             if (SidebarHasRoom())
