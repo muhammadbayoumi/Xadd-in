@@ -30,6 +30,7 @@ namespace mbiXaddin.Infrastructure.Network
         private readonly object _gate = new object();
         private int _consecutiveFailures;
         private long _lastReachableUtcTicks;
+        private long _reachableReports;
         private Reachability _state = Reachability.Unknown;
 
         /// <summary>
@@ -53,10 +54,17 @@ namespace mbiXaddin.Infrastructure.Network
             }
         }
 
+        /// <summary>
+        /// How many times a request has reached the server. Read before and after a check, it tells whether anything
+        /// answered in between without comparing wall-clock times, which a clock change can reorder (#194 item 2).
+        /// </summary>
+        public long ReachableReports => Interlocked.Read(ref _reachableReports);
+
         /// <summary>A real request reached the server (any HTTP status). Becomes Online instantly.</summary>
         public void ReportReachable()
         {
             Interlocked.Exchange(ref _lastReachableUtcTicks, DateTime.UtcNow.Ticks);
+            Interlocked.Increment(ref _reachableReports);
 
             bool changed = false;
             lock (_gate)

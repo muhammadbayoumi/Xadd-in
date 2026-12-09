@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Linq;
 using mbiXaddin.Core;
 using mbiXaddin.Core.Setup;
@@ -310,6 +311,25 @@ namespace UI.Tests
             Assert.False(SetupSession.ShouldPersist(Fresh, complete));
         }
 
+        // Merge gate on #80, second pass, should fix: a first run whose boot found no connection never reached Begin, so
+        // its record was still missing when Retry downloaded. Icons cut off by the network leave a manifest on disk and no
+        // step arrived, so nothing was written, and the next start took the manifest for an install that predates the
+        // record. The coordinator now writes the record as begun before a retry downloads (FirstRunSetupWiringGuardTests);
+        // this is why it has to.
+        [Fact]
+        public void A_partial_icon_set_with_nothing_arrived_is_resumed_only_from_a_record_written_as_begun()
+        {
+            var partial = Seen(SetupRecord.Missing, icons: IconSyncStatus.Succeeded, iconsDone: 7, iconsTotal: 10, iconRetryable: 3);
+
+            var neverBegun = SetupSession.WithArrivals(SetupRecord.Missing, partial);
+            Assert.False(SetupSession.ShouldPersist(SetupRecord.Missing, neverBegun));
+            Assert.True(SetupRecordPolicy.IsLegacyInstall(neverBegun, hasLocalIconSet: true));
+
+            var begun = SetupSession.WithArrivals(SetupRecord.Missing.Begin(), partial);
+            Assert.False(SetupRecordPolicy.IsLegacyInstall(begun, hasLocalIconSet: true));
+            Assert.True(SetupRecordPolicy.NeedsSetup(begun, hasLocalIconSet: true));
+        }
+
         [Fact]
         public void Progress_is_any_counter_past_its_high_water_or_a_step_recorded()
         {
@@ -393,6 +413,80 @@ namespace UI.Tests
             Assert.Contains("offline", line);
             Assert.Contains("licence not verified", line);
             Assert.Contains("icons arrived", Everything().ToString());
+        }
+
+        // ── The first-run boot waits for the probe's verdict (#66, part 5) ──
+
+        [Fact]
+        public void A_first_run_boot_waits_for_the_verdict_and_an_ordinary_boot_keeps_its_gate()
+        {
+            var gate = TimeSpan.FromSeconds(10);
+
+            Assert.Equal(SetupConnectivity.VerdictWait, SetupConnectivity.BootProbeWait(firstRun: true, ordinaryBootWait: gate));
+            Assert.Equal(gate, SetupConnectivity.BootProbeWait(firstRun: false, ordinaryBootWait: gate));
+
+            // #66's own test: a primary that answers at about 11 s still starts a first run's lanes.
+            Assert.True(SetupConnectivity.BootProbeWait(firstRun: true, ordinaryBootWait: gate) > TimeSpan.FromSeconds(11));
+        }
+
+        // ── The boot's first-run line names the time it waited (#194, item 4) ──
+
+        [Fact]
+        public void The_first_run_line_names_the_time_the_boot_waited_not_the_configured_wait()
+        {
+            // The boot's wait ends as soon as the probe does. The line said "within 30s" after a probe that ended in
+            // 3 s: the number was VerdictWait, whatever the boot had actually waited.
+            Assert.Equal("No connection confirmed after 3.2s on a first run — setup cannot download anything until one is.",
+                SetupConnectivity.FirstRunNoConnectionLine(ConnectivityStatus.Unknown, TimeSpan.FromMilliseconds(3240)));
+        }
+
+        [Fact]
+        public void The_first_run_line_reads_the_same_in_any_culture()
+        {
+            var was = CultureInfo.CurrentCulture;
+            try
+            {
+                CultureInfo.CurrentCulture = new CultureInfo("de-DE");   // writes 3,2
+                Assert.Contains(" after 3.2s ", SetupConnectivity.FirstRunNoConnectionLine(ConnectivityStatus.Checking, TimeSpan.FromMilliseconds(3240)));
+            }
+            finally
+            {
+                CultureInfo.CurrentCulture = was;
+            }
+        }
+
+        [Fact]
+        public void The_first_run_line_names_no_time_when_no_probe_ran()
+        {
+            Assert.Equal("No connection confirmed on a first run — setup cannot download anything until one is.",
+                SetupConnectivity.FirstRunNoConnectionLine(ConnectivityStatus.Unknown, null));
+        }
+
+        [Fact]
+        public void A_proven_offline_first_run_says_so_whatever_the_wait()
+        {
+            Assert.Equal("System is Offline on a first run — setup cannot download anything until the network returns.",
+                SetupConnectivity.FirstRunNoConnectionLine(ConnectivityStatus.Offline, TimeSpan.FromSeconds(2)));
+        }
+
+        // ── One outcome for the whole boot (#68, part 5) ──
+
+        [Theory]
+        //          pipelineOk  setupFinished  outcome
+        [InlineData(true,       true,          StartupOutcome.Ready)]
+        [InlineData(true,       false,         StartupOutcome.SetupPending)]
+        [InlineData(false,      false,         StartupOutcome.SetupPending)]
+        [InlineData(false,      true,          StartupOutcome.Degraded)]
+        public void A_boot_is_ready_only_when_its_pipeline_ran_and_no_setup_holds_the_ribbon(
+            bool pipelineOk, bool setupFinished, StartupOutcome outcome)
+            => Assert.Equal(outcome, StartupOutcomes.Of(pipelineOk, setupFinished));
+
+        [Fact]
+        public void The_startup_event_says_success_only_for_a_ready_add_in()
+        {
+            Assert.Equal("Success", StartupOutcomes.TelemetryDetail(StartupOutcome.Ready));
+            Assert.Equal("SetupPending", StartupOutcomes.TelemetryDetail(StartupOutcome.SetupPending));
+            Assert.NotEqual("Success", StartupOutcomes.TelemetryDetail(StartupOutcome.Degraded));
         }
     }
 }

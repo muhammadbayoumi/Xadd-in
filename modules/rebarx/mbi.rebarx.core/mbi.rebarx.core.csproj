@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    mbi.rebarx.core: RebarX's pure calculation, piles first (study: muhammadbayoumi/Xadd-in#231).
+
+    - A module of its own, apart from StationX like it (the owner, #231): it shares no code with mbi.stationx.core.
+    - BCL only. No Excel, WinForms, mbi.platform, file, network, clock or randomness, the rules StationX's core
+      follows (STATIONX-DESIGN.md 4.4.1). The tests in tests/RebarX.Core.Tests guard the references and the source.
+    - net48 for the add-in (32-bit and 64-bit Excel), net8.0 so the net8.0 tests reference it as a project.
+    - C# 7.3: the add-in's legacy csproj compiles at 7.3 and CI never builds it, so a newer syntax would only
+      fail in the release build (risk RK16).
+    - One release, one number: the version comes from Directory.Build.props.
+    - Not referenced by the add-in yet: the module system (piece M1) loads modules.
+  -->
+
+  <PropertyGroup>
+    <TargetFrameworks>net48;net8.0</TargetFrameworks>
+    <LangVersion>7.3</LangVersion>
+    <RootNamespace>mbi.rebarx.core</RootNamespace>
+    <AssemblyName>mbi.rebarx.core</AssemblyName>
+    <Version>$(addinVersion)</Version>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+</Project>

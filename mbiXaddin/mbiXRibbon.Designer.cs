@@ -102,6 +102,10 @@ namespace mbiXaddin
             this.mnuEG_CompensationRates = this.Factory.CreateRibbonMenu();
             this.tabEgypt = this.Factory.CreateRibbonTab();
             this.tabGCC = this.Factory.CreateRibbonTab();
+            this.grpFirstRunSetup = this.Factory.CreateRibbonGroup();
+            this.btnFirstRunSetup = this.Factory.CreateRibbonButton();
+            this.lblFirstRunSetupStatus = this.Factory.CreateRibbonLabel();
+            this.lblFirstRunSetupDetail = this.Factory.CreateRibbonLabel();
             this.grpDynamic.SuspendLayout();
             this.tabRateX.SuspendLayout();
             this.group1.SuspendLayout();
@@ -127,6 +131,7 @@ namespace mbiXaddin
             this.grpEG_CompensationRates.SuspendLayout();
             this.tabEgypt.SuspendLayout();
             this.tabGCC.SuspendLayout();
+            this.grpFirstRunSetup.SuspendLayout();
             this.SuspendLayout();
             // 
             // grpDynamic
@@ -185,6 +190,7 @@ namespace mbiXaddin
             this.tabRateX.Groups.Add(this.group2);
             this.tabRateX.Groups.Add(this.grpNotifications);
             this.tabRateX.Groups.Add(this.grpConsole);
+            this.tabRateX.Groups.Add(this.grpFirstRunSetup);
             this.tabRateX.Label = "RateX";
             this.tabRateX.Name = "tabRateX";
             this.tabRateX.Position = this.Factory.RibbonPosition.AfterOfficeId("TabHome");
@@ -424,6 +430,36 @@ namespace mbiXaddin
             this.btnWebsite.Label = "Website";
             this.btnWebsite.Name = "btnWebsite";
             this.btnWebsite.ShowLabel = false;
+            // 
+            // grpFirstRunSetup
+            // 
+            this.grpFirstRunSetup.Items.Add(this.btnFirstRunSetup);
+            this.grpFirstRunSetup.Items.Add(this.lblFirstRunSetupStatus);
+            this.grpFirstRunSetup.Items.Add(this.lblFirstRunSetupDetail);
+            this.grpFirstRunSetup.Label = "Setup";
+            this.grpFirstRunSetup.Name = "grpFirstRunSetup";
+            this.grpFirstRunSetup.Visible = false;
+            // 
+            // btnFirstRunSetup
+            // 
+            this.btnFirstRunSetup.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
+            this.btnFirstRunSetup.Enabled = false;
+            this.btnFirstRunSetup.Label = "Setting up...";
+            this.btnFirstRunSetup.Name = "btnFirstRunSetup";
+            this.btnFirstRunSetup.OfficeImageId = "RefreshAll";
+            this.btnFirstRunSetup.ScreenTip = "Set up mbiX add-in";
+            this.btnFirstRunSetup.ShowImage = true;
+            this.btnFirstRunSetup.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnFirstRunSetup_Click);
+            // 
+            // lblFirstRunSetupStatus
+            // 
+            this.lblFirstRunSetupStatus.Label = "[□□□□□□□□□□] 0%";
+            this.lblFirstRunSetupStatus.Name = "lblFirstRunSetupStatus";
+            // 
+            // lblFirstRunSetupDetail
+            // 
+            this.lblFirstRunSetupDetail.Label = "Downloading icons and data";
+            this.lblFirstRunSetupDetail.Name = "lblFirstRunSetupDetail";
             // 
             // tabRepository
             // 
@@ -706,6 +742,8 @@ namespace mbiXaddin
             this.tabEgypt.PerformLayout();
             this.tabGCC.ResumeLayout(false);
             this.tabGCC.PerformLayout();
+            this.grpFirstRunSetup.ResumeLayout(false);
+            this.grpFirstRunSetup.PerformLayout();
             this.ResumeLayout(false);
 
         }
@@ -783,6 +821,10 @@ namespace mbiXaddin
         internal Microsoft.Office.Tools.Ribbon.RibbonMenu mnuEG_BusinessDirectory;
         internal Microsoft.Office.Tools.Ribbon.RibbonTab tabEgypt;
         internal Microsoft.Office.Tools.Ribbon.RibbonTab tabGCC;
+        internal Microsoft.Office.Tools.Ribbon.RibbonGroup grpFirstRunSetup;
+        internal Microsoft.Office.Tools.Ribbon.RibbonButton btnFirstRunSetup;
+        internal Microsoft.Office.Tools.Ribbon.RibbonLabel lblFirstRunSetupStatus;
+        internal Microsoft.Office.Tools.Ribbon.RibbonLabel lblFirstRunSetupDetail;
     }
 
     partial class ThisRibbonCollection

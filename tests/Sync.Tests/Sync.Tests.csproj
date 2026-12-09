@@ -48,4 +48,12 @@
     <Compile Include="..\..\mbiXaddin\Infrastructure\Services\Ingestion\StagedSourceFile.cs" Link="StagedSourceFile.cs" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- What the source guards share, one file for each piece, linked where it is read: the folders whose code runs
+         inside Excel beside the add-in (Modules.Tests, Sync.Tests, Core.Tests), and how C# spells an async method's
+         head (Sync.Tests, Core.Tests). -->
+    <Compile Include="..\Shared\ModuleCodeFolders.cs" Link="Shared\ModuleCodeFolders.cs" />
+    <Compile Include="..\Shared\CSharpSource.cs" Link="Shared\CSharpSource.cs" />
+  </ItemGroup>
+
 </Project>
