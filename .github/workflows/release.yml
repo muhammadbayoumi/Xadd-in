@@ -249,6 +249,72 @@ jobs:
           "sha=$sha"  >> $env:GITHUB_OUTPUT
           Write-Host "$zip  $((Get-Item $zip).Length) bytes  sha256=$sha"
 
+      # G12 (design 2.3.2 and 2.9; the budgets are D-M9). Fails the release when an assembly of a catalogue module,
+      # or the platform, is missing from the application manifest, has no digest there, or is over its budget, and
+      # warns at 80 % of a budget. A size is the uncompressed bytes the manifest records; the package's is the zip's.
+      # Each row covers one module, keyed by its id, or the platform. Core.Tests (ModuleCatalogTests) holds the rows
+      # to ModuleCatalog: each module's row lists its Assemblies, with its SizeBudgetBytes.
+      - name: Guard - G12, the module assemblies are packaged within their budgets
+        shell: pwsh
+        run: |
+          $budgets = @(
+              @{ Row = 'stationx'; Assemblies = @('mbi.stationx.ui', 'mbi.stationx.core'); Bytes = 1500000 }
+              @{ Row = 'mbi.platform'; Assemblies = @('mbi.platform'); Bytes = 750000 }
+          )
+          # The package after the first module grows at most 15 % over 1.0.1.78's, which was 6,006,604 bytes. That growth
+          # is its budget, so the warning comes at 12 %: 80 % of the whole package is less than every release since.
+          $packageBaseline = 6006604
+          $packageGrowth = 0.15
+
+          $found = @(Get-ChildItem 'mbiXaddin\bin\Release\app.publish\Application Files' -Recurse -File -Filter 'mbiXaddin.dll.manifest')
+          if ($found.Count -ne 1) { throw "G12: expected one mbiXaddin.dll.manifest in the publish output, found $($found.Count)." }
+          [xml]$manifest = Get-Content -LiteralPath $found[0].FullName -Raw
+          $ns = New-Object System.Xml.XmlNamespaceManager($manifest.NameTable)
+          $ns.AddNamespace('asm', 'urn:schemas-microsoft-com:asm.v2')
+          $ns.AddNamespace('dsig', 'http://www.w3.org/2000/09/xmldsig#')
+
+          # Every assembly the installer copies, with its size and the digest the installer checks it against.
+          $installed = @{}
+          foreach ($node in $manifest.SelectNodes("//asm:dependentAssembly[@dependencyType='install']", $ns)) {
+              $identity = $node.SelectSingleNode('asm:assemblyIdentity', $ns)
+              $digest = $node.SelectSingleNode('asm:hash/dsig:DigestValue', $ns)
+              if ($identity) {
+                  $installed[$identity.GetAttribute('name')] = @{
+                      Size   = [long]$node.GetAttribute('size')
+                      Digest = $(if ($digest) { $digest.InnerText.Trim() } else { '' })
+                  }
+              }
+          }
+          Write-Host ('{0} lists {1} installed assemblies.' -f $found[0].FullName, $installed.Count)
+
+          $problems = New-Object System.Collections.Generic.List[string]
+          function Test-Share([string]$line, [double]$share) {
+              if ($share -gt 1) { $problems.Add("$line, over its budget.") }
+              elseif ($share -ge 0.8) { Write-Host "::warning::G12 $line, at 80 % of its budget or more." }
+              else { Write-Host $line }
+          }
+
+          foreach ($row in $budgets) {
+              $total = [long]0
+              foreach ($name in $row.Assemblies) {
+                  $entry = $installed[$name]
+                  if (-not $entry) { $problems.Add("$name is not installed by the application manifest."); continue }
+                  if (-not $entry.Digest) { $problems.Add("$name has no digest in the application manifest.") }
+                  Write-Host ('{0}: {1:N0} bytes, digest {2}' -f $name, $entry.Size, $entry.Digest)
+                  $total += $entry.Size
+              }
+              Test-Share ('{0}: {1:N0} of {2:N0} bytes' -f $row.Row, $total, $row.Bytes) ($total / $row.Bytes)
+          }
+          $package = (Get-Item -LiteralPath '${{ steps.pkg.outputs.zip }}').Length
+          $growth = ($package - $packageBaseline) / $packageBaseline
+          Test-Share ('the package: {0:N0} bytes, {1:P1} over 1.0.1.78''s {2:N0}, of at most {3:P0}' -f $package, $growth, $packageBaseline, $packageGrowth) ($growth / $packageGrowth)
+
+          if ($problems.Count -gt 0) {
+              $problems | ForEach-Object { Write-Host "::error::G12 $_" }
+              throw "G12 failed with $($problems.Count) problem(s), listed above."
+          }
+          Write-Host 'G12 passed.'
+
       - name: Read release notes
         id: notes
         shell: pwsh

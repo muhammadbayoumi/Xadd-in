@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -88,6 +89,94 @@ namespace Core.Tests
                 Assert.Equal(Sorted(built), Sorted(module.Assemblies));
             });
             Assert.Equal(ModuleCatalog.PlatformAssembly, AssemblyNameOf(Path.Combine(root, "platform", "mbi.platform", "mbi.platform.csproj")));
+        }
+
+        // Guard G12 (design 2.3.2 and 2.9) is a step in release.yml. It fails a release when a catalogue assembly or the
+        // platform is missing from the package, has no digest, or is over its budget (D-M9). The budgets live in the
+        // workflow (#127, M1 part (b)), and these tests hold that table to the catalogue, so a module's assemblies or its
+        // budget cannot change in one place only (#305, item 1).
+        [Fact]
+        public void G12_the_release_step_budgets_each_module_s_assemblies_as_the_catalogue_lists_them_and_the_platform()
+        {
+            G12Row[] rows = G12Rows();
+
+            Assert.All(ModuleCatalog.All, module =>
+            {
+                G12Row row = Assert.Single(rows, r => r.Name == module.Id);
+                Assert.Equal(Sorted(module.Assemblies), Sorted(row.Assemblies));
+                Assert.Equal(module.SizeBudgetBytes, row.Bytes);
+            });
+            G12Row platform = Assert.Single(rows, r => r.Name == ModuleCatalog.PlatformAssembly);
+            Assert.Equal(new[] { ModuleCatalog.PlatformAssembly }, platform.Assemblies);
+            Assert.Equal(ModuleCatalog.All.Count + 1, rows.Length);
+        }
+
+        [Fact]
+        public void G12_runs_once_the_package_is_built_and_before_a_dry_run_stops_or_a_release_is_created()
+        {
+            string workflow = ReleaseWorkflow();
+
+            int package = StepAt(workflow, "Package");
+            int g12 = StepAt(workflow, G12Step);
+
+            Assert.True(package < g12, "G12 reads the package's size, so it must run after the Package step.");
+            Assert.True(g12 < StepAt(workflow, "Stop here (dry run)"), "A dry run stops before G12, so no dry run would run it.");
+            Assert.True(g12 < StepAt(workflow, "Create the release in every delivery repo"), "G12 runs after the release is created.");
+        }
+
+        // CI cannot build the add-in, which needs Office's build targets, so a missing reference would first show in a
+        // release, where G12 fails it. This finds it on the pull request.
+        [Fact]
+        public void The_add_in_references_the_project_of_every_catalogue_assembly_and_of_the_platform()
+        {
+            string addin = Path.Combine(RepoRoot(), "mbiXaddin", "mbiXaddin.csproj");
+            string folder = Path.GetDirectoryName(addin);
+            string[] referenced = Regex.Matches(File.ReadAllText(addin), "<ProjectReference\\s+Include=\"([^\"]+)\"")
+                .Cast<Match>()
+                .Select(m => AssemblyNameOf(Path.GetFullPath(Path.Combine(folder, m.Groups[1].Value.Replace('\\', Path.DirectorySeparatorChar)))))
+                .ToArray();
+
+            string[] shipped = ModuleCatalog.All.SelectMany(m => m.Assemblies).Concat(new[] { ModuleCatalog.PlatformAssembly }).ToArray();
+            Assert.Empty(Sorted(shipped).Except(Sorted(referenced), StringComparer.Ordinal));
+        }
+
+        private const string G12Step = "Guard - G12, the module assemblies are packaged within their budgets";
+
+        private sealed class G12Row
+        {
+            public string Name;
+            public string[] Assemblies;
+            public long Bytes;
+        }
+
+        // One row of the step's $budgets table: @{ Row = '<module id or the platform>'; Assemblies = @('<name>', ...); Bytes = <n> }.
+        private static readonly Regex G12RowShape = new Regex(
+            "@\\{\\s*Row\\s*=\\s*'(?<name>[^']+)'\\s*;\\s*Assemblies\\s*=\\s*@\\((?<assemblies>[^)]*)\\)\\s*;\\s*Bytes\\s*=\\s*(?<bytes>\\d+)\\s*\\}");
+
+        private static G12Row[] G12Rows()
+        {
+            string workflow = ReleaseWorkflow();
+            int start = StepAt(workflow, G12Step);
+            int end = workflow.IndexOf("\n      - name: ", start + 1, StringComparison.Ordinal);
+            string step = end < 0 ? workflow.Substring(start) : workflow.Substring(start, end - start);
+
+            return G12RowShape.Matches(step).Cast<Match>().Select(m => new G12Row
+            {
+                Name = m.Groups["name"].Value,
+                Assemblies = m.Groups["assemblies"].Value.Split(',').Select(a => a.Trim().Trim('\'')).Where(a => a.Length > 0).ToArray(),
+                Bytes = long.Parse(m.Groups["bytes"].Value, CultureInfo.InvariantCulture),
+            }).ToArray();
+        }
+
+        private static string ReleaseWorkflow()
+            => File.ReadAllText(Path.Combine(RepoRoot(), ".github", "workflows", "release.yml")).Replace("\r\n", "\n");
+
+        // The step whose name is exactly this, so a step named after it, or one that only begins the same way, is not taken.
+        private static int StepAt(string workflow, string name)
+        {
+            int at = workflow.IndexOf("\n      - name: " + name + "\n", StringComparison.Ordinal);
+            Assert.True(at >= 0, "release.yml has no step named '" + name + "'.");
+            return at;
         }
 
         private static string[] Sorted(System.Collections.Generic.IEnumerable<string> names)

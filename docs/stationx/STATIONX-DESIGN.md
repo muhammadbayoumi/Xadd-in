@@ -374,7 +374,8 @@ the module by name. Fallbacks: the DLLs as `Content` items, as `SQLite.Interop.d
 if only the fourth point fails, one `NoInlining` host factory names the entry type.
 
 Guard **G12**, a new step in `.github/workflows/release.yml` after publish (CR-S17 adds it to piece M1's scope), fails
-the release when a catalogue assembly is missing from the manifest or over its budget (warning at 80 %).
+the release when a catalogue assembly is missing from the manifest or over its budget (warning at 80 %). The
+package's budget is its growth, at most 15 % over 1.0.1.78's, so its warning comes at 12 % (M1 part (b2)).
 
 A module binds to the package versions the host ships (one default load context, one `mbiXaddin.dll.config`); a new
 package or a different version is a host release and an owner decision, and a clash is a trigger for the separate
