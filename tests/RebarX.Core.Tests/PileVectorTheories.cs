@@ -72,8 +72,8 @@ namespace RebarX.Core.Tests
                 { "rising-count", 124 },
                 { "size-change", 109 },
                 { "size-change-options", 166 },
-                { "laps-and-spacing", 247 },
-                { "laps-each-bar-alone", 247 },
+                { "laps-and-spacing", 353 },
+                { "laps-each-bar-alone", 353 },
                 { "rings-even", 197 },
                 { "rings-from-top", 197 },
             };

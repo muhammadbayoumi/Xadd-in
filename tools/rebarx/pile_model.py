@@ -126,12 +126,14 @@ def coverage(zones, cage, mark, role, issues):
 def runs(zones, cage, s):
     """The longitudinal runs as [start, end, bar, lines], walked bar line by bar line: line i is present in every zone
     with more than i bars, and each stretch of zones it is present in is one run, or more where the bar size changes.
-    Also each bar line's runs, top down: one list for each stretch of zones a line is present in."""
+    Also each bar line's runs, top down, one list for each line: a bar added where one stopped stands in its place, on
+    its line (#231 issuecomment-7564656022)."""
     k = s["lapLongitudinal"]
     counts = [int(z["count"]) for z in zones]
     found, chains = [], []
     for i in range(max(counts)):
         j = 0
+        line = []
         while j < len(zones):
             if counts[j] <= i:
                 j += 1
@@ -161,8 +163,9 @@ def runs(zones, cage, s):
             end = last["to"] if m == len(zones) else min(cage, last["to"] + k * last["bar"])
             chain.append((start, end, last["bar"]))
             found += chain
-            chains.append(chain)
+            line += chain
             j = m
+        chains.append(line)
     groups = []
     for a, b, d in found:
         for g in groups:
@@ -176,7 +179,8 @@ def runs(zones, cage, s):
 
 def lap_spacing(chains, Di, stock, lap_phi, minimum, mode, mark):
     """S-01 at the laps. Each bar line's runs are cut as the bars are, full stock bars from each run's top; where two or
-    more of one line's pieces overlap, a stock-length lap or the lap where the bar size changes, they are lapped. Over
+    more of one line's pieces overlap (a stock-length lap, the lap where the bar size changes, or a bar added where one
+    stopped), they are lapped. Over
     every stretch with a lap, each bar there is counted: each line's pieces there as one bar as wide as they are
     together (PairAsOneBar), or each piece alone (EachBarAlone), on the circle Di - the largest bar there. Neighbouring
     stretches with a lap are one lap, warned once, at its smallest clear spacing."""
@@ -593,16 +597,22 @@ def cases():
     def laps(lap_spacing):
         return dict(settings=settings(40.0, 60.0, 40.0, lap_spacing=lap_spacing),
                     types=[dict(mark="L4", diameter=1000.0, cover=75.0, cageLength=18000.0, piles=2),
-                           dict(mark="L5", diameter=1000.0, cover=75.0, cageLength=12000.0, piles=3)],
+                           dict(mark="L5", diameter=1000.0, cover=75.0, cageLength=12000.0, piles=3),
+                           dict(mark="L6", diameter=1000.0, cover=75.0, cageLength=12000.0, piles=2)],
                     longitudinal=[{"type": "L4", "from": 0.0, "to": 11500.0, "count": 16, "bar": 25.0},
                                   {"type": "L4", "from": 11500.0, "to": 18000.0, "count": 16, "bar": 20.0},
                                   {"type": "L5", "from": 0.0, "to": 6000.0, "count": 10, "bar": 25.0},
-                                  {"type": "L5", "from": 6000.0, "to": 12000.0, "count": 20, "bar": 20.0}],
+                                  {"type": "L5", "from": 6000.0, "to": 12000.0, "count": 20, "bar": 20.0},
+                                  {"type": "L6", "from": 0.0, "to": 6000.0, "count": 20, "bar": 25.0},
+                                  {"type": "L6", "from": 6000.0, "to": 7500.0, "count": 12, "bar": 25.0},
+                                  {"type": "L6", "from": 7500.0, "to": 12000.0, "count": 20, "bar": 25.0}],
                     spiral=[{"type": "L4", "from": 0.0, "to": 18000.0, "bar": 10.0, "pitch": 150.0},
-                            {"type": "L5", "from": 0.0, "to": 12000.0, "bar": 10.0, "pitch": 150.0}],
+                            {"type": "L5", "from": 0.0, "to": 12000.0, "bar": 10.0, "pitch": 150.0},
+                            {"type": "L6", "from": 0.0, "to": 12000.0, "bar": 10.0, "pitch": 150.0}],
                     ring=[{"type": "L4", "from": 0.0, "to": 18000.0, "bar": 16.0, "spacing": 2500.0},
-                          {"type": "L5", "from": 0.0, "to": 12000.0, "bar": 16.0, "spacing": 2500.0}],
-                    piles=grid("L", "L4", 2) + grid("K", "L5", 3))
+                          {"type": "L5", "from": 0.0, "to": 12000.0, "bar": 16.0, "spacing": 2500.0},
+                          {"type": "L6", "from": 0.0, "to": 12000.0, "bar": 16.0, "spacing": 2500.0}],
+                    piles=grid("L", "L4", 2) + grid("K", "L5", 3) + grid("S", "L6", 2))
 
     yield dict(
         id="laps-and-spacing",
@@ -610,12 +620,14 @@ def cases():
              "11.5 m, then 16T20; the T25 run, 12500 with its 1000 lap past 11.5 m, takes a 12 m stock bar and the rest "
              "from 11 m, so from 11.5 to 12 m each bar line holds three bars: 87.0 mm clear over the lap from 11 to "
              "12.5 m, under 100. L5: 10T25 to 6 m, then 20T20: from 6 to 7 m, 10 lapped pairs and the 10 bars added "
-             "from 5.2 m: 80.9 mm. Each zone alone has 100 mm or more.",
+             "from 5.2 m: 80.9 mm. L6: 20T25 to 6 m, 12T25 to 7.5 m, then 20T25; the 8 bars that stop run to 7 m and "
+             "the 8 added start at 6.5 m in their places (#231 issuecomment-7564656022): from 6.5 to 7 m, 20 places, 8 "
+             "of them pairs, 75.9 mm. Each zone alone has 100 mm or more.",
         input=laps("PairAsOneBar"))
     yield dict(
         id="laps-each-bar-alone",
         note="The same cages, each bar at a lap counted alone (LapClearSpacing EachBarAlone): L4's 48 bars from 11.5 to "
-             "12 m give 27.6 mm; L5's 30 bars from 6 to 7 m give 59.1 mm.",
+             "12 m give 27.6 mm; L5's 30 bars from 6 to 7 m give 59.1 mm; L6's 28 bars from 6.5 to 7 m give 65.1 mm.",
         input=laps("EachBarAlone"))
 
     def rings(distribution):

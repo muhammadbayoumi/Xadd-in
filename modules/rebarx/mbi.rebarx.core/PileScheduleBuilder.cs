@@ -629,12 +629,13 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>
-        /// S-01 at the laps (#231 issuecomment-7550283817): where a bar line's bars overlap, a stock-length lap or the lap
-        /// where the bar size changes, every bar there is counted, on the circle <paramref name="inner"/> − the largest bar
+        /// S-01 wherever bars stand side by side (#231 issuecomment-7550283817, issuecomment-7564656022): where a bar line's
+        /// bars overlap, at a stock-length lap, at the lap where the bar size changes, or where a bar added stands beside the
+        /// one that stopped in its place, every bar there is counted, on the circle <paramref name="inner"/> − the largest bar
         /// there: each line's lapped bars as one bar as wide as they are together, or each bar alone
         /// (<see cref="mbi.rebarx.core.LapClearSpacing"/>). With <paramref name="cut"/>, each run is cut as its bars are, full
-        /// stock bars from its top; otherwise it is one bar, and only the laps where the size changes are found. Neighbouring
-        /// stretches with a lap are one lap, warned once, at its smallest clear spacing.
+        /// stock bars from its top; otherwise it is one bar, and the stock-length laps are not found. Neighbouring stretches
+        /// with a lap are one lap, warned once, at its smallest clear spacing.
         /// </summary>
         private void LapSpacingCheck(TypeState type, List<PileZoneRow> zones, Arrangement arrangement, double inner, bool cut)
         {
@@ -729,7 +730,7 @@ namespace mbi.rebarx.core
         /// (<see cref="mbi.rebarx.core.SizeChangeLapBar"/>), the upper bars running down or the lower bars up
         /// (<see cref="mbi.rebarx.core.SizeChangeLapPosition"/>). No run starts above the top or ends past the bottom; bar
         /// lines of one run and size are one group (#231 issuecomment-7517656844). Each bar line keeps its runs, for S-01 at
-        /// its laps.
+        /// its laps; a bar added where one stopped stands in its place, on its line (#231 issuecomment-7564656022).
         /// </summary>
         private Arrangement LongitudinalRuns(List<PileZoneRow> zones, double cage)
         {
@@ -739,7 +740,7 @@ namespace mbi.rebarx.core
             bool lapAbove = _settings.AddedBarsStart == AddedBarsStart.OneLapAbove;
             var groups = new List<Group>();
             var lines = new List<Line>();       // the bar lines running, the last added last
-            var ended = new List<Line>();       // the bar lines that stopped, and at the bottom every line
+            var stopped = new Dictionary<int, Line>();      // the bar lines that stopped, by their place among the lines
             for (int j = 0; j < zones.Count; j++)
             {
                 var zone = (LongitudinalZoneRow)zones[j];
@@ -752,10 +753,11 @@ namespace mbi.rebarx.core
                     start = zone.From;
                     while (lines.Count > count)
                     {
-                        Line stopped = lines[lines.Count - 1];
-                        lines.RemoveAt(lines.Count - 1);
-                        EndRun(groups, stopped, Math.Min(cage, end + k * stopped.Bar));
-                        ended.Add(stopped);
+                        int place = lines.Count - 1;
+                        Line last = lines[place];
+                        lines.RemoveAt(place);
+                        EndRun(groups, last, Math.Min(cage, end + k * last.Bar));
+                        stopped[place] = last;
                     }
                     if (zone.Bar != above.Bar)
                     {
@@ -770,13 +772,26 @@ namespace mbi.rebarx.core
                     if (lapAbove) start = Math.Max(0, start - k * zone.Bar);
                 }
                 while (lines.Count < count)
-                    lines.Add(new Line(start, zone.Bar));
+                {
+                    if (stopped.TryGetValue(lines.Count, out Line again))
+                    {
+                        stopped.Remove(lines.Count);    // the bar added stands where one stopped, beside it where they overlap
+                        again.Start = start;
+                        again.Bar = zone.Bar;
+                        lines.Add(again);
+                    }
+                    else
+                    {
+                        lines.Add(new Line(start, zone.Bar));
+                    }
+                }
             }
             double bottom = zones[zones.Count - 1].To;
             foreach (Line line in lines)
                 EndRun(groups, line, bottom);
-            ended.AddRange(lines);
-            return new Arrangement(groups, ended);
+            List<Line> every = stopped.OrderBy(p => p.Key).Select(p => p.Value).ToList();
+            every.AddRange(lines);
+            return new Arrangement(groups, every);
         }
 
         /// <summary>A bar line's run ends: it joins the group of bar lines that run alike, and the line keeps it.</summary>

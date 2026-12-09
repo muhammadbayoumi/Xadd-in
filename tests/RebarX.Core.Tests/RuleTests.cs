@@ -1515,6 +1515,54 @@ namespace RebarX.Core.Tests
             Assert.Equal((830 - 25) * Math.Sin(Math.PI / count) - width, Number(issue, "clear"), 9);
         }
 
+        [Theory]
+        [InlineData(LapClearSpacing.PairAsOneBar, 20, 50.0, "pairs")]     // 20 places, 8 of them a bar added beside one that stopped
+        [InlineData(LapClearSpacing.EachBarAlone, 28, 25.0, "bars")]
+        public void A_bar_added_where_one_stopped_stands_beside_it(LapClearSpacing lapSpacing, int count, double width,
+                                                                    string lap)
+        {
+            // 20T25 to 6 m, 12T25 to 7.5 m, then 20T25 (#231 issuecomment-7564656022): the 8 bars that stop run their lap to
+            // 7 m, and the 8 added start a lap above 7.5 m, at 6.5 m, in the places of those that stopped. Each zone alone has
+            // 100.9 mm or more.
+            var input = new Input { Settings = Input.With(lapSpacing: lapSpacing) }
+                .WithLongitudinal(0, 6000, 20, 25, 6000, 7500, 12, 25, 7500, 12000, 20, 25);
+
+            PileSchedule schedule = input.Build();
+
+            Issue issue = Expect.Single(schedule, PileRules.ClearSpacing);
+            Assert.Equal(lap, issue.Data["lap"]);
+            Assert.Equal(6500.0, Number(issue, "from"));
+            Assert.Equal(7000.0, Number(issue, "to"));
+            Assert.Equal(count.ToString(CultureInfo.InvariantCulture), issue.Data["count"]);
+            Assert.Equal((830 - 25) * Math.Sin(Math.PI / count) - width, Number(issue, "clear"), 9);
+            Expect.Cell(issue.Cells.Single(), PileTables.Longitudinal, 1, PileTables.Count);
+            Expect.Only(schedule, PileRules.ClearSpacing);
+        }
+
+        [Fact]
+        public void Bars_added_where_bars_stopped_are_pairs_in_those_places()
+        {
+            // 16T25 to 6 m, 10T25 to 6.5 m, then 16T25 (#282 issuecomment-7562896065): the 6 bars that stop run to 7 m, and the
+            // 6 added start at 5.5 m in their places. As pairs, 16 places leave (830 - 25) sin(pi/16) - 50 = 107.05 mm, over 100.
+            var input = new Input { Settings = Input.With() }.WithLongitudinal(0, 6000, 16, 25, 6000, 6500, 10, 25, 6500, 12000, 16, 25);
+
+            Assert.Empty(input.Build().Issues);
+        }
+
+        [Fact]
+        public void Bars_added_where_bars_stopped_are_counted_with_every_bar_there_alone()
+        {
+            // The same cage, each bar alone: the 22 bars from 5.5 to 7 m leave 89.56 mm.
+            var input = new Input { Settings = Input.With(lapSpacing: LapClearSpacing.EachBarAlone) }
+                .WithLongitudinal(0, 6000, 16, 25, 6000, 6500, 10, 25, 6500, 12000, 16, 25);
+
+            Issue issue = Expect.Single(input.Build(), PileRules.ClearSpacing);
+            Assert.Equal(5500.0, Number(issue, "from"));
+            Assert.Equal(7000.0, Number(issue, "to"));
+            Assert.Equal("22", issue.Data["count"]);
+            Assert.Equal((830 - 25) * Math.Sin(Math.PI / 22) - 25, Number(issue, "clear"), 9);
+        }
+
         [Fact]
         public void Laps_apart_are_warned_apart()
         {
