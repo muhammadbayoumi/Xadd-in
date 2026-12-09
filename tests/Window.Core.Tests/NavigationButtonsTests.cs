@@ -98,6 +98,22 @@ namespace Window.Core.Tests
         }
 
         [Fact]
+        public void Back_pressed_after_the_history_moved_another_way_reads_the_history_again()
+        {
+            var history = new NavigationHistory();
+            history.Visit("a");
+            history.Visit("b");
+            var back = NavigationButtons.Back(history);
+            Assert.Equal(ButtonState.Active, back.State);
+
+            history.Back();
+
+            Assert.False(back.Press());
+            Assert.Equal("a", history.Current);
+            Assert.True(history.CanGoForward);
+        }
+
+        [Fact]
         public void A_product_cannot_change_back_or_forward()
         {
             var history = new NavigationHistory();

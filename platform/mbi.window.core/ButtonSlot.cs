@@ -12,7 +12,8 @@ namespace mbi.window.core
     /// </list>
     /// The window sets each place's scope and the button that starts in it. A button is known by its id, text the
     /// window maps to its name. Its glyph is a Lucide name, or null where it has none. Not thread-safe: the window
-    /// uses it on its UI thread.
+    /// uses it on its UI thread. StationX's shell design models a page's actions another way, as ActionDescriptor
+    /// (docs/stationx/design-shell.md 6.3); which model the window keeps is #262.
     /// </summary>
     public sealed class ButtonSlot
     {
@@ -30,13 +31,14 @@ namespace mbi.window.core
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="scope"/> is neither fixed nor per product.</exception>
         /// <exception cref="ArgumentNullException"><paramref name="id"/> is null.</exception>
         /// <exception cref="ArgumentException">
-        /// <paramref name="id"/> is empty or only white space, or <paramref name="canPress"/> is given without a job.
+        /// <paramref name="id"/> or <paramref name="glyph"/> is empty or only white space, or <paramref name="canPress"/>
+        /// is given without a job.
         /// </exception>
         public ButtonSlot(ButtonScope scope, string id, string glyph, Action press = null, Func<bool> canPress = null)
         {
             if (scope != ButtonScope.Fixed && scope != ButtonScope.PerProduct)
                 throw new ArgumentOutOfRangeException(nameof(scope), scope, "A place is fixed or per product.");
-            Require(id, press, canPress);
+            Require(id, glyph, press, canPress);
             Scope = scope;
             Set(id, glyph, press, canPress);
         }
@@ -86,12 +88,13 @@ namespace mbi.window.core
         /// <exception cref="InvalidOperationException">The place is fixed.</exception>
         /// <exception cref="ArgumentNullException"><paramref name="id"/> is null.</exception>
         /// <exception cref="ArgumentException">
-        /// <paramref name="id"/> is empty or only white space, or <paramref name="canPress"/> is given without a job.
+        /// <paramref name="id"/> or <paramref name="glyph"/> is empty or only white space, or <paramref name="canPress"/>
+        /// is given without a job.
         /// </exception>
         public void Put(string id, string glyph, Action press = null, Func<bool> canPress = null)
         {
             RequirePerProduct();
-            Require(id, press, canPress);
+            Require(id, glyph, press, canPress);
             Set(id, glyph, press, canPress);
             _leftOut = false;
         }
@@ -143,15 +146,18 @@ namespace mbi.window.core
         private void RequireNotLeftOut()
         {
             if (_leftOut)
-                throw new InvalidOperationException("The button '" + Id + "' was left out: put another button in its place instead.");
+                throw new InvalidOperationException("The button '" + Id + "' was left out: put a button in its place instead.");
         }
 
-        private static void Require(string id, Action press, Func<bool> canPress)
+        private static void Require(string id, string glyph, Action press, Func<bool> canPress)
         {
             if (id == null)
                 throw new ArgumentNullException(nameof(id));
             if (string.IsNullOrWhiteSpace(id))
                 throw new ArgumentException("A button needs an id that is not empty.", nameof(id));
+            // Null is the one way to say a button has no glyph, so a blank name is refused where it is put.
+            if (glyph != null && string.IsNullOrWhiteSpace(glyph))
+                throw new ArgumentException("A glyph is a name, or null where the button has none.", nameof(glyph));
             if (press == null && canPress != null)
                 throw new ArgumentException("A condition needs a job to act on.", nameof(canPress));
         }

@@ -15,7 +15,7 @@ namespace mbi.window.core
         /// <summary>Not drawn: the product hid it, and may show it again.</summary>
         Hidden,
 
-        /// <summary>Not drawn: the product left it out, and only another button can take its place.</summary>
+        /// <summary>Not drawn: the product left it out, and the place is drawn again only when a button is put in it.</summary>
         LeftOut,
     }
 }

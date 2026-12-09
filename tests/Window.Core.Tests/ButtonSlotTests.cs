@@ -68,6 +68,39 @@ namespace Window.Core.Tests
 
             Assert.Null(title.Glyph);
             Assert.Equal(ButtonState.Active, title.State);
+
+            // Put with no glyph drops the one before, as a constructor with none starts without one.
+            var usage = new ButtonSlot(ButtonScope.PerProduct, "g4.usage", "gauge");
+
+            usage.Put("g4.usage", null, () => { });
+
+            Assert.Null(usage.Glyph);
+            Assert.Equal(ButtonState.Active, usage.State);
+        }
+
+        [Fact]
+        public void Pressing_acts_on_the_place_as_it_is_when_pressed()
+        {
+            // The window draws a place, then the user presses it: what changed in between decides, not the drawing.
+            int pressed = 0;
+            bool can = true;
+            var usage = new ButtonSlot(ButtonScope.PerProduct, "g4.usage", "gauge", () => pressed++, () => can);
+
+            Assert.Equal(ButtonState.Active, usage.State);
+            can = false;
+            Assert.False(usage.Press());
+
+            can = true;
+            Assert.Equal(ButtonState.Active, usage.State);
+            usage.Hide();
+            Assert.False(usage.Press());
+
+            usage.Show();
+            Assert.Equal(ButtonState.Active, usage.State);
+            usage.LeaveOut();
+            Assert.False(usage.Press());
+
+            Assert.Equal(0, pressed);
         }
 
         [Fact]
@@ -226,7 +259,7 @@ namespace Window.Core.Tests
         }
 
         [Fact]
-        public void A_button_left_out_is_not_drawn_and_only_another_button_fills_its_place()
+        public void A_button_left_out_is_not_drawn_until_a_button_is_put_in_its_place()
         {
             int pressed = 0;
             var upgrade = new ButtonSlot(ButtonScope.PerProduct, "g4.upgrade", "circle-arrow-up", () => pressed++);
@@ -263,6 +296,64 @@ namespace Window.Core.Tests
         }
 
         [Fact]
+        public void A_left_out_place_takes_its_own_button_back()
+        {
+            int pressed = 0;
+            var upgrade = new ButtonSlot(ButtonScope.PerProduct, "g4.upgrade", "circle-arrow-up", () => pressed++);
+            upgrade.LeaveOut();
+
+            upgrade.Put("g4.upgrade", "circle-arrow-up", () => pressed++);
+
+            Assert.Equal(ButtonState.Active, upgrade.State);
+            Assert.True(upgrade.Press());
+            Assert.Equal(1, pressed);
+        }
+
+        [Fact]
+        public void An_undecided_button_put_in_a_left_out_place_appears_there_inactive()
+        {
+            var upgrade = new ButtonSlot(ButtonScope.PerProduct, "g4.upgrade", "circle-arrow-up", () => { });
+            upgrade.LeaveOut();
+
+            upgrade.Put("g4.feedback", "message-circle");
+
+            Assert.Equal(ButtonState.Inactive, upgrade.State);
+            Assert.Equal("g4.feedback", upgrade.Id);
+            Assert.False(upgrade.Press());
+        }
+
+        [Fact]
+        public void A_refused_put_leaves_a_hidden_or_left_out_place_as_it_was()
+        {
+            int pressed = 0;
+            var hidden = new ButtonSlot(ButtonScope.PerProduct, "g4.usage", "gauge", () => pressed++);
+            var leftOut = new ButtonSlot(ButtonScope.PerProduct, "g4.upgrade", "circle-arrow-up", () => pressed++);
+            hidden.Hide();
+            leftOut.LeaveOut();
+
+            foreach (var slot in new[] { hidden, leftOut })
+            {
+                Assert.Throws<ArgumentNullException>(() => slot.Put(null, "x", () => { }));
+                Assert.Throws<ArgumentException>(() => slot.Put("   ", "x", () => { }));
+                Assert.Throws<ArgumentException>(() => slot.Put("g4.feedback", "   ", () => { }));
+                Assert.Throws<ArgumentException>(() => slot.Put("g4.feedback", "message-circle", null, () => true));
+                Assert.False(slot.Press());
+            }
+
+            Assert.Equal(ButtonState.Hidden, hidden.State);
+            Assert.Equal("g4.usage", hidden.Id);
+            Assert.Equal("gauge", hidden.Glyph);
+            Assert.Equal(ButtonState.LeftOut, leftOut.State);
+            Assert.Equal("g4.upgrade", leftOut.Id);
+            Assert.Equal("circle-arrow-up", leftOut.Glyph);
+            Assert.Equal(0, pressed);
+
+            hidden.Show();
+            Assert.True(hidden.Press());
+            Assert.Equal(1, pressed);
+        }
+
+        [Fact]
         public void A_missing_id_is_refused_and_changes_nothing()
         {
             Assert.Equal("id", Assert.Throws<ArgumentNullException>(() => new ButtonSlot(ButtonScope.Fixed, null, "x")).ParamName);
@@ -275,6 +366,25 @@ namespace Window.Core.Tests
             Assert.Equal("id", Assert.Throws<ArgumentNullException>(() => slot.Put(null, "x", () => { })).ParamName);
             Assert.Equal("id", Assert.Throws<ArgumentException>(() => slot.Put("", "x", () => { })).ParamName);
             Assert.Equal("id", Assert.Throws<ArgumentException>(() => slot.Put("   ", "x", () => { })).ParamName);
+
+            Assert.Equal("g4.usage", slot.Id);
+            Assert.Equal("gauge", slot.Glyph);
+            Assert.Equal(ButtonState.Active, slot.State);
+            Assert.True(slot.Press());
+            Assert.Equal(1, pressed);
+        }
+
+        [Fact]
+        public void A_blank_glyph_is_refused_and_changes_nothing()
+        {
+            Assert.Equal("glyph", Assert.Throws<ArgumentException>(() => new ButtonSlot(ButtonScope.Fixed, "a1.back", "")).ParamName);
+            Assert.Equal("glyph", Assert.Throws<ArgumentException>(() => new ButtonSlot(ButtonScope.Fixed, "a1.back", "   ")).ParamName);
+
+            int pressed = 0;
+            var slot = new ButtonSlot(ButtonScope.PerProduct, "g4.usage", "gauge", () => pressed++);
+
+            Assert.Equal("glyph", Assert.Throws<ArgumentException>(() => slot.Put("g4.feedback", "", () => { })).ParamName);
+            Assert.Equal("glyph", Assert.Throws<ArgumentException>(() => slot.Put("g4.feedback", "\t", () => { })).ParamName);
 
             Assert.Equal("g4.usage", slot.Id);
             Assert.Equal("gauge", slot.Glyph);
