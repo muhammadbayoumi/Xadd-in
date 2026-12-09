@@ -186,6 +186,9 @@ namespace mbiXaddin
             // 5-A: if the registry was primed before the UI was ready, reflect it now
             // (we may have missed the OnRegistryRebuilt event raised during priming).
             if (_registry != null && _registry.Count > 0) RefreshDynamicRibbon();
+
+            // MOCK (#180; never merges): the Module tab study's controls, drawn from %TEMP%\mbix-mock-module.txt.
+            StartMock180();
         }
 
         // ═══════════════════════════════════════════════════════════
@@ -715,7 +718,9 @@ namespace mbiXaddin
             || item == this.btnSyncAssets        // AssetCommand         (AssetButtonView)
             || item == this.mnuNotifications     // NotificationPresenter
             || item == this.btnDiesel            // RibbonControlService.RebindAllButtons
-            || item == this.btnLiquidBitumen;    //   ""  (re-asserted by RefreshDynamicRibbon)
+            || item == this.btnLiquidBitumen     //   ""  (re-asserted by RefreshDynamicRibbon)
+            || item == this.btnStationX          // MOCK (#180; never merges): Mock180Render
+            || item == this.tglShowTabModule;    // MOCK (#180; never merges): Mock180Render
 
         private void ApplyStateToControls(AddinSnapshot snap)
         {
@@ -1291,6 +1296,363 @@ namespace mbiXaddin
             if (btn.Checked)
                 ActivateTabSafely(this.tabRepository);
         }
+
+        // ══ MOCK (#180, stages 3 and 4; never merges): the Module tab study ══
+        // The Module toggle, the Module tab and the StationX group and button stay hidden unless
+        // %TEMP%\mbix-mock-module.txt exists. A UI-thread timer reads it twice a second and redraws them when it
+        // changes, so one Excel session draws every row of design 2.5.5 and every image option. Nothing here
+        // loads a module: a press plays the outcome the file names, with the study's words.
+        //
+        // Keys, one per line (key=value; a missing key takes the default in brackets):
+        //   row=1..9 | 5r           design 2.5.5's row [9]; 5r = Failed once, a retry pending (#274)
+        //   press=placeholder | initfail | missing | mismatch | openfail
+        //                           what the first press in row 9 plays [placeholder]
+        //   retry=fail | ok         what a press in row 5r plays [fail]
+        //   reason=<text>           row 4: the switch row's own reason (design 2.5.4); none = the default sentence
+        //   label=<text>            the button's label and tip title [Open StationX]
+        //   group=, tab=, toggle=   the group's, tab's and toggle's labels [StationX, Module, Module]
+        //   btnimage=, tglimage=    an imageMso name; svg:<path> (IconService.RenderSvg, as the icon set draws it);
+        //                           svgc:<path>|#RRGGBB (the same SVG with currentColor in that colour); none [none]
+        //   tabshown=1              the toggle pressed and the tab shown
+        //   select=module | ratex   activates that tab, each time the file changes
+        //   busy=1                  the toggle takes design 2.5.2's busy path as written (change dropped, logged)
+        //   dialog=<id>#<n>         shows one dialog when <n> changes: placeholder, firstfail, failed-missing,
+        //                           failed-mismatch, failed-start, open-failed
+        //   opening=<ms>            how long a press shows row 6 before its outcome [1200]
+        // %TEMP%\mbix-mock-180-dump.txt, one imageMso name a line, is read once: Office's own picture of each is
+        // saved as %TEMP%\mbix-mock-180-icons\<name>-32.png and -48.png (the setup mock's routine, #225).
+        private System.Windows.Forms.Timer _m180Timer;
+        private string _m180Text;
+        private bool _m180Dumped, _m180InTick, _m180Busy, _m180Loaded;
+        private string _m180Row = "9", _m180Press = "placeholder", _m180Retry = "fail";
+        private string _m180Reason, _m180Dialog;
+        private string _m180Label = "Open StationX";
+        private int _m180OpeningMs = 1200;
+
+        private void StartMock180()
+        {
+            _m180Timer = new System.Windows.Forms.Timer { Interval = 500 };
+            _m180Timer.Tick += (s, e) => Mock180Tick();
+            _m180Timer.Start();
+        }
+
+        private void Mock180Tick()
+        {
+            if (_m180InTick) return;   // a dialog's own message loop runs this timer too
+            _m180InTick = true;
+            try
+            {
+                if (!_m180Dumped) { _m180Dumped = true; Mock180DumpIcons(); }
+
+                string file = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "mbix-mock-module.txt");
+                string text = System.IO.File.Exists(file) ? System.IO.File.ReadAllText(file) : null;
+                if (text != null && text != _m180Text)
+                {
+                    _m180Text = text;
+                    Mock180Apply(text);
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning("MOCK #180: " + ex.Message, "ModuleMock");
+            }
+            finally
+            {
+                _m180InTick = false;
+            }
+        }
+
+        private void Mock180Apply(string text)
+        {
+            var keys = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var raw in text.Split('\n'))
+            {
+                string line = raw.Trim();
+                int eq = line.IndexOf('=');
+                if (eq <= 0 || line.StartsWith("#", StringComparison.Ordinal)) continue;
+                string value = line.Substring(eq + 1).Trim();
+                if (value.Length > 0) keys[line.Substring(0, eq).Trim()] = value;
+            }
+
+            string Get(string key, string fallback) => keys.TryGetValue(key, out var v) ? v : fallback;
+
+            _m180Row = Get("row", "9");
+            _m180Press = Get("press", "placeholder");
+            _m180Retry = Get("retry", "fail");
+            _m180Reason = Get("reason", null);
+            _m180Label = Get("label", "Open StationX");
+            _m180Busy = Get("busy", "0") == "1";
+            _m180OpeningMs = int.TryParse(Get("opening", null), out var ms) ? ms : 1200;
+            _m180Loaded = false;   // each change of the file starts a fresh session's first press
+
+            this.grpStationX.Label = Get("group", "StationX");
+            this.tabModule.Label = Get("tab", "Module");
+            this.tglShowTabModule.Label = Get("toggle", "Module");
+            this.tglShowTabModule.ScreenTip = this.tglShowTabModule.Label;
+            this.tglShowTabModule.SuperTip = "Shows the " + this.tabModule.Label + " tab and takes you to it.";
+
+            Mock180SetImage(this.btnStationX, Get("btnimage", "none"));
+            Mock180SetImage(this.tglShowTabModule, Get("tglimage", "none"));
+
+            Mock180Render();
+
+            if (Get("tabshown", "0") == "1" && this.grpStationX.Visible && !this.tabModule.Visible)
+            {
+                this.tglShowTabModule.Checked = true;
+                this.tabModule.Visible = true;
+            }
+
+            string select = Get("select", null);
+            if (string.Equals(select, "module", StringComparison.OrdinalIgnoreCase)) ActivateTabSafely(this.tabModule);
+            else if (string.Equals(select, "ratex", StringComparison.OrdinalIgnoreCase)) ActivateTabSafely(this.tabRateX);
+
+            _logger?.LogWarning("MOCK #180: live keys " + string.Join(" ", keys.Select(p => p.Key + "=" + p.Value)), "ModuleMock");
+
+            string dialog = Get("dialog", null);
+            if (dialog != null && dialog != _m180Dialog)
+            {
+                _m180Dialog = dialog;
+                Mock180Say(dialog.Split('#')[0]);
+            }
+        }
+
+        /// <summary>The group, the toggle and the button as design 2.5.5's row draws them, with the study's words.</summary>
+        private void Mock180Render()
+        {
+            // Rows 1 and 2 hide the group. The toggle follows the groups (D-M2), and Office shows no tab without one.
+            bool groupVisible = _m180Row != "1" && _m180Row != "2";
+            if (!groupVisible && this.tabModule.Visible)
+            {
+                // CollapseModuleTabIfEmpty (design 2.5.3): release the toggle, leave the tab first, then hide it.
+                this.tglShowTabModule.Checked = false;
+                ActivateTabSafely(this.tabRateX);
+                this.tabModule.Visible = false;
+            }
+            if (this.grpStationX.Visible != groupVisible) this.grpStationX.Visible = groupVisible;
+            if (this.tglShowTabModule.Visible != groupVisible) this.tglShowTabModule.Visible = groupVisible;
+
+            string product = Identity.Product;
+            bool enabled = true;
+            string tip;
+            switch (_m180Row)
+            {
+                case "3": enabled = false; tip = "Opens StationX after you update " + product + "."; break;
+                case "4": enabled = false; tip = _m180Reason ?? "Opens StationX when it's switched back on."; break;
+                case "5": enabled = false; tip = "Opens StationX after you restart Excel; if it still fails, reinstall " + product + "."; break;
+                case "5r": tip = "Tries once more to start StationX, which didn't start last time."; break;
+                case "6": enabled = false; tip = "Opening StationX..."; break;
+                case "7": enabled = false; tip = "Opens StationX once your plan is checked."; break;
+                case "8": tip = "Shows the plans that include StationX."; break;
+                default: tip = "Opens StationX, for bridge geometry along a road."; break;
+            }
+
+            this.btnStationX.Label = _m180Label;
+            this.btnStationX.ScreenTip = _m180Label;   // the tip's title gives the command's name (G, P4)
+            this.btnStationX.SuperTip = tip;
+            if (this.btnStationX.Enabled != enabled) this.btnStationX.Enabled = enabled;
+        }
+
+        private void tglShowTabModule_Click(object sender, RibbonControlEventArgs e)
+        {
+            // MOCK (#180): design 2.5.2's ApplyOptionalTabToggle for this tab; busy=1 plays its busy path as written.
+            if (_m180Busy)
+            {
+                _logger?.LogWarning("'tabModule' toggle deferred: Excel busy. (MOCK #180)", SourceName);
+                return;
+            }
+
+            var toggle = this.tglShowTabModule;
+            if (!toggle.Checked && this.tabModule.Visible) ActivateTabSafely(this.tabRateX);
+            if (this.tabModule.Visible != toggle.Checked) this.tabModule.Visible = toggle.Checked;
+            if (toggle.Checked) ActivateTabSafely(this.tabModule);
+        }
+
+        private void btnStationX_Click(object sender, RibbonControlEventArgs e)
+        {
+            if (_m180Row == "9" || _m180Row == "5r") Mock180Press();
+            else _logger?.LogWarning("MOCK #180: a press in row " + _m180Row + " plays nothing (no plan teaser in phase 1).", "ModuleMock");
+        }
+
+        private void Mock180Press()
+        {
+            bool retry = _m180Row == "5r";
+            string outcome = retry ? (_m180Retry == "ok" ? "placeholder" : "initfail2") : _m180Press;
+
+            if (_m180Loaded && !retry)
+            {
+                // A second press goes straight to RunEntryAsync (design 2.4.3): no load, no Opening state.
+                Mock180Say(outcome == "openfail" ? "open-failed" : "placeholder");
+                return;
+            }
+
+            _m180Row = "6";
+            Mock180Render();   // "Opening StationX..."; whether the real load lets Office paint it is SP-M4's measure
+
+            var wait = new System.Windows.Forms.Timer { Interval = Math.Max(1, _m180OpeningMs) };
+            wait.Tick += (s, e) =>
+            {
+                wait.Stop();
+                wait.Dispose();
+                string dialog;
+                switch (outcome)
+                {
+                    case "initfail": _m180Row = "5r"; dialog = "firstfail"; break;      // the first Initialize failure (#274)
+                    case "initfail2": _m180Row = "5"; dialog = "failed-start"; break;   // the second: Failed for the session
+                    case "missing": _m180Row = "5"; dialog = "failed-missing"; break;
+                    case "mismatch": _m180Row = "5"; dialog = "failed-mismatch"; break;
+                    case "openfail": _m180Row = "9"; _m180Loaded = true; dialog = "open-failed"; break;   // stays Ready
+                    default: _m180Row = "9"; _m180Loaded = true; dialog = "placeholder"; break;
+                }
+                Mock180Render();
+                Mock180Say(dialog);
+            };
+            wait.Start();
+        }
+
+        /// <summary>The study's words for each dialog, through the shipped family (DialogHelper.Say).</summary>
+        private void Mock180Say(string id)
+        {
+            string product = Identity.Product;
+            DialogCopy copy;
+            switch (id)
+            {
+                case "placeholder":
+                    copy = new DialogCopy("StationX loaded", "Its window isn't built yet.", DialogTone.Info);
+                    break;
+                case "firstfail":
+                    copy = new DialogCopy("StationX didn't start",
+                        "Select " + _m180Label + " to try once more. If it fails again, restart Excel.", DialogTone.Warning);
+                    break;
+                case "failed-missing":
+                    copy = new DialogCopy("Couldn't start StationX",
+                        "Some of its files are missing or damaged. Restart Excel. If this keeps happening, reinstall "
+                        + product + ".", DialogTone.Error);
+                    break;
+                case "failed-mismatch":
+                    copy = new DialogCopy("Couldn't start StationX",
+                        "Its files don't match this version of " + product + ". Restart Excel. If this keeps happening, reinstall "
+                        + product + ".", DialogTone.Error);
+                    break;
+                case "failed-start":
+                    copy = new DialogCopy("Couldn't start StationX",
+                        "Restart Excel. If this keeps happening, reinstall " + product + ".", DialogTone.Error);
+                    break;
+                case "open-failed":
+                    copy = new DialogCopy("Couldn't open StationX",
+                        "Select " + _m180Label + " to try again. If this keeps happening, restart Excel.", DialogTone.Error);
+                    break;
+                default:
+                    _logger?.LogWarning("MOCK #180: no dialog '" + id + "'.", "ModuleMock");
+                    return;
+            }
+            DialogHelper.Say(copy);
+        }
+
+        private void Mock180SetImage(RibbonButton control, string spec)
+        {
+            Mock180Resolve(spec, out System.Drawing.Image image, out string mso);
+            try
+            {
+                if (mso != null) { control.Image = null; control.OfficeImageId = mso; }
+                else { control.OfficeImageId = null; control.Image = image; }
+                control.ShowImage = image != null || mso != null;
+            }
+            catch (Exception ex) { _logger?.LogWarning("MOCK #180: image '" + spec + "' failed: " + ex.Message, "ModuleMock"); }
+        }
+
+        private void Mock180SetImage(RibbonToggleButton control, string spec)
+        {
+            Mock180Resolve(spec, out System.Drawing.Image image, out string mso);
+            try
+            {
+                if (mso != null) { control.Image = null; control.OfficeImageId = mso; }
+                else { control.OfficeImageId = null; control.Image = image; }
+                control.ShowImage = image != null || mso != null;
+            }
+            catch (Exception ex) { _logger?.LogWarning("MOCK #180: image '" + spec + "' failed: " + ex.Message, "ModuleMock"); }
+        }
+
+        private void Mock180Resolve(string spec, out System.Drawing.Image image, out string mso)
+        {
+            image = null;
+            mso = null;
+            if (string.IsNullOrEmpty(spec) || string.Equals(spec, "none", StringComparison.OrdinalIgnoreCase)) return;
+            if (!spec.StartsWith("svg", StringComparison.OrdinalIgnoreCase)) { mso = spec; return; }
+
+            bool coloured = spec.StartsWith("svgc:", StringComparison.OrdinalIgnoreCase);
+            string path = spec.Substring(coloured ? 5 : 4), colour = null;
+            if (coloured)
+            {
+                int bar = path.LastIndexOf('|');
+                if (bar > 0) { colour = path.Substring(bar + 1); path = path.Substring(0, bar); }
+            }
+            if (colour != null)
+            {
+                string drawn = System.IO.Path.Combine(System.IO.Path.GetTempPath(),
+                    "mbix-mock-180-" + System.IO.Path.GetFileNameWithoutExtension(path) + "-" + colour.TrimStart('#') + ".svg");
+                System.IO.File.WriteAllText(drawn, System.IO.File.ReadAllText(path).Replace("currentColor", colour));
+                path = drawn;
+            }
+
+            // The icon set's own renderer, so the picture is the one a module's server icon would get.
+            var render = _iconService?.GetType().GetMethod("RenderSvg",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            if (render == null) { _logger?.LogWarning("MOCK #180: IconService.RenderSvg not found.", "ModuleMock"); return; }
+            image = render.Invoke(_iconService, new object[] { path, 32 }) as System.Drawing.Image;
+        }
+
+        private void Mock180DumpIcons()
+        {
+            string list = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "mbix-mock-180-dump.txt");
+            if (!System.IO.File.Exists(list)) return;
+
+            string dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "mbix-mock-180-icons");
+            System.IO.Directory.CreateDirectory(dir);
+            object bars = Globals.ThisAddIn.Application.CommandBars;
+            var missing = new List<string>();
+            foreach (var raw in System.IO.File.ReadAllLines(list))
+            {
+                string name = raw.Trim();
+                if (name.Length == 0) continue;
+                try
+                {
+                    foreach (int size in new[] { 32, 48 })
+                    {
+                        object pic = bars.GetType().InvokeMember("GetImageMso", System.Reflection.BindingFlags.InvokeMethod,
+                            null, bars, new object[] { name, size, size });
+                        int handle = (int)pic.GetType().InvokeMember("Handle", System.Reflection.BindingFlags.GetProperty,
+                            null, pic, null);
+                        using (var bmp = Mock180AlphaBitmap(new IntPtr(handle)))
+                            bmp.Save(System.IO.Path.Combine(dir, name + "-" + size + ".png"), System.Drawing.Imaging.ImageFormat.Png);
+                        Marshal.ReleaseComObject(pic);
+                    }
+                }
+                catch { missing.Add(name); }
+            }
+            System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "_missing.txt"), string.Join("\r\n", missing));
+        }
+
+        /// <summary>The picture's own alpha: FromHbitmap alone drops it and draws a black background.</summary>
+        private static System.Drawing.Bitmap Mock180AlphaBitmap(IntPtr hbitmap)
+        {
+            using (var b = System.Drawing.Image.FromHbitmap(hbitmap))
+            {
+                var r = new System.Drawing.Rectangle(0, 0, b.Width, b.Height);
+                var d = b.LockBits(r, System.Drawing.Imaging.ImageLockMode.ReadOnly, b.PixelFormat);
+                try
+                {
+                    using (var a = new System.Drawing.Bitmap(d.Width, d.Height, d.Stride,
+                        System.Drawing.Imaging.PixelFormat.Format32bppPArgb, d.Scan0))
+                    {
+                        var copy = new System.Drawing.Bitmap(d.Width, d.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                        using (var g = System.Drawing.Graphics.FromImage(copy)) g.DrawImage(a, 0, 0, d.Width, d.Height);
+                        return copy;
+                    }
+                }
+                finally { b.UnlockBits(d); }
+            }
+        }
+        // ══ end of MOCK (#180) ══
 
         private void btnLog_Click(object sender, RibbonControlEventArgs e)
         {

@@ -17,6 +17,9 @@ namespace mbi.gallery
 
         public static IEnumerable<Scenario> All() => DialogCases.All.Select(Create);
 
+        /// <summary>MOCK (#180; never merges): the Module tab study's six dialogs.</summary>
+        public static IEnumerable<Scenario> ModuleStudy() => ModuleStudyCases.All.Select(Create);
+
         private static Scenario Create(DialogCase dialogCase)
         {
             return new Scenario(
