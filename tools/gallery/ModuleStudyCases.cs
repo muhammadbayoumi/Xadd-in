@@ -5,13 +5,13 @@ namespace mbi.gallery
 {
     /// <summary>
     /// MOCK (#180, stage 3; never merges): the Module tab study's six dialogs, word for word as the Excel mock's
-    /// Mock180Say hands them to DialogHelper.Say, with the recommended button label. Each tone takes the Show*
+    /// Mock180Say hands them to DialogHelper.Say, with the button's label, "StationX" (the owner, 2026-12-09, #180). Each tone takes the Show*
     /// method Say calls for it: Info to ShowInfo, Warning to ShowWarning, Error to ShowError.
     /// </summary>
     public static class ModuleStudyCases
     {
         private static readonly string Product = Identity.Product;
-        private const string Open = "Open StationX";
+        private const string Button = "StationX";
 
         public static readonly IReadOnlyList<DialogCase> All = new[]
         {
@@ -20,7 +20,7 @@ namespace mbi.gallery
                 "StationX loaded"),
 
             new DialogCase("Module 2 first start failure", "ShowWarning",
-                "Select " + Open + " to try once more. If it fails again, restart Excel.",
+                "Select " + Button + " to try once more. If it fails again, restart Excel.",
                 "StationX didn't start"),
 
             new DialogCase("Module 3 files missing or damaged", "ShowError",
@@ -37,7 +37,7 @@ namespace mbi.gallery
                 "Couldn't start StationX"),
 
             new DialogCase("Module 6 open failed", "ShowError",
-                "Select " + Open + " to try again. If this keeps happening, restart Excel.",
+                "Select " + Button + " to try again. If this keeps happening, restart Excel.",
                 "Couldn't open StationX"),
         };
     }

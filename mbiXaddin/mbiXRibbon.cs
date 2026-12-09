@@ -1310,7 +1310,7 @@ namespace mbiXaddin
         //                           what the first press in row 9 plays [placeholder]
         //   retry=fail | ok         what a press in row 5r plays [fail]
         //   reason=<text>           row 4: the switch row's own reason (design 2.5.4); none = the default sentence
-        //   label=<text>            the button's label and tip title [Open StationX]
+        //   label=<text>            the button's label and tip title [StationX, the owner's word on #180]
         //   group=, tab=, toggle=   the group's, tab's and toggle's labels [StationX, Module, Module]
         //   btnimage=, tglimage=    an imageMso name; svg:<path> (IconService.RenderSvg, as the icon set draws it);
         //                           svgc:<path>|#RRGGBB (the same SVG with currentColor in that colour); none [none]
@@ -1329,7 +1329,7 @@ namespace mbiXaddin
         private bool _m180Dumped, _m180InTick, _m180Busy, _m180Loaded;
         private string _m180Row = "9", _m180Press = "placeholder", _m180Retry = "fail";
         private string _m180Reason, _m180Dialog, _m180Place = "module";
-        private string _m180Label = "Open StationX";
+        private string _m180Label = "StationX";
         private int _m180OpeningMs = 1200;
 
         private void StartMock180()
@@ -1383,7 +1383,7 @@ namespace mbiXaddin
             _m180Press = Get("press", "placeholder");
             _m180Retry = Get("retry", "fail");
             _m180Reason = Get("reason", null);
-            _m180Label = Get("label", "Open StationX");
+            _m180Label = Get("label", "StationX");
             _m180Place = Get("place", "module");
             _m180Busy = Get("busy", "0") == "1";
             _m180OpeningMs = int.TryParse(Get("opening", null), out var ms) ? ms : 1200;

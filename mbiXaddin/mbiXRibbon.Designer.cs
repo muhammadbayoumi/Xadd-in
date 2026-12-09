@@ -506,7 +506,7 @@ namespace mbiXaddin
             // btnStationX (MOCK, #180; never merges): Large with an image, as design-module-system 4.1 lists it
             // 
             this.btnStationX.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
-            this.btnStationX.Label = "Open StationX";
+            this.btnStationX.Label = "StationX";
             this.btnStationX.Name = "btnStationX";
             this.btnStationX.ShowImage = true;
             this.btnStationX.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnStationX_Click);
@@ -521,7 +521,7 @@ namespace mbiXaddin
             // btnStationXRateX (MOCK, #180; never merges)
             // 
             this.btnStationXRateX.ControlSize = Microsoft.Office.Core.RibbonControlSize.RibbonControlSizeLarge;
-            this.btnStationXRateX.Label = "Open StationX";
+            this.btnStationXRateX.Label = "StationX";
             this.btnStationXRateX.Name = "btnStationXRateX";
             this.btnStationXRateX.ShowImage = true;
             this.btnStationXRateX.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnStationX_Click);
