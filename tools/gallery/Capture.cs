@@ -86,6 +86,13 @@ namespace mbi.gallery
                 using (Bitmap picture = Native.CopyScreen(area))
                 {
                     PaintMarkers(picture, area.Location, placed);
+
+                    // The surface closes before its picture is saved: one that throws while it closes (FormClosing,
+                    // FormClosed, Disposed) fails like one that throws while it is shown, and leaves no picture.
+                    Form shown = form;
+                    form = null;
+                    ScenarioHost.Close(shown);
+
                     picture.Save(Path.Combine(folder, record.File), ImageFormat.Png);
                 }
                 record.Result = record.Settled ? "captured" : "captured before it settled";
@@ -93,14 +100,28 @@ namespace mbi.gallery
             catch (Exception ex)
             {
                 // One scenario that fails is recorded, and the rest are still captured.
-                record.Result = "failed: " + ex.GetType().Name + ": " + ex.Message;
+                record.Result = "failed: " + Describe(ex);
             }
             finally
             {
-                ScenarioHost.Close(form);
+                // A surface that failed before it was closed is closed here. An exception from that close joins its
+                // record: thrown out of this finally, it would stop the run with no capture.json.
+                if (form != null)
+                {
+                    try
+                    {
+                        ScenarioHost.Close(form);
+                    }
+                    catch (Exception ex)
+                    {
+                        record.Result += "; then, while it closed: " + Describe(ex);
+                    }
+                }
             }
             return record;
         }
+
+        private static string Describe(Exception ex) => ex.GetType().Name + ": " + ex.Message;
 
         private static Rectangle ScreenBounds(Control control)
         {
