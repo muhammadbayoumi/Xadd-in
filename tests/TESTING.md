@@ -67,25 +67,37 @@ not even produce CS1998 here. Each is now a source-scanning test:
 
 | Test | Rejects |
 |---|---|
-| `FakeAsyncGuardTests` | `async` with no `await` — the body runs on the caller's thread and any timeout around it is inert |
+| `FakeAsyncGuardTests` | `async` with no `await`, in the add-in and in `platform/` and `modules/` — the body runs on the caller's thread and any timeout around it is inert |
 | `TelemetryPayloadThreadTests` | a telemetry payload built at the call site, which evaluates it on the UI thread |
 | `BootTimeoutGuardTests` | a boot timeout that is declared but never applied, or long enough to read as a hang |
+| `ModuleCodeRuleGuardTests` (G13) | in `platform/` and `modules/`, which run inside Excel: a thread, pool work or threading timer of the module's own; an `async void` other than `ModuleGuard.Fire`, and an async lambda subscribed to an event; `Thread.Sleep` and the blocking waits (`.Wait`, `WaitAll`, `WaitAny`, `WaitOne`); `Environment.FailFast`; `unsafe`, `DllImport` and `extern` (design 2.9, 2.6.2, 2.6.3) |
 
 A source scanner has one failure mode — matching nothing and passing forever — so each carries a test
 that the scanner still recognises the shape it hunts.
 
-The module projects under `platform/` and `modules/` have two guards of the same kind in `Modules.Tests`.
+The module projects under `platform/` and `modules/` have more guards of the same kind in `Modules.Tests`.
 They read the built assemblies and the project files rather than the C# source:
 
 | Test | Rejects |
 |---|---|
 | `DependencyRuleTests` (G7) | a module assembly that references what its row of the dependency table forbids (design 2.3.1): Office or VSTO, the add-in, a module assembly its row does not name, a package (one with a framework name, such as System.Memory, too), and a framework assembly outside the base library's and WinForms' lists of names (WPF's System.Xaml, System.Web). It catches a reference, and also interop types embedded in the assembly, which leave no reference behind |
 | `ProjectRuleTests` (RK16) | a module project that compiles above C# 7.3. CI would build it at the newer level, but the release compiles the add-in at 7.3, so the new syntax would first fail in a release |
+| `ProjectRuleTests` (G10) | a module assembly whose assembly version or file version is not `addinVersion`, so one release would carry two numbers (design 2.3.1) |
 
-Neither can pass by finding nothing. G7 fails when a project under those folders has no row, and RK16
-fails unless it finds the three projects of the first piece. Each also tests its own reader: the
-column of every kind of reference, the embedded-type detector, how MSBuild reads `LangVersion`, the
-search for a `Directory.Build.targets` that overrides it, and how the framework is read.
+None can pass by finding nothing. G7 fails when a project under those folders has no row; RK16 and
+G10 fail unless they find the three projects of the first piece; G13 fails unless its scan reaches
+`ModuleGuard.cs` and a file under `modules/`. Each also tests its own reader: the column of every kind
+of reference, the embedded-type detector, how MSBuild reads `LangVersion`, the search for a
+`Directory.Build.targets` that overrides it, how the framework is read, both version attributes, and
+every shape G13 hunts, next to code it must let through.
+
+Two module guards test behaviour rather than shapes. `ModuleRuntimeTests` (G9) runs every row of the
+failure table (design 2.4.4) against fake modules loaded by name. For each row it checks that no
+exception escapes, that the state and reason are the table's, and that the reporter hears of each
+failure once. It also checks that a healthy module in a second runtime still opens.
+`ModuleContractTests` (G10) holds the compatibility truth table: the same major, and a minor no newer
+than the host's. `ModuleGuardTests` runs `ModuleGuard.Fire` under a synchronisation context that keeps
+what escapes an `async void`, because xUnit's own context drops it in a test that returns a `Task`.
 
 ---
 

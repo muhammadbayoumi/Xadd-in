@@ -1,0 +1,531 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+using mbi.platform.modules;
+using Xunit;
+
+namespace Modules.Tests
+{
+    /// <summary>
+    /// Guard G9: the runtime contains failures (design 2.4.4 and 2.6.1, ring 1; MS 3.5 and 8.2). Every row of the failure
+    /// table runs against fake modules loaded by name. For each one, no exception escapes, the state and the reason are
+    /// the table's, the reporter hears of each failure once, and a healthy module in a second runtime still opens.
+    /// </summary>
+    public class ModuleRuntimeTests
+    {
+        private const string Self = "Modules.Tests";
+        private static readonly EntryContext Open = new EntryContext("open", null, IntPtr.Zero);
+
+        private static string NameOf<T>() => typeof(T).FullName;
+
+        private static ModuleRuntime Runtime(string assemblyName, string entryTypeName, IModuleLoader loader, IModuleFailureReporter reporter)
+            => new ModuleRuntime(HealthyModule.Id, assemblyName, entryTypeName, loader, reporter);
+
+        private static List<ModuleRuntimeState> Watch(ModuleRuntime runtime)
+        {
+            var states = new List<ModuleRuntimeState>();
+            runtime.StateChanged += (sender, e) => states.Add(((ModuleRuntime)sender).State);
+            return states;
+        }
+
+        private static void AssertFailed(ModuleRuntime runtime, ModuleFailureReason reason)
+        {
+            Assert.Equal(ModuleRuntimeState.Failed, runtime.State);
+            Assert.Equal(reason, runtime.Failure);
+        }
+
+        private static async Task AssertAHealthyModuleInASecondRuntimeStillOpens()
+        {
+            var reporter = new RecordingReporter();
+            var runtime = Runtime(Self, NameOf<HealthyModule>(), new ProbingPathLoader(), reporter);
+
+            Assert.True(runtime.EnsureReady(() => new FakeHost()));
+            Assert.True(await runtime.RunEntryAsync(Open));
+            Assert.Empty(reporter.Reports);
+        }
+
+        [Fact]
+        public async Task A_healthy_module_is_loaded_and_initialised_once_and_runs_each_entry_command()
+        {
+            var module = new HealthyModule();
+            var loader = new ScriptedLoader(() => ModuleLoadResult.Loaded(module));
+            var reporter = new RecordingReporter();
+            var host = new FakeHost();
+            var runtime = Runtime(Self, NameOf<HealthyModule>(), loader, reporter);
+            List<ModuleRuntimeState> states = Watch(runtime);
+
+            Assert.Equal(ModuleRuntimeState.NotLoaded, runtime.State);
+            Assert.True(runtime.EnsureReady(() => host));
+            Assert.True(runtime.EnsureReady(() => throw new InvalidOperationException("a ready module asks for no host")));
+
+            Assert.Equal(new[] { ModuleRuntimeState.Loading, ModuleRuntimeState.Ready }, states);
+            Assert.Equal(ModuleRuntimeState.Ready, runtime.State);
+            Assert.Equal(ModuleFailureReason.None, runtime.Failure);
+            Assert.Equal(1, loader.Calls);
+            Assert.Equal(1, module.InitializeCalls);
+            Assert.Same(host, module.Host);
+            Assert.Equal(new Version(1, 2, 3, 4), runtime.ModuleVersion);
+
+            Assert.True(await runtime.RunEntryAsync(Open));
+            Assert.True(await runtime.RunEntryAsync(new EntryContext("open", new WorkbookRef("book-2", "Two.xlsx"), new IntPtr(7))));
+
+            Assert.Equal(2, module.Entries.Count);
+            Assert.Same(Open, module.Entries[0]);
+            Assert.Equal("book-2", module.Entries[1].Workbook.Key);
+            Assert.All(module.Tokens, token => Assert.Equal(host.ShutdownToken, token));
+            Assert.Empty(reporter.Reports);
+        }
+
+        [Fact]
+        public void The_load_and_the_initialisation_are_timed_apart()
+        {
+            var module = new SlowInitializeModule(TimeSpan.FromMilliseconds(60));
+            var loader = new ScriptedLoader(() =>
+            {
+                Thread.Sleep(60);
+                return ModuleLoadResult.Loaded(module);
+            });
+            var runtime = Runtime(Self, NameOf<SlowInitializeModule>(), loader, new RecordingReporter());
+
+            Assert.True(runtime.EnsureReady(() => new FakeHost()));
+
+            Assert.InRange(runtime.LoadTime, TimeSpan.FromMilliseconds(50), TimeSpan.FromSeconds(30));
+            Assert.InRange(runtime.InitializeTime, TimeSpan.FromMilliseconds(50), TimeSpan.FromSeconds(30));
+        }
+
+        [Fact]
+        public async Task An_entry_command_before_the_first_load_does_nothing()
+        {
+            var loader = new CountingLoader();
+            var reporter = new RecordingReporter();
+            var runtime = Runtime(Self, NameOf<HealthyModule>(), loader, reporter);
+
+            Assert.False(await runtime.RunEntryAsync(Open));
+
+            Assert.Equal(ModuleRuntimeState.NotLoaded, runtime.State);
+            Assert.Equal(0, loader.Calls);
+            Assert.Empty(reporter.Reports);
+        }
+
+        public static TheoryData<string, string, ModuleFailureReason, Type> LoadFailures => new TheoryData<string, string, ModuleFailureReason, Type>
+        {
+            { "mbi.no.such.module", "mbi.no.such.module.Entry", ModuleFailureReason.AssemblyMissing, typeof(FileNotFoundException) },
+            { Self, "Modules.Tests.NoSuchModule", ModuleFailureReason.TypeMissing, typeof(TypeLoadException) },
+            { Self, NameOf<NotAModuleAtAll>(), ModuleFailureReason.NotAModule, null },
+            { Self, NameOf<ThrowingConstructorModule>(), ModuleFailureReason.ConstructorFailed, typeof(InvalidOperationException) },
+            { Self, NameOf<WrongIdModule>(), ModuleFailureReason.IdentityMismatch, null },
+            { Self, NameOf<IdentityThrowsModule>(), ModuleFailureReason.IdentityMismatch, typeof(InvalidOperationException) },
+            { Self, NameOf<NullIdentityModule>(), ModuleFailureReason.IdentityMismatch, null },
+            { Self, NameOf<NewerMinorModule>(), ModuleFailureReason.ContractMismatch, null },
+            { Self, NameOf<NewerMajorModule>(), ModuleFailureReason.ContractMismatch, null },
+            { Self, NameOf<OlderMajorModule>(), ModuleFailureReason.ContractMismatch, null },
+        };
+
+        [Theory]
+        [MemberData(nameof(LoadFailures))]
+        public async Task A_module_that_cannot_be_loaded_is_Failed_for_the_session_and_reported_once(
+            string assemblyName, string entryTypeName, ModuleFailureReason reason, Type exceptionType)
+        {
+            var loader = new CountingLoader();
+            var reporter = new RecordingReporter();
+            var runtime = Runtime(assemblyName, entryTypeName, loader, reporter);
+            List<ModuleRuntimeState> states = Watch(runtime);
+
+            Assert.False(runtime.EnsureReady(() => new FakeHost()));
+
+            AssertFailed(runtime, reason);
+            Assert.Equal(new[] { ModuleRuntimeState.Loading, ModuleRuntimeState.Failed }, states);
+            Report report = Assert.Single(reporter.Reports);
+            Assert.Equal(HealthyModule.Id, report.ModuleId);
+            Assert.Equal(reason, report.Reason);
+            Assert.Equal(exceptionType, report.Exception?.GetType());
+
+            // Failed lasts the session: the runtime caches a failed bind, so a second press loads and reports nothing.
+            Assert.False(runtime.EnsureReady(() => new FakeHost()));
+            Assert.False(await runtime.RunEntryAsync(Open));
+            AssertFailed(runtime, reason);
+            Assert.Equal(1, loader.Calls);
+            Assert.Single(reporter.Reports);
+
+            await AssertAHealthyModuleInASecondRuntimeStillOpens();
+        }
+
+        [Fact]
+        public async Task A_damaged_assembly_is_Failed_as_invalid_and_reported_once()
+        {
+            string name = "mbi.damaged." + Guid.NewGuid().ToString("N");
+            string path = Path.Combine(AppContext.BaseDirectory, name + ".dll");
+            File.WriteAllBytes(path, new byte[] { 0x4D, 0x5A, 0x00, 0x01, 0x02, 0x03 });
+            try
+            {
+                var reporter = new RecordingReporter();
+                var runtime = Runtime(name, name + ".Entry", new ProbingPathLoader(), reporter);
+
+                Assert.False(runtime.EnsureReady(() => new FakeHost()));
+
+                AssertFailed(runtime, ModuleFailureReason.AssemblyInvalid);
+                Report report = Assert.Single(reporter.Reports);
+                Assert.IsType<BadImageFormatException>(report.Exception);
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+
+            await AssertAHealthyModuleInASecondRuntimeStillOpens();
+        }
+
+        [Fact]
+        public async Task An_Initialize_that_throws_is_retried_once_with_a_new_instance_then_Failed_for_the_session()
+        {
+            var loader = new CountingLoader();
+            var reporter = new RecordingReporter();
+            var runtime = Runtime(Self, NameOf<InitializeThrowsModule>(), loader, reporter);
+
+            Assert.False(runtime.EnsureReady(() => new FakeHost()));
+            AssertFailed(runtime, ModuleFailureReason.InitializeFailed);
+            Assert.Single(reporter.Reports);
+            Assert.Equal(1, loader.Calls);
+
+            // The cause can be transient, so the next press tries once more, with a new instance.
+            Assert.False(runtime.EnsureReady(() => new FakeHost()));
+            AssertFailed(runtime, ModuleFailureReason.InitializeFailed);
+            Assert.Equal(2, reporter.Reports.Count);
+            Assert.Equal(2, loader.Calls);
+
+            // Then it stays Failed for the session.
+            Assert.False(runtime.EnsureReady(() => new FakeHost()));
+            Assert.False(await runtime.RunEntryAsync(Open));
+            Assert.Equal(2, reporter.Reports.Count);
+            Assert.Equal(2, loader.Calls);
+            Assert.All(reporter.Reports, report =>
+            {
+                Assert.Equal(ModuleFailureReason.InitializeFailed, report.Reason);
+                Assert.Equal("initialize", report.Exception.Message);
+            });
+
+            await AssertAHealthyModuleInASecondRuntimeStillOpens();
+        }
+
+        [Fact]
+        public void An_Initialize_that_fails_once_opens_on_the_retry_with_a_new_instance()
+        {
+            var first = new InitializeThrowsModule();
+            var second = new HealthyModule();
+            var loader = new ScriptedLoader(() => ModuleLoadResult.Loaded(first), () => ModuleLoadResult.Loaded(second));
+            var reporter = new RecordingReporter();
+            var host = new FakeHost();
+            var runtime = Runtime(Self, NameOf<HealthyModule>(), loader, reporter);
+            List<ModuleRuntimeState> states = Watch(runtime);
+
+            Assert.False(runtime.EnsureReady(() => host));
+            Assert.True(runtime.EnsureReady(() => host));
+
+            Assert.Equal(ModuleRuntimeState.Ready, runtime.State);
+            Assert.Equal(ModuleFailureReason.None, runtime.Failure);
+            Assert.Equal(new[] { ModuleRuntimeState.Loading, ModuleRuntimeState.Failed, ModuleRuntimeState.Loading, ModuleRuntimeState.Ready }, states);
+            Assert.Equal(1, second.InitializeCalls);
+            Assert.Same(host, second.Host);
+            Assert.Single(reporter.Reports);
+        }
+
+        [Theory]
+        [InlineData(typeof(EntryThrowsAtOnceModule))]
+        [InlineData(typeof(EntryThrowsAfterAwaitModule))]
+        public async Task An_entry_command_that_throws_is_reported_each_time_and_the_module_stays_Ready(Type moduleType)
+        {
+            var reporter = new RecordingReporter();
+            var runtime = Runtime(Self, moduleType.FullName, new ProbingPathLoader(), reporter);
+            Assert.True(runtime.EnsureReady(() => new FakeHost()));
+
+            Assert.False(await runtime.RunEntryAsync(Open));
+            Assert.False(await runtime.RunEntryAsync(Open));
+
+            Assert.Equal(ModuleRuntimeState.Ready, runtime.State);
+            Assert.Equal(ModuleFailureReason.None, runtime.Failure);
+            Assert.Equal(2, reporter.Reports.Count);
+            Assert.All(reporter.Reports, report =>
+            {
+                Assert.Equal(ModuleFailureReason.None, report.Reason);
+                Assert.IsType<InvalidOperationException>(report.Exception);
+                Assert.Contains("open", report.Operation);
+            });
+
+            await AssertAHealthyModuleInASecondRuntimeStillOpens();
+        }
+
+        [Fact]
+        public async Task An_entry_command_cancelled_because_Excel_is_closing_is_not_reported()
+        {
+            var reporter = new RecordingReporter();
+            var host = new FakeHost();
+            var runtime = Runtime(Self, NameOf<EntryCancelledModule>(), new ProbingPathLoader(), reporter);
+            Assert.True(runtime.EnsureReady(() => host));
+            host.Closing.Cancel();
+
+            Assert.False(await runtime.RunEntryAsync(Open));
+
+            Assert.Empty(reporter.Reports);
+            Assert.Equal(ModuleRuntimeState.Ready, runtime.State);
+        }
+
+        [Fact]
+        public async Task A_cancellation_the_module_raised_by_itself_is_reported()
+        {
+            var reporter = new RecordingReporter();
+            var runtime = Runtime(Self, NameOf<EntryCancelledModule>(), new ProbingPathLoader(), reporter);
+            Assert.True(runtime.EnsureReady(() => new FakeHost()));
+
+            Assert.False(await runtime.RunEntryAsync(Open));
+
+            Report report = Assert.Single(reporter.Reports);
+            Assert.IsType<OperationCanceledException>(report.Exception);
+        }
+
+        [Fact]
+        public async Task Stop_shuts_a_Ready_module_down_once_and_refuses_every_later_call()
+        {
+            var module = new HealthyModule();
+            var loader = new ScriptedLoader(() => ModuleLoadResult.Loaded(module));
+            var reporter = new RecordingReporter();
+            var runtime = Runtime(Self, NameOf<HealthyModule>(), loader, reporter);
+            Assert.True(runtime.EnsureReady(() => new FakeHost()));
+            List<ModuleRuntimeState> states = Watch(runtime);
+
+            runtime.Stop("excel-closing");
+
+            Assert.Equal(ModuleRuntimeState.Stopped, runtime.State);
+            Assert.Equal(1, module.ShutdownCalls);
+            Assert.False(runtime.EnsureReady(() => new FakeHost()));
+            Assert.False(await runtime.RunEntryAsync(Open));
+            Assert.Empty(module.Entries);
+
+            runtime.Stop("excel-closing");
+            Assert.Equal(1, module.ShutdownCalls);
+            Assert.Equal(new[] { ModuleRuntimeState.Stopped }, states);
+            Assert.Equal(1, loader.Calls);
+            Assert.Empty(reporter.Reports);
+        }
+
+        [Fact]
+        public void Stop_before_the_first_press_loads_nothing()
+        {
+            var loader = new CountingLoader();
+            var runtime = Runtime(Self, NameOf<HealthyModule>(), loader, new RecordingReporter());
+
+            runtime.Stop("switched-off");
+
+            Assert.Equal(ModuleRuntimeState.Stopped, runtime.State);
+            Assert.False(runtime.EnsureReady(() => new FakeHost()));
+            Assert.Equal(0, loader.Calls);
+        }
+
+        [Fact]
+        public void Stop_after_a_failed_Initialize_shuts_nothing_down()
+        {
+            var module = new InitializeThrowsModule();
+            var runtime = Runtime(Self, NameOf<InitializeThrowsModule>(), new ScriptedLoader(() => ModuleLoadResult.Loaded(module)), new RecordingReporter());
+            Assert.False(runtime.EnsureReady(() => new FakeHost()));
+
+            runtime.Stop("excel-closing");
+
+            Assert.Equal(ModuleRuntimeState.Stopped, runtime.State);
+            Assert.Equal(0, module.ShutdownCalls);
+        }
+
+        [Fact]
+        public void A_Shutdown_that_throws_is_reported_and_kept_inside()
+        {
+            var module = new ShutdownThrowsModule();
+            var reporter = new RecordingReporter();
+            var runtime = Runtime(Self, NameOf<ShutdownThrowsModule>(), new ScriptedLoader(() => ModuleLoadResult.Loaded(module)), reporter);
+            Assert.True(runtime.EnsureReady(() => new FakeHost()));
+
+            runtime.Stop("switched-off");
+
+            Assert.Equal(ModuleRuntimeState.Stopped, runtime.State);
+            Assert.Equal(1, module.ShutdownCalls);
+            Report report = Assert.Single(reporter.Reports);
+            Assert.Equal(ModuleFailureReason.None, report.Reason);
+            Assert.Equal("shutdown", report.Exception.Message);
+            Assert.Contains("switched-off", report.Operation);
+        }
+
+        [Fact]
+        public void A_host_factory_that_throws_or_gives_no_host_fails_the_initialisation()
+        {
+            var reporter = new RecordingReporter();
+            var runtime = Runtime(Self, NameOf<HealthyModule>(), new ProbingPathLoader(), reporter);
+
+            Assert.False(runtime.EnsureReady(() => throw new InvalidOperationException("host")));
+            AssertFailed(runtime, ModuleFailureReason.InitializeFailed);
+            Assert.Equal("host", Assert.Single(reporter.Reports).Exception.Message);
+
+            Assert.False(runtime.EnsureReady(() => null));
+            AssertFailed(runtime, ModuleFailureReason.InitializeFailed);
+            Assert.Equal(2, reporter.Reports.Count);
+        }
+
+        [Fact]
+        public void A_loader_that_throws_or_answers_nothing_fails_the_load()
+        {
+            var reporter = new RecordingReporter();
+            var throwing = Runtime(Self, NameOf<HealthyModule>(), new ThrowingLoader(), reporter);
+            var silent = Runtime(Self, NameOf<HealthyModule>(), new SilentLoader(), reporter);
+
+            Assert.False(throwing.EnsureReady(() => new FakeHost()));
+            Assert.False(silent.EnsureReady(() => new FakeHost()));
+
+            AssertFailed(throwing, ModuleFailureReason.AssemblyInvalid);
+            AssertFailed(silent, ModuleFailureReason.AssemblyInvalid);
+            Assert.Equal(2, reporter.Reports.Count);
+            Assert.Equal("loader", reporter.Reports[0].Exception.Message);
+        }
+
+        [Fact]
+        public void A_state_listener_that_throws_is_reported_and_the_listeners_after_it_still_hear()
+        {
+            var reporter = new RecordingReporter();
+            var runtime = Runtime(Self, NameOf<HealthyModule>(), new ProbingPathLoader(), reporter);
+            runtime.StateChanged += (sender, e) => throw new InvalidOperationException("listener");
+            List<ModuleRuntimeState> states = Watch(runtime);
+
+            Assert.True(runtime.EnsureReady(() => new FakeHost()));
+
+            Assert.Equal(ModuleRuntimeState.Ready, runtime.State);
+            Assert.Equal(new[] { ModuleRuntimeState.Loading, ModuleRuntimeState.Ready }, states);
+            Assert.Equal(2, reporter.Reports.Count);   // Loading, then Ready
+            Assert.All(reporter.Reports, report =>
+            {
+                Assert.Equal("listener", report.Exception.Message);
+                Assert.Equal(ModuleFailureReason.None, report.Reason);
+            });
+        }
+
+        [Fact]
+        public async Task A_press_while_the_module_is_loading_answers_false_and_loads_nothing_twice()
+        {
+            var loader = new CountingLoader();
+            var runtime = Runtime(Self, NameOf<HealthyModule>(), loader, new RecordingReporter());
+            var answers = new List<bool>();
+            Task<bool> entryWhileLoading = null;
+            runtime.StateChanged += (sender, e) =>
+            {
+                if (runtime.State != ModuleRuntimeState.Loading) return;
+                answers.Add(runtime.EnsureReady(() => new FakeHost()));
+                entryWhileLoading = runtime.RunEntryAsync(Open);
+            };
+
+            Assert.True(runtime.EnsureReady(() => new FakeHost()));
+
+            Assert.Equal(new[] { false }, answers);
+            Assert.False(await entryWhileLoading);
+            Assert.Equal(1, loader.Calls);
+            Assert.True(await runtime.RunEntryAsync(Open));
+        }
+
+        [Fact]
+        public void Stop_as_loading_begins_loads_nothing()
+        {
+            var loader = new CountingLoader();
+            var runtime = Runtime(Self, NameOf<HealthyModule>(), loader, new RecordingReporter());
+            runtime.StateChanged += (sender, e) =>
+            {
+                if (runtime.State == ModuleRuntimeState.Loading) runtime.Stop("excel-closing");
+            };
+
+            Assert.False(runtime.EnsureReady(() => new FakeHost()));
+
+            Assert.Equal(ModuleRuntimeState.Stopped, runtime.State);
+            Assert.Equal(0, loader.Calls);
+        }
+
+        [Fact]
+        public void Stop_during_Initialize_shuts_the_module_down_and_it_never_becomes_Ready()
+        {
+            var module = new CallbackModule();
+            var reporter = new RecordingReporter();
+            var runtime = Runtime(Self, NameOf<CallbackModule>(), new ScriptedLoader(() => ModuleLoadResult.Loaded(module)), reporter);
+            module.DuringInitialize = () => runtime.Stop("excel-closing");
+            List<ModuleRuntimeState> states = Watch(runtime);
+
+            Assert.False(runtime.EnsureReady(() => new FakeHost()));
+
+            Assert.Equal(new[] { ModuleRuntimeState.Loading, ModuleRuntimeState.Stopped }, states);
+            Assert.Equal(1, module.InitializeCalls);
+            Assert.Equal(1, module.ShutdownCalls);
+            Assert.Empty(reporter.Reports);
+        }
+
+        [Fact]
+        public void An_Initialize_that_stops_the_runtime_and_then_throws_leaves_it_Stopped_and_reports_once()
+        {
+            var module = new CallbackModule();
+            var reporter = new RecordingReporter();
+            var runtime = Runtime(Self, NameOf<CallbackModule>(), new ScriptedLoader(() => ModuleLoadResult.Loaded(module)), reporter);
+            module.DuringInitialize = () =>
+            {
+                runtime.Stop("excel-closing");
+                throw new InvalidOperationException("initialize");
+            };
+
+            Assert.False(runtime.EnsureReady(() => new FakeHost()));
+            Assert.False(runtime.EnsureReady(() => new FakeHost()));
+
+            Assert.Equal(ModuleRuntimeState.Stopped, runtime.State);
+            Assert.Equal(0, module.ShutdownCalls);   // its Initialize never finished
+            Assert.Equal(ModuleFailureReason.InitializeFailed, Assert.Single(reporter.Reports).Reason);
+        }
+
+        [Fact]
+        public async Task A_reporter_that_throws_is_kept_inside()
+        {
+            var reporter = new ThrowingReporter();
+            var failing = Runtime(Self, NameOf<NotAModuleAtAll>(), new ProbingPathLoader(), reporter);
+            var throwingEntry = Runtime(Self, NameOf<EntryThrowsAtOnceModule>(), new ProbingPathLoader(), reporter);
+
+            Assert.False(failing.EnsureReady(() => new FakeHost()));
+            Assert.True(throwingEntry.EnsureReady(() => new FakeHost()));
+            Assert.False(await throwingEntry.RunEntryAsync(Open));
+
+            AssertFailed(failing, ModuleFailureReason.NotAModule);
+            Assert.Equal(ModuleRuntimeState.Ready, throwingEntry.State);
+            Assert.Equal(2, reporter.Calls);
+        }
+
+        [Fact]
+        public async Task The_runtime_refuses_a_missing_argument()
+        {
+            var loader = new ProbingPathLoader();
+            var reporter = new RecordingReporter();
+
+            Assert.Equal("moduleId", Assert.Throws<ArgumentNullException>(() => new ModuleRuntime(null, Self, "T", loader, reporter)).ParamName);
+            Assert.Equal("assemblyName", Assert.Throws<ArgumentNullException>(() => new ModuleRuntime("m", null, "T", loader, reporter)).ParamName);
+            Assert.Equal("entryTypeName", Assert.Throws<ArgumentNullException>(() => new ModuleRuntime("m", Self, null, loader, reporter)).ParamName);
+            Assert.Equal("loader", Assert.Throws<ArgumentNullException>(() => new ModuleRuntime("m", Self, "T", null, reporter)).ParamName);
+            Assert.Equal("reporter", Assert.Throws<ArgumentNullException>(() => new ModuleRuntime("m", Self, "T", loader, null)).ParamName);
+
+            var runtime = Runtime(Self, NameOf<HealthyModule>(), loader, reporter);
+            Assert.Equal("hostFactory", Assert.Throws<ArgumentNullException>(() => runtime.EnsureReady(null)).ParamName);
+            Assert.Equal("context", (await Assert.ThrowsAsync<ArgumentNullException>(() => runtime.RunEntryAsync(null))).ParamName);
+            Assert.Equal("reasonCode", Assert.Throws<ArgumentNullException>(() => runtime.Stop(null)).ParamName);
+            Assert.Equal(ModuleRuntimeState.NotLoaded, runtime.State);
+        }
+    }
+
+    /// <summary>A healthy module whose initialisation takes a set time.</summary>
+    public class SlowInitializeModule : HealthyModule
+    {
+        private readonly TimeSpan _delay;
+
+        public SlowInitializeModule(TimeSpan delay) { _delay = delay; }
+
+        public override void Initialize(IModuleHost host)
+        {
+            Thread.Sleep(_delay);
+            base.Initialize(host);
+        }
+    }
+}

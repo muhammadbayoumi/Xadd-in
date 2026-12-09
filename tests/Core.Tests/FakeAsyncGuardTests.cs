@@ -139,17 +139,32 @@ namespace Core.Tests
                          && !f.Contains(@"\bin\")
                          && !f.Contains(@"\obj\"));
 
+        /// <summary>
+        /// The module projects beside the add-in, platform/ and modules/. They run inside Excel too, so guard G13
+        /// (design 2.9) widens this guard to them.
+        /// </summary>
+        private static IEnumerable<string> ModuleSourceRoots(string addinRoot)
+        {
+            string repository = Path.GetDirectoryName(addinRoot);
+            return new[] { "platform", "modules" }.Select(folder => Path.Combine(repository, folder));
+        }
+
         [Fact]
-        public void No_async_method_in_the_addin_is_missing_its_await()
+        public void No_async_method_in_the_addin_or_its_modules_is_missing_its_await()
         {
             string root = FindAddinSourceRoot();
             Assert.True(root != null,
                 "Could not locate the add-in project from the test output directory — the guard would " +
                 "have scanned nothing and passed for the wrong reason.");
 
+            var moduleRoots = ModuleSourceRoots(root).ToList();
+            foreach (string moduleRoot in moduleRoots)
+                Assert.True(Directory.Exists(moduleRoot),
+                    $"Expected the module folder {moduleRoot}: without it this guard would scan no module code.");
+
             var offenders = new List<string>();
 
-            foreach (string file in AddinSourceFiles(root))
+            foreach (string file in moduleRoots.Prepend(root).SelectMany(AddinSourceFiles))
             {
                 string source = BlankComments(File.ReadAllText(file));
                 if (!source.Contains("async")) continue;
