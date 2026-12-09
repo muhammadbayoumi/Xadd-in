@@ -53,6 +53,14 @@ namespace mbi.platform.modules
         public ModuleFailureReason Failure { get; private set; }
 
         /// <summary>
+        /// Whether the next press tries once more: true only while the module is Failed after its first Initialize failure
+        /// (design 2.4.4). The host keeps its button enabled meanwhile and disables it once the module is Failed with no
+        /// retry pending (design 2.5.5, row 5). It is already true when the state listeners and the reporter hear of the
+        /// failure.
+        /// </summary>
+        public bool RetryPending => State == ModuleRuntimeState.Failed && _retryOnNextPress;
+
+        /// <summary>
         /// The version the module last reported with its identity; null until one has been read. It is kept as soon as the
         /// identity is read, so the host logs it with Module_Ready and with a failure after that point, such as a contract
         /// that does not match (design 2.4.4, 2.6.6 and 2.6.7).
@@ -78,7 +86,7 @@ namespace mbi.platform.modules
             if (hostFactory == null) throw new ArgumentNullException(nameof(hostFactory));
             if (State == ModuleRuntimeState.Ready) return true;
 
-            bool retry = State == ModuleRuntimeState.Failed && _retryOnNextPress;
+            bool retry = RetryPending;
             if (State != ModuleRuntimeState.NotLoaded && !retry) return false;
             if (retry)
             {

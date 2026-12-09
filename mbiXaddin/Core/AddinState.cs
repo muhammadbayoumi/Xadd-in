@@ -5,6 +5,7 @@ using mbiXaddin.Core.Assets;
 using mbiXaddin.Core.Licensing;
 using mbiXaddin.Core.Updates;
 using mbiXaddin.Core.Logging;
+using mbiXaddin.Core.Modules; // ModuleStatus - each module's status (design 2.5.6)
 using mbiXaddin.Core.UI;      // UserActionTracker - the pure ref-counting this service publishes
 using System;
 using System.Collections.Generic;
@@ -30,9 +31,9 @@ namespace mbiXaddin.Core
     // NOTE: UpdateStatus was moved to Core/Updates/UpdateStatus.cs (same namespace) so it is net8-linkable
     // for the phase-resolver tests (13A).
     // NOTE: IconSyncStatus lives in Infrastructure/Icon/IconDomain.cs (still namespace mbiXaddin.Core)
-    // with the rest of the pure icon logic, so it can be linked into the net8 test projects. This
-    // file (AddinState.cs) pulls in Infrastructure/Licensing usings that make it un-linkable, which
-    // previously blocked unit-testing the icon policy.
+    // with the rest of the pure icon logic, so it can be linked into the net8 test projects. It moved
+    // when this file could not be linked. This file now links into UI.Tests with
+    // Core/Entities/DataSyncReport.cs, where AddinStateModulesTests holds the module map (M1 part (b1)).
 
     public sealed class LicenseSyncState
     {
@@ -160,6 +161,10 @@ namespace mbiXaddin.Core
         // ── Managed assets (delivery-only: fetch and verify, gates nothing) ──
         public AssetSyncState AssetSync { get; set; } = new AssetSyncState(AssetSyncStatus.Idle);
 
+        // ── Modules (design 2.5.6) ──
+        // Keyed by module id. The map is replaced on each write and never changed, so a clone and a snapshot share it.
+        public IReadOnlyDictionary<string, ModuleStatus> Modules { get; set; } = ModuleStatuses.None;
+
         // ── Extra ──
         public Dictionary<string, string> Extra { get; set; }
             = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -202,6 +207,7 @@ namespace mbiXaddin.Core
                 IconsMissing = IconsMissing,
                 IconsOrphan = IconsOrphan,
                 AssetSync = AssetSync,
+                Modules = Modules,
                 Extra = new Dictionary<string, string>(Extra, StringComparer.OrdinalIgnoreCase)
             };
         }
@@ -291,6 +297,14 @@ namespace mbiXaddin.Core
 
         // ── Managed assets ──
         public AssetSyncState AssetSync { get; }
+
+        // ── Modules ──
+
+        /// <summary>
+        /// Each module's status, keyed by module id (design 2.5.6). A module with no entry has not been pressed: read it
+        /// through <see cref="ModuleStatuses.Of"/>, which gives <see cref="ModuleStatus.Initial"/> for it.
+        /// </summary>
+        public IReadOnlyDictionary<string, ModuleStatus> Modules { get; }
 
         // ── Extra ──
         public IReadOnlyDictionary<string, string> Extra { get; }
@@ -390,6 +404,7 @@ namespace mbiXaddin.Core
             IconsMissing = s.IconsMissing;
             IconsOrphan = s.IconsOrphan;
             AssetSync = s.AssetSync;
+            Modules = s.Modules;
             Extra = new ReadOnlyDictionary<string, string>(
                 new Dictionary<string, string>(s.Extra, StringComparer.OrdinalIgnoreCase));
         }
@@ -447,6 +462,12 @@ namespace mbiXaddin.Core
         /// </summary>
         void SetAssetSync(
             AssetSyncStatus status, string version = null, int downloaded = 0, int failed = 0, string error = null);
+
+        /// <summary>
+        /// Publishes one module's status (design 2.5.6). The bridge writes it, through the module session, at each change
+        /// of the module's runtime state.
+        /// </summary>
+        void SetModuleStatus(string moduleId, ModuleStatus status);
     }
 
     // ==============================================================================
@@ -597,6 +618,11 @@ namespace mbiXaddin.Core
                 // Sticky: only a caller that actually learned a version overwrites it.
                 version ?? s.AssetSync?.Version,
                 downloaded, failed, error));
+
+        // ── Modules ───────────────────────────────────────────────
+
+        public void SetModuleStatus(string moduleId, ModuleStatus status)
+            => Update(s => s.Modules = ModuleStatuses.With(s.Modules, moduleId, status));
 
         // ── Extra ─────────────────────────────────────────────────
 
