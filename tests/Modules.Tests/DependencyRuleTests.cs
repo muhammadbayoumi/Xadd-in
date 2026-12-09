@@ -30,10 +30,12 @@ namespace Modules.Tests
 
         /// <summary>
         /// One row per production assembly: the columns it may reference. The rows are design 2.3.1's, apart from the
-        /// window core's, which milestone 2 (the mbi-window foundation) holds to the base library.
+        /// window core's, which milestone 2 (the mbi-window foundation) holds to the base library, and RebarX's core,
+        /// which its own guard (RebarX.Core.Tests' CoreRuleGuardTests) holds to the base library, as StationX's is.
         /// </summary>
         private static readonly Dictionary<string, Column[]> Rows = new Dictionary<string, Column[]>(StringComparer.OrdinalIgnoreCase)
         {
+            ["mbi.rebarx.core"] = new[] { Column.BaseLibrary },
             ["mbi.stationx.core"] = new[] { Column.BaseLibrary },
             ["mbi.platform"] = new[] { Column.BaseLibrary, Column.WinFormsAndDrawing },
             ["mbi.stationx.ui"] = new[] { Column.BaseLibrary, Column.WinFormsAndDrawing, Column.Platform, Column.Core },
