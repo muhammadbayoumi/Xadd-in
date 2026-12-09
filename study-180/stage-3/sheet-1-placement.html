@@ -1,0 +1,25 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>#180 stage 3, row 17: where StationX lives</title><style>
+body{margin:0;padding:20px;font-family:'Segoe UI',sans-serif;background:#fff;color:#1b1b1b;width:1920px}
+h1{font-size:26px;font-weight:600;margin:0 0 4px} .sub{font-size:15px;color:#555;margin:0 0 18px}
+h2{font-size:21px;font-weight:600;margin:26px 0 8px;display:flex;align-items:center;gap:10px}
+.tag{display:inline-block;font-size:14px;font-weight:600;padding:2px 9px;border-radius:12px;background:#e8f0fe;color:#1a4fa0}
+.tag.alt{background:#fdf0e1;color:#8a4b00}
+.pic{margin:6px 0 4px;border:1px solid #c8c8c8;display:block}
+.cap{font-size:15px;color:#333;margin:0 0 14px} .cap b{color:#000}
+.n{display:inline-block;min-width:26px;height:26px;line-height:26px;border-radius:13px;background:#c4005a;color:#fff;
+   font-size:14px;font-weight:700;text-align:center;margin-right:8px}
+table{border-collapse:collapse;font-size:15px;margin:8px 0 6px;width:100%} th,td{border:1px solid #cfcfcf;padding:7px 10px;
+   text-align:left;vertical-align:top} th{background:#f3f3f3;font-weight:600}
+.row{display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap} .cell{flex:0 0 auto}
+.note{font-size:14px;color:#555;margin-top:10px}
+</style></head><body><h1>#180 stage 3, row 17: where StationX lives</h1><p class="sub">Excel's development build, 150 % (144 DPI), Office theme Colorful, 2026-12-09. The user name is hidden.</p><h2><span class="tag">A</span> The owner's design (2026-12-01): a Module tab, hidden until the Module toggle shows it</h2><img class="pic" src="pictures/a1-ratex-module-toggle-on.png"><p class="cap"><span class="n">1</span><b>RateX</b>, the Module toggle on: it sits in the Profile group after Repository, in a column of its own.</p><img class="pic" src="pictures/a2-module-tab.png"><p class="cap"><span class="n">2</span><b>The Module tab</b>, where the toggle takes you: one group, StationX, holding one button, "StationX" (no image until the owner picks it).</p><h2><span class="tag alt">B</span> Microsoft's alternative: no tab of its own; the StationX group on RateX</h2><img class="pic" src="pictures/b1-ratex-stationx-group.png"><p class="cap"><span class="n">3</span><b>RateX</b> with the StationX group between "Hydrocarbon and Energy Hub" and "mbiX add-in". No Module toggle, no Module tab.</p><h2>Deciding measurements</h2><table>
+<tr><th></th><th>A: the Module tab</th><th>B: the group on RateX</th></tr>
+<tr><td>Presses to StationX, first use after Excel starts</td><td>3: RateX, Module, StationX</td><td>2: RateX, StationX</td></tr>
+<tr><td>Presses, later uses in the same session</td><td>2: Module, StationX</td><td>2: RateX, StationX</td></tr>
+<tr><td>After a restart</td><td>the tab is hidden again: nothing is remembered (design 2.5.2)</td><td>always there</td></tr>
+<tr><td>RateX's free width at 1920 px, 150 %</td><td>128 px (the toggle adds a 76 px column to Profile)</td><td>108 px (the group is 96 px)</td></tr>
+<tr><td>The next module (RebarX, #231)</td><td>its own group on the Module tab (design 2.1)</td><td>another group on RateX, or a move to a Module tab later</td></tr>
+<tr><td>Microsoft, <i>Using tabs</i></td><td>"Don't have tabs with only a few commands": phase 1 holds one. The exception, "strongly related to a specific task and adding the tab greatly simplifies an overly complex Home tab", fits its first half</td><td>follows it</td></tr>
+<tr><td>Supabase</td><td>silent: no ribbon</td><td>silent</td></tr>
+<tr><td>What it waits for</td><td>a mandate row in Oxygen's mandates file, which does not exist yet (profile §2)</td><td>nothing</td></tr>
+</table></body></html>

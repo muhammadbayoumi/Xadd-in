@@ -1,0 +1,15 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>#180 stage 3, row 14 and the tab order</title><style>
+body{margin:0;padding:20px;font-family:'Segoe UI',sans-serif;background:#fff;color:#1b1b1b;width:1920px}
+h1{font-size:26px;font-weight:600;margin:0 0 4px} .sub{font-size:15px;color:#555;margin:0 0 18px}
+h2{font-size:21px;font-weight:600;margin:26px 0 8px;display:flex;align-items:center;gap:10px}
+.tag{display:inline-block;font-size:14px;font-weight:600;padding:2px 9px;border-radius:12px;background:#e8f0fe;color:#1a4fa0}
+.tag.alt{background:#fdf0e1;color:#8a4b00}
+.pic{margin:6px 0 4px;border:1px solid #c8c8c8;display:block}
+.cap{font-size:15px;color:#333;margin:0 0 14px} .cap b{color:#000}
+.n{display:inline-block;min-width:26px;height:26px;line-height:26px;border-radius:13px;background:#c4005a;color:#fff;
+   font-size:14px;font-weight:700;text-align:center;margin-right:8px}
+table{border-collapse:collapse;font-size:15px;margin:8px 0 6px;width:100%} th,td{border:1px solid #cfcfcf;padding:7px 10px;
+   text-align:left;vertical-align:top} th{background:#f3f3f3;font-weight:600}
+.row{display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap} .cell{flex:0 0 auto}
+.note{font-size:14px;color:#555;margin-top:10px}
+</style></head><body><h1>#180 stage 3, row 14 and the tab order</h1><p class="sub">Excel's development build, 150 % (144 DPI), Office theme Colorful, 2026-12-09. The user name is hidden.</p><h2>Row 14: the Module toggle while Excel is in cell-edit mode (F2 in A1)</h2><img class="pic" src="pictures/e1-ratex-cell-edit.png"><p class="cap"><span class="n">1</span><b>RateX in cell-edit mode.</b> Excel greys none of the add-in's controls: the toggle stays live.</p><img class="pic" src="pictures/e2-toggle-on-during-cell-edit.png"><p class="cap"><span class="n">2</span><b>The toggle pressed on during cell-edit mode.</b> The Module tab appears and takes you to it; the status bar still reads "Edit" and the formula bar's Cancel and Enter stay lit. Pressed off the same way, the tab left and the cell stayed in edit mode.</p><h2>The tab order with both optional tabs shown (SP-M3)</h2><img class="pic" src="pictures/o1-tab-order-repository-and-module.png"><p class="cap"><span class="n">3</span><b>Repository and Module both on:</b> File, Home, RateX, Repository, Module, Insert. Both tabs sit before Insert, in the order the designer adds them.</p><img class="pic" src="pictures/o2-ratex-both-toggles-on.png"><p class="cap"><span class="n">4</span><b>RateX with both toggles on.</b> (Repository shows its hover outline: the pointer was on it.)</p></body></html>
