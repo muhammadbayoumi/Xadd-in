@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Xml.Linq;
+using Tests.Shared;
 using Xunit;
 
 namespace Modules.Tests
@@ -10,9 +11,6 @@ namespace Modules.Tests
     /// <summary>The repository as the rules see it: its root and its production projects.</summary>
     internal static class Repo
     {
-        /// <summary>The folders whose projects ship inside the add-in's package (design 2.3.1).</summary>
-        private static readonly string[] ProductionFolders = { "platform", "modules" };
-
         public static string Root()
         {
             var dir = new DirectoryInfo(AppContext.BaseDirectory);
@@ -22,11 +20,11 @@ namespace Modules.Tests
             return dir.FullName;
         }
 
-        /// <summary>Every project file under platform/ and modules/, outside build output.</summary>
+        /// <summary>Every project file under the folders that ship inside the add-in's package (design 2.3.1), outside build output.</summary>
         public static IReadOnlyList<string> ProductionProjects()
         {
             string root = Root();
-            return ProductionFolders
+            return ModuleCodeFolders.Names
                 .Select(folder => Path.Combine(root, folder))
                 .Where(Directory.Exists)
                 .SelectMany(folder => Directory.GetFiles(folder, "*.csproj", SearchOption.AllDirectories))
