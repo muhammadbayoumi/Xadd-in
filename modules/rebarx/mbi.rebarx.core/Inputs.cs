@@ -11,7 +11,10 @@ namespace mbi.rebarx.core
     /// </summary>
     public static class PileTables
     {
-        /// <summary>The project's numbers: stock length, the three laps, the minimum clear spacing (one row).</summary>
+        /// <summary>
+        /// The project's numbers: stock length, the three laps, the minimum clear spacing, and the three options for where
+        /// the longitudinal bars change (one row).
+        /// </summary>
         public const string Settings = "Settings";
 
         /// <summary>One row per pile type.</summary>
@@ -26,7 +29,7 @@ namespace mbi.rebarx.core
         /// <summary>The ring zones of every pile type.</summary>
         public const string Rings = "RingZones";
 
-        /// <summary>One row per pile: mark, type, coordinates and levels.</summary>
+        /// <summary>One row per pile, for the shop drawing: mark, type, coordinates and levels.</summary>
         public const string Piles = "Piles";
 
         /// <summary>Column: the length of a stock bar, mm.</summary>
@@ -44,6 +47,15 @@ namespace mbi.rebarx.core
         /// <summary>Column: the minimum clear spacing of the longitudinal bars, mm.</summary>
         public const string MinClearSpacing = "MinClearSpacing";
 
+        /// <summary>Column: which bar sets the lap where the longitudinal bar size changes (<see cref="SizeChangeLapBar"/>).</summary>
+        public const string SizeChangeLapBar = "SizeChangeLapBar";
+
+        /// <summary>Column: where that lap sits (<see cref="SizeChangeLapPosition"/>).</summary>
+        public const string SizeChangeLapPosition = "SizeChangeLapPosition";
+
+        /// <summary>Column: where bars added going down start (<see cref="AddedBarsStart"/>).</summary>
+        public const string AddedBarsStart = "AddedBarsStart";
+
         /// <summary>Column: a pile type's mark, in the types, zone and pile tables.</summary>
         public const string Type = "Type";
 
@@ -55,6 +67,9 @@ namespace mbi.rebarx.core
 
         /// <summary>Column: the cage's length, mm.</summary>
         public const string CageLength = "CageLength";
+
+        /// <summary>Column: a pile type's number of piles, as entered.</summary>
+        public const string PileCount = "PileCount";
 
         /// <summary>Column: where a zone starts, mm down from the top of the cage.</summary>
         public const string From = "From";
@@ -76,6 +91,47 @@ namespace mbi.rebarx.core
 
         /// <summary>Column: a pile's mark.</summary>
         public const string Pile = "Pile";
+
+        /// <summary>Column: a pile's cut-off level, m.</summary>
+        public const string CutOff = "CutOff";
+
+        /// <summary>Column: a pile's toe level, m.</summary>
+        public const string Toe = "Toe";
+    }
+
+    /// <summary>
+    /// Which bar sets the lap where the longitudinal bar size changes between two zones (#231 issuecomment-7517656844).
+    /// The lap is the longitudinal lap, in bar diameters, times that bar.
+    /// </summary>
+    public enum SizeChangeLapBar
+    {
+        /// <summary>The larger bar: the default, the recommended choice.</summary>
+        Larger = 0,
+
+        /// <summary>The smaller bar.</summary>
+        Smaller = 1,
+    }
+
+    /// <summary>Where the lap sits where the longitudinal bar size changes (#231 issuecomment-7517656844).</summary>
+    public enum SizeChangeLapPosition
+    {
+        /// <summary>
+        /// The bars above run one lap down past the change, as a bar that stops does: the default, the recommended choice.
+        /// </summary>
+        UpperBarsRunDown = 0,
+
+        /// <summary>The bars below start one lap above the change.</summary>
+        LowerBarsRunUp = 1,
+    }
+
+    /// <summary>Where the longitudinal bars added going down start (#231 issuecomment-7517656844).</summary>
+    public enum AddedBarsStart
+    {
+        /// <summary>One lap above the top of the zone that needs them: the default, the recommended choice.</summary>
+        OneLapAbove = 0,
+
+        /// <summary>At the top of that zone, as entered.</summary>
+        AtZoneTop = 1,
     }
 
     /// <summary>The project's numbers for the piles calculation (#231: the least information, grown later).</summary>
@@ -93,14 +149,22 @@ namespace mbi.rebarx.core
         /// <param name="lapSpiral">The lap of the spiral bars, in bar diameters.</param>
         /// <param name="lapRing">The lap that closes a ring, in bar diameters; a welded ring takes its weld length.</param>
         /// <param name="minClearSpacing">The minimum clear spacing of the longitudinal bars, mm.</param>
+        /// <param name="sizeChangeLapBar">Which bar sets the lap where the longitudinal bar size changes.</param>
+        /// <param name="sizeChangeLapPosition">Where that lap sits.</param>
+        /// <param name="addedBarsStart">Where longitudinal bars added going down start.</param>
         public PileSettings(double stockLength, double lapLongitudinal, double lapSpiral, double lapRing,
-                            double minClearSpacing)
+                            double minClearSpacing, SizeChangeLapBar sizeChangeLapBar = SizeChangeLapBar.Larger,
+                            SizeChangeLapPosition sizeChangeLapPosition = SizeChangeLapPosition.UpperBarsRunDown,
+                            AddedBarsStart addedBarsStart = AddedBarsStart.OneLapAbove)
         {
             StockLength = stockLength;
             LapLongitudinal = lapLongitudinal;
             LapSpiral = lapSpiral;
             LapRing = lapRing;
             MinClearSpacing = minClearSpacing;
+            SizeChangeLapBar = sizeChangeLapBar;
+            SizeChangeLapPosition = sizeChangeLapPosition;
+            AddedBarsStart = addedBarsStart;
         }
 
         /// <summary>The length of a stock bar, mm.</summary>
@@ -117,6 +181,15 @@ namespace mbi.rebarx.core
 
         /// <summary>The minimum clear spacing of the longitudinal bars, mm.</summary>
         public double MinClearSpacing { get; }
+
+        /// <summary>Which bar sets the lap where the longitudinal bar size changes; a value outside the enum is refused.</summary>
+        public SizeChangeLapBar SizeChangeLapBar { get; }
+
+        /// <summary>Where that lap sits; a value outside the enum is refused.</summary>
+        public SizeChangeLapPosition SizeChangeLapPosition { get; }
+
+        /// <summary>Where longitudinal bars added going down start; a value outside the enum is refused.</summary>
+        public AddedBarsStart AddedBarsStart { get; }
     }
 
     /// <summary>One pile type: the pile and its cage.</summary>
@@ -128,13 +201,15 @@ namespace mbi.rebarx.core
         /// <param name="diameter">The pile's diameter, mm.</param>
         /// <param name="cover">The clear cover to the spiral, mm.</param>
         /// <param name="cageLength">The cage's length, mm.</param>
-        public PileTypeRow(int row, string mark, double diameter, double cover, double cageLength)
+        /// <param name="piles">The number of piles of the type, a whole number, as the user enters it for the schedule.</param>
+        public PileTypeRow(int row, string mark, double diameter, double cover, double cageLength, double piles)
         {
             Row = row;
             Mark = mark;
             Diameter = diameter;
             Cover = cover;
             CageLength = cageLength;
+            Piles = piles;
         }
 
         /// <summary>The 0-based row in the types table; -1 when built in code.</summary>
@@ -151,6 +226,12 @@ namespace mbi.rebarx.core
 
         /// <summary>The cage's length, mm.</summary>
         public double CageLength { get; }
+
+        /// <summary>
+        /// The number of piles of the type, as read; a whole number when valid. The schedule's totals use it alone: the
+        /// piles table, entered apart, is for the shop drawing (#231 issuecomment-7516569156).
+        /// </summary>
+        public double Piles { get; }
     }
 
     /// <summary>A stretch of one pile type's cage where one bar type keeps the same arrangement.</summary>
@@ -276,8 +357,9 @@ namespace mbi.rebarx.core
     }
 
     /// <summary>
-    /// One pile. Its type sets how many piles each type has; its coordinates and levels pass through to the result
-    /// sheet unread (#231).
+    /// One pile, for the shop drawing: its coordinates pass through, P-04 counting the piles that have both X and Y, and
+    /// its levels are checked against its type's cage (P-05). The schedule counts each type's piles from the type's own
+    /// number, not from these rows (#231 issuecomment-7516569156).
     /// </summary>
     public sealed class PileRow
     {
@@ -324,8 +406,8 @@ namespace mbi.rebarx.core
 
     /// <summary>
     /// Everything the piles calculation reads, as the tables give it. A number it reads that is blank or unreadable is
-    /// passed as NaN, which V-01 reports; 0 is a value, not a blank. The piles' coordinates and levels, which it does not
-    /// read, are null when not given.
+    /// passed as NaN, which V-01 reports; 0 is a value, not a blank. A pile's coordinates and levels may be left out, and
+    /// are null when not given; a level given but unreadable is NaN, which V-01 reports.
     /// </summary>
     public sealed class PileProject
     {
