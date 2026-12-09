@@ -5,7 +5,8 @@ namespace Window.Core.Tests
 {
     /// <summary>
     /// The window's sizes (milestone 2, part 3), which the owner approved on 2026-12-09, the page's floor included
-    /// (muhammadbayoumi/oxygen#5, issuecomment-7550606294), as measured and proposed in issuecomment-7549358657.
+    /// (muhammadbayoumi/oxygen#5, issuecomment-7550606294), as measured and proposed in issuecomment-7549358657. The top
+    /// row's height came with the roles of the parts, approved on 2026-12-08 (issuecomment-7508587188).
     /// </summary>
     public class WindowSizesTests
     {
