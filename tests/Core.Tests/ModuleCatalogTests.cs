@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using mbiXaddin.Core.Licensing;
@@ -69,6 +70,43 @@ namespace Core.Tests
             });
             Assert.Equal(assemblies.Length, assemblies.Distinct(StringComparer.OrdinalIgnoreCase).Count());
             Assert.All(ModuleCatalog.All, module => Assert.Equal(module.AssemblyName, module.Assemblies[0]));
+        }
+
+        // The projects under modules/<id>/ decide which DLLs a module ships; the catalogue's list is what the start-up audit
+        // allows and the release step checks. Held equal here, so a project added to a module cannot be missed by both.
+        [Fact]
+        public void G18_a_module_s_assemblies_are_the_ones_its_folder_s_projects_build_and_the_platform_is_named_as_its_project()
+        {
+            string root = RepoRoot();
+
+            Assert.All(ModuleCatalog.All, module =>
+            {
+                string folder = Path.Combine(root, "modules", module.Id);
+                Assert.True(Directory.Exists(folder), "No folder for module '" + module.Id + "' under modules/.");
+                string[] built = Directory.GetFiles(folder, "*.csproj", SearchOption.AllDirectories).Select(AssemblyNameOf).ToArray();
+
+                Assert.Equal(Sorted(built), Sorted(module.Assemblies));
+            });
+            Assert.Equal(ModuleCatalog.PlatformAssembly, AssemblyNameOf(Path.Combine(root, "platform", "mbi.platform", "mbi.platform.csproj")));
+        }
+
+        private static string[] Sorted(System.Collections.Generic.IEnumerable<string> names)
+            => names.Select(n => n.ToLowerInvariant()).OrderBy(n => n, StringComparer.Ordinal).ToArray();
+
+        private static string AssemblyNameOf(string project)
+        {
+            Match declared = Regex.Match(File.ReadAllText(project), "<AssemblyName>\\s*([^<\\s]+)\\s*</AssemblyName>");
+            return declared.Success ? declared.Groups[1].Value : Path.GetFileNameWithoutExtension(project);
+        }
+
+        private static string RepoRoot()
+        {
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            while (dir != null && !File.Exists(Path.Combine(dir.FullName, "mbiXaddin.slnx")))
+                dir = dir.Parent;
+
+            Assert.True(dir != null, "Could not locate the repository root from " + AppContext.BaseDirectory);
+            return dir.FullName;
         }
 
         [Fact]
