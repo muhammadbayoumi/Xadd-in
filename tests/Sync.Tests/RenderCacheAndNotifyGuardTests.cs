@@ -4,8 +4,10 @@ using Xunit;
 namespace Sync.Tests
 {
     /// <summary>
-    /// Three invariants that live in files no test project can compile — IconService carries GDI+ and
-    /// AddinState is the un-linkable state root — and that every one of them fails SILENTLY.
+    /// Three invariants that live in files no test project compiled when these guards were written —
+    /// IconService carries GDI+, and AddinState is the state root — and that every one of them fails
+    /// SILENTLY. UI.Tests links AddinState.cs since M1 part (b1), so its guard here could become a
+    /// direct test (#305).
     ///
     /// <para>
     /// Silence is why they are guarded at all. A dropped DPI stamp shows nothing at 100% scaling and

@@ -563,8 +563,9 @@ namespace mbiXaddin.Core.UI
 
     /// <summary>
     /// Coarse presentation phase for the Update button, computed by UpdateCommand from the snapshot.
-    /// Kept separate from UpdateStatus (which lives in the non-linkable AddinState.cs) so this view is
-    /// net8-linkable. NOTE: NotChecked (Idle, online, ready) is DISTINCT from UpToDate (a real
+    /// Kept separate from UpdateStatus so this view was net8-linkable while UpdateStatus lived in
+    /// AddinState.cs, which could not then be linked; UpdateStatus is now in Core/Updates/UpdateDomain.cs.
+    /// NOTE: NotChecked (Idle, online, ready) is DISTINCT from UpToDate (a real
     /// server-verified no-update) — the button must never claim "Up to Date" without a verification.
     /// </summary>
     public enum UpdateButtonPhase
