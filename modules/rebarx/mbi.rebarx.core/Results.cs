@@ -169,7 +169,7 @@ namespace mbi.rebarx.core
         /// <summary>How many of this bar one pile takes.</summary>
         public int PerPile { get; }
 
-        /// <summary>How many piles of the type the piles table lists.</summary>
+        /// <summary>The pile type's number of piles, as entered.</summary>
         public int Piles { get; }
 
         /// <summary>How many of this bar the project takes: <see cref="PerPile"/> × <see cref="Piles"/>.</summary>
@@ -204,14 +204,14 @@ namespace mbi.rebarx.core
     public sealed class PileTypeSchedule
     {
         internal PileTypeSchedule(PileTypeRow row, string mark, int piles, IEnumerable<ScheduleBar> bars,
-                                  IEnumerable<BarRole> blocked, double? longitudinalCircle)
+                                  IEnumerable<BarRole> blocked, double? spiralInsideDiameter)
         {
             Row = row;
             Mark = mark;
             Piles = piles;
             Bars = new ReadOnlyCollection<ScheduleBar>(bars.ToList());
             Blocked = new ReadOnlyCollection<BarRole>(blocked.Distinct().OrderBy(r => r).ToList());
-            LongitudinalCircle = longitudinalCircle;
+            SpiralInsideDiameter = spiralInsideDiameter;
             double perPile = 0, total = 0;
             foreach (ScheduleBar bar in Bars)
             {
@@ -228,17 +228,24 @@ namespace mbi.rebarx.core
         /// <summary>The type's mark, trimmed.</summary>
         public string Mark { get; }
 
-        /// <summary>How many piles of the type the piles table lists.</summary>
+        /// <summary>The type's number of piles, as entered; 0 when V-01 refused it, and every bar type is stopped.</summary>
         public int Piles { get; }
 
-        /// <summary>The bars, in mark order: longitudinal, then spiral zone by zone, then rings.</summary>
+        /// <summary>
+        /// The bars, in mark order: longitudinal run by run (from the top, the longest first), then spiral zone by zone,
+        /// then rings zone by zone, a mark for each longitudinal bar size they sit inside.
+        /// </summary>
         public IReadOnlyList<ScheduleBar> Bars { get; }
 
         /// <summary>The bar types an Error stopped; their bars are not in <see cref="Bars"/>.</summary>
         public IReadOnlyList<BarRole> Blocked { get; }
 
-        /// <summary>The diameter of the circle through the longitudinal bars' centres, mm; null when unknown.</summary>
-        public double? LongitudinalCircle { get; }
+        /// <summary>
+        /// The spiral's inside diameter, mm: the pile's diameter less twice the cover and twice the largest spiral bar. The
+        /// longitudinal bars sit inside it, each on the circle of this diameter less its size. Null when unknown, or when the
+        /// cage does not fit inside the pile (F-01).
+        /// </summary>
+        public double? SpiralInsideDiameter { get; }
 
         /// <summary>The steel in one pile, kg, from the bars computed.</summary>
         public double KgPerPile { get; }
