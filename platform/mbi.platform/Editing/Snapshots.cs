@@ -1,0 +1,124 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using mbi.platform.hosting;
+
+namespace mbi.platform.editing
+{
+    /// <summary>One row of a table as it was read: its key, where it sits, and its values (design 3.6.1).</summary>
+    public sealed class RowSnapshot
+    {
+        private readonly CellValue[] _cells;
+        private readonly IReadOnlyDictionary<string, int> _columnOf;
+        private readonly TableSchema _schema;
+
+        internal RowSnapshot(string key, int sheetRow, CellValue[] cells, IReadOnlyDictionary<string, int> columnOf, TableSchema schema)
+        {
+            Key = key;
+            SheetRow = sheetRow;
+            _cells = cells;
+            _columnOf = columnOf;
+            _schema = schema;
+        }
+
+        /// <summary>
+        /// The row's key, built from its key columns in the schema's order: text trimmed, a number in G17 with the
+        /// invariant culture, TRUE or FALSE. The parts of a key of several columns are joined by U+001F, each with a
+        /// backslash doubled and a U+001F written as \x1F. "" when a key cell is blank or holds an error, when a key
+        /// column is missing, and always in a table of one row. Keys compare with <see cref="TableReading.KeyComparer"/>.
+        /// Rows are known by their key, never by position, because sorting and inserting move them (design 3.6.3).
+        /// </summary>
+        public string Key { get; }
+
+        /// <summary>The row's number on the sheet, counted from 1.</summary>
+        public int SheetRow { get; }
+
+        /// <summary>
+        /// The value under a header, matched trimmed and ignoring case, a user's own columns included; under a header that
+        /// appears twice, the first column's. A column of the schema that the table lacks gives an empty value. A header in
+        /// neither the table nor the schema is the module's mistake, and throws <see cref="KeyNotFoundException"/>.
+        /// </summary>
+        public CellValue this[string header]
+        {
+            get
+            {
+                if (header == null) throw new ArgumentNullException(nameof(header));
+                int column;
+                if (_columnOf.TryGetValue(header.Trim(), out column)) return _cells[column];
+                if (_schema.FindColumn(header) != null) return CellValue.Empty;
+                throw new KeyNotFoundException("The table has no column '" + header + "'.");
+            }
+        }
+    }
+
+    /// <summary>One table as it was read, holding no COM object (design 3.6.1, 3.6.3).</summary>
+    public sealed class TableSnapshot
+    {
+        internal TableSnapshot(string tableId, string excelName, IReadOnlyList<string> headers, IReadOnlyList<RowSnapshot> rows,
+                               IReadOnlyList<TableProblem> problems, bool hasFormulas, string fingerprint)
+        {
+            TableId = tableId;
+            ExcelName = excelName;
+            Headers = headers;
+            Rows = rows;
+            Problems = problems;
+            HasFormulas = hasFormulas;
+            Fingerprint = fingerprint;
+        }
+
+        /// <summary>The schema's table id.</summary>
+        public string TableId { get; }
+
+        /// <summary>The Excel table's name as it was found.</summary>
+        public string ExcelName { get; }
+
+        /// <summary>The headers in sheet order, trimmed, a user's own columns included.</summary>
+        public IReadOnlyList<string> Headers { get; }
+
+        /// <summary>The rows in sheet order. A fully blank row is skipped without a finding (design 4.2.3).</summary>
+        public IReadOnlyList<RowSnapshot> Rows { get; }
+
+        /// <summary>What is wrong: the table's own problems first, then each row's, in sheet order.</summary>
+        public IReadOnlyList<TableProblem> Problems { get; }
+
+        /// <summary>Whether any cell of the body holds a formula (SR-l).</summary>
+        public bool HasFormulas { get; }
+
+        /// <summary>The fingerprint of what the schema knows of the table (design 3.6.6).</summary>
+        public string Fingerprint { get; }
+    }
+
+    /// <summary>The tables of one workbook read together, with one fingerprint (design 3.6.1, 3.6.6).</summary>
+    public sealed class WorkbookSnapshot
+    {
+        /// <summary>Creates a snapshot of tables with distinct table ids. The version is the caller's count of reads.</summary>
+        public WorkbookSnapshot(IEnumerable<TableSnapshot> tables, long version, IContentHasher hasher)
+        {
+            if (tables == null) throw new ArgumentNullException(nameof(tables));
+            if (version < 0) throw new ArgumentOutOfRangeException(nameof(version));
+            if (hasher == null) throw new ArgumentNullException(nameof(hasher));
+
+            var map = new Dictionary<string, TableSnapshot>(StringComparer.Ordinal);
+            foreach (TableSnapshot table in tables)
+            {
+                if (table == null) throw new ArgumentException("A table is missing.", nameof(tables));
+                if (map.ContainsKey(table.TableId))
+                    throw new ArgumentException("Two tables have the id '" + table.TableId + "'.", nameof(tables));
+                map.Add(table.TableId, table);
+            }
+
+            Tables = new ReadOnlyDictionary<string, TableSnapshot>(map);
+            Fingerprint = Fingerprints.OfWorkbook(map.Values, hasher);
+            Version = version;
+        }
+
+        /// <summary>The tables by table id.</summary>
+        public IReadOnlyDictionary<string, TableSnapshot> Tables { get; }
+
+        /// <summary>The fingerprint of the table fingerprints, in table id order (design 3.6.6).</summary>
+        public string Fingerprint { get; }
+
+        /// <summary>The caller's count of reads, so a newer snapshot is told from an older one.</summary>
+        public long Version { get; }
+    }
+}
