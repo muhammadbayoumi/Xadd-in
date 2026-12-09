@@ -1363,6 +1363,10 @@ namespace RebarX.Core.Tests
         [InlineData(null, 2000.0, false)]
         [InlineData(double.NaN, 2000.0, false)]
         [InlineData(1003.6, double.PositiveInfinity, false)]
+        [InlineData(1003.6, double.NaN, false)]
+        [InlineData(double.PositiveInfinity, 2000.0, false)]
+        [InlineData(double.NegativeInfinity, 2000.0, false)]
+        [InlineData(1003.6, double.NegativeInfinity, false)]
         public void A_pile_has_coordinates_when_its_x_and_y_are_both_given_and_finite(double? x, double? y, bool counted)
         {
             // "P1: 24 piles, 23 coordinates" (#231 issuecomment-7517020486): P1 is entered as 2 piles; A1 has coordinates.
