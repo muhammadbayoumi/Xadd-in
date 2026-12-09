@@ -215,6 +215,8 @@ namespace mbiXaddin
             _setup = StudyMockSetup.Wrap(AddinServices.Get<IFirstRunSetup>(), _logger);
             // MOCK (#237; never merges): the state "IconSync" shows the shared bar on its two other surfaces.
             StudyMockIconSync.StartIfAsked(_state, AddinServices.Get<IStatusBarService>(), _logger);
+            // MOCK (#225; never merges): the image and label options of 2026-12-09, switched live.
+            StartMockLive();
 
             // ── Infrastructure services (may not be ready — safe resolution) ──
             try { _db = AddinServices.Get<LocalDbManager>(); }
@@ -387,6 +389,110 @@ namespace mbiXaddin
             {
                 // The next snapshot or state change renders again.
                 _logger?.LogDebug("Setup group render deferred — Excel busy.", SourceName);
+            }
+        }
+
+        // ── MOCK (#225; never merges): the owner's image and label options of 2026-12-09 ──
+        // Office hands its imageMso pictures only to code inside Excel, and a new image or label otherwise costs an
+        // Excel start. So a UI-thread timer (a) writes Office's own pictures of the names listed in
+        // %TEMP%\mbix-mock-dump-icons.txt to %TEMP%\mbix-mock-icons\ once, and (b) reads %TEMP%\mbix-mock-live.txt
+        // ("running=<imageMso>", "show=<imageMso>", "label=<text>") and redraws the Setup group when it changes.
+        private System.Windows.Forms.Timer _mockLiveTimer;
+        private string _mockLiveText;
+        private bool _mockIconsDumped;
+
+        private void StartMockLive()
+        {
+            _mockLiveTimer = new System.Windows.Forms.Timer { Interval = 500 };
+            _mockLiveTimer.Tick += (s, e) => MockLiveTick();
+            _mockLiveTimer.Start();
+        }
+
+        private void MockLiveTick()
+        {
+            try
+            {
+                if (!_mockIconsDumped) { _mockIconsDumped = true; DumpMockIcons(); }
+
+                string file = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "mbix-mock-live.txt");
+                string text = System.IO.File.Exists(file) ? System.IO.File.ReadAllText(file) : string.Empty;
+                if (text == _mockLiveText) return;
+                _mockLiveText = text;
+
+                string running = null, show = null, label = null;
+                foreach (var raw in text.Split('\n'))
+                {
+                    string line = raw.Trim();
+                    int eq = line.IndexOf('=');
+                    if (eq <= 0) continue;
+                    string key = line.Substring(0, eq).Trim(), value = line.Substring(eq + 1).Trim();
+                    if (value.Length == 0) continue;
+                    if (key == "running") running = value;
+                    else if (key == "show") show = value;
+                    else if (key == "label") label = value;
+                }
+
+                StudyMockLive.RunningImage = running;
+                StudyMockLive.ShowRibbonImage = show;
+                StudyMockLive.ShowRibbonLabel = label;
+                RenderSetupGroup();
+                _logger?.LogWarning("MOCK #225: live options running=" + running + " show=" + show + " label=" + label, "SetupMock");
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning("MOCK #225: live options failed: " + ex.Message, "SetupMock");
+            }
+        }
+
+        private void DumpMockIcons()
+        {
+            string list = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "mbix-mock-dump-icons.txt");
+            if (!System.IO.File.Exists(list)) return;
+
+            string dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "mbix-mock-icons");
+            System.IO.Directory.CreateDirectory(dir);
+            object bars = Globals.ThisAddIn.Application.CommandBars;
+            var missing = new List<string>();
+            foreach (var raw in System.IO.File.ReadAllLines(list))
+            {
+                string name = raw.Trim();
+                if (name.Length == 0) continue;
+                try
+                {
+                    foreach (int size in new[] { 32, 48 })
+                    {
+                        object pic = bars.GetType().InvokeMember("GetImageMso", System.Reflection.BindingFlags.InvokeMethod,
+                            null, bars, new object[] { name, size, size });
+                        int handle = (int)pic.GetType().InvokeMember("Handle", System.Reflection.BindingFlags.GetProperty,
+                            null, pic, null);
+                        using (var bmp = MockAlphaBitmap(new IntPtr(handle)))
+                            bmp.Save(System.IO.Path.Combine(dir, name + "-" + size + ".png"), System.Drawing.Imaging.ImageFormat.Png);
+                        Marshal.ReleaseComObject(pic);
+                    }
+                }
+                catch { missing.Add(name); }
+            }
+            System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "_missing.txt"), string.Join("\r\n", missing));
+        }
+
+        /// <summary>The picture's own alpha: FromHbitmap alone drops it and draws a black background.</summary>
+        private static System.Drawing.Bitmap MockAlphaBitmap(IntPtr hbitmap)
+        {
+            using (var b = System.Drawing.Image.FromHbitmap(hbitmap))
+            {
+                var r = new System.Drawing.Rectangle(0, 0, b.Width, b.Height);
+                var d = b.LockBits(r, System.Drawing.Imaging.ImageLockMode.ReadOnly, b.PixelFormat);
+                try
+                {
+                    using (var a = new System.Drawing.Bitmap(d.Width, d.Height, d.Stride,
+                        System.Drawing.Imaging.PixelFormat.Format32bppPArgb, d.Scan0))
+                    {
+                        var copy = new System.Drawing.Bitmap(d.Width, d.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                        using (var g = System.Drawing.Graphics.FromImage(copy)) g.DrawImage(a, 0, 0, d.Width, d.Height);
+                        return copy;
+                    }
+                }
+                finally { b.UnlockBits(d); }
             }
         }
 

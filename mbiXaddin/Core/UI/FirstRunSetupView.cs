@@ -75,8 +75,10 @@ namespace mbiXaddin.Core.UI
         // 7517639136). No Retry at all: from the first failure the button shows the rest of the ribbon, and the
         // Setup group leaves with it for this Excel session. Setup still retries by itself when the connection
         // returns, and on the next start.
-        public const string ShowRibbonButton = "Show ribbon";
-        public const string ShowRibbonScreenTip = "Show ribbon";
+        // MOCK (#225; never merges): the owner asked on 2026-12-09 for labels that carry the identity; the ribbon's
+        // mock timer switches them live from %TEMP%\mbix-mock-live.txt ("label=..."), so one Excel start draws them all.
+        public static string ShowRibbonButton => StudyMockLive.ShowRibbonLabel ?? "Show ribbon";
+        public static string ShowRibbonScreenTip => ShowRibbonButton;
         public const string ShowRibbonSuperTip = "Shows the rest of the ribbon now, with what setup has downloaded so far.";
         public const string ConnectionSuperTip = "Runs setup again, which also happens by itself when the connection returns.";
 
@@ -168,12 +170,25 @@ namespace mbiXaddin.Core.UI
     }
 
     /// <summary>
+    /// MOCK (#225; never merges): the options the ribbon's mock timer reads from %TEMP%\mbix-mock-live.txt. Null
+    /// means the mock's own default. Written and read on Excel's UI thread only.
+    /// </summary>
+    public static class StudyMockLive
+    {
+        public static string RunningImage;
+        public static string ShowRibbonImage;
+        public static string ShowRibbonLabel;
+    }
+
+    /// <summary>
     /// Office built-in images (imageMso). The downloaded icon set does not exist yet on the one run this
     /// group appears, so it cannot wear a downloaded icon (design reference R7: no icons_map entry).
     /// </summary>
     public static class SetupImages
     {
-        public const string Running = "RefreshAll";
+        // MOCK (#225; never merges): "running=..." in %TEMP%\mbix-mock-live.txt draws another image, for the owner's
+        // three options of 2026-12-09.
+        public static string Running => StudyMockLive.RunningImage ?? "RefreshAll";
         public const string Retry = "Refresh";
         // MOCK (#225; never merges): the Office image for Show ribbon is still being chosen. "ShowDetail" drew
         // nothing, so the mock reads a candidate from %TEMP%\mbix-mock-image.txt, one Excel start per candidate.
@@ -181,6 +196,7 @@ namespace mbiXaddin.Core.UI
 
         private static string MockImage()
         {
+            if (!string.IsNullOrEmpty(StudyMockLive.ShowRibbonImage)) return StudyMockLive.ShowRibbonImage;
             try
             {
                 string file = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "mbix-mock-image.txt");
