@@ -23,6 +23,11 @@ namespace mbi.rebarx.core
         private const double MinLevel = -1000, MaxLevel = 10000;     // m
         private const double Tol = BarCutting.Tolerance;
 
+        // The two ranges a gate reads apart from V-01: the bar sizes, gathered before the zones are read, and the counts
+        // CountRises compares. V-01 reads the same two, so the gates cannot drift from it.
+        private static readonly ValueRange BarRange = new ValueRange(MinBar, false, MaxBar, false);
+        private static readonly ValueRange CountRange = new ValueRange(1, false, MaxCount, true);
+
         private static readonly BarRole[] AllRoles = { BarRole.Longitudinal, BarRole.Spiral, BarRole.Ring };
 
         private readonly PileProject _project;
@@ -47,6 +52,7 @@ namespace mbi.rebarx.core
             var repeated = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             List<TypeState> types = ReadTypes(repeated);
             var byMark = types.ToDictionary(t => t.Mark, StringComparer.OrdinalIgnoreCase);
+            // The sizes first: where they vary, a longitudinal zone's V-01 stops the rings too (ArrangementKeys).
             foreach (LongitudinalZoneRow zone in _project.Longitudinal)
             {
                 TypeState type;
@@ -183,8 +189,7 @@ namespace mbi.rebarx.core
                                     0, false, MaxCage, false, placed);
                 bool toOk = Check(Cell(zone.Table, zone.Row, PileTables.To), type.Mark, zone.To,
                                   fromOk ? zone.From : 0, true, MaxCage, false, placed);
-                bool barOk = Check(Cell(zone.Table, zone.Row, PileTables.Bar), type.Mark, zone.Bar,
-                                   MinBar, false, MaxBar, false, withRings);
+                bool barOk = Check(Cell(zone.Table, zone.Row, PileTables.Bar), type.Mark, zone.Bar, BarRange, withRings);
                 bool ownOk;
                 var longitudinalZone = zone as LongitudinalZoneRow;
                 var spiral = zone as SpiralZoneRow;
@@ -192,7 +197,7 @@ namespace mbi.rebarx.core
                 if (longitudinalZone != null)
                 {
                     ownOk = Check(Cell(zone.Table, zone.Row, PileTables.Count), type.Mark, longitudinalZone.Count,
-                                  1, false, MaxCount, true, placed);
+                                  CountRange, placed);
                 }
                 else if (spiral != null)
                 {
@@ -223,8 +228,8 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>
-        /// Gives each pile the type it belongs to, for the shop drawing, and counts the piles listed per type for P-04: no
-        /// pile changes its type's number. P-01 and P-02 look at every row, its mark alone; P-05 at its levels.
+        /// Gives each pile the type it belongs to, for the shop drawing, and counts per type the piles with coordinates,
+        /// for P-04: no pile changes its type's number. P-01 and P-02 look at every row, its mark alone; P-05 at its levels.
         /// </summary>
         private List<SchedulePile> ReadPiles(Dictionary<string, TypeState> byMark, HashSet<string> repeated)
         {
@@ -257,7 +262,7 @@ namespace mbi.rebarx.core
                 piles.Add(new SchedulePile(pile, known ? type.Mark : null));
                 if (known)
                 {
-                    type.Listed++;
+                    if (HasCoordinates(pile)) type.Coordinates++;
                 }
                 else if (!repeated.Contains(typeMark))
                 {
@@ -277,6 +282,14 @@ namespace mbi.rebarx.core
                     new[] { IssueText.Pair("pile", mark), IssueText.Pair("count", (long)group.Count) });
             }
             return piles;
+        }
+
+        /// <summary>A pile has coordinates, for P-04, when its X and Y are both given and finite: one alone places no pile.</summary>
+        private static bool HasCoordinates(PileRow pile)
+        {
+            return pile.X.HasValue && pile.Y.HasValue
+                   && !double.IsNaN(pile.X.Value) && !double.IsInfinity(pile.X.Value)
+                   && !double.IsNaN(pile.Y.Value) && !double.IsInfinity(pile.Y.Value);
         }
 
         /// <summary>
@@ -326,11 +339,11 @@ namespace mbi.rebarx.core
                 Add(PileRules.TypeWithoutPiles, IssueSeverity.Info, Cells(Cell(PileTables.Types, row.Row, PileTables.PileCount)),
                     null, new[] { IssueText.Pair("type", type.Mark) });
             }
-            if (type.CountOk && type.Listed > 0 && type.Listed != type.Piles)
+            if (type.CountOk && type.Coordinates > 0 && type.Coordinates != type.Piles)
             {
                 Add(PileRules.PileCountDiffers, IssueSeverity.Warning, Cells(Cell(PileTables.Types, row.Row, PileTables.PileCount)),
                     null, new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("count", (long)type.Piles),
-                                  IssueText.Pair("listed", (long)type.Listed) });
+                                  IssueText.Pair("coordinates", (long)type.Coordinates) });
             }
 
             // Each bar type's zones, sorted. Z-01 reads only where each zone starts and ends, so it is checked unless a From or
@@ -777,35 +790,37 @@ namespace mbi.rebarx.core
             return zones.OrderBy(z => z.From).ThenBy(z => z.To).ThenBy(z => z.Row).ToList();
         }
 
-        /// <summary>V-01: the value is finite and in its range, and whole when asked; otherwise an Error.</summary>
         private bool Check(SourceRef cell, string type, double value, double min, bool minExcluded, double max, bool whole,
                            OutputKey[] blocks)
         {
-            bool ok = !double.IsNaN(value) && !double.IsInfinity(value)
-                      && (minExcluded ? value > min : value >= min) && value <= max
-                      && (!whole || Math.Floor(value) == value);
-            if (ok) return true;
+            return Check(cell, type, value, new ValueRange(min, minExcluded, max, whole), blocks);
+        }
+
+        /// <summary>V-01: the value is finite and in its range, and whole when asked; otherwise an Error.</summary>
+        private bool Check(SourceRef cell, string type, double value, ValueRange range, OutputKey[] blocks)
+        {
+            if (range.Contains(value)) return true;
 
             var data = new List<KeyValuePair<string, string>>();
             if (type != null) data.Add(IssueText.Pair("type", type));
             data.Add(IssueText.Pair("field", cell.Column));
             data.Add(IssueText.Pair("value", value));
-            data.Add(IssueText.Pair("min", min));
-            data.Add(IssueText.Pair("max", max));
-            if (minExcluded) data.Add(IssueText.Pair("above", "true"));
-            if (whole) data.Add(IssueText.Pair("whole", "true"));
+            data.Add(IssueText.Pair("min", range.Min));
+            data.Add(IssueText.Pair("max", range.Max));
+            if (range.MinExcluded) data.Add(IssueText.Pair("above", "true"));
+            if (range.Whole) data.Add(IssueText.Pair("whole", "true"));
             Add(PileRules.ValueImpossible, IssueSeverity.Error, Cells(cell), blocks, data);
             return false;
         }
 
         private static bool IsValidBar(double bar)
         {
-            return !double.IsNaN(bar) && bar >= MinBar && bar <= MaxBar;
+            return BarRange.Contains(bar);
         }
 
         private static bool IsValidCount(double count)
         {
-            return count >= 1 && count <= MaxCount && Math.Floor(count) == count;
+            return CountRange.Contains(count);
         }
 
         private void Add(string rule, IssueSeverity severity, IEnumerable<SourceRef> cells, IEnumerable<OutputKey> blocks,
@@ -885,8 +900,8 @@ namespace mbi.rebarx.core
             /// <summary>The number of piles is valid.</summary>
             internal bool CountOk { get; set; }
 
-            /// <summary>The piles the piles table lists for the type (P-04).</summary>
-            internal int Listed { get; set; }
+            /// <summary>The type's piles the piles table gives coordinates for (P-04).</summary>
+            internal int Coordinates { get; set; }
 
             internal HashSet<BarRole> Blocked { get; } = new HashSet<BarRole>();
 
@@ -896,7 +911,7 @@ namespace mbi.rebarx.core
             /// <summary>The zones whose From or To V-01 refused: no check can place them on the cage.</summary>
             internal HashSet<PileZoneRow> UnplacedZones { get; } = new HashSet<PileZoneRow>();
 
-            /// <summary>The longitudinal bar sizes V-01 passed.</summary>
+            /// <summary>The longitudinal bar sizes V-01 accepts (<see cref="BarRange"/>), gathered before the zones are read.</summary>
             internal HashSet<double> Sizes { get; } = new HashSet<double>();
 
             /// <summary>The longitudinal bar size changes between zones: the rings then read the bars' arrangement.</summary>
@@ -921,6 +936,33 @@ namespace mbi.rebarx.core
             internal bool IsBlocked(BarRole role)
             {
                 return Blocked.Contains(role);
+            }
+        }
+
+        /// <summary>The values V-01 accepts: finite, above or from the minimum, up to the maximum, and whole when asked.</summary>
+        private readonly struct ValueRange
+        {
+            internal ValueRange(double min, bool minExcluded, double max, bool whole)
+            {
+                Min = min;
+                MinExcluded = minExcluded;
+                Max = max;
+                Whole = whole;
+            }
+
+            internal double Min { get; }
+
+            internal bool MinExcluded { get; }
+
+            internal double Max { get; }
+
+            internal bool Whole { get; }
+
+            internal bool Contains(double value)
+            {
+                return !double.IsNaN(value) && !double.IsInfinity(value)
+                       && (MinExcluded ? value > Min : value >= Min) && value <= Max
+                       && (!Whole || Math.Floor(value) == value);
             }
         }
 

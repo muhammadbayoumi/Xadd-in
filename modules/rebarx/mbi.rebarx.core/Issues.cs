@@ -188,9 +188,10 @@ namespace mbi.rebarx.core
         public const string TypeWithoutPiles = "P-03";
 
         /// <summary>
-        /// P-04, Warning: a pile type's number of piles is not the number of piles the piles table lists for it (data:
-        /// type, count, listed). The schedule uses the number entered; a type the piles table does not list is not warned,
-        /// since the piles table is for the shop drawing (#231 issuecomment-7517020486).
+        /// P-04, Warning: a pile type's number of piles is not the number of its piles the piles table gives coordinates
+        /// for, as in "P1: 24 piles, 23 coordinates" (data: type, count, coordinates). A pile has coordinates when its X
+        /// and Y are both given and finite. The schedule uses the number entered; a type with no coordinates at all is not
+        /// warned, since the coordinates are for the shop drawing alone (#231 issuecomment-7517020486).
         /// </summary>
         public const string PileCountDiffers = "P-04";
 

@@ -1924,7 +1924,7 @@
   },
   {
    "id": "counts-and-levels",
-   "note": "The number of piles entered and the piles table (#231 issuecomment-7516569156): N1 is entered as 6 and listed 4 times, a warning, and the schedule takes 6; one N1 pile is 9.5 m long for a 10 m cage, one has its toe above its cut-off, one has no toe and is not checked. N2 is entered as 3 and listed nowhere: no warning. N3 is entered as 0.",
+   "note": "The number of piles entered and the piles table (#231 issuecomment-7516569156, -7517020486): N1 is entered as 6 and has coordinates 4 times, a warning, and the schedule takes 6; one N1 pile is 9.5 m long for a 10 m cage, one has its toe above its cut-off, one has no toe and is not checked; a fifth has an easting and no northing, so no coordinates. N2 is entered as 3, and its one pile has levels and no coordinates: no warning. N3 is entered as 0.",
    "input": {
     "settings": {
      "stockLength": 12000.0,
@@ -2053,6 +2053,22 @@
       "y": 2000.0,
       "cutOff": -1.5,
       "toe": null
+     },
+     {
+      "mark": "N-5",
+      "type": "N1",
+      "x": 1014.4,
+      "y": null,
+      "cutOff": null,
+      "toe": null
+     },
+     {
+      "mark": "N2-1",
+      "type": "N2",
+      "x": null,
+      "y": null,
+      "cutOff": -1.5,
+      "toe": -11.5
      }
     ]
    },
@@ -2330,7 +2346,7 @@
       "data": {
        "type": "N1",
        "count": 6,
-       "listed": 4
+       "coordinates": 4
       }
      },
      {

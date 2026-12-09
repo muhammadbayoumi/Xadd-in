@@ -357,9 +357,9 @@ namespace mbi.rebarx.core
     }
 
     /// <summary>
-    /// One pile, for the shop drawing: its coordinates pass through unread, and its levels are checked against its type's
-    /// cage (P-05). The schedule counts each type's piles from the type's own number, not from these rows (#231
-    /// issuecomment-7516569156).
+    /// One pile, for the shop drawing: its coordinates pass through, P-04 counting the piles that have both X and Y, and
+    /// its levels are checked against its type's cage (P-05). The schedule counts each type's piles from the type's own
+    /// number, not from these rows (#231 issuecomment-7516569156).
     /// </summary>
     public sealed class PileRow
     {

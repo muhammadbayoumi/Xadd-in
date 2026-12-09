@@ -28,7 +28,8 @@ The rules of v0.1, as this model and the core both apply them:
 - a run longer than a stock bar is cut into stock bars lapped by one lap, the last bar taking the rest;
 - lengths are rounded up to a whole mm; weight is d^2 / 162 kg per metre (the owner's workbook);
 - the number of piles of a type is the number the user enters for it; the piles table, entered apart, is for the shop
-  drawing: a type it lists in another number is warned (P-04), a type it does not list is not;
+  drawing: a type whose piles it gives coordinates for (x and y, both finite) in another number is warned (P-04), a
+  type with no coordinates at all is not;
 - each pile's levels hold its type's cage: a toe above the cut-off, or a cage longer than cut-off - toe (levels in m),
   is warned (P-05); a pile whose levels are not both given is not checked.
 """
@@ -83,6 +84,12 @@ def workbook_spiral(D, c, d, B, dist, L, lap_phi):
 
 def key(mark):
     return mark.strip().upper()
+
+
+def has_coordinates(pile):
+    """P-04 counts a pile's coordinates when its x and y are both given and finite."""
+    x, y = pile.get("x"), pile.get("y")
+    return x is not None and y is not None and math.isfinite(x) and math.isfinite(y)
 
 
 def issue(rule, severity, **data):
@@ -242,9 +249,10 @@ def schedule(case):
     issues, types_out, kg_all = [], [], 0.0
 
     by_key = {key(t["mark"]): t for t in case["types"]}
-    listed = {}
+    coordinates = {}
     for p in case["piles"]:
-        listed[key(p["type"])] = listed.get(key(p["type"]), 0) + 1
+        if has_coordinates(p):
+            coordinates[key(p["type"])] = coordinates.get(key(p["type"]), 0) + 1
         t = by_key.get(key(p["type"]))
         type_mark = t["mark"].strip() if t else p["type"].strip()
         cut_off, toe = p.get("cutOff"), p.get("toe")
@@ -265,9 +273,9 @@ def schedule(case):
         piles = int(t["piles"])
         if piles == 0:
             issues.append(issue("P-03", "Info", type=mark))
-        n_listed = listed.get(key(mark), 0)
-        if n_listed and n_listed != piles:
-            issues.append(issue("P-04", "Warning", type=mark, count=piles, listed=n_listed))
+        n_coordinates = coordinates.get(key(mark), 0)
+        if n_coordinates and n_coordinates != piles:
+            issues.append(issue("P-04", "Warning", type=mark, count=piles, coordinates=n_coordinates))
 
         # Where the longitudinal bar size changes, the rings sit inside the bars' arrangement, and what stops it stops them.
         sizes_vary = len(set(z["bar"] for z in zones["longitudinal"])) > 1
@@ -427,9 +435,10 @@ def cases():
                    piles=grid("S", "S1", 4)))
     yield dict(
         id="counts-and-levels",
-        note="The number of piles entered and the piles table (#231 issuecomment-7516569156): N1 is entered as 6 and "
-             "listed 4 times, a warning, and the schedule takes 6; one N1 pile is 9.5 m long for a 10 m cage, one has its "
-             "toe above its cut-off, one has no toe and is not checked. N2 is entered as 3 and listed nowhere: no "
+        note="The number of piles entered and the piles table (#231 issuecomment-7516569156, -7517020486): N1 is entered "
+             "as 6 and has coordinates 4 times, a warning, and the schedule takes 6; one N1 pile is 9.5 m long for a 10 m "
+             "cage, one has its toe above its cut-off, one has no toe and is not checked; a fifth has an easting and no "
+             "northing, so no coordinates. N2 is entered as 3, and its one pile has levels and no coordinates: no "
              "warning. N3 is entered as 0.",
         input=dict(settings=settings(),
                    types=[dict(mark="N1", diameter=900.0, cover=75.0, cageLength=10000.0, piles=6),
@@ -446,7 +455,9 @@ def cases():
                    piles=[dict(mark="N-1", type="N1", x=1000.0, y=2000.0, cutOff=-1.5, toe=-11.5),
                           dict(mark="N-2", type="n1 ", x=1003.6, y=2000.0, cutOff=-1.5, toe=-11.0),
                           dict(mark="N-3", type="N1", x=1007.2, y=2000.0, cutOff=-11.5, toe=-1.5),
-                          dict(mark="N-4", type="N1", x=1010.8, y=2000.0, cutOff=-1.5, toe=None)]))
+                          dict(mark="N-4", type="N1", x=1010.8, y=2000.0, cutOff=-1.5, toe=None),
+                          dict(mark="N-5", type="N1", x=1014.4, y=None, cutOff=None, toe=None),
+                          dict(mark="N2-1", type="N2", x=None, y=None, cutOff=-1.5, toe=-11.5)]))
     yield dict(
         id="rising-count",
         note="A count that rises, then falls (#231 issuecomment-7517020486, (3)): 10T25 to 4 m, 20T25 to 9 m, 12T25 to "
