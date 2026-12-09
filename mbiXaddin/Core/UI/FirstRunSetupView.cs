@@ -77,9 +77,12 @@ namespace mbiXaddin.Core.UI
         // returns, and on the next start.
         // MOCK (#225; never merges): the owner asked on 2026-12-09 for labels that carry the identity; the ribbon's
         // mock timer switches them live from %TEMP%\mbix-mock-live.txt ("label=..."), so one Excel start draws them all.
-        public static string ShowRibbonButton => StudyMockLive.ShowRibbonLabel ?? "Show ribbon";
-        public static string ShowRibbonScreenTip => ShowRibbonButton;
-        public const string ShowRibbonSuperTip = "Shows the rest of the ribbon now, with what setup has downloaded so far.";
+        // MOCK (#225; never merges): the owner chose "Show mbiX add-in" on 2026-12-09 (#225 comment 7543079212); the
+        // product name comes from Identity.Product, its one source. The tooltip is the owner's choice of the same day
+        // (#225 comment 7549182203): it starts with a verb and promises nothing the icon lane cannot keep.
+        public static string ShowRibbonButton => StudyMockLive.ShowRibbonLabel ?? ("Show " + Identity.Product);
+        public static string ShowRibbonScreenTip => ShowRibbonButton.Replace((char)0xA0, ' ');
+        public const string ShowRibbonSuperTip = "Shows the add-in's tools now, without waiting for setup to finish.";
         public const string ConnectionSuperTip = "Runs setup again, which also happens by itself when the connection returns.";
 
         public static bool IsRefusedSave(SetupFailureCause cause)
@@ -130,16 +133,24 @@ namespace mbiXaddin.Core.UI
                 // MOCK (#225, stage 4; never merges): the proposal's sentences, as the owner chose them.
                 case SetupFailureCause.DiskFull:
                     return "Drive C is full. Free up space, then restart Excel.";
+                // MOCK (#225, SF4 of the fourth review; never merges): "short=1" in the live file draws the shorter
+                // versions beside the chosen ones (#225 comment 7548943118, "Shorter lines").
                 case SetupFailureCause.DiskFullNoDrive:
-                    return "The disk holding setup files is full. Free up space, then restart Excel.";
+                    return StudyMockLive.ShortLines
+                        ? "The disk is full. Free up space, then restart Excel."
+                        : "The disk holding setup files is full. Free up space, then restart Excel.";
                 // MOCK (#225; never merges): D2 is B since 2026-12-08 (the owner, after the third review). A was
                 // "You don't have permission to save setup files. Check folder permissions."
                 case SetupFailureCause.AccessDenied:
-                    return "Access denied for setup files. Check permissions, then restart Excel.";
+                    return StudyMockLive.ShortLines
+                        ? "Access denied. Check permissions, then restart Excel."
+                        : "Access denied for setup files. Check permissions, then restart Excel.";
                 case SetupFailureCause.SaveRefused:
                     return "Couldn't save setup files. Restart Excel.";
                 case SetupFailureCause.AccessDeniedOptionB:
-                    return "Access denied for setup files. Check permissions, then restart Excel.";
+                    return StudyMockLive.ShortLines
+                        ? "Access denied. Check permissions, then restart Excel."
+                        : "Access denied for setup files. Check permissions, then restart Excel.";
                 default:
                     return "Download failed. Try another network.";
             }
@@ -178,6 +189,18 @@ namespace mbiXaddin.Core.UI
         public static string RunningImage;
         public static string ShowRibbonImage;
         public static string ShowRibbonLabel;
+
+        // MOCK (#225, stage 4 of 2026-12-09; never merges): what the fourth review's answers send to the pictures.
+        /// <summary>SF2: setup failed once this session and an automatic retry is running now.</summary>
+        public static bool FailedBefore;
+        /// <summary>SF4: the shorter refused-save lines.</summary>
+        public static bool ShortLines;
+        /// <summary>#237 S3: Supabase's arrangement, the number after the title over a bare bar.</summary>
+        public static bool SupabaseLayout;
+        /// <summary>MF1 (a): the data was withheld, so the local tables hold no rows.</summary>
+        public static bool NoData;
+        /// <summary>#263 option 1: Show mbiX add-in posts its hide and reveal to the UI queue. On unless "defer=0".</summary>
+        public static bool DeferReveal = true;
     }
 
     /// <summary>
@@ -188,27 +211,11 @@ namespace mbiXaddin.Core.UI
     {
         // MOCK (#225; never merges): "running=..." in %TEMP%\mbix-mock-live.txt draws another image, for the owner's
         // three options of 2026-12-09.
-        public static string Running => StudyMockLive.RunningImage ?? "RefreshAll";
+        // MOCK (#225, #237; never merges): the owner chose both images from pictures on 2026-12-09 (#225 comment
+        // 7542870012, #237 comment 7543080373): Synchronize while setup runs, WindowUnhide on "Show mbiX add-in".
+        public static string Running => StudyMockLive.RunningImage ?? "Synchronize";
         public const string Retry = "Refresh";
-        // MOCK (#225; never merges): the Office image for Show ribbon is still being chosen. "ShowDetail" drew
-        // nothing, so the mock reads a candidate from %TEMP%\mbix-mock-image.txt, one Excel start per candidate.
-        public static string ShowRibbon => MockImage();
-
-        private static string MockImage()
-        {
-            if (!string.IsNullOrEmpty(StudyMockLive.ShowRibbonImage)) return StudyMockLive.ShowRibbonImage;
-            try
-            {
-                string file = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "mbix-mock-image.txt");
-                if (System.IO.File.Exists(file))
-                {
-                    string name = System.IO.File.ReadAllText(file).Trim();
-                    if (name.Length > 0) return name;
-                }
-            }
-            catch { /* a mock: fall back to the default candidate */ }
-            return "OutlineShowDetail";
-        }
+        public static string ShowRibbon => StudyMockLive.ShowRibbonImage ?? "WindowUnhide";
         public const string Update = "RefreshAll";
     }
 
@@ -361,15 +368,39 @@ namespace mbiXaddin.Core.UI
             // behind a hover.
             // MOCK (#237; never merges): the words first, the bar under them, and the note under the bar from
             // the seventh second. Before it, the third line is empty, so the first two do not move when it comes.
+            // MOCK (#237 S3; never merges): "layout=supabase" draws Supabase's upload-toast arrangement beside it,
+            // the number after the title and the bar alone below (sonner-upload.tsx@86c813ec:42-52).
+            string statusLine = StudyMockLive.SupabaseLayout
+                ? SetupCopy.Preparing + " " + ProgressBarText.ClampPercent(setup.Percent) + "%"
+                : SetupCopy.Preparing;
+            string detailLine = StudyMockLive.SupabaseLayout
+                ? ProgressBarText.Bar(setup.Percent)
+                : ProgressBarText.Bracketed(setup.Percent);
+            string noteLine = setup.Elapsed >= LongWaitAfter ? SetupCopy.LongWaitDetail : string.Empty;
+
+            // MOCK (#225 SF2; never merges): the study's answer of 2026-12-09 (#225 comment 7548943118). Once setup
+            // has failed this session, an automatic retry keeps "Show mbiX add-in" enabled, with its image, and the
+            // lines show the attempt. Only the first attempt of a first run shows "Setting up...", disabled.
+            if (StudyMockLive.FailedBefore)
+                return new SetupGroupView(
+                    groupVisible: true, keepRibbonHidden: true,
+                    button: new RibbonButtonView(SetupCopy.ShowRibbonButton, SetupCopy.ShowRibbonScreenTip, enabled: true),
+                    superTip: SetupCopy.ShowRibbonSuperTip,
+                    imageMso: SetupImages.ShowRibbon,
+                    action: SetupButtonAction.ShowRibbon,
+                    statusLine: statusLine,
+                    detailLine: detailLine,
+                    noteLine: noteLine);
+
             return new SetupGroupView(
                 groupVisible: true, keepRibbonHidden: true,
                 button: new RibbonButtonView(SetupCopy.Running, SetupCopy.RunningScreenTip, enabled: false),
                 superTip: SetupCopy.RunningSuperTip,
                 imageMso: SetupImages.Running,
                 action: SetupButtonAction.None,
-                statusLine: SetupCopy.Preparing,
-                detailLine: ProgressBarText.Bracketed(setup.Percent),
-                noteLine: setup.Elapsed >= LongWaitAfter ? SetupCopy.LongWaitDetail : string.Empty);
+                statusLine: statusLine,
+                detailLine: detailLine,
+                noteLine: noteLine);
         }
     }
 }

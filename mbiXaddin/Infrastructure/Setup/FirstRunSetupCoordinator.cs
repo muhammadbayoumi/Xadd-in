@@ -941,6 +941,43 @@ namespace mbiXaddin.Infrastructure.Setup
             _logger = logger;
             // Wrap runs on Excel's UI thread (the ribbon's constructor), as the coordinator's constructor does.
             _ui = SynchronizationContext.Current ?? new System.Windows.Forms.WindowsFormsSynchronizationContext();
+            Current = this;
+            if (_failed != null) mbiXaddin.Core.UI.StudyMockLive.FailedBefore = true;
+        }
+
+        /// <summary>MOCK (#225 stage 4, 2026-12-09): the one instance, for the ribbon's live file.</summary>
+        public static StudyMockSetup Current { get; private set; }
+
+        /// <summary>
+        /// MOCK (#225 SF2, #237 S7; 2026-12-09): "phase=running|auto|failed", "percent=N", "elapsed=N" and
+        /// "cause=Name" in %TEMP%\mbix-mock-live.txt publish one snapshot. "auto" is an automatic retry after a
+        /// failure; "running" is the first attempt of a first run. Called on Excel's UI thread by the ribbon's timer.
+        /// </summary>
+        public void PublishLive(string phase, int percent, int elapsedSeconds, string causeName)
+        {
+            var elapsed = TimeSpan.FromSeconds(Math.Max(0, elapsedSeconds));
+            switch ((phase ?? string.Empty).ToLowerInvariant())
+            {
+                case "running":
+                    mbiXaddin.Core.UI.StudyMockLive.FailedBefore = false;
+                    Publish(SetupSnapshot.Running(percent, elapsed));
+                    break;
+                case "auto":
+                    mbiXaddin.Core.UI.StudyMockLive.FailedBefore = true;
+                    Publish(SetupSnapshot.Running(percent, elapsed));
+                    break;
+                case "failed":
+                    SetupFailureCause cause;
+                    if (!Enum.TryParse(causeName ?? string.Empty, true, out cause))
+                        cause = _failed?.Cause ?? SetupFailureCause.Offline;
+                    mbiXaddin.Core.UI.StudyMockLive.FailedBefore = true;
+                    Publish(SetupSnapshot.Failed(cause, percent));
+                    break;
+                default:
+                    return;
+            }
+            _logger?.LogWarning("MOCK #225: live phase " + phase + " " + percent + "% elapsed=" + elapsedSeconds
+                                + "s cause=" + causeName, "SetupMock");
         }
 
         public static IFirstRunSetup Wrap(IFirstRunSetup real, ILoggerService logger)

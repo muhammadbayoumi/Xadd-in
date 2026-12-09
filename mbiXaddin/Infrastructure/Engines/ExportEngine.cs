@@ -1262,6 +1262,14 @@ namespace mbiXaddin.Infrastructure.Engines
         private UnifiedData LoadFromSqlite(
             string entityKey, ExportViewEntity view = null, ExportFilterQuery filter = null)
         {
+            // MOCK (#225 MF1 a, 2026-12-09; never merges): "nodata=1" in %TEMP%\mbix-mock-live.txt reads no rows, as a
+            // first run whose data was withheld does. A missing table lands in the catch below, which also returns
+            // Empty, so either way the press renders what this method's callers render for no rows.
+            if (mbiXaddin.Core.UI.StudyMockLive.NoData)
+            {
+                _log.LogWarning($"[{entityKey}] MOCK #225: no rows (the data was withheld).", SourceName);
+                return UnifiedData.Empty;
+            }
             try
             {
                 // A generated filter and an authored view filter are mutually exclusive by construction:

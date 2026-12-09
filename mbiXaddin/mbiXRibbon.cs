@@ -416,31 +416,136 @@ namespace mbiXaddin
 
                 string file = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "mbix-mock-live.txt");
                 string text = System.IO.File.Exists(file) ? System.IO.File.ReadAllText(file) : string.Empty;
-                if (text == _mockLiveText) return;
-                _mockLiveText = text;
-
-                string running = null, show = null, label = null;
-                foreach (var raw in text.Split('\n'))
+                if (text != _mockLiveText)
                 {
-                    string line = raw.Trim();
-                    int eq = line.IndexOf('=');
-                    if (eq <= 0) continue;
-                    string key = line.Substring(0, eq).Trim(), value = line.Substring(eq + 1).Trim();
-                    if (value.Length == 0) continue;
-                    if (key == "running") running = value;
-                    else if (key == "show") show = value;
-                    else if (key == "label") label = value;
+                    _mockLiveText = text;
+                    ApplyMockLive(text);
                 }
-
-                StudyMockLive.RunningImage = running;
-                StudyMockLive.ShowRibbonImage = show;
-                StudyMockLive.ShowRibbonLabel = label;
-                RenderSetupGroup();
-                _logger?.LogWarning("MOCK #225: live options running=" + running + " show=" + show + " label=" + label, "SetupMock");
+                MockLanesTick();
             }
             catch (Exception ex)
             {
                 _logger?.LogWarning("MOCK #225: live options failed: " + ex.Message, "SetupMock");
+            }
+        }
+
+        // ── MOCK (#225 and #237 stage 4, 2026-12-09; never merges) ──
+        // Keys of %TEMP%\mbix-mock-live.txt, one per line:
+        //   running=, show=, label=     images and label ("{nbsp}" in a label is a no-break space)
+        //   phase=running|auto|failed   with percent=, elapsed= (seconds) and cause= (a SetupFailureCause name)
+        //   short=1                     the shorter refused-save lines (#225 SF4)
+        //   layout=supabase             Supabase's arrangement (#237 S3)
+        //   defer=0                     Show mbiX add-in hides and reveals at once instead of posting (#263)
+        //   icons=syncing|error|uptodate with iconsdone=, iconstotal=; iconstick=1 adds one file a second and pushes
+        //                               progress at IconService's own cadence (5 points, and at 100 %) (#237 S1)
+        //   data=withheld|failed        the Data lane's end state after an automatic retry (#225 MF1)
+        //   nodata=1                    the local tables hold no rows, as when the data was withheld (#225 MF1)
+        private string _mockIcons, _mockData;
+        private int _mockIconsDone, _mockIconsTotal, _mockIconsPushedPercent = -1;
+        private bool _mockIconsTick;
+        private DateTime _mockIconsNextFile;
+
+        /// <summary>MOCK (#225; never merges): what Show mbiX add-in does, in one place for the posted and the direct path.</summary>
+        private void LeaveSetupForTheSession()
+        {
+            try { this.grpFirstRunSetup.Visible = false; }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning($"Could not hide the setup group: {ex.Message}", SourceName);
+            }
+            RestoreTheHiddenRibbon(leaveSetup: true, reason: "the user chose Show mbiX add-in");
+        }
+
+        private void ApplyMockLive(string text)
+        {
+            var keys = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var raw in text.Split('\n'))
+            {
+                string line = raw.Trim();
+                int eq = line.IndexOf('=');
+                if (eq <= 0) continue;
+                string value = line.Substring(eq + 1).Trim();
+                if (value.Length > 0) keys[line.Substring(0, eq).Trim()] = value;
+            }
+
+            string Get(string k) => keys.TryGetValue(k, out var v) ? v : null;
+            int Num(string k, int fallback) => int.TryParse(Get(k), out var n) ? n : fallback;
+
+            StudyMockLive.RunningImage = Get("running");
+            StudyMockLive.ShowRibbonImage = Get("show");
+            StudyMockLive.ShowRibbonLabel = Get("label")?.Replace("{nbsp}", ((char)0xA0).ToString());
+            StudyMockLive.ShortLines = Get("short") == "1";
+            StudyMockLive.SupabaseLayout = string.Equals(Get("layout"), "supabase", StringComparison.OrdinalIgnoreCase);
+            StudyMockLive.DeferReveal = Get("defer") != "0";
+            StudyMockLive.NoData = Get("nodata") == "1";
+
+            string phase = Get("phase");
+            if (phase != null)
+                StudyMockSetup.Current?.PublishLive(phase, Num("percent", 40), Num("elapsed", 30), Get("cause"));
+
+            _mockIcons = Get("icons");
+            _mockIconsTotal = Num("iconstotal", 30);
+            _mockIconsDone = Num("iconsdone", 0);
+            _mockIconsTick = Get("iconstick") == "1";
+            _mockIconsPushedPercent = -1;
+            _mockIconsNextFile = DateTime.UtcNow.AddSeconds(1);
+            _mockData = Get("data");
+
+            RenderSetupGroup();
+            _logger?.LogWarning("MOCK #225: live keys " + string.Join(" ", keys.Select(p => p.Key + "=" + p.Value)), "SetupMock");
+        }
+
+        /// <summary>
+        /// Holds the icon and Data lanes in the state the live file names, as an automatic retry after the press
+        /// would leave them once #273 is fixed. The real boot lanes still run underneath, so a state they change
+        /// is put back on the next tick. Nothing here waits on anything.
+        /// </summary>
+        private void MockLanesTick()
+        {
+            if (_state == null) return;
+            var snap = _state.Snapshot;
+
+            if (string.Equals(_mockIcons, "syncing", StringComparison.OrdinalIgnoreCase))
+            {
+                if (_mockIconsTick && DateTime.UtcNow >= _mockIconsNextFile)
+                {
+                    _mockIconsNextFile = DateTime.UtcNow.AddSeconds(1);
+                    _mockIconsDone = _mockIconsDone >= _mockIconsTotal ? 0 : _mockIconsDone + 1;
+                    if (_mockIconsDone == 0) _mockIconsPushedPercent = -1;
+                }
+                // IconService.cs:624-631 on main: a push only when the percentage has moved 5 points from the last
+                // push (the first from -1, so at 4 %), or at 100 %. Before the first push the button keeps what it had.
+                int pct = _mockIconsTotal > 0 ? _mockIconsDone * 100 / _mockIconsTotal : 100;
+                bool push = !_mockIconsTick || pct >= _mockIconsPushedPercent + 5 || pct >= 100;
+                if (push && (snap.IconsTotal != _mockIconsTotal || snap.IconsDownloaded != _mockIconsDone))
+                {
+                    _mockIconsPushedPercent = pct;
+                    _state.SetIconSyncProgress(_mockIconsTotal, _mockIconsDone);
+                }
+                if (snap.IconState != IconSyncStatus.Syncing) _state.SetIconSyncStatus(IconSyncStatus.Syncing);
+            }
+            else if (string.Equals(_mockIcons, "error", StringComparison.OrdinalIgnoreCase))
+            {
+                if (snap.IconState != IconSyncStatus.Error) _state.SetIconSyncStatus(IconSyncStatus.Error);
+            }
+            else if (string.Equals(_mockIcons, "uptodate", StringComparison.OrdinalIgnoreCase))
+            {
+                if (snap.IconState != IconSyncStatus.UpToDate) _state.SetIconSyncStatus(IconSyncStatus.UpToDate);
+            }
+
+            if (string.Equals(_mockData, "withheld", StringComparison.OrdinalIgnoreCase))
+            {
+                // SyncManager.cs:322-331 on main: a withheld run ends Idle, with SyncWithheld on its report.
+                if (snap.DataSync.Status != DataSyncStatus.Idle || snap.DataSync.LastReport?.SyncWithheld != true)
+                    _state.SetDataSync(DataSyncStatus.Idle, null, new DataSyncReport(
+                        DateTime.Now, TimeSpan.FromSeconds(4), false,
+                        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                        new List<DataSyncEntityLine>(), isUserAction: false, syncWithheld: true));
+            }
+            else if (string.Equals(_mockData, "failed", StringComparison.OrdinalIgnoreCase))
+            {
+                if (snap.DataSync.Status != DataSyncStatus.Failed)
+                    _state.SetDataSync(DataSyncStatus.Failed, "MOCK: the watchdog stopped the attempt");
             }
         }
 
@@ -560,12 +665,19 @@ namespace mbiXaddin
                     // MOCK (#225; never merges): the owner's one-button flow of 2026-12-08. The rest of the ribbon
                     // shows and the Setup group leaves with it, for this Excel session only. Setup keeps its own
                     // retries in the background; nothing here touches the coordinator.
-                    try { this.grpFirstRunSetup.Visible = false; }
-                    catch (Exception ex)
+                    // MOCK (#263 option 1, #225 SF5; 2026-12-09): the hide and the reveal are posted to the UI thread's
+                    // queue, so they run after Office has finished the press and its KeyTip. "defer=0" in the live
+                    // file runs them at once, as before.
+                    if (StudyMockLive.DeferReveal)
                     {
-                        _logger?.LogWarning($"Could not hide the setup group: {ex.Message}", SourceName);
+                        var ui = _uiContext ?? SynchronizationContext.Current;
+                        if (ui != null)
+                        {
+                            ui.Post(_ => LeaveSetupForTheSession(), null);
+                            break;
+                        }
                     }
-                    RestoreTheHiddenRibbon(leaveSetup: true, reason: "the user chose Show ribbon");
+                    LeaveSetupForTheSession();
                     break;
 
                 case SetupButtonAction.InstallUpdate:

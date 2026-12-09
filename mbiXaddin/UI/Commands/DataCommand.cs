@@ -614,6 +614,8 @@ namespace mbiXaddin.UI.Commands
         /// </summary>
         private int GetDataTableCount()
         {
+            // MOCK (#225 MF1 a, 2026-12-09; never merges): "nodata=1" draws a first run whose data was withheld.
+            if (mbiXaddin.Core.UI.StudyMockLive.NoData) return 0;
             try { return _db.GetTableNames().Count(t => !t.StartsWith("_SYS_") && !t.StartsWith("sqlite_")); }
             catch (Exception ex)
             {
