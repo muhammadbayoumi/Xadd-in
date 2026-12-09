@@ -1560,6 +1560,69 @@ namespace RebarX.Core.Tests
         }
 
         [Fact]
+        public void A_lap_too_long_to_cut_still_finds_the_lap_where_the_size_changes()
+        {
+            // 200 x 25 = 5000, half an 8 m stock bar or more: K-01 leaves the stock laps unknown, but the T25 bars still run
+            // 5000 past 6 m, and the 16 lapped pairs there leave (830 - 25) sin(pi / 16) - 45 = 112 mm, under 120.
+            var input = new Input { Settings = Input.With(stock: 8000, lapLong: 200, minimum: 120) }
+                .WithLongitudinal(0, 6000, 16, 25, 6000, 12000, 16, 20);
+
+            PileSchedule schedule = input.Build();
+
+            Issue lap = Expect.Single(schedule, PileRules.ClearSpacing);
+            Assert.Equal(6000.0, Number(lap, "from"));
+            Assert.Equal(11000.0, Number(lap, "to"));
+            Assert.Equal((830 - 25) * Math.Sin(Math.PI / 16) - 45, Number(lap, "clear"), 9);
+            Expect.Single(schedule, PileRules.LapTooLong);
+            Expect.Only(schedule, PileRules.LapTooLong, PileRules.ClearSpacing);
+        }
+
+        [Fact]
+        public void A_lap_under_300_mm_leaves_the_laps_unchecked()
+        {
+            // 14 x 20 = 280 mm: K-03 stops the arrangement before it is made. Were it made, the T25 bars would run 14 x 25 =
+            // 350 past 6 m, and the 16 lapped pairs there would leave 112 mm, under 120; each zone alone has 132 and 138.
+            var input = new Input { Settings = Input.With(lapLong: 14, minimum: 120) }
+                .WithLongitudinal(0, 6000, 16, 25, 6000, 12000, 16, 20);
+
+            PileSchedule schedule = input.Build();
+
+            Expect.Single(schedule, PileRules.LapTooShort);
+            Expect.Only(schedule, PileRules.LapTooShort);
+        }
+
+        [Fact]
+        public void The_laps_are_not_checked_when_the_cage_does_not_fit()
+        {
+            // 220 - 2 x 75 - 2 x 10 = 50 mm inside the spiral: no room for two T25 (F-01), and no circle for a lap's bars.
+            var input = new Input().WithLongitudinal(0, 6000, 16, 25, 6000, 12000, 16, 20);
+            input.Types[0] = new PileTypeRow(0, "P1", 220, 75, 12000, 2);
+
+            PileSchedule schedule = input.Build();
+
+            Assert.Equal("cage", Expect.Single(schedule, PileRules.NoRoom).Data["part"]);
+            Expect.Only(schedule, PileRules.NoRoom);
+        }
+
+        [Theory]
+        [InlineData(SizeChangeLapPosition.UpperBarsRunDown, 11500.0, 11500.0, 12000.0)]     // the T25 bars run down to the bottom
+        [InlineData(SizeChangeLapPosition.LowerBarsRunUp, 500.0, 0.0, 500.0)]               // the T20 bars run up to the top
+        public void A_lap_at_the_bottom_or_the_top_of_the_cage_is_checked(SizeChangeLapPosition position, double change,
+                                                                           double from, double to)
+        {
+            // 16T25 then 16T20, the lap cut off by the cage's end: the 16 lapped pairs leave 112 mm, under 120.
+            var input = new Input { Settings = Input.With(minimum: 120, lapPosition: position) }
+                .WithLongitudinal(0, change, 16, 25, change, 12000, 16, 20);
+
+            PileSchedule schedule = input.Build();
+
+            Issue lap = Expect.Single(schedule, PileRules.ClearSpacing);
+            Assert.Equal(from, Number(lap, "from"));
+            Assert.Equal(to, Number(lap, "to"));
+            Expect.Only(schedule, PileRules.ClearSpacing);
+        }
+
+        [Fact]
         public void A_lap_spacing_option_outside_its_choices_stops_that_check_alone()
         {
             var input = new Input { Settings = Input.With(minimum: 135, lapSpacing: (LapClearSpacing)2) }
