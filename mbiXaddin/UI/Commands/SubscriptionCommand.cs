@@ -276,16 +276,21 @@ namespace mbiXaddin.UI.Commands
                 // Pass the CHECK OUTCOME (verified/grace/failed) so the label is honest about HOW we
                 // know the tier — not just whether a profile is active (L-1/L-2).
                 var status = snap.LicenseCheck.Status;
+                // MOCK (#225 SF1 a, stage 4 of 2026-12-09; never merges): "licence=failed|offline" in the live file
+                // draws the button as a failed check online, or an offline one, with no usable entitlement would.
+                string mockLicence = StudyMockLive.Licence;
+                bool mockFailed = string.Equals(mockLicence, "failed", StringComparison.OrdinalIgnoreCase);
+                bool mock = mockFailed || string.Equals(mockLicence, "offline", StringComparison.OrdinalIgnoreCase);
                 var view = LicenseButtonView.From(
                     blocked: snap.IsBlockedByRequiredUpdate,
-                    pending: snap.IsLicensePending,
-                    online: snap.IsOnline,
-                    licenseActive: snap.IsLicenseActive,
-                    verified: status == LicenseSyncStatus.Succeeded,
-                    grace: status == LicenseSyncStatus.CachedGrace,
-                    failed: status == LicenseSyncStatus.Failed,
-                    suspended: user.Status == LicenseStatus.Suspended,
-                    expired: user.Status == LicenseStatus.Expired,
+                    pending: !mock && snap.IsLicensePending,
+                    online: mock ? mockFailed : snap.IsOnline,
+                    licenseActive: !mock && snap.IsLicenseActive,
+                    verified: !mock && status == LicenseSyncStatus.Succeeded,
+                    grace: !mock && status == LicenseSyncStatus.CachedGrace,
+                    failed: mock ? mockFailed : status == LicenseSyncStatus.Failed,
+                    suspended: !mock && user.Status == LicenseStatus.Suspended,
+                    expired: !mock && user.Status == LicenseStatus.Expired,
                     tierName: user.Tier.ToString(),
                     registeredName: user.RegisteredName,
                     enabled: snap.CanUseLicense);

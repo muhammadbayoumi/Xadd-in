@@ -303,6 +303,13 @@ namespace mbiXaddin.Infrastructure.Engines
                         ApplyTruncationNotice(sheet, entityKey, visibleCols.Count, rowsWritten);
                         Mark("Truncated");
                     }
+                    // MOCK (#225 MF2, #279 option 1, stage 4 of 2026-12-09; never merges): "notice=1" with "nodata=1"
+                    // writes the empty-table notice where the rows would be.
+                    if (mbiXaddin.Core.UI.StudyMockLive.EmptyNotice && mbiXaddin.Core.UI.StudyMockLive.NoData && rowsWritten == 0)
+                    {
+                        ApplyEmptyTableNotice(sheet, entityKey, visibleCols.Count);
+                        Mark("EmptyNotice");
+                    }
                     // Header is a banner inserted ABOVE the table (it shifts the table, ListObject, and
                     // footer down), so it must run before protection (insert fails on a locked sheet) and
                     // before freeze (which is then offset to keep tracking the real column-header row).
@@ -1090,6 +1097,31 @@ namespace mbiXaddin.Infrastructure.Engines
                     $"⚠ Showing the first {cap} rows only — this table has more. " +
                     "Refine the view filter to narrow the export.",
                     "Warning", baseSize: 9, center: false);
+            });
+        }
+
+        /// <summary>
+        /// MOCK (#225 MF2, #279 option 1, stage 4 of 2026-12-09; never merges): the sheet of a table that was never
+        /// synced says so where the rows would be, in the truncation notice's banner line (row rowsWritten+2, so row
+        /// 2, above any footer at row 3). The words keep the cell's automatic colour, and the ⚠ alone takes the
+        /// Warning colour: #C86400 is 3.98:1 on white, which passes 3:1 for a symbol and fails 4.5:1 for 9 pt text
+        /// (#287).
+        /// </summary>
+        private void ApplyEmptyTableNotice(Worksheet sheet, string entityKey, int colCount)
+        {
+            _log.LogWarning($"[{entityKey}] MOCK #225: the table was never synced; the sheet says so.", SourceName);
+
+            TryApply(entityKey, "EmptyNotice", () =>
+            {
+                int lastCol = Math.Max(colCount, 1);
+                WorksheetRenderer.WithRange(sheet, 2, 1, 2, lastCol, line =>
+                {
+                    line.Merge();
+                    line.Value2 = "⚠ No data yet. Sync the data from the ribbon, then open this table again.";
+                    line.Font.Size = 9;
+                    line.Font.Bold = true;
+                    line.get_Characters(1, 1).Font.Color = ColorTranslator.ToOle(Color.FromArgb(200, 100, 0));
+                });
             });
         }
 

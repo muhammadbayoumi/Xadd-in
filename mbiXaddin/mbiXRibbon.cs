@@ -378,6 +378,15 @@ namespace mbiXaddin
                     this.lblFirstRunSetupNote.Label = RibbonText.Clamp(view.NoteLine);   // MOCK (#237; never merges)
                 }
 
+                // MOCK (#225 SF3, stage 4 of 2026-12-09; never merges): "causetip=1" gives a storage cause line its own
+                // tooltip, naming the folder the short lines drop. Stage 4 checks whether Office draws one on a label.
+                var setupNow = _setup.Snapshot;
+                bool storageCause = setupNow.Phase == SetupPhase.Failed && SetupCopy.IsRefusedSave(setupNow.Cause);
+                string tipTitle = StudyMockLive.CauseTip && storageCause ? RibbonText.Clamp(view.DetailLine) : string.Empty;
+                string tipBody = StudyMockLive.CauseTip && storageCause ? RibbonText.Clamp(SetupCopy.StorageFolderTip) : string.Empty;
+                if ((this.lblFirstRunSetupDetail.ScreenTip ?? string.Empty) != tipTitle) this.lblFirstRunSetupDetail.ScreenTip = tipTitle;
+                if ((this.lblFirstRunSetupDetail.SuperTip ?? string.Empty) != tipBody) this.lblFirstRunSetupDetail.SuperTip = tipBody;
+
                 if (this.grpFirstRunSetup.Visible != view.GroupVisible) this.grpFirstRunSetup.Visible = view.GroupVisible;
                 _lastSetupView = view;
 
@@ -440,6 +449,10 @@ namespace mbiXaddin
         //                               progress at IconService's own cadence (5 points, and at 100 %) (#237 S1)
         //   data=withheld|failed        the Data lane's end state after an automatic retry (#225 MF1)
         //   nodata=1                    the local tables hold no rows, as when the data was withheld (#225 MF1)
+        //   licence=failed|offline      the Subscription button after a failed check online, or offline (#225 SF1 a)
+        //   stopcause=<text>|none       the error a lane stopped by setup ends with; unset is "Cancelled" (#225 SF2)
+        //   causetip=1                  the cause line's own tooltip, naming the folder (#225 SF3)
+        //   notice=1                    with nodata=1, the empty-table notice in the exported sheet (#225 MF2)
         private string _mockIcons, _mockData;
         private int _mockIconsDone, _mockIconsTotal, _mockIconsPushedPercent = -1;
         private bool _mockIconsTick;
@@ -448,12 +461,17 @@ namespace mbiXaddin
         /// <summary>MOCK (#225; never merges): what Show mbiX add-in does, in one place for the posted and the direct path.</summary>
         private void LeaveSetupForTheSession()
         {
+            // MOCK (#225, the owner's "mbi" tab of 2026-12-09; never merges): the press came from the mbi tab, so the
+            // user is on it. RateX's groups come back first, so that RateX can be selected. RateX is selected, as the
+            // product does before it hides a tab (ApplyRegionTabPolicy). Then the Setup group hides, which empties
+            // the mbi tab, and Office does not display a tab with no visible group.
+            RestoreTheHiddenRibbon(leaveSetup: true, reason: "the user chose Show mbiX add-in");
+            ActivateTabSafely(this.tabRateX);
             try { this.grpFirstRunSetup.Visible = false; }
             catch (Exception ex)
             {
                 _logger?.LogWarning($"Could not hide the setup group: {ex.Message}", SourceName);
             }
-            RestoreTheHiddenRibbon(leaveSetup: true, reason: "the user chose Show mbiX add-in");
         }
 
         private void ApplyMockLive(string text)
@@ -478,6 +496,10 @@ namespace mbiXaddin
             StudyMockLive.SupabaseLayout = string.Equals(Get("layout"), "supabase", StringComparison.OrdinalIgnoreCase);
             StudyMockLive.DeferReveal = Get("defer") != "0";
             StudyMockLive.NoData = Get("nodata") == "1";
+            StudyMockLive.Licence = Get("licence");
+            StudyMockLive.StopCause = Get("stopcause");
+            StudyMockLive.CauseTip = Get("causetip") == "1";
+            StudyMockLive.EmptyNotice = Get("notice") == "1";
 
             string phase = Get("phase");
             if (phase != null)
@@ -492,6 +514,9 @@ namespace mbiXaddin
             _mockData = Get("data");
 
             RenderSetupGroup();
+            // Each command redraws on the state's Changed event, so a key that only a command reads (licence,
+            // stopcause) shows after a state change. Extra is the state's free slot (AddinState.cs:603).
+            _state?.SetExtra("Mock.Live", text.GetHashCode().ToString(System.Globalization.CultureInfo.InvariantCulture));
             _logger?.LogWarning("MOCK #225: live keys " + string.Join(" ", keys.Select(p => p.Key + "=" + p.Value)), "SetupMock");
         }
 
@@ -544,8 +569,14 @@ namespace mbiXaddin
             }
             else if (string.Equals(_mockData, "failed", StringComparison.OrdinalIgnoreCase))
             {
-                if (snap.DataSync.Status != DataSyncStatus.Failed)
-                    _state.SetDataSync(DataSyncStatus.Failed, "MOCK: the watchdog stopped the attempt");
+                // stopcause= names the error. Unset draws today's "Cancelled" (SyncManager.cs:383-386); "none" leaves
+                // it empty, which the Data button draws as "Unknown error" (DataCommand.cs:629).
+                string stop = StudyMockLive.StopCause;
+                string error = stop == null ? "Cancelled"
+                    : string.Equals(stop, "none", StringComparison.OrdinalIgnoreCase) ? null : stop;
+                if (snap.DataSync.Status != DataSyncStatus.Failed
+                    || !string.Equals(snap.DataSync.Error ?? string.Empty, error ?? string.Empty, StringComparison.Ordinal))
+                    _state.SetDataSync(DataSyncStatus.Failed, error);
             }
         }
 

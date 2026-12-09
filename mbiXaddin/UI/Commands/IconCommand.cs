@@ -481,7 +481,14 @@ namespace mbiXaddin.UI.Commands
                 ? $"✓ Cached icons from v.{DisplayVersion(snap.IconVersion)} remain active.\n\n"
                 : "";
 
-            return "An error occurred during the last icon synchronization.\n\n" +
+            // MOCK (#225 SF2, stage 4 of 2026-12-09; never merges): "stopcause=" names a stop's cause on the first
+            // line, as the Data lane's tooltip does, once #273 gives this lane an end state.
+            string stop = StudyMockLive.StopCause;
+            string firstLine = string.IsNullOrEmpty(stop) || string.Equals(stop, "none", StringComparison.OrdinalIgnoreCase)
+                ? "An error occurred during the last icon synchronization."
+                : "Icon sync failed: " + stop;
+
+            return firstLine + "\n\n" +
                    "Common causes:\n" +
                    "• Firewall blocking raw.githubusercontent.com\n" +
                    "• Storage access denied (%AppData%\\mbiXaddin\\Icons)\n" +

@@ -102,6 +102,7 @@ namespace mbiXaddin
             this.mnuEG_CompensationRates = this.Factory.CreateRibbonMenu();
             this.tabEgypt = this.Factory.CreateRibbonTab();
             this.tabGCC = this.Factory.CreateRibbonTab();
+            this.tabMbi = this.Factory.CreateRibbonTab();   // MOCK (#225; never merges)
             this.grpFirstRunSetup = this.Factory.CreateRibbonGroup();
             this.btnFirstRunSetup = this.Factory.CreateRibbonButton();
             this.lblFirstRunSetupStatus = this.Factory.CreateRibbonLabel();
@@ -109,6 +110,7 @@ namespace mbiXaddin
             this.lblFirstRunSetupNote = this.Factory.CreateRibbonLabel();   // MOCK (#237; never merges)
             this.grpDynamic.SuspendLayout();
             this.tabRateX.SuspendLayout();
+            this.tabMbi.SuspendLayout();   // MOCK (#225; never merges)
             this.group1.SuspendLayout();
             this.group6.SuspendLayout();
             this.group7.SuspendLayout();
@@ -191,10 +193,19 @@ namespace mbiXaddin
             this.tabRateX.Groups.Add(this.group2);
             this.tabRateX.Groups.Add(this.grpNotifications);
             this.tabRateX.Groups.Add(this.grpConsole);
-            this.tabRateX.Groups.Add(this.grpFirstRunSetup);
             this.tabRateX.Label = "RateX";
             this.tabRateX.Name = "tabRateX";
             this.tabRateX.Position = this.Factory.RibbonPosition.AfterOfficeId("TabHome");
+            // 
+            // tabMbi
+            // MOCK (#225; never merges): the owner, 2026-12-09: "put Setup in a tab of its own, and name the tab mbi".
+            // RateX's place, right after Home. The two are not shown together: setup hides RateX's groups, and Office
+            // does not display a tab with no visible group.
+            // 
+            this.tabMbi.Groups.Add(this.grpFirstRunSetup);
+            this.tabMbi.Label = "mbi";
+            this.tabMbi.Name = "tabMbi";
+            this.tabMbi.Position = this.Factory.RibbonPosition.AfterOfficeId("TabHome");
             // 
             // group1
             // 
@@ -696,6 +707,7 @@ namespace mbiXaddin
             this.Name = "mbiXRibbon";
             this.RibbonType = "Microsoft.Excel.Workbook";
             this.Tabs.Add(this.tabRateX);
+            this.Tabs.Add(this.tabMbi);   // MOCK (#225; never merges)
             this.Tabs.Add(this.tabRepository);
             this.Tabs.Add(this.tabEgypt);
             this.Tabs.Add(this.tabGCC);
@@ -704,6 +716,8 @@ namespace mbiXaddin
             this.grpDynamic.PerformLayout();
             this.tabRateX.ResumeLayout(false);
             this.tabRateX.PerformLayout();
+            this.tabMbi.ResumeLayout(false);   // MOCK (#225; never merges)
+            this.tabMbi.PerformLayout();
             this.group1.ResumeLayout(false);
             this.group1.PerformLayout();
             this.group6.ResumeLayout(false);
@@ -764,6 +778,7 @@ namespace mbiXaddin
 
 
         internal Microsoft.Office.Tools.Ribbon.RibbonTab tabRateX;
+        internal Microsoft.Office.Tools.Ribbon.RibbonTab tabMbi;   // MOCK (#225; never merges)
         internal Microsoft.Office.Tools.Ribbon.RibbonGroup group1;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnSubscription;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnCheckUpdates;

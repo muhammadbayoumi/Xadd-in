@@ -93,6 +93,11 @@ namespace mbiXaddin.Core.UI
         public static string FailedSuperTip(SetupFailureCause cause)
             => IsRefusedSave(cause) ? RefusedSaveSuperTip : ConnectionSuperTip;
 
+        // MOCK (#225 SF3, stage 4 of 2026-12-09; never merges): the cause line's tooltip names the folder the short
+        // storage lines drop, with its Windows variable, as the icon tooltip writes one (IconCommand.cs:487).
+        public static string StorageFolderTip
+            => "Setup couldn't write to %LOCALAPPDATA%\\" + Identity.VendorKey + "\\" + Identity.StorageKey + ".";
+
         // MOCK (#225; never merges): D4 and D5 of 2026-12-08. The failed state's third line counts this Excel
         // session's attempts (the boot's, each press and each automatic retry) and gives the last one's time in
         // 24-hour form. One attempt draws nothing, so the first failure looks as #225 drew it. Not a sentence,
@@ -201,6 +206,16 @@ namespace mbiXaddin.Core.UI
         public static bool NoData;
         /// <summary>#263 option 1: Show mbiX add-in posts its hide and reveal to the UI queue. On unless "defer=0".</summary>
         public static bool DeferReveal = true;
+
+        // MOCK (#225, stage 4 of 2026-12-09; never merges): what the fifth review's answers send to the pictures.
+        /// <summary>SF1 (a): "failed" or "offline" draws the Subscription button as that check would, with no entitlement.</summary>
+        public static string Licence;
+        /// <summary>SF2: the error a lane stopped by setup ends with; "none" leaves it empty.</summary>
+        public static string StopCause;
+        /// <summary>SF3: the cause line's own tooltip, naming the folder the short storage lines drop.</summary>
+        public static bool CauseTip;
+        /// <summary>MF2 (#279 option 1): the empty-table notice where the rows would be, with NoData.</summary>
+        public static bool EmptyNotice;
     }
 
     /// <summary>
