@@ -666,35 +666,10 @@ namespace mbiXaddin.Core.UI
         public const string UpToDate = "Latest Icon Set";
         public const string Idle = "Synchronize Icons";
 
-        /// <summary>
-        /// FIRST RUN ONLY, and the one label here that deliberately breaks this class's own rules.
-        ///
-        /// <para>
-        /// It does not say "Icon" because at this moment the button is not reporting on icons — it is the
-        /// only control left on the ribbon, standing in for the whole add-in while the first download
-        /// runs. It names the product because a brand-new user has never seen this button before and
-        /// "Checking Icons..." tells them nothing about what they are waiting for, or that they will
-        /// only ever wait once.
-        /// </para>
-        /// <para>
-        /// A PREFIX, not the finished caption: the rendered label appends the progress bar, so it reads
-        /// "Setting Up mbiX... [■■■■□□□□□□] 40%". It is therefore the one label here that could never
-        /// match a StateIcons key — no fixed key contains a percentage. That is why this state names its
-        /// icon EXPLICITLY through <see cref="IconStates.FirstRun"/> instead, exactly as btnSyncAssets
-        /// and mnuNotifications already do for captions that carry a count or are deliberately fixed.
-        /// </para>
-        /// </summary>
-        public const string FirstRun = "Setting Up mbiX...";
-    }
-
-    /// <summary>
-    /// StateIcons keys for btnSyncIcons that its LABEL cannot express. Every other icon state is
-    /// label-keyed (see <see cref="IconLabels"/>); this exists for the one whose caption carries a
-    /// live percentage, which no fixed key can equal.
-    /// </summary>
-    public static class IconStates
-    {
-        public const string FirstRun = "firstrun";
+        // NOTE: there is deliberately no first-run caption here any more. During a first run this button
+        // used to stand in for the whole add-in ("Setting Up mbiX... [■■□□□□□□□□] 20%"); setup now has its
+        // own ribbon group (grpFirstRunSetup, issue #30), and this button is only the icon lane's button.
+        // The setup words live in SetupCopy (FirstRunSetupView.cs).
     }
 
     /// <summary>
@@ -711,15 +686,9 @@ namespace mbiXaddin.Core.UI
         /// machine was told "Offline Icons". Tolerable when the rest of the ribbon contradicted it;
         /// not tolerable once this button became the only control on screen during a first run.
         /// </param>
-        /// <param name="firstRun">
-        /// The ribbon is currently reduced to this one button (AddinSnapshot.IsFirstRunSetup). Required,
-        /// not defaulted: a caller who silently gets <c>false</c> renders an icon-lane caption to someone
-        /// looking at an otherwise empty ribbon, and nothing would fail to compile to say so.
-        /// </param>
         public static RibbonButtonView From(
             IconSyncStatus state,
             bool blocked,
-            bool firstRun,
             ConnectivityStatus connectivity,
             bool enabled,
             int percent,
@@ -737,26 +706,6 @@ namespace mbiXaddin.Core.UI
             {
                 // A required add-in update blocks the whole ribbon (parity with License/Data).
                 label = IconLabels.Locked; screenTip = "Locked — update the add-in first";
-            }
-            else if (firstRun)
-            {
-                // Ranked directly under the update lock and above every icon state, deliberately. During
-                // a first run this button IS the ribbon, so it speaks for the add-in, not for its own
-                // lane: Idle → Checking → Syncing → Succeeded would otherwise flicker four unexplained
-                // captions past someone who has never seen the product. Below `blocked` because that
-                // state's caption is an instruction the user has to act on, and burying it here would
-                // leave them stuck on a screen with one button and no way forward.
-                // The bar rides on the LABEL, and nowhere else. It first went into the screen tip, which
-                // put it on screen twice — once in the tip's bold line and once in the body underneath —
-                // and hid it behind a hover on the one control a first-run user has. On the label it is
-                // simply visible, and there is exactly one of it.
-                //
-                // ONE bar for the whole first run, not one per file: `percent` is the icon lane's
-                // downloaded-of-total, and the icon lane reaching a terminal state is precisely what ends
-                // the reduced ribbon. So this bar filling to 100% and the full ribbon returning are the
-                // same event described twice — which is the only honest thing a progress bar can promise.
-                label = IconLabels.FirstRun + " " + ProgressBarText.Bracketed(percent);
-                screenTip = "Preparing the add-in for first use";
             }
             else if (state == IconSyncStatus.Checking)
             {

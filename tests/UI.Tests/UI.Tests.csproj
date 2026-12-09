@@ -50,7 +50,6 @@
          decision surface that can make a document disappear is testable without a ribbon. -->
     <!-- View lists: how SYS_EXPORT_VIEWS rows are grouped and ordered into a menu. -->
     <Compile Include="..\..\mbiXaddin\Core\UI\ViewMenuTree.cs" Link="ViewMenuTree.cs" />
-    <Compile Include="..\..\mbiXaddin\Core\UI\BootPresentation.cs" Link="BootPresentation.cs" />
     <!-- The first-run setup group (issue #30): the required list, the setup record, the stall
          watchdog, the combined progress, and what the "Setup" group shows. All pure, so the rules
          that decide whether a new user ever gets their ribbon are proven without Office. -->

@@ -49,10 +49,12 @@ repair lifts its decision into a pure class first**, and tests that. Done during
 |---|---|---|
 | `IconIdentity` | when two requests are the same icon | `Icon.Tests` |
 | `BoundedMonitor` | a lock that refuses instead of waiting | `SyncDb.Tests` |
-| `BootPresentation` | when the reduced first-run ribbon comes back | `UI.Tests` |
+| `FirstRunSetup` (was `BootPresentation`) | whether a start needs setup, what has arrived, when progress has stopped, and what the "Setup" group shows (issue #30) | `UI.Tests` |
 | `TransferMeter` | the byte count the setup watchdog reads, through every way a body is read | `Network.Tests` |
 | `AssetManifestPolicy` | when a manifest from disk may be installed | `UI.Tests` |
 | `ConnectivityStatus` | *(moved to its own file so it could be linked)* | `UI.Tests` |
+| `PurgeRules` | which registry entries the updater's purge deletes before a fresh install (U-1, #134); `UpdatePurgeWiringGuardTests` holds `UpdateService` to it | `Update.Tests`, `Sync.Tests` |
+| `RsaSignatureVerifier`, `LicenseSignature` | whether an RSA signature over a text verifies against a PEM public key, and the licence's key and the text its signature covers (U-2, #135); `LicenseSignatureWiringGuardTests` holds `LicenseService` to them | `Core.Tests`, `Sync.Tests` |
 
 Coverage then grows where there is real pain, and never blocks a release.
 
@@ -65,12 +67,43 @@ not even produce CS1998 here. Each is now a source-scanning test:
 
 | Test | Rejects |
 |---|---|
-| `FakeAsyncGuardTests` | `async` with no `await` — the body runs on the caller's thread and any timeout around it is inert |
+| `FakeAsyncGuardTests` | `async` with no `await`, in the add-in and in `platform/` and `modules/` — the body runs on the caller's thread and any timeout around it is inert |
 | `TelemetryPayloadThreadTests` | a telemetry payload built at the call site, which evaluates it on the UI thread |
 | `BootTimeoutGuardTests` | a boot timeout that is declared but never applied, or long enough to read as a hang |
+| `ModuleCodeRuleGuardTests` (G13) | in `platform/` and `modules/`, which run inside Excel: a thread, pool work (`ThreadPool`, `Task.Run`, `Task.Factory.StartNew`) or threading timer of the module's own; an `async void` other than `ModuleGuard.Fire`, and an async lambda subscribed to an event; `Thread.Sleep` and the blocking waits (`.Wait`, `WaitAll`, `WaitAny`, `WaitOne`); `Environment.FailFast`; `unsafe`, `DllImport` and `extern` (design 2.9, 2.6.2, 2.6.3) |
 
 A source scanner has one failure mode — matching nothing and passing forever — so each carries a test
-that the scanner still recognises the shape it hunts.
+that the scanner still recognises the shape it hunts. The async guard's widening also fails unless its
+scan reads `ModuleGuard.cs` and a file under `modules/`. The guards that hold `platform/` and
+`modules/`, here and below, read one list of those folders, `tests/Shared/ModuleCodeFolders.cs`,
+linked into each test project, so they cannot hold different folders. G13 and the async guard also
+read one account of how C# spells an async method's head, `tests/Shared/CSharpSource.cs`, so
+`async static void` is found as `static async void` is.
+
+The module projects under `platform/` and `modules/` have more guards of the same kind in `Modules.Tests`.
+They read the built assemblies and the project files rather than the C# source:
+
+| Test | Rejects |
+|---|---|
+| `DependencyRuleTests` (G7) | a module assembly that references what its row of the dependency table forbids (design 2.3.1): Office or VSTO, the add-in, a module assembly its row does not name, a package (one with a framework name, such as System.Memory, too), and a framework assembly outside the base library's and WinForms' lists of names (WPF's System.Xaml, System.Web). It catches a reference, and also interop types embedded in the assembly, which leave no reference behind |
+| `ProjectRuleTests` (RK16) | a module project that compiles above C# 7.3. CI would build it at the newer level, but the release compiles the add-in at 7.3, so the new syntax would first fail in a release |
+| `ProjectRuleTests` (G10) | a module project that does not map its version to `$(addinVersion)`, as a literal version does even while it equals today's number, and a module assembly whose assembly version or file version is not `addinVersion`, so one release would carry two numbers (design 2.3.1) |
+
+None can pass by finding nothing. G7 fails when a project under those folders has no row; RK16 and
+G10 fail unless they find the three projects of the first piece; G13 fails unless its scan reaches
+`ModuleGuard.cs` and a file under `modules/`. Each also tests its own reader: the column of every kind
+of reference, the embedded-type detector, how MSBuild reads `LangVersion` and `Version`, the search for a
+`Directory.Build.targets` that overrides it, how the framework is read, both version attributes, and
+every shape G13 hunts, next to code it must let through.
+
+Two module guards, and the test of the guard that wraps a module's handlers, test behaviour rather
+than shapes:
+
+| Test | Rejects |
+|---|---|
+| `ModuleRuntimeTests` (G9) | a failure that gets out of the runtime, or that leaves a state or reason other than the failure table's (design 2.4.4). Every row of the table runs against fake modules loaded by name, and for each one the reporter hears of the failure once, under its operation and with the module's version once its identity was read; a healthy module in a second runtime still opens |
+| `ModuleContractTests` (G10) | a compatibility rule other than the same major and a minor no newer than the host's (design 2.6.6), and operation names that change or collide |
+| `ModuleGuardTests` | a handler's throw that gets out of `ModuleGuard.Run` or `ModuleGuard.Fire`, at once or after an await. `Fire` runs under a synchronisation context that keeps what escapes an `async void`, because xUnit's own context drops it in a test that returns a `Task` |
 
 ---
 

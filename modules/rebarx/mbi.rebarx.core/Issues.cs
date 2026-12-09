@@ -1,0 +1,236 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Globalization;
+using System.Linq;
+
+namespace mbi.rebarx.core
+{
+    /// <summary>
+    /// The order and values of Xadd-in's <c>ValidationSeverity</c> (mbiXaddin/Core/Validation/Validation.cs), without
+    /// Critical: nothing stops the whole project, as in StationX (owner ruling R4).
+    /// </summary>
+    public enum IssueSeverity
+    {
+        /// <summary>Information to act on, or a state. Never counted as an error.</summary>
+        Info = 0,
+
+        /// <summary>Computed, but probably a mistake or a risk.</summary>
+        Warning = 1,
+
+        /// <summary>The outputs it blocks are not computed.</summary>
+        Error = 2,
+    }
+
+    /// <summary>The table cell an input came from, so an issue can point at it.</summary>
+    public readonly struct SourceRef
+    {
+        /// <summary>No cell: an input built in code, as tests do.</summary>
+        public static readonly SourceRef None = new SourceRef(null, -1, null);
+
+        /// <summary>Creates a reference to a cell.</summary>
+        /// <param name="table">The table's name, one of <see cref="PileTables"/>.</param>
+        /// <param name="row">The 0-based row in the read; -1 for the whole table.</param>
+        /// <param name="column">The column's name, one of <see cref="PileTables"/>; null for the whole row.</param>
+        public SourceRef(string table, int row, string column)
+        {
+            Table = table;
+            Row = row;
+            Column = column;
+        }
+
+        /// <summary>The table's name; null for <see cref="None"/>.</summary>
+        public string Table { get; }
+
+        /// <summary>The 0-based row in the read; -1 for the whole table.</summary>
+        public int Row { get; }
+
+        /// <summary>The column's name; null for the whole row.</summary>
+        public string Column { get; }
+    }
+
+    /// <summary>An output an Error can block.</summary>
+    public enum OutputKind
+    {
+        /// <summary>A pile type's longitudinal bars (subject: the type's mark, or null for every type).</summary>
+        LongitudinalBars = 0,
+
+        /// <summary>A pile type's spiral bars (subject: the type's mark, or null for every type).</summary>
+        SpiralBars = 1,
+
+        /// <summary>A pile type's rings (subject: the type's mark, or null for every type).</summary>
+        RingBars = 2,
+    }
+
+    /// <summary>One output an Error blocks.</summary>
+    public readonly struct OutputKey
+    {
+        /// <summary>Creates the key of one output.</summary>
+        /// <param name="kind">The kind of output.</param>
+        /// <param name="subject">Its subject: a pile type's mark; null for every pile type.</param>
+        public OutputKey(OutputKind kind, string subject)
+        {
+            Kind = kind;
+            Subject = subject;
+        }
+
+        /// <summary>The kind of output.</summary>
+        public OutputKind Kind { get; }
+
+        /// <summary>Its subject: a pile type's mark; null for every pile type.</summary>
+        public string Subject { get; }
+    }
+
+    /// <summary>
+    /// A data problem, as data: data problems are issues, never exceptions (STATIONX-DESIGN.md 4.4.1, rule 4, which
+    /// RebarX follows). The words come with the window, which knows the cells; the rule ids are in
+    /// <see cref="PileRules"/>.
+    /// </summary>
+    public sealed class Issue
+    {
+        internal Issue(string ruleId, IssueSeverity severity, IEnumerable<SourceRef> cells,
+                       IEnumerable<OutputKey> blocks, IEnumerable<KeyValuePair<string, string>> data)
+        {
+            if (string.IsNullOrEmpty(ruleId)) throw new ArgumentException("A rule id is required.", nameof(ruleId));
+            RuleId = ruleId;
+            Severity = severity;
+            Cells = new ReadOnlyCollection<SourceRef>((cells ?? Enumerable.Empty<SourceRef>()).ToList());
+            Blocks = new ReadOnlyCollection<OutputKey>((blocks ?? Enumerable.Empty<OutputKey>()).ToList());
+            if (severity != IssueSeverity.Error && Blocks.Count > 0)
+                throw new ArgumentException("Only an Error blocks an output.", nameof(blocks));
+            var copy = new Dictionary<string, string>(StringComparer.Ordinal);
+            if (data != null)
+            {
+                foreach (var pair in data)
+                    copy.Add(pair.Key, pair.Value);
+            }
+            Data = new ReadOnlyDictionary<string, string>(copy);
+        }
+
+        /// <summary>The rule's stable id, such as "Z-01"; printed on the result sheet, never reused.</summary>
+        public string RuleId { get; }
+
+        /// <summary>Error, Warning or Info.</summary>
+        public IssueSeverity Severity { get; }
+
+        /// <summary>The cells the issue is about; the window selects them.</summary>
+        public IReadOnlyList<SourceRef> Cells { get; }
+
+        /// <summary>
+        /// For an Error, the outputs it stops, those that need them included; empty otherwise. An Error whose value
+        /// feeds only a check (the minimum clear spacing) blocks nothing, and the check is not made.
+        /// </summary>
+        public IReadOnlyList<OutputKey> Blocks { get; }
+
+        /// <summary>Values for the words, each formatted with the invariant culture.</summary>
+        public IReadOnlyDictionary<string, string> Data { get; }
+    }
+
+    /// <summary>
+    /// The rule ids this assembly raises, in one place: the catalogue of RebarX v0.1 for piles (#231). Each id is
+    /// stable and never reused: L-01 (a count that rises going down) and L-02 (a bar size that changes) were retired
+    /// when v0.1 learned to detail both (#231 issuecomment-7517020486), and are not raised again.
+    /// </summary>
+    public static class PileRules
+    {
+        /// <summary>V-01, Error: a number is missing, not finite, or outside its range (data: field, value, must).</summary>
+        public const string ValueImpossible = "V-01";
+
+        /// <summary>V-02, Error: a pile type has no mark; the row is left out.</summary>
+        public const string TypeWithoutMark = "V-02";
+
+        /// <summary>V-03, Error: two or more pile types share a mark; that mark is not scheduled.</summary>
+        public const string TypeMarkRepeated = "V-03";
+
+        /// <summary>
+        /// V-04, Error: a zone or a pile names a pile type that does not exist; the zone is left out, and the pile belongs
+        /// to no type.
+        /// </summary>
+        public const string UnknownType = "V-04";
+
+        /// <summary>
+        /// Z-01, Error: a bar type's zones leave part of the cage uncovered, overlap, or run past the cage bottom (data:
+        /// problem = uncovered, overlap or beyond; from; to). One of the two checks the v0.1 draft lists (#231,
+        /// issuecomment-7507302329).
+        /// </summary>
+        public const string ZonesDoNotCover = "Z-01";
+
+        /// <summary>Z-02, Error: a pile type has no longitudinal or no spiral zones.</summary>
+        public const string NoZones = "Z-02";
+
+        /// <summary>
+        /// F-01, Error: the bars do not fit inside the pile (data: part = cage, the largest longitudinal bar inside the
+        /// spiral; or part = ring, a ring inside the largest longitudinal bar where it sits; room).
+        /// </summary>
+        public const string NoRoom = "F-01";
+
+        /// <summary>K-01, Error: a lap takes half a stock bar or more, so the run cannot be cut.</summary>
+        public const string LapTooLong = "K-01";
+
+        /// <summary>K-02, Error: a ring is longer than a stock bar (data: length, of the zone's longest ring; stock).</summary>
+        public const string RingLongerThanStock = "K-02";
+
+        /// <summary>
+        /// S-01, Warning: the clear spacing of the longitudinal bars is under the project's minimum (data: from, to,
+        /// count, clear, minimum). One of the two checks the v0.1 draft lists (#231, issuecomment-7507302329).
+        /// </summary>
+        public const string ClearSpacing = "S-01";
+
+        /// <summary>P-01, Warning: two or more piles share a mark.</summary>
+        public const string PileMarkRepeated = "P-01";
+
+        /// <summary>P-02, Warning: a pile has no mark.</summary>
+        public const string PileWithoutMark = "P-02";
+
+        /// <summary>
+        /// P-03, Info: a pile type's number of piles is 0; its bars are listed for one pile, with totals of zero.
+        /// </summary>
+        public const string TypeWithoutPiles = "P-03";
+
+        /// <summary>
+        /// P-04, Warning: a pile type's number of piles is not the number of its piles the piles table gives coordinates
+        /// for, as in "P1: 24 piles, 23 coordinates" (data: type, count, coordinates). A pile has coordinates when its X
+        /// and Y are both given and finite. The schedule uses the number entered; a type with no coordinates at all is not
+        /// warned, since the coordinates are for the shop drawing alone (#231 issuecomment-7517020486).
+        /// </summary>
+        public const string PileCountDiffers = "P-04";
+
+        /// <summary>
+        /// P-05, Warning: a pile's levels do not hold its type's cage (data: type, pile, problem = toe, cutOff, toe; or
+        /// problem = cage, with cage and length, mm). "toe": the toe is above the cut-off; "cage": the cage is longer than
+        /// cut-off − toe (#231 issuecomment-7516569156).
+        /// </summary>
+        public const string LevelsDoNotHoldCage = "P-05";
+    }
+
+    /// <summary>Builds issue data written in the invariant culture.</summary>
+    internal static class IssueText
+    {
+        /// <summary>A number as text, with every digit kept (G17) and the invariant culture.</summary>
+        internal static string Number(double value)
+        {
+            return value.ToString("G17", CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>A count as text, in the invariant culture.</summary>
+        internal static string Integer(long value)
+        {
+            return value.ToString(CultureInfo.InvariantCulture);
+        }
+
+        internal static KeyValuePair<string, string> Pair(string key, string value)
+        {
+            return new KeyValuePair<string, string>(key, value);
+        }
+
+        internal static KeyValuePair<string, string> Pair(string key, double value)
+        {
+            return new KeyValuePair<string, string>(key, Number(value));
+        }
+
+        internal static KeyValuePair<string, string> Pair(string key, long value)
+        {
+            return new KeyValuePair<string, string>(key, Integer(value));
+        }
+    }
+}
