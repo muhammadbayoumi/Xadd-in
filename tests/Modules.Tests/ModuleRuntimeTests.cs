@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using mbi.platform.modules;
@@ -78,22 +80,40 @@ namespace Modules.Tests
             Assert.Empty(reporter.Reports);
         }
 
+        // Each timing covers its own step and nothing of the other. Each is held between spans the test measures on the
+        // same clock: the step itself, inside it, and the stretch around it that ends before the other step begins. So
+        // this is no budget, which design 2.4.5 keeps out of CI: a slow runner widens both sides of each bound alike.
         [Fact]
         public void The_load_and_the_initialisation_are_timed_apart()
         {
-            var module = new SlowInitializeModule(TimeSpan.FromMilliseconds(60));
+            long loadBegan = 0, loadEnded = 0, initializeBegan = 0, initializeEnded = 0;
+            var module = new CallbackModule();
+            module.DuringInitialize = () =>
+            {
+                initializeBegan = Stopwatch.GetTimestamp();
+                Thread.Sleep(100);
+                initializeEnded = Stopwatch.GetTimestamp();
+            };
             var loader = new ScriptedLoader(() =>
             {
-                Thread.Sleep(60);
+                loadBegan = Stopwatch.GetTimestamp();
+                Thread.Sleep(100);
+                loadEnded = Stopwatch.GetTimestamp();
                 return ModuleLoadResult.Loaded(module);
             });
-            var runtime = Runtime(Self, NameOf<SlowInitializeModule>(), loader, new RecordingReporter());
+            var runtime = Runtime(Self, NameOf<CallbackModule>(), loader, new RecordingReporter());
 
+            long pressed = Stopwatch.GetTimestamp();
             Assert.True(runtime.EnsureReady(() => new FakeHost()));
+            long answered = Stopwatch.GetTimestamp();
 
-            Assert.InRange(runtime.LoadTime, TimeSpan.FromMilliseconds(50), TimeSpan.FromSeconds(30));
-            Assert.InRange(runtime.InitializeTime, TimeSpan.FromMilliseconds(50), TimeSpan.FromSeconds(30));
+            Assert.InRange(runtime.LoadTime, Span(loadBegan, loadEnded), Span(pressed, initializeBegan));
+            Assert.InRange(runtime.InitializeTime, Span(initializeBegan, initializeEnded), Span(loadEnded, answered));
         }
+
+        /// <summary>The time between two Stopwatch timestamps, converted as Stopwatch.Elapsed converts its own.</summary>
+        private static TimeSpan Span(long from, long to)
+            => new TimeSpan((long)((to - from) * (TimeSpan.TicksPerSecond / (double)Stopwatch.Frequency)));
 
         [Fact]
         public async Task An_entry_command_before_the_first_load_does_nothing()
@@ -299,6 +319,41 @@ namespace Modules.Tests
             Assert.IsType<OperationCanceledException>(report.Exception);
         }
 
+        // The two above throw with the host's own token, so these two tell the host's token from the exception's: the
+        // runtime reads the host's.
+        [Fact]
+        public async Task A_cancellation_that_carries_no_token_once_Excel_is_closing_is_not_reported()
+        {
+            var module = new CallbackModule { DuringEntry = token => throw new OperationCanceledException() };
+            var reporter = new RecordingReporter();
+            var host = new FakeHost();
+            var runtime = Runtime(Self, NameOf<CallbackModule>(), new ScriptedLoader(() => ModuleLoadResult.Loaded(module)), reporter);
+            Assert.True(runtime.EnsureReady(() => host));
+            host.Closing.Cancel();
+
+            Assert.False(await runtime.RunEntryAsync(Open));
+
+            Assert.Empty(reporter.Reports);
+            Assert.Equal(ModuleRuntimeState.Ready, runtime.State);
+        }
+
+        [Fact]
+        public async Task A_cancellation_on_a_token_of_the_modules_own_while_Excel_is_open_is_reported()
+        {
+            using var own = new CancellationTokenSource();
+            own.Cancel();
+            var module = new CallbackModule { DuringEntry = token => throw new OperationCanceledException(own.Token) };
+            var reporter = new RecordingReporter();
+            var runtime = Runtime(Self, NameOf<CallbackModule>(), new ScriptedLoader(() => ModuleLoadResult.Loaded(module)), reporter);
+            Assert.True(runtime.EnsureReady(() => new FakeHost()));
+
+            Assert.False(await runtime.RunEntryAsync(Open));
+
+            Report report = Assert.Single(reporter.Reports);
+            Assert.Equal(own.Token, Assert.IsType<OperationCanceledException>(report.Exception).CancellationToken);
+            Assert.Equal(ModuleOperations.ForEntry("open"), report.Operation);
+        }
+
         [Fact]
         public async Task Stop_shuts_a_Ready_module_down_once_and_refuses_every_later_call()
         {
@@ -368,21 +423,27 @@ namespace Modules.Tests
             Assert.Equal(ModuleOperations.ForShutdown("switched-off"), report.Operation);
         }
 
-        [Fact]
-        public void A_host_factory_that_throws_or_gives_no_host_fails_the_initialisation()
+        // A host that cannot be built fails the initialisation. Its cause can be transient, as an Initialize's can, so
+        // the next press tries once more (design 2.4.4).
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void A_host_factory_that_throws_or_gives_no_host_fails_the_initialisation_and_the_next_press_tries_once_more(bool throws)
         {
             var reporter = new RecordingReporter();
             var runtime = Runtime(Self, NameOf<HealthyModule>(), new ProbingPathLoader(), reporter);
+            Func<IModuleHost> noHost = throws ? (Func<IModuleHost>)(() => throw new InvalidOperationException("host")) : () => null;
 
-            Assert.False(runtime.EnsureReady(() => throw new InvalidOperationException("host")));
-            AssertFailed(runtime, ModuleFailureReason.InitializeFailed);
-            Assert.Equal("host", Assert.Single(reporter.Reports).Exception.Message);
+            Assert.False(runtime.EnsureReady(noHost));
 
-            Assert.False(runtime.EnsureReady(() => null));
             AssertFailed(runtime, ModuleFailureReason.InitializeFailed);
-            Assert.Equal(2, reporter.Reports.Count);
-            Assert.All(reporter.Reports, report => Assert.Equal(ModuleOperations.Initialize, report.Operation));
+            Report report = Assert.Single(reporter.Reports);
+            Assert.Equal(ModuleOperations.Initialize, report.Operation);
+            Assert.IsType<InvalidOperationException>(report.Exception);
             Assert.Equal(Reported, runtime.ModuleVersion);   // the identity was read before the host was asked for
+
+            Assert.True(runtime.EnsureReady(() => new FakeHost()));
+            Assert.Single(reporter.Reports);
         }
 
         [Fact]
@@ -479,6 +540,46 @@ namespace Modules.Tests
         }
 
         [Fact]
+        public void A_Shutdown_that_throws_after_a_Stop_during_Initialize_is_reported_and_kept_inside()
+        {
+            var module = new CallbackModule();
+            var reporter = new RecordingReporter();
+            var runtime = Runtime(Self, NameOf<CallbackModule>(), new ScriptedLoader(() => ModuleLoadResult.Loaded(module)), reporter);
+            module.DuringInitialize = () => runtime.Stop("excel-closing");
+            module.DuringShutdown = () => throw new InvalidOperationException("shutdown");
+
+            Assert.False(runtime.EnsureReady(() => new FakeHost()));
+
+            Assert.Equal(ModuleRuntimeState.Stopped, runtime.State);
+            Assert.Equal(1, module.ShutdownCalls);
+            Report report = Assert.Single(reporter.Reports);
+            Assert.Equal(ModuleOperations.ForShutdown("excel-closing"), report.Operation);
+            Assert.Equal(ModuleFailureReason.None, report.Reason);
+            Assert.Equal("shutdown", report.Exception.Message);
+        }
+
+        [Fact]
+        public async Task Stop_from_a_listener_as_the_module_becomes_Ready_shuts_it_down_and_the_press_answers_false()
+        {
+            var module = new HealthyModule();
+            var reporter = new RecordingReporter();
+            var runtime = Runtime(Self, NameOf<HealthyModule>(), new ScriptedLoader(() => ModuleLoadResult.Loaded(module)), reporter);
+            List<ModuleRuntimeState> states = Watch(runtime);
+            runtime.StateChanged += (sender, e) =>
+            {
+                if (runtime.State == ModuleRuntimeState.Ready) runtime.Stop("excel-closing");
+            };
+
+            Assert.False(runtime.EnsureReady(() => new FakeHost()));
+
+            Assert.Equal(new[] { ModuleRuntimeState.Loading, ModuleRuntimeState.Ready, ModuleRuntimeState.Stopped }, states);
+            Assert.Equal(1, module.ShutdownCalls);
+            Assert.False(await runtime.RunEntryAsync(Open));
+            Assert.Empty(module.Entries);
+            Assert.Empty(reporter.Reports);
+        }
+
+        [Fact]
         public void An_Initialize_that_stops_the_runtime_and_then_throws_leaves_it_Stopped_and_reports_once()
         {
             var module = new CallbackModule();
@@ -516,6 +617,48 @@ namespace Modules.Tests
             Assert.Equal(2, reporter.Calls);
         }
 
+        // The other fakes throw InvalidOperationException, so a catch narrowed to that type would pass them all. Here each
+        // guarded call throws an exception of either type, and ring 1 holds for both: nothing gets out, and each failure
+        // is reported once (design 2.6.1).
+        [Theory]
+        [InlineData(typeof(InvalidOperationException))]
+        [InlineData(typeof(UnforeseenException))]
+        public async Task Every_guard_holds_whatever_the_type_of_the_exception(Type exceptionType)
+        {
+            Func<string, Exception> fault = message => (Exception)Activator.CreateInstance(exceptionType, message);
+            var reporter = new RecordingReporter();
+            ModuleRuntime RuntimeFor(CallbackModule module)
+                => Runtime(Self, NameOf<CallbackModule>(), new ScriptedLoader(() => ModuleLoadResult.Loaded(module)), reporter);
+
+            // The loader, the module's identity, the host factory and Initialize: each fails its press.
+            Assert.False(Runtime(Self, NameOf<CallbackModule>(), new ScriptedLoader(() => throw fault("loader")), reporter).EnsureReady(() => new FakeHost()));
+            Assert.False(RuntimeFor(new CallbackModule { ReadingIdentity = () => throw fault("identity") }).EnsureReady(() => new FakeHost()));
+            Assert.False(RuntimeFor(new CallbackModule()).EnsureReady(() => throw fault("host")));
+            Assert.False(RuntimeFor(new CallbackModule { DuringInitialize = () => throw fault("initialize") }).EnsureReady(() => new FakeHost()));
+
+            // An entry command and Shutdown, on a Ready module.
+            ModuleRuntime ready = RuntimeFor(new CallbackModule { DuringEntry = token => throw fault("entry"), DuringShutdown = () => throw fault("shutdown") });
+            Assert.True(ready.EnsureReady(() => new FakeHost()));
+            Assert.False(await ready.RunEntryAsync(Open));
+            ready.Stop("excel-closing");
+
+            // A state listener, which hears Loading and then Ready.
+            ModuleRuntime heard = RuntimeFor(new CallbackModule());
+            heard.StateChanged += (sender, e) => throw fault("listener");
+            Assert.True(heard.EnsureReady(() => new FakeHost()));
+
+            Assert.Equal(new[] { "loader", "identity", "host", "initialize", "entry", "shutdown", "listener", "listener" },
+                         reporter.Reports.Select(report => report.Exception.Message));
+            Assert.All(reporter.Reports, report => Assert.IsType(exceptionType, report.Exception));
+
+            // And a reporter that throws is kept inside too.
+            var silenced = Runtime(Self, NameOf<CallbackModule>(),
+                                   new ScriptedLoader(() => ModuleLoadResult.Loaded(new CallbackModule { DuringEntry = token => throw fault("entry") })),
+                                   new CallbackReporter(() => throw fault("reporter")));
+            Assert.True(silenced.EnsureReady(() => new FakeHost()));
+            Assert.False(await silenced.RunEntryAsync(Open));
+        }
+
         [Fact]
         public async Task The_runtime_refuses_a_missing_argument()
         {
@@ -533,20 +676,6 @@ namespace Modules.Tests
             Assert.Equal("context", (await Assert.ThrowsAsync<ArgumentNullException>(() => runtime.RunEntryAsync(null))).ParamName);
             Assert.Equal("reasonCode", Assert.Throws<ArgumentNullException>(() => runtime.Stop(null)).ParamName);
             Assert.Equal(ModuleRuntimeState.NotLoaded, runtime.State);
-        }
-    }
-
-    /// <summary>A healthy module whose initialisation takes a set time.</summary>
-    public class SlowInitializeModule : HealthyModule
-    {
-        private readonly TimeSpan _delay;
-
-        public SlowInitializeModule(TimeSpan delay) { _delay = delay; }
-
-        public override void Initialize(IModuleHost host)
-        {
-            Thread.Sleep(_delay);
-            base.Initialize(host);
         }
     }
 }

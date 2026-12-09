@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using mbi.platform.modules;
@@ -123,6 +124,34 @@ namespace Modules.Tests
             Assert.Empty(await EscapedOnceSettled(recorder));
             Assert.True(finished);
             Assert.Empty(log.Errors);
+        }
+
+        // The handlers above throw InvalidOperationException, so a catch narrowed to that type would pass them all. Here the
+        // body, and then the log, throw an exception of either type, and nothing gets out for both.
+        [Theory]
+        [InlineData(typeof(InvalidOperationException))]
+        [InlineData(typeof(UnforeseenException))]
+        public async Task Run_and_Fire_hold_whatever_the_type_of_the_exception(Type exceptionType)
+        {
+            Func<string, Exception> fault = message => (Exception)Activator.CreateInstance(exceptionType, message);
+            var log = new RecordingLog();
+
+            ModuleGuard.Run(log, "grid edit", () => throw fault("run"));
+            EscapeRecorder atOnce = StartUnderRecorder(() => ModuleGuard.Fire(log, "refresh", () => throw fault("fire, at once")));
+            EscapeRecorder afterAnAwait = StartUnderRecorder(() => ModuleGuard.Fire(log, "refresh", async () =>
+            {
+                await Task.Yield();
+                throw fault("fire, after an await");
+            }));
+
+            Assert.Empty(await EscapedOnceSettled(atOnce));
+            Assert.Empty(await EscapedOnceSettled(afterAnAwait));
+            Assert.Equal(new[] { "run", "fire, at once", "fire, after an await" }, log.Errors.Select(error => error.Exception.Message));
+            Assert.All(log.Errors, error => Assert.IsType(exceptionType, error.Exception));
+
+            var throwingLog = new ThrowingLog(() => fault("log"));
+            ModuleGuard.Run(throwingLog, "grid edit", () => throw fault("run"));
+            Assert.True(throwingLog.FirstError.IsCompleted);
         }
 
         [Theory]

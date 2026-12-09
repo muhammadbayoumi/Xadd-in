@@ -18,19 +18,25 @@ namespace Modules.Tests
     /// one unconditional LangVersion property, 7.3, that no Directory.Build.targets above the project can override.
     ///
     /// Guard G10's version rule: every production assembly carries addinVersion, so one release has one number
-    /// (design 2.3.1, 2.6.6). It reads the built assemblies, so a literal version or an override from anywhere fails it.
-    /// It lives here rather than in Core.Tests' VersionConsistencyTests, on the owner's answer of 2026-12-09 (#127).
+    /// (design 2.3.1, 2.6.6). Each project maps its version to $(addinVersion), read from the project file as RK16 reads
+    /// LangVersion, so a literal version fails even while it equals today's number. The built assemblies are read too,
+    /// so an override from anywhere that changes the number fails. It lives here rather than in Core.Tests'
+    /// VersionConsistencyTests, on the owner's answer of 2026-12-09 (#127).
     /// </summary>
     public class ProjectRuleTests
     {
+        /// <summary>The first piece's projects. Each rule fails unless it finds them, so a search that finds nothing cannot pass.</summary>
+        private static readonly string[] FirstPiece = { "mbi.platform", "mbi.stationx.core", "mbi.stationx.ui" };
+
+        private const string AddinVersionProperty = "$(addinVersion)";
+
         [Fact]
         public void Every_production_project_compiles_at_CSharp_7_3()
         {
             IReadOnlyList<string> projects = Repo.ProductionProjects();
 
-            // The first piece's three are among them, so a search that finds nothing cannot pass.
             var names = projects.Select(Repo.AssemblyNameOf).ToList();
-            foreach (string expected in new[] { "mbi.platform", "mbi.stationx.core", "mbi.stationx.ui" })
+            foreach (string expected in FirstPiece)
                 Assert.Contains(expected, names);
 
             string root = Repo.Root();
@@ -44,13 +50,32 @@ namespace Modules.Tests
         }
 
         [Fact]
+        public void Every_production_project_maps_its_version_to_addinVersion()
+        {
+            IReadOnlyList<string> projects = Repo.ProductionProjects();
+
+            var names = projects.Select(Repo.AssemblyNameOf).ToList();
+            foreach (string expected in FirstPiece)
+                Assert.Contains(expected, names);
+
+            string root = Repo.Root();
+            var problems = projects
+                .Select(path => new { path, problem = VersionMappingProblem(File.ReadAllText(path)) })
+                .Where(p => p.problem != null)
+                .Select(p => Relative(p.path, root) + ": " + p.problem)
+                .ToList();
+
+            Assert.True(problems.Count == 0,
+                "Every production project maps its version to " + AddinVersionProperty + " (guard G10, design 2.3.1): " + string.Join("; ", problems));
+        }
+
+        [Fact]
         public void Every_production_assembly_carries_the_addin_version()
         {
             string expected = AddinVersion(File.ReadAllText(Path.Combine(Repo.Root(), "Directory.Build.props")));
             var names = Repo.ProductionProjects().Select(Repo.AssemblyNameOf).ToList();
 
-            // The first piece's three are among them, so a search that finds nothing cannot pass.
-            foreach (string required in new[] { "mbi.platform", "mbi.stationx.core", "mbi.stationx.ui" })
+            foreach (string required in FirstPiece)
                 Assert.Contains(required, names);
 
             var problems = names
@@ -97,6 +122,22 @@ namespace Modules.Tests
             Assert.Equal(expected, LangVersionProblem(project));
         }
 
+        [Theory]
+        [InlineData("<Project><PropertyGroup><Version>$(addinVersion)</Version></PropertyGroup></Project>", null)]
+        [InlineData("<Project><PropertyGroup><Version> $(addinVersion) </Version></PropertyGroup></Project>", null)]
+        [InlineData("<Project><PropertyGroup><Version>$(addinVersion)</Version><FileVersion>$(addinVersion)</FileVersion></PropertyGroup></Project>", null)]
+        [InlineData("<Project><PropertyGroup><Version>$(addinVersion)</Version></PropertyGroup><ItemGroup><PackageReference Include=\"x\"><Version>1.0.0</Version></PackageReference></ItemGroup></Project>", null)]
+        [InlineData("<Project><PropertyGroup><Version>1.0.1.78</Version></PropertyGroup></Project>", "Version is 1.0.1.78, not $(addinVersion)")]
+        [InlineData("<Project><PropertyGroup><TargetFramework>net48</TargetFramework></PropertyGroup></Project>", "declares no Version")]
+        [InlineData("<Project><PropertyGroup><Version>$(addinVersion)</Version><Version>1.0.1.78</Version></PropertyGroup></Project>", "declares Version 2 times")]
+        [InlineData("<Project><PropertyGroup Condition=\"'$(Configuration)' == 'Release'\"><Version>$(addinVersion)</Version></PropertyGroup></Project>", "Version is not an unconditional project property")]
+        [InlineData("<Project><PropertyGroup><Version>$(addinVersion)</Version><AssemblyVersion>1.0.1.78</AssemblyVersion></PropertyGroup></Project>", "AssemblyVersion is 1.0.1.78, not $(addinVersion)")]
+        [InlineData("<Project><PropertyGroup><Version>$(addinVersion)</Version><FileVersion>1.0.1.78</FileVersion></PropertyGroup></Project>", "FileVersion is 1.0.1.78, not $(addinVersion)")]
+        public void The_version_rule_reads_the_project_file_as_MSBuild_would(string project, string expected)
+        {
+            Assert.Equal(expected, VersionMappingProblem(project));
+        }
+
         [Fact]
         public void A_Directory_Build_targets_that_sets_LangVersion_is_found_from_the_project_up_to_the_root()
         {
@@ -132,24 +173,50 @@ namespace Modules.Tests
         }
 
         /// <summary>Why a project file does not pin C# 7.3, or null when it does.</summary>
-        public static string LangVersionProblem(string projectXml)
+        public static string LangVersionProblem(string projectXml) => PinnedPropertyProblem(projectXml, "LangVersion", "7.3");
+
+        /// <summary>
+        /// Why a project file does not take its version from addinVersion, or null when it does: one unconditional Version
+        /// of $(addinVersion), and no AssemblyVersion or FileVersion that sets a number of its own beside it.
+        /// </summary>
+        public static string VersionMappingProblem(string projectXml)
+        {
+            string problem = PinnedPropertyProblem(projectXml, "Version", AddinVersionProperty);
+            if (problem != null) return problem;
+
+            XElement own = Properties(XDocument.Parse(projectXml).Root)
+                .FirstOrDefault(e => (e.Name.LocalName == "AssemblyVersion" || e.Name.LocalName == "FileVersion")
+                                     && e.Value.Trim() != AddinVersionProperty);
+            return own == null ? null : own.Name.LocalName + " is " + own.Value.Trim() + ", not " + AddinVersionProperty;
+        }
+
+        /// <summary>
+        /// Why a project file does not declare a property once, unconditionally, with the value given, as MSBuild would read
+        /// it; null when it does.
+        /// </summary>
+        private static string PinnedPropertyProblem(string projectXml, string name, string expected)
         {
             XElement root = XDocument.Parse(projectXml).Root;
-            var declared = root.Descendants().Where(e => e.Name.LocalName == "LangVersion").ToList();
+            var declared = Properties(root).Where(e => e.Name.LocalName == name).ToList();
 
-            if (declared.Count == 0) return "declares no LangVersion";
-            if (declared.Count > 1) return "declares LangVersion " + declared.Count + " times";
+            if (declared.Count == 0) return "declares no " + name;
+            if (declared.Count > 1) return "declares " + name + " " + declared.Count + " times";
 
             XElement property = declared[0];
             XElement group = property.Parent;
-            bool unconditional = property.Attribute("Condition") == null
-                                 && group != null && group.Name.LocalName == "PropertyGroup" && group.Attribute("Condition") == null
-                                 && group.Parent == root;
-            if (!unconditional) return "LangVersion is not an unconditional project property";
+            bool unconditional = property.Attribute("Condition") == null && group.Attribute("Condition") == null && group.Parent == root;
+            if (!unconditional) return name + " is not an unconditional project property";
 
             string value = property.Value.Trim();
-            return value == "7.3" ? null : "LangVersion is " + value + ", not 7.3";
+            return value == expected ? null : name + " is " + value + ", not " + expected;
         }
+
+        /// <summary>
+        /// The properties a project file declares: the elements of its property groups, wherever those sit. Item metadata,
+        /// such as a package reference's Version, is not a property.
+        /// </summary>
+        private static IEnumerable<XElement> Properties(XElement root)
+            => root.Descendants().Where(e => e.Parent != null && e.Parent.Name.LocalName == "PropertyGroup");
 
         /// <summary>
         /// The product's one version, as Directory.Build.props declares it. VersionConsistencyTests (Core.Tests) and the

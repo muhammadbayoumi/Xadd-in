@@ -70,10 +70,15 @@ not even produce CS1998 here. Each is now a source-scanning test:
 | `FakeAsyncGuardTests` | `async` with no `await`, in the add-in and in `platform/` and `modules/` — the body runs on the caller's thread and any timeout around it is inert |
 | `TelemetryPayloadThreadTests` | a telemetry payload built at the call site, which evaluates it on the UI thread |
 | `BootTimeoutGuardTests` | a boot timeout that is declared but never applied, or long enough to read as a hang |
-| `ModuleCodeRuleGuardTests` (G13) | in `platform/` and `modules/`, which run inside Excel: a thread, pool work or threading timer of the module's own; an `async void` other than `ModuleGuard.Fire`, and an async lambda subscribed to an event; `Thread.Sleep` and the blocking waits (`.Wait`, `WaitAll`, `WaitAny`, `WaitOne`); `Environment.FailFast`; `unsafe`, `DllImport` and `extern` (design 2.9, 2.6.2, 2.6.3) |
+| `ModuleCodeRuleGuardTests` (G13) | in `platform/` and `modules/`, which run inside Excel: a thread, pool work (`ThreadPool`, `Task.Run`, `Task.Factory.StartNew`) or threading timer of the module's own; an `async void` other than `ModuleGuard.Fire`, and an async lambda subscribed to an event; `Thread.Sleep` and the blocking waits (`.Wait`, `WaitAll`, `WaitAny`, `WaitOne`); `Environment.FailFast`; `unsafe`, `DllImport` and `extern` (design 2.9, 2.6.2, 2.6.3) |
 
 A source scanner has one failure mode — matching nothing and passing forever — so each carries a test
-that the scanner still recognises the shape it hunts.
+that the scanner still recognises the shape it hunts. The async guard's widening also fails unless its
+scan reads `ModuleGuard.cs` and a file under `modules/`. The guards that hold `platform/` and
+`modules/`, here and below, read one list of those folders, `tests/Shared/ModuleCodeFolders.cs`,
+linked into each test project, so they cannot hold different folders. G13 and the async guard also
+read one account of how C# spells an async method's head, `tests/Shared/CSharpSource.cs`, so
+`async static void` is found as `static async void` is.
 
 The module projects under `platform/` and `modules/` have more guards of the same kind in `Modules.Tests`.
 They read the built assemblies and the project files rather than the C# source:
@@ -82,12 +87,12 @@ They read the built assemblies and the project files rather than the C# source:
 |---|---|
 | `DependencyRuleTests` (G7) | a module assembly that references what its row of the dependency table forbids (design 2.3.1): Office or VSTO, the add-in, a module assembly its row does not name, a package (one with a framework name, such as System.Memory, too), and a framework assembly outside the base library's and WinForms' lists of names (WPF's System.Xaml, System.Web). It catches a reference, and also interop types embedded in the assembly, which leave no reference behind |
 | `ProjectRuleTests` (RK16) | a module project that compiles above C# 7.3. CI would build it at the newer level, but the release compiles the add-in at 7.3, so the new syntax would first fail in a release |
-| `ProjectRuleTests` (G10) | a module assembly whose assembly version or file version is not `addinVersion`, so one release would carry two numbers (design 2.3.1) |
+| `ProjectRuleTests` (G10) | a module project that does not map its version to `$(addinVersion)`, as a literal version does even while it equals today's number, and a module assembly whose assembly version or file version is not `addinVersion`, so one release would carry two numbers (design 2.3.1) |
 
 None can pass by finding nothing. G7 fails when a project under those folders has no row; RK16 and
 G10 fail unless they find the three projects of the first piece; G13 fails unless its scan reaches
 `ModuleGuard.cs` and a file under `modules/`. Each also tests its own reader: the column of every kind
-of reference, the embedded-type detector, how MSBuild reads `LangVersion`, the search for a
+of reference, the embedded-type detector, how MSBuild reads `LangVersion` and `Version`, the search for a
 `Directory.Build.targets` that overrides it, how the framework is read, both version attributes, and
 every shape G13 hunts, next to code it must let through.
 

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using Tests.Shared;
 using Xunit;
 
 namespace Sync.Tests
@@ -11,7 +12,8 @@ namespace Sync.Tests
     /// Guard G13, the module code rules (design 2.9, 2.6.2 and 2.6.3; MS 8.2). Code under platform/ and modules/ runs
     /// inside Excel's process, where an exception on a thread WinForms did not create ends Excel, a wait on the UI thread
     /// can deadlock it, and native code can crash it. So that code:
-    /// - starts no thread, pool work or timer of its own (modules leave the UI thread only through IBackgroundRunner);
+    /// - starts no thread, pool work or timer of its own: no Task.Run or Task.Factory.StartNew either, since modules leave
+    ///   the UI thread only through IBackgroundRunner (design 2.2.3, 2.6.3);
     /// - has no async void except ModuleGuard.Fire, the one that catches what its body throws, and so no async lambda
     ///   subscribed to an event either, since that is an async void too;
     /// - never sleeps or blocks on a wait (shutdown code must not wait, design 2.6.2);
@@ -23,18 +25,18 @@ namespace Sync.Tests
     /// </summary>
     public class ModuleCodeRuleGuardTests
     {
-        private static readonly string[] Folders = { "platform", "modules" };
-
         /// <summary>The file that holds the one async void the rules allow, and its full signature, without spaces.</summary>
         private const string GuardFile = "platform/mbi.platform/Modules/ModuleGuard.cs";
         private const string FireSignature = "publicstaticasyncvoidFire(IModuleLoglog,stringoperation,Func<Task>body)";
 
-        private static readonly Regex AsyncVoid = new Regex(@"\basync\s+void\b");
+        private static readonly Regex AsyncVoid = new Regex(@"\basync\s+" + CSharpSource.ModifiersAfterAsync + @"void\b");
 
         private static readonly (string Rule, Regex Pattern)[] Shapes =
         {
             ("a thread of its own", new Regex(@"\bnew\s+(?:global\s*::\s*)?(?:System\s*\.\s*Threading\s*\.\s*)?Thread\s*\(")),
             ("work queued on the thread pool", new Regex(@"\bThreadPool\s*\.\s*(?:Unsafe)?QueueUserWorkItem\b")),
+            ("work queued on the thread pool", new Regex(@"\bTask\s*\.\s*Run\b")),
+            ("work queued on the thread pool", new Regex(@"\bFactory\s*\.\s*StartNew\b")),
             ("a threading timer", new Regex(@"\b(?:Threading|Timers)\s*\.\s*Timer\b")),
             ("Environment.FailFast", new Regex(@"\bEnvironment\s*\.\s*FailFast\b")),
             ("unsafe code", new Regex(@"\bunsafe\b")),
@@ -53,7 +55,7 @@ namespace Sync.Tests
         public void Code_under_platform_and_modules_keeps_the_module_code_rules()
         {
             string root = SourceTextGuard.RepoRoot();
-            var files = Folders
+            var files = ModuleCodeFolders.Names
                 .Select(folder => Path.Combine(root, folder))
                 .Where(Directory.Exists)
                 .SelectMany(folder => Directory.EnumerateFiles(folder, "*.cs", SearchOption.AllDirectories))
@@ -76,6 +78,9 @@ namespace Sync.Tests
         [InlineData("var t = new System.Threading.Thread(Work);", "a thread of its own")]
         [InlineData("ThreadPool.QueueUserWorkItem(Work);", "work queued on the thread pool")]
         [InlineData("ThreadPool.UnsafeQueueUserWorkItem(Work, null);", "work queued on the thread pool")]
+        [InlineData("var t = Task.Run(() => Work());", "work queued on the thread pool")]
+        [InlineData("var t = Task.Run<int>(() => Count());", "work queued on the thread pool")]
+        [InlineData("var t = Task.Factory.StartNew(Work);", "work queued on the thread pool")]
         [InlineData("var t = new System.Threading.Timer(Tick);", "a threading timer")]
         [InlineData("var t = new System.Timers.Timer(100);", "a threading timer")]
         [InlineData("Environment.FailFast(null);", "Environment.FailFast")]
@@ -89,6 +94,8 @@ namespace Sync.Tests
         [InlineData("handle.WaitOne();", "a blocking wait")]
         [InlineData("button.Click += async (s, e) => await Work();", "an async event handler")]
         [InlineData("private async void OnClick(object s, EventArgs e) { await Work(); }", "async void")]
+        [InlineData("private async static void OnClick(object s, EventArgs e) { await Work(); }", "async void")]
+        [InlineData("protected async override void OnLoad(EventArgs e) { await Work(); }", "async void")]
         public void Each_forbidden_shape_is_found(string code, string rule)
         {
             var problems = Problems("modules/example/View.cs", "class C { void M() { " + code + " } }").ToList();
@@ -106,6 +113,7 @@ namespace Sync.Tests
         [InlineData("button.Click += (s, e) => ModuleGuard.Fire(log, \"refresh\", RefreshAsync);")]
         [InlineData("var waiting = Waiter.WaitingFor;")]
         [InlineData("private async Task OnClickAsync() { await Work(); }")]
+        [InlineData("var clock = Stopwatch.StartNew();")]
         public void Comments_literals_and_permitted_code_are_not_flagged(string code)
         {
             Assert.Empty(Problems("modules/example/View.cs", "class C { void M() { " + code + " } }"));
@@ -129,6 +137,10 @@ namespace Sync.Tests
 
             Assert.Empty(Problems(GuardFile, "static class ModuleGuard { " + Fire + " }"));
             Assert.Single(Problems("platform/mbi.platform/Modules/Other.cs", "static class Other { " + Fire + " }"));
+
+            // Only the platform's own file: a ModuleGuard.cs anywhere else, with the same Fire, is not the one that catches.
+            Assert.Single(Problems("modules/example/ModuleGuard.cs", "static class ModuleGuard { " + Fire + " }"));
+            Assert.Single(Problems("platform/mbi.other/Modules/ModuleGuard.cs", "static class ModuleGuard { " + Fire + " }"));
 
             // A second async void beside Fire is found, and so is Fire's own once the signature changes.
             Assert.Equal(2, Problems(GuardFile, "static class ModuleGuard {\n" + Fire + "\nstatic async void Also() { await Work(); } }").Count());

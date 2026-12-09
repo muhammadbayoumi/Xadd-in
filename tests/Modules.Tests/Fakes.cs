@@ -64,16 +64,42 @@ namespace Modules.Tests
     /// <summary>An open generic module type, which cannot be constructed as it stands.</summary>
     public class GenericModule<T> : HealthyModule { }
 
-    /// <summary>A healthy module that runs a test's callback inside its Initialize.</summary>
+    /// <summary>A healthy module that runs a test's callbacks inside its calls, after recording each one.</summary>
     public class CallbackModule : HealthyModule
     {
+        public Func<ModuleIdentity> ReadingIdentity { get; set; }
         public Action DuringInitialize { get; set; }
+        public Func<CancellationToken, Task> DuringEntry { get; set; }
+        public Action DuringShutdown { get; set; }
+
+        public override ModuleIdentity Identity => ReadingIdentity != null ? ReadingIdentity() : base.Identity;
 
         public override void Initialize(IModuleHost host)
         {
             base.Initialize(host);
             DuringInitialize?.Invoke();
         }
+
+        public override Task RunEntryAsync(EntryContext context, CancellationToken cancellationToken)
+        {
+            base.RunEntryAsync(context, cancellationToken);
+            return DuringEntry != null ? DuringEntry(cancellationToken) : Task.CompletedTask;
+        }
+
+        public override void Shutdown()
+        {
+            base.Shutdown();
+            DuringShutdown?.Invoke();
+        }
+    }
+
+    /// <summary>
+    /// An exception of a type no catch would name. The other fakes throw InvalidOperationException, so a catch narrowed
+    /// to that one type would pass them all; this one would get out of it.
+    /// </summary>
+    public sealed class UnforeseenException : Exception
+    {
+        public UnforeseenException(string message) : base(message) { }
     }
 
     public class ThrowingConstructorModule : HealthyModule
@@ -292,20 +318,25 @@ namespace Modules.Tests
         }
     }
 
-    /// <summary>A module log that throws on every line, and signals each attempt.</summary>
+    /// <summary>A module log that throws on every line, an InvalidOperationException unless told otherwise, and signals each attempt.</summary>
     public sealed class ThrowingLog : IModuleLog
     {
         private readonly TaskCompletionSource<bool> _firstError = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly Func<Exception> _fault;
+
+        public ThrowingLog() : this(() => new InvalidOperationException("log")) { }
+
+        public ThrowingLog(Func<Exception> fault) { _fault = fault; }
 
         public Task FirstError => _firstError.Task;
 
-        public void Info(string message) => throw new InvalidOperationException("log");
-        public void Warning(string message) => throw new InvalidOperationException("log");
+        public void Info(string message) => throw _fault();
+        public void Warning(string message) => throw _fault();
 
         public void Error(string message, Exception exception)
         {
             _firstError.TrySetResult(true);
-            throw new InvalidOperationException("log");
+            throw _fault();
         }
     }
 }
