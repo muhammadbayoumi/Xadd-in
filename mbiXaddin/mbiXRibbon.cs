@@ -441,7 +441,7 @@ namespace mbiXaddin
         // ── MOCK (#225 and #237 stage 4, 2026-12-09; never merges) ──
         // Keys of %TEMP%\mbix-mock-live.txt, one per line:
         //   running=, show=, label=     images and label ("{nbsp}" in a label is a no-break space)
-        //   phase=running|auto|failed   with percent=, elapsed= (seconds) and cause= (a SetupFailureCause name)
+        //   phase=running|auto|failed|done  with percent=, elapsed= (seconds) and cause= (a SetupFailureCause name)
         //   short=1                     the shorter refused-save lines (#225 SF4)
         //   layout=supabase             Supabase's arrangement (#237 S3)
         //   defer=0                     Show mbiX add-in hides and reveals at once instead of posting (#263)

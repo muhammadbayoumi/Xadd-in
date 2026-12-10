@@ -949,7 +949,7 @@ namespace mbiXaddin.Infrastructure.Setup
         public static StudyMockSetup Current { get; private set; }
 
         /// <summary>
-        /// MOCK (#225 SF2, #237 S7; 2026-12-09): "phase=running|auto|failed", "percent=N", "elapsed=N" and
+        /// MOCK (#225 SF2, #237 S7; 2026-12-09): "phase=running|auto|failed|done", "percent=N", "elapsed=N" and
         /// "cause=Name" in %TEMP%\mbix-mock-live.txt publish one snapshot. "auto" is an automatic retry after a
         /// failure; "running" is the first attempt of a first run. Called on Excel's UI thread by the ribbon's timer.
         /// </summary>
@@ -972,6 +972,11 @@ namespace mbiXaddin.Infrastructure.Setup
                         cause = _failed?.Cause ?? SetupFailureCause.Offline;
                     mbiXaddin.Core.UI.StudyMockLive.FailedBefore = true;
                     Publish(SetupSnapshot.Failed(cause, percent));
+                    break;
+                // MOCK (#225, the owner's "mbi" tab of 2026-12-09): "done" finishes setup in the background, as a
+                // later success does, so the pictures show where Office goes when the selected mbi tab empties.
+                case "done":
+                    Publish(SetupSnapshot.Succeeded);
                     break;
                 default:
                     return;
