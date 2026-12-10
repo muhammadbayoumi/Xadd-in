@@ -1608,6 +1608,41 @@ namespace RebarX.Core.Tests
         }
 
         [Fact]
+        public void A_lap_too_long_to_cut_one_size_leaves_the_other_sizes_runs_cut()
+        {
+            // #298 item 1. On 6 m stock at 100 bar diameters, the T32 lap is 3200, half a stock bar or more (K-01), so the
+            // T32 run is not cut. The T25 lap is 2500: the T25 run, 5000 to 12000, is still cut, 5000 to 11000 and 8500 to
+            // 12000. Its 16 lapped pairs there leave (830 - 25) sin(pi / 16) - 50 = 107 mm, under 120. The lap where the
+            // size changes, 5000 to 8200, leaves (830 - 32) sin(pi / 16) - 57 = 99 mm.
+            var input = new Input { Settings = Input.With(stock: 6000, lapLong: 100, minimum: 120) }
+                .WithLongitudinal(0, 5000, 16, 32, 5000, 12000, 16, 25);
+
+            PileSchedule schedule = input.Build();
+
+            Issue tooLong = Expect.Single(schedule, PileRules.LapTooLong);
+            Assert.Equal(3200.0, Number(tooLong, "lap"));
+            Assert.Equal(6000.0, Number(tooLong, "stock"));
+            Expect.Cell(tooLong.Cells.Last(), PileTables.Longitudinal, 0, PileTables.Bar);
+            var laps = schedule.Issues.Where(i => i.RuleId == PileRules.ClearSpacing).OrderBy(i => Number(i, "from")).ToList();
+            Assert.Equal(new[] { (5000.0, 8200.0), (8500.0, 11000.0) }, laps.Select(i => (Number(i, "from"), Number(i, "to"))));
+            Assert.Equal((830 - 32) * Math.Sin(Math.PI / 16) - 57, Number(laps[0], "clear"), 9);
+            Assert.Equal((830 - 25) * Math.Sin(Math.PI / 16) - 50, Number(laps[1], "clear"), 9);
+            Expect.Cell(laps[1].Cells.Single(), PileTables.Longitudinal, 1, PileTables.Count);
+            Expect.Only(schedule, PileRules.LapTooLong, PileRules.ClearSpacing);
+        }
+
+        [Fact]
+        public void A_stock_length_out_of_range_cuts_no_run()
+        {
+            // 31000 is past the longest stock bar V-01 takes, though a number: were the 40 m run cut from it, its 16 lapped
+            // pairs at 30000 to 31000 would leave (830 - 25) sin(pi / 16) - 50 = 107 mm, under 120. Refused, no run is cut.
+            PileSchedule schedule = Cage(40000, Input.With(stock: 31000, minimum: 120), 0, 40000, 16, 25).Build();
+
+            Assert.Equal(PileTables.StockLength, Expect.Single(schedule, PileRules.ValueImpossible).Data["field"]);
+            Expect.Only(schedule, PileRules.ValueImpossible);
+        }
+
+        [Fact]
         public void A_lap_too_long_to_cut_still_finds_the_lap_where_the_size_changes()
         {
             // 200 x 25 = 5000, half an 8 m stock bar or more: K-01 leaves the stock laps unknown, but the T25 bars still run
