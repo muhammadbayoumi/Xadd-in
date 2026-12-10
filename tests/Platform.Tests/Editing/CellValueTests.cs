@@ -69,6 +69,8 @@ namespace Platform.Tests.Editing
             Assert.NotEqual(CellValue.FromNumber(1), CellValue.FromText("1"));
             Assert.NotEqual(CellValue.FromNumber(1), CellValue.FromBoolean(true));
             Assert.Equal(CellValue.FromError(2007), CellValue.FromError(2007));
+            Assert.Equal(CellValue.FromBoolean(true), CellValue.FromBoolean(true));
+            Assert.Equal(CellValue.FromBoolean(false), CellValue.FromBoolean(false));   // every kind has its equal pair (#307, tests re-review 1)
             Assert.Equal(CellValue.FromNumber(-0.0).GetHashCode(), CellValue.FromNumber(0.0).GetHashCode());
             Assert.Throws<ArgumentOutOfRangeException>(() => CellValue.FromError(0));
 
