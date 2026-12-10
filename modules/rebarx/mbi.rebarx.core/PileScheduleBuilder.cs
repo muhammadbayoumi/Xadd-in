@@ -461,14 +461,12 @@ namespace mbi.rebarx.core
                 }
             }
 
-            // Laps a run cannot be cut with, and rings no stock bar can make. Where the longitudinal runs can be cut, S-01
-            // finds the laps between their stock bars too.
-            bool cut = false;
+            // Laps a run cannot be cut with, and rings no stock bar can make. Where a longitudinal run can be cut, S-01 finds
+            // the laps between its stock bars too.
             if (stockOk)
             {
-                double half = _settings.StockLength / 2;
-                cut = LapCheck(type, BarRole.Longitudinal, longZones, half);
-                LapCheck(type, BarRole.Spiral, spiralZones, half);
+                LapCheck(type, BarRole.Longitudinal, longZones);
+                LapCheck(type, BarRole.Spiral, spiralZones);
                 if (_laps[BarRole.Ring].Ok)
                 {
                     foreach (KeyValuePair<PileZoneRow, List<double>> fit in ringsThatFit)
@@ -491,7 +489,7 @@ namespace mbi.rebarx.core
             if (cageFits && minimumOk)
             {
                 SpacingCheck(type, longZones.Where(z => !type.InvalidZones.Contains(z)), inner);
-                if (_lapSpacingOk && arrangement != null) LapSpacingCheck(type, longZones, arrangement, inner, cut);
+                if (_lapSpacingOk && arrangement != null) LapSpacingCheck(type, longZones, arrangement, inner, stockOk);
             }
 
             // The bars of every bar type no Error stopped, in mark order.
@@ -568,22 +566,30 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>
-        /// K-01: a lap of half a stock bar or more cannot cut a run; each zone with a valid bar is checked. Returns true when
-        /// the lap is valid and cuts the run of every such zone.
+        /// K-01: each zone with a valid bar is held to <see cref="LapCuts"/>; a lap that does not cut one of them stops the
+        /// bar type.
         /// </summary>
-        private bool LapCheck(TypeState type, BarRole role, List<PileZoneRow> zones, double half)
+        private void LapCheck(TypeState type, BarRole role, List<PileZoneRow> zones)
         {
             Lap lap = _laps[role];
-            if (!lap.Ok) return false;
-            List<PileZoneRow> over = zones.Where(z => IsValidBar(z.Bar) && LapLength(role, z.Bar) >= half).ToList();
-            if (over.Count == 0) return true;
+            if (!lap.Ok) return;
+            List<PileZoneRow> over = zones.Where(z => IsValidBar(z.Bar) && !LapCuts(role, z.Bar)).ToList();
+            if (over.Count == 0) return;
             var cells = new List<SourceRef> { Cell(PileTables.Settings, 0, lap.Column), Cell(PileTables.Settings, 0, PileTables.StockLength) };
             cells.AddRange(over.Select(z => Cell(z.Table, z.Row, PileTables.Bar)));
             Add(PileRules.LapTooLong, IssueSeverity.Error, cells, Keys(type.Mark, role),
                 new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("role", RoleName(role)),
                         IssueText.Pair("lap", over.Max(z => LapLength(role, z.Bar))), IssueText.Pair("stock", _settings.StockLength) });
             type.Blocked.Add(role);
-            return false;
+        }
+
+        /// <summary>
+        /// K-01's limit: a lap of half a stock bar or more cannot cut a run. K-01 reads it for each zone, and S-01 for each
+        /// run, so a lap that one bar size makes too long leaves the runs of the others cut (#298 item 1).
+        /// </summary>
+        private bool LapCuts(BarRole role, double bar)
+        {
+            return LapLength(role, bar) < _settings.StockLength / 2;
         }
 
         /// <summary>
@@ -633,16 +639,19 @@ namespace mbi.rebarx.core
         /// bars overlap, at a stock-length lap, at the lap where the bar size changes, or where a bar added stands beside the
         /// one that stopped in its place, every bar there is counted, on the circle <paramref name="inner"/> − the largest bar
         /// there: each line's lapped bars as one bar as wide as they are together, or each bar alone
-        /// (<see cref="mbi.rebarx.core.LapClearSpacing"/>). With <paramref name="cut"/>, each run is cut as its bars are, full
-        /// stock bars from its top; otherwise it is one bar, and the stock-length laps are not found. Neighbouring stretches
-        /// with a lap are one lap, warned once, at its smallest clear spacing.
+        /// (<see cref="mbi.rebarx.core.LapClearSpacing"/>). With <paramref name="stockOk"/>, each run whose own bar's lap
+        /// cuts it (<see cref="LapCuts"/>) is cut as its bars are, full stock bars from its top; any other run is one bar,
+        /// and its stock-length laps are not found. Neighbouring stretches with a lap are one lap, warned once, at its
+        /// smallest clear spacing.
         /// </summary>
-        private void LapSpacingCheck(TypeState type, List<PileZoneRow> zones, Arrangement arrangement, double inner, bool cut)
+        private void LapSpacingCheck(TypeState type, List<PileZoneRow> zones, Arrangement arrangement, double inner, bool stockOk)
         {
             double minimum = _settings.MinClearSpacing;
             bool pairs = _settings.LapClearSpacing == LapClearSpacing.PairAsOneBar;
             List<List<Piece>> lines = arrangement.Lines
-                .Select(line => cut ? line.Runs.SelectMany(StockPieces).ToList() : line.Runs).ToList();
+                .Select(line => line.Runs.SelectMany(run => stockOk && LapCuts(BarRole.Longitudinal, run.Bar)
+                                                            ? StockPieces(run) : new[] { run }).ToList())
+                .ToList();
             var ends = new List<double>();
             foreach (double at in lines.SelectMany(line => line).SelectMany(p => new[] { p.From, p.To }).OrderBy(x => x))
             {
