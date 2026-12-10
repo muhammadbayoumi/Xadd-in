@@ -55,7 +55,7 @@ namespace mbi.platform.editing
             if (columns.Any(c => c == null)) throw new ArgumentException("A column is missing.", nameof(columns));
             if (keyHeaders == null) throw new ArgumentNullException(nameof(keyHeaders));
 
-            _byHeader = new Dictionary<string, ColumnSpec>(StringComparer.OrdinalIgnoreCase);
+            _byHeader = new Dictionary<string, ColumnSpec>(TableHeaders.Comparer);
             foreach (ColumnSpec column in columns)
             {
                 if (_byHeader.ContainsKey(column.Header))
@@ -67,7 +67,7 @@ namespace mbi.platform.editing
             foreach (string key in keyHeaders)
             {
                 ColumnSpec column;
-                if (key == null || !_byHeader.TryGetValue(key.Trim(), out column))
+                if (key == null || !_byHeader.TryGetValue(TableHeaders.Normalize(key), out column))
                     throw new ArgumentException("The key header '" + key + "' is not one of the columns.", nameof(keyHeaders));
                 if (keys.Contains(column.Header)) throw new ArgumentException("A key header repeats.", nameof(keyHeaders));
                 keys.Add(column.Header);
@@ -99,7 +99,7 @@ namespace mbi.platform.editing
         public ColumnSpec FindColumn(string header)
         {
             ColumnSpec column;
-            return header != null && _byHeader.TryGetValue(header.Trim(), out column) ? column : null;
+            return header != null && _byHeader.TryGetValue(TableHeaders.Normalize(header), out column) ? column : null;
         }
     }
 }

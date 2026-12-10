@@ -29,15 +29,17 @@ namespace mbi.platform.editing
             if (string.IsNullOrWhiteSpace(excelName)) throw new ArgumentException("A table name is required.", nameof(excelName));
             if (columnCount < 1 || columnCount > SheetColumns) throw new ArgumentOutOfRangeException(nameof(columnCount));
             if (rowCount < 0) throw new ArgumentOutOfRangeException(nameof(rowCount));
-            if (headerRow < 1 || (long)headerRow + rowCount > LastSheetRow) throw new ArgumentOutOfRangeException(nameof(headerRow));
+            if (headerRow < 1 || headerRow > LastSheetRow) throw new ArgumentOutOfRangeException(nameof(headerRow));
+            if ((long)headerRow + rowCount > LastSheetRow)
+                throw new ArgumentOutOfRangeException(nameof(rowCount), "The body runs past the sheet's last row.");
 
             ExcelName = excelName;
             HeaderRow = headerRow;
             ColumnCount = columnCount;
             RowCount = rowCount;
-            HeaderCells = ExcelValues.ToGrid(headerValue2, 1, columnCount);
-            BodyCells = ExcelValues.ToGrid(bodyValue2, rowCount, columnCount);
-            HasFormulas = rowCount > 0 && ExcelValues.ReadHasFormula(hasFormula);
+            HeaderCells = ExcelValues.ToGrid(headerValue2, 1, columnCount, nameof(headerValue2));
+            BodyCells = ExcelValues.ToGrid(bodyValue2, rowCount, columnCount, nameof(bodyValue2));
+            HasFormulas = rowCount > 0 && ExcelValues.ReadHasFormula(hasFormula, nameof(hasFormula));
         }
 
         /// <summary>The Excel table's name.</summary>

@@ -38,6 +38,9 @@ namespace Platform.Tests.Editing
             Assert.Equal(" P1 ", cell.Text);                       // kept exactly; trimming is the reader's
             Assert.True(ExcelValues.TryRead(true, out cell));
             Assert.True(cell.Boolean);
+            Assert.True(ExcelValues.TryRead(false, out cell));     // FALSE too, or a FALSE key would read as TRUE (#307, tests SF-2)
+            Assert.Equal(CellKind.Boolean, cell.Kind);
+            Assert.False(cell.Boolean);
         }
 
         [Theory]
@@ -96,6 +99,13 @@ namespace Platform.Tests.Editing
             Assert.Throws<ArgumentException>(() => ExcelValues.ToGrid("one value", 1, 2));
             Assert.Throws<ArgumentException>(() => ExcelValues.ToGrid(new object[] { 1.0, 2.0 }, 1, 2));
             Assert.Throws<ArgumentException>(() => ExcelValues.ToGrid("a value", 0, 2));
+
+            // Bigger than its counts is a misfit too, never cut down; a scalar covers one cell only; and a 1-D array is
+            // refused even for one cell, because Value2 never gives one (#307, tests SF-3).
+            Assert.Throws<ArgumentException>(() => ExcelValues.ToGrid(Sheet.Block(Sheet.Row(1.0, 2.0, 3.0)), 1, 2));
+            Assert.Throws<ArgumentException>(() => ExcelValues.ToGrid(Sheet.Block(Sheet.Row(1.0), Sheet.Row(2.0)), 1, 1));
+            Assert.Throws<ArgumentException>(() => ExcelValues.ToGrid("one value", 2, 1));
+            Assert.Throws<ArgumentException>(() => ExcelValues.ToGrid(new object[] { 1.0 }, 1, 1));
             Assert.Empty(ExcelValues.ToGrid(null, 0, 2));
             Assert.Throws<ArgumentOutOfRangeException>(() => ExcelValues.ToGrid(null, -1, 2));
         }

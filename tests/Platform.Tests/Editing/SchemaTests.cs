@@ -18,6 +18,13 @@ namespace Platform.Tests.Editing
             Assert.Same(schema.Columns[0], schema.FindColumn(" MARK"));
             Assert.Null(schema.FindColumn("Marks"));
             Assert.Null(schema.FindColumn(null));
+
+            // Only the ends are trimmed: a space inside a header is part of it. Every place that matches a header keeps
+            // this one rule, so none can name a column that another misses (#307, code-quality M1).
+            var cages = new TableSchema("cages", "RebarX_Cages", new string[0],
+                new[] { new ColumnSpec("Cage Length", ColumnType.Number, false) }, Layout);
+            Assert.Same(cages.Columns[0], cages.FindColumn(" cage LENGTH "));
+            Assert.Null(cages.FindColumn("Cage  Length"));
         }
 
         [Fact]
@@ -41,12 +48,42 @@ namespace Platform.Tests.Editing
             Assert.Null(support.FindChoice(CellValue.FromText("Piers")));
             Assert.Null(support.FindChoice(CellValue.Empty));
 
-            // A typed 8 is a number to Excel; it still stands for the choice "8", and nothing is parsed.
+            // A typed 8 is a number to Excel; it still stands for the choice "8".
             var size = new ColumnSpec("Size", ColumnType.Choice, false, choices: new[] { "8", "10", "TRUE" });
             Assert.Equal("8", size.FindChoice(CellValue.FromNumber(8)));
             Assert.Null(size.FindChoice(CellValue.FromNumber(8.5)));
             Assert.Equal("TRUE", size.FindChoice(CellValue.FromBoolean(true)));
             Assert.Null(size.FindChoice(CellValue.FromError(2042)));
+
+            // An error is never a choice, even one spelled like its name, which text still reaches (#307, tests SF-5).
+            var flag = new ColumnSpec("Flag", ColumnType.Choice, false, choices: new[] { "#N/A", "OK" });
+            Assert.Null(flag.FindChoice(CellValue.FromError(2042)));
+            Assert.Equal("#N/A", flag.FindChoice(CellValue.FromText("#n/a")));
+        }
+
+        [Fact]
+        public void A_typed_decimal_finds_its_choice()
+        {
+            // Excel keeps a typed 0.1 as the double nearest to it, whose G17 text is "0.10000000000000001", so a number is
+            // matched by value with the choices that read as numbers, in the invariant culture (#307, code-quality S1).
+            var factor = Under.Culture("de-DE", () =>
+                new ColumnSpec("Factor", ColumnType.Choice, false, choices: new[] { "0.1", "2.4", "8", "Auto" }));
+            Assert.Equal("0.1", factor.FindChoice(CellValue.FromNumber(0.1)));
+            Assert.Equal("2.4", Under.Culture("de-DE", () => factor.FindChoice(CellValue.FromNumber(2.4))));
+            Assert.Equal("8", factor.FindChoice(CellValue.FromNumber(8)));
+            Assert.Null(factor.FindChoice(CellValue.FromNumber(2.5)));
+            Assert.Equal("0.1", factor.FindChoice(CellValue.FromText(" 0.1 ")));   // text is still matched as text,
+            Assert.Null(factor.FindChoice(CellValue.FromText("0.10")));            // and what the user typed is never parsed
+            Assert.Equal("Auto", factor.FindChoice(CellValue.FromText("AUTO")));
+        }
+
+        [Fact]
+        public void Choices_that_are_the_same_number_repeat_a_value()
+        {
+            // A typed 8 would stand for both, so the column refuses them, as it refuses "Pier" and " pier ".
+            Assert.Throws<ArgumentException>(() => new ColumnSpec("Size", ColumnType.Choice, false, choices: new[] { "8", "8.0" }));
+            Assert.Throws<ArgumentException>(() => new ColumnSpec("Factor", ColumnType.Choice, false, choices: new[] { "0.5", "5E-1" }));
+            Assert.Equal(2, new ColumnSpec("Size", ColumnType.Choice, false, choices: new[] { "8", "80" }).Choices.Count);
         }
 
         [Fact]
@@ -61,7 +98,20 @@ namespace Platform.Tests.Editing
             Assert.Throws<ArgumentException>(() => new TableSchema("piles", "RebarX Piles", new[] { "Mark" }, columns, Layout));
             Assert.Throws<ArgumentException>(() => new TableSchema(" ", "RebarX_Piles", new[] { "Mark" }, columns, Layout));
             Assert.Throws<ArgumentException>(() => new TableSchema("piles", "RebarX_Piles", new[] { "Mark" }, new ColumnSpec[0], Layout));
+            // With no key to look up, only the column check can refuse a table without columns (#307, tests SF-4).
+            Assert.Throws<ArgumentException>(() => new TableSchema("settings", "RebarX_Settings", new string[0], new ColumnSpec[0], Layout));
             Assert.Throws<ArgumentNullException>(() => new TableSchema("piles", "RebarX_Piles", new[] { "Mark" }, columns, null));
+        }
+
+        [Fact]
+        public void A_modules_problem_needs_its_rule_id_and_its_message()
+        {
+            // A finding carries both to the user, so neither may be blank (#307, tests SF-4).
+            Assert.Throws<ArgumentException>(() => new ValueProblem(" ", "Too short."));
+            Assert.Throws<ArgumentException>(() => new ValueProblem("RX-L1", " "));
+            var problem = new ValueProblem("RX-L1", "Too short.");
+            Assert.Equal("RX-L1", problem.RuleId);
+            Assert.Equal("Too short.", problem.Message);
         }
 
         [Fact]

@@ -42,6 +42,19 @@ namespace Platform.Tests.Editing
         }
 
         [Fact]
+        public void A_refusal_names_the_read_that_was_wrong()
+        {
+            // The host's Excel layer hands over three reads; a refusal names the one that did not fit (#307, code-quality S2).
+            Assert.Equal("headerValue2", Assert.Throws<ArgumentException>(() => new RawTable("Piles", 1, 3, Header, 0, null, null)).ParamName);
+            Assert.Equal("bodyValue2",
+                Assert.Throws<ArgumentException>(() => new RawTable("Piles", 1, 2, Header, 2, Block(Row("P1", 1.0)), false)).ParamName);
+            Assert.Equal("hasFormula",
+                Assert.Throws<ArgumentException>(() => new RawTable("Piles", 1, 2, Header, 1, Block(Row("P1", 1.0)), 1)).ParamName);
+            Assert.Equal("rowCount", Assert.Throws<ArgumentOutOfRangeException>(() => new RawTable("Piles", 1048576, 1, "Mark", 1, "P1", false)).ParamName);
+            Assert.Equal("headerRow", Assert.Throws<ArgumentOutOfRangeException>(() => new RawTable("Piles", 0, 2, Header, 0, null, null)).ParamName);
+        }
+
+        [Fact]
         public void A_table_without_a_body_needs_no_formula_flag()
         {
             Assert.Equal(0, new RawTable("Piles", 1, 2, Header, 0, null, "anything").RowCount);

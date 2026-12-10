@@ -50,13 +50,19 @@ namespace mbi.platform.editing
         /// </summary>
         public static object[,] ToGrid(object value2, int rows, int columns)
         {
+            return ToGrid(value2, rows, columns, nameof(value2));
+        }
+
+        // ToGrid, with the caller's own name for the value in a refusal, so the refusal says which read did not fit.
+        internal static object[,] ToGrid(object value2, int rows, int columns, string valueName)
+        {
             if (rows < 0) throw new ArgumentOutOfRangeException(nameof(rows));
             if (columns < 0) throw new ArgumentOutOfRangeException(nameof(columns));
 
             var grid = new object[rows, columns];
             if (rows == 0 || columns == 0)
             {
-                if (value2 != null) throw new ArgumentException("No cells give no value.", nameof(value2));
+                if (value2 != null) throw new ArgumentException("No cells give no value.", valueName);
                 return grid;
             }
 
@@ -66,7 +72,7 @@ namespace mbi.platform.editing
                 {
                     throw new ArgumentException(string.Format(CultureInfo.InvariantCulture,
                         "The value holds {0} x {1} cells, not {2} x {3}.", array.GetLength(0), array.GetLength(1), rows, columns),
-                        nameof(value2));
+                        valueName);
                 }
 
                 int firstRow = array.GetLowerBound(0);
@@ -79,11 +85,11 @@ namespace mbi.platform.editing
                 return grid;
             }
 
-            if (value2 is Array) throw new ArgumentException("Value2 never gives an array of that kind.", nameof(value2));
+            if (value2 is Array) throw new ArgumentException("Value2 never gives an array of that kind.", valueName);
             if (rows != 1 || columns != 1)
             {
                 throw new ArgumentException(string.Format(CultureInfo.InvariantCulture,
-                    "A single value covers one cell, not {0} x {1}.", rows, columns), nameof(value2));
+                    "A single value covers one cell, not {0} x {1}.", rows, columns), valueName);
             }
 
             grid[0, 0] = value2;
@@ -97,9 +103,15 @@ namespace mbi.platform.editing
         /// </summary>
         public static bool ReadHasFormula(object value)
         {
+            return ReadHasFormula(value, nameof(value));
+        }
+
+        // ReadHasFormula, with the caller's own name for the value in a refusal.
+        internal static bool ReadHasFormula(object value, string valueName)
+        {
             if (value is bool flag) return flag;
             if (value == null || value is DBNull) return true;
-            throw new ArgumentException("HasFormula is TRUE, FALSE or null, never a " + value.GetType().Name + ".", nameof(value));
+            throw new ArgumentException("HasFormula is TRUE, FALSE or null, never a " + value.GetType().Name + ".", valueName);
         }
     }
 }

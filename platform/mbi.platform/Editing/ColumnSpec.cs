@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 
 namespace mbi.platform.editing
@@ -45,7 +46,13 @@ namespace mbi.platform.editing
     /// <summary>One column of a module's table (design 3.6.1).</summary>
     public sealed class ColumnSpec
     {
-        /// <summary>Creates a column. A <see cref="ColumnType.Choice"/> column needs its choices, and only it may have them.</summary>
+        // Each choice's number, when the choice reads as a finite number in the invariant culture; null otherwise.
+        private readonly double?[] _choiceNumbers;
+
+        /// <summary>
+        /// Creates a column. A <see cref="ColumnType.Choice"/> column needs its choices, and only it may have them; no two
+        /// choices may be the same text ignoring case, or the same number.
+        /// </summary>
         /// <param name="header">The header, matched trimmed and ignoring case.</param>
         /// <param name="type">The kind of value.</param>
         /// <param name="required">Whether every row must have a value.</param>
@@ -60,11 +67,12 @@ namespace mbi.platform.editing
             if (!Enum.IsDefined(typeof(ColumnType), type)) throw new ArgumentOutOfRangeException(nameof(type));
 
             string[] list = (choices ?? Array.Empty<string>()).Select(c => c?.Trim()).ToArray();
+            double?[] numbers = list.Select(ParseChoiceNumber).ToArray();
             if (type == ColumnType.Choice)
             {
                 if (list.Length == 0) throw new ArgumentException("A choice column needs its choices.", nameof(choices));
                 if (list.Any(string.IsNullOrEmpty)) throw new ArgumentException("A choice cannot be empty.", nameof(choices));
-                if (list.Distinct(StringComparer.OrdinalIgnoreCase).Count() != list.Length)
+                if (list.Distinct(StringComparer.OrdinalIgnoreCase).Count() != list.Length || RepeatsANumber(numbers))
                     throw new ArgumentException("The choices repeat a value.", nameof(choices));
             }
             else if (list.Length > 0)
@@ -72,11 +80,12 @@ namespace mbi.platform.editing
                 throw new ArgumentException("Only a choice column has choices.", nameof(choices));
             }
 
-            Header = header.Trim();
+            Header = TableHeaders.Normalize(header);
             Type = type;
             Required = required;
             Unit = unit;
             Choices = Array.AsReadOnly(list);
+            _choiceNumbers = numbers;
             NumberFormat = numberFormat;
             Check = check;
         }
@@ -106,19 +115,51 @@ namespace mbi.platform.editing
         public Func<CellValue, ValueProblem> Check { get; }
 
         /// <summary>
-        /// The choice a value stands for, in the column's own spelling, or <c>null</c> when it stands for none. The value
-        /// is compared as a person reads it (<see cref="CellValue.ToString"/>), trimmed and ignoring case, so a choice
-        /// "8" also matches the number 8 that Excel makes of a typed 8 (design 4.2.3). Nothing is parsed.
+        /// The choice a value stands for, in the column's own spelling, or <c>null</c> when it stands for none (design
+        /// 4.2.3). Text and TRUE/FALSE are compared as a person reads them, trimmed and ignoring case. A number is
+        /// compared by value with the choices that read as a number in the invariant culture, so a choice "0.1" matches
+        /// the number Excel makes of a typed 0.1, whose G17 text is "0.10000000000000001". Only the module's own choices
+        /// are parsed, never what the user typed.
         /// </summary>
         public string FindChoice(CellValue value)
         {
-            if (value.Kind == CellKind.Empty || value.Kind == CellKind.Error) return null;
+            if (value.Kind == CellKind.Number)
+            {
+                for (int i = 0; i < _choiceNumbers.Length; i++)
+                {
+                    if (_choiceNumbers[i] == value.Number) return Choices[i];
+                }
+                return null;
+            }
+
+            if (value.Kind != CellKind.Text && value.Kind != CellKind.Boolean) return null;
             string text = value.ToString().Trim();
             foreach (string choice in Choices)
             {
                 if (string.Equals(choice, text, StringComparison.OrdinalIgnoreCase)) return choice;
             }
             return null;
+        }
+
+        private static double? ParseChoiceNumber(string choice)
+        {
+            double number;
+            bool isNumber = double.TryParse(choice, NumberStyles.Float, CultureInfo.InvariantCulture, out number)
+                            && !double.IsNaN(number) && !double.IsInfinity(number);
+            return isNumber ? number : (double?)null;
+        }
+
+        // Whether two choices read as the same number, so that one typed number would stand for both.
+        private static bool RepeatsANumber(double?[] numbers)
+        {
+            for (int i = 0; i < numbers.Length; i++)
+            {
+                for (int j = i + 1; j < numbers.Length; j++)
+                {
+                    if (numbers[i].HasValue && numbers[i] == numbers[j]) return true;
+                }
+            }
+            return false;
         }
     }
 }

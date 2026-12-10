@@ -12,6 +12,7 @@ namespace Platform.Tests.Editing
             Assert.Equal(CellKind.Empty, default(CellValue).Kind);
             Assert.Equal(CellValue.Empty, default(CellValue));
             Assert.Equal("", default(CellValue).ToString());
+            Assert.True(CellValue.Empty.IsBlank);   // so a required value, a key and a row all see it as missing (#307, tests SF-7)
         }
 
         [Theory]
@@ -70,6 +71,18 @@ namespace Platform.Tests.Editing
             Assert.Equal(CellValue.FromError(2007), CellValue.FromError(2007));
             Assert.Equal(CellValue.FromNumber(-0.0).GetHashCode(), CellValue.FromNumber(0.0).GetHashCode());
             Assert.Throws<ArgumentOutOfRangeException>(() => CellValue.FromError(0));
+
+            // Two values of one kind differ by their value, whatever the kind (#307, tests SF-1).
+            Assert.NotEqual(CellValue.FromNumber(1), CellValue.FromNumber(2));
+            Assert.NotEqual(CellValue.FromBoolean(true), CellValue.FromBoolean(false));
+            Assert.NotEqual(CellValue.FromError(2007), CellValue.FromError(2042));
+            Assert.True(CellValue.FromNumber(1).Equals((object)CellValue.FromNumber(1)));
+            Assert.False(CellValue.FromNumber(1).Equals((object)CellValue.FromNumber(2)));
+            Assert.False(CellValue.FromNumber(1).Equals((object)"1"));
+
+            // The kind decides first: a 0 and a FALSE are not an empty cell, although the fields they hold are the default.
+            Assert.NotEqual(CellValue.FromNumber(0), CellValue.Empty);
+            Assert.NotEqual(CellValue.FromBoolean(false), CellValue.Empty);
         }
 
         [Fact]
@@ -80,6 +93,7 @@ namespace Platform.Tests.Editing
             Assert.Equal("0.10000000000000001", text);
             Assert.Equal("12.5", Under.Culture("ar-EG", () => CellValue.FromNumber(12.5).ToString()));
             Assert.Equal("TRUE", CellValue.FromBoolean(true).ToString());
+            Assert.Equal("FALSE", CellValue.FromBoolean(false).ToString());   // keys and choices are built from this text (#307, tests SF-2)
             Assert.Equal("#DIV/0!", CellValue.FromError(2007).ToString());
         }
 
@@ -91,7 +105,11 @@ namespace Platform.Tests.Editing
         [InlineData(2029, "#NAME?")]
         [InlineData(2036, "#NUM!")]
         [InlineData(2042, "#N/A")]
+        [InlineData(2043, "#GETTING_DATA")]
         [InlineData(2045, "#SPILL!")]
+        [InlineData(2046, "#CONNECT!")]
+        [InlineData(2047, "#BLOCKED!")]
+        [InlineData(2048, "#UNKNOWN!")]
         [InlineData(2049, "#FIELD!")]
         [InlineData(2050, "#CALC!")]
         [InlineData(1999, "#ERROR(1999)")]
