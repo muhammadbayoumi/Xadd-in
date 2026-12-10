@@ -6,7 +6,7 @@ sheet-3-words.html. Render each with headless Edge, 1960 px wide, scale factor 1
          --window-size=1960,<height> --screenshot=<sheet>.png file:///<this folder>/<sheet>.html
   heights used: sheet-1 1520, sheet-2 2060, sheet-3 2520.
 
-Pictures: Excel's development build at 150 % (144 DPI), Office theme Colorful, the mock at 0f293f7 and its parent,
+Pictures: Excel's development build at 150 % (144 DPI), Office theme White, the mock at 0f293f7 and its parent,
 captured 2026-12-09. Ribbon strips come from Excel's window (PrintWindow), tooltips from the screen (BitBlt with
 CAPTUREBLT), dialogs from the gallery (mbi.gallery --capture). The Windows user name in RateX's Profile group and
 the account initials are covered by grey boxes marked "hidden".
@@ -40,7 +40,7 @@ def pic(n, src, caption, width=None):
     return f'<img class="pic" src="pictures/{src}"{w}><p class="cap"><span class="n">{n}</span>{caption}</p>'
 
 
-SUB = "Excel's development build, 150 % (144 DPI), Office theme Colorful, 2026-12-09. The user name is hidden."
+SUB = "Excel's development build, 150 % (144 DPI), Office theme White, 2026-12-09. The user name is hidden."
 
 sheet1 = page(
     "#180 stage 3, row 17: where StationX lives",
