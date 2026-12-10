@@ -38,14 +38,14 @@ namespace mbi.platform.editing
 
             // Headers: trimmed; under a repeated header the first column is read; a user's own columns are kept.
             var headers = new string[columnCount];
-            var columnOf = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            var columnOf = new Dictionary<string, int>(TableHeaders.Comparer);
             var specs = new ColumnSpec[columnCount];
             for (int c = 0; c < columnCount; c++)
             {
                 object element = raw.HeaderCells[0, c];
                 CellValue cell;
                 if (!ExcelValues.TryRead(element, out cell)) tableProblems.Add(Unsupported(element, null, null, raw.HeaderRow));
-                string header = cell.ToString().Trim();
+                string header = TableHeaders.Normalize(cell.ToString());
                 headers[c] = header;
 
                 ColumnSpec spec = schema.FindColumn(header);
@@ -63,7 +63,7 @@ namespace mbi.platform.editing
             }
 
             // A key column is needed to tell rows apart, so its absence is a finding even when the column is optional.
-            var keyHeaders = new HashSet<string>(schema.KeyHeaders, StringComparer.OrdinalIgnoreCase);
+            var keyHeaders = new HashSet<string>(schema.KeyHeaders, TableHeaders.Comparer);
             foreach (ColumnSpec column in schema.Columns)
             {
                 if (!columnOf.ContainsKey(column.Header) && (column.Required || keyHeaders.Contains(column.Header)))

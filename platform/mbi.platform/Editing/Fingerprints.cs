@@ -34,7 +34,7 @@ namespace mbi.platform.editing
         /// <summary>The text whose SHA-256 is the table's fingerprint: one line for the id, one per known header, one per row.</summary>
         internal static string TableText(TableSchema schema, IReadOnlyList<string> sheetHeaders, IReadOnlyList<RowSnapshot> rows)
         {
-            var columnsUnder = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            var columnsUnder = new Dictionary<string, int>(TableHeaders.Comparer);
             foreach (string header in sheetHeaders)
             {
                 int seen;

@@ -44,7 +44,7 @@ namespace mbi.platform.editing
             {
                 if (header == null) throw new ArgumentNullException(nameof(header));
                 int column;
-                if (_columnOf.TryGetValue(header.Trim(), out column)) return _cells[column];
+                if (_columnOf.TryGetValue(TableHeaders.Normalize(header), out column)) return _cells[column];
                 if (_schema.FindColumn(header) != null) return CellValue.Empty;
                 throw new KeyNotFoundException("The table has no column '" + header + "'.");
             }
