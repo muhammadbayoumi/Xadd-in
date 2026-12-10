@@ -1302,10 +1302,12 @@ namespace mbiXaddin
         // The Module toggle, the Module tab and the StationX group and button stay hidden unless
         // %TEMP%\mbix-mock-module.txt exists. A UI-thread timer reads it twice a second and redraws them when it
         // changes, so one Excel session draws every row of design 2.5.5 and every image option. Nothing here
-        // loads a module: a press plays the outcome the file names, with the study's words.
+        // loads a module: a press plays the outcome the file names, with the study's words. Since review 1 (R4) each
+        // row is decided by main's ModuleButtonView from the inputs b4's command would give it (Mock180View).
         //
         // Keys, one per line (key=value; a missing key takes the default in brackets):
         //   row=1..9 | 5r           design 2.5.5's row [9]; 5r = Failed once, a retry pending (#274)
+        //   console=0               hides the Console group: a public build's layout, for the widths (R2)
         //   press=placeholder | initfail | missing | mismatch | openfail
         //                           what the first press in row 9 plays [placeholder]
         //   retry=fail | ok         what a press in row 5r plays [fail]
@@ -1389,6 +1391,10 @@ namespace mbiXaddin
             _m180OpeningMs = int.TryParse(Get("opening", null), out var ms) ? ms : 1200;
             _m180Loaded = false;   // each change of the file starts a fresh session's first press
 
+            // console=0: a public build's layout, for the widths (review 1, R2); without it, the Developer rule above.
+            bool console = Get("console", "1") != "0" && LogMode.Current == RuntimeMode.Developer;
+            if (this.grpConsole.Visible != console) this.grpConsole.Visible = console;
+
             this.grpStationX.Label = Get("group", "StationX");
             this.grpStationXRateX.Label = this.grpStationX.Label;
             this.tabModule.Label = Get("tab", "Module");
@@ -1422,11 +1428,56 @@ namespace mbiXaddin
             }
         }
 
-        /// <summary>The group, the toggle and the button as design 2.5.5's row draws them, with the study's words.</summary>
+        /// <summary>
+        /// The group, the toggle and the button as design 2.5.5's row draws them, decided by main's ModuleButtonView (b1,
+        /// 15fb382) with the study's words: review 1 on #180 (R4) asked the mock to draw through the real part.
+        /// </summary>
         private void Mock180Render()
         {
-            // Rows 1 and 2 hide the group. The toggle follows the groups (D-M2), and Office shows no tab without one.
-            bool shown = _m180Row != "1" && _m180Row != "2";
+            Mock180Draw(Mock180View());
+        }
+
+        /// <summary>The inputs b4's command would give ModuleButtonView in the row the live file names.</summary>
+        private mbiXaddin.Core.UI.ModuleRibbonView Mock180View()
+        {
+            var module = mbiXaddin.Core.Modules.ModuleCatalog.StationX;
+            var status = mbiXaddin.Core.Modules.ModuleStatus.Initial;
+            var access = new mbiXaddin.Core.Modules.ModuleAccessDecision(mbiXaddin.Core.Modules.ModuleAccess.Enabled, null);
+            const mbiXaddin.Core.Modules.ModuleSwitchState unread = mbiXaddin.Core.Modules.ModuleSwitchState.Unknown;
+            switch (_m180Row)
+            {
+                case "4":
+                    status = new mbiXaddin.Core.Modules.ModuleStatus(mbiXaddin.Core.Modules.ModuleRuntimeStatus.NotLoaded, null,
+                        false, mbiXaddin.Core.Modules.ModuleSwitchState.Off, _m180Reason);
+                    access = new mbiXaddin.Core.Modules.ModuleAccessDecision(mbiXaddin.Core.Modules.ModuleAccess.Off, "switched-off");
+                    break;
+                case "5":
+                case "5r":
+                    status = new mbiXaddin.Core.Modules.ModuleStatus(mbiXaddin.Core.Modules.ModuleRuntimeStatus.Failed,
+                        "initialize-threw", _m180Row == "5r", unread, null);
+                    break;
+                case "6":
+                    status = new mbiXaddin.Core.Modules.ModuleStatus(mbiXaddin.Core.Modules.ModuleRuntimeStatus.Loading, null,
+                        false, unread, null);
+                    break;
+                case "7":
+                    access = new mbiXaddin.Core.Modules.ModuleAccessDecision(mbiXaddin.Core.Modules.ModuleAccess.Pending, "checking-plan");
+                    break;
+                case "8":
+                    access = new mbiXaddin.Core.Modules.ModuleAccessDecision(mbiXaddin.Core.Modules.ModuleAccess.Locked, "plan");
+                    break;
+            }
+
+            // Row 1 is a Dark module outside a Developer build; row 3 is a required update.
+            return mbiXaddin.Core.UI.ModuleButtonView.From(module, developerBuild: _m180Row != "1", blocked: _m180Row == "3",
+                status: status, entryAccess: access);
+        }
+
+        private void Mock180Draw(mbiXaddin.Core.UI.ModuleRibbonView view)
+        {
+            // Row 2 is D-M4's "hide" answer, not the default, so no row of ModuleButtonView draws it: the mock hides it.
+            // The toggle follows the groups (D-M2), and Office shows no tab without one.
+            bool shown = view.GroupVisible && _m180Row != "2";
             bool onRateX = string.Equals(_m180Place, "ratex", StringComparison.OrdinalIgnoreCase);
             bool groupVisible = shown && !onRateX;
             if (this.grpStationXRateX.Visible != (shown && onRateX)) this.grpStationXRateX.Visible = shown && onRateX;
@@ -1440,29 +1491,20 @@ namespace mbiXaddin
             if (this.grpStationX.Visible != groupVisible) this.grpStationX.Visible = groupVisible;
             if (this.tglShowTabModule.Visible != groupVisible) this.tglShowTabModule.Visible = groupVisible;
 
-            string product = Identity.Product;
-            bool enabled = true;
-            string tip;
-            switch (_m180Row)
-            {
-                case "3": enabled = false; tip = "Opens StationX after you update " + product + "."; break;
-                case "4": enabled = false; tip = _m180Reason ?? "Opens StationX when it's switched back on."; break;
-                case "5": enabled = false; tip = "Opens StationX after you restart Excel; if it still fails, reinstall " + product + "."; break;
-                case "5r": tip = "Tries once more to start StationX, which didn't start last time."; break;
-                case "6": enabled = false; tip = "Opening StationX..."; break;
-                case "7": enabled = false; tip = "Opens StationX once your plan is checked."; break;
-                case "8": tip = "Shows the plans that include StationX."; break;
-                default: tip = "Opens StationX, for bridge geometry along a road."; break;
-            }
-
-            this.btnStationX.Label = _m180Label;
-            this.btnStationX.ScreenTip = _m180Label;   // the tip's title gives the command's name (G, P4)
+            // The tip's title is the label, and its body the row's sentence: the study's amendment for b4 (R4), since
+            // ModuleButtonView gives one sentence as its ScreenTip. Every text is clamped, as RibbonButtonApplier does.
+            bool enabled = view.Button.Enabled;
+            string tip = RibbonText.Clamp(view.Button.ScreenTip);
+            string label = RibbonText.Clamp(_m180Label);   // label= overrides the descriptor's name for the label pictures
+            this.btnStationX.Label = label;
+            this.btnStationX.ScreenTip = label;
             this.btnStationX.SuperTip = tip;
             if (this.btnStationX.Enabled != enabled) this.btnStationX.Enabled = enabled;
-            this.btnStationXRateX.Label = _m180Label;
-            this.btnStationXRateX.ScreenTip = _m180Label;
+            this.btnStationXRateX.Label = label;
+            this.btnStationXRateX.ScreenTip = label;
             this.btnStationXRateX.SuperTip = tip;
             if (this.btnStationXRateX.Enabled != enabled) this.btnStationXRateX.Enabled = enabled;
+            _logger?.LogWarning("MOCK #180: row " + _m180Row + " drawn as " + view, "ModuleMock");
         }
 
         private void tglShowTabModule_Click(object sender, RibbonControlEventArgs e)
@@ -1506,18 +1548,25 @@ namespace mbiXaddin
             {
                 wait.Stop();
                 wait.Dispose();
-                string dialog;
-                switch (outcome)
+                try   // a timer's Tick is an entry point: nothing may escape it (review profile, Rule 6; review 1, R25)
                 {
-                    case "initfail": _m180Row = "5r"; dialog = "firstfail"; break;      // the first Initialize failure (#274)
-                    case "initfail2": _m180Row = "5"; dialog = "failed-start"; break;   // the second: Failed for the session
-                    case "missing": _m180Row = "5"; dialog = "failed-missing"; break;
-                    case "mismatch": _m180Row = "5"; dialog = "failed-mismatch"; break;
-                    case "openfail": _m180Row = "9"; _m180Loaded = true; dialog = "open-failed"; break;   // stays Ready
-                    default: _m180Row = "9"; _m180Loaded = true; dialog = "placeholder"; break;
+                    string dialog;
+                    switch (outcome)
+                    {
+                        case "initfail": _m180Row = "5r"; dialog = "firstfail"; break;      // the first Initialize failure (#274)
+                        case "initfail2": _m180Row = "5"; dialog = "failed-start"; break;   // the second: Failed for the session
+                        case "missing": _m180Row = "5"; dialog = "failed-missing"; break;
+                        case "mismatch": _m180Row = "5"; dialog = "failed-mismatch"; break;
+                        case "openfail": _m180Row = "9"; _m180Loaded = true; dialog = "open-failed"; break;   // stays Ready
+                        default: _m180Row = "9"; _m180Loaded = true; dialog = "placeholder"; break;
+                    }
+                    Mock180Render();
+                    Mock180Say(dialog);
                 }
-                Mock180Render();
-                Mock180Say(dialog);
+                catch (Exception ex)
+                {
+                    _logger?.LogWarning("MOCK #180: the press's outcome failed: " + ex.GetType().Name + ": " + ex.Message, "ModuleMock");
+                }
             };
             wait.Start();
         }
@@ -1621,26 +1670,42 @@ namespace mbiXaddin
 
             string dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "mbix-mock-180-icons");
             System.IO.Directory.CreateDirectory(dir);
+            // Every COM object is released in a finally, the CommandBars collection too (review profile, Rule 5;
+            // review 1, R25): before, a picture that failed mid-way and the collection itself were never released.
             object bars = Globals.ThisAddIn.Application.CommandBars;
             var missing = new List<string>();
-            foreach (var raw in System.IO.File.ReadAllLines(list))
+            try
             {
-                string name = raw.Trim();
-                if (name.Length == 0) continue;
-                try
+                foreach (var raw in System.IO.File.ReadAllLines(list))
                 {
-                    foreach (int size in new[] { 32, 48 })
+                    string name = raw.Trim();
+                    if (name.Length == 0) continue;
+                    try
                     {
-                        object pic = bars.GetType().InvokeMember("GetImageMso", System.Reflection.BindingFlags.InvokeMethod,
-                            null, bars, new object[] { name, size, size });
-                        int handle = (int)pic.GetType().InvokeMember("Handle", System.Reflection.BindingFlags.GetProperty,
-                            null, pic, null);
-                        using (var bmp = Mock180AlphaBitmap(new IntPtr(handle)))
-                            bmp.Save(System.IO.Path.Combine(dir, name + "-" + size + ".png"), System.Drawing.Imaging.ImageFormat.Png);
-                        Marshal.ReleaseComObject(pic);
+                        foreach (int size in new[] { 32, 48 })
+                        {
+                            object pic = null;
+                            try
+                            {
+                                pic = bars.GetType().InvokeMember("GetImageMso", System.Reflection.BindingFlags.InvokeMethod,
+                                    null, bars, new object[] { name, size, size });
+                                int handle = (int)pic.GetType().InvokeMember("Handle", System.Reflection.BindingFlags.GetProperty,
+                                    null, pic, null);
+                                using (var bmp = Mock180AlphaBitmap(new IntPtr(handle)))
+                                    bmp.Save(System.IO.Path.Combine(dir, name + "-" + size + ".png"), System.Drawing.Imaging.ImageFormat.Png);
+                            }
+                            finally
+                            {
+                                if (pic != null && Marshal.IsComObject(pic)) Marshal.ReleaseComObject(pic);
+                            }
+                        }
                     }
+                    catch (Exception ex) { missing.Add(name + " (" + ex.GetType().Name + ")"); }
                 }
-                catch { missing.Add(name); }
+            }
+            finally
+            {
+                if (bars != null && Marshal.IsComObject(bars)) Marshal.ReleaseComObject(bars);
             }
             System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "_missing.txt"), string.Join("\r\n", missing));
         }

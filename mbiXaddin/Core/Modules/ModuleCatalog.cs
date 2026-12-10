@@ -56,8 +56,10 @@ namespace mbiXaddin.Core.Modules
         public ModuleDescriptor(
             string id, string displayName, string assemblyName, string entryTypeName, IReadOnlyList<string> otherAssemblies,
             int contractMajor, string groupControl, IReadOnlyList<EntryCommandDescriptor> commands,
-            IReadOnlyList<CapabilityDescriptor> capabilities, ModuleReleaseStage stage, long sizeBudgetBytes)
+            IReadOnlyList<CapabilityDescriptor> capabilities, ModuleReleaseStage stage, long sizeBudgetBytes,
+            string purpose = null)
         {
+            Purpose = purpose;
             Id = id ?? throw new ArgumentNullException(nameof(id));
             DisplayName = displayName ?? throw new ArgumentNullException(nameof(displayName));
             AssemblyName = assemblyName ?? throw new ArgumentNullException(nameof(assemblyName));
@@ -84,6 +86,13 @@ namespace mbiXaddin.Core.Modules
 
         /// <summary>The name the user sees, such as "StationX".</summary>
         public string DisplayName { get; }
+
+        /// <summary>
+        /// MOCK (#180; never merges): what the module is for, the phrase that ends the ready button's tip ("for bridge
+        /// geometry along a road"); null when the tip names the module alone. Review 1 on #180 (R4) proposes it for b4,
+        /// since the tip shows before the module loads.
+        /// </summary>
+        public string Purpose { get; }
 
         /// <summary>The assembly the host loads by name on the first press.</summary>
         public string AssemblyName { get; }
@@ -144,7 +153,8 @@ namespace mbiXaddin.Core.Modules
             contractMajor: 1, groupControl: "grpStationX",
             commands: new[] { new EntryCommandDescriptor("open", "btnStationX", "stationx.core") },
             capabilities: new[] { new CapabilityDescriptor("stationx.core", LicenseTier.Free) },
-            stage: ModuleReleaseStage.Dark, sizeBudgetBytes: 1500000);
+            stage: ModuleReleaseStage.Dark, sizeBudgetBytes: 1500000,
+            purpose: "for bridge geometry along a road");   // MOCK (#180): the words approved on 2026-12-09
 
         /// <summary>Every module, in ribbon order.</summary>
         public static readonly IReadOnlyList<ModuleDescriptor> All = Array.AsReadOnly(new[] { StationX });
