@@ -159,14 +159,15 @@ sheet6 = page("Sheet 6 · Every press answered, wherever it comes from", f"""
     '',
 ])}
 {grid('830px 1fr', [
-    cell(fig(P + 'restart-tab-kept.png', 0.75, [(12, 262, 66)]), '<b>Row 12, the departure (R12): the tab kept across '
-         'a restart.</b> Excel opens on Home, the Module tab already there.'),
-    '<table><tr><th></th><th>Kept, as Microsoft and Supabase do</th><th>Hidden at every start, as Repository (the study\'s '
-    'answer)</th></tr>'
+    cell(fig(P + 'restart-tab-kept.png', 0.75, [(12, 262, 66)]), '<b>Row 12\'s alternative (R12): the tab kept across '
+         'a restart</b>, simulated. Excel opens on Home, the Module tab already there.'),
+    '<table><tr><th></th><th>Kept, as Microsoft and Supabase do</th><th>Hidden at every start, as Repository: the owner\'s rule '
+    'and the study\'s answer</th></tr>'
     '<tr><td>Basis</td><td>Microsoft: "Make the ribbon state persist across program instances" (cmd-ribbons.md:319). '
     'Studio keeps its feature previews in localStorage (<code>FeaturePreviewContext.tsx@86c813ec:62-65</code>, '
-    '<code>:84</code>)</td><td>Design 2.5.2: "nothing is stored, so no toggle is remembered across restarts"; Repository '
-    'beside it behaves so</td></tr>'
+    '<code>:84</code>)</td><td>The owner\'s rule: "The Module tab toggle is never remembered" (STATIONX-DESIGN.md:1687). '
+    'Design 2.5.2: "nothing is stored, so no toggle is remembered across restarts" (:523); Repository beside it '
+    'behaves so</td></tr>'
     '<tr><td>Presses to StationX after each start</td><td>2: Module, StationX</td><td>3: RateX, Module (which selects '
     'the tab), StationX; 4 when Profile is folded</td></tr>'
     '<tr><td>Picture</td><td>This one</td><td>Stage 4, sheet 1, "after start"</td></tr></table>',
